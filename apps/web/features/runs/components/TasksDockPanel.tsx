@@ -28,6 +28,7 @@ import {
   runStateTone,
   runTitle,
 } from "../run";
+import { RunOutcomeBadge } from "./RunOutcomeBadge";
 import { RunStateBadge } from "./RunStateBadge";
 
 export enum TasksDockPanelTestId {
@@ -139,7 +140,12 @@ function RunningSection() {
                       </Container>
                     </Stack>
                     <Stack align="center" direction="row" gap="50" justify="between">
-                      <RunStateBadge label={tRuns(`state.${run.status}`)} status={run.status} />
+                      <Stack align="center" direction="row" gap="50">
+                        <RunStateBadge label={tRuns(`state.${run.status}`)} status={run.status} />
+                        {run.runOutcome === "needs-decision" && (
+                          <RunOutcomeBadge outcome="needs-decision" />
+                        )}
+                      </Stack>
                       {isCancellableRun(run) && (
                         <Button
                           aria-label={tRuns("cancelTask")}
@@ -256,7 +262,12 @@ function DoneSection() {
                     {runTitle(run)}
                   </Typography>
                   <Stack align="center" direction="row" gap="100" justify="between">
-                    <RunStateBadge label={tRuns(`state.${run.status}`)} status={run.status} />
+                    <Stack align="center" direction="row" gap="50">
+                      <RunStateBadge label={tRuns(`state.${run.status}`)} status={run.status} />
+                      {run.runOutcome === "needs-decision" && (
+                        <RunOutcomeBadge outcome="needs-decision" />
+                      )}
+                    </Stack>
                     <Stack align="center" direction="row" gap="100">
                       {run.prOutput && (
                         <Stack

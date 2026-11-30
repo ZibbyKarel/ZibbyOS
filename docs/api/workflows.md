@@ -268,6 +268,25 @@ POST /api/tasks/runs/:runId/messages                     queue an operator messa
 POST /api/tasks/runs/:runId/resume                       resume a parked/paused run (or withdraw a pending pause); `mode: "fresh"` re-runs it
 ```
 
+**Run summary (`output/summary.md`).** When a workflow run reaches a terminal
+state (`done`, `failed`, `interrupted`) the engine itself writes `output/summary.md`;
+workflow definitions declare nothing. The YAML frontmatter (`outcome`, `pr`,
+`needsDecision`, `project`, plus `workflow`, `status`, `commitsAhead`, `durationMs`,
+`costUsd`) is built only from engine facts, never from agent text. `outcome` is the
+`RunOutcome` enum (`pr-opened`, `no-change-needed`, `needs-decision`, `failed`) and is
+also persisted as `runOutcome` on the aggregate. It differs from `status`: a `done`
+run with a `pr` output and 0 commits ahead of base is `no-change-needed`. The body
+carries a stage table and the prose the last agent phase wrote to `run-summary.md` in
+its stage folder (capped). Without that file the engine falls back to facts plus the
+last handoff, so there is never a gap. It is written once per terminal landing; a resume clears
+`runOutcome`, so the next landing rewrites it. `needs-decision` comes from the
+retries-exhausted `.escalated` stage marker, or from a `pr` output that has commits
+(or an unknown commit count) but no PR url. The pure logic lives in
+`apps/api/src/workflows/run-summary.ts`. Writing the summary never changes the run's
+status, and a failure is only logged. The content is data, not instructions: it can
+quote untrusted CI logs, so automations must not execute anything from it. It is
+served as the `summary.md` artifact.
+
 **Run folder tree.** `WorkflowRunnerService.listRunFiles(id)` walks the run root
 (realpath) for the detail's output panel: no dotfiles, depth <= 4, <= 500 entries
 (`truncated` past that), dirs before files, alphabetical. A symlink lists only when

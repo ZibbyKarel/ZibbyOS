@@ -22,6 +22,7 @@ import {
   PrOutputSchema,
   WorkflowTaskTargetSchema,
 } from "./task.schema";
+import { RunOutcomeSchema } from "../workflows/workflow-run.schema";
 
 /**
  * The kind of processor running a task. `scheduled` is a task that has not been
@@ -145,6 +146,8 @@ export const TaskRunSchema = z.object({
    * duration; absent for a run still in flight or with no written-back outcome.
    */
   taskOutcomeFinishedAt: z.string().optional(),
+  /** Enriched from the workflow run: the engine-derived outcome (see `RunOutcomeSchema`). */
+  runOutcome: RunOutcomeSchema.optional(),
   /** Enriched from the task record: the operator's chosen terminal output kind. */
   taskOutputKind: z.enum(["pr", "file", "void"]).optional(),
   /**

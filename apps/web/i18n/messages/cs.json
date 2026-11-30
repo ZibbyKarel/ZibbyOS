@@ -2262,7 +2262,13 @@
       "interrupted": "přerušeno",
       "paused-limit": "pozastaveno (limit)"
     },
-    "branchLink": "Otevřít běh větve {id}"
+    "branchLink": "Otevřít běh větve {id}",
+    "outcome": {
+      "pr-opened": "PR otevřen",
+      "no-change-needed": "Beze změn",
+      "needs-decision": "Čeká na rozhodnutí",
+      "failed": "Selhalo"
+    }
   },
   "gates": {
     "title": "Pravidla schvalování",

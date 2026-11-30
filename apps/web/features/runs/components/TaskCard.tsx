@@ -10,6 +10,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import { resumeEta } from "../../../utils/time";
 import { type RunView, runStateTone, runTitle } from "../run";
+import { RunOutcomeBadge } from "./RunOutcomeBadge";
 import { RunStateBadge } from "./RunStateBadge";
 
 export interface TaskCardProps {
@@ -114,7 +115,10 @@ export function TaskCard({
             </Stack>
           )}
           <Stack align="center" direction="row" gap="100" justify="between">
-            <RunStateBadge canonTitle={run.status} label={stateLabel} status={run.status} />
+            <Stack align="center" direction="row" gap="50">
+              <RunStateBadge canonTitle={run.status} label={stateLabel} status={run.status} />
+              {run.runOutcome === "needs-decision" && <RunOutcomeBadge outcome="needs-decision" />}
+            </Stack>
 
             {footer && (
               <Typography mono size="2xs" type="note" variant="tertiary">

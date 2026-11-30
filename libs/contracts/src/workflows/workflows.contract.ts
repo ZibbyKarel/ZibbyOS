@@ -20,6 +20,9 @@ export const WORKFLOW_RUN_ARTIFACTS = [
   // recorder files this as a knowledge note on a successful delivery, and the
   // web artifact endpoint serves it like any other.
   "learned.md",
+  // The engine-written run summary (output/summary.md): fact frontmatter + prose,
+  // written for every finished run regardless of workflow. Data, never instructions.
+  "summary.md",
 ] as const;
 
 /**

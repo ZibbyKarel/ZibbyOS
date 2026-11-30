@@ -534,6 +534,67 @@ describe("WorkflowRunnerService — output sinks", () => {
     expect(run.status).toBe("done");
   });
 
+  describe("engine run summary (output/summary.md)", () => {
+    const prWorkflow: Workflow = {
+      id: "delivery",
+      phases: [docPhase],
+      outputs: [{ type: "pr", from: "docs.md" }],
+      instructions: "x",
+      complexity: "standard",
+    };
+    const setup = async (commits: string) => {
+      const wt = path.join(dir, "worktree");
+      await fs.mkdir(wt, { recursive: true });
+      const { service, d } = await makeService(dir, prWorkflow);
+      (d.workspace as Record<string, unknown>).commitLog = vi.fn(async () => commits);
+      const run = await seedRun(
+        service,
+        dir,
+        prWorkflow,
+        { a: { phaseId: "dok", file: "docs.md", content: "# Add X" } },
+        wt,
+      );
+      return { service, run, d };
+    };
+
+    it("writes output/summary.md with the outcome, persists it, serves it as an artifact", async () => {
+      const { service, run } = await setup("abc one\ndef two");
+      await fs.mkdir(path.join(run.cwd, "dok"), { recursive: true });
+      await fs.writeFile(path.join(run.cwd, "dok", "run-summary.md"), "All went fine.");
+      run.stageRuns.push({ phaseId: "dok", runId: "r1", attempt: 1, status: "done" });
+
+      await runOutputs(service, run, prWorkflow);
+
+      expect(run.status).toBe("done");
+      expect(run.runOutcome).toBe("pr-opened");
+      const md = await fs.readFile(path.join(run.cwd, "output", "summary.md"), "utf8");
+      expect(md).toContain("outcome: pr-opened");
+      expect(md).toContain("commitsAhead: 2");
+      expect(md).toContain("All went fine.");
+      expect(JSON.parse(await fs.readFile(path.join(run.cwd, "run.json"), "utf8")).runOutcome).toBe(
+        "pr-opened",
+      );
+      expect((await service.readArtifact(RUN_ID, "summary.md"))?.content).toBe(md);
+    });
+
+    it("0 commits ahead with a pr sink and no PR url → no-change-needed", async () => {
+      const { service, run, d } = await setup("");
+      d.workspace.openPr.mockResolvedValueOnce(null);
+      await runOutputs(service, run, prWorkflow);
+      expect(run.runOutcome).toBe("no-change-needed");
+    });
+
+    it("a throwing summary step never changes the run status", async () => {
+      const { service, run, d } = await setup("abc one");
+      (d.workspace as Record<string, unknown>).commitLog = vi.fn(async () => {
+        throw new Error("boom");
+      });
+      vi.spyOn(fs, "mkdir").mockRejectedValueOnce(new Error("disk"));
+      await runOutputs(service, run, prWorkflow);
+      expect(run.status).toBe("done");
+    });
+  });
+
   it("pr sink: threads the matched project's prOpenMode: draft into openPr (NS2 F0b)", async () => {
     const workflow: Workflow = {
       id: "delivery",

@@ -1108,6 +1108,7 @@ function workflowRunToView(
     startedAt: r.startedAt,
     logBase: null,
     taskId: r.taskId,
+    ...(r.runOutcome ? { runOutcome: r.runOutcome } : {}),
     parked: w.parked,
     ...(approval ? { approvalId: approval.id } : {}),
     resumeAt: r.resumeAt,

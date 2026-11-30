@@ -2,6 +2,7 @@ import { renderWithProviders as render, screen } from "../../../test/render";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { RunView } from "../run";
+import { RunOutcomeBadgeTestId } from "./RunOutcomeBadge";
 import { TaskCard } from "./TaskCard";
 
 const run: RunView = {
@@ -145,5 +146,22 @@ describe("TaskCard", () => {
     );
     await userEvent.click(screen.getByRole("button"));
     expect(onSelect).toHaveBeenCalledWith("run-1");
+  });
+
+  it("labels a run whose outcome is needs-decision", () => {
+    const props = {
+      glyph: "bot",
+      now: NOW,
+      onSelect: () => {},
+      selected: false,
+      startedLabel: "před 5 m",
+      stateLabel: "hotovo",
+    } as const;
+    const { rerender } = render(<TaskCard {...props} run={{ ...run, status: "done" }} />);
+    expect(screen.queryByTestId(RunOutcomeBadgeTestId.Root)).not.toBeInTheDocument();
+    rerender(
+      <TaskCard {...props} run={{ ...run, status: "done", runOutcome: "needs-decision" }} />,
+    );
+    expect(screen.getByTestId(RunOutcomeBadgeTestId.Root)).toHaveTextContent("Čeká na rozhodnutí");
   });
 });

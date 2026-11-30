@@ -20,11 +20,14 @@ import { useTaskRunChangesQuery } from "../queries/useTaskRunChangesQuery";
 import { useTaskRunFilesQuery } from "../queries/useTaskRunFilesQuery";
 import { type RunView, isMarkdownFilename, runOutputHref, runTitle } from "../run";
 import { MODE_TONE, type RunMode } from "../runDetailModel";
+import { parseRunSummary } from "../runSummary";
+import { RunOutcomeBadge } from "./RunOutcomeBadge";
 
 export enum RunOutputViewTestId {
   Root = "run-output-view",
   Title = "run-output-title",
   Pending = "run-output-pending",
+  Summary = "run-output-summary",
   Open = "run-output-open",
   ContinueTask = "run-output-continue",
   Changes = "run-output-changes",
@@ -104,6 +107,14 @@ export function RunOutputView({ run, mode, onOpenFolder, onContinueTask }: RunOu
     run.outputArtifactName ?? "",
     kind === "markdown" && workflow && !!run.outputArtifactName,
   );
+  // The engine's summary.md (finished workflow runs); older runs 404 → no data → the view is unchanged.
+  const { data: summaryFile } = useRunArtifactQuery(
+    run.runId,
+    "summary.md",
+    workflow && (mode === "done" || mode === "stopped" || mode === "error"),
+  );
+  const summary = summaryFile?.content ? parseRunSummary(summaryFile.content) : undefined;
+  const outcome = summary?.outcome ?? run.runOutcome;
   const { data: files } = useTaskRunFilesQuery(run.runId, kind === "folder" && workflow);
 
   const { data: changes } = useTaskRunChangesQuery(
@@ -190,6 +201,21 @@ export function RunOutputView({ run, mode, onOpenFolder, onContinueTask }: RunOu
           )}
         </Stack>
       </Stack>
+
+      {summary && (
+        <Container maxWidth="760px">
+          <Panel data-testid={RunOutputViewTestId.Summary} padding="250">
+            <Stack gap="125">
+              {outcome && (
+                <Container>
+                  <RunOutcomeBadge outcome={outcome} />
+                </Container>
+              )}
+              <Markdown escapeHtml source={summary.body} />
+            </Stack>
+          </Panel>
+        </Container>
+      )}
 
       {pendingKey && (
         <Card borderStyle="dashed" data-testid={RunOutputViewTestId.Pending}>
