@@ -232,6 +232,14 @@ reference example for a new resource.
 
 ---
 
+## Recipes: agents, skills, workflows
+
+- **Agent = generic role** (`publisher`, `reviewer`): universal rules + tools, never site/product steps. Reuse an existing role before creating an agent.
+- **Skill = specific know-how** (one site/tool/API/domain: `kdp-publishing`): every site-specific step, field and trap.
+- **Workflow = wiring**: phases pick an agent + attach one `skill:` (engine injects the body) + a `prompt:`. No workflow that only wraps one agent+skill pair without extra steps.
+- Prefer extending a skill or workflow over adding agents; never duplicate universal rules into skills or site rules into agents.
+- Source of truth: `~/Documents/AI/ZibbyOS/recipes/skills/recipe-authoring.md`; schema/engine docs in `docs/api/workflows.md`, `docs/api/agent-factory.md`.
+
 ## Design system
 
 The DS (`libs/design-system`) is the **default source of UI primitives** for all generated components.

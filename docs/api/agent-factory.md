@@ -142,3 +142,7 @@ automation's ref. Deterministic — no `claude` run, same posture as
   (the dismissed proposal record is remembered), whereas rejecting its approval on the
   approvals page leaves no such memory, so the same pattern can be re-proposed on a
   later run. Reject there only when you want it to be eligible again.
+
+## Authoring note
+
+A drafted `auto-*` candidate is only a proposal; before approving, check whether an existing generic role plus a skill covers it (see the `recipe-authoring` skill, `~/Documents/AI/ZibbyOS/recipes/skills/recipe-authoring.md`) — prefer that over a new agent.
