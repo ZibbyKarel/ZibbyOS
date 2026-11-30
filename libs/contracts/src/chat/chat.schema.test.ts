@@ -403,3 +403,30 @@ describe("chat gate schemas", () => {
     expect(ChatGateDecisionSchema.safeParse({ decision: "pending" }).success).toBe(false);
   });
 });
+
+describe("file / page widgets", () => {
+  it("accepts a file widget and rejects a malformed fileId", () => {
+    const ok = { kind: "file", fileId: "0123456789abcdef", path: "/Users/x/a.md" };
+    expect(ChatWidgetSchema.safeParse(ok).success).toBe(true);
+    expect(ChatWidgetSchema.safeParse({ ...ok, fileId: "XYZ" }).success).toBe(false);
+  });
+
+  it("accepts internal page paths", () => {
+    for (const path of ["/knowledge/brain", "/governance/autonomy?x=1"]) {
+      expect(ChatWidgetSchema.safeParse({ kind: "page", path }).success).toBe(true);
+    }
+  });
+
+  it("rejects non-internal page paths", () => {
+    for (const path of [
+      "//evil.com",
+      "/\\evil.com",
+      "https://x.com",
+      "javascript:alert(1)",
+      "knowledge/brain",
+      "/a b",
+    ]) {
+      expect(ChatWidgetSchema.safeParse({ kind: "page", path }).success, path).toBe(false);
+    }
+  });
+});

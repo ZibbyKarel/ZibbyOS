@@ -107,6 +107,16 @@ export const HttpUrlSchema = z
     { message: "Only http(s) URLs" },
   );
 
+/** Id of a file registered for the chat file panel (16 hex chars). */
+export const ChatFileIdSchema = z.string().regex(/^[0-9a-f]{16}$/);
+export type ChatFileId = z.infer<typeof ChatFileIdSchema>;
+
+/** An in-app path: starts with `/`, not `//` or `/\`, no backslash, no whitespace. */
+export const InternalPathSchema = z
+  .string()
+  .max(512)
+  .regex(/^\/(?![\/\\])[^\\\s]*$/);
+
 const widgetBase = {
   /** Optional heading override; the card has a localized default per kind. */
   title: z.string().min(1).max(120).optional(),
@@ -178,6 +188,19 @@ export const ChatWidgetSchema = z.discriminatedUnion("kind", [
    * http/https only — the desktop app shows it in its own browser view, anything else gets a link.
    */
   z.object({ kind: z.literal("web"), url: HttpUrlSchema, ...widgetBase }),
+  /**
+   * A local file shown in the side panel. Emitted only by `show_file`, never `show_widget`.
+   */
+  z.object({
+    kind: z.literal("file"),
+    fileId: ChatFileIdSchema,
+    path: z.string().min(1).max(1024),
+    ...widgetBase,
+  }),
+  /**
+   * An internal ZibbyOS page shown in the side panel. Emitted only by `open_page`, never `show_widget`.
+   */
+  z.object({ kind: z.literal("page"), path: InternalPathSchema, ...widgetBase }),
   /**
    * One held chat tool call awaiting Approve / Reject (a `kind:"chat"` approval). A reference like
    * the others: the card loads the approval live. Emitted only by the chat gate, never `show_widget`.

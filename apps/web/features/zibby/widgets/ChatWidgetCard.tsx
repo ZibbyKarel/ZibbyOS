@@ -53,6 +53,9 @@ export function ChatWidgetCard({ widget, onPrompt }: ChatWidgetCardProps) {
       return <WebWidgetCard widget={widget} />;
     case "approval":
       return <ChatApprovalWidgetCard widget={widget} />;
+    case "file":
+    case "page":
+      return null; // Task 5
     default: {
       const unreachable: never = widget;
       return unreachable;
