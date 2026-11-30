@@ -280,6 +280,9 @@ function useHeaderTrailing() {
   };
 }
 
+/** Pages that skip the content max-width cap (the dashboard is already full-bleed). */
+const FULL_WIDTH_PATHS: string[] = [];
+
 function AppShellChrome({ children }: { children: ReactNode }) {
   const t = useTranslations("common");
   const tShell = useTranslations("shell");
@@ -342,6 +345,7 @@ function AppShellChrome({ children }: { children: ReactNode }) {
               </>
             }
             fullBleed={pathname === "/dashboard"}
+            fullWidth={FULL_WIDTH_PATHS.some((p) => pathname.startsWith(p))}
             header={
               phone ? (
                 <MobileToolbar

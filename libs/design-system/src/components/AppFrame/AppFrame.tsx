@@ -39,6 +39,8 @@ export interface AppFrameProps {
    *  the content wrapper the full height of `<main>` and stops `<main>` from scrolling.
    *  Default `false` leaves every other page unchanged. */
   fullBleed?: boolean;
+  /** Opt out of the default max-width cap on page content. Default `false`. */
+  fullWidth?: boolean;
   skipLinkLabel?: string;
   ref?: Ref<HTMLDivElement>;
 }
@@ -59,6 +61,7 @@ export function AppFrame({
   dock,
   children,
   fullBleed = false,
+  fullWidth = false,
   skipLinkLabel = "Skip to main content",
   ref,
 }: AppFrameProps) {
@@ -141,7 +144,14 @@ export function AppFrame({
             }}
             tabIndex={-1}
           >
-            <div className={cn("w-full", fullBleed && "h-full", dock && !fullBleed && "pb-[72px]")}>
+            <div
+              className={cn(
+                "w-full",
+                !fullWidth && !fullBleed && "mx-auto max-w-[1440px]",
+                fullBleed && "h-full",
+                dock && !fullBleed && "pb-[72px]",
+              )}
+            >
               {children}
             </div>
           </main>
