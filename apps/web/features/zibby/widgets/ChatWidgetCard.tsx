@@ -6,8 +6,10 @@ import { ChatApprovalWidgetCard } from "./ChatApprovalWidgetCard";
 import { BriefingWidgetCard } from "./BriefingWidgetCard";
 import { CanvasWidgetCard } from "./CanvasWidgetCard";
 import { CiWidgetCard } from "./CiWidgetCard";
+import { FileWidgetCard } from "./FileWidgetCard";
 import { IssuesWidgetCard } from "./IssuesWidgetCard";
 import { MentionsWidgetCard } from "./MentionsWidgetCard";
+import { PageWidgetCard } from "./PageWidgetCard";
 import { PrRepliesWidgetCard } from "./PrRepliesWidgetCard";
 import { ProjectStatusWidgetCard } from "./ProjectStatusWidgetCard";
 import { PrsWidgetCard } from "./PrsWidgetCard";
@@ -54,8 +56,9 @@ export function ChatWidgetCard({ widget, onPrompt }: ChatWidgetCardProps) {
     case "approval":
       return <ChatApprovalWidgetCard widget={widget} />;
     case "file":
+      return <FileWidgetCard widget={widget} />;
     case "page":
-      return null; // Task 5
+      return <PageWidgetCard widget={widget} />;
     default: {
       const unreachable: never = widget;
       return unreachable;

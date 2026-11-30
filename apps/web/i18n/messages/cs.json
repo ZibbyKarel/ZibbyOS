@@ -1344,6 +1344,18 @@
       "full": "Na celou obrazovku",
       "backToChat": "Zpět do chatu"
     },
+    "file": {
+      "card": {
+        "open": "Otevřít",
+        "openInBrowser": "Otevřít v prohlížeči"
+      }
+    },
+    "page": {
+      "card": {
+        "open": "Otevřít",
+        "openInApp": "Přejít na stránku"
+      }
+    },
     "web": {
       "card": {
         "open": "Otevřít",
