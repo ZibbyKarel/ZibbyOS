@@ -358,10 +358,10 @@ describe("pull requests", () => {
 
   it("teams match on reviewTeam", () => {
     const all = [
-      pr({ number: 1, reviewTeam: "o/blue" }),
-      pr({ number: 2, reviewTeam: "o/red" }),
-      pr({ number: 3 }),
-      pr({ number: 4, reviewTeam: "o/blue" }),
+      pr({ number: 1, bucket: "to-review", reviewTeam: "o/blue" }),
+      pr({ number: 2, bucket: "to-review", reviewTeam: "o/red" }),
+      pr({ number: 3, bucket: "to-review" }),
+      pr({ number: 4, bucket: "to-review", reviewTeam: "o/blue" }),
     ];
     const nums = (teams: string[]) =>
       prTree("p", all, none, { teams }, ago).nodes.map((n) => n.row.number);
@@ -373,6 +373,7 @@ describe("pull requests", () => {
   it("a PR requesting several teams passes a pick of any of them", () => {
     const multi = pr({
       number: 1,
+      bucket: "to-review",
       reviewTeam: "shoptet/backend",
       reviewTeams: ["shoptet/backend", "shoptet/devrel-team"],
     });
@@ -381,15 +382,29 @@ describe("pull requests", () => {
   });
 
   it("a PR authored by a team member passes that team's pick", () => {
-    const all = [pr({ number: 1, authorTeams: ["shoptet/devrel-team"] }), pr({ number: 2 })];
+    const all = [
+      pr({ number: 1, authorTeams: ["shoptet/devrel-team"] }),
+      pr({ number: 2, bucket: "to-review" }),
+    ];
     const picked = prTree("p", all, none, { teams: ["shoptet/devrel-team"] }, ago);
     expect(picked.nodes.map((n) => n.row.number)).toEqual(["#1"]);
   });
 
+  it("a team pick still shows my PRs and ones asked of me directly", () => {
+    const all = [
+      pr({ number: 1 }),
+      pr({ number: 2, bucket: "to-review", reviewReason: "direct", authorTeams: ["o/other"] }),
+      pr({ number: 3, bucket: "to-review", reviewReason: "team", reviewTeam: "o/other" }),
+      pr({ number: 4, bucket: "to-review", reviewReason: "team", reviewTeam: "o/blue" }),
+    ];
+    const picked = prTree("p", all, none, { teams: ["o/blue"] }, ago);
+    expect(picked.nodes.map((n) => n.row.number).sort()).toEqual(["#1", "#2", "#4"]);
+  });
+
   it("offers only configured teams (by name) plus uncovered saved defaults", () => {
     const all = [
-      pr({ number: 1, reviewTeam: "shoptet/devrel-team" }),
-      pr({ number: 2, reviewTeam: "shoptet/other" }),
+      pr({ number: 1, bucket: "to-review", reviewTeam: "shoptet/devrel-team" }),
+      pr({ number: 2, bucket: "to-review", reviewTeam: "shoptet/other" }),
     ];
     const configured = [
       { id: "devrel", name: "DevRel", slug: "devrel-team", companyId: "shoptet" },

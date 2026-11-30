@@ -346,13 +346,13 @@ export function prTree(
   const owner = prOwner(pick);
   const visible = all.filter((p) => passesFilters(filters, p));
   const shown = new Set(visible.map((p) => p.url));
-  // AND across groups, OR within one; an empty group doesn't filter.
-  const teamHit = (p: InboxPr) => {
-    const requested = prTeamsOf(p);
-    return (
-      !pick.teams?.length || requested.some((rt) => pick.teams?.some((v) => teamSlugMatches(rt, v)))
-    );
-  };
+  // AND across groups, OR within one; an empty group doesn't filter. The team group means "relevant
+  // to me": my own PRs and ones asked of me directly always pass, the rest must match a picked team.
+  const teamHit = (p: InboxPr) =>
+    !pick.teams?.length ||
+    p.bucket === "mine" ||
+    p.reviewReason === "direct" ||
+    prTeamsOf(p).some((rt) => pick.teams?.some((v) => teamSlugMatches(rt, v)));
   const hit = visible.filter(
     (p) =>
       (!pick.review?.length || pick.review.includes(prReviewFilter(prReviewState(p)))) &&
