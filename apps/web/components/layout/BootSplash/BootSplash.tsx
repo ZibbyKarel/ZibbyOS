@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Splash } from "@zibby/design-system";
+import { useIsEmbedded } from "../../../hooks/useIsEmbedded";
 
 function dayPart(hour: number): "morning" | "afternoon" | "evening" {
   return hour < 11 ? "morning" : hour < 18 ? "afternoon" : "evening";
@@ -32,6 +33,8 @@ export function BootSplash({ children }: BootSplashProps) {
   const [ready, setReady] = useState(false);
   const [visible, setVisible] = useState(true);
   const [hour] = useState(() => new Date().getHours());
+  // Inside the chat's page panel the host app already booted — no second splash.
+  const embedded = useIsEmbedded();
   // Operator decision (2026-11-19): a fixed butler address ("Pane"), not the operator's name.
   const greeting = t(`brand.splashGreeting.${dayPart(hour)}`);
 
@@ -43,7 +46,7 @@ export function BootSplash({ children }: BootSplashProps) {
   return (
     <>
       {children}
-      {visible && (
+      {visible && !embedded && (
         <Splash
           footer={t("loading.footer")}
           greeting={greeting}

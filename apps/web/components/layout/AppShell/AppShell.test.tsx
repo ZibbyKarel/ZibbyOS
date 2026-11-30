@@ -423,3 +423,62 @@ describe("AppShell phone layout", () => {
     expect(screen.getByTestId(`${MenuButtonTestId.Item}-new-note`)).toBeInTheDocument();
   });
 });
+
+// The chat's page panel shows an internal route in a same-origin iframe: inside it the shell
+// renders only the page, never a second nav / Zibby overlay (no nested chat).
+describe("AppShell — embedded in a frame", () => {
+  const originalTop = Object.getOwnPropertyDescriptor(window, "top");
+  afterEach(() => {
+    if (originalTop) Object.defineProperty(window, "top", originalTop);
+    mockPath = "/chat";
+  });
+
+  const expectNoChrome = () => {
+    expect(screen.queryByTestId(AppFrameTestId.Root)).toBeNull();
+    expect(screen.queryByTestId(AppHeaderTestId.Nav)).toBeNull();
+    expect(screen.queryByTestId(SubNavTestId.Root)).toBeNull();
+    expect(screen.queryByTestId(ZibbyModeControlTestId.Root)).toBeNull();
+    expect(screen.queryByTestId(ZibbyOverlayTestId.Root)).toBeNull();
+  };
+
+  it("renders only the page content, inside the embedded scroll container", () => {
+    Object.defineProperty(window, "top", { value: {}, configurable: true });
+    renderWithProviders(
+      <AppShell>
+        <div>obsah stránky</div>
+      </AppShell>,
+    );
+    expect(screen.getByTestId(AppShellTestId.Embedded)).toHaveTextContent("obsah stránky");
+    expectNoChrome();
+  });
+
+  it("stays chrome-free after in-frame navigation to another route", () => {
+    Object.defineProperty(window, "top", { value: {}, configurable: true });
+    mockPath = "/knowledge/brain";
+    const { rerender } = renderWithProviders(
+      <AppShell>
+        <div>první</div>
+      </AppShell>,
+    );
+    mockPath = "/governance/autonomy";
+    rerender(
+      <AppShell>
+        <div>druhá</div>
+      </AppShell>,
+    );
+    expect(screen.getByTestId(AppShellTestId.Embedded)).toHaveTextContent("druhá");
+    expectNoChrome();
+  });
+
+  it("renders the full chrome in a top-level window", () => {
+    renderWithProviders(
+      <AppShell>
+        <div>obsah stránky</div>
+      </AppShell>,
+    );
+    expect(screen.queryByTestId(AppShellTestId.Embedded)).toBeNull();
+    expect(screen.getByTestId(AppFrameTestId.Root)).toBeInTheDocument();
+    expect(screen.getByTestId(AppHeaderTestId.Nav)).toBeInTheDocument();
+    expect(screen.getByTestId(ZibbyModeControlTestId.Root)).toBeInTheDocument();
+  });
+});

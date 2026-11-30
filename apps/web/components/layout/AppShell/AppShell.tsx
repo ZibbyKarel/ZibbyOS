@@ -4,11 +4,13 @@ import { type ReactNode, Suspense, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
+  APP_FRAME_MAIN_CONTENT_ID,
   AppFrame,
   AppHeader,
   BrandMark,
   type BrandMarkState,
   Button,
+  Container,
   MobileMenu,
   MobileToolbar,
   SectionTrack,
@@ -29,6 +31,7 @@ import { useInboxCounts } from "../../../features/inbox/useInboxCounts";
 import { useApprovalsQuery } from "../../../features/approvals/queries";
 import { useRunsQuery } from "../../../features/runs/queries";
 import { useIsPhone } from "../../../hooks/useIsPhone";
+import { useIsEmbedded } from "../../../hooks/useIsEmbedded";
 import { NotificationBell } from "../../../features/notifications";
 import {
   ApprovalNotifier,
@@ -54,6 +57,7 @@ import { SECTIONS, type SectionId, type SubTabConfig, sectionForPath } from "../
 export enum AppShellTestId {
   PinToggle = "app-shell-pin-toggle",
   PageActions = "app-shell-page-actions",
+  Embedded = "app-shell-embedded",
 }
 
 /** `/<kind>/<id>` (and its sub-tabs) — a company/project/team detail
@@ -428,6 +432,9 @@ function AppShellChrome({ children }: { children: ReactNode }) {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
+  // Inside the chat's page panel (an iframe) only the page renders — no nav, no second Zibby
+  // overlay/chat, no notifier. The providers stay: pages may read them.
+  const embedded = useIsEmbedded();
   return (
     <CatalogProvider>
       {/* NewTaskProvider stays the outer provider — see `SectionSubNav`'s
@@ -435,10 +442,24 @@ export function AppShell({ children }: { children: ReactNode }) {
       <NewTaskProvider>
         <ChatProvider>
           <ZibbyLiveProvider>
-            <ApprovalNotifier />
-            <Suspense>
-              <AppShellChrome>{children}</AppShellChrome>
-            </Suspense>
+            {embedded ? (
+              <Container
+                as="main"
+                data-testid={AppShellTestId.Embedded}
+                height="100%"
+                id={APP_FRAME_MAIN_CONTENT_ID}
+                overflow="auto"
+              >
+                <Suspense>{children}</Suspense>
+              </Container>
+            ) : (
+              <>
+                <ApprovalNotifier />
+                <Suspense>
+                  <AppShellChrome>{children}</AppShellChrome>
+                </Suspense>
+              </>
+            )}
           </ZibbyLiveProvider>
         </ChatProvider>
       </NewTaskProvider>
