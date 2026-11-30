@@ -444,8 +444,10 @@ Two more card-emitting tools (like `open_url`), each pushing its widget through
   (denial reasons above come back as `Cannot show this file: <reason>`), then pushes
   `{kind: "file", fileId, path, title?}`. The card opens the file in the side panel: image
   (`png jpg jpeg gif webp svg avif`), markdown (`md markdown`), text/code (`txt json yaml yml ts
-tsx js mjs css csv log py sh toml xml`, first 1 MB only) or html (`html htm`, rendered in a
-  sandboxed iframe from `GET /api/files/:fileId`, scripts blocked).
+tsx js mjs css csv log py sh toml xml`, first 1,048,576 characters only) or html (`html htm`, rendered in a
+  sandboxed iframe from `GET /api/files/:fileId`, scripts blocked). Paths under `~/Library` are
+  denied like other secret-ish locations. The endpoint answers with `X-Content-Type-Options: nosniff`,
+  `Cache-Control: no-store` and (for html) `Content-Security-Policy: sandbox`.
 - `open_page({path, title?})` — pushes `{kind: "page", path, title?}`. `path` must pass
   `InternalPathSchema` (starts with `/`, not `//` or `/\`, no backslash or whitespace, <= 512 chars),
   so `//evil.com`, `https://x` and `javascript:` fail validation. The card opens the screen in a

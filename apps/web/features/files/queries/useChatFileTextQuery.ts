@@ -18,6 +18,8 @@ export function useChatFileTextQuery(fileId: string) {
     queryKey: getChatFileTextQueryKey(fileId),
     // A local file that failed (404 / refused) won't succeed on a retry — show the error at once.
     retry: false,
+    // The file can be edited between views: always refetch when it is shown again.
+    staleTime: 0,
     queryFn: async () => {
       const res = await fetch(chatFileUrl(fileId));
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

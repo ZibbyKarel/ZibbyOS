@@ -27,10 +27,23 @@ describe("FilesController", () => {
     const out = await controller.openFile("aaaaaaaaaaaaaaaa", r);
     expect(out.getHeaders()).toMatchObject({
       type: "text/html; charset=utf-8",
-      disposition: 'inline; filename="page.html"',
+      disposition: `inline; filename="page.html"; filename*=UTF-8''page.html`,
     });
     expect(r.setHeader).toHaveBeenCalledWith("Content-Security-Policy", "sandbox");
     expect(r.setHeader).toHaveBeenCalledWith("X-Content-Type-Options", "nosniff");
+    expect(r.setHeader).toHaveBeenCalledWith("Cache-Control", "no-store");
+  });
+
+  it("serves a Czech filename with an ASCII fallback and a filename* header", async () => {
+    const name = "poznámka-č.md";
+    files["ffffffffffffffff"] = path.join(dir, name);
+    await writeFile(files["ffffffffffffffff"], "# ahoj");
+    const out = await controller.openFile("ffffffffffffffff", res());
+    const { disposition } = out.getHeaders();
+    expect(disposition).toContain(`filename*=UTF-8''${encodeURIComponent(name)}`);
+    expect(disposition).toContain('filename="pozn_mka-_.md"');
+
+    expect(disposition).toMatch(/^[\x20-\x7e]*$/);
   });
 
   it("serves png as image/png", async () => {

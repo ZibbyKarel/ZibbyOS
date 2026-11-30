@@ -50,12 +50,22 @@ export class FilesController {
       () => null,
     );
     if (!handle) throw new NotFoundException("File not found");
-    const name = path.basename(filePath);
-    res.setHeader("Content-Security-Policy", "sandbox");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    return new StreamableFile(createReadStream(filePath, { fd: handle }), {
-      type: CONTENT_TYPES[path.extname(name).toLowerCase()] ?? "application/octet-stream",
-      disposition: `inline; filename="${name.replace(/["\\\r\n]/g, "_")}"`,
-    });
+    try {
+      const name = path.basename(filePath);
+      // A raw non-ASCII / quote char in the header throws ERR_INVALID_CHAR: ASCII fallback + RFC 5987 name.
+      const ascii = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
+      const disposition = `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+      res.setHeader("Content-Security-Policy", "sandbox");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "no-store");
+      return new StreamableFile(createReadStream(filePath, { fd: handle }), {
+        type: CONTENT_TYPES[path.extname(name).toLowerCase()] ?? "application/octet-stream",
+        disposition,
+      });
+    } catch (err) {
+      // The stream never took ownership of the fd, so close it here.
+      await handle.close().catch(() => undefined);
+      throw err;
+    }
   }
 }
