@@ -185,7 +185,7 @@ function denyNeedsBranch(
 }
 
 /** The ZibbyOS data dir and the dirs holding the gate rules / policy / approvals. */
-function protectedDirs(): string[] {
+export function protectedDirs(): string[] {
   const dirs = new Set<string>();
   for (const d of [
     dataDir(),

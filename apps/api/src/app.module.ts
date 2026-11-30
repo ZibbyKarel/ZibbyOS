@@ -13,6 +13,7 @@ import { BriefingModule } from "./briefing/briefing.module";
 import { BriefingTranscriptSinkModule } from "./briefing/briefing-transcript-sink.module";
 import { BudgetModule } from "./budget/budget.module";
 import { ChatModule } from "./chat/chat.module";
+import { FilesModule } from "./files/files.module";
 import { ChannelsModule } from "./channels/channels.module";
 import { CommandsModule } from "./commands/commands.module";
 import { CompaniesModule } from "./companies/companies.module";
@@ -143,6 +144,7 @@ import { InstanceLockReleaser } from "./shared/instance-role";
     EventsModule,
     BudgetModule,
     ChatModule,
+    FilesModule,
     SpeechModule,
     TasksModule,
     // Phase 116b: the automation attachment-sweep contributor — see the module doc

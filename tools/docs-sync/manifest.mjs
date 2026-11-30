@@ -23,6 +23,7 @@ export const API_MODULE_DOC_MAP = {
   budget: "docs/api/budget.md",
   channels: "docs/api/channels.md",
   chat: "docs/api/chat.md",
+  files: "docs/api/chat.md",
   commands: "docs/api/extensibility.md",
   companies: "docs/api/companies.md",
   "connected-services": "docs/api/connected-services.md",

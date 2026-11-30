@@ -1,0 +1,53 @@
+import { createReadStream } from "node:fs";
+import path from "node:path";
+import { Controller, Get, NotFoundException, Param, Res, StreamableFile } from "@nestjs/common";
+import { ChatFileIdSchema } from "@zibby/contracts";
+import type { Response } from "express";
+import { ChatFilesService } from "./chat-files.service";
+
+const TEXT = "text/plain; charset=utf-8";
+const CONTENT_TYPES: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".avif": "image/avif",
+  ".md": "text/markdown; charset=utf-8",
+  ".markdown": "text/markdown; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".htm": "text/html; charset=utf-8",
+  ...Object.fromEntries(
+    "txt json yaml yml ts tsx js mjs css csv log py sh toml xml"
+      .split(" ")
+      .map((ext) => [`.${ext}`, TEXT]),
+  ),
+};
+
+/**
+ * Streams the bytes of a file the chat registered via `ChatFilesService` (todo-44). Raw `@Get`
+ * like the task attachments route: binary streaming doesn't fit the ts-rest JSON contract. Only
+ * registered ids are served, each re-checked at read time; `CSP: sandbox` keeps an HTML file
+ * from running scripts even when opened directly.
+ */
+@Controller()
+export class FilesController {
+  constructor(private readonly files: ChatFilesService) {}
+
+  @Get("/api/files/:fileId")
+  async openFile(
+    @Param("fileId") fileId: string,
+    @Res({ passthrough: true }) res: Pick<Response, "setHeader">,
+  ): Promise<StreamableFile> {
+    if (!ChatFileIdSchema.safeParse(fileId).success) throw new NotFoundException("File not found");
+    const filePath = await this.files.resolve(fileId);
+    if (!filePath) throw new NotFoundException("File not found");
+    const name = path.basename(filePath);
+    res.setHeader("Content-Security-Policy", "sandbox");
+    return new StreamableFile(createReadStream(filePath), {
+      type: CONTENT_TYPES[path.extname(name).toLowerCase()] ?? "application/octet-stream",
+      disposition: `inline; filename="${name.replace(/["\\\r\n]/g, "_")}"`,
+    });
+  }
+}

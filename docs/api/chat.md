@@ -419,6 +419,22 @@ is suppressed, so each card appears exactly once. With no turn in flight the too
 an error to the model. Showing a card is read-only — any action on a card (approve,
 reject, "fix it") is the operator's click and goes through the normal gated endpoints.
 
+### File registry — `GET /api/files/:fileId` (todo-44, `apps/api/src/files/`)
+
+`ChatFilesService` keeps the files the chat explicitly showed in
+`<dataDir>/chat-files.json` (`fileId` → realpath, `fileId` = first 16 hex of the
+sha256 of the realpath). Only registered ids are served. `register(path)` resolves the
+realpath and refuses it (`fileDenial`) when it is outside the home dir, has any
+dot-segment (`.ssh`, `.env`, `.git`, …), sits in a protected dir (`protectedDirs()` from
+`chat-gate.service.ts`: the ZibbyOS data dir and the gate-rules / policy / approvals dirs),
+or has a secret-looking basename (`*.pem|key|p12|pfx`, `id_*`, `*credential*`, `*secret*`,
+`*token*`), or is not a regular file. `resolve(fileId)` re-runs every check at read time and
+requires the realpath to be unchanged, so a file later swapped for a symlink to a secret is
+not served. The raw `@Get` (binary stream, not ts-rest — same precedent as task
+attachments) 404s a malformed or unknown id, sets the content type from the extension
+(default `application/octet-stream`), `inline` disposition, and `Content-Security-Policy:
+sandbox` so an HTML file can't run scripts even when opened directly.
+
 ### Auth on `/api/chat/mcp` (`ChatMcpAuthGuard`)
 
 `POST /api/chat/mcp` carries a real tool surface (6 privileged tools) on an
