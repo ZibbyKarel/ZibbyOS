@@ -13,6 +13,7 @@ import {
 import { z } from "zod";
 import { AutopilotService } from "../autopilot/autopilot.service";
 import { CanvasStore, CanvasStoreError, codeVersionOf } from "../canvas/canvas.store";
+import { ChatFilesService } from "../files/chat-files.service";
 import { parsePrUrl } from "../git-host/git-host-url";
 import { ChatMcpAuthGuard } from "./chat-mcp-auth.guard";
 import { ChatToolResultRegistry } from "./chat-tool-result.registry";
@@ -130,6 +131,7 @@ export class ChatMcpController {
     private readonly toolResults: ChatToolResultRegistry,
     private readonly selfApi: SelfApiExecutor,
     private readonly canvases: CanvasStore,
+    private readonly chatFiles: ChatFilesService,
     @Optional() private readonly autopilot?: AutopilotService,
   ) {}
 
@@ -514,6 +516,61 @@ export class ChatMcpController {
         const shown = this.toolResults.pushWidget(conversationId, parsed.data);
         if (!shown) return errorText("No chat turn is in flight — the page could not be shown.");
         return text(`The page ${input.url} is now shown to the operator in the thread.`);
+      },
+    );
+
+    server.registerTool(
+      "show_file",
+      {
+        description:
+          "Show a file to the operator: a card in the thread that opens the file (image, " +
+          "markdown, text/code, html) in the side panel. Use it after you create or write a " +
+          "file, or when asked to show one. Absolute path.",
+        inputSchema: {
+          path: z.string().describe("Absolute path of the file."),
+          title: z.string().optional().describe("Optional card heading."),
+        },
+      },
+      async (input) => {
+        const reg = await this.chatFiles.register(input.path);
+        if (!reg.ok) return errorText(`Cannot show this file: ${reg.reason}`);
+        const parsed = ChatWidgetSchema.safeParse({
+          kind: "file",
+          fileId: reg.fileId,
+          path: reg.path,
+          ...(input.title ? { title: input.title } : {}),
+        });
+        if (!parsed.success) return errorText("Cannot show this file: invalid file reference.");
+        const shown = this.toolResults.pushWidget(conversationId, parsed.data);
+        if (!shown) return errorText("No chat turn is in flight — the file could not be shown.");
+        return text(`The file ${reg.path} is now shown to the operator in the thread.`);
+      },
+    );
+
+    server.registerTool(
+      "open_page",
+      {
+        description:
+          "Open a ZibbyOS screen next to the chat (e.g. Mozek `/knowledge/brain`, autonomy " +
+          "levels `/governance/autonomy`). Internal app path only, starting with '/'.",
+        inputSchema: {
+          path: z.string().describe("Internal ZibbyOS path starting with '/'."),
+          title: z.string().optional().describe("Optional card heading."),
+        },
+      },
+      async (input) => {
+        const parsed = ChatWidgetSchema.safeParse({
+          kind: "page",
+          path: input.path,
+          ...(input.title ? { title: input.title } : {}),
+        });
+        if (!parsed.success)
+          return errorText(
+            "Invalid page: only an internal ZibbyOS path starting with '/' can be opened.",
+          );
+        const shown = this.toolResults.pushWidget(conversationId, parsed.data);
+        if (!shown) return errorText("No chat turn is in flight — the page could not be shown.");
+        return text(`The page ${input.path} is now shown to the operator in the thread.`);
       },
     );
 

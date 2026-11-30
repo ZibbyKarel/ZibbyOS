@@ -6,6 +6,7 @@ import { MachineModule } from "../machine/machine.module";
 import { CanvasModule } from "../canvas/canvas.module";
 import { BriefingModule } from "../briefing/briefing.module";
 import { CompaniesModule } from "../companies/companies.module";
+import { FilesModule } from "../files/files.module";
 import { KbReaderService } from "../kb/kb-reader.service";
 import { KbModule } from "../kb/kb.module";
 import { MemoryModule } from "../memory/memory.module";
@@ -63,6 +64,7 @@ export function resolveChatDir(): string {
   // tags (one-directional edges; none import chat).
   imports: [
     AgentsModule,
+    FilesModule,
     TasksModule,
     MemoryModule,
     BriefingModule,

@@ -986,6 +986,8 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
             name === "propose_pr_replies" ||
             name === "publish_canvas" ||
             name === "open_url" ||
+            name === "show_file" ||
+            name === "open_page" ||
             name === "set_canvas_params"
           )
             break;

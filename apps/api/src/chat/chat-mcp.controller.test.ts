@@ -8,6 +8,7 @@ import request from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { CanvasStore, CanvasStoreError } from "../canvas/canvas.store";
 import { AutopilotService } from "../autopilot/autopilot.service";
+import { ChatFilesService } from "../files/chat-files.service";
 import { ChatMcpAuthGuard } from "./chat-mcp-auth.guard";
 import { ChatMcpAuthService } from "./chat-mcp-auth.service";
 import { ChatMcpController } from "./chat-mcp.controller";
@@ -30,6 +31,7 @@ const canvasPublish = vi.fn();
 const canvasSetParams = vi.fn();
 const canvasGet = vi.fn();
 const canvasEffective = vi.fn();
+const registerFile = vi.fn();
 
 /**
  * HTTP e2e for the chat MCP endpoint's NEW auth guard (T9). Same real-listening-port
@@ -74,6 +76,7 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
             effective: canvasEffective,
           },
         },
+        { provide: ChatFilesService, useValue: { register: registerFile } },
         ChatToolResultRegistry,
         ChatMcpAuthService,
         ChatMcpAuthGuard,
@@ -104,6 +107,7 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
     canvasSetParams.mockReset();
     canvasGet.mockReset();
     canvasEffective.mockReset();
+    registerFile.mockReset();
   });
 
   const listToolsBody = {
@@ -168,6 +172,7 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
       "machine_rename",
       "open_folder",
       "open_maps",
+      "open_page",
       "open_url",
       "propose_pr_replies",
       "publish_canvas",
@@ -175,6 +180,7 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
       "recall_memory",
       "search_knowledge_base",
       "set_canvas_params",
+      "show_file",
       "show_widget",
     ]);
 
@@ -375,6 +381,58 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
     expect(shown).toEqual([{ kind: "web", url: "https://example.com/a" }]);
     for (const url of ["file:///etc/passwd", "javascript:alert(1)", "example.com"]) {
       const bad = await client.callTool({ name: "open_url", arguments: { url } });
+      expect(bad.isError).toBe(true);
+    }
+    expect(shown).toHaveLength(1);
+    off();
+    await client.close();
+  });
+
+  it("show_file pushes a file widget for an accepted path, errors on a rejected one", async () => {
+    const shown: unknown[] = [];
+    const off = toolResults.onWidget("conv-file", (w) => shown.push(w));
+    const client = new Client({ name: "chat-mcp-test-client", version: "1.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(
+        new URL(`${baseUrl}/api/chat/mcp?conversationId=conv-file`),
+        { requestInit: { headers: { Authorization: `Bearer ${auth.bearerToken}` } } },
+      ),
+    );
+    registerFile.mockResolvedValueOnce({
+      ok: true,
+      fileId: "0123456789abcdef",
+      path: "/real/a.md",
+    });
+    const ok = await client.callTool({ name: "show_file", arguments: { path: "/tmp/a.md" } });
+    expect(ok.isError).toBeFalsy();
+    expect(shown).toEqual([{ kind: "file", fileId: "0123456789abcdef", path: "/real/a.md" }]);
+    registerFile.mockResolvedValueOnce({ ok: false, reason: "secret path" });
+    const bad = await client.callTool({ name: "show_file", arguments: { path: "/x/.env" } });
+    expect(bad.isError).toBe(true);
+    expect(JSON.stringify(bad.content)).toContain("Cannot show this file: secret path");
+    expect(shown).toHaveLength(1);
+    off();
+    await client.close();
+  });
+
+  it("open_page pushes a page widget and rejects non-internal paths", async () => {
+    const shown: unknown[] = [];
+    const off = toolResults.onWidget("conv-page", (w) => shown.push(w));
+    const client = new Client({ name: "chat-mcp-test-client", version: "1.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(
+        new URL(`${baseUrl}/api/chat/mcp?conversationId=conv-page`),
+        { requestInit: { headers: { Authorization: `Bearer ${auth.bearerToken}` } } },
+      ),
+    );
+    const ok = await client.callTool({
+      name: "open_page",
+      arguments: { path: "/knowledge/brain" },
+    });
+    expect(ok.isError).toBeFalsy();
+    expect(shown).toEqual([{ kind: "page", path: "/knowledge/brain" }]);
+    for (const path of ["//evil.com", "https://x", "javascript:alert(1)"]) {
+      const bad = await client.callTool({ name: "open_page", arguments: { path } });
       expect(bad.isError).toBe(true);
     }
     expect(shown).toHaveLength(1);
