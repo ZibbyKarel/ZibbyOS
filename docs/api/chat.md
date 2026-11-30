@@ -435,6 +435,28 @@ attachments) 404s a malformed or unknown id, sets the content type from the exte
 (default `application/octet-stream`), `inline` disposition, and `Content-Security-Policy:
 sandbox` so an HTML file can't run scripts even when opened directly.
 
+### Files and pages in the side panel — `show_file`, `open_page` (todo-44)
+
+Two more card-emitting tools (like `open_url`), each pushing its widget through
+`ChatToolResultRegistry.pushWidget` (no turn in flight → error text):
+
+- `show_file({path, title?})` — registers the absolute path with `ChatFilesService.register`
+  (denial reasons above come back as `Cannot show this file: <reason>`), then pushes
+  `{kind: "file", fileId, path, title?}`. The card opens the file in the side panel: image
+  (`png jpg jpeg gif webp svg avif`), markdown (`md markdown`), text/code (`txt json yaml yml ts
+tsx js mjs css csv log py sh toml xml`, first 1 MB only) or html (`html htm`, rendered in a
+  sandboxed iframe from `GET /api/files/:fileId`, scripts blocked).
+- `open_page({path, title?})` — pushes `{kind: "page", path, title?}`. `path` must pass
+  `InternalPathSchema` (starts with `/`, not `//` or `/\`, no backslash or whitespace, <= 512 chars),
+  so `//evil.com`, `https://x` and `javascript:` fail validation. The card opens the screen in a
+  same-origin iframe beside the chat in an embedded app shell (no second Zibby overlay / nav;
+  embedded detection survives in-frame navigation). Real routes: Mozek `/knowledge/brain`,
+  autonomy levels `/governance/autonomy`.
+
+Widget kinds `file` and `page` are emitted only by these tools, never by `show_widget` (same as
+`web`). Both are references: the file card loads the bytes from the endpoint above, the page card
+loads the live screen.
+
 ### Auth on `/api/chat/mcp` (`ChatMcpAuthGuard`)
 
 `POST /api/chat/mcp` carries a real tool surface (6 privileged tools) on an
