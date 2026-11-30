@@ -440,6 +440,27 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
     await client.close();
   });
 
+  it("show_widget rejects the file/page kinds (only show_file/open_page emit them)", async () => {
+    const shown: unknown[] = [];
+    const off = toolResults.onWidget("conv-sw", (w) => shown.push(w));
+    const client = new Client({ name: "chat-mcp-test-client", version: "1.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${baseUrl}/api/chat/mcp?conversationId=conv-sw`), {
+        requestInit: { headers: { Authorization: `Bearer ${auth.bearerToken}` } },
+      }),
+    );
+    for (const args of [
+      { kind: "file", fileId: "0123456789abcdef", path: "/etc/hosts" },
+      { kind: "page", path: "/knowledge/brain" },
+    ]) {
+      const res = await client.callTool({ name: "show_widget", arguments: args });
+      expect(res.isError).toBe(true);
+    }
+    expect(shown).toHaveLength(0);
+    off();
+    await client.close();
+  });
+
   it("publish_canvas publishes, pushes a canvas widget, and surfaces store errors", async () => {
     const shown: unknown[] = [];
     const off = toolResults.onWidget("conv-canvas", (w) => shown.push(w));
