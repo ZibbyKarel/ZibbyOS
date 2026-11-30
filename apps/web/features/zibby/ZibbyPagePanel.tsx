@@ -49,7 +49,7 @@ export function ZibbyPagePanel({ page, full, onToggleFull, onClose }: ZibbyPageP
 
   return (
     <Container data-testid={ZibbyPagePanelTestId.Root} height="100%">
-      <Stack direction="col" gap="0">
+      <Stack fill direction="col" gap="0">
         <Container padding={["75", "100"]}>
           <Stack align="center" direction="row" gap="75">
             <Container grow minW0>

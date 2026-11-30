@@ -65,6 +65,13 @@ describe("Row", () => {
     expect(screen.getByTestId(StackTestId.Root).style.minHeight).toBe("0");
   });
 
+  it("fills its parent's height only with fill", () => {
+    const { rerender } = render(<Stack>x</Stack>);
+    expect(screen.getByTestId(StackTestId.Root).style.height).toBe("");
+    rerender(<Stack fill>x</Stack>);
+    expect(screen.getByTestId(StackTestId.Root).style.height).toBe("100%");
+  });
+
   it("Row forwards minH0", () => {
     render(<Row minH0>x</Row>);
     expect(screen.getByTestId(StackTestId.Root).style.minHeight).toBe("0");

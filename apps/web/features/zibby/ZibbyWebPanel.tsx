@@ -81,7 +81,7 @@ export function ZibbyWebPanel({ page, desktop, full, onToggleFull, onClose }: Zi
 
   return (
     <Container data-testid={ZibbyWebPanelTestId.Root} height="100%">
-      <Stack direction="col" gap="0">
+      <Stack fill direction="col" gap="0">
         <Container padding={["75", "100"]}>
           <Stack align="center" direction="row" gap="75">
             <Button

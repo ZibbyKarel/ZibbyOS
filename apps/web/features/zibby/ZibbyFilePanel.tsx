@@ -59,7 +59,7 @@ function FileText({ fileId, markdown }: { fileId: string; markdown: boolean }) {
         </Container>
       ) : (
         <Container data-testid={ZibbyFilePanelTestId.Text}>
-          <CodeBlock maxHeight="viewport" text={data.text} />
+          <CodeBlock maxHeight="none" text={data.text} />
         </Container>
       )}
     </Stack>
@@ -78,7 +78,7 @@ export function ZibbyFilePanel({ file, full, onToggleFull, onClose }: ZibbyFileP
 
   return (
     <Container data-testid={ZibbyFilePanelTestId.Root} height="100%">
-      <Stack direction="col" gap="0">
+      <Stack fill direction="col" gap="0">
         <Container padding={["75", "100"]}>
           <Stack align="center" direction="row" gap="75">
             <Container grow minW0>

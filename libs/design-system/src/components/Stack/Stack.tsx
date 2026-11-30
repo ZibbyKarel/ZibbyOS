@@ -16,6 +16,8 @@ export interface StackProps extends Omit<HTMLAttributes<HTMLElement>, "className
   shrink?: boolean;
   /** `min-height: 0` — lets this flex child shrink below its content (scroll panes). */
   minH0?: boolean;
+  /** `height: 100%` — fills a parent of definite height (side panels). */
+  fill?: boolean;
   as?:
     | "div"
     | "section"
@@ -57,6 +59,7 @@ export function Stack({
   grow,
   shrink,
   minH0,
+  fill,
   as: Tag = "div",
   style,
   ref,
@@ -72,6 +75,7 @@ export function Stack({
     flexGrow: grow ? 1 : undefined,
     flexShrink: shrink === false ? 0 : undefined,
     minHeight: minH0 ? 0 : undefined,
+    height: fill ? "100%" : undefined,
     ...style,
   };
 

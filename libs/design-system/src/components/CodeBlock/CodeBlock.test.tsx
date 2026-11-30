@@ -27,4 +27,11 @@ describe("CodeBlock", () => {
     render(<CodeBlock ref={ref} text="x" />);
     expect(ref.current).toBe(screen.getByTestId(CodeBlockTestId.Root));
   });
+
+  it("drops the max height with maxHeight none", () => {
+    const { rerender } = render(<CodeBlock text="x" />);
+    expect(screen.getByTestId(CodeBlockTestId.Root).className).toMatch(/max-h-/);
+    rerender(<CodeBlock maxHeight="none" text="x" />);
+    expect(screen.getByTestId(CodeBlockTestId.Root).className).not.toMatch(/max-h-/);
+  });
 });

@@ -11,7 +11,7 @@ export enum CodeBlockTestId {
   Placeholder = "code-block-placeholder",
 }
 
-export type CodeBlockHeight = "sm" | "md" | "lg" | "viewport";
+export type CodeBlockHeight = "sm" | "md" | "lg" | "viewport" | "none";
 
 /** Scroll-area max heights, sealed to a small scale. */
 const maxHeightClass: Record<CodeBlockHeight, string> = {
@@ -19,6 +19,7 @@ const maxHeightClass: Record<CodeBlockHeight, string> = {
   md: "max-h-[340px]",
   lg: "max-h-[440px]",
   viewport: "max-h-[55vh]",
+  none: "", // no cap: the parent scrolls
 };
 
 export interface CodeBlockProps {

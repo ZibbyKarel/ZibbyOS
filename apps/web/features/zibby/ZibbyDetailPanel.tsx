@@ -68,7 +68,7 @@ export function ZibbyDetailPanel({
 
   return (
     <Container data-testid={ZibbyDetailPanelTestId.Root} height="100%">
-      <Stack direction="col" gap="0">
+      <Stack fill direction="col" gap="0">
         <Container padding={["75", "100"]}>
           <Stack align="center" direction="row" justify="end">
             <Button

@@ -46,6 +46,7 @@ const maxHeightPx: Record<CodeBlockHeight, string> = {
   md: "340px",
   lg: "440px",
   viewport: "55vh",
+  none: "none",
 };
 
 /** Mono rows keep whitespace — result indentation and wrapped tool commands. */
