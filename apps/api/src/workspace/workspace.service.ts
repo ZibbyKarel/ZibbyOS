@@ -348,6 +348,19 @@ export class WorkspaceService {
     }
   }
 
+  /** `git rev-list --count <baseRef>..HEAD`; null when git fails (unknown, never 0). */
+  async commitsAhead(opts: { worktreePath: string; baseRef: string }): Promise<number | null> {
+    return exec("git", ["rev-list", "--count", `${opts.baseRef}..HEAD`], {
+      cwd: opts.worktreePath,
+      timeout: GIT_TIMEOUT_MS,
+    })
+      .then((r) => {
+        const n = Number.parseInt(r.stdout.trim(), 10);
+        return Number.isNaN(n) ? null : n;
+      })
+      .catch(() => null);
+  }
+
   /**
    * Phase 9.3 — `git log --oneline <baseRef>..HEAD` on the run branch: the commits
    * (koder's incremental work + the zibby-checkpoints) made since the branch was cut.

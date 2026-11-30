@@ -2288,7 +2288,13 @@
       "interrupted": "interrupted",
       "paused-limit": "paused (limit)"
     },
-    "branchLink": "Open branch run {id}"
+    "branchLink": "Open branch run {id}",
+    "outcome": {
+      "pr-opened": "PR opened",
+      "no-change-needed": "No change needed",
+      "needs-decision": "Needs decision",
+      "failed": "Failed"
+    }
   },
   "gates": {
     "title": "Approval rules",

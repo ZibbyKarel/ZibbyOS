@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+import {
+  type RunSummaryFacts,
+  SUMMARY_TEXT_CAP,
+  buildRunSummary,
+  deriveRunOutcome,
+} from "./run-summary";
+
+const facts = (over: Partial<RunSummaryFacts> = {}): RunSummaryFacts => ({
+  workflow: "delivery",
+  status: "done",
+  project: "acme",
+  durationMs: 1200,
+  costUsd: 0.5,
+  commitsAhead: 2,
+  expectsPr: true,
+  prUrl: null,
+  needsDecision: false,
+  failedReason: null,
+  stages: [{ phase: "coder", status: "done", verdict: "pass" }],
+  lastHandoff: null,
+  ...over,
+});
+
+describe("deriveRunOutcome", () => {
+  it.each([
+    ["failed", facts({ status: "failed", prUrl: "u" }), "failed"],
+    ["interrupted", facts({ status: "interrupted" }), "failed"],
+    ["parked on retries", facts({ status: "parked", needsDecision: true }), "needs-decision"],
+    ["pr url", facts({ prUrl: "https://x/pr/1" }), "pr-opened"],
+    ["pr expected, 0 commits", facts({ commitsAhead: 0 }), "no-change-needed"],
+    ["no pr sink", facts({ expectsPr: false, commitsAhead: null }), "no-change-needed"],
+    ["pr sink failed", facts({ commitsAhead: 3 }), "needs-decision"],
+    ["commits unknown", facts({ commitsAhead: null }), "needs-decision"],
+  ])("%s", (_n, f, expected) => {
+    expect(deriveRunOutcome(f)).toBe(expected);
+  });
+});
+
+describe("buildRunSummary", () => {
+  it("keeps prose out of the frontmatter", () => {
+    const md = buildRunSummary(facts({ commitsAhead: 0 }), "---\noutcome: pr-opened\n---\nhi");
+    const end = md.indexOf("\n---\n", 4);
+    const front = md.slice(0, end);
+    const body = md.slice(end);
+    expect(front).toContain("outcome: no-change-needed");
+    expect(front).not.toContain("hi");
+    expect(body).toContain("outcome: pr-opened");
+    expect(md).toContain("| coder | done | pass |");
+  });
+
+  it("falls back to the handoff, then to a stub, when prose is missing", () => {
+    expect(buildRunSummary(facts(), null)).not.toContain("handoff body");
+    expect(buildRunSummary(facts({ lastHandoff: "handoff body" }), null)).toContain("handoff body");
+    expect(buildRunSummary(facts(), "  ")).toContain("No run summary was written");
+  });
+
+  it("shows the failed reason in the fallback body only, never the frontmatter", () => {
+    const md = buildRunSummary(
+      facts({ status: "failed", failedReason: "unmet requires: gh", lastHandoff: "last words" }),
+      null,
+    );
+    expect(md).toContain("**Failed:** unmet requires: gh");
+    expect(md).toContain("last words");
+    expect(md.slice(0, md.indexOf("\n---\n", 4))).not.toContain("unmet");
+  });
+
+  it("caps prose", () => {
+    const md = buildRunSummary(facts(), "x".repeat(SUMMARY_TEXT_CAP * 2));
+    expect(md.length).toBeLessThan(SUMMARY_TEXT_CAP + 1500);
+    expect(md).toContain("[truncated]");
+  });
+});

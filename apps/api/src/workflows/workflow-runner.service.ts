@@ -93,6 +93,7 @@ import { stageReviewPacks } from "./review-packs";
 import { WorkflowsStorageService } from "./workflows.storage.service";
 import { type WorkflowStageRecord, workflowStageStrategy } from "./workflow-stage.record";
 import { renderProgress } from "./progress";
+import { SUMMARY_PROSE_FILE, buildRunSummary, deriveRunOutcome } from "./run-summary";
 import { buildOperatorMessagesBlock, buildResumeContext } from "./resume-context";
 import { parseStageVerdict } from "./stage-verdict";
 import { isPrimaryInstance } from "../shared/instance-role";
@@ -1676,7 +1677,12 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       // recorded, the old flat phase id for pre-numbering records).
       for (const s of run.stageRuns) phaseDirs.add(this.latestStageDir(run, s.phaseId));
     }
-    const dirs = [root, ...[...phaseDirs].map((id) => path.join(root, id))];
+    const dirs = [
+      root,
+      ...[...phaseDirs].map((id) => path.join(root, id)),
+      // The engine-written run summary lives in `output/`.
+      ...(name === "summary.md" ? [path.join(root, "output")] : []),
+    ];
     for (const dir of dirs) {
       const file = this.resolveInside(dir, name);
       if (file && (await fs.stat(file).catch(() => null))?.isFile()) return file;
@@ -1955,6 +1961,9 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         run.stageRuns.push(stageRun);
         run.status = "interrupted";
         run.currentStage = null;
+        // A stop on an approval-parked run already landed (and summarised) it without
+        // this live stage; drop the outcome so the table is rebuilt with the stage.
+        delete run.runOutcome;
         await this.writeAggregate(run);
         await this.writeProgress(run, phaseIds);
         this.log.info("workflow run stopped (operator)", {
@@ -3202,6 +3211,10 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         run.workflowRunId,
         commandsPlugin,
         stageWebUrl(stageWorkflow, project),
+        // The chain's last phase also writes the run summary prose (the engine reads it back).
+        stageWorkflow?.phases.at(-1)?.id === phase.id
+          ? path.join(stageCwd, SUMMARY_PROSE_FILE)
+          : undefined,
       );
     } catch (error) {
       // A stage that can't even be built (unknown /skill, missing agent): nothing
@@ -3948,6 +3961,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     commandsPluginDir?: string | null,
     /** The web base URL — set only for a workflow that `requires` web ({@link stageWebUrl}). */
     webUrl?: string,
+    /** Final phase only: absolute path the agent writes `run-summary.md` to. */
+    summaryAbs?: string,
   ): Promise<{
     command: string;
     args: string[];
@@ -4033,6 +4048,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         qualify: phase.qualify,
         runDirAbs: path.dirname(cwd),
         ...(webUrl ? { webUrl } : {}),
+        ...(summaryAbs ? { summaryAbs } : {}),
         ...(phase.prompt ? { prompt: phase.prompt } : {}),
         ...(skill ? { skill } : {}),
       };
@@ -4224,7 +4240,96 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     return () => this.events.off("status", listener);
   }
 
+  /**
+   * Engine-written `output/summary.md` + `run.runOutcome` for a run that reached a
+   * terminal state or parked on exhausted retries. Called from {@link writeAggregate} (the one choke point every
+   * terminal transition passes through) BEFORE the aggregate is persisted, so the
+   * outcome lands in `run.json`. Never throws and never touches `status`.
+   * ponytail: the prose comes only from the chain's last phase, if it ran — a tool/OpenAI last phase yields the fallback body.
+   */
+  private async writeRunSummary(run: WorkflowRun): Promise<void> {
+    try {
+      const workflow = await this.workflows.get(run.workflowId).catch(() => null);
+      const outputs = run.outputsOverride ?? workflow?.outputs ?? [];
+      const lastPhase = workflow?.phases.at(-1);
+      // Prose only from the last phase's folder, and only if that phase actually ran.
+      const proseDir =
+        lastPhase && run.stageRuns.some((s) => s.phaseId === lastPhase.id)
+          ? this.latestStageDir(run, lastPhase.id)
+          : null;
+      // Fallback handoff: the `produces` of the last EXECUTED stage (early failures too).
+      const lastExec = [...run.stageRuns].reverse().find((s) => !s.runId.endsWith(".escalated"));
+      const readIn = async (dir: string | null, name: string | undefined) => {
+        if (!dir || !name) return null;
+        const file = this.resolveInside(path.join(run.cwd, dir), name);
+        if (!file) return null;
+        const st = await fs.lstat(file).catch(() => null);
+        if (!st?.isFile() || st.size > 1024 * 1024) return null; // symlinks are refused
+        const real = await fs.realpath(file).catch(() => null);
+        const root = await fs.realpath(run.cwd).catch(() => null);
+        if (!real || !root || !real.startsWith(root + path.sep)) return null;
+        return fs.readFile(real, "utf8").catch(() => null);
+      };
+      const commitsAhead =
+        run.workspace?.path && existsSync(run.workspace.path)
+          ? await (async () =>
+              this.workspace.commitsAhead({
+                worktreePath: run.workspace!.path,
+                baseRef: run.workspace!.baseRef,
+              }))().catch(() => null)
+          : null;
+      const project = await this.projectForRun(run).catch(() => null);
+      const facts = {
+        workflow: run.workflowId,
+        status: run.status,
+        project: project?.name ?? (run.projectPath ? path.basename(run.projectPath) : null),
+        durationMs: Date.now() - new Date(run.startedAt).getTime(),
+        costUsd:
+          run.budget?.spentUsd ??
+          run.stageRuns.reduce((n, s) => n + (s.costUsd ?? 0) + (s.externalCostUsd ?? 0), 0),
+        commitsAhead,
+        expectsPr: outputs.some((o) => o.type === "pr"),
+        prUrl: run.prOutput?.url ?? null,
+        needsDecision: run.status === "parked" && run.parkedReason === "retries",
+        failedReason: run.failedReason ?? null,
+        stages: run.stageRuns.map((s) => ({
+          phase: s.phaseId,
+          status: s.status,
+          verdict: s.verdict,
+        })),
+        lastHandoff: await readIn(
+          lastExec ? this.latestStageDir(run, lastExec.phaseId) : null,
+          workflow?.phases.find((p) => p.id === lastExec?.phaseId)?.produces,
+        ),
+      };
+      run.runOutcome = deriveRunOutcome(facts);
+      const md = buildRunSummary(facts, await readIn(proseDir, SUMMARY_PROSE_FILE));
+      const outDir = path.join(run.cwd, "output");
+      await fs.mkdir(outDir, { recursive: true });
+      const target = path.join(outDir, "summary.md");
+      // A phase's `produces: summary.md` may have symlinked it here — replace the link, never follow it.
+      await fs.rm(target, { force: true });
+      await writeFileAtomic(target, md);
+    } catch (error) {
+      this.log.warn("run summary failed", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   private async writeAggregate(run: WorkflowRun): Promise<void> {
+    // Written once per terminal landing (stable duration/commit facts even after the
+    // worktree is cleaned up); a resume clears the outcome so the next landing rewrites it.
+    if (
+      run.status === "done" ||
+      run.status === "failed" ||
+      run.status === "interrupted" ||
+      (run.status === "parked" && run.parkedReason === "retries")
+    ) {
+      if (!run.runOutcome) await this.writeRunSummary(run);
+    } else {
+      delete run.runOutcome;
+    }
     // A pause request only means something while a stage boundary lies ahead: once
     // the run parks for another reason or ends, drop it so a later resume (e.g. from
     // retries) never pauses instantly. One choke point covers every park/terminal site.

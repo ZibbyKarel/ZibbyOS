@@ -534,6 +534,142 @@ describe("WorkflowRunnerService — output sinks", () => {
     expect(run.status).toBe("done");
   });
 
+  describe("engine run summary (output/summary.md)", () => {
+    const prWorkflow: Workflow = {
+      id: "delivery",
+      phases: [docPhase],
+      outputs: [{ type: "pr", from: "docs.md" }],
+      instructions: "x",
+      complexity: "standard",
+    };
+    const setup = async (commits: number | null) => {
+      const wt = path.join(dir, "worktree");
+      await fs.mkdir(wt, { recursive: true });
+      const { service, d } = await makeService(dir, prWorkflow);
+      (d.workspace as Record<string, unknown>).commitsAhead = vi.fn(async () => commits);
+      const run = await seedRun(
+        service,
+        dir,
+        prWorkflow,
+        { a: { phaseId: "dok", file: "docs.md", content: "# Add X" } },
+        wt,
+      );
+      return { service, run, d };
+    };
+
+    it("writes output/summary.md with the outcome, persists it, serves it as an artifact", async () => {
+      const { service, run } = await setup(2);
+      await fs.mkdir(path.join(run.cwd, "dok"), { recursive: true });
+      await fs.writeFile(path.join(run.cwd, "dok", "run-summary.md"), "All went fine.");
+      run.stageRuns.push({ phaseId: "dok", runId: "r1", attempt: 1, status: "done" });
+
+      await runOutputs(service, run, prWorkflow);
+
+      expect(run.status).toBe("done");
+      expect(run.runOutcome).toBe("pr-opened");
+      const md = await fs.readFile(path.join(run.cwd, "output", "summary.md"), "utf8");
+      expect(md).toContain("outcome: pr-opened");
+      expect(md).toContain("commitsAhead: 2");
+      expect(md).toContain("All went fine.");
+      expect(JSON.parse(await fs.readFile(path.join(run.cwd, "run.json"), "utf8")).runOutcome).toBe(
+        "pr-opened",
+      );
+      expect((await service.readArtifact(RUN_ID, "summary.md"))?.content).toBe(md);
+    });
+
+    it("0 commits ahead with a pr sink and no PR url → no-change-needed", async () => {
+      const { service, run, d } = await setup(0);
+      d.workspace.openPr.mockResolvedValueOnce(null);
+      await runOutputs(service, run, prWorkflow);
+      expect(run.runOutcome).toBe("no-change-needed");
+    });
+
+    it("unknown commit count (git error) stays null → needs-decision, not no-change", async () => {
+      const { service, run, d } = await setup(null);
+      d.workspace.openPr.mockResolvedValueOnce(null);
+      await runOutputs(service, run, prWorkflow);
+      expect(run.runOutcome).toBe("needs-decision");
+      expect(await fs.readFile(path.join(run.cwd, "output", "summary.md"), "utf8")).toContain(
+        "commitsAhead: null",
+      );
+    });
+
+    it("prose is read from the stage sandbox under run.cwd, not the worktree", async () => {
+      const { service, run } = await setup(1);
+      run.stageRuns.push({
+        phaseId: "dok",
+        runId: "r1",
+        attempt: 1,
+        status: "done",
+        dir: "01_dok",
+      });
+      await fs.mkdir(path.join(run.cwd, "01_dok"), { recursive: true });
+      await fs.writeFile(path.join(run.cwd, "01_dok", "run-summary.md"), "sandbox prose");
+      // a copy in the worktree must be ignored
+      await fs.writeFile(path.join(run.workspace!.path, "run-summary.md"), "worktree prose");
+      await runOutputs(service, run, prWorkflow);
+      const md = await fs.readFile(path.join(run.cwd, "output", "summary.md"), "utf8");
+      expect(md).toContain("sandbox prose");
+      expect(md).not.toContain("worktree prose");
+    });
+
+    it("a run failed mid-chain: summary carries the failed reason and the last handoff", async () => {
+      const two: Workflow = {
+        ...prWorkflow,
+        phases: [docPhase, { ...docPhase, id: "later", consumes: "docs.md", produces: "later.md" }],
+      };
+      const { service, run } = await setup(1);
+      (service as unknown as { workflows: { get: () => Promise<Workflow> } }).workflows = {
+        get: async () => two,
+      };
+      run.stageRuns.push({
+        phaseId: "dok",
+        runId: "r1",
+        attempt: 1,
+        status: "done",
+        dir: "01_dok",
+      });
+      await fs.mkdir(path.join(run.cwd, "01_dok"), { recursive: true });
+      await fs.writeFile(path.join(run.cwd, "01_dok", "docs.md"), "handoff of dok");
+      run.status = "failed";
+      run.failedReason = "phase later could not be built";
+      await (
+        service as unknown as { writeAggregate(r: WorkflowRun): Promise<void> }
+      ).writeAggregate(run);
+      expect(run.runOutcome).toBe("failed");
+      const md = await fs.readFile(path.join(run.cwd, "output", "summary.md"), "utf8");
+      expect(md).toContain("phase later could not be built");
+      expect(md).toContain("handoff of dok");
+    });
+
+    it("a run parked on exhausted retries lands needs-decision, and a resume clears it", async () => {
+      const { service, run } = await setup(1);
+      const agg = (
+        service as unknown as { writeAggregate(r: WorkflowRun): Promise<void> }
+      ).writeAggregate.bind(service);
+      run.status = "parked";
+      run.parkedReason = "retries";
+      await agg(run);
+      expect(run.runOutcome).toBe("needs-decision");
+      expect(await fs.readFile(path.join(run.cwd, "output", "summary.md"), "utf8")).toContain(
+        "needsDecision: true",
+      );
+      run.status = "running";
+      await agg(run);
+      expect(run.runOutcome).toBeUndefined();
+    });
+
+    it("a throwing summary step never changes the run status", async () => {
+      const { service, run, d } = await setup(1);
+      (d.workspace as Record<string, unknown>).commitsAhead = vi.fn(async () => {
+        throw new Error("boom");
+      });
+      vi.spyOn(fs, "mkdir").mockRejectedValueOnce(new Error("disk"));
+      await runOutputs(service, run, prWorkflow);
+      expect(run.status).toBe("done");
+    });
+  });
+
   it("pr sink: threads the matched project's prOpenMode: draft into openPr (NS2 F0b)", async () => {
     const workflow: Workflow = {
       id: "delivery",

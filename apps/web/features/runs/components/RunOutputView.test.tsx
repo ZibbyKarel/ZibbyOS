@@ -3,10 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { DiffstatListTestId, FileTreeListTestId } from "@zibby/design-system";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunView } from "../run";
+import { RunOutcomeBadgeTestId } from "./RunOutcomeBadge";
 import { RunOutputView, RunOutputViewTestId, runOutputKind } from "./RunOutputView";
 
+const artifacts = vi.hoisted(() => ({ byName: {} as Record<string, string> }));
 vi.mock("../queries/useRunArtifactQuery", () => ({
-  useRunArtifactQuery: () => ({ data: undefined }),
+  useRunArtifactQuery: (_id: string, name: string, enabled = true) => ({
+    data: enabled && artifacts.byName[name] ? { content: artifacts.byName[name] } : undefined,
+  }),
 }));
 const changesQuery = vi.hoisted(() => vi.fn());
 vi.mock("../queries/useTaskRunChangesQuery", () => ({ useTaskRunChangesQuery: changesQuery }));
@@ -150,5 +154,28 @@ describe("RunOutputView", () => {
     );
     await userEvent.click(screen.getByTestId(RunOutputViewTestId.Open));
     expect(onOpenFolder).toHaveBeenCalledOnce();
+  });
+});
+
+describe("RunOutputView summary", () => {
+  beforeEach(() => {
+    artifacts.byName = {};
+    changesQuery.mockReturnValue({ data: undefined });
+  });
+
+  it("renders the summary body without frontmatter and shows the outcome", () => {
+    artifacts.byName["summary.md"] =
+      "---\noutcome: needs-decision\npr: null\n---\n\nPick **one** option";
+    render(<RunOutputView mode="done" onContinueTask={() => {}} run={base} />);
+    const summary = screen.getByTestId(RunOutputViewTestId.Summary);
+    expect(summary).toHaveTextContent("Pick one option");
+    expect(summary).not.toHaveTextContent("outcome:");
+    expect(screen.getByTestId(RunOutcomeBadgeTestId.Root)).toHaveTextContent("Čeká na rozhodnutí");
+  });
+
+  it("falls back to the plain output view when there is no summary (old run)", () => {
+    render(<RunOutputView mode="done" onContinueTask={() => {}} run={base} />);
+    expect(screen.queryByTestId(RunOutputViewTestId.Summary)).not.toBeInTheDocument();
+    expect(screen.getByTestId(RunOutputViewTestId.Root)).toBeInTheDocument();
   });
 });

@@ -10,6 +10,7 @@ import {
 } from "@zibby/design-system";
 import type { RunView } from "../run";
 import type { RunMetric } from "../runDetailModel";
+import { RunOutcomeBadgeTestId } from "./RunOutcomeBadge";
 import { RunDetailHeader, RunDetailHeaderTestId } from "./RunDetailHeader";
 
 const push = vi.fn();
@@ -112,6 +113,16 @@ describe("RunDetailHeader", () => {
     expect(screen.getByTestId("actions-slot")).toBeInTheDocument();
     const strip = screen.getByTestId(RunDetailHeaderTestId.Metrics);
     expect(within(strip).getAllByTestId(new RegExp(`^${MetricStripTestId.Item}-`))).toHaveLength(6);
+  });
+
+  it("shows the outcome badge from run.runOutcome, none without it", () => {
+    renderHeader({ runOutcome: "no-change-needed" });
+    expect(screen.getByTestId(RunOutcomeBadgeTestId.Root)).toHaveTextContent("Beze změn");
+  });
+
+  it("renders no outcome badge for a run without runOutcome", () => {
+    renderHeader();
+    expect(screen.queryByTestId(RunOutcomeBadgeTestId.Root)).toBeNull();
   });
 
   it("shows the run id with a copy button", async () => {

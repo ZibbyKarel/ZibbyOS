@@ -172,6 +172,15 @@ export const OperatorMessageSchema = z.object({
 });
 export type OperatorMessage = z.infer<typeof OperatorMessageSchema>;
 
+/** Engine-derived result of a finished workflow run (see `output/summary.md`). */
+export const RunOutcomeSchema = z.enum([
+  "pr-opened",
+  "no-change-needed",
+  "needs-decision",
+  "failed",
+]);
+export type RunOutcome = z.infer<typeof RunOutcomeSchema>;
+
 export const WorkflowRunSchema = z.object({
   workflowRunId: z.string().min(1),
   workflowId: AgentIdSchema,
@@ -310,6 +319,13 @@ export const WorkflowRunSchema = z.object({
    * aggregate so the task outcome write-back can lift it onto the run view.
    */
   prOutput: PrOutputSchema.optional(),
+  /**
+   * What the finished run actually delivered, derived by the engine from facts only
+   * (commits ahead of base, PR url, stage verdicts) — never from agent text. Distinct
+   * from `status`: a `done` run can still be `no-change-needed` or `needs-decision`.
+   * Written with `output/summary.md`; absent while running and on older runs.
+   */
+  runOutcome: RunOutcomeSchema.optional(),
   /**
    * A per-run override of the workflow definition's `outputs:`, set when a directed
    * task carried its own output choice (`createTask({ output })`). When present it

@@ -156,7 +156,8 @@ export function RunDetail({
 }: RunDetailProps) {
   const t = useTranslations("runs.detail");
   const router = useRouter();
-  const [view, setView] = useState<View>("live");
+  // The operator's explicit tab choice; until then a finished run opens on OUTPUT, a live one on LIVE.
+  const [picked, setPicked] = useState<View | null>(null);
   const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(null);
   const [reviseOpen, setReviseOpen] = useState(false);
   const isPhone = useIsPhone();
@@ -164,6 +165,8 @@ export function RunDetail({
   const { data: queue = [] } = useApprovalsQuery();
   const approval = approvalForRun(queue, run);
   const mode = deriveRunMode(run, approval);
+  const terminal = mode === "done" || mode === "stopped" || mode === "error";
+  const view: View = picked ?? (terminal ? "output" : "live");
   const [output] = useRunArtifacts(run);
 
   const actions = useRunActions(
@@ -246,7 +249,7 @@ export function RunDetail({
     selectedPhaseId: selected?.phaseId ?? null,
     transcript,
     messages: run.messages ?? [],
-    terminal: mode === "done" || mode === "stopped" || mode === "error",
+    terminal,
   });
 
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -346,7 +349,7 @@ export function RunDetail({
             }
             currentStageName={workflow ? current?.name : undefined}
             mode={mode}
-            onSent={() => setView("live")}
+            onSent={() => setPicked("live")}
             resume={actions.resume}
             resuming={actions.resuming}
             run={run}
@@ -370,7 +373,7 @@ export function RunDetail({
         toolbar={
           <Stack align="center" direction="row" gap="150" justify="between">
             <Stack data-testid={RunDetailTestId.ViewSwitch}>
-              <Tabs onValueChange={(v) => setView(v as View)} value={view}>
+              <Tabs onValueChange={(v) => setPicked(v as View)} value={view}>
                 <TabList>
                   <Tab value="live">
                     <Stack inline align="center" direction="row" gap="75">

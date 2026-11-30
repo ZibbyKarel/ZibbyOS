@@ -34,6 +34,7 @@ import { useAssignRunProjectMutation } from "../mutations";
 import { formatEngine } from "../../../utils/engine";
 import { type RunView, runTitle } from "../run";
 import { MODE_TONE, type RunMetric, type RunMode } from "../runDetailModel";
+import { RunOutcomeBadge } from "./RunOutcomeBadge";
 
 export enum RunDetailHeaderTestId {
   Root = "run-detail-header",
@@ -347,6 +348,7 @@ export function RunDetailHeader({
                 label={t(`detail.mode.${mode}`)}
                 state={MODE_TONE[mode]}
               />
+              {run.runOutcome && <RunOutcomeBadge outcome={run.runOutcome} />}
               {agent && (
                 <Pressable
                   data-testid={RunDetailHeaderTestId.AgentLink}

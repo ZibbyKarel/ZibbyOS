@@ -66,7 +66,10 @@ vi.mock("../queries/useStageRunLogQuery", () => ({
   useStageRunLogQuery: () => ({ data: undefined }),
 }));
 vi.mock("../queries/useRunArtifactQuery", () => ({
-  useRunArtifactQuery: () => ({ data: undefined }),
+  useRunArtifactQuery: (_id: string, name: string) => ({
+    data:
+      name === "summary.md" ? { content: "---\noutcome: failed\n---\nSummary body" } : undefined,
+  }),
 }));
 vi.mock("../queries/useTaskRunFilesQuery", () => ({
   useTaskRunFilesQuery: () => ({ data: undefined }),
@@ -115,6 +118,20 @@ describe("RunDetail", () => {
     expect(screen.getByTestId(`${RunStageRailTestId.Stage}-build`)).toBeInTheDocument();
     expect(screen.getByTestId(RunLiveFeedTestId.Root)).toBeInTheDocument();
     expect(screen.getByTestId(RunComposerTestId.Root)).toBeInTheDocument();
+  });
+
+  it("a finished run opens on OUTPUT with the summary; the operator's tab choice sticks", async () => {
+    render(<RunDetail run={{ ...workflowRun, status: "done" }} />);
+    expect(screen.getByTestId(RunOutputViewTestId.Summary)).toHaveTextContent("Summary body");
+    expect(screen.queryByTestId(RunLiveFeedTestId.Root)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId(`${TabsTestId.Tab}-live`));
+    expect(screen.getByTestId(RunLiveFeedTestId.Root)).toBeInTheDocument();
+  });
+
+  it("a running run defaults to LIVE", () => {
+    render(<RunDetail run={workflowRun} />);
+    expect(screen.getByTestId(RunLiveFeedTestId.Root)).toBeInTheDocument();
+    expect(screen.queryByTestId(RunOutputViewTestId.Root)).not.toBeInTheDocument();
   });
 
   it("switching to OUTPUT renders the output view", async () => {

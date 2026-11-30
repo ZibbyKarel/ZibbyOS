@@ -7,8 +7,10 @@ import type {
   Note,
   NoteType,
   Project,
+  RunOutcome,
   WorkflowRun,
 } from "@zibby/contracts";
+import { RunOutcomeSchema } from "@zibby/contracts";
 import { AgentRunnerService } from "../agents/agent-runner.service";
 import { AgentsStorageService } from "../agents/agents.storage.service";
 import { LoopRunnerService } from "../loops/loop-runner.service";
@@ -269,7 +271,43 @@ export class MemoryDistillerService {
     return out;
   }
 
+  /**
+   * The engine-written `output/summary.md` (outcome + `## Summary` prose), or null for older runs
+   * / a missing or empty file. Skips the frontmatter and facts table so the excerpt budget goes to
+   * the meaningful part. Content is still untrusted — the digest envelope fences it downstream.
+   */
+  private async readRunSummary(
+    runId: string,
+  ): Promise<{ outcome?: RunOutcome; excerpt: string } | null> {
+    try {
+      const file = await this.workflows.readArtifact(runId, "summary.md");
+      const raw = file?.content ?? "";
+      const body = /^## Summary[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(raw)?.[1]?.trim();
+      if (!body) return null;
+      const outcome = RunOutcomeSchema.safeParse(/^outcome:[ \t]*(\S+)/m.exec(raw)?.[1]);
+      const head = outcome.success ? `outcome: ${outcome.data}\n` : "";
+      return {
+        ...(outcome.success ? { outcome: outcome.data } : {}),
+        excerpt: `${head}${body}`.slice(0, EXCERPT_LIMIT),
+      };
+    } catch {
+      return null; // no summary (older run) or unreadable — caller falls back
+    }
+  }
+
   private async summarizeWorkflow(run: WorkflowRun, projectId: string | null): Promise<RunDigest> {
+    const summary = await this.readRunSummary(run.workflowRunId);
+    if (summary) {
+      return {
+        kind: "workflow",
+        id: run.workflowRunId,
+        name: run.workflowId,
+        status: run.status,
+        ...(projectId ? { project: projectId } : {}),
+        ...(summary.outcome ? { outcome: summary.outcome } : {}),
+        excerpt: summary.excerpt,
+      };
+    }
     // No fixed artifact-name list: `readLatestArtifact` walks the WORKFLOW'S OWN
     // phases (reverse order) so a non-delivery shape — research, audit, whatever
     // a future workflow produces — is distilled too, not just the delivery loop.

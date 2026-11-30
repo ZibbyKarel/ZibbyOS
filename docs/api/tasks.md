@@ -683,6 +683,12 @@ The daemon watches the run's terminal state:
   (a failed run's `summary` is its `failedReason` when set, else `<n> stages, failed`)
 - `summary` is truncated to `SUMMARY_MAX_CHARS = 200` characters
 
+A workflow run's row also carries `runOutcome` (`pr-opened | no-change-needed |
+needs-decision | failed`), the engine-derived result from `output/summary.md` (see
+[workflows.md](./workflows.md#log-polling-unified-surface)). The run list shows a
+"needs decision" label from it, and the finished run's detail opens on the Output tab
+with that summary.
+
 ### Address-comments gate and follow-up filing
 
 `prAddressComments.state` also has `approved` (the in-run gate was approved, the run continues) and
