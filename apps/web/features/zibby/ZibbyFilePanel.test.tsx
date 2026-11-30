@@ -38,6 +38,20 @@ describe("ZibbyFilePanel", () => {
     expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/files\/f1$/));
   });
 
+  it("escapes raw HTML in a markdown file instead of rendering it", async () => {
+    const md =
+      '# Doc\n\n<iframe src="https://evil.example"></iframe>\n\n<style>body{display:none}</style>';
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(md)),
+    );
+    render(<ZibbyFilePanel {...props("/tmp/notes.md")} />);
+    await screen.findByTestId(MarkdownTestId.Heading);
+    const root = screen.getByTestId(ZibbyFilePanelTestId.Markdown);
+    expect(root.querySelector("iframe, style")).toBeNull();
+    expect(root).toHaveTextContent("<iframe");
+  });
+
   it("fetches plain text into a code block", async () => {
     vi.stubGlobal(
       "fetch",

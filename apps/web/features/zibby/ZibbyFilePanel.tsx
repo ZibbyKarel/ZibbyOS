@@ -55,7 +55,7 @@ function FileText({ fileId, markdown }: { fileId: string; markdown: boolean }) {
       )}
       {markdown ? (
         <Container data-testid={ZibbyFilePanelTestId.Markdown}>
-          <Markdown source={data.text} variant="prose" />
+          <Markdown escapeHtml source={data.text} variant="prose" />
         </Container>
       ) : (
         <Container data-testid={ZibbyFilePanelTestId.Text}>
