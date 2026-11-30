@@ -250,7 +250,9 @@ running steps whose task finished (`reconcileSteps`): outcome `done` -> `done`; 
 `held`, or its run `parked` / `awaiting-approval` / `held` / `paused`; `reason` = the task
 status or the run's park note, phase and attempts, read from the run feed via
 `TaskRunsService.listTaskRuns()` once per tick), `failed` (error outcome, cancelled, failed,
-dead-letter or missing; `error` = outcome summary, 300 chars) or `done` (`summary` = the
+dead-letter or missing, or a dispatched task whose newest run is `interrupted` / `error` and
+wrote no outcome: `error` = outcome summary, 300 chars, or `run interrupted` / `run error`;
+the run itself can still be resumed by the operator) or `done` (`summary` = the
 outcome summary, 500 chars: publication links, status). The wake fingerprint treats `queued`
 and `running` as one state, so a slot hand-over costs no planner run; `waiting-operator`
 changes it. A task newly waiting on the operator produces ONE `report` (timeline + `goal-acted`

@@ -70,7 +70,7 @@ const ENDED = new Set<GoalTaskFact["status"]>(["cancelled", "failed", "dead-lett
 
 /** A task still queued, running or waiting on the operator — the instance is `acting` while one exists. */
 export function isTaskInFlight(t: GoalTaskFact): boolean {
-  return t.outcome === null && !ENDED.has(t.status);
+  return t.outcome === null && t.state !== "failed" && !ENDED.has(t.status);
 }
 
 /** Task statuses that wait for the operator, not for a slot or a run. */
@@ -192,6 +192,11 @@ export class TaskFactsSource implements GoalFactsSource {
       };
     }
     if (run?.status === "queued") return { id, status: task.status, state: "queued", outcome };
+    // A run that died (app restart, crash) never writes an outcome, so the task would read as
+    // `running` forever and the goal would wait on it. The operator can still resume the run.
+    if (run?.status === "interrupted" || run?.status === "error") {
+      return { id, status: task.status, state: "failed", outcome, error: `run ${run.status}` };
+    }
     return { id, status: task.status, state: "running", outcome };
   }
 

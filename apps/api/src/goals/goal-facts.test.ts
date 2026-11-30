@@ -1,6 +1,6 @@
 import type { GoalInstance, ScheduledTask } from "@zibby/contracts";
 import { describe, expect, it } from "vitest";
-import { type GoalTaskFact, TaskFactsSource, goalFingerprint } from "./goal-facts";
+import { type GoalTaskFact, TaskFactsSource, goalFingerprint, isTaskInFlight } from "./goal-facts";
 
 const NOW = new Date("2026-11-26T10:00:00.000Z");
 const FINISHED = "2026-11-26T09:00:00.000Z";
@@ -85,6 +85,15 @@ describe("TaskFactsSource task states", () => {
     const [t] = await collect(src, { taskIds: ["p"] });
     expect(t).toMatchObject({ state: "waiting-operator" });
     expect(t?.reason).toContain("tests keep failing");
+  });
+
+  it("an interrupted run ends its dispatched task as failed instead of running forever", async () => {
+    const src = source({ i: { id: "i", status: "dispatched" } }, [
+      { runId: "run-i", taskId: "i", status: "interrupted", startedAt: "2026-11-27T07:00:00Z" },
+    ]);
+    const [t] = await collect(src, { taskIds: ["i"] });
+    expect(t).toMatchObject({ state: "failed", error: "run interrupted" });
+    expect(isTaskInFlight(t as GoalTaskFact)).toBe(false);
   });
 
   it("a run waiting for approval waits on the operator; a limit-paused run is still running", async () => {
