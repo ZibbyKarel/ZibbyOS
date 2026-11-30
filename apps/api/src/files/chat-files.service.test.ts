@@ -42,6 +42,8 @@ describe("fileDenial", () => {
     "/Users/opx/file.md",
     "relative/file.md",
     `${prot}/state.json`,
+    `${home}/Library/Cookies/Cookies.binarycookies`,
+    `${home}/library/keychains/login.keychain-db`,
   ])("denies %s", (p) => {
     expect(deny(p)).not.toBeNull();
   });

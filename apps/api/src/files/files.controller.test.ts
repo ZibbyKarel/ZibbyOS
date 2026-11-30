@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { NotFoundException } from "@nestjs/common";
@@ -30,6 +30,7 @@ describe("FilesController", () => {
       disposition: 'inline; filename="page.html"',
     });
     expect(r.setHeader).toHaveBeenCalledWith("Content-Security-Policy", "sandbox");
+    expect(r.setHeader).toHaveBeenCalledWith("X-Content-Type-Options", "nosniff");
   });
 
   it("serves png as image/png", async () => {
@@ -39,6 +40,22 @@ describe("FilesController", () => {
 
   it("404s an unknown id", async () => {
     await expect(controller.openFile("cccccccccccccccc", res())).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it("404s, without leaking the path, a file that vanished after the check", async () => {
+    files["dddddddddddddddd"] = path.join(dir, "gone.md");
+    const err = await controller.openFile("dddddddddddddddd", res()).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NotFoundException);
+    expect(JSON.stringify((err as NotFoundException).getResponse())).not.toContain(dir);
+  });
+
+  it("refuses to follow a symlink swapped in after the check (O_NOFOLLOW)", async () => {
+    const link = path.join(dir, "swapped.md");
+    await symlink(files["bbbbbbbbbbbbbbbb"] ?? "", link);
+    files["eeeeeeeeeeeeeeee"] = link;
+    await expect(controller.openFile("eeeeeeeeeeeeeeee", res())).rejects.toBeInstanceOf(
       NotFoundException,
     );
   });

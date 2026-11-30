@@ -1,4 +1,5 @@
-import { createReadStream } from "node:fs";
+import { constants, createReadStream } from "node:fs";
+import { open } from "node:fs/promises";
 import path from "node:path";
 import { Controller, Get, NotFoundException, Param, Res, StreamableFile } from "@nestjs/common";
 import { ChatFileIdSchema } from "@zibby/contracts";
@@ -29,7 +30,7 @@ const CONTENT_TYPES: Record<string, string> = {
  * Streams the bytes of a file the chat registered via `ChatFilesService` (todo-44). Raw `@Get`
  * like the task attachments route: binary streaming doesn't fit the ts-rest JSON contract. Only
  * registered ids are served, each re-checked at read time; `CSP: sandbox` keeps an HTML file
- * from running scripts even when opened directly.
+ * from running scripts even when opened directly, and `nosniff` pins the declared type.
  */
 @Controller()
 export class FilesController {
@@ -43,9 +44,16 @@ export class FilesController {
     if (!ChatFileIdSchema.safeParse(fileId).success) throw new NotFoundException("File not found");
     const filePath = await this.files.resolve(fileId);
     if (!filePath) throw new NotFoundException("File not found");
+    // O_NOFOLLOW closes the check-then-read race: a path swapped for a symlink since `resolve`
+    // fails (ELOOP), and a vanished file fails (ENOENT). Either is a plain 404, no path leaked.
+    const handle = await open(filePath, constants.O_RDONLY | constants.O_NOFOLLOW).catch(
+      () => null,
+    );
+    if (!handle) throw new NotFoundException("File not found");
     const name = path.basename(filePath);
     res.setHeader("Content-Security-Policy", "sandbox");
-    return new StreamableFile(createReadStream(filePath), {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    return new StreamableFile(createReadStream(filePath, { fd: handle }), {
       type: CONTENT_TYPES[path.extname(name).toLowerCase()] ?? "application/octet-stream",
       disposition: `inline; filename="${name.replace(/["\\\r\n]/g, "_")}"`,
     });

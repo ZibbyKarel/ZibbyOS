@@ -31,6 +31,8 @@ export function fileDenial(
   // protectedDirs() lowercases its paths, and the macOS fs is case-insensitive: compare lowercased.
   const lower = realPath.toLowerCase();
   if (protectedRoots.some((r) => within(lower, r.toLowerCase()))) return "ZibbyOS data path";
+  // ~/Library holds cookies, keychains and app data on macOS.
+  if (within(lower, path.join(home, "Library").toLowerCase())) return "Library path";
   if (SECRET_NAME.test(path.basename(realPath).toLowerCase())) return "secret-looking file name";
   return null;
 }
