@@ -1,6 +1,8 @@
 # Autopilot (autonomy levels)
 
-ZIBBY's autonomy is a table: one level per capability, per company and team.
+ZIBBY's autonomy has two parts: a **mode** (the header switch) and a **table** of cells (one level per
+capability, per company, team and project). A capability acts at a place at the **lower of the mode and the
+cell**; the table has no default row, and a place without a cell is `manual`.
 
 - `manual` — ZIBBY doesn't do it; the operator handles it.
 - `semi` (Poloautomat) — ZIBBY picks the work up and prepares it; the outcome waits for the
@@ -8,13 +10,19 @@ ZIBBY's autonomy is a table: one level per capability, per company and team.
 - `auto` (Automat) — ZIBBY also approves its own outcome and reports it (Tier 2). A short
   allowlist of gate `ask` classes is lifted for it; never-rules and merge are not affected.
 
+- **Mode** (`mode`, `Ručně` / `Poloautomat` / `Automat`) is the master switch: `manual` = nothing acts on its
+  own whatever the cells say (the cells stay stored and apply again once the mode is raised), `semi` = at
+  most `semi` anywhere, `auto` = the cells as stored.
+- **Table** (`automation`: `companies` / `teams` / `projects`) says up to which level a capability may
+  run at that place. Only the table sets per-place levels; the mode never rewrites it.
+
 ZIBBY itself is always on and cannot be switched off. What can be paused is its autonomy: while **paused** nothing new starts and nothing is sent.
-Pending approvals and unfinished work wait. Resuming, and raising any cell (manual < semi <
-auto), needs the operator token. Pausing and lowering never do, so the operator chat can pause.
+Pending approvals and unfinished work wait. Resuming, and raising the mode or any cell (manual <
+semi < auto), needs the operator token. Pausing and lowering never do, so the operator chat can pause.
 
 Code: `apps/api/src/autopilot/`. Contract: `libs/contracts/src/autopilot/`.
 Web: the header's Zibby pill shows what ZIBBY may do on its own (`Ručně` / `Poloautomat` /
-`Automat` / `Smíšené`, or `Autonomie pozastavena`) and opens a menu with the global level slider and,
+`Automat` / `Smíšené`, or `Autonomie pozastavena`) and opens a menu with the mode switch (it sets `mode` only) and,
 while paused, the "Obnovit autonomii" button (needs the operator token). The page at
 `/governance/autonomy` (tab „Úrovně autonomie“) only sets levels per company and team. `ApprovalNotifier`
 pops a system notification for every new approval (`approval-requested` activity event).
@@ -26,27 +34,24 @@ pops a system notification for every new approval (`approval-requested` activity
 ```json
 {
   "paused": false,
+  "mode": "semi",
   "since": "2026-11-19T12:00:00.000Z",
   "by": "operator",
   "automation": {
-    "global": {
-      "autoReview": "auto",
-      "autoAddressComments": "auto",
-      "autoImplement": "semi",
-      "autoCommunicate": "semi",
-      "autoFixCi": "manual",
-      "autoDecideGoals": "manual"
-    },
-    "companies": { "acme": { "autoCommunicate": "auto" } },
+    "companies": { "acme": { "autoCommunicate": "auto", "autoImplement": "semi" } },
     "teams": { "frontend": { "autoReview": "manual" } },
     "projects": { "eshop": { "autoFixCi": "semi" } }
   }
 }
 ```
 
-`by` is `operator` or `chat`. A missing or malformed file counts as not paused with every cell
-`manual`. A pre-redesign file (`level: off|full` with boolean toggles) is migrated on read
-(`migrateLegacyAutopilotState`): `false` -> `manual`; `true` -> `auto` when the level was
+`by` is `operator` or `chat`. A missing or malformed file counts as not paused, mode `manual`, no cells.
+`mode` defaults to `manual`. A file written while the table had a default row
+(`automation.global`, which the old switch rewrote as a whole) is migrated on read
+(`migrateGlobalRowAutopilotState`): the row becomes the `mode` (a uniform row is that level, a mixed
+one its lowest, so nothing gains autonomy) and is dropped; a state that already has a `mode` only drops
+the row. A pre-redesign file A pre-redesign file (`level: off|full` with boolean toggles) goes through
+`migrateLegacyAutopilotState` first, then the row migration: `false` -> `manual`; `true` -> `auto` when the level was
 `full`, else `semi`; a tree without `autoCommunicate` takes it from the stored
 `scope.communication`. A legacy state without a tree starts nothing. A tree written before the
 project layer reads with `projects: {}`. The file is rewritten in
@@ -54,31 +59,35 @@ the new shape on the next change.
 
 ## The six capabilities
 
-| Key                   | `semi` or `auto` starts                                                                                                                                               | `auto` lifts (gate class)                                                                |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `autoReview`          | PR-inbox code reviews (`PrAutomationService`)                                                                                                                         | `reviews`: `pr-review` and the pr-review `workflow-gate` sign-off                        |
-| `autoAddressComments` | addressing review comments (`PrAutomationService`)                                                                                                                    | `comments`: `pr-address-comments` (fix push, thread replies), and a hook `gh.pr_comment` |
-| `autoImplement`       | roadmap pickup (roadmap tick)                                                                                                                                         | none (opening a PR is Tier 2 anyway)                                                     |
-| `autoCommunicate`     | none (channel items arrive on their own)                                                                                                                              | `communication`: `channel` replies (GitHub, GitLab, Jira, Slack, …)                      |
-| `autoFixCi`           | PR CI triage + fix on the operator's own PRs (`PrAutomationService`)                                                                                                  | `ci`: the `pr-fix-ci` push, and a flaky-CI rerun instead of a `pr-ci-rerun` approval     |
-| `autoDecideGoals`     | "starting and deciding goals": the goal engine reads it per instance — `manual` = held, `semi` = plans, starting/outward actions wait for the operator, `auto` = acts | none (no gate class)                                                                     |
+| Key                   | `semi` or `auto` starts                                                                                                                                                                                | `auto` lifts (gate class)                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `autoReview`          | PR-inbox code reviews (`PrAutomationService`)                                                                                                                                                          | `reviews`: `pr-review` and the pr-review `workflow-gate` sign-off                        |
+| `autoAddressComments` | addressing review comments (`PrAutomationService`)                                                                                                                                                     | `comments`: `pr-address-comments` (fix push, thread replies), and a hook `gh.pr_comment` |
+| `autoImplement`       | roadmap pickup (roadmap tick)                                                                                                                                                                          | none (opening a PR is Tier 2 anyway)                                                     |
+| `autoCommunicate`     | none (channel items arrive on their own)                                                                                                                                                               | `communication`: `channel` replies (GitHub, GitLab, Jira, Slack, …)                      |
+| `autoFixCi`           | PR CI triage + fix on the operator's own PRs (`PrAutomationService`)                                                                                                                                   | `ci`: the `pr-fix-ci` push, and a flaky-CI rerun instead of a `pr-ci-rerun` approval     |
+| `autoDecideGoals`     | "starting and deciding goals": the goal engine reads it per instance — `manual` = held, `semi` = plans and starts tasks and loops, PR actions/merges and messages wait for the operator, `auto` = acts | none (no gate class)                                                                     |
 
 The goal engine's use of `autoDecideGoals` and `autoCommunicate`, and the one sanctioned autonomous
 merge (the operator-token merge grant on a goal), are in [goals.md](./goals.md).
 
 `companies` / `teams` / `projects` are keyed by id and hold only the cells the node overrides.
-Precedence is project > team > company > global (`resolveAutopilotLevels` merges company, team,
-project in that order; `resolveAutopilotAutomation` /
-`AutopilotService.automationFor` turn it into "starts" flags, all false while paused). A global
-row that is all `manual` (the pill's `Ručně`) is a master off: every company/team exception
-resolves to `manual` too (`isGlobalManual`), project ones included, so nothing is picked up or auto-approved and
-`isOn()` is false; the exceptions stay stored and apply again once the global row is raised.
-`autoDecideGoals` ("starting and deciding goals") is under the master switch like every other
-capability: an all-manual global row holds every goal, project cells included. It is the one
-key that never turns `isOn()` true (it has no gate class, so a goals-only `auto` cell does not
-wake the `zibby/*` push overlay), and because it counts for `isGlobalManual`, a global goals cell
-that is not `manual` lifts the master switch for the other capabilities' exceptions, as any
-global cell does. The pause stops goals too (see [goals.md](./goals.md)).
+Precedence is project > team > company (`resolveAutopilotCells` merges them, a missing cell is
+`manual`). `resolveAutopilotLevels` is the effective level: the **lower of `state.mode` and that
+cell**; `resolveAutopilotAutomation` / `AutopilotService.automationFor` turn it into "starts" flags,
+all false while paused. Mode `manual` is the master off (it replaces the old all-manual global row,
+`isGlobalManual`): every cell resolves to `manual`, project ones included, so nothing is picked up or
+auto-approved and `isOn()` is false. A place with no cell stays `manual` even in `auto` mode.
+`AutopilotService.isOn()` = not paused AND mode `auto` AND some node has an `auto` cell of a capability
+other than `autoDecideGoals`.
+`autoDecideGoals` ("starting and deciding goals") obeys the same rule as every other capability.
+It never turns `isOn()` true (no gate class, so a goals-only `auto` cell does not wake the
+`zibby/*` push overlay). The pause stops goals too (see [goals.md](./goals.md)).
+**Raising:** `PUT /autopilot` needs the operator token to raise the `mode` (manual < semi < auto)
+or any cell; lowering and pausing are open. `automationRaises` compares the stored _cells_
+(`resolveAutopilotCells`), not the mode-capped levels, so the table cannot be raised tokenless while
+the mode is `manual`. `AutopilotService.set` takes `paused`, `mode` and `automation` (each omitted =
+keep), writes nothing when none changed, and its `autopilot-changed` activity names the mode.
 Configured automations don't go through this tree and keep running. The pill is greyed (muted
 tone, sleeping orb) in `Ručně` as while paused. The gate
 class follows the same tree (`AUTOPILOT_SCOPE_TOGGLE`, `AutopilotService.scope(at)`;
@@ -86,27 +95,29 @@ class follows the same tree (`AUTOPILOT_SCOPE_TOGGLE`, `AutopilotService.scope(a
 `message` reads `autoCommunicate` there and checks `isPaused()` itself; its `goal-message`
 approvals sit under the `communication` scope and are never auto-approved; `autoDecideGoals` is read the same way by the goal engine (`GoalMessageService.goalStartLevel`, fail closed), and no Autopilot level approves its `goal-decision` approvals): a
 `channel` reply resolves at the item's project (with its company), or the integration's company.
-A personal account's item that is only text-matched to a project it does not serve stays at
-global: inbound text borrows neither the company's nor the project's cells.
+A personal account's item that is only text-matched to a project it does not serve has no place
+(manual): inbound text borrows neither the company's nor the project's cells.
 `Project.teamId` never picks the team level: several teams work in one project. Only the PR
 automation applies team cells, at the PR's own teams (`docs/api/inbox.md`); the roadmap tick
-and channel replies resolve at project > company > global. A project place always carries its
+and channel replies resolve at project > company. A project place always carries its
 company (and, in the PR automation, the PR's team), so for a PR of several teams there is one
 place per team, each with the same `projectId`: a project `manual` beats every team `auto`. A review or address-comments task the PR
 automation starts is stamped with the places it resolved at (`prReview.autopilotAt` /
 `prAddressComments.autopilotAt`: one `{ companyId, teamId, projectId }` per team of the PR, or
 just the company and project). Stamps written before `projectId` resolve as before. Its approvals, the pr-review workflow sign-off and the gate check behind them
 (`AutopilotContext.at`) resolve there, covered when any of the places is `auto`. Other
-approvals from tasks and workflow gates (a review the operator started, say) resolve at global.
+approvals from tasks and workflow gates (a review the operator started, say) have no place and
+resolve as `manual`. A CI fix the heartbeat starts is stamped too (`prFixCi.autopilotAt`).
 A flaky-CI rerun carries no place, so `auto` CI anywhere covers it (`scopeAnywhere`).
 
 Hook intents carry no project (nor company or team): the gate evaluator's hook path checks
-them at global, or at the `AutopilotContext.at` a caller hands it. Project cells therefore apply
+them as covered where any node is (`scopeAnywhere`, mode applied), or at the `AutopilotContext.at`
+a caller hands it. Project cells therefore apply
 only where a caller passes a place: the PR automation, the roadmap tick, channel replies and the
 approvals and gate checks of the tasks they stamp.
 
-A hook `git.push` onto `zibby/*` is covered while the overlay is on at all (`isOn()`: not paused
-and some cell of a capability other than `autoDecideGoals` is `auto` anywhere, project cells
+A hook `git.push` onto `zibby/*` is covered while the overlay is on at all (`isOn()`: not paused,
+mode `auto` and some cell of a capability other than `autoDecideGoals` is `auto` anywhere, project cells
 included). The file is read once at boot and cached, because the gate
 evaluator is synchronous. Use the API to change it: a hand edit only takes effect after a restart.
 

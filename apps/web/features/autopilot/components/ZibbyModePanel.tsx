@@ -42,9 +42,9 @@ export interface ZibbyModePanelProps {
   pendingApprovals: number;
   /** Names of the companies/teams that override something; empty = "no exceptions". */
   exceptions: string[];
-  /** The level every global capability shares; `null` = mixed. */
-  level: AutomationLevel | null;
-  /** Set every global capability to this level. */
+  /** ZIBBY's mode. */
+  level: AutomationLevel;
+  /** Switch ZIBBY to this mode. */
   onSetLevel: (level: AutomationLevel) => void;
   /** Last result of that save; `locked` = raising needs the operator token. */
   autoResult: SaveResult | null;
@@ -121,7 +121,6 @@ export function ZibbyModePanel({
         ) : null}
         <StepSlider
           ariaLabel={t("levelSliderLabel")}
-          mixedLabel={t("levelMixed")}
           onChange={(v) => pick(v as AutomationLevel)}
           steps={LEVELS.map((l) => ({
             value: l,

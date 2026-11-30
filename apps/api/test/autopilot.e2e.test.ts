@@ -18,7 +18,10 @@ const cells = (over: Record<string, string> = {}) => ({
   autoDecideGoals: "manual",
   ...over,
 });
-const AUTO_TREE = { global: cells({ autoAddressComments: "auto" }), companies: {}, teams: {} };
+const AUTO_TREE = {
+  companies: { co: cells({ autoAddressComments: "auto" }) },
+  teams: {},
+};
 
 describe("Autopilot API (e2e)", () => {
   let app: INestApplication;
@@ -46,7 +49,7 @@ describe("Autopilot API (e2e)", () => {
 
   it("defaults to running with nothing on, and the pending count", async () => {
     const res = await request(server()).get("/api/autopilot").expect(200);
-    expect(res.body).toMatchObject({ paused: false });
+    expect(res.body).toMatchObject({ paused: false, mode: "manual" });
     expect(typeof res.body.pendingApprovals).toBe("number");
   });
 
@@ -68,9 +71,9 @@ describe("Autopilot API (e2e)", () => {
     expect((await evalComment()).decision).toBe("ask");
 
     const on = await withOperator(request(server()).put("/api/autopilot"))
-      .send({ automation: AUTO_TREE })
+      .send({ mode: "auto", automation: AUTO_TREE })
       .expect(200);
-    expect(on.body).toMatchObject({ paused: false, by: "operator" });
+    expect(on.body).toMatchObject({ paused: false, mode: "auto", by: "operator" });
     expect(await evalComment()).toMatchObject({ decision: "notify", via: "autopilot" });
     expect(JSON.parse(await fs.readFile(path.join(dir, "autopilot.json"), "utf8"))).toMatchObject({
       paused: false,
@@ -89,7 +92,7 @@ describe("Autopilot API (e2e)", () => {
   });
 
   it("lowering a cell is open; raising one is not", async () => {
-    const lower = { global: cells({ autoAddressComments: "semi" }), companies: {}, teams: {} };
+    const lower = { companies: { co: cells({ autoAddressComments: "semi" }) }, teams: {} };
     await request(server()).put("/api/autopilot").send({ automation: lower }).expect(200);
     expect((await evalComment()).decision).toBe("ask");
     await request(server()).put("/api/autopilot").send({ automation: AUTO_TREE }).expect(401);
@@ -99,7 +102,7 @@ describe("Autopilot API (e2e)", () => {
   });
 
   it("raising a project cell without the token is 401; lowering one is 200", async () => {
-    const base = { global: cells({ autoAddressComments: "semi" }), companies: {}, teams: {} };
+    const base = { companies: { co: cells({ autoAddressComments: "semi" }) }, teams: {} };
     const raised = { ...base, projects: { eshop: { autoReview: "auto" } } };
     await request(server()).put("/api/autopilot").send({ automation: raised }).expect(401);
     expect((await request(server()).get("/api/autopilot")).body.automation.projects).toEqual({});
@@ -113,7 +116,6 @@ describe("Autopilot API (e2e)", () => {
 
   it("stores and echoes the automation tree", async () => {
     const automation = {
-      global: cells({ autoImplement: "semi" }),
       companies: { acme: { autoReview: "auto" } },
       teams: {},
       projects: { eshop: { autoFixCi: "semi" } },
@@ -128,6 +130,16 @@ describe("Autopilot API (e2e)", () => {
     await request(server()).put("/api/autopilot").send({ paused: true }).expect(200);
   });
 
+  it("raising the mode needs the operator token; lowering it is open", async () => {
+    await request(server()).put("/api/autopilot").send({ mode: "manual" }).expect(200);
+    await request(server()).put("/api/autopilot").send({ mode: "semi" }).expect(401);
+    expect((await request(server()).get("/api/autopilot")).body.mode).toBe("manual");
+    await withOperator(request(server()).put("/api/autopilot")).send({ mode: "auto" }).expect(200);
+    const down = await request(server()).put("/api/autopilot").send({ mode: "semi" }).expect(200);
+    expect(down.body.mode).toBe("semi");
+    await request(server()).put("/api/autopilot").send({ mode: "manual" }).expect(200);
+  });
+
   it("a tokenless request cannot plant a raised tree, and the stored one stays", async () => {
     const stored = (await request(server()).get("/api/autopilot")).body.automation;
     await request(server())
@@ -135,8 +147,9 @@ describe("Autopilot API (e2e)", () => {
       .send({
         paused: true,
         automation: {
-          global: cells({ autoImplement: "auto", autoReview: "auto", autoAddressComments: "auto" }),
-          companies: {},
+          companies: {
+            co: cells({ autoImplement: "auto", autoReview: "auto", autoAddressComments: "auto" }),
+          },
           teams: {},
         },
       })

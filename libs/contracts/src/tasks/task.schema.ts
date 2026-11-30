@@ -986,6 +986,8 @@ export const ScheduledTaskSchema = z.object({
       auto: z.literal(true).optional(),
       /** The `pr-ci-triage` task that led to this fix, when the heartbeat started it. */
       triageTaskId: z.string().optional(),
+      /** Where the PR sits in the autopilot tree: the fix's push approval resolves its level here. */
+      autopilotAt: z.array(AutopilotLocationSchema).max(50).optional(),
     })
     .optional(),
   /**

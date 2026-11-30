@@ -1,6 +1,6 @@
 "use client";
 
-import type { AutopilotAutomation } from "@zibby/contracts";
+import type { AutopilotAutomation, AutopilotMode } from "@zibby/contracts";
 import { useState } from "react";
 import { isOperatorTokenError } from "../../../state/operatorToken";
 import { EMPTY_AUTOMATION } from "../autonomy";
@@ -18,10 +18,12 @@ export function usePauseSwitch() {
   const set = useSetAutopilotMutation();
   const [error, setError] = useState<PauseError>(null);
   const paused = data?.paused ?? false;
+  const mode: AutopilotMode = data?.mode ?? "manual";
   const automation: AutopilotAutomation = data?.automation ?? EMPTY_AUTOMATION;
 
   return {
     paused,
+    mode,
     automation,
     pendingApprovals: data?.pendingApprovals ?? 0,
     /** Lift the pause: always sends `paused: false`, so a retry after the state changed never re-pauses. */

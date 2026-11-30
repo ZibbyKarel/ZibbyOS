@@ -27,20 +27,22 @@ const projects = [
   { id: "ghost", name: "Ghost", companyId: "gone" },
 ] as Project[];
 const scopes = buildScopes(companies, teams, projects);
-const [global, acme, web, shop, lone, free] = scopes;
-if (!global || !acme || !web || !shop || !lone || !free) throw new Error("scopes");
+const [acme, web, shop, lone, free] = scopes;
+if (!acme || !web || !shop || !lone || !free) throw new Error("scopes");
 
 describe("autonomy tree helpers", () => {
-  it("nests teams under their company and orphans under global", () => {
+  it("has no default row: companies and orphans hang off the implicit all-manual root", () => {
     expect(scopes.map((s) => [s.node, s.parent])).toEqual([
-      ["global", null],
-      ["company:acme", "global"],
+      ["company:acme", null],
       ["team:web", "company:acme"],
       ["project:shop", "company:acme"],
-      ["team:lone", "global"],
-      ["project:free", "global"],
-      ["project:ghost", "global"],
+      ["team:lone", null],
+      ["project:free", null],
+      ["project:ghost", null],
     ]);
+    expect(Object.keys(EMPTY_AUTOMATION).sort()).toEqual(["companies", "projects", "teams"]);
+    for (const l of Object.values(effectiveByNode(EMPTY_AUTOMATION, scopes)))
+      expect(l).toEqual(NO_AUTOMATION);
   });
 
   it("the two columns add up: Automat implies Poloautomat", () => {
@@ -62,13 +64,6 @@ describe("autonomy tree helpers", () => {
     expect(toggledLevel("auto", "auto")).toBe("semi");
   });
 
-  it("setLevel writes the global row as the base", () => {
-    const next = setLevel(EMPTY_AUTOMATION, global, NO_AUTOMATION, "autoReview", "semi");
-    expect(next.global.autoReview).toBe("semi");
-    expect(effectiveByNode(next, scopes)["team:web"]?.autoReview).toBe("semi");
-    expect(effectiveByNode(next, scopes)["team:lone"]?.autoReview).toBe("semi");
-  });
-
   it("setLevel writes an override and a level equal to the parent removes it", () => {
     const on = setLevel(EMPTY_AUTOMATION, acme, NO_AUTOMATION, "autoReview", "auto");
     expect(on.companies).toEqual({ acme: { autoReview: "auto" } });
@@ -81,10 +76,9 @@ describe("autonomy tree helpers", () => {
     expect(back.teams).toEqual({});
   });
 
-  it("inheritAll drops a row's overrides but never touches global", () => {
+  it("inheritAll drops a row's overrides", () => {
     const a = { ...EMPTY_AUTOMATION, companies: { acme: { autoReview: "auto" as const } } };
     expect(inheritAll(a, acme).companies).toEqual({});
-    expect(inheritAll(a, global)).toBe(a);
   });
 
   it("exceptionsOf lists the companies/teams that override something", () => {
@@ -129,15 +123,14 @@ describe("PILL_ORB", () => {
 describe("visibleScopes", () => {
   const sc = (node: string, parent: string | null): AutonomyScope => ({
     node,
-    kind: node === "global" ? "global" : node.startsWith("company") ? "company" : "team",
+    kind: node.startsWith("company") ? "company" : "team",
     id: node,
     label: node,
     parent,
   });
-  // global > company:a > team:b > team:c > team:d
+  // company:a > team:b > team:c > team:d
   const chain = [
-    sc("global", null),
-    sc("company:a", "global"),
+    sc("company:a", null),
     sc("team:b", "company:a"),
     sc("team:c", "team:b"),
     sc("team:d", "team:c"),
@@ -145,40 +138,37 @@ describe("visibleScopes", () => {
   const lv = (autoReview: "manual" | "semi" | "auto") => ({ ...NO_AUTOMATION, autoReview });
   const nodes = (rows: ReturnType<typeof visibleScopes>) => rows.map((r) => r.scope.node);
 
-  it("collapsed: only global and companies; rows equal to their parent are hidden", () => {
+  it("collapsed: only companies; rows equal to their parent are hidden", () => {
     const eff = Object.fromEntries(chain.map((s) => [s.node, lv("semi")]));
-    expect(nodes(visibleScopes(chain, eff, {}))).toEqual(["global", "company:a"]);
+    expect(nodes(visibleScopes(chain, eff, {}))).toEqual(["company:a"]);
   });
 
   it("a differing row stays visible under collapsed ancestors, with its path", () => {
     const eff = {
-      global: lv("semi"),
       "company:a": lv("semi"),
       "team:b": lv("semi"),
       "team:c": lv("semi"),
       "team:d": lv("auto"),
     };
     const rows = visibleScopes(chain, eff, {});
-    expect(nodes(rows)).toEqual(["global", "company:a", "team:d"]);
-    const d = rows[2];
+    expect(nodes(rows)).toEqual(["company:a", "team:d"]);
+    const d = rows[1];
     expect(d?.viaDiff).toBe(true);
     expect(d?.path.map((p) => p.node)).toEqual(["company:a", "team:b", "team:c"]);
   });
 
   it("a row that equals its parent but has a differing child hides itself, shows the child", () => {
     const eff = {
-      global: lv("semi"),
       "company:a": lv("semi"),
       "team:b": lv("semi"),
       "team:c": lv("auto"),
       "team:d": lv("auto"), // equals c, hidden
     };
-    expect(nodes(visibleScopes(chain, eff, {}))).toEqual(["global", "company:a", "team:c"]);
+    expect(nodes(visibleScopes(chain, eff, {}))).toEqual(["company:a", "team:c"]);
   });
 
   it("expanding shows everything; a differing row under open ancestors is not viaDiff", () => {
     const eff = {
-      global: lv("semi"),
       "company:a": lv("semi"),
       "team:b": lv("semi"),
       "team:c": lv("auto"),

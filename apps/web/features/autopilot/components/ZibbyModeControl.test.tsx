@@ -1,6 +1,6 @@
 import { createEvent, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { type AutopilotStatus, NO_AUTOMATION } from "@zibby/contracts";
+import type { AutopilotStatus } from "@zibby/contracts";
 import {
   Button,
   StepSliderTestId,
@@ -8,12 +8,11 @@ import {
   ZibbyStatusMenuTestId,
 } from "@zibby/design-system";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AUTOMATION_KEYS } from "../autonomy";
 import { renderAutonomy } from "../test/renderAutonomy";
 import { ZibbyModeChange, ZibbyModeControl, ZibbyModeControlTestId } from "./ZibbyModeControl";
 import { ZibbyModePanelTestId } from "./ZibbyModePanel";
 
-let status: AutopilotStatus = { paused: false, pendingApprovals: 3 };
+let status: AutopilotStatus = { paused: false, mode: "manual", pendingApprovals: 3 };
 const mutate = vi.fn();
 const mutateAsync = vi.fn();
 const openChat = vi.fn();
@@ -48,9 +47,9 @@ beforeEach(() => {
   openChat.mockReset();
   status = {
     paused: false,
+    mode: "manual",
     pendingApprovals: 3,
     automation: {
-      global: { ...NO_AUTOMATION },
       companies: { acme: { autoReview: "auto" } },
       teams: {},
       projects: {},
@@ -72,45 +71,30 @@ describe("ZibbyModeControl", () => {
     expect(screen.getByTestId(ZibbyModePanelTestId.Pending)).toHaveTextContent(
       "3 schválení čekají",
     );
-    expect(screen.getByTestId(ZibbyModePanelTestId.Levels)).toHaveTextContent("Výjimky: Acme");
+    expect(screen.getByTestId(ZibbyModePanelTestId.Levels)).toHaveTextContent("Povoleno pro: Acme");
   });
 
   it("never says Zibby runs: the all-manual default reads Ručně", () => {
-    status = { paused: false, pendingApprovals: 0 };
+    status = { paused: false, mode: "manual", pendingApprovals: 0 };
     renderAutonomy(<ZibbyModeControl />);
     expect(screen.getByTestId(ZibbySectionTestId.StatusButton)).toHaveTextContent("Ručně");
     expect(screen.queryByText(/Běží/)).toBeNull();
     expect(screen.getByTestId(ZibbySectionTestId.Root)).toHaveAttribute("data-status", "paused");
   });
 
-  it("shows Poloautomat when every global capability is semi", () => {
-    status = {
-      paused: false,
-      pendingApprovals: 0,
-      automation: {
-        global: Object.fromEntries(AUTOMATION_KEYS.map((k) => [k, "semi"])) as never,
-        companies: {},
-        teams: {},
-        projects: {},
-      },
-    };
+  it("shows Poloautomat when ZIBBY's mode is semi", () => {
+    status = { paused: false, mode: "semi", pendingApprovals: 0 };
     renderAutonomy(<ZibbyModeControl />);
     expect(screen.getByTestId(ZibbySectionTestId.StatusButton)).toHaveTextContent("Poloautomat");
   });
 
-  it("shows Smíšené while the global capabilities differ", () => {
+  it("the table never changes the pill: companies with cells under mode manual still read Ručně", () => {
     status = {
-      paused: false,
-      pendingApprovals: 0,
-      automation: {
-        global: { ...NO_AUTOMATION, autoReview: "auto" },
-        companies: {},
-        teams: {},
-        projects: {},
-      },
+      ...status,
+      automation: { companies: { acme: { autoReview: "auto" } }, teams: {}, projects: {} },
     };
     renderAutonomy(<ZibbyModeControl />);
-    expect(screen.getByTestId(ZibbySectionTestId.StatusButton)).toHaveTextContent("Smíšené");
+    expect(screen.getByTestId(ZibbySectionTestId.StatusButton)).toHaveTextContent("Ručně");
   });
 
   it("has no resume button while autonomy is active", async () => {
@@ -120,21 +104,23 @@ describe("ZibbyModeControl", () => {
   });
 
   it("paused: reads Autonomie pozastavena, offers Resume (PUT paused:false), no link to the page for it", async () => {
-    status = { paused: true, pendingApprovals: 0 };
+    status = { paused: true, mode: "manual", pendingApprovals: 0 };
     renderAutonomy(<ZibbyModeControl />);
     expect(screen.getByTestId(ZibbySectionTestId.StatusButton)).toHaveTextContent(
       "Autonomie pozastavena",
     );
     await openPanel();
     expect(screen.queryByTestId(ZibbyModePanelTestId.Pending)).toBeNull();
-    expect(screen.getByTestId(ZibbyModePanelTestId.Levels)).toHaveTextContent("Bez výjimek");
+    expect(screen.getByTestId(ZibbyModePanelTestId.Levels)).toHaveTextContent(
+      "Nikde nic nepovoleno",
+    );
     await userEvent.click(screen.getByTestId(ZibbyModePanelTestId.Resume));
     expect(mutate.mock.calls[0]?.[0]).toEqual({ body: { paused: false } });
     expect(push).not.toHaveBeenCalled();
   });
 
   it("resume without a stored token: 401 shows the token field, saving it retries the resume", async () => {
-    status = { paused: true, pendingApprovals: 0 };
+    status = { paused: true, mode: "manual", pendingApprovals: 0 };
     mutate.mockImplementationOnce((_v, opts) => opts.onError({ status: 401 }));
     renderAutonomy(<ZibbyModeControl />);
     await openPanel();
@@ -149,20 +135,15 @@ describe("ZibbyModeControl", () => {
     expect(mutate.mock.calls[1]?.[0]).toEqual({ body: { paused: false } });
   });
 
-  it("sets every global capability to the clicked step, keeping overrides", async () => {
+  it("writes only the mode for the clicked step, never the table", async () => {
     mutateAsync.mockResolvedValue({});
     renderAutonomy(<ZibbyModeControl />);
     await openPanel();
     expect(screen.getByTestId(StepSliderTestId.Thumb)).toHaveAttribute("aria-valuetext", "Ručně");
     await userEvent.click(screen.getByTestId(`${StepSliderTestId.Step}-auto`));
-    const body = mutateAsync.mock.calls[0]?.[0].body;
-    expect(Object.values(body.automation.global)).toEqual(AUTOMATION_KEYS.map(() => "auto"));
-    expect(body.automation.companies).toEqual({ acme: { autoReview: "auto" } });
-    expect(body.paused).toBeUndefined();
+    expect(mutateAsync.mock.calls[0]?.[0]).toEqual({ body: { mode: "auto" } });
     await userEvent.click(screen.getByTestId(`${StepSliderTestId.Step}-semi`));
-    expect(Object.values(mutateAsync.mock.calls[1]?.[0].body.automation.global)).toEqual(
-      AUTOMATION_KEYS.map(() => "semi"),
-    );
+    expect(mutateAsync.mock.calls[1]?.[0]).toEqual({ body: { mode: "semi" } });
   });
 
   it("moves with the keyboard", async () => {
@@ -170,7 +151,7 @@ describe("ZibbyModeControl", () => {
     renderAutonomy(<ZibbyModeControl />);
     await openPanel();
     fireEvent.keyDown(screen.getByTestId(StepSliderTestId.Thumb), { key: "ArrowRight" });
-    expect(mutateAsync.mock.calls[0]?.[0].body.automation.global.autoReview).toBe("semi");
+    expect(mutateAsync.mock.calls[0]?.[0].body.mode).toBe("semi");
   });
 
   it("snaps a dragged thumb to the nearest step on release", async () => {
@@ -187,23 +168,7 @@ describe("ZibbyModeControl", () => {
     };
     at("pointerDown", 20);
     at("pointerUp", 290);
-    expect(mutateAsync.mock.calls[0]?.[0].body.automation.global.autoReview).toBe("auto");
-  });
-
-  it("shows no exact step while the global capabilities are mixed", async () => {
-    status = {
-      ...status,
-      automation: {
-        global: { ...NO_AUTOMATION, autoReview: "auto" },
-        companies: {},
-        teams: {},
-        projects: {},
-      },
-    };
-    renderAutonomy(<ZibbyModeControl />);
-    await openPanel();
-    expect(screen.getByTestId(StepSliderTestId.Thumb)).not.toHaveAttribute("aria-valuenow");
-    expect(screen.getByTestId(StepSliderTestId.Mixed)).toHaveTextContent("Smíšené");
+    expect(mutateAsync.mock.calls[0]?.[0].body.mode).toBe("auto");
   });
 
   it("asks for the operator token on 401, stores it and retries the chosen level", async () => {
@@ -218,19 +183,14 @@ describe("ZibbyModeControl", () => {
     await userEvent.click(screen.getByTestId(ZibbyModePanelTestId.TokenSave));
     expect(localStorage.getItem("zibby.operatorToken")).toBe("zby_op_x");
     expect(mutateAsync).toHaveBeenCalledTimes(2);
-    expect(mutateAsync.mock.calls[1]?.[0].body.automation.global.autoReview).toBe("auto");
+    expect(mutateAsync.mock.calls[1]?.[0].body.mode).toBe("auto");
   });
 
   it("turns the pill amber in full Automat and grey again when paused", () => {
     status = {
       paused: false,
+      mode: "auto",
       pendingApprovals: 0,
-      automation: {
-        global: Object.fromEntries(AUTOMATION_KEYS.map((k) => [k, "auto"])) as never,
-        companies: {},
-        teams: {},
-        projects: {},
-      },
     };
     const { unmount } = renderAutonomy(<ZibbyModeControl />);
     expect(screen.getByTestId(ZibbySectionTestId.Root)).toHaveAttribute("data-status", "auto");
@@ -244,7 +204,7 @@ describe("ZibbyModeControl", () => {
 
 describe("ZibbyModeChange", () => {
   it("opens the same status sheet from its trigger", async () => {
-    status = { paused: true, pendingApprovals: 0 };
+    status = { paused: true, mode: "manual", pendingApprovals: 0 };
     renderAutonomy(
       <ZibbyModeChange renderTrigger={(open) => <Button onClick={open}>open</Button>} />,
     );

@@ -40,6 +40,12 @@ export const STARTING_ACTIONS: ReadonlySet<GoalActionType> = new Set([
  */
 export const STEP_ACTIONS: ReadonlySet<GoalActionType> = new Set(["start-task", "run-loop"]);
 
+/** `auto` starts everything; `semi` starts tasks and loops only, and never in a report-only pass. */
+function mayStart(ctx: GoalActionContext, type: GoalActionType): boolean {
+  if (ctx.autonomy === "auto") return true;
+  return ctx.autonomy === "semi" && !ctx.reportOnly && STEP_ACTIONS.has(type);
+}
+
 const LEVEL_LABEL: Readonly<Record<AutomationLevel, string>> = {
   manual: "Manual",
   semi: "Semi-auto",
@@ -93,11 +99,18 @@ export class GoalActionContext {
   readonly effects: GoalEffect[] = [];
   /**
    * How far this pass may act on its own: the effective `autoDecideGoals` at the instance's
-   * place (an operator wake on a held instance: `semi`). Below `auto`, starting actions become
-   * a report and messages always wait for approval. Fails closed: whoever builds a context sets
-   * it; an operator-approved start (a decided `goal-decision`) sets `auto` for that one action.
+   * place. `semi` starts tasks and loops (`start-task`, `run-loop`); `pr-action` and `merge`
+   * need `auto`, and messages wait for approval below `auto`. Fails closed: whoever builds a
+   * context sets it; an operator-approved start (a decided `goal-decision`) sets `auto` for that
+   * one action.
    */
   autonomy: AutomationLevel = "manual";
+  /**
+   * Report-only pass: the instance is really `manual` (an operator wake on a held instance, or the
+   * level lowered to manual while the plan ran). Runs as `semi` for messages and proposals, but
+   * nothing starts: every starting action becomes the "Not started" report.
+   */
+  reportOnly = false;
 
   constructor(
     readonly goal: Goal,
@@ -248,7 +261,7 @@ export function reportFromGoal(ctx: GoalActionContext, text: string): void {
 
 /**
  * Applies a plan's actions, filtered by the goal's ceiling and the pass's autonomy. An action
- * the ceiling forbids, a starting action below `auto` ({@link STARTING_ACTIONS}), or one with
+ * the ceiling forbids, a starting action the level does not reach ({@link mayStart}), or one with
  * no registered handler yet, becomes a `report` naming what was not done (never recorded as
  * applied). A later task adds an action with one {@link register} call.
  */
@@ -321,11 +334,13 @@ export class GoalActionExecutor {
           ctx,
           `Not done: ${action.type} — the goal's ceiling ${ctx.goal.ceiling} does not allow it.`,
         );
-      } else if (STARTING_ACTIONS.has(action.type) && ctx.autonomy !== "auto") {
-        // Never executed silently below `auto`: the operator gets what it would have done.
+      } else if (STARTING_ACTIONS.has(action.type) && !mayStart(ctx, action.type)) {
+        // Never executed outside the level's reach: the operator gets what it would have done.
         reportFromGoal(
           ctx,
-          `Not started (${LEVEL_LABEL[ctx.autonomy]}): ${action.type}${startingWhat(action)} — start it yourself or raise Starting and deciding goals to Auto.`,
+          ctx.reportOnly
+            ? `Not started (Manual): ${action.type}${startingWhat(action)} — raise Starting and deciding goals to Semi-auto or Auto to let it start.`
+            : `Not started (${LEVEL_LABEL[ctx.autonomy]}): ${action.type}${startingWhat(action)} — do it yourself or raise Starting and deciding goals to Auto.`,
         );
       } else if (SPENDING_ACTIONS.has(action.type) && this.autopilot?.isPaused()) {
         // A plan that was running when Autopilot was paused starts no paid work.

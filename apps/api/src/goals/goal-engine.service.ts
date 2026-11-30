@@ -74,9 +74,11 @@ export const HELD_TEXT =
  *
  * Autonomy ("starting and deciding goals", `autoDecideGoals` at the instance's place, fail
  * closed): `manual` holds the instance (`held: "autonomy-manual"`, one `held` timeline line) —
- * no facts, plan, park or spend, like a pause; `semi` plans, but starting actions become reports
- * and messages wait for approval ({@link GoalActionContext.autonomy}); `auto` acts. An operator
- * wake on a held instance (`operatorWake`) buys one pass as `semi`. Pause wins over all of it.
+ * no facts, plan, park or spend, like a pause; `semi` plans and starts tasks and loops, while
+ * `pr-action` / `merge` become reports and messages wait for approval
+ * ({@link GoalActionContext.autonomy}); `auto` acts. An operator wake on a held instance
+ * (`operatorWake`) buys one report-only pass: it runs as `semi` but starts nothing
+ * ({@link GoalActionContext.reportOnly}). Pause wins over all of it.
  *
  * State is written only through {@link GoalStateStore.update} (the path lock). The
  * planner runs outside the lock and its result is applied to the freshly read instance,
@@ -266,7 +268,7 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     const stored = await this.startLevel(key);
     // Manual: nothing starts on its own — no facts, plan, park, failure count or spend.
     if (stored === "manual" && !before.operatorWake) return this.hold(goal, state, key, before);
-    // A wake on a held instance runs this one pass as semi (it stays held).
+    // A wake on a held instance runs this one pass report-only (it stays held, nothing starts).
     const level: AutomationLevel = stored === "manual" ? "semi" : stored;
     const released = stored !== "manual" && before.held !== undefined;
     const work = structuredClone(before);
@@ -287,6 +289,7 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
       (taskId, actionId) => this.persistTask(goal, state.cycle.index, key, taskId, actionId),
     );
     ctx.autonomy = level;
+    ctx.reportOnly = stored === "manual";
     // A task parked on the operator is reported once, even when nothing else wakes the planner.
     const announced = announceWaiting(ctx, facts) || carriedPruned;
     const settle = () =>
@@ -345,6 +348,7 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
             : {}),
           ...(autoDecide ? { autoDecide } : {}),
           autonomy: level,
+          ...(ctx.reportOnly ? { reportOnly: true } : {}),
           decisionsThisMonth: state.decisionsThisMonth,
           now: now.toISOString(),
           firstPlan,
@@ -384,9 +388,10 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
 
     delete work.planFailures;
     // The plan can take minutes: re-read the level and run the actions at the stricter of the two.
-    // A level lowered to manual meanwhile starts nothing (semi turns starting actions into reports;
-    // the next tick holds).
+    // A level lowered to manual meanwhile starts nothing (a report-only pass: starting actions
+    // become reports; the next tick holds).
     const freshStored = await this.startLevel(key);
+    if (freshStored === "manual") ctx.reportOnly = true;
     const fresh: AutomationLevel = freshStored === "manual" ? "semi" : freshStored;
     if (AUTOMATION_LEVEL_RANK[fresh] < AUTOMATION_LEVEL_RANK[ctx.autonomy]) {
       ctx.autonomy = fresh;

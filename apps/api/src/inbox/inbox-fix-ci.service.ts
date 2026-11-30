@@ -1,5 +1,6 @@
 import { Injectable, Optional } from "@nestjs/common";
 import type {
+  AutopilotLocation,
   FixInboxPrCiInput,
   ReviewInboxPrResult,
   ScheduledTask,
@@ -120,7 +121,7 @@ export class InboxFixCiService {
    */
   async start(
     input: FixInboxPrCiInput,
-    opts: { auto?: boolean; triageTaskId?: string } = {},
+    opts: { auto?: boolean; triageTaskId?: string; autopilotAt?: AutopilotLocation[] } = {},
   ): Promise<ReviewInboxPrResult> {
     const project = await this.projects.get(input.projectId); // ProjectNotFoundError → 404
     const link = await resolveGitHostLink(this.resolvedProjects, this.credentials, project);
@@ -182,6 +183,7 @@ export class InboxFixCiService {
       state: "running",
       ...(opts.auto ? { auto: true as const } : {}),
       ...(opts.triageTaskId ? { triageTaskId: opts.triageTaskId } : {}),
+      ...(opts.autopilotAt ? { autopilotAt: opts.autopilotAt } : {}),
     }));
     this.log?.info("pr fix-ci task started", { taskId: result.task.id, repo: link.repo, head });
     return { taskId: result.task.id };

@@ -97,8 +97,8 @@ stopped, the instance goes `waiting` with `limitedUntil` (the window's reset) an
 run happens before then, whatever changes. An operator wake or resume clears it.
 
 **Autonomy ("starting and deciding goals", `autoDecideGoals`).** Every instance runs under the
-effective `autoDecideGoals` at its place (project > company > global, under the Autopilot
-master switch; a `_` instance resolves at global), read by
+effective `autoDecideGoals` at its place (the lower of the Autopilot mode and the project > company
+cell; no cell = `manual`; a `_` instance has no place, so it takes the highest `autoDecideGoals` cell anywhere in the table, mode-capped: `AutopilotService.levelsAnywhere()`), read by
 `GoalMessageService.goalStartLevel` with the same place helper as `autoCommunicate`. It fails
 closed: an unreadable project, a missing service or an unknown level is `manual`. Pause wins
 over all of it.
@@ -112,27 +112,33 @@ over all of it.
   each instance's pass. The instance gets `held: "autonomy-manual"`
   and ONE timeline event when it becomes held (kind `held`, text "Held: Starting and deciding
   goals is Manual here, so ZIBBY starts nothing for this goal on its own. Raise the level or
-  wake the goal for one pass that waits for your approval."); further held ticks, and later
+  wake the goal for one report-only pass."); further held ticks, and later
   cycles while it stays held, write nothing. The roll-up reads `held` (above).
   Raising the level clears `held` and forces a re-plan. Resuming a parked instance does not
   bypass the hold.
-- `semi`: the engine plans and reports, but nothing that starts work or reaches outward runs on
-  its own: `start-task`, `run-loop`, `pr-action` and `merge` become a report "Not started
-  (Semi-auto): <type> (<title / text / repo#n>) — start it yourself or raise Starting and
-  deciding goals to Auto." (never recorded as applied, nothing to approve); `message` always
+- `semi` (Poloautomat): the engine plans and **starts work**: `start-task` and `run-loop` run
+  through the ordinary auto path (same budget, ceiling, `actionId` idempotency and executor
+  checks as `auto`). What reaches outward still waits: `pr-action` and `merge` become a report
+  "Not started (Semi-auto): <type> (<title / text / repo#n>) — do it yourself or raise Starting
+  and deciding goals to Auto." (never recorded as applied, nothing to approve); `message` always
   becomes a `goal-message` approval, even to a known recipient with `autoCommunicate` `auto`;
   `propose` raises a `goal-decision` approval.
 - `auto`: unchanged (ceiling, budget, merge grant, Never rules).
 - **Re-check after the plan:** the planner can run for minutes, so the level is read again once
   the plan returns and the actions run at the stricter of the two. A level lowered to `manual`
-  meanwhile runs the pass as `semi` (starting actions become reports, nothing starts); the next
-  tick holds the instance.
+  meanwhile makes the pass **report-only** (`GoalActionContext.reportOnly`): it still runs as
+  `semi` for `message` / `propose` (approvals as before), but nothing starts, every starting
+  action (`start-task`, `run-loop`, `pr-action`, `merge`) becomes the report "Not started
+  (Manual): <type> … — raise Starting and deciding goals to Semi-auto or Auto to let it start.";
+  the next tick holds the instance. A level lowered to `semi` meanwhile keeps starting tasks.
 - A resume clears `operatorWake`, so a wake that landed before a park buys no extra pass.
 - **Wake** (`POST /goals/:id/wake`) on a held instance sets `operatorWake: true` on it (only held
-  ones): the next tick runs exactly one pass as `semi`, the instance stays held and no second
-  `held` event is written.
+  ones): the next tick runs exactly one **report-only** pass (the instance is really `manual`, so
+  nothing starts; `message` / `propose` still raise their approvals), the instance stays held and no
+  second `held` event is written.
 
-The pass's level is `GoalActionContext.autonomy` and the planner gets it as `ctx.autonomy`.
+The pass's level is `GoalActionContext.autonomy` (plus `reportOnly`); the planner gets them as
+`ctx.autonomy` / `ctx.reportOnly`.
 Each tick, per enabled goal (one goal failing never blocks the others):
 
 1. **Instances** from the scope: none -> `_`; `projects` -> those ids; `company` -> that

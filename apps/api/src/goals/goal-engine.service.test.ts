@@ -5,8 +5,8 @@ import {
   type ActivityRefs,
   type AutomationLevel,
   type AutopilotAutomation,
+  type AutopilotMode,
   type CreateGoalInput,
-  NO_AUTOMATION,
   type ScheduledTask,
   emptyGoalState,
   resolveAutopilotLevels,
@@ -639,7 +639,7 @@ describe("GoalEngineService", () => {
       expect((await state()).instances._?.held).toBe("autonomy-manual");
     });
 
-    it("semi: plans and reports, but start-task / run-loop / pr-action / merge never execute", async () => {
+    it("semi: start-task and run-loop execute; pr-action and merge become reports", async () => {
       startLevel = async () => "semi";
       const handlers = {
         "start-task": vi.fn(),
@@ -676,15 +676,17 @@ describe("GoalEngineService", () => {
       await engine.tick(NOW);
       expect(planner.plan).toHaveBeenCalledTimes(1);
       expect((planner.plan.mock.calls[0]?.[0] as GoalPlannerContext).autonomy).toBe("semi");
-      for (const h of Object.values(handlers)) expect(h).not.toHaveBeenCalled();
+      expect(handlers["start-task"]).toHaveBeenCalledTimes(1);
+      expect(handlers["run-loop"]).toHaveBeenCalledTimes(1);
+      expect(handlers["pr-action"]).not.toHaveBeenCalled();
+      expect(handlers.merge).not.toHaveBeenCalled();
       const acted = recorded("goal-acted").map((e) => e.summary);
-      expect(acted).toHaveLength(4);
+      expect(acted).toHaveLength(2);
       expect(acted[0]).toContain(
-        "Not started (Semi-auto): start-task (Fix) — start it yourself or raise Starting and deciding goals to Auto.",
+        "Not started (Semi-auto): pr-action (review o/r#1) — do it yourself or raise Starting and deciding goals to Auto.",
       );
-      const s = await state();
-      expect(s.instances._?.held).toBeUndefined();
-      expect(s.instances._?.appliedActionIds).toBeUndefined();
+      expect(acted[1]).toContain("Not started (Semi-auto): merge");
+      expect((await state()).instances._?.held).toBeUndefined();
     });
 
     it("auto: start-task executes", async () => {
@@ -708,13 +710,13 @@ describe("GoalEngineService", () => {
       await engine.tick(NOW);
       expect(planner.plan).toHaveBeenCalledTimes(1);
       expect(handler).not.toHaveBeenCalled();
-      expect(recorded("goal-acted")[0]?.summary).toContain("Not started (Semi-auto): start-task");
+      expect(recorded("goal-acted")[0]?.summary).toContain("Not started (Manual): start-task");
       expect((await state()).instances._?.appliedActionIds).toBeUndefined();
       await engine.tick(later(1));
       expect((await state()).instances._?.held).toBe("autonomy-manual");
     });
 
-    it("lowered to semi while the planner ran: start-task becomes a report", async () => {
+    it("lowered to semi while the planner ran: start-task still starts", async () => {
       const levels: AutomationLevel[] = ["auto", "auto", "semi"];
       startLevel = async () => levels.shift() ?? "semi";
       const handler = vi.fn();
@@ -722,8 +724,8 @@ describe("GoalEngineService", () => {
       startTaskPlan();
       await create();
       await engine.tick(NOW);
-      expect(handler).not.toHaveBeenCalled();
-      expect(recorded("goal-acted")[0]?.summary).toContain("Not started (Semi-auto): start-task");
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(recorded("goal-acted")).toHaveLength(0);
     });
 
     it("resume clears a stale operatorWake, so it buys no extra semi pass", async () => {
@@ -737,7 +739,7 @@ describe("GoalEngineService", () => {
       expect(resumed.instances._?.operatorWake).toBeUndefined();
     });
 
-    it("wake on a manual-held instance runs exactly one pass as semi, then it is held again", async () => {
+    it("wake on a manual-held instance runs exactly one report-only pass, then it is held again", async () => {
       startLevel = async () => "manual";
       const handler = vi.fn();
       executor.register("start-task", handler);
@@ -750,7 +752,7 @@ describe("GoalEngineService", () => {
       expect(planner.plan).toHaveBeenCalledTimes(1);
       expect((planner.plan.mock.calls[0]?.[0] as GoalPlannerContext).autonomy).toBe("semi");
       expect(handler).not.toHaveBeenCalled();
-      expect(recorded("goal-acted")[0]?.summary).toContain("Not started (Semi-auto): start-task");
+      expect(recorded("goal-acted")[0]?.summary).toContain("Not started (Manual): start-task");
       let s = await state();
       expect(s.instances._?.operatorWake).toBeUndefined();
       expect(s.instances._?.held).toBe("autonomy-manual");
@@ -761,6 +763,27 @@ describe("GoalEngineService", () => {
       expect(s.instances._?.held).toBe("autonomy-manual");
       // Still one held event: the wake pass did not release the hold.
       expect((await timeline()).filter((l) => l.startsWith("held:"))).toHaveLength(1);
+    });
+
+    it("a report-only (wake) pass reports run-loop too and starts nothing", async () => {
+      startLevel = async () => "manual";
+      const handlers = { "start-task": vi.fn(), "run-loop": vi.fn() };
+      for (const [type, h] of Object.entries(handlers)) executor.register(type as "run-loop", h);
+      planner.plan.mockResolvedValue({
+        plan: "",
+        feasibility: "ok",
+        actions: [
+          { type: "start-task", actionId: "a1", text: "Fix", title: "Fix" },
+          { type: "run-loop", actionId: "a2", text: "Run it" },
+        ],
+      });
+      await create();
+      await engine.tick(NOW);
+      await store.wake("g", NOW.toISOString());
+      await engine.tick(later(1));
+      for (const h of Object.values(handlers)) expect(h).not.toHaveBeenCalled();
+      expect(recorded("goal-acted")).toHaveLength(2);
+      expect((await state()).instances._?.appliedActionIds).toBeUndefined();
     });
 
     it("wake marks only held instances; it grants nothing to a running one", async () => {
@@ -789,23 +812,23 @@ describe("GoalEngineService", () => {
       expect((await state()).instances).toEqual({});
     });
 
-    it("global manual (the master switch) holds a goal even where its project cell is auto", async () => {
+    it("mode manual (the master switch) holds a goal even where its project cell is auto", async () => {
+      let mode: AutopilotMode = "manual";
       const automation: AutopilotAutomation = {
-        global: { ...NO_AUTOMATION },
         companies: {},
         teams: {},
         projects: { web: { autoDecideGoals: "auto" } },
       };
       startLevel = async (key) =>
-        resolveAutopilotLevels({ automation }, key === "_" ? {} : { projectId: key })
+        resolveAutopilotLevels({ mode, automation }, key === "_" ? {} : { projectId: key })
           .autoDecideGoals;
       projectList = [{ id: "web" }];
       await create({ scope: { kind: "projects", projectIds: ["web"] } });
       await engine.tick(NOW);
       expect(planner.plan).not.toHaveBeenCalled();
       expect((await state()).instances.web?.held).toBe("autonomy-manual");
-      // Lifting the global row lets the project cell apply.
-      automation.global = { ...NO_AUTOMATION, autoReview: "semi" };
+      // Raising the mode lets the project cell apply.
+      mode = "auto";
       await engine.tick(later(1));
       expect(planner.plan).toHaveBeenCalledTimes(1);
     });

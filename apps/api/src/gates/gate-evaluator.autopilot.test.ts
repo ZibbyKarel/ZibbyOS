@@ -13,20 +13,21 @@ import { PolicyStorageService } from "./policy.storage.service";
 
 /** Every covered capability `auto` (implement stays manual: it lifts no gate). */
 const AUTO_TREE = {
-  global: {
-    autoReview: "auto",
-    autoAddressComments: "auto",
-    autoImplement: "manual",
-    autoCommunicate: "auto",
-    autoFixCi: "auto",
-    autoDecideGoals: "manual",
+  companies: {
+    co: {
+      autoReview: "auto",
+      autoAddressComments: "auto",
+      autoImplement: "manual",
+      autoCommunicate: "auto",
+      autoFixCi: "auto",
+      autoDecideGoals: "manual",
+    },
   },
-  companies: {},
   teams: {},
   projects: {},
 } as const;
 /** Running with the overlay on / paused (every gate asks again). */
-const ON = { paused: false, automation: AUTO_TREE } as const;
+const ON = { paused: false, mode: "auto", automation: AUTO_TREE } as const;
 const OFF = { paused: true } as const;
 
 /** Phase 4 — the autopilot overlay in the gate evaluator. */
@@ -320,16 +321,18 @@ describe("GateEvaluatorService — autopilot overlay", () => {
     await autopilot.set(
       {
         paused: false,
+        mode: "auto",
         automation: {
-          global: {
-            autoReview: "auto",
-            autoAddressComments: "manual",
-            autoImplement: "manual",
-            autoCommunicate: "manual",
-            autoFixCi: "manual",
-            autoDecideGoals: "manual",
+          companies: {
+            co: {
+              autoReview: "auto",
+              autoAddressComments: "manual",
+              autoImplement: "manual",
+              autoCommunicate: "manual",
+              autoFixCi: "manual",
+              autoDecideGoals: "manual",
+            },
           },
-          companies: {},
           teams: {},
           projects: {},
         },

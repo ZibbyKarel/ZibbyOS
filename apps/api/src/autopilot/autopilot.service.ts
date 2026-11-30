@@ -11,6 +11,7 @@ import {
   type AutopilotActor,
   type AutopilotAutomation,
   type AutopilotLocation,
+  type AutopilotMode,
   type AutopilotScope,
   type AutopilotScopeKey,
   type AutopilotState,
@@ -19,8 +20,8 @@ import {
   type DepartmentId,
   type IntendedAction,
   type Workflow,
-  isGlobalManual,
   resolveAutopilotAutomation,
+  resolveAutopilotCells,
   resolveAutopilotLevels,
 } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
@@ -30,7 +31,7 @@ import { ensureDir, safeJson, writeFileAtomic } from "../shared/file-storage";
 /**
  * The capabilities whose `auto` cell turns the gate overlay on. `autoDecideGoals` has no gate
  * class, so a goals-only `auto` cell never wakes the push overlay (the master switch still
- * covers it: see `isGlobalManual`).
+ * covers it: the mode cap, see `isOn`).
  */
 const OVERLAY_KEYS = AUTOMATION_KEYS.filter((k) => k !== "autoDecideGoals");
 
@@ -51,7 +52,7 @@ export function isZibbyBranch(branch: string | undefined): boolean {
  *   operator's token, so this is "ZIBBY's or the operator's" branch); a push onto it is
  *   covered like a `zibby/*` one.
  * - `scope` — the class the caller acts for; a hook intent (none given) counts as `comments`.
- * - `at` — where in the tree the class is read (any of several = covered); none = global.
+ * - `at` — where in the tree the class is read (any of several = covered); none = any node (a hook intent).
  */
 export interface AutopilotContext {
   ownedBranch?: string;
@@ -213,7 +214,7 @@ export async function autopilotActors(
   throw new Error(`autopilot: no gate actors for a ${target?.kind ?? "missing"} target`);
 }
 
-/** Every node of a tree (global, each company, each team, each project). */
+/** Every node of a tree (each company, each team, each project) plus the empty place. */
 function nodesOf(automation: AutopilotAutomation | undefined): AutopilotLocation[] {
   const { companies = {}, teams = {}, projects = {} } = automation ?? {};
   return [
@@ -266,8 +267,9 @@ export function automationRaises(
           ...(projectId ? { projectId } : {}),
         });
   return places.some((at) => {
-    const before = resolveAutopilotLevels({ automation: prev }, at);
-    const after = resolveAutopilotLevels({ automation: next }, at);
+    // Cells, not effective levels: the mode cap must not hide a raise of the stored table.
+    const before = resolveAutopilotCells({ automation: prev }, at);
+    const after = resolveAutopilotCells({ automation: next }, at);
     return AUTOMATION_KEYS.some(
       (k) => AUTOMATION_LEVEL_RANK[after[k]] > AUTOMATION_LEVEL_RANK[before[k]],
     );
@@ -285,7 +287,7 @@ export function automationRaises(
  */
 @Injectable()
 export class AutopilotService implements OnModuleInit {
-  private state: AutopilotState = { paused: false };
+  private state: AutopilotState = { paused: false, mode: "manual" };
 
   constructor(
     @Inject(AUTOPILOT_DIR) private readonly dir: string,
@@ -297,15 +299,14 @@ export class AutopilotService implements OnModuleInit {
     const raw = await fs.readFile(path.join(this.dir, FILE), "utf8").catch(() => null);
     const parsed = AutopilotStateSchema.safeParse(raw === null ? null : safeJson(raw));
     // A legacy (pre-redesign) file is migrated on read and rewritten on the next switch.
-    this.state = parsed.success ? parsed.data : { paused: false };
+    this.state = parsed.success ? parsed.data : { paused: false, mode: "manual" };
   }
 
-  /** Whether any cell anywhere is `auto` and nothing is paused: the overlay can act at all. */
+  /** Whether the mode is `auto`, nothing is paused and some cell is `auto`: the overlay can act at all. */
   isOn(): boolean {
     const a = this.state.automation;
-    if (this.state.paused || !a || isGlobalManual(a)) return false;
+    if (this.state.paused || this.state.mode !== "auto" || !a) return false;
     return [
-      a.global,
       ...Object.values(a.companies),
       ...Object.values(a.teams),
       ...Object.values(a.projects ?? {}),
@@ -315,6 +316,11 @@ export class AutopilotService implements OnModuleInit {
   /** {@link scope} at any node of the tree — for an action that has no location of its own. */
   scopeAnywhere(): AutopilotScope {
     return this.scope(nodesOf(this.state.automation));
+  }
+
+  /** ZIBBY's mode, the TopBar switch (manual is the master off). */
+  mode(): AutopilotMode {
+    return this.state.mode;
   }
 
   isPaused(): boolean {
@@ -345,6 +351,21 @@ export class AutopilotService implements OnModuleInit {
     return resolveAutopilotLevels(this.state, at);
   }
 
+  /**
+   * The highest effective level of every capability at any node of the table, for work that has
+   * no place of its own (a goal without a project). Mode-capped like {@link levelsAt}.
+   */
+  levelsAnywhere(): ReturnType<typeof resolveAutopilotLevels> {
+    const out = resolveAutopilotLevels(this.state, {});
+    for (const at of nodesOf(this.state.automation)) {
+      const levels = resolveAutopilotLevels(this.state, at);
+      for (const k of AUTOMATION_KEYS) {
+        if (AUTOMATION_LEVEL_RANK[levels[k]] > AUTOMATION_LEVEL_RANK[out[k]]) out[k] = levels[k];
+      }
+    }
+    return out;
+  }
+
   /** Which capabilities start work at a place (`semi` or `auto`); all false while paused. */
   automationFor(at: AutopilotLocation): AutomationToggles {
     return resolveAutopilotAutomation(this.state, at);
@@ -354,7 +375,9 @@ export class AutopilotService implements OnModuleInit {
   coversRule(ruleId: string, action: IntendedAction, context: AutopilotContext = {}): boolean {
     if (!this.isOn()) return false;
     // A PR comment belongs to whichever class posts it; a push is never toggled off.
-    if (action.action === "gh.pr_comment" && !this.scope(context.at)[context.scope ?? "comments"]) {
+    // A hook-posted intent has no place of its own: it counts as covered where any node is.
+    const scope = context.at ? this.scope(context.at) : this.scopeAnywhere();
+    if (action.action === "gh.pr_comment" && !scope[context.scope ?? "comments"]) {
       return false;
     }
     return AUTOPILOT_COVERED_RULES[ruleId]?.(action, context) ?? false;
@@ -379,8 +402,8 @@ export class AutopilotService implements OnModuleInit {
   }
 
   /**
-   * Switch the level. Authorization is the caller's: only the operator-token route may
-   * pass `full`. A no-op (no file write) only when level and automation tree are unchanged.
+   * Switch pause / mode / table. Authorization is the caller's: only the operator-token route
+   * may raise the mode or a cell. A no-op (no file write) only when nothing changed.
    * On/off is never pushed to Slack.
    */
   /** The stored tree, for the controller's raise check. */
@@ -389,20 +412,23 @@ export class AutopilotService implements OnModuleInit {
   }
 
   async set(
-    change: { paused?: boolean; automation?: AutopilotAutomation },
+    change: { paused?: boolean; mode?: AutopilotMode; automation?: AutopilotAutomation },
     by: AutopilotActor,
   ): Promise<AutopilotStatus> {
     // Omitted keeps the stored value.
     const paused = change.paused ?? this.state.paused;
+    const mode = change.mode ?? this.state.mode;
     const nextAutomation = change.automation ?? this.state.automation;
     if (
       paused === this.state.paused &&
+      mode === this.state.mode &&
       JSON.stringify(nextAutomation) === JSON.stringify(this.state.automation)
     ) {
       return this.status();
     }
     const next: AutopilotState = {
       paused,
+      mode,
       since: new Date().toISOString(),
       by,
       ...(nextAutomation ? { automation: nextAutomation } : {}),
@@ -418,7 +444,7 @@ export class AutopilotService implements OnModuleInit {
       kind: "autopilot-changed",
       summary: paused
         ? `ZIBBY paused (${by}) — nothing new starts or is sent`
-        : `autonomy levels changed (${by}; auto: ${auto.length ? auto.join(", ") : "none"}) — ${status.pendingApprovals} approvals still pending, not auto-decided`,
+        : `autonomy changed (${by}; mode: ${mode}; auto: ${auto.length ? auto.join(", ") : "none"}) — ${status.pendingApprovals} approvals still pending, not auto-decided`,
       refs: { status: paused ? "paused" : "running", decision: by },
     });
     return status;

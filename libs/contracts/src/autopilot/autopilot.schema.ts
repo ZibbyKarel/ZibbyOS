@@ -3,7 +3,7 @@ import { IsoDateTimeSchema } from "../common.schema";
 
 /**
  * Autonomy (redesign v2, replaces the Phase 4 `level off|full` switch). Every capability has one
- * level per company/team: `manual` (ZIBBY doesn't do it), `semi` (ZIBBY picks the work up and
+ * level per company/team/project: `manual` (ZIBBY doesn't do it), `semi` (ZIBBY picks the work up and
  * prepares it, the outcome waits for the operator's approval) or `auto` (ZIBBY also approves its
  * own outcome and reports it: Tier 2). `paused` is the emergency brake over the whole table:
  * nothing new starts and nothing is sent. Never-rules and merge are not affected by any level.
@@ -42,13 +42,16 @@ export type AutopilotScope = z.infer<typeof AutopilotScopeSchema>;
 export type AutopilotScopeKey = keyof AutopilotScope;
 
 /**
- * The autonomy table, one Global -> Company -> Team -> Project override tree. Precedence
- * project > team > company > global. `semi` and `auto` start the work (`autoReview` /
- * `autoAddressComments` / `autoImplement` / `autoFixCi`); only `auto` also lets the gate overlay
- * act on its outcome. `autoCommunicate` starts nothing (channel items arrive on their own).
- * `autoDecideGoals` ("starting and deciding goals") is read by the goal engine: `manual` = an
- * enabled goal starts nothing on its own, `semi` = it plans and every work-starting or outward
- * action waits for the operator, `auto` = it acts within its ceiling and budget.
+ * The autonomy table: what ZIBBY may do on its own per company / team / project. A cell says up to
+ * which mode a capability is allowed there: `semi` = in Poloautomat (and Automat) ZIBBY prepares
+ * it and the outcome waits for the operator, `auto` = in Automat it also sends it (Tier 2). There
+ * is no default row: a place without a cell (inherited company -> team -> project) is `manual`.
+ * `semi` and `auto` start the work (`autoReview` / `autoAddressComments` / `autoImplement` /
+ * `autoFixCi`); only `auto` also lets the gate overlay act on its outcome. `autoCommunicate`
+ * starts nothing (channel items arrive on their own). `autoDecideGoals` ("starting and deciding
+ * goals") is read by the goal engine: `manual` = an enabled goal starts nothing on its own,
+ * `semi` = it starts tasks and loops, outward actions wait for the operator, `auto` = it also acts
+ * outward within its ceiling and budget.
  */
 export const AutomationLevelsSchema = z
   .object({
@@ -80,7 +83,7 @@ export const AUTOPILOT_SCOPE_TOGGLE: Readonly<Record<AutopilotScopeKey, Automati
   ci: "autoFixCi",
 };
 
-/** A node's explicit choices; an absent key inherits from the level above. */
+/** A node's explicit choices; an absent key inherits from the level above (or is `manual`). */
 export const AutomationOverrideSchema = z
   .object({
     autoReview: AutomationLevelSchema,
@@ -97,7 +100,6 @@ export type AutomationOverride = z.infer<typeof AutomationOverrideSchema>;
 /** `companies` / `teams` / `projects` are keyed by company id / team id / project id. */
 export const AutopilotAutomationSchema = z
   .object({
-    global: AutomationLevelsSchema,
     companies: z.record(z.string(), AutomationOverrideSchema).default({}),
     teams: z.record(z.string(), AutomationOverrideSchema).default({}),
     projects: z.record(z.string(), AutomationOverrideSchema).default({}),
@@ -105,8 +107,25 @@ export const AutopilotAutomationSchema = z
   .strict();
 export type AutopilotAutomation = z.infer<typeof AutopilotAutomationSchema>;
 
+/**
+ * ZIBBY's mode, the TopBar switch: `manual` (ZIBBY does nothing on its own), `semi` (Poloautomat)
+ * or `auto` (Automat). A capability acts at a place at the lower of the mode and its table cell.
+ */
+export const AutopilotModeSchema = AutomationLevelSchema;
+export type AutopilotMode = AutomationLevel;
+
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** The lowest level of a node's values (unknown values ignored); `manual` when none. */
+function lowestLevel(node: unknown): AutomationLevel {
+  if (!isRecord(node)) return "manual";
+  const levels = Object.values(node).filter(
+    (v): v is AutomationLevel => typeof v === "string" && v in AUTOMATION_LEVEL_RANK,
+  );
+  if (!levels.length) return "manual";
+  return levels.reduce((a, b) => (AUTOMATION_LEVEL_RANK[b] < AUTOMATION_LEVEL_RANK[a] ? b : a));
+}
 
 /**
  * Read a pre-redesign `autopilot.json` (`level: off|full` + boolean toggles) as the new shape,
@@ -148,12 +167,24 @@ export function migrateLegacyAutopilotState(raw: unknown): unknown {
   return out;
 }
 
+/**
+ * Read a state written while the table had a default (`global`) row, which the TopBar rewrote as
+ * a whole: the row becomes the `mode` (a uniform row is that level, a mixed one its lowest, so
+ * nothing gains autonomy) and is dropped. A state that already has a `mode` only drops the row.
+ */
+export function migrateGlobalRowAutopilotState(raw: unknown): unknown {
+  if (!isRecord(raw) || !isRecord(raw.automation) || !("global" in raw.automation)) return raw;
+  const { global, ...tree } = raw.automation;
+  return { ...raw, mode: raw.mode ?? lowestLevel(global), automation: tree };
+}
+
 /** `autopilot.json` — the on-disk state. Absent / garbage reads as `{ paused: false }` (all manual). */
 export const AutopilotStateSchema = z.preprocess(
-  migrateLegacyAutopilotState,
+  (raw) => migrateGlobalRowAutopilotState(migrateLegacyAutopilotState(raw)),
   z
     .object({
       paused: z.boolean(),
+      mode: AutopilotModeSchema.default("manual"),
       since: IsoDateTimeSchema.optional(),
       by: AutopilotActorSchema.optional(),
       automation: AutopilotAutomationSchema.optional(),
@@ -163,9 +194,9 @@ export const AutopilotStateSchema = z.preprocess(
 export type AutopilotState = z.infer<typeof AutopilotStateSchema>;
 
 /**
- * Where an action happens in the automation tree; empty = global. A project place carries its
- * company (and, for a PR, the team) so the levels merge company -> team -> project. Task stamps
- * (`autopilotAt`) written before `projectId` resolve as before.
+ * Where an action happens in the automation tree; empty = no company/team/project (all manual).
+ * A project place carries its company (and, for a PR, the team) so the levels merge
+ * company -> team -> project. Task stamps (`autopilotAt`) written before `projectId` resolve as before.
  */
 export const AutopilotLocationSchema = z
   .object({
@@ -176,26 +207,18 @@ export const AutopilotLocationSchema = z
   .strict();
 export type AutopilotLocation = z.infer<typeof AutopilotLocationSchema>;
 
-/**
- * Every global capability is `manual` (the TopBar "Ručně"): a master off over all their
- * exceptions, goals included.
- */
-export function isGlobalManual(automation: Pick<AutopilotAutomation, "global">): boolean {
-  return AUTOMATION_KEYS.every((k) => automation.global[k] === "manual");
-}
-
-/** The resolved level of every capability at a place: global <- company <- team <- project. */
-export function resolveAutopilotLevels(
+/** The table cells at a place, mode not applied: manual <- company <- team <- project. */
+export function resolveAutopilotCells(
   state: Pick<AutopilotState, "automation">,
   at: AutopilotLocation,
 ): AutomationLevels {
-  if (!state.automation) return { ...NO_AUTOMATION };
+  const out = { ...NO_AUTOMATION };
+  if (!state.automation) return out;
   // `projects` may be missing on a tree built in code rather than parsed.
-  const { global, companies, teams, projects = {} } = state.automation;
+  const { companies = {}, teams = {}, projects = {} } = state.automation;
   const company = at.companyId ? companies[at.companyId] : undefined;
   const team = at.teamId ? teams[at.teamId] : undefined;
   const project = at.projectId ? projects[at.projectId] : undefined;
-  const out = { ...global };
   for (const node of [company, team, project]) {
     if (!node) continue;
     for (const k of AUTOMATION_KEYS) {
@@ -203,15 +226,30 @@ export function resolveAutopilotLevels(
       if (v !== undefined) out[k] = v;
     }
   }
-  // Global all-manual (the TopBar "Ručně") is a master switch: no company/team exception
-  // starts work. The exceptions stay stored and apply again once the global row is raised.
-  if (isGlobalManual(state.automation)) return { ...NO_AUTOMATION };
   return out;
 }
 
-/** Which capabilities start work at a place: the cell is `semi` or `auto` and nothing is paused. */
+/**
+ * The effective level of every capability at a place: the lower of ZIBBY's mode and the table
+ * cell. Mode `manual` (or absent) is the master off; the cells stay stored and apply again once
+ * the mode is raised. Pause is not applied here (check `paused`).
+ */
+export function resolveAutopilotLevels(
+  state: Pick<AutopilotState, "automation"> & { mode?: AutopilotMode },
+  at: AutopilotLocation,
+): AutomationLevels {
+  const cells = resolveAutopilotCells(state, at);
+  const cap = AUTOMATION_LEVEL_RANK[state.mode ?? "manual"];
+  const out = { ...cells };
+  for (const k of AUTOMATION_KEYS) {
+    if (AUTOMATION_LEVEL_RANK[cells[k]] > cap) out[k] = state.mode ?? "manual";
+  }
+  return out;
+}
+
+/** Which capabilities start work at a place: the effective level is `semi` or `auto`, not paused. */
 export function resolveAutopilotAutomation(
-  state: Pick<AutopilotState, "paused" | "automation">,
+  state: Pick<AutopilotState, "paused" | "automation"> & { mode?: AutopilotMode },
   at: AutopilotLocation,
 ): AutomationToggles {
   const levels = resolveAutopilotLevels(state, at);
@@ -223,6 +261,7 @@ export function resolveAutopilotAutomation(
 /** `GET/PUT /api/autopilot` — the state plus how many approvals are still pending (never auto-decided). */
 export const AutopilotStatusSchema = z.object({
   paused: z.boolean(),
+  mode: AutopilotModeSchema,
   since: IsoDateTimeSchema.optional(),
   by: AutopilotActorSchema.optional(),
   automation: AutopilotAutomationSchema.optional(),
@@ -234,6 +273,8 @@ export const SetAutopilotInputSchema = z
   .object({
     /** Omitted = keep. Pausing never needs the token; resuming does. */
     paused: z.boolean().optional(),
+    /** Omitted = keep. Raising the mode needs the operator token; lowering never does. */
+    mode: AutopilotModeSchema.optional(),
     /** Omitted = keep the stored tree. Raising any cell needs the operator token. */
     automation: AutopilotAutomationSchema.optional(),
   })

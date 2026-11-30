@@ -1203,16 +1203,18 @@ describe("TaskOutputService", () => {
       await autopilot.set(
         {
           paused: false,
+          mode: "auto",
           automation: {
-            global: {
-              autoReview: "auto",
-              autoAddressComments: "auto",
-              autoImplement: "manual",
-              autoCommunicate: "auto",
-              autoFixCi: "auto",
-              autoDecideGoals: "manual",
+            companies: {
+              co: {
+                autoReview: "auto",
+                autoAddressComments: "auto",
+                autoImplement: "manual",
+                autoCommunicate: "auto",
+                autoFixCi: "auto",
+                autoDecideGoals: "manual",
+              },
             },
-            companies: {},
             teams: {},
             projects: {},
           },
@@ -1248,6 +1250,8 @@ describe("TaskOutputService", () => {
       );
     });
     const pr = { repo: "acme/app", number: 7, url: "https://github.com/acme/app/pull/7" };
+    /** Where the table cell sits: a place without a cell is manual. */
+    const AT = [{ companyId: "co" }];
     const create = (id: string) =>
       storage.createDispatched(
         id,
@@ -1260,7 +1264,7 @@ describe("TaskOutputService", () => {
 
     it("posts a fresh PR review without the click, marked decidedBy autopilot", async () => {
       const task = await create("t_r");
-      await storage.setPrReview(task.id, () => ({ ...pr, state: "running" }));
+      await storage.setPrReview(task.id, () => ({ ...pr, state: "running", autopilotAt: AT }));
       const delivered = await on.parkPrReview(await storage.get("t_r"), "looks fine");
       expect(approvals.approve).toHaveBeenCalledWith("appr_1", { decidedBy: "autopilot" });
       expect(delivered.summary).toMatch(/odesláno na GitHub \(autopilot\)/);
@@ -1276,6 +1280,7 @@ describe("TaskOutputService", () => {
           headSha: A,
           state: "running",
           auto: true,
+          autopilotAt: AT,
         }));
       };
       await on.parkPrAddressComments(
@@ -1311,6 +1316,7 @@ describe("TaskOutputService", () => {
           headSha: A,
           ownPr,
           state: "running",
+          autopilotAt: AT,
         }));
       };
       await on.parkPrFixCi(await seed("c1", "zibby/run-1-x", true), "Fixed: partial", "/wt");

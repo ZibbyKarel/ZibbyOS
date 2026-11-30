@@ -272,8 +272,12 @@ export class TaskOutputService implements OnModuleInit {
     headBranch?: string,
     ownPr?: boolean,
   ): Promise<boolean> {
-    // Where the PR sits in the tree (its teams / company); none stamped = global.
-    const at = task.prReview?.autopilotAt ?? task.prAddressComments?.autopilotAt ?? {};
+    // Where the PR sits in the tree (its teams / company); none stamped = no place (manual).
+    const at =
+      task.prReview?.autopilotAt ??
+      task.prAddressComments?.autopilotAt ??
+      task.prFixCi?.autopilotAt ??
+      {};
     if (!this.autopilot?.coversApproval(approval, headBranch, ownPr, at)) return false;
     const intent = autopilotIntentFor(approval, headBranch, ownPr);
     if (!intent || !this.gates || !this.agents) return false;

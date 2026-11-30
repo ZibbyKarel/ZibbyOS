@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { type AutopilotStatus, NO_AUTOMATION } from "@zibby/contracts";
+import type { AutopilotStatus } from "@zibby/contracts";
 import { LaneMatrixTestId } from "@zibby/design-system";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OPERATOR_TOKEN_STORAGE_KEY } from "../../../state/operatorToken";
@@ -9,7 +9,7 @@ import { AutonomyMatrixTestId } from "../components/AutonomyMatrix";
 import { renderAutonomy } from "../test/renderAutonomy";
 import { AutonomyScreen, AutonomyScreenTestId } from "./AutonomyScreen";
 
-let status: AutopilotStatus = { paused: false, pendingApprovals: 2 };
+let status: AutopilotStatus = { paused: false, mode: "manual", pendingApprovals: 2 };
 const save = vi.fn();
 const mutate = vi.fn();
 
@@ -45,9 +45,9 @@ beforeEach(() => {
   localStorage.setItem(OPERATOR_TOKEN_STORAGE_KEY, "zby_op_x");
   status = {
     paused: false,
+    mode: "manual",
     pendingApprovals: 2,
     automation: {
-      global: { ...NO_AUTOMATION, autoReview: "semi" },
       companies: { acme: { autoReview: "auto" } },
       teams: {},
       projects: {},
@@ -67,16 +67,17 @@ describe("AutonomyScreen", () => {
     await expandAcme();
     expect(screen.getByTestId(`${LaneMatrixTestId.Head}-semi`)).toHaveTextContent("Poloautomat");
     expect(screen.getByTestId(`${LaneMatrixTestId.Head}-auto`)).toHaveTextContent("Automat");
-    // global: review semi -> only Poloautomat; acme overrides to auto -> both, with a dot
-    expect(chip("global", "autoReview", "semi")).toHaveAttribute("aria-pressed", "true");
-    expect(chip("global", "autoReview", "auto")).toHaveAttribute("aria-pressed", "false");
+    // acme raises review to auto -> both columns, with a dot; everything else stays Ručně
     expect(chip("company:acme", "autoReview", "semi")).toHaveAttribute("aria-pressed", "true");
     expect(chip("company:acme", "autoReview", "auto")).toHaveAttribute("aria-pressed", "true");
     expect(chip("company:acme", "autoReview", "auto")).toHaveAccessibleName(
-      "Code review, výjimka proti Výchozí",
+      "Code review, výjimka proti výchozímu Ručně",
     );
     // the sixth capability renders its chip
-    expect(chip("global", "autoDecideGoals", "semi")).toHaveAttribute("aria-pressed", "false");
+    expect(chip("company:acme", "autoDecideGoals", "semi")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     // the team inherits the company
     expect(chip("team:web", "autoReview", "auto")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId(`${AutonomyMatrixTestId.Manual}-team:web`)).toHaveTextContent(
@@ -96,20 +97,42 @@ describe("AutonomyScreen", () => {
     );
   });
 
-  it("toggling a Global chip saves it as the base level, with toast and undo", async () => {
+  it("has no default row, and the intro says the default is Ručně", () => {
     renderAutonomy(<AutonomyScreen />);
-    await userEvent.click(chip("global", "autoFixCi", "semi"));
+    expect(screen.queryByTestId(`${LaneMatrixTestId.Row}-global`)).toBeNull();
+    expect(screen.queryByText("Výchozí")).toBeNull();
+    expect(screen.getByText(/Výchozí je všude Ručně/)).toBeInTheDocument();
+  });
+
+  it("renders the stored cells whatever ZIBBY's mode is (the TopBar never changes the table)", () => {
+    const pressed = () =>
+      ["semi", "auto"].map((c) =>
+        chip("company:acme", "autoReview", c as "semi" | "auto").getAttribute("aria-pressed"),
+      );
+    const { unmount } = renderAutonomy(<AutonomyScreen />);
+    const manualMode = pressed();
+    unmount();
+    status = { ...status, mode: "semi" };
+    const second = renderAutonomy(<AutonomyScreen />);
+    expect(pressed()).toEqual(manualMode);
+    second.unmount();
+    status = { ...status, mode: "auto" };
+    renderAutonomy(<AutonomyScreen />);
+    expect(pressed()).toEqual(["true", "true"]);
+  });
+
+  it("toggling a top-level chip saves the tree without a global row, with toast and undo", async () => {
+    renderAutonomy(<AutonomyScreen />);
+    await userEvent.click(chip("company:acme", "autoFixCi", "semi"));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-    expect(save.mock.calls[0]?.[0].global).toEqual({
-      ...NO_AUTOMATION,
-      autoReview: "semi",
-      autoFixCi: "semi",
-    });
+    const saved = save.mock.calls[0]?.[0];
+    expect(saved).not.toHaveProperty("global");
+    expect(saved.companies.acme).toEqual({ autoReview: "auto", autoFixCi: "semi" });
     const toast = await screen.findByTestId(AutonomyScreenTestId.Toast);
-    expect(toast).toHaveTextContent("Oprava CI · Výchozí → jen Poloautomat");
+    expect(toast).toHaveTextContent("Oprava CI · Acme → jen Poloautomat");
     await userEvent.click(within(toast).getByRole("button"));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
-    expect(save.mock.calls[1]?.[0].global.autoFixCi).toBe("manual");
+    expect(save.mock.calls[1]?.[0].companies.acme).toEqual({ autoReview: "auto" });
   });
 
   it("Automat on from manual turns Poloautomat on too; Poloautomat off turns Automat off", async () => {
@@ -126,15 +149,14 @@ describe("AutonomyScreen", () => {
     save.mockClear();
     await userEvent.click(chip("company:acme", "autoReview", "semi"));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-    // manual differs from the parent (semi), so it stays an exception
-    expect(save.mock.calls[0]?.[0].companies.acme).toEqual({ autoReview: "manual" });
+    // manual equals the implicit root, so the exception disappears
+    expect(save.mock.calls[0]?.[0].companies).toEqual({});
   });
 
   it("setting a team back to its parent's level removes the exception", async () => {
     status = {
       ...status,
       automation: {
-        global: { ...NO_AUTOMATION },
         companies: { acme: { autoReview: "semi" } },
         teams: { web: { autoReview: "auto" } },
         projects: {},
@@ -159,7 +181,7 @@ describe("AutonomyScreen", () => {
     expect(save.mock.calls[0]?.[0].teams).toEqual({});
   });
 
-  it("'Dědit vše' removes every override of the row", async () => {
+  it("'Dědit vše' on a company clears its cells (back to Ručně)", async () => {
     renderAutonomy(<AutonomyScreen />);
     await userEvent.click(screen.getByTestId(`${AutonomyMatrixTestId.InheritAll}-company:acme`));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
@@ -179,7 +201,6 @@ describe("AutonomyScreen", () => {
     status = {
       ...status,
       automation: {
-        global: { ...NO_AUTOMATION, autoReview: "semi" },
         companies: { acme: { autoReview: "auto" } },
         teams: { web: { autoReview: "manual" } },
         projects: {},

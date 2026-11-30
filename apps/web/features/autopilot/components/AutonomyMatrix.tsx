@@ -1,6 +1,6 @@
 "use client";
 
-import type { AutomationKey, AutopilotAutomation } from "@zibby/contracts";
+import { type AutomationKey, type AutopilotAutomation, NO_AUTOMATION } from "@zibby/contracts";
 import {
   Button,
   type IconName,
@@ -64,7 +64,7 @@ export interface AutonomyMatrixProps {
 }
 
 /**
- * The levels table: rows = Výchozí, companies and (collapsible) teams and projects; two additive columns,
+ * The levels table: rows = companies and (collapsible) teams and projects; two additive columns,
  * Poloautomat and Automat. Every cell lists all capabilities as toggle chips (on = colour + ✓,
  * off = outline + "+"); a dot marks an exception against the parent row. Setting a capability back
  * to what the parent has removes the exception.
@@ -76,7 +76,7 @@ export function AutonomyMatrix({ scopes, automation, paused, onChange }: Autonom
   const eff = effectiveByNode(automation, scopes);
   const byNode = new Map(scopes.map((s) => [s.node, s]));
   const parentOf = (scope: AutonomyScope) => (scope.parent ? byNode.get(scope.parent) : undefined);
-  const name = (scope: AutonomyScope) => (scope.kind === "global" ? t("globalLabel") : scope.label);
+  const name = (scope: AutonomyScope) => scope.label;
 
   const rows: MatrixRow[] = visibleScopes(scopes, eff, open).map(({ scope, path, viaDiff }) => ({
     scope,
@@ -93,11 +93,11 @@ export function AutonomyMatrix({ scopes, automation, paused, onChange }: Autonom
     const nextTree = setLevel(
       automation,
       scope,
-      (parent ? eff[parent.node] : undefined) ?? eff[scope.node] ?? automation.global,
+      (parent ? eff[parent.node] : undefined) ?? NO_AUTOMATION,
       key,
       next,
     );
-    const inherits = scope.kind !== "global" && overrideOf(nextTree, scope)?.[key] === undefined;
+    const inherits = overrideOf(nextTree, scope)?.[key] === undefined;
     const note =
       column === "semi" && level === "auto" && next === "manual"
         ? t("toastAlsoAutoOff")
@@ -121,12 +121,16 @@ export function AutonomyMatrix({ scopes, automation, paused, onChange }: Autonom
       >
         {AUTOMATION_KEYS.map((key) => {
           const level = eff[scope.node]?.[key] ?? "manual";
-          const own = scope.kind !== "global" && overrideOf(automation, scope)?.[key] !== undefined;
+          const own = overrideOf(automation, scope)?.[key] !== undefined;
           const parentName = parent ? name(parent) : "";
           return (
             <LaneChip
               aria-label={
-                own ? t("chipExceptionAria", { cap: t(key), parent: parentName }) : t(key)
+                own
+                  ? parent
+                    ? t("chipExceptionAria", { cap: t(key), parent: parentName })
+                    : t("chipExceptionRootAria", { cap: t(key) })
+                  : t(key)
               }
               data-testid={`${AutonomyMatrixTestId.Chip}-${scope.node}-${key}-${column}`}
               key={key}
@@ -135,7 +139,9 @@ export function AutonomyMatrix({ scopes, automation, paused, onChange }: Autonom
               pressed={inColumn(level, column)}
               title={
                 own
-                  ? t("chipExceptionTitle", { parent: parentName })
+                  ? parent
+                    ? t("chipExceptionTitle", { parent: parentName })
+                    : t("chipExceptionRootTitle")
                   : parent
                     ? t("chipSameTitle", { parent: parentName })
                     : undefined
@@ -153,23 +159,15 @@ export function AutonomyMatrix({ scopes, automation, paused, onChange }: Autonom
   const rowHeader = ({ scope, childCount, open, via }: MatrixRow) => {
     const parent = parentOf(scope);
     const own = hasOverride(overrideOf(automation, scope));
-    const manual = manualKeys(eff[scope.node] ?? automation.global);
+    const manual = manualKeys(eff[scope.node] ?? NO_AUTOMATION);
     const glyph: IconName =
-      scope.kind === "global"
-        ? "globe"
-        : scope.kind === "company"
-          ? "building"
-          : scope.kind === "project"
-            ? "portfolio"
-            : "users";
+      scope.kind === "company" ? "building" : scope.kind === "project" ? "portfolio" : "users";
     const kind =
-      scope.kind === "global"
-        ? t("globalSub")
-        : scope.kind === "company"
-          ? t("companyKind")
-          : t(scope.kind === "project" ? "projectKind" : "teamKind", {
-              company: scope.companyName ?? "",
-            });
+      scope.kind === "company"
+        ? t("companyKind")
+        : t(scope.kind === "project" ? "projectKind" : "teamKind", {
+            company: scope.companyName ?? "",
+          });
     return (
       <Row align="start" gap="100">
         <IconTile glyph={glyph} size="sm" tone="neutral" />
@@ -178,11 +176,11 @@ export function AutonomyMatrix({ scopes, automation, paused, onChange }: Autonom
             {name(scope)}
           </Typography>
           <Typography size="xs" type="note" variant="tertiary">
-            {scope.kind === "global"
-              ? kind
-              : own
-                ? t("rowOwn", { kind })
-                : t("rowInherits", { kind, parent: parent ? name(parent) : "" })}
+            {own
+              ? t("rowOwn", { kind })
+              : parent
+                ? t("rowInherits", { kind, parent: name(parent) })
+                : t("rowInheritsRoot", { kind })}
           </Typography>
           {via ? (
             <Typography
@@ -206,7 +204,7 @@ export function AutonomyMatrix({ scopes, automation, paused, onChange }: Autonom
                 : t("manualList", { list: manual.map((k) => t(k)).join(", ") })}
             </Typography>
           ) : null}
-          {childCount > 0 || (scope.kind !== "global" && own) ? (
+          {childCount > 0 || own ? (
             <Row wrap gap="50">
               {childCount > 0 ? (
                 <Button
@@ -221,7 +219,7 @@ export function AutonomyMatrix({ scopes, automation, paused, onChange }: Autonom
                   {t("placesCount", { count: childCount })}
                 </Button>
               ) : null}
-              {scope.kind !== "global" && own ? (
+              {own ? (
                 <Button
                   data-testid={`${AutonomyMatrixTestId.InheritAll}-${scope.node}`}
                   icon="retry"
@@ -229,14 +227,17 @@ export function AutonomyMatrix({ scopes, automation, paused, onChange }: Autonom
                   onClick={() =>
                     onChange(
                       inheritAll(automation, scope),
-                      t("toastInheritAll", {
-                        scope: name(scope),
-                        parent: parent ? name(parent) : "",
-                      }),
+                      parent
+                        ? t("toastInheritAll", { scope: name(scope), parent: name(parent) })
+                        : t("toastInheritAllRoot", { scope: name(scope) }),
                     )
                   }
                   size="sm"
-                  title={t("inheritAllTitle", { parent: parent ? name(parent) : "" })}
+                  title={
+                    parent
+                      ? t("inheritAllTitle", { parent: name(parent) })
+                      : t("inheritAllRootTitle")
+                  }
                 >
                   {t("inheritAll")}
                 </Button>
@@ -270,7 +271,6 @@ export function AutonomyMatrix({ scopes, automation, paused, onChange }: Autonom
             header: rowHeader(r),
             cells: COLUMNS.map((column) => cell(r.scope, column)),
             nested: r.nested,
-            tinted: r.scope.kind === "global",
           }),
         )}
       />

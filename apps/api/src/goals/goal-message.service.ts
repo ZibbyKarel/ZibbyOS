@@ -125,8 +125,12 @@ export class GoalMessageService implements OnModuleInit, ResumableRunner, GoalFa
    */
   async goalStartLevel(instanceKey: string): Promise<AutomationLevel> {
     try {
-      // `placeOf` falls back to the global row for an unreadable project: no borrowed autonomy.
-      if (instanceKey !== "_") await this.projects.get(instanceKey);
+      // `placeOf` falls back to no place (manual) for an unreadable project: no borrowed autonomy.
+      // A goal without a project has no place: it may act as far as any table cell allows.
+      if (instanceKey === "_") {
+        return AutomationLevelSchema.parse(this.autopilot.levelsAnywhere().autoDecideGoals);
+      }
+      await this.projects.get(instanceKey);
       const at = await this.placeOf(instanceKey);
       return AutomationLevelSchema.parse(this.autopilot.levelsAt(at).autoDecideGoals);
     } catch {

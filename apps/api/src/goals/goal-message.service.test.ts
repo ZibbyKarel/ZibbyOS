@@ -77,6 +77,7 @@ describe("GoalMessageService (the `message` action)", () => {
           autoCommunicate: autopilot.level,
           autoDecideGoals: autopilot.goals ?? "auto",
         }),
+        levelsAnywhere: () => ({ autoDecideGoals: autopilot.goals ?? "auto" }),
       } as never,
       { get: (id: string) => projectGet(id) } as never,
       {

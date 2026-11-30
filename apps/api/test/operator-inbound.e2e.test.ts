@@ -113,15 +113,16 @@ const msg = (over: Partial<OperatorInboundMessage>): OperatorInboundMessage => (
 
 /** One auto cell is enough for the overlay (and the outbound pushes) to be on. */
 const AUTO_TREE = {
-  global: {
-    autoReview: "auto",
-    autoAddressComments: "auto",
-    autoImplement: "manual",
-    autoCommunicate: "auto",
-    autoFixCi: "auto",
-    autoDecideGoals: "auto",
+  companies: {
+    co: {
+      autoReview: "auto",
+      autoAddressComments: "auto",
+      autoImplement: "manual",
+      autoCommunicate: "auto",
+      autoFixCi: "auto",
+      autoDecideGoals: "auto",
+    },
   },
-  companies: {},
   teams: {},
 };
 
@@ -159,7 +160,7 @@ describe("Operator channel inbound (e2e)", () => {
       .expect(200);
     // Outbound pushes (run outcome, PR opened) only go out while autopilot is on (f87e9ec2a).
     await withOperator(request(app.getHttpServer()).put("/api/autopilot"))
-      .send({ paused: false, automation: AUTO_TREE })
+      .send({ paused: false, mode: "auto", automation: AUTO_TREE })
       .expect(200);
   });
 

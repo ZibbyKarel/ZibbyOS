@@ -22,10 +22,13 @@ export interface GoalPlannerContext {
   autoCommunicate?: "manual" | "semi" | "auto" | "paused";
   /**
    * How far this pass may act on its own ("starting and deciding goals", `autoDecideGoals`):
-   * `auto` executes work-starting actions, `semi` turns them into a report for the operator and
-   * every message waits for approval. A `manual` instance is held and never planned.
+   * `auto` executes all work-starting actions, `semi` executes `start-task` / `run-loop` and turns
+   * `pr-action` / `merge` into a report, and every message waits for approval below `auto`. A
+   * `manual` instance is held and never planned, except for one report-only pass.
    */
   autonomy?: AutomationLevel;
+  /** A report-only pass (a `manual` goal woken by the operator): nothing starts, all become reports. */
+  reportOnly?: boolean;
   /**
    * The effective `autoDecideGoals` (directional goals): `auto` starts a small top candidate
    * itself, `semi` raises an approval, `manual` only reports; `reason` says why it is not the

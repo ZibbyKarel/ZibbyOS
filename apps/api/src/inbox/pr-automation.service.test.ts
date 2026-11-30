@@ -5,7 +5,6 @@ import {
   type AutomationToggles,
   type Company,
   type InboxPr,
-  NO_AUTOMATION,
   type ScheduledTask,
   type SystemConfig,
 } from "@zibby/contracts";
@@ -180,8 +179,8 @@ describe("PrAutomationService (todo-16)", () => {
       await svc.onModuleInit();
       await svc.set(
         {
+          mode: "auto",
           automation: {
-            global: { ...NO_AUTOMATION, autoImplement: "semi" },
             companies: {},
             teams,
             projects,
@@ -722,7 +721,7 @@ describe("PrAutomationService — autoFixCi (Automatická oprava CI mých PRs)",
     expect(await make().tick()).toEqual({ started: 1 });
     expect(fixCi.start).toHaveBeenCalledWith(
       expect.objectContaining({ repo: "acme/app", number: 7 }),
-      { auto: true, triageTaskId: "t_ci_triaged" },
+      { auto: true, triageTaskId: "t_ci_triaged", autopilotAt: expect.any(Array) },
     );
     expect(ciTriage.markFixStarted).toHaveBeenCalledWith("t_ci_triaged", "t_fx");
   });
@@ -778,7 +777,7 @@ describe("PrAutomationService — autoFixCi (Automatická oprava CI mých PRs)",
       expect(await make().tick()).toEqual({ started: 1 });
       expect(fixCi.start).toHaveBeenCalledWith(
         expect.objectContaining({ repo: "grp/sub/app", number: 7 }),
-        { auto: true, triageTaskId: "t_ci_triaged" },
+        { auto: true, triageTaskId: "t_ci_triaged", autopilotAt: expect.any(Array) },
       );
     });
 

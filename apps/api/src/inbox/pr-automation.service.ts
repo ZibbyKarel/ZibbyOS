@@ -308,7 +308,7 @@ export class PrAutomationService
       case "fix": {
         const { taskId } = await fixCi.start(
           { projectId: pr.projectId, repo: pr.repo, number: pr.number, title: pr.title },
-          { auto: true, triageTaskId: step.triageTaskId },
+          { auto: true, triageTaskId: step.triageTaskId, autopilotAt: at },
         );
         await ciTriage.markFixStarted(step.triageTaskId, taskId);
         this.record(pr, taskId, `auto CI fix ${pr.repo}#${pr.number}`);
