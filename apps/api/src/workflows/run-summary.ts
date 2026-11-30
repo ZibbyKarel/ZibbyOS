@@ -13,8 +13,10 @@ export interface RunSummaryFacts {
   /** The effective outputs include a `pr` sink. */
   expectsPr: boolean;
   prUrl: string | null;
-  /** A phase exhausted its retries and wrote a `.escalated` marker into `stageRuns`. */
-  escalated: boolean;
+  /** The run is parked on exhausted retries (`parked` + `parkedReason: "retries"`). */
+  needsDecision: boolean;
+  /** Why the run failed early (untrusted-ish text; body only, capped). */
+  failedReason: string | null;
   stages: { phase: string; status: string; verdict?: string | undefined }[];
   /** Tail of the last handoff text, used only for the fallback body. */
   lastHandoff: string | null;
@@ -28,13 +30,14 @@ export const SUMMARY_TEXT_CAP = 8 * 1024;
 
 /**
  * The outcome, from facts only (never from prose).
- * needs-decision signal: the retries-exhausted `.escalated` stage marker. There is no
- * structured signal on a terminal run otherwise (parked runs are not terminal and get
- * no summary; gap/drift verdicts are fail-closed back-edges, never a final state).
+ * needs-decision signal: the run PARKED on exhausted loop retries (`status: "parked"`,
+ * `parkedReason: "retries"`, i.e. `loop.then: "park"`) — the operator must resume or
+ * reject. (`then: "fail"` ends `failed` instead; gap/drift verdicts are fail-closed
+ * back-edges, never a final state.)
  */
 export function deriveRunOutcome(f: RunSummaryFacts): RunOutcome {
   if (f.status === "failed" || f.status === "interrupted") return "failed";
-  if (f.escalated) return "needs-decision";
+  if (f.needsDecision) return "needs-decision";
   if (f.prUrl) return "pr-opened";
   if (!f.expectsPr) return "no-change-needed"; // file/folder/void outputs: documented default
   if (f.commitsAhead === 0) return "no-change-needed";
@@ -71,11 +74,12 @@ export function buildRunSummary(f: RunSummaryFacts, prose: string | null): strin
     "| --- | --- | --- |",
     ...rows,
   ].join("\n");
+  const reason = f.failedReason?.trim() ? `\n\n**Failed:** ${cap(f.failedReason.trim())}` : "";
   const text = prose?.trim()
     ? `## Summary\n\n${cap(prose.trim())}`
     : f.lastHandoff?.trim()
-      ? `## Summary\n\n_No run summary was written; last handoff below._\n\n${cap(f.lastHandoff.trim())}`
-      : "## Summary\n\n_No run summary was written._";
+      ? `## Summary${reason}\n\n_No run summary was written; last handoff below._\n\n${cap(f.lastHandoff.trim())}`
+      : `## Summary${reason}\n\n_No run summary was written._`;
   return [
     front,
     "",

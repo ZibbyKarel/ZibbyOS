@@ -15,7 +15,8 @@ const facts = (over: Partial<RunSummaryFacts> = {}): RunSummaryFacts => ({
   commitsAhead: 2,
   expectsPr: true,
   prUrl: null,
-  escalated: false,
+  needsDecision: false,
+  failedReason: null,
   stages: [{ phase: "coder", status: "done", verdict: "pass" }],
   lastHandoff: null,
   ...over,
@@ -25,7 +26,7 @@ describe("deriveRunOutcome", () => {
   it.each([
     ["failed", facts({ status: "failed", prUrl: "u" }), "failed"],
     ["interrupted", facts({ status: "interrupted" }), "failed"],
-    ["escalated", facts({ escalated: true, prUrl: "u" }), "needs-decision"],
+    ["parked on retries", facts({ status: "parked", needsDecision: true }), "needs-decision"],
     ["pr url", facts({ prUrl: "https://x/pr/1" }), "pr-opened"],
     ["pr expected, 0 commits", facts({ commitsAhead: 0 }), "no-change-needed"],
     ["no pr sink", facts({ expectsPr: false, commitsAhead: null }), "no-change-needed"],
@@ -52,6 +53,16 @@ describe("buildRunSummary", () => {
     expect(buildRunSummary(facts(), null)).not.toContain("handoff body");
     expect(buildRunSummary(facts({ lastHandoff: "handoff body" }), null)).toContain("handoff body");
     expect(buildRunSummary(facts(), "  ")).toContain("No run summary was written");
+  });
+
+  it("shows the failed reason in the fallback body only, never the frontmatter", () => {
+    const md = buildRunSummary(
+      facts({ status: "failed", failedReason: "unmet requires: gh", lastHandoff: "last words" }),
+      null,
+    );
+    expect(md).toContain("**Failed:** unmet requires: gh");
+    expect(md).toContain("last words");
+    expect(md.slice(0, md.indexOf("\n---\n", 4))).not.toContain("unmet");
   });
 
   it("caps prose", () => {

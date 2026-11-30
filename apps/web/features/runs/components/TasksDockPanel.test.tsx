@@ -1,7 +1,8 @@
-import { renderWithProviders as render, screen } from "../../../test/render";
+import { renderWithProviders as render, screen, within } from "../../../test/render";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunView } from "../run";
+import { RunOutcomeBadgeTestId } from "./RunOutcomeBadge";
 import { TasksDockPanel, TasksDockPanelTestId } from "./TasksDockPanel";
 
 const push = vi.fn();
@@ -141,5 +142,24 @@ describe("TasksDockPanel", () => {
     await user.click(cancel[0]!);
     expect(cancelMutate).toHaveBeenCalledWith({ params: { id: "sched_5" } });
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it("labels a finished run needing a decision, and only that one", () => {
+    archiveState = {
+      data: [
+        { ...archived[1]!, runId: "a_3", status: "done", runOutcome: "needs-decision" },
+        { ...archived[1]!, runId: "a_4", status: "done", runOutcome: "pr-opened" },
+      ] as RunView[],
+      isPending: false,
+      isError: false,
+    };
+    render(<TasksDockPanel />);
+    const done = screen.getAllByTestId(TasksDockPanelTestId.DoneCard);
+    expect(done).toHaveLength(2);
+    expect(within(done[0]!).getByTestId(RunOutcomeBadgeTestId.Root)).toHaveTextContent(
+      "Čeká na rozhodnutí",
+    );
+    expect(within(done[1]!).queryByTestId(RunOutcomeBadgeTestId.Root)).toBeNull();
+    archiveState = { data: archived, isPending: false, isError: false };
   });
 });
