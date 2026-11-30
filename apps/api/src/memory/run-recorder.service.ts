@@ -124,10 +124,11 @@ export class RunRecorderService implements OnModuleInit, OnApplicationBootstrap,
       const projectId = await this.resolveProjectByPath(run.projectPath);
       const suffix = projectId ? ` · [[${projectId}]]` : "";
       const stages = run.stageRuns.length;
+      const outcome = run.runOutcome ? ` (${run.runOutcome})` : "";
       const owner = (await this.workflowsStore.get(run.workflowId).catch(() => null))?.department;
       const shelf = owner ? ` · ${shelfDailyLink(owner)}` : "";
       await this.vault.appendDaily(
-        `workflow ${run.workflowRunId} (${run.workflowId}) → ${run.status} · ${stages} stages${suffix}${shelf}`,
+        `workflow ${run.workflowRunId} (${run.workflowId}) → ${run.status}${outcome} · ${stages} stages${suffix}${shelf}`,
       );
     } catch (error) {
       this.logger.warn(`failed to record workflow run ${run.workflowRunId}: ${String(error)}`);

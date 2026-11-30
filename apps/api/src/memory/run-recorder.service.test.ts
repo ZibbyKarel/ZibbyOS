@@ -187,6 +187,16 @@ describe("RunRecorderService", () => {
     await expect(vault.note("learned-delivery_123")).rejects.toThrow();
   });
 
+  it("adds the run outcome to the workflow daily line", async () => {
+    const agent = makeRunner<AgentRun>();
+    const workflow = makeRunner<WorkflowRun>();
+    const svc = build({ agent, workflow });
+    svc.onModuleInit();
+    workflow.emit(workflowRun({ runOutcome: "no-change-needed" }));
+    await vi.waitFor(async () => expect(await readDaily()).toContain("delivery_123"));
+    expect(await readDaily()).toContain("→ done (no-change-needed) · 1 stages");
+  });
+
   it("records a failed workflow as a daily line only (no learned note)", async () => {
     const agent = makeRunner<AgentRun>();
     const workflow = makeRunner<WorkflowRun>();

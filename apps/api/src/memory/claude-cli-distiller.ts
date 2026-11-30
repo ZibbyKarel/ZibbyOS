@@ -21,6 +21,8 @@ export interface RunDigest {
   status: string;
   /** Resolved project id, when the run targeted one. */
   project?: string;
+  /** Engine-derived run outcome (workflows with a run summary only). */
+  outcome?: string;
   /** A short, already-truncated excerpt of the run's key artifact/log. */
   excerpt: string;
 }
@@ -173,6 +175,7 @@ export class ClaudeCliDistiller {
       name: r.name,
       status: r.status,
       ...(r.project ? { project: r.project } : {}),
+      ...(r.outcome ? { outcome: r.outcome } : {}),
       excerpt: envelopeInbound(r.excerpt),
     }));
     return [DISTILLER_SYSTEM_PROMPT, "", "RUNS:", JSON.stringify(compact)].join("\n");

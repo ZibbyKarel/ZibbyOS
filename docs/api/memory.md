@@ -246,6 +246,12 @@ nightly digest `distilled-<date>` in `knowledge/`, linked from the affected proj
 MOCs. Idempotent via a `memory-distilled.json` marker in the run's `cwd`. See the
 automations doc for details.
 
+A workflow run is read from its engine-written `output/summary.md` (see
+[workflows.md](./workflows.md#log-polling-unified-surface)): the digest gets the
+fact-derived `outcome` plus the `## Summary` section, not the stage artifacts or logs.
+Runs from before the summary existed fall back to the latest phase artifact. The run
+recorder's daily line also carries the outcome (`→ done (no-change-needed) · 3 stages`).
+
 > Note: the earlier per-agent `learned.md` (where a documentation agent wrote its own
 > memory) has been removed — memory is now collected by the system, not from an
 > agent's own description.
