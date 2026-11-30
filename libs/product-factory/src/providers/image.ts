@@ -15,6 +15,10 @@ export const STICKER_SUFFIX =
 /** Appended to a character reference sheet (`char-<id>`): the character alone, no scene around it. */
 export const SHEET_SUFFIX = `black and white coloring book line art, thick clean black outlines, the character alone on a plain pure white background, no scenery, no ground, no other figures, white fill inside all shapes, no shading, no gray, no color, no text, ${ANATOMY}`;
 
+/** Appended to a 3D-model cover (`photo-*`): a realistic photo of the printed part. */
+export const PHOTO_SUFFIX =
+  "photorealistic product photograph of a 3D-printed part, matte PLA with faint horizontal layer lines, soft natural daylight, real home or workshop setting, sharp focus on the part, no text, no logos, no watermark, no people";
+
 /** Item keys: `cover`, `buddy-<n>` (sticker), `char-<id>` (sheet), anything else is a black-and-white line-art page. */
 const suffixOf = (key: string): string =>
   key === "cover"
@@ -23,7 +27,9 @@ const suffixOf = (key: string): string =>
       ? STICKER_SUFFIX
       : key.startsWith("char-")
         ? SHEET_SUFFIX
-        : COLORING_SUFFIX;
+        : key.startsWith("photo-")
+          ? PHOTO_SUFFIX
+          : COLORING_SUFFIX;
 
 /** The prompt a real provider sends: the item's prompt plus the page, cover or sticker suffix. */
 export const promptFor = (item: { key: string; prompt: string }): string =>

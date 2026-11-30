@@ -3,6 +3,7 @@ import { cast } from "./characters.ts";
 import { doctor } from "./doctor.ts";
 import { finalize } from "./finalize.ts";
 import { jobs } from "./jobs.ts";
+import { modelCover } from "./model-cover.ts";
 import { planCheck } from "./plan-check.ts";
 import { preflight } from "./preflight.ts";
 import { publishCheck } from "./publish-manifest.ts";
@@ -22,6 +23,7 @@ const HELP = `product-factory <command>
   preflight [--report f]
   finalize <listing.md> [--report f]   (also writes publish.json from the listing's json block)
   publish-check [dir | --from file] [--report f]   (validate publish.json + PDFs; --from: folder named in a text file)
+  model-cover [model-dir] --handoff <file> [--report f] [--rounds N]   (AI photo cover from the CAD hero render)
   doctor
   bakeoff [--prompts f] [--out dir] [--configs model:quantize:steps,...]
 
@@ -44,6 +46,7 @@ export async function main(argv: string[], ctx: Ctx): Promise<number> {
     preflight,
     finalize,
     "publish-check": publishCheck,
+    "model-cover": modelCover,
     doctor,
     bakeoff,
   };

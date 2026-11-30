@@ -13,6 +13,7 @@ product-factory render [--report f]                               # interior.pdf
 product-factory preflight [--report f]                            # preflight.json, exit 0 pass / 1 fail
 product-factory finalize <listing.md> [--report f]                # listing.md, README.md, report with book path
 product-factory publish-check [dir] [--report f]                 # validate publish.json + PDFs (any folder), exit 0 pass / 1 fail
+product-factory model-cover [model-dir] --handoff <model.md> [--report f] [--rounds N]   # AI photo cover from the CAD hero render, judged; never blocks (exit 0)
 product-factory doctor                                            # environment check, always exit 0
 product-factory bakeoff [--prompts f] [--out dir] [--configs model:quantize:steps,...]   # compare models
 ```
@@ -35,6 +36,7 @@ Reports end with `<verdict>pass</verdict>` or `<verdict>gap</verdict>`.
 | `PF_VISION_PROVIDER`                                              | `none`                                | `none` (pixel QA only), `mock`, `haiku`                                                        |
 | `PF_VISION_MODEL`                                                 | `haiku`                               | `claude -p --model` of the `haiku` judge (e.g. `sonnet`); recorded in `costs.jsonl`            |
 | `PF_MOCK_FAIL_PAGES`                                              | –                                     | e.g. `3,5`: mock emits a gray image for those pages on attempt 1; `0` = a white line-art cover |
+| `PF_COVER_ROUNDS`                                                 | 3                                     | `model-cover` generate+judge rounds                                                            |
 | `PF_SINGLE_SIDED`                                                 | `false`                               | blank back side after each coloring page                                                       |
 | `PF_AUTHOR`                                                       | –                                     | "First Last" for `publish.json` (last word = last name); empty author is a finalize warning    |
 | `PF_CREATED_AT`                                                   | now                                   | timestamp in the book README                                                                   |
