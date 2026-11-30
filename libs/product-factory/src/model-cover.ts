@@ -241,7 +241,7 @@ export async function modelCover(
     "",
     approved
       ? `Result: approved attempt ${approved.attempt}. Cover: ${path.join(dir, COVER_REL)}`
-      : `Result: none (${reason}). No ai-cover.png written, publish.json untouched; publishers fall back to captioned renders.`,
+      : `Result: none (${reason}). No ai-cover.png written, publish.json untouched; publishers use the hero render as the cover.`,
     "",
     ...attempts.map(
       (a) =>
