@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, Container, Stack, Typography } from "@zibby/design-system";
+import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useRef } from "react";
@@ -42,7 +43,7 @@ export function ZibbyPagePanel({ page, full, onToggleFull, onClose }: ZibbyPageP
     } catch {
       // keep the opened path
     }
-    router.push(path);
+    router.push(path as Route);
     onClose();
   };
 
