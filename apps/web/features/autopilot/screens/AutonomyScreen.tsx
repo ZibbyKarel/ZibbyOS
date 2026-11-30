@@ -100,6 +100,9 @@ export function AutonomyScreen() {
             <Typography type="text" variant="secondary">
               {t("pageIntro")}
             </Typography>
+            <Typography type="text" variant="secondary">
+              {t("pageIntroColumns")}
+            </Typography>
           </Stack>
         </Row>
 

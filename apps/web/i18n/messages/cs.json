@@ -4965,6 +4965,7 @@
     "noExceptions": "Nikde nic nepovoleno, všude Ručně",
     "pageTitle": "Úrovně autonomie",
     "pageIntro": "Co Zibby smí sám připravit a co smí sám odeslat, po firmách, týmech a projektech. Výchozí je všude Ručně, tabulka úroveň jen zvedá. Režim v horní liště určuje, který sloupec právě platí.",
+    "pageIntroColumns": "Vypnutí ve sloupci Poloautomat ji vypne i v Automatu. Když je Zibby v režimu Automat a schopnost je zaškrtnutá jen ve sloupci Poloautomat, chová se jako v Poloautomatu: připraví a čeká na schválení.",
     "operatorToken": "Operátorský token",
     "unlock": "Odemknout",
     "unlockLine": "Zvýšit úroveň nebo obnovit autonomii jde jen s operátorským tokenem (uloží se jen v tomto prohlížeči). Snížení a pozastavení ne.",

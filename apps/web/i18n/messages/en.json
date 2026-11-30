@@ -4965,6 +4965,7 @@
     "noExceptions": "Nothing allowed anywhere, Manual everywhere",
     "pageTitle": "Autonomy levels",
     "pageIntro": "What Zibby may prepare on its own and what it may send on its own, per company, team and project. The default is Manual everywhere; the table only raises it. The mode in the top bar decides which column applies right now.",
+    "pageIntroColumns": "Turning a capability off in the Poloautomat column turns it off in Automat too. When Zibby is in Automat and a capability is ticked only in the Poloautomat column, it behaves as in Poloautomat: it prepares the work and waits for approval.",
     "operatorToken": "Operator token",
     "unlock": "Unlock",
     "unlockLine": "Raising a level or resuming autonomy needs the operator token (stored in this browser only). Lowering and pausing do not.",
