@@ -1,0 +1,72 @@
+import { MarkdownTestId } from "@zibby/design-system";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, renderWithProviders as render, screen } from "../../test/render";
+import { ZibbyFilePanel, ZibbyFilePanelTestId } from "./ZibbyFilePanel";
+
+const props = (path: string) => ({
+  file: { fileId: "f1", path },
+  full: false,
+  onToggleFull: vi.fn(),
+  onClose: vi.fn(),
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("ZibbyFilePanel", () => {
+  it("shows an image from the raw-file route", () => {
+    render(<ZibbyFilePanel {...props("/tmp/shot.png")} />);
+    const img = screen.getByTestId(ZibbyFilePanelTestId.Image);
+    expect(img.getAttribute("src")).toMatch(/\/api\/files\/f1$/);
+    expect(img).toHaveAttribute("alt", "shot.png");
+  });
+
+  it("renders HTML in a fully sandboxed iframe (no scripts, no same-origin)", () => {
+    render(<ZibbyFilePanel {...props("/tmp/report.html")} />);
+    const frame = screen.getByTestId(ZibbyFilePanelTestId.Html);
+    expect(frame).toHaveAttribute("sandbox", "");
+    expect(frame.getAttribute("sandbox")).not.toContain("allow-scripts");
+    expect(frame.getAttribute("src")).toMatch(/\/api\/files\/f1$/);
+  });
+
+  it("fetches markdown text and renders it with Markdown", async () => {
+    const fetchMock = vi.fn(async () => new Response("# Hello there"));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ZibbyFilePanel {...props("/tmp/notes.md")} />);
+    const root = await screen.findByTestId(ZibbyFilePanelTestId.Markdown);
+    expect(await screen.findByTestId(MarkdownTestId.Heading)).toHaveTextContent("Hello there");
+    expect(root).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/files\/f1$/));
+  });
+
+  it("fetches plain text into a code block", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response('{"a":1}')),
+    );
+    render(<ZibbyFilePanel {...props("/tmp/data.json")} />);
+    expect(await screen.findByTestId(ZibbyFilePanelTestId.Text)).toHaveTextContent('{"a":1}');
+  });
+
+  it("a failed fetch shows the error state", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("nope", { status: 404 })),
+    );
+    render(<ZibbyFilePanel {...props("/tmp/notes.md")} />);
+    expect(await screen.findByTestId(ZibbyFilePanelTestId.Error)).toBeInTheDocument();
+  });
+
+  it("anything else gets a file row", () => {
+    render(<ZibbyFilePanel {...props("/tmp/book.pdf")} />);
+    expect(screen.getByTestId(ZibbyFilePanelTestId.Other)).toHaveTextContent("book.pdf");
+  });
+
+  it("close and expand call their handlers", () => {
+    const p = props("/tmp/shot.png");
+    render(<ZibbyFilePanel {...p} />);
+    fireEvent.click(screen.getByTestId(ZibbyFilePanelTestId.Close));
+    fireEvent.click(screen.getByTestId(ZibbyFilePanelTestId.Expand));
+    expect(p.onClose).toHaveBeenCalled();
+    expect(p.onToggleFull).toHaveBeenCalled();
+  });
+});

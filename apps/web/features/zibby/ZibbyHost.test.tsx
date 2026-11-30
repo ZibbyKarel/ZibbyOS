@@ -23,7 +23,9 @@ import { ZibbyComposerTestId } from "./composer/ZibbyComposer";
 import type { ZibbyConversations } from "./conversations";
 import { ZibbyOverlayFooterTestId } from "./footer/ZibbyOverlayFooter";
 import { ZibbyLiveProvider, useZibbyLive } from "./live/ZibbyLiveContext";
+import { ZibbyFilePanelTestId } from "./ZibbyFilePanel";
 import { ZibbyHost, ZibbyHostTestId } from "./ZibbyHost";
+import { ZibbyPagePanelTestId } from "./ZibbyPagePanel";
 import { ZibbyThreadTestId } from "./thread/ZibbyThread";
 import { ZibbyOverlayTopBarTestId } from "./topbar/ZibbyOverlayTopBar";
 import type { ZibbyVoice } from "./voice/useZibbyVoice";
@@ -365,6 +367,27 @@ describe("ZibbyHost — open / close", () => {
     fireEvent.keyDown(window, { key: "\\", code: "Backslash", metaKey: true });
     await waitFor(() => expect(chat.canvas).toEqual(c));
     vi.unstubAllEnvs();
+  });
+
+  it("an open file sits in the side slot; its close button closes it", async () => {
+    renderHost();
+    await openOverlay();
+    act(() => chat.openFile({ fileId: "f1", path: "/tmp/shot.png" }));
+    expect(await screen.findByTestId(ZibbyFilePanelTestId.Root)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId(ZibbyFilePanelTestId.Close));
+    await waitFor(() => expect(chat.file).toBeNull());
+  });
+
+  it("an open page sits in the side slot", async () => {
+    renderHost();
+    await openOverlay();
+    act(() => chat.openPage({ path: "/knowledge/brain" }));
+    expect(await screen.findByTestId(ZibbyPagePanelTestId.Frame)).toHaveAttribute(
+      "src",
+      "/knowledge/brain",
+    );
+    fireEvent.click(screen.getByTestId(ZibbyPagePanelTestId.Close));
+    await waitFor(() => expect(chat.page).toBeNull());
   });
 
   it("Alt+H toggles the history panel while open", async () => {

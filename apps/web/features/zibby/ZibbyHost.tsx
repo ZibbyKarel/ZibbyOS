@@ -24,6 +24,8 @@ import type { CommandLineHandle } from "../tasks/components/CommandLine/CommandL
 import type { TaskAttachmentSet } from "../tasks/components/TaskAttachments";
 import { ZibbyCanvasPanel } from "./ZibbyCanvasPanel";
 import { ZibbyDetailPanel } from "./ZibbyDetailPanel";
+import { ZibbyFilePanel } from "./ZibbyFilePanel";
+import { ZibbyPagePanel } from "./ZibbyPagePanel";
 import { ZibbyWebPanel } from "./ZibbyWebPanel";
 import { getDesktopWeb } from "../web/desktopWeb";
 import { ZibbyContextChips } from "./composer/ZibbyContextChips";
@@ -148,6 +150,10 @@ export function ZibbyHost() {
     closeCanvas,
     web,
     closeWeb,
+    file,
+    closeFile,
+    page,
+    closePage,
     detail,
     openDetail,
     closeDetail,
@@ -339,8 +345,10 @@ export function ZibbyHost() {
       closeCanvas();
       closeWeb();
       closeDetail();
+      closeFile();
+      closePage();
     },
-    [setCanvasMode, closeCanvas, closeWeb, closeDetail],
+    [setCanvasMode, closeCanvas, closeWeb, closeDetail, closeFile, closePage],
   );
   /** `z:key` from the canvas page. ⌥Space is the summon chip's toggle — the overlay is open, so it closes. */
   const onCanvasKey = useCallback(
@@ -518,6 +526,21 @@ export function ZibbyHost() {
             onOpen={openDetail}
             onToggleFull={() => setCanvasMode(canvasMode === "full" ? "split" : "full")}
             selection={detail}
+          />
+        ) : file && !compact ? (
+          <ZibbyFilePanel
+            file={file}
+            full={canvasMode === "full"}
+            key={file.fileId}
+            onClose={closeFile}
+            onToggleFull={() => setCanvasMode(canvasMode === "full" ? "split" : "full")}
+          />
+        ) : page && !compact ? (
+          <ZibbyPagePanel
+            full={canvasMode === "full"}
+            onClose={closePage}
+            onToggleFull={() => setCanvasMode(canvasMode === "full" ? "split" : "full")}
+            page={page}
           />
         ) : web && !compact && desktopWeb ? (
           <ZibbyWebPanel

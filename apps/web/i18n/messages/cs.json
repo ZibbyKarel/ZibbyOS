@@ -1348,12 +1348,26 @@
       "card": {
         "open": "Otevřít",
         "openInBrowser": "Otevřít v prohlížeči"
+      },
+      "panel": {
+        "openRaw": "Otevřít soubor v prohlížeči",
+        "full": "Na celou obrazovku",
+        "backToChat": "Zpět do chatu",
+        "close": "Zavřít",
+        "loadFailed": "Soubor nelze načíst",
+        "truncated": "Zobrazen jen začátek souboru"
       }
     },
     "page": {
       "card": {
         "open": "Otevřít",
         "openInApp": "Přejít na stránku"
+      },
+      "panel": {
+        "openInApp": "Přejít na stránku",
+        "full": "Na celou obrazovku",
+        "backToChat": "Zpět do chatu",
+        "close": "Zavřít"
       }
     },
     "web": {

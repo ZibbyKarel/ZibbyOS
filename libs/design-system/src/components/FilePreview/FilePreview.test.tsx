@@ -11,6 +11,11 @@ describe("FilePreview", () => {
     expect(screen.getByTestId(FilePreviewTestId.Size)).toHaveTextContent("1.2 MB");
   });
 
+  it("omits the size when it is unknown", () => {
+    render(<FilePreview name="spec.pdf" />);
+    expect(screen.queryByTestId(FilePreviewTestId.Size)).not.toBeInTheDocument();
+  });
+
   it("fires onRemove", async () => {
     const onRemove = vi.fn();
     render(<FilePreview name="a.txt" onRemove={onRemove} size={10} />);

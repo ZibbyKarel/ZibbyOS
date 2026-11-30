@@ -1348,12 +1348,26 @@
       "card": {
         "open": "Open",
         "openInBrowser": "Open in browser"
+      },
+      "panel": {
+        "openRaw": "Open the file in the browser",
+        "full": "Full screen",
+        "backToChat": "Back to chat",
+        "close": "Close",
+        "loadFailed": "Cannot load the file",
+        "truncated": "Showing only the start of the file"
       }
     },
     "page": {
       "card": {
         "open": "Open",
         "openInApp": "Go to page"
+      },
+      "panel": {
+        "openInApp": "Go to page",
+        "full": "Full screen",
+        "backToChat": "Back to chat",
+        "close": "Close"
       }
     },
     "web": {

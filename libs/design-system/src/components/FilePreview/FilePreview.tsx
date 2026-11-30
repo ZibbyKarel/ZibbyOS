@@ -49,7 +49,8 @@ export function iconForFile(name: string, mediaType?: string): IconName {
 
 export interface FilePreviewProps {
   name: string;
-  size: number;
+  /** Bytes; omitted = unknown, no size is shown. */
+  size?: number;
   mediaType?: string;
   /** When set, renders a remove button that calls this. */
   onRemove?: () => void;
@@ -84,15 +85,17 @@ export function FilePreview({ name, size, mediaType, onRemove, status, href }: F
           {name}
         </Typography>
       </Container>
-      <Typography
-        mono
-        data-testid={FilePreviewTestId.Size}
-        size="2xs"
-        type="note"
-        variant="tertiary"
-      >
-        {formatFileSize(size)}
-      </Typography>
+      {size !== undefined && (
+        <Typography
+          mono
+          data-testid={FilePreviewTestId.Size}
+          size="2xs"
+          type="note"
+          variant="tertiary"
+        >
+          {formatFileSize(size)}
+        </Typography>
+      )}
       {status}
       {onRemove ? (
         <button
