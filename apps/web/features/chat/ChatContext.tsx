@@ -110,6 +110,14 @@ interface ChatStore {
   web: OpenWeb | null;
   openWeb: (web: OpenWeb) => void;
   closeWeb: () => void;
+  /** A local file open beside the chat; shares the side slot too. */
+  file: OpenFile | null;
+  openFile: (file: OpenFile) => void;
+  closeFile: () => void;
+  /** An internal ZibbyOS page open beside the chat; shares the side slot too. */
+  page: OpenPage | null;
+  openPage: (page: OpenPage) => void;
+  closePage: () => void;
   /** A Bridge sheet (run / approval / PR / …) open beside the chat; shares the side slot too. */
   detail: BridgeSelection | null;
   openDetail: (selection: BridgeSelection) => void;
@@ -124,6 +132,15 @@ export interface OpenCanvas {
 }
 export interface OpenWeb {
   url: string;
+  title?: string;
+}
+export interface OpenFile {
+  fileId: string;
+  path: string;
+  title?: string;
+}
+export interface OpenPage {
+  path: string;
   title?: string;
 }
 export type CanvasMode = "split" | "full";
@@ -163,36 +180,68 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     conversationId: string | null;
   } | null>(null);
   const detail = openedDetail?.conversationId === conversationId ? openedDetail.selection : null;
-  // Canvas, web page and detail share the one side slot: opening one replaces the others.
+  const [openedFile, setOpenedFile] = useState<{
+    file: OpenFile;
+    conversationId: string | null;
+  } | null>(null);
+  const file = openedFile?.conversationId === conversationId ? openedFile.file : null;
+  const [openedPage, setOpenedPage] = useState<{
+    page: OpenPage;
+    conversationId: string | null;
+  } | null>(null);
+  const page = openedPage?.conversationId === conversationId ? openedPage.page : null;
+  // Canvas, web, file, page and detail share the one side slot: opening one replaces the others.
+  const clearSide = useCallback(() => {
+    setOpenedCanvas(null);
+    setOpenedWeb(null);
+    setOpenedFile(null);
+    setOpenedPage(null);
+    setOpenedDetail(null);
+  }, []);
   const openCanvas = useCallback(
     (next: OpenCanvas) => {
-      setOpenedWeb(null);
-      setOpenedDetail(null);
+      clearSide();
       setOpenedCanvas({ canvas: next, conversationId });
       setCanvasMode("split");
     },
-    [conversationId],
+    [conversationId, clearSide],
   );
   const closeCanvas = useCallback(() => setOpenedCanvas(null), []);
   const openWeb = useCallback(
     (next: OpenWeb) => {
-      setOpenedCanvas(null);
-      setOpenedDetail(null);
+      clearSide();
       setOpenedWeb({ web: next, conversationId });
       setCanvasMode("split");
     },
-    [conversationId],
+    [conversationId, clearSide],
   );
   const closeWeb = useCallback(() => setOpenedWeb(null), []);
+  const openFile = useCallback(
+    (next: OpenFile) => {
+      clearSide();
+      setOpenedFile({ file: next, conversationId });
+      setCanvasMode("split");
+    },
+    [conversationId, clearSide],
+  );
+  const closeFile = useCallback(() => setOpenedFile(null), []);
+  const openPage = useCallback(
+    (next: OpenPage) => {
+      clearSide();
+      setOpenedPage({ page: next, conversationId });
+      setCanvasMode("split");
+    },
+    [conversationId, clearSide],
+  );
+  const closePage = useCallback(() => setOpenedPage(null), []);
   const openDetail = useCallback(
     (selection: BridgeSelection) => {
-      setOpenedCanvas(null);
-      setOpenedWeb(null);
+      clearSide();
       // An in-sheet jump keeps the panel's full / split mode; a fresh open starts split.
       if (!detail) setCanvasMode("split");
       setOpenedDetail({ selection, conversationId });
     },
-    [conversationId, detail],
+    [conversationId, detail, clearSide],
   );
   const closeDetail = useCallback(() => setOpenedDetail(null), []);
   const [about, setAboutState] = useState<ChatAbout | null>(null);
@@ -293,6 +342,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       web,
       openWeb,
       closeWeb,
+      file,
+      openFile,
+      closeFile,
+      page,
+      openPage,
+      closePage,
       detail,
       openDetail,
       closeDetail,
@@ -318,6 +373,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       web,
       openWeb,
       closeWeb,
+      file,
+      openFile,
+      closeFile,
+      page,
+      openPage,
+      closePage,
       detail,
       openDetail,
       closeDetail,
