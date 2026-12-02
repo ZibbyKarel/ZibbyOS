@@ -2877,6 +2877,7 @@
     "runDialogTitle": "Spustit automatizaci",
     "runPromptLabel": "Doplňující prompt (volitelný)",
     "runPromptPlaceholder": "např. chci projít včerejšek",
+    "runFailed": "Spuštění se nezdařilo.",
     "runPromptHint": "Odešle se jen s tímto během; automatizace se nemění.",
     "list": {
       "section": "Práce",

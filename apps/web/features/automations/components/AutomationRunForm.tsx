@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { TRIGGER_PROMPT_MAX } from "@zibby/contracts";
-import { Button, Stack, TextAreaField } from "@zibby/design-system";
+import { Alert, Button, Stack, TextAreaField } from "@zibby/design-system";
 import { useTriggerAutomationMutation } from "../mutations";
 
 export enum AutomationRunFormTestId {
@@ -17,7 +17,7 @@ export interface AutomationRunFormProps {
 
 /**
  * Body of the new-task sheet in automation mode (`preset.automation`): only the one-off prompt, sent
- * with `POST /api/automations/:id/trigger` so the fire record stays. Closes itself on submit.
+ * with `POST /api/automations/:id/trigger` so the fire record stays. Closes on success; a failure shows inline and keeps the prompt.
  */
 export function AutomationRunForm({ automationId, onClose }: AutomationRunFormProps) {
   const t = useTranslations("automations");
@@ -26,9 +26,12 @@ export function AutomationRunForm({ automationId, onClose }: AutomationRunFormPr
 
   const run = () => {
     const text = prompt.trim();
-    trigger.mutate({ params: { id: automationId }, body: text ? { prompt: text } : {} });
-    // Fire and close: some targets run inline, and a failure surfaces through the global mutation toast.
-    onClose();
+    // Stay open while the request runs (some targets run inline); close only on success so a
+    // failure keeps the typed prompt and shows inline.
+    trigger.mutate(
+      { params: { id: automationId }, body: text ? { prompt: text } : {} },
+      { onSuccess: onClose },
+    );
   };
 
   return (
@@ -42,12 +45,18 @@ export function AutomationRunForm({ automationId, onClose }: AutomationRunFormPr
         rows={10}
         value={prompt}
       />
+      {trigger.isError && (
+        <Alert severity="error">
+          {trigger.error instanceof Error ? trigger.error.message : t("runFailed")}
+        </Alert>
+      )}
       <Stack direction="row" gap="100" justify="end">
         <Button intent="ghost" onClick={onClose}>
           {t("cancel")}
         </Button>
         <Button
           data-testid={AutomationRunFormTestId.Run}
+          disabled={trigger.isPending}
           icon="play"
           loading={trigger.isPending}
           onClick={run}

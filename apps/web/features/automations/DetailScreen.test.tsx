@@ -101,7 +101,10 @@ describe("automations DetailScreen (N4f grammar)", () => {
     render(<DetailScreen automationId="on-file" />);
     await userEvent.click(screen.getByTestId(AutomationDetailScreenTestId.Run));
     await userEvent.click(screen.getByTestId(AutomationRunFormTestId.Run));
-    expect(hooks.trigger).toHaveBeenCalledWith({ params: { id: "on-file" }, body: {} });
+    expect(hooks.trigger).toHaveBeenCalledWith(
+      { params: { id: "on-file" }, body: {} },
+      expect.anything(),
+    );
   });
 
   it("Delete asks in a CONFIRM dialog, then deletes and navigates back to /automations", async () => {

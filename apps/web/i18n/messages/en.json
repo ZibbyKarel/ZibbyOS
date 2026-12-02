@@ -2877,6 +2877,7 @@
     "runDialogTitle": "Run automation",
     "runPromptLabel": "Additional prompt (optional)",
     "runPromptPlaceholder": "e.g. I want to go through yesterday",
+    "runFailed": "Could not start the run.",
     "runPromptHint": "Sent only with this run; the automation itself is unchanged.",
     "list": {
       "section": "Work",

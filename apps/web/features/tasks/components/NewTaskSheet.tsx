@@ -35,7 +35,7 @@ export function NewTaskSheet({ onClose, preset }: NewTaskSheetProps) {
   return (
     <Sheet
       open
-      ariaLabel={t("dialogTitle")}
+      ariaLabel={automation ? tAuto("runDialogTitle") : t("dialogTitle")}
       closeLabel={t("cancel")}
       onClose={onClose}
       title={header}

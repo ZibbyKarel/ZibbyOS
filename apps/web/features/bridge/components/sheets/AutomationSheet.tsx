@@ -96,7 +96,7 @@ export function AutomationSheet({ id, anchor, onClose, frame }: SheetProps) {
             intent="primary"
             onClick={() =>
               automationTakesPrompt(automation.target)
-                ? openNewTask({ automation: { id, name: automation.name ?? id } })
+                ? (onClose(), openNewTask({ automation: { id, name: automation.name ?? id } }))
                 : trigger.mutate({ params: { id }, body: {} })
             }
           >

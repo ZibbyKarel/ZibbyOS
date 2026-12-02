@@ -13,7 +13,8 @@ import { useState } from "react";
 import { useAgentsQuery } from "../../../agents/queries";
 import { useResolvedQuickActions } from "../../../quick-actions/useResolvedQuickActions";
 import { useUpdateQuickActions } from "../../../quick-actions/useUpdateQuickActions";
-import { useCreateTaskMutation } from "../../../tasks/mutations";
+import { useNewTask } from "../../../tasks/TaskContext";
+import { toClientTarget } from "../../../tasks/task";
 import { useWorkflowsQuery } from "../../../workflows/queries";
 import { QuickActionForm } from "../../widgets/QuickActionForm";
 import { type SheetProps, geometry } from "./sheetTypes";
@@ -35,7 +36,7 @@ export function QuickActionSheet({ id, anchor, onClose, frame }: SheetProps) {
   const { data: agents } = useAgentsQuery();
   const { data: workflows } = useWorkflowsQuery();
   const { update, pending } = useUpdateQuickActions(actions ?? []);
-  const create = useCreateTaskMutation();
+  const { open: openNewTask } = useNewTask();
   const [editing, setEditing] = useState(false);
 
   const action = actions?.find((a) => a.id === id);
@@ -49,15 +50,15 @@ export function QuickActionSheet({ id, anchor, onClose, frame }: SheetProps) {
     action.target && live
       ? { ...action.target, name: live.name ?? action.target.name }
       : action.target;
-  const run = () =>
-    create.mutate({
-      body: {
-        title: action.label,
-        text: action.text,
-        ...(target ? { target } : {}),
-        ...(action.immediate ? { immediate: true } : {}),
-      },
+  // Start opens the shared new-task sheet prefilled with this action; this sheet closes first.
+  const run = () => {
+    onClose();
+    openNewTask({
+      title: action.label,
+      text: action.text,
+      ...(target ? { target: toClientTarget(target) } : {}),
     });
+  };
 
   return (
     <AnchoredSheet
@@ -75,7 +76,7 @@ export function QuickActionSheet({ id, anchor, onClose, frame }: SheetProps) {
             )}
             <SheetAction
               data-testid={QuickActionSheetTestId.Run}
-              disabled={create.isPending || missing}
+              disabled={missing}
               intent="primary"
               onClick={run}
             >
@@ -86,7 +87,7 @@ export function QuickActionSheet({ id, anchor, onClose, frame }: SheetProps) {
       }
       closeLabel={t("bridge.sheet.close")}
       copyId={id}
-      footerNote={create.isSuccess ? q("queued") : missing ? q("targetMissing") : q("note")}
+      footerNote={missing ? q("targetMissing") : q("note")}
       glyph="bolt"
       kind={t("bridge.widgets.quickActions.kind")}
       meta={

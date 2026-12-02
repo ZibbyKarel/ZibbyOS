@@ -6,7 +6,7 @@ import { renderWithProviders, screen } from "../../../../test/render";
 import { QuickActionFormTestId } from "../../widgets/QuickActionForm";
 import { QuickActionSheet, QuickActionSheetTestId } from "./QuickActionSheet";
 
-const d = vi.hoisted(() => ({ update: vi.fn(), create: vi.fn() }));
+const d = vi.hoisted(() => ({ update: vi.fn(), open: vi.fn() }));
 const action: QuickAction = { id: "a1", label: "Deploy", text: "Run deploy" };
 const immediateAction: QuickAction = { id: "a2", label: "Now", text: "go", immediate: true };
 
@@ -17,9 +17,7 @@ vi.mock("../../../quick-actions/queries", () => ({
 vi.mock("../../../quick-actions/useUpdateQuickActions", () => ({
   useUpdateQuickActions: () => ({ update: d.update, pending: false }),
 }));
-vi.mock("../../../tasks/mutations", () => ({
-  useCreateTaskMutation: () => ({ mutate: d.create, isPending: false, isSuccess: false }),
-}));
+vi.mock("../../../tasks/TaskContext", () => ({ useNewTask: () => ({ open: d.open }) }));
 vi.mock("../../../agents/queries", () => ({ useAgentsQuery: () => ({ data: [] }) }));
 vi.mock("../../../workflows/queries", () => ({ useWorkflowsQuery: () => ({ data: [] }) }));
 vi.mock("../../../tasks/components/CommandLine/CommandLine", () => ({
@@ -40,12 +38,12 @@ const anchor = {
 } as never;
 
 describe("QuickActionSheet", () => {
-  it("Run enqueues the stored task like the widget row", async () => {
-    renderWithProviders(<QuickActionSheet anchor={anchor} id="a2" onClose={vi.fn()} />);
+  it("Run closes this sheet and opens the new-task sheet prefilled", async () => {
+    const onClose = vi.fn();
+    renderWithProviders(<QuickActionSheet anchor={anchor} id="a2" onClose={onClose} />);
     await userEvent.click(screen.getByTestId(QuickActionSheetTestId.Run));
-    expect(d.create).toHaveBeenCalledWith({
-      body: { title: "Now", text: "go", immediate: true },
-    });
+    expect(onClose).toHaveBeenCalled();
+    expect(d.open).toHaveBeenCalledWith({ title: "Now", text: "go" });
   });
 
   it("shows the action and swaps to a prefilled form on Edit", async () => {

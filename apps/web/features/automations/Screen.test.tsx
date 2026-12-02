@@ -130,7 +130,10 @@ describe("Automations Screen", () => {
     render(<Screen />);
     fireEvent.click(screen.getByTestId(AutomationCardTestId.Run));
     await userEvent.click(screen.getByTestId(AutomationRunFormTestId.Run));
-    expect(trigger).toHaveBeenCalledWith({ params: { id: "morning-standup" }, body: {} });
+    expect(trigger).toHaveBeenCalledWith(
+      { params: { id: "morning-standup" }, body: {} },
+      expect.anything(),
+    );
   });
 
   it("toggles enabled via the update mutation", () => {
