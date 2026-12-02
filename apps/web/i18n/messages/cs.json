@@ -2140,7 +2140,8 @@
         "questionHead": "Potřebuje tě · otázka od {agent}",
         "questionHint": "Odpověz níže · běh pokračuje po odpovědi",
         "parkedHead": "Zaparkováno · fáze {n} {name} · {att} pokusů",
-        "parkedHint": "Přidej poznámku níže a pokračuj, nebo spusť znovu"
+        "parkedHint": "Přidej poznámku níže a pokračuj, nebo spusť znovu",
+        "skipPhase": "Přeskočit fázi"
       },
       "feed": {
         "round": "Kolo {n}",
@@ -5231,6 +5232,8 @@
       "attempt": "Pokus {n}",
       "escalate": "Stupňovat úsilí",
       "escalateHint": "Každé opakování běží s větším úsilím.",
+      "continue": "Po vyčerpání pokusů pokračovat (dost dobré stačí)",
+      "continueHint": "Po vyčerpání pokusů běh pokračuje další fází místo zaparkování nebo selhání.",
       "failRun": "Selhání běhu",
       "ladder": "Stupňování po pokusech",
       "maxRetries": "Max. opakování",

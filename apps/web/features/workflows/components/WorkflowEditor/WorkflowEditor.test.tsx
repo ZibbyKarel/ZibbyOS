@@ -78,6 +78,27 @@ describe("LoopFields", () => {
   });
 });
 
+describe("LoopFields continue checkbox", () => {
+  const label = /pokračovat \(dost dobré stačí\)/;
+  it("checking it sets then: continue; unchecking restores park", async () => {
+    const onChange = vi.fn();
+    const base: PhaseLoop = { to: "a", maxRetries: 2, escalate: false, then: "park" };
+    const props = {
+      onChange,
+      onRemove: vi.fn(),
+      retryTargets: [{ id: "a", label: "A" }],
+      thenTargets: [{ id: "a", label: "A" }],
+    };
+    const { unmount } = render(<LoopFields {...props} loop={base} />);
+    await userEvent.click(screen.getByLabelText(label));
+    expect(onChange).toHaveBeenCalledWith({ ...base, then: "continue" });
+    unmount();
+    render(<LoopFields {...props} loop={{ ...base, then: "continue" }} />);
+    await userEvent.click(screen.getByLabelText(label));
+    expect(onChange).toHaveBeenLastCalledWith({ ...base, then: "park" });
+  });
+});
+
 describe("Inspector resize handle", () => {
   it("is a separator carrying the width bounds", async () => {
     const { Inspector } = await import("./Inspector");

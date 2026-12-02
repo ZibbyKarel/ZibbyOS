@@ -149,6 +149,7 @@ function build() {
     artifactPath: vi.fn(async (): Promise<string | null> => "/runs/p/02_plan/plan.md"),
     stop: vi.fn(async () => {}),
     resumeParked: vi.fn(async () => pipeP),
+    skipParked: vi.fn(async () => pipeP),
     requestPause: vi.fn(async () => pipeP),
     addOperatorMessage: vi.fn(async () => pipeP),
     cancelPause: vi.fn(async () => pipeP),
@@ -995,6 +996,27 @@ describe("TaskRunsService", () => {
       await expect(service.resume("researcher_1")).rejects.toBeInstanceOf(TaskRunNotResumableError);
     });
 
+    it("skipParked skips a workflow run's parked phase, 409s for other kinds", async () => {
+      const { service, workflowRunner, scheduler } = build();
+      workflowRunner.listAll.mockResolvedValue([
+        { ...pipeP, status: "parked", parkedReason: "retries" } as WorkflowRun,
+      ]);
+      scheduler.holdsRunSlot.mockReturnValue(true);
+      await service.skipParked("delivery_3");
+      expect(workflowRunner.skipParked).toHaveBeenCalledWith("delivery_3");
+      expect(scheduler.queueContinue).not.toHaveBeenCalled();
+      workflowRunner.listAll.mockResolvedValue([{ ...pipeP, status: "running" } as WorkflowRun]);
+      await expect(service.skipParked("delivery_3")).rejects.toBeInstanceOf(
+        TaskRunNotResumableError,
+      );
+      await expect(service.skipParked("ship-it_4")).rejects.toBeInstanceOf(
+        TaskRunNotResumableError,
+      );
+      await expect(service.skipParked("researcher_1")).rejects.toBeInstanceOf(
+        TaskRunNotResumableError,
+      );
+    });
+
     it("queues a parked task-backed run that lost its run slot instead of resuming it uncounted", async () => {
       const { service, workflowRunner, scheduler } = build();
       const parked: WorkflowRun = { ...pipeP, status: "parked", taskId: "task9" };
@@ -1008,6 +1030,22 @@ describe("TaskRunsService", () => {
         parked: true,
       });
       expect(workflowRunner.resumeParked).not.toHaveBeenCalled();
+    });
+
+    it("queues a skip for a task-backed parked run that holds no run slot", async () => {
+      const { service, workflowRunner, scheduler } = build();
+      workflowRunner.listAll.mockResolvedValue([
+        { ...pipeP, status: "parked", parkedReason: "retries", taskId: "task9" } as WorkflowRun,
+      ]);
+      scheduler.holdsRunSlot.mockReturnValue(false);
+      await service.skipParked("delivery_3");
+      expect(scheduler.queueContinue).toHaveBeenCalledWith("task9", {
+        kind: "workflow",
+        runRef: "delivery_3",
+        parked: true,
+        skip: true,
+      });
+      expect(workflowRunner.skipParked).not.toHaveBeenCalled();
     });
 
     it("does not queue a run parked on an approval: the approval is the way in (runner's own 409)", async () => {

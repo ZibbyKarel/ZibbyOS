@@ -268,6 +268,7 @@ GET  /api/tasks/runs/:runId/files                        the run root as a read-
 POST /api/tasks/runs/:runId/pause                        pause at the next stage boundary
 POST /api/tasks/runs/:runId/messages                     queue an operator message for the next agent stage
 POST /api/tasks/runs/:runId/resume                       resume a parked/paused run (or withdraw a pending pause); `mode: "fresh"` re-runs it
+POST /api/tasks/runs/:runId/skip-parked                  skip the phase a run is parked on (retries/limit): continue at the next phase as if it passed
 ```
 
 **Run summary (`output/summary.md`).** When a workflow run reaches a terminal
@@ -546,6 +547,20 @@ make the stage `error`: the message is saved to `<stageDir>/system.error.txt` an
 `<phase>.failure.txt` / the resume-context carry, so `loop` (`to`, `maxRetries`, `then`, `park`) behaves
 exactly as for a failed tool or agent stage. A system stage has no core log, so the run detail's log
 view for it is empty; its report is the `produces` file.
+
+### Loop `then` values
+
+When a phase's loop has spent its `maxRetries`, `then` decides what happens next: a phase id (jump
+there with the failure context), `"fail"` (fail the run), `"park"` (durable parking for an operator
+note, `parkedReason: "retries"`) or `"continue"` — "close to perfect is good enough": the run goes on
+to the next phase in order as if the phase had passed, handing it the phase's own `produces` file (or
+the handoff the phase received when it wrote none). The failed stage stays in `stageRuns` and the run's
+status is untouched, so it can still finish `done` (after the last phase, outputs are delivered as
+usual). The same step is available on an already parked run via `POST /api/tasks/runs/:runId/skip-parked`
+(`WorkflowRunnerService.skipParked`, 409 unless the run is parked on `retries` / `limit`): it clears the
+parking and continues at the phase after the parked one. Both share `continuePast`. The run detail's
+parked banner shows a "Skip phase" button; the workflow editor's loop fields have a checkbox that sets
+`then: "continue"`.
 
 ### Phase: workflow (sub-run)
 

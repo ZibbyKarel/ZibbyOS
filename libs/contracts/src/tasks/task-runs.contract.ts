@@ -179,6 +179,22 @@ export const taskRunsContract = c.router(
         "original task's inputs when nothing ran yet)",
     },
 
+    skipParkedPhaseTaskRun: {
+      method: "POST",
+      path: "/tasks/runs/:runId/skip-parked",
+      pathParams: RunIdParam,
+      body: EmptyBodySchema,
+      responses: {
+        200: TaskRunSchema,
+        404: ErrorSchema,
+        // Not a workflow run parked on exhausted retries (or a usage-limit flap).
+        409: ErrorSchema,
+      },
+      summary:
+        "Skip the parked phase: a retries-parked workflow run continues at the phase after the " +
+        "parked one, as if it had passed (like a loop's `then: continue`)",
+    },
+
     pauseTaskRun: {
       method: "POST",
       path: "/tasks/runs/:runId/pause",

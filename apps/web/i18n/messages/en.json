@@ -2140,7 +2140,8 @@
         "questionHead": "Needs you · question from {agent}",
         "questionHint": "Answer below · the run resumes when you reply",
         "parkedHead": "Parked · stage {n} {name} · {att} attempts",
-        "parkedHint": "Add a note below to resume, or re-run from the menu"
+        "parkedHint": "Add a note below to resume, or re-run from the menu",
+        "skipPhase": "Skip phase"
       },
       "feed": {
         "round": "Round {n}",
@@ -5231,6 +5232,8 @@
       "attempt": "Attempt {n}",
       "escalate": "Escalate effort",
       "escalateHint": "Each retry runs with more effort than the last.",
+      "continue": "Continue when retries run out (good enough)",
+      "continueHint": "When the retries are spent, the run goes on to the next phase instead of parking or failing.",
       "failRun": "Fail run",
       "ladder": "Per-attempt escalation",
       "maxRetries": "Max retries",

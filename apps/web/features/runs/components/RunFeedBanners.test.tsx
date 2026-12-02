@@ -263,4 +263,26 @@ describe("RunParkedBanner", () => {
     render(<RunParkedBanner run={run} />);
     expect(screen.getByTestId(RunFeedBannersTestId.Parked)).toHaveTextContent("03/03");
   });
+
+  it("offers a Skip phase button only when onSkip is given", async () => {
+    const run = {
+      runId: "delivery_42",
+      kind: "workflow",
+      owner: "delivery",
+      status: "parked",
+      pct: null,
+      title: "",
+      prompt: "",
+      project: "",
+      startedAt: "2026-10-20T10:00:00Z",
+      logBase: null,
+      parked: { phaseId: "coder", attempts: 3, failureFile: "/x" },
+    } satisfies RunView;
+    const { rerender } = render(<RunParkedBanner run={run} />);
+    expect(screen.queryByTestId(RunFeedBannersTestId.SkipPhase)).toBeNull();
+    const onSkip = vi.fn();
+    rerender(<RunParkedBanner onSkip={onSkip} run={run} />);
+    await userEvent.click(screen.getByTestId(RunFeedBannersTestId.SkipPhase));
+    expect(onSkip).toHaveBeenCalledTimes(1);
+  });
 });

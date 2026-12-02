@@ -31,6 +31,7 @@ export interface LoopFieldsProps {
 }
 
 type ThenMode = "phase" | "park" | "fail";
+// `continue` has its own checkbox, so the segmented control reads it as the default `park`.
 const thenMode = (then: string): ThenMode =>
   then === "park" ? "park" : then === "fail" ? "fail" : "phase";
 
@@ -111,33 +112,44 @@ export function LoopFields({
         size="sm"
       />
 
-      <Stack gap="75">
-        <Typography size="xs" type="note" variant="tertiary">
-          {t("then")}
-        </Typography>
-        <SegmentedControl
-          ariaLabel={t("then")}
-          items={[
-            { value: "phase", label: t("thenPhase") },
-            { value: "park", label: t("thenPark") },
-            { value: "fail", label: t("thenFail") },
-          ]}
-          onChange={(m) => {
-            if (m === "park" || m === "fail") return patch({ then: m });
-            patch({ then: thenTargets[0]?.id ?? "park" });
-          }}
-          size="sm"
-          value={mode}
-        />
-        {mode === "phase" && (
-          <SelectField
-            label={t("thenPhaseLabel")}
-            onValueChange={(then) => patch({ then })}
-            options={thenTargets.map((x) => ({ value: x.id, label: x.label }))}
-            value={loop.then}
+      <ToggleField
+        checked={loop.then === "continue"}
+        hint={t("continueHint")}
+        label={t("continue")}
+        labelCase="normal"
+        onChange={(on) => patch({ then: on ? "continue" : "park" })}
+        size="sm"
+      />
+
+      {loop.then !== "continue" && (
+        <Stack gap="75">
+          <Typography size="xs" type="note" variant="tertiary">
+            {t("then")}
+          </Typography>
+          <SegmentedControl
+            ariaLabel={t("then")}
+            items={[
+              { value: "phase", label: t("thenPhase") },
+              { value: "park", label: t("thenPark") },
+              { value: "fail", label: t("thenFail") },
+            ]}
+            onChange={(m) => {
+              if (m === "park" || m === "fail") return patch({ then: m });
+              patch({ then: thenTargets[0]?.id ?? "park" });
+            }}
+            size="sm"
+            value={mode}
           />
-        )}
-      </Stack>
+          {mode === "phase" && (
+            <SelectField
+              label={t("thenPhaseLabel")}
+              onValueChange={(then) => patch({ then })}
+              options={thenTargets.map((x) => ({ value: x.id, label: x.label }))}
+              value={loop.then}
+            />
+          )}
+        </Stack>
+      )}
 
       {loop.maxRetries > 0 && (
         <Stack data-testid="loop-ladder" gap="75">

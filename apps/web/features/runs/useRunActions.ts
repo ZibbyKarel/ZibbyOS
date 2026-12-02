@@ -4,6 +4,7 @@ import {
   useDeleteWorkflowRunMutation,
   usePauseTaskRunMutation,
   useResumeTaskRunMutation,
+  useSkipParkedPhaseMutation,
   useStopTaskRunMutation,
 } from "./mutations";
 import {
@@ -37,6 +38,9 @@ export interface RunActions {
    */
   resume: (run: RunView, opts?: ResumeRunOptions) => void;
   resuming: boolean;
+  /** Skip the phase a retries-parked workflow run is parked on (the run continues at the next one). */
+  skipParked: (run: RunView) => void;
+  skipping: boolean;
   remove: (runId: string, kind: string) => void;
   deleting: boolean;
 }
@@ -61,6 +65,7 @@ export function useRunActions(
   const stopRun = useStopTaskRunMutation();
   const resumeRun = useResumeTaskRunMutation();
   const pauseRun = usePauseTaskRunMutation();
+  const skipRun = useSkipParkedPhaseMutation();
   const deleteAgent = useDeleteAgentRunMutation();
   const deleteWorkflow = useDeleteWorkflowRunMutation();
   const cancelTask = useCancelScheduledTaskMutation();
@@ -103,6 +108,11 @@ export function useRunActions(
     );
   };
 
+  const skipParked = (run: RunView) => {
+    if (run.status === "parked" && run.kind === "workflow")
+      skipRun.mutate({ params: { runId: run.runId }, body: {} });
+  };
+
   const remove = (runId: string, kind: string) => {
     onRemoved();
     if (kind === "agent") deleteAgent.mutate({ params: { runId } });
@@ -117,6 +127,8 @@ export function useRunActions(
     pausing: pauseRun.isPending,
     resume,
     resuming: resumeRun.isPending,
+    skipParked,
+    skipping: skipRun.isPending,
     remove,
     deleting: deleteAgent.isPending || deleteWorkflow.isPending || cancelTask.isPending,
   };

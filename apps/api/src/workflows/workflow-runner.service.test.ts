@@ -1575,6 +1575,88 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     });
   });
 
+  describe("then: continue / skipParked", () => {
+    const agentPhase = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      type: "agent",
+      agent: "writer",
+      consumes: "in.md",
+      produces: `${id}.md`,
+      model: "sonnet",
+      thinking: "medium",
+      ...extra,
+    });
+    const continueWorkflow = {
+      id: "wf",
+      phases: [
+        agentPhase("build"),
+        agentPhase("review", {
+          loop: { to: "build", maxRetries: 0, escalate: false, then: "continue" },
+        }),
+        agentPhase("ship"),
+      ],
+      instructions: "ship",
+    };
+
+    it("exhausted retries with then:'continue' go on to the next phase and the run ends done", async () => {
+      const run = h.runs.get(WORKFLOW_RUN_ID);
+      if (!run) throw new Error("missing run");
+      const ran: string[] = [];
+      (h.service as unknown as { runStage: unknown }).runStage = vi.fn(
+        async (_run: unknown, phase: { id: string }, _cwd: string, attempt: number) => {
+          ran.push(phase.id);
+          return {
+            phaseId: phase.id,
+            runId: `${WORKFLOW_RUN_ID}.${phase.id}`,
+            attempt,
+            status: phase.id === "review" ? "error" : "done",
+          };
+        },
+      );
+
+      await (
+        h.service as unknown as { drive(run: WorkflowRun, workflow: unknown): Promise<void> }
+      ).drive(run, continueWorkflow);
+
+      expect(ran).toEqual(["build", "review", "ship"]);
+      expect(run.status).toBe("done");
+      // The failed stage stays on the record.
+      expect(run.stageRuns.find((s) => s.phaseId === "review")?.status).toBe("error");
+    });
+
+    it("skipParked continues at the phase after the parked one", async () => {
+      const run = h.runs.get(WORKFLOW_RUN_ID);
+      if (!run) throw new Error("missing run");
+      run.status = "parked";
+      run.parkedReason = "retries";
+      run.parked = { phaseId: "review", attempts: 3, failureFile: path.join(run.cwd, "f.txt") };
+      (
+        h.service as unknown as { workflows: { get: ReturnType<typeof vi.fn> } }
+      ).workflows.get.mockResolvedValue(continueWorkflow);
+      const drive = vi.fn(async () => {});
+      (h.service as unknown as { drive: unknown }).drive = drive;
+
+      const skipped = await h.service.skipParked(WORKFLOW_RUN_ID);
+      expect(skipped.status).toBe("running");
+      expect(skipped.parked).toBeUndefined();
+      expect(skipped.parkedReason).toBeUndefined();
+      expect(skipped.currentStage).toBe("ship");
+      await vi.waitFor(() => expect(drive).toHaveBeenCalled());
+      const resume = (drive.mock.calls[0] as unknown as unknown[])?.[3] as { cursor: string };
+      expect(resume.cursor).toBe("ship");
+    });
+
+    it("skipParked refuses a run that is not retries-parked (409 material)", async () => {
+      const run = h.runs.get(WORKFLOW_RUN_ID);
+      if (!run) throw new Error("missing run");
+      run.status = "parked";
+      run.parkedReason = "approval";
+      await expect(h.service.skipParked(WORKFLOW_RUN_ID)).rejects.toMatchObject({
+        name: "RunNotRetriesParkedError",
+      });
+    });
+  });
+
   describe("qualify gate (Phase 45)", () => {
     // A plain phase literal (untyped, like `parkedWorkflow` above) so it can be cast
     // to `unknown` when passed to drive(); each phase produces `<id>.md`.

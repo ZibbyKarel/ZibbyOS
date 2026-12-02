@@ -147,6 +147,21 @@ export class TaskRunsController {
         }
       },
 
+      skipParkedPhaseTaskRun: async ({ params: { runId } }) => {
+        try {
+          return { status: 200, body: await this.runs.skipParked(runId) };
+        } catch (error) {
+          if (isMissing(error)) return { status: 404, body: { message: notFound(runId) } };
+          if (
+            error instanceof TaskRunNotResumableError ||
+            error instanceof RunNotRetriesParkedError
+          ) {
+            return { status: 409, body: { message: error.message } };
+          }
+          throw error;
+        }
+      },
+
       pauseTaskRun: async ({ params: { runId } }) => {
         try {
           return { status: 200, body: await this.runs.pause(runId) };

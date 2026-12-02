@@ -469,7 +469,7 @@ export function collectProblems(graph: WorkflowGraph, name: string): GraphProble
   const order = orderNodes(graph);
   const indexOf = new Map(order.map((n, i) => [n.id, i]));
   const ids = new Set(graph.nodes.map((n) => n.id));
-  const thenOk = (v: string) => v === "park" || v === "fail" || ids.has(v);
+  const thenOk = (v: string) => v === "park" || v === "fail" || v === "continue" || ids.has(v);
   for (const r of graph.rework) {
     const fromIdx = indexOf.get(r.from);
     const toIdx = indexOf.get(r.to);

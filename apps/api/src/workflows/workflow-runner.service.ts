@@ -884,6 +884,95 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * Step past `phase` as if it had passed: the next phase in `order` (null = chain done)
+   * plus the handoff a successful pass would have given it — the phase's own `produces`
+   * file when it wrote one in `dir`, else the handoff it received. Shared by a loop's
+   * `then: "continue"` and {@link skipParked}.
+   */
+  private continuePast(
+    run: WorkflowRun,
+    order: Workflow["phases"],
+    phase: Workflow["phases"][number],
+    handoff: string | null,
+    dir: string,
+  ): { cursor: string | null; handoffSource: string | null } {
+    let handoffSource = handoff;
+    if (phase.produces && existsSync(path.join(dir, phase.produces)))
+      handoffSource = path.join(dir, phase.produces);
+    const next = order[order.findIndex((p) => p.id === phase.id) + 1];
+    if (next)
+      handoffSource = this.consumedHandoff(run, order, next, handoffSource, {
+        phaseId: phase.id,
+        dir,
+      });
+    return { cursor: next?.id ?? null, handoffSource };
+  }
+
+  /**
+   * Skip the phase a run is parked on (retries exhausted, or a usage-limit flap): the run
+   * continues at the next phase exactly like a loop's `then: "continue"`; with no next
+   * phase it delivers its outputs. Throws {@link RunNotRetriesParkedError} (→ 409) for
+   * any other state.
+   */
+  async skipParked(workflowRunId: string): Promise<WorkflowRun> {
+    let run = this.runs.get(workflowRunId);
+    if (!run) {
+      const fromDisk = await this.readAggregate(workflowRunId);
+      if (!fromDisk) throw new WorkflowRunNotFoundError(workflowRunId);
+      this.runs.set(workflowRunId, fromDisk);
+      run = fromDisk;
+    }
+    if (
+      run.status !== "parked" ||
+      (run.parkedReason !== "retries" && run.parkedReason !== "limit") ||
+      !run.parked
+    ) {
+      throw new RunNotRetriesParkedError(workflowRunId);
+    }
+    const workflow = await this.workflows.get(run.workflowId);
+    const parked = run.parked;
+    const order = workflow.phases;
+    const phase = order.find((p) => p.id === parked.phaseId);
+    if (!phase) throw new RunNotRetriesParkedError(workflowRunId);
+    const phaseIds = order.map((p) => p.id);
+    const { cursor, handoffSource } = this.continuePast(
+      run,
+      order,
+      phase,
+      this.recomputeHandoff(run, workflow, phase.id),
+      path.join(run.cwd, this.latestStageDir(run, phase.id)),
+    );
+
+    run.status = "running";
+    this.stopRequested.delete(workflowRunId); // a stale stop mark must not end the new drive
+    delete run.parkedReason;
+    delete run.parked;
+    run.currentStage = cursor;
+    await this.writeAggregate(run);
+    this.log.warn("parked workflow run: phase skipped (good enough)", {
+      workflowRunId,
+      phase: parked.phaseId,
+      continueAt: cursor,
+    });
+    const traceId = this.trace.getTraceId() ?? randomUUID();
+    if (!cursor) {
+      void this.trace.run({ traceId, runId: workflowRunId }, () =>
+        this.runOutputs(run, workflow, 0, phaseIds),
+      );
+      return run;
+    }
+    const project = await this.projectForRun(run);
+    void this.trace.run({ traceId, runId: workflowRunId }, () =>
+      this.drive(run, workflow, project, {
+        cursor,
+        handoffSource,
+        retries: new Map(Object.entries(run.retries ?? {})),
+      }),
+    );
+    return run;
+  }
+
+  /**
    * Re-drive a `paused` run at the phase it stopped before.
    * A pause recorded the exact handoff in `pendingGate` (a loop back-edge's failure
    * file included); otherwise it is recomputed from the nearest upstream phase.
@@ -2157,6 +2246,14 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         });
         run.status = "failed";
         cursor = null;
+      } else if (loop.then === "continue") {
+        // "Close to perfect is good enough": go on as if the phase had passed. The failed
+        // stage stays on the record; the run's status is untouched (it stays `running`).
+        this.log.warn("workflow phase retries exhausted; continuing (good enough)", {
+          phase: phase.id,
+        });
+        ({ cursor, handoffSource } = this.continuePast(run, order, phase, handoffSource, stageCwd));
+        await this.writeProgress(run, phaseIds);
       } else {
         handoffSource = await this.writeFailureContext(run, phase, stageRun);
         cursor = loop.then;

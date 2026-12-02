@@ -36,6 +36,7 @@ export enum RunFeedBannersTestId {
   Approval = "run-banner-approval",
   Question = "run-banner-question",
   Parked = "run-banner-parked",
+  SkipPhase = "run-banner-skip-phase",
   Error = "run-banner-error",
   Hold = "run-banner-hold",
   Revise = "run-banner-revise",
@@ -406,10 +407,13 @@ export function RunErrorBanner({ reason, onRerun, rerunning }: RunErrorBannerPro
 export interface RunParkedBannerProps {
   run: RunView;
   stage?: StageRailRow;
+  /** Skip the parked phase and continue at the next one — offered for parked workflow runs. */
+  onSkip?: () => void;
+  skipping?: boolean;
 }
 
 /** PARKED · retries exhausted on a stage. The failure text lives in a file the API does not expose, so no error sentence. */
-export function RunParkedBanner({ run, stage }: RunParkedBannerProps) {
+export function RunParkedBanner({ run, stage, onSkip, skipping }: RunParkedBannerProps) {
   const t = useTranslations("runs.detail.banner");
   const attempts = String(run.parked?.attempts ?? stage?.retries ?? 0).padStart(2, "0");
   return (
@@ -429,6 +433,19 @@ export function RunParkedBanner({ run, stage }: RunParkedBannerProps) {
           <Typography as="span" type="labelSm">
             {t("parkedHint")}
           </Typography>
+          {onSkip && (
+            <Stack direction="row">
+              <Button
+                data-testid={RunFeedBannersTestId.SkipPhase}
+                disabled={skipping}
+                intent="secondary"
+                onClick={onSkip}
+                size="sm"
+              >
+                {t("skipPhase")}
+              </Button>
+            </Stack>
+          )}
         </Stack>
       </Container>
     </Card>

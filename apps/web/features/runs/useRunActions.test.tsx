@@ -4,11 +4,12 @@ import type { RunView } from "./run";
 
 type MutateOptions = { onSuccess?: (res: { body: { runId: string } }) => void };
 
-const { stop, pause, resume, cancel, resumed, fake } = vi.hoisted(() => ({
+const { stop, pause, resume, skip, cancel, resumed, fake } = vi.hoisted(() => ({
   stop: vi.fn(),
   cancel: vi.fn(),
   pause: vi.fn(),
   resume: vi.fn(),
+  skip: vi.fn(),
   resumed: { runId: "run_1" },
   fake: (mutate: (...args: unknown[]) => unknown) => () => ({ mutate, isPending: false }),
 }));
@@ -23,6 +24,7 @@ vi.mock("./mutations", () => ({
     },
     isPending: false,
   }),
+  useSkipParkedPhaseMutation: fake(skip),
   useDeleteAgentRunMutation: fake(vi.fn()),
   useDeleteWorkflowRunMutation: fake(vi.fn()),
 }));
@@ -88,5 +90,14 @@ describe("useRunActions", () => {
   it("stops a limit-paused agent run", () => {
     actions().stop(run({ kind: "agent", status: "paused-limit" }));
     expect(stop).toHaveBeenCalledWith({ params: { runId: "run_1" }, body: {} });
+  });
+
+  it("skipParked fires only for a parked workflow run", () => {
+    actions().skipParked(run({ status: "parked" }));
+    expect(skip).toHaveBeenCalledWith({ params: { runId: "run_1" }, body: {} });
+    skip.mockClear();
+    actions().skipParked(run({ status: "running" }));
+    actions().skipParked(run({ status: "parked", kind: "loop" }));
+    expect(skip).not.toHaveBeenCalled();
   });
 });

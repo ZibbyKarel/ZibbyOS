@@ -537,6 +537,29 @@ export class TaskRunsService {
     return this.getTaskRun(runId);
   }
 
+  /**
+   * Skip the phase a workflow run is parked on (retries exhausted): it continues at the next
+   * phase as if the phase had passed. Only parked workflow runs; anything else → 409. Like
+   * {@link resume}, a task-backed run that holds no run slot waits in the queue for one.
+   */
+  async skipParked(runId: string): Promise<TaskRun> {
+    const kind = await this.kindOf(runId);
+    if (kind !== "workflow") throw new TaskRunNotResumableError(runId);
+    const run = await this.getTaskRun(runId);
+    if (run.status !== "parked") throw new TaskRunNotResumableError(runId);
+    if (run.taskId && !this.scheduler.holdsRunSlot(runId)) {
+      await this.scheduler.queueContinue(run.taskId, {
+        kind: "workflow",
+        runRef: runId,
+        parked: true,
+        skip: true,
+      });
+      return this.getTaskRun(runId);
+    }
+    await this.workflowRunner.skipParked(runId);
+    return this.getTaskRun(runId);
+  }
+
   /** True for a workflow run parked on an approval (the approval, not a resume, continues it). */
   private parkedOnApproval(kind: "workflow" | "loop", runId: string): boolean {
     if (kind !== "workflow") return false;

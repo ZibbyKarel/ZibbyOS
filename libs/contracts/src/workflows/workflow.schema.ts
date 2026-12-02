@@ -31,8 +31,10 @@ export type PhaseEscalation = z.infer<typeof PhaseEscalationSchema>;
  * back to phase `to` with the failure context as its handoff input, up to
  * `maxRetries` times — the hard fuse against an infinite loop. After exhaustion it
  * `escalate`s (surfaces, never continues silently) and falls through to `then`
- * (another phase id, the literal `"fail"`, or `"park"` — durable parking for a
- * human note instead of failing).
+ * (another phase id, the literal `"fail"`, `"park"` — durable parking for a
+ * human note instead of failing — or `"continue"`: proceed to the next phase in
+ * order as if the phase had passed, "close to perfect is good enough"; the failed
+ * stage stays on the record).
  */
 export const PhaseLoopSchema = z.object({
   to: z.string().min(1),
@@ -696,7 +698,7 @@ function refineWorkflow(p: z.infer<typeof WorkflowObject>, ctx: z.RefinementCtx)
       ["to", ph.loop.to],
       ["then", ph.loop.then],
     ] as const) {
-      const literals = key === "then" ? ["fail", "park"] : ["fail"];
+      const literals = key === "then" ? ["fail", "park", "continue"] : ["fail"];
       if (!literals.includes(target) && !idSet.has(target)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,

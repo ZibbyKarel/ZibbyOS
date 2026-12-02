@@ -713,6 +713,8 @@ export const ScheduledTaskSchema = z.object({
       runRef: z.string().min(1),
       note: z.string().optional(),
       parked: z.boolean().optional(),
+      /** With `parked`: skip the parked phase (continue at the next) instead of resuming it. */
+      skip: z.boolean().optional(),
     })
     .optional(),
   /**

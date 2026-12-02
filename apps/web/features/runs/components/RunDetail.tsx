@@ -312,7 +312,15 @@ export function RunDetail({
         rerunning={actions.resuming}
       />
     );
-  else if (bannerKind === "parked") banner = <RunParkedBanner run={run} stage={parkedStage} />;
+  else if (bannerKind === "parked")
+    banner = (
+      <RunParkedBanner
+        onSkip={run.kind === "workflow" ? () => actions.skipParked(run) : undefined}
+        run={run}
+        skipping={actions.skipping}
+        stage={parkedStage}
+      />
+    );
   else if (bannerKind === "limit") banner = <LimitPausedPanel now={now} run={run} />;
 
   return (

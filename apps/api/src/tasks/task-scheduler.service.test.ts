@@ -2889,6 +2889,7 @@ describe("run slots (global + per-project cap)", () => {
     start: ReturnType<typeof vi.fn>;
     continueFailed: ReturnType<typeof vi.fn>;
     resumeParked: ReturnType<typeof vi.fn>;
+    skipParked: ReturnType<typeof vi.fn>;
     setGatePresenter: ReturnType<typeof vi.fn>;
     setSlotGate: ReturnType<typeof vi.fn>;
     onRunStatus: ReturnType<typeof vi.fn>;
@@ -2936,6 +2937,7 @@ describe("run slots (global + per-project cap)", () => {
       start: vi.fn(async () => workflowRun({ workflowRunId: `release_${++runSeq}` })),
       continueFailed: vi.fn(async (runRef: string) => workflowRun({ workflowRunId: runRef })),
       resumeParked: vi.fn(async (runRef: string) => workflowRun({ workflowRunId: runRef })),
+      skipParked: vi.fn(async (runRef: string) => workflowRun({ workflowRunId: runRef })),
       onRunStatus: vi.fn((l: (run: WorkflowRun) => void) => {
         workflowListener = l;
         return () => {};
@@ -3507,6 +3509,21 @@ describe("run slots (global + per-project cap)", () => {
       expect(workflowRunner.continueFailed).not.toHaveBeenCalled();
       expect(service.holdsRunSlot(runRef)).toBe(true);
       expect(slots.inUse()).toBe(1);
+    });
+
+    it("a queued skip calls skipParked (not resumeParked) under a fresh slot", async () => {
+      makeService(1);
+      const { taskId, runRef } = await failedRun(RELEASE);
+      const holder = await dispatched("do B");
+      await service.queueContinue(taskId, { kind: "workflow", runRef, parked: true, skip: true });
+      await new Promise((res) => setTimeout(res, 30));
+      expect(workflowRunner.skipParked).not.toHaveBeenCalled();
+
+      agentListener?.(agentRun({ runId: holder, status: "done" }));
+      await vi.waitFor(async () => expect((await storage.get(taskId)).status).toBe("dispatched"));
+      expect(workflowRunner.skipParked).toHaveBeenCalledWith(runRef);
+      expect(workflowRunner.resumeParked).not.toHaveBeenCalled();
+      expect(service.holdsRunSlot(runRef)).toBe(true);
     });
 
     it("stays queued while the global cap is full, then continues once a slot frees", async () => {

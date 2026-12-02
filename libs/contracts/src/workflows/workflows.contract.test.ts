@@ -166,6 +166,20 @@ describe("workflow schema", () => {
     expect(result.success).toBe(true);
   });
 
+  it('accepts a loop with then: "continue"', () => {
+    const result = WorkflowSchema.safeParse({
+      id: "delivery",
+      phases: [
+        phase("koder"),
+        phase("review", {
+          loop: { to: "koder", maxRetries: 2, escalate: false, then: "continue" },
+        }),
+      ],
+      instructions: "x",
+    });
+    expect(result.success).toBe(true);
+  });
+
   it("rejects qualify on a tool phase (qualify is for agent phases only)", () => {
     const result = WorkflowSchema.safeParse({
       id: "delivery",

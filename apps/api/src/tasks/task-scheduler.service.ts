@@ -1708,7 +1708,7 @@ export class TaskSchedulerService
    */
   private async dispatchContinue(
     task: ScheduledTask,
-    { kind, runRef, note, parked }: NonNullable<ScheduledTask["continueRun"]>,
+    { kind, runRef, note, parked, skip }: NonNullable<ScheduledTask["continueRun"]>,
   ): Promise<Dispatched | QueuedDispatch | null> {
     const target = task.target ?? ORCHESTRATOR_TARGET;
     const classification = task.classification;
@@ -1717,7 +1717,7 @@ export class TaskSchedulerService
     if (!slot) return { queued: true, target, classification };
     this.resuming.add(runRef);
     try {
-      return await this.continueUnderSlot(task, slot, { kind, runRef, note, parked });
+      return await this.continueUnderSlot(task, slot, { kind, runRef, note, parked, skip });
     } finally {
       this.resuming.delete(runRef);
     }
@@ -1727,7 +1727,7 @@ export class TaskSchedulerService
   private async continueUnderSlot(
     task: ScheduledTask,
     slot: RunSlot,
-    { kind, runRef, note, parked }: NonNullable<ScheduledTask["continueRun"]>,
+    { kind, runRef, note, parked, skip }: NonNullable<ScheduledTask["continueRun"]>,
   ): Promise<Dispatched | QueuedDispatch | null> {
     const target = task.target ?? ORCHESTRATOR_TARGET;
     const classification = task.classification;
@@ -1777,7 +1777,10 @@ export class TaskSchedulerService
       ref = runRef;
     } else if (parked && kind === "workflow") {
       const run = await hold(
-        () => this.workflowRunner.resumeParked(runRef, note),
+        () =>
+          skip
+            ? this.workflowRunner.skipParked(runRef)
+            : this.workflowRunner.resumeParked(runRef, note),
         (r) => r.workflowRunId,
         (r) =>
           TERMINAL_WORKFLOW.has(this.liveStatus(() => this.workflowRunner.get(r.workflowRunId), r)),
