@@ -27,6 +27,13 @@ vi.mock("../../loops", () => ({
   useCreateLoopMutation: () => ({ mutate: createLoop, isPending: false }),
 }));
 
+vi.mock("../../inbox/mutations", () => ({
+  useProcessInboxItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+}));
+
 const BASE_ARGS = {
   title: "",
   composedText: "zkontroluj zálohy",

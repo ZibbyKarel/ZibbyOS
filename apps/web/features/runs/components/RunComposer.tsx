@@ -153,7 +153,7 @@ export function RunComposer({
         resume(run, { mode: "continue", note: trimmed, ...callbacks });
         return;
       case "newTask":
-        openNewTask(trimmed, undefined, continueContext);
+        openNewTask({ text: trimmed, context: continueContext });
         settled();
         done();
         return;

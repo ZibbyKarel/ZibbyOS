@@ -4,7 +4,8 @@ import { DropDownButtonTestId, DropdownTestId, FilePreviewTestId } from "@zibby/
 import { renderWithProviders as render, screen, waitFor, within } from "../../../test/render";
 import { CommandLineTestId } from "./CommandLine/CommandLine";
 import { TaskCommandLineTestId } from "./CommandLine/TaskCommandLine";
-import { NewTaskDialog } from "./NewTaskDialog";
+import { NewTaskProvider, useNewTask } from "../TaskContext";
+import { NewTaskSheet } from "./NewTaskSheet";
 import { ToolGrantsFieldTestId } from "./ToolGrantsField";
 
 /**
@@ -198,6 +199,26 @@ vi.mock("../../workflows/queries/useWorkflowsQuery", () => ({
   getWorkflowsQueryKey: () => ["workflows"],
 }));
 
+const processMutate = vi.fn();
+vi.mock("../../inbox/mutations", () => ({
+  useProcessInboxItemMutation: () => ({ mutate: processMutate, isPending: false }),
+}));
+
+const ISSUE = {
+  id: "j1-acme-5",
+  projectId: "acme",
+  project: { id: "acme", name: "Acme Shop" },
+  name: "Checkout breaks",
+  description: "Steps to reproduce.",
+  source: { kind: "jira", externalKey: "ACME-5", url: "https://jira.example/browse/ACME-5" },
+  runs: [],
+} as never;
+
+function OpenWith({ preset }: { preset: Parameters<ReturnType<typeof useNewTask>["open"]>[0] }) {
+  const { open } = useNewTask();
+  return <button onClick={() => open(preset)}>open-sheet</button>;
+}
+
 const RESET_AT = Date.now() + 3 * 60 * 60 * 1000;
 vi.mock("../../limits/queries/useLimitsQuery", () => ({
   useLimitsQuery: () => ({
@@ -223,7 +244,7 @@ async function pickMention(
   await user.click(screen.getByTestId(`${CommandLineTestId.MentionItem}-${itemId}`));
 }
 
-describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)", () => {
+describe("NewTaskSheet (Phase 11 unified composer, on the Phase 26 CommandLine)", () => {
   beforeEach(() => {
     push.mockClear();
     classify.mockClear();
@@ -235,7 +256,7 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
   });
 
   it("renders one description field, no mode tabs", () => {
-    render(<NewTaskDialog onClose={() => {}} />);
+    render(<NewTaskSheet onClose={() => {}} />);
     expect(screen.getByRole("dialog", { name: "Nový task" })).toBeInTheDocument();
     // The Standard/Loop tabs are gone — the mode is inferred, not chosen.
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
@@ -244,7 +265,7 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
 
   it("highlights a referenced path inline in the description", async () => {
     const user = userEvent.setup();
-    render(<NewTaskDialog onClose={() => {}} />);
+    render(<NewTaskSheet onClose={() => {}} />);
     await user.type(screen.getByLabelText(/Zadání/), "Srovnej média v ~/Projects/media-vault");
     // The path is marked inline (on the highlight backdrop), not listed as a chip below.
     const marks = await screen.findAllByTestId(/^highlight-text-area-mark-/);
@@ -253,7 +274,7 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
 
   it("folds a referenced path into the dispatched task's allowed directories — no grant step", async () => {
     const user = userEvent.setup();
-    render(<NewTaskDialog onClose={() => {}} />);
+    render(<NewTaskSheet onClose={() => {}} />);
     await user.type(screen.getByLabelText(/Zadání/), "uprav /tmp/scratch/widget a otestuj");
     await screen.findByText(/ZIBBY to předá/);
     // There is no "grant access" action — a referenced path is added automatically.
@@ -266,7 +287,7 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
   it("classifies a one-shot task and dispatches on one click", async () => {
     const onClose = vi.fn();
     const user = userEvent.setup();
-    render(<NewTaskDialog onClose={onClose} />);
+    render(<NewTaskSheet onClose={onClose} />);
     await user.type(screen.getByLabelText(/Zadání/), "zkontroluj zálohy");
     // Live preview appears for the single verdict.
     expect(await screen.findByText(/ZIBBY to předá/)).toBeInTheDocument();
@@ -282,7 +303,7 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
 
   it("carries a chosen PR output into the dispatched task", async () => {
     const user = userEvent.setup();
-    render(<NewTaskDialog onClose={() => {}} />);
+    render(<NewTaskSheet onClose={() => {}} />);
     await user.type(screen.getByLabelText(/Zadání/), "zkontroluj zálohy");
     await screen.findByText(/ZIBBY to předá/);
 
@@ -295,7 +316,7 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
 
   it("blocks the run control until an incomplete 'write to a file' output is filled in", async () => {
     const user = userEvent.setup();
-    render(<NewTaskDialog onClose={() => {}} />);
+    render(<NewTaskSheet onClose={() => {}} />);
     await user.type(screen.getByLabelText(/Zadání/), "zkontroluj zálohy");
     await screen.findByText(/ZIBBY to předá/);
 
@@ -317,9 +338,9 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
   it("shows a prior-run context panel and folds it into the dispatched text", async () => {
     const user = userEvent.setup();
     render(
-      <NewTaskDialog
-        initialContext="Výstup: https://github.com/acme/app/pull/42"
+      <NewTaskSheet
         onClose={() => {}}
+        preset={{ context: "Výstup: https://github.com/acme/app/pull/42" }}
       />,
     );
     // The "context added" panel is visible up front.
@@ -336,7 +357,7 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
   it("infers a loop and dispatches it as a task carrying its loop target on one click", async () => {
     const onClose = vi.fn();
     const user = userEvent.setup();
-    render(<NewTaskDialog onClose={onClose} />);
+    render(<NewTaskSheet onClose={onClose} />);
     await user.type(
       screen.getByLabelText(/Zadání/),
       "fix the failing test and keep going until it's green",
@@ -364,7 +385,7 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
 
   it("pre-fills the loop composer from the proposal and carries an edited maxIterations", async () => {
     const user = userEvent.setup();
-    render(<NewTaskDialog onClose={() => {}} />);
+    render(<NewTaskSheet onClose={() => {}} />);
     await user.type(screen.getByLabelText(/Zadání/), "retry the build until it works");
     expect(await screen.findByText(/Loop · vykonavatel/)).toBeInTheDocument();
 
@@ -383,14 +404,14 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
 
   it("shows a low-confidence hint on the preview for a vague single verdict", async () => {
     const user = userEvent.setup();
-    render(<NewTaskDialog onClose={() => {}} />);
+    render(<NewTaskSheet onClose={() => {}} />);
     await user.type(screen.getByLabelText(/Zadání/), "vague request");
     expect(await screen.findByText(/nízká jistota/)).toBeInTheDocument();
   });
 
   it("lets the operator override a low-confidence verdict by @-mentioning any catalog target, not just the classify candidates", async () => {
     const user = userEvent.setup();
-    render(<NewTaskDialog onClose={() => {}} />);
+    render(<NewTaskSheet onClose={() => {}} />);
     await user.type(screen.getByLabelText(/Zadání/), "vague request");
     expect(await screen.findByText(/nízká jistota/)).toBeInTheDocument();
 
@@ -412,7 +433,7 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
 
   it("defers a scheduled loop through createTask with a loop target", async () => {
     const user = userEvent.setup();
-    render(<NewTaskDialog onClose={() => {}} />);
+    render(<NewTaskSheet onClose={() => {}} />);
     await user.type(screen.getByLabelText(/Zadání/), "keep retrying the deploy until it passes");
     expect(await screen.findByText(/Loop · vykonavatel/)).toBeInTheDocument();
 
@@ -426,13 +447,13 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
   });
 
   it("has no project field — the project is picked via CommandLine's own inline selector", () => {
-    render(<NewTaskDialog onClose={() => {}} />);
+    render(<NewTaskSheet onClose={() => {}} />);
     expect(screen.queryByLabelText(/Projekt/)).not.toBeInTheDocument();
   });
 
   it("folds the picked project's path into the dispatched task, exactly like a typed path", async () => {
     const user = userEvent.setup();
-    render(<NewTaskDialog onClose={() => {}} />);
+    render(<NewTaskSheet onClose={() => {}} />);
 
     const chip = screen.getByTestId(TaskCommandLineTestId.ProjectSelector);
     await user.click(within(chip).getByTestId(DropdownTestId.Trigger));
@@ -451,7 +472,7 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
 
   it("folds nothing when no project is picked (default 'Bez projektu')", async () => {
     const user = userEvent.setup();
-    render(<NewTaskDialog onClose={() => {}} />);
+    render(<NewTaskSheet onClose={() => {}} />);
     await user.type(screen.getByLabelText(/Zadání/), "zkontroluj zálohy");
     await screen.findByText(/ZIBBY to předá/);
 
@@ -460,9 +481,12 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
     expect(createTask.mock.calls[0]?.[0].body.paths).not.toContain("/Users/zibby/Projects/beta");
   });
 
-  it("seeds the description from initialText (voice transcript) and infers a loop", async () => {
+  it("seeds the description from preset.text (voice transcript) and infers a loop", async () => {
     render(
-      <NewTaskDialog initialText="keep retrying the deploy until it passes" onClose={() => {}} />,
+      <NewTaskSheet
+        onClose={() => {}}
+        preset={{ text: "keep retrying the deploy until it passes" }}
+      />,
     );
     // The one field is pre-filled — Phase 11.4 voice fills it, no spoken form-filling.
     expect(screen.getByLabelText(/Zadání/)).toHaveValue("keep retrying the deploy until it passes");
@@ -473,19 +497,19 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
   it("closes via the cancel action", async () => {
     const onClose = vi.fn();
     const user = userEvent.setup();
-    render(<NewTaskDialog onClose={onClose} />);
+    render(<NewTaskSheet onClose={onClose} />);
     const cancels = screen.getAllByRole("button", { name: /Zrušit/ });
     await user.click(cancels[cancels.length - 1] as HTMLElement);
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("pre-assigns a workflow via initialTarget and dispatches straight to it", async () => {
+  it("pre-assigns a workflow via preset.target and dispatches straight to it", async () => {
     const onClose = vi.fn();
     const user = userEvent.setup();
     render(
-      <NewTaskDialog
-        initialTarget={{ kind: "workflow", id: "delivery", name: "Delivery", glyph: "flow" }}
+      <NewTaskSheet
         onClose={onClose}
+        preset={{ target: { kind: "workflow", id: "delivery", name: "Delivery", glyph: "flow" } }}
       />,
     );
     // It's the standard composer (not a locked mode) with the workflow pre-assigned: the
@@ -520,7 +544,7 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
       name: "Coloring Book",
       glyph: "flow",
     } as const;
-    render(<NewTaskDialog initialTarget={target} onClose={vi.fn()} />);
+    render(<NewTaskSheet onClose={vi.fn()} preset={{ target }} />);
 
     await user.type(screen.getByTestId(CommandLineTestId.Input), "vytvoř omalovánky o dinosaurech");
     await waitFor(() => expect(classify).toHaveBeenCalled());
@@ -533,9 +557,9 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
   it("lets the operator switch the pre-assigned workflow to another target before dispatch", async () => {
     const user = userEvent.setup();
     render(
-      <NewTaskDialog
-        initialTarget={{ kind: "workflow", id: "delivery", name: "Delivery", glyph: "flow" }}
+      <NewTaskSheet
         onClose={() => {}}
+        preset={{ target: { kind: "workflow", id: "delivery", name: "Delivery", glyph: "flow" } }}
       />,
     );
     await user.type(screen.getByLabelText(/Zadání/), " spusť delivery workflow");
@@ -554,9 +578,9 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
   it("carries a chosen output into a pre-assigned workflow dispatch", async () => {
     const user = userEvent.setup();
     render(
-      <NewTaskDialog
-        initialTarget={{ kind: "workflow", id: "delivery", name: "Delivery", glyph: "flow" }}
+      <NewTaskSheet
         onClose={() => {}}
+        preset={{ target: { kind: "workflow", id: "delivery", name: "Delivery", glyph: "flow" } }}
       />,
     );
     await user.type(screen.getByLabelText(/Zadání/), "spusť delivery workflow");
@@ -571,7 +595,7 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
 
   it("threads an attached set's attachmentSetId into the dispatched task", async () => {
     const user = userEvent.setup();
-    render(<NewTaskDialog onClose={() => {}} />);
+    render(<NewTaskSheet onClose={() => {}} />);
     const file = new File(["hi"], "a.txt", { type: "text/plain" });
     await user.upload(screen.getByTestId(CommandLineTestId.FileInput), file);
     await waitFor(() => expect(screen.getByTestId(FilePreviewTestId.Name)).toBeInTheDocument());
@@ -589,7 +613,7 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
   describe("tool-grant checkboxes (Phase 109)", () => {
     it("stays hidden when the classifier proposes nothing (the common case)", async () => {
       const user = userEvent.setup();
-      render(<NewTaskDialog onClose={() => {}} />);
+      render(<NewTaskSheet onClose={() => {}} />);
       await user.type(screen.getByLabelText(/Zadání/), "zkontroluj zálohy");
       await screen.findByText(/ZIBBY to předá/);
       expect(screen.queryByTestId(ToolGrantsFieldTestId.Root)).not.toBeInTheDocument();
@@ -598,7 +622,7 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
     it("renders one pre-checked checkbox per proposed grant and threads the confirmed set into the dispatched body", async () => {
       toolGrantsFixture.push("recall_memory", "list_entities");
       const user = userEvent.setup();
-      render(<NewTaskDialog onClose={() => {}} />);
+      render(<NewTaskSheet onClose={() => {}} />);
       await user.type(screen.getByLabelText(/Zadání/), "zkontroluj zálohy");
       await screen.findByText(/ZIBBY to předá/);
 
@@ -618,7 +642,7 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
     it("unchecking one drops it from the submitted toolGrants", async () => {
       toolGrantsFixture.push("recall_memory", "list_entities");
       const user = userEvent.setup();
-      render(<NewTaskDialog onClose={() => {}} />);
+      render(<NewTaskSheet onClose={() => {}} />);
       await user.type(screen.getByLabelText(/Zadání/), "zkontroluj zálohy");
       await screen.findByText(/ZIBBY to předá/);
 
@@ -626,6 +650,69 @@ describe("NewTaskDialog (Phase 11 unified composer, on the Phase 26 CommandLine)
       await user.click(screen.getByTestId(DropDownButtonTestId.Primary));
 
       expect(createTask.mock.calls[0]?.[0].body.toolGrants).toEqual(["list_entities"]);
+    });
+  });
+
+  describe("preset + page-only fields", () => {
+    it("open({ text, target }) shows the sheet prefilled", async () => {
+      const user = userEvent.setup();
+      render(
+        <NewTaskProvider>
+          <OpenWith
+            preset={{
+              text: "spusť delivery",
+              target: { kind: "workflow", id: "delivery", name: "Delivery", glyph: "flow" },
+            }}
+          />
+        </NewTaskProvider>,
+      );
+      expect(screen.queryByRole("dialog")).toBeNull();
+      await user.click(screen.getByText("open-sheet"));
+      expect(screen.getByRole("dialog", { name: "Nový task" })).toBeInTheDocument();
+      const input = screen.getByTestId<HTMLTextAreaElement>(CommandLineTestId.Input);
+      expect(input.value).toContain("@Delivery");
+      expect(input.value).toContain("spusť delivery");
+    });
+
+    it("seeds title and project and dispatches title, project folder and todo id", async () => {
+      const user = userEvent.setup();
+      render(
+        <NewTaskSheet
+          onClose={() => {}}
+          preset={{ text: "udělej to", title: "Moje", projectId: "alpha", todo: "todo-7" }}
+        />,
+      );
+      expect(screen.getByLabelText(/Název \(volitelný\)/)).toHaveValue("Moje");
+      await user.click(screen.getByTestId(DropDownButtonTestId.Primary));
+      const body = createTask.mock.calls[0]?.[0].body as Record<string, unknown>;
+      expect(body.title).toBe("Moje");
+      expect(body.todoId).toBe("todo-7");
+      expect(body.paths).toContain("/Users/zibby/Projects/alpha");
+    });
+
+    it("an explicit entry department is dispatched as the target", async () => {
+      const user = userEvent.setup();
+      render(<NewTaskSheet onClose={() => {}} preset={{ text: "udělej to", entry: "dev" }} />);
+      await user.click(screen.getByTestId(DropDownButtonTestId.Primary));
+      expect(createTask.mock.calls[0]?.[0].body.target).toMatchObject({
+        kind: "department",
+        id: "dev",
+      });
+    });
+
+    it("a linked issue prefills title/text and submits through the inbox process endpoint", async () => {
+      const user = userEvent.setup();
+      render(<NewTaskSheet onClose={() => {}} preset={{ issue: ISSUE }} />);
+      expect((screen.getByLabelText(/Zadání/) as HTMLTextAreaElement).value).toContain(
+        "Steps to reproduce.",
+      );
+      await user.click(screen.getByTestId(DropDownButtonTestId.Primary));
+      expect(createTask).not.toHaveBeenCalled();
+      expect(processMutate).toHaveBeenCalledTimes(1);
+      expect(processMutate.mock.calls[0]?.[0].body).toMatchObject({
+        projectId: "acme",
+        itemId: "j1-acme-5",
+      });
     });
   });
 });

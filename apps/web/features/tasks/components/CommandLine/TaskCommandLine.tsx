@@ -1,5 +1,5 @@
 "use client";
-import type { TaskOutput } from "@zibby/contracts";
+import type { InboxRoadmapItem, TaskOutput } from "@zibby/contracts";
 import {
   Button,
   Container,
@@ -82,6 +82,14 @@ export interface TaskCommandLineProps {
   initialProjectId?: string | null;
   /** Mirrors the per-task project selection up whenever it changes. */
   onProjectChange?: (id: string | null) => void;
+  /** An explicit destination used when the draft carries no `@`-mention (the entry select). */
+  fallbackTarget?: TaskTarget;
+  /** A linked inbox issue: dispatches through the inbox process endpoint (see `useTaskSubmit`). */
+  issue?: InboxRoadmapItem;
+  /** A TODO note id the server removes once the task exists. */
+  todoId?: string;
+  /** Hides the inline project chip (the project is fixed, e.g. by a linked issue). */
+  hideProject?: boolean;
 
   // Presentational pass-throughs, forwarded verbatim to the generic `CommandLine`.
   rows?: number;
@@ -135,6 +143,10 @@ export function TaskCommandLine({
   onClose = noop,
   initialProjectId,
   onProjectChange,
+  fallbackTarget,
+  issue,
+  todoId,
+  hideProject = false,
   rows,
   maxRows,
   placeholder,
@@ -215,7 +227,9 @@ export function TaskCommandLine({
     attachmentSetId: draftAttachments.attachmentSetId,
     output,
     toolGrants,
-    chosenTarget: draftTarget ?? null,
+    chosenTarget: draftTarget ?? fallbackTarget ?? null,
+    issue,
+    todoId,
     isLoop,
     loop,
     now,
@@ -350,13 +364,15 @@ export function TaskCommandLine({
         leadingActions={
           <>
             {voice.supported && <VoiceToggleButton active={voice.active} onToggle={voice.toggle} />}
-            <Container data-testid={TaskCommandLineTestId.ProjectSelector}>
-              <ProjectSelect
-                activeProjectId={taskProjectId}
-                onChange={handleProjectChange}
-                projects={projects}
-              />
-            </Container>
+            {!hideProject && (
+              <Container data-testid={TaskCommandLineTestId.ProjectSelector}>
+                <ProjectSelect
+                  activeProjectId={taskProjectId}
+                  onChange={handleProjectChange}
+                  projects={projects}
+                />
+              </Container>
+            )}
           </>
         }
         maxRows={maxRows}

@@ -110,7 +110,7 @@ export function RunHeaderActions({
         agentId={run.kind === "agent" ? run.owner : undefined}
         currentStageName={current?.name}
         mode={mode}
-        onContinueTask={() => openNewTask(undefined, undefined, continueContext)}
+        onContinueTask={() => openNewTask({ context: continueContext })}
         onDelete={() => actions.remove(run.runId, run.kind)}
         onHandover={() => setHandoverOpen(true)}
         onOpenFolder={
@@ -188,7 +188,7 @@ export function RunDetail({
       : undefined;
   const { open: openNewTask } = useNewTask();
   const continueContext = useContinueTaskContext(run);
-  const continueTask = () => openNewTask(undefined, undefined, continueContext);
+  const continueTask = () => openNewTask({ context: continueContext });
 
   const { data: workflows } = useWorkflowsQuery();
   const workflowDef =

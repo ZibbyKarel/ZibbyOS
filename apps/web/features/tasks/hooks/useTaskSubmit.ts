@@ -1,10 +1,16 @@
+import { useQueryClient } from "@tanstack/react-query";
+import type { InboxRoadmapItem, TaskOutput } from "@zibby/contracts";
+import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useCallback } from "react";
-import type { TaskOutput } from "@zibby/contracts";
 import { selectApiResponseBody } from "../../../state/selectApiResponseBody";
+import { issueHref } from "../../inbox/components/IssueRow";
+import { latestTaskId } from "../../inbox/inbox";
+import { useProcessInboxItemMutation } from "../../inbox/mutations";
 import { useCreateLoopMutation } from "../../loops";
 import { type LoopFormState, buildCreateLoopBody, canSubmitLoop, makeLoopId } from "../loop";
 import { useCreateTaskMutation } from "../mutations";
+import { getTodoQueryKey } from "../../todo/queries/useTodoQuery";
 import { type TaskTarget, toApiTarget, whenLabel } from "../task";
 
 /** How long the scheduled confirmation lingers before the dialog closes itself. */
@@ -43,6 +49,14 @@ export interface UseTaskSubmitArgs {
    *  (e.g. the CommandLine composite) observe the launch without re-implementing the
    *  dispatched/pending/scheduled handling itself. */
   onLaunched?: (result: TaskSubmitResult) => void;
+  /**
+   * A linked inbox issue: the dispatch goes through the inbox process endpoint (issue lifecycle,
+   * roadmap record, back-ref and PR flow stay intact); title/text/target ride along as a
+   * one-shot task override. Paths, attachments, output, grants and loops don't apply.
+   */
+  issue?: InboxRoadmapItem;
+  /** A TODO note id: rides the create body so the server removes the note once the task exists. */
+  todoId?: string;
 }
 
 export interface UseTaskSubmit {
@@ -75,15 +89,20 @@ export function useTaskSubmit({
   onClose,
   setScheduledWhen,
   onLaunched,
+  issue,
+  todoId,
 }: UseTaskSubmitArgs): UseTaskSubmit {
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const { mutate: processIssue, isPending: processingIssue } = useProcessInboxItemMutation();
   const { mutate: createTask, isPending: creatingTask } = useCreateTaskMutation();
   const { mutate: createLoop, isPending: creatingLoop } = useCreateLoopMutation();
-  const busy = creatingTask || creatingLoop;
+  const busy = creatingTask || creatingLoop || processingIssue;
 
   const handleCreateTaskSuccess = useCallback(
     (res: Parameters<typeof selectApiResponseBody>[0]) => {
       const result = selectApiResponseBody(res) as TaskSubmitResult;
+      if (todoId) void queryClient.invalidateQueries({ queryKey: getTodoQueryKey() });
       onLaunched?.(result);
       // A dispatched run opens by its run ref; a `pending` task opens by its task id —
       // the feed row flips from the pending task to its run in place, and the Archive
@@ -101,7 +120,7 @@ export function useTaskSubmit({
       setScheduledWhen(whenLabel(result.task.scheduledAt, now));
       setTimeout(onClose, CONFIRM_LINGER_MS);
     },
-    [router, onClose, now, setScheduledWhen, onLaunched],
+    [router, onClose, now, setScheduledWhen, onLaunched, todoId, queryClient],
   );
 
   const submitSingle = useCallback(
@@ -119,12 +138,14 @@ export function useTaskSubmit({
             ...(chosenTarget ? { target: toApiTarget(chosenTarget) } : {}),
             ...(output ? { output } : {}),
             ...(toolGrants && toolGrants.length > 0 ? { toolGrants } : {}),
+            ...(todoId ? { todoId } : {}),
           },
         },
         { onSuccess: handleCreateTaskSuccess },
       );
     },
     [
+      todoId,
       chosenTarget,
       createTask,
       title,
@@ -135,6 +156,30 @@ export function useTaskSubmit({
       toolGrants,
       handleCreateTaskSuccess,
     ],
+  );
+
+  const submitIssue = useCallback(
+    (linked: InboxRoadmapItem) => {
+      processIssue(
+        {
+          body: {
+            projectId: linked.projectId,
+            itemId: linked.id,
+            title: title.trim() || undefined,
+            text: composedText,
+            target: chosenTarget ? toApiTarget(chosenTarget) : undefined,
+          },
+        },
+        {
+          onSuccess: (res) => {
+            const taskId = latestTaskId(res.body);
+            router.push((taskId ? `/work/tasks/${taskId}` : issueHref(linked)) as Route);
+            onClose();
+          },
+        },
+      );
+    },
+    [processIssue, title, composedText, chosenTarget, router, onClose],
   );
 
   const submitLoop = useCallback(
@@ -184,6 +229,10 @@ export function useTaskSubmit({
   const handleSubmit = useCallback(
     (scheduledAt: number | null) => {
       if (busy) return;
+      if (issue) {
+        if (text.trim().length > 0) submitIssue(issue);
+        return;
+      }
       if (isLoop) {
         if (!canSubmitLoop(loop)) return;
         submitLoop(scheduledAt);
@@ -192,7 +241,7 @@ export function useTaskSubmit({
       if (text.trim().length <= 2) return;
       submitSingle(scheduledAt);
     },
-    [busy, isLoop, loop, text, submitLoop, submitSingle],
+    [busy, issue, isLoop, loop, text, submitIssue, submitLoop, submitSingle],
   );
 
   return { handleSubmit, busy };

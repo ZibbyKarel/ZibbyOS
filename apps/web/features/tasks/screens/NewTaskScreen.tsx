@@ -28,10 +28,9 @@ import { getTodoQueryKey } from "../../todo/queries/useTodoQuery";
 import { CommandLine } from "../components/CommandLine/CommandLine";
 import { TASK_SCOPE_KINDS } from "../components/CommandLine/TaskCommandLine";
 import { TaskAttachments } from "../components/TaskAttachments";
+import { ENTRY_AUTO, TaskEntrySelect } from "../components/TaskEntrySelect";
 import { useClassifyTaskMutation, useCreateTaskMutation } from "../mutations";
-import { type TaskTarget, extractPaths, targetKey, toApiTarget, toClientTarget } from "../task";
-
-const ENTRY_AUTO = "auto";
+import { type TaskTarget, extractPaths, toApiTarget, toClientTarget } from "../task";
 
 /**
  * `/work/tasks/new`. TODO 7: `?issue=<projectId>/<itemId>` (the issue detail's "process") mounts
@@ -178,19 +177,6 @@ function NewTaskForm({ issue }: { issue?: InboxRoadmapItem }) {
     );
   }
 
-  // The @-tag IS the target while present — the select mirrors it (a department
-  // tag lands on its existing option; agent/workflow get one injected option) and
-  // falls back to the manual entry once the tag is edited out (like #project).
-  const mentionOption =
-    mentionTarget && mentionTarget.kind !== "department"
-      ? { value: targetKey(mentionTarget), label: mentionTarget.name }
-      : undefined;
-  const entryValue = !mentionTarget
-    ? entry
-    : mentionTarget.kind === "department"
-      ? mentionTarget.id
-      : targetKey(mentionTarget);
-
   return (
     <Container padding={["300", "350"]}>
       <Stack wrap direction="row" gap="300">
@@ -223,20 +209,14 @@ function NewTaskForm({ issue }: { issue?: InboxRoadmapItem }) {
           />
 
           <Stack wrap direction="row" gap="150">
-            <SelectField
-              label={t("new.field.entry")}
-              onValueChange={(value) => {
+            <TaskEntrySelect
+              entry={entry}
+              mention={mentionTarget}
+              onPick={(value) => {
                 // A manual pick overrides the @-tag (explicit choice wins over the mention).
-                if (mentionOption && value === mentionOption.value) return;
                 setMentionTarget(undefined);
                 setEntry(value);
               }}
-              options={[
-                { value: ENTRY_AUTO, label: t("new.entry.auto") },
-                ...departments.list.map((d) => ({ value: d.id, label: d.name })),
-                ...(mentionOption ? [mentionOption] : []),
-              ]}
-              value={entryValue}
             />
             <SelectField
               label={t("new.field.project")}

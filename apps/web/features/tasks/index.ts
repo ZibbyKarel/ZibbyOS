@@ -1,6 +1,7 @@
 export { NewTaskProvider, useNewTask, NEW_TASK_SHORTCUT } from "./TaskContext";
 export { NEW_TASK_PAGE_HREF, useNewTaskPageHotkey } from "./hooks/useNewTaskPageHotkey";
-export { NewTaskDialog, NewTaskForm } from "./components/NewTaskDialog";
+export { NewTaskForm, type NewTaskPreset } from "./components/NewTaskForm";
+export { NewTaskSheet, type NewTaskSheetProps } from "./components/NewTaskSheet";
 export {
   TaskCommandLine,
   TaskCommandLineTestId,

@@ -154,7 +154,7 @@ describe("RunComposer", () => {
   it("done opens a follow-up task with the output as context", async () => {
     renderComposer("done", { status: "done" });
     await typeAndSend("now add docs");
-    expect(m.openNewTask).toHaveBeenCalledWith("now add docs", undefined, "CTX");
+    expect(m.openNewTask).toHaveBeenCalledWith({ text: "now add docs", context: "CTX" });
     expect(onSent).toHaveBeenCalledOnce();
   });
 

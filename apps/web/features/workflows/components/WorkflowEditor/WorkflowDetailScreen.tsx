@@ -29,10 +29,10 @@ import {
   removeNode,
 } from "../WorkflowDialog/workflow-graph";
 import type { GraphProblem } from "../WorkflowDialog/workflow-graph";
+import { NewTaskSheet } from "../../../tasks";
 import { FlowCanvas } from "./FlowCanvas";
 import { INSPECTOR_DEFAULT, Inspector } from "./Inspector";
 import { Palette } from "./Palette";
-import { RunWorkflowSheet } from "./RunWorkflowSheet";
 import type { PhaseDrop } from "./dnd";
 import { useGraphHistory } from "./useGraphHistory";
 import { usePhaseLabel } from "./usePhaseLabel";
@@ -272,10 +272,11 @@ export function WorkflowDetailScreen({ workflow, basePath }: WorkflowDetailScree
         workflowId={workflow.id}
       />
       {runOpen && (
-        <RunWorkflowSheet
+        <NewTaskSheet
           onClose={() => setRunOpen(false)}
-          workflowId={workflow.id}
-          workflowName={workflow.name}
+          preset={{
+            target: { kind: "workflow", id: workflow.id, name: workflow.name, glyph: "flow" },
+          }}
         />
       )}
       {isOperatorTokenError(err) && (

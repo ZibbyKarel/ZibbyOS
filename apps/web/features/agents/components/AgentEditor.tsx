@@ -430,7 +430,7 @@ export function AgentEditor({ agent, isNew = false }: AgentEditorProps) {
             onDelete={() => setConfirmDelete(true)}
             onDuplicate={duplicate}
             onRun={() =>
-              openNewTask(undefined, { kind: "agent", id: agent.id, name: title, glyph: "bot" })
+              openNewTask({ target: { kind: "agent", id: agent.id, name: title, glyph: "bot" } })
             }
             onSubmit={trigger}
             role={values.title}

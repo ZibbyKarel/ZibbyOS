@@ -153,14 +153,11 @@ describe("agents DetailScreen (N4c grammar)", () => {
     expect(push).toHaveBeenCalledWith("/workforce/agents");
   });
 
-  it("Run pre-fills the New Task dialog with the agent as explicit target", async () => {
+  it("Run pre-fills the new-task sheet with the agent as explicit target", async () => {
     render(<DetailScreen agentId="koder" />);
     await userEvent.click(screen.getByTestId(AgentDetailScreenTestId.Run));
-    expect(hooks.openNewTask).toHaveBeenCalledWith(undefined, {
-      kind: "agent",
-      id: "koder",
-      name: "Kodér",
-      glyph: "bot",
+    expect(hooks.openNewTask).toHaveBeenCalledWith({
+      target: { kind: "agent", id: "koder", name: "Kodér", glyph: "bot" },
     });
   });
 

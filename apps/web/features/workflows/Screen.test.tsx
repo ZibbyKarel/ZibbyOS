@@ -89,7 +89,7 @@ vi.mock("./mutations", () => ({
   duplicateWorkflowBody: vi.fn(),
 }));
 vi.mock("../agents", () => ({ useAgentsQuery: () => ({ data: AGENTS }) }));
-vi.mock("../tasks", () => ({ NewTaskForm: () => null }));
+vi.mock("../tasks", () => ({ NewTaskSheet: () => <div data-testid="new-task-sheet" /> }));
 vi.mock("../departments/useDepartmentLookup", () => ({
   useDepartmentLookup: () => ({
     list: [],
@@ -176,12 +176,12 @@ describe("workflows Screen — page editing", () => {
     expect(screen.queryByTestId(WorkflowBarTestId.Save)).toBeNull();
   });
 
-  it("Run opens the anchored run sheet, Esc closes it", async () => {
+  it("Run opens the new-task sheet, Esc closes it", async () => {
     open();
     await userEvent.click(screen.getByTestId(WorkflowBarTestId.Run));
-    expect(screen.getByTestId("wd-run-sheet")).toBeInTheDocument();
+    expect(screen.getByTestId("new-task-sheet")).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
-    expect(screen.queryByTestId("wd-run-sheet")).toBeNull();
+    expect(screen.queryByTestId("new-task-sheet")).toBeNull();
   });
 
   it("Edit opens the palette; Save stays disabled until something changes", async () => {

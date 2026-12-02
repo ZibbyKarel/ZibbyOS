@@ -9,51 +9,47 @@ import {
   useMemo,
   useState,
 } from "react";
-import { NewTaskDialog } from "./components/NewTaskDialog";
-import type { TaskTarget } from "./task";
+import type { NewTaskPreset } from "./components/NewTaskForm";
+import { NewTaskSheet } from "./components/NewTaskSheet";
 
-/** Plain single-key shortcut that opens the New Task dialog from anywhere. */
+/** Plain single-key shortcut that opens the new-task sheet from anywhere. */
 export const NEW_TASK_SHORTCUT = "n";
 
 interface TaskStore {
-  /** Whether the New Task dialog is showing. */
+  /** Whether the new-task sheet is showing. */
   isOpen: boolean;
   /**
-   * Open the New Task dialog. An optional `initialText` seeds the description field
-   * — an external trigger fills the one field, then the operator confirms the
-   * inferred plan behind the same gate. An optional
-   * `initialTarget` locks the destination (e.g. "Run workflow" pre-chooses a
-   * workflow), bypassing classification. An optional `initialContext` carries a
-   * prior run's output into the new task — shown as a read-only "context added"
-   * panel and folded into the dispatched text ("Continue in a new task").
+   * Open the new-task sheet, optionally pre-filled (see {@link NewTaskPreset}): a seed `text`
+   * (an external trigger fills the one field, then the operator confirms the inferred plan behind
+   * the same gate), a `target` (e.g. "Run workflow" pre-chooses a workflow; classification still
+   * runs and the operator can change it), a prior run's `context` ("Continue in a new task"), and
+   * the page-form extras (`title`, `projectId`, `entry`, `issue`, `todo`).
    */
-  open: (initialText?: string, initialTarget?: TaskTarget, initialContext?: string) => void;
+  open: (preset?: NewTaskPreset) => void;
   close: () => void;
 }
 
 const TaskContext = createContext<TaskStore | null>(null);
 
 /**
- * Owns the New Task dialog's open state and a global `N` shortcut (ignored while
+ * Owns the new-task sheet's open state and a global `N` shortcut (ignored while
  * typing), and mounts the dialog as an overlay above the HUD. Mount once, high in
  * the client tree (see {@link AppShell}).
  */
 export function NewTaskProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [initialText, setInitialText] = useState<string | undefined>(undefined);
-  const [initialTarget, setInitialTarget] = useState<TaskTarget | undefined>(undefined);
-  const [initialContext, setInitialContext] = useState<string | undefined>(undefined);
-  const open = useCallback((text?: string, target?: TaskTarget, context?: string) => {
-    setInitialText(text);
-    setInitialTarget(target);
-    setInitialContext(context);
+  const [preset, setPreset] = useState<NewTaskPreset | undefined>(undefined);
+  // Bumped per open so re-opening with a new preset re-seeds the form (it initialises from the
+  // preset on mount).
+  const [openCount, setOpenCount] = useState(0);
+  const open = useCallback((next?: NewTaskPreset) => {
+    setPreset(next);
+    setOpenCount((n) => n + 1);
     setIsOpen(true);
   }, []);
   const close = useCallback(() => {
     setIsOpen(false);
-    setInitialText(undefined);
-    setInitialTarget(undefined);
-    setInitialContext(undefined);
+    setPreset(undefined);
   }, []);
 
   useEffect(() => {
@@ -64,10 +60,9 @@ export function NewTaskProvider({ children }: { children: ReactNode }) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key.toLowerCase() === NEW_TASK_SHORTCUT) {
         e.preventDefault();
-        // The keyboard entry opens a blank composer (no seed text, no locked target).
-        setInitialText(undefined);
-        setInitialTarget(undefined);
-        setInitialContext(undefined);
+        // The keyboard entry opens a blank composer (no preset).
+        setPreset(undefined);
+        setOpenCount((n) => n + 1);
         setIsOpen((v) => !v);
       }
     };
@@ -80,18 +75,7 @@ export function NewTaskProvider({ children }: { children: ReactNode }) {
   return (
     <TaskContext.Provider value={value}>
       {children}
-      {/* Keyed on the seed + locked target so re-opening with a new transcript or a
-          different workflow re-seeds the field (the composer initializes from the
-          props on mount). */}
-      {isOpen && (
-        <NewTaskDialog
-          initialContext={initialContext}
-          initialTarget={initialTarget}
-          initialText={initialText}
-          key={`${initialTarget?.kind === "orchestrator" ? "orchestrator" : (initialTarget?.id ?? "")}:${initialText ?? ""}:${initialContext ?? ""}`}
-          onClose={close}
-        />
-      )}
+      {isOpen && <NewTaskSheet key={openCount} onClose={close} preset={preset} />}
     </TaskContext.Provider>
   );
 }

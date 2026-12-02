@@ -1,15 +1,10 @@
 "use client";
-import {
-  Button,
-  Container,
-  Dialog,
-  IconTile,
-  Stack,
-  TextInputField,
-  Typography,
-} from "@zibby/design-system";
+import type { InboxRoadmapItem } from "@zibby/contracts";
+import { Stack, TextInputField, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
+import { useDepartmentLookup } from "../../departments/useDepartmentLookup";
+import { issueTaskPrefill, itemKey } from "../../inbox/inbox";
 import { useProjectsQuery } from "../../projects";
 import { useTaskClassification } from "../hooks/useTaskClassification";
 import { useTaskOutput } from "../hooks/useTaskOutput";
@@ -17,32 +12,47 @@ import { type TaskRouting, type TaskTarget, extractPaths } from "../task";
 import { TaskCommandLine } from "./CommandLine/TaskCommandLine";
 import { LoopComposer } from "./LoopComposer";
 import { PlanPreview } from "./PlanPreview";
+import { ENTRY_AUTO, TaskEntrySelect } from "./TaskEntrySelect";
 import { TaskContextPanel } from "./TaskContextPanel";
 import { TaskOutputField } from "./TaskOutputField";
 import { ToolGrantsField } from "./ToolGrantsField";
 
-export interface NewTaskDialogProps {
+/**
+ * What opens the new-task sheet pre-filled (`useNewTask().open(preset)`). Every field is a
+ * pre-fill, never a lock — the operator can still change it.
+ */
+export interface NewTaskPreset {
+  /** Seeds the description (a voice transcript, a chat hand-off, an external trigger). */
+  text?: string;
+  /** Seeds the optional title. */
+  title?: string;
+  /** Pre-selects a destination ("Run workflow" opens the sheet with that workflow assigned). */
+  target?: TaskTarget;
+  /** Seeds the per-task project. */
+  projectId?: string;
+  /** Seeds the entry select: a department id (anything else falls back to automatic). */
+  entry?: string;
+  /**
+   * An inbox issue the task is linked to: seeds title/text from it and submits through the inbox
+   * process endpoint (issue lifecycle, roadmap record, back-ref and PR flow stay intact).
+   */
+  issue?: InboxRoadmapItem;
+  /** A TODO note id the server removes once the task exists. */
+  todo?: string;
+  /**
+   * Prior-run output carried into this task ("Continue in a new task"): shown as a read-only
+   * "context added" panel and folded into the dispatched description.
+   */
+  context?: string;
+}
+
+export interface NewTaskFormProps {
   onClose: () => void;
-  /** Phase 11.4: seed the description field (a voice transcript / external trigger). */
-  initialText?: string;
-  /**
-   * Pre-select a destination in CommandLine's inline `@` picker. Used when the operator
-   * picks the processor up front — e.g. "Run workflow" opens the dialog with that
-   * workflow already assigned. Classification still runs (the normal flow), the chosen
-   * target heads the preview, and the operator can change it — it is a pre-fill, not a
-   * lock.
-   */
-  initialTarget?: TaskTarget;
-  /**
-   * Prior-run output carried into this task ("Continue in a new task"): shown as a
-   * read-only "context added" panel and folded into the dispatched description, so
-   * the new run sees what the previous one produced.
-   */
-  initialContext?: string;
+  preset?: NewTaskPreset;
 }
 
 /**
- * The whole New Task flow in one modal (Phase 11, collapsed onto the unified
+ * The whole New Task flow, as the body of {@link NewTaskSheet} (Phase 11, collapsed onto the unified
  * {@link CommandLine} launcher in Phase 26): a single described intent, typed into one
  * growable input. The operator says what they want; a debounced classify shows a
  * compact "ZIBBY will…" {@link PlanPreview} — the *how* (single dispatch vs a
@@ -61,28 +71,45 @@ export interface NewTaskDialogProps {
  * to decide whether the Loop editor should appear; the actual dispatch happens
  * inside CommandLine via {@link useTaskSubmit}.
  */
-export function NewTaskForm({
-  onClose,
-  initialText,
-  initialTarget,
-  initialContext,
-  compact = false,
-}: NewTaskDialogProps & { compact?: boolean }) {
+export function NewTaskForm({ onClose, preset }: NewTaskFormProps) {
   const t = useTranslations("tasks");
+  const tWork = useTranslations("tasksWork");
   const { data: projects } = useProjectsQuery();
+  const departments = useDepartmentLookup();
 
-  const [title, setTitle] = useState("");
+  const issue = preset?.issue;
+  const [prefill] = useState(() => (issue ? issueTaskPrefill(issue) : undefined));
+  const initialText = preset?.text ?? prefill?.text;
+  const initialTarget = preset?.target;
+  const initialContext = preset?.context;
+  // A linked issue belongs to its project, whatever the preset says.
+  const initialProjectId = issue?.projectId ?? preset?.projectId ?? null;
+
+  const [title, setTitle] = useState(preset?.title ?? prefill?.title ?? "");
   const [text, setText] = useState(initialText ?? "");
   const [target, setTarget] = useState<TaskTarget | undefined>(initialTarget);
-  // Phase 109: the operator's confirmed tool-grant set — pre-checked to the
-  // classifier's proposal, editable, threaded into the dispatched body below.
+  // The entry select: an explicit department is a hard override of the classifier; an
+  // `@`-mention in the brief wins over it (the select mirrors the mention while present).
+  const [entry, setEntry] = useState<string>(() =>
+    preset?.entry && departments.get(preset.entry) ? preset.entry : ENTRY_AUTO,
+  );
+  const department = entry === ENTRY_AUTO ? undefined : departments.get(entry);
+  const entryTarget: TaskTarget | undefined = department
+    ? {
+        kind: "department",
+        id: department.id,
+        name: department.name,
+        glyph: departments.icon(department.id),
+      }
+    : undefined;
+  const chosenTarget = target ?? entryTarget;
   const [checkedGrants, setCheckedGrants] = useState<string[]>([]);
   const [seededGrantsKey, setSeededGrantsKey] = useState<string | null>(null);
   // Phase 108: there is no app-wide "active project" scope any more — the
   // project is whatever CommandLine's own inline picker reports, mirrored up
   // here purely to drive this dialog's live preview (CommandLine folds the same
   // pick into the dispatched task's `paths` independently).
-  const [taskProjectId, setTaskProjectId] = useState<string | null>(null);
+  const [taskProjectId, setTaskProjectId] = useState<string | null>(initialProjectId);
 
   const selectedProject = useMemo(
     () => (taskProjectId ? ((projects ?? []).find((p) => p.id === taskProjectId) ?? null) : null),
@@ -115,20 +142,20 @@ export function NewTaskForm({
   // scoped to `activeRouting.candidates`) because the mention picker reaches the WHOLE
   // agent/workflow catalog — unlike the old "Předat" override select, it is never
   // limited to what the classifier itself ranked.
-  const previewRouting: TaskRouting | null = target
+  const previewRouting: TaskRouting | null = chosenTarget
     ? {
-        target,
+        target: chosenTarget,
         confidence: 1,
         reason: t("target.chosenReason"),
         matchedTerms: [],
-        candidates: activeRouting?.candidates ?? [target],
+        candidates: activeRouting?.candidates ?? [chosenTarget],
         mode: "single",
         proposedLoop: null,
         paths: activeRouting?.paths ?? [],
         toolGrants: activeRouting?.toolGrants ?? [],
       }
     : activeRouting;
-  const isLoop = !target && activeRouting?.mode === "loop";
+  const isLoop = !chosenTarget && activeRouting?.mode === "loop";
 
   // Seed the confirmed tool-grant set from a fresh proposal during render (the
   // same React-sanctioned "adjust state on prop change" pattern `useTaskClassification`
@@ -147,14 +174,12 @@ export function NewTaskForm({
 
   return (
     <Stack gap="150">
-      {!compact && (
-        <TextInputField
-          label={t("title.label")}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder={t("title.placeholder")}
-          value={title}
-        />
-      )}
+      <TextInputField
+        label={t("title.label")}
+        onChange={(e) => setTitle(e.target.value)}
+        placeholder={t("title.placeholder")}
+        value={title}
+      />
 
       {initialContext && <TaskContextPanel context={initialContext} />}
 
@@ -162,21 +187,42 @@ export function NewTaskForm({
         chrome={false}
         context={initialContext}
         disabled={!outputReady}
+        fallbackTarget={entryTarget}
+        hideProject={Boolean(issue)}
+        initialProjectId={initialProjectId}
         initialTarget={initialTarget}
         initialText={initialText}
         isLoop={isLoop}
+        issue={issue}
         loop={loop}
         onClose={onClose}
         onProjectChange={setTaskProjectId}
         onTargetChange={setTarget}
         onTextChange={setText}
         output={output.output}
-        rows={compact ? 4 : 10}
+        rows={10}
+        showAttach={!issue}
         title={title}
+        todoId={preset?.todo}
         toolGrants={checkedGrants}
       />
 
-      {!compact && previewRouting && <PlanPreview routing={previewRouting} />}
+      <TaskEntrySelect
+        entry={entry}
+        mention={target}
+        onPick={(value) => {
+          // While an `@`-mention is present it IS the entry — the select just mirrors it.
+          if (!target) setEntry(value);
+        }}
+      />
+
+      {issue && (
+        <Typography size="sm" type="text">
+          {tWork("new.linkedIssue", { key: itemKey(issue) })}
+        </Typography>
+      )}
+
+      {previewRouting && <PlanPreview routing={previewRouting} />}
 
       {isLoop && <LoopComposer onChange={patchLoop} state={loop} />}
 
@@ -190,55 +236,13 @@ export function NewTaskForm({
             onOutputTypeChange={output.setOutputType}
             outputType={output.outputType}
           />
-          {!compact && (
-            <ToolGrantsField
-              checked={checkedGrants}
-              onChange={setCheckedGrants}
-              toolIds={proposedGrants}
-            />
-          )}
+          <ToolGrantsField
+            checked={checkedGrants}
+            onChange={setCheckedGrants}
+            toolIds={proposedGrants}
+          />
         </>
       )}
     </Stack>
-  );
-}
-
-export function NewTaskDialog(props: NewTaskDialogProps) {
-  const t = useTranslations("tasks");
-  const dialogAria = t("dialogTitle");
-  const header = (
-    <Stack align="center" direction="row" gap="150">
-      <IconTile glyph="plus" size="md" />
-      <Container grow minW0>
-        <Typography mono size="md" type="note" weight="bold">
-          {t("dialogTitle")}
-        </Typography>
-        <Typography size="sm" type="note" variant="secondary">
-          {t("dialogSubtitle")}
-        </Typography>
-      </Container>
-    </Stack>
-  );
-
-  const actions = (
-    <Stack grow align="center" direction="row" justify="end">
-      <Button icon="x" intent="ghost" onClick={props.onClose}>
-        {t("cancel")}
-      </Button>
-    </Stack>
-  );
-
-  return (
-    <Dialog
-      open
-      actions={actions}
-      ariaLabel={dialogAria}
-      closeLabel={t("cancel")}
-      onClose={props.onClose}
-      title={header}
-      width="lg"
-    >
-      <NewTaskForm {...props} />
-    </Dialog>
   );
 }
