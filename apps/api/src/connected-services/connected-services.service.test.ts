@@ -64,6 +64,10 @@ describe("isConnected", () => {
     const other = makeProfile("c", [[".notshop.example", "x", future, 1]]);
     expect(await isConnected(other, [], NOW, undefined, hosts)).toBe(false);
   });
+  it("a cookie on the parent domain counts for a www host", async () => {
+    const p = makeProfile("d", [[".shop.example", "x", future, 1]]);
+    expect(await isConnected(p, [], NOW, undefined, ["www.shop.example"])).toBe(true);
+  });
   it("hosts never widen a service that lists authCookies", async () => {
     const p = makeProfile("a", [[".amazon.com", "other", future, 1]]);
     expect(await isConnected(p, AUTH, NOW, undefined, ["amazon.com"])).toBe(false);

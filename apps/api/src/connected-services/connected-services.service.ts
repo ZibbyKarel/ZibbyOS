@@ -103,7 +103,8 @@ export async function isConnected(
             // fill in the definition's `authCookies` for an exact check.
             hosts.some((h) => {
               const host = r.host_key.replace(/^\./, "");
-              return host === h || host.endsWith(`.${h}`);
+              // a cookie on `.instagram.com` serves `www.instagram.com` too, so match parents as well
+              return host === h || host.endsWith(`.${h}`) || h.endsWith(`.${host}`);
             })),
     );
   } catch (error) {

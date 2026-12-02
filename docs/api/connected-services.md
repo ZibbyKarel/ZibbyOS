@@ -83,7 +83,7 @@ entry's `names`, with `has_expires = 1` and `expires_utc` in the future (Chrome 
 Session-only cookies never count.
 
 A definition with empty `authCookies` (an operator-added service; its cookie names are unknown) is `connected` when
-any persistent, unexpired cookie's host equals or is a subdomain of the `loginUrl` or `landingUrl` hostname. Ceiling:
+any persistent, unexpired cookie's host equals, is a subdomain of, or is a parent domain of (`.instagram.com` for `www.instagram.com`) the `loginUrl` or `landingUrl` hostname. Ceiling:
 any long-lived cookie counts, a consent cookie included. For an exact check, fill in `authCookies` (UI or file). Missing DB or any sqlite failure = `disconnected` (failures other than a
 missing DB are logged).
 
