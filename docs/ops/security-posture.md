@@ -20,8 +20,9 @@ integration/MCP secrets (tokens, passwords) as unencrypted JSON files under
 
 **Why it's contained today:**
 
-- Both directories are **gitignored** (`.gitignore`: `.zibby/data/credentials`,
-  `.zibby/data/mcp-credentials`) — they never enter version control.
+- Both directories sit under `<data>` (outside the repo by default), so they never
+  enter version control; `.gitignore` also excludes `.zibby/data/` in case a dev run
+  points the data root into the checkout.
 - The HTTP API never returns secret values, only a `hasCredentials: boolean` —
   the plaintext never crosses the network boundary to the web client.
 - `apps/api/scripts/backup.sh` excludes `credentials/` from the rsync set **by

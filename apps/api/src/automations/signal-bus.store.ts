@@ -11,7 +11,7 @@ import {
 } from "../shared/file-storage/file-utils";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 
-/** DI token for the signal-bus runtime dir (`.zibby/data/automations-fired`). */
+/** DI token for the signal-bus runtime dir (`<data>/automations-fired`). */
 export const SIGNAL_BUS_DIR = "SIGNAL_BUS_DIR";
 
 const FiredSnapshotSchema = z.object({

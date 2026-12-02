@@ -28,7 +28,7 @@ type SeenMap = z.infer<typeof SeenMapSchema>;
  * by this; they resolve only through the existing approvals flow (design doc:
  * different acknowledgment models).
  *
- * File-backed, tiny — `.zibby/data/department-seen.json`. A missing file or
+ * File-backed, tiny — `<data>/department-seen.json`. A missing file or
  * missing key reads as {@link DEPARTMENT_SEEN_EPOCH} (unseen); writes are atomic
  * (temp file + rename), mirroring `GateRulesStorageService`/`MachineConfigStore`.
  */

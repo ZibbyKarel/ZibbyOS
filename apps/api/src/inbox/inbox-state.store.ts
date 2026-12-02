@@ -8,7 +8,7 @@ import { ensureDir, safeJson, withPathLock, writeFileAtomic } from "../shared/fi
 export const INBOX_STATE_FILE = "INBOX_STATE_FILE";
 
 /**
- * The operator's hidden Inbox items (`.zibby/data/inbox-state.json`, gitignored —
+ * The operator's hidden Inbox items (`<data>/inbox-state.json`, gitignored —
  * operator-personal). A missing/garbage file reads as `{ hidden: [] }`; writes are
  * atomic. Mirrors `MachineConfigStore`.
  */

@@ -9,7 +9,7 @@ import { isPrimaryInstance } from "../shared/instance-role";
  * (a genuinely empty `VAULT_DIR` — checked via `graph()`, a full scan, not just
  * `index()`'s entry-point-filtered view), write the North Star stub, the root
  * MOC, and all ten department shelves (`composeSeedNotes`). Any NON-empty vault —
- * including this repo's committed `.zibby/data/vault/`, which already carries
+ * including an existing operator vault, which already carries
  * these notes — is a strict no-op (fresh-install semantics only, never a
  * migration). Registered in `MemoryModule` ONLY: `VaultService`/`VAULT_DIR` are
  * re-provided as independent instances elsewhere (e.g. `ProjectsModule`), and

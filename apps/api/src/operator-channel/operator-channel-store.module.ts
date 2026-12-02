@@ -2,7 +2,7 @@ import { Module } from "@nestjs/common";
 import { dataDir } from "../shared/data-dir";
 import { OPERATOR_CHANNEL_DIR, OperatorChannelStore } from "./operator-channel.store";
 
-/** Default dir, anchored to `.zibby/data/operator-channel` (gitignored). */
+/** Default dir, anchored to `<data>/operator-channel` (gitignored). */
 export function resolveOperatorChannelDir(): string {
   return process.env.OPERATOR_CHANNEL_DIR ?? dataDir("operator-channel");
 }

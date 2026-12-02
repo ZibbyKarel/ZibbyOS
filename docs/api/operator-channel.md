@@ -89,7 +89,7 @@ All of them are under `/api/operator-channel`. GETs are open. Mutations need the
 }
 ```
 
-The file lives in `.zibby/data/operator-channel/` (or `OPERATOR_CHANNEL_DIR`) and is
+The file lives in `<data>/operator-channel/` (or `OPERATOR_CHANNEL_DIR`) and is
 gitignored. It never contains a token.
 
 **`publicBaseUrl` is your Tailscale URL** (MagicDNS, `https://<host>.<tailnet>.ts.net`,

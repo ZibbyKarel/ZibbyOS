@@ -7,7 +7,7 @@ import { WebPushController } from "./web-push.controller";
 import { WEB_PUSH_SENDER, WebPushNotifier, defaultWebPushSender } from "./web-push.notifier";
 import { WEB_PUSH_DIR, WebPushStore } from "./web-push.store";
 
-/** Default dir, anchored to `.zibby/data/web-push` (gitignored). */
+/** Default dir, anchored to `<data>/web-push` (gitignored). */
 export function resolveWebPushDir(): string {
   return process.env.WEB_PUSH_DIR ?? dataDir("web-push");
 }

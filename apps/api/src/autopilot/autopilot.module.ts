@@ -4,7 +4,7 @@ import { dataDir } from "../shared/data-dir";
 import { AutopilotController } from "./autopilot.controller";
 import { AUTOPILOT_DIR, AutopilotService } from "./autopilot.service";
 
-/** Default dir: the data root itself (`.zibby/data/autopilot.json`). */
+/** Default dir: the data root itself (`<data>/autopilot.json`). */
 export function resolveAutopilotDir(): string {
   return process.env.AUTOPILOT_DIR ?? dataDir();
 }

@@ -23,7 +23,7 @@ vi.mock("node:fs", async (orig) => {
 /**
  * Phase 12.5 — the data-root resolver is the single switch every file-backed
  * store follows. Under the test runner it MUST resolve to an explicit override
- * (the temp root pinned by `vitest.setup.ts`), never the live `.zibby/data`
+ * (the temp root pinned by `vitest.setup.ts`), never the live `<data>`
  * anchor, or a suite could read/write real data — the meta-circular hazard.
  */
 describe("resolveDataRoot", () => {

@@ -387,7 +387,7 @@ anywhere (web, autopilot, operator channel) shows up without a reload.
 
 ## State (`/api/inbox/state`)
 
-`.zibby/data/inbox-state.json` (override `INBOX_STATE_FILE`), gitignored —
+`<data>/inbox-state.json` (override `INBOX_STATE_FILE`), gitignored —
 operator-personal. Keyed `(integrationId, externalId)`; hide/unhide is idempotent.
 Hidden is permanent until unhidden. A missing/garbage file reads as `{ hidden: [] }`.
 
@@ -407,7 +407,7 @@ feedback lives only in the review summary (no inline threads) reads 0 and hides 
 `InboxAddressCommentsService.start` (`apps/api/src/inbox/inbox-address-comments.service.ts`)
 creates a task with the explicit `pr-address-comments` workflow target and `trustedProjectId`,
 and stamps `prAddressComments { repo, number, url, head, base, headSha, state: "running" }`.
-The workflow (`.zibby/data/workflows/pr-address-comments.workflow.md`, dept `dev`) has two
+The workflow (`<recipes>/workflows/pr-address-comments.workflow.md`, dept `dev`) has two
 ungated phases:
 
 1. `address` (`fullstack-developer`): checks out the clicked head, reads the unresolved review
@@ -612,7 +612,7 @@ lists the pipeline's jobs with `glab ci status --branch <head>`, reads a failed 
 `glab api`). The CI triage brief follows the same wording.
 
 `InboxFixCiService.start` (`apps/api/src/inbox/inbox-fix-ci.service.ts`) creates a task with the
-explicit `pr-fix-ci` workflow target (`.zibby/data/workflows/pr-fix-ci.workflow.md`, agent
+explicit `pr-fix-ci` workflow target (`<recipes>/workflows/pr-fix-ci.workflow.md`, agent
 `fullstack-developer`) and stamps `prFixCi { repo, number, url, head, base, headSha, ownPr,
 state: "running" }`; `ownPr` is true when the PR author is the operator's GitHub user. The agent
 checks out the clicked head, reads the failing checks' logs, commits focused `fix(ci): …` fixes,

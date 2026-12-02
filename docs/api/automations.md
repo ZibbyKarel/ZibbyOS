@@ -264,9 +264,9 @@ response-only; it is never written into the automation file.
 
 ## Persistence
 
-Each automation is a JSON file in `.zibby/data/automations/<id>.json`.
+Each automation is a JSON file in `<recipes>/automations/<id>.json`.
 `lastFiredAt` is written back after every fire. Fire history lives in
-`.zibby/data/automation-fires/<automationId>/<fireId>.json` + `<fireId>.log`
+`<data>/automation-fires/<automationId>/<fireId>.json` + `<fireId>.log`
 (`AUTOMATION_FIRES_DIR` overrides the dir).
 
 ## System automations
@@ -419,7 +419,7 @@ The workflow runner emits on a delivered output of an `rnd`-owned (`research-art
 `*`, `from`, `minSeverity` against `SIGNAL_SEVERITY_ORDER`), then per match:
 
 1. dedupes per `(automationId, fingerprint)` in
-   `.zibby/data/automations-fired/<automationId>.json`;
+   `<data>/automations-fired/<automationId>.json`;
 2. appends the signal title + body to the target's `text` / `prompt`; `task`
    targets also receive the signal's `projectId`;
 3. dispatches through `SchedulerService.dispatch` — or, when `approval: "ask"`,

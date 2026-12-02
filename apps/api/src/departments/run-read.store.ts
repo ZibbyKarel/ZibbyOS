@@ -20,7 +20,7 @@ export interface RunReadState {
 
 /**
  * Which failed runs the operator has read (the notification bell). File-backed —
- * `.zibby/data/run-read.json`. A missing file is created with `readBefore = now`,
+ * `<data>/run-read.json`. A missing file is created with `readBefore = now`,
  * so history that predates the bell never floods it.
  * ponytail: `readIds` only grows; prune ids of deleted runs if the file ever gets big.
  */

@@ -13,12 +13,12 @@ import { DepartmentsService } from "./departments.service";
 import { NotificationsController } from "./notifications.controller";
 import { RUN_READ_FILE, RunReadStore } from "./run-read.store";
 
-/** Default seen-state file, anchored to the data root: `.zibby/data/department-seen.json`. */
+/** Default seen-state file, anchored to the data root: `<data>/department-seen.json`. */
 export function resolveDepartmentSeenFile(): string {
   return process.env.DEPARTMENT_SEEN_FILE ?? dataDir("department-seen.json");
 }
 
-/** The bell's read state: `.zibby/data/run-read.json`. */
+/** The bell's read state: `<data>/run-read.json`. */
 export function resolveRunReadFile(): string {
   return process.env.RUN_READ_FILE ?? dataDir("run-read.json");
 }

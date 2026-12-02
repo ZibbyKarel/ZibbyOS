@@ -20,7 +20,7 @@ const SEED_ORDER: readonly string[] = DEPARTMENT_SEED.map((d) => d.id);
 
 /**
  * D-022 — departments as data: one `<id>.json` per department under
- * `.zibby/data/departments/`, seeded once from `DEPARTMENT_SEED` (stored files
+ * `<recipes>/departments/`, seeded once from `DEPARTMENT_SEED` (stored files
  * always win afterwards). The `findings/` subdirectory is not an entity — the base
  * listing only reads `*.json` files that parse as a `Department`.
  */

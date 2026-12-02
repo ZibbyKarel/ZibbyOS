@@ -82,7 +82,7 @@ Two smaller modules are not registered at the app root because they're shared su
 - `file-storage/file-utils.ts` — `resolveSafeFile`, `writeFileAtomic`, `ensureDir`, `safeJson`.
 - `file-storage/file-lock.ts` — `withPathLock(path, fn)` for a per-file mutex (in-process). Reentrant via `AsyncLocalStorage`: a nested call on the same key from the same async chain runs inline instead of deadlocking, so a caller-level lock can safely wrap a store method that locks the same key underneath.
 - `file-storage/entity-file-store.ts` — `EntityFileStore` subclasses get `updateEntity(id, mutate)` (atomic get→mutate→write, keyed on the resolved file path) and `createEntity(id, factory)` (atomic create-if-absent, returns `null` on conflict) on top of the locked `writeEntity`.
-- `data-dir.ts` — `ZIBBY_DATA_DIR` resolution; a lock file prevents a second instance (in-process only — launchd guarantees a single instance via its Label).
+- `data-dir.ts` — resolves the four roots (`<data>`, `<recipes>`, vault, generated); a lock file prevents a second instance (in-process only — launchd guarantees a single instance via its Label).
 
 ### SSE (Server-Sent Events)
 
@@ -91,13 +91,21 @@ Two smaller modules are not registered at the app root because they're shared su
 
 ## Data directory
 
-Default: `.zibby/data/`
-Test: `.zibby/data-test/` (switch via `ZIBBY_DATA_DIR=.zibby/data-test`)
+Four roots, resolved in `apps/api/src/shared/data-dir.ts`. See `docs/architecture.md` → Persistence for the full table.
+
+- `<data>` = `~/Library/Application Support/ZibbyOS/data` (runs, approvals, locks, credentials; local only)
+- `<recipes>` = `ZIBBY_RECIPES_DIR` → `~/Documents/AI/ZibbyOS/recipes` (if it exists, iCloud-synced) → `<data>`
+- vault = `~/Documents/AI/Vault`
+- generated = `~/Documents/AI/Generated`
+
+Test isolation: `ZIBBY_DATA_DIR` repoints `<data>` (and `<recipes>`, unless `ZIBBY_RECIPES_DIR` is set).
+
+Layout of `<data>` (runtime state):
 
 ```
 data/
-├── agents/              agent definitions (.md) + runs/<agentId>/<runId>/
-├── workflows/           workflow definitions (.workflow.md) + runs/
+├── agents/              agent run records + runs/<agentId>/<runId>/  (definitions live in <recipes>)
+├── workflows/           workflow run records (definitions live in <recipes>)
 ├── skills/              skill definitions (.SKILL.md)
 ├── projects/            project JSON records
 ├── approvals/           approval JSON records
@@ -105,7 +113,7 @@ data/
 ├── tasks/                scheduled-task JSON records
 ├── activity/            per-day JSONL files (YYYY-MM-DD.jsonl)
 ├── activity-view.json   RightRail activity-group display config
-├── vault/               Obsidian vault (memory/ daily/ knowledge/)
+├── vault/               memory vault files kept in <data> (operator vault: ~/Documents/AI/Vault)
 ├── integrations/        integration JSON config
 ├── integration-state/   per-integration adapter state (cursors, watcher liveness)
 ├── credentials/         API keys (kept separate from integrations)
@@ -135,7 +143,7 @@ data/
 | Command   | `pnpm api:dev`           | `pnpm api:start`          |
 | Compiler  | ts-node-dev (hot reload) | ts-node (no compile step) |
 | Log level | `debug`                  | `info`                    |
-| Data dir  | `.zibby/data`            | `.zibby/data`             |
+| Data dir  | `<data>`                 | `<data>`                  |
 | Test data | `pnpm api:dev:test`      | —                         |
 
 `pnpm api:build` (`tsc`) additionally produces a real compiled `dist/main.js` —

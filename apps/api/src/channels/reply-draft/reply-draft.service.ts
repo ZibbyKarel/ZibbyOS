@@ -57,7 +57,7 @@ const RESEARCH_SYSTEM_PROMPT = [
  *   is load-bearing, not decorative: verified empirically (see
  *   task-4-report.md) that an unscoped `Read,Grep,Glob` allow-list lets the
  *   model read ANYTHING the API process can see — `~/.ssh`,
- *   `~/.zibby/data/credentials/`, env-var secrets — via an absolute
+ *   `<data>/credentials/`, env-var secrets — via an absolute
  *   out-of-repo path, which is exactly the exfiltration primitive a crafted
  *   inbound message could aim at (read a credential, put it in the drafted
  *   reply, the operator approves and posts it under their own name).
@@ -202,7 +202,7 @@ export class ReplyDraftService {
    * - `Read`/`Grep`/`Glob` are scoped to `<cwd>/**` — an EARLIER revision
    *   passed them bare (unscoped), which let the model `Grep`/`Read` any
    *   absolute path the API process can see (`~/.ssh`,
-   *   `~/.zibby/data/credentials/`, …) with zero permission denials. Scoping
+   *   `<data>/credentials/`, …) with zero permission denials. Scoping
    *   to the resolved repo is the fix.
    * - `--disallowedTools` is **load-bearing, not belt-and-suspenders.** The
    *   CLI's own denial text actively coaches the model to route around a

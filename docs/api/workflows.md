@@ -3,7 +3,7 @@
 ## Workflow — definition
 
 A workflow is a Markdown file with YAML frontmatter at
-`.zibby/data/workflows/<id>.workflow.md`.
+`<recipes>/workflows/<id>.workflow.md`.
 
 > **Authoring convention:** agent = generic role, skill = site/domain know-how, workflow = wiring (one `skill` per agent phase). See the `recipe-authoring` skill (`~/Documents/AI/ZibbyOS/recipes/skills/recipe-authoring.md`).
 
@@ -789,7 +789,7 @@ process's exit code as the only pass/fail signal — a reviewer could write
 "this is broken" and the run would still advance to the PR. `qualify` is
 absent from a definition by default, and absence is invisible at runtime,
 so `apps/api/src/workflows/shipped-workflows.test.ts` parses every shipped
-`.zibby/data/workflows/*.workflow.md` against `WorkflowSchema` and pins which
+`<recipes>/workflows/*.workflow.md` against `WorkflowSchema` and pins which
 phases are gates.
 
 ### Demo stage (tests)
@@ -915,14 +915,14 @@ the limit until it is dispatched again.
 ## Rename from "pipeline" (2026-10-02)
 
 "Pipeline" is now "Workflow" everywhere (API `/api/workflows`, `workflowId` /
-`workflowRunId`, `.workflow.md`, `.zibby/data/workflows/`). On boot `main.ts` runs the
+`workflowRunId`, `.workflow.md`, `<recipes>/workflows/`). On boot `main.ts` runs the
 idempotent `migrateWorkflowRename` (`apps/api/src/shared/migrations/workflow-rename.ts`)
 **before** any module reads the data root: it moves `pipelines/` → `workflows/`, renames
 `*.pipeline.md`, and rewrites only the known persisted keys/values (`pipelineId`,
 `pipelineRunId`, `kind|type|targetKind|makerKind|actorKind: "pipeline"`, `pipeline-stage`,
 `pipeline-started|finished|parked`, a phase's `pipeline:` field, `AUTO:PIPELINES` markers) in
 JSON/JSONL and in workflow/loop frontmatter. Free text is never rewritten. A per-machine
-marker (`.zibby/data/.workflow-rename.done`, git-ignored) makes it run once; an interrupted
+marker (`<data>/.workflow-rename.done`, git-ignored) makes it run once; an interrupted
 run is simply re-run. The old env names (`PIPELINES_DIR`, `PIPELINE_RUNS_DIR`,
 `PIPELINE_DEMO_*`) are still read as a fallback. Old web URLs (`/pipelines…`) redirect.
 

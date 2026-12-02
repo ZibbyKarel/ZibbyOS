@@ -57,7 +57,7 @@ Operator clicks in the UI
   → HTTP to apps/api :3333
   → NestJS controller (@TsRestHandler)
   → Service layer (business logic)
-  → File-based storage (ZIBBY_DATA_DIR / vault)
+  → File-based storage (`<data>` / `<recipes>` / vault)
   → Response back through the ts-rest contract
   → TanStack Query cache invalidation
   → React re-render
@@ -80,25 +80,27 @@ approvals, locks, credentials, gate rules) always stays in the local data root. 
 listings skip iCloud conflict copies (`<id> 2.md`) with a warning. Only one machine
 should run as `primary` — the instance lock is local and does not span machines.
 
-| Data                   | Format                      | Location                                             |
-| ---------------------- | --------------------------- | ---------------------------------------------------- |
-| Agent definitions      | Markdown + YAML frontmatter | `.zibby/data/agents/<id>.md`                         |
-| Workflow definitions   | Markdown + YAML frontmatter | `.zibby/data/workflows/<id>.workflow.md`             |
-| Run records (sidecar)  | JSON                        | `.zibby/data/agents/<id>/runs/<runId>/sidecar.json`  |
-| Run logs               | plaintext                   | `.zibby/data/agents/<id>/runs/<runId>/run.log`       |
-| Approvals              | JSON                        | `.zibby/data/approvals/<id>.json`                    |
-| Automations            | JSON                        | `.zibby/data/automations/<id>.json`                  |
-| Projects               | JSON                        | `.zibby/data/projects/<id>.json`                     |
-| Scheduled tasks        | JSON                        | `.zibby/data/tasks/<id>.json`                        |
-| Activity log           | JSONL (append-only)         | `.zibby/data/activity/YYYY-MM-DD.jsonl`              |
-| Memory vault           | Markdown + frontmatter      | `.zibby/data/vault/{memory,daily,knowledge}/<id>.md` |
-| Integrations           | JSON                        | `.zibby/data/integrations/<id>.json`                 |
-| Credentials            | JSON (separate)             | `.zibby/data/credentials/<integrationId>.json`       |
-| Budget ledger          | JSON                        | `.zibby/data/budget-ledger/`                         |
-| Gate floor (POLICY.md) | Markdown                    | `.zibby/data/gates/POLICY.md`                        |
-| Global gate rules      | JSON                        | `.zibby/data/gate-rules/<id>.json`                   |
-| Loop definitions       | Markdown + YAML frontmatter | `.zibby/data/loops/<id>.loop.md`                     |
-| Artifact provenance    | JSON                        | `.zibby/data/artifacts/<id>.json`                    |
+| Data                   | Format                      | Root        | Location (relative to root)                             |
+| ---------------------- | --------------------------- | ----------- | ------------------------------------------------------- |
+| Agent definitions      | Markdown + YAML frontmatter | `<recipes>` | `agents/<id>.md`                                        |
+| Workflow definitions   | Markdown + YAML frontmatter | `<recipes>` | `workflows/<id>.workflow.md`                            |
+| Automations            | JSON                        | `<recipes>` | `automations/<id>.json`                                 |
+| Run records (sidecar)  | JSON                        | `<data>`    | `agents/<id>/runs/<runId>/sidecar.json`                 |
+| Run logs               | plaintext                   | `<data>`    | `agents/<id>/runs/<runId>/run.log`                      |
+| Approvals              | JSON                        | `<data>`    | `approvals/<id>.json`                                   |
+| Projects               | JSON                        | `<data>`    | `projects/<id>.json`                                    |
+| Scheduled tasks        | JSON                        | `<data>`    | `tasks/<id>.json`                                       |
+| Activity log           | JSONL (append-only)         | `<data>`    | `activity/YYYY-MM-DD.jsonl`                             |
+| Memory vault           | Markdown + frontmatter      | vault       | `~/Documents/AI/Vault/{memory,daily,knowledge}/<id>.md` |
+| Integrations           | JSON                        | `<data>`    | `integrations/<id>.json`                                |
+| Credentials            | JSON (separate)             | `<data>`    | `credentials/<integrationId>.json`                      |
+| Budget ledger          | JSON                        | `<data>`    | `budget-ledger/`                                        |
+| Gate floor (POLICY.md) | Markdown                    | `<data>`    | `gates/POLICY.md`                                       |
+| Global gate rules      | JSON                        | `<data>`    | `gate-rules/<id>.json`                                  |
+| Loop definitions       | Markdown + YAML frontmatter | `<data>`    | `loops/<id>.loop.md`                                    |
+| Artifact provenance    | JSON                        | `<data>`    | `artifacts/<id>.json`                                   |
+
+`<data>` = `~/Library/Application Support/ZibbyOS/data`; `<recipes>` = see "Recipes vs runtime" above. The repo contains no `.zibby/` folder.
 
 ## Running processors (the abstraction)
 

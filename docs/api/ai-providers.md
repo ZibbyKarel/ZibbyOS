@@ -17,7 +17,7 @@ such as Anthropic, can be added later as further sections. See the vault note
 | Controller | `apps/api/src/ai-providers/ai-providers.controller.ts`      | Implements the contract behind `OperatorTokenGuard`  |
 | Web        | `apps/web/features/settings/components/AiModelsSection.tsx` | The OpenAI card: status, key input, Save, Clear      |
 
-The storage directory is `AI_PROVIDERS_DIR`, or `.zibby/data/ai-providers` when that is
+The storage directory is `AI_PROVIDERS_DIR`, or `<data>/ai-providers` when that is
 unset. The directory is gitignored.
 
 ## Endpoints

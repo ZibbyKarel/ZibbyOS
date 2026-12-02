@@ -29,7 +29,7 @@ Reads local git state in `installRoot()`:
   (fallback `"main"`); `currentBranch` via `git branch --show-current`.
 - `behind`/`ahead` via `git rev-list --count` against `origin/<default>`;
   `upToDate = behind === 0`; `dirty` via `git status --porcelain`, with paths
-  under the data dir (`.zibby/data/` by default, derived from `resolveDataRoot()`
+  under the data dir (`<data>/` by default, derived from `resolveDataRoot()`
   relative to `installRoot()`) filtered out — ZIBBY's own runtime writes never
   block Upgrade. `git pull --ff-only` still refuses to overwrite a modified file.
 - `projectId` / `projectUsesInstallTree` — see `ensureSelfProject` below; the

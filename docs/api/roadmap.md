@@ -30,9 +30,9 @@ toggle, now the Autopilot `autoImplement` toggle in the Autopilot dialog's autom
 | Pure fn    | `apps/api/src/roadmap/decomposition-task-text.ts`             | `buildDecompositionTaskText()` (125g) — epic name + description + the Law-4 instructions footer                                                |
 | Pure fn    | `apps/api/src/roadmap/decomposition-artifact.ts`              | `extractDecompositionArtifact()` (125g) — a run log → a validated artifact, bounded + never throws                                             |
 | Pure fn    | `apps/api/src/roadmap/decomposition-ingest.ts`                | `ingestDecomposition()` (125g) — a validated artifact → child `RoadmapItem[]`, no I/O                                                          |
-| Agent      | `.zibby/data/agents/roadmap-decomposer.md`                    | The dedicated, explicitly-routed decomposition agent (125g)                                                                                    |
+| Agent      | `<recipes>/agents/roadmap-decomposer.md`                      | The dedicated, explicitly-routed decomposition agent (125g)                                                                                    |
 | Controller | `apps/api/src/roadmap/roadmap.controller.ts`                  | implements `roadmapContract`                                                                                                                   |
-| Module     | `apps/api/src/roadmap/roadmap.module.ts`                      | resolves `ROADMAP_DIR` (`$ROADMAP_DIR` env or `.zibby/data/roadmap`); `@Global()` (125e, see below)                                            |
+| Module     | `apps/api/src/roadmap/roadmap.module.ts`                      | resolves `ROADMAP_DIR` (`$ROADMAP_DIR` env or `<data>/roadmap`); `@Global()` (125e, see below)                                                 |
 
 `ProjectPrService` (`apps/api/src/projects/project-pr.service.ts`) also grows
 two 125e pieces: `getPr`/`isMerged` (the merge-state poll read) and a
@@ -41,7 +41,7 @@ release signal) — see "Release signals" below.
 
 ## Data model
 
-One file per item: `.zibby/data/roadmap/<projectId>/<itemId>.json`. A sibling
+One file per item: `<data>/roadmap/<projectId>/<itemId>.json`. A sibling
 `<projectId>/_config.json` holds the project's roadmap config — the two
 automation toggle `autoPlay` (dispatch unblocked work on the tick), `false`
 until the operator opts in. Two more tri-state toggles, `autoReview`
@@ -524,7 +524,7 @@ this sub-phase ships the fully-tested mechanism, not the ticker.
 Driven by `roadmapTickMs` (`SystemConfigSchema`, see [system.md](./system.md)), re-armed
 live like every other `*TickMs` (`PrAutomationService` shares it). The default is
 15 minutes (`900_000`); `0` disables it. Item files
-(`.zibby/data/roadmap/<project>/<id>.json`) are ZIBBY's own work records and are
+(`<data>/roadmap/<project>/<id>.json`) are ZIBBY's own work records and are
 gitignored; only the `_`-prefixed settings file `_config.json` is versioned. Each tick,
 per project with a roadmap:
 
@@ -626,7 +626,7 @@ restart/resume action, unlike an ordinary item's `failed` state.
 
 ### The artifact
 
-The decomposition agent (`.zibby/data/agents/roadmap-decomposer.md`) is a normal, active
+The decomposition agent (`<recipes>/agents/roadmap-decomposer.md`) is a normal, active
 agent — dispatched with an **explicit** `TaskTarget` (`{ kind: "agent", id:
 "roadmap-decomposer" }`), never classified into: the house rule is "an explicit target
 skips the classifier", and `RoadmapDecompositionService.dispatch` is the one caller that

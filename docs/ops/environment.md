@@ -6,30 +6,30 @@ Set in the plist's `EnvironmentVariables` (see `docs/ops/deployment.md`), or in 
 `.env` the API loads. Loaded via `@nestjs/config` (`ConfigModule.forRoot({ isGlobal:
 true })`).
 
-| Variable                      | Default                                                                       | Purpose                                                                                                                                                             |
-| ----------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PORT`                        | `3333`                                                                        | API listen port                                                                                                                                                     |
-| `LOG_LEVEL`                   | `info`                                                                        | `debug` / `info` / `warn` / `error`                                                                                                                                 |
-| `CORS_ORIGIN`                 | `http://localhost:3000`                                                       | Allowed origins (comma-separated for more than one)                                                                                                                 |
-| `ZIBBY_DATA_DIR`              | `~/Library/Application Support/ZibbyOS/data`                                  | Single data-root switch — repoints every store at once                                                                                                              |
-| `VAULT_DIR`                   | `~/Documents/AI/Vault` (`$ZIBBY_DATA_DIR/vault` when `ZIBBY_DATA_DIR` is set) | Obsidian vault (second brain)                                                                                                                                       |
-| `BUDGET_LEDGER_DIR`           | `$ZIBBY_DATA_DIR/budget-ledger`                                               | Dispatch ledger (enforcement; gitignored)                                                                                                                           |
-| `BUDGET_CONFIG_FILE`          | `$ZIBBY_DATA_DIR/budget.json`                                                 | Operator global pause thresholds (committed)                                                                                                                        |
-| `SYSTEM_CONFIG_FILE`          | `$ZIBBY_DATA_DIR/system-config.json`                                          | Path to the runtime system config file (see below) — a path/test-isolation knob, not a behavioral one                                                               |
-| `AGENT_RUNNER_MODE`           | `claude`                                                                      | `claude` = real `claude -p`; `demo` = deterministic stand-in (tests/CI). Belongs in the **untracked** `.env`, not `.env.example` (which sets `demo`)                |
-| `CLAUDE_BIN`                  | `claude` on `PATH`                                                            | Path to the `claude` binary — test seam (fake binary in e2e)                                                                                                        |
-| `OPENCODE_BIN`                | `opencode` on `PATH`                                                          | Path to the `opencode` binary (opencode engine, see `docs/api/ai-engines.md`) — test seam like `CLAUDE_BIN`                                                         |
-| `OPENCODE_CLAUDE_PATH`        | `CLAUDE_BIN`, else `claude` on `PATH`                                         | The `claude` binary opencode's `claude-agent/*` provider runs; passed into every opencode run (a project's env can't override it)                                   |
-| `ZIBBY_OPENCODE_IDLE_MINUTES` | `10`                                                                          | An opencode run with no output for this long is killed as hung (`error`); not while it awaits an approval                                                           |
-| `ZIBBY_WORKTREE_ROOT`         | `$TMPDIR/zibby-worktrees`                                                     | **Phase 12.7** — root for run worktrees, **outside** the repo/data tree. Deliberately does not derive from `ZIBBY_DATA_DIR`                                         |
-| `ZIBBY_BACKUP_DIR`            | _(unset)_                                                                     | rsync destination root for `backup.sh` (backup script only)                                                                                                         |
-| `LOG_JSON`                    | _(unset)_                                                                     | `1`/`true` = structured JSON log lines (`shared/logging/logger.service.ts`); unset = human-readable                                                                 |
-| `CLAUDE_CONFIG_DIR`           | `~/.claude`                                                                   | Where the `claude` CLI's own config/usage-limit files live — read by the rate-limits reader (`limits/rate-limits.reader.ts`); a test seam for isolating limit reads |
-| `ZIBBY_CHAT_MODEL`            | `sonnet`                                                                      | Model the chat session spawns `claude -p` with (`chat/chat-session.service.ts`)                                                                                     |
-| `ZIBBY_API_BASE`              | `http://localhost:$PORT`                                                      | Base URL the chat session's own MCP client calls back into the API on (`chat/chat-session.service.ts`)                                                              |
-| `ZIBBY_INTENT_DIR`            | `input.cwd` / `process.cwd()`                                                 | Working dir the approval hook (`runner/claude-approval-hook.mjs`) resolves relative paths against — a test seam                                                     |
-| `HEAP_SNAPSHOT_ON_SIGUSR2`    | _(unset)_                                                                     | `1` = write a heap snapshot on `SIGUSR2` (`main.ts`), for diagnosing memory growth in the running API process                                                       |
-| `HTTP_SHUTDOWN_GRACE_MS`      | `250`                                                                         | How long an open connection may drain on SIGTERM before it is destroyed (`HttpConnectionReaper`) — see _Shutdown_ below                                             |
+| Variable                      | Default                                      | Purpose                                                                                                                                                             |
+| ----------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                        | `3333`                                       | API listen port                                                                                                                                                     |
+| `LOG_LEVEL`                   | `info`                                       | `debug` / `info` / `warn` / `error`                                                                                                                                 |
+| `CORS_ORIGIN`                 | `http://localhost:3000`                      | Allowed origins (comma-separated for more than one)                                                                                                                 |
+| `ZIBBY_DATA_DIR`              | `~/Library/Application Support/ZibbyOS/data` | Single data-root switch — repoints every store at once                                                                                                              |
+| `VAULT_DIR`                   | `~/Documents/AI/Vault`                       | Obsidian vault (second brain)                                                                                                                                       |
+| `BUDGET_LEDGER_DIR`           | `$ZIBBY_DATA_DIR/budget-ledger`              | Dispatch ledger (enforcement; gitignored)                                                                                                                           |
+| `BUDGET_CONFIG_FILE`          | `$ZIBBY_DATA_DIR/budget.json`                | Operator global pause thresholds (committed)                                                                                                                        |
+| `SYSTEM_CONFIG_FILE`          | `$ZIBBY_DATA_DIR/system-config.json`         | Path to the runtime system config file (see below) — a path/test-isolation knob, not a behavioral one                                                               |
+| `AGENT_RUNNER_MODE`           | `claude`                                     | `claude` = real `claude -p`; `demo` = deterministic stand-in (tests/CI). Belongs in the **untracked** `.env`, not `.env.example` (which sets `demo`)                |
+| `CLAUDE_BIN`                  | `claude` on `PATH`                           | Path to the `claude` binary — test seam (fake binary in e2e)                                                                                                        |
+| `OPENCODE_BIN`                | `opencode` on `PATH`                         | Path to the `opencode` binary (opencode engine, see `docs/api/ai-engines.md`) — test seam like `CLAUDE_BIN`                                                         |
+| `OPENCODE_CLAUDE_PATH`        | `CLAUDE_BIN`, else `claude` on `PATH`        | The `claude` binary opencode's `claude-agent/*` provider runs; passed into every opencode run (a project's env can't override it)                                   |
+| `ZIBBY_OPENCODE_IDLE_MINUTES` | `10`                                         | An opencode run with no output for this long is killed as hung (`error`); not while it awaits an approval                                                           |
+| `ZIBBY_WORKTREE_ROOT`         | `$TMPDIR/zibby-worktrees`                    | **Phase 12.7** — root for run worktrees, **outside** the repo/data tree. Deliberately does not derive from `ZIBBY_DATA_DIR`                                         |
+| `ZIBBY_BACKUP_DIR`            | _(unset)_                                    | rsync destination root for `backup.sh` (backup script only)                                                                                                         |
+| `LOG_JSON`                    | _(unset)_                                    | `1`/`true` = structured JSON log lines (`shared/logging/logger.service.ts`); unset = human-readable                                                                 |
+| `CLAUDE_CONFIG_DIR`           | `~/.claude`                                  | Where the `claude` CLI's own config/usage-limit files live — read by the rate-limits reader (`limits/rate-limits.reader.ts`); a test seam for isolating limit reads |
+| `ZIBBY_CHAT_MODEL`            | `sonnet`                                     | Model the chat session spawns `claude -p` with (`chat/chat-session.service.ts`)                                                                                     |
+| `ZIBBY_API_BASE`              | `http://localhost:$PORT`                     | Base URL the chat session's own MCP client calls back into the API on (`chat/chat-session.service.ts`)                                                              |
+| `ZIBBY_INTENT_DIR`            | `input.cwd` / `process.cwd()`                | Working dir the approval hook (`runner/claude-approval-hook.mjs`) resolves relative paths against — a test seam                                                     |
+| `HEAP_SNAPSHOT_ON_SIGUSR2`    | _(unset)_                                    | `1` = write a heap snapshot on `SIGUSR2` (`main.ts`), for diagnosing memory growth in the running API process                                                       |
+| `HTTP_SHUTDOWN_GRACE_MS`      | `250`                                        | How long an open connection may drain on SIGTERM before it is destroyed (`HttpConnectionReaper`) — see _Shutdown_ below                                             |
 
 Every entity store built on `EntityFileStore` (agents, workflows, loops, tasks,
 approvals, artifacts, channels, integrations, projects, companies, skills,
@@ -212,7 +212,7 @@ detected as stale by its dead (or reused) pid.
 
 ### Test (`.zibby/data-test/`)
 
-Switch with `ZIBBY_DATA_DIR=.zibby/data-test`.
+Switch with `ZIBBY_DATA_DIR=<a temp directory>` (the test scripts pick their own isolated root).
 
 Commands:
 
@@ -274,7 +274,7 @@ web:test` instead.
 ### Playwright (`playwright.config.ts`)
 
 - Chromium + Firefox + WebKit
-- A test API server on a separate port with `ZIBBY_DATA_DIR=.zibby/data-test`
+- A test API server on a separate port with `ZIBBY_DATA_DIR` pointing at a temp directory
 - `TASK_TICK_MS=0` for deterministic tests (the tick is driven manually)
 - `.playwright-mcp/` output dir is gitignored (it would otherwise break Next.js Fast
   Refresh)

@@ -2,7 +2,7 @@ import { Global, Module } from "@nestjs/common";
 import { recipesDir } from "../shared/data-dir";
 import { DEPARTMENTS_DIR, DepartmentsStorageService } from "./departments.storage.service";
 
-/** Default departments dir: `.zibby/data/departments` (override: `DEPARTMENTS_DIR`). */
+/** Default departments dir: `<recipes>/departments` (override: `DEPARTMENTS_DIR`). */
 export function resolveDepartmentsDir(): string {
   return process.env.DEPARTMENTS_DIR ?? recipesDir("departments");
 }

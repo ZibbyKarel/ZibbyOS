@@ -11,7 +11,7 @@ import {
 } from "@zibby/contracts";
 import { ensureDir, safeJson, writeFileAtomic } from "../shared/file-storage/file-utils";
 
-/** DI token for the fire-history dir (`.zibby/data/automation-fires`). */
+/** DI token for the fire-history dir (`<data>/automation-fires`). */
 export const AUTOMATION_FIRES_DIR = "AUTOMATION_FIRES_DIR";
 
 /** Allowed shape of both automation and fire ids before any path join (no traversal). */

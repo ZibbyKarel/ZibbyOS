@@ -46,9 +46,9 @@ backend/vault/integrations/scheduler). Never touch or reuse it for this resource
 | ------------ | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Schema       | `libs/contracts/src/departments/department.schema.ts`                      | `DepartmentIdSchema` (regex `^[a-z][a-z0-9-]{1,23}$`, open set), `DepartmentSchema`, `CreateDepartmentInputSchema` / `UpdateDepartmentInputSchema`, `DEPARTMENT_SEED` (first-boot seed only), `DepartmentStateSchema`, `DepartmentWithStatusSchema` |
 | Contract     | `libs/contracts/src/departments/departments.contract.ts`                   | `departmentsContract` — `getDepartments`, `createDepartment`, `updateDepartment`, `getDepartment`, `markDepartmentSeen`, `getDepartmentSubtasks` and the roster/unowned reads; see _Endpoints_ below for paths and status codes                     |
-| Store        | `apps/api/src/departments/departments.storage.service.ts`                  | `DepartmentsStorageService` — one `.zibby/data/departments/<id>.json` per department ; seed-once; `exists()` / `firstMissing()` / `assertExists()` write-boundary guards                                                                            |
+| Store        | `apps/api/src/departments/departments.storage.service.ts`                  | `DepartmentsStorageService` — one `<recipes>/departments/<id>.json` per department ; seed-once; `exists()` / `firstMissing()` / `assertExists()` write-boundary guards                                                                              |
 | Errors       | `apps/api/src/departments/departments.errors.ts`                           | `DepartmentNotFoundError`, `DepartmentConflictError` (409), `InvalidDepartmentIdError`, and the `unknownDepartment422()` helper write boundaries return                                                                                             |
-| Seen store   | `apps/api/src/departments/department-seen.store.ts`                        | `DepartmentSeenStore` — `.zibby/data/department-seen.json`, `{ [id]: IsoDateTime }`, missing file/key = epoch, atomic writes                                                                                                                        |
+| Seen store   | `apps/api/src/departments/department-seen.store.ts`                        | `DepartmentSeenStore` — `<data>/department-seen.json`, `{ [id]: IsoDateTime }`, missing file/key = epoch, atomic writes                                                                                                                             |
 | Service      | `apps/api/src/departments/departments.service.ts`                          | `DepartmentsService.list()` / `.get(id)` / `.markSeen(id)` — real aggregation over workflows/agents/runs/approvals (phase 82; agents added in 126g)                                                                                                 |
 | Controller   | `apps/api/src/departments/departments.controller.ts`                       | implements `departmentsContract` via the shared `makeErrorMapper` 404 pattern                                                                                                                                                                       |
 | Module       | `apps/api/src/departments/departments.module.ts`                           | imports `WorkflowsModule`, `ApprovalsModule`, `TasksModule` (for `TaskRunsService`), `AgentsModule`, `IntegrationsModule`, and `MandateModule` (the roster's derived integration set reads the mandate) — registered in `app.module.ts`             |
@@ -58,7 +58,7 @@ backend/vault/integrations/scheduler). Never touch or reuse it for this resource
 ## The registry
 
 Departments live in a file store (D-022): one file per department at
-`.zibby/data/departments/<id>.json` (`_`-prefixed files are never read as a
+`<recipes>/departments/<id>.json` (`_`-prefixed files are never read as a
 department; the `findings/` subdirectory is likewise not an entity). Files
 that fail `DepartmentSchema` are skipped by the listing, never fatal. There are no
 divisions: a legacy `division` key in a stored file is ignored on read.
@@ -219,7 +219,7 @@ integrations, whose membership is derived and so can never be "missing".
 
 ## Seen-state (`DepartmentSeenStore`)
 
-`.zibby/data/department-seen.json` → `{ [departmentId]: IsoDateTime }`. A
+`<data>/department-seen.json` → `{ [departmentId]: IsoDateTime }`. A
 missing file or missing key reads as the epoch (everything unseen); writes are
 atomic (temp file + rename), mirroring `GateRulesStorageService`/
 `MachineConfigStore`. `POST /departments/:id/seen` resets the id's entry to now

@@ -20,7 +20,7 @@ export class InvalidRoutingProposalIdError extends Error {
 
 /**
  * NS2 F10 — the parked payload for a Tier-3 ROUTING handoff: one `<id>.json` per
- * proposal under `.zibby/data/roadmap/routing-proposals/`. Mirrors the
+ * proposal under `<data>/routing-proposals/`. Mirrors the
  * agent-factory candidate / comms-graduation stores: a durable payload with no live child, write-once
  * (`RoadmapGateService`'s park path), read-once (`RoutingProposalService.resume`/
  * `cancel`), then removed either way — so there is no `update`.

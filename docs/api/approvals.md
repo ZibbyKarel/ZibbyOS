@@ -150,7 +150,7 @@ approvalsService.requestApproval({
 });
 ```
 
-Stores JSON at `.zibby/data/approvals/<id>.json` and records an
+Stores JSON at `<data>/approvals/<id>.json` and records an
 `approval-requested` activity entry. When the caller supplied `department`,
 it is persisted on the approval and stamped best-effort into the activity
 entry's `refs.department` (F2c's field), so the activity log's department

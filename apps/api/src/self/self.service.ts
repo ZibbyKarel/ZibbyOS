@@ -242,8 +242,8 @@ export class SelfService {
   }
 
   /**
-   * The data dir relative to the install root (`.zibby/data` by default), in
-   * git's `/` form — or `undefined` when the data dir lives outside the install.
+   * The data dir relative to the install root, in git's `/` form — or `undefined`
+   * when the data dir lives outside the install (`<data>` does by default).
    */
   private runtimeDataPrefix(): string | undefined {
     const rel = path.relative(this.cwd(), resolveDataRoot());

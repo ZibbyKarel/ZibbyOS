@@ -33,7 +33,7 @@ install command for anything missing (`scripts/check-deps.sh`).
 First run has no data — seed the demo catalog (agents, workflows, automations, …) once:
 
 ```bash
-node apps/api/scripts/seed.mjs   # writes into .zibby/data (stop the API first)
+node apps/api/scripts/seed.mjs   # writes into the data root (stop the API first; see docs/architecture.md → Persistence)
 ```
 
 ---
@@ -171,9 +171,9 @@ Copy `apps/api/.env.example` → `apps/api/.env` and `apps/web/.env.example` →
 
 ### Data storage
 
-| Variable         | Default       | Description                                                                                                                                                                                                                                                         |
-| ---------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ZIBBY_DATA_DIR` | `.zibby/data` | Root for all file-backed stores. Relative paths resolve from the repo root. Every `*_DIR` variable below can still override an individual store on top of this. The `:test` scripts (`api:dev:test`, `api:start:test`, `seed:test`) set this to `.zibby/data-test`. |
+| Variable         | Default                                      | Description                                                                                                                                                                                                                                              |
+| ---------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ZIBBY_DATA_DIR` | `~/Library/Application Support/ZibbyOS/data` | Root for runtime state (`<data>`). Recipes (agents, workflows, …) resolve separately via `ZIBBY_RECIPES_DIR`. Every `*_DIR` variable below can still override an individual store on top of this. The `:test` scripts set this to an isolated temp root. |
 
 Individual store directories default to the corresponding subfolder of `ZIBBY_DATA_DIR` but can each be overridden independently:
 
@@ -195,9 +195,8 @@ Individual store directories default to the corresponding subfolder of `ZIBBY_DA
 
 #### Obsidian vault
 
-The memory layer reads and writes a plain-markdown Obsidian vault. The dev default
-`.zibby/data/vault` is committed with seed notes (`north-star.md`, a starter MOC in
-`knowledge/`); the episodic `daily/` subdir is gitignored. For real operation, point
+The memory layer reads and writes a plain-markdown Obsidian vault. The default
+vault is `~/Documents/AI/Vault` (the repo does not contain a vault; seed notes are created there by the vault-seed service). The episodic `daily/` subdir is not committed. For real operation, point
 `VAULT_DIR` at your actual Obsidian vault — ZIBBY grounds each run in the North Star,
 relevant MOCs, and the project note, and records what every run did back into
 `daily/<date>.md` and the project's `knowledge/` MOC. Curated edits stay yours;

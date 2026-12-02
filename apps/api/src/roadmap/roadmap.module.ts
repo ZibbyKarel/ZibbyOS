@@ -14,7 +14,7 @@ import { ROADMAP_DIR, RoadmapStore } from "./roadmap.store";
 import { ROUTING_PROPOSALS_DIR, RoutingProposalStore } from "./routing-proposal.store";
 import { RoutingProposalService } from "./routing-proposal.service";
 
-/** Default roadmap dir, anchored to `.zibby/data/roadmap`. */
+/** Default roadmap dir, anchored to `<data>/roadmap`. */
 export function resolveRoadmapDir(): string {
   return process.env.ROADMAP_DIR ?? dataDir("roadmap");
 }

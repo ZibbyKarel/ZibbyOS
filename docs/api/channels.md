@@ -297,7 +297,7 @@ type ChannelItemState =
   | "replied"; // reply sent
 ```
 
-Stored at `.zibby/data/channels/<integrationId>-<itemId>.json`.
+Stored at `<data>/channels/<integrationId>-<itemId>.json`.
 
 ## SourceLinkBackfillService (Phase 127 follow-up)
 
