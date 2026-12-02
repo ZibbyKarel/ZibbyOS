@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import type { CreateGoalInput, GoalPreset, GoalWithRollup } from "@zibby/contracts";
+import type { GoalPreset, GoalWithRollup } from "@zibby/contracts";
 import {
   Alert,
   Button,
@@ -23,7 +23,7 @@ import { PageContainer } from "../../components/PageContainer/PageContainer";
 import { useCompaniesQuery } from "../companies/queries";
 import { useProjectsQuery } from "../projects/queries";
 import { GoalCard } from "./components/GoalCard";
-import { GoalFormDialog } from "./components/GoalFormDialog";
+import { NewGoalSheet } from "./components/NewGoalSheet";
 import { GoalPresets } from "./components/GoalPresets";
 import { GOAL_FILTERS, type GoalFilter, goalMatchesFilter, presetToCreateBody } from "./goalView";
 import { useCreateGoalMutation } from "./mutations";
@@ -39,7 +39,7 @@ export enum GoalsScreenTestId {
 
 /**
  * `/work/goals`: the operator's mandates with their roll-up, plus the "Připravené cíle"
- * presets. The dialog only births a goal (created paused) and navigates to its detail page,
+ * presets. The sheet only births a goal (created paused) and navigates to its detail page,
  * where editing lives.
  */
 export function GoalsScreen() {
@@ -72,9 +72,6 @@ export function GoalsScreen() {
 
   const open = (id: string) => router.push(`/work/goals/${encodeURIComponent(id)}`);
 
-  const onCreate = (body: CreateGoalInput) =>
-    create.mutate({ body }, { onSuccess: () => open(body.id) });
-
   const addPreset = (preset: GoalPreset) => {
     setPresetPending(preset.id);
     create.mutate(
@@ -106,7 +103,6 @@ export function GoalsScreen() {
       icon="plus"
       intent="ink"
       onClick={() => {
-        create.reset();
         setActionError(null);
         setCreating(true);
       }}
@@ -190,14 +186,7 @@ export function GoalsScreen() {
         </Stack>
       </PageContainer>
 
-      {creating && (
-        <GoalFormDialog
-          error={create.isError ? (apiErrorMessage(create.error) ?? t("actionFailed")) : undefined}
-          onClose={() => setCreating(false)}
-          onCreate={onCreate}
-          pending={create.isPending}
-        />
-      )}
+      {creating && <NewGoalSheet onClose={() => setCreating(false)} />}
     </Container>
   );
 }

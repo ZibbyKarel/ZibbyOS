@@ -18,7 +18,7 @@ import {
   SubNav,
 } from "@zibby/design-system";
 import { CatalogProvider } from "../../../state/store";
-import { NewTaskProvider, useNewTaskPageHotkey } from "../../../features/tasks";
+import { NewTaskProvider } from "../../../features/tasks";
 import { NoteDock } from "../../../features/knowledge/components/NoteDock";
 import { OpenNoteDockProvider } from "../../../features/knowledge/noteDockContext";
 import { ChatProvider, useChat } from "../../../features/chat";
@@ -311,7 +311,6 @@ function AppShellChrome({ children }: { children: ReactNode }) {
   // A first crumb equal to the tab's href or its prefix just repeats the tab.
   const activeSubHrefs = activeTab ? [activeTab.tab.href, activeTab.prefix] : [];
   useCommandPaletteHotkey(() => setPaletteOpen((o) => !o));
-  useNewTaskPageHotkey();
 
   const currentHref = pinHrefFor(pathname, searchParams.toString());
   const onPinRequested = () => setPinDialogOpen(true);

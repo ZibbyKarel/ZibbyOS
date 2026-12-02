@@ -9,7 +9,7 @@ export const ENTRY_AUTO = "auto";
 export interface TaskEntrySelectProps {
   /** `ENTRY_AUTO` (classify) or a department id. */
   entry: string;
-  /** An `@`-mentioned target: it IS the entry while present, so the select mirrors it. */
+  /** An `@`-mentioned target: it IS the entry while present, so the select mirrors it (disabled). */
   mention?: TaskTarget;
   /** Fired with the picked value (an `ENTRY_AUTO` / department id / the mirrored mention key). */
   onPick: (value: string) => void;
@@ -30,11 +30,9 @@ export function TaskEntrySelect({ entry, mention, onPick }: TaskEntrySelectProps
   const value = !mention ? entry : mention.kind === "department" ? mention.id : targetKey(mention);
   return (
     <SelectField
+      disabled={Boolean(mention)}
       label={t("new.field.entry")}
-      onValueChange={(next) => {
-        if (mentionOption && next === mentionOption.value) return;
-        onPick(next);
-      }}
+      onValueChange={onPick}
       options={[
         { value: ENTRY_AUTO, label: t("new.entry.auto") },
         ...departments.list.map((d) => ({ value: d.id, label: d.name })),

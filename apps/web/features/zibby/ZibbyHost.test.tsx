@@ -33,6 +33,8 @@ import type { ZibbyVoice } from "./voice/useZibbyVoice";
 // ---- environment -------------------------------------------------------------------------
 let mockPath = "/dashboard";
 const routerPush = vi.fn();
+const openNewTask = vi.fn();
+vi.mock("../tasks", () => ({ useNewTask: () => ({ open: openNewTask }) }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: routerPush, replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => mockPath,
@@ -271,6 +273,7 @@ const statusDot = () =>
 beforeEach(() => {
   mockPath = "/dashboard";
   routerPush.mockClear();
+  openNewTask.mockClear();
   handoffMutate.mockReset();
   focusInput.mockReset();
   composerProps = undefined;
@@ -654,7 +657,7 @@ describe("ZibbyHost — thread", () => {
     expect(screen.getByTestId(ChatMessageTestId.Interrupted)).toBeInTheDocument();
   });
 
-  it("CREATE TASK hands the conversation up to the reply off to /work/tasks/new", async () => {
+  it("CREATE TASK hands the conversation up to the reply to the new-task sheet", async () => {
     const user = userEvent.setup();
     renderHost();
     await openOverlay();
@@ -671,7 +674,7 @@ describe("ZibbyHost — thread", () => {
       onSuccess: (res: { status: number; body: { text: string } }) => void;
     };
     act(() => onSuccess({ status: 200, body: { text: "Hand-off text" } }));
-    expect(routerPush).toHaveBeenCalledWith("/work/tasks/new?text=Hand-off+text");
+    expect(openNewTask).toHaveBeenCalledWith({ text: "Hand-off text" });
   });
 
   it("CREATE TASK falls back to the reply plus a conversation pointer when the hand-off fails, and carries the department entry", async () => {
@@ -686,10 +689,10 @@ describe("ZibbyHost — thread", () => {
     await user.click(await screen.findByTestId(ChatMessageTestId.CreateTaskButton));
     const { onError } = handoffMutate.mock.calls[0]?.[1] as { onError: () => void };
     act(() => onError());
-    const url = new URL(String(routerPush.mock.calls[0]?.[0]), "http://x");
-    expect(url.searchParams.get("entry")).toBe("dev");
-    expect(url.searchParams.get("text")).toContain("Navrhuju tohle.");
-    expect(url.searchParams.get("text")).toContain("conversation conv-1");
+    const preset = openNewTask.mock.calls[0]?.[0] as { text: string; entry: string };
+    expect(preset.entry).toBe("dev");
+    expect(preset.text).toContain("Navrhuju tohle.");
+    expect(preset.text).toContain("conversation conv-1");
   });
 });
 

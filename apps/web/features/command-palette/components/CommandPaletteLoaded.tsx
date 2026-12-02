@@ -1,6 +1,5 @@
 "use client";
 
-import type { Route } from "next";
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -15,6 +14,7 @@ import { useAppearance } from "../../../state/appearance";
 import { useDepartmentsQuery } from "../../departments/queries";
 import { useAgentsQuery } from "../../agents/queries";
 import { useTaskParentsInfiniteQuery } from "../../tasks/queries";
+import { useNewTask } from "../../tasks";
 import { useGoalsQuery } from "../../goals/queries";
 import { useCompaniesQuery } from "../../companies/queries";
 import { useTeamsQuery } from "../../teams/queries";
@@ -60,6 +60,7 @@ export function CommandPaletteLoaded({
   emptyLabel,
 }: CommandPaletteLoadedProps) {
   const router = useRouter();
+  const { open: openNewTask } = useNewTask();
   const labels = useCommandPaletteLabels();
   const { setTheme } = useAppearance();
   // Flip what is on screen, not the raw choice — `system` resolves via the OS.
@@ -158,7 +159,7 @@ export function CommandPaletteLoaded({
           href: entry.href,
           onSelect: () => {
             if (entry.actionId === "new-task") {
-              router.push("/work/tasks/new" as Route);
+              openNewTask();
               return;
             }
             if (entry.actionId === "approve-next") {
@@ -190,6 +191,7 @@ export function CommandPaletteLoaded({
     query,
     labels,
     router,
+    openNewTask,
     oldestApproval,
     approve,
     onOpenApproval,

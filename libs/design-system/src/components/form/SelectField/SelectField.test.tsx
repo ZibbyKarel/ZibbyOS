@@ -25,6 +25,16 @@ describe("SelectField", () => {
     expect(screen.getByTestId(DropdownTestId.Trigger)).toHaveTextContent("Pick one…");
   });
 
+  it("disabled makes the trigger inert", async () => {
+    const user = userEvent.setup();
+    render(
+      <SelectField disabled label="Model" onValueChange={vi.fn()} options={OPTIONS} value="opus" />,
+    );
+    expect(screen.getByTestId(DropdownTestId.Trigger)).toBeDisabled();
+    await user.click(screen.getByTestId(DropdownTestId.Trigger));
+    expect(screen.queryByTestId(DropdownTestId.Panel)).toBeNull();
+  });
+
   it("opens the dropdown and reports the chosen value", async () => {
     const user = userEvent.setup();
     const onValueChange = vi.fn();

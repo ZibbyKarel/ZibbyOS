@@ -11,11 +11,13 @@ const d = vi.hoisted(() => ({
   items: [] as unknown[],
   pending: false,
   push: vi.fn(),
+  openNewTask: vi.fn(),
   create: vi.fn(),
   remove: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: d.push, replace: vi.fn() }) }));
+vi.mock("../../tasks", () => ({ useNewTask: () => ({ open: d.openNewTask }) }));
 vi.mock("../../todo/queries", () => ({
   useTodoQuery: () => ({ data: { items: d.items }, isPending: d.pending }),
 }));
@@ -141,19 +143,18 @@ describe("TodoWidget", () => {
     expect(p.onOpen).not.toHaveBeenCalled();
   });
 
-  it("Implement pushes /work/tasks/new with text, derived title and todo id; special characters round-trip", async () => {
+  it("Implement opens the new-task sheet with text, derived title and todo id", async () => {
     const text = "Fix a&b #Zibby\nsecond line";
     d.items = [item("todo_9", text)];
     const user = userEvent.setup();
     const p = props();
     renderWithProviders(<TodoWidget {...p} />);
     await user.click(screen.getByTestId(TodoWidgetTestId.Implement));
-    expect(d.push).toHaveBeenCalledTimes(1);
-    const url = new URL(d.push.mock.calls[0]?.[0] as string, "http://x");
-    expect(url.pathname).toBe("/work/tasks/new");
-    expect(url.searchParams.get("text")).toBe(text);
-    expect(url.searchParams.get("title")).toBe("Fix a&b #Zibby");
-    expect(url.searchParams.get("todo")).toBe("todo_9");
+    expect(d.openNewTask).toHaveBeenCalledWith({
+      text,
+      title: "Fix a&b #Zibby",
+      todo: "todo_9",
+    });
     expect(d.remove).not.toHaveBeenCalled();
     expect(p.onOpen).not.toHaveBeenCalled();
   });

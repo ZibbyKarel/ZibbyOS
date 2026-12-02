@@ -54,6 +54,14 @@ export function NewTaskProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      // Option+N / Alt+N works from anywhere, inputs included (a modifier chord like ⌘K). It
+      // matches `e.code`, not `e.key`: on macOS Option+N is a dead key, and `preventDefault`
+      // keeps that tilde out of a focused field.
+      if (e.altKey && !e.metaKey && !e.ctrlKey && e.code === "KeyN") {
+        e.preventDefault();
+        open();
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || target?.isContentEditable) return;
@@ -68,7 +76,7 @@ export function NewTaskProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, []);
+  }, [open]);
 
   const value = useMemo<TaskStore>(() => ({ isOpen, open, close }), [isOpen, open, close]);
 

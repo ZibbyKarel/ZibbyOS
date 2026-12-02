@@ -10,12 +10,11 @@ import {
   Stack,
   Typography,
 } from "@zibby/design-system";
-import type { Route } from "next";
 import { useTranslations } from "next-intl";
-import { useRouter } from "next/navigation";
 import { type MouseEvent, useMemo, useState } from "react";
 import { useNow } from "../../../hooks/useNow";
 import { compactAgo } from "../../../utils/time";
+import { useNewTask } from "../../tasks";
 import { CommandLine, type ScopeKind } from "../../tasks/components/CommandLine/CommandLine";
 import { useCreateTodoMutation, useDeleteTodoMutation } from "../../todo/mutations";
 import { useTodoQuery } from "../../todo/queries";
@@ -36,13 +35,13 @@ const TODO_SCOPE_KINDS: readonly ScopeKind[] = ["company", "team", "project"];
 /**
  * TODO: the operator's quick notes (`/api/todo`) — rows (oldest first); the header `+` toggle
  * shows a chat-style composer below them (`@` agents/workflows/departments, `#` company/team/project, `/` skills). The mention
- * tokens stay in the note's text. Implement opens `/work/tasks/new` prefilled; the task created
+ * tokens stay in the note's text. Implement opens the new-task sheet prefilled; the task created
  * there removes the note server-side.
  */
 export function TodoWidget({ widget, onEmptyChange, onCountChange }: BridgeWidgetProps) {
   const t = useTranslations("bridge.widgets.todo");
   const now = useNow(60_000);
-  const router = useRouter();
+  const { open: openNewTask } = useNewTask();
   const query = useTodoQuery();
   const create = useCreateTodoMutation();
   const remove = useDeleteTodoMutation();
@@ -57,12 +56,7 @@ export function TodoWidget({ widget, onEmptyChange, onCountChange }: BridgeWidge
 
   const implement = (e: MouseEvent, item: TodoItem) => {
     e.stopPropagation();
-    const q = new URLSearchParams({
-      text: item.text,
-      title: todoTaskTitle(item.text),
-      todo: item.id,
-    });
-    router.push(`/work/tasks/new?${q.toString()}` as Route);
+    openNewTask({ text: item.text, title: todoTaskTitle(item.text), todo: item.id });
   };
 
   return (

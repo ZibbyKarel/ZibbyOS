@@ -250,28 +250,15 @@ describe("AppShell", () => {
     }
   });
 
-  it("offers New task in the + New menu except on the new-task page itself", async () => {
-    const { unmount } = renderWithProviders(
+  it("offers New task and New goal in the + New menu", async () => {
+    renderWithProviders(
       <AppShell>
         <div />
       </AppShell>,
     );
     await openMenuOf(AppHeaderTestId.Create);
     expect(screen.getByTestId(`${MenuButtonTestId.Item}-new-task`)).toHaveTextContent("Nový úkol");
-    unmount();
-    mockPath = "/work/tasks/new";
-    try {
-      renderWithProviders(
-        <AppShell>
-          <div />
-        </AppShell>,
-      );
-      await openMenuOf(AppHeaderTestId.Create);
-      expect(screen.queryByTestId(`${MenuButtonTestId.Item}-new-task`)).toBeNull();
-      expect(screen.getByTestId(`${MenuButtonTestId.Item}-new-note`)).toBeInTheDocument();
-    } finally {
-      mockPath = "/chat";
-    }
+    expect(screen.getByTestId(`${MenuButtonTestId.Item}-new-goal`)).toHaveTextContent("Nový cíl");
   });
 
   it("keeps New task / New note out of the sub-nav row", () => {
@@ -414,13 +401,6 @@ describe("AppShell phone layout", () => {
       "aria-current",
       "page",
     );
-  });
-
-  it("hides New task in the + menu on the new-task page", async () => {
-    renderPhone("/work/tasks/new");
-    await userEvent.click(screen.getByTestId(HeaderChromeTestId.NewButton));
-    expect(screen.queryByTestId(`${MenuButtonTestId.Item}-new-task`)).toBeNull();
-    expect(screen.getByTestId(`${MenuButtonTestId.Item}-new-note`)).toBeInTheDocument();
   });
 });
 

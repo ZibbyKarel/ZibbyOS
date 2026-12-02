@@ -207,14 +207,7 @@ export function NewTaskForm({ onClose, preset }: NewTaskFormProps) {
         toolGrants={checkedGrants}
       />
 
-      <TaskEntrySelect
-        entry={entry}
-        mention={target}
-        onPick={(value) => {
-          // While an `@`-mention is present it IS the entry — the select just mirrors it.
-          if (!target) setEntry(value);
-        }}
-      />
+      <TaskEntrySelect entry={entry} mention={target} onPick={setEntry} />
 
       {issue && (
         <Typography size="sm" type="text">

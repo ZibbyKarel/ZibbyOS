@@ -227,7 +227,7 @@ shown as a clearable chip. A per-turn `@`-mention still wins for that one turn.
 Voice is dictation only. The mic is idle-gated while a turn is in flight and
 echo-guarded while any reply is read aloud. The composer offers no attach control
 because the chat API has no attachment channel. A settled reply's
-**Create task** opens `/work/tasks/new?text=…(&entry=<dept>)`. ⌘/Ctrl+K opens
+**Create task** opens the new-task sheet prefilled (text, optional department entry). ⌘/Ctrl+K opens
 the `CommandPaletteHost` (`features/command-palette`), which indexes
 departments, people, tasks, companies, teams, projects,
 workflows, registries, automations, vault notes, settings and gate

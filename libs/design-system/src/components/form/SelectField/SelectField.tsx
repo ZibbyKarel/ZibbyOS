@@ -14,6 +14,8 @@ export interface SelectFieldSingleProps<T extends string = string> extends Selec
   multi?: false;
   value: T;
   onValueChange: (value: T) => void;
+  /** Dims the control and makes it inert. */
+  disabled?: boolean;
   /** Shown in the control while `value` is `""`. */
   placeholder?: string;
 }
@@ -76,6 +78,7 @@ export function SelectField<T extends string = string>(props: SelectFieldProps<T
         ) : (
           <Dropdown<T>
             aria-describedby={describedBy}
+            disabled={props.disabled}
             id={id}
             invalid={invalid}
             onChange={props.onValueChange}

@@ -174,7 +174,7 @@ The PR heartbeat then moves it to `rerun` (failed jobs re-run; `awaiting-approva
 (`fixTaskId` of the `pr-fix-ci` task) or `parked` (gave up, `note`). An interrupted run with
 `state === "running"` gets an error outcome.
 
-`todoId` (from `/work/tasks/new?todo=<id>`) names a TODO note: once the task exists — in any
+`todoId` (the new-task sheet's `todo` preset) names a TODO note: once the task exists — in any
 starting state (queued, running, scheduled, held) — `createTask` deletes the note from the TODO
 list. A missing note is ignored; a failed delete is logged and never fails the create. The id
 is not stored on the task.

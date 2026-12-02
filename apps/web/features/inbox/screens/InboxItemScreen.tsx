@@ -21,6 +21,7 @@ import {
 import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
+import { useNewTask } from "../../tasks";
 import { useMemo } from "react";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
@@ -39,7 +40,6 @@ import {
   itemKey,
   latestTaskId,
   linkedPrOf,
-  newTaskFromIssueHref,
   prListHref,
   zibbyStatus,
 } from "../inbox";
@@ -170,6 +170,7 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
   const t = useTranslations("inboxPage");
   const tCommon = useTranslations("common");
   const router = useRouter();
+  const { open: openNewTask } = useNewTask();
   const now = useNow(60_000);
   const elapsedLabel = useElapsedLabel();
   const prsQuery = useInboxPrsQuery();
@@ -286,7 +287,7 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
             {status === "new" && it.runs.length === 0 && (
               <Button
                 data-testid={InboxItemScreenTestId.Process}
-                onClick={() => router.push(newTaskFromIssueHref(it) as Route)}
+                onClick={() => openNewTask({ issue: it })}
                 size="sm"
               >
                 {t("row.process")}

@@ -87,6 +87,8 @@ interface DropdownBaseProps<T extends string = string> {
    * conveyed to assistive tech via the error message referenced by
    * `aria-describedby` (wired by `Field`), so the trigger stays a plain button. */
   invalid?: boolean;
+  /** Dims the trigger and makes it inert. Single-select only (multi ignores it). */
+  disabled?: boolean;
   /** Category tint — see {@link DropdownTone}. Only meaningful on `variant="inline"`;
    * ignored on `field` (full-width form chrome doesn't carry a category), and
    * overridden by the `open`/`invalid` state colors while either is active. */
@@ -140,6 +142,7 @@ export function Dropdown<T extends string = string>(props: DropdownProps<T>) {
     plain = false,
     id,
     invalid = false,
+    disabled = false,
     tone,
     "aria-label": ariaLabel,
     "aria-describedby": ariaDescribedBy,
@@ -405,7 +408,7 @@ export function Dropdown<T extends string = string>(props: DropdownProps<T>) {
   })();
 
   const triggerClasses = cn(
-    "items-center gap-2 cursor-pointer border transition-colors duration-150 motion-reduce:transition-none",
+    "items-center gap-2 cursor-pointer border transition-colors duration-150 motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50",
     focusRing,
     isField
       ? cn(
@@ -546,6 +549,7 @@ export function Dropdown<T extends string = string>(props: DropdownProps<T>) {
           {...sharedTriggerProps}
           aria-haspopup="listbox"
           className={triggerClasses}
+          disabled={disabled}
           onClick={() => (open ? close() : openMenu())}
           ref={triggerRef as unknown as React.Ref<HTMLButtonElement>}
           type="button"

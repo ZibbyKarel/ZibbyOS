@@ -74,19 +74,7 @@ export function itemKey(item: Pick<InboxRoadmapItem, "id" | "source">): string {
   return item.source.externalKey ?? item.id;
 }
 
-/** TODO 7 — "process" in an issue's detail opens the new-task page linked to that issue. */
-export function newTaskFromIssueHref(item: Pick<InboxRoadmapItem, "projectId" | "id">): string {
-  return `/work/tasks/new?issue=${encodeURIComponent(`${item.projectId}/${item.id}`)}`;
-}
-
-/** The decoded `?issue=` value back into its parts; `null` when it is malformed. */
-export function parseIssueRef(ref: string): { projectId: string; itemId: string } | null {
-  const slash = ref.lastIndexOf("/");
-  if (slash <= 0 || slash === ref.length - 1) return null;
-  return { projectId: ref.slice(0, slash), itemId: ref.slice(slash + 1) };
-}
-
-/** The new-task page's prefill for an issue: a literal English title and the issue as the brief. */
+/** The new-task sheet's prefill for an issue: a literal English title and the issue as the brief. */
 export function issueTaskPrefill(item: Pick<InboxRoadmapItem, "id" | "source" | "description">): {
   title: string;
   text: string;

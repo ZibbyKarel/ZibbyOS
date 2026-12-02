@@ -1,11 +1,11 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import type { Route } from "next";
-import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { HeaderIconButton, HeaderNewButton, Icon, MenuButton } from "@zibby/design-system";
-import { NEW_TASK_PAGE_HREF } from "../../../features/tasks";
+import { NewGoalSheet } from "../../../features/goals/components/NewGoalSheet";
+import { useNewTask } from "../../../features/tasks";
 import { SECTIONS } from "../../../state/config";
 import { useThemeToggle } from "../ThemeToggle/ThemeToggle";
 import { NavLink } from "./NavLink";
@@ -13,8 +13,8 @@ import { NavLink } from "./NavLink";
 const SYSTEM_HREF = SECTIONS.find((s) => s.id === "system")?.href ?? "/system/settings/general";
 const ABOUT_HREF = "/system/settings/status" as Route;
 
-/** "+ New" (zone B; icon-only "+" on the phone): a menu of the create actions — a new task
- *  (the `/work/tasks/new` page, hidden on that page itself) and a new note (the floating window). */
+/** "+ New" (zone B; icon-only "+" on the phone): a menu of the create actions — a new task and a
+ *  new goal (both right-edge sheets) and a new note (the floating window). */
 export function NewMenu({
   iconOnly = false,
   onNewNote,
@@ -23,33 +23,33 @@ export function NewMenu({
   onNewNote: () => void;
 }) {
   const t = useTranslations("shell");
-  const router = useRouter();
-  const pathname = usePathname();
+  const { open: openNewTask } = useNewTask();
+  const [goalOpen, setGoalOpen] = useState(false);
   const items = [
-    ...(pathname === NEW_TASK_PAGE_HREF
-      ? []
-      : [
-          {
-            id: "new-task",
-            label: t("newTask"),
-            icon: "plus" as const,
-            onSelect: () => router.push(NEW_TASK_PAGE_HREF as Route),
-          },
-        ]),
+    { id: "new-task", label: t("newTask"), icon: "plus" as const, onSelect: () => openNewTask() },
+    {
+      id: "new-goal",
+      label: t("newGoal"),
+      icon: "compass" as const,
+      onSelect: () => setGoalOpen(true),
+    },
     { id: "new-note", label: t("newNote"), icon: "edit" as const, onSelect: onNewNote },
   ];
   return (
-    <MenuButton
-      ariaLabel={t("newMenuAria")}
-      items={items}
-      renderTrigger={(props) => (
-        <HeaderNewButton
-          {...props}
-          aria-label={t("newMenuAria")}
-          label={iconOnly ? undefined : t("newMenu")}
-        />
-      )}
-    />
+    <>
+      <MenuButton
+        ariaLabel={t("newMenuAria")}
+        items={items}
+        renderTrigger={(props) => (
+          <HeaderNewButton
+            {...props}
+            aria-label={t("newMenuAria")}
+            label={iconOnly ? undefined : t("newMenu")}
+          />
+        )}
+      />
+      {goalOpen && <NewGoalSheet onClose={() => setGoalOpen(false)} />}
+    </>
   );
 }
 

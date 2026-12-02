@@ -1,8 +1,7 @@
 "use client";
 
-import type { Route } from "next";
-import { useRouter } from "next/navigation";
 import { useCallback } from "react";
+import { useNewTask } from "../../tasks";
 import { useChat } from "../../chat/ChatContext";
 import { useCreateChatHandoffMutation } from "../../chat/mutations";
 
@@ -14,14 +13,14 @@ export interface ZibbyCreateTask {
 }
 
 /**
- * The "CREATE TASK" action of a settled reply → `/work/tasks/new` prefilled with a
+ * The "CREATE TASK" action of a settled reply → new-task sheet prefilled with a
  * hand-off of the conversation up to that reply (the server compacts a long thread and
  * references the full transcript), never just the reply's text. When the hand-off can't be
  * built the form still opens with the reply and a pointer to the conversation, so context is
  * never silently dropped. An explicit department target travels as `entry`.
  */
 export function useZibbyCreateTask(): ZibbyCreateTask {
-  const router = useRouter();
+  const { open: openNewTask } = useNewTask();
   const { conversationId, dockTarget, messages } = useChat();
   const handoff = useCreateChatHandoffMutation();
   const handoffMutate = handoff.mutate;
@@ -30,9 +29,10 @@ export function useZibbyCreateTask(): ZibbyCreateTask {
     (messageId: string) => {
       if (!conversationId) return;
       const goToNewTask = (text: string) => {
-        const params = new URLSearchParams({ text });
-        if (dockTarget?.kind === "department") params.set("entry", dockTarget.id);
-        router.push(`/work/tasks/new?${params.toString()}` as Route);
+        openNewTask({
+          text,
+          ...(dockTarget?.kind === "department" ? { entry: dockTarget.id } : {}),
+        });
       };
       handoffMutate(
         { body: { conversationId, upToMessageId: messageId } },
@@ -47,7 +47,7 @@ export function useZibbyCreateTask(): ZibbyCreateTask {
         },
       );
     },
-    [conversationId, dockTarget, handoffMutate, messages, router],
+    [conversationId, dockTarget, handoffMutate, messages, openNewTask],
   );
 
   return {

@@ -14,10 +14,8 @@ import {
   issueChains,
   issueTaskPrefill,
   linkedPrOf,
-  newTaskFromIssueHref,
   normalizeSearch,
   parentPr,
-  parseIssueRef,
   passesFilters,
   prAncestors,
   prBaseLabel,
@@ -488,14 +486,6 @@ describe("prState", () => {
 });
 
 describe("new task from an issue (TODO 7)", () => {
-  it("links to the new-task page with an encoded issue reference that parses back", () => {
-    const item = makeItem({ projectId: "my api", id: "jira-1-api-1" });
-    const href = newTaskFromIssueHref(item);
-    expect(href).toBe("/work/tasks/new?issue=my%20api%2Fjira-1-api-1");
-    const issue = new URLSearchParams(href.split("?")[1]).get("issue");
-    expect(parseIssueRef(issue ?? "")).toEqual({ projectId: "my api", itemId: "jira-1-api-1" });
-  });
-
   it("prefills the title and the brief from the issue", () => {
     const item = makeItem({
       description: "Webhooks drop on 5xx.",

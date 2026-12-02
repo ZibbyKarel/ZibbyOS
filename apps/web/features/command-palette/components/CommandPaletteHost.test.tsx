@@ -7,6 +7,8 @@ import { renderWithProviders, screen } from "../../../test/render";
 // stub each with one fixture so the test controls exactly what comes back and
 // never hits the network, mirroring `ChatSearch.test.tsx`'s pattern.
 const push = vi.fn();
+const openNewTask = vi.fn();
+vi.mock("../../tasks", () => ({ useNewTask: () => ({ open: openNewTask }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 const { hooks } = vi.hoisted(() => ({
@@ -105,13 +107,13 @@ describe("CommandPaletteHost", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("'New task' navigates to the new-task page", async () => {
+  it("'New task' opens the new-task sheet", async () => {
     const user = userEvent.setup();
     renderWithProviders(<Harness open />);
 
     await user.click(screen.getByTestId(`${CommandPaletteTestId.Item}-new-task`));
 
-    expect(push).toHaveBeenCalledWith("/work/tasks/new");
+    expect(openNewTask).toHaveBeenCalledWith();
   });
 
   it("'Toggle theme' flips the resolved theme (system on a light OS → dark)", async () => {

@@ -636,7 +636,7 @@ components still exist for the knowledge `NoteDock` window.
   soft-delete with a 5 s undo (`features/zibby/conversations`, the `PATCH`/`DELETE`/`clear`/`restore` routes above).
 - **Preserved across navigation, reset by "New conversation":** `ChatProvider` mints `conversationId` once and
   keeps it between routes — the same id keeps `--resume`-ing ZIBBY's `claude` session.
-- "Create task" on a settled reply calls `POST /api/chat/handoff` and opens `/work/tasks/new` prefilled with the
+- "Create task" on a settled reply calls `POST /api/chat/handoff` and opens the new-task sheet prefilled with the
   hand-off text; if that call fails, the form gets the reply plus a pointer to the conversation id.
 
 ## MVP scope

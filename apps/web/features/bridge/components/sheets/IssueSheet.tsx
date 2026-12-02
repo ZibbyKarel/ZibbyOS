@@ -20,6 +20,7 @@ import {
 import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
+import { useNewTask } from "../../../tasks";
 import { useState } from "react";
 import { ChatAboutButton } from "../../../chat/components/ChatAboutButton";
 import { issueChatAbout } from "../../../chat/chatAbout";
@@ -30,7 +31,6 @@ import {
   itemKey,
   latestTaskId,
   linkedPrOf,
-  newTaskFromIssueHref,
   prListHref,
   zibbyStatus,
 } from "../../../inbox/inbox";
@@ -60,6 +60,7 @@ export enum IssueSheetTestId {
 export function IssueSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
   const t = useTranslations();
   const router = useRouter();
+  const { open: openNewTask } = useNewTask();
   const { data } = useInboxItemsQuery();
   const { data: prsData } = useInboxPrsQuery();
   const { data: teams } = useTeamsQuery();
@@ -134,10 +135,7 @@ export function IssueSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
   const primary =
     // Processing is offered only before the first run; after that the runs list carries the issue.
     status === "new" && item.runs.length === 0 ? (
-      <SheetAction
-        intent="primary"
-        onClick={() => router.push(newTaskFromIssueHref(item) as Route)}
-      >
+      <SheetAction intent="primary" onClick={() => openNewTask({ issue: item })}>
         {t("bridge.sheet.issue.process")}
       </SheetAction>
     ) : status === "waiting" ? (

@@ -12,7 +12,7 @@ import { IssueSheet, IssueSheetTestId } from "./IssueSheet";
 import { ApprovalNeedTestId } from "./ApprovalNeed";
 import { TaskSheet } from "./TaskSheet";
 
-const { hooks, approve, push } = vi.hoisted(() => ({
+const { hooks, approve, push, openNewTask } = vi.hoisted(() => ({
   hooks: {
     prs: [] as unknown[],
     items: [] as unknown[],
@@ -21,6 +21,7 @@ const { hooks, approve, push } = vi.hoisted(() => ({
   },
   approve: vi.fn(),
   push: vi.fn(),
+  openNewTask: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("../../../inbox/queries", () => ({
@@ -28,7 +29,10 @@ vi.mock("../../../inbox/queries", () => ({
   useInboxPrsQuery: () => ({ data: { prs: hooks.prs, errors: [] } }),
 }));
 vi.mock("../../../teams", () => ({ useTeamsQuery: () => ({ data: [] }) }));
-vi.mock("../../../tasks", () => ({ useTaskQuery: () => ({ data: hooks.task }) }));
+vi.mock("../../../tasks", () => ({
+  useTaskQuery: () => ({ data: hooks.task }),
+  useNewTask: () => ({ open: openNewTask }),
+}));
 vi.mock("../../../approvals", () => ({
   useApprovalsQuery: () => ({ data: hooks.approvals }),
   useApproveMutation: () => ({ mutate: approve, isPending: false }),
@@ -65,10 +69,11 @@ afterEach(() => {
   hooks.approvals = [];
   approve.mockReset();
   push.mockReset();
+  openNewTask.mockReset();
 });
 
 describe("IssueSheet", () => {
-  it("offers process for a new item (opens the prefilled new-task page); the title links to the source", () => {
+  it("offers process for a new item (opens the new-task sheet linked to the issue); the title links to the source", () => {
     hooks.items = [item("todo")];
     renderWithProviders(<IssueSheet anchor={anchor} id="p/i1" onClose={() => {}} />);
     expect(screen.getByTestId(AnchoredSheetTestId.Title)).toHaveTextContent("Fix login");
@@ -77,7 +82,7 @@ describe("IssueSheet", () => {
     expect(link).toHaveAttribute("target", "_blank");
     expect(screen.queryByText(/Otevřít v Jira/)).toBeNull();
     fireEvent.click(screen.getByText("Zpracovat do úkolu"));
-    expect(push).toHaveBeenCalledWith("/work/tasks/new?issue=p%2Fi1");
+    expect(openNewTask).toHaveBeenCalledWith({ issue: expect.objectContaining({ id: "i1" }) });
   });
 
   it("shows the issue key in the eyebrow with a copy button", () => {

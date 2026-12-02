@@ -503,6 +503,16 @@ describe("NewTaskSheet (Phase 11 unified composer, on the Phase 26 CommandLine)"
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("disables the entry select while an @-mention target is present", () => {
+    render(
+      <NewTaskSheet
+        onClose={vi.fn()}
+        preset={{ target: { kind: "workflow", id: "delivery", name: "Delivery", glyph: "flow" } }}
+      />,
+    );
+    expect(screen.getByLabelText("Vstup")).toBeDisabled();
+  });
+
   it("pre-assigns a workflow via preset.target and dispatches straight to it", async () => {
     const onClose = vi.fn();
     const user = userEvent.setup();
