@@ -1,0 +1,54 @@
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, renderWithProviders as render, screen } from "../../test/render";
+import { ZibbyComposePanel, ZibbyComposePanelTestId } from "./ZibbyComposePanel";
+
+const openDetail = vi.fn();
+vi.mock("../chat/ChatContext", () => ({ useChat: () => ({ openDetail }) }));
+vi.mock("../knowledge/components/NoteDock", () => ({
+  NotePanel: () => <div data-testid="note-panel-stub" />,
+}));
+vi.mock("../tasks", async () => {
+  const { useContext } = await import("react");
+  const { createContext } = await import("react");
+  const Ctx = createContext<((ref: string) => void) | null>(null);
+  return {
+    TaskRunOpenerContext: Ctx,
+    NewTaskSheetBody: ({ preset }: { preset?: { text?: string } }) => {
+      const openRun = useContext(Ctx);
+      return (
+        <button data-testid="form-stub" onClick={() => openRun?.("run-1")} type="button">
+          {preset?.text}
+        </button>
+      );
+    },
+  };
+});
+
+const props = (compose: Parameters<typeof ZibbyComposePanel>[0]["compose"]) => ({
+  compose,
+  full: false,
+  onToggleFull: vi.fn(),
+  onClose: vi.fn(),
+});
+
+describe("ZibbyComposePanel", () => {
+  it("hosts the new-task form with the preset and opens the created run in the slot", () => {
+    render(<ZibbyComposePanel {...props({ kind: "task", preset: { text: "hello" } })} />);
+    const form = screen.getByTestId("form-stub");
+    expect(form).toHaveTextContent("hello");
+    fireEvent.click(form);
+    expect(openDetail).toHaveBeenCalledWith(expect.objectContaining({ kind: "run", id: "run-1" }));
+  });
+
+  it("hosts the note editor", () => {
+    render(<ZibbyComposePanel {...props({ kind: "note" })} />);
+    expect(screen.getByTestId("note-panel-stub")).toBeInTheDocument();
+  });
+
+  it("expand toggles full", () => {
+    const p = props({ kind: "note" });
+    render(<ZibbyComposePanel {...p} />);
+    fireEvent.click(screen.getByTestId(ZibbyComposePanelTestId.Expand));
+    expect(p.onToggleFull).toHaveBeenCalled();
+  });
+});

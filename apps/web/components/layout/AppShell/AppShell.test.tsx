@@ -1,3 +1,4 @@
+import { ZibbyComposePanelTestId } from "../../../features/zibby/ZibbyComposePanel";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -36,6 +37,7 @@ vi.mock("../../../features/autopilot", async (importOriginal) => ({
 }));
 let mockPhone = false;
 vi.mock("../../../features/knowledge/components/NoteDock", () => ({
+  NotePanel: () => null,
   NoteDock: ({ open, onClose }: { open: boolean; onClose: () => void }) => (
     <div data-open={String(open)} data-testid="note-dock-stub">
       <button data-testid="note-dock-close" onClick={onClose} type="button" />
@@ -300,17 +302,15 @@ describe("AppShell header: create menu and Zibby", () => {
     );
   });
 
-  it("opens the note window and closes the Zibby overlay", async () => {
+  it("with the Zibby overlay open, New note docks in its side panel", async () => {
     renderShell();
-    expect(screen.getByTestId("note-dock-stub")).toHaveAttribute("data-open", "false");
     await userEvent.click(screen.getByTestId(ZibbyModeControlTestId.Root));
     expect(screen.getByTestId(ZibbyOverlayTestId.Root)).toBeInTheDocument();
     await openMenuOf(AppHeaderTestId.Create);
     await userEvent.click(screen.getByTestId(`${MenuButtonTestId.Item}-new-note`));
-    expect(screen.getByTestId("note-dock-stub")).toHaveAttribute("data-open", "true");
-    await waitFor(() =>
-      expect(screen.queryByTestId(ZibbyOverlayTestId.Root)).not.toBeInTheDocument(),
-    );
+    expect(screen.getByTestId(ZibbyComposePanelTestId.Root)).toBeInTheDocument();
+    expect(screen.getByTestId("note-dock-stub")).toHaveAttribute("data-open", "false");
+    expect(screen.getByTestId(ZibbyOverlayTestId.Root)).toBeInTheDocument();
   });
 });
 

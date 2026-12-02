@@ -1,6 +1,7 @@
-export { NewTaskProvider, useNewTask, NEW_TASK_SHORTCUT } from "./TaskContext";
+export { NewTaskProvider, useNewTask, useNewTaskRedirect, NEW_TASK_SHORTCUT } from "./TaskContext";
+export { TaskRunOpenerContext } from "./hooks/useTaskSubmit";
 export { NewTaskForm, type NewTaskPreset } from "./components/NewTaskForm";
-export { NewTaskSheet, type NewTaskSheetProps } from "./components/NewTaskSheet";
+export { NewTaskSheet, NewTaskSheetBody, type NewTaskSheetProps } from "./components/NewTaskSheet";
 export {
   TaskCommandLine,
   TaskCommandLineTestId,

@@ -34,33 +34,14 @@ export function appendDictation(body: string, text: string): string {
   return body.trim() ? `${body.trimEnd()} ${text}` : text;
 }
 
-export interface NoteDockProps {
-  open: boolean;
-  onClose: () => void;
-}
-
-/**
- * A markdown note window (DS `ChatDock` frame) with dictation. Stays mounted and returns
- * `null` when closed so the draft survives Esc/close; saves to the vault or a team KB.
- */
-export function NoteDock({ open, onClose }: NoteDockProps) {
+/** The note draft + save logic shared by the floating {@link NoteDock} and the overlay's side panel. */
+export function useNoteDraft(onSaved: () => void) {
   const t = useTranslations("memory");
-  const phone = useIsPhone();
   const { data: teams } = useTeamsQuery();
   const createNote = useCreateNoteMutation();
   const createKbNote = useCreateTeamKbNoteMutation();
   const [body, setBody] = useState("");
   const [target, setTarget] = useState(NOTE_TARGET_VAULT);
-
-  const voice = useVoiceMode({
-    onFinal: (text) => setBody((b) => appendDictation(b, text)),
-  });
-  const voiceOff = voice.off;
-  useEffect(() => {
-    if (!open) voiceOff();
-  }, [open, voiceOff]);
-
-  if (!open) return null;
 
   const options = [
     { value: NOTE_TARGET_VAULT, label: t("noteDock.vault") },
@@ -76,7 +57,7 @@ export function NoteDock({ open, onClose }: NoteDockProps) {
       onSuccess: () => {
         setBody("");
         toastBus.emit({ severity: "ok", message: t("noteDock.saved") });
-        onClose();
+        onSaved();
       },
     };
     const dest = options.some((o) => o.value === target) ? target : NOTE_TARGET_VAULT;
@@ -87,6 +68,32 @@ export function NoteDock({ open, onClose }: NoteDockProps) {
       createKbNote.mutate({ params: { id: dest }, body: { title, body } }, callbacks);
     }
   };
+  return { body, setBody, target, setTarget, options, pending, save };
+}
+
+export interface NoteDockProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+/**
+ * A markdown note window (DS `ChatDock` frame) with dictation. Stays mounted and returns
+ * `null` when closed so the draft survives Esc/close; saves to the vault or a team KB.
+ */
+export function NoteDock({ open, onClose }: NoteDockProps) {
+  const t = useTranslations("memory");
+  const phone = useIsPhone();
+  const { body, setBody, target, setTarget, options, pending, save } = useNoteDraft(onClose);
+
+  const voice = useVoiceMode({
+    onFinal: (text) => setBody((b) => appendDictation(b, text)),
+  });
+  const voiceOff = voice.off;
+  useEffect(() => {
+    if (!open) voiceOff();
+  }, [open, voiceOff]);
+
+  if (!open) return null;
 
   const composer = (
     <Stack align="stretch" direction="col" gap="100">
@@ -149,5 +156,50 @@ export function NoteDock({ open, onClose }: NoteDockProps) {
         />
       }
     />
+  );
+}
+
+export enum NotePanelTestId {
+  Root = "note-panel",
+}
+
+/** The same note editor without the floating frame or dictation — hosted in the chat overlay's side slot. */
+export function NotePanel({ onClose }: { onClose: () => void }) {
+  const t = useTranslations("memory");
+  const { body, setBody, target, setTarget, options, pending, save } = useNoteDraft(onClose);
+  return (
+    <Stack fill data-testid={NotePanelTestId.Root} direction="col" gap="100">
+      <Container data-testid={NoteDockTestId.Target}>
+        <Dropdown
+          aria-label={t("noteDock.target")}
+          onChange={setTarget}
+          options={options}
+          size="sm"
+          value={target}
+          variant="inline"
+        />
+      </Container>
+      <Container grow minHeight="0">
+        <MarkdownEditor
+          fill
+          ariaLabel={t("noteDock.editorLabel")}
+          onChange={setBody}
+          placeholder={t("noteDock.placeholder")}
+          value={body}
+        />
+      </Container>
+      <Stack align="center" direction="row" justify="end">
+        <Button
+          data-testid={NoteDockTestId.Save}
+          disabled={!body.trim() || pending}
+          intent="primary"
+          loading={pending}
+          onClick={save}
+          size="sm"
+        >
+          {t("noteDock.save")}
+        </Button>
+      </Stack>
+    </Stack>
   );
 }

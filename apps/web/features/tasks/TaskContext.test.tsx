@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, renderWithProviders as render, screen } from "../../test/render";
-import { NewTaskProvider } from "./TaskContext";
+import { NewTaskProvider, useNewTaskRedirect } from "./TaskContext";
 
 vi.mock("./components/NewTaskSheet", () => ({
   NewTaskSheet: () => <div data-testid="new-task-sheet" />,
@@ -66,5 +66,35 @@ describe("NewTaskProvider hotkeys", () => {
     unmount();
     press({ altKey: true, code: "KeyN", key: "˜" });
     expect(sheet()).toBeNull();
+  });
+});
+
+describe("useNewTaskRedirect", () => {
+  function Redirecting({ handler }: { handler: () => boolean }) {
+    useNewTaskRedirect(handler);
+    return null;
+  }
+
+  it("a redirect that takes the open keeps the sheet closed (Alt+N and N)", () => {
+    const handler = vi.fn(() => true);
+    render(
+      <NewTaskProvider>
+        <Redirecting handler={handler} />
+      </NewTaskProvider>,
+    );
+    press({ altKey: true, code: "KeyN", key: "˜" });
+    press({ key: "n" });
+    expect(handler).toHaveBeenCalledTimes(2);
+    expect(sheet()).toBeNull();
+  });
+
+  it("a redirect that declines falls through to the sheet", () => {
+    render(
+      <NewTaskProvider>
+        <Redirecting handler={() => false} />
+      </NewTaskProvider>,
+    );
+    press({ altKey: true, code: "KeyN", key: "˜" });
+    expect(sheet()).toBeInTheDocument();
   });
 });

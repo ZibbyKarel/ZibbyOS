@@ -10,6 +10,15 @@ export interface NewTaskSheetProps {
   preset?: NewTaskPreset;
 }
 
+/** The sheet's content (the form, or the automation prompt form) — also hosted by the chat overlay's side panel. */
+export function NewTaskSheetBody({ onClose, preset }: NewTaskSheetProps) {
+  return preset?.automation ? (
+    <AutomationRunForm automationId={preset.automation.id} onClose={onClose} />
+  ) : (
+    <NewTaskForm onClose={onClose} preset={preset} />
+  );
+}
+
 /**
  * THE new-task UI: the {@link NewTaskForm} in the shell's right-edge `Sheet` (the same one the
  * approval sheet falls back to). Opened by `useNewTask().open(preset)`; mount it directly only to
@@ -42,11 +51,7 @@ export function NewTaskSheet({ onClose, preset }: NewTaskSheetProps) {
       width="xl"
     >
       <Container padding={["200", "250"]}>
-        {automation ? (
-          <AutomationRunForm automationId={automation.id} onClose={onClose} />
-        ) : (
-          <NewTaskForm onClose={onClose} preset={preset} />
-        )}
+        <NewTaskSheetBody onClose={onClose} preset={preset} />
       </Container>
     </Sheet>
   );

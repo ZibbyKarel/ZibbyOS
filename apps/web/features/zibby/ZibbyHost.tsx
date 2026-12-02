@@ -23,6 +23,7 @@ import { useChatDock } from "../chat/hooks/useChatDock";
 import type { CommandLineHandle } from "../tasks/components/CommandLine/CommandLine";
 import type { TaskAttachmentSet } from "../tasks/components/TaskAttachments";
 import { ZibbyCanvasPanel } from "./ZibbyCanvasPanel";
+import { ZibbyComposePanel } from "./ZibbyComposePanel";
 import { ZibbyDetailPanel } from "./ZibbyDetailPanel";
 import { ZibbyFilePanel } from "./ZibbyFilePanel";
 import { ZibbyPagePanel } from "./ZibbyPagePanel";
@@ -37,6 +38,7 @@ import { readOrbOrigin } from "./hooks/orbOrigin";
 import { useOnline } from "./hooks/useOnline";
 import { useTransientFlag } from "./hooks/useTransientFlag";
 import { useWindowFileDrag } from "./hooks/useWindowFileDrag";
+import { useNewTaskRedirect } from "../tasks";
 import { useZibbyCreateTask } from "./hooks/useZibbyCreateTask";
 import { useZibbySummon } from "./hooks/useZibbySummon";
 import { usePublishZibbyLive } from "./live/ZibbyLiveContext";
@@ -157,6 +159,9 @@ export function ZibbyHost() {
     detail,
     openDetail,
     closeDetail,
+    compose,
+    openCompose,
+    closeCompose,
     setCanvasMode,
   } = useChat();
 
@@ -294,6 +299,16 @@ export function ZibbyHost() {
   // ---- conversations -----------------------------------------------------------------------
   const conversations = useZibbyConversations({ busy: thinking });
   const { createTask, pendingFor } = useZibbyCreateTask();
+  // While the overlay is open (desktop), every "new task" entry — the New menu, ⌥N, the CREATE TASK
+  // action — renders the same form in the side slot instead of the right-edge sheet behind it.
+  useNewTaskRedirect(
+    dockOpen && !compact
+      ? (preset) => {
+          openCompose({ kind: "task", ...(preset && { preset }) });
+          return true;
+        }
+      : null,
+  );
 
   // While the overlay is open: ⌥ H history, ⌥ N new chat, ⌥ C clear (`event.code` — Option
   // changes `event.key` on macOS), ⌘⇧↵ canvas full/back, ⌘\ close / reopen the last canvas.
@@ -347,8 +362,9 @@ export function ZibbyHost() {
       closeDetail();
       closeFile();
       closePage();
+      closeCompose();
     },
-    [setCanvasMode, closeCanvas, closeWeb, closeDetail, closeFile, closePage],
+    [setCanvasMode, closeCanvas, closeWeb, closeDetail, closeFile, closePage, closeCompose],
   );
   /** `z:key` from the canvas page. ⌥Space is the summon chip's toggle — the overlay is open, so it closes. */
   const onCanvasKey = useCallback(
@@ -518,6 +534,14 @@ export function ZibbyHost() {
             onKey={onCanvasKey}
             onPrefill={onCanvasPrefill}
             onSend={onCanvasSend}
+          />
+        ) : compose && !compact ? (
+          <ZibbyComposePanel
+            compose={compose}
+            full={canvasMode === "full"}
+            key={compose.seq}
+            onClose={closeCompose}
+            onToggleFull={() => setCanvasMode(canvasMode === "full" ? "split" : "full")}
           />
         ) : detail && !compact ? (
           <ZibbyDetailPanel

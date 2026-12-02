@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { InboxRoadmapItem, TaskOutput } from "@zibby/contracts";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
-import { useCallback } from "react";
+import { createContext, useCallback, useContext } from "react";
 import { selectApiResponseBody } from "../../../state/selectApiResponseBody";
 import { issueHref } from "../../inbox/components/IssueRow";
 import { latestTaskId } from "../../inbox/inbox";
@@ -21,6 +21,9 @@ export type TaskSubmitResult =
   | { outcome: "dispatched"; runRef: string }
   | { outcome: "pending"; task: { id: string } }
   | { outcome: "scheduled"; task: { scheduledAt: number } };
+
+/** Set where navigating away is wrong (the chat overlay's side panel): shows the created run in place instead of routing to it. */
+export const TaskRunOpenerContext = createContext<((runRef: string) => void) | null>(null);
 
 export interface UseTaskSubmitArgs {
   title: string;
@@ -93,6 +96,7 @@ export function useTaskSubmit({
   todoId,
 }: UseTaskSubmitArgs): UseTaskSubmit {
   const router = useRouter();
+  const openRun = useContext(TaskRunOpenerContext);
   const queryClient = useQueryClient();
   const { mutate: processIssue, isPending: processingIssue } = useProcessInboxItemMutation();
   const { mutate: createTask, isPending: creatingTask } = useCreateTaskMutation();
@@ -107,6 +111,14 @@ export function useTaskSubmit({
       // A dispatched run opens by its run ref; a `pending` task opens by its task id —
       // the feed row flips from the pending task to its run in place, and the Archive
       // screen keeps the selection because it matches `runId` OR `taskId`.
+      if (result.outcome === "dispatched" && openRun) {
+        openRun(result.runRef);
+        return;
+      }
+      if (result.outcome === "pending" && openRun) {
+        openRun(result.task.id);
+        return;
+      }
       if (result.outcome === "dispatched") {
         router.push(`/activity/runs/${encodeURIComponent(result.runRef)}`);
         onClose();
@@ -120,7 +132,7 @@ export function useTaskSubmit({
       setScheduledWhen(whenLabel(result.task.scheduledAt, now));
       setTimeout(onClose, CONFIRM_LINGER_MS);
     },
-    [router, onClose, now, setScheduledWhen, onLaunched, todoId, queryClient],
+    [router, openRun, onClose, now, setScheduledWhen, onLaunched, todoId, queryClient],
   );
 
   const submitSingle = useCallback(

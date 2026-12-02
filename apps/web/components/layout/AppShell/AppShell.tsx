@@ -300,7 +300,7 @@ function AppShellChrome({ children }: { children: ReactNode }) {
   const approvalSheet = useApprovalSheetParam();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [pinDialogOpen, setPinDialogOpen] = useState(false);
-  const { setDockOpen } = useChat();
+  const { dockOpen, setDockOpen, openCompose } = useChat();
   const [noteOpen, setNoteOpen] = useState(false);
   const [crumbSlot, setCrumbSlot] = useState<HTMLElement | null>(null);
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
@@ -315,6 +315,8 @@ function AppShellChrome({ children }: { children: ReactNode }) {
   const currentHref = pinHrefFor(pathname, searchParams.toString());
   const onPinRequested = () => setPinDialogOpen(true);
   const openNote = () => {
+    // With the overlay open (desktop) the note editor docks in its side slot.
+    if (dockOpen && !phone) return openCompose({ kind: "note" });
     // Close Zibby so its mic turns off and its Esc listener does not also close the note.
     setDockOpen(false);
     setNoteOpen(true);

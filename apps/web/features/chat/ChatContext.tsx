@@ -21,6 +21,7 @@ import {
   useState,
 } from "react";
 import type { BridgeSelection } from "../bridge/widgets/registry";
+import type { NewTaskPreset } from "../tasks";
 
 /** localStorage key the conversation id survives a full page reload under. */
 const CHAT_CONVERSATION_KEY = "zibby.chat.conversationId";
@@ -122,8 +123,18 @@ interface ChatStore {
   detail: BridgeSelection | null;
   openDetail: (selection: BridgeSelection) => void;
   closeDetail: () => void;
+  /** The new-task form / note editor open beside the chat; shares the side slot too. */
+  compose: OpenCompose | null;
+  openCompose: (compose: OpenCompose) => void;
+  closeCompose: () => void;
   setCanvasMode: (mode: CanvasMode) => void;
 }
+
+/** What the side slot's compose panel shows: the canonical new-task form (preset-driven) or a new note. */
+export type OpenCompose = ({ kind: "task"; preset?: NewTaskPreset } | { kind: "note" }) & {
+  /** Bumped per open so re-opening with a new preset remounts (re-seeds) the form. Set by `openCompose`. */
+  seq?: number;
+};
 
 export interface OpenCanvas {
   id: string;
@@ -190,13 +201,20 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     conversationId: string | null;
   } | null>(null);
   const page = openedPage?.conversationId === conversationId ? openedPage.page : null;
-  // Canvas, web, file, page and detail share the one side slot: opening one replaces the others.
+  const [openedCompose, setOpenedCompose] = useState<{
+    compose: OpenCompose;
+    conversationId: string | null;
+  } | null>(null);
+  const composeSeq = useRef(0);
+  const compose = openedCompose?.conversationId === conversationId ? openedCompose.compose : null;
+  // Canvas, web, file, page, detail and compose share the one side slot: opening one replaces the others.
   const clearSide = useCallback(() => {
     setOpenedCanvas(null);
     setOpenedWeb(null);
     setOpenedFile(null);
     setOpenedPage(null);
     setOpenedDetail(null);
+    setOpenedCompose(null);
   }, []);
   const openCanvas = useCallback(
     (next: OpenCanvas) => {
@@ -244,6 +262,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [conversationId, detail, clearSide],
   );
   const closeDetail = useCallback(() => setOpenedDetail(null), []);
+  const openCompose = useCallback(
+    (next: OpenCompose) => {
+      clearSide();
+      setOpenedCompose({ compose: { ...next, seq: ++composeSeq.current }, conversationId });
+      setCanvasMode("split");
+    },
+    [conversationId, clearSide],
+  );
+  const closeCompose = useCallback(() => setOpenedCompose(null), []);
   const [about, setAboutState] = useState<ChatAbout | null>(null);
   // Mirror of `about` that is current synchronously, so `openAbout` can stay
   // identity-stable and never read a stale closure between two calls.
@@ -351,6 +378,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       detail,
       openDetail,
       closeDetail,
+      compose,
+      openCompose,
+      closeCompose,
       setCanvasMode,
     }),
     [
@@ -382,6 +412,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       detail,
       openDetail,
       closeDetail,
+      compose,
+      openCompose,
+      closeCompose,
     ],
   );
 

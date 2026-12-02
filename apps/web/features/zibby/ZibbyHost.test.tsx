@@ -34,7 +34,10 @@ import type { ZibbyVoice } from "./voice/useZibbyVoice";
 let mockPath = "/dashboard";
 const routerPush = vi.fn();
 const openNewTask = vi.fn();
-vi.mock("../tasks", () => ({ useNewTask: () => ({ open: openNewTask }) }));
+vi.mock("../tasks", () => ({
+  useNewTask: () => ({ open: openNewTask }),
+  useNewTaskRedirect: () => undefined,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: routerPush, replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => mockPath,
