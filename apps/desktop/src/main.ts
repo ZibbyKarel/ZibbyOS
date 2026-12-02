@@ -180,7 +180,10 @@ function pipeChildLogs(child: ChildProcess, label: "api" | "web"): void {
     log.write(chunk);
     process.stderr.write(`[${label}] ${chunk}`);
   });
-  child.once("exit", () => log.end());
+  child.once("exit", (code, signal) => {
+    log.write(`--- ${new Date().toISOString()} ${label} exit code=${code} signal=${signal} ---\n`);
+    log.end();
+  });
 }
 
 /** History navigation for the swipe gesture and Cmd+[ / Cmd+]; a no-op at either end. */

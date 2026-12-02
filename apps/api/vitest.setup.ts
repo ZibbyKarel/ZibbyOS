@@ -4,6 +4,21 @@ import { join, relative, sep } from "node:path";
 import "reflect-metadata";
 import { TEST_SYSTEM_CONFIG } from "./src/system/system-config.fixture";
 
+// Run inside a ZIBBY agent run (ZIBBY_INTENT_DIR is always set by agentSpawnEnv): the
+// live run's coordination env leaked into tests and the hook test wrote fixtures into
+// the LIVE stage's intent dir, so the live API denied a fixture intent and killed the
+// agent's own process group. Drop the run/API-scoped vars so the isolation below applies.
+if (process.env.ZIBBY_INTENT_DIR) {
+  for (const key of Object.keys(process.env)) {
+    if (
+      /^(ZIBBY_|OPENCODE_)/.test(key) ||
+      ["PORT", "CANVAS_PORT", "CORS_ORIGIN", "AGENT_RUNNER_MODE", "CLAUDE_BIN"].includes(key)
+    ) {
+      delete process.env[key];
+    }
+  }
+}
+
 /**
  * Phase 12.5 — global e2e isolation barrier (the meta-circular safety net).
  *
