@@ -22,7 +22,7 @@ focused on what happens _inside_ the spawned process and its supervision.
 | Preflight            | `apps/api/src/runner/claude-preflight.service.ts`     | `ClaudePreflightService` — "can this machine run `claude -p` right now?"                 |
 | Tool mapping         | `apps/api/src/runner/claude-tools.ts`                 | internal tool tokens (`read`/`write`/`bash`/...) → Claude tool/rule strings              |
 | Stream formatting    | `apps/api/src/runner/claude-stream-format.ts`         | flattens `stream-json` events into readable log lines                                    |
-| Limit detection      | `apps/api/src/runner/detect-limit.ts`                 | pure regex scan for usage-limit/rate-limit signals in output                             |
+| Limit detection      | `apps/api/src/runner/detect-limit.ts`                 | pure regex scan for Claude usage-limit messages in output                                |
 | Command materializer | `apps/api/src/runner/command-materializer.service.ts` | materializes enabled custom slash commands as a `zibby` plugin in the run sandbox        |
 | Module               | `apps/api/src/runner/claude-run.module.ts`            | provides `ClaudeRunCommandService`/`ClaudePreflightService`/`CommandMaterializerService` |
 
@@ -227,9 +227,11 @@ log can't OOM the process; callers loop on `nextOffset` until `done`.
 
 ### Usage-limit pause (`paused-limit`)
 
-`detect-limit.ts`'s `detectLimit(text)` scans output for Claude usage-limit /
-generic rate-limit / bare-429 patterns (priority order, most specific first —
-the specific pattern also carries a reset epoch). A child that exits on the
+`detect-limit.ts`'s `detectLimit(text)` scans output for Claude's own usage-limit
+messages only (priority order, most specific first — the specific pattern also
+carries a reset epoch). Generic `rate limit` / `429` patterns are deliberately
+absent: the scanned text includes tool output (source files an agent read), so
+they paused healthy runs. A child that exits on the
 error path **and** saw a limit signal is reclassified `paused-limit` instead
 of `error`; `completeLimitPause` resolves the resume epoch (via the injected
 `resolveResumeAt`, or the detected value, or a 30-minute fallback), stashes the

@@ -13,6 +13,8 @@ const NO_HIT: LimitDetection = { hit: false, resetsAt: null };
  * order — the first that matches wins (the most specific, which also carries the
  * reset epoch, is tried first).
  */
+// No generic `rate limit` / `429` patterns: the scanned text includes tool output (files
+// the agent read, e.g. `RateLimitedError` in source), so they paused healthy runs.
 const PATTERNS = [
   /** Claude Code's own message, with a trailing reset epoch (seconds). */
   /Claude(?:\s+AI)?\s+usage\s+limit\s+reached\s*\|\s*(\d+)/i,
@@ -20,10 +22,6 @@ const PATTERNS = [
   /You(?:'|’)ve\s+hit\s+your\s+(?:[\w-]+\s+){0,2}limit\b(?:[^\n"]*?Resets\s+at\s+(\d{4}-\d\d-\d\dT[\d:.]+Z))?/i,
   /** Same message without a parseable reset. */
   /Claude(?:\s+AI)?\s+usage\s+limit\s+reached/i,
-  /** Generic rate-limit phrasing. */
-  /\b(?:rate[- ]?limit(?:ed|ing)?|too\s+many\s+requests)\b/i,
-  /** A bare HTTP 429. */
-  /\b(?:HTTP\s*)?429\b/,
 ] as const;
 
 /** A captured reset: epoch seconds or an ISO timestamp → epoch ms. */

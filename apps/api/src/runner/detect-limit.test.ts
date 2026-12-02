@@ -29,13 +29,10 @@ describe("detectLimit", () => {
     });
   });
 
-  it("matches generic rate-limit phrasing", () => {
-    expect(detectLimit("Error: rate limited, slow down").hit).toBe(true);
-    expect(detectLimit("429 Too Many Requests").hit).toBe(true);
-  });
-
-  it("matches a bare HTTP 429", () => {
-    expect(detectLimit("server returned HTTP 429").hit).toBe(true);
+  it("ignores generic rate-limit / 429 text (agents read such code)", () => {
+    expect(detectLimit("Error: rate limited, slow down").hit).toBe(false);
+    expect(detectLimit("case ErrorCode.RateLimitedError: // surface a 429").hit).toBe(false);
+    expect(detectLimit("server returned HTTP 429").hit).toBe(false);
   });
 
   it("does not flag ordinary output", () => {
