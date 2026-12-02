@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { Button, Container, Stack, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { chatSelection } from "../chat/chatDetail";
@@ -11,6 +12,9 @@ export enum ZibbyComposePanelTestId {
   Root = "zibby-compose-panel",
   Expand = "zibby-compose-panel-expand",
 }
+
+// The task brief survives a panel close (X / Esc); only a submit or the form's own Cancel drops it.
+let taskDraft = "";
 
 export interface ZibbyComposePanelProps {
   compose: OpenCompose;
@@ -34,9 +38,24 @@ export function ZibbyComposePanel({
   const tTasks = useTranslations("tasks");
   const tShell = useTranslations("shell");
   const { openDetail } = useChat();
+  const root = useRef<HTMLDivElement>(null);
+  // Focus moves into the first field on open and returns to where it was on close.
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    root.current?.querySelector<HTMLElement>("textarea, input, [contenteditable='true']")?.focus();
+    return () => {
+      if (previous?.isConnected) previous.focus();
+    };
+  }, []);
   const title = compose.kind === "note" ? tShell("newNote") : tTasks("dialogTitle");
   return (
-    <Container data-testid={ZibbyComposePanelTestId.Root} height="100%">
+    <Container
+      aria-label={title}
+      data-testid={ZibbyComposePanelTestId.Root}
+      height="100%"
+      ref={root}
+      role="region"
+    >
       <Stack fill direction="col" gap="0">
         <Container padding={["75", "100"]}>
           <Stack align="center" direction="row" justify="between">
@@ -69,7 +88,20 @@ export function ZibbyComposePanel({
             <NotePanel onClose={onClose} />
           ) : (
             <TaskRunOpenerContext value={(runRef) => openDetail(chatSelection("run", runRef))}>
-              <NewTaskSheetBody onClose={onClose} preset={compose.preset} />
+              <NewTaskSheetBody
+                onClose={() => {
+                  taskDraft = "";
+                  onClose();
+                }}
+                onDraftChange={(text) => {
+                  taskDraft = text;
+                }}
+                preset={
+                  compose.preset?.text || !taskDraft
+                    ? compose.preset
+                    : { ...compose.preset, text: taskDraft }
+                }
+              />
             </TaskRunOpenerContext>
           )}
         </Container>

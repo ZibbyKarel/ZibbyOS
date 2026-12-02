@@ -38,7 +38,7 @@ import { readOrbOrigin } from "./hooks/orbOrigin";
 import { useOnline } from "./hooks/useOnline";
 import { useTransientFlag } from "./hooks/useTransientFlag";
 import { useWindowFileDrag } from "./hooks/useWindowFileDrag";
-import { useNewTaskRedirect } from "../tasks";
+import { type NewTaskPreset, useNewTaskRedirect } from "../tasks";
 import { useZibbyCreateTask } from "./hooks/useZibbyCreateTask";
 import { useZibbySummon } from "./hooks/useZibbySummon";
 import { usePublishZibbyLive } from "./live/ZibbyLiveContext";
@@ -301,14 +301,14 @@ export function ZibbyHost() {
   const { createTask, pendingFor } = useZibbyCreateTask();
   // While the overlay is open (desktop), every "new task" entry — the New menu, ⌥N, the CREATE TASK
   // action — renders the same form in the side slot instead of the right-edge sheet behind it.
-  useNewTaskRedirect(
-    dockOpen && !compact
-      ? (preset) => {
-          openCompose({ kind: "task", ...(preset && { preset }) });
-          return true;
-        }
-      : null,
+  const redirectNewTask = useCallback(
+    (preset?: NewTaskPreset) => {
+      openCompose({ kind: "task", ...(preset && { preset }) });
+      return true;
+    },
+    [openCompose],
   );
+  useNewTaskRedirect(dockOpen && !compact ? redirectNewTask : null);
 
   // While the overlay is open: ⌥ H history, ⌥ N new chat, ⌥ C clear (`event.code` — Option
   // changes `event.key` on macOS), ⌘⇧↵ canvas full/back, ⌘\ close / reopen the last canvas.

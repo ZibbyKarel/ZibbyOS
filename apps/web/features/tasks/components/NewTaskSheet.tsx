@@ -11,11 +11,15 @@ export interface NewTaskSheetProps {
 }
 
 /** The sheet's content (the form, or the automation prompt form) — also hosted by the chat overlay's side panel. */
-export function NewTaskSheetBody({ onClose, preset }: NewTaskSheetProps) {
+export function NewTaskSheetBody({
+  onClose,
+  preset,
+  onDraftChange,
+}: NewTaskSheetProps & { onDraftChange?: (text: string) => void }) {
   return preset?.automation ? (
     <AutomationRunForm automationId={preset.automation.id} onClose={onClose} />
   ) : (
-    <NewTaskForm onClose={onClose} preset={preset} />
+    <NewTaskForm onClose={onClose} onDraftChange={onDraftChange} preset={preset} />
   );
 }
 

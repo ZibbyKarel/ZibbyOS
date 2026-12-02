@@ -2,7 +2,7 @@ import userEvent from "@testing-library/user-event";
 import { ChatDockTestId, DropdownTestId, MarkdownEditorTestId } from "@zibby/design-system";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderWithProviders as render, screen, within } from "../../../test/render";
-import { NoteDock, NoteDockTestId, appendDictation, noteTitle } from "./NoteDock";
+import { NoteDock, NoteDockTestId, appendDictation, noteTitle, resetNoteDraft } from "./NoteDock";
 
 type MutateOpts = { onSuccess?: () => void };
 const createNote = vi.fn((_vars: unknown, opts?: MutateOpts) => opts?.onSuccess?.());
@@ -62,6 +62,7 @@ describe("appendDictation", () => {
 
 describe("NoteDock", () => {
   beforeEach(() => {
+    resetNoteDraft();
     voiceState.interim = "";
     createNote.mockClear();
     createKbNote.mockClear();

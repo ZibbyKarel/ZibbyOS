@@ -54,6 +54,8 @@ export interface NewTaskPreset {
 export interface NewTaskFormProps {
   onClose: () => void;
   preset?: NewTaskPreset;
+  /** Mirrors the brief text as it is typed (the chat overlay's panel keeps it across a close). */
+  onDraftChange?: (text: string) => void;
 }
 
 /**
@@ -76,7 +78,7 @@ export interface NewTaskFormProps {
  * to decide whether the Loop editor should appear; the actual dispatch happens
  * inside CommandLine via {@link useTaskSubmit}.
  */
-export function NewTaskForm({ onClose, preset }: NewTaskFormProps) {
+export function NewTaskForm({ onClose, preset, onDraftChange }: NewTaskFormProps) {
   const t = useTranslations("tasks");
   const tWork = useTranslations("tasksWork");
   const { data: projects } = useProjectsQuery();
@@ -203,7 +205,10 @@ export function NewTaskForm({ onClose, preset }: NewTaskFormProps) {
         onClose={onClose}
         onProjectChange={setTaskProjectId}
         onTargetChange={setTarget}
-        onTextChange={setText}
+        onTextChange={(next) => {
+          setText(next);
+          onDraftChange?.(next);
+        }}
         output={output.output}
         rows={10}
         showAttach={!issue}

@@ -13,10 +13,21 @@ vi.mock("../tasks", async () => {
   const Ctx = createContext<((ref: string) => void) | null>(null);
   return {
     TaskRunOpenerContext: Ctx,
-    NewTaskSheetBody: ({ preset }: { preset?: { text?: string } }) => {
+    NewTaskSheetBody: ({
+      preset,
+      onDraftChange,
+    }: {
+      preset?: { text?: string };
+      onDraftChange?: (t: string) => void;
+    }) => {
       const openRun = useContext(Ctx);
       return (
-        <button data-testid="form-stub" onClick={() => openRun?.("run-1")} type="button">
+        <button
+          data-testid="form-stub"
+          onClick={() => openRun?.("run-1")}
+          onFocus={() => onDraftChange?.("typed draft")}
+          type="button"
+        >
           {preset?.text}
         </button>
       );
@@ -50,5 +61,13 @@ describe("ZibbyComposePanel", () => {
     render(<ZibbyComposePanel {...p} />);
     fireEvent.click(screen.getByTestId(ZibbyComposePanelTestId.Expand));
     expect(p.onToggleFull).toHaveBeenCalled();
+  });
+
+  it("keeps the typed brief across a close and re-seeds it on reopen", () => {
+    const first = render(<ZibbyComposePanel {...props({ kind: "task" })} />);
+    fireEvent.focus(screen.getByTestId("form-stub"));
+    first.unmount();
+    render(<ZibbyComposePanel {...props({ kind: "task" })} />);
+    expect(screen.getByTestId("form-stub")).toHaveTextContent("typed draft");
   });
 });

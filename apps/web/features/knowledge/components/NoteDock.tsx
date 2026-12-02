@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { Button, ChatDock, Container, Dropdown, MarkdownEditor, Stack } from "@zibby/design-system";
 import { toastBus } from "../../../components/Toaster/toastBus";
@@ -34,14 +34,33 @@ export function appendDictation(body: string, text: string): string {
   return body.trim() ? `${body.trimEnd()} ${text}` : text;
 }
 
+// One note draft for the whole app: the floating NoteDock and the chat overlay's panel edit the same
+// text (module store, survives close/unmount; cleared on save).
+// ponytail: module-level singleton, move to a context if per-tree isolation is ever needed.
+let draft = { body: "", target: NOTE_TARGET_VAULT };
+const draftListeners = new Set<() => void>();
+const setDraft = (patch: Partial<typeof draft>) => {
+  draft = { ...draft, ...patch };
+  draftListeners.forEach((l) => l());
+};
+/** Test seam: drop the shared draft. */
+export const resetNoteDraft = () => setDraft({ body: "", target: NOTE_TARGET_VAULT });
+const subscribeDraft = (l: () => void) => {
+  draftListeners.add(l);
+  return () => void draftListeners.delete(l);
+};
+const getDraft = () => draft;
+
 /** The note draft + save logic shared by the floating {@link NoteDock} and the overlay's side panel. */
 export function useNoteDraft(onSaved: () => void) {
   const t = useTranslations("memory");
   const { data: teams } = useTeamsQuery();
   const createNote = useCreateNoteMutation();
   const createKbNote = useCreateTeamKbNoteMutation();
-  const [body, setBody] = useState("");
-  const [target, setTarget] = useState(NOTE_TARGET_VAULT);
+  const { body, target } = useSyncExternalStore(subscribeDraft, getDraft, getDraft);
+  const setBody = (next: string | ((prev: string) => string)) =>
+    setDraft({ body: typeof next === "function" ? next(draft.body) : next });
+  const setTarget = (next: string) => setDraft({ target: next });
 
   const options = [
     { value: NOTE_TARGET_VAULT, label: t("noteDock.vault") },
@@ -55,7 +74,7 @@ export function useNoteDraft(onSaved: () => void) {
     const title = noteTitle(body) || t("noteDock.untitled");
     const callbacks = {
       onSuccess: () => {
-        setBody("");
+        setDraft({ body: "" });
         toastBus.emit({ severity: "ok", message: t("noteDock.saved") });
         onSaved();
       },

@@ -185,13 +185,19 @@ export function useTaskSubmit({
         {
           onSuccess: (res) => {
             const taskId = latestTaskId(res.body);
+            // In the chat overlay the created task opens in its panel, not behind it.
+            if (openRun) {
+              if (taskId) openRun(taskId);
+              else onClose();
+              return;
+            }
             router.push((taskId ? `/work/tasks/${taskId}` : issueHref(linked)) as Route);
             onClose();
           },
         },
       );
     },
-    [processIssue, title, composedText, chosenTarget, router, onClose],
+    [processIssue, title, composedText, chosenTarget, router, openRun, onClose],
   );
 
   const submitLoop = useCallback(
