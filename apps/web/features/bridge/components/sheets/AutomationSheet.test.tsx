@@ -2,12 +2,16 @@ import type { AutomationView } from "@zibby/contracts";
 import { AnchoredSheetTestId } from "@zibby/design-system";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { RunAutomationDialogTestId } from "../../../automations/components/RunAutomationDialog";
 import { renderWithProviders, screen, within } from "../../../../test/render";
 import { AutomationFiresTestId } from "../../../automations/components/AutomationFires";
 import { AutomationSheet, AutomationSheetTestId } from "./AutomationSheet";
 
-const d = vi.hoisted(() => ({ trigger: vi.fn(), push: vi.fn(), lastFire: undefined as unknown }));
+const d = vi.hoisted(() => ({
+  open: vi.fn(),
+  trigger: vi.fn(),
+  push: vi.fn(),
+  lastFire: undefined as unknown,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: d.push }),
   usePathname: () => "/",
@@ -23,6 +27,7 @@ const automation: AutomationView = {
   system: false,
 };
 
+vi.mock("../../../tasks", () => ({ useNewTask: () => ({ open: d.open }) }));
 vi.mock("../../../automations/queries", () => ({
   useAutomationsQuery: () => ({ data: [{ ...automation, lastFire: d.lastFire }] }),
 }));
@@ -64,8 +69,8 @@ describe("AutomationSheet", () => {
       "Review yesterday's PRs",
     );
     await userEvent.click(screen.getByTestId(AutomationSheetTestId.RunNow));
-    await userEvent.click(screen.getByTestId(RunAutomationDialogTestId.Run));
-    expect(d.trigger).toHaveBeenCalledWith({ params: { id: "nightly" }, body: {} });
+    expect(d.open).toHaveBeenCalledWith({ automation: { id: "nightly", name: "Nightly review" } });
+    expect(d.trigger).not.toHaveBeenCalled();
   });
 
   it("the title opens the automation detail page", async () => {

@@ -19,7 +19,7 @@ import { useAutomationsQuery } from "../../../automations/queries";
 import { useCronLabel } from "../../../automations/useCronLabel";
 import { SCHEDULE_TIME_ZONE, nextCronRun } from "../../../automations/schedule";
 import { AutomationFireLog } from "../../../automations/components/AutomationFireLog";
-import { RunAutomationDialog } from "../../../automations/components/RunAutomationDialog";
+import { useNewTask } from "../../../tasks";
 import { AutomationFireStatus } from "../../../automations/components/AutomationFires";
 import { formatDuration } from "../../../../utils/time";
 import { type SheetProps, geometry } from "./sheetTypes";
@@ -67,7 +67,7 @@ export function AutomationSheet({ id, anchor, onClose, frame }: SheetProps) {
   const { data: automations } = useAutomationsQuery();
   const trigger = useTriggerAutomationMutation();
   const [now] = useState(() => new Date());
-  const [runDialog, setRunDialog] = useState(false);
+  const { open: openNewTask } = useNewTask();
 
   const automation = automations?.find((x) => x.id === id);
   if (!automation) return null;
@@ -96,7 +96,7 @@ export function AutomationSheet({ id, anchor, onClose, frame }: SheetProps) {
             intent="primary"
             onClick={() =>
               automationTakesPrompt(automation.target)
-                ? setRunDialog(true)
+                ? openNewTask({ automation: { id, name: automation.name ?? id } })
                 : trigger.mutate({ params: { id }, body: {} })
             }
           >
@@ -187,7 +187,6 @@ export function AutomationSheet({ id, anchor, onClose, frame }: SheetProps) {
           </SheetBlock>
         </SheetSection>
       </AnchoredSheet>
-      {runDialog && <RunAutomationDialog automationId={id} onClose={() => setRunDialog(false)} />}
     </>
   );
 }

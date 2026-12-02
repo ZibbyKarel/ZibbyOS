@@ -27,9 +27,9 @@ import { QueryLoading } from "../../components/LoadingState/QueryLoading";
 import { PageContainer } from "../../components/PageContainer/PageContainer";
 import { AutomationFormFields, useAutomationFormState } from "./components/AutomationFormFields";
 import { AutomationEngineFields } from "./components/AutomationEngineFields";
+import { useNewTask } from "../tasks";
 import { TriggerFields } from "./components/TriggerFields";
 import { AutomationFires } from "./components/AutomationFires";
-import { RunAutomationDialog } from "./components/RunAutomationDialog";
 import {
   useDeleteAutomationMutation,
   useTriggerAutomationMutation,
@@ -86,7 +86,7 @@ function AutomationEditor({ automation }: { automation: Automation }) {
   const deleteAutomation = useDeleteAutomationMutation();
   const triggerAutomation = useTriggerAutomationMutation();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [runDialog, setRunDialog] = useState(false);
+  const { open: openNewTask } = useNewTask();
   const quickActions = useQuickActionsQuery().data;
   const { update: updateQuickActions, pending: pinPending } = useUpdateQuickActions(
     quickActions ?? [],
@@ -191,7 +191,7 @@ function AutomationEditor({ automation }: { automation: Automation }) {
                 loading={triggerAutomation.isPending}
                 onClick={() =>
                   automationTakesPrompt(automation.target)
-                    ? setRunDialog(true)
+                    ? openNewTask({ automation: { id: automation.id, name } })
                     : triggerAutomation.mutate({ params: { id: automation.id }, body: {} })
                 }
                 size="sm"
@@ -303,9 +303,6 @@ function AutomationEditor({ automation }: { automation: Automation }) {
         </Stack>
       </PageContainer>
 
-      {runDialog && (
-        <RunAutomationDialog automationId={automation.id} onClose={() => setRunDialog(false)} />
-      )}
       {confirmDelete && (
         <ConfirmDeleteDialog
           body={t("deleteBody", { name })}

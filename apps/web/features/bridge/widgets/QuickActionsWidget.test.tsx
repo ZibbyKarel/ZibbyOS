@@ -17,9 +17,11 @@ const d = vi.hoisted(() => ({
   agents: undefined as unknown[] | undefined,
   workflows: undefined as unknown[] | undefined,
   create: vi.fn(),
+  openNewTask: vi.fn(),
   set: vi.fn(),
 }));
 
+vi.mock("../../tasks/TaskContext", () => ({ useNewTask: () => ({ open: d.openNewTask }) }));
 vi.mock("../../automations/queries", () => ({ useAutomationsQuery: () => ({ data: [] }) }));
 vi.mock("../../quick-actions/queries", () => ({
   getQuickActionsQueryKey: () => ["quick-actions"],
@@ -290,12 +292,15 @@ describe("QuickActionsWidget", () => {
     expect(screen.queryByTestId(QuickActionFormTestId.Form)).toBeNull();
   });
 
-  it("the label opens the sheet while the play glyph only runs", async () => {
-    const p = setup();
-    renderWithProviders(<QuickActionsWidget {...p} />);
+  it("the label opens the new-task sheet prefilled while the play glyph only runs", async () => {
+    renderWithProviders(<QuickActionsWidget {...setup()} />);
     await userEvent.click(screen.getAllByTestId(ActionPillTestId.Open)[0] as HTMLElement);
-    expect(p.onOpen).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "quickAction", id: deploy.id }),
+    expect(d.openNewTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Deploy",
+        text: "Run deploy",
+        target: expect.objectContaining({ kind: "agent", id: "coder" }),
+      }),
     );
     expect(d.create).not.toHaveBeenCalled();
   });

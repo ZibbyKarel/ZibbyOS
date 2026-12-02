@@ -1,11 +1,16 @@
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Automation } from "@zibby/contracts";
 import userEvent from "@testing-library/user-event";
-import { RunAutomationDialogTestId } from "./components/RunAutomationDialog";
-import { renderWithProviders as render, screen } from "../../test/render";
+import { AutomationRunFormTestId } from "./components/AutomationRunForm";
+import { NewTaskProvider } from "../tasks";
+import { renderWithProviders, screen } from "../../test/render";
 import { AutomationFiresTestId } from "./components/AutomationFires";
 import { AutomationDetailScreenTestId, DetailScreen } from "./DetailScreen";
 import { MarkdownEditorTestId } from "@zibby/design-system";
+
+/** The Run button opens the shared new-task sheet, so every render needs its provider. */
+const render = (ui: ReactElement) => renderWithProviders(<NewTaskProvider>{ui}</NewTaskProvider>);
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -95,7 +100,7 @@ describe("automations DetailScreen (N4f grammar)", () => {
   it("Run now fires the trigger mutation from the top-right", async () => {
     render(<DetailScreen automationId="on-file" />);
     await userEvent.click(screen.getByTestId(AutomationDetailScreenTestId.Run));
-    await userEvent.click(screen.getByTestId(RunAutomationDialogTestId.Run));
+    await userEvent.click(screen.getByTestId(AutomationRunFormTestId.Run));
     expect(hooks.trigger).toHaveBeenCalledWith({ params: { id: "on-file" }, body: {} });
   });
 

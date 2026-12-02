@@ -44,6 +44,11 @@ export interface NewTaskPreset {
    * "context added" panel and folded into the dispatched description.
    */
   context?: string;
+  /**
+   * Automation run: the sheet shows only the one-off prompt and submits to the automation's trigger
+   * endpoint (keeps the fire record) instead of creating a task. Every other field is ignored.
+   */
+  automation?: { id: string; name: string };
 }
 
 export interface NewTaskFormProps {

@@ -28,9 +28,9 @@ import { useApprovalsQuery } from "../approvals/queries";
 import { useAgentsQuery } from "../agents/queries";
 import { useWorkflowsQuery } from "../workflows/queries";
 import { AutomationCard } from "./components/AutomationCard";
+import { useNewTask } from "../tasks";
 import { AutomationFormDialog } from "./components/AutomationFormDialog";
 import { AutomationSystemRow } from "./components/AutomationSystemRow";
-import { RunAutomationDialog } from "./components/RunAutomationDialog";
 import { type AutomationFilter, automationMatches, nextRunMs } from "./automationListModel";
 import {
   useCreateAutomationMutation,
@@ -70,12 +70,12 @@ export function Screen() {
   const update = useUpdateAutomationMutation();
   const trigger = useTriggerAutomationMutation();
   const [creating, setCreating] = useState(false);
-  const [runningId, setRunningId] = useState<string | null>(null);
+  const { open: openNewTask } = useNewTask();
 
   /** Prompt-taking targets ask for an optional one-off prompt first; the rest fire at once. */
   const runAutomation = (automation: Automation) =>
     automationTakesPrompt(automation.target)
-      ? setRunningId(automation.id)
+      ? openNewTask({ automation: { id: automation.id, name: automation.name ?? automation.id } })
       : trigger.mutate({ params: { id: automation.id }, body: {} });
 
   /** Resolve a target id to its display name + glyph for the card. */
@@ -315,9 +315,6 @@ export function Screen() {
       </PageContainer>
 
       {creating && <AutomationFormDialog onClose={() => setCreating(false)} onCreate={onCreate} />}
-      {runningId && (
-        <RunAutomationDialog automationId={runningId} onClose={() => setRunningId(null)} />
-      )}
     </Container>
   );
 }

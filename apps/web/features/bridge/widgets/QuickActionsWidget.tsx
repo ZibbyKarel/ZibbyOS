@@ -10,6 +10,8 @@ import {
   type UpdateQuickActions,
   useUpdateQuickActions,
 } from "../../quick-actions/useUpdateQuickActions";
+import { useNewTask } from "../../tasks/TaskContext";
+import { toClientTarget } from "../../tasks/task";
 import { useCreateTaskMutation } from "../../tasks/mutations";
 import { useWorkflowsQuery } from "../../workflows/queries";
 import { type NamedEntity, QuickActionForm } from "./QuickActionForm";
@@ -26,8 +28,8 @@ export enum QuickActionsWidgetTestId {
 const newId = () => `qa-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /**
- * Quick actions: operator-saved one-click tasks. Run enqueues the stored task straight into
- * the run queue (createTask); while the header `+` toggle is on, a row offers Remove and an add form appears below.
+ * Quick actions: operator-saved one-click tasks. The play glyph enqueues the stored task straight into
+ * the run queue (createTask); clicking the label opens the new-task sheet pre-filled with the action; while the header `+` toggle is on, a row offers Remove and an add form appears below.
  */
 export function QuickActionsWidget({
   widget,
@@ -35,7 +37,6 @@ export function QuickActionsWidget({
   onEmptyChange,
   onCountChange,
   selection,
-  onOpen,
 }: BridgeWidgetProps) {
   const query = useResolvedQuickActions();
   const agentsQuery = useAgentsQuery();
@@ -64,14 +65,6 @@ export function QuickActionsWidget({
             adding={adding}
             agents={agents}
             key={a.id}
-            onOpen={() =>
-              onOpen({
-                kind: "quickAction",
-                id: a.id,
-                widgetId: widget.id,
-                key: `${widget.id}:${a.id}`,
-              })
-            }
             pending={pending}
             rowKey={`${widget.id}:${a.id}`}
             selected={selection?.key === `${widget.id}:${a.id}`}
@@ -123,7 +116,6 @@ interface QuickActionRowProps {
   pending: boolean;
   rowKey: string;
   selected: boolean;
-  onOpen: () => void;
   update: UpdateQuickActions;
 }
 
@@ -135,11 +127,11 @@ function QuickActionRow({
   pending,
   rowKey,
   selected,
-  onOpen,
   update,
 }: QuickActionRowProps) {
   const t = useTranslations("bridge.widgets.quickActions");
   const create = useCreateTaskMutation();
+  const { open: openNewTask } = useNewTask();
   const [queued, setQueued] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -182,7 +174,16 @@ function QuickActionRow({
       leadLabel={adding ? t("removeLabel", { label: a.label }) : t("runLabel", { label: a.label })}
       leadTestId={adding ? QuickActionsWidgetTestId.Remove : QuickActionsWidgetTestId.Run}
       onLead={adding ? () => update((latest) => latest.filter((x) => x.id !== a.id)) : run}
-      onOpen={adding ? undefined : onOpen}
+      onOpen={
+        adding
+          ? undefined
+          : () =>
+              openNewTask({
+                title: a.label,
+                text: a.text,
+                ...(target ? { target: toClientTarget(target) } : {}),
+              })
+      }
       rowKey={rowKey}
       selected={selected}
       sub={queued ? t("queued") : missing ? t("targetMissing") : (target?.name ?? t("auto"))}

@@ -1,14 +1,19 @@
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Automation } from "@zibby/contracts";
 import userEvent from "@testing-library/user-event";
-import { RunAutomationDialogTestId } from "./components/RunAutomationDialog";
-import { fireEvent, renderWithProviders as render, screen } from "../../test/render";
+import { AutomationRunFormTestId } from "./components/AutomationRunForm";
+import { NewTaskProvider } from "../tasks";
+import { fireEvent, renderWithProviders, screen } from "../../test/render";
 import { GridTestId } from "@zibby/design-system";
 import { Screen, ScreenTestId } from "./Screen";
 import { AutomationCardTestId } from "./components/AutomationCard";
 import { AutomationFormTestId } from "./components/AutomationFormFields";
 import { SystemAutomationRowTestId } from "../settings/components/SystemAutomationRow";
 import { CommandLineTestId } from "../tasks/components/CommandLine/CommandLine";
+
+/** The Run button opens the shared new-task sheet, so every render needs its provider. */
+const render = (ui: ReactElement) => renderWithProviders(<NewTaskProvider>{ui}</NewTaskProvider>);
 
 const automation: Automation = {
   id: "morning-standup",
@@ -121,10 +126,10 @@ describe("Automations Screen", () => {
     expect(screen.getByTestId(AutomationCardTestId.Schedule)).toHaveTextContent("Denně v 07:00");
   });
 
-  it("runs an automation now via the run dialog", async () => {
+  it("runs an automation now via the new-task sheet", async () => {
     render(<Screen />);
     fireEvent.click(screen.getByTestId(AutomationCardTestId.Run));
-    await userEvent.click(screen.getByTestId(RunAutomationDialogTestId.Run));
+    await userEvent.click(screen.getByTestId(AutomationRunFormTestId.Run));
     expect(trigger).toHaveBeenCalledWith({ params: { id: "morning-standup" }, body: {} });
   });
 

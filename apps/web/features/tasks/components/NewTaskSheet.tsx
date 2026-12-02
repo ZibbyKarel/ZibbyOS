@@ -1,6 +1,7 @@
 "use client";
 import { Container, IconTile, Sheet, Stack, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
+import { AutomationRunForm } from "../../automations/components/AutomationRunForm";
 import { NewTaskForm, type NewTaskPreset } from "./NewTaskForm";
 
 export interface NewTaskSheetProps {
@@ -16,15 +17,17 @@ export interface NewTaskSheetProps {
  */
 export function NewTaskSheet({ onClose, preset }: NewTaskSheetProps) {
   const t = useTranslations("tasks");
+  const tAuto = useTranslations("automations");
+  const automation = preset?.automation;
   const header = (
     <Stack align="center" direction="row" gap="150">
       <IconTile glyph="plus" size="md" />
       <Container grow minW0>
         <Typography mono size="md" type="note" weight="bold">
-          {t("dialogTitle")}
+          {automation ? tAuto("runDialogTitle") : t("dialogTitle")}
         </Typography>
         <Typography size="sm" type="note" variant="secondary">
-          {t("dialogSubtitle")}
+          {automation ? automation.name : t("dialogSubtitle")}
         </Typography>
       </Container>
     </Stack>
@@ -39,7 +42,11 @@ export function NewTaskSheet({ onClose, preset }: NewTaskSheetProps) {
       width="xl"
     >
       <Container padding={["200", "250"]}>
-        <NewTaskForm onClose={onClose} preset={preset} />
+        {automation ? (
+          <AutomationRunForm automationId={automation.id} onClose={onClose} />
+        ) : (
+          <NewTaskForm onClose={onClose} preset={preset} />
+        )}
       </Container>
     </Sheet>
   );
