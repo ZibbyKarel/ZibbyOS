@@ -724,5 +724,13 @@ describe("NewTaskSheet (Phase 11 unified composer, on the Phase 26 CommandLine)"
         itemId: "j1-acme-5",
       });
     });
+
+    it("a linked issue hides the controls the process path drops (schedule, output, grants)", async () => {
+      const user = userEvent.setup();
+      render(<NewTaskSheet onClose={() => {}} preset={{ issue: ISSUE }} />);
+      expect(screen.queryByTestId(ToolGrantsFieldTestId.Root)).not.toBeInTheDocument();
+      await user.click(screen.queryByTestId(DropDownButtonTestId.Trigger) ?? document.body);
+      expect(screen.queryAllByTestId(DropDownButtonTestId.Item)).toHaveLength(0);
+    });
   });
 });

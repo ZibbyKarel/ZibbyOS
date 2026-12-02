@@ -39,6 +39,8 @@ export interface NewTaskPreset {
   issue?: InboxRoadmapItem;
   /** A TODO note id the server removes once the task exists. */
   todo?: string;
+  /** Run past the concurrency cap (a quick action flagged `immediate`). */
+  immediate?: boolean;
   /**
    * Prior-run output carried into this task ("Continue in a new task"): shown as a read-only
    * "context added" panel and folded into the dispatched description.
@@ -162,7 +164,8 @@ export function NewTaskForm({ onClose, preset, onDraftChange }: NewTaskFormProps
         toolGrants: activeRouting?.toolGrants ?? [],
       }
     : activeRouting;
-  const isLoop = !chosenTarget && activeRouting?.mode === "loop";
+  // An issue always goes through the inbox process endpoint, never as a loop.
+  const isLoop = !issue && !chosenTarget && activeRouting?.mode === "loop";
 
   // Seed the confirmed tool-grant set from a fresh proposal during render (the
   // same React-sanctioned "adjust state on prop change" pattern `useTaskClassification`
@@ -196,6 +199,7 @@ export function NewTaskForm({ onClose, preset, onDraftChange }: NewTaskFormProps
         disabled={!outputReady}
         fallbackTarget={entryTarget}
         hideProject={Boolean(issue)}
+        immediate={preset?.immediate}
         initialProjectId={initialProjectId}
         initialTarget={initialTarget}
         initialText={initialText}
@@ -229,7 +233,7 @@ export function NewTaskForm({ onClose, preset, onDraftChange }: NewTaskFormProps
 
       {isLoop && <LoopComposer onChange={patchLoop} state={loop} />}
 
-      {!isLoop && (
+      {!isLoop && !issue && (
         <>
           <TaskOutputField
             fileDest={output.fileDest}

@@ -43,7 +43,7 @@ describe("QuickActionSheet", () => {
     renderWithProviders(<QuickActionSheet anchor={anchor} id="a2" onClose={onClose} />);
     await userEvent.click(screen.getByTestId(QuickActionSheetTestId.Run));
     expect(onClose).toHaveBeenCalled();
-    expect(d.open).toHaveBeenCalledWith({ title: "Now", text: "go" });
+    expect(d.open).toHaveBeenCalledWith({ title: "Now", text: "go", immediate: true });
   });
 
   it("shows the action and swaps to a prefilled form on Edit", async () => {

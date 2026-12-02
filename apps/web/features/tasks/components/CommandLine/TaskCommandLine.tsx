@@ -88,6 +88,8 @@ export interface TaskCommandLineProps {
   issue?: InboxRoadmapItem;
   /** A TODO note id the server removes once the task exists. */
   todoId?: string;
+  /** Run past the concurrency cap (see `useTaskSubmit`). */
+  immediate?: boolean;
   /** Hides the inline project chip (the project is fixed, e.g. by a linked issue). */
   hideProject?: boolean;
 
@@ -146,6 +148,7 @@ export function TaskCommandLine({
   fallbackTarget,
   issue,
   todoId,
+  immediate,
   hideProject = false,
   rows,
   maxRows,
@@ -230,6 +233,7 @@ export function TaskCommandLine({
     chosenTarget: draftTarget ?? fallbackTarget ?? null,
     issue,
     todoId,
+    immediate,
     isLoop,
     loop,
     now,
@@ -335,7 +339,7 @@ export function TaskCommandLine({
         label={runLabel}
         loading={busy}
         menuAriaLabel={t("commandLine.moreRunOptions")}
-        menuItems={menuItems}
+        menuItems={issue ? [] : menuItems}
         onClick={() => dispatch(null)}
         size="sm"
       />

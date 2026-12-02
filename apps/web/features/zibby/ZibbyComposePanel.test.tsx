@@ -70,4 +70,19 @@ describe("ZibbyComposePanel", () => {
     render(<ZibbyComposePanel {...props({ kind: "task" })} />);
     expect(screen.getByTestId("form-stub")).toHaveTextContent("typed draft");
   });
+
+  it("an issue preset wins over a stale draft", () => {
+    const issue = { id: "i1" } as never;
+    render(<ZibbyComposePanel {...props({ kind: "task", preset: { issue } })} />);
+    expect(screen.getByTestId("form-stub")).toHaveTextContent("");
+  });
+
+  it("a submit clears the draft so the next form starts empty", () => {
+    const first = render(<ZibbyComposePanel {...props({ kind: "task" })} />);
+    expect(screen.getByTestId("form-stub")).toHaveTextContent("typed draft");
+    fireEvent.click(screen.getByTestId("form-stub"));
+    first.unmount();
+    render(<ZibbyComposePanel {...props({ kind: "task" })} />);
+    expect(screen.getByTestId("form-stub")).toHaveTextContent("");
+  });
 });

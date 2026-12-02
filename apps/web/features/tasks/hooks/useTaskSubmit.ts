@@ -60,6 +60,8 @@ export interface UseTaskSubmitArgs {
   issue?: InboxRoadmapItem;
   /** A TODO note id: rides the create body so the server removes the note once the task exists. */
   todoId?: string;
+  /** Run past the concurrency cap (a quick action flagged `immediate`). */
+  immediate?: boolean;
 }
 
 export interface UseTaskSubmit {
@@ -94,6 +96,7 @@ export function useTaskSubmit({
   onLaunched,
   issue,
   todoId,
+  immediate,
 }: UseTaskSubmitArgs): UseTaskSubmit {
   const router = useRouter();
   const openRun = useContext(TaskRunOpenerContext);
@@ -151,6 +154,7 @@ export function useTaskSubmit({
             ...(output ? { output } : {}),
             ...(toolGrants && toolGrants.length > 0 ? { toolGrants } : {}),
             ...(todoId ? { todoId } : {}),
+            ...(immediate ? { immediate: true } : {}),
           },
         },
         { onSuccess: handleCreateTaskSuccess },
@@ -158,6 +162,7 @@ export function useTaskSubmit({
     },
     [
       todoId,
+      immediate,
       chosenTarget,
       createTask,
       title,
@@ -222,6 +227,8 @@ export function useTaskSubmit({
                   scheduledAt,
                   target: { kind: "loop", id: loopId, name: body.name ?? seed.slice(0, 80) },
                   ...(toolGrants && toolGrants.length > 0 ? { toolGrants } : {}),
+                  ...(todoId ? { todoId } : {}),
+                  ...(immediate ? { immediate: true } : {}),
                 },
               },
               { onSuccess: handleCreateTaskSuccess },
@@ -238,6 +245,8 @@ export function useTaskSubmit({
       paths,
       attachmentSetId,
       toolGrants,
+      todoId,
+      immediate,
       createLoop,
       createTask,
       handleCreateTaskSuccess,

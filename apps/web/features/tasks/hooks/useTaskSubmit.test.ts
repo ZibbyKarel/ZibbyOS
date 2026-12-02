@@ -62,4 +62,30 @@ describe("useTaskSubmit", () => {
     expect(createTask).toHaveBeenCalledTimes(1);
     expect(createTask.mock.calls[0]?.[0].body).not.toHaveProperty("teamId");
   });
+
+  it("sends immediate on a single dispatch", () => {
+    const { result } = renderHook(() => useTaskSubmit({ ...BASE_ARGS, immediate: true }));
+    act(() => result.current.handleSubmit(null));
+    expect(createTask.mock.calls[0]?.[0].body).toMatchObject({ immediate: true });
+  });
+
+  it("carries todoId and immediate through the loop entry task", () => {
+    const loop = {
+      ...INITIAL_LOOP_STATE,
+      objective: "migrate then document",
+      maker: "agent:a",
+      reviewer: "agent:r",
+    };
+    const { result } = renderHook(() =>
+      useTaskSubmit({ ...BASE_ARGS, isLoop: true, loop, todoId: "todo-1", immediate: true }),
+    );
+    act(() => result.current.handleSubmit(null));
+    expect(createLoop).toHaveBeenCalledTimes(1);
+    createLoop.mock.calls[0]?.[1].onSuccess();
+    expect(createTask.mock.calls[0]?.[0].body).toMatchObject({
+      todoId: "todo-1",
+      immediate: true,
+      target: { kind: "loop" },
+    });
+  });
 });

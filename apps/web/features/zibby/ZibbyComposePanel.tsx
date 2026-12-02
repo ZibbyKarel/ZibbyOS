@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { chatSelection } from "../chat/chatDetail";
 import { type OpenCompose, useChat } from "../chat/ChatContext";
 import { NotePanel } from "../knowledge/components/NoteDock";
-import { NewTaskSheetBody, TaskRunOpenerContext } from "../tasks";
+import { type NewTaskPreset, NewTaskSheetBody, TaskRunOpenerContext } from "../tasks";
 
 export enum ZibbyComposePanelTestId {
   Root = "zibby-compose-panel",
@@ -15,6 +15,13 @@ export enum ZibbyComposePanelTestId {
 
 // The task brief survives a panel close (X / Esc); only a submit or the form's own Cancel drops it.
 let taskDraft = "";
+
+// An explicit preset (issue / text / TODO / automation / context) always wins over a stale draft.
+function withDraft(preset: NewTaskPreset | undefined): NewTaskPreset | undefined {
+  const explicit =
+    preset?.text || preset?.issue || preset?.todo || preset?.automation || preset?.context;
+  return explicit || !taskDraft ? preset : { ...preset, text: taskDraft };
+}
 
 export interface ZibbyComposePanelProps {
   compose: OpenCompose;
@@ -87,7 +94,13 @@ export function ZibbyComposePanel({
           {compose.kind === "note" ? (
             <NotePanel onClose={onClose} />
           ) : (
-            <TaskRunOpenerContext value={(runRef) => openDetail(chatSelection("run", runRef))}>
+            <TaskRunOpenerContext
+              value={(runRef) => {
+                // The brief was submitted: the next form must not come back pre-filled with it.
+                taskDraft = "";
+                openDetail(chatSelection("run", runRef));
+              }}
+            >
               <NewTaskSheetBody
                 onClose={() => {
                   taskDraft = "";
@@ -96,11 +109,7 @@ export function ZibbyComposePanel({
                 onDraftChange={(text) => {
                   taskDraft = text;
                 }}
-                preset={
-                  compose.preset?.text || !taskDraft
-                    ? compose.preset
-                    : { ...compose.preset, text: taskDraft }
-                }
+                preset={withDraft(compose.preset)}
               />
             </TaskRunOpenerContext>
           )}

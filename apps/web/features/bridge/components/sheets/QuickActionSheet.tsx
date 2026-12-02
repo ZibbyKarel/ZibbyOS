@@ -57,6 +57,7 @@ export function QuickActionSheet({ id, anchor, onClose, frame }: SheetProps) {
       title: action.label,
       text: action.text,
       ...(target ? { target: toClientTarget(target) } : {}),
+      ...(action.immediate ? { immediate: true } : {}),
     });
   };
 
