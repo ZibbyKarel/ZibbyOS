@@ -28,14 +28,14 @@ run. The advisor is the rung between those two.
 workflow default field by field. `advisor: false` on a phase turns it off.
 
 ```yaml
-advisor:            # workflow-level default
+advisor: # workflow-level default
   model: opus
   thinking: high
   maxCalls: 3
 phases:
   - id: koder
     advisor:
-      model: opus     # optional override
+      model: opus # optional override
       from: architekt # optional; default below
 ```
 

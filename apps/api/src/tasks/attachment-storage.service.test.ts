@@ -4,15 +4,25 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
 function file(name: string, body: string) {
-  return { originalname: name, size: body.length, mimetype: "text/plain", buffer: Buffer.from(body) };
+  return {
+    originalname: name,
+    size: body.length,
+    mimetype: "text/plain",
+    buffer: Buffer.from(body),
+  };
 }
 
 describe("AttachmentStorageService", () => {
   let svc: AttachmentStorageService;
-  beforeEach(() => { svc = new AttachmentStorageService(); });
+  beforeEach(() => {
+    svc = new AttachmentStorageService();
+  });
 
   it("saves files and returns an absolute set dir + metadata", async () => {
-    const { attachmentSetId, files } = await svc.save([file("a.txt", "hello"), file("b.csv", "x,y")]);
+    const { attachmentSetId, files } = await svc.save([
+      file("a.txt", "hello"),
+      file("b.csv", "x,y"),
+    ]);
     expect(files).toEqual([
       { name: "a.txt", size: 5, mediaType: "text/plain" },
       { name: "b.csv", size: 3, mediaType: "text/plain" },

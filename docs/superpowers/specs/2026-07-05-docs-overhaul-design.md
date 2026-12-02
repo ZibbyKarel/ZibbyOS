@@ -24,7 +24,7 @@ they describe:
 - `docs/aproval-gates.md` — renamed to `docs/approval-gates.md` (typo fix); update the
   link in README
 - `docs/api/{overview,agents-runs,pipelines,gates,tasks,memory,channels,activity,
-  approvals,automations,extensibility,chains,chat,machine,monitors}.md`
+approvals,automations,extensibility,chains,chat,machine,monitors}.md`
 - `docs/web/{overview,state}.md`
 - `docs/libs/{contracts,design-system}.md`
 - `docs/ops/{deployment,environment,self-development}.md`

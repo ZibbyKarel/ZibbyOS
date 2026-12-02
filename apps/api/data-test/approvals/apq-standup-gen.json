@@ -1,1 +1,11 @@
-{"id":"apq-standup-gen","runId":"standup-gen_1780554147162_40003","kind":"skill","skill":"standup-gen","action":"Odeslat standup do #team-eng (Slack)","detail":"{\"riskType\":\"odeslani\",\"actorKind\":\"skill\",\"glyph\":\"spark\",\"summary\":\"Vygenerováno z 7 commitů · 3 odrážky · adresát #team-eng\",\"via\":\"Ranní standup (automatizace)\",\"consequence\":\"Zpráva se odešle do veřejného kanálu #team-eng. Po odeslání ji nelze stáhnout.\",\"preview\":{\"kind\":\"message\",\"to\":\"#team-eng · Slack\",\"subject\":\"Standup · út 3. čer\",\"body\":\"Včera: dotáhl rate-limiter (feat/api-rate-limit), čeká na review.\\nDnes: merge rate-limiteru, začínám na cache vrstvě.\\nBlokace: žádné — CI je zelené.\"}}","risk":"low","status":"pending","requestedAt":"2026-06-04T06:22:27.162Z"}
+{
+  "id": "apq-standup-gen",
+  "runId": "standup-gen_1780554147162_40003",
+  "kind": "skill",
+  "skill": "standup-gen",
+  "action": "Odeslat standup do #team-eng (Slack)",
+  "detail": "{\"riskType\":\"odeslani\",\"actorKind\":\"skill\",\"glyph\":\"spark\",\"summary\":\"Vygenerováno z 7 commitů · 3 odrážky · adresát #team-eng\",\"via\":\"Ranní standup (automatizace)\",\"consequence\":\"Zpráva se odešle do veřejného kanálu #team-eng. Po odeslání ji nelze stáhnout.\",\"preview\":{\"kind\":\"message\",\"to\":\"#team-eng · Slack\",\"subject\":\"Standup · út 3. čer\",\"body\":\"Včera: dotáhl rate-limiter (feat/api-rate-limit), čeká na review.\\nDnes: merge rate-limiteru, začínám na cache vrstvě.\\nBlokace: žádné — CI je zelené.\"}}",
+  "risk": "low",
+  "status": "pending",
+  "requestedAt": "2026-06-04T06:22:27.162Z"
+}

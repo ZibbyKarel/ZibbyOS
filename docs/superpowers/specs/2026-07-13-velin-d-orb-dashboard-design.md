@@ -29,17 +29,17 @@ lifecycle/a11y/projection plumbing worth preserving.
 
 ## 2. Locked decisions
 
-| # | Decision | Choice |
-|---|----------|--------|
-| D1 | Styling/architecture | **Isolated WebGL scene module + DS chrome.** Scene stays in `features/chat/scene/` under its existing file-level `eslint-disable react/forbid-dom-props` escape hatch (sanctioned — genuinely dynamic WebGL geometry). All non-scene chrome uses DS primitives + Tailwind + i18n. `ZT` prototype tokens map onto existing Theme/CSS-var tokens. |
-| D2 | Data source | **Wire real data** — already wired (subsystems/runs/pipelines/mode). New surfaces (overview modal, status pill) read the same live queries. No mock data. |
-| D3 | Center-orb click | Opens a new **`CoreOverviewDialog`** (port of Velín-D `VcCoreDetailD`) as a DS `Dialog`, wired to real overview/subsystem data. |
-| D4 | Subsystem-orb click | **Keep the existing `SubsystemDrawer`** (Roster/Aktivita). No change. (This is NOT the excluded Velín-D `VcSubsystemDetail` dialog.) |
-| D5 | Chat surface | **Keep** transcript + composer + ⌘K palette + voice, same layout position (below the orbs). |
-| D6 | Left tasks panel | **Keep** the existing `ChatTasksPanel` + `ChatTaskDetailColumn`. |
-| D7 | Scene implementation | **Retune the existing single-context `SceneController`/layers** — NOT port the prototype's per-orb `<canvas>` approach (which would spin ~9 WebGL contexts and discard the lifecycle/a11y/handoff plumbing). |
-| D8 | Settings removal | Remove `/settings?tab=chatUi` (`ChatUiSection`) + its tab wiring + genuinely-dead `features/speech/` code. **Leave `powerSaver`/`ttsVoice` schema fields** — still read by the scene / voice-reply; only their settings UI goes. |
-| D9 | Top bar | Keep current DS top bar; **add** the Velín-D center status pill ("Nominal · N pracují · N hlášení · N čekají"), derived from live subsystem states. |
+| #   | Decision             | Choice                                                                                                                                                                                                                                                                                                                                          |
+| --- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Styling/architecture | **Isolated WebGL scene module + DS chrome.** Scene stays in `features/chat/scene/` under its existing file-level `eslint-disable react/forbid-dom-props` escape hatch (sanctioned — genuinely dynamic WebGL geometry). All non-scene chrome uses DS primitives + Tailwind + i18n. `ZT` prototype tokens map onto existing Theme/CSS-var tokens. |
+| D2  | Data source          | **Wire real data** — already wired (subsystems/runs/pipelines/mode). New surfaces (overview modal, status pill) read the same live queries. No mock data.                                                                                                                                                                                       |
+| D3  | Center-orb click     | Opens a new **`CoreOverviewDialog`** (port of Velín-D `VcCoreDetailD`) as a DS `Dialog`, wired to real overview/subsystem data.                                                                                                                                                                                                                 |
+| D4  | Subsystem-orb click  | **Keep the existing `SubsystemDrawer`** (Roster/Aktivita). No change. (This is NOT the excluded Velín-D `VcSubsystemDetail` dialog.)                                                                                                                                                                                                            |
+| D5  | Chat surface         | **Keep** transcript + composer + ⌘K palette + voice, same layout position (below the orbs).                                                                                                                                                                                                                                                     |
+| D6  | Left tasks panel     | **Keep** the existing `ChatTasksPanel` + `ChatTaskDetailColumn`.                                                                                                                                                                                                                                                                                |
+| D7  | Scene implementation | **Retune the existing single-context `SceneController`/layers** — NOT port the prototype's per-orb `<canvas>` approach (which would spin ~9 WebGL contexts and discard the lifecycle/a11y/handoff plumbing).                                                                                                                                    |
+| D8  | Settings removal     | Remove `/settings?tab=chatUi` (`ChatUiSection`) + its tab wiring + genuinely-dead `features/speech/` code. **Leave `powerSaver`/`ttsVoice` schema fields** — still read by the scene / voice-reply; only their settings UI goes.                                                                                                                |
+| D9  | Top bar              | Keep current DS top bar; **add** the Velín-D center status pill ("Nominal · N pracují · N hlášení · N čekají"), derived from live subsystem states.                                                                                                                                                                                             |
 
 ## 3. Explicitly out of scope
 
@@ -109,6 +109,7 @@ multiple agents onto `sceneController.ts`/`sceneTypes.ts` at once (the one place
 parallel edits collide). Tests/i18n/storybook ride with each workstream.
 
 ### Workstream A — `CoreOverviewDialog` (parallel, independent)
+
 - New `features/chat/components/CoreOverviewDialog.tsx` — port `VcCoreDetailD` to a
   DS `Dialog` + DS primitives (no inline styles): ZIBBY status header, overnight
   summary (reuse `useBriefingQuery` from `features/overview` if suitable, else a
@@ -119,6 +120,7 @@ parallel edits collide). Tests/i18n/storybook ride with each workstream.
 - Storybook story. i18n keys under `chat.overview.*`.
 
 ### Workstream B+C — scene retune + interaction (coupled, one owner)
+
 - **B (scene):** retune `orbLayer.ts` (wireframe/simplex central orb), subsystem
   placement in `sceneController.ts` (elliptical orbit), `ringsLayer.ts`→connectors,
   `particleLayer.ts` (per-orb orbital particles + comet handoff retune),
@@ -135,6 +137,7 @@ parallel edits collide). Tests/i18n/storybook ride with each workstream.
   (assert contracts/data-mode, not pixels).
 
 ### Workstream D — settings/chatUi removal (parallel, independent)
+
 - Delete `features/settings/components/ChatUiSection.tsx` (+ test/story).
 - Edit `features/settings/Screen.tsx`: remove the `"chatUi"` tab id, its `Tab`
   declaration, tab-list entry, and `TabPanel`. Keep `"chat"` (persona).
@@ -148,6 +151,7 @@ parallel edits collide). Tests/i18n/storybook ride with each workstream.
   import breaks after `features/speech` deletion.
 
 ### Workstream E — top-bar status pill (parallel, small)
+
 - Add the "Nominal · N pracují · N hlášení · N čekají" pill to `ChatScreen`'s top
   bar, DS primitives only, counts derived from `useSubsystemsQuery` states. i18n
   keys `chat.statusPill.*`. (Coordinate with C on top-bar layout ownership.)

@@ -236,7 +236,10 @@ export class MemoryImportService {
     let names: string[];
     try {
       names = (await fs.readdir(queueDir, { withFileTypes: true }))
-        .filter((entry) => entry.isFile() && ACCEPTED_EXTENSIONS.has(path.extname(entry.name).toLowerCase()))
+        .filter(
+          (entry) =>
+            entry.isFile() && ACCEPTED_EXTENSIONS.has(path.extname(entry.name).toLowerCase()),
+        )
         .map((entry) => entry.name);
     } catch (error) {
       this.logger.warn(`could not read the import queue: ${String(error)}`);
@@ -294,7 +297,11 @@ export class MemoryImportService {
    * `tier` is OMITTED — `VaultService.createNote` defaults it to `"knowledge"`
    * and unconditionally forces `raw: true`, the halda path (decision 3).
    */
-  private async createWithCollisionRetry(baseId: string, title: string, body: string): Promise<void> {
+  private async createWithCollisionRetry(
+    baseId: string,
+    title: string,
+    body: string,
+  ): Promise<void> {
     let id = baseId;
     for (let suffix = 1; suffix <= 1000; suffix++) {
       try {

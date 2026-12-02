@@ -25,12 +25,14 @@
 ### Task 1: Contract — `avatar` field on agent, pipeline, and task targets
 
 **Files:**
+
 - Modify: `libs/contracts/src/agents/agent.schema.ts:41`
 - Modify: `libs/contracts/src/pipelines/pipeline.schema.ts:113-121`
 - Modify: `libs/contracts/src/tasks/task.schema.ts:25-30`
 - Test: `libs/contracts/src/agents/agent.schema.test.ts` (create if absent) or the existing contracts test file
 
 **Interfaces:**
+
 - Produces: an optional `avatar?: string` on `Agent`, `Pipeline`, and every `TaskTarget` display shape. Constant `AVATAR_MAX = 280_000`. A shared `AvatarSchema` others import.
 
 - [ ] **Step 1: Write the failing test**
@@ -46,20 +48,40 @@ const baseAgent = { id: "architect", instructions: "do things" };
 const basePipeline = {
   id: "delivery",
   instructions: "chain",
-  phases: [{ id: "p1", type: "agent", agent: "architect", model: "opus", thinking: "high", consumes: "a.md", produces: "b.md" }],
+  phases: [
+    {
+      id: "p1",
+      type: "agent",
+      agent: "architect",
+      model: "opus",
+      thinking: "high",
+      consumes: "a.md",
+      produces: "b.md",
+    },
+  ],
 };
 
 describe("avatar field", () => {
   it("accepts a root-relative path", () => {
-    expect(AgentSchema.parse({ ...baseAgent, avatar: "/avatars/architect.png" }).avatar).toBe("/avatars/architect.png");
-    expect(PipelineSchema.parse({ ...basePipeline, avatar: "/avatars/orchestrator.png" }).avatar).toBe("/avatars/orchestrator.png");
+    expect(AgentSchema.parse({ ...baseAgent, avatar: "/avatars/architect.png" }).avatar).toBe(
+      "/avatars/architect.png",
+    );
+    expect(
+      PipelineSchema.parse({ ...basePipeline, avatar: "/avatars/orchestrator.png" }).avatar,
+    ).toBe("/avatars/orchestrator.png");
   });
   it("accepts a data URI", () => {
-    expect(AgentSchema.parse({ ...baseAgent, avatar: "data:image/png;base64,AAAA" }).avatar).toBe("data:image/png;base64,AAAA");
+    expect(AgentSchema.parse({ ...baseAgent, avatar: "data:image/png;base64,AAAA" }).avatar).toBe(
+      "data:image/png;base64,AAAA",
+    );
   });
   it("rejects an arbitrary external URL", () => {
-    expect(AgentSchema.safeParse({ ...baseAgent, avatar: "https://evil.example/x.png" }).success).toBe(false);
-    expect(PipelineSchema.safeParse({ ...basePipeline, avatar: "http://evil/x.png" }).success).toBe(false);
+    expect(
+      AgentSchema.safeParse({ ...baseAgent, avatar: "https://evil.example/x.png" }).success,
+    ).toBe(false);
+    expect(PipelineSchema.safeParse({ ...basePipeline, avatar: "http://evil/x.png" }).success).toBe(
+      false,
+    );
   });
   it("is optional", () => {
     expect(AgentSchema.parse(baseAgent).avatar).toBeUndefined();
@@ -142,11 +164,13 @@ git commit -m "feat(contracts): add avatar field to agent, pipeline, task target
 ### Task 2: API storage — persist `avatar` in agent & pipeline frontmatter
 
 **Files:**
+
 - Modify: `apps/api/src/agents/agents.storage.service.ts:114,147`
 - Modify: `apps/api/src/pipelines/pipelines.storage.service.ts:103-107,112-119`
 - Test: `apps/api/src/pipelines/pipelines.storage.service.test.ts` (extend), and the agents storage test (find `apps/api/src/agents/agents.storage.service.test.ts`)
 
 **Interfaces:**
+
 - Consumes: `Agent.avatar`, `Pipeline.avatar` from Task 1.
 - Produces: `avatar` round-trips through `.md` frontmatter on both stores.
 
@@ -162,7 +186,15 @@ it("round-trips the avatar field", async () => {
     avatar: "/avatars/orchestrator.png",
     instructions: "body",
     phases: [
-      { id: "p1", type: "agent", agent: "architect", model: "opus", thinking: "high", consumes: "a.md", produces: "b.md" },
+      {
+        id: "p1",
+        type: "agent",
+        agent: "architect",
+        model: "opus",
+        thinking: "high",
+        consumes: "a.md",
+        produces: "b.md",
+      },
     ],
     outputs: [],
   });
@@ -184,13 +216,13 @@ Expected: FAIL — `read.avatar` is `undefined` (not persisted).
 In `agents.storage.service.ts` `fromFrontmatter` (after line 114, the `glyph` line):
 
 ```ts
-    if (typeof data.avatar === "string") candidate.avatar = data.avatar;
+if (typeof data.avatar === "string") candidate.avatar = data.avatar;
 ```
 
 In `toFrontmatter` (after line 147, the `glyph` line):
 
 ```ts
-    if (agent.avatar !== undefined) data.avatar = agent.avatar;
+if (agent.avatar !== undefined) data.avatar = agent.avatar;
 ```
 
 - [ ] **Step 4: Thread `avatar` through the pipeline store**
@@ -198,13 +230,13 @@ In `toFrontmatter` (after line 147, the `glyph` line):
 In `pipelines.storage.service.ts` `fromFrontmatter` (after line 104, the `desc` line):
 
 ```ts
-    if (typeof data.avatar === "string") candidate.avatar = data.avatar;
+if (typeof data.avatar === "string") candidate.avatar = data.avatar;
 ```
 
 In `toFrontmatter` (after line 117, the `desc` line):
 
 ```ts
-    if (pipeline.avatar !== undefined) data.avatar = pipeline.avatar;
+if (pipeline.avatar !== undefined) data.avatar = pipeline.avatar;
 ```
 
 - [ ] **Step 5: Run tests to verify they pass**
@@ -224,11 +256,13 @@ git commit -m "feat(api): persist avatar in agent and pipeline frontmatter"
 ### Task 3: API — carry `avatar` onto task routing targets (chat identity)
 
 **Files:**
+
 - Modify: `apps/api/src/tasks/task-classifier.service.ts:190-206`
 - Modify: `apps/api/src/tasks/task-router.ts:16-24`
 - Test: `apps/api/src/tasks/task-router.test.ts` (create/extend)
 
 **Interfaces:**
+
 - Consumes: `Agent.avatar`, `Pipeline.avatar`; `RoutableTarget` (= `CatalogTaskTarget & { search }`).
 - Produces: `toTaskTarget()` output includes `avatar`; classifier candidates carry `avatar`.
 
@@ -264,14 +298,14 @@ Expected: FAIL — `avatar` missing on `toTaskTarget` output (and TS error: obje
 In `task-router.ts` `toTaskTarget` (line 17-23), add `avatar: candidate.avatar,`:
 
 ```ts
-  return {
-    kind: candidate.kind,
-    id: candidate.id,
-    name: candidate.name,
-    glyph: candidate.glyph,
-    avatar: candidate.avatar,
-    category: candidate.category,
-  };
+return {
+  kind: candidate.kind,
+  id: candidate.id,
+  name: candidate.name,
+  glyph: candidate.glyph,
+  avatar: candidate.avatar,
+  category: candidate.category,
+};
 ```
 
 - [ ] **Step 4: Populate `avatar` on classifier candidates**
@@ -295,6 +329,7 @@ git commit -m "feat(api): carry avatar onto task routing targets"
 ### Task 4: Default avatar assets + seed frontmatter
 
 **Files:**
+
 - Create: `apps/web/public/avatars/{architect,coder,tester,reviewer,documentator,orchestrator}.png`
 - Modify: `.zibby/data/agents/{architect,fullstack-developer,code-reviewer,test-automator,documentation-engineer}.md`
 - Modify: `.zibby/data/pipelines/delivery.pipeline.md`
@@ -306,13 +341,14 @@ git commit -m "feat(api): carry avatar onto task routing targets"
 Dispatch a general-purpose subagent with this instruction (it has DesignSync via ToolSearch):
 
 > Using the DesignSync tool, for projectId `2bfb0ce6-c019-4075-a176-38d7fcf25345`, call `get_file` for each path below (they return `isBase64: true` PNG content). Base64-decode each and write the bytes to the target file. Do NOT print the base64 into your final message — just confirm sizes.
+>
 > - `zibby/avatars/architect.png` → `apps/web/public/avatars/architect.png`
 > - `zibby/avatars/coder.png` → `apps/web/public/avatars/coder.png`
 > - `zibby/avatars/tester.png` → `apps/web/public/avatars/tester.png`
 > - `zibby/avatars/reviewer.png` → `apps/web/public/avatars/reviewer.png`
 > - `zibby/avatars/documentator.png` → `apps/web/public/avatars/documentator.png`
 > - `zibby/avatars/orchestrator.png` → `apps/web/public/avatars/orchestrator.png`
-> Decode with: write the base64 string to a temp file, then `base64 -D -i tmp.b64 -o target.png` (macOS). Report the byte size of each written PNG.
+>   Decode with: write the base64 string to a temp file, then `base64 -D -i tmp.b64 -o target.png` (macOS). Report the byte size of each written PNG.
 
 - [ ] **Step 2: Verify the assets exist and are valid PNGs**
 
@@ -322,6 +358,7 @@ Expected: six entries, each `PNG image data`.
 - [ ] **Step 3: Seed the live agent frontmatter**
 
 Add an `avatar:` line to each agent file's YAML frontmatter (next to `glyph`/`model`):
+
 - `.zibby/data/agents/architect.md` → `avatar: /avatars/architect.png`
 - `.zibby/data/agents/fullstack-developer.md` → `avatar: /avatars/coder.png`
 - `.zibby/data/agents/code-reviewer.md` → `avatar: /avatars/reviewer.png`
@@ -350,6 +387,7 @@ git commit -m "feat: ship default avatars and seed delivery-loop entities"
 ### Task 5: Design system — `EntityHero` component
 
 **Files:**
+
 - Create: `libs/design-system/src/components/EntityHero/EntityHero.tsx`
 - Create: `libs/design-system/src/components/EntityHero/EntityHero.stories.tsx`
 - Create: `libs/design-system/src/components/EntityHero/EntityHero.test.tsx`
@@ -357,9 +395,18 @@ git commit -m "feat: ship default avatars and seed delivery-loop entities"
 - Modify: `libs/design-system/src/index.ts` (export)
 
 **Interfaces:**
+
 - Produces:
   ```ts
-  enum EntityHeroTestId { Root, Image, GlyphFallback, UploadButton, RemoveButton, FileInput, Name }
+  enum EntityHeroTestId {
+    Root,
+    Image,
+    GlyphFallback,
+    UploadButton,
+    RemoveButton,
+    FileInput,
+    Name,
+  }
   interface EntityHeroProps {
     image?: string;
     glyph: IconName;
@@ -367,16 +414,16 @@ git commit -m "feat: ship default avatars and seed delivery-loop entities"
     meta?: ReactNode;
     desc?: string;
     tag?: ReactNode;
-    height?: number;            // default 190
-    fit?: "cover" | "contain";  // default "cover"
-    editable?: boolean;         // default false
+    height?: number; // default 190
+    fit?: "cover" | "contain"; // default "cover"
+    editable?: boolean; // default false
     onUpload?: (dataUri: string) => void;
     onRemove?: () => void;
-    uploadLabel?: string;       // default "Upload image"
-    removeLabel?: string;       // default "Remove image"
-    placeholder?: string;       // default "Upload image"
+    uploadLabel?: string; // default "Upload image"
+    removeLabel?: string; // default "Remove image"
+    placeholder?: string; // default "Upload image"
   }
-  function EntityHero(props: EntityHeroProps): JSX.Element
+  function EntityHero(props: EntityHeroProps): JSX.Element;
   ```
 
 > Use the `scaffold-component` skill or `design-system` skill to generate the file skeleton, then fill in the body below. Match neighbouring components' Tailwind-class idiom.
@@ -544,13 +591,19 @@ export function EntityHero({
       {showImage ? (
         <img
           alt=""
-          className={cn("absolute inset-0 h-full w-full", fit === "cover" ? "object-cover" : "object-contain")}
+          className={cn(
+            "absolute inset-0 h-full w-full",
+            fit === "cover" ? "object-cover" : "object-contain",
+          )}
           data-testid={EntityHeroTestId.Image}
           onError={() => setFailed(true)}
           src={image}
         />
       ) : (
-        <div className="absolute inset-0 grid place-items-center text-accent/25" data-testid={EntityHeroTestId.GlyphFallback}>
+        <div
+          className="absolute inset-0 grid place-items-center text-accent/25"
+          data-testid={EntityHeroTestId.GlyphFallback}
+        >
           <Icon name={glyph} size="xl" />
         </div>
       )}
@@ -611,7 +664,11 @@ export function EntityHero({
           {name}
         </div>
         {meta && <div className="mt-1.5">{meta}</div>}
-        {desc && <div className="mt-1 max-w-[62ch] text-[12.5px] leading-snug text-foreground-dim drop-shadow-[0_1px_8px_rgba(0,0,0,0.6)]">{desc}</div>}
+        {desc && (
+          <div className="mt-1 max-w-[62ch] text-[12.5px] leading-snug text-foreground-dim drop-shadow-[0_1px_8px_rgba(0,0,0,0.6)]">
+            {desc}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -654,11 +711,13 @@ git commit -m "feat(ds): add EntityHero profile-avatar component"
 ### Task 6: Cards show the avatar (AgentCard + PipelineCard)
 
 **Files:**
+
 - Modify: `apps/web/features/agents/components/AgentCard.tsx:38`
 - Modify: `apps/web/features/pipelines/components/PipelineCard/PipelineCard.tsx:~62`
 - Test: `apps/web/features/agents/components/AgentCard.test.tsx`, `.../PipelineCard.test.tsx` (extend or create)
 
 **Interfaces:**
+
 - Consumes: `agent.avatar`, `p.avatar` (client `Pipeline` gains `avatar` in Task 7 — this task adds it to the card prop path; if `PipelineCard` reads a client `Pipeline`, land Task 7's `domain.ts` change first or in the same PR).
 
 - [ ] **Step 1: Write the failing test (AgentCard)**
@@ -667,7 +726,9 @@ In `AgentCard.test.tsx`, add:
 
 ```tsx
 it("renders the agent avatar over the glyph", () => {
-  renderWithProviders(<AgentCard agent={{ ...baseAgent, avatar: "/avatars/architect.png" }} /* …existing props */ />);
+  renderWithProviders(
+    <AgentCard agent={{ ...baseAgent, avatar: "/avatars/architect.png" }} /* …existing props */ />,
+  );
   expect(screen.getByTestId(IconTileTestId.Image)).toHaveAttribute("src", "/avatars/architect.png");
 });
 ```
@@ -710,11 +771,13 @@ git commit -m "feat(web): show avatar on agent and pipeline cards"
 ### Task 7: Pipeline detail hero + client `Pipeline.avatar`
 
 **Files:**
+
 - Modify: `apps/web/domain.ts:87-97` (client `Pipeline` interface), and the contract→client mapping in the same file
 - Modify: `apps/web/features/pipelines/Screen.tsx` (detail panel)
 - Test: `apps/web/features/pipelines/Screen.test.tsx` (extend if present) or a focused hero test
 
 **Interfaces:**
+
 - Consumes: `Pipeline.avatar` (contract), `EntityHero`, `useUpdatePipelineMutation`.
 - Produces: client `Pipeline.avatar?: string`.
 
@@ -747,7 +810,10 @@ In `Screen.tsx`, at the top of the selected-pipeline detail column, render:
   name={sel.name}
   onRemove={() => updatePipeline.mutate({ params: { id: sel.id }, body: { avatar: undefined } })}
   onUpload={(dataUri) => {
-    if (dataUri.length > AVATAR_MAX) { toastBus.emit({ message: t("avatarTooLarge") }); return; }
+    if (dataUri.length > AVATAR_MAX) {
+      toastBus.emit({ message: t("avatarTooLarge") });
+      return;
+    }
     updatePipeline.mutate({ params: { id: sel.id }, body: { avatar: dataUri } });
   }}
   placeholder={t("uploadPipelineAvatar")}
@@ -775,6 +841,7 @@ git commit -m "feat(web): pipeline detail avatar hero + client Pipeline.avatar"
 ### Task 8: Agent detail/edit hero
 
 **Files:**
+
 - Modify: `apps/web/features/agents/DetailScreen.tsx`
 - Modify: `apps/web/features/agents/agentEditValues.ts` (form ↔ entity mapping)
 - Modify: `apps/web/features/agents/agentDraft.ts`
@@ -782,6 +849,7 @@ git commit -m "feat(web): pipeline detail avatar hero + client Pipeline.avatar"
 - Test: `apps/web/features/agents/DetailScreen.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `Agent.avatar`, `EntityHero`, `useUpdateAgentMutation`.
 
 - [ ] **Step 1: Thread `avatar` through the form values**
@@ -818,19 +886,31 @@ git commit -m "feat(web): agent detail/edit avatar hero"
 ### Task 9: Chat + quick-launch show the avatar
 
 **Files:**
+
 - Modify: `apps/web/features/chat/components/TargetIdentity.tsx:31`
 - Modify: `apps/web/features/chat/components/ChatRunCard.tsx`
 - Modify: `apps/web/features/overview/components/QuickLaunchPanel/QuickLaunchPanel.tsx:23` (+ the pin-resolution that builds `ResolvedPin`)
 - Test: `apps/web/features/chat/components/TargetIdentity.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `target.avatar` (Task 1/3), pin `avatar`.
 
 - [ ] **Step 1: Write the failing test (TargetIdentity)**
 
 ```tsx
 it("renders the target avatar when present", () => {
-  render(<TargetIdentity target={{ kind: "agent", id: "architect", name: "Architekt", glyph: "compass", avatar: "/avatars/architect.png" }} />);
+  render(
+    <TargetIdentity
+      target={{
+        kind: "agent",
+        id: "architect",
+        name: "Architekt",
+        glyph: "compass",
+        avatar: "/avatars/architect.png",
+      }}
+    />,
+  );
   expect(screen.getByTestId(IconTileTestId.Image)).toHaveAttribute("src", "/avatars/architect.png");
 });
 ```
@@ -874,6 +954,7 @@ Expected: all green. Fix any failures before proceeding.
 - [ ] **Step 2: Drive the running app (visual proof)**
 
 Use the `/verify` or `/run` skill. Start the web app, then confirm by screenshot:
+
 - `/agents` — the delivery-loop agents show avatars on their cards; an agent without one still shows its glyph.
 - `/agents/architect` — the detail hero shows the avatar with the name overlaid; edit mode shows upload/remove.
 - `/pipelines` and the Delivery detail — the pipeline card + detail hero show the orchestrator avatar.

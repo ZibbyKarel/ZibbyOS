@@ -185,10 +185,14 @@ export function runHook(event, env = process.env) {
     let out = "";
     // argv[3]: the run's registry MCP servers (A28 amendment) — set by the command
     // builder over the project env, so the agent can't widen it.
-    const child = spawn(node, [hook, env.ZIBBY_GATE_DEADLINE_S ?? "", env.ZIBBY_MCP_REGISTRY ?? ""], {
-      stdio: ["pipe", "pipe", "ignore"],
-      env,
-    });
+    const child = spawn(
+      node,
+      [hook, env.ZIBBY_GATE_DEADLINE_S ?? "", env.ZIBBY_MCP_REGISTRY ?? ""],
+      {
+        stdio: ["pipe", "pipe", "ignore"],
+        env,
+      },
+    );
     child.stdout.on("data", (d) => (out += d));
     child.on("error", (e) => resolve(`ZibbyOS gate failed to start: ${e.message}`));
     child.on("close", (code) => {

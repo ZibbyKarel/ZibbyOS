@@ -26,23 +26,27 @@
 ## File Structure
 
 **Workstream A — Core overview modal (independent)**
+
 - Create: `apps/web/features/chat/components/CoreOverviewDialog.tsx` — DS `Dialog` port of Velín-D `VcCoreDetailD`: status header, summary line, 4 state-count stats, subsystem grid.
 - Create: `apps/web/features/chat/components/CoreOverviewDialog.test.tsx`
 - Create: `apps/web/features/chat/components/CoreOverviewDialog.stories.tsx`
 
 **Workstream D — Settings/chatUi removal (independent)**
+
 - Delete: `apps/web/features/settings/components/ChatUiSection.tsx` (+ any `.test`/`.stories` sibling)
 - Delete: `apps/web/features/speech/` (whole dir — no other real consumer)
 - Modify: `apps/web/features/settings/Screen.tsx` (drop the `chatUi` tab)
 - Modify: `apps/web/i18n/messages/cs.json`, `en.json` (drop `settings.chatUi.*`)
 
 **Workstream E — Top-bar status pill (independent, small)**
+
 - Create: `apps/web/features/chat/components/StatusPill.tsx` — derives counts from subsystems, renders the "Nominal · N pracují · N hlášení · N čekají" pill (DS primitives).
 - Create: `apps/web/features/chat/components/StatusPill.test.tsx`
 - Modify: `apps/web/features/chat/components/ChatScreen.tsx` (mount `StatusPill` in the top bar)
 - Modify: `apps/web/i18n/messages/cs.json`, `en.json` (`chat.statusPill.*`)
 
 **Workstream B+C — Scene retune + interaction (coupled, single owner)**
+
 - Modify: `apps/web/features/chat/scene/*` (orb/placement/connectors/particles/background — see B tasks)
 - Modify: `apps/web/features/chat/components/ChatScreen.tsx` (center-orb click → `CoreOverviewDialog`)
 - Modify: scene test/story siblings
@@ -54,12 +58,14 @@
 ## Task A1: `CoreOverviewDialog` (center-orb overview modal)
 
 **Files:**
+
 - Create: `apps/web/features/chat/components/CoreOverviewDialog.tsx`
 - Test: `apps/web/features/chat/components/CoreOverviewDialog.test.tsx`
 - Story: `apps/web/features/chat/components/CoreOverviewDialog.stories.tsx`
 - Modify: `apps/web/i18n/messages/cs.json`, `en.json`
 
 **Interfaces:**
+
 - Consumes: `useSubsystemsQuery()` from `../../subsystems/queries/useSubsystemsQuery` → `SubsystemWithStatus[]` (`{ id, name, color, state: "klid"|"bezi"|"hlaseni"|"ceka", … }`); `Dialog`, `Stack`, `Typography`, `StatusDot`, `Icon` from `@zibby/design-system`.
 - Produces: `export function CoreOverviewDialog({ open, onClose, onSelectSubsystem }: CoreOverviewDialogProps)` where `CoreOverviewDialogProps = { open: boolean; onClose: () => void; onSelectSubsystem: (id: SubsystemId) => void }`; `export enum CoreOverviewDialogTestId { Root, Close, Stat, SubsystemRow }`.
 
@@ -99,9 +105,7 @@ describe("CoreOverviewDialog", () => {
   it("selecting a subsystem row calls onSelectSubsystem and closes", () => {
     const onSelect = vi.fn();
     const onClose = vi.fn();
-    renderWithProviders(
-      <CoreOverviewDialog open onClose={onClose} onSelectSubsystem={onSelect} />,
-    );
+    renderWithProviders(<CoreOverviewDialog open onClose={onClose} onSelectSubsystem={onSelect} />);
     screen.getAllByTestId(CoreOverviewDialogTestId.SubsystemRow)[0]!.click();
     expect(onSelect).toHaveBeenCalledWith("forge");
     expect(onClose).toHaveBeenCalled();
@@ -151,12 +155,14 @@ rtk git commit -m "feat(chat): CoreOverviewDialog for center-orb overview"
 ## Task D1: Remove the `/settings?tab=chatUi` page + dead speech code
 
 **Files:**
+
 - Delete: `apps/web/features/settings/components/ChatUiSection.tsx`
 - Delete: `apps/web/features/speech/` (whole dir)
 - Modify: `apps/web/features/settings/Screen.tsx`
 - Modify: `apps/web/i18n/messages/cs.json`, `en.json`
 
 **Interfaces:**
+
 - Consumes: nothing new.
 - Produces: nothing new. (Removal only. `SystemConfig.powerSaver`/`ttsVoice` are LEFT intact — still read by `CosmicScene`/`useAutoSpeak`.)
 
@@ -166,7 +172,7 @@ rtk git commit -m "feat(chat): CoreOverviewDialog for center-orb overview"
 
 - [ ] **Step 3: Delete the files.** Run: `rtk git rm apps/web/features/settings/components/ChatUiSection.tsx` and `rtk git rm -r apps/web/features/speech`. (Also `git rm` any `ChatUiSection.test.tsx`/`.stories.tsx` if present — check first with `rtk find "ChatUiSection" apps/web`.)
 
-- [ ] **Step 4: Remove i18n keys.** Delete the `settings.chatUi` object (all `chatUi.*` keys: title, hint, powerSaver, powerSaverHint, voiceLabel, voiceHint, voiceAuto, voiceErrorTitle, voiceErrorDesc, statusLine, statusState.*, statusVoiceUnknown, statusUnreachable) from BOTH `cs.json` and `en.json`. Keep `settings.chat.*` (persona). Verify no other key references them: `rtk grep -rn "chatUi" apps/web/i18n`.
+- [ ] **Step 4: Remove i18n keys.** Delete the `settings.chatUi` object (all `chatUi.*` keys: title, hint, powerSaver, powerSaverHint, voiceLabel, voiceHint, voiceAuto, voiceErrorTitle, voiceErrorDesc, statusLine, statusState._, statusVoiceUnknown, statusUnreachable) from BOTH `cs.json` and `en.json`. Keep `settings.chat._`(persona). Verify no other key references them:`rtk grep -rn "chatUi" apps/web/i18n`.
 
 - [ ] **Step 5: Typecheck for dangling references.** Run: `tsc -p apps/web`. Expected: no errors (no dangling `ChatUiSection`/`SpeechDaemonState`/`useSpeech*` imports). Fix any that surface.
 
@@ -182,12 +188,14 @@ rtk git commit -m "chore(settings): remove chatUi tab + dead speech code"
 ## Task E1: Top-bar live status pill
 
 **Files:**
+
 - Create: `apps/web/features/chat/components/StatusPill.tsx`
 - Test: `apps/web/features/chat/components/StatusPill.test.tsx`
 - Modify: `apps/web/features/chat/components/ChatScreen.tsx`
 - Modify: `apps/web/i18n/messages/cs.json`, `en.json`
 
 **Interfaces:**
+
 - Consumes: `useSubsystemsQuery()` → `SubsystemWithStatus[]`; DS `Stack`, `Typography`, `StatusDot`.
 - Produces: `export function StatusPill()` (self-contained, reads the query itself); `export enum StatusPillTestId { Root, Working, Report, Waiting }`.
 
@@ -263,11 +271,13 @@ spec): `zibby/velin-d-orb.jsx` (orb shader + `ORB_MOTION`), `zibby/velin-d-map.j
 ### Task B1: Retune the orb/mini motion to the Velín-D breathing
 
 **Files:**
+
 - Modify: `apps/web/features/chat/scene/modeVisuals.ts` (the `BASE`/`MINI_BASE` tables)
 - Modify: `apps/web/features/chat/scene/orbLayer.ts` (only if a uniform range needs widening)
 - Test: `apps/web/features/chat/scene/modeVisuals.test.ts`
 
 **Interfaces:**
+
 - Consumes: `orbTarget(mode, energy): OrbTarget`, `miniOrbTarget(color, state): OrbTarget`, `OrbTarget { colorToken?, color?, intensity, noiseAmp, noiseSpeed, rotationSpeed, pulseAmp, pulseSpeed, glow, rings }`.
 - Produces: unchanged signatures; retuned `BASE`/`MINI_BASE` values.
 
@@ -285,11 +295,13 @@ Velín-D `ORB_MOTION` targets to fold into the tables (amp→`noiseAmp`, speed�
 ### Task B2: Elliptical subsystem placement (octagon → ellipse)
 
 **Files:**
+
 - Modify: `apps/web/features/chat/scene/clusterGeometry.ts`
 - Modify: `apps/web/features/chat/scene/sceneController.ts` (consume the new slots; net + entry-target rebuild from them)
 - Test: `apps/web/features/chat/scene/clusterGeometry.test.ts`
 
 **Interfaces:**
+
 - Consumes today: `octagonSlots(radius): Slot[]`, `hubSlots(HUB_RADIUS)`, `octagonSlotsAround(node, NODE_OCTAGON_RADIUS)`, `pointToward(...)`, constants `NODE_RING_RADIUS`, `NODE_OCTAGON_RADIUS`, `HUB_RADIUS`. Controller builds `nodeSlots = octagonSlots(NODE_RING_RADIUS)` and the inline net (lines ~403-466) + `applyEntryAt` targets from them.
 - Produces: `export function ellipseSlots(radiusX: number, radiusY: number, count?: number): Slot[]` (angle `a = -π/2 + i·2π/count`, `x = radiusX·cos(a)`, `y = radiusY·sin(a)`, `count` default 8, index 0 at bottom to match current octagon order); new constant `NODE_RING_RADIUS_X = NODE_RING_RADIUS * 1.5` (wider horizontal spread, Velín-D's ellipse). Central hub + orb-flight ring stay octagonal.
 
@@ -305,11 +317,13 @@ Velín-D `ORB_MOTION` targets to fold into the tables (amp→`noiseAmp`, speed�
 ### Task B3: Center→subsystem connectors (state-tinted, live pulse)
 
 **Files:**
+
 - Create: `apps/web/features/chat/scene/connectorsLayer.ts` (extract + evolve the inline net)
 - Modify: `apps/web/features/chat/scene/sceneController.ts` (replace the inline net build with the layer; drive its per-frame live pulse)
 - Test: `apps/web/features/chat/scene/connectorsLayer.test.ts` (geometry/count only)
 
 **Interfaces:**
+
 - Consumes: `nodeSlots: Slot[]` (elliptical, from B2), `hubSlots(HUB_RADIUS)`, `resolveForegroundFaintHex()`, the per-mini state (`minis[i].present` + state) so live subsystems pulse.
 - Produces: `export interface ConnectorsLayer { object3d: THREE.LineSegments; setNodes(slots: Slot[]): void; update(dt: number, liveFlags: boolean[]): void; dispose(): void }`; `export function createConnectorsLayer(hub: Slot[], nodes: Slot[]): ConnectorsLayer`.
 
@@ -331,6 +345,7 @@ segment alpha over time (a cheap per-frame vertex-alpha wave), NOT a CSS dash.
 ### Task B4: Per-subsystem orbital task particles (the signature Velín-D element)
 
 **Files:**
+
 - Create: `apps/web/features/chat/scene/orbitFieldLayer.ts`
 - Create: `apps/web/features/chat/scene/subsystemLoad.ts` (pure: active-run count per subsystem)
 - Modify: `apps/web/features/chat/scene/sceneController.ts` (own the fields; feed counts)
@@ -338,6 +353,7 @@ segment alpha over time (a cheap per-frame vertex-alpha wave), NOT a CSS dash.
 - Test: `apps/web/features/chat/scene/subsystemLoad.test.ts`
 
 **Interfaces:**
+
 - Consumes: `runs: RunView[]`, `pipelines: Pipeline[]` (already fetched in `ChatScreen`/`CosmicScene`), the existing owner-resolution `flightForEvent`/`ownerSubsystem` mapping from `../../subsystems/components/SubsystemWeb/particle-mapping`; each mini's live world position.
 - Produces: `export function activeRunsBySubsystem(runs: RunView[], pipelines: Pipeline[]): Record<SubsystemId, number>` (count of running/queued runs whose owning pipeline maps to each subsystem, capped at `MAX_ORBITERS = 6`); `export interface OrbitFieldLayer { object3d: THREE.Points; setCount(id: SubsystemId, n: number): void; update(dt, centers: Map<SubsystemId, THREE.Vector3>): void; dispose() }`; `export function createOrbitFieldLayer(): OrbitFieldLayer`.
 
@@ -357,10 +373,12 @@ Velín-D `VcOrbitField`: N lights orbit each orb on a tilted 3D ring (each has `
 ### Task B5: Handoff comet flare retune
 
 **Files:**
+
 - Modify: `apps/web/features/chat/scene/particleLayer.ts` (flight visual → comet head + 2 echo trails + burst)
 - Test: `apps/web/features/chat/scene/particleLayer` behavior is exercised via `sceneController.test.ts` (emit path)
 
 **Interfaces:**
+
 - Consumes: `emit(from: Vector3, to: Vector3, color, durS): void`, `update(dt)`, `hasActive()`. Controller `emitFlight(from,to,color)` path unchanged.
 - Produces: unchanged signatures; richer per-flight visual (head + trailing echoes; optional target burst).
 
@@ -378,6 +396,7 @@ the 2 trailing echo vertices' offsetting + a brief brightness spike near arrival
 ### Task B6: Mute the nebula to Velín-D's clean gradient
 
 **Files:**
+
 - Modify: `apps/web/features/chat/scene/backgroundLayer.ts`
 - Modify (if needed): `apps/web/features/chat/components/ChatScreen.tsx` (root gradient already exists via CSS vars; only touch if the Velín-D radial center differs)
 
@@ -396,11 +415,13 @@ Velín-D background = `radial-gradient(ellipse 130% 100% at 50% 42%, #121a27 0%,
 ### Task C1: Center-orb click → `CoreOverviewDialog`
 
 **Files:**
+
 - Modify: `apps/web/features/chat/components/ChatScreen.tsx`
 - Modify: `apps/web/features/chat/scene/CosmicScene.tsx` + `apps/web/features/chat/scene/SubsystemOrbsOverlay.tsx` (add a center hit-target) OR add a dedicated centered click affordance — see step 1
 - Test: extend `apps/web/features/chat/scene/SubsystemOrbsOverlay.test.tsx` (center hit-target) or a `ChatScreen`-level test
 
 **Interfaces:**
+
 - Consumes: `CoreOverviewDialog` (Task A1), `useSubsystemsQuery`, the projection API (the central orb's projected center is derivable; simplest: a fixed centered hit-target over the orb).
 - Produces: a `coreOverviewOpen` state + `onOpenCore`/`onClose` handlers in `ChatScreen`.
 
@@ -415,6 +436,7 @@ Velín-D background = `radial-gradient(ellipse 130% 100% at 50% 42%, #121a27 0%,
 ### Task C2: Scene stories + final integration sweep
 
 **Files:**
+
 - Modify: `apps/web/features/chat/scene/CosmicScene.stories.tsx`, `CosmicScene.test.tsx`, `SubsystemOrbsOverlay.test.tsx` as needed
 
 - [ ] **Step 1:** Update `CosmicScene.stories.tsx` so the story roster exercises the elliptical layout + a couple of live subsystems (particles/connectors visible).

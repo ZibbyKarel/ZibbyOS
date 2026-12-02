@@ -23,6 +23,7 @@
 ### Task 1: `FloatingPanel` DS primitive + `ztFloat` token
 
 **Files:**
+
 - Create: `libs/design-system/src/components/FloatingPanel/FloatingPanel.tsx`
 - Create: `libs/design-system/src/components/FloatingPanel/FloatingPanel.test.tsx`
 - Create: `libs/design-system/src/components/FloatingPanel/FloatingPanel.stories.tsx`
@@ -30,6 +31,7 @@
 - Modify: `libs/design-system/src/index.ts`
 
 **Interfaces:**
+
 - Produces: `FloatingPanel({ children: ReactNode; index?: number })` — a component rendering a `<div data-testid={FloatingPanelTestId.Root}>` that wraps `children` unchanged visually and adds the float animation. `FloatingPanelTestId.Root = "floating-panel-root"`. Both `FloatingPanel` and `FloatingPanelTestId` (and the `FloatingPanelProps` type) are exported from `@zibby/design-system` (the package's `libs/design-system/src/index.ts`).
 
 - [ ] **Step 1: Write the failing test**
@@ -87,15 +89,15 @@ Expected: FAIL — `Cannot find module './FloatingPanel'` (file doesn't exist ye
 In `libs/design-system/src/theme/globals.css`, in the `@theme` block's `---- Animations ----` section, immediately after the existing line:
 
 ```css
-  --animate-spinner: zt-spin 0.7s linear infinite;
+--animate-spinner: zt-spin 0.7s linear infinite;
 ```
 
 add:
 
 ```css
-  /* Idle "floating on water" drift for otherwise-static cards — amplitude
+/* Idle "floating on water" drift for otherwise-static cards — amplitude
    * capped at 3px, translateY only (no opacity/shadow — that's zt-live's job). */
-  --animate-zt-float: ztFloat 7s ease-in-out infinite;
+--animate-zt-float: ztFloat 7s ease-in-out infinite;
 ```
 
 Then, in the `Keyframes` section, immediately after the existing block:
@@ -253,10 +255,12 @@ rtk git commit -m "feat(design-system): add FloatingPanel idle-drift primitive"
 ### Task 2: Wire `ChatTaskRow` to float idle rows
 
 **Files:**
+
 - Modify: `apps/web/features/chat/components/ChatTaskRow.tsx`
 - Modify: `apps/web/features/chat/components/ChatTaskRow.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `FloatingPanel({ children, index })` and `FloatingPanelTestId.Root` from `@zibby/design-system` (Task 1).
 - Produces: `ChatTaskRowProps.index?: number` (defaults to `0`) — later consumed by `ChatTasksPanel` (Task 3).
 
@@ -276,49 +280,49 @@ import { ChatTaskRow, ChatTaskRowTestId } from "./ChatTaskRow";
 Add two new `it` blocks at the end of the `describe("ChatTaskRow ...")` block, right before its closing `});`:
 
 ```tsx
-  it("wraps an idle row in FloatingPanel but renders a live row bare", () => {
-    const live = render(
-      <ChatTaskRow
-        glyph="bot"
-        onSelect={vi.fn()}
-        openAria="Open run: Live task"
-        run={run({ runId: "run_live", title: "Live task", status: "running" })}
-        selected={false}
-        stateLabel="Running"
-      />,
-    );
-    expect(live.queryByTestId(FloatingPanelTestId.Root)).not.toBeInTheDocument();
-    live.unmount();
+it("wraps an idle row in FloatingPanel but renders a live row bare", () => {
+  const live = render(
+    <ChatTaskRow
+      glyph="bot"
+      onSelect={vi.fn()}
+      openAria="Open run: Live task"
+      run={run({ runId: "run_live", title: "Live task", status: "running" })}
+      selected={false}
+      stateLabel="Running"
+    />,
+  );
+  expect(live.queryByTestId(FloatingPanelTestId.Root)).not.toBeInTheDocument();
+  live.unmount();
 
-    const idle = render(
-      <ChatTaskRow
-        glyph="bot"
-        onSelect={vi.fn()}
-        openAria="Open run: Done task"
-        run={run({ runId: "run_done", title: "Done task", status: "done" })}
-        selected={false}
-        stateLabel="Done"
-      />,
-    );
-    expect(idle.getByTestId(FloatingPanelTestId.Root)).toBeInTheDocument();
-  });
+  const idle = render(
+    <ChatTaskRow
+      glyph="bot"
+      onSelect={vi.fn()}
+      openAria="Open run: Done task"
+      run={run({ runId: "run_done", title: "Done task", status: "done" })}
+      selected={false}
+      stateLabel="Done"
+    />,
+  );
+  expect(idle.getByTestId(FloatingPanelTestId.Root)).toBeInTheDocument();
+});
 
-  it("forwards its stagger index to FloatingPanel", () => {
-    render(
-      <ChatTaskRow
-        index={5}
-        glyph="bot"
-        onSelect={vi.fn()}
-        openAria="Open run: Done task"
-        run={run({ runId: "run_done", title: "Done task", status: "done" })}
-        selected={false}
-        stateLabel="Done"
-      />,
-    );
-    const panel = screen.getByTestId(FloatingPanelTestId.Root);
-    expect(panel.style.animationDuration).toBe("6.7s");
-    expect(panel.style.animationDelay).toBe("-6.5s");
-  });
+it("forwards its stagger index to FloatingPanel", () => {
+  render(
+    <ChatTaskRow
+      index={5}
+      glyph="bot"
+      onSelect={vi.fn()}
+      openAria="Open run: Done task"
+      run={run({ runId: "run_done", title: "Done task", status: "done" })}
+      selected={false}
+      stateLabel="Done"
+    />,
+  );
+  const panel = screen.getByTestId(FloatingPanelTestId.Root);
+  expect(panel.style.animationDuration).toBe("6.7s");
+  expect(panel.style.animationDelay).toBe("-6.5s");
+});
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -381,74 +385,69 @@ export function ChatTaskRow({
 Replace the `return (...)` statement (the `<Card ...>...</Card>` JSX) so the existing `Card` markup is assigned to a local `card` variable, then wrapped in `FloatingPanel` only when idle:
 
 ```tsx
-  const card = (
-    <Card
-      aria-label={openAria}
-      as="button"
-      data-testid={ChatTaskRowTestId.Row}
-      edge={tone}
-      living={live}
-      onClick={() => onSelect(run.runId)}
-      selected={selected}
-      tone={live ? tone : undefined}
-    >
-      <Container padding="150">
-        <Stack gap="75">
-          <Stack
-            align="center"
-            data-testid={ChatTaskRowTestId.Meta}
-            direction="row"
-            gap="75"
-            justify="between"
-          >
-            <Stack align="center" direction="row" gap="75">
-              <StatusDot pulse={live} size="75" tone={DOT_TONE_BY_STATE[tone]} />
-              <Typography mono size="2xs" tone={tone} type="note">
-                {run.owner}
-              </Typography>
-              <RunStateBadge canonTitle={run.status} label={stateLabel} status={run.status} />
-            </Stack>
-            <Typography mono size="2xs" type="note" variant="tertiary">
-              {compactAgo(run.startedAt, renderedAt)}
+const card = (
+  <Card
+    aria-label={openAria}
+    as="button"
+    data-testid={ChatTaskRowTestId.Row}
+    edge={tone}
+    living={live}
+    onClick={() => onSelect(run.runId)}
+    selected={selected}
+    tone={live ? tone : undefined}
+  >
+    <Container padding="150">
+      <Stack gap="75">
+        <Stack
+          align="center"
+          data-testid={ChatTaskRowTestId.Meta}
+          direction="row"
+          gap="75"
+          justify="between"
+        >
+          <Stack align="center" direction="row" gap="75">
+            <StatusDot pulse={live} size="75" tone={DOT_TONE_BY_STATE[tone]} />
+            <Typography mono size="2xs" tone={tone} type="note">
+              {run.owner}
+            </Typography>
+            <RunStateBadge canonTitle={run.status} label={stateLabel} status={run.status} />
+          </Stack>
+          <Typography mono size="2xs" type="note" variant="tertiary">
+            {compactAgo(run.startedAt, renderedAt)}
+          </Typography>
+        </Stack>
+        <Stack align="center" direction="row" gap="100">
+          <IconTile alt="" glow={live} glyph={glyph} shape="circle" size="sm" src={avatar} />
+          <Container grow minW0>
+            <Typography mono truncate type="note" weight="bold">
+              {title}
+            </Typography>
+          </Container>
+        </Stack>
+        <Stack align="center" direction="row" gap="75">
+          <Icon name={live ? "pulse" : "run"} size="xs" tone={tone} />
+          <Container grow minW0>
+            <Typography mono truncate size="2xs" type="note" variant="tertiary">
+              {run.owner} · {phase}
+            </Typography>
+          </Container>
+        </Stack>
+        {pct != null && (
+          <Stack align="center" data-testid={ChatTaskRowTestId.Progress} direction="row" gap="100">
+            <Container grow>
+              <Progress tone={tone} value={pct} />
+            </Container>
+            <Typography mono size="2xs" tone={tone} type="note">
+              {pct}%
             </Typography>
           </Stack>
-          <Stack align="center" direction="row" gap="100">
-            <IconTile alt="" glow={live} glyph={glyph} shape="circle" size="sm" src={avatar} />
-            <Container grow minW0>
-              <Typography mono truncate type="note" weight="bold">
-                {title}
-              </Typography>
-            </Container>
-          </Stack>
-          <Stack align="center" direction="row" gap="75">
-            <Icon name={live ? "pulse" : "run"} size="xs" tone={tone} />
-            <Container grow minW0>
-              <Typography mono truncate size="2xs" type="note" variant="tertiary">
-                {run.owner} · {phase}
-              </Typography>
-            </Container>
-          </Stack>
-          {pct != null && (
-            <Stack
-              align="center"
-              data-testid={ChatTaskRowTestId.Progress}
-              direction="row"
-              gap="100"
-            >
-              <Container grow>
-                <Progress tone={tone} value={pct} />
-              </Container>
-              <Typography mono size="2xs" tone={tone} type="note">
-                {pct}%
-              </Typography>
-            </Stack>
-          )}
-        </Stack>
-      </Container>
-    </Card>
-  );
+        )}
+      </Stack>
+    </Container>
+  </Card>
+);
 
-  return live ? card : <FloatingPanel index={index}>{card}</FloatingPanel>;
+return live ? card : <FloatingPanel index={index}>{card}</FloatingPanel>;
 ```
 
 (This is a pure reshuffle of the existing JSX into a `card` variable plus a two-line wrap — no visual content inside `Card` changes.)
@@ -475,10 +474,12 @@ rtk git commit -m "feat(chat): idle task rows float via FloatingPanel"
 ### Task 3: Thread list position from `ChatTasksPanel` into `ChatTaskRow`
 
 **Files:**
+
 - Modify: `apps/web/features/chat/components/ChatTasksPanel.tsx`
 - Modify: `apps/web/features/chat/components/ChatTasksPanel.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `ChatTaskRowProps.index?: number` (Task 2), `FloatingPanelTestId.Root` from `@zibby/design-system` (Task 1).
 
 - [ ] **Step 1: Write the failing test**
@@ -498,19 +499,19 @@ import { ChatTasksPanel, ChatTasksPanelTestId } from "./ChatTasksPanel";
 Add a new `it` block inside the top-level `describe("ChatTasksPanel ...")`, alongside the other tests (e.g. right after the "orders live tasks..." test):
 
 ```tsx
-  it("staggers idle rows' float animation by their position in the active list", () => {
-    runsMock.mockReturnValue({
-      runs: [
-        run({ runId: "run_a", title: "Scheduled A", status: "scheduled" }),
-        run({ runId: "run_b", title: "Scheduled B", status: "scheduled" }),
-      ],
-    });
-    render(<ChatTasksPanel onSelectRun={vi.fn()} selectedRunId={null} />);
-
-    const panels = screen.getAllByTestId(FloatingPanelTestId.Root);
-    expect(panels).toHaveLength(2);
-    expect(panels[0]?.style.animationDelay).not.toBe(panels[1]?.style.animationDelay);
+it("staggers idle rows' float animation by their position in the active list", () => {
+  runsMock.mockReturnValue({
+    runs: [
+      run({ runId: "run_a", title: "Scheduled A", status: "scheduled" }),
+      run({ runId: "run_b", title: "Scheduled B", status: "scheduled" }),
+    ],
   });
+  render(<ChatTasksPanel onSelectRun={vi.fn()} selectedRunId={null} />);
+
+  const panels = screen.getAllByTestId(FloatingPanelTestId.Root);
+  expect(panels).toHaveLength(2);
+  expect(panels[0]?.style.animationDelay).not.toBe(panels[1]?.style.animationDelay);
+});
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -523,36 +524,36 @@ Expected: FAIL — both idle rows currently default to `index = 0` inside `ChatT
 In `apps/web/features/chat/components/ChatTasksPanel.tsx`, change:
 
 ```tsx
-  const renderRow = (r: (typeof runs)[number]) => (
-    <ChatTaskRow
-      avatar={runAvatar(r, avatarById)}
-      glyph={runGlyph(r, glyphById)}
-      key={r.runId}
-      onSelect={onSelectRun}
-      openAria={t("openAria", { title: runTitle(r) })}
-      run={r}
-      selected={selectedRunId === r.runId}
-      stateLabel={tRuns(`state.${r.status}`)}
-    />
-  );
+const renderRow = (r: (typeof runs)[number]) => (
+  <ChatTaskRow
+    avatar={runAvatar(r, avatarById)}
+    glyph={runGlyph(r, glyphById)}
+    key={r.runId}
+    onSelect={onSelectRun}
+    openAria={t("openAria", { title: runTitle(r) })}
+    run={r}
+    selected={selectedRunId === r.runId}
+    stateLabel={tRuns(`state.${r.status}`)}
+  />
+);
 ```
 
 to:
 
 ```tsx
-  const renderRow = (r: (typeof runs)[number], index: number) => (
-    <ChatTaskRow
-      avatar={runAvatar(r, avatarById)}
-      glyph={runGlyph(r, glyphById)}
-      index={index}
-      key={r.runId}
-      onSelect={onSelectRun}
-      openAria={t("openAria", { title: runTitle(r) })}
-      run={r}
-      selected={selectedRunId === r.runId}
-      stateLabel={tRuns(`state.${r.status}`)}
-    />
-  );
+const renderRow = (r: (typeof runs)[number], index: number) => (
+  <ChatTaskRow
+    avatar={runAvatar(r, avatarById)}
+    glyph={runGlyph(r, glyphById)}
+    index={index}
+    key={r.runId}
+    onSelect={onSelectRun}
+    openAria={t("openAria", { title: runTitle(r) })}
+    run={r}
+    selected={selectedRunId === r.runId}
+    stateLabel={tRuns(`state.${r.status}`)}
+  />
+);
 ```
 
 (`active.map(renderRow)` and `archived.map(renderRow)` already pass the array index as `Array.prototype.map`'s second callback argument — no call-site change needed.)
@@ -587,6 +588,7 @@ Run: `pnpm web:dev`
 - [ ] **Step 2: Open `/chat` and observe the left tasklist**
 
 Confirm:
+
 - Idle (non-running, non-awaiting-approval) task cards drift up/down a few pixels, each on its own timing — no visible synchronized wave.
 - A running or awaiting-approval card does **not** float — its edge/glow "breathing" is unaffected and unchanged from before this change.
 - Hovering, clicking, and selecting a card still works exactly as before (the `FloatingPanel` wrapper is a transparent transform host — it must not intercept or alter clicks).
@@ -604,6 +606,7 @@ If anything above doesn't hold, note exactly what's wrong (which step, what was 
 ## Self-Review
 
 **Spec coverage:**
+
 - New `FloatingPanel` DS primitive (children + index, `w-full` transform host, no bg/border/radius) → Task 1.
 - `ztFloat` keyframe (translateY only, ±3px) + `--animate-zt-float` token, `zt-` naming convention → Task 1, Step 3.
 - Reduced motion via `motion-reduce:animate-none` (no new global switch file) → Task 1, Step 4; verified live in Task 4, Step 3.

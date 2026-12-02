@@ -1,1 +1,11 @@
-{"id":"apq-rohlik","runId":"rohlik_1780556127162_40000","kind":"skill","skill":"rohlik","action":"Objednat a zaplatit košík","detail":"{\"riskType\":\"platba\",\"actorKind\":\"skill\",\"glyph\":\"cart\",\"summary\":\"14 položek · 1 248 Kč · doručení zítra 18–20h\",\"via\":\"Nedělní nákup (automatizace)\",\"consequence\":\"Objednávka se odešle do Rohlíku a stáhne se z karty. Vratné jen do 23:00.\",\"preview\":{\"kind\":\"cart\",\"total\":\"1 248 Kč\",\"meta\":\"doručení zítra 18–20h · Rohlik.cz\",\"items\":[[\"Mléko Olma 1,5% · 6×\",\"209 Kč\"],[\"Chléb kváskový 800g\",\"49 Kč\"],[\"Rajčata keříková 1kg\",\"79 Kč\"],[\"Kuřecí prsa 1kg\",\"189 Kč\"],[\"Banány 1kg\",\"36 Kč\"],[\"Káva Lavazza 1kg\",\"399 Kč\"],[\"Vejce M 10ks\",\"79 Kč\"],[\"+ 7 dalších položek\",\"208 Kč\"]]}}","risk":"high","status":"pending","requestedAt":"2026-06-04T06:55:27.162Z"}
+{
+  "id": "apq-rohlik",
+  "runId": "rohlik_1780556127162_40000",
+  "kind": "skill",
+  "skill": "rohlik",
+  "action": "Objednat a zaplatit košík",
+  "detail": "{\"riskType\":\"platba\",\"actorKind\":\"skill\",\"glyph\":\"cart\",\"summary\":\"14 položek · 1 248 Kč · doručení zítra 18–20h\",\"via\":\"Nedělní nákup (automatizace)\",\"consequence\":\"Objednávka se odešle do Rohlíku a stáhne se z karty. Vratné jen do 23:00.\",\"preview\":{\"kind\":\"cart\",\"total\":\"1 248 Kč\",\"meta\":\"doručení zítra 18–20h · Rohlik.cz\",\"items\":[[\"Mléko Olma 1,5% · 6×\",\"209 Kč\"],[\"Chléb kváskový 800g\",\"49 Kč\"],[\"Rajčata keříková 1kg\",\"79 Kč\"],[\"Kuřecí prsa 1kg\",\"189 Kč\"],[\"Banány 1kg\",\"36 Kč\"],[\"Káva Lavazza 1kg\",\"399 Kč\"],[\"Vejce M 10ks\",\"79 Kč\"],[\"+ 7 dalších položek\",\"208 Kč\"]]}}",
+  "risk": "high",
+  "status": "pending",
+  "requestedAt": "2026-06-04T06:55:27.162Z"
+}

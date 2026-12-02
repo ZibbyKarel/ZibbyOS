@@ -78,15 +78,27 @@ describe("ActivityLogService", () => {
   it("filters by refs.projectId across a multi-day window (no explicit date)", async () => {
     const now = new Date("2026-06-13T08:00:00.000Z");
     await service.record(
-      { kind: "channel-item", summary: "acme yesterday", refs: { projectId: "acme", integrationId: "mail" } },
+      {
+        kind: "channel-item",
+        summary: "acme yesterday",
+        refs: { projectId: "acme", integrationId: "mail" },
+      },
       new Date("2026-06-12T09:00:00.000Z"),
     );
     await service.record(
-      { kind: "channel-triage", summary: "other today", refs: { projectId: "other", integrationId: "slack" } },
+      {
+        kind: "channel-triage",
+        summary: "other today",
+        refs: { projectId: "other", integrationId: "slack" },
+      },
       new Date("2026-06-13T07:00:00.000Z"),
     );
     await service.record(
-      { kind: "channel-ignored", summary: "acme today", refs: { projectId: "acme", integrationId: "mail" } },
+      {
+        kind: "channel-ignored",
+        summary: "acme today",
+        refs: { projectId: "acme", integrationId: "mail" },
+      },
       now,
     );
 
@@ -143,9 +155,18 @@ describe("ActivityLogService", () => {
   });
 
   it("page() walks the whole history newest-first via the keyset cursor", async () => {
-    await service.record({ kind: "task-created", summary: "a" }, new Date("2026-06-12T07:00:00.000Z"));
-    await service.record({ kind: "run-started", summary: "b" }, new Date("2026-06-12T08:00:00.000Z"));
-    await service.record({ kind: "task-queued", summary: "c" }, new Date("2026-06-13T09:00:00.000Z"));
+    await service.record(
+      { kind: "task-created", summary: "a" },
+      new Date("2026-06-12T07:00:00.000Z"),
+    );
+    await service.record(
+      { kind: "run-started", summary: "b" },
+      new Date("2026-06-12T08:00:00.000Z"),
+    );
+    await service.record(
+      { kind: "task-queued", summary: "c" },
+      new Date("2026-06-13T09:00:00.000Z"),
+    );
 
     const first = await service.page({ limit: 2 });
     expect(first.entries.map((e) => e.summary)).toEqual(["c", "b"]); // newest-first
@@ -157,9 +178,18 @@ describe("ActivityLogService", () => {
   });
 
   it("page() honours the kinds filter and never repeats across pages", async () => {
-    await service.record({ kind: "task-created", summary: "a" }, new Date("2026-06-12T07:00:00.000Z"));
-    await service.record({ kind: "run-started", summary: "b" }, new Date("2026-06-12T08:00:00.000Z"));
-    await service.record({ kind: "task-created", summary: "c" }, new Date("2026-06-13T09:00:00.000Z"));
+    await service.record(
+      { kind: "task-created", summary: "a" },
+      new Date("2026-06-12T07:00:00.000Z"),
+    );
+    await service.record(
+      { kind: "run-started", summary: "b" },
+      new Date("2026-06-12T08:00:00.000Z"),
+    );
+    await service.record(
+      { kind: "task-created", summary: "c" },
+      new Date("2026-06-13T09:00:00.000Z"),
+    );
 
     const tasks = await service.page({ kinds: ["task-created"] });
     expect(tasks.entries.map((e) => e.summary)).toEqual(["c", "a"]);

@@ -48,7 +48,7 @@ the answer/ask/act governor (guarded by `chat-dispatch.eval.test.ts`). Split the
   - **`concise`** — minimal words, no pleasantries, straight to the point.
   - **`formal`** — neutral, professional, no humour.
 - `buildChatPrompt(persona) = `${CHAT_PERSONAS[persona]}\n\n${CHAT_GOVERNOR_PROMPT}``;
-  `CHAT_PERSONA_PROMPT = buildChatPrompt("jarvis")` kept for the eval/back-compat.
+`CHAT_PERSONA_PROMPT = buildChatPrompt("jarvis")` kept for the eval/back-compat.
 
 Storage reuses the existing file-backed `SystemConfig` (`libs/contracts`): a new
 `chatPersona` enum field, default `"jarvis"`. `ChatSessionService.buildArgs()`

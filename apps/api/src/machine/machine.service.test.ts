@@ -105,9 +105,9 @@ describe("MachineService (N5a — file ops behind the gate)", () => {
     await expect(service.propose(action({ folder: "fotky" }))).rejects.toBeInstanceOf(
       MachineActionRejectedError,
     );
-    await expect(
-      service.propose(action({ replace: "../escape" })),
-    ).rejects.toBeInstanceOf(MachineActionRejectedError);
+    await expect(service.propose(action({ replace: "../escape" }))).rejects.toBeInstanceOf(
+      MachineActionRejectedError,
+    );
     await expect(service.propose(action({ find: "NOPE" }))).rejects.toBeInstanceOf(
       MachineActionRejectedError,
     );
@@ -210,9 +210,9 @@ describe("MachineService (N5a — file ops behind the gate)", () => {
     });
 
     it("fails closed at propose: relative path and non-existent folder are refused, nothing parked", async () => {
-      await expect(
-        service.propose({ kind: "open-folder", path: "fotky" }),
-      ).rejects.toBeInstanceOf(MachineActionRejectedError);
+      await expect(service.propose({ kind: "open-folder", path: "fotky" })).rejects.toBeInstanceOf(
+        MachineActionRejectedError,
+      );
       await expect(
         service.propose({ kind: "open-folder", path: path.join(folder, "nope") }),
       ).rejects.toBeInstanceOf(MachineActionRejectedError);

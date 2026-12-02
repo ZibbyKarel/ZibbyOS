@@ -1,1 +1,13 @@
-{"kind":"skill","runId":"ci-doctor_1780555947162_41000","skillId":"ci-doctor","status":"done","pct":100,"prompt":"Proč padá pipeline na main?","project":"auth-svc","cwd":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/ci-doctor_1780555947162","startedAt":"2026-06-04T06:52:27.162Z","pid":41000,"logFile":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/ci-doctor_1780555947162_41000.log"}
+{
+  "kind": "skill",
+  "runId": "ci-doctor_1780555947162_41000",
+  "skillId": "ci-doctor",
+  "status": "done",
+  "pct": 100,
+  "prompt": "Proč padá pipeline na main?",
+  "project": "auth-svc",
+  "cwd": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/ci-doctor_1780555947162",
+  "startedAt": "2026-06-04T06:52:27.162Z",
+  "pid": 41000,
+  "logFile": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/ci-doctor_1780555947162_41000.log"
+}

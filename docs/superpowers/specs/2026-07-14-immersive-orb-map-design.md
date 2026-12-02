@@ -6,7 +6,7 @@
 
 ## Problem
 
-The previous arc *retuned* the old shared-scene Cosmic renderer toward Velín-D. The result does not
+The previous arc _retuned_ the old shared-scene Cosmic renderer toward Velín-D. The result does not
 match the design: the design has **no shared WebGL scene, no nebula, no WebGL particles/connectors**.
 Its architecture is fundamentally different — and fundamentally component-shaped.
 
@@ -55,16 +55,16 @@ The DS stays domain-agnostic. Components take colors/states/counts/slots — nev
 
 **`libs/design-system/src/immersive/` — new bundle, all with stories + testid enums:**
 
-| Component | Responsibility | Key props |
-|---|---|---|
-| `Orb` | The WebGL wireframe orb (port of `createZOrb`/`ZOrb3D`) | `diameter` (px, number), `hex`, `state`, `detail`, `antialias`, optional `motionOverrides` |
-| `OrbitField` | Faux-3D orbiting task dots around a center | `count`, `color`, `baseRadius`, `seed` |
-| `OrbNode` | Composed subsystem node: Orb + icon slot + label + status row + halo/ping rings + float + contact shadow | `diameter`, `hex`, `state`, `label`, `statusLabel`, `icon: ReactNode`, `activeCount`, `live`, `onClick` |
-| `CoreOrb` | Central orb: Orb + wordmark + heartbeat rings + intensity/thinking pulse | `size`, `hex`, `intensity`, `thinking`, `activeCount`, `onClick` |
-| `ConnectorLayer` | Full-bleed SVG, one bezier per node, dash-pulse on live | `center: {x,y}`, `nodes: {x,y,hex,live}[]` |
-| `HandoffFlare` | Comet + launch/impact burst along an arc | `from`, `to`, `color`, `onDone` |
-| `OrbMap` | Layout + composition: measures container, computes ellipse, renders ConnectorLayer + CoreOrb + OrbNodes + flares | `nodes: OrbMapNode[]` (generic descriptor), `core: {...}`, `insets`, `onSelectNode`, `onSelectCore` |
-| `ellipseLayout` (pure fn) | The responsive ellipse math (unit-testable, no DOM) | `(w, h, insets) → {cx, cy, radiusX, radiusY, nodeD, coreSize, positions[]}` |
+| Component                 | Responsibility                                                                                                   | Key props                                                                                               |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `Orb`                     | The WebGL wireframe orb (port of `createZOrb`/`ZOrb3D`)                                                          | `diameter` (px, number), `hex`, `state`, `detail`, `antialias`, optional `motionOverrides`              |
+| `OrbitField`              | Faux-3D orbiting task dots around a center                                                                       | `count`, `color`, `baseRadius`, `seed`                                                                  |
+| `OrbNode`                 | Composed subsystem node: Orb + icon slot + label + status row + halo/ping rings + float + contact shadow         | `diameter`, `hex`, `state`, `label`, `statusLabel`, `icon: ReactNode`, `activeCount`, `live`, `onClick` |
+| `CoreOrb`                 | Central orb: Orb + wordmark + heartbeat rings + intensity/thinking pulse                                         | `size`, `hex`, `intensity`, `thinking`, `activeCount`, `onClick`                                        |
+| `ConnectorLayer`          | Full-bleed SVG, one bezier per node, dash-pulse on live                                                          | `center: {x,y}`, `nodes: {x,y,hex,live}[]`                                                              |
+| `HandoffFlare`            | Comet + launch/impact burst along an arc                                                                         | `from`, `to`, `color`, `onDone`                                                                         |
+| `OrbMap`                  | Layout + composition: measures container, computes ellipse, renders ConnectorLayer + CoreOrb + OrbNodes + flares | `nodes: OrbMapNode[]` (generic descriptor), `core: {...}`, `insets`, `onSelectNode`, `onSelectCore`     |
+| `ellipseLayout` (pure fn) | The responsive ellipse math (unit-testable, no DOM)                                                              | `(w, h, insets) → {cx, cy, radiusX, radiusY, nodeD, coreSize, positions[]}`                             |
 
 **`apps/web/features/chat/` — thin adapter (domain composite):**
 
@@ -96,14 +96,14 @@ Size-enum API does not fit canvas geometry. This exception is scoped to the `imm
 
 ### Motion state table (`ORB_MOTION`)
 
-| state | amp | speed | glow | breath |
-|---|---|---|---|---|
-| idle | 0.05 | 0.18 | 0.5 | 1.0 |
-| thinking | 0.17 | 0.95 | 0.82 | 0.7 |
-| working | 0.15 | 0.85 | 0.78 | 0.75 |
-| report | 0.085 | 0.42 | 0.68 | 0.9 |
-| await | 0.05 | 0.16 | 0.6 | 1.35 |
-| incident | 0.02 | 0.05 | 0.5 | 0.14 |
+| state    | amp   | speed | glow | breath |
+| -------- | ----- | ----- | ---- | ------ |
+| idle     | 0.05  | 0.18  | 0.5  | 1.0    |
+| thinking | 0.17  | 0.95  | 0.82 | 0.7    |
+| working  | 0.15  | 0.85  | 0.78 | 0.75   |
+| report   | 0.085 | 0.42  | 0.68 | 0.9    |
+| await    | 0.05  | 0.16  | 0.6  | 1.35   |
+| incident | 0.02  | 0.05  | 0.5  | 0.14   |
 
 ### Node chrome (CSS, `velin-d-map.jsx`)
 
@@ -162,11 +162,11 @@ float/dash/flare animations. Must be honored in DS components (media query + `ma
 ## Data mapping (app adapter)
 
 | contracts `SubsystemState` (after EN rename) | immersive `state` |
-|---|---|
-| `idle` (was `klid`) | `idle` |
-| `running` (was `bezi`) | `working` |
-| `report` (was `hlaseni`) | `report` |
-| `waiting` (was `ceka`) | `await` |
+| -------------------------------------------- | ----------------- |
+| `idle` (was `klid`)                          | `idle`            |
+| `running` (was `bezi`)                       | `working`         |
+| `report` (was `hlaseni`)                     | `report`          |
+| `waiting` (was `ceka`)                       | `await`           |
 
 `incident` and `thinking` exist in the DS bundle (Storybook-playable, core uses `thinking`); the app
 maps only the 4 contract states today. Colors: pass each subsystem's contract hex as `hex` (identity),

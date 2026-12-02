@@ -30,7 +30,10 @@ afterEach(() => {
 
 describe("SpeechService against speakd fixtures", () => {
   it("parses the GET /v1/status fixture into the camelCase SpeechStatus mirror", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(status)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(status)),
+    );
     const result = await new SpeechService().status();
     expect(result).toEqual({
       reachable: true,
@@ -45,13 +48,19 @@ describe("SpeechService against speakd fixtures", () => {
   });
 
   it("parses the GET /v1/voices fixture unchanged, field-for-field", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(voices)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(voices)),
+    );
     const result = await new SpeechService().listVoices();
     expect(result).toEqual(voices);
   });
 
   it("decodes the queue_full error fixture (409) into a typed SpeakdDaemonError", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(errorQueueFull, 409)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(errorQueueFull, 409)),
+    );
     const err = await new SpeechService()
       .synthesize({ text: "ahoj", language: "cs" })
       .catch((e: unknown) => e);
@@ -61,7 +70,10 @@ describe("SpeechService against speakd fixtures", () => {
   });
 
   it("decodes the not_ready error fixture (503 while loading)", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(errorNotReady, 503)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(errorNotReady, 503)),
+    );
     const err = await new SpeechService()
       .synthesize({ text: "ahoj", language: "cs" })
       .catch((e: unknown) => e);
@@ -71,7 +83,10 @@ describe("SpeechService against speakd fixtures", () => {
   });
 
   it("decodes the invalid_request error fixture (422)", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(errorInvalidRequest, 422)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(errorInvalidRequest, 422)),
+    );
     const err = await new SpeechService()
       .synthesize({ text: "ahoj", language: "cs", speed: -1 })
       .catch((e: unknown) => e);
@@ -81,7 +96,10 @@ describe("SpeechService against speakd fixtures", () => {
   });
 
   it("decodes the unknown_voice error fixture (400)", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(errorUnknownVoice, 400)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(errorUnknownVoice, 400)),
+    );
     const err = await new SpeechService()
       .synthesize({ text: "ahoj", voice: "nonexistent", language: "cs" })
       .catch((e: unknown) => e);

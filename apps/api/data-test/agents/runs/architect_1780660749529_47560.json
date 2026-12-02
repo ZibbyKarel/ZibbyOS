@@ -1,1 +1,14 @@
-{"runId":"architect_1780660749529_47560","kind":"agent","status":"done","pct":100,"cwd":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/agents/runs/architect_1780660749529","startedAt":"2026-06-05T11:59:09.529Z","pid":47560,"logFile":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/agents/runs/architect_1780660749529_47560.log","pgid":47560,"agentId":"architect","prompt":"","project":"~/cesta/k/projektu"}
+{
+  "runId": "architect_1780660749529_47560",
+  "kind": "agent",
+  "status": "done",
+  "pct": 100,
+  "cwd": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/agents/runs/architect_1780660749529",
+  "startedAt": "2026-06-05T11:59:09.529Z",
+  "pid": 47560,
+  "logFile": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/agents/runs/architect_1780660749529_47560.log",
+  "pgid": 47560,
+  "agentId": "architect",
+  "prompt": "",
+  "project": "~/cesta/k/projektu"
+}

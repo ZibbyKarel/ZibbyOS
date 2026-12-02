@@ -41,7 +41,7 @@ Cache-key definice u `useBudgetQuery`/`useCiStatusQuery` jsou vyčleněné do ke
 Ponechat, ale přidat vysvětlující komentář do `queries/index.ts`.
 
 [SEVERITY: Low] [FILE: apps/web/features/projects/ProfileScreen.tsx:260-266] [CATEGORY: Business logika v komponentě]
-Generování id nového projektu (`slug(body.name) || \`project-${Date.now()}\``) je inline v handleru `saveBasics` — doménová logika (fallback-id strategie) mimo util.
-Přesunout do `utils/slug.ts` jako `generateProjectId(name)`.
+Generování id nového projektu (`slug(body.name) || \`project-${Date.now()}\``) je inline v handleru `saveBasics`— doménová logika (fallback-id strategie) mimo util.
+Přesunout do`utils/slug.ts`jako`generateProjectId(name)`.
 
 STATS: 29 zdrojových souborů (3 root, 15 queries, 11 mutations) + test zběžně; 1413 řádků bez testů. Top 3: ProfileScreen.tsx (685), Screen.tsx (171), useProjectIntegrationActivityQuery.ts (50).

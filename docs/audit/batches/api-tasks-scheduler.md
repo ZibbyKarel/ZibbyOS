@@ -42,7 +42,7 @@ Doporučení: consider redaction of the surfaced log tail.
 
 [SEVERITY: Low] [FILE: apps/api/src/tasks/scheduled-tasks.storage.service.ts:60] [CATEGORY: duplication]
 The same task object literal is rebuilt in `create`, `parkedTask`, `createPending`, `createDeferredLimit`, and `createDispatched`.
-Doporučení: build all create* records from one base factory.
+Doporučení: build all create\* records from one base factory.
 
 [SEVERITY: Low] [FILE: apps/api/src/tasks/task-scheduler.service.ts:426] [CATEGORY: duplication]
 Title refinement (Haiku `namer.name` → `storage.setTitle`) is implemented twice — in `refineTitle` and inline inside `dispatchPending`.

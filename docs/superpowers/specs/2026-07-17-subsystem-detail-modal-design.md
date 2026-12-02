@@ -14,6 +14,7 @@ a blurred backdrop, at every viewport size. The header + four tabs (Roster / Akt
 / Artefakty) are unchanged; only the chrome around them changes.
 
 **Explicitly in scope:**
+
 - Full-screen backdrop (blur + dim + fade), replacing the current docked-wrapper positioning
 - Centered panel, re-sized from "docked, viewport-minus-rail wide" to a fixed modal width
 - Entrance animation (fade + scale + translate, custom easing)
@@ -25,6 +26,7 @@ a blurred backdrop, at every viewport size. The header + four tabs (Roster / Akt
 - `prefers-reduced-motion`: fade-only, no scale/translate, both directions
 
 **Explicitly out of scope:**
+
 - Any change to Roster/Aktivita/Gates/Artefakty tab content
 - The shared DS `Dialog` component — untouched. This is a bespoke backdrop+panel local to
   `SubsystemDrawer`, so no other dialog in the app (settings, confirm, New Task, `CoreOverviewDialog`)
@@ -52,6 +54,7 @@ a shared abstraction, until a second caller exists.
 ## 3. Visual spec (verbatim values)
 
 ### Backdrop
+
 - `position: fixed; inset: 0` — full viewport, sits below the panel in stacking order
 - `background: rgba(11, 14, 19, 0.55)`
 - `backdrop-filter: blur(14px) saturate(140%)`
@@ -59,6 +62,7 @@ a shared abstraction, until a second caller exists.
 - Click on backdrop → close (mirrors `Dialog`'s existing `onClick` target-check pattern)
 
 ### Panel
+
 Reuses the existing `Panel elevated` component as-is (already `--color-elevated` background /
 `--color-border-strong` border / `--radius-lg` (10px) corners — matching the prototype's
 "ZtPanel, surfaceHi, border ZT.lineHi, rPanel=10" verbatim) — no new surface styling needed,
@@ -78,14 +82,17 @@ just re-centered instead of docked right.
   appears before the panel does.
 
 ### Sequence
+
 Both backdrop and panel animations start in the same frame — no stagger, no wait between them
 (180ms backdrop / 220ms panel run concurrently, panel is simply the longer of the two).
 
 ### Close
+
 Exact reverse of the enter transition, 140ms, ease-in, on both backdrop and panel — a plain
 reverse, no extra blur ramp beyond what the reverse opacity/scale/translate already produces.
 
 ### Reduced motion
+
 Under `prefers-reduced-motion: reduce`, both enter and exit collapse to **opacity only** — no
 `scale`/`translate` on the panel, backdrop blur/dim still fades but doesn't need to be skipped
 (a static blur is not motion).
@@ -113,7 +120,7 @@ type Phase = "entering" | "open" | "closing";
   `prefers-reduced-motion` cases — reduced motion drops the scale/translate, not the fade
   itself, so the wait is unchanged; see §3).
 - The existing focus-restore effect's cleanup still fires on the eventual real unmount, so
-  focus-return behavior is unchanged — only the *timing* of the prop-level close moves later.
+  focus-return behavior is unchanged — only the _timing_ of the prop-level close moves later.
 
 ## 5. Sizing
 

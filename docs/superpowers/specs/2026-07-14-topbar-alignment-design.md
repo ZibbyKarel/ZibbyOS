@@ -15,7 +15,7 @@ Make the `/chat` top bar match the Velín-D design **1:1**. The bar contains **e
 elements**, left → right:
 
 1. **Status line** (with the 3a hover flyout) — already present, glass-wrapped.
-2. **Searchbox** — 190×40 ⌘K trigger; restyle to render *through* the glass (kill its opaque fill).
+2. **Searchbox** — 190×40 ⌘K trigger; restyle to render _through_ the glass (kill its opaque fill).
 3. **Limits** — reuse the existing `LimitsRings` (already correct + glass-wrapped).
 4. **HUD-UI switch** — NEW: a 40×40 circular glass icon link → `/overview`.
 5. **Language selector** — reshape from the always-expanded `ButtonGroup` to the design's compact
@@ -41,9 +41,9 @@ i18n task.
 Phase 3a runs first on `feat/status-flyout`. When 3b starts, these are already true:
 
 - `StatusPill.tsx` root is a raw `<div className="rounded-full border border-border px-[14px] py-[6px]"
-  id={STATUS_PILL_DOM_ID} data-testid={StatusPillTestId.Root} …>` with its `working`/`waiting`
+id={STATUS_PILL_DOM_ID} data-testid={StatusPillTestId.Root} …>` with its `working`/`waiting`
   segments as `<button>` flyout triggers and `report` as a plain count. `STATUS_PILL_DOM_ID =
-  "chat-status-pill-root"`. **3b touches this file only to remove the redundant inner border** (§4.6)
+"chat-status-pill-root"`. **3b touches this file only to remove the redundant inner border** (§4.6)
   — every 3a hook, ref, testid, ARIA and the portalled `StatusFlyoutPanel` mount stay untouched.
 - `StatusFlyoutPanel`, `useStatusFlyout`, `statusFlyout.ts`, `FlyoutWorkRow`, `FlyoutApprovalRow`
   exist. 3b does not import or change them.
@@ -61,16 +61,17 @@ to the post-3a file.
 All five bar-level triggers share the **identical** glass recipe (§5); only geometry differs. Radius
 is pill `9999px` on all bar elements (not `rCtl`/`rPanel`). Uniform inter-element gap `10px`.
 
-| # | Element | Target W × H | Radius | Glass | Notes |
-|---|---|---|---|---|---|
-| — | `<header>` bar | auto × **56px**, padding `0 22px` | — | none (transparent) | `position:relative`, `overflow:visible` |
-| 1 | Status pill | 411 × 40 | 999 | yes | width content-driven (Czech copy); glass single-layer |
-| 2 | Searchbox | **190** × 40 | 999 | yes | icon `search` 13px, placeholder `Hledat…` 12.5px, `⌘K` chip |
-| 3 | Limits trigger | 119 × 41 (rings 30×30) | 999 | yes | reuse `LimitsRings` as-is |
-| 4 | HUD switch | **40 × 40** (circle) | 999 | yes | `grid` glyph 13px, color `#9aa7b4`, link → `/overview` |
-| 5 | Lang trigger | auto × 40 | 999 | yes | code-only (`CZ`/`EN`) accent `#5b8def`, chevron rotate |
+| #   | Element        | Target W × H                      | Radius | Glass              | Notes                                                       |
+| --- | -------------- | --------------------------------- | ------ | ------------------ | ----------------------------------------------------------- |
+| —   | `<header>` bar | auto × **56px**, padding `0 22px` | —      | none (transparent) | `position:relative`, `overflow:visible`                     |
+| 1   | Status pill    | 411 × 40                          | 999    | yes                | width content-driven (Czech copy); glass single-layer       |
+| 2   | Searchbox      | **190** × 40                      | 999    | yes                | icon `search` 13px, placeholder `Hledat…` 12.5px, `⌘K` chip |
+| 3   | Limits trigger | 119 × 41 (rings 30×30)            | 999    | yes                | reuse `LimitsRings` as-is                                   |
+| 4   | HUD switch     | **40 × 40** (circle)              | 999    | yes                | `grid` glyph 13px, color `#9aa7b4`, link → `/overview`      |
+| 5   | Lang trigger   | auto × 40                         | 999    | yes                | code-only (`CZ`/`EN`) accent `#5b8def`, chevron rotate      |
 
 **Spacing-token reconciliation (design → DS grid):**
+
 - Inter-element gap `10px` has **no** DS spacing token (grid is 8/12 = `"100"`/`"150"`). Keep the bar's
   existing `gap="150"` (12px) — the nearest token; a 2px delta is an accepted micro-deviation
   (transparency, not gap, is the fidelity concern). Documented in §11.
@@ -172,13 +173,13 @@ cookie mechanics verbatim (`writeLocaleCookie` + `router.refresh()`).
 export enum ChatTopBarTestId {
   Root = "chat-top-bar",
   Search = "chat-top-bar-search",
-  Hud = "chat-top-bar-hud",     // NEW
+  Hud = "chat-top-bar-hud", // NEW
   Lang = "chat-top-bar-lang",
   // REMOVED: Mode, Clock
 }
 
 export interface ChatTopBarProps {
-  onOpenPalette: () => void;    // `mode` prop REMOVED (only the deleted mode group used it)
+  onOpenPalette: () => void; // `mode` prop REMOVED (only the deleted mode group used it)
 }
 ```
 
@@ -200,9 +201,9 @@ Tailwind chrome (`text-foreground-dim … hover:text-accent`) on a Next `<Link>`
 ```tsx
 <GlassSurface data-testid={ChatTopBarTestId.Hud} radius="pill" style={{ width: 40, height: 40 }}>
   <Link
-    aria-label={t("hudSwitchLabel")}          // NEW key: chat.hudSwitchLabel
+    aria-label={t("hudSwitchLabel")} // NEW key: chat.hudSwitchLabel
     className="flex size-10 items-center justify-center text-foreground-dim outline-none transition-colors hover:text-accent focus-visible:text-accent"
-    href="/overview"                           // typed Route (NAV_ITEMS[0])
+    href="/overview" // typed Route (NAV_ITEMS[0])
   >
     <Icon name="grid" size="sm" />
   </Link>
@@ -238,12 +239,12 @@ byte-for-byte match (`current-topbar.md` §2). **No new tokens, no bespoke glass
 **The whole 3b transparency job = every bar element renders through exactly ONE `GlassSurface`, with
 nothing opaque inside it and no doubled glass:**
 
-| Fidelity risk (from `current-topbar.md` §8) | Fix | Task |
-|---|---|---|
-| `SearchBar` opaque `bg-background border-border` inside the glass pill | `surface="transparent"` variant | §4.1 / §4.4 |
-| `LangSwitch` double-`GlassSurface` (its own + the bar's) → doubled blur/tint | drop inner `GlassSurface`, use `Dropdown` | §4.3 |
-| `StatusPill` inner `border-border` doubling the glass border | remove inner border | §4.6 |
-| bar has no glass of its own (correct) | header stays transparent; each child owns its glass | §4.4 |
+| Fidelity risk (from `current-topbar.md` §8)                                  | Fix                                                 | Task        |
+| ---------------------------------------------------------------------------- | --------------------------------------------------- | ----------- |
+| `SearchBar` opaque `bg-background border-border` inside the glass pill       | `surface="transparent"` variant                     | §4.1 / §4.4 |
+| `LangSwitch` double-`GlassSurface` (its own + the bar's) → doubled blur/tint | drop inner `GlassSurface`, use `Dropdown`           | §4.3        |
+| `StatusPill` inner `border-border` doubling the glass border                 | remove inner border                                 | §4.6        |
+| bar has no glass of its own (correct)                                        | header stays transparent; each child owns its glass | §4.4        |
 
 The DS `GlassSurface` (`GlassSurfaceProps`: `radius`, `children`, `style` passthrough, `data-testid`)
 is the single home of the recipe; every element uses `radius="pill"`. Fixed widths ride the `style`
@@ -254,10 +255,12 @@ passthrough (sanctioned for genuinely-dynamic values).
 ## 6. Interaction contract
 
 ### 6.1 Searchbox
+
 Unchanged trigger contract: `onClick` → `onOpenPalette` (the 3a/existing `ChatPalette` toggle); global
 `⌘K`/`Ctrl+K` listener in `ChatScreen` unchanged. Only chrome (transparency + width) changes.
 
 ### 6.2 Language selector
+
 `Dropdown` single-select: click (or Enter/Space/ArrowDown) opens the portalled menu; border turns
 `accent` while open; chevron rotates 90°; picking a row fires `onChange(id)`, closes, returns focus to
 the trigger; Escape/outside-click/Tab close it. `onChange` runs the existing guard → `writeLocaleCookie`
@@ -265,11 +268,13 @@ the trigger; Escape/outside-click/Tab close it. `onChange` runs the existing gua
 wiring).
 
 ### 6.3 HUD switch
+
 A plain `<Link href="/overview">` — one-way navigation to the HUD overview (the design's literal
 "switch to HUD UI"). No toggle state, no shortcut. Hover/focus brighten the icon to `accent`.
 
 ### 6.4 Limits — deliberate NON-change (documented deviation)
-`design-topbar.md` §2c shows the limits *detail popover* as glass (`blur(28px)`), but the current
+
+`design-topbar.md` §2c shows the limits _detail popover_ as glass (`blur(28px)`), but the current
 `LimitsRings` popover is a solid `Card` — consistent with the app-wide solid-popover convention (the
 same call 3a made for its flyout). The **bar mandate targets the five triggers' transparency**, and the
 limits **trigger** is already glass-wrapped and correct. 3b **reuses `LimitsRings` unchanged** and does
@@ -279,12 +284,12 @@ limits **trigger** is already glass-wrapped and correct. 3b **reuses `LimitsRing
 
 ## 7. i18n key table (all edits confined to the ONE i18n task)
 
-| Key | cs | en | Action |
-|---|---|---|---|
-| `chat.hudSwitchLabel` | `Přepnout na HUD` | `Switch to HUD` | **ADD** (aria-label for §4.5) |
-| `chat.modeLabel` | `CHAT` | `CHAT` | **REMOVE** (mode group deleted; confirm `ChatTopBar` was sole consumer first) |
-| `topbar.langSwitcherLabel` | *(existing)* | `Interface language` | reuse, no change |
-| `chat.palette.placeholder` | *(existing)* | *(existing)* | reuse, no change |
+| Key                        | cs                | en                   | Action                                                                        |
+| -------------------------- | ----------------- | -------------------- | ----------------------------------------------------------------------------- |
+| `chat.hudSwitchLabel`      | `Přepnout na HUD` | `Switch to HUD`      | **ADD** (aria-label for §4.5)                                                 |
+| `chat.modeLabel`           | `CHAT`            | `CHAT`               | **REMOVE** (mode group deleted; confirm `ChatTopBar` was sole consumer first) |
+| `topbar.langSwitcherLabel` | _(existing)_      | `Interface language` | reuse, no change                                                              |
+| `chat.palette.placeholder` | _(existing)_      | _(existing)_         | reuse, no change                                                              |
 
 Endonym option labels `Čeština`/`English` are inline data (§4.3), not catalog keys. Update
 `parity.test.ts` to require `chat.hudSwitchLabel` in both catalogs and to NOT require `chat.modeLabel`.
@@ -293,7 +298,8 @@ Endonym option labels `Čeština`/`English` are inline data (§4.3), not catalog
 
 ## 8. Testing strategy (jsdom vs live)
 
-**jsdom unit tests** assert *structure*, not pixels:
+**jsdom unit tests** assert _structure_, not pixels:
+
 - DS `SearchBar`: `surface="transparent"` root has no `bg-background`; default still solid.
 - DS `Dropdown`: `compact` single trigger shows the `code`, not the `label`; non-compact still shows both.
 - `LangSwitch`: renders a Dropdown trigger with `CZ`; selecting `EN` calls the cookie writer + refresh;
@@ -304,6 +310,7 @@ Endonym option labels `Čeština`/`English` are inline data (§4.3), not catalog
 
 **Live `:3000` verify (mandatory — jsdom cannot see glass/geometry):** the transparency 1:1 checklist,
 compared against `design/Z.I.B.B.Y/ZIBBY Velin-D.html` (see plan Task 8):
+
 - all five elements read as **one** glass layer each — the orb map blurs through every pill, no opaque
   rectangle inside the searchbox, no doubled tint on the lang pill, single border on the status pill;
 - left→right order + widths (~190 search, 40×40 HUD circle) match the design; bar height ~56;
@@ -317,8 +324,9 @@ compared against `design/Z.I.B.B.Y/ZIBBY Velin-D.html` (see plan Task 8):
 
 The butler-sign + mode-label + mode-dot group and the clock are **not in the design**. They are removed
 as **one dedicated, reversible task** (revert = revert that one commit):
+
 - `ChatTopBar.tsx`: delete the mode `Stack` (Icon `butlerSign`, `Typography modeLabel`, `StatusDot
-  chat-screen-mode-dot`) and the clock `Typography`; drop `useNow`, the `Intl` clock formatter,
+chat-screen-mode-dot`) and the clock `Typography`; drop `useNow`, the `Intl` clock formatter,
   `MINUTE_MS`, the `mode` prop, `ChatMode`/`MODE_DOT` imports, and the `Mode`/`Clock` enum members.
 - `ChatScreen.tsx`: drop `mode={mode}` from the single `<ChatTopBar …>` call — **and the whole derivation
   chain that fed it, which the prop drop orphans** (verified: each link's ONLY consumer is the next):
@@ -365,15 +373,15 @@ as **one dedicated, reversible task** (revert = revert that one commit):
 - **Inter-element gap 12px, not 10px** — no 10px DS spacing token exists; `gap="150"` is the nearest and
   is already in place. 2px, invisible in practice.
 - **Limits popover stays a solid `Card`, not glass** — matches the app-wide popover convention (and 3a's
-  flyout); the bar mandate concerns the five *triggers'* transparency, all of which are satisfied.
+  flyout); the bar mandate concerns the five _triggers'_ transparency, all of which are satisfied.
 - **Element heights content-driven (~40px), not pixel-forced** — avoids clipping localized content;
-  visual match confirmed by the live checklist. Only fixed *widths* (search 190, HUD 40) are hard-set.
-- **Lang trigger keeps the `Dropdown`'s own 1px control border** inside the glass — the *doubled blur/tint*
+  visual match confirmed by the live checklist. Only fixed _widths_ (search 190, HUD 40) are hard-set.
+- **Lang trigger keeps the `Dropdown`'s own 1px control border** inside the glass — the _doubled blur/tint_
   (the actual transparency bug) is eliminated; a hairline control border is not a transparency defect and
   matches the DS control vocabulary. Flagged in the live checklist as acceptable.
 - **Hover/focus states are sanctioned additions, not prototype fidelity bugs** — the design HTML codes no
   `:hover` styles at all (it relies on the bare glass look); the HUD link's `hover/focus-visible:text-accent`
   brighten and the searchbox's `hover:border-border-strong hover:text-foreground-dim` are kept
   deliberately (a11y/affordance). The 1:1 mandate applies to the RESTING state.
-</content>
-</invoke>
+  </content>
+  </invoke>

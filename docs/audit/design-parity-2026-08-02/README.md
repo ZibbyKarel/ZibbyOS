@@ -9,7 +9,7 @@ Toto **není** nový nezávislý audit celého systému proti celému designu �
   citující přesně ty systémové soubory, které minulý audit označil jako
   chybějící: `ZIBBY Commands.html` (P0 #1), `ZIBBY Companies.html` (P0 #2),
   `ZIBBY Hooks.html` (P0 #3), `ZIBBY MCP servery.html` (P0 #4), `ZIBBY
-  Signály.html` (P0 #5), `ZIBBY Handoff.html` (P0 #6)
+Signály.html` (P0 #5), `ZIBBY Handoff.html` (P0 #6)
 - dva **aktualizované komponentní zdroje** beze svého vlastního mockupu:
   `zibby/pipeline-graph.jsx` + `zibby/pipelines.jsx` (verify/qualify uzly,
   `ownerSubsystem`, `sinks`) a `zibby/automations.jsx` (systémové cíle,

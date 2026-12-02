@@ -1,1 +1,12 @@
-{"kind":"skill","ownerId":"standup-gen","command":"/Users/zibby/.nvm/versions/node/v25.8.1/bin/node","args":["/Users/zibby/Workspace/z.i.b.b.y/apps/api/src/agent-runs/demo-task.mjs","/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/standup-gen_1780639211364"],"cwd":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/standup-gen_1780639211364","startedMs":1780639211364,"extra":{"skillId":"standup-gen","prompt":"","project":"automation"}}
+{
+  "kind": "skill",
+  "ownerId": "standup-gen",
+  "command": "/Users/zibby/.nvm/versions/node/v25.8.1/bin/node",
+  "args": [
+    "/Users/zibby/Workspace/z.i.b.b.y/apps/api/src/agent-runs/demo-task.mjs",
+    "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/standup-gen_1780639211364"
+  ],
+  "cwd": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/standup-gen_1780639211364",
+  "startedMs": 1780639211364,
+  "extra": { "skillId": "standup-gen", "prompt": "", "project": "automation" }
+}

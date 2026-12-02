@@ -1,1 +1,13 @@
-{"kind":"skill","runId":"standup-gen_1780554147162_40003","skillId":"standup-gen","status":"awaiting-approval","pct":100,"prompt":"Vygeneruj a odešli ranní standup","project":"standup-gen","cwd":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/standup-gen_1780554147162","startedAt":"2026-06-04T06:22:27.162Z","pid":40003,"logFile":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/standup-gen_1780554147162_40003.log"}
+{
+  "kind": "skill",
+  "runId": "standup-gen_1780554147162_40003",
+  "skillId": "standup-gen",
+  "status": "awaiting-approval",
+  "pct": 100,
+  "prompt": "Vygeneruj a odešli ranní standup",
+  "project": "standup-gen",
+  "cwd": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/standup-gen_1780554147162",
+  "startedAt": "2026-06-04T06:22:27.162Z",
+  "pid": 40003,
+  "logFile": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/standup-gen_1780554147162_40003.log"
+}

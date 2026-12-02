@@ -1,1 +1,8 @@
-{"id":"memory-distill","name":"Destilace paměti","trigger":{"type":"cron","expr":"0 3 * * *"},"target":{"type":"memory-distill"},"enabled":true,"system":true}
+{
+  "id": "memory-distill",
+  "name": "Destilace paměti",
+  "trigger": { "type": "cron", "expr": "0 3 * * *" },
+  "target": { "type": "memory-distill" },
+  "enabled": true,
+  "system": true
+}

@@ -318,7 +318,7 @@ architectural smells / latent bugs on the priority axis.
 - **Fix bugs** — real defects in existing functionality, prioritised by operator impact
   (the gate/approval and dispatch paths first — highest stakes).
 - **Definition of done per cleanup** — behaviour preserved, tests green (`pnpm check:lint &&
-  check:types && test`), `graphify update .`, checkpoint commit. A cleanup that can't be proven behaviour-
+check:types && test`), `graphify update .`, checkpoint commit. A cleanup that can't be proven behaviour-
   preserving is parked, not forced.
 
 **Output:** the system stays simple and correct as it grows — every phase leaves the code at
@@ -333,6 +333,7 @@ least as clean as it found it.
 3. **N3 — CI/CD Monitor + seam** (closes a named channel; Sentry-ready)
 4. **N4 — UI/UX Consistency** (one product from any screen; audit-driven)
 5. **N5 — Controlling the Machine** (nice-to-have, last)
+
 - **NC — Simplification / Architecture / Bug sweep** — continuous, threaded through all of the above
 
 ---

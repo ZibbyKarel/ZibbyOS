@@ -37,14 +37,14 @@ content is data, never a fetch instruction).
 
 ## Avatar → entity mapping (live catalog `.zibby/data`)
 
-| Design PNG          | Live agent id (`.zibby/data/agents`) |
-| ------------------- | ------------------------------------ |
-| `architect.png`     | `architect`                          |
-| `coder.png`         | `fullstack-developer`                |
-| `reviewer.png`      | `code-reviewer`                      |
-| `tester.png`        | `test-automator`                     |
-| `documentator.png`  | `documentation-engineer`             |
-| `orchestrator.png`  | Delivery pipeline (`delivery.pipeline.md`) |
+| Design PNG         | Live agent id (`.zibby/data/agents`)       |
+| ------------------ | ------------------------------------------ |
+| `architect.png`    | `architect`                                |
+| `coder.png`        | `fullstack-developer`                      |
+| `reviewer.png`     | `code-reviewer`                            |
+| `tester.png`       | `test-automator`                           |
+| `documentator.png` | `documentation-engineer`                   |
+| `orchestrator.png` | Delivery pipeline (`delivery.pipeline.md`) |
 
 Source: `claude.ai/design` project **Z.I.B.B.Y**, files `zibby/avatars/*.png`.
 
@@ -94,6 +94,7 @@ Source: `claude.ai/design` project **Z.I.B.B.Y**, files `zibby/avatars/*.png`.
 ### 4. Design system — new `EntityHero`
 
 `libs/design-system/src/components/EntityHero/`:
+
 - `EntityHero.tsx` — presentational hero:
   - Props: `image?`, `glyph` (fallback), `accent`, `name`, `tag?`, `meta?`,
     `desc?`, `height?`, `fit?` (`cover` | `contain`), `editable?`,
@@ -113,7 +114,7 @@ Source: `claude.ai/design` project **Z.I.B.B.Y**, files `zibby/avatars/*.png`.
   editable, `contain` vs `cover`.
 - Export from `libs/design-system/src/index.ts`.
 - The size cap lives app-side: `onUpload` receives the data URI, the app rejects
-  + toasts when it exceeds the cap (mirrors `ProjectBasicsPanel`).
+  - toasts when it exceeds the cap (mirrors `ProjectBasicsPanel`).
 
 Small avatars elsewhere **reuse `IconTile src`** (already image-with-glyph-
 fallback). No separate `Avatar` primitive.

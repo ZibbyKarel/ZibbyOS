@@ -1,7 +1,7 @@
 BATCH: api-subsystems-system-health
 
 [SEVERITY: Medium] [FILE: apps/api/src/subsystems/subsystems.service.ts:222-226] [CATEGORY: Performance]
-`attributeApproval()` iteruje pole `ownedPipelineRuns` pro KAŽDÝ approval (O(N*M) lookup).
+`attributeApproval()` iteruje pole `ownedPipelineRuns` pro KAŽDÝ approval (O(N\*M) lookup).
 Doporučení: vytvořit `Map<string, OwnedPipelineRun>` pro exaktní shodu a prefix-matching.
 
 [SEVERITY: Medium] [FILE: apps/api/src/health/health.controller.ts:25-28] [CATEGORY: Reliability]

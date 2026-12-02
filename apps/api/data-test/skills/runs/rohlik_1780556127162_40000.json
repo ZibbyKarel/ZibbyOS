@@ -1,1 +1,13 @@
-{"kind":"skill","runId":"rohlik_1780556127162_40000","skillId":"rohlik","status":"awaiting-approval","pct":100,"prompt":"Naplň košík podle seznamu na tento týden","project":"rohlik","cwd":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/rohlik_1780556127162","startedAt":"2026-06-04T06:55:27.162Z","pid":40000,"logFile":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/rohlik_1780556127162_40000.log"}
+{
+  "kind": "skill",
+  "runId": "rohlik_1780556127162_40000",
+  "skillId": "rohlik",
+  "status": "awaiting-approval",
+  "pct": 100,
+  "prompt": "Naplň košík podle seznamu na tento týden",
+  "project": "rohlik",
+  "cwd": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/rohlik_1780556127162",
+  "startedAt": "2026-06-04T06:55:27.162Z",
+  "pid": 40000,
+  "logFile": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/rohlik_1780556127162_40000.log"
+}

@@ -62,8 +62,7 @@ commit `feat(machine): N5a …`
   (re-verify každý rename, fail-closed → `failed`); reject nechá disk netknutý.
   Vzor jira-issue ResumableRunner, ale pending stav DURABLE (MachineActionStore;
   preview = auditní mapa starý→nový). Žádný execute endpoint — jediná cesta je
-  brána. Guardy: absolutní existující adresář, žádné oddělovače cest, kolize →
-  422. Suita 2065/0. Detail: `docs/plans/phase-n5a-machine-fileops.md` +
+  brána. Guardy: absolutní existující adresář, žádné oddělovače cest, kolize → 422. Suita 2065/0. Detail: `docs/plans/phase-n5a-machine-fileops.md` +
   `docs/api/machine.md`.
 
 **N4h — Integrations na gramatiku (UZAVÍRÁ řadu N4c–N4h)** — 2026-07-02,
@@ -159,7 +158,6 @@ commit `feat(web): N4h integrations …`
   nutno `rtk proxy npx next typegen`. NC deflake: rejected-PR test přes
   vi.waitFor. Suita 2010/0. Detail: `docs/plans/phase-n4a-chains-ui.md`.
 
-
 **N3 — CI/CD monitoring + MonitorAdapter seam** — 2026-07-02, commit `feat(monitors): …`
 
 - `MonitorAdapter` seam (alerty, ne zprávy; `wants()` opt-in; druhý adapter = jen
@@ -182,7 +180,7 @@ commit `feat(web): N4h integrations …`
   chain failed; parked krok → chain parked, pozdější done resumuje. Boot
   rekonciliace z registru artefaktů (ztracený run bez artefaktu → park, nehádá).
 - Referenční chain `nightly-research → build-feature` prokázán e2e (demo mode).
-  Activity kinds chain-*. Suita 1983/0. Detail: `docs/plans/phase-n2b-chain-primitive.md`.
+  Activity kinds chain-\*. Suita 1983/0. Detail: `docs/plans/phase-n2b-chain-primitive.md`.
 
 **N2a — durable artifact registry** — 2026-07-01, commit `feat(artifacts): …`
 

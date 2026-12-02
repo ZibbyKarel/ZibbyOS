@@ -8,7 +8,7 @@ and `docs/api/integrations.md`.
 **How it connects:** unlike Slack, this needs no app install and no admin
 approval — it's a personal access token (PAT) authenticating as you, the same
 as logging into github.com. ZIBBY polls `GET /repos/{owner}/{repo}/issues`
-(which returns issues *and* PRs) on a heartbeat; there's no webhook to
+(which returns issues _and_ PRs) on a heartbeat; there's no webhook to
 register.
 
 ## 1. Create a personal access token
@@ -114,10 +114,10 @@ See `docs/api/monitors.md`.
 
 ## Troubleshooting
 
-| Symptom                                    | Likely cause                                                        |
-| -------------------------------------------- | ------------------------------------------------------------------------ |
-| Test fails with `HTTP 401`                 | Token is invalid, expired, or was revoked — issue a fresh one          |
-| Test fails with `HTTP 403`/`404` on poll   | Token lacks access to the repo, or an org SSO authorization is missing |
-| Test succeeds but no items appear          | Wrong `repo` slug, or `channelTickMs` is `0` (polling paused)          |
-| Rate limited (`HTTP 403`/`429`)            | Token is being throttled — surfaces as `status: error`, retries on the next tick |
-| Comments never get posted automatically    | Expected until `mandate.reply` is enabled for this channel             |
+| Symptom                                  | Likely cause                                                                     |
+| ---------------------------------------- | -------------------------------------------------------------------------------- |
+| Test fails with `HTTP 401`               | Token is invalid, expired, or was revoked — issue a fresh one                    |
+| Test fails with `HTTP 403`/`404` on poll | Token lacks access to the repo, or an org SSO authorization is missing           |
+| Test succeeds but no items appear        | Wrong `repo` slug, or `channelTickMs` is `0` (polling paused)                    |
+| Rate limited (`HTTP 403`/`429`)          | Token is being throttled — surfaces as `status: error`, retries on the next tick |
+| Comments never get posted automatically  | Expected until `mandate.reply` is enabled for this channel                       |

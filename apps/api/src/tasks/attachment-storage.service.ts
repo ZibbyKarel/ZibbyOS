@@ -5,15 +5,26 @@ import { randomBytes } from "node:crypto";
 import type { Attachment } from "@zibby/contracts";
 import { dataDir } from "../shared/data-dir";
 
-interface UploadedFile { originalname: string; size: number; mimetype?: string; buffer: Buffer }
+interface UploadedFile {
+  originalname: string;
+  size: number;
+  mimetype?: string;
+  buffer: Buffer;
+}
 
 @Injectable()
 export class AttachmentStorageService {
-  private root(): string { return dataDir("tasks", "attachments"); }
+  private root(): string {
+    return dataDir("tasks", "attachments");
+  }
 
-  newSetId(): string { return `set_${Date.now().toString(36)}_${randomBytes(4).toString("hex")}`; }
+  newSetId(): string {
+    return `set_${Date.now().toString(36)}_${randomBytes(4).toString("hex")}`;
+  }
 
-  dir(setId: string): string { return path.join(this.root(), path.basename(setId)); }
+  dir(setId: string): string {
+    return path.join(this.root(), path.basename(setId));
+  }
 
   private metaPath(setId: string): string {
     return path.join(this.root(), `${path.basename(setId)}.meta.json`);

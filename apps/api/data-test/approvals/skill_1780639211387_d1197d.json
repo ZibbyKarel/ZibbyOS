@@ -1,1 +1,11 @@
-{"id":"skill_1780639211387_d1197d","runId":"standup-gen_1780639211364_p7e0d23","kind":"skill","skill":"standup-gen","action":"run","detail":"","risk":"medium","status":"pending","requestedAt":"2026-06-05T06:00:11.387Z"}
+{
+  "id": "skill_1780639211387_d1197d",
+  "runId": "standup-gen_1780639211364_p7e0d23",
+  "kind": "skill",
+  "skill": "standup-gen",
+  "action": "run",
+  "detail": "",
+  "risk": "medium",
+  "status": "pending",
+  "requestedAt": "2026-06-05T06:00:11.387Z"
+}

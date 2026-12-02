@@ -21,7 +21,9 @@ describe("deriveTitleFallback", () => {
   });
 
   it("skips leading blank lines", () => {
-    expect(deriveTitleFallback("\n\n  Refaktoruj dashboard  \ndetail")).toBe("Refaktoruj dashboard");
+    expect(deriveTitleFallback("\n\n  Refaktoruj dashboard  \ndetail")).toBe(
+      "Refaktoruj dashboard",
+    );
   });
 
   it("truncates an over-long line with an ellipsis", () => {

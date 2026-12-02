@@ -37,16 +37,16 @@
 
 ## Task sequencing & parallelism
 
-| # | Task | Depends on | Wave |
-|---|---|---|---|
-| 1 | DS `SearchBar` transparent surface | — | **Wave A — parallel, NO commit** |
-| 2 | DS `Dropdown` compact single trigger | — | **Wave A — parallel, NO commit** |
-| 3 | `LangSwitch` → compact `Dropdown` (commits Wave A first) | 1, 2 | sequential (commits) |
-| 4 | Remove mode group + clock (reversible) | — | sequential (commits) |
-| 5 | `ChatTopBar` restructure — transparent search + HUD switch + 56px header | 1, 3, 4 | sequential (commits) |
-| 6 | `StatusPill` inner-border removal | (3a only) | sequential (commits) |
-| 7 | i18n catalogs + parity (ONLY catalog task) | 5 | sequential (commits) |
-| 8 | Final gates + live `:3000` verify (PARK) | all | sequential |
+| #   | Task                                                                     | Depends on | Wave                             |
+| --- | ------------------------------------------------------------------------ | ---------- | -------------------------------- |
+| 1   | DS `SearchBar` transparent surface                                       | —          | **Wave A — parallel, NO commit** |
+| 2   | DS `Dropdown` compact single trigger                                     | —          | **Wave A — parallel, NO commit** |
+| 3   | `LangSwitch` → compact `Dropdown` (commits Wave A first)                 | 1, 2       | sequential (commits)             |
+| 4   | Remove mode group + clock (reversible)                                   | —          | sequential (commits)             |
+| 5   | `ChatTopBar` restructure — transparent search + HUD switch + 56px header | 1, 3, 4    | sequential (commits)             |
+| 6   | `StatusPill` inner-border removal                                        | (3a only)  | sequential (commits)             |
+| 7   | i18n catalogs + parity (ONLY catalog task)                               | 5          | sequential (commits)             |
+| 8   | Final gates + live `:3000` verify (PARK)                                 | all        | sequential                       |
 
 - **Wave A = Tasks 1 + 2** — disjoint DS component dirs (`SearchBar/**` vs `Dropdown/**`), no i18n, both additive. Run in parallel as a **no-commit** wave; Task 3 Step 0 commits both in one commit (avoids two workers committing concurrently on one branch).
 - **Tasks 4 and 6 are also disjoint** (`ChatTopBar.tsx`+`ChatScreen.tsx` vs `StatusPill.tsx`, no i18n) and MAY be parallelized as a second no-commit wave if the executor wishes; the default below keeps them sequential with their own commits for simplicity.
@@ -56,29 +56,33 @@
 ### Task 1: DS `SearchBar` transparent surface (Wave A — parallel with Task 2, NO commit)
 
 **Files:**
+
 - Modify: `libs/design-system/src/components/SearchBar/SearchBar.tsx`
 - Modify: `libs/design-system/src/components/SearchBar/SearchBar.test.tsx`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces: `SearchBarProps.surface?: "solid" | "transparent"` (default `"solid"`). `surface="transparent"` drops `bg-background border-border` for `bg-transparent border-transparent`. `SearchBarTestId` unchanged.
 
 - [ ] **Step 1: Add the failing tests**
 
 Add these two `it` blocks inside the existing `describe("SearchBar", …)` in `SearchBar.test.tsx`:
-```tsx
-  it("keeps an opaque fill by default", () => {
-    render(<SearchBar ariaLabel="Command" placeholder="Command…" />);
-    expect(screen.getByTestId(SearchBarTestId.Root)).toHaveClass("bg-background");
-  });
 
-  it("drops the opaque fill in the transparent surface so glass shows through", () => {
-    render(<SearchBar ariaLabel="Command" placeholder="Command…" surface="transparent" />);
-    const root = screen.getByTestId(SearchBarTestId.Root);
-    expect(root).toHaveClass("bg-transparent");
-    expect(root).not.toHaveClass("bg-background");
-  });
+```tsx
+it("keeps an opaque fill by default", () => {
+  render(<SearchBar ariaLabel="Command" placeholder="Command…" />);
+  expect(screen.getByTestId(SearchBarTestId.Root)).toHaveClass("bg-background");
+});
+
+it("drops the opaque fill in the transparent surface so glass shows through", () => {
+  render(<SearchBar ariaLabel="Command" placeholder="Command…" surface="transparent" />);
+  const root = screen.getByTestId(SearchBarTestId.Root);
+  expect(root).toHaveClass("bg-transparent");
+  expect(root).not.toHaveClass("bg-background");
+});
 ```
+
 (`render`, `screen`, `SearchBar`, `SearchBarTestId` are already imported in this file.)
 
 - [ ] **Step 2: Run to verify they fail**
@@ -89,6 +93,7 @@ Expected: FAIL — the second test errors (unknown `surface` prop / still `bg-ba
 - [ ] **Step 3: Implement — replace the whole file body**
 
 `libs/design-system/src/components/SearchBar/SearchBar.tsx`:
+
 ```tsx
 import type { Ref } from "react";
 import { cn } from "../../utils/cn";
@@ -181,29 +186,32 @@ Expected: clean.
 ### Task 2: DS `Dropdown` compact single trigger (Wave A — parallel with Task 1, NO commit)
 
 **Files:**
+
 - Modify: `libs/design-system/src/components/Dropdown/Dropdown.tsx`
 - Modify: `libs/design-system/src/components/Dropdown/Dropdown.test.tsx`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces: `DropdownSingleProps.compact?: boolean`. When `compact && !isField`, the single trigger renders only the option `code` (falls back to `label` when no code) + chevron — omitting the full-label span. Menu rows unchanged. `DropdownTestId` unchanged.
 
 - [ ] **Step 1: Add the failing tests**
 
 Add these two `it` blocks inside the existing `describe("Dropdown", …)` in `Dropdown.test.tsx` (`OPTIONS` = CZ/EN with codes, `render`/`screen`/`userEvent`/`vi`/`DropdownTestId` already imported):
-```tsx
-  it("compact single trigger shows only the code, not the label", () => {
-    render(<Dropdown compact onChange={vi.fn()} options={OPTIONS} value="cs" />);
-    const trigger = screen.getByTestId(DropdownTestId.Trigger);
-    expect(trigger).toHaveTextContent("CZ");
-    expect(trigger).not.toHaveTextContent("Čeština");
-  });
 
-  it("compact trigger still lists full labels in the open menu", async () => {
-    render(<Dropdown compact onChange={vi.fn()} options={OPTIONS} value="cs" />);
-    await userEvent.click(screen.getByTestId(DropdownTestId.Trigger));
-    expect(screen.getByTestId(DropdownTestId.Panel)).toHaveTextContent("English");
-  });
+```tsx
+it("compact single trigger shows only the code, not the label", () => {
+  render(<Dropdown compact onChange={vi.fn()} options={OPTIONS} value="cs" />);
+  const trigger = screen.getByTestId(DropdownTestId.Trigger);
+  expect(trigger).toHaveTextContent("CZ");
+  expect(trigger).not.toHaveTextContent("Čeština");
+});
+
+it("compact trigger still lists full labels in the open menu", async () => {
+  render(<Dropdown compact onChange={vi.fn()} options={OPTIONS} value="cs" />);
+  await userEvent.click(screen.getByTestId(DropdownTestId.Trigger));
+  expect(screen.getByTestId(DropdownTestId.Panel)).toHaveTextContent("English");
+});
 ```
 
 - [ ] **Step 2: Run to verify they fail**
@@ -214,6 +222,7 @@ Expected: FAIL — the compact trigger still renders `Čeština`.
 - [ ] **Step 3: Add `compact` to the single-props interface**
 
 In `Dropdown.tsx`, replace the `DropdownSingleProps` interface:
+
 ```ts
 export interface DropdownSingleProps<T extends string = string> extends DropdownBaseProps<T> {
   multi?: false;
@@ -221,7 +230,9 @@ export interface DropdownSingleProps<T extends string = string> extends Dropdown
   onChange: (value: T) => void;
 }
 ```
+
 with:
+
 ```ts
 export interface DropdownSingleProps<T extends string = string> extends DropdownBaseProps<T> {
   multi?: false;
@@ -237,42 +248,51 @@ export interface DropdownSingleProps<T extends string = string> extends Dropdown
 - [ ] **Step 4: Derive `compactTrigger` and gate the trigger label span**
 
 In `Dropdown.tsx`, immediately after the existing line
+
 ```ts
-  const compact = props.multi === true && props.compact === true;
+const compact = props.multi === true && props.compact === true;
 ```
+
 add:
+
 ```ts
-  // Single-select trigger showing only the option code (top-bar language switch).
-  // Distinct from the multi `compact` above (which controls chip overflow).
-  const compactTrigger = props.multi !== true && props.compact === true;
+// Single-select trigger showing only the option code (top-bar language switch).
+// Distinct from the multi `compact` above (which controls chip overflow).
+const compactTrigger = props.multi !== true && props.compact === true;
 ```
 
 Then, in the single-select `<button>` branch, replace the label span:
+
 ```tsx
-                <span
-                  className={cn(
-                    isField
-                      ? "flex-1 text-left text-md text-foreground"
-                      : "text-foreground-dim font-normal text-caption",
-                  )}
-                >
-                  {current?.label ?? props.value}
-                </span>
+<span
+  className={cn(
+    isField
+      ? "flex-1 text-left text-md text-foreground"
+      : "text-foreground-dim font-normal text-caption",
+  )}
+>
+  {current?.label ?? props.value}
+</span>
 ```
+
 with the guarded version (still shows a label when there is no code, so the trigger never renders blank):
+
 ```tsx
-                {(!compactTrigger || current?.code === undefined) && (
-                  <span
-                    className={cn(
-                      isField
-                        ? "flex-1 text-left text-md text-foreground"
-                        : "text-foreground-dim font-normal text-caption",
-                    )}
-                  >
-                    {current?.label ?? props.value}
-                  </span>
-                )}
+{
+  (!compactTrigger || current?.code === undefined) && (
+    <span
+      className={cn(
+        isField
+          ? "flex-1 text-left text-md text-foreground"
+          : "text-foreground-dim font-normal text-caption",
+      )}
+    >
+      {current?.label ?? props.value}
+    </span>
+  );
+}
 ```
+
 (The `code` span directly above it is unchanged — CZ/EN stays, coloured `text-accent`.)
 
 - [ ] **Step 5: Run tests to verify pass**
@@ -290,10 +310,12 @@ Expected: clean.
 ### Task 3: `LangSwitch` → compact `Dropdown` (commits Wave A first)
 
 **Files:**
+
 - Modify: `apps/web/features/chat/components/LangSwitch.tsx`
 - Modify: `apps/web/features/chat/components/LangSwitch.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `Dropdown` (`variant="inline"`, `size="sm"`, `compact` — Task 2), `DropdownTestId.Trigger`.
 - Produces: `LangSwitch` renders a single compact `Dropdown` (no wrapping `GlassSurface`). `LangSwitchTestId` is **removed** (unused anywhere — verified: only self-referenced). Cookie/refresh mechanics unchanged.
 
@@ -306,6 +328,7 @@ rtk git add libs/design-system/src/components/SearchBar libs/design-system/src/c
 - [ ] **Step 1: Replace the test file**
 
 `apps/web/features/chat/components/LangSwitch.test.tsx`:
+
 ```tsx
 import { DropdownTestId } from "@zibby/design-system";
 import userEvent from "@testing-library/user-event";
@@ -333,6 +356,7 @@ describe("LangSwitch", () => {
   });
 });
 ```
+
 (Default test locale is `cs`, so the trigger reads `CZ`. `screen` is re-exported from `../../../test/render`.)
 
 - [ ] **Step 2: Run to verify it fails**
@@ -343,6 +367,7 @@ Expected: FAIL — old `LangSwitch` renders a `ButtonGroup`, no `DropdownTestId.
 - [ ] **Step 3: Replace the component**
 
 `apps/web/features/chat/components/LangSwitch.tsx`:
+
 ```tsx
 "use client";
 
@@ -418,6 +443,7 @@ rtk git add apps/web/features/chat/components/LangSwitch.tsx apps/web/features/c
 ### Task 4: Remove the mode group + clock from `ChatTopBar` (reversible)
 
 **Files:**
+
 - Modify: `apps/web/features/chat/components/ChatTopBar.tsx`
 - Modify: `apps/web/features/chat/components/ChatTopBar.test.tsx`
 - Modify: `apps/web/features/chat/components/ChatScreen.tsx` (drop the `mode` prop pass AND its entire now-orphaned derivation chain — see Step 4)
@@ -425,6 +451,7 @@ rtk git add apps/web/features/chat/components/LangSwitch.tsx apps/web/features/c
 - Delete: `apps/web/features/chat/chatMode.ts` (zero importers after this task — see Step 6)
 
 **Interfaces:**
+
 - Consumes: `StatusPill`, `SearchBar`, `LimitsRings`, `LangSwitch`, `GlassSurface`, `Stack`.
 - Produces: `ChatTopBarProps` loses `mode`; `ChatTopBarTestId` loses `Mode`/`Clock`; `ChatScreenTestId` loses `ModeDot`; the `chatMode` module (`ChatMode`/`MODE_DOT`) is deleted. The bar renders four glass elements (status/search/limits/lang) — HUD + geometry arrive in Task 5. **This is the reversible removal task** (revert = revert this one commit).
 
@@ -442,6 +469,7 @@ rtk git add apps/web/features/chat/components/LangSwitch.tsx apps/web/features/c
 - [ ] **Step 1: Replace the test file**
 
 `apps/web/features/chat/components/ChatTopBar.test.tsx`:
+
 ```tsx
 import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders, screen } from "../../../test/render";
@@ -472,6 +500,7 @@ Expected: FAIL — the mode group + clock (and their testids) still render.
 - [ ] **Step 3: Replace the component (mode group + clock removed)**
 
 `apps/web/features/chat/components/ChatTopBar.tsx`:
+
 ```tsx
 "use client";
 
@@ -532,79 +561,90 @@ export function ChatTopBar({ onOpenPalette }: ChatTopBarProps) {
 All edits below are in `apps/web/features/chat/components/ChatScreen.tsx`. Match by the quoted code (line numbers are indicative).
 
 **4a — the prop pass (~line 478):**
+
 ```tsx
-        <ChatTopBar mode={mode} onOpenPalette={openPalette} />
+<ChatTopBar mode={mode} onOpenPalette={openPalette} />
 ```
+
 →
+
 ```tsx
-        <ChatTopBar onOpenPalette={openPalette} />
+<ChatTopBar onOpenPalette={openPalette} />
 ```
 
 **4b — the mode ternary + its two feeders (~lines 412-434). Delete this whole block:**
-```tsx
-  const errorMode = stream.error !== null || sendMessage.isError;
-  const waitingApproval = lastRun !== undefined && WAITING_APPROVAL_STATUSES.has(lastRun.status);
 
-  const mode: ChatMode = errorMode
-    ? "error"
-    : waitingApproval
-      ? "waiting-approval"
-      : lastTool?.status === "started" && stream.streaming
-        ? "tool"
-        : stream.streaming && stream.text.length > 0
-          ? "streaming"
-          : sendMessage.isPending || stream.streaming
-            ? "thinking"
-            : // `speaking` (Phase 119b): the turn is done, its voice reply is
-              // playing. Sits below the live-turn states (thinking/streaming/tool
-              // still win while the turn is in flight) and above listening/idle.
-              speakingReply
-              ? "speaking"
-              : // `listening` is driven by REAL mic state while voice mode is on
-                // (Phase 119a); otherwise it falls back to the composer draft.
-                (voice.active && voice.listening) || hasDraft
-                ? "listening"
-                : "idle";
+```tsx
+const errorMode = stream.error !== null || sendMessage.isError;
+const waitingApproval = lastRun !== undefined && WAITING_APPROVAL_STATUSES.has(lastRun.status);
+
+const mode: ChatMode = errorMode
+  ? "error"
+  : waitingApproval
+    ? "waiting-approval"
+    : lastTool?.status === "started" && stream.streaming
+      ? "tool"
+      : stream.streaming && stream.text.length > 0
+        ? "streaming"
+        : sendMessage.isPending || stream.streaming
+          ? "thinking"
+          : // `speaking` (Phase 119b): the turn is done, its voice reply is
+            // playing. Sits below the live-turn states (thinking/streaming/tool
+            // still win while the turn is in flight) and above listening/idle.
+            speakingReply
+            ? "speaking"
+            : // `listening` is driven by REAL mic state while voice mode is on
+              // (Phase 119a); otherwise it falls back to the composer draft.
+              (voice.active && voice.listening) || hasDraft
+              ? "listening"
+              : "idle";
 ```
 
 **4c — the mode-only pipeline-run feed (~lines 355-365). Delete the comment + both statements** (this deliberately drops the `usePipelineRunQuery` polling subscription — it existed solely to feed the mode dot, per its own comment):
+
 ```tsx
-  // The most recently dispatched run's id, across the in-flight turn and the
-  // committed transcript (newest first) — always computed so the query below
-  // stays an unconditional hook call (React rules). `usePipelineRunQuery` itself
-  // no-ops on `null` (`enabled: pipelineRunId !== null`), and shares its cache
-  // with `ChatRunCard` (Decision 5, Phase 15.3) — no new polling for a run
-  // already rendered inline in the transcript.
-  const lastRunRef = findLastRunRef([
-    stream.toolEvents,
-    ...[...messages].reverse().map((m) => m.toolEvents),
-  ]);
-  const { data: lastRun } = usePipelineRunQuery(lastRunRef);
+// The most recently dispatched run's id, across the in-flight turn and the
+// committed transcript (newest first) — always computed so the query below
+// stays an unconditional hook call (React rules). `usePipelineRunQuery` itself
+// no-ops on `null` (`enabled: pipelineRunId !== null`), and shares its cache
+// with `ChatRunCard` (Decision 5, Phase 15.3) — no new polling for a run
+// already rendered inline in the transcript.
+const lastRunRef = findLastRunRef([
+  stream.toolEvents,
+  ...[...messages].reverse().map((m) => m.toolEvents),
+]);
+const { data: lastRun } = usePipelineRunQuery(lastRunRef);
 ```
 
 **4d — `lastTool` (~line 353). Delete:**
+
 ```tsx
-  const lastTool = stream.toolEvents[stream.toolEvents.length - 1];
+const lastTool = stream.toolEvents[stream.toolEvents.length - 1];
 ```
 
 **4e — the `hasDraft` state (~lines 346-349). Delete the comment + statement:**
+
 ```tsx
-  // Composer activity is the only new state this phase adds — everything else the
-  // orb needs is already carried by the stream + mutation (see Decision 1, Phase
-  // 14.1 of the phase-14 plan).
-  const [hasDraft, setHasDraft] = useState(false);
-```
-…and its setter pass on the composer (~line 685; `onDraftChange` is optional on `CommandLine`, so dropping the prop is safe). Delete this one line from the `<CommandLine …>` JSX:
-```tsx
-              onDraftChange={setHasDraft}
+// Composer activity is the only new state this phase adds — everything else the
+// orb needs is already carried by the stream + mutation (see Decision 1, Phase
+// 14.1 of the phase-14 plan).
+const [hasDraft, setHasDraft] = useState(false);
 ```
 
-**4f — `WAITING_APPROVAL_STATUSES` (~lines 55-59). Delete the doc comment + const** (the comment ends `…parked after exhausting retries (\`parked\`). */`):
+…and its setter pass on the composer (~line 685; `onDraftChange` is optional on `CommandLine`, so dropping the prop is safe). Delete this one line from the `<CommandLine …>` JSX:
+
+```tsx
+onDraftChange = { setHasDraft };
+```
+
+**4f — `WAITING_APPROVAL_STATUSES` (~lines 55-59). Delete the doc comment + const** (the comment ends `…parked after exhausting retries (\`parked\`). \*/`):
+
 ```tsx
 const WAITING_APPROVAL_STATUSES = new Set(["awaiting-approval", "parked", "held"]);
 ```
 
 **4g — `findLastRunRef` (~lines 61-75). Delete the whole function + its doc comment:**
+
 ```tsx
 function findLastRunRef(toolEventLists: (ChatToolEvent[] | undefined)[]): string | null {
   for (const events of toolEventLists) {
@@ -619,6 +659,7 @@ function findLastRunRef(toolEventLists: (ChatToolEvent[] | undefined)[]): string
 ```
 
 **4h — the dead `ChatScreenTestId.ModeDot` member (~lines 81-83). Delete the comment + member** (its only remaining reference is the test suite Step 5 deletes; a dead enum member has no consumer):
+
 ```tsx
   /** The header's derived-mode status dot (Task 13) — the surviving read-out of
    * the retired scene's `data-mode`, now a plain DS `StatusDot`. */
@@ -626,30 +667,37 @@ function findLastRunRef(toolEventLists: (ChatToolEvent[] | undefined)[]): string
 ```
 
 **4i — imports. Three edits:**
+
 - Delete line ~40: `import type { ChatMode } from "../chatMode";`
 - Line ~27: `import { usePipelineRunQuery, usePipelinesQuery } from "../../pipelines";` → `import { usePipelinesQuery } from "../../pipelines";`
 - Lines ~7-12: remove `ChatToolEvent,` from the `@zibby/contracts` type import (its only use was `findLastRunRef`'s signature), keeping `ChatMessage as ChatMessageType`, `SubsystemId`, `TaskTarget`.
-Do NOT touch `useNow`/`MINUTE_MS` in ChatScreen — they are still used (~line 128).
+  Do NOT touch `useNow`/`MINUTE_MS` in ChatScreen — they are still used (~line 128).
 
 **4j — verify nothing was missed:** run `rtk grep "errorMode\|waitingApproval\|lastRunRef\|findLastRunRef\|lastRun\b\|lastTool\|hasDraft\|WAITING_APPROVAL_STATUSES\|ChatMode\|ModeDot" apps/web/features/chat/components/ChatScreen.tsx` — expect ZERO matches. If any symbol survives, its consumer was added after this plan was written: STOP and reconcile (keep the symbol and its chain) rather than deleting a live consumer.
 
 - [ ] **Step 5: Delete the mode-derivation suite in `ChatScreen.test.tsx`**
 
 In `apps/web/features/chat/components/ChatScreen.test.tsx`:
+
 - Delete the **entire** `describe("orb mode derivation (Phase 14.1)", () => { … });` block (~lines 325-428): its 7 tests and the shared `modeDot()` helper all render the mode dot Step 4 removed — every one would throw on `getByTestId(ChatScreenTestId.ModeDot)`. The block starts at:
+
 ```tsx
   describe("orb mode derivation (Phase 14.1)", () => {
 ```
+
 and ends at the `});` immediately before `describe("subsystem orb map (Task 13, was the WebGL overlay in Phase 95)", …)`.
+
 - Remove `StatusDotTestId,` from the `@zibby/design-system` import (~line 212) — its only use was the deleted `modeDot()` helper.
 - **Leave the module-level `pipelineRunMock` plumbing** (the `vi.hoisted` block ~196-198, the `vi.mock("../../pipelines", …)` wiring ~201, and the `beforeEach` `mockReset`/`mockReturnValue` ~253-254): it mocks an export that still exists in `../../pipelines`, the reset calls count as uses (not lint-flagged), and other suites share the mock module. Only its in-suite use (`pipelineRunMock.mockReturnValue({ data: { status: "awaiting-approval" } })`, ~line 409) goes — it is inside the deleted describe.
 
 - [ ] **Step 6: Delete the orphaned `chatMode.ts` module**
 
 Verify first: run `rtk grep "chatMode\|MODE_DOT" apps/web --include="*.ts" --include="*.tsx"` (ignore `.next/` artifacts). Expected surviving matches: NONE that import — only `SubsystemDrawer.tsx`'s prose doc-comment mention of `MODE_DOT` (not an import — leave it) and `chatMode.ts` itself. If ANY real import survives, STOP and reconcile (keep the module). Otherwise:
+
 ```bash
 rtk git rm apps/web/features/chat/chatMode.ts
 ```
+
 (No `chatMode.test.ts` exists — verified.)
 
 - [ ] **Step 7: Run tests to verify pass**
@@ -667,6 +715,7 @@ Expected: clean — this is the proof the orphan cascade is complete: any leftov
 ```bash
 rtk git add apps/web/features/chat && rtk git commit -m "refactor(chat): remove top-bar mode sign + clock and the orphaned mode derivation (not in Velín-D design)"
 ```
+
 (One commit on purpose — the removal stays reversible as a single revert. `rtk git add apps/web/features/chat` covers the two component files, both test files, and the `chatMode.ts` deletion.)
 
 ---
@@ -674,29 +723,32 @@ rtk git add apps/web/features/chat && rtk git commit -m "refactor(chat): remove 
 ### Task 5: `ChatTopBar` restructure — transparent search + HUD switch + 56px header
 
 **Files:**
+
 - Modify: `apps/web/features/chat/components/ChatTopBar.tsx`
 - Modify: `apps/web/features/chat/components/ChatTopBar.test.tsx`
 - Modify: `apps/web/features/chat/components/ChatScreen.tsx` (bar-band wrapper vertical padding — line ~477)
 
 **Interfaces:**
+
 - Consumes: `SearchBar.surface="transparent"` (Task 1), `LangSwitch` (Task 3), `GlassSurface` `style` passthrough, `Stack` `as`/`style`, `Icon`, `next/link`, `t("hudSwitchLabel")` (key added Task 7).
 - Produces: `ChatTopBarTestId.Hud = "chat-top-bar-hud"`; the five-element 1:1 bar (56px header, 190px transparent searchbox, 40×40 HUD link → `/overview`).
 
 - [ ] **Step 1: Extend the test file**
 
 Add these two `it` blocks inside the existing `describe("ChatTopBar", …)` (Task 4's file) and add `within` to the render import (`import { renderWithProviders, screen, within } from "../../../test/render";`):
-```tsx
-  it("renders the HUD switch and the language selector", () => {
-    renderWithProviders(<ChatTopBar onOpenPalette={vi.fn()} />);
-    expect(screen.getByTestId(ChatTopBarTestId.Hud)).toBeInTheDocument();
-    expect(screen.getByTestId(ChatTopBarTestId.Lang)).toBeInTheDocument();
-  });
 
-  it("points the HUD switch at the overview route", () => {
-    renderWithProviders(<ChatTopBar onOpenPalette={vi.fn()} />);
-    const link = within(screen.getByTestId(ChatTopBarTestId.Hud)).getByRole("link");
-    expect(link).toHaveAttribute("href", "/overview");
-  });
+```tsx
+it("renders the HUD switch and the language selector", () => {
+  renderWithProviders(<ChatTopBar onOpenPalette={vi.fn()} />);
+  expect(screen.getByTestId(ChatTopBarTestId.Hud)).toBeInTheDocument();
+  expect(screen.getByTestId(ChatTopBarTestId.Lang)).toBeInTheDocument();
+});
+
+it("points the HUD switch at the overview route", () => {
+  renderWithProviders(<ChatTopBar onOpenPalette={vi.fn()} />);
+  const link = within(screen.getByTestId(ChatTopBarTestId.Hud)).getByRole("link");
+  expect(link).toHaveAttribute("href", "/overview");
+});
 ```
 
 - [ ] **Step 2: Run to verify it fails**
@@ -707,6 +759,7 @@ Expected: FAIL — no `Hud` testid / no link yet.
 - [ ] **Step 3: Replace the component (five elements + header geometry + transparent search)**
 
 `apps/web/features/chat/components/ChatTopBar.tsx`:
+
 ```tsx
 "use client";
 
@@ -766,7 +819,11 @@ export function ChatTopBar({ onOpenPalette }: ChatTopBarProps) {
         <LimitsRings />
       </GlassSurface>
 
-      <GlassSurface data-testid={ChatTopBarTestId.Hud} radius="pill" style={{ height: 40, width: 40 }}>
+      <GlassSurface
+        data-testid={ChatTopBarTestId.Hud}
+        radius="pill"
+        style={{ height: 40, width: 40 }}
+      >
         <Link
           aria-label={t("hudSwitchLabel")}
           className="flex size-10 items-center justify-center text-foreground-dim outline-none transition-colors hover:text-accent focus-visible:text-accent"
@@ -783,18 +840,23 @@ export function ChatTopBar({ onOpenPalette }: ChatTopBarProps) {
   );
 }
 ```
+
 (The HUD `<Link>` mirrors `ChatToolDock`'s sanctioned icon-link Tailwind chrome. `t("hudSwitchLabel")` renders as its key path until Task 7 — the test asserts the link's `href`, not the label, so it passes now.)
 
 - [ ] **Step 4: Set the bar band to 56px total (drop the wrapper's vertical padding)**
 
 In `apps/web/features/chat/components/ChatScreen.tsx`, change the top-bar band wrapper (around line 477):
+
 ```tsx
       <div className="relative z-20 shrink-0 px-[22px] py-[13px]">
 ```
+
 to:
+
 ```tsx
       <div className="relative z-20 shrink-0 px-[22px]">
 ```
+
 (The 56px header now owns the band height; `px-[22px]` keeps the design's `0 22px` horizontal inset. The design's `position:relative`/`overflow:visible` on the bar are non-load-bearing here — the status flyout portals to `document.body` and the limits/lang popovers self-contain/portal — so they are intentionally omitted.)
 
 - [ ] **Step 5: Run tests to verify pass**
@@ -818,21 +880,24 @@ rtk git add apps/web/features/chat/components/ChatTopBar.tsx apps/web/features/c
 ### Task 6: `StatusPill` inner-border removal (transparency fidelity)
 
 **Files:**
+
 - Modify: `apps/web/features/chat/components/StatusPill.tsx` (the post-3a file)
 - Modify: `apps/web/features/chat/components/StatusPill.test.tsx`
 
 **Interfaces:**
+
 - Consumes: the 3a `StatusPill` (segments-as-buttons, `id`, flyout mount) — untouched except the root `className`.
 - Produces: the pill root no longer draws its own border (the surrounding `GlassSurface` provides the single border), removing the doubled concentric border inside the glass.
 
 - [ ] **Step 1: Add the failing test**
 
 Add this `it` inside the existing `describe("StatusPill", …)` (the post-3a test file already mocks `useSubsystemsQuery` and `./StatusFlyoutPanel`):
+
 ```tsx
-  it("does not draw its own border (single glass border, no doubling)", () => {
-    renderWithProviders(<StatusPill />);
-    expect(screen.getByTestId(StatusPillTestId.Root)).not.toHaveClass("border-border");
-  });
+it("does not draw its own border (single glass border, no doubling)", () => {
+  renderWithProviders(<StatusPill />);
+  expect(screen.getByTestId(StatusPillTestId.Root)).not.toHaveClass("border-border");
+});
 ```
 
 - [ ] **Step 2: Run to verify it fails**
@@ -843,13 +908,17 @@ Expected: FAIL — the root still has `border-border`.
 - [ ] **Step 3: Remove the inner border from the root `className`**
 
 In `StatusPill.tsx`, change the pill root:
+
 ```tsx
-      className="rounded-full border border-border px-[14px] py-[6px]"
+className = "rounded-full border border-border px-[14px] py-[6px]";
 ```
+
 to:
+
 ```tsx
-      className="rounded-full px-[14px] py-[6px]"
+className = "rounded-full px-[14px] py-[6px]";
 ```
+
 Change **only** this `className` — every other attribute (`data-testid`, `id={STATUS_PILL_DOM_ID}`, `onBlur`, `onMouseEnter`, `onMouseLeave`, `ref`) and all 3a segment/flyout JSX stay exactly as they are.
 
 - [ ] **Step 4: Run tests to verify pass**
@@ -873,6 +942,7 @@ rtk git add apps/web/features/chat/components/StatusPill.tsx apps/web/features/c
 ### Task 7: i18n catalogs + parity (the ONLY task that edits cs.json/en.json)
 
 **Files:**
+
 - Modify: `apps/web/i18n/messages/cs.json`, `apps/web/i18n/messages/en.json`
 - Modify: `apps/web/i18n/messages/parity.test.ts`
 
@@ -883,13 +953,14 @@ Run: `rtk grep "modeLabel" apps/web` (exclude `.next/`). Expect matches only in 
 - [ ] **Step 2: Extend the failing parity test**
 
 Add this `it` inside the existing `describe("i18n catalog parity", …)` in `parity.test.ts`:
+
 ```ts
-  it("has the phase-3b HUD-switch key and drops the removed mode label", () => {
-    expect(keys(en)).toContain("chat.hudSwitchLabel");
-    expect(keys(cs)).toContain("chat.hudSwitchLabel");
-    expect(keys(en)).not.toContain("chat.modeLabel");
-    expect(keys(cs)).not.toContain("chat.modeLabel");
-  });
+it("has the phase-3b HUD-switch key and drops the removed mode label", () => {
+  expect(keys(en)).toContain("chat.hudSwitchLabel");
+  expect(keys(cs)).toContain("chat.hudSwitchLabel");
+  expect(keys(en)).not.toContain("chat.modeLabel");
+  expect(keys(cs)).not.toContain("chat.modeLabel");
+});
 ```
 
 - [ ] **Step 3: Run to verify it fails**
@@ -902,22 +973,29 @@ Expected: FAIL — `chat.hudSwitchLabel` missing and `chat.modeLabel` still pres
 Inside the `"chat"` object (near line 1605), replace the `modeLabel` entry — this both removes `modeLabel` and adds `hudSwitchLabel` in one edit, preserving the file's indentation.
 
 `apps/web/i18n/messages/en.json`:
+
 ```json
     "modeLabel": "CHAT",
 ```
+
 →
+
 ```json
     "hudSwitchLabel": "Switch to HUD",
 ```
 
 `apps/web/i18n/messages/cs.json`:
+
 ```json
     "modeLabel": "CHAT",
 ```
+
 →
+
 ```json
     "hudSwitchLabel": "Přepnout na HUD",
 ```
+
 Do NOT touch any other key (the parity test's `cs`/`en` key-set equality still holds — one key removed, one added, in both).
 
 - [ ] **Step 5: Run parity + the chat component tests to verify pass**
@@ -955,6 +1033,7 @@ Expected: green, ignoring only the ledger's documented pre-existing flakes (`app
 - [ ] **Step 3: Live `:3000` verification (mandatory — jsdom cannot see glass or geometry)**
 
 The dev server on `:3000` is typically already running and is NOT ours to restart — never kill it; only start `pnpm web:dev` if nothing is listening. Browser automation goes through `rtk proxy` (rtk mangles playwright output); beware the `.playwright-mcp/` Fast-Refresh trap — screenshot only after the page has settled. Open `http://localhost:3000/chat` **and, side-by-side, `design/Z.I.B.B.Y/ZIBBY Velin-D.html`** and compare:
+
 - **Transparency (the #1 checklist):** each of the five elements reads as **one** glass layer — the orb-map gradient/art blurs through every pill; the searchbox has **no** opaque rectangle inside it (the glass shows through end-to-end); the language pill is a **single** tint/blur (no doubled/darker glass); the status pill has a **single** border (no concentric double line). Nothing behind any pill is a flat fill.
 - **Element set + order:** left→right status · search · limits · HUD · lang. **No** butler/mode sign, **no** mode dot, **no** clock.
 - **Geometry:** bar band ~56px tall; searchbox ~190px wide with the `search` icon, `Hledat…` placeholder and the `⌘K` chip; HUD switch is a 40×40 **circle**; the four non-status pills sit ~40px tall, gap ~12px.
@@ -963,11 +1042,12 @@ The dev server on `:3000` is typically already running and is NOT ours to restar
 - **Search:** clicking the searchbox (and `⌘K`) still opens the command palette (unchanged contract).
 - **Status flyout (3a) still works:** hovering a status segment still opens its flyout over the orb map (3b did not regress it).
 - **Sanctioned deltas vs the static prototype — do NOT "correct" these back:** the HUD link's `hover/focus-visible:text-accent` brighten and the searchbox's `hover:border-border-strong hover:text-foreground-dim` are spec-sanctioned interaction additions NOT present in the design HTML (the prototype codes no `:hover` styles at all — it relies on the bare glass look). A hover-state mismatch with the prototype is expected and correct; only the RESTING state must match 1:1.
-Capture one screenshot of the settled `/chat` top bar for the ledger.
+  Capture one screenshot of the settled `/chat` top bar for the ledger.
 
 - [ ] **Step 4: Fix any live defect, re-run the affected gate, commit**
 
 Likely live-only classes: a `<Link>` needing `"use client"` context (unlikely — `ChatTopBar` already declares it), a `pointer-events` swallow from the chat wrapper over the HUD link, a portal z-fight on the lang menu, or the 190px width clipping a long placeholder. Fix, re-run the relevant test/gate, then:
+
 ```bash
 rtk git add apps/web && rtk git commit -m "fix(chat): live-verify corrections for top-bar 1:1 alignment"
 ```

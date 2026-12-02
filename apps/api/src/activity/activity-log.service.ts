@@ -141,7 +141,8 @@ export class ActivityLogService {
    * history is still visible. An explicit `date` always pins to that one day.
    */
   async list(opts: ActivityListOptions = {}, now: Date = new Date()): Promise<ActivityEntry[]> {
-    const windowed = opts.date === undefined && (opts.days !== undefined || this.hasRefFilter(opts));
+    const windowed =
+      opts.date === undefined && (opts.days !== undefined || this.hasRefFilter(opts));
     let entries: ActivityEntry[];
     if (windowed) {
       const since = new Date(now.getTime() - ((opts.days ?? 14) - 1) * 24 * 60 * 60 * 1000);

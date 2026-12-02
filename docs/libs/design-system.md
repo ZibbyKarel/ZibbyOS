@@ -178,21 +178,21 @@ a cron string is the app's job (`apps/web/features/automations/schedule.ts`:
 
 ### Overlays and content
 
-| Component        | Purpose                                                                                                                                                                                                     |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Dialog`         | Modal dialog (`DialogWidth`: sm/md/lg/xl/full)                                                                                                                                                              |
-| `Panel`          | Drawer/panel                                                                                                                                                                                                |
-| `Card`           | Card with an optional header/footer                                                                                                                                                                         |
-| `IconTile`       | Icon in a tile (size, color)                                                                                                                                                                                |
-| `CodeBlock`      | Code block with syntax highlighting                                                                                                                                                                         |
-| `Markdown`       | Read-only Markdown viewer (`@uiw/react-md-editor` under the hood)                                                                                                                                           |
-| `MarkdownEditor` | Markdown editor + preview                                                                                                                                                                                   |
-| `FilePreview`    | Uploaded/attached file preview (name, size, remove)                                                                                                                                                         |
-| `Tooltip`        | Hover/focus tooltip                                                                                                                                                                                         |
-| `Tag`            | Colored tag/badge                                                                                                                                                                                           |
-| `Chip`           | Interactive chip (`closable` → an × + `onClose`)                                                                                                                                                            |
-| `Kbd`            | Keyboard shortcut                                                                                                                                                                                           |
-| `Divider`        | Horizontal/vertical divider                                                                                                                                                                                 |
+| Component        | Purpose                                                           |
+| ---------------- | ----------------------------------------------------------------- |
+| `Dialog`         | Modal dialog (`DialogWidth`: sm/md/lg/xl/full)                    |
+| `Panel`          | Drawer/panel                                                      |
+| `Card`           | Card with an optional header/footer                               |
+| `IconTile`       | Icon in a tile (size, color)                                      |
+| `CodeBlock`      | Code block with syntax highlighting                               |
+| `Markdown`       | Read-only Markdown viewer (`@uiw/react-md-editor` under the hood) |
+| `MarkdownEditor` | Markdown editor + preview                                         |
+| `FilePreview`    | Uploaded/attached file preview (name, size, remove)               |
+| `Tooltip`        | Hover/focus tooltip                                               |
+| `Tag`            | Colored tag/badge                                                 |
+| `Chip`           | Interactive chip (`closable` → an × + `onClose`)                  |
+| `Kbd`            | Keyboard shortcut                                                 |
+| `Divider`        | Horizontal/vertical divider                                       |
 
 ### Icon
 

@@ -62,6 +62,7 @@ Deleting the Voice UI is a clean, bounded operation (verified by exploration).
 `*.test.*`.
 
 **Edit (coupling points):**
+
 - `apps/web/components/layout/AppShell/AppShell.tsx` — remove `VoiceProvider` wrapper
   and `voiceSlot`; keep `NewTaskProvider` outer.
 - `apps/web/components/layout/MainLayout/MainLayout.tsx` and `TopBar/TopBar.tsx` —
@@ -76,6 +77,7 @@ Deleting the Voice UI is a clean, bounded operation (verified by exploration).
   settings `voice*` keys.
 
 **Kept and reused (shared infra, untouched):**
+
 - Classifier: `apps/api/src/tasks/task-classifier.service.ts` + `claude-cli-router.ts`.
 - `createTask` / `classifyTask`: `libs/contracts/src/tasks/tasks.contract.ts`,
   `apps/api/src/tasks/tasks.controller.ts`, web mutations
@@ -93,7 +95,7 @@ The conversational turn is powered by the **`claude` CLI**, consistent with the 
 system (no `@anthropic-ai` SDK, no API key, runs on the Max subscription).
 
 - Each user message spawns `claude -p --resume <sessionId> --output-format
-  stream-json <message>` (first turn omits `--resume` and captures the returned
+stream-json <message>` (first turn omits `--resume` and captures the returned
   session id).
 - stdout (stream-json) is parsed and **streamed token-by-token to the browser over the
   existing `/api/events` SSE channel**.
@@ -113,6 +115,7 @@ ZIBBY's chat tools are exposed as an **MCP server** loaded into the claude sessi
 stdio→HTTP plumbing; model it on that).
 
 MVP tools (each backed by an existing ts-rest endpoint):
+
 - `create_task(text, paths?)` → `POST /api/tasks` (classify + dispatch).
 - `recall_memory(query)` → vault search (index-first).
 - `get_status` / `brief` → `GET /api/briefing` (assemble) for "what's happening".
@@ -133,12 +136,13 @@ Y") → call `create_task` and announce inline; ambiguous / musing → ask in th
 dispatch nothing.
 
 This is the **same surface where today's bug lives**. Honest consequences:
+
 - Dispatch reliability is **prompt-governed**, so budget for iterating the prompt.
 - Add a **cheap eval**: a small set of utterances that must NOT dispatch ("how are
   you?", "what's up?") and a few that must ("build a landing page for X").
 
 Downstream safety is unchanged: any run's **outputs (PR/push) remain gated** by the
-existing scheduler/gate layer. Chat dispatch only affects when a run *starts*, and the
+existing scheduler/gate layer. Chat dispatch only affects when a run _starts_, and the
 operator typing directly is the highest-trust (directed) path.
 
 ### 4.4 Persistence
@@ -193,7 +197,7 @@ Before the implementation plan crystallizes around the CLI engine, run a ~30-min
 spike (precedent: the verified "Claude runner flags" spike) to confirm:
 
 1. **Token-level streaming** — does `--output-format stream-json` emit incremental
-   *text deltas*, or whole assistant messages? (If message-level only, the
+   _text deltas_, or whole assistant messages? (If message-level only, the
    "non-robotic, streams as it thinks" feel is lost → reconsider engine.)
 2. **Session continuity** — does `--resume <sid>` reliably thread multi-turn in print
    mode and hand back a session id to persist per turn?
@@ -209,7 +213,7 @@ spike (precedent: the verified "Claude runner flags" spike) to confirm:
 CLI version 2.1.186. Findings:
 
 1. **Token streaming — CONFIRMED, but requires `--include-partial-messages`.**
-   Default `--output-format stream-json` emits *block/message-level* events (the whole
+   Default `--output-format stream-json` emits _block/message-level_ events (the whole
    assistant text arrives in one event). Adding `--include-partial-messages` produces
    true token-level `stream_event` → `content_block_delta` → `text_delta` chunks.
 2. **Session continuity — CONFIRMED.** Turn 1 returns a `session_id`; `--resume <sid>`
@@ -223,7 +227,7 @@ CLI version 2.1.186. Findings:
    run-extensibility uses the heavy `ClaudeRunCommandService` path WITH full
    `--settings`; the chat uses `--setting-sources ""`, so the tool path needed its own
    proof. Ran the exact chat recipe (`--setting-sources "" --permission-mode dontAsk
-   --allowedTools mcp__everything__* --mcp-config <stdio npx server>`) against the MCP
+--allowedTools mcp__everything__* --mcp-config <stdio npx server>`) against the MCP
    reference `@modelcontextprotocol/server-everything`: the model called
    `mcp__everything__echo`, the tool result returned, and the model used it in its
    reply. tool-use round-trips under isolation. Tools server itself = HTTP transport
@@ -231,6 +235,7 @@ CLI version 2.1.186. Findings:
    `TasksService`/`BriefingService`/`VaultService` inject directly — no second process.
 
 **Confirmed engine recipe:**
+
 ```
 claude -p "<message>" [--resume <sid>] \
   --setting-sources "" --tools "" \
@@ -239,6 +244,7 @@ claude -p "<message>" [--resume <sid>] \
   --model sonnet --permission-mode dontAsk \
   --mcp-config <chat-tools-json> --allowedTools mcp__zibby__*
 ```
+
 Parse stdout JSONL: capture `session_id` from the `system/init` event; forward only
 `content_block_delta` with `delta.type=="text_delta"` to SSE (skip `thinking` /
 `signature_delta`); capture `tool_use` events for dispatch announcements; the final
@@ -248,6 +254,7 @@ Parse stdout JSONL: capture `session_id` from the `system/init` event; forward o
 > A bare `claude -p` spawn fires the operator's **global hooks/plugins** (superpowers
 > injected "You have superpowers" context) — foreign context that pollutes ZIBBY's
 > persona. Spiked two isolation options:
+>
 > - `CLAUDE_CONFIG_DIR=<clean>` → **breaks auth** ("Not logged in"); credentials live
 >   in the operator's config dir / macOS keychain. ✗
 > - `--setting-sources ""` → loads **no** user/project/local settings (skips hooks,

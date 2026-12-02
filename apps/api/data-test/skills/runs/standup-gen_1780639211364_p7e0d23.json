@@ -1,1 +1,13 @@
-{"runId":"standup-gen_1780639211364_p7e0d23","kind":"skill","status":"awaiting-approval","pct":0,"cwd":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/standup-gen_1780639211364","startedAt":"2026-06-05T06:00:11.364Z","pid":0,"logFile":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/standup-gen_1780639211364_p7e0d23.log","skillId":"standup-gen","prompt":"","project":"automation"}
+{
+  "runId": "standup-gen_1780639211364_p7e0d23",
+  "kind": "skill",
+  "status": "awaiting-approval",
+  "pct": 0,
+  "cwd": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/standup-gen_1780639211364",
+  "startedAt": "2026-06-05T06:00:11.364Z",
+  "pid": 0,
+  "logFile": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/standup-gen_1780639211364_p7e0d23.log",
+  "skillId": "standup-gen",
+  "prompt": "",
+  "project": "automation"
+}

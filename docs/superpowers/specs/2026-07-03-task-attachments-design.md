@@ -18,7 +18,7 @@ material the run can read**, not inlined into the prompt.
    PDFs / images / large data and keeps argv + tokens bounded (the API already spills
    the system prompt to a file to avoid `spawn E2BIG`).
 
-2. **Two-step upload, referenced by an attachment *set* (no move).**
+2. **Two-step upload, referenced by an attachment _set_ (no move).**
    - Step 1: on file-select, the web uploads to `POST /api/tasks/attachments`
      (multipart). The backend writes the bytes to `data/tasks/attachments/<setId>/`
      and returns `{ attachmentSetId, files: Attachment[] }`.
@@ -40,7 +40,7 @@ material the run can read**, not inlined into the prompt.
 
 4. **Attachments are a separate concept from work-paths.** They are threaded to the
    run **distinctly** from `paths` — never allowed to become `grantDirs[0]` (which the
-   agent-runner turns into *"Operate on this directory: …"*). They get their own
+   agent-runner turns into _"Operate on this directory: …"_). They get their own
    `--add-dir` grant and their own prompt line.
 
 ## Contract (`libs/contracts`, source of truth)
@@ -49,7 +49,7 @@ material the run can read**, not inlined into the prompt.
 
 ```ts
 export const AttachmentSchema = z.object({
-  name: z.string().min(1),        // original filename (basename only, sanitized)
+  name: z.string().min(1), // original filename (basename only, sanitized)
   size: z.number().int().nonnegative(),
   mediaType: z.string().optional(), // browser-reported MIME, best-effort
 });
@@ -105,8 +105,8 @@ uploadTaskAttachments: {
   `Attachment[]` onto the persisted `ScheduledTask` (`attachments`, `attachmentSetId`).
 - Thread a dedicated optional `attachments?: { dir: string; names: string[] }` param
   through the launch chain — **separate** from `files`/`paths` so it never lands as
-  `grantDirs[0]` (the agent-runner turns `grantDirs[0]` into *"Operate on this
-  directory: …"*, which must stay the work target, not the attachments folder):
+  `grantDirs[0]` (the agent-runner turns `grantDirs[0]` into _"Operate on this
+  directory: …"_, which must stay the work target, not the attachments folder):
   - `agent-runner.service.ts`: `start()`, `startOrchestrator()`, `launch()`,
     `buildCommand()`.
   - `goal-runner.service.ts`: `start()` → `drive()` → `dispatchMaker()` →
@@ -198,7 +198,7 @@ New **`FilePreview`** component (presentational, reusable — belongs in DS, not
 ## Resolved risks
 
 - **Multipart in ts-rest/Nest 3.53** — supported via `contentType:
-  "multipart/form-data"` + `c.type<File[]>()`; bytes handled by multer
+"multipart/form-data"` + `c.type<File[]>()`; bytes handled by multer
   `FilesInterceptor` on the Nest handler. If the ts-rest handler + multer
   composition proves brittle in practice, the fallback is a **raw Nest controller**
   for the binary boundary only (metadata + create body stay contract-first) — a

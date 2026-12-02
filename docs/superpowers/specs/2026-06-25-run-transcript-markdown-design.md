@@ -13,7 +13,7 @@ is glyph-prefixed scaffolding:
 - `▶ ` — model / session header
 - `💭 ` — extended-thinking (truncated)
 - `● ` — a tool call (`● Bash$ …`, `● Read /path`, …)
-- `  ⎿ ` + 5-space continuation lines — a tool result block
+- ` ⎿` + 5-space continuation lines — a tool result block
 - `─── ` — the closing footer (`─── done in 5.2s`)
 - raw `rate_limit_event` JSON lines — passed through verbatim by the formatter
 
@@ -45,22 +45,22 @@ from real log files (below).
 
 ```ts
 type TranscriptSegment =
-  | { kind: "text"; markdown: string }   // contiguous agent text → markdown
-  | { kind: "thinking"; text: string }   // 💭 line (glyph stripped)
-  | { kind: "tool"; text: string }       // ● line
-  | { kind: "result"; text: string }     // ⎿ block (multi-line, grouped)
-  | { kind: "system"; text: string }     // ▶ line
-  | { kind: "footer"; text: string };    // ─── line
+  | { kind: "text"; markdown: string } // contiguous agent text → markdown
+  | { kind: "thinking"; text: string } // 💭 line (glyph stripped)
+  | { kind: "tool"; text: string } // ● line
+  | { kind: "result"; text: string } // ⎿ block (multi-line, grouped)
+  | { kind: "system"; text: string } // ▶ line
+  | { kind: "footer"; text: string }; // ─── line
 ```
 
 Line-based classification, anchored **strictly at line-start** against the known
 glyph set (mirrors `claude-stream-format.ts`; cross-referenced in a code comment):
 
 - `▶ ` → `system`; `💭 ` → `thinking`; `● ` → `tool`; `─── ` → `footer`.
-- A `  ⎿ ` line begins a `result`; following lines that start with ≥5 spaces are
+- A ` ⎿` line begins a `result`; following lines that start with ≥5 spaces are
   folded into the same `result` segment.
 - A line that `JSON.parse`s to an object with `type === "rate_limit_event"` or a
-  `rate_limit_info` key → **dropped** (operator noise). Any *other* JSON line is
+  `rate_limit_info` key → **dropped** (operator noise). Any _other_ JSON line is
   **not** dropped — so a ` ```json ` fence inside agent text survives.
 - Everything else → accumulated; the run is flushed as a single `text` (markdown)
   segment when a non-text line breaks it. Grouping matters: a multi-line list or
@@ -97,6 +97,7 @@ interface RunTranscriptProps {
 - Trailing caret on the last segment when `live` and the run isn't done.
 
 **Performance (the log tail-polls — `text` grows every tick):**
+
 - `useMemo` the `parseTranscript(text)` call on `text`.
 - Wrap each markdown segment in `React.memo` keyed on its `source`, so earlier,
   unchanged segments don't re-run remark/rehype as the tail grows. `MDEditor.Markdown`

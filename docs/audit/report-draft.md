@@ -1,8 +1,9 @@
 # Code Audit — průběžný draft
 
-_Rebuildováno po každé vlně z .audit/batches/*.md_
+_Rebuildováno po každé vlně z .audit/batches/\*.md_
 
 ---
+
 BATCH: api-activity-briefing
 
 [SEVERITY: Medium] [FILE: apps/api/src/briefing/claude-cli-briefer.ts:1-141] [CATEGORY: Duplicate logic]
@@ -44,6 +45,7 @@ Doporučení: log when extraction fails so degraded generation is observable.
 STATS: 19 souborů, 2154 řádků. Top 3: briefing/briefing-assembly.ts (368), activity/activity-log.service.ts (260), briefing/briefing.service.ts (256).
 
 ---
+
 BATCH: api-agents-factory
 
 [SEVERITY: High] [FILE: apps/api/src/agents/agents.storage.service.ts:158-169] [CATEGORY: Tool allow-list gap]
@@ -84,6 +86,7 @@ All 7 agent-factory files implement only the candidate-proposal pipeline; the cu
 STATS: 20 files, 3065 lines. Top 3: agents/agent-runner.service.ts (783), agents.storage.service.test.ts (489), agent-runner.service.test.ts (372).
 
 ---
+
 BATCH: api-automations-chains
 
 [SEVERITY: High] [FILE: apps/api/src/automations/scheduler.service.ts:52-110] [CATEGORY: Concurrent execution / dedup]
@@ -133,6 +136,7 @@ Doporučení: extract `readArtifactContent`/`consumableArtifact` if artifact kin
 STATS: 17 souborů (10 automations + 7 chains), 2065 řádků. Top 3: chains/chain-runner.service.ts (349), chain-runner.service.test.ts (322), automations/scheduler.service.ts (210).
 
 ---
+
 BATCH: api-budget-limits
 
 [SEVERITY: Critical] [FILE: apps/api/src/budget/budget.service.ts:85-226] [CATEGORY: race-condition/cap-enforcement]
@@ -182,6 +186,7 @@ Doporučení: inject a `liveFetchEnabled` flag via DI/config instead of sniffing
 STATS: 18 souborů, 2397 řádků. Top 3: budget/budget.service.test.ts (390), budget/budget.service.ts (364), budget/ledger.store.test.ts (250).
 
 ---
+
 BATCH: api-channels-adapters
 
 [SEVERITY: High] [FILE: apps/api/src/channels/adapters/slack.adapter.ts:78] [CATEGORY: Rate limits / data completeness]
@@ -231,6 +236,7 @@ Recommendation: confirm downstream never echoes verbatim to a non-operator audie
 STATS: files=8, total_lines=1123, top3=[email.adapter.ts (242), calendar.adapter.ts (219), jira.adapter.ts (194)]
 
 ---
+
 BATCH: api-channels-core
 
 [SEVERITY: High] [FILE: apps/api/src/channels/channel-watcher.service.ts:178] [CATEGORY: Reliability / message loss]
@@ -284,6 +290,7 @@ Doporučení: Optional — extract a `ResumableApprovalRunner` base/helper.
 STATS: 12 souborů (source), 6 test skimnuto, ~1506 řádků. Top 3: channel-triage-flow.service.ts (513), channel-watcher.service.ts (207), channel-item.store.ts (155).
 
 ---
+
 BATCH: api-chat
 
 [SEVERITY: High] [FILE: apps/api/src/chat/chat-mcp.controller.ts:49] [CATEGORY: Bezpečnost/gate-bypass]
@@ -329,6 +336,7 @@ Doporučení: přidat testy na timeout, dva souběžné turny a leftover-drain s
 STATS: 10 zdrojových souborů, 1321 řádků. Top 3: chat-session.service.ts (350), chat-mcp.controller.ts (203), chat-transcript.store.ts (190). Žádný soubor nad 600 řádků.
 
 ---
+
 BATCH: api-gates-approvals
 
 POZN. ORCHESTRÁTORA: nejcitlivější batch celého auditu (zákonná vrstva). Nálezy níže tvrdí, že approval-first floor lze za určitých okolností obejít nebo oslabit editací POLICY.md — to je přímý útok na Law 1/3/4. Doporučuji tyto nálezy verifikovat spot-checkem před nápravou (viz finální report Fáze 2).
@@ -372,6 +380,7 @@ Doporučení: apply a floor-precedence guarantee inside the evaluator (locked de
 STATS: 19 souborů (16 source + 3 test skimnuto), 1533 řádků. Top 3: gate-evaluator.service.test.ts (230), gate-evaluator.service.ts (224), gate-rules.storage.service.ts (165).
 
 ---
+
 BATCH: api-goals
 
 [SEVERITY: Critical] [FILE: apps/api/src/goals/goal-runner.service.ts:400] [CATEGORY: Loop correctness / race condition]
@@ -421,6 +430,7 @@ Doporučení: honor `stopRequested` before the dispatch completes.
 STATS: 12 souborů, 2014 řádků. Top 3: goal-runner.service.ts (1202), goals.storage.service.ts (129), goal-double-verify.test.ts (117).
 
 ---
+
 BATCH: api-memory-aux
 
 [SEVERITY: Medium] [FILE: apps/api/src/memory/run-recorder.service.ts:82-93] [CATEGORY: concurrency/race-condition]
@@ -462,6 +472,7 @@ Doporučení: add a minimal guard (trim + max length + empty short-circuit) at t
 STATS: 6 files, 660 lines. Top 3: entity-mcp.controller.ts (248), memory.controller.ts (151), run-recorder.service.ts (140).
 
 ---
+
 BATCH: api-memory-core
 
 [SEVERITY: High] [FILE: apps/api/src/memory/claude-cli-distiller.ts:145-190] [CATEGORY: Injection / untrusted input]
@@ -499,6 +510,7 @@ Doporučení: use a tail-read mode on `readLog`.
 STATS: 6 files, 1752 lines. Top 3: vault.service.ts (534), memory-distiller.service.ts (507), memory-import.service.ts (310).
 
 ---
+
 BATCH: api-pipelines-rest
 
 [SEVERITY: Medium] [FILE: apps/api/src/pipelines/pipelines.storage.service.ts:139] [CATEGORY: Performance/sync-fs]
@@ -531,6 +543,7 @@ Potvrzeno: `update()` re-validates the merged patch via full `PipelineSchema.saf
 STATS: files=7, total_lines=474, top3=[pipelines.storage.service.ts (218), pipelines.module.ts (54), pipelines.controller.ts (52)]
 
 ---
+
 BATCH: api-pipelines-runner
 
 [SEVERITY: High] [FILE: apps/api/src/pipelines/pipeline-runner.service.ts:427] [CATEGORY: state-machine / race]
@@ -584,6 +597,7 @@ Doporučení: Extract shared helpers (firstNonEmptyLine, findPhaseByProduces).
 STATS: 6 souborů, ~2136 source řádků. Top 3: pipeline-runner.service.ts (1955), pipeline-stage.record.ts (46), build-stage-task.ts (35). Runner service je jediný nad 600 řádků.
 
 ---
+
 BATCH: api-projects
 
 [SEVERITY: Critical] [FILE: apps/api/src/shared/logging/logging.interceptor.ts:53-63 (entry point: apps/api/src/projects/projects.controller.ts:119 setProjectSecrets)] [CATEGORY: Security — secrets leak into logs]
@@ -626,6 +640,7 @@ STATS: 24 files, 2992 lines. Top 3: projects.storage.service.test.ts (280), proj
 Pozitivum (e2e ověřeno): secret nikdy v response body, jen pod PROJECT_SECRETS_DIR, cascade delete funguje. Jediný leak je logging interceptor výše.
 
 ---
+
 BATCH: api-runner-aux
 
 [SEVERITY: Medium] [FILE: apps/api/src/runner/claude-stream-format.ts:90] [CATEGORY: Neomezené buffery]
@@ -671,6 +686,7 @@ Přidat test se synchronní chybou ze spawnMock.
 STATS: files=6, total_lines=573, top3=[claude-stream-format.ts (166), claude-preflight.service.ts (139), command-materializer.service.ts (105)]
 
 ---
+
 BATCH: api-runner-core
 
 [SEVERITY: High] [FILE: apps/api/src/runner/runner-core.ts:551] [CATEGORY: Zombie procesy / kill process group]
@@ -686,8 +702,8 @@ Doporučení: rozšířit denylist o move/overwrite idiomy, nebo sladit text kon
 Doporučení: číst jen tail souboru (posledních ~64 KiB) a hledat PROGRESS v něm.
 
 [SEVERITY: Medium] [FILE: apps/api/src/runner/claude-approval-hook.mjs:67] [CATEGORY: Bezpečnost / denylist bypass]
-`RM_FAMILY` vyžaduje před `rm` hranici `[\s;&|(\`]`, takže path-kvalifikovaný binár projde: `/bin/rm foo` se NErozpozná jako destruktivní. Podobně `command rm`, `\rm`, `busybox rm` nejsou pokryty.
-Doporučení: přidat `/`-boundary do třídy znaků nebo tokenizovat a porovnávat basename.
+`RM_FAMILY` vyžaduje před `rm` hranici `[\s;&|(\`]`, takže path-kvalifikovaný binár projde: `/bin/rm foo`se NErozpozná jako destruktivní. Podobně`command rm`, `\rm`, `busybox rm`nejsou pokryty.
+Doporučení: přidat`/`-boundary do třídy znaků nebo tokenizovat a porovnávat basename.
 
 [SEVERITY: Medium] [FILE: apps/api/src/runner/claude-run-command.service.ts:466] [CATEGORY: Bezpečnost / citlivá data v argv]
 `buildMcpConfig` vkládá tajemství (creds.env, `Authorization: Bearer <authToken>`, secret headers) do `--mcp-config` JSON předávaného jako inline argv řetězec. Argv je čitelné pro každého lokálního uživatele přes `ps`/`/proc/<pid>/cmdline` — tokeny leakují.
@@ -732,6 +748,7 @@ Doporučení: rozdělit na runner-persistence / runner-intent-gate / runner-limi
 STATS: 6 souborů, ~4041 řádků vč. testů. Top 3: runner-core.ts (1244), runner-core.test.ts (1098), claude-run-command.service.ts (615).
 
 ---
+
 BATCH: api-tasks-routing
 
 [SEVERITY: High] [FILE: apps/api/src/tasks/attachment-storage.service.ts:22-34] [CATEGORY: Security - MIME spoofing]
@@ -785,6 +802,7 @@ Confirm `VaultService` sanitizes note ids, or add a defensive check matching the
 STATS: files=11, total_lines=1491, worst3=[task-classifier.service.ts:315, task-output.service.ts:271, claude-cli-router.ts:213]
 
 ---
+
 BATCH: api-tasks-scheduler
 
 [SEVERITY: Critical] [FILE: apps/api/src/tasks/task-scheduler.service.ts:1124] [CATEGORY: race-condition]
@@ -829,7 +847,7 @@ Doporučení: consider redaction of the surfaced log tail.
 
 [SEVERITY: Low] [FILE: apps/api/src/tasks/scheduled-tasks.storage.service.ts:60] [CATEGORY: duplication]
 The same task object literal is rebuilt in `create`, `parkedTask`, `createPending`, `createDeferredLimit`, and `createDispatched`.
-Doporučení: build all create* records from one base factory.
+Doporučení: build all create\* records from one base factory.
 
 [SEVERITY: Low] [FILE: apps/api/src/tasks/task-scheduler.service.ts:426] [CATEGORY: duplication]
 Title refinement (Haiku `namer.name` → `storage.setTitle`) is implemented twice — in `refineTitle` and inline inside `dispatchPending`.
@@ -850,6 +868,7 @@ Doporučení: add concurrent-invocation tests around outcome write, capacity, an
 STATS: 6 souborů (+2 supporting), 2675 řádků. Top 3: task-scheduler.service.ts (1341), task-runs.service.ts (635), scheduled-tasks.storage.service.ts (453).
 
 ---
+
 BATCH: contracts-a
 
 POZN. ORCHESTRÁTORA: nález č. 1 (z.unknown() na raw) je reálně spíš High než Critical — jde o úložiště syrového provider payloadu, riziko je smuggling nestrukturovaných dat do auditního záznamu, ne přímá exekuce. Při agregaci normalizovat.
@@ -905,6 +924,7 @@ Recommendation: Add semantic caps per field.
 STATS: 38 souborů across 12 resource folders, 2947 řádků (bez testů). Top 3: activity.schema.ts (191), automation.schema.ts (137), activity-view.schema.ts (118).
 
 ---
+
 BATCH: contracts-b
 
 [SEVERITY: Critical] [FILE: libs/contracts/src/integrations/integration.schema.ts:174] [CATEGORY: Type Safety]
@@ -944,6 +964,7 @@ Pozitivum: integrations response schémata credentials neexponují (hasCredentia
 STATS: 43 souborů (26 non-test schema+contract napříč 13 doménami), 3389 řádků. Největší: integration.schema.ts (228), gate.schema.ts (182), memory.schema.ts (178).
 
 ---
+
 BATCH: contracts-c
 
 [SEVERITY: High] [FILE: libs/contracts/src/projects/projects.contract.ts:59] [CATEGORY: Inconsistency — error-shape/status-code]
@@ -1017,6 +1038,7 @@ Add a shared `EmptyBodySchema` in common.schema.ts.
 STATS: 37 files, 4405 řádků. Top 3 non-test: tasks/task.schema.ts (495), pipelines/pipeline.schema.ts (238), pipelines/pipeline-run.schema.ts (224).
 
 ---
+
 BATCH: libs-ds-components-a
 
 [SEVERITY: High] [FILE: libs/design-system/src/components/Dropdown/Dropdown.tsx:1-587] [CATEGORY: Component size]
@@ -1078,6 +1100,7 @@ Recommendation: consider radiogroup semantics plus arrow-key navigation for cons
 STATS: 21 files, 3314 total lines. Top 3 by line count: Dropdown.tsx (587), Card.tsx (262), DropDownButton.tsx (250).
 
 ---
+
 BATCH: libs-ds-components-b
 
 [SEVERITY: High] [FILE: libs/design-system/src/components/Surface/Surface.tsx:37-38] [CATEGORY: Typing]
@@ -1131,6 +1154,7 @@ Add an Escape handler, extend the hover region (or document non-interactive cont
 STATS: 35 files, 3483 total lines. Top 3: SearchMenu.tsx (268), MenuButton.tsx (231), SchedulePicker.tsx (209).
 
 ---
+
 BATCH: libs-ds-misc
 
 POZN. ORCHESTRÁTORA: agent (haiku) částečně vybočil ze scope (assets/themes/context/utils) a auditoval i komponenty — překryv s libs-ds-components-a/b batchi. Severity typových castů (High) jsou nadsazené — reálně Low/Medium. Nález "Dialog hardcoded px šířky" je pravděpodobně falešný: DialogWidth je záměrně sealed sizing API projektu (viz project_sealed_sizing). Při agregaci normalizovat a deduplikovat.
@@ -1170,6 +1194,7 @@ Ponechat, případně typovat přes `React.CSSProperties & Record<'--living-colo
 STATS: ~10 souborů ve scope (context/themes/utils) + překryv s komponentami. Assets (49 ikon) bez nálezů.
 
 ---
+
 BATCH: libs-forms
 
 [SEVERITY: High] [FILE: libs/forms/src/FormMarkdownEditor/FormMarkdownEditor.tsx:11-27] [CATEGORY: bug/API consistency]
@@ -1219,6 +1244,7 @@ Add dedicated `TestId` enums to `SelectField`, `SegmentPickerField`, and `DropZo
 STATS: 27 files, 1508 total lines. No file exceeds 300 lines; library is intentionally small and uniform.
 
 ---
+
 BATCH: web-agents
 
 [SEVERITY: High] [FILE: apps/web/features/agents/DetailScreen.tsx:70-101] [CATEGORY: Duplication]
@@ -1256,6 +1282,7 @@ Add focused component tests for the rule-linking and tool-toggle interaction bra
 STATS: 26 files, 1816 total lines. Top 3 by size: components/AgentRulesSection.tsx (257), DetailScreen.tsx (245), Screen.tsx (211). No file in this batch exceeds 300 lines.
 
 ---
+
 BATCH: web-app-shell
 
 [SEVERITY: Medium] [FILE: apps/web/features/memory/mutations/useCreateNoteMutation.ts:1] [CATEGORY: Missed pattern]
@@ -1277,6 +1304,7 @@ Add constraint mirroring the `useMutation` return shape for tighter type safety.
 STATS: 47 souborů (34 app/ pages/layouts + 5 state + 6 utils + 2 hooks + request.ts + domain.ts), 817 řádků. App shell je celkově čistý — page.tsx soubory jsou tenké wrappery.
 
 ---
+
 BATCH: web-automations
 
 [SEVERITY: Medium] [FILE: apps/web/features/automations/schedule.ts:1-352] [CATEGORY: file-size]
@@ -1314,6 +1342,7 @@ Doplnit alespoň úzké testy pro `useCronLabel` (formátovací větve) a `Autom
 STATS: files=19, total_lines=2180, top3=[schedule.ts:352, components/AutomationCard.tsx:278, DetailScreen.tsx:214]
 
 ---
+
 BATCH: web-chat-components
 
 [SEVERITY: High] [FILE: apps/web/features/chat/components/ChatScreen.tsx:148-748] [CATEGORY: Component size]
@@ -1363,6 +1392,7 @@ Přesuň do `features/runs/run.ts` (kde už žijí `runAvatar`/`runGlyph`/`runTi
 STATS: 13 zdrojových souborů (bez testů), 1985 řádků zdrojového kódu (celkem včetně testů 3669 řádků napříč 24 soubory). Top 3 nejhorší podle počtu řádků: ChatScreen.tsx (748, zdroj), ChatScreen.test.tsx (647, test), ChatMessage.test.tsx (264, test) — mezi zdrojovými soubory po ChatScreen následují ChatMessage.tsx (195) a ChatRunCard.tsx (195).
 
 ---
+
 BATCH: web-chat-core
 
 [SEVERITY: Medium] [FILE: apps/web/features/chat/hooks/useAutoSpeak.ts:1-331] [CATEGORY: Component/file splitting]
@@ -1400,6 +1430,7 @@ Doporučení: Až přibude druhý konzument (např. jiná WebGL/motion-sensitive
 STATS: 22 souborů (root + hooks + mutations + queries, včetně testů), celkem 2646 řádků. Top 3 podle velikosti: hooks/useAutoSpeak.test.tsx (433), hooks/useAudioPlayback.test.ts (336), hooks/useAutoSpeak.ts (331).
 
 ---
+
 BATCH: web-chat-scene
 
 [SEVERITY: High] [FILE: apps/web/features/chat/scene/sceneController.ts:253] [CATEGORY: file-size/single-responsibility]
@@ -1447,11 +1478,13 @@ The exponential damping easing `x += (target - x) * (1 - Math.exp(-dt * RATE))` 
 Doporučení: Share a single `damp(current, target, dt, rate)` util across the layers.
 
 STATS:
+
 - Source files analyzed: 16 (3980 lines); plus 6 test files (1306 lines) reviewed for coverage only. 23 files total in batch.
 - Top 3 largest source files: sceneController.ts (1006), backgroundLayer.ts (501), CosmicScene.tsx (320).
 - Overall: mature, exceptionally well-documented WebGL code with disciplined RAF/geometry/material disposal (`dispose()` is thorough — no real memory leaks found) and strong throttle/park test coverage. Main debt is concentration of logic in two oversized units (`sceneController.ts` factory, `CosmicScene.tsx` mount effect); remaining items are minor perf/duplication polish.
 
 ---
+
 BATCH: web-companies
 
 POZN. ORCHESTRÁTORA: dva nálezy níže označené jako Critical jsou reálně High/Medium (extrakce komponenty a duplikace UI komponenty nejsou bezpečnostní/produkční riziko) — při agregaci normalizovat. Duplikace PersonRow napříč companies/projects je ale potvrzená i z batche web-projects-core (PersonRow + 9 label props tam hlášen nezávisle).
@@ -1491,6 +1524,7 @@ Sdílet `generateEntityId(prefix, name)` util.
 STATS: 18 souborů (9 production, 9 testů), 876 řádků production kódu. Top 3: DetailScreen.tsx (339), CompanyBasicsPanel.tsx (238), LinkProjectDialog.tsx (108).
 
 ---
+
 BATCH: web-components-a
 
 [SEVERITY: High] [FILE: apps/web/components/EmptyState/EmptyState.tsx, apps/web/components/ConfirmDeleteDialog/ConfirmDeleteDialog.tsx, apps/web/components/DialogTitle/DialogTitle.tsx, apps/web/components/HudCard/HudCard.tsx, apps/web/components/HudPanel/HudPanel.tsx, apps/web/components/Collection/Collection.tsx] [CATEGORY: design-system-promotion]
@@ -1528,6 +1562,7 @@ Doporučení: sjednotit na `open` shorthand.
 STATS: files=24, total_lines=1292, top3=[HudCard.tsx (138), CategoryDialog.tsx (118), EntityFormModal.tsx (92)] — žádný soubor nepřekračuje 300 řádků.
 
 ---
+
 BATCH: web-components-b
 
 [SEVERITY: Critical] [FILE: apps/web/components/LoadingScreen/LoadingScreen.tsx, BrandMark.tsx, CircuitTraces.tsx, Corner.tsx, StatusLine.tsx, Wordmark.tsx, BootProgress.tsx] [CATEGORY: custom Tailwind on DOM]
@@ -1581,6 +1616,7 @@ Doporučení: sbírat timer handly a mazat je v cleanup funkci efektu.
 STATS: 69 souborů, 3336 řádků celkem. Top 3 (bez test/stories): layout/TopBar/SelfFreshness.tsx (173), layout/GlobalSearch/useGlobalSearch.ts (155), LoadingScreen/LoadingScreen.tsx (142).
 
 ---
+
 BATCH: web-feat-tiny
 
 [SEVERITY: High] [FILE: apps/web/features/goals/mutations/useResumeGoalRunMutation.ts:7-11] [CATEGORY: Convention Violation]
@@ -1602,6 +1638,7 @@ Doporučení: Žádná akce potřebná.
 STATS: 21 souborů (bez index.ts), 514 řádků bez testů. Top 3: notifications/notificationRules.ts (57), health/queries/useHealthQuery.ts (31), pins/components/PinButton.tsx (30). Tiny features jsou celkově čisté a drží konvence.
 
 ---
+
 BATCH: web-gates-approvals
 
 [SEVERITY: High] [FILE: apps/web/features/approvals] [CATEGORY: test-coverage]
@@ -1643,6 +1680,7 @@ Doporučení: pokud poroste, vytáhnout resolve-leaf editor (~237-288) do samost
 STATS: 29 souborů (27 s obsahem, 2 index re-exporty), celkem 1894 řádků. Top 3: gates/components/RuleModal.tsx (292), gates/components/GateRulesSection.tsx (224), approvals/components/ApprovalPreview.tsx (200).
 
 ---
+
 BATCH: web-integrations
 
 [SEVERITY: Medium] [FILE: apps/web/features/integrations/components/IntegrationFormFields.tsx:1-504] [CATEGORY: File size / separation of concerns]
@@ -1674,6 +1712,7 @@ Pozitiva (bez nálezu): queries/ a mutations/ jsou vzorové (makeInvalidatingMut
 STATS: 24 souborů, 1780 řádků celkem. Top 3: components/IntegrationFormFields.tsx (504), DetailScreen.tsx (188), components/IntegrationFormDialog.test.tsx (152).
 
 ---
+
 BATCH: web-mcp-chains-hooks
 
 [SEVERITY: High] [FILE: apps/web/features/chains/Screen.tsx:49-282] [CATEGORY: File size / component splitting]
@@ -1711,6 +1750,7 @@ Zvážit sdílený `CatalogItemCard` primitive v DS a sjednotit i chains.
 STATS: 44 souborů, 2448 řádků celkem. Top 3: chains/Screen.tsx (331), mcp/components/McpServerFormFields.tsx (268), hooks/components/HookFormFields.tsx (201).
 
 ---
+
 BATCH: web-memory
 
 [SEVERITY: Medium] [FILE: apps/web/features/memory/filterGraph.ts:27] [CATEGORY: Dead code]
@@ -1744,6 +1784,7 @@ Doporučení: sloučit s navrhovaným `useAutoSlugId` hookem.
 STATS: 20 souborů (source + testy), 1584 řádků celkem. Top 3: Screen.tsx (237), NoteView.tsx (202), MemoryGraph.tsx (184).
 
 ---
+
 BATCH: web-overview
 
 [SEVERITY: Medium] [FILE: apps/web/features/overview/components/ActivityFeed/ActivityFeed.tsx:44] [CATEGORY: duplicitní logika]
@@ -1777,6 +1818,7 @@ Doporučení: při druhém konzumentovi extrahovat do sdíleného `useAllOrNothi
 STATS: 18 souborů (zdrojové + testy), 1590 řádků celkem. Top 3: Screen.tsx (185), Screen.test.tsx (132), SummaryWidget.tsx (130). Žádný soubor nepřekračuje 300 řádků.
 
 ---
+
 BATCH: web-pipelines
 
 [SEVERITY: High] [FILE: apps/web/features/pipelines/components/PipelineDialog/PipelineCanvas.tsx:190-231] [CATEGORY: Performance]
@@ -1830,6 +1872,7 @@ Top 3 by lines (non-test source): PipelineCanvas.tsx (441), Screen.tsx (431), pi
 Note on quality: `pipeline-graph.ts` is well-factored — pure, dependency-free, side-effect-free, with a dedicated 298-line test covering ordering, consumes-threading, upstream-rework and validation; the graph⇄phases conversion is correct given the enforced one-out/one-in invariant. The mutations/queries layer cleanly follows the project's TanStack conventions (per-domain hooks, `getXxxQueryKey`, `select: selectApiResponseBody`, SSE-gated fallback polling) with no issues found. No `any`, no `@ts-ignore`/`@ts-expect-error` anywhere in the batch.
 
 ---
+
 BATCH: web-projects-components
 
 [SEVERITY: High] [FILE: apps/web/features/projects/components/ProjectBasicsPanel.tsx:401] [CATEGORY: File size]
@@ -1875,6 +1918,7 @@ Přesunout do sdíleného utils souboru, pokud se stejný parsing objeví i jind
 STATS: 17 souborů, 2259 řádků celkem. Top 3: ProjectBasicsPanel.tsx (401), ProjectBasicsPanel.test.tsx (225), ProjectCompanyPanel.tsx (199).
 
 ---
+
 BATCH: web-projects-core
 
 [SEVERITY: High] [FILE: apps/web/features/projects/ProfileScreen.tsx:195-685] [CATEGORY: File size / component decomposition]
@@ -1918,12 +1962,13 @@ Cache-key definice u `useBudgetQuery`/`useCiStatusQuery` jsou vyčleněné do ke
 Ponechat, ale přidat vysvětlující komentář do `queries/index.ts`.
 
 [SEVERITY: Low] [FILE: apps/web/features/projects/ProfileScreen.tsx:260-266] [CATEGORY: Business logika v komponentě]
-Generování id nového projektu (`slug(body.name) || \`project-${Date.now()}\``) je inline v handleru `saveBasics` — doménová logika (fallback-id strategie) mimo util.
-Přesunout do `utils/slug.ts` jako `generateProjectId(name)`.
+Generování id nového projektu (`slug(body.name) || \`project-${Date.now()}\``) je inline v handleru `saveBasics`— doménová logika (fallback-id strategie) mimo util.
+Přesunout do`utils/slug.ts`jako`generateProjectId(name)`.
 
 STATS: 29 zdrojových souborů (3 root, 15 queries, 11 mutations) + test zběžně; 1413 řádků bez testů. Top 3: ProfileScreen.tsx (685), Screen.tsx (171), useProjectIntegrationActivityQuery.ts (50).
 
 ---
+
 BATCH: web-runs-components
 
 [SEVERITY: Critical] [FILE: apps/web/features/runs/components/RunDetail.tsx:411-420] [CATEGORY: DS violation]
@@ -1989,6 +2034,7 @@ Add unit tests covering the open/close toggle and the empty-state (`null` return
 STATS: 22 files, 4471 total lines. Top 3 largest: RunDetail.tsx (858), RunDetail.test.tsx (609), PipelineStageTimeline.tsx (522).
 
 ---
+
 BATCH: web-runs-core
 
 [SEVERITY: Medium] [FILE: apps/web/features/runs/Screen.tsx:100-121] [CATEGORY: business-logic-in-component]
@@ -2034,6 +2080,7 @@ Doporučení: zvážit předání `RunActions` objektu (z `useRunActions`) pří
 STATS: 21 souborů, celkem 1483 řádků. Top 3 podle počtu řádků: Screen.tsx (295), run.ts (276), runEvents.tsx (192).
 
 ---
+
 BATCH: web-settings
 
 [SEVERITY: Medium] [FILE: apps/web/features/settings/components/SystemSection.tsx:33] [CATEGORY: missing-loading-error-state]
@@ -2071,6 +2118,7 @@ Add a test per section asserting the panel behavior before data resolves.
 STATS: files=25 (13 component .tsx, 6 component .test.tsx, 2 mutations, 2 queries, 2 index barrels, 1 Screen.tsx), total_lines=2509 (1890 excluding tests), top3=[Screen.tsx:272, SystemSection.tsx:180, ChatUiSection.test.tsx:138]
 
 ---
+
 BATCH: web-skills-commands
 
 [SEVERITY: High] [FILE: apps/web/features/skills/DetailScreen.tsx:52-159, apps/web/features/commands/DetailScreen.tsx:57-155] [CATEGORY: Duplicate pattern]
@@ -2128,6 +2176,7 @@ Přidat test pokrývající logiku dělení folder-path a disabled stav import t
 STATS: 31 souborů (bez testových), 1617 řádků celkem. Top 3: skills/Screen.tsx (208), skills/components/SkillFormFields.tsx (164), skills/DetailScreen.tsx (159).
 
 ---
+
 BATCH: web-subsystems
 
 [SEVERITY: Medium] [FILE: apps/web/features/subsystems/components/SubsystemDrawer/SubsystemDrawer.tsx:141-322] [CATEGORY: file-size]
@@ -2170,6 +2219,7 @@ STATS: files=16, total lines=2847, top 3 largest: SubsystemDrawer.tsx (322), Ros
 No `any`, `@ts-ignore`/`@ts-expect-error`, or unsound `as` casts found in this batch (all `as Route` uses are the project's standard Next.js typed-route idiom). Query/mutation hooks are clean and follow conventions. Test coverage across all five tab/component files is thorough.
 
 ---
+
 BATCH: web-tasks-components
 
 [SEVERITY: Critical] [FILE: apps/web/features/tasks/components/CommandLine/CommandLine.tsx:1-1099] [CATEGORY: File size / component decomposition]
@@ -2223,6 +2273,7 @@ Extract to a small `AckRow` subcomponent to shrink `TaskCommandLine` back under 
 STATS: 11 source files (test files excluded from line count), 2184 total lines. Top 3 largest: CommandLine.tsx (1099), CommandLine/TaskCommandLine.tsx (375), NewTaskDialog.tsx (215).
 
 ---
+
 BATCH: web-tasks-core
 
 [SEVERITY: Critical] [FILE: apps/web/features/tasks/hooks/useTaskClassification.ts:94-99] [CATEGORY: React Anti-pattern]
@@ -2285,4 +2336,3 @@ Mutations re-exportovány z index.ts, queries index.ts pokrývá jen část hook
 Sjednotit barrel exporty.
 
 STATS: ~25 zdrojových souborů (4 root + 4 hooks + 1 query + 5 mutations + 11 components), ~4200 LOC bez testů. Top 3: CommandLine.tsx (1099), TaskCommandLine.tsx (375), NewTaskDialog.tsx (215). Critical 3 / High 3 / Medium 5 / Low 3.
-

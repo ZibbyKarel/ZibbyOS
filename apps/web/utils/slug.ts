@@ -17,7 +17,8 @@ export interface SlugOptions {
  * normalization in its `*IdSchema`s, so previews match the persisted id.
  */
 export const slug = (value: string, options: string | SlugOptions = {}): string => {
-  const { fallback = "", maxLength } = typeof options === "string" ? { fallback: options } : options;
+  const { fallback = "", maxLength } =
+    typeof options === "string" ? { fallback: options } : options;
   const out = value
     .trim()
     .toLowerCase()

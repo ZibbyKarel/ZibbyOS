@@ -31,7 +31,7 @@ decide explicitly." Here the decision is explicit and lands on app-local for thr
 panel exists for exactly one surface — the chat status pill — so extracting a generic DS
 `HoverPanel` now is speculative generality with no second caller. (2) **The repo's own
 precedent is inline mechanics, not a shared primitive.** `Dropdown` owns its portal +
-`getBoundingClientRect` + `createPortal(document.body)` + fixed-placement logic *inline* and
+`getBoundingClientRect` + `createPortal(document.body)` + fixed-placement logic _inline_ and
 has never been factored into a reusable positioning primitive; following that established
 pattern, this flyout owns its equivalent mechanics locally rather than inventing the shared
 abstraction the codebase has so far declined to build. (3) **The content is domain-specific.**
@@ -160,6 +160,7 @@ export enum FlyoutWorkRowTestId {
 ```
 
 Row anatomy (reusing existing helpers — `run.ts`):
+
 - `tone = runStateTone(run.status) ?? "accent"` (helper returns `StateTone | undefined` — the
   default is mandatory; the prototype's subsystem-hue dot has no `RunView` equivalent).
 - Meta row (`Meta` testid): `StatusDot tone={tone}` + `run.owner` (`Typography mono uppercase`,
@@ -189,6 +190,7 @@ export enum FlyoutApprovalRowTestId {
 ```
 
 Wiring (mirrors `ApprovalCard` + `RunApprovalGate`):
+
 - `const approve = useApproveMutation(); const reject = useRejectMutation();` (both are the
   no-arg `makeInvalidatingMutation` hooks; they return the mutation object directly).
 - Call shape everywhere: `mutate({ params: { id: approval.id }, body: {} })`.
@@ -199,15 +201,15 @@ Wiring (mirrors `ApprovalCard` + `RunApprovalGate`):
   **`HoldButton` does NOT forward `data-testid`** (fixed `HoldButtonTestId.Root` — same trap
   class as CodeBlock), so the hold branch is selected in tests via `HoldButtonTestId.Root`.
   HoldButton props exactly as `ApprovalCard`: `block armedLabel={t("holdArmed")}
-  doneLabel={t("holdDone")} label={t("holdToApprove")} tone={approval.riskType === "mazani" ?
-  "bad" : "warn"} onConfirm={…}`.
+doneLabel={t("holdDone")} label={t("holdToApprove")} tone={approval.riskType === "mazani" ?
+"bad" : "warn"} onConfirm={…}`.
 - **Reject** = `Button icon="x" intent="ghost"` (never hold-gated anywhere),
   `data-testid={FlyoutApprovalRowTestId.Reject}`, `onClick={() => reject.mutate({ params: { id:
-  approval.id }, body: {} })}` — **directly the reject mutation**.
+approval.id }, body: {} })}` — **directly the reject mutation**.
 - Row anatomy: meta row = `StatusDot pulse tone="wait"` (design-faithful: every real approval
   is the prototype's `await` kind → ZT.wait; note `DotTone` has `"wait"`, not `"warn"`) +
   `approval.skill` (`Typography mono uppercase` faint semibold) + right-aligned `Tag
-  icon={riskIcon[kind]} tone={kind}` chip (`t(`riskTag.${kind}`)`) when `riskType` is known +
+icon={riskIcon[kind]} tone={kind}` chip (`t(`riskTag.${kind}`)`) when `riskType` is known +
   relative `approval.requestedAt`; title line = `{skill} {t("wants")} {action}` exactly like
   `ApprovalCard` (`approval.skill` mono accent); body = `approval.detail`. No bespoke severity
   meter this phase.
@@ -223,9 +225,9 @@ The pill mounts the state machine and the panel. TestId enum keeps its existing 
 ```ts
 export enum StatusPillTestId {
   Root = "chat-status-pill",
-  Working = "chat-status-pill-working",   // now a trigger <button>
-  Report = "chat-status-pill-report",     // unchanged plain segment
-  Waiting = "chat-status-pill-waiting",   // now a trigger <button>
+  Working = "chat-status-pill-working", // now a trigger <button>
+  Report = "chat-status-pill-report", // unchanged plain segment
+  Waiting = "chat-status-pill-waiting", // now a trigger <button>
 }
 ```
 
@@ -246,42 +248,50 @@ export enum StatusPillTestId {
 Phase 2 already landed the ZT palette as DS tokens/CSS vars. Every design color maps to an
 **existing** token — no new color token is required.
 
-| Design (ZT) | value | Token / CSS var |
-|---|---|---|
-| row background (`ZT.bg`) | `#0b0e13` | `--color-background` (`Card background="background"`) |
-| panel background (`ZT.surfaceHi`) | `#151c25` | `--color-elevated` |
-| row/header border (`ZT.line`) | `rgba(255,255,255,0.08)` | `--color-border` |
-| panel border (`ZT.lineHi`) | `rgba(255,255,255,0.14)` | `--color-border-strong` |
-| title ink (`ZT.ink`) | `#e6edf3` | `--color-foreground` |
-| body ink (`ZT.ink2`) | `#9aa7b4` | `--color-foreground-dim` (`Typography variant="secondary"`) |
-| sys/timestamp ink (`ZT.ink3`) | `#66737f` | `--color-foreground-faint` (`Typography variant="tertiary"`) |
-| working hue (`ZT.run`) | `#7aa5f8` | `--color-run` / `Typography|StatusDot tone="run"` |
-| waiting hue (`ZT.wait`) | `#f0b429` | `--color-warn` / `tone="warn"` |
-| incident hue (`ZT.bad`) | `#ff6b6b` | `--color-danger` / `tone="bad"` |
-| report/approve hue (`ZT.ok`) | `#3fcf8e` | `--color-ok` / `tone="ok"` |
-| control radius (`ZT.rCtl` 6) | `6px` | `--radius-sm` / `Card radius="md"` |
-| panel radius (`ZT.rPanel` 10) | `10px` | `--radius-lg` / `Container` style `var(--radius-lg)` |
-| panel ambient shadow | `0 30px 80px rgba(0,0,0,0.6)` | `--shadow-modal` |
+| Design (ZT)                       | value                         | Token / CSS var                                              |
+| --------------------------------- | ----------------------------- | ------------------------------------------------------------ | --------------------- |
+| row background (`ZT.bg`)          | `#0b0e13`                     | `--color-background` (`Card background="background"`)        |
+| panel background (`ZT.surfaceHi`) | `#151c25`                     | `--color-elevated`                                           |
+| row/header border (`ZT.line`)     | `rgba(255,255,255,0.08)`      | `--color-border`                                             |
+| panel border (`ZT.lineHi`)        | `rgba(255,255,255,0.14)`      | `--color-border-strong`                                      |
+| title ink (`ZT.ink`)              | `#e6edf3`                     | `--color-foreground`                                         |
+| body ink (`ZT.ink2`)              | `#9aa7b4`                     | `--color-foreground-dim` (`Typography variant="secondary"`)  |
+| sys/timestamp ink (`ZT.ink3`)     | `#66737f`                     | `--color-foreground-faint` (`Typography variant="tertiary"`) |
+| working hue (`ZT.run`)            | `#7aa5f8`                     | `--color-run` / `Typography                                  | StatusDot tone="run"` |
+| waiting hue (`ZT.wait`)           | `#f0b429`                     | `--color-warn` / `tone="warn"`                               |
+| incident hue (`ZT.bad`)           | `#ff6b6b`                     | `--color-danger` / `tone="bad"`                              |
+| report/approve hue (`ZT.ok`)      | `#3fcf8e`                     | `--color-ok` / `tone="ok"`                                   |
+| control radius (`ZT.rCtl` 6)      | `6px`                         | `--radius-sm` / `Card radius="md"`                           |
+| panel radius (`ZT.rPanel` 10)     | `10px`                        | `--radius-lg` / `Container` style `var(--radius-lg)`         |
+| panel ambient shadow              | `0 30px 80px rgba(0,0,0,0.6)` | `--shadow-modal`                                             |
 
 **Section geometry** (literals, not tokens — layout constants in `statusFlyout.ts`):
 
 ```ts
 // NOTE the two tone fields: DS DotTone has "wait" but no "warn"; TypographyTone has
 // "warn" but no "wait" — one field cannot serve both components.
-export const SECTION_META: Record<FlyoutSection, {
-  width: number;
-  dotTone: "run" | "wait";        // StatusDot (DotTone vocabulary)
-  titleTone: "run" | "warn";      // Typography (TypographyTone vocabulary)
-  ringShadow: string; headerGradient: string;
-}> = {
+export const SECTION_META: Record<
+  FlyoutSection,
+  {
+    width: number;
+    dotTone: "run" | "wait"; // StatusDot (DotTone vocabulary)
+    titleTone: "run" | "warn"; // Typography (TypographyTone vocabulary)
+    ringShadow: string;
+    headerGradient: string;
+  }
+> = {
   working: {
-    width: 640, dotTone: "run", titleTone: "run",
+    width: 640,
+    dotTone: "run",
+    titleTone: "run",
     // ZT.run #7aa5f8 @ 0x22 ≈ 13% alpha — the ONE value with no token (see flag below)
     ringShadow: "0 0 0 1px rgba(122,165,248,0.13)",
     headerGradient: "linear-gradient(180deg, rgba(122,165,248,0.08), transparent)",
   },
   waiting: {
-    width: 720, dotTone: "wait", titleTone: "warn",
+    width: 720,
+    dotTone: "wait",
+    titleTone: "warn",
     ringShadow: "0 0 0 1px rgba(240,180,41,0.13)",
     headerGradient: "linear-gradient(180deg, rgba(240,180,41,0.08), transparent)",
   },
@@ -290,6 +300,7 @@ export const SECTION_META: Record<FlyoutSection, {
 
 Panel `Container` (via its sanctioned `style` passthrough — the eslint `react/forbid-dom-props`
 rule targets raw DOM nodes, not DS component `style` props):
+
 - Positioned by props where available: `position="fixed"`, `zIndex={60}`, `maxHeight="76vh"`,
   `overflow="auto"`.
 - Dynamic geometry + surface via `style`: `left`, `top`, `width` (from `SECTION_META.width`),
@@ -314,7 +325,8 @@ on section-swap): `transform: scale(0.08) → scale(1)` over `.32s cubic-bezier(
 `opacity 0→1` over `.2s ease`, `transformOrigin` X = the hovered segment's screen-center
 relative to the panel's left edge (`Math.min(100, Math.max(0, ((originRect.left +
 originRect.width/2 - left) / width) * 100))`%), Y = `0%`. Positioning: `left = round(anchorRect.left
-+ anchorRect.width/2 - width/2)`, `top = round(anchorRect.bottom + 10)`.
+
+- anchorRect.width/2 - width/2)`, `top = round(anchorRect.bottom + 10)`.
 
 ## 6. Interaction contract
 
@@ -329,7 +341,7 @@ originRect.width/2 - left) / width) * 100))`%), Y = `0%`. Positioning: `left = r
   `onMouseEnter` of either. Moving the pointer pill↔panel therefore never closes; leaving both
   for 200ms closes.
 - **Positioning: fixed, under the pill center** — `left = pillCenter − width/2`, `top =
-  pillBottom + 10`. Recompute the anchor rect on each open (and the panel escapes clipping
+pillBottom + 10`. Recompute the anchor rect on each open (and the panel escapes clipping
   because it is portalled to `document.body`, not nested in the z-laddered chat inner wrapper —
   `current-state.md §7`).
 
@@ -352,12 +364,12 @@ Hover-only is a WCAG violation; the flyout must be fully keyboard-operable.
   (the `.focus()` call fires the trigger's `onFocus` synchronously). The suppression is armed
   **only when focus is actually being moved** (`document.activeElement !== trigger`) — if the
   trigger already holds focus (Escape pressed on the trigger itself), no focus event will fire
-  and an armed flag would wrongly swallow the *next* genuine focus-open.
+  and an armed flag would wrongly swallow the _next_ genuine focus-open.
 - **Focus-out closes.** A `focusout` whose `relatedTarget` is neither the pill nor the panel
   arms `scheduleClose()` (keyboard analogue of mouse-leave). Both blur handlers check **both**
   subtrees: the portalled panel is still a React child of the pill, so React re-dispatches
   panel focus events through the pill's handler — a pill-only check would arm the grace when
-  focus moves *into* the panel. Each side recognizes the other via stable DOM ids
+  focus moves _into_ the panel. Each side recognizes the other via stable DOM ids
   (`STATUS_FLYOUT_PANEL_ID` on the panel root, `STATUS_PILL_DOM_ID` on the pill root — the
   latter lives in `statusFlyout.ts` to avoid a StatusPill↔panel import cycle).
 - **Focus-in cancels.** The panel's `onFocus` is wired to `cancelClose` (the keyboard analogue
@@ -379,18 +391,18 @@ controls **reuse `approval.*`** verbatim (`approve`, `reject`, `wants`, `holdToA
 `holdDone`, `holdArmed`, `approved`, `rejected`, `riskTag.*`) — **do not mint a third approvals
 namespace.** All catalog edits land in ONE task (Task 6).
 
-| Key | cs | en |
-|---|---|---|
-| `chat.statusPill.flyout.working.title` | `Pracují` | `Working` |
-| `chat.statusPill.flyout.working.emptyTitle` | `Nikdo nepracuje` | `Nothing running` |
-| `chat.statusPill.flyout.working.emptyBody` | `Žádná úloha právě neběží.` | `No task is running right now.` |
-| `chat.statusPill.flyout.waiting.title` | `Čeká na tvé rozhodnutí` | `Waiting for your decision` |
-| `chat.statusPill.flyout.waiting.emptyTitle` | `Nic nečeká` | `Nothing waiting` |
-| `chat.statusPill.flyout.waiting.emptyBody` | `žádná akce nečeká · ZIBBY sám neobjedná` | `nothing is waiting · ZIBBY never orders on its own` |
-| `chat.statusPill.flyout.loading` | `Načítám…` | `Loading…` |
-| `chat.statusPill.flyout.errorTitle` | `Nepodařilo se načíst` | `Couldn't load` |
-| `chat.statusPill.flyout.errorBody` | `Zkus to prosím znovu.` | `Please try again.` |
-| `chat.statusPill.flyout.retry` | `Zkusit znovu` | `Retry` |
+| Key                                         | cs                                        | en                                                   |
+| ------------------------------------------- | ----------------------------------------- | ---------------------------------------------------- |
+| `chat.statusPill.flyout.working.title`      | `Pracují`                                 | `Working`                                            |
+| `chat.statusPill.flyout.working.emptyTitle` | `Nikdo nepracuje`                         | `Nothing running`                                    |
+| `chat.statusPill.flyout.working.emptyBody`  | `Žádná úloha právě neběží.`               | `No task is running right now.`                      |
+| `chat.statusPill.flyout.waiting.title`      | `Čeká na tvé rozhodnutí`                  | `Waiting for your decision`                          |
+| `chat.statusPill.flyout.waiting.emptyTitle` | `Nic nečeká`                              | `Nothing waiting`                                    |
+| `chat.statusPill.flyout.waiting.emptyBody`  | `žádná akce nečeká · ZIBBY sám neobjedná` | `nothing is waiting · ZIBBY never orders on its own` |
+| `chat.statusPill.flyout.loading`            | `Načítám…`                                | `Loading…`                                           |
+| `chat.statusPill.flyout.errorTitle`         | `Nepodařilo se načíst`                    | `Couldn't load`                                      |
+| `chat.statusPill.flyout.errorBody`          | `Zkus to prosím znovu.`                   | `Please try again.`                                  |
+| `chat.statusPill.flyout.retry`              | `Zkusit znovu`                            | `Retry`                                              |
 
 (The `waiting.emptyBody` copy is the `overview.noApprovals` line verbatim — the ledger's
 sanctioned precedent.) Existing `chat.statusPill.{nominal,working,report,waiting}` are unchanged;
@@ -406,9 +418,9 @@ precedence so a pending or failed load never reads as an empty workspace:
 - **Working body:** `items = runs.filter(r => WORKING_STATUSES.has(r.status))`;
   `loading = isPending ? { label: t("flyout.loading") } : undefined`;
   `error = isError ? { title: t("flyout.errorTitle"), description: t("flyout.errorBody"),
-  retryLabel: t("flyout.retry"), onRetry: refetch } : undefined`;
+retryLabel: t("flyout.retry"), onRetry: refetch } : undefined`;
   `empty = { glyph: "run", title: t("flyout.working.emptyTitle"), description:
-  t("flyout.working.emptyBody") }`; `cols={1} sm={2} lg={2}` (2-col grid — `lg` must be set
+t("flyout.working.emptyBody") }`; `cols={1} sm={2} lg={2}` (2-col grid — `lg` must be set
   explicitly: `Collection` defaults `lg={3}`), `gap="100"`.
 - **Waiting body:** `items = approvals`; `useApprovalsQuery()` exposes `isPending`/`isError`
   (react-query result) and a `refetch`; same `Collection` shape with `empty.glyph="ok"`,

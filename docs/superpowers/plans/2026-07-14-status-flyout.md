@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- **GATE-BUG law (66af534a), verbatim from the ledger:** *reject must call useRejectMutation directly — never a generic remove/dismiss/delete callback.* (A reject button was once wired to a generic `onDelete` that deleted the whole run + artifacts.) Every reject control in this feature calls `reject.mutate({ params: { id }, body: {} })` and nothing else; a unit test guards it.
+- **GATE-BUG law (66af534a), verbatim from the ledger:** _reject must call useRejectMutation directly — never a generic remove/dismiss/delete callback._ (A reject button was once wired to a generic `onDelete` that deleted the whole run + artifacts.) Every reject control in this feature calls `reject.mutate({ params: { id }, body: {} })` and nothing else; a unit test guards it.
 - **Approval wiring:** approve = `useApproveMutation`, reject = `useRejectMutation` (import from the `features/approvals` barrel), call shape `mutate({ params: { id: approval.id }, body: {} })`. `HIGH_RISK_TYPES` (`platba`/`mazani`) approve goes through `HoldButton`; reject is **never** hold-gated.
 - **Panel surface is SOLID** (spec §5): `var(--color-elevated)` bg, `var(--color-border-strong)` border, `var(--radius-lg)`, `boxShadow = <section ring> + var(--shadow-modal)`. Not `GlassSurface`.
 - **Timings (spec §6.1):** instant open on segment hover, instant section-swap with NO re-animation, shared `CLOSE_GRACE_MS = 200` close grace across pill+panel, scale-in `scale(0.08)→scale(1)` `.32s cubic-bezier(.2,.8,.2,1)` + opacity `.2s ease` from the hovered segment, panel fixed at `left = pillCenter − width/2`, `top = pillBottom + 10`, `zIndex 60`, `maxHeight 76vh`.
@@ -29,18 +29,18 @@
 
 ## Task sequencing & parallelism
 
-| # | Task | Depends on | Wave |
-|---|---|---|---|
-| 1 | Foundation: `statusFlyout.ts` + `useStatusFlyout` | — | sequential (commits) |
-| 2 | `FlyoutWorkRow` | 1 | **Wave A — parallel, NO commit** |
-| 3 | `FlyoutApprovalRow` | 1 | **Wave A — parallel, NO commit** |
-| 4 | `StatusFlyoutPanel` (commits Wave A first) | 1, 2, 3 | sequential (commits) |
-| 5 | `StatusPill` trigger integration | 1, 4 | sequential (commits) |
-| 6 | i18n catalogs + parity (ONLY catalog task) | 2–5 | sequential (commits) |
-| 7 | Final gates + live `:3000` verify (PARK) | all | sequential |
+| #   | Task                                              | Depends on | Wave                             |
+| --- | ------------------------------------------------- | ---------- | -------------------------------- |
+| 1   | Foundation: `statusFlyout.ts` + `useStatusFlyout` | —          | sequential (commits)             |
+| 2   | `FlyoutWorkRow`                                   | 1          | **Wave A — parallel, NO commit** |
+| 3   | `FlyoutApprovalRow`                               | 1          | **Wave A — parallel, NO commit** |
+| 4   | `StatusFlyoutPanel` (commits Wave A first)        | 1, 2, 3    | sequential (commits)             |
+| 5   | `StatusPill` trigger integration                  | 1, 4       | sequential (commits)             |
+| 6   | i18n catalogs + parity (ONLY catalog task)        | 2–5        | sequential (commits)             |
+| 7   | Final gates + live `:3000` verify (PARK)          | all        | sequential                       |
 
 Tasks 2 and 3 are parallel-safe: disjoint file sets (`FlyoutWorkRow.*` vs `FlyoutApprovalRow.*`),
-both only *read* Task 1's module and existing feature modules, and neither touches the i18n
+both only _read_ Task 1's module and existing feature modules, and neither touches the i18n
 catalogs. They run as a no-commit wave; Task 4's first step commits their output in one commit
 (avoids two workers committing concurrently on one branch). Everything else is strictly sequential.
 
@@ -49,6 +49,7 @@ catalogs. They run as a no-commit wave; Task 4's first step commits their output
 ### Task 1: Foundation — `statusFlyout.ts` constants + `useStatusFlyout` hook
 
 **Files:**
+
 - Create: `apps/web/features/chat/statusFlyout.ts`
 - Create: `apps/web/features/chat/statusFlyout.test.ts`
 - Create: `apps/web/features/chat/useStatusFlyout.ts`
@@ -56,6 +57,7 @@ catalogs. They run as a no-commit wave; Task 4's first step commits their output
 - Modify: `libs/design-system/src/index.ts` (export `HoldButtonTestId` — Task 3's test needs it and the barrel currently exports only `HoldButton` + its types)
 
 **Interfaces (produced, consumed by Tasks 2–5):**
+
 ```ts
 export type FlyoutSection = "working" | "waiting";
 export const CLOSE_GRACE_MS = 200;
@@ -64,15 +66,21 @@ export const CLOSE_GRACE_MS = 200;
 export const STATUS_PILL_DOM_ID = "chat-status-pill-root";
 export const WORKING_STATUSES: ReadonlySet<TaskRunStatus>; // running | pending
 export interface FlyoutSectionMeta {
-  width: number; dotTone: "run" | "wait"; titleTone: "run" | "warn";
-  ringShadow: string; headerGradient: string;
+  width: number;
+  dotTone: "run" | "wait";
+  titleTone: "run" | "warn";
+  ringShadow: string;
+  headerGradient: string;
 }
 export const SECTION_META: Record<FlyoutSection, FlyoutSectionMeta>;
 export function formatRelativeTime(iso: string, locale: string, now?: Date): string;
 export interface UseStatusFlyout {
-  activeSection: FlyoutSection | null; open: boolean;
+  activeSection: FlyoutSection | null;
+  open: boolean;
   openTo: (section: FlyoutSection) => void;
-  scheduleClose: () => void; cancelClose: () => void; close: () => void;
+  scheduleClose: () => void;
+  cancelClose: () => void;
+  close: () => void;
 }
 export function useStatusFlyout(): UseStatusFlyout;
 ```
@@ -80,6 +88,7 @@ export function useStatusFlyout(): UseStatusFlyout;
 - [ ] **Step 1: Write the failing tests**
 
 `apps/web/features/chat/statusFlyout.test.ts`:
+
 ```ts
 import { describe, expect, it } from "vitest";
 import { CLOSE_GRACE_MS, formatRelativeTime, SECTION_META, WORKING_STATUSES } from "./statusFlyout";
@@ -113,6 +122,7 @@ describe("formatRelativeTime", () => {
 ```
 
 `apps/web/features/chat/useStatusFlyout.test.tsx`:
+
 ```tsx
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -249,7 +259,8 @@ export function formatRelativeTime(iso: string, locale: string, now: Date = new 
   const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "always" });
   let duration = (then - now.getTime()) / 1000;
   for (const division of DIVISIONS) {
-    if (Math.abs(duration) < division.amount) return rtf.format(Math.round(duration), division.unit);
+    if (Math.abs(duration) < division.amount)
+      return rtf.format(Math.round(duration), division.unit);
     duration /= division.amount;
   }
   return rtf.format(Math.round(duration), "weeks");
@@ -324,9 +335,11 @@ export function useStatusFlyout(): UseStatusFlyout {
 selects the hold-gated approve via `HoldButtonTestId.Root` (HoldButton doesn't forward
 `data-testid`), and the DS convention is that every component exports its TestId enum.
 Change line 150:
+
 ```ts
 export { HoldButton, HoldButtonTestId } from "./components/HoldButton/HoldButton";
 ```
+
 (The adjacent `export type { HoldButtonProps, HoldButtonSize, HoldButtonTone }` block stays
 as is — `HoldButtonTestId` is an enum, a runtime value, so it belongs in the value export.)
 
@@ -351,6 +364,7 @@ rtk git add libs/design-system/src/index.ts apps/web/features/chat && rtk git co
 ### Task 2: `FlyoutWorkRow` (Wave A — parallel with Task 3, NO commit)
 
 **Files:**
+
 - Create: `apps/web/features/chat/components/FlyoutWorkRow.tsx`
 - Create: `apps/web/features/chat/components/FlyoutWorkRow.test.tsx`
 - Reuse (no change): `apps/web/features/runs/run.ts` (`RUN_STATE`, `runTitle`, `RunView`), Task 1's `formatRelativeTime`
@@ -397,6 +411,7 @@ describe("FlyoutWorkRow", () => {
   });
 });
 ```
+
 (If the `RunView` base fixture above misses a required contract field, extend the base — do not cast with `as`. `renderWithProviders` re-exports all of Testing Library.)
 
 - [ ] **Step 2: Run it to verify it fails**
@@ -503,6 +518,7 @@ export function FlyoutWorkRow({ run, glyph }: FlyoutWorkRowProps) {
   );
 }
 ```
+
 Adapt `Icon`'s `size` prop to its actual signature if `"sm"` is not a member (read it; do not guess). Everything else above is written against verified APIs (`Card background="background"`, `Typography truncate/tone="run"`, `Stack justify="between"`, `Container padding`, Spacing `"50"`).
 
 - [ ] **Step 4: Run test to verify pass**
@@ -520,6 +536,7 @@ Expected: clean.
 ### Task 3: `FlyoutApprovalRow` (Wave A — parallel with Task 2, NO commit)
 
 **Files:**
+
 - Create: `apps/web/features/chat/components/FlyoutApprovalRow.tsx`
 - Create: `apps/web/features/chat/components/FlyoutApprovalRow.test.tsx`
 - Reuse (no change): `apps/web/features/approvals/approval.ts` (`DashboardApproval`, `HIGH_RISK_TYPES`, `RiskType`), `apps/web/features/approvals/index.ts` barrel (mutations), DS `Alert`/`Button`/`Card`/`Container`/`HoldButton`/`Stack`/`StatusDot`/`Tag`/`Typography`/`riskIcon`
@@ -592,6 +609,7 @@ describe("FlyoutApprovalRow", () => {
   });
 });
 ```
+
 (`vi.mock("../../approvals", …)` targets the barrel the component imports mutations from; types come from `../../approvals/approval` directly, so the mock doesn't have to re-export them. `HoldButtonTestId` is exported from the DS barrel by Task 1 Step 5 — already committed before this task runs.)
 
 - [ ] **Step 2: Run it to verify it fails**
@@ -757,6 +775,7 @@ export function FlyoutApprovalRow({ approval }: FlyoutApprovalRowProps) {
   );
 }
 ```
+
 `Button`'s `loading`/`disabled`/`intent`/`tone`/`icon` and `HoldButton`'s prop set match `RunApprovalGate`/`ApprovalCard` verbatim — if a prop name drifts, mirror those two files, not memory.
 
 - [ ] **Step 4: Run test to verify pass**
@@ -774,22 +793,28 @@ Expected: clean.
 ### Task 4: `StatusFlyoutPanel` — portal shell, positioning, animation, sections
 
 **Files:**
+
 - Create: `apps/web/features/chat/components/StatusFlyoutPanel.tsx`
 - Create: `apps/web/features/chat/components/StatusFlyoutPanel.test.tsx`
 - Reuse (no change): Tasks 1–3 outputs; `apps/web/components/Collection/Collection.tsx`; `apps/web/features/approvals` barrel (`useApprovalsQuery`); `apps/web/features/runs/queries/useRunsQuery.ts` (`useRunsQuery`, `useRunGlyphMap`); `apps/web/features/runs/run.ts` (`runGlyph`)
 
 **Interfaces (produced, consumed by Task 5):**
+
 ```ts
 export const STATUS_FLYOUT_PANEL_ID = "chat-status-flyout-panel";
 export interface StatusFlyoutPanelProps {
   section: FlyoutSection;
-  anchorRect: DOMRect | null;   // pill root rect — panel centers under it
-  originRect: DOMRect | null;   // hovered segment rect — scale-in origin
-  onMouseEnter: () => void;     // cancelClose bridge
-  onMouseLeave: () => void;     // scheduleClose bridge
-  onRequestClose: () => void;   // Escape → close + restore trigger focus
+  anchorRect: DOMRect | null; // pill root rect — panel centers under it
+  originRect: DOMRect | null; // hovered segment rect — scale-in origin
+  onMouseEnter: () => void; // cancelClose bridge
+  onMouseLeave: () => void; // scheduleClose bridge
+  onRequestClose: () => void; // Escape → close + restore trigger focus
 }
-export enum StatusFlyoutTestId { Root = "chat-status-flyout", Header = "chat-status-flyout-header", Body = "chat-status-flyout-body" }
+export enum StatusFlyoutTestId {
+  Root = "chat-status-flyout",
+  Header = "chat-status-flyout-header",
+  Body = "chat-status-flyout-body",
+}
 ```
 
 - [ ] **Step 0: Commit Wave A output (Tasks 2 + 3)**
@@ -914,6 +939,7 @@ describe("StatusFlyoutPanel", () => {
   });
 });
 ```
+
 (`LoadErrorTestId.Root` is `"load-error"` — imported from `apps/web/components/LoadError/LoadError.tsx`, never a hand-typed literal.)
 
 - [ ] **Step 2: Run it to verify it fails**
@@ -1102,7 +1128,10 @@ export function StatusFlyoutPanel({
     const el = rootRef.current;
     if (el == null) return;
     const originXPct = originRect
-      ? Math.min(100, Math.max(0, ((originRect.left + originRect.width / 2 - left) / meta.width) * 100))
+      ? Math.min(
+          100,
+          Math.max(0, ((originRect.left + originRect.width / 2 - left) / meta.width) * 100),
+        )
       : 50;
     el.style.transformOrigin = `${originXPct}% 0%`;
     el.style.transition = "none";
@@ -1180,6 +1209,7 @@ export function StatusFlyoutPanel({
   );
 }
 ```
+
 All geometry/surface values ride the DS `Container`'s `style` passthrough + layout props (`position`/`zIndex`/`maxHeight`/`overflowY`) — no raw-DOM inline style. The imperative animation mutates the ref's style (Dropdown-style measurement/imperative precedent), never a JSX `style` prop on a DOM node.
 
 - [ ] **Step 4: Run test to verify pass**
@@ -1203,6 +1233,7 @@ rtk git add apps/web/features/chat && rtk git commit -m "feat(chat): status flyo
 ### Task 5: `StatusPill` trigger integration
 
 **Files:**
+
 - Modify: `apps/web/features/chat/components/StatusPill.tsx`
 - Modify: `apps/web/features/chat/components/StatusPill.test.tsx`
 - Reuse (no change): Tasks 1 + 4 outputs
@@ -1212,6 +1243,7 @@ rtk git add apps/web/features/chat && rtk git commit -m "feat(chat): status flyo
 - [ ] **Step 1: Extend the failing test**
 
 Keep the two existing tests (counts + root) untouched. Mock the panel so the pill test doesn't drag the query graph in, and add:
+
 ```tsx
 // Add to the existing vi.mock block set:
 vi.mock("./StatusFlyoutPanel", async (importOriginal) => {
@@ -1219,7 +1251,9 @@ vi.mock("./StatusFlyoutPanel", async (importOriginal) => {
   return {
     ...actual,
     StatusFlyoutPanel: ({ section }: { section: string }) => (
-      <div data-testid="chat-status-flyout" id={actual.STATUS_FLYOUT_PANEL_ID}>{section}</div>
+      <div data-testid="chat-status-flyout" id={actual.STATUS_FLYOUT_PANEL_ID}>
+        {section}
+      </div>
     ),
   };
 });
@@ -1256,6 +1290,7 @@ it("swaps sections when the other trigger is hovered", async () => {
   expect(screen.getByTestId("chat-status-flyout")).toHaveTextContent("waiting");
 });
 ```
+
 (Imports: add `act`, `userEvent`. If `userEvent.hover` doesn't fire `pointerenter` in the installed version, use `fireEvent.pointerEnter(...)` — adjust the event helper, not the component.)
 
 - [ ] **Step 2: Run it to verify it fails**
@@ -1445,7 +1480,8 @@ export function StatusPill() {
   );
 }
 ```
-Note the panel mounts inside the pill's JSX but *renders* via its own `createPortal` to `document.body` — the pill's `onMouseLeave` therefore does NOT cover the panel (it is not a DOM descendant); the panel's own `onMouseEnter`/`onMouseLeave` props carry the shared grace, exactly the prototype's wiring.
+
+Note the panel mounts inside the pill's JSX but _renders_ via its own `createPortal` to `document.body` — the pill's `onMouseLeave` therefore does NOT cover the panel (it is not a DOM descendant); the panel's own `onMouseEnter`/`onMouseLeave` props carry the shared grace, exactly the prototype's wiring.
 
 - [ ] **Step 4: Run test to verify pass**
 
@@ -1468,12 +1504,14 @@ rtk git add apps/web/features/chat && rtk git commit -m "feat(chat): status-pill
 ### Task 6: i18n catalogs + parity (the ONLY task that edits cs.json/en.json)
 
 **Files:**
+
 - Modify: `apps/web/i18n/messages/cs.json`, `apps/web/i18n/messages/en.json`
 - Modify: `apps/web/i18n/messages/parity.test.ts`
 
 - [ ] **Step 1: Extend the failing parity test**
 
 Add to the existing `describe` block:
+
 ```ts
 it("has the status-flyout keys (phase 3a)", () => {
   for (const key of [
@@ -1508,6 +1546,7 @@ Expected: FAIL — the `chat.statusPill.flyout.*` keys are missing.
 Inside the existing `chat.statusPill` object add a `flyout` object (no dialog-label key: the
 panel's accessible name is `aria-labelledby` → the section title, so every key below has a
 consumer). `cs.json`:
+
 ```json
 "flyout": {
   "working": {
@@ -1526,7 +1565,9 @@ consumer). `cs.json`:
   "retry": "Zkusit znovu"
 }
 ```
+
 `en.json`:
+
 ```json
 "flyout": {
   "working": {
@@ -1545,6 +1586,7 @@ consumer). `cs.json`:
   "retry": "Retry"
 }
 ```
+
 Do NOT touch `approval.*` (reused verbatim by the flyout rows) or the existing `chat.statusPill.{nominal,working,report,waiting}` keys.
 
 - [ ] **Step 4: Run parity + the flyout component tests to verify pass**
@@ -1582,6 +1624,7 @@ Expected: green, ignoring only the ledger's documented pre-existing flakes (`app
 - [ ] **Step 3: Live `:3000` verification (mandatory — jsdom cannot see any of this)**
 
 The dev server on `:3000` is typically already running and is NOT ours to restart — never kill it; only start `pnpm web:dev` if nothing is listening. Browser automation goes through `rtk proxy` (rtk mangles playwright output), and beware the `.playwright-mcp/` Fast-Refresh trap — take screenshots only after the page has settled, never mid-reload. Load `http://localhost:3000/chat` and verify:
+
 - hovering "N pracují" opens the Pracují panel instantly; hovering "N čekají na tebe" swaps to Čeká na tvé rozhodnutí **without re-animating**; the report segment does nothing;
 - the panel scales in from the hovered segment, sits centered under the pill (10px below), is SOLID (no backdrop blur/see-through), and stacks **over the orb map**;
 - moving the pointer pill → panel does not close; leaving both closes after ~200ms;
@@ -1589,11 +1632,12 @@ The dev server on `:3000` is typically already running and is NOT ours to restar
 - **approve/reject click-through on a real pending approval if one exists** (check the waiting section; a `platba`/`mazani` one must show the hold-to-approve control) — the row flips to its terminal state and disappears on the next refetch; if no pending approval exists, verify the empty state copy ("žádná akce nečeká · ZIBBY sám neobjedná") and note the gap in the task log;
 - keyboard pass: Tab reaches the working trigger → panel opens on focus → Enter moves focus into the panel **and the panel stays open well past 200ms** (the close grace must not fire on the keyboard focus-into-panel path — jsdom cannot verify this because the pill test mocks the panel) → Tab reaches a reject button → Escape closes and returns focus to the trigger without reopening;
 - cs ⇄ en switch shows the English section titles.
-Capture one screenshot of the open waiting panel after first paint.
+  Capture one screenshot of the open waiting panel after first paint.
 
 - [ ] **Step 4: Fix any live defect, re-run the affected gate, commit**
 
 The likely live-only bug classes: a missing `"use client"`, `pointer-events` swallowed by the chat inner wrapper, portal z-fight with the drawer, `onPointerEnter` vs touch. Fix, re-run the relevant test/gate, then:
+
 ```bash
 rtk git add apps/web && rtk git commit -m "fix(chat): live-verify corrections for status flyout"
 ```

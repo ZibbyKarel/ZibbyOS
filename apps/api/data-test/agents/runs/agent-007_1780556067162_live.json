@@ -1,1 +1,14 @@
-{"runId":"agent-007_1780556067162_live","agentId":"agent-007","status":"interrupted","pct":95,"prompt":"Demo běh — ukázka živého logu","project":"zibby-core","cwd":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/agents/runs/agent-007_1780556067162","startedAt":"2026-06-04T06:54:27.162Z","pid":47104,"logFile":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/agents/runs/agent-007_1780556067162_live.log","kind":"agent","pgid":47104}
+{
+  "runId": "agent-007_1780556067162_live",
+  "agentId": "agent-007",
+  "status": "interrupted",
+  "pct": 95,
+  "prompt": "Demo běh — ukázka živého logu",
+  "project": "zibby-core",
+  "cwd": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/agents/runs/agent-007_1780556067162",
+  "startedAt": "2026-06-04T06:54:27.162Z",
+  "pid": 47104,
+  "logFile": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/agents/runs/agent-007_1780556067162_live.log",
+  "kind": "agent",
+  "pgid": 47104
+}

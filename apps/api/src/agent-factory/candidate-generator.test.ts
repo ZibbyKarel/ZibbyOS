@@ -11,7 +11,7 @@ import {
 function group(over: Partial<FallbackGroup> = {}): FallbackGroup {
   return {
     normalizedSummary: "deploy to staging",
-    samples: ['Deploy to Staging!', "deploy to STAGING", "Deploy   to staging"],
+    samples: ["Deploy to Staging!", "deploy to STAGING", "Deploy   to staging"],
     terms: ["deploy", "staging"],
     count: 3,
     ...over,

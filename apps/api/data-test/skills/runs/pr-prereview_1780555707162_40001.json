@@ -1,1 +1,13 @@
-{"kind":"skill","runId":"pr-prereview_1780555707162_40001","skillId":"pr-prereview","status":"awaiting-approval","pct":100,"prompt":"Připrav push větve feat/api-rate-limit","project":"PR Guard","cwd":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/pr-prereview_1780555707162","startedAt":"2026-06-04T06:48:27.162Z","pid":40001,"logFile":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/pr-prereview_1780555707162_40001.log"}
+{
+  "kind": "skill",
+  "runId": "pr-prereview_1780555707162_40001",
+  "skillId": "pr-prereview",
+  "status": "awaiting-approval",
+  "pct": 100,
+  "prompt": "Připrav push větve feat/api-rate-limit",
+  "project": "PR Guard",
+  "cwd": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/pr-prereview_1780555707162",
+  "startedAt": "2026-06-04T06:48:27.162Z",
+  "pid": 40001,
+  "logFile": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/pr-prereview_1780555707162_40001.log"
+}

@@ -52,7 +52,12 @@ describe("POST /api/memory/import", () => {
   });
 
   it("distillNow:false stages only — distillTriggered:false, the distiller is never called", async () => {
-    stageFrom.mockResolvedValue({ staged: 2, skipped: 1, skippedByReason: { "unsupported-type": 1 }, distillTriggered: false });
+    stageFrom.mockResolvedValue({
+      staged: 2,
+      skipped: 1,
+      skippedByReason: { "unsupported-type": 1 },
+      distillTriggered: false,
+    });
 
     const res = await request(app.getHttpServer())
       .post("/api/memory/import")

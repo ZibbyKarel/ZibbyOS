@@ -1,1 +1,11 @@
-{"id":"apq-holly","runId":"holly_1780554987162_40002","kind":"skill","skill":"holly","action":"Smazat 312 GB starých snapshotů na Holly","detail":"{\"riskType\":\"mazani\",\"actorKind\":\"skill\",\"glyph\":\"server\",\"summary\":\"NAS Holly · /volume1/snapshots · 14 snapshotů starších 90 dní\",\"via\":\"ad-hoc běh\",\"consequence\":\"Snapshoty se nevratně smažou z NASu. Uvolní se 312 GB. Aktuální záloha zůstává.\",\"preview\":{\"kind\":\"command\",\"shell\":\"holly\",\"cmd\":\"ssh holly \\\"btrfs subvolume delete /volume1/snapshots/2026-0{1,2}-*\\\"\",\"note\":\"14 cílů · ověřeno proti retenční politice 90 dní\",\"targets\":[\"2026-01-04T03:00  · 22.4 GB\",\"2026-01-11T03:00  · 23.1 GB\",\"2026-01-18T03:00  · 21.8 GB\",\"… +11 dalších snapshotů\"]}}","risk":"high","status":"pending","requestedAt":"2026-06-04T06:36:27.162Z"}
+{
+  "id": "apq-holly",
+  "runId": "holly_1780554987162_40002",
+  "kind": "skill",
+  "skill": "holly",
+  "action": "Smazat 312 GB starých snapshotů na Holly",
+  "detail": "{\"riskType\":\"mazani\",\"actorKind\":\"skill\",\"glyph\":\"server\",\"summary\":\"NAS Holly · /volume1/snapshots · 14 snapshotů starších 90 dní\",\"via\":\"ad-hoc běh\",\"consequence\":\"Snapshoty se nevratně smažou z NASu. Uvolní se 312 GB. Aktuální záloha zůstává.\",\"preview\":{\"kind\":\"command\",\"shell\":\"holly\",\"cmd\":\"ssh holly \\\"btrfs subvolume delete /volume1/snapshots/2026-0{1,2}-*\\\"\",\"note\":\"14 cílů · ověřeno proti retenční politice 90 dní\",\"targets\":[\"2026-01-04T03:00  · 22.4 GB\",\"2026-01-11T03:00  · 23.1 GB\",\"2026-01-18T03:00  · 21.8 GB\",\"… +11 dalších snapshotů\"]}}",
+  "risk": "high",
+  "status": "pending",
+  "requestedAt": "2026-06-04T06:36:27.162Z"
+}

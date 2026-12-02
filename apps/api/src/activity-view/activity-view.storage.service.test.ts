@@ -34,7 +34,11 @@ describe("ActivityViewStorageService", () => {
   });
 
   it("persists a written view (atomic) and reads it back", async () => {
-    const next = { ...DEFAULT_ACTIVITY_VIEW, tasks: "hidden" as const, channels: "visible" as const };
+    const next = {
+      ...DEFAULT_ACTIVITY_VIEW,
+      tasks: "hidden" as const,
+      channels: "visible" as const,
+    };
     expect(await service.write(next)).toEqual(next);
     expect(await service.read()).toEqual(next);
   });

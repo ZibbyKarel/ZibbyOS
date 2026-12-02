@@ -58,7 +58,9 @@ describe("MemoryImportService", () => {
 
       // Source folder is untouched — copy, not move.
       const sourceEntries = await fs.readdir(sourceDir);
-      expect(sourceEntries.sort()).toEqual([".obsidian", "PLAIN.TXT", "image.png", "note.md", "sub"].sort());
+      expect(sourceEntries.sort()).toEqual(
+        [".obsidian", "PLAIN.TXT", "image.png", "note.md", "sub"].sort(),
+      );
       await expect(fs.access(path.join(sourceDir, "note.md"))).resolves.toBeUndefined();
     });
 
@@ -101,7 +103,10 @@ describe("MemoryImportService", () => {
 
   describe("ingestQueue", () => {
     it("turns a staged .md file into a raw knowledge note and archives the source under _imported/<day>", async () => {
-      await fs.writeFile(path.join(sourceDir, "my-note.md"), "---\ntitle: My Custom Title\n---\nBody text.\n");
+      await fs.writeFile(
+        path.join(sourceDir, "my-note.md"),
+        "---\ntitle: My Custom Title\n---\nBody text.\n",
+      );
       await importer.stageFrom(sourceDir);
 
       const ingested = await importer.ingestQueue();

@@ -37,12 +37,10 @@ describe("writeFileAtomic .tmp cleanup (Task 3)", () => {
     // a real write via the *unmocked* fs, then rejecting, so the tmp file genuinely
     // exists on disk when writeFileAtomic's catch block runs.
     const { promises: realFs } = await vi.importActual<typeof import("node:fs")>("node:fs");
-    const spy = vi
-      .spyOn(fs, "writeFile")
-      .mockImplementationOnce(async (targetPath, data) => {
-        await realFs.writeFile(targetPath as string, data as string, "utf8");
-        throw new Error("disk full");
-      });
+    const spy = vi.spyOn(fs, "writeFile").mockImplementationOnce(async (targetPath, data) => {
+      await realFs.writeFile(targetPath as string, data as string, "utf8");
+      throw new Error("disk full");
+    });
 
     await expect(writeFileAtomic(file, "hello")).rejects.toThrow("disk full");
 

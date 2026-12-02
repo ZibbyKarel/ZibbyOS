@@ -366,7 +366,7 @@ lines.push("");
 lines.push(
   "`git grep -c` (case-insensitive). `subsystem` is a substring match (catches `subsystems`, " +
     "`SubsystemFoo`, `ownerSubsystem`) to mirror the I-6 grep gate in ROADMAP.md; persona ids " +
-    "are word-bounded. File counts, not occurrence counts."
+    "are word-bounded. File counts, not occurrence counts.",
 );
 lines.push("");
 lines.push(
@@ -520,5 +520,4 @@ lines.push("");
 mkdirSync(dirname(OUT), { recursive: true });
 writeFileSync(OUT, lines.join("\n"), "utf8");
 
- 
 console.log(`Wrote ${OUT}`);

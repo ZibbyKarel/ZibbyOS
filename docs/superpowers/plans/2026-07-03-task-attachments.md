@@ -26,11 +26,13 @@
 ### Task 1: Contract — Attachment schema, task fields, upload route
 
 **Files:**
+
 - Modify: `libs/contracts/src/tasks/task.schema.ts`
 - Modify: `libs/contracts/src/tasks/tasks.contract.ts`
 - Test: `libs/contracts/src/tasks/tasks.contract.test.ts`
 
 **Interfaces:**
+
 - Produces: `AttachmentSchema` / `Attachment` (`{ name: string; size: number; mediaType?: string }`); `CreateTaskInput.attachmentSetId?: string`; `ScheduledTask.attachmentSetId?: string`, `ScheduledTask.attachments: Attachment[]`; contract route `tasksContract.uploadTaskAttachments`.
 
 - [ ] **Step 1: Write the failing test** — append to `tasks.contract.test.ts`:
@@ -39,14 +41,22 @@
 import { AttachmentSchema, ScheduledTaskSchema, CreateTaskInputSchema } from "./task.schema";
 
 it("round-trips an attachment", () => {
-  const parsed = AttachmentSchema.safeParse({ name: "spec.pdf", size: 1234, mediaType: "application/pdf" });
+  const parsed = AttachmentSchema.safeParse({
+    name: "spec.pdf",
+    size: 1234,
+    mediaType: "application/pdf",
+  });
   expect(parsed.success).toBe(true);
 });
 
 it("defaults task attachments to [] and accepts attachmentSetId", () => {
   const task = ScheduledTaskSchema.parse({
-    id: "t1", text: "do it", scheduledAt: 1, status: "scheduled",
-    createdAt: "2026-07-03T00:00:00.000Z", attachmentSetId: "set_1",
+    id: "t1",
+    text: "do it",
+    scheduledAt: 1,
+    status: "scheduled",
+    createdAt: "2026-07-03T00:00:00.000Z",
+    attachmentSetId: "set_1",
   });
   expect(task.attachments).toEqual([]);
   expect(task.attachmentSetId).toBe("set_1");
@@ -129,10 +139,12 @@ git commit -m "feat(contracts): attachment schema, task fields, upload route"
 ### Task 2: DS — `formatFileSize` util
 
 **Files:**
+
 - Create: `libs/design-system/src/utils/formatFileSize.ts`
 - Test: `libs/design-system/src/utils/formatFileSize.test.ts`
 
 **Interfaces:**
+
 - Produces: `formatFileSize(bytes: number): string`.
 
 - [ ] **Step 1: Write the failing test**
@@ -194,12 +206,14 @@ git commit -m "feat(ds): formatFileSize util"
 ### Task 3: DS — `FilePreview` component
 
 **Files:**
+
 - Create: `libs/design-system/src/components/FilePreview/FilePreview.tsx`
 - Create: `libs/design-system/src/components/FilePreview/FilePreview.test.tsx`
 - Create: `libs/design-system/src/components/FilePreview/FilePreview.stories.tsx`
 - Modify: `libs/design-system/src/index.ts`
 
 **Interfaces:**
+
 - Consumes: `formatFileSize` (Task 2); `Icon`, `IconName`, `Typography`, `Stack` from DS.
 - Produces: `FilePreview`, `FilePreviewProps`, `FilePreviewTestId`, `iconForFile(name: string, mediaType?: string): IconName`.
 
@@ -258,9 +272,26 @@ export enum FilePreviewTestId {
   Remove = "file-preview-remove",
 }
 
-const CODE_EXT = new Set(["ts","tsx","js","jsx","json","py","rs","go","java","c","cpp","css","html","sh","yml","yaml"]);
-const VIDEO_EXT = new Set(["mp4","mov","webm","mkv","avi"]);
-const DOC_EXT = new Set(["md","txt","pdf","doc","docx","rtf","csv","tsv","xls","xlsx"]);
+const CODE_EXT = new Set([
+  "ts",
+  "tsx",
+  "js",
+  "jsx",
+  "json",
+  "py",
+  "rs",
+  "go",
+  "java",
+  "c",
+  "cpp",
+  "css",
+  "html",
+  "sh",
+  "yml",
+  "yaml",
+]);
+const VIDEO_EXT = new Set(["mp4", "mov", "webm", "mkv", "avi"]);
+const DOC_EXT = new Set(["md", "txt", "pdf", "doc", "docx", "rtf", "csv", "tsv", "xls", "xlsx"]);
 
 /** Coarse extension/MIME → existing IconName. Default `file`. (Icon union is abstract.) */
 export function iconForFile(name: string, mediaType?: string): IconName {
@@ -285,16 +316,41 @@ export interface FilePreviewProps {
 export function FilePreview({ name, size, mediaType, onRemove, status }: FilePreviewProps) {
   return (
     <Stack align="center" direction="row" gap="75" data-testid={FilePreviewTestId.Root}>
-      <Icon aria-hidden name={iconForFile(name, mediaType)} size="sm" tone="faint" data-testid={FilePreviewTestId.Icon} />
-      <Typography grow truncate mono size="xs" type="note" variant="secondary" data-testid={FilePreviewTestId.Name}>
+      <Icon
+        aria-hidden
+        name={iconForFile(name, mediaType)}
+        size="sm"
+        tone="faint"
+        data-testid={FilePreviewTestId.Icon}
+      />
+      <Typography
+        grow
+        truncate
+        mono
+        size="xs"
+        type="note"
+        variant="secondary"
+        data-testid={FilePreviewTestId.Name}
+      >
         {name}
       </Typography>
-      <Typography mono size="2xs" type="note" variant="tertiary" data-testid={FilePreviewTestId.Size}>
+      <Typography
+        mono
+        size="2xs"
+        type="note"
+        variant="tertiary"
+        data-testid={FilePreviewTestId.Size}
+      >
         {formatFileSize(size)}
       </Typography>
       {status}
       {onRemove ? (
-        <button type="button" aria-label={`Remove ${name}`} onClick={onRemove} data-testid={FilePreviewTestId.Remove}>
+        <button
+          type="button"
+          aria-label={`Remove ${name}`}
+          onClick={onRemove}
+          data-testid={FilePreviewTestId.Remove}
+        >
           <Icon aria-hidden name="x" size="xs" tone="faint" />
         </button>
       ) : null}
@@ -315,7 +371,9 @@ const meta: Meta<typeof FilePreview> = { title: "Components/FilePreview", compon
 export default meta;
 type Story = StoryObj<typeof FilePreview>;
 
-export const Pdf: Story = { args: { name: "spec.pdf", size: 1_258_291, mediaType: "application/pdf" } };
+export const Pdf: Story = {
+  args: { name: "spec.pdf", size: 1_258_291, mediaType: "application/pdf" },
+};
 export const Removable: Story = { args: { name: "data.csv", size: 49_152, onRemove: () => {} } };
 export const Code: Story = { args: { name: "main.ts", size: 8_192 } };
 ```
@@ -344,10 +402,12 @@ git commit -m "feat(ds): FilePreview component (type icon + name + size)"
 ### Task 4: Backend — `AttachmentStorageService`
 
 **Files:**
+
 - Create: `apps/api/src/tasks/attachment-storage.service.ts`
 - Test: `apps/api/src/tasks/attachment-storage.service.test.ts`
 
 **Interfaces:**
+
 - Consumes: `dataDir` from `../shared/data-dir`; `Attachment` from `@zibby/contracts`.
 - Produces: `AttachmentStorageService` with:
   - `newSetId(): string`
@@ -366,15 +426,25 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
 function file(name: string, body: string) {
-  return { originalname: name, size: body.length, mimetype: "text/plain", buffer: Buffer.from(body) };
+  return {
+    originalname: name,
+    size: body.length,
+    mimetype: "text/plain",
+    buffer: Buffer.from(body),
+  };
 }
 
 describe("AttachmentStorageService", () => {
   let svc: AttachmentStorageService;
-  beforeEach(() => { svc = new AttachmentStorageService(); });
+  beforeEach(() => {
+    svc = new AttachmentStorageService();
+  });
 
   it("saves files and returns an absolute set dir + metadata", async () => {
-    const { attachmentSetId, files } = await svc.save([file("a.txt", "hello"), file("b.csv", "x,y")]);
+    const { attachmentSetId, files } = await svc.save([
+      file("a.txt", "hello"),
+      file("b.csv", "x,y"),
+    ]);
     expect(files).toEqual([
       { name: "a.txt", size: 5, mediaType: "text/plain" },
       { name: "b.csv", size: 3, mediaType: "text/plain" },
@@ -415,15 +485,26 @@ import { randomBytes } from "node:crypto";
 import type { Attachment } from "@zibby/contracts";
 import { dataDir } from "../shared/data-dir";
 
-interface UploadedFile { originalname: string; size: number; mimetype?: string; buffer: Buffer }
+interface UploadedFile {
+  originalname: string;
+  size: number;
+  mimetype?: string;
+  buffer: Buffer;
+}
 
 @Injectable()
 export class AttachmentStorageService {
-  private root(): string { return dataDir("tasks", "attachments"); }
+  private root(): string {
+    return dataDir("tasks", "attachments");
+  }
 
-  newSetId(): string { return `set_${Date.now().toString(36)}_${randomBytes(4).toString("hex")}`; }
+  newSetId(): string {
+    return `set_${Date.now().toString(36)}_${randomBytes(4).toString("hex")}`;
+  }
 
-  dir(setId: string): string { return path.join(this.root(), path.basename(setId)); }
+  dir(setId: string): string {
+    return path.join(this.root(), path.basename(setId));
+  }
 
   async save(files: UploadedFile[]): Promise<{ attachmentSetId: string; files: Attachment[] }> {
     const attachmentSetId = this.newSetId();
@@ -440,7 +521,9 @@ export class AttachmentStorageService {
   }
 
   async list(setId: string): Promise<Attachment[]> {
-    const raw = await fs.readFile(path.join(this.dir(setId), "meta.json"), "utf8").catch(() => null);
+    const raw = await fs
+      .readFile(path.join(this.dir(setId), "meta.json"), "utf8")
+      .catch(() => null);
     return raw ? (JSON.parse(raw) as Attachment[]) : [];
   }
 
@@ -480,10 +563,12 @@ git commit -m "feat(api): AttachmentStorageService (durable per-set storage)"
 ### Task 5: Backend — upload endpoint with hard multer limits
 
 **Files:**
+
 - Modify: `apps/api/src/tasks/tasks.controller.ts`
 - Test (e2e): `apps/api/src/tasks/tasks-attachments.e2e.ts` (or extend the existing tasks e2e — match the repo's e2e location/pattern)
 
 **Interfaces:**
+
 - Consumes: `AttachmentStorageService.save` (Task 4); `tasksContract.uploadTaskAttachments` (Task 1).
 - Produces: `POST /api/tasks/attachments` → `201 { attachmentSetId, files }`, `413` over a limit.
 
@@ -504,7 +589,8 @@ it("uploads files and returns a set id + metadata", async () => {
 it("rejects a file over the per-file size limit with 413", async () => {
   const big = Buffer.alloc(11 * 1024 * 1024, 1); // 11 MB > 10 MB
   const res = await request(app.getHttpServer())
-    .post("/api/tasks/attachments").attach("files", big, "big.bin");
+    .post("/api/tasks/attachments")
+    .attach("files", big, "big.bin");
   expect(res.status).toBe(413);
 });
 ```
@@ -556,11 +642,13 @@ git commit -m "feat(api): task attachment upload endpoint with hard size/count l
 ### Task 6: Backend — persist `attachmentSetId` + `attachments` on the task
 
 **Files:**
+
 - Modify: `apps/api/src/tasks/task-scheduler.service.ts` (`createTask`, ~line 217–283)
 - Modify: `apps/api/src/tasks/scheduled-tasks.storage.service.ts` (`create` — persist the new fields)
 - Test: `apps/api/src/tasks/task-scheduler.service.test.ts`
 
 **Interfaces:**
+
 - Consumes: `AttachmentStorageService.list` (Task 4); `CreateTaskInput.attachmentSetId` (Task 1).
 - Produces: a persisted `ScheduledTask` carrying `attachmentSetId` + resolved `attachments`.
 
@@ -568,8 +656,18 @@ git commit -m "feat(api): task attachment upload endpoint with hard size/count l
 
 ```ts
 it("resolves and persists attachments from the set id on create", async () => {
-  const setId = (await attachmentStorage.save([{ originalname: "a.txt", size: 2, mimetype: "text/plain", buffer: Buffer.from("hi") }])).attachmentSetId;
-  const res = await scheduler.createTask({ text: "use it", attachmentSetId: setId, scheduledAt: Date.now() + 60_000 }, undefined, undefined, undefined, false);
+  const setId = (
+    await attachmentStorage.save([
+      { originalname: "a.txt", size: 2, mimetype: "text/plain", buffer: Buffer.from("hi") },
+    ])
+  ).attachmentSetId;
+  const res = await scheduler.createTask(
+    { text: "use it", attachmentSetId: setId, scheduledAt: Date.now() + 60_000 },
+    undefined,
+    undefined,
+    undefined,
+    false,
+  );
   expect(res.outcome).toBe("scheduled");
   const task = (res as { task: { attachments: unknown[]; attachmentSetId?: string } }).task;
   expect(task.attachmentSetId).toBe(setId);
@@ -611,10 +709,12 @@ git commit -m "feat(api): persist attachmentSetId + resolved attachments on the 
 ### Task 7: Backend — agent-runner attachments grant + prompt manifest
 
 **Files:**
+
 - Modify: `apps/api/src/agents/agent-runner.service.ts` (`start` ~135, `startOrchestrator` ~165, `launch` ~177, `buildCommand` ~536)
 - Test: `apps/api/src/agents/agent-runner.service.test.ts` (or the nearest existing runner test; if none unit-tests `buildCommand`, add a focused test)
 
 **Interfaces:**
+
 - Produces: an optional trailing param `attachments?: RunAttachments` on `start`, `startOrchestrator`, `launch`, and `buildCommand`, where `RunAttachments = { dir: string; names: string[] }`.
 - Behavior: `dir` is added to the `--add-dir` grants (via `grantDirs` passed to `buildClaudeCommand`) but is NEVER used as the "Operate on this directory" target; a manifest line listing `names` is appended to the task text.
 
@@ -623,7 +723,11 @@ git commit -m "feat(api): persist attachmentSetId + resolved attachments on the 
 ```ts
 it("grants the attachments dir and lists filenames without making it the operate target", async () => {
   const built = await (runner as any).buildCommand(
-    agentFixture, "do the thing", ["/work/proj"], "", "/sandbox",
+    agentFixture,
+    "do the thing",
+    ["/work/proj"],
+    "",
+    "/sandbox",
     { dir: "/data/tasks/attachments/set_1", names: ["spec.pdf", "data.csv"] },
   );
   const joined = built.args.join(" ");
@@ -631,7 +735,9 @@ it("grants the attachments dir and lists filenames without making it the operate
   expect(joined).toContain("/data/tasks/attachments/set_1");
   const taskArg = built.args[built.args.indexOf("-p") + 1] ?? built.args.join("\n");
   expect(taskArg).toContain("Operate on this directory: /work/proj");
-  expect(taskArg).toContain("attached reference files in /data/tasks/attachments/set_1: spec.pdf, data.csv");
+  expect(taskArg).toContain(
+    "attached reference files in /data/tasks/attachments/set_1: spec.pdf, data.csv",
+  );
 });
 ```
 
@@ -646,7 +752,10 @@ Expected: FAIL (param not accepted / manifest absent).
 
 ```ts
 /** A run's attachment reference dir (already absolute) plus the filenames inside it. */
-export interface RunAttachments { dir: string; names: string[] }
+export interface RunAttachments {
+  dir: string;
+  names: string[];
+}
 ```
 
 Thread the optional param through `start`, `startOrchestrator`, and `launch` (append as the last optional arg; existing callers unaffected). In `launch`, pass it to `buildCommand`. Rewrite `buildCommand`'s task/grant assembly:
@@ -689,11 +798,13 @@ git commit -m "feat(api): agent-runner attachments --add-dir grant + prompt mani
 ### Task 8: Backend — thread attachments through dispatch (agent, orchestrator, goal/loop)
 
 **Files:**
+
 - Modify: `apps/api/src/tasks/task-scheduler.service.ts` (`dispatch`, ~700–777)
 - Modify: `apps/api/src/goals/goal-runner.service.ts` (`start` ~191 → `drive` ~292 → `dispatchMaker` ~345 → `agentRunner.start`)
 - Test: `apps/api/src/tasks/task-scheduler.service.test.ts`
 
 **Interfaces:**
+
 - Consumes: `RunAttachments` + the new params on `agentRunner.start`/`startOrchestrator` (Task 7); `AttachmentStorageService.dir`/`list` (Task 4).
 - Produces: agent, orchestrator, and goal dispatches receive `{ dir, names }` for a task with an `attachmentSetId`.
 
@@ -702,8 +813,16 @@ git commit -m "feat(api): agent-runner attachments --add-dir grant + prompt mani
 ```ts
 it("passes attachments to the agent dispatch", async () => {
   const startSpy = vi.spyOn(agentRunner, "start");
-  const { attachmentSetId } = await attachmentStorage.save([{ originalname: "a.txt", size: 2, mimetype: "text/plain", buffer: Buffer.from("hi") }]);
-  await scheduler.createTask({ text: "use it", attachmentSetId, target: { kind: "agent", id: someAgentId, name: "A" } }, undefined, undefined, undefined, false);
+  const { attachmentSetId } = await attachmentStorage.save([
+    { originalname: "a.txt", size: 2, mimetype: "text/plain", buffer: Buffer.from("hi") },
+  ]);
+  await scheduler.createTask(
+    { text: "use it", attachmentSetId, target: { kind: "agent", id: someAgentId, name: "A" } },
+    undefined,
+    undefined,
+    undefined,
+    false,
+  );
   const lastArg = startSpy.mock.calls.at(-1)?.at(-1);
   expect(lastArg).toMatchObject({ names: ["a.txt"] });
   expect(String((lastArg as any).dir)).toContain(attachmentSetId);
@@ -749,10 +868,12 @@ git commit -m "feat(api): thread attachments through agent/orchestrator/goal dis
 ### Task 9: Backend — orphan attachment-set sweep
 
 **Files:**
+
 - Modify: `apps/api/src/tasks/task-scheduler.service.ts` (add a sweep, called from the existing scheduler tick)
 - Test: `apps/api/src/tasks/task-scheduler.service.test.ts`
 
 **Interfaces:**
+
 - Consumes: `AttachmentStorageService.listSetIds`/`remove` (Task 4); `ScheduledTasksStorageService.list` (referenced set ids).
 - Produces: `sweepOrphanAttachmentSets(now: number): Promise<number>` (count removed). TTL = 24 h.
 
@@ -760,9 +881,19 @@ git commit -m "feat(api): thread attachments through agent/orchestrator/goal dis
 
 ```ts
 it("removes attachment sets older than 24h that no task references", async () => {
-  const orphan = (await attachmentStorage.save([{ originalname: "o.txt", size: 1, buffer: Buffer.from("x") }])).attachmentSetId;
-  const referenced = (await attachmentStorage.save([{ originalname: "r.txt", size: 1, buffer: Buffer.from("y") }])).attachmentSetId;
-  await scheduler.createTask({ text: "keep", attachmentSetId: referenced, scheduledAt: Date.now() + 60_000 }, undefined, undefined, undefined, false);
+  const orphan = (
+    await attachmentStorage.save([{ originalname: "o.txt", size: 1, buffer: Buffer.from("x") }])
+  ).attachmentSetId;
+  const referenced = (
+    await attachmentStorage.save([{ originalname: "r.txt", size: 1, buffer: Buffer.from("y") }])
+  ).attachmentSetId;
+  await scheduler.createTask(
+    { text: "keep", attachmentSetId: referenced, scheduledAt: Date.now() + 60_000 },
+    undefined,
+    undefined,
+    undefined,
+    false,
+  );
   const removed = await scheduler.sweepOrphanAttachmentSets(Date.now() + 25 * 60 * 60 * 1000);
   expect(removed).toBe(1);
   expect(await attachmentStorage.list(orphan)).toEqual([]);
@@ -813,11 +944,13 @@ git commit -m "feat(api): sweep orphan attachment sets past 24h TTL"
 ### Task 10: Web — upload mutation
 
 **Files:**
+
 - Create: `apps/web/features/tasks/mutations/useUploadTaskAttachmentsMutation.ts`
 - Modify: `apps/web/features/tasks/mutations/index.ts` (re-export)
 - Test: `apps/web/features/tasks/mutations/useUploadTaskAttachmentsMutation.test.ts` (jsdom web project)
 
 **Interfaces:**
+
 - Produces: `useUploadTaskAttachmentsMutation()` → a `useMutation` returning `{ attachmentSetId, files }`; `mutate(files: File[])`.
 
 - [ ] **Step 1: Write the failing test** — render the hook with the web test providers, mock `fetch`, assert it POSTs FormData to `/api/tasks/attachments` and returns the body. Follow the existing mutation-test pattern in `features/tasks/mutations/` (look at a sibling `.test.ts` for `renderHook`/provider setup).
@@ -827,7 +960,9 @@ it("posts files as multipart and returns the set", async () => {
   const body = { attachmentSetId: "set_1", files: [{ name: "a.txt", size: 2 }] };
   vi.spyOn(global, "fetch").mockResolvedValue(new Response(JSON.stringify(body), { status: 201 }));
   const { result } = renderHook(() => useUploadTaskAttachmentsMutation(), { wrapper });
-  await act(async () => { await result.current.mutateAsync([new File(["hi"], "a.txt")]); });
+  await act(async () => {
+    await result.current.mutateAsync([new File(["hi"], "a.txt")]);
+  });
   expect(result.current.data).toEqual(body);
 });
 ```
@@ -843,7 +978,10 @@ Expected: FAIL (module not found).
 import { useMutation } from "@tanstack/react-query";
 import type { Attachment } from "@zibby/contracts";
 
-export interface UploadedSet { attachmentSetId: string; files: Attachment[] }
+export interface UploadedSet {
+  attachmentSetId: string;
+  files: Attachment[];
+}
 
 export function useUploadTaskAttachmentsMutation() {
   return useMutation<UploadedSet, Error, File[]>({
@@ -877,10 +1015,12 @@ git commit -m "feat(web): useUploadTaskAttachmentsMutation"
 ### Task 11: Web — `TaskAttachments` composite
 
 **Files:**
+
 - Create: `apps/web/features/tasks/components/TaskAttachments.tsx`
 - Test: `apps/web/features/tasks/components/TaskAttachments.test.tsx`
 
 **Interfaces:**
+
 - Consumes: DS `DropZone`, `FilePreview` (Task 3); `useUploadTaskAttachmentsMutation` (Task 10).
 - Produces: `TaskAttachments({ value, onChange })` where `value: { attachmentSetId?: string; files: Attachment[] }` and `onChange(next)` bubbles the current set to the composer.
 
@@ -923,11 +1063,13 @@ git commit -m "feat(web): TaskAttachments composite (DropZone + FilePreview list
 ### Task 12: Web — wire into the composer + thread `attachmentSetId` to submit
 
 **Files:**
+
 - Modify: `apps/web/features/tasks/components/NewTaskDialog.tsx` (mount `TaskAttachments`, hold set state)
 - Modify: `apps/web/features/tasks/hooks/useTaskSubmit.ts` (add `attachmentSetId` to both create bodies)
 - Test: `apps/web/features/tasks/components/NewTaskDialog.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `TaskAttachments` (Task 11).
 - Produces: `useTaskSubmit` includes `attachmentSetId` in `submitSingle` and `submitLoop` create bodies.
 
@@ -957,10 +1099,12 @@ git commit -m "feat(web): attach files in New Task dialog; thread attachmentSetI
 ### Task 13: Web — show attachments in task/run detail
 
 **Files:**
+
 - Modify: the run/task detail surface that renders a task's metadata (find via `grep -rl "TaskContextPanel\|task.paths\|ScheduledTask" apps/web/features/runs apps/web/features/tasks`)
 - Test: the corresponding detail test
 
 **Interfaces:**
+
 - Consumes: `FilePreview` (Task 3); the task record's `attachments: Attachment[]`.
 - Produces: a read-only "Attachments" section (no remove) listing `attachments` when non-empty.
 
@@ -990,10 +1134,12 @@ git commit -m "feat(web): show task attachments in detail (read-only)"
 ### Task 14: i18n + full verification
 
 **Files:**
+
 - Modify: `apps/web/i18n/messages/cs.json`, `apps/web/i18n/messages/en.json`
 - Modify: any component using a not-yet-added key
 
 **Interfaces:**
+
 - Produces: `tasks.attachments.*` keys (e.g. `label`, `dropHint`, `uploading`, `error`, `sectionTitle`, `remove`) in both catalogs.
 
 - [ ] **Step 1: Add keys** under the existing `"tasks"` object in BOTH catalogs (cs is default — write natural Czech; en the English mirror). Example (cs):
@@ -1026,6 +1172,7 @@ git commit -m "feat(web): i18n for task attachments (cs/en)"
 ## Self-Review
 
 **Spec coverage:**
+
 - Contract (`Attachment`, task fields, upload route) → Task 1. ✅
 - Two-step upload / set-by-reference / storage → Tasks 4, 5, 6. ✅
 - Hard multer limits (10/50 MB, 20 files) → Task 5 (+ Global Constraints). ✅

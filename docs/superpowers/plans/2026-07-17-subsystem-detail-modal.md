@@ -31,11 +31,13 @@ non-query hooks live there, not inside one feature), move it there rather than r
 feature boundaries or duplicating the logic.
 
 **Files:**
+
 - Create: `apps/web/hooks/usePrefersReducedMotion.ts` (moved, content unchanged)
 - Create: `apps/web/hooks/usePrefersReducedMotion.test.ts` (new — the hook has no test today)
 - Delete: `apps/web/features/chat/hooks/usePrefersReducedMotion.ts`
 
 **Interfaces:**
+
 - Produces: `usePrefersReducedMotion(): boolean` — imported by Task 2 as
   `import { usePrefersReducedMotion } from "../../../../hooks/usePrefersReducedMotion";`
   from `apps/web/features/subsystems/components/SubsystemDrawer/SubsystemDrawer.tsx`.
@@ -89,19 +91,13 @@ describe("usePrefersReducedMotion", () => {
   });
 
   it("returns false when the OS has no reduced-motion preference", () => {
-    vi.stubGlobal(
-      "matchMedia",
-      vi.fn().mockReturnValue({ matches: false }),
-    );
+    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: false }));
     const { result } = renderHook(() => usePrefersReducedMotion());
     expect(result.current).toBe(false);
   });
 
   it("returns true when the OS prefers reduced motion", () => {
-    vi.stubGlobal(
-      "matchMedia",
-      vi.fn().mockReturnValue({ matches: true }),
-    );
+    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
     const { result } = renderHook(() => usePrefersReducedMotion());
     expect(result.current).toBe(true);
   });
@@ -144,11 +140,13 @@ useDebouncedValue)."
 ### Task 2: Convert `SubsystemDrawer` into a modal — backdrop, entrance/exit animation, deferred close
 
 **Files:**
+
 - Modify: `apps/web/features/subsystems/components/SubsystemDrawer/SubsystemDrawer.tsx`
 - Modify: `apps/web/features/subsystems/components/SubsystemDrawer/SubsystemDrawer.test.tsx`
 - Modify: `apps/web/features/chat/components/ChatScreen.tsx` (comment only, no behavior change)
 
 **Interfaces:**
+
 - Consumes: `usePrefersReducedMotion(): boolean` from Task 1.
 - Produces (new exports from `SubsystemDrawer.tsx`, for Task 3 and for tests):
   - `type SubsystemDrawerPhase = "entering" | "open" | "closing"`
@@ -160,7 +158,7 @@ useDebouncedValue)."
 - [ ] **Step 1: Update the two existing close tests to expect a deferred `onClose`**
 
 The deferred-close state machine below means `onClose` no longer fires synchronously — it
-fires after a 140ms exit transition. Update these first so they fail against the *current*
+fires after a 140ms exit transition. Update these first so they fail against the _current_
 synchronous implementation, confirming the test itself is meaningful before you change the
 component.
 
@@ -230,13 +228,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 ```
 
 ```ts
-  beforeEach(() => {
-    markSeenMutate.mockReset();
-  });
+beforeEach(() => {
+  markSeenMutate.mockReset();
+});
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+afterEach(() => {
+  vi.useRealTimers();
+});
 ```
 
 Update the top import line to pull in the new exports:
@@ -364,34 +362,34 @@ Inside `SubsystemDrawer`, right after the existing `const seenIdRef = useRef<str
 line, add:
 
 ```ts
-  const reducedMotion = usePrefersReducedMotion();
-  const [phase, setPhase] = useState<SubsystemDrawerPhase>("entering");
-  const closingRef = useRef(false);
-  const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+const reducedMotion = usePrefersReducedMotion();
+const [phase, setPhase] = useState<SubsystemDrawerPhase>("entering");
+const closingRef = useRef(false);
+const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Flips "entering" → "open" right after mount, so the browser has a
-  // distinct "from" paint to transition away from instead of rendering the
-  // fully-open state on the very first frame.
-  useEffect(() => {
-    setPhase("open");
-  }, []);
+// Flips "entering" → "open" right after mount, so the browser has a
+// distinct "from" paint to transition away from instead of rendering the
+// fully-open state on the very first frame.
+useEffect(() => {
+  setPhase("open");
+}, []);
 
-  useEffect(() => {
-    return () => {
-      if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
-    };
-  }, []);
+useEffect(() => {
+  return () => {
+    if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+  };
+}, []);
 
-  // Any close trigger (Escape, backdrop click, header close button) calls
-  // this instead of `onClose` directly: it plays the exit transition, THEN
-  // calls the real `onClose` prop once it's done — the parent only unmounts
-  // this component after that.
-  const requestClose = useCallback(() => {
-    if (closingRef.current) return;
-    closingRef.current = true;
-    setPhase("closing");
-    closeTimeoutRef.current = setTimeout(onClose, PANEL_EXIT_MS);
-  }, [onClose]);
+// Any close trigger (Escape, backdrop click, header close button) calls
+// this instead of `onClose` directly: it plays the exit transition, THEN
+// calls the real `onClose` prop once it's done — the parent only unmounts
+// this component after that.
+const requestClose = useCallback(() => {
+  if (closingRef.current) return;
+  closingRef.current = true;
+  setPhase("closing");
+  closeTimeoutRef.current = setTimeout(onClose, PANEL_EXIT_MS);
+}, [onClose]);
 ```
 
 - [ ] **Step 5: Wire `requestClose` into the existing Escape effect and the close button**
@@ -399,25 +397,25 @@ line, add:
 Replace the existing Escape effect:
 
 ```ts
-  useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, [onClose]);
+useEffect(() => {
+  const handler = (event: KeyboardEvent) => {
+    if (event.key === "Escape") onClose();
+  };
+  document.addEventListener("keydown", handler);
+  return () => document.removeEventListener("keydown", handler);
+}, [onClose]);
 ```
 
 with:
 
 ```ts
-  useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") requestClose();
-    };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, [requestClose]);
+useEffect(() => {
+  const handler = (event: KeyboardEvent) => {
+    if (event.key === "Escape") requestClose();
+  };
+  document.addEventListener("keydown", handler);
+  return () => document.removeEventListener("keydown", handler);
+}, [requestClose]);
 ```
 
 Change the close button's `onClick={onClose}` to `onClick={requestClose}` (still the same
@@ -637,26 +635,30 @@ In `ChatScreen.tsx`, replace the comment above `{selectedSubsystem && <Subsystem
 Original:
 
 ```tsx
-        {/* ── Subsystem drawer (Phase 84) ─────────────────────────────────
+{
+  /* ── Subsystem drawer (Phase 84) ─────────────────────────────────
             An inline panel over the chat, never a page navigation — docked right
             of the map on lg+. Selecting a subsystem in the web above swaps this
             drawer's content rather than opening a second one. Mounted as a sibling
             of the inner z-10 wrapper (Phase 99) so its own z-index competes with
             the root-level chrome rather than being capped by that wrapper's
-            stacking context. */}
+            stacking context. */
+}
 ```
 
 New:
 
 ```tsx
-        {/* ── Subsystem detail modal (Phase 84, reworked Phase 125) ────────
+{
+  /* ── Subsystem detail modal (Phase 84, reworked Phase 125) ────────
             Was a docked-right, no-backdrop panel through Phase 99; now a true
             modal over the whole Velín canvas — `SubsystemDrawer` renders its
             own `position: fixed` backdrop (z-40), which escapes this
             wrapper's stacking context on its own, so no special mounting
             position is needed here any more. Selecting a subsystem in the web
             above still swaps this drawer's content rather than opening a
-            second one. */}
+            second one. */
+}
 ```
 
 No other lines in `ChatScreen.tsx` change — `{selectedSubsystem && <SubsystemDrawer onClose={...} subsystem={...} />}` stays exactly as it is; `position: fixed` needs no special DOM placement to work correctly here.
@@ -692,10 +694,12 @@ duplicated locally per the Task 2 design decision to keep this component indepen
 `Dialog`.
 
 **Files:**
+
 - Modify: `apps/web/features/subsystems/components/SubsystemDrawer/SubsystemDrawer.tsx`
 - Modify: `apps/web/features/subsystems/components/SubsystemDrawer/SubsystemDrawer.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `requestClose` (from Task 2, same component) — the Tab handler is added into the
   same keydown effect that already calls `requestClose()` on Escape.
 - Produces: no new exports — this task only makes the existing modal properly trap focus and
@@ -760,49 +764,49 @@ const FOCUSABLE_SELECTOR =
 Replace the effect from Task 2 (Escape-only):
 
 ```ts
-  useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") requestClose();
-    };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, [requestClose]);
+useEffect(() => {
+  const handler = (event: KeyboardEvent) => {
+    if (event.key === "Escape") requestClose();
+  };
+  document.addEventListener("keydown", handler);
+  return () => document.removeEventListener("keydown", handler);
+}, [requestClose]);
 ```
 
 with:
 
 ```ts
-  useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        requestClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const container = panelRef.current;
-      if (!container) return;
-      const focusable = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-      const first = focusable.at(0);
-      const last = focusable.at(-1);
-      if (!first || !last) {
+useEffect(() => {
+  const handler = (event: KeyboardEvent) => {
+    if (event.key === "Escape") {
+      requestClose();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const container = panelRef.current;
+    if (!container) return;
+    const focusable = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+    const first = focusable.at(0);
+    const last = focusable.at(-1);
+    if (!first || !last) {
+      event.preventDefault();
+      container.focus();
+      return;
+    }
+    const active = document.activeElement;
+    if (event.shiftKey) {
+      if (active === first || active === container) {
         event.preventDefault();
-        container.focus();
-        return;
+        last.focus();
       }
-      const active = document.activeElement;
-      if (event.shiftKey) {
-        if (active === first || active === container) {
-          event.preventDefault();
-          last.focus();
-        }
-      } else if (active === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, [requestClose]);
+    } else if (active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+  document.addEventListener("keydown", handler);
+  return () => document.removeEventListener("keydown", handler);
+}, [requestClose]);
 ```
 
 - [ ] **Step 5: Add the body-scroll-lock effect**
@@ -810,12 +814,12 @@ with:
 Add a new effect near the other lifecycle effects (after the focus-restore effect):
 
 ```ts
-  useEffect(() => {
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, []);
+useEffect(() => {
+  document.body.style.overflow = "hidden";
+  return () => {
+    document.body.style.overflow = "";
+  };
+}, []);
 ```
 
 - [ ] **Step 6: Run the suite to verify all three tests now pass**

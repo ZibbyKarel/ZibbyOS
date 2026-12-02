@@ -26,7 +26,9 @@ const apiRoot = path.resolve(__dirname, "..");
 const repoRoot = path.resolve(apiRoot, "../..");
 const contractsRoot = path.join(repoRoot, "libs/contracts");
 
-const stageDir = process.argv[2] ? path.resolve(process.argv[2]) : path.join(apiRoot, ".stage/prod");
+const stageDir = process.argv[2]
+  ? path.resolve(process.argv[2])
+  : path.join(apiRoot, ".stage/prod");
 // Install somewhere entirely outside this pnpm workspace — a directory
 // inside the workspace tree gets its ambient pnpm-workspace.yaml picked up
 // by a nested `pnpm install`, scoping it to all monorepo projects instead of
@@ -36,7 +38,11 @@ const deployDir = path.join(os.tmpdir(), "zibby-api-stage");
 
 function run(cmd, args, cwd, env) {
   console.log(`$ ${cmd} ${args.join(" ")}`);
-  execFileSync(cmd, args, { cwd, stdio: "inherit", env: env ? { ...process.env, ...env } : process.env });
+  execFileSync(cmd, args, {
+    cwd,
+    stdio: "inherit",
+    env: env ? { ...process.env, ...env } : process.env,
+  });
 }
 
 /** rsync -aL dereferences symlinks into real copies, and — unlike `cp -RL`
@@ -67,7 +73,11 @@ const externalDeps = { ...apiPkg.dependencies };
 delete externalDeps["@zibby/contracts"];
 writeFileSync(
   path.join(deployDir, "package.json"),
-  JSON.stringify({ name: "zibby-api-runtime", version: "0.0.0", private: true, dependencies: externalDeps }, null, 2),
+  JSON.stringify(
+    { name: "zibby-api-runtime", version: "0.0.0", private: true, dependencies: externalDeps },
+    null,
+    2,
+  ),
 );
 
 // --ignore-scripts: apps/api has zero native dependencies (verified), so no
@@ -81,7 +91,9 @@ cpSync(path.join(apiRoot, "dist"), path.join(deployDir, "dist"), { recursive: tr
 
 const contractsDeployPath = path.join(deployDir, "node_modules/@zibby/contracts");
 mkdirSync(contractsDeployPath, { recursive: true });
-cpSync(path.join(contractsRoot, "dist"), path.join(contractsDeployPath, "dist"), { recursive: true });
+cpSync(path.join(contractsRoot, "dist"), path.join(contractsDeployPath, "dist"), {
+  recursive: true,
+});
 writeFileSync(
   path.join(contractsDeployPath, "package.json"),
   JSON.stringify(

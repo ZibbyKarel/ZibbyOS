@@ -14,12 +14,12 @@ analyzován samostatným subagentem; orchestrátor sám nečetl zdrojové soubor
 
 Dva Critical nálezy jsem **ověřil přímým čtením kódu** (jsou potvrzené):
 
-| Nález | Verdikt |
-|---|---|
-| **Secrets do logu** — `LoggingInterceptor` loguje request body na 3 credential routes | ✅ POTVRZENO (spot-check) |
-| **Gate bypass** — non-action agent rule zastíní locked floor `pr.merge: deny` | ✅ POTVRZENO (spot-check) |
+| Nález                                                                                   | Verdikt                    |
+| --------------------------------------------------------------------------------------- | -------------------------- |
+| **Secrets do logu** — `LoggingInterceptor` loguje request body na 3 credential routes   | ✅ POTVRZENO (spot-check)  |
+| **Gate bypass** — non-action agent rule zastíní locked floor `pr.merge: deny`           | ✅ POTVRZENO (spot-check)  |
 | **task-scheduler double-PR race** — `writeAgentOutcome` bez zámku před `handleTerminal` | Plausible, neověřeno kódem |
-| **budget check→record race** — immediate-create cesta bez zámku překročí cap | Plausible, neověřeno kódem |
+| **budget check→record race** — immediate-create cesta bez zámku překročí cap            | Plausible, neověřeno kódem |
 
 Ostatní "Critical" labely **downgraduji**: web nálezy (LoadingScreen raw Tailwind, CommandLine 1099 řádků, companies PersonRow extrakce, RunDetail `<a>` DS violation) jsou reálně High/Medium (údržba/konzistence, ne produkční/bezpečnostní riziko). Tři "React anti-pattern" Critical nálezy v `tasks` (render-time setState) jsou **false positives** — jde o oficiálně dokumentovaný React vzor "adjust state during render"; skutečný problém je jen duplikace bez sdíleného hooku (Medium). `channel.schema z.unknown()` a `integration.schema` typová díra jsou High.
 
@@ -43,14 +43,14 @@ Ostatní "Critical" labely **downgraduji**: web nálezy (LoadingScreen raw Tailw
 
 ### High
 
-| Soubor(y) | Problém | Doporučení | Effort |
-|---|---|---|---|
-| `runs/components/RunDetail.tsx` (858 ř.) · `chat/components/ChatScreen.tsx` (748) · `tasks/.../CommandLine.tsx` (1099) · `projects/ProfileScreen.tsx` (685) · `chat/scene/sceneController.ts` (1006) | Obří komponenty mísící 5-8 zodpovědností (state machine, DOM měření, upload, render) | Rozdělit na subkomponenty + vytáhnout state do hooků | L (per soubor) |
-| `LoadingScreen/*` (7 souborů) · `layout/SkipLink` | Desítky raw Tailwind tříd na holých DOM uzlech mimo DS (className mimo lint dohled) | Povýšit boot-splash + SkipLink do `libs/design-system` | M |
-| `components/*` (HudCard, HudPanel, Collection, EmptyState, ConfirmDeleteDialog, DialogTitle) | 6 čistě prezentačních komponent použitých v 15+ features žije v `apps/web` místo DS | Přesunout do `libs/design-system` (Storybook + testid) | M |
-| `pipelines/PipelineCanvas.tsx:190` | Window listenery se re-attachují každý mousemove frame (`graph` v dep array); AgentNode nememoizován → O(n²)/frame | Refs místo dep array; `memo` + precompute id→node Map | M |
-| `agents/DetailScreen` ↔ `NewAgentDialog` · `skills` ↔ `commands` (editor shell, tiles, zod schémata) | Rozsáhlý copy-paste mezi paralelními katalogovými features | Sdílené `useXxxRuleEditor` / `CatalogTile` / `CatalogQueryState` | M |
-| `GlobalSearch/useGlobalSearch.ts` (155 ř.) | Netriviální hook (debounce, ⌘K, 5 zdrojů) bez jediného testu | Doplnit unit testy | S |
+| Soubor(y)                                                                                                                                                                                            | Problém                                                                                                            | Doporučení                                                       | Effort         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- | -------------- |
+| `runs/components/RunDetail.tsx` (858 ř.) · `chat/components/ChatScreen.tsx` (748) · `tasks/.../CommandLine.tsx` (1099) · `projects/ProfileScreen.tsx` (685) · `chat/scene/sceneController.ts` (1006) | Obří komponenty mísící 5-8 zodpovědností (state machine, DOM měření, upload, render)                               | Rozdělit na subkomponenty + vytáhnout state do hooků             | L (per soubor) |
+| `LoadingScreen/*` (7 souborů) · `layout/SkipLink`                                                                                                                                                    | Desítky raw Tailwind tříd na holých DOM uzlech mimo DS (className mimo lint dohled)                                | Povýšit boot-splash + SkipLink do `libs/design-system`           | M              |
+| `components/*` (HudCard, HudPanel, Collection, EmptyState, ConfirmDeleteDialog, DialogTitle)                                                                                                         | 6 čistě prezentačních komponent použitých v 15+ features žije v `apps/web` místo DS                                | Přesunout do `libs/design-system` (Storybook + testid)           | M              |
+| `pipelines/PipelineCanvas.tsx:190`                                                                                                                                                                   | Window listenery se re-attachují každý mousemove frame (`graph` v dep array); AgentNode nememoizován → O(n²)/frame | Refs místo dep array; `memo` + precompute id→node Map            | M              |
+| `agents/DetailScreen` ↔ `NewAgentDialog` · `skills` ↔ `commands` (editor shell, tiles, zod schémata)                                                                                                 | Rozsáhlý copy-paste mezi paralelními katalogovými features                                                         | Sdílené `useXxxRuleEditor` / `CatalogTile` / `CatalogQueryState` | M              |
+| `GlobalSearch/useGlobalSearch.ts` (155 ř.)                                                                                                                                                           | Netriviální hook (debounce, ⌘K, 5 zdrojů) bez jediného testu                                                       | Doplnit unit testy                                               | S              |
 
 ### Medium (výběr z ~90)
 
@@ -75,32 +75,32 @@ Všechny 4 potvrzené Critical jsou zde. Nejzávažnější je zákonná gate vr
 
 ### Critical
 
-| Soubor | Problém | Doporučení | Effort |
-|---|---|---|---|
-| `shared/logging/logging.interceptor.ts:62` | **[POTVRZENO]** Loguje syrové request body na `/projects/:id/secrets`, `/integrations/:id/credentials`, `/mcp-servers/:id/credentials` + chat prompty na `info` úrovni bez redakce | Redakční deny-list (token/password/secret/env/headers/credentials) + `skipBody` pro `/credentials`+`/secrets` | S |
-| `gates/gate-evaluator.service.ts:156` | **[POTVRZENO]** `harden-only` porovnává jen action-podmínky → agent rule na `tool`/`scope` projde validací a přes first-match-wins zastíní locked floor `pr.merge: deny` | Harden-only match-agnostic (každou floor akci vůči plné own-rule match-set); floor-precedence i za runtime | M |
-| `tasks/task-scheduler.service.ts:1124` | `writeAgentOutcome` čte guard, pak `await handleTerminal` (otevře PR) bez zámku → dva terminal handlery můžou oba otevřít PR | `withPathLock(task:${id})` kolem guard→handleTerminal→writeOutcome | M |
-| `budget/budget.service.ts:85` | `check()` a `recordDispatch()` bez zámku na immediate-create cestě → souběžné vytvoření překročí run cap (proti zákonu no-auto-spend) | Serializovat check+record per-project (stejný lock jako drain) | M |
+| Soubor                                     | Problém                                                                                                                                                                            | Doporučení                                                                                                    | Effort |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------ |
+| `shared/logging/logging.interceptor.ts:62` | **[POTVRZENO]** Loguje syrové request body na `/projects/:id/secrets`, `/integrations/:id/credentials`, `/mcp-servers/:id/credentials` + chat prompty na `info` úrovni bez redakce | Redakční deny-list (token/password/secret/env/headers/credentials) + `skipBody` pro `/credentials`+`/secrets` | S      |
+| `gates/gate-evaluator.service.ts:156`      | **[POTVRZENO]** `harden-only` porovnává jen action-podmínky → agent rule na `tool`/`scope` projde validací a přes first-match-wins zastíní locked floor `pr.merge: deny`           | Harden-only match-agnostic (každou floor akci vůči plné own-rule match-set); floor-precedence i za runtime    | M      |
+| `tasks/task-scheduler.service.ts:1124`     | `writeAgentOutcome` čte guard, pak `await handleTerminal` (otevře PR) bez zámku → dva terminal handlery můžou oba otevřít PR                                                       | `withPathLock(task:${id})` kolem guard→handleTerminal→writeOutcome                                            | M      |
+| `budget/budget.service.ts:85`              | `check()` a `recordDispatch()` bez zámku na immediate-create cestě → souběžné vytvoření překročí run cap (proti zákonu no-auto-spend)                                              | Serializovat check+record per-project (stejný lock jako drain)                                                | M      |
 
 ### High (34 nálezů — výběr nejnosnějších)
 
-| Soubor | Problém | Doporučení |
-|---|---|---|
-| `gates/policy.storage.service.ts:42` | Policy floor je jen empty-fallback; částečně stripnutý POLICY.md floor neobnoví | Union disk floor s DEFAULT_FLOOR (disk smí jen přidat/zpřísnit) |
-| `gates/gate-evaluator.service.ts:127` | Unmatched akce → `allow` (fail-open, proti "when unsure higher tier") | Default unmatched mutující akce na `ask` |
-| `approvals/approvals.service.ts:140` | approve/reject TOCTOU → run resumnut i přes souběžný reject / double-spawn | Serializovat rozhodnutí per approval id |
-| `runner/runner-core.ts:551` | `cancel()` zabije jen leadera, ne detached process group → osiřelé nástroje přežijí "stop" | `killGroup(pgid)` jako všude jinde |
-| `runner/claude-run-command.service.ts:151` | Approval hook denylist NErozpozná `mv`/`>`/`cp`/`sed -i`/`/bin/rm` — kontrakt slibuje "covers overwrite, move" | Rozšířit denylist nebo sladit text kontraktu |
-| `runner/claude-run-command.service.ts:466` | MCP config se secrety (Bearer token, headers) inline v argv → viditelné přes `ps` | Předat config souborem, ne argv |
-| `channels/channel-watcher.service.ts:80,178` | Tick bez re-entrancy guard → dvojí dispatch; triage failure natrvalo uvízne zprávu ve `new` | isTicking guard; per-tick sweep `new`-items |
-| `channels/triage/claude-cli-triager.ts` | Nejkritičtější prompt-injection komponenta bez jediného testu | Testy na crafted verdict payloady (tier=4, extra keys, fenced JSON) |
-| `pipelines/pipeline-runner.service.ts:427` | Resume TOCTOU → dva souběžné `drive()` loopy nad stejným run objektem | Per-run driving mutex |
-| `memory/claude-cli-distiller.ts:145` | Inbound obsah do promptu bez ohraničení → přes grounding do každého budoucího runu | Untrusted-data delimiter; flag distilled notes jako lower-trust |
-| `chat/chat-mcp.controller.ts:49` | `POST /api/chat/mcp` bez autorizace → kdokoli na portu spustí create_task/machine ops | Loopback + shared-secret token |
-| `workspace/workspace.service.ts:187` | `git clone` remote bez scheme validace → `ext::sh -c` (git ext-transport RCE třída) | Allowlist scheme; reject `ext::`/leading-dash; `--` separator |
-| `goals/goal-runner.service.ts:492` | `budgetOk()` fail-OPEN přes catch (doc slibuje fail-closed) | Default `ok:false` na chybě |
-| `automations/scheduler.service.ts:52,96` | Tick bez re-entrancy + loop bez try/catch (jedna chyba zastaví všechny pozdější) | isTicking guard + per-automation try/catch |
-| `contracts/*` | Slabá schémata: `command.model` volný string, chains špatný ID typ, `ProjectSecretsInputSchema` unconstrained record, `UpdatePipelineSchema` bez refine, project/skill pathParams 400 místo 404 | Zpřísnit enumy/bounds; re-apply superRefine; plain `z.string()` pathParams |
+| Soubor                                       | Problém                                                                                                                                                                                         | Doporučení                                                                 |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `gates/policy.storage.service.ts:42`         | Policy floor je jen empty-fallback; částečně stripnutý POLICY.md floor neobnoví                                                                                                                 | Union disk floor s DEFAULT_FLOOR (disk smí jen přidat/zpřísnit)            |
+| `gates/gate-evaluator.service.ts:127`        | Unmatched akce → `allow` (fail-open, proti "when unsure higher tier")                                                                                                                           | Default unmatched mutující akce na `ask`                                   |
+| `approvals/approvals.service.ts:140`         | approve/reject TOCTOU → run resumnut i přes souběžný reject / double-spawn                                                                                                                      | Serializovat rozhodnutí per approval id                                    |
+| `runner/runner-core.ts:551`                  | `cancel()` zabije jen leadera, ne detached process group → osiřelé nástroje přežijí "stop"                                                                                                      | `killGroup(pgid)` jako všude jinde                                         |
+| `runner/claude-run-command.service.ts:151`   | Approval hook denylist NErozpozná `mv`/`>`/`cp`/`sed -i`/`/bin/rm` — kontrakt slibuje "covers overwrite, move"                                                                                  | Rozšířit denylist nebo sladit text kontraktu                               |
+| `runner/claude-run-command.service.ts:466`   | MCP config se secrety (Bearer token, headers) inline v argv → viditelné přes `ps`                                                                                                               | Předat config souborem, ne argv                                            |
+| `channels/channel-watcher.service.ts:80,178` | Tick bez re-entrancy guard → dvojí dispatch; triage failure natrvalo uvízne zprávu ve `new`                                                                                                     | isTicking guard; per-tick sweep `new`-items                                |
+| `channels/triage/claude-cli-triager.ts`      | Nejkritičtější prompt-injection komponenta bez jediného testu                                                                                                                                   | Testy na crafted verdict payloady (tier=4, extra keys, fenced JSON)        |
+| `pipelines/pipeline-runner.service.ts:427`   | Resume TOCTOU → dva souběžné `drive()` loopy nad stejným run objektem                                                                                                                           | Per-run driving mutex                                                      |
+| `memory/claude-cli-distiller.ts:145`         | Inbound obsah do promptu bez ohraničení → přes grounding do každého budoucího runu                                                                                                              | Untrusted-data delimiter; flag distilled notes jako lower-trust            |
+| `chat/chat-mcp.controller.ts:49`             | `POST /api/chat/mcp` bez autorizace → kdokoli na portu spustí create_task/machine ops                                                                                                           | Loopback + shared-secret token                                             |
+| `workspace/workspace.service.ts:187`         | `git clone` remote bez scheme validace → `ext::sh -c` (git ext-transport RCE třída)                                                                                                             | Allowlist scheme; reject `ext::`/leading-dash; `--` separator              |
+| `goals/goal-runner.service.ts:492`           | `budgetOk()` fail-OPEN přes catch (doc slibuje fail-closed)                                                                                                                                     | Default `ok:false` na chybě                                                |
+| `automations/scheduler.service.ts:52,96`     | Tick bez re-entrancy + loop bez try/catch (jedna chyba zastaví všechny pozdější)                                                                                                                | isTicking guard + per-automation try/catch                                 |
+| `contracts/*`                                | Slabá schémata: `command.model` volný string, chains špatný ID typ, `ProjectSecretsInputSchema` unconstrained record, `UpdatePipelineSchema` bez refine, project/skill pathParams 400 místo 404 | Zpřísnit enumy/bounds; re-apply superRefine; plain `z.string()` pathParams |
 
 ### Medium/Low systémové (výběr)
 
@@ -140,28 +140,16 @@ Doporučení: bounded schémata pro všechny user-inputy, branded ID typy (souvi
 Seřazeno podle risk/effort — bezpečnost a zákonná vrstva první.
 
 **P0 — okamžitě (bezpečnost, malý effort):**
+
 1. Redakce secrets v `LoggingInterceptor` (Critical, ~S). Jeden soubor, zavře 3 leak routes.
 2. Gate floor-precedence + harden-only match-agnostic (Critical, ~M). Zákonná vrstva.
 3. `withPathLock` do `EntityFileStore`/manifest storů + oprava jeho nereentrance (Critical×2 race + ~15 High/Medium, ~M). Jeden shared fix.
 
-**P1 — brzy (bezpečnost + korektnost):**
-4. Untrusted-data ohraničení pro claude-CLI prompty + vault MD escaping (Law 4, ~M).
-5. `runner-core cancel()` → killGroup; approval-hook denylist rozšíření; MCP config mimo argv (~M).
-6. Policy floor union s DEFAULT_FLOOR; unmatched→ask; `deploy` na floor; approve/reject serializace (~M).
-7. Re-entrancy guard do 5 watcherů (`TickingWatcherBase`, ~M).
-8. `git clone` remote validace (~S).
-9. chat MCP autorizace (loopback+token, ~S).
+**P1 — brzy (bezpečnost + korektnost):** 4. Untrusted-data ohraničení pro claude-CLI prompty + vault MD escaping (Law 4, ~M). 5. `runner-core cancel()` → killGroup; approval-hook denylist rozšíření; MCP config mimo argv (~M). 6. Policy floor union s DEFAULT_FLOOR; unmatched→ask; `deploy` na floor; approve/reject serializace (~M). 7. Re-entrancy guard do 5 watcherů (`TickingWatcherBase`, ~M). 8. `git clone` remote validace (~S). 9. chat MCP autorizace (loopback+token, ~S).
 
-**P2 — plánovaně (údržba/dluh):**
-10. `ClaudeCliRunner` base (8 kopií → 1, přidá buffer capy).
-11. Zpřísnit contracts schémata (bounds, enumy, branded ID) — koordinovat s entity-id refaktorem.
-12. Rozdělit obří soubory (runner-core 1244, pipeline-runner 1955, task-scheduler 1341, goal-runner 1202 · web: RunDetail 858, ChatScreen 748, CommandLine 1099, ProfileScreen 685).
-13. `list()`-then-`find()` → by-id lookup + retention sweepy.
-14. Povýšit DS primitivy z apps/web; zavést sdílené web hooky.
+**P2 — plánovaně (údržba/dluh):** 10. `ClaudeCliRunner` base (8 kopií → 1, přidá buffer capy). 11. Zpřísnit contracts schémata (bounds, enumy, branded ID) — koordinovat s entity-id refaktorem. 12. Rozdělit obří soubory (runner-core 1244, pipeline-runner 1955, task-scheduler 1341, goal-runner 1202 · web: RunDetail 858, ChatScreen 748, CommandLine 1099, ProfileScreen 685). 13. `list()`-then-`find()` → by-id lookup + retention sweepy. 14. Povýšit DS primitivy z apps/web; zavést sdílené web hooky.
 
-**P3 — průběžně:**
-15. Test coverage díry — zejména bezpečnostní: triager, machine open-url guard, mandate/policy floor, gate harden-only, approvals concurrency, file-utils path containment.
-16. Mrtvý kód (TaskAttachments, useStartChainMutation, filterGraphByProject, caffeinate toggle).
+**P3 — průběžně:** 15. Test coverage díry — zejména bezpečnostní: triager, machine open-url guard, mandate/policy floor, gate harden-only, approvals concurrency, file-utils path containment. 16. Mrtvý kód (TaskAttachments, useStartChainMutation, filterGraphByProject, caffeinate toggle).
 
 ## Nezpracované části
 

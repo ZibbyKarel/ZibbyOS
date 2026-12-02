@@ -15,12 +15,12 @@ verify against the current code before building on it.
 
 ZIBBY today reads as a flat pile of cards, agents, and pipelines with no
 hierarchy — nothing has its own identity or mandate, so nothing feels alive.
-The fix isn't more features, it's structure: ZIBBY stops trying to *be*
+The fix isn't more features, it's structure: ZIBBY stops trying to _be_
 everything and becomes an orchestrator over a small federation of named,
 specialized subsystems — each with a narrow mandate, its own data, and its own
 face in the UI.
 
-The reference model is GAIA from *Horizon Forbidden West*: a governing
+The reference model is GAIA from _Horizon Forbidden West_: a governing
 intelligence that doesn't do everything itself, but coordinates nine
 Subordinate Functions (POSEIDON, AETHER, ELEUTHIA, ...), each self-contained,
 each reporting to GAIA and to each other.
@@ -37,16 +37,16 @@ asymmetry explicit in any design that touches memory.
 
 ### The eight subsystems
 
-| Name | Mandate | Basis today | Status |
-|---|---|---|---|
-| **Forge** | Delivery pipeline orchestration | The existing delivery loop: Architekt → Kodér ⇄ Code-Review → Tester → Dokumentátor | Live, needs a name and a face |
-| **Puls** | Sensing — watches channels, calendar, CI/CD | Channel watching + heartbeat + N3 MonitorAdapter, today scattered across separate mechanisms | Partial, needs consolidation under one identity |
-| **Sentinel** | Security — vigilance against the *external* threat landscape (dependency CVEs, secret leaks), on its own heartbeat, distinct from Loom's on-demand code-review-flavored security lens | None yet | New |
-| **Maestro** | Releases | PR overview + operator merge (phase 78) is a proto-basis | Conceptual, needs formalizing |
-| **Beacon** | Incident escalation | Today this is the Tier-3 "surface and wait" autonomy contract with no dedicated face | Conceptual, needs a UI identity |
-| **Scout** | Research / knowledge-gathering pipelines that hand an artifact to another subsystem | Implied by the North Star's own pipeline-composition example ("research topic X overnight, then build an app from the result") | New |
-| **Herald** | Speaks for ZIBBY externally — both reactive routine replies and proactive goal-directed inquiry (send someone off to find something out, get a result artifact back) | Today folded into ZIBBY's general duties, no boundary | New. Originally split into "Herald" (reactive) and "Envoy" (proactive) during brainstorming, then merged: one mandate, two pipelines, since a subsystem can house more than one pipeline (see below) |
-| **Loom** | Proactive, codebase-wide quality/architecture analysis → hands findings to Forge | `.zibby/data/pipelines/code-audit.pipeline.md` (quality → security → accessibility → performance → report, read-only) is a live first instance | Partial — one real pipeline exists |
+| Name         | Mandate                                                                                                                                                                               | Basis today                                                                                                                                    | Status                                                                                                                                                                                               |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Forge**    | Delivery pipeline orchestration                                                                                                                                                       | The existing delivery loop: Architekt → Kodér ⇄ Code-Review → Tester → Dokumentátor                                                            | Live, needs a name and a face                                                                                                                                                                        |
+| **Puls**     | Sensing — watches channels, calendar, CI/CD                                                                                                                                           | Channel watching + heartbeat + N3 MonitorAdapter, today scattered across separate mechanisms                                                   | Partial, needs consolidation under one identity                                                                                                                                                      |
+| **Sentinel** | Security — vigilance against the _external_ threat landscape (dependency CVEs, secret leaks), on its own heartbeat, distinct from Loom's on-demand code-review-flavored security lens | None yet                                                                                                                                       | New                                                                                                                                                                                                  |
+| **Maestro**  | Releases                                                                                                                                                                              | PR overview + operator merge (phase 78) is a proto-basis                                                                                       | Conceptual, needs formalizing                                                                                                                                                                        |
+| **Beacon**   | Incident escalation                                                                                                                                                                   | Today this is the Tier-3 "surface and wait" autonomy contract with no dedicated face                                                           | Conceptual, needs a UI identity                                                                                                                                                                      |
+| **Scout**    | Research / knowledge-gathering pipelines that hand an artifact to another subsystem                                                                                                   | Implied by the North Star's own pipeline-composition example ("research topic X overnight, then build an app from the result")                 | New                                                                                                                                                                                                  |
+| **Herald**   | Speaks for ZIBBY externally — both reactive routine replies and proactive goal-directed inquiry (send someone off to find something out, get a result artifact back)                  | Today folded into ZIBBY's general duties, no boundary                                                                                          | New. Originally split into "Herald" (reactive) and "Envoy" (proactive) during brainstorming, then merged: one mandate, two pipelines, since a subsystem can house more than one pipeline (see below) |
+| **Loom**     | Proactive, codebase-wide quality/architecture analysis → hands findings to Forge                                                                                                      | `.zibby/data/pipelines/code-audit.pipeline.md` (quality → security → accessibility → performance → report, read-only) is a live first instance | Partial — one real pipeline exists                                                                                                                                                                   |
 
 Naming is deliberately mythic/single-word to read as identities, not features.
 
@@ -56,7 +56,7 @@ Subsystems don't talk over a message bus. They read and write shared files —
 the same "files are the source of truth" principle already governing the rest
 of ZIBBY, just extended across subsystem boundaries. A subsystem that needs
 another's current state reads its latest artifact/snapshot; a live,
-synchronous query across subsystems is the *last resort*, reserved for cases
+synchronous query across subsystems is the _last resort_, reserved for cases
 where staleness would be unsafe (e.g. Beacon confirming Puls's live state
 immediately before escalating). Don't build a message bus ahead of a second
 real cross-subsystem case that needs one — this is explicitly a
@@ -66,7 +66,7 @@ premature-abstraction risk to avoid.
 
 - **The global Laws are a floor, not a dial.** Tier 3 / Never actions (e.g.
   auto-merge) stay locked regardless of project configuration. Per-project
-  configuration can only tighten *above* the floor, never loosen it.
+  configuration can only tighten _above_ the floor, never loosen it.
 - **Data lives on the project; the subsystem detail view is a filtered lens
   onto the same data**, not a second store. A project's Nastavení & Gates page
   is the source of truth for "than X, ask me" rules across all subsystems; a
@@ -87,7 +87,7 @@ premature-abstraction risk to avoid.
 ## Pipelines & chains inside subsystems
 
 A subsystem can own more than one pipeline (Loom's `code-audit` today; more
-later). Routing an incoming task to the right pipeline *within* a subsystem
+later). Routing an incoming task to the right pipeline _within_ a subsystem
 reuses the existing `TaskClassifier` pattern recursively — the same mechanism
 that already routes at the top level (agent vs. pipeline vs. orchestrator) just
 runs a second time, scoped to one subsystem's pipelines. If a subsystem has
@@ -143,8 +143,8 @@ holds the network together, not just another node in it.
 
 ### Alive, not merely animated
 
-The distinguishing idea from this session: motion should represent *real
-events*, not decorative looping. Small light particles travel along the
+The distinguishing idea from this session: motion should represent _real
+events_, not decorative looping. Small light particles travel along the
 spokes/rim whenever an actual handoff happens — center → node for a dispatched
 task, node → center for a report, node → node (along the rim) for
 subsystem-to-subsystem sharing. Particles run independently, staggered, never
@@ -154,12 +154,12 @@ particle fires when an artifact is actually written/read, not on a timer.
 
 ### Node states, mapped to autonomy tiers
 
-| State | Look | Meaning |
-|---|---|---|
-| Klid (idle) | Dim, static, no motion | Nothing happening |
-| Běží (running) | Subtle pulse in the subsystem's own color | Tier 1 — working quietly |
-| Hlášení (report ready) | Calm color, small badge with count | Tier 2 — done, worth a look, dismissed by being seen |
-| Čeká na tebe (waiting) | Strong pulsing/scaling ring, distinct urgent color | Tier 3 — needs your explicit decision |
+| State                  | Look                                               | Meaning                                              |
+| ---------------------- | -------------------------------------------------- | ---------------------------------------------------- |
+| Klid (idle)            | Dim, static, no motion                             | Nothing happening                                    |
+| Běží (running)         | Subtle pulse in the subsystem's own color          | Tier 1 — working quietly                             |
+| Hlášení (report ready) | Calm color, small badge with count                 | Tier 2 — done, worth a look, dismissed by being seen |
+| Čeká na tebe (waiting) | Strong pulsing/scaling ring, distinct urgent color | Tier 3 — needs your explicit decision                |
 
 ### Subsystem detail (the drawer)
 

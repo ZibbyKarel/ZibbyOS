@@ -8,19 +8,13 @@ describe("usePrefersReducedMotion", () => {
   });
 
   it("returns false when the OS has no reduced-motion preference", () => {
-    vi.stubGlobal(
-      "matchMedia",
-      vi.fn().mockReturnValue({ matches: false }),
-    );
+    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: false }));
     const { result } = renderHook(() => usePrefersReducedMotion());
     expect(result.current).toBe(false);
   });
 
   it("returns true when the OS prefers reduced motion", () => {
-    vi.stubGlobal(
-      "matchMedia",
-      vi.fn().mockReturnValue({ matches: true }),
-    );
+    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
     const { result } = renderHook(() => usePrefersReducedMotion());
     expect(result.current).toBe(true);
   });

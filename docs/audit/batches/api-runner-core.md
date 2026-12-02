@@ -13,8 +13,8 @@ Doporučení: rozšířit denylist o move/overwrite idiomy, nebo sladit text kon
 Doporučení: číst jen tail souboru (posledních ~64 KiB) a hledat PROGRESS v něm.
 
 [SEVERITY: Medium] [FILE: apps/api/src/runner/claude-approval-hook.mjs:67] [CATEGORY: Bezpečnost / denylist bypass]
-`RM_FAMILY` vyžaduje před `rm` hranici `[\s;&|(\`]`, takže path-kvalifikovaný binár projde: `/bin/rm foo` se NErozpozná jako destruktivní. Podobně `command rm`, `\rm`, `busybox rm` nejsou pokryty.
-Doporučení: přidat `/`-boundary do třídy znaků nebo tokenizovat a porovnávat basename.
+`RM_FAMILY` vyžaduje před `rm` hranici `[\s;&|(\`]`, takže path-kvalifikovaný binár projde: `/bin/rm foo`se NErozpozná jako destruktivní. Podobně`command rm`, `\rm`, `busybox rm`nejsou pokryty.
+Doporučení: přidat`/`-boundary do třídy znaků nebo tokenizovat a porovnávat basename.
 
 [SEVERITY: Medium] [FILE: apps/api/src/runner/claude-run-command.service.ts:466] [CATEGORY: Bezpečnost / citlivá data v argv]
 `buildMcpConfig` vkládá tajemství (creds.env, `Authorization: Bearer <authToken>`, secret headers) do `--mcp-config` JSON předávaného jako inline argv řetězec. Argv je čitelné pro každého lokálního uživatele přes `ps`/`/proc/<pid>/cmdline` — tokeny leakují.

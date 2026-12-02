@@ -50,11 +50,13 @@ needed this time, unlike phase 125.
 ### Task 1: Backdrop, panel entrance/exit animation, and deferred close
 
 **Files:**
+
 - Modify: `apps/web/features/chat/components/ChatTaskDetailColumn.tsx`
 - Modify: `apps/web/features/chat/components/ChatTaskDetailColumn.test.tsx`
 - Modify: `apps/web/features/chat/components/ChatScreen.tsx` (one stale comment, see Step 5a)
 
 **Interfaces:**
+
 - Produces: `export type ChatTaskDetailPhase = "entering" | "open" | "closing";`,
   `export const PANEL_ENTER_MS = 220`, `export const PANEL_EXIT_MS = 140`,
   `export const BACKDROP_ENTER_MS = 180`, `export const BACKDROP_EXIT_MS = 140`,
@@ -597,10 +599,12 @@ git commit -m "feat(chat): task detail becomes a modal, with open/close animatio
 ### Task 2: Focus trap and shared scroll-lock (via `useOverlayStack`)
 
 **Files:**
+
 - Modify: `apps/web/features/chat/components/ChatTaskDetailColumn.tsx`
 - Modify: `apps/web/features/chat/components/ChatTaskDetailColumn.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `useOverlayStack` from `@zibby/design-system` (already exists —
   `libs/design-system/src/hooks/useOverlayStack.ts`, built in phase 125 Task 4,
   returns `{ isTopmost: () => boolean }`). Consumes `requestClose`/`phase` from Task 1.
@@ -617,12 +621,15 @@ import { Dialog } from "@zibby/design-system";
 ```
 
 Then change the existing test-utils import line from:
+
 ```ts
 import { renderWithProviders as render, screen } from "../../../test/render";
 ```
+
 to (adds the plain, undecorated `render`, aliased so it doesn't collide with the
 existing `renderWithProviders as render` — the nested-`Dialog` regression test needs a
 plain render for the second overlay, matching `SubsystemDrawer.test.tsx`'s own pattern):
+
 ```ts
 import { render as bareRender, renderWithProviders as render, screen } from "../../../test/render";
 ```
@@ -764,6 +771,7 @@ it("closes on Escape after the exit transition", () => {
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 ```
+
 (Add this inside the same new `describe("focus trap and scroll lock (phase 126)", ...)` block.)
 
 - [ ] **Step 2: Run the tests to verify they fail**
@@ -807,47 +815,47 @@ const FOCUSABLE_SELECTOR =
    focus-restore `useEffect`), add:
 
 ```ts
-  // Shares the DS `Dialog`'s overlay stack (the same one `SubsystemDrawer`
-  // uses): `true` for this component's whole mounted lifetime, including the
-  // `"closing"` phase, since the parent doesn't unmount it until
-  // `requestClose`'s deferred `onClose` fires — scroll must stay locked
-  // through the exit animation too.
-  const { isTopmost } = useOverlayStack(true);
+// Shares the DS `Dialog`'s overlay stack (the same one `SubsystemDrawer`
+// uses): `true` for this component's whole mounted lifetime, including the
+// `"closing"` phase, since the parent doesn't unmount it until
+// `requestClose`'s deferred `onClose` fires — scroll must stay locked
+// through the exit animation too.
+const { isTopmost } = useOverlayStack(true);
 
-  // Escape closes; Tab/Shift+Tab cycles focus within the panel. Both are
-  // no-ops when another overlay (a nested DS `Dialog`, etc.) is topmost.
-  useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      if (!isTopmost()) return;
-      if (event.key === "Escape") {
-        requestClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const container = panelRef.current;
-      if (!container) return;
-      const focusable = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-      const first = focusable.at(0);
-      const last = focusable.at(-1);
-      if (!first || !last) {
+// Escape closes; Tab/Shift+Tab cycles focus within the panel. Both are
+// no-ops when another overlay (a nested DS `Dialog`, etc.) is topmost.
+useEffect(() => {
+  const handler = (event: KeyboardEvent) => {
+    if (!isTopmost()) return;
+    if (event.key === "Escape") {
+      requestClose();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const container = panelRef.current;
+    if (!container) return;
+    const focusable = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+    const first = focusable.at(0);
+    const last = focusable.at(-1);
+    if (!first || !last) {
+      event.preventDefault();
+      container.focus();
+      return;
+    }
+    const active = document.activeElement;
+    if (event.shiftKey) {
+      if (active === first || active === container) {
         event.preventDefault();
-        container.focus();
-        return;
+        last.focus();
       }
-      const active = document.activeElement;
-      if (event.shiftKey) {
-        if (active === first || active === container) {
-          event.preventDefault();
-          last.focus();
-        }
-      } else if (active === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, [requestClose, isTopmost]);
+    } else if (active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+  document.addEventListener("keydown", handler);
+  return () => document.removeEventListener("keydown", handler);
+}, [requestClose, isTopmost]);
 ```
 
 - [ ] **Step 4: Run the tests to verify they pass**

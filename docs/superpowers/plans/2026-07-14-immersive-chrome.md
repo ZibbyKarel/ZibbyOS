@@ -25,16 +25,16 @@
 
 ## Task sequencing & parallelism
 
-| # | Task | Depends on | Parallel-safe with |
-|---|---|---|---|
-| 1 | Global color-token alignment | — | (none — foundation, run first) |
-| 2 | `GlassSurface` DS primitive | 1 | — |
-| 3 | Top panel (`ChatTopBar` + `LangSwitch`) | 1, 2 | 4, 5 |
-| 4 | Right tool dock (`ChatToolDock`) | 1, 2 | 3, 5 |
-| 5 | Left floating task cards | 1, 2 | 3, 4 |
-| 6 | `ChatScreen` integration + relocate New-chat/Voice + insets | 3, 4, 5 | — |
-| 7 | i18n catalog completion + cs/en parity test | 3, 4, 5 | 6 |
-| 8 | Final gates + Storybook smoke + live `:3000` verify (PARK) | all | — |
+| #   | Task                                                        | Depends on | Parallel-safe with             |
+| --- | ----------------------------------------------------------- | ---------- | ------------------------------ |
+| 1   | Global color-token alignment                                | —          | (none — foundation, run first) |
+| 2   | `GlassSurface` DS primitive                                 | 1          | —                              |
+| 3   | Top panel (`ChatTopBar` + `LangSwitch`)                     | 1, 2       | 4, 5                           |
+| 4   | Right tool dock (`ChatToolDock`)                            | 1, 2       | 3, 5                           |
+| 5   | Left floating task cards                                    | 1, 2       | 3, 4                           |
+| 6   | `ChatScreen` integration + relocate New-chat/Voice + insets | 3, 4, 5    | —                              |
+| 7   | i18n catalog completion + cs/en parity test                 | 3, 4, 5    | 6                              |
+| 8   | Final gates + Storybook smoke + live `:3000` verify (PARK)  | all        | —                              |
 
 Tasks 3, 4, 5 are independent app components and are parallel-safe **because all i18n
 catalog edits are consolidated in Task 7** — with that rule, their file sets are disjoint.
@@ -45,6 +45,7 @@ Task 7 must run after 3/4/5 (it needs the final set of referenced keys).
 ### Task 1: Global color-token alignment
 
 **Files:**
+
 - Modify: `libs/design-system/src/tokens.ts` (4 glass keys on the `Theme` interface + `tokensToCssVars()` mappings)
 - Modify: `libs/design-system/src/themes/darkTheme.ts` (foreground-faint drift + 4 glass values)
 - Modify: `libs/design-system/src/themes/lightTheme.ts` (the same 4 glass values — `Theme` is all-required and lightTheme is typed `: Theme`; the app is dark-only so the dark-tuned recipe is acceptable there)
@@ -54,12 +55,14 @@ Task 7 must run after 3/4/5 (it needs the final set of referenced keys).
 - Test: `libs/design-system/src/themes/darkTheme.test.ts` (create if absent), `libs/contracts/src/subsystems/subsystems.contract.test.ts` (update fixtures)
 
 **Interfaces:**
+
 - Produces (consumed by Task 2 and all chrome): required `Theme` keys `gradientGlass`, `colorGlassBorder`, `shadowGlass`, `blurGlass` (all `string`), injected at runtime by `DesignSystemProvider` via `tokensToCssVars()` as CSS custom properties `--gradient-glass`, `--color-glass-border`, `--shadow-glass`, `--blur-glass` (also declared in the `globals.css` `@theme` block as the SSR default).
 - Produces: `SUBSYSTEMS[].color` recolored to ZT hues (unchanged shape/type).
 
 - [ ] **Step 1: Write/extend the failing token test**
 
 Create or extend `libs/design-system/src/themes/darkTheme.test.ts`:
+
 ```ts
 import { describe, expect, it } from "vitest";
 import { darkTheme } from "./darkTheme";
@@ -90,14 +93,17 @@ Expected: FAIL — `colorForegroundFaint` is `#7a8793`; glass keys are `undefine
 - [ ] **Step 3: Add the four glass keys to the `Theme` interface and `tokensToCssVars()` in `tokens.ts`**
 
 The `Theme` interface (`tokens.ts:71`) is explicit and **all-required**; both `darkTheme.ts` and `lightTheme.ts` are typed `: Theme`. Add to the interface (near `shadowGlowAccent`):
+
 ```ts
-  /** Liquid-glass chrome recipe (Velín-D VD_GLASS), consumed by GlassSurface. */
-  gradientGlass: string;
-  colorGlassBorder: string;
-  shadowGlass: string;
-  blurGlass: string;
+/** Liquid-glass chrome recipe (Velín-D VD_GLASS), consumed by GlassSurface. */
+gradientGlass: string;
+colorGlassBorder: string;
+shadowGlass: string;
+blurGlass: string;
 ```
+
 And add the mappings inside `tokensToCssVars()` (`tokens.ts:156+`, near `"--shadow-glow-accent"`), so `DesignSystemProvider` injects them at runtime and the vars never depend on Tailwind emitting a non-standard `@theme` namespace:
+
 ```ts
     // liquid glass (GlassSurface)
     "--gradient-glass": t.gradientGlass,
@@ -109,6 +115,7 @@ And add the mappings inside `tokensToCssVars()` (`tokens.ts:156+`, near `"--shad
 - [ ] **Step 4: Reconcile the faint drift + add glass values in `darkTheme.ts` AND `lightTheme.ts`**
 
 In `darkTheme.ts`: change `colorForegroundFaint: "#7a8793"` → `colorForegroundFaint: "#66737f"`, and add near the shadows block:
+
 ```ts
   // liquid-glass chrome recipe (Velín-D VD_GLASS), consumed by GlassSurface
   gradientGlass:
@@ -117,16 +124,23 @@ In `darkTheme.ts`: change `colorForegroundFaint: "#7a8793"` → `colorForeground
   shadowGlass: "inset 0 1px 0 rgba(255,255,255,0.13), 0 16px 40px rgba(0,0,0,0.42)",
   blurGlass: "blur(22px) saturate(180%)",
 ```
+
 In `lightTheme.ts`: add the **identical four lines** (the `Theme` type requires them; the app mounts dark-only, so a light-tuned glass recipe is deliberately out of scope — note this in a one-line comment above the block).
 
 - [ ] **Step 5: Add the matching tokens to the `@theme` block in `globals.css`**
 
 Insert after `--color-surface-glass: rgba(16, 21, 28, 0.5);` (line ~48) and in the shadow block:
+
 ```css
-  --gradient-glass: linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.02) 40%, rgba(16,21,28,0.5));
-  --color-glass-border: rgba(255,255,255,0.12);
-  --shadow-glass: inset 0 1px 0 rgba(255,255,255,0.13), 0 16px 40px rgba(0,0,0,0.42);
-  --blur-glass: blur(22px) saturate(180%);
+--gradient-glass: linear-gradient(
+  180deg,
+  rgba(255, 255, 255, 0.07),
+  rgba(255, 255, 255, 0.02) 40%,
+  rgba(16, 21, 28, 0.5)
+);
+--color-glass-border: rgba(255, 255, 255, 0.12);
+--shadow-glass: inset 0 1px 0 rgba(255, 255, 255, 0.13), 0 16px 40px rgba(0, 0, 0, 0.42);
+--blur-glass: blur(22px) saturate(180%);
 ```
 
 - [ ] **Step 6: Recolor the eight subsystem hues**
@@ -159,6 +173,7 @@ rtk git add libs/design-system libs/contracts && rtk git commit -m "feat(tokens)
 ### Task 2: `GlassSurface` DS primitive
 
 **Files:**
+
 - Create: `libs/design-system/src/immersive/GlassSurface/GlassSurface.tsx`
 - Create: `libs/design-system/src/immersive/GlassSurface/GlassSurface.test.tsx`
 - Create: `libs/design-system/src/immersive/GlassSurface/GlassSurface.stories.tsx`
@@ -166,16 +181,20 @@ rtk git add libs/design-system libs/contracts && rtk git commit -m "feat(tokens)
 - Modify: `libs/design-system/src/index.ts` (re-export if the immersive bundle is surfaced there)
 
 **Interfaces:**
+
 - Consumes (Task 1): `--gradient-glass`, `--color-glass-border`, `--shadow-glass`, `--blur-glass`.
 - Produces (Tasks 3–5): `GlassSurface` React component + `GlassSurfaceProps` + `GlassSurfaceTestId`.
+
 ```ts
 export interface GlassSurfaceProps {
   radius?: "control" | "panel" | "pill"; // 6px | 10px | 9999px; default "panel"
   children?: React.ReactNode;
-  style?: React.CSSProperties;            // merge passthrough for dynamic values
+  style?: React.CSSProperties; // merge passthrough for dynamic values
   "data-testid"?: string;
 }
-export enum GlassSurfaceTestId { Root = "glass-surface" }
+export enum GlassSurfaceTestId {
+  Root = "glass-surface",
+}
 ```
 
 - [ ] **Step 1: Write the failing test**
@@ -275,7 +294,10 @@ Expected: PASS. (If jsdom normalizes `background` differently, assert on `root.s
 import type { Meta, StoryObj } from "@storybook/react";
 import { GlassSurface } from "./GlassSurface";
 
-const meta: Meta<typeof GlassSurface> = { title: "Immersive/GlassSurface", component: GlassSurface };
+const meta: Meta<typeof GlassSurface> = {
+  title: "Immersive/GlassSurface",
+  component: GlassSurface,
+};
 export default meta;
 
 export const Pill: StoryObj<typeof GlassSurface> = {
@@ -289,10 +311,12 @@ export const Panel: StoryObj<typeof GlassSurface> = {
 - [ ] **Step 6: Export**
 
 Add to `libs/design-system/src/immersive/index.ts`:
+
 ```ts
 export { GlassSurface, GlassSurfaceTestId } from "./GlassSurface/GlassSurface";
 export type { GlassSurfaceProps } from "./GlassSurface/GlassSurface";
 ```
+
 Mirror in `libs/design-system/src/index.ts` if the top-level barrel re-exports immersive components.
 
 - [ ] **Step 7: Gates**
@@ -311,6 +335,7 @@ rtk git add libs/design-system && rtk git commit -m "feat(ds): GlassSurface imme
 ### Task 3: Top panel — `ChatTopBar` + `LangSwitch`
 
 **Files:**
+
 - Create: `apps/web/features/chat/components/ChatTopBar.tsx`
 - Create: `apps/web/features/chat/components/ChatTopBar.test.tsx`
 - Create: `apps/web/features/chat/components/LangSwitch.tsx`
@@ -319,13 +344,15 @@ rtk git add libs/design-system && rtk git commit -m "feat(ds): GlassSurface imme
 - i18n: **no catalog edits in this task** (Task 7 owns all catalog work). This task only references existing keys: `chat.modeLabel`, `chat.palette.placeholder`, `topbar.langSwitcherLabel` (already shipped — do not mint a `chat.langSwitch.*` duplicate)
 
 **Interfaces:**
+
 - Consumes (Task 2): `GlassSurface`, `GlassSurfaceTestId`.
 - Consumes existing: `StatusPill`, `LimitsRings`, `useLocale` (next-intl), `useRouter` (`next/navigation`), `useNow` (`apps/web/hooks/useNow`).
 - Produces (Task 6):
+
 ```ts
 export interface ChatTopBarProps {
-  mode: ChatMode;                 // from ../chatMode (existing)
-  onOpenPalette: () => void;      // opens the ⌘K ChatPalette (search trigger)
+  mode: ChatMode; // from ../chatMode (existing)
+  onOpenPalette: () => void; // opens the ⌘K ChatPalette (search trigger)
 }
 export enum ChatTopBarTestId {
   Root = "chat-top-bar",
@@ -335,6 +362,7 @@ export enum ChatTopBarTestId {
   Clock = "chat-top-bar-clock",
 }
 ```
+
 - Produces: `LangSwitch` component + `LangSwitchTestId { Root = "chat-lang-switch" }`.
 
 - [ ] **Step 1: Write the failing `LangSwitch` test**
@@ -364,6 +392,7 @@ describe("LangSwitch", () => {
   });
 });
 ```
+
 (Use the project's `renderWithProviders` — it supplies `NextIntlClientProvider` + DS provider; see `apps/web/test/render`.)
 
 - [ ] **Step 2: Run it to verify it fails**
@@ -462,12 +491,11 @@ Expected: FAIL — module not found.
 - [ ] **Step 7: Implement `ChatTopBar`**
 
 Compose from DS + reused components; every glass region is a `GlassSurface radius="pill"`. Left group = butler sign + mode label + `StatusDot` (keep `data-testid="chat-screen-mode-dot"`, tone/pulse from `MODE_DOT[mode]`). Center = `StatusPill` wrapped in glass + search-trigger glass pill. `SearchBarProps` is `{ placeholder, ariaLabel (required), shortcut?, title?, onClick? }` — it renders its **own** `<kbd>` from the `shortcut` string; there is no `trailing` prop and no `Kbd` composition. Right = `<GlassSurface radius="pill"><LimitsRings /></GlassSurface>` (the `LimitsRings` trigger is `Pressable`+`Container`, no own `Card`, so this does not double-surface — its popover `Card` floats; eyeball in the Task 8 live pass) + `LangSwitch` (assert `ChatTopBarTestId.Lang` on its glass wrapper) + clock `Typography mono` (`data-testid={ChatTopBarTestId.Clock}`, `useNow(MINUTE_MS)`, `HH:MM`). The bar wrapper is a `Stack direction="row"`; **no inline style on a raw div**. No `border-b`. Skeleton:
+
 ```tsx
 "use client";
 
-import {
-  GlassSurface, Icon, SearchBar, Stack, StatusDot, Typography,
-} from "@zibby/design-system";
+import { GlassSurface, Icon, SearchBar, Stack, StatusDot, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { LimitsRings } from "../../../components/layout/LimitsRings/LimitsRings";
 import { useNow } from "../../../hooks/useNow";
@@ -495,7 +523,9 @@ export function ChatTopBar({ mode, onOpenPalette }: ChatTopBarProps) {
   const t = useTranslations("chat");
   const now = useNow(MINUTE_MS);
   const dot = MODE_DOT[mode];
-  const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(now);
+  const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(
+    now,
+  );
 
   return (
     <Stack align="center" direction="row" gap="150" data-testid={ChatTopBarTestId.Root}>
@@ -507,7 +537,9 @@ export function ChatTopBar({ mode, onOpenPalette }: ChatTopBarProps) {
         <StatusDot data-testid="chat-screen-mode-dot" pulse={dot.pulse} tone={dot.tone} />
       </Stack>
 
-      <GlassSurface radius="pill"><StatusPill /></GlassSurface>
+      <GlassSurface radius="pill">
+        <StatusPill />
+      </GlassSurface>
 
       <GlassSurface radius="pill" data-testid={ChatTopBarTestId.Search}>
         <SearchBar
@@ -518,17 +550,28 @@ export function ChatTopBar({ mode, onOpenPalette }: ChatTopBarProps) {
         />
       </GlassSurface>
 
-      <GlassSurface radius="pill"><LimitsRings /></GlassSurface>
+      <GlassSurface radius="pill">
+        <LimitsRings />
+      </GlassSurface>
 
-      <GlassSurface radius="pill" data-testid={ChatTopBarTestId.Lang}><LangSwitch /></GlassSurface>
+      <GlassSurface radius="pill" data-testid={ChatTopBarTestId.Lang}>
+        <LangSwitch />
+      </GlassSurface>
 
-      <Typography data-testid={ChatTopBarTestId.Clock} mono size="xs" type="note" variant="secondary">
+      <Typography
+        data-testid={ChatTopBarTestId.Clock}
+        mono
+        size="xs"
+        type="note"
+        variant="secondary"
+      >
         {clock}
       </Typography>
     </Stack>
   );
 }
 ```
+
 The `SearchBar` usage above matches its real signature (`ariaLabel` required, `shortcut` string, `onClick`). Adapt `StatusDot`/`Typography`/`MODE_DOT` prop names to their actual signatures (read them; do not guess). Keep the exact behavior: the pill opens the existing `ChatPalette`. Do **not** edit the i18n catalogs in this task.
 
 - [ ] **Step 8: Run `ChatTopBar` test to verify pass**
@@ -552,19 +595,22 @@ rtk git add apps/web && rtk git commit -m "feat(chat): glass top bar + language 
 ### Task 4: Right tool dock — `ChatToolDock`
 
 **Files:**
+
 - Create: `apps/web/features/chat/components/ChatToolDock.tsx`
 - Create: `apps/web/features/chat/components/ChatToolDock.test.tsx`
 - Reuse (no change): `apps/web/state/config.ts` (`NAV_ITEMS`, `SETTINGS_ITEM`), DS `Icon`, `Tooltip`, `Divider`, `Stack`, `GlassSurface`; `next/link`
 - i18n: **no catalog edits in this task** (Task 7 owns all catalog work). This task references only existing keys: `nav.{companies,projects,agents,skills,commands,mcp,memory}` and `nav.settings` (already shipped as "System settings" / "Nastavení systému" — reuse verbatim, do not re-add or reword). The new `chat.toolDock.label` key lands in Task 7; until then it renders as its key path in tests, which assert hrefs, not copy.
 
 **Interfaces:**
+
 - Consumes (Task 2): `GlassSurface`.
 - Consumes existing: `NAV_ITEMS: { id: string; glyph: IconName; href: string }[]`, `SETTINGS_ITEM` (same shape), `t("nav.<id>")`.
 - Produces (Task 6):
+
 ```ts
 export enum ChatToolDockTestId {
   Root = "chat-tool-dock",
-  Nav = "chat-tool-dock-nav",       // the labelled <nav> landmark inside the glass
+  Nav = "chat-tool-dock-nav", // the labelled <nav> landmark inside the glass
   Settings = "chat-tool-dock-settings",
 }
 // each nav link: data-testid={`chat-tool-dock-${id}`}
@@ -623,7 +669,15 @@ export enum ChatToolDockTestId {
 export const CHAT_TOOL_DOCK_WIDTH = 70;
 
 // The design's tool set, in order — a subset of the HUD nav (source of truth).
-const DOCK_IDS = ["companies", "projects", "agents", "skills", "commands", "mcp", "memory"] as const;
+const DOCK_IDS = [
+  "companies",
+  "projects",
+  "agents",
+  "skills",
+  "commands",
+  "mcp",
+  "memory",
+] as const;
 
 export function ChatToolDock() {
   const t = useTranslations("nav");
@@ -664,7 +718,8 @@ export function ChatToolDock() {
   );
 }
 ```
-The DS `Tooltip` API is `{ content, children, side? }` with `TooltipSide = "top" | "bottom"` — there is **no left-side placement**; use the default `top` (extending `TooltipSide` is out of scope). A tooltip is a *description*, not a *name*, so each icon-only `Link` carries an explicit `aria-label` (shown above) — that is what makes it accessible, tooltip or not. Positioning of the dock (right:24, vertical-center) is applied by the mounting `Container` in Task 6 — the dock itself stays position-agnostic.
+
+The DS `Tooltip` API is `{ content, children, side? }` with `TooltipSide = "top" | "bottom"` — there is **no left-side placement**; use the default `top` (extending `TooltipSide` is out of scope). A tooltip is a _description_, not a _name_, so each icon-only `Link` carries an explicit `aria-label` (shown above) — that is what makes it accessible, tooltip or not. Positioning of the dock (right:24, vertical-center) is applied by the mounting `Container` in Task 6 — the dock itself stays position-agnostic.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -687,6 +742,7 @@ rtk git add apps/web && rtk git commit -m "feat(chat): right-side glass tool doc
 ### Task 5: Left task list — floating glass cards
 
 **Files:**
+
 - Modify: `apps/web/features/chat/components/ChatTaskRow.tsx` (card anatomy)
 - Modify: `apps/web/features/chat/components/ChatTaskRow.test.tsx`
 - Modify: `apps/web/features/chat/components/ChatTasksPanel.tsx` (header)
@@ -695,32 +751,46 @@ rtk git add apps/web && rtk git commit -m "feat(chat): right-side glass tool doc
 - i18n: **no catalog edits in this task** (Task 7 owns all catalog work — including the `chat.tasks.title` copy change to "Running tasks"/"Běžící úlohy"; the key itself already exists, so the header renders today's copy until Task 7)
 
 **Interfaces:**
+
 - Consumes: `runStateTone(status): StateTone | undefined` (**always default: `?? "accent"`**), `runTitle(run): string`, `RunView`, `Card` `edge?: StateTone`.
 - Produces:
+
 ```ts
 export enum ChatTaskRowTestId {
-  Row = "chat-task-row",       // unchanged (test continuity)
+  Row = "chat-task-row", // unchanged (test continuity)
   Meta = "chat-task-row-meta",
   Progress = "chat-task-row-progress",
 }
 // No Rail testid: the rail is Card's own `edge` rendering, not a node this component owns.
 ```
+
 - `ChatTasksPanelTestId` unchanged (`Root/List/Empty`).
 
 - [ ] **Step 1: Extend the failing `ChatTaskRow` test**
 
 The existing test file already has a complete-fixture builder — reuse it (do not hand-roll partial casts):
+
 ```tsx
 // Already at the top of ChatTaskRow.test.tsx:
 function run(overrides: Partial<RunView>): RunView {
   const base: RunView = {
-    runId: "r_1", kind: "agent", owner: "writer", status: "running", pct: null,
-    title: "", prompt: "", project: "", startedAt: new Date().toISOString(), logBase: "agents",
+    runId: "r_1",
+    kind: "agent",
+    owner: "writer",
+    status: "running",
+    pct: null,
+    title: "",
+    prompt: "",
+    project: "",
+    startedAt: new Date().toISOString(),
+    logBase: "agents",
   };
   return { ...base, ...overrides };
 }
 ```
+
 Add assertions for the new anatomy (keep the existing selection/title/accessible-name tests):
+
 ```tsx
 it("shows the meta row always and a progress meter only when the run carries pct", () => {
   const { rerender } = render(
@@ -758,13 +828,14 @@ Expected: FAIL — `Meta`/`Progress` testids absent.
 - [ ] **Step 3: Rebuild `ChatTaskRow` to the card anatomy**
 
 Keep `Card as="button"` + selection (accent border/ring, `onSelect(run.runId)`). Compute `const tone = runStateTone(run.status) ?? "accent";` (`runStateTone` returns `StateTone | undefined` — the default is mandatory). Layout, all via DS props (no raw inline style, no hex plumbing):
+
 - Rail: `<Card as="button" edge={tone} …>` — `Card` ships exactly this feature ("a solid 3px accent bar on the left edge, tinted by state"); no bespoke rail node.
 - Meta row (`data-testid={ChatTaskRowTestId.Meta}`): `StatusDot tone={tone}` + owner name (`Typography mono` with `tone={tone}`) + `RunStateBadge` + right-aligned relative start (`Intl.RelativeTimeFormat` or existing helper).
 - Title: `runTitle(run)`, single-line ellipsis.
 - Agent·phase row: `Icon name={live ? "pulse" : "run"}` + `"{owner} · {phase}"`.
 - Meter (`data-testid={ChatTaskRowTestId.Progress}`): render `<Progress tone={tone} value={pct} />` + `mono {pct}%` **only when `run.pct != null`**.
 - Hover/live: `Card` `tone={tone}` + `living` on genuinely in-flight runs (glow on top of the matte edge bar), per Card's own docs.
-Keep the `avatar`/`glyph` `IconTile` if the card design keeps an avatar; otherwise the tone dot replaces it — match the spec's meta row. The prototype's decorative float animation is dropped (spec §5.4) — do not add keyframes.
+  Keep the `avatar`/`glyph` `IconTile` if the card design keeps an avatar; otherwise the tone dot replaces it — match the spec's meta row. The prototype's decorative float animation is dropped (spec §5.4) — do not add keyframes.
 
 - [ ] **Step 4: Run `ChatTaskRow` test to verify pass**
 
@@ -796,19 +867,25 @@ rtk git add apps/web && rtk git commit -m "feat(chat): floating task cards + run
 ### Task 6: `ChatScreen` integration + relocate New-chat/Voice + insets
 
 **Files:**
+
 - Modify: `apps/web/features/chat/components/ChatScreen.tsx` (replace inline top bar; mount dock; relocate controls; update insets; remove the `onClose` chain)
 - Modify: `apps/web/features/chat/Screen.tsx` (drop the `onClose={close}` wiring)
 - Modify: `apps/web/features/chat/components/ChatScreen.test.tsx`
 - Reuse: `ChatTopBar`, `ChatToolDock` (+ `CHAT_TOOL_DOCK_WIDTH`), existing `VoiceToggleButton`, `VoiceStatusStrip`, `CommandLine`, `SubsystemOrbMap`
 
 **Interfaces:**
+
 - Consumes (Tasks 3, 4): `ChatTopBar`, `ChatTopBarProps`, `ChatToolDock`, `CHAT_TOOL_DOCK_WIDTH`, `ChatToolDockTestId`.
 
 - [ ] **Step 1: Write the failing integration test**
 
 ```tsx
 it("mounts the glass top bar and tool dock, and hosts new-chat + voice in the composer", () => {
-  const { getByTestId, queryByTestId } = renderChatScreen({ messages: [/* one message */] });
+  const { getByTestId, queryByTestId } = renderChatScreen({
+    messages: [
+      /* one message */
+    ],
+  });
   expect(getByTestId("chat-top-bar")).toBeInTheDocument();
   expect(getByTestId("chat-tool-dock")).toBeInTheDocument();
   // Close gone; new-chat present (relocated) when there are messages.
@@ -816,6 +893,7 @@ it("mounts the glass top bar and tool dock, and hosts new-chat + voice in the co
   expect(getByTestId("chat-screen-new-chat")).toBeInTheDocument();
 });
 ```
+
 (Adapt `renderChatScreen` to the file's existing test harness.)
 
 - [ ] **Step 2: Run it to verify it fails**
@@ -826,6 +904,7 @@ Expected: FAIL — top-bar/dock testids absent; close still present.
 - [ ] **Step 3: Replace the inline top bar with `<ChatTopBar mode={mode} onOpenPalette={openPalette} />` and remove the `onClose` chain end-to-end**
 
 Delete the inline top-bar JSX (old lines ~485–539) including the Close button and the in-bar New-chat/Voice controls. Wire `mode` and the palette-open handler that already exists. The Close removal must take the **whole prop chain** with it, or lint fails on unused vars:
+
 - `ChatScreen.tsx`: remove `onClose: () => void` from `ChatScreenProps` (~line 110) and `onClose` from the destructure (~line 135); remove the `Close = "chat-screen-close"` member from `ChatScreenTestId`.
 - `Screen.tsx`: remove the `onClose={close}` prop (~line 55) and delete the `close` handler if nothing else uses it.
 
@@ -862,6 +941,7 @@ rtk git add apps/web && rtk git commit -m "feat(chat): wire glass chrome; reloca
 ### Task 7: i18n catalog completion + cs/en parity
 
 **Files:**
+
 - Modify: `apps/web/i18n/messages/cs.json`, `apps/web/i18n/messages/en.json`
 - Create/modify: `apps/web/i18n/messages/parity.test.ts` (or extend an existing catalog test)
 
@@ -894,11 +974,11 @@ describe("i18n catalog parity", () => {
   });
   it("has the phase-2 chrome keys (new + reused)", () => {
     for (const key of [
-      "chat.toolDock.label",      // new this phase
-      "chat.tasks.title",         // existing, copy updated
-      "chat.statusPill.nominal",  // existing, copy confirmed
+      "chat.toolDock.label", // new this phase
+      "chat.tasks.title", // existing, copy updated
+      "chat.statusPill.nominal", // existing, copy confirmed
       "topbar.langSwitcherLabel", // existing, reused by LangSwitch
-      "nav.settings",             // existing, reused by the tool dock
+      "nav.settings", // existing, reused by the tool dock
     ]) {
       expect(keys(en)).toContain(key);
       expect(keys(cs)).toContain(key);
@@ -919,12 +999,13 @@ Expected: FAIL if any key is one-sided or missing.
 - [ ] **Step 3: Complete both catalogs**
 
 In **both** files, per the spec §7 table:
+
 - Add `chat.toolDock.label` → `Nástroje` (cs) / `Tools` (en) — the `ChatToolDock` `<nav>` aria-label consumes it.
 - Update `chat.tasks.title` copy → `Běžící úlohy` (cs, was `Tasky`) / `Running tasks` (en, was `Tasks`).
 - Confirm `chat.statusPill.nominal` → `Nominální` (cs) / `Nominal` (en); repair if it drifted.
 - **Keep** `chat.close` — the Close button is gone (Task 6) but `CoreOverviewDialog` still reads `tChat("close")` for its dialog-close aria-label. Do not delete it.
 - Do **not** touch `topbar.langSwitcherLabel` or `nav.settings` — reused verbatim.
-Fix any other drift the parity test surfaces.
+  Fix any other drift the parity test surfaces.
 
 - [ ] **Step 4: Run parity test to verify pass**
 
@@ -971,6 +1052,7 @@ Expected: builds; the `GlassSurface` story renders on the scene background.
 - [ ] **Step 5: Live `:3000` verification (mandatory — jsdom cannot catch this)**
 
 Ensure the dev server runs (`pnpm web:dev`; do not kill an already-running one). In a real browser load `http://localhost:3000/chat` and confirm every item in the spec's live-verification checklist:
+
 - glass pills are actually translucent (backdrop blur visible over the moving scene, not opaque) — this also proves `--gradient-glass`/`--blur-glass` reach the DOM (runtime injection via `tokensToCssVars` is the primary path; the `@theme` declaration is the SSR default);
 - the `LimitsRings` glass pill does not read as a nested double surface (its trigger is `Pressable`+`Container`, no own `Card`; if it looks nested anyway, drop the glass wrap — the popover keeps its `Card`);
 - the tool dock is clickable — each icon navigates to its HUD route (Companies → `/companies` loads);
@@ -978,11 +1060,12 @@ Ensure the dev server runs (`pnpm web:dev`; do not kill an already-running one).
 - the language switch flips the UI copy (cs ⇄ en) and persists on reload;
 - task cards hover-lift and the hue rail is coloured; a card click opens the detail column;
 - New-chat (trash) and Voice toggle live in the composer, not the top bar; no Close button anywhere.
-Capture one screenshot after first paint. (Avoid the `.playwright-mcp/` Fast-Refresh trap — screenshot once the page is loaded.)
+  Capture one screenshot after first paint. (Avoid the `.playwright-mcp/` Fast-Refresh trap — screenshot once the page is loaded.)
 
 - [ ] **Step 6: Fix any live defect, re-run the relevant gate, commit**
 
 If the live pass surfaces a defect (a `"use client"` gap, `pointer-events` blocking clicks, a CSS-liveness miss — the class of bug jsdom cannot see), fix it, re-run the affected gate, and commit:
+
 ```bash
 rtk git add apps/web libs && rtk git commit -m "fix(chat): live-verify corrections for immersive chrome"
 ```

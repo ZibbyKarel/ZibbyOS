@@ -25,7 +25,9 @@ export interface FallbackGroup {
  * into an `AGENT_ID_REGEX`-safe id, `auto-`-prefixed so a machine-generated
  * candidate never collides with a hand-authored agent's id namespace.
  */
-export function candidateAgentId(group: Pick<FallbackGroup, "terms" | "normalizedSummary">): string {
+export function candidateAgentId(
+  group: Pick<FallbackGroup, "terms" | "normalizedSummary">,
+): string {
   const dominant = group.terms.slice(0, MAX_DOMINANT_TERMS);
   const basis = dominant.length > 0 ? dominant.join("-") : group.normalizedSummary;
   const slug = basis

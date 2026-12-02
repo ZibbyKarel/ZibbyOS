@@ -16,13 +16,13 @@ public Request URL to expose. A single bot token is all that's needed.
 2. Name it (e.g. `ZIBBY`) and pick the team's workspace.
 3. **OAuth & Permissions** → **Scopes** → **Bot Token Scopes**, add:
 
-   | Scope             | Why                                                  |
-   | ----------------- | ----------------------------------------------------- |
-   | `channels:history` | read messages in public channels                     |
-   | `groups:history`   | read messages in private channels                    |
-   | `im:history`       | read direct messages (skip if DMs aren't in scope)   |
-   | `mpim:history`     | read group DMs (skip if not needed)                  |
-   | `channels:read`    | resolve channel names → IDs                          |
+   | Scope              | Why                                                     |
+   | ------------------ | ------------------------------------------------------- |
+   | `channels:history` | read messages in public channels                        |
+   | `groups:history`   | read messages in private channels                       |
+   | `im:history`       | read direct messages (skip if DMs aren't in scope)      |
+   | `mpim:history`     | read group DMs (skip if not needed)                     |
+   | `channels:read`    | resolve channel names → IDs                             |
    | `chat:write`       | post replies (Tier-2 auto-reply, Tier-3 approved reply) |
 
 4. **Install to Workspace** → approve. Copy the **Bot User OAuth Token**
@@ -120,11 +120,11 @@ Mandate**: `http://localhost:3000/settings?tab=mandate` (or
 
 ## Troubleshooting
 
-| Symptom                                   | Likely cause                                                             |
-| ------------------------------------------ | --------------------------------------------------------------------------- |
-| Test fails with `not_in_channel`           | Bot wasn't invited to that channel — repeat step 2                       |
-| Test fails with `missing_scope`            | An OAuth scope wasn't added/reinstalled — repeat step 1, then reinstall  |
-| Test says `invalid_auth` / `token_revoked` | Token was regenerated or the app was uninstalled — issue a fresh token   |
-| Status stuck on `disconnected`             | No credentials saved yet, or `channelTickMs` is `0`                      |
-| Messages aren't arriving                   | Wrong channel ID, or `channelTickMs` is `0` (polling paused)             |
-| Replies never get sent automatically       | Expected until `mandate.reply` is enabled for this channel — see step 7  |
+| Symptom                                    | Likely cause                                                            |
+| ------------------------------------------ | ----------------------------------------------------------------------- |
+| Test fails with `not_in_channel`           | Bot wasn't invited to that channel — repeat step 2                      |
+| Test fails with `missing_scope`            | An OAuth scope wasn't added/reinstalled — repeat step 1, then reinstall |
+| Test says `invalid_auth` / `token_revoked` | Token was regenerated or the app was uninstalled — issue a fresh token  |
+| Status stuck on `disconnected`             | No credentials saved yet, or `channelTickMs` is `0`                     |
+| Messages aren't arriving                   | Wrong channel ID, or `channelTickMs` is `0` (polling paused)            |
+| Replies never get sent automatically       | Expected until `mandate.reply` is enabled for this channel — see step 7 |

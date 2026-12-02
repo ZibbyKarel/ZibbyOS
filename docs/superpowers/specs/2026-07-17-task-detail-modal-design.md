@@ -15,6 +15,7 @@ at every viewport size, mirroring `SubsystemDrawer` exactly. `RunDetail` (the bo
 unchanged; only the chrome around it changes.
 
 **Explicitly in scope:**
+
 - Full-screen backdrop (blur + dim + fade) — same values as `SubsystemDrawer`'s
   (`backdropStyle`), replacing the current docked-wrapper positioning
 - Centered panel, re-sized from "docked, viewport-minus-rail wide" to the same fixed
@@ -29,6 +30,7 @@ unchanged; only the chrome around it changes.
 - `prefers-reduced-motion`: fade-only, no scale/translate, both directions
 
 **Explicitly out of scope:**
+
 - `RunDetail` internals (shared with `/runs` — untouched)
 - The two-column FLIP layout (`VcTaskDetail` in `design/Z.I.B.B.Y/zibby/velin-c-tasks.jsx`)
   — already descoped by the phase-122 D2 decision (kept single-column, `RunDetail` reused);
@@ -43,7 +45,7 @@ unchanged; only the chrome around it changes.
 
 **Decision: modify `ChatTaskDetailColumn` in place; no new component, no DS primitive.**
 Same reasoning as phase 125: exactly one consumer (`ChatScreen.tsx`), animation values
-are shared with `SubsystemDrawer` only by *value*, not by a shared component — each
+are shared with `SubsystemDrawer` only by _value_, not by a shared component — each
 detail surface keeps its own local phase state and its own copy of the
 `backdropStyle`/`panelTransitionStyle`-shaped helpers (the two components already
 don't share code today; this phase doesn't introduce sharing either. If a third such
@@ -56,6 +58,7 @@ before).
 ## 3. Visual spec (verbatim values — identical to `SubsystemDrawer`, phase 125)
 
 ### Backdrop
+
 - `position: fixed; inset: 0` — full viewport, sits below the panel in stacking order
 - `background: rgba(11, 14, 19, 0.55)`
 - `backdrop-filter: blur(14px) saturate(140%)`
@@ -63,6 +66,7 @@ before).
 - Click on backdrop → close
 
 ### Panel
+
 Reuses the existing `Panel elevated` component as-is — no new surface styling needed,
 just re-centered instead of docked right.
 
@@ -72,13 +76,16 @@ just re-centered instead of docked right.
   `--shadow-elevated`.
 
 ### Sequence
+
 Both backdrop and panel animations start in the same frame — no stagger (180ms backdrop
 / 220ms panel run concurrently).
 
 ### Close
+
 Exact reverse of the enter transition, 140ms, ease-in, on both backdrop and panel.
 
 ### Reduced motion
+
 Under `prefers-reduced-motion: reduce`, both enter and exit collapse to **opacity only**
 — no `scale`/`translate` on the panel.
 

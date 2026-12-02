@@ -11,17 +11,17 @@ z předchozí verze.
 
 ## Změny od 2026-08-01 — souhrn
 
-| Oblast | Nový design | Stav |
-| --- | --- | --- |
-| Commands | `ZIBBY Commands.html` (P0 #1) | **částečně vyřešeno** — katalog/detail/create existuje, chybí pár polí a stavů |
-| Companies — super-entita + tým | `ZIBBY Companies.html` (P0 #2) | **částečně vyřešeno** — zjednodušený rozpočet, chybí inline editace týmu |
-| Companies — link/unlink projektů | `ZIBBY Companies.html` (P0 #2) | **vyřešeno** — bullet smazán |
-| Hooks | `ZIBBY Hooks.html` (P0 #3) | **částečně vyřešeno** — chybí 3 eventy, id pole, podmíněný matcher |
-| MCP servery | `ZIBBY MCP servery.html` (P0 #4) | **částečně vyřešeno** — chybí `args`/`headers`/auth token; navíc přidává fiktivní scope/test-connection |
-| Signály | `ZIBBY Signály.html` (P0 #5) | **částečně vyřešeno** — jiný datový model druhu signálu než reálný registr |
-| Handoff | `ZIBBY Handoff.html` (P0 #6) | **částečně vyřešeno** — chybí severity dropdown, popisky, aktivní/neaktivní toggle |
-| Pipelines (9 nálezů) | `pipeline-graph.jsx`/`pipelines.jsx` update | **beze změny stavu** — obsah existuje, ale nedosažitelný (jen mimo-rozsahové `ZIBBY Velin.html`) |
-| Automatizace (8 nálezů) | `automations.jsx` update | **beze změny stavu** — obsah existuje (3 nálezy by šly zavřít), ale nedosažitelný (jen `ZIBBY Velin.html`) |
+| Oblast                           | Nový design                                 | Stav                                                                                                       |
+| -------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Commands                         | `ZIBBY Commands.html` (P0 #1)               | **částečně vyřešeno** — katalog/detail/create existuje, chybí pár polí a stavů                             |
+| Companies — super-entita + tým   | `ZIBBY Companies.html` (P0 #2)              | **částečně vyřešeno** — zjednodušený rozpočet, chybí inline editace týmu                                   |
+| Companies — link/unlink projektů | `ZIBBY Companies.html` (P0 #2)              | **vyřešeno** — bullet smazán                                                                               |
+| Hooks                            | `ZIBBY Hooks.html` (P0 #3)                  | **částečně vyřešeno** — chybí 3 eventy, id pole, podmíněný matcher                                         |
+| MCP servery                      | `ZIBBY MCP servery.html` (P0 #4)            | **částečně vyřešeno** — chybí `args`/`headers`/auth token; navíc přidává fiktivní scope/test-connection    |
+| Signály                          | `ZIBBY Signály.html` (P0 #5)                | **částečně vyřešeno** — jiný datový model druhu signálu než reálný registr                                 |
+| Handoff                          | `ZIBBY Handoff.html` (P0 #6)                | **částečně vyřešeno** — chybí severity dropdown, popisky, aktivní/neaktivní toggle                         |
+| Pipelines (9 nálezů)             | `pipeline-graph.jsx`/`pipelines.jsx` update | **beze změny stavu** — obsah existuje, ale nedosažitelný (jen mimo-rozsahové `ZIBBY Velin.html`)           |
+| Automatizace (8 nálezů)          | `automations.jsx` update                    | **beze změny stavu** — obsah existuje (3 nálezy by šly zavřít), ale nedosažitelný (jen `ZIBBY Velin.html`) |
 
 Šest ze sedmi nových zdrojů (Commands/Companies/Hooks/MCP/Signály/Handoff) má
 **vlastní dedikovaný mockup**, který je skutečně vykresluje jako scénu — tyto
@@ -85,23 +85,23 @@ níže zůstávají beze změny, jen s poznámkou u těch, kterých se update
 obsahově týká.)_
 
 - **Volný graf pipeline s tažením uzlů** — plnohodnotné canvas plátno s porty a paletou agentů; design má jen pevný lineární řetěz karet fází. `apps/web/features/pipelines/components/PipelineDialog/PipelineCanvas.tsx`, `AgentNode.tsx`
-  → *obsahově existovalo už předtím v `pipeline-graph.jsx`, tímto updatem nedotčeno; pořád nedosažitelné (viz poznámka výše).*
+  → _obsahově existovalo už předtím v `pipeline-graph.jsx`, tímto updatem nedotčeno; pořád nedosažitelné (viz poznámka výše)._
 - **Samostatný typ fáze "verify"** — deterministická fáze se shell-příkazy, bez agenta. `apps/web/features/pipelines/components/PipelineDialog/pipeline-graph.ts`
-  → *2026-08-02: `PG_KIND_META.verify` přidán tímto updatem — obsahově vyřešeno, ale nedosažitelné.*
+  → _2026-08-02: `PG_KIND_META.verify` přidán tímto updatem — obsahově vyřešeno, ale nedosažitelné._
 - **Verdikt/"qualify" fáze s driftTo routováním**. `libs/contracts/src/pipelines/pipeline.schema.ts`
-  → *2026-08-02: `qualify` uzel s jedním "top portem" (drift routing) přidán, ale modeluje jen jeden cíl, ne oddělené `to`/`driftTo` jako reálný `pipeline.schema.ts:41-42` — a je nedosažitelný.*
+  → _2026-08-02: `qualify` uzel s jedním "top portem" (drift routing) přidán, ale modeluje jen jeden cíl, ne oddělené `to`/`driftTo` jako reálný `pipeline.schema.ts:41-42` — a je nedosažitelný._
 - **Eskalace úsilí a "then" cíl po vyčerpání retry**. `apps/web/features/pipelines/components/PipelineDialog/EdgeControls.tsx`
-  → *tímto updatem nedotčeno (existovalo už dřív jako `escalate`/`then: 'park_for_review'`); nedosažitelné.*
+  → _tímto updatem nedotčeno (existovalo už dřív jako `escalate`/`then: 'park_for_review'`); nedosažitelné._
 - **Editovatelné handoff soubory (consumes/produces) na hranách**. `apps/web/features/pipelines/components/PipelineDialog/EdgeControls.tsx`
-  → *tímto updatem nedotčeno; nedosažitelné.*
+  → _tímto updatem nedotčeno; nedosažitelné._
 - **Vlastnící subsystém pipeline**. `apps/web/features/pipelines/components/PipelineCard/PipelineOwnerChip.tsx`
-  → *2026-08-02: `ownerSubsystem` select + badge přidány tímto updatem — obsahově vyřešeno, ale nedosažitelné.*
+  → _2026-08-02: `ownerSubsystem` select + badge přidány tímto updatem — obsahově vyřešeno, ale nedosažitelné._
 - **Duplikace pipeline**. `apps/web/features/pipelines/mutations/useDuplicatePipelineMutation.ts`
-  → *existovalo už dřív ("Duplikovat"), tímto updatem nedotčeno; nedosažitelné.*
+  → _existovalo už dřív ("Duplikovat"), tímto updatem nedotčeno; nedosažitelné._
 - **Nahrání obrázku pipeline, tlačítko "Spustit pipeline" a živý čítač pokusů (n/m)**. `apps/web/features/pipelines/Screen.tsx`
-  → *upload a run button existovaly už dřív; nově přidaný blok čítače pokusů v `PipelineRunModal` odkazuje na proměnné (`loopPhase`/`attempt`), které v daném scope nejsou deklarované — rozbitý/mrtvý kód, ne funkční doplněk. I kdyby fungoval, je nedosažitelný.*
+  → _upload a run button existovaly už dřív; nově přidaný blok čítače pokusů v `PipelineRunModal` odkazuje na proměnné (`loopPhase`/`attempt`), které v daném scope nejsou deklarované — rozbitý/mrtvý kód, ne funkční doplněk. I kdyby fungoval, je nedosažitelný._
 - **Výstupy/sinky (PR nebo soubor do projektu/vaultu)** na úrovni celé pipeline. `libs/contracts/src/pipelines/pipeline.schema.ts`
-  → *2026-08-02: `sinks`/`addSink` UI (PR/soubor → projekt/vault + název) přidáno tímto updatem, odpovídá `pipeline.schema.ts:155` — obsahově vyřešeno, ale nedosažitelné.*
+  → _2026-08-02: `sinks`/`addSink` UI (PR/soubor → projekt/vault + název) přidáno tímto updatem, odpovídá `pipeline.schema.ts:155` — obsahově vyřešeno, ale nedosažitelné._
 
 ### Projects
 
@@ -139,7 +139,7 @@ _(beze změny od 2026-08-01 — design k této sekci nic nového nepřidal)._
 - **Subsystémové přiřazení schválení (`Approval.ownerSubsystem`)**. `libs/contracts/src/approvals/approval.schema.ts`
 - **Hooks formulář: chybí 3 lifecycle eventy, žádné `id` pole, matcher není podmíněný, chybí prázdný/error/loading stav** — nový mockup (`ZIBBY Hooks.html`, P0 #3) má plnou CRUD kostru (list/create/edit/delete) — hlavní gap z 2026-08-01 je zavřený. Ale `HOOK_EVENTS` v designu má jen 6 z 9 reálných eventů (chybí `PreCompact`/`SessionStart`/`SessionEnd`); design nemá pole pro entity `id` (tiše ho odvozuje slugem ze jména a nikde ho nezamyká); matcher pole se renderuje vždy, zatímco reálný systém ho ukazuje jen pro tool-scoped eventy (`PreToolUse`/`PostToolUse`); a design nemá prázdný/error/loading stav seznamu. `libs/contracts/src/hooks/hook.schema.ts:21-31`, `apps/web/features/hooks/components/HookFormFields.tsx:28-41,80,144-178`, `apps/web/features/hooks/Screen.tsx:37-57` vs `design/Z.I.B.B.Y/zibby/hooks.jsx:5,71,136`.
 - **MCP servery: formulář nemodeluje `args`/`headers`, žádné pole pro auth token, a přidává fiktivní „scope"/„Test připojení", které backend nemá** — nový mockup (`ZIBBY MCP servery.html`, P0 #4) má CRUD kostru a správně tři reálné transporty (stdio/sse/http) — hlavní gap z 2026-08-01 je zavřený. Ale stdio formulář nemá oddělené pole pro `args` (jen "Příkaz"), http/sse formulář nemá `headers` (jen "URL"), a chybí write-only `authToken` pole — design místo toho na detailu vykresluje `env` páry jako čitelná data, v rozporu s write-only modelem (systém exponuje jen `hasCredentials`). Design navíc zavádí pole „scope" (user/project) a tlačítko „Test připojení", pro které kontrakt (`McpServerSchema`/`mcp.contract.ts`) nemá vůbec oporu — riziko, že se odsouhlasí UI pro schopnost, kterou backend nemá. `apps/web/features/mcp/components/McpServerFormFields.tsx:218-263`, `libs/contracts/src/mcp/mcp.schema.ts:17,39-40,97-104` vs `design/Z.I.B.B.Y/zibby/mcp.jsx:57,77-98,134-143`. _(Poznámka: fiktivní scope/test-connection je svou podstatou nález pro `design-only.md`, ne pro tento soubor — zaznamenáno tady jen jako vedlejší zjištění, `design-only.md` nebyl v tomto passu revidován.)_
-- **Signály: mockup nesedí s reálným modelem registru druhů signálu** — nový mockup (`ZIBBY Signály.html`, P0 #5) strukturálně pokrývá všechny tři trasy (list/create/detail) — hlavní gap z 2026-08-01 je zavřený. Ale design zavádí fixní pětici obecných typů (`SIGNAL_KINDS`: event/threshold/schedule/webhook/manual) a druhou vrstvu instancí se stavem `active`/`paused`, zatímco reálný systém má plochý registr `HandoffSignalKind` s producentským subsystémem (`from`), `severityBearing` přepínačem a `status: builtin|pending|active` jako životním cyklem *registrace druhu*, ne přepínatelným stavem instance. Create formulář designu nemá producer/subsystem picker ani `severityBearing`; detail designu nemá odkaz na Forge build task ani rozlišení built-in vs. operátorský druh signálu. `libs/contracts/src/handoff/handoff.schema.ts:141-155`, `apps/web/features/signals/components/SignalCreateForm.tsx:186-219`, `SignalDetailScreen.tsx:173-204` vs `design/Z.I.B.B.Y/zibby/signals.jsx`.
+- **Signály: mockup nesedí s reálným modelem registru druhů signálu** — nový mockup (`ZIBBY Signály.html`, P0 #5) strukturálně pokrývá všechny tři trasy (list/create/detail) — hlavní gap z 2026-08-01 je zavřený. Ale design zavádí fixní pětici obecných typů (`SIGNAL_KINDS`: event/threshold/schedule/webhook/manual) a druhou vrstvu instancí se stavem `active`/`paused`, zatímco reálný systém má plochý registr `HandoffSignalKind` s producentským subsystémem (`from`), `severityBearing` přepínačem a `status: builtin|pending|active` jako životním cyklem _registrace druhu_, ne přepínatelným stavem instance. Create formulář designu nemá producer/subsystem picker ani `severityBearing`; detail designu nemá odkaz na Forge build task ani rozlišení built-in vs. operátorský druh signálu. `libs/contracts/src/handoff/handoff.schema.ts:141-155`, `apps/web/features/signals/components/SignalCreateForm.tsx:186-219`, `SignalDetailScreen.tsx:173-204` vs `design/Z.I.B.B.Y/zibby/signals.jsx`.
 - **Inline editor pravidel předávání (Handoff): mockup jen částečně pokrývá reálný editor** — nový mockup (`ZIBBY Handoff.html`, P0 #6) ukazuje mad-libs řádek „signál → cíl → tier" inline v simulovaném drawer podsystému (ne modal) — strukturálně sedí na reálné umístění (Subsystem drawer, tab „Předávání"), hlavní gap z 2026-08-01 je zavřený. Ale chybí dropdown závažnosti `(≥ severity)` mezi signálem a cílem, popisky/„pending" badge u signal-kind pickeru, a přepínač aktivní/neaktivní u každého pravidla (design má jen mazání). Design navíc míchá agenty do cílového pickeru, což reálný `HandoffTarget` typ (jen `subsystem`/`pipeline`) nepodporuje. `apps/web/features/handoff/components/HandoffRuleEditor.tsx:116-127,199-222`, `HandoffRuleRow.tsx:75-103` vs `design/Z.I.B.B.Y/zibby/handoff.jsx:47-62`.
 
 ### Overview / Voice / Briefing
@@ -179,21 +179,21 @@ zůstávají otevřené, jen s dated poznámkou u těch, kterých se update
 obsahově týká.)_
 
 - **Dva druhy spouštěče vedle sebe** — "Time triggers · cron" a "Event triggers · event", každý s vlastním editorem. `apps/web/features/automations/Screen.tsx:95-96,124-151`, `TriggerFields.tsx`
-  → *2026-08-02: cron/event přepínač přidán, ale editor je pořád jeden text `spec` input pro oba typy — reál má strukturovaný `ScheduleField` (den/čas) pro cron vs. uzavřený multi-select `AUTOMATION_EVENTS` pro event. Částečně vyřešeno, a nedosažitelné.*
+  → _2026-08-02: cron/event přepínač přidán, ale editor je pořád jeden text `spec` input pro oba typy — reál má strukturovaný `ScheduleField` (den/čas) pro cron vs. uzavřený multi-select `AUTOMATION_EVENTS` pro event. Částečně vyřešeno, a nedosažitelné._
 - **Bohatá množina systémových cílů automatizace** (`memory-distill`, `self-knowledge`, `sentinel-scan`, `loom-audit`, `post-merge-watch`, `review-learn`, `pattern-extract`, `gap-detect`, `agent-factory`). `apps/web/features/automations/components/AutomationCard.tsx:30-53,277-322`
-  → *2026-08-02: `SYS_TARGETS` (přesná shoda všech 9 jmen) + glyphy přidány — obsahově vyřešeno, ale nedosažitelné.*
+  → _2026-08-02: `SYS_TARGETS` (přesná shoda všech 9 jmen) + glyphy přidány — obsahově vyřešeno, ale nedosažitelné._
 - **„Task" automatizace se stejným composerem jako zadání úlohy**. `apps/web/features/automations/DetailScreen.tsx:92-112,166-178`
-  → *tímto updatem nedotčeno — design nemá cílový typ „task" vůbec (jen agent/pipeline/briefing/system).*
+  → _tímto updatem nedotčeno — design nemá cílový typ „task" vůbec (jen agent/pipeline/briefing/system)._
 - **Systémové vs. operátorovy automatizace s různými právy** (server-owned = jen rozvrh, bez mazání). `DetailScreen.tsx:40-52,73,128-138`
-  → *2026-08-02: badge „systémová" + zamčená pole (cíl/gate/prompt) přidány, ale design nikde nemá delete affordance vůbec — kontrast „operátor smí mazat, systémová ne" tedy chybí. Částečně vyřešeno, a nedosažitelné.*
+  → _2026-08-02: badge „systémová" + zamčená pole (cíl/gate/prompt) přidány, ale design nikde nemá delete affordance vůbec — kontrast „operátor smí mazat, systémová ne" tedy chybí. Částečně vyřešeno, a nedosažitelné._
 - **Poctivé zobrazení dalšího běhu** — vypnutá automatizace nikdy neukazuje fantomový „příští běh", žádný syrový cron výraz. `AutomationCard.tsx:106-118`
-  → *2026-08-02: `honestNextRun` (`— (vypnuto)` když je off) přidán — obsahově vyřešeno, ale nedosažitelné.*
+  → _2026-08-02: `honestNextRun` (`— (vypnuto)` když je off) přidán — obsahově vyřešeno, ale nedosažitelné._
 - **Ruční spuštění nezávisle na rozvrhu** ("Run now"). `AutomationCard.tsx:214-224`, `DetailScreen.tsx:118-127`
-  → *2026-08-02: tlačítko „Spustit teď" na kartě přidáno — strukturálně vyřešeno, a nedosažitelné.*
+  → _2026-08-02: tlačítko „Spustit teď" na kartě přidáno — strukturálně vyřešeno, a nedosažitelné._
 - **Banner o autonomii nad seznamem**. `apps/web/features/automations/Screen.tsx:106-112`
-  → *2026-08-02: banner přidán — obsahově vyřešeno, ale nedosažitelné.*
+  → _2026-08-02: banner přidán — obsahově vyřešeno, ale nedosažitelné._
 - **Gramatika vytvoření vs. úpravy oddělená napříč obrazovkami**. `Screen.tsx:63-75`
-  → *tímto updatem nedotčeno — potvrzeno beze změny. Design jde spíš opačným směrem: jeden `AutomationDialog` s `editing` propem řeší create i edit v jednom modalu, zatímco reál odděluje create-dialog od samostatné edit-page.*
+  → _tímto updatem nedotčeno — potvrzeno beze změny. Design jde spíš opačným směrem: jeden `AutomationDialog` s `editing` propem řeší create i edit v jednom modalu, zatímco reál odděluje create-dialog od samostatné edit-page._
 
 ### Velin-B (starší HUD "Přehled", částečně přenesený do Chatu)
 

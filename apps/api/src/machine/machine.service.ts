@@ -248,7 +248,9 @@ export class MachineService implements OnModuleInit, ResumableRunner {
     }
     const stat = await fs.stat(folder).catch(() => null);
     if (!stat?.isDirectory()) {
-      throw new MachineActionRejectedError(`folder does not exist or is not a directory: ${folder}`);
+      throw new MachineActionRejectedError(
+        `folder does not exist or is not a directory: ${folder}`,
+      );
     }
     // Renames operate on basenames only — a separator would let a name escape the folder.
     if (/[/\\]/.test(find) || /[/\\]/.test(replace)) {

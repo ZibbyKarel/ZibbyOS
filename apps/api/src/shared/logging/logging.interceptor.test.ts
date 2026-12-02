@@ -73,8 +73,10 @@ describe("LoggingInterceptor", () => {
     await firstValueFrom(interceptor.intercept(context, handler));
 
     expect(scoped.info).toHaveBeenCalledTimes(2);
-    const [requestLine, requestMeta] = (scoped.info as ReturnType<typeof vi.fn>).mock
-      .calls[0] as [string, Record<string, unknown>];
+    const [requestLine, requestMeta] = (scoped.info as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      string,
+      Record<string, unknown>,
+    ];
     expect(requestLine).toBe("→ PUT /api/projects/abc");
     expect(requestMeta.body).toContain("[redacted]");
     expect(requestMeta.body).not.toContain("hunter2");

@@ -1,1 +1,13 @@
-{"kind":"skill","runId":"photo-cull_1780555587162_41001","skillId":"photo-cull","status":"error","pct":38,"prompt":"Vyber nejlepší z víkendového focení","project":"home-ops","cwd":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/photo-cull_1780555587162","startedAt":"2026-06-04T06:46:27.162Z","pid":41001,"logFile":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/photo-cull_1780555587162_41001.log"}
+{
+  "kind": "skill",
+  "runId": "photo-cull_1780555587162_41001",
+  "skillId": "photo-cull",
+  "status": "error",
+  "pct": 38,
+  "prompt": "Vyber nejlepší z víkendového focení",
+  "project": "home-ops",
+  "cwd": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/photo-cull_1780555587162",
+  "startedAt": "2026-06-04T06:46:27.162Z",
+  "pid": 41001,
+  "logFile": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/photo-cull_1780555587162_41001.log"
+}

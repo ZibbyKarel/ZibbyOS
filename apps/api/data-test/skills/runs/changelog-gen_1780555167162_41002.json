@@ -1,1 +1,13 @@
-{"kind":"skill","runId":"changelog-gen_1780555167162_41002","skillId":"changelog-gen","status":"interrupted","pct":22,"prompt":"Changelog od v0.4.0","project":"zibby-core","cwd":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/changelog-gen_1780555167162","startedAt":"2026-06-04T06:39:27.162Z","pid":41002,"logFile":"/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/changelog-gen_1780555167162_41002.log"}
+{
+  "kind": "skill",
+  "runId": "changelog-gen_1780555167162_41002",
+  "skillId": "changelog-gen",
+  "status": "interrupted",
+  "pct": 22,
+  "prompt": "Changelog od v0.4.0",
+  "project": "zibby-core",
+  "cwd": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/changelog-gen_1780555167162",
+  "startedAt": "2026-06-04T06:39:27.162Z",
+  "pid": 41002,
+  "logFile": "/Users/zibby/Workspace/z.i.b.b.y/apps/api/data/skills/runs/changelog-gen_1780555167162_41002.log"
+}

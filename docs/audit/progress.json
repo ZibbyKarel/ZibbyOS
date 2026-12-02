@@ -24,9 +24,7 @@
     {
       "id": "web-runs-components",
       "app": "web",
-      "paths": [
-        "apps/web/features/runs/components"
-      ],
+      "paths": ["apps/web/features/runs/components"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/web-runs-components.md",
@@ -59,9 +57,7 @@
     {
       "id": "web-tasks-components",
       "app": "web",
-      "paths": [
-        "apps/web/features/tasks/components"
-      ],
+      "paths": ["apps/web/features/tasks/components"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/web-tasks-components.md",
@@ -93,9 +89,7 @@
     {
       "id": "web-projects-components",
       "app": "web",
-      "paths": [
-        "apps/web/features/projects/components"
-      ],
+      "paths": ["apps/web/features/projects/components"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/web-projects-components.md",
@@ -109,9 +103,7 @@
     {
       "id": "web-pipelines",
       "app": "web",
-      "paths": [
-        "apps/web/features/pipelines"
-      ],
+      "paths": ["apps/web/features/pipelines"],
       "status": "done",
       "assigned_model": "opus",
       "result_file": ".audit/batches/web-pipelines.md",
@@ -125,9 +117,7 @@
     {
       "id": "web-subsystems",
       "app": "web",
-      "paths": [
-        "apps/web/features/subsystems"
-      ],
+      "paths": ["apps/web/features/subsystems"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/web-subsystems.md",
@@ -141,9 +131,7 @@
     {
       "id": "web-agents",
       "app": "web",
-      "paths": [
-        "apps/web/features/agents"
-      ],
+      "paths": ["apps/web/features/agents"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/web-agents.md",
@@ -157,9 +145,7 @@
     {
       "id": "web-automations",
       "app": "web",
-      "paths": [
-        "apps/web/features/automations"
-      ],
+      "paths": ["apps/web/features/automations"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/web-automations.md",
@@ -173,9 +159,7 @@
     {
       "id": "web-integrations",
       "app": "web",
-      "paths": [
-        "apps/web/features/integrations"
-      ],
+      "paths": ["apps/web/features/integrations"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/web-integrations.md",
@@ -189,9 +173,7 @@
     {
       "id": "web-companies",
       "app": "web",
-      "paths": [
-        "apps/web/features/companies"
-      ],
+      "paths": ["apps/web/features/companies"],
       "status": "done",
       "assigned_model": "haiku",
       "result_file": ".audit/batches/web-companies.md",
@@ -205,10 +187,7 @@
     {
       "id": "web-gates-approvals",
       "app": "web",
-      "paths": [
-        "apps/web/features/gates",
-        "apps/web/features/approvals"
-      ],
+      "paths": ["apps/web/features/gates", "apps/web/features/approvals"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/web-gates-approvals.md",
@@ -222,9 +201,7 @@
     {
       "id": "web-memory",
       "app": "web",
-      "paths": [
-        "apps/web/features/memory"
-      ],
+      "paths": ["apps/web/features/memory"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/web-memory.md",
@@ -238,9 +215,7 @@
     {
       "id": "web-overview",
       "app": "web",
-      "paths": [
-        "apps/web/features/overview"
-      ],
+      "paths": ["apps/web/features/overview"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/web-overview.md",
@@ -254,9 +229,7 @@
     {
       "id": "web-settings",
       "app": "web",
-      "paths": [
-        "apps/web/features/settings"
-      ],
+      "paths": ["apps/web/features/settings"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/web-settings.md",
@@ -270,10 +243,7 @@
     {
       "id": "web-skills-commands",
       "app": "web",
-      "paths": [
-        "apps/web/features/skills",
-        "apps/web/features/commands"
-      ],
+      "paths": ["apps/web/features/skills", "apps/web/features/commands"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/web-skills-commands.md",
@@ -287,11 +257,7 @@
     {
       "id": "web-mcp-chains-hooks",
       "app": "web",
-      "paths": [
-        "apps/web/features/mcp",
-        "apps/web/features/chains",
-        "apps/web/features/hooks"
-      ],
+      "paths": ["apps/web/features/mcp", "apps/web/features/chains", "apps/web/features/hooks"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/web-mcp-chains-hooks.md",
@@ -374,9 +340,7 @@
     {
       "id": "libs-forms",
       "app": "web",
-      "paths": [
-        "libs/forms/src"
-      ],
+      "paths": ["libs/forms/src"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/libs-forms.md",
@@ -602,9 +566,7 @@
     {
       "id": "api-channels-adapters",
       "app": "api",
-      "paths": [
-        "apps/api/src/channels/adapters"
-      ],
+      "paths": ["apps/api/src/channels/adapters"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/api-channels-adapters.md",
@@ -650,9 +612,7 @@
     {
       "id": "api-chat",
       "app": "api",
-      "paths": [
-        "apps/api/src/chat"
-      ],
+      "paths": ["apps/api/src/chat"],
       "status": "done",
       "assigned_model": "opus",
       "result_file": ".audit/batches/api-chat.md",
@@ -666,9 +626,7 @@
     {
       "id": "api-projects",
       "app": "api",
-      "paths": [
-        "apps/api/src/projects"
-      ],
+      "paths": ["apps/api/src/projects"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/api-projects.md",
@@ -682,10 +640,7 @@
     {
       "id": "api-agents-factory",
       "app": "api",
-      "paths": [
-        "apps/api/src/agents",
-        "apps/api/src/agent-factory"
-      ],
+      "paths": ["apps/api/src/agents", "apps/api/src/agent-factory"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/api-agents-factory.md",
@@ -699,9 +654,7 @@
     {
       "id": "api-goals",
       "app": "api",
-      "paths": [
-        "apps/api/src/goals"
-      ],
+      "paths": ["apps/api/src/goals"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/api-goals.md",
@@ -715,11 +668,7 @@
     {
       "id": "api-budget-limits",
       "app": "api",
-      "paths": [
-        "apps/api/src/budget",
-        "apps/api/src/limits",
-        "apps/api/src/limits-resume"
-      ],
+      "paths": ["apps/api/src/budget", "apps/api/src/limits", "apps/api/src/limits-resume"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/api-budget-limits.md",
@@ -733,11 +682,7 @@
     {
       "id": "api-activity-briefing",
       "app": "api",
-      "paths": [
-        "apps/api/src/activity",
-        "apps/api/src/activity-view",
-        "apps/api/src/briefing"
-      ],
+      "paths": ["apps/api/src/activity", "apps/api/src/activity-view", "apps/api/src/briefing"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/api-activity-briefing.md",
@@ -751,10 +696,7 @@
     {
       "id": "api-automations-chains",
       "app": "api",
-      "paths": [
-        "apps/api/src/automations",
-        "apps/api/src/chains"
-      ],
+      "paths": ["apps/api/src/automations", "apps/api/src/chains"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/api-automations-chains.md",
@@ -787,11 +729,7 @@
     {
       "id": "api-monitors-events-discovery",
       "app": "api",
-      "paths": [
-        "apps/api/src/monitors",
-        "apps/api/src/events",
-        "apps/api/src/discovery"
-      ],
+      "paths": ["apps/api/src/monitors", "apps/api/src/events", "apps/api/src/discovery"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/api-monitors-events-discovery.md",
@@ -805,10 +743,7 @@
     {
       "id": "api-machine-workspace",
       "app": "api",
-      "paths": [
-        "apps/api/src/machine",
-        "apps/api/src/workspace"
-      ],
+      "paths": ["apps/api/src/machine", "apps/api/src/workspace"],
       "status": "done",
       "assigned_model": "opus",
       "result_file": ".audit/batches/api-machine-workspace.md",
@@ -822,11 +757,7 @@
     {
       "id": "api-shared-root",
       "app": "api",
-      "paths": [
-        "apps/api/src/shared",
-        "apps/api/src/app.module.ts",
-        "apps/api/src/main.ts"
-      ],
+      "paths": ["apps/api/src/shared", "apps/api/src/app.module.ts", "apps/api/src/main.ts"],
       "status": "done",
       "assigned_model": "sonnet",
       "result_file": ".audit/batches/api-shared-root.md",
@@ -840,10 +771,7 @@
     {
       "id": "api-integrations-companies",
       "app": "api",
-      "paths": [
-        "apps/api/src/integrations",
-        "apps/api/src/companies"
-      ],
+      "paths": ["apps/api/src/integrations", "apps/api/src/companies"],
       "status": "done",
       "assigned_model": "haiku",
       "result_file": ".audit/batches/api-integrations-companies.md",
@@ -897,11 +825,7 @@
     {
       "id": "api-subsystems-system-health",
       "app": "api",
-      "paths": [
-        "apps/api/src/subsystems",
-        "apps/api/src/system",
-        "apps/api/src/health"
-      ],
+      "paths": ["apps/api/src/subsystems", "apps/api/src/system", "apps/api/src/health"],
       "status": "done",
       "assigned_model": "haiku",
       "result_file": ".audit/batches/api-subsystems-system-health.md",
