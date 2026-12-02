@@ -74,14 +74,16 @@ afterEach(() => {
 
 describe("IssueSheet", () => {
   it("offers process for a new item (opens the new-task sheet linked to the issue); the title links to the source", () => {
+    const onClose = vi.fn();
     hooks.items = [item("todo")];
-    renderWithProviders(<IssueSheet anchor={anchor} id="p/i1" onClose={() => {}} />);
+    renderWithProviders(<IssueSheet anchor={anchor} id="p/i1" onClose={onClose} />);
     expect(screen.getByTestId(AnchoredSheetTestId.Title)).toHaveTextContent("Fix login");
     const link = screen.getByTestId(AnchoredSheetTestId.TitleLink);
     expect(link).toHaveAttribute("href", "https://jira.test/ZB-1");
     expect(link).toHaveAttribute("target", "_blank");
     expect(screen.queryByText(/Otevřít v Jira/)).toBeNull();
     fireEvent.click(screen.getByText("Zpracovat do úkolu"));
+    expect(onClose).toHaveBeenCalled();
     expect(openNewTask).toHaveBeenCalledWith({ issue: expect.objectContaining({ id: "i1" }) });
   });
 

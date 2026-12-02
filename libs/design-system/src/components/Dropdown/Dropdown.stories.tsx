@@ -47,6 +47,7 @@ const meta: Meta<typeof Dropdown> = {
     size: { control: "radio", options: ["sm", "md"] },
     tone: { control: "select", options: ["neutral", "accent", "ok", "warn", "bad", "run"] },
     invalid: { control: "boolean" },
+    disabled: { control: "boolean" },
     compact: { control: "boolean" },
   },
 };
@@ -202,6 +203,11 @@ export const Overview: Story = {
       </div>
     );
   },
+};
+
+export const Disabled: Story = {
+  args: { disabled: true },
+  render: (args) => <Dropdown {...args} multi={false} onChange={() => {}} value="opus" />,
 };
 
 export const Playground: Story = {

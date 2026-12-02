@@ -135,7 +135,13 @@ export function IssueSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
   const primary =
     // Processing is offered only before the first run; after that the runs list carries the issue.
     status === "new" && item.runs.length === 0 ? (
-      <SheetAction intent="primary" onClick={() => openNewTask({ issue: item })}>
+      <SheetAction
+        intent="primary"
+        onClick={() => {
+          onClose();
+          openNewTask({ issue: item });
+        }}
+      >
         {t("bridge.sheet.issue.process")}
       </SheetAction>
     ) : status === "waiting" ? (

@@ -166,7 +166,7 @@ Row primitive today: `DS/components/BoardRow/BoardRow.tsx` (tone -> **coloured l
 ### c11. TODO — design: Paper (`paper`), T3
 
 - File: `F/widgets/TodoWidget.tsx`. Data: `useTodoQuery`, `useCreateTodoMutation`, `useDeleteTodoMutation`.
-- Keep: row text + age; actions Open in Slack (if `sourceUrl`), **Implement** (-> `/work/tasks/new?text=&title=&todo=<id>`), Delete (no confirm); header `+` toggles the `CommandLine` composer (mentions `@` agents/workflows/departments, `/` skills, `#` company/team/project; Enter submits; clears on success); no sheet; count = items; no `failed` handling.
+- Keep: row text + age; actions Open in Slack (if `sourceUrl`), **Implement** (-> opens the new-task sheet with `text`, `title`, `todo=<id>`), Delete (no confirm); header `+` toggles the `CommandLine` composer (mentions `@` agents/workflows/departments, `/` skills, `#` company/team/project; Enter submits; clears on success); no sheet; count = items; no `failed` handling.
 - Design: lined paper, checkbox (done = strike), inline add input, `@mentions` blue. **No done/checked state in app** (item is deleted or converted) (G-120); no per-row actions in design (A, keep).
 
 ### c12. Quick actions — design: Chip palette (`chipPalette`), T3
@@ -254,7 +254,7 @@ Files in `F/components/sheets/`. "Hooks" list the data layer to leave untouched.
 ### f3. Issue (`IssueSheet.tsx`) — design: Issue (480 px)
 
 - Header: `kind` = `ISSUE . <source> . <itemKey>` (copyable); title links to source URL; chip `epicChip{key}` or `noEpic`; state label = source status name (or `inboxPage.status.<status>`).
-- Actions: Chat about; one primary by state: new & no runs -> "Process" (`newTaskFromIssueHref`), waiting -> "Respond" (`issueHref`), running with task -> "View run" (`/work/tasks/:id`).
+- Actions: Chat about; one primary by state: new & no runs -> "Process" (opens the new-task sheet with `issue`), waiting -> "Respond" (`issueHref`), running with task -> "View run" (`/work/tasks/:id`).
 - Body: `MetricStrip` State, ZIBBY state (when source state shown), Project, Updated; waiting + `lastFailureReason` -> `NeedsYouCard`; Runs (`EntityRunList` newest first, "Implementation . #pr"); `DetailTable` Epic, Team, Source, PR (internal opener / external link); Description (Markdown escapeHtml, `noDescription`).
 - Hooks: `useInboxItemsQuery`, `useInboxPrsQuery`, `useTeamsQuery`.
 - Design extras: "Co s tim dela Zibby" block, linked PR card, strip with Tym/Epic/Zdroj (present as table), primary "Odpovedet", "Zpracovat do tasku" always available (G-200), "Zobrazit beh".

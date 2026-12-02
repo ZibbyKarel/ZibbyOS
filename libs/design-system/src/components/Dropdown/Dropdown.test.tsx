@@ -26,6 +26,15 @@ describe("Dropdown", () => {
     expect(screen.getByTestId(DropdownTestId.Trigger)).toHaveClass("text-base");
   });
 
+  it("disabled makes the trigger inert and never opens the panel", async () => {
+    const user = userEvent.setup();
+    render(<Dropdown disabled onChange={vi.fn()} options={OPTIONS} value="cs" />);
+    const trigger = screen.getByTestId(DropdownTestId.Trigger);
+    expect(trigger).toBeDisabled();
+    await user.click(trigger);
+    expect(screen.queryByTestId(DropdownTestId.Panel)).toBeNull();
+  });
+
   it("plain drops the trigger border", () => {
     render(
       <Dropdown

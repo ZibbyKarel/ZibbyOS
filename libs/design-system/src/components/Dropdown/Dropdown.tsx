@@ -424,7 +424,7 @@ export function Dropdown<T extends string = string>(props: DropdownProps<T>) {
           size === "sm" || size === "xs" ? "px-2.5 py-1 text-sm" : "px-[11px] py-2 text-base",
         ),
     plain && !isField
-      ? "border-transparent bg-transparent text-ink-3 hover:text-ink !px-1.5 !py-0.5 !text-[12px] !font-normal"
+      ? "border-transparent bg-transparent text-ink-3 !px-1.5 !py-0.5 !text-[12px] !font-normal enabled:hover:text-ink"
       : open
         ? "border-ink-3 bg-panel"
         : invalid

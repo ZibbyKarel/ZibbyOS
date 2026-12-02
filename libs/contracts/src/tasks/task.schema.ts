@@ -1137,7 +1137,7 @@ export const CreateTaskInputSchema = z.object({
   engine: AiEngineSchema.optional(),
   engineModel: z.string().min(1).optional(),
   /**
-   * The TODO note this task was created from (`/work/tasks/new?todo=<id>`). After the
+   * The TODO note this task was created from (the new-task sheet's `todo` preset). After the
    * task is created the server deletes that note — a missing note is ignored and a
    * failed delete never fails the create. Not persisted on the task.
    */
