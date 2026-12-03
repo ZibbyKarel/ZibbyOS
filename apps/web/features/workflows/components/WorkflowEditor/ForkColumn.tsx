@@ -1,5 +1,4 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { Container, Icon, Pressable, Typography } from "@zibby/design-system";
 import { useWdT } from "./useWdT";
 import type { GraphNode } from "../WorkflowDialog/workflow-graph";
@@ -18,6 +17,10 @@ export interface ForkColumnProps {
   branches: readonly Rect[];
   /** Child workflow id → display name. */
   workflowNames?: ReadonlyMap<string, string>;
+  /** Expanded group keys; an expanded branch is drawn by the canvas as a group instead. */
+  expanded?: ReadonlySet<string>;
+  /** Branch click: expand/collapse that branch's child workflow in place. */
+  onToggle?: (key: string, workflow: string) => void;
   selected: boolean;
   problem: boolean;
   onSelect: (id: string) => void;
@@ -25,7 +28,7 @@ export interface ForkColumnProps {
 
 /**
  * A `parallel` phase on the canvas: one card per branch (branch id + child workflow name,
- * a click opens that workflow), plus a small badge under the stack that selects the phase
+ * a click expands that workflow in place), plus a small badge under the stack that selects the phase
  * for the Inspector. Read-only: branches are edited in the recipe file.
  */
 export function ForkColumn({
@@ -33,18 +36,19 @@ export function ForkColumn({
   column,
   branches,
   workflowNames,
+  expanded,
+  onToggle,
   selected,
   problem,
   onSelect,
 }: ForkColumnProps) {
   const t = useWdT("workflowDetail.canvas");
-  const router = useRouter();
   const defs = node.branches ?? [];
   return (
     <>
       {branches.map((rect, i) => {
         const b = defs[i];
-        if (!b) return null;
+        if (!b || expanded?.has(`${node.id}:${b.id}`)) return null;
         const name = workflowNames?.get(b.workflow) ?? b.workflow;
         return (
           <Pressable
@@ -54,7 +58,7 @@ export function ForkColumn({
             key={b.id}
             onClick={(e) => {
               e.stopPropagation();
-              router.push(`/work/workflows/${encodeURIComponent(b.workflow)}`);
+              onToggle?.(`${node.id}:${b.id}`, b.workflow);
             }}
             style={{
               position: "absolute",

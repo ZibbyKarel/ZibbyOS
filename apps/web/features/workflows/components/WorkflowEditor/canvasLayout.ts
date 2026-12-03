@@ -36,53 +36,156 @@ export interface View {
   zoom: number;
 }
 
+/** Padding inside an expanded group and the height of its header strip. */
+export const GROUP_PAD = 16;
+export const GROUP_HEAD = 36;
+
+/** An in-place expanded child workflow: a bordered box enclosing the child's phases. */
+export interface GroupBox {
+  /** Path key (`phase`, `phase/child`, `fork:branch`) — what the expand state stores. */
+  key: string;
+  /** The parent phase id (or fork branch id) the group belongs to. */
+  title: string;
+  /** The child workflow id. */
+  workflow: string;
+  rect: Rect;
+  /** The child phases, left to right; `expanded` ones are drawn by their own group instead. */
+  items: { node: GraphNode; key: string; rect: Rect; expanded: boolean }[];
+}
+
 export interface Placement {
   /**
    * One rect per phase. A `parallel` phase's rect is its whole fork column (all branch cards
-   * stacked, centred on ROW_CY), so ports, loop arcs and bounds treat it like any card.
+   * stacked, centred on ROW_CY), so ports, loop arcs and bounds treat it like any card. An
+   * expanded phase's rect is its whole group box.
    */
   cards: Map<string, Rect>;
-  /** `parallel` phase id → its branch cards, top to bottom. */
+  /** `parallel` phase id → its branch cards (or expanded groups), top to bottom. */
   branches: Map<string, Rect[]>;
+  /** Every expanded group, outer before inner. */
+  groups: GroupBox[];
   /** The virtual delivery end node (shown when the workflow opens a PR). */
   end?: Rect;
   /** Where the last card's outgoing connector ends when there is no end node. */
   stub?: Pt;
 }
 
-export const placeChain = (nodes: readonly GraphNode[], withEnd: boolean): Placement => {
+/** Child phases of a workflow id, in chain order (undefined = unknown workflow). */
+export type ChildrenOf = (workflow: string) => readonly GraphNode[] | undefined;
+
+interface Box {
+  node: GraphNode;
+  key: string;
+  workflow: string | undefined;
+  w: number;
+  h: number;
+  row?: Row;
+}
+interface Row {
+  boxes: Box[];
+  xs: number[];
+  w: number;
+  h: number;
+}
+
+export const placeChain = (
+  nodes: readonly GraphNode[],
+  withEnd: boolean,
+  expanded: ReadonlySet<string> = new Set(),
+  childrenOf?: ChildrenOf,
+): Placement => {
+  const boxFor = (node: GraphNode, key: string, workflow: string | undefined): Box => {
+    const kids = workflow && expanded.has(key) ? childrenOf?.(workflow) : undefined;
+    if (!kids) return { node, key, workflow, w: CARD_W, h: CARD_H };
+    const row = layoutRow(kids, key);
+    return {
+      node,
+      key,
+      workflow,
+      row,
+      w: Math.max(CARD_W, row.w + 2 * GROUP_PAD),
+      h: row.h + GROUP_HEAD + 2 * GROUP_PAD,
+    };
+  };
+  const layoutRow = (kids: readonly GraphNode[], prefix: string): Row => {
+    const boxes = kids.map((n) => boxFor(n, `${prefix}/${n.id}`, n.workflow || undefined));
+    const xs: number[] = [];
+    let x = 0;
+    for (const b of boxes) {
+      xs.push(x);
+      x += b.w + GAP_X;
+    }
+    return {
+      boxes,
+      xs,
+      w: Math.max(0, x - GAP_X),
+      h: Math.max(CARD_H, ...boxes.map((b) => b.h)),
+    };
+  };
+  const groups: GroupBox[] = [];
+  const emit = (box: Box, rect: Rect, title: string) => {
+    const row = box.row;
+    if (!row || !box.workflow) return;
+    const items = row.boxes.map((b, i) => ({
+      node: b.node,
+      key: b.key,
+      expanded: !!b.row,
+      rect: {
+        x: rect.x + GROUP_PAD + row.xs[i]!,
+        y: rect.y + GROUP_HEAD + GROUP_PAD + (row.h - b.h) / 2,
+        w: b.w,
+        h: b.h,
+      },
+    }));
+    groups.push({ key: box.key, title, workflow: box.workflow, rect, items });
+    for (const it of items) {
+      const b = row.boxes.find((x) => x.key === it.key)!;
+      emit(b, it.rect, b.node.id);
+    }
+  };
+
   const cards = new Map<string, Rect>();
   const branches = new Map<string, Rect[]>();
-  nodes.forEach((n, i) => {
-    const x = PAD_X + i * (CARD_W + GAP_X);
+  let x = PAD_X;
+  nodes.forEach((n) => {
     const count = n.type === "parallel" ? (n.branches?.length ?? 0) : 0;
     if (count < 1) {
-      cards.set(n.id, { x, y: ROW_CY - CARD_H / 2, w: CARD_W, h: CARD_H });
+      const box = boxFor(n, n.id, n.workflow || undefined);
+      const rect = { x, y: ROW_CY - box.h / 2, w: box.w, h: box.h };
+      cards.set(n.id, rect);
+      emit(box, rect, n.id);
+      x += box.w + GAP_X;
       return;
     }
-    const h = count * CARD_H + (count - 1) * BRANCH_GAP;
-    const top = ROW_CY - h / 2;
-    cards.set(n.id, { x, y: top, w: CARD_W, h });
+    const boxes = (n.branches ?? []).map((b) =>
+      boxFor(n, `${n.id}:${b.id}`, b.workflow || undefined),
+    );
+    const w = Math.max(CARD_W, ...boxes.map((b) => b.w));
+    const h = boxes.reduce((sum, b) => sum + b.h, 0) + (count - 1) * BRANCH_GAP;
+    let y = ROW_CY - h / 2;
+    cards.set(n.id, { x, y, w, h });
     branches.set(
       n.id,
-      Array.from({ length: count }, (_, j) => ({
-        x,
-        y: top + j * (CARD_H + BRANCH_GAP),
-        w: CARD_W,
-        h: CARD_H,
-      })),
+      boxes.map((b, j) => {
+        const rect = { x, y, w: b.w, h: b.h };
+        emit(b, rect, n.branches![j]!.id);
+        y += b.h + BRANCH_GAP;
+        return rect;
+      }),
     );
+    x += w + GAP_X;
   });
   const last = nodes.length ? cards.get(nodes[nodes.length - 1]!.id) : undefined;
-  if (!last) return { cards, branches };
+  if (!last) return { cards, branches, groups };
   if (withEnd) {
     return {
       cards,
       branches,
+      groups,
       end: { x: last.x + last.w + GAP_X, y: ROW_CY - END_H / 2, w: END_W, h: END_H },
     };
   }
-  return { cards, branches, stub: { x: last.x + last.w + GAP_X * 0.6, y: ROW_CY } };
+  return { cards, branches, groups, stub: { x: last.x + last.w + GAP_X * 0.6, y: ROW_CY } };
 };
 
 export const rightPort = (r: Rect): Pt => ({ x: r.x + r.w, y: r.y + r.h / 2 });

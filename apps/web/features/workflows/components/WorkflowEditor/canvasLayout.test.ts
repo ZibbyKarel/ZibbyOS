@@ -134,3 +134,20 @@ describe.each([2, 4])("parallel fork with %i branches", (n) => {
     expect(arc.mid.y).toBeLessThan(col.y);
   });
 });
+
+describe("placeChain expansion", () => {
+  const sub = { ...node("s"), type: "workflow" as const, workflow: "w" };
+  const kids = [node("a"), node("b")];
+  it("encloses the child phases in a group and shifts the rest right", () => {
+    const flat = placeChain([sub, node("z")], false);
+    const open = placeChain([sub, node("z")], false, new Set(["s"]), () => kids);
+    const g = open.groups[0]!;
+    expect(g.key).toBe("s");
+    expect(open.cards.get("s")).toEqual(g.rect);
+    for (const it of g.items) {
+      expect(it.rect.x).toBeGreaterThanOrEqual(g.rect.x);
+      expect(it.rect.x + it.rect.w).toBeLessThanOrEqual(g.rect.x + g.rect.w);
+    }
+    expect(open.cards.get("z")!.x).toBeGreaterThan(flat.cards.get("z")!.x);
+  });
+});

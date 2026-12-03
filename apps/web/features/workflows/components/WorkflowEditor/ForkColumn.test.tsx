@@ -5,9 +5,6 @@ import { ForkColumn, ForkColumnTestId } from "./ForkColumn";
 import { placeChain } from "./canvasLayout";
 import type { GraphNode } from "../WorkflowDialog/workflow-graph";
 
-const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-
 const node: GraphNode = {
   id: "publish",
   type: "parallel",
@@ -27,13 +24,15 @@ const node: GraphNode = {
 
 describe("ForkColumn", () => {
   const p = placeChain([node], false);
-  const view = (onSelect = vi.fn()) => {
+  const view = (onSelect = vi.fn(), onToggle = vi.fn(), expanded?: ReadonlySet<string>) => {
     render(
       <ForkColumn
         branches={p.branches.get("publish")!}
         column={p.cards.get("publish")!}
+        expanded={expanded}
         node={node}
         onSelect={onSelect}
+        onToggle={onToggle}
         problem={false}
         selected={false}
       />,
@@ -47,10 +46,17 @@ describe("ForkColumn", () => {
     expect(screen.getByTestId("fork-branch-publish-mw")).toHaveTextContent("mw-publish");
   });
 
-  it("opens the child workflow on a branch click", async () => {
-    view();
+  it("expands the child workflow in place on a branch click", async () => {
+    const onToggle = vi.fn();
+    view(vi.fn(), onToggle);
     await userEvent.click(screen.getByTestId("fork-branch-publish-etsy"));
-    expect(push).toHaveBeenCalledWith("/work/workflows/etsy-publish");
+    expect(onToggle).toHaveBeenCalledWith("publish:etsy", "etsy-publish");
+  });
+
+  it("leaves an expanded branch to the canvas group", () => {
+    view(vi.fn(), vi.fn(), new Set(["publish:mw"]));
+    expect(screen.queryByTestId("fork-branch-publish-mw")).toBeNull();
+    expect(screen.getAllByTestId(/^fork-branch-publish-/)).toHaveLength(2);
   });
 
   it("selects the phase from the badge, which shows the branch count", async () => {

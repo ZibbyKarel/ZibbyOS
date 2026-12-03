@@ -663,6 +663,12 @@
     height: 100%;
   }
 
+  /* Added to <html>/<body> by pages that pan horizontally (workflow canvas): a two-finger
+   * swipe must not trigger browser back/forward. */
+  .no-history-swipe {
+    overscroll-behavior-x: none;
+  }
+
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);

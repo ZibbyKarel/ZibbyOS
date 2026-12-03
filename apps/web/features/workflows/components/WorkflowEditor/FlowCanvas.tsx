@@ -53,6 +53,7 @@ import {
   zoomAt,
 } from "./canvasLayout";
 import { PHASE_DND, type PhaseDrop, parsePhaseDrop } from "./dnd";
+import { ExpandedGroup } from "./ExpandedGroup";
 import { ForkColumn } from "./ForkColumn";
 import { LoopFields } from "./LoopFields";
 import { PhaseCard } from "./PhaseCard";
@@ -92,6 +93,8 @@ export interface FlowCanvasProps {
   workflowNames?: ReadonlyMap<string, string>;
   /** Phase count per workflow id, for the sub-workflow card. */
   workflowSizes?: ReadonlyMap<string, number>;
+  /** Child workflow id → its phases in chain order (what an in-place expand lays out). */
+  workflowPhases?: ReadonlyMap<string, readonly GraphNode[]>;
   /** The workflow opens a PR: draw the delivery end node after the last phase. */
   hasPrOutput: boolean;
   editing: boolean;
@@ -130,6 +133,7 @@ export function FlowCanvas({
   departments,
   workflowNames,
   workflowSizes,
+  workflowPhases,
   hasPrOutput,
   editing,
   problems,
@@ -159,7 +163,20 @@ export function FlowCanvas({
   const pan = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null);
 
   const order = useMemo(() => orderNodes(graph), [graph]);
-  const placement = useMemo(() => placeChain(order, hasPrOutput), [order, hasPrOutput]);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleExpanded = (key: string, workflow: string | undefined) => {
+    if (!workflow) return;
+    setExpanded((s) => {
+      const next = new Set(s);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  };
+  const collapse = (key: string) => setExpanded((s) => new Set([...s].filter((k) => k !== key)));
+  const placement = useMemo(
+    () => placeChain(order, hasPrOutput, expanded, (w) => workflowPhases?.get(w)),
+    [order, hasPrOutput, expanded, workflowPhases],
+  );
   const bounds = useMemo(
     () => contentBounds(placement, graph.rework, order, order),
     [placement, graph.rework, order],
@@ -510,18 +527,21 @@ export function FlowCanvas({
               <ForkColumn
                 branches={fork}
                 column={rect}
+                expanded={expanded}
                 key={n.id}
                 node={n}
                 onSelect={(id) => {
                   onSelect(id);
                   onLoopOpen(null);
                 }}
+                onToggle={toggleExpanded}
                 problem={problemIds.has(n.id)}
                 selected={selectedId === n.id}
                 workflowNames={workflowNames}
               />
             );
           }
+          if (expanded.has(n.id) && placement.groups.some((g) => g.key === n.id)) return null;
           return (
             <PhaseCard
               agent={agents.find((a) => a.id === n.agent)}
@@ -534,6 +554,7 @@ export function FlowCanvas({
               onSelect={(id) => {
                 onSelect(id);
                 onLoopOpen(null);
+                toggleExpanded(n.id, n.workflow || undefined);
               }}
               problem={problemIds.has(n.id)}
               rect={rect}
@@ -543,6 +564,36 @@ export function FlowCanvas({
             />
           );
         })}
+
+        {placement.groups.map((g) => (
+          <ExpandedGroup
+            group={g}
+            key={g.key}
+            onCollapse={collapse}
+            workflowName={workflowNames?.get(g.workflow)}
+          />
+        ))}
+        {placement.groups.flatMap((g) =>
+          g.items
+            .filter((it) => !it.expanded)
+            .map((it) => (
+              <PhaseCard
+                agent={agents.find((a) => a.id === it.node.agent)}
+                departments={departments}
+                editing={false}
+                key={it.key}
+                lod={lod}
+                node={it.node}
+                onLoopHandleDown={startLoopDrag}
+                onSelect={() => toggleExpanded(it.key, it.node.workflow || undefined)}
+                problem={false}
+                rect={it.rect}
+                selected={false}
+                workflowName={it.node.workflow ? workflowNames?.get(it.node.workflow) : undefined}
+                workflowSize={it.node.workflow ? workflowSizes?.get(it.node.workflow) : undefined}
+              />
+            )),
+        )}
 
         {placement.end && (
           <Container

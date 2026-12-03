@@ -5180,7 +5180,11 @@
       "checkpointOnTitle": "Checkpoint: the run waits for your approval",
       "checkpointOffTitle": "Add a checkpoint here",
       "forkBadge": "Parallel ×{n}",
-      "branchAria": "Branch {id}: open workflow {workflow}"
+      "branchAria": "Branch {id}: expand workflow {workflow}",
+      "groupCollapse": "Collapse",
+      "groupCollapseAria": "Collapse {phase}",
+      "groupOpen": "Open workflow",
+      "groupOpenAria": "Open workflow {workflow}"
     },
     "card": {
       "aria": "{title}, {subtitle}",

@@ -5180,7 +5180,11 @@
       "checkpointOnTitle": "Kontrolní bod: běh čeká na vaše schválení",
       "checkpointOffTitle": "Přidat sem kontrolní bod",
       "forkBadge": "Paralelně ×{n}",
-      "branchAria": "Větev {id}: otevřít workflow {workflow}"
+      "branchAria": "Větev {id}: rozbalit workflow {workflow}",
+      "groupCollapse": "Sbalit",
+      "groupCollapseAria": "Sbalit {phase}",
+      "groupOpen": "Otevřít workflow",
+      "groupOpenAria": "Otevřít workflow {workflow}"
     },
     "card": {
       "aria": "{title}, {subtitle}",

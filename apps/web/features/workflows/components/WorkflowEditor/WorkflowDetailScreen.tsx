@@ -75,6 +75,13 @@ export function WorkflowDetailScreen({ workflow, basePath }: WorkflowDetailScree
   const [insertAfter, setInsertAfter] = useState<string | null>(null);
   const [inspectorW, setInspectorW] = useState(INSPECTOR_DEFAULT);
 
+  // Horizontal canvas panning must not trigger the browser's back/forward swipe.
+  useEffect(() => {
+    const els = [document.documentElement, document.body];
+    els.forEach((el) => el.classList.add("no-history-swipe"));
+    return () => els.forEach((el) => el.classList.remove("no-history-swipe"));
+  }, []);
+
   // Another workflow (route change) starts fresh in read mode.
   const lastId = useRef(workflow.id);
   useEffect(() => {
@@ -108,6 +115,11 @@ export function WorkflowDetailScreen({ workflow, basePath }: WorkflowDetailScree
   const workflowSizes = useMemo(
     () => new Map(workflows.map((w) => [w.id, w.phases.length])),
     [workflows],
+  );
+
+  const workflowPhases = useMemo(
+    () => new Map(workflows.map((w) => [w.id, orderNodes(phasesToGraph(w, agents))] as const)),
+    [workflows, agents],
   );
 
   const startEdit = () => {
@@ -321,6 +333,7 @@ export function WorkflowDetailScreen({ workflow, basePath }: WorkflowDetailScree
             setGraph={history.set}
             undo={history.undo}
             workflowNames={workflowNames}
+            workflowPhases={workflowPhases}
             workflowSizes={workflowSizes}
           />
         </Container>
