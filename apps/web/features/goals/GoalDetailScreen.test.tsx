@@ -86,6 +86,9 @@ const { hooks } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("../runs/queries", () => ({
+  useRunsQuery: () => ({ runs: [], isPending: false, isError: false, refetch: vi.fn() }),
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("./queries", () => ({
   useGoalQuery: () => hooks.goal,

@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useState } from "react";
+import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -33,6 +34,7 @@ import { GoalHero } from "./components/GoalHero";
 import { GoalInstancesPanel } from "./components/GoalInstancesPanel";
 import { GoalLoop } from "./components/GoalLoop";
 import { GoalMergeGrantPanel } from "./components/GoalMergeGrantPanel";
+import { GoalRunsPanel } from "./components/GoalRunsPanel";
 import { GoalPlanPanel } from "./components/GoalPlanPanel";
 import { GoalStepsPanel } from "./components/GoalStepsPanel";
 import { GoalSettingsPanel } from "./components/GoalSettingsPanel";
@@ -178,6 +180,10 @@ function GoalDetail({ goal }: { goal: Goal }) {
         stateError || (stateQuery.isPending && <QueryLoading />)
       )}
       {state && <GoalUpcoming goal={goal} names={names} now={now} state={state} />}
+      <GoalRunsPanel
+        goalId={goal.id}
+        onOpen={(runId) => router.push(`/activity/runs/${runId}` as Route)}
+      />
       <GoalCycleTimeline
         goalId={goal.id}
         instances={instanceKeys}

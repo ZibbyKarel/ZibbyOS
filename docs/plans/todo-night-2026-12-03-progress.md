@@ -16,8 +16,8 @@ Ends with `pnpm release:minor`.
 | B4 | 63 chat-driven browser in the side panel | done (read-only live view; hand-made playwright-*.json still headed) | |
 | B5 | 64 hide decided approval cards in chat | done | |
 | D1 | 33, 39 workflow detail inline expand | done | |
-| D2 | 37 goal detail tasks | running | |
-| D3 | 57 summary previews | pending | |
+| D2 | 37 goal detail tasks | done | |
+| D3 | 57 summary previews | running | |
 | E1 | 51, 50, 43 autonomy/rules | pending | |
 | F1 | 41, 61 PR detail | pending | |
 | F2 | 46 stack rebase | pending | |

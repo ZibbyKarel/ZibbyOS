@@ -462,6 +462,9 @@ service sign-in in system Chrome and the list re-polls. See `docs/api/connected-
   carries), the loop diagram, "Co bude", the cycle timeline, waiting cards, criteria, settings
   (edit top-right), per-project status, the plan note, the merge-grant panel (operator token,
   tier3 goals only), the directional panel and the actions enable/pause, wake and resume.
+  The detail and the Bridge goal sheet also list every task/run the goal started
+  (`GoalRunsPanel`: runs with that `goalId`, newest first, scrollable; client-filtered from the
+  shared runs feed), each opening its run.
 - **Held.** The roll-up status `held` (every active instance held by a Manual
   `autoDecideGoals`) reads "Drží manuál" in the idle tone everywhere (cards, widget, sheet,
   hero, instance pills), with the reason while it is held; it is never counted as working or

@@ -17,6 +17,7 @@ import { useState } from "react";
 import { QueryError } from "../../../../components/LoadError/QueryError";
 import { apiErrorMessage } from "../../../../state/apiErrorMessage";
 import { GoalInstanceStatus } from "../../../goals/components/GoalInstanceStatus";
+import { GoalRunsPanel } from "../../../goals/components/GoalRunsPanel";
 import { GoalPlanPanel } from "../../../goals/components/GoalPlanPanel";
 import { GoalCycleTimeline } from "../../../goals/components/GoalCycleTimeline";
 import { GoalWaitingCard } from "../../../goals/components/GoalWaitingCard";
@@ -29,7 +30,7 @@ import {
 } from "../../../goals/mutations";
 import { useGoalQuery, useGoalStateQuery } from "../../../goals/queries";
 import { useProjectsQuery } from "../../../projects/queries";
-import { type SheetProps, geometry } from "./sheetTypes";
+import { type SheetProps, geometry, selectionFor } from "./sheetTypes";
 
 export enum GoalSheetTestId {
   Wake = "goal-sheet-wake",
@@ -49,7 +50,7 @@ export enum GoalSheetTestId {
  * instance shows the goal page's waiting card (with Resume) on top. Wake and enable/pause top-right; the title
  * opens the goal page.
  */
-export function GoalSheet({ id, anchor, onClose, frame }: SheetProps) {
+export function GoalSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
   const t = useTranslations();
   const g = useTranslations("bridge.widgets.goals");
   const ts = useTranslations("goals");
@@ -187,6 +188,14 @@ export function GoalSheet({ id, anchor, onClose, frame }: SheetProps) {
             resuming={resuming === key}
           />
         ))}
+        <GoalRunsPanel
+          goalId={id}
+          onOpen={(runId) =>
+            onOpen
+              ? onOpen(selectionFor("run", runId))
+              : router.push(`/activity/runs/${runId}` as Route)
+          }
+        />
         <div data-testid={GoalSheetTestId.Log}>
           <GoalCycleTimeline
             goalId={id}

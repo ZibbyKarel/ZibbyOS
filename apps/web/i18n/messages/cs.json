@@ -5681,6 +5681,11 @@
         "skipped": "Přeskočeno"
       }
     },
+    "runs": {
+      "title": "Úlohy z tohoto cíle",
+      "emptyTitle": "Zatím žádné úlohy",
+      "emptyBody": "Úlohy a běhy, které cíl spustí, se zobrazí tady."
+    },
     "instances": {
       "noProject": "Bez projektu",
       "resume": "Pokračovat",

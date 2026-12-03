@@ -17,6 +17,9 @@ const d = vi.hoisted(() => ({
   stateError: undefined as unknown,
   stateBody: undefined as unknown,
 }));
+vi.mock("../../../runs/queries", () => ({
+  useRunsQuery: () => ({ runs: [], isPending: false, isError: false, refetch: vi.fn() }),
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: d.push }),
   usePathname: () => "/",

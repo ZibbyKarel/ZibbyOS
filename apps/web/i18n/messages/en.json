@@ -5681,6 +5681,11 @@
         "skipped": "Skipped"
       }
     },
+    "runs": {
+      "title": "Tasks from this goal",
+      "emptyTitle": "No tasks yet",
+      "emptyBody": "Tasks and runs the goal starts will be listed here."
+    },
     "instances": {
       "noProject": "No project",
       "resume": "Resume",
