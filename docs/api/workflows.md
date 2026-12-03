@@ -290,6 +290,17 @@ status, and a failure is only logged. The content is data, not instructions: it 
 quote untrusted CI logs, so automations must not execute anything from it. It is
 served as the `summary.md` artifact.
 
+**Operator todos (`operatorTodos`).** Agents list what only the operator can do under a
+heading `## Musíš udělat ty`, `## ✋ Na tobě`, `## Čeká na tebe` or `## Waiting on you`
+(any level, optional ✋). `extractOperatorTodos` (`apps/api/src/workflows/operator-todos.ts`)
+takes the top-level bullets of that section (ticked `- [x]` lines and "nic …" skipped,
+indented lines joined, max 50). `WorkflowRunnerService.operatorTodos(id)` reads the
+`produces` file of the newest `done` phase that has such a section and returns
+`{ phase, artifact, items }`. It is persisted on the aggregate at terminal landing, rendered
+as `## Waiting on you` in `summary.md`, served on the single-run `TaskRun` read, shown on
+the run detail and in the next stage-approval sheet of the same run, used as the task's
+outcome summary fallback, and surfaced in the briefing as a `todo` needs-you item.
+
 **Run folder tree.** `WorkflowRunnerService.listRunFiles(id)` walks the run root
 (realpath) for the detail's output panel: no dotfiles, depth <= 4, <= 500 entries
 (`truncated` past that), dirs before files, alphabetical. A symlink lists only when

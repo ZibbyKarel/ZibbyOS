@@ -181,6 +181,20 @@ export const RunOutcomeSchema = z.enum([
 ]);
 export type RunOutcome = z.infer<typeof RunOutcomeSchema>;
 
+/**
+ * The manual items the operator still has to do, lifted by the engine from the newest
+ * phase artifact that carries an operator section (`## Musíš udělat ty`, `## ✋ Na tobě`,
+ * `## Waiting on you`). A later phase's list supersedes an earlier one's.
+ */
+export const OperatorTodosSchema = z.object({
+  /** The phase whose `produces` carried the list. */
+  phase: z.string(),
+  /** That `produces` file name (openable as a run artifact). */
+  artifact: z.string(),
+  items: z.array(z.string()).min(1),
+});
+export type OperatorTodos = z.infer<typeof OperatorTodosSchema>;
+
 export const WorkflowRunSchema = z.object({
   workflowRunId: z.string().min(1),
   workflowId: AgentIdSchema,
@@ -326,6 +340,8 @@ export const WorkflowRunSchema = z.object({
    * Written with `output/summary.md`; absent while running and on older runs.
    */
   runOutcome: RunOutcomeSchema.optional(),
+  /** Written with `runOutcome` (terminal landing): the manual items left for the operator. */
+  operatorTodos: OperatorTodosSchema.optional(),
   /**
    * A per-run override of the workflow definition's `outputs:`, set when a directed
    * task carried its own output choice (`createTask({ output })`). When present it

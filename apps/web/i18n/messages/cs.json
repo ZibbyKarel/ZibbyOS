@@ -2295,6 +2295,9 @@
       "no-change-needed": "Beze změn",
       "needs-decision": "Čeká na rozhodnutí",
       "failed": "Selhalo"
+    },
+    "operatorTodos": {
+      "title": "Zbývá na tobě ({count}) — z {artifact}"
     }
   },
   "gates": {

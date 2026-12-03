@@ -608,3 +608,34 @@ describe("assembleBriefing — goals", () => {
     expect(b.headline).toBe("1 thing needs you — 1 parked goal.");
   });
 });
+
+describe("operator todos in needs-you", () => {
+  it("a finished run with manual items is a todo line", () => {
+    const run = parked({
+      workflowRunId: "ig1",
+      workflowId: "instagram",
+      status: "done",
+      stageRuns: [{ phaseId: "act", finishedAt: "2026-06-12T06:00:00.000Z" }],
+      operatorTodos: { phase: "act", artifact: "act-report.md", items: ["story", "DM code"] },
+    } as unknown as Partial<WorkflowRun>);
+    const b = assembleBriefing({
+      now: NOW,
+      since: SINCE,
+      approvals: [],
+      parkedRuns: [],
+      todoRuns: [run],
+      channelItems: [],
+      activity: [],
+    });
+    expect(b.needsYou).toEqual([
+      expect.objectContaining({
+        kind: "todo",
+        id: "ig1",
+        at: "2026-06-12T06:00:00.000Z",
+        summary: "workflow instagram left 2 for you: story; DM code",
+        refs: { runRef: "ig1", workflowId: "instagram" },
+      }),
+    ]);
+    expect(deterministicHeadline(b.needsYou)).toContain("1 run with manual steps");
+  });
+});

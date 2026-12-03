@@ -41,6 +41,7 @@ import { RunArtifactInfo } from "./RunArtifactInfo";
 import { RunComposer } from "./RunComposer";
 import { RunDetailActions } from "./RunDetailActions";
 import { RunDetailHeader } from "./RunDetailHeader";
+import { OperatorTodosPanel } from "./OperatorTodosPanel";
 import {
   LimitPausedPanel,
   RunApprovalBanner,
@@ -322,6 +323,18 @@ export function RunDetail({
       />
     );
   else if (bannerKind === "limit") banner = <LimitPausedPanel now={now} run={run} />;
+  // What the run left for the operator to do by hand stays visible above everything else.
+  if (run.operatorTodos) {
+    const todos = <OperatorTodosPanel todos={run.operatorTodos} />;
+    banner = banner ? (
+      <Stack gap="100">
+        {todos}
+        {banner}
+      </Stack>
+    ) : (
+      todos
+    );
+  }
 
   return (
     <Stack data-testid={RunDetailTestId.Root} gap="0">

@@ -30,6 +30,8 @@ export interface BriefingInput {
   approvals: Approval[];
   /** Parked workflow runs (status === "parked"). */
   parkedRuns: WorkflowRun[];
+  /** Workflow runs finished since the cursor that left manual items (`operatorTodos`). */
+  todoRuns?: WorkflowRun[];
   /** Phase 9: workflow runs currently paused on the usage limit (status "paused-limit"). */
   pausedLimitRuns?: WorkflowRun[];
   /** Phase 10: loop runs in flight (running / paused-limit) and parked (needs-you). */
@@ -127,6 +129,7 @@ export function assembleBriefing(input: BriefingInput): Briefing {
     input.deadLetteredTasks ?? [],
     input.ciStatuses ?? [],
     input.goals ?? [],
+    input.todoRuns ?? [],
   );
   const didForYou = buildDidForYou(input.activity);
   const watching = buildWatching(
@@ -236,6 +239,7 @@ function buildNeedsYou(
   deadLetteredTasks: ScheduledTask[],
   ciStatuses: CiStatus[],
   goals: GoalWithState[],
+  todoRuns: WorkflowRun[],
 ): BriefingNeedsYouItem[] {
   const fromApprovals: BriefingNeedsYouItem[] = approvals.map((a) => ({
     kind: "approval",
@@ -309,6 +313,24 @@ function buildNeedsYou(
         };
       }),
   );
+  // A finished run that left manual items: surfaced once (the runs since the cursor).
+  const fromTodos: BriefingNeedsYouItem[] = todoRuns.flatMap((r) =>
+    r.operatorTodos
+      ? [
+          {
+            kind: "todo" as const,
+            id: r.workflowRunId,
+            summary:
+              `workflow ${r.workflowId} left ${r.operatorTodos.items.length} for you: ${r.operatorTodos.items.join("; ")}`.slice(
+                0,
+                600,
+              ),
+            at: runFinishedAt(r),
+            refs: { runRef: r.workflowRunId, workflowId: r.workflowId },
+          },
+        ]
+      : [],
+  );
   return [
     ...fromApprovals,
     ...fromParked,
@@ -316,6 +338,7 @@ function buildNeedsYou(
     ...fromDeadLetter,
     ...fromRedCi,
     ...fromGoals,
+    ...fromTodos,
   ].sort((a, b) => b.at.localeCompare(a.at));
 }
 
@@ -409,11 +432,13 @@ export function deterministicHeadline(needsYou: BriefingNeedsYouItem[]): string 
   const parked = needsYou.filter((n) => n.kind === "parked").length;
   const redCi = needsYou.filter((n) => n.kind === "ci-red").length;
   const goals = needsYou.filter((n) => n.kind === "goal").length;
+  const todos = needsYou.filter((n) => n.kind === "todo").length;
   const parts: string[] = [];
   if (approvals > 0) parts.push(`${approvals} ${plural(approvals, "approval", "approvals")}`);
   if (parked > 0) parts.push(`${parked} parked ${plural(parked, "run", "runs")}`);
   if (redCi > 0) parts.push(`${redCi} red CI`);
   if (goals > 0) parts.push(`${goals} parked ${plural(goals, "goal", "goals")}`);
+  if (todos > 0) parts.push(`${todos} ${plural(todos, "run", "runs")} with manual steps`);
   const n = needsYou.length;
   const verb = n === 1 ? "needs" : "need";
   return `${n} ${plural(n, "thing", "things")} ${verb} you — ${parts.join(", ")}.`;
@@ -535,4 +560,12 @@ export function renderBriefingMarkdown(briefing: Briefing): string {
   }
 
   return `${lines.join("\n")}\n`;
+}
+
+/** When a run finished: its last stage's finish (the aggregate carries no own finish time). */
+export function runFinishedAt(run: WorkflowRun): string {
+  return run.stageRuns.reduce(
+    (t, s) => (s.finishedAt && s.finishedAt > t ? s.finishedAt : t),
+    run.startedAt,
+  );
 }

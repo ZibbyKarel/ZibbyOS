@@ -17,6 +17,7 @@ import {
   type DepartmentId,
   type IntendedAction,
   OPENAI_TEXT_MODELS,
+  type OperatorTodos,
   type PhaseEscalation,
   type PhaseWhen,
   type PrReviewEvent,
@@ -94,6 +95,7 @@ import { WorkflowsStorageService } from "./workflows.storage.service";
 import { type WorkflowStageRecord, workflowStageStrategy } from "./workflow-stage.record";
 import { renderProgress } from "./progress";
 import { SUMMARY_PROSE_FILE, buildRunSummary, deriveRunOutcome } from "./run-summary";
+import { extractOperatorTodos } from "./operator-todos";
 import { buildOperatorMessagesBlock, buildResumeContext } from "./resume-context";
 import { parseStageVerdict } from "./stage-verdict";
 import { isPrimaryInstance } from "../shared/instance-role";
@@ -1813,6 +1815,36 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     for (const name of names) {
       const artifact = await this.readArtifact(workflowRunId, name);
       if (artifact?.content.trim()) return artifact;
+    }
+    return null;
+  }
+
+  /**
+   * The manual items left for the operator: the operator section of the NEWEST finished
+   * phase whose `produces` has one (a later list — e.g. act's report — supersedes the plan's).
+   * Null when the run is unknown or no phase left any.
+   */
+  async operatorTodos(workflowRunId: string): Promise<OperatorTodos | null> {
+    const run = this.runs.get(workflowRunId) ?? (await this.readAggregate(workflowRunId));
+    return run ? this.collectOperatorTodos(run) : null;
+  }
+
+  private async collectOperatorTodos(run: WorkflowRun): Promise<OperatorTodos | null> {
+    const workflow = await this.workflows.get(run.workflowId).catch(() => null);
+    if (!workflow) return null;
+    const seen = new Set<string>();
+    for (const stage of [...run.stageRuns].reverse()) {
+      if (seen.has(stage.phaseId) || stage.status !== "done") continue;
+      seen.add(stage.phaseId);
+      const artifact = workflow.phases.find((p) => p.id === stage.phaseId)?.produces;
+      if (!artifact) continue;
+      const file = this.resolveInside(
+        path.join(run.cwd, this.latestStageDir(run, stage.phaseId)),
+        artifact,
+      );
+      const content = file ? await fs.readFile(file, "utf8").catch(() => null) : null;
+      const items = content ? extractOperatorTodos(content) : [];
+      if (items.length) return { phase: stage.phaseId, artifact, items };
     }
     return null;
   }
@@ -4412,7 +4444,13 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         ),
       };
       run.runOutcome = deriveRunOutcome(facts);
-      const md = buildRunSummary(facts, await readIn(proseDir, SUMMARY_PROSE_FILE));
+      const todos = await this.collectOperatorTodos(run).catch(() => null);
+      if (todos) run.operatorTodos = todos;
+      else delete run.operatorTodos;
+      const md = buildRunSummary(
+        { ...facts, operatorTodos: todos?.items ?? [] },
+        await readIn(proseDir, SUMMARY_PROSE_FILE),
+      );
       const outDir = path.join(run.cwd, "output");
       await fs.mkdir(outDir, { recursive: true });
       const target = path.join(outDir, "summary.md");

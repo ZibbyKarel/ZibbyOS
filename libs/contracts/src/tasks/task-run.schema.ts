@@ -9,6 +9,7 @@ import { DiffstatSchema, RunArtifactSchema, RunStatusSchema } from "../common.sc
 import { DepartmentIdSchema } from "../departments/department.schema";
 import {
   OperatorMessageSchema,
+  OperatorTodosSchema,
   ParkedDetailSchema,
   StageRunSchema,
   WorkflowCheckpointSchema,
@@ -264,6 +265,11 @@ export const TaskRunSchema = z.object({
   folderPath: z.string().optional(),
   /** Workflow runs, single-run read only: absolute path of the delivered `outputArtifactName` file. */
   outputFilePath: z.string().optional(),
+  /**
+   * Workflow runs, single-run read only: what is left for the operator to do by hand
+   * (also mid-run, e.g. at a later checkpoint). Absent when nothing is.
+   */
+  operatorTodos: OperatorTodosSchema.optional(),
   /** Workflow runs: start of the stage currently running. */
   currentStageStartedAt: z.string().optional(),
   /** Workflow runs: operator messages queued/delivered. */

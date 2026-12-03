@@ -2295,6 +2295,9 @@
       "no-change-needed": "No change needed",
       "needs-decision": "Needs decision",
       "failed": "Failed"
+    },
+    "operatorTodos": {
+      "title": "Left for you ({count}) — from {artifact}"
     }
   },
   "gates": {

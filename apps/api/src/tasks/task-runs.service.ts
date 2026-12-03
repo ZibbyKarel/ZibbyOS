@@ -312,16 +312,18 @@ export class TaskRunsService {
     if (!found) throw new TaskRunNotFoundError(runId);
     if (found.kind !== "workflow") return found;
     // The paths the detail shows are the ones `openFolder` opens (resolved here, per run, not per feed row).
-    const [folderPath, outputFilePath] = await Promise.all([
+    const [folderPath, outputFilePath, operatorTodos] = await Promise.all([
       this.workflowRunner.runFolder(found.runId),
       found.outputArtifactName
         ? this.workflowRunner.artifactPath(found.runId, found.outputArtifactName)
         : null,
+      this.workflowRunner.operatorTodos(found.runId).catch(() => null),
     ]);
     return {
       ...found,
       ...(folderPath ? { folderPath } : {}),
       ...(outputFilePath ? { outputFilePath } : {}),
+      ...(operatorTodos ? { operatorTodos } : {}),
     };
   }
 

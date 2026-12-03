@@ -147,6 +147,7 @@ function build() {
     listRunFiles: vi.fn(async () => ({ entries: [], truncated: false })),
     runFolder: vi.fn(async (): Promise<string | null> => "/runs/p"),
     artifactPath: vi.fn(async (): Promise<string | null> => "/runs/p/02_plan/plan.md"),
+    operatorTodos: vi.fn(async () => null),
     stop: vi.fn(async () => {}),
     resumeParked: vi.fn(async () => pipeP),
     skipParked: vi.fn(async () => pipeP),

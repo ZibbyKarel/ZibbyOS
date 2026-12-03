@@ -70,4 +70,10 @@ describe("buildRunSummary", () => {
     expect(md.length).toBeLessThan(SUMMARY_TEXT_CAP + 1500);
     expect(md).toContain("[truncated]");
   });
+  it("lists the operator's manual items above the facts", () => {
+    const md = buildRunSummary(facts({ operatorTodos: ["share to story\n  by hand"] }), null);
+    expect(md).toContain("## Waiting on you\n\n- share to story by hand\n");
+    expect(md.indexOf("## Waiting on you")).toBeLessThan(md.indexOf("## Facts"));
+    expect(buildRunSummary(facts(), null)).not.toContain("Waiting on you");
+  });
 });

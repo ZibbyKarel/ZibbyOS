@@ -10,8 +10,11 @@ import { DepartmentIdSchema, DepartmentStateSchema } from "../departments/depart
  * carries the trace links so the card can deep-link to /runs or the approval.
  */
 export const BriefingNeedsYouItemSchema = z.object({
-  /** `goal`: a parked goal instance (refs.goalId). */
-  kind: z.enum(["approval", "parked", "ci-red", "goal"]),
+  /**
+   * `goal`: a parked goal instance (refs.goalId). `todo`: a workflow run finished since the
+   * last briefing and left manual items for the operator (its `operatorTodos`; refs.runRef).
+   */
+  kind: z.enum(["approval", "parked", "ci-red", "goal", "todo"]),
   id: z.string(),
   summary: z.string(),
   at: IsoDateTimeSchema,

@@ -90,6 +90,9 @@ of `generate`:
      `<goalId>:<instanceKey>` and refs `{ goalId, itemId, projectId? }`; the headline counts
      them as "N parked goal(s)". Goals are read only when `GoalsStorageService` and
      `GoalStateStore` are present (both `@Optional()`), and only enabled goals count.
+     A `done` workflow run that finished inside the window and carries `operatorTodos`
+     is a `kind: "todo"` item (id = workflow run id, refs `{ runRef, workflowId }`) listing
+     the manual steps it left; the headline counts them as "N run(s) with manual steps".
    - **`didForYou`** — the last 10 activity entries of kinds that count as "ZIBBY
      did this for you" (`task-outcome`, `channel-reply`, `run-finished`,
      `workflow-finished`, `approval-approved`, `self-api-write`, `skill-updated`).

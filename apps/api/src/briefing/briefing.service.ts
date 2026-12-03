@@ -28,7 +28,12 @@ import { GoalStateStore } from "../goals/goal-state.store";
 import { GoalsStorageService } from "../goals/goals.storage.service";
 import { ensureDir, safeJson, writeFileAtomic } from "../shared/file-storage";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
-import { type GoalWithState, assembleBriefing, renderBriefingMarkdown } from "./briefing-assembly";
+import {
+  type GoalWithState,
+  assembleBriefing,
+  renderBriefingMarkdown,
+  runFinishedAt,
+} from "./briefing-assembly";
 import { BRIEFING_TRANSCRIPT_SINK, type BriefingTranscriptSink } from "./briefing-transcript-sink";
 import { ClaudeCliBriefer } from "./claude-cli-briefer";
 
@@ -184,6 +189,10 @@ export class BriefingService {
       (g) => g.status === "running" || g.status === "paused-limit" || g.status === "parked",
     );
     const parkedRuns = allRuns.filter((r) => r.status === "parked");
+    // Runs finished since the last briefing that left manual items for the operator.
+    const todoRuns = allRuns.filter(
+      (r) => r.status === "done" && r.operatorTodos && runFinishedAt(r) >= since,
+    );
     // Phase 9: runs paused on the usage limit feed the "watching" line (Tier 1 — they
     // auto-resume, so they don't go in "needs you").
     const pausedLimitRuns = allRuns.filter((r) => r.status === "paused-limit");
@@ -246,6 +255,7 @@ export class BriefingService {
       since,
       approvals,
       parkedRuns,
+      todoRuns,
       pausedLimitRuns,
       loopRuns,
       channelItems: inFlight,

@@ -2246,7 +2246,13 @@ export class TaskSchedulerService
       // carry the structured result so the run detail renders the link + line totals.
       summary: run.prOutput
         ? `PR otevřen: ${run.prOutput.url}`
-        : (run.failedReason ?? `${run.stageRuns.length} stages, ${run.status}`),
+        : (run.failedReason ??
+          (run.operatorTodos
+            ? `Čeká na tebe (${run.operatorTodos.items.length}): ${run.operatorTodos.items[0]}`.slice(
+                0,
+                SUMMARY_MAX_CHARS,
+              )
+            : `${run.stageRuns.length} stages, ${run.status}`)),
       finishedAt: new Date().toISOString(),
       ...(run.prOutput ? { pr: run.prOutput } : {}),
     };

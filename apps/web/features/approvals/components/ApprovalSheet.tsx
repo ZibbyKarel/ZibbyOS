@@ -43,6 +43,7 @@ import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
 import { useDepartmentLookup } from "../../departments/useDepartmentLookup";
 import { useTaskRunQuery } from "../../runs/queries/useTaskRunQuery";
 import { useCheckpointArtifact } from "../../runs/useCheckpointArtifact";
+import { OperatorTodosPanel } from "../../runs/components/OperatorTodosPanel";
 import { useRunArtifacts } from "../../runs/useRunArtifacts";
 import { useTaskQuery } from "../../tasks/queries";
 import {
@@ -347,6 +348,13 @@ export function ApprovalSheet({
           </Row>
         </Stack>
       )}
+
+      {/* An earlier phase's manual items (e.g. act's report at the next gate); the gated
+          phase's own list is the checkpoint below, so it is not repeated. */}
+      {gatedRun?.operatorTodos &&
+        gatedRun.operatorTodos.phase !== gatedRun.stageRuns?.at(-1)?.phaseId && (
+          <OperatorTodosPanel todos={gatedRun.operatorTodos} />
+        )}
 
       {artifacts.length > 0 && (
         <Stack gap="50">
