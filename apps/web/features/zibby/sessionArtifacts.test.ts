@@ -3,7 +3,11 @@ import type { ChatMessage, ChatToolEvent } from "@zibby/contracts";
 import { isBrowserToolEvent, sessionArtifacts } from "./sessionArtifacts";
 
 const msg = (...toolEvents: Partial<ChatToolEvent>[]): ChatMessage =>
-  ({ role: "assistant", text: "", toolEvents }) as unknown as ChatMessage;
+  ({
+    role: "assistant",
+    text: "",
+    toolEvents: toolEvents.map((e) => ({ name: "show_widget", ...e })),
+  }) as unknown as ChatMessage;
 
 describe("sessionArtifacts", () => {
   it("lists panel-openable widgets and dispatched runs in order, once each", () => {
