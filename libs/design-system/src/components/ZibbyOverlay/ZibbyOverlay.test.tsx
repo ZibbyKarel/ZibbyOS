@@ -376,6 +376,17 @@ describe("ZibbyOverlay", () => {
       expect(document.activeElement).toBe(screen.getByLabelText("Message"));
     });
 
+    it("shows the rail only while no side panel is open and not compact", () => {
+      const props = sideProps({ side: undefined, rail: <i>rail</i> });
+      const { rerender } = render(<ZibbyOverlay {...props} />);
+      advance(450);
+      expect(screen.getByTestId(ZibbyOverlayTestId.Rail)).toHaveTextContent("rail");
+      rerender(<ZibbyOverlay {...props} side={<b>panel</b>} />);
+      expect(screen.queryByTestId(ZibbyOverlayTestId.Rail)).toBeNull();
+      rerender(<ZibbyOverlay {...props} compact />);
+      expect(screen.queryByTestId(ZibbyOverlayTestId.Rail)).toBeNull();
+    });
+
     it("compact ignores side and shows the pinned slot", () => {
       render(<ZibbyOverlay {...sideProps({ compact: true, pinned: <i>pin</i> })} />);
       advance(450);

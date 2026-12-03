@@ -1387,6 +1387,17 @@
         "backToChat": "Zpět do chatu",
         "close": "Zavřít"
       }
+    },
+    "rail": {
+      "label": "Připnuté",
+      "kind": {
+        "canvas": "Canvas",
+        "web": "Web",
+        "file": "Soubor",
+        "page": "Stránka",
+        "run": "Běh",
+        "approval": "Schválení"
+      }
     }
   },
   "zibbyConversations": {
@@ -3133,9 +3144,7 @@
     },
     "runCard": {
       "loading": "Načítám běh…",
-      "openRunAria": "Otevřít běh",
-      "expandAria": "Rozbalit detail běhu",
-      "collapseAria": "Sbalit detail běhu"
+      "openRunAria": "Otevřít běh"
     },
     "tasks": {
       "empty": "Žádné tasky",

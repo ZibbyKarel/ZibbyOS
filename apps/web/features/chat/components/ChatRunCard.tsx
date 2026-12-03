@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { Route } from "next";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -13,7 +12,6 @@ import {
 } from "@zibby/design-system";
 import type { TaskTarget } from "@zibby/contracts";
 import { useWorkflowRunQuery } from "../../workflows";
-import { WorkflowStageTimeline } from "../../runs/components/WorkflowStageTimeline";
 import { RunStateBadge } from "../../runs/components/RunStateBadge";
 import type { RunView } from "../../runs/run";
 import { TargetIdentity } from "./TargetIdentity";
@@ -32,9 +30,8 @@ export enum ChatRunCardTestId {
   Root = "chat-run-card",
   Loading = "chat-run-card-loading",
   Header = "chat-run-card-header",
-  Toggle = "chat-run-card-toggle",
+  Open = "chat-run-card-open",
   Link = "chat-run-card-link",
-  Detail = "chat-run-card-detail",
 }
 
 /**
@@ -54,30 +51,6 @@ function runProgress(run: RunView): string | null {
 }
 
 /**
- * The expanded detail: a workflow run shows its stage timeline
- * ({@link WorkflowStageTimeline}) — the same component the runs screen itself
- * uses (Fáze 14.3, Rozhodnutí 5), so there is no parallel log/timeline
- * rendering to keep in sync. An agent run has none and shows no detail (the
- * runs page, not the chat card, is where its log lives).
- */
-function runDetail(run: RunView, runRef: string) {
-  if (run.stageRuns) {
-    return (
-      <WorkflowStageTimeline
-        currentStage={run.currentStage}
-        live={run.status === "running"}
-        owner={run.owner}
-        parked={run.parked}
-        pendingBranches={run.pendingBranches}
-        stageRuns={run.stageRuns}
-        workflowRunId={runRef}
-      />
-    );
-  }
-  return null;
-}
-
-/**
  * The inline "living" run card a dispatched tool event upgrades to once its
  * `runRef` is known (Fáze 14.3). Reuses the runs screen's own presentational
  * components and its `useWorkflowRunQuery(runRef)` — one query serves the agent,
@@ -86,15 +59,14 @@ function runDetail(run: RunView, runRef: string) {
  * invalidation bus (Fáze 14.4) plus that query's own 1s fallback poll — this
  * component does not read the chat SSE stream at all (Rozhodnutí 6).
  *
- * Collapsed by default: a state badge, the dispatch target's identity chip, and a
- * compact progress caption. The `/activity/runs/` link (F8d) is always visible and
- * never toggles the expansion (its click stops propagation before it reaches the
- * toggle).
+ * Always a small card: a state badge, the dispatch target's identity chip, and a
+ * compact progress caption. The detail is never inline — clicking the card (or the arrow)
+ * opens it in the overlay's side panel like a canvas; where there is no side slot (phone,
+ * outside the chat provider) the `/activity/runs/` arrow link navigates instead.
  */
 export function ChatRunCard({ runRef, target }: ChatRunCardProps) {
   const t = useTranslations("chat.runCard");
   const tRuns = useTranslations("runs");
-  const [expanded, setExpanded] = useState(false);
   const { data: run } = useWorkflowRunQuery(runRef);
   const openDetail = useOpenDetail(chatSelection("run", runRef));
 
@@ -137,7 +109,22 @@ export function ChatRunCard({ runRef, target }: ChatRunCardProps) {
   }
 
   const progress = runProgress(run);
-  const detail = expanded ? runDetail(run, runRef) : null;
+
+  const summary = (
+    <Stack wrap align="center" direction="row" gap="100">
+      <RunStateBadge
+        canonTitle={run.status}
+        label={tRuns(`state.${run.status}`)}
+        status={run.status}
+      />
+      {target && <TargetIdentity targets={[target]} />}
+      {progress && (
+        <Typography mono size="xs" type="note" variant="tertiary">
+          {progress}
+        </Typography>
+      )}
+    </Stack>
+  );
 
   return (
     <Card background="surface" data-testid={ChatRunCardTestId.Root} radius="lg">
@@ -150,40 +137,21 @@ export function ChatRunCard({ runRef, target }: ChatRunCardProps) {
           justify="between"
         >
           <Stack grow>
-            <Pressable
-              aria-expanded={expanded}
-              aria-label={t(expanded ? "collapseAria" : "expandAria")}
-              data-testid={ChatRunCardTestId.Toggle}
-              onClick={() => setExpanded((v) => !v)}
-            >
-              <Stack wrap align="center" direction="row" gap="100">
-                <RunStateBadge
-                  canonTitle={run.status}
-                  label={tRuns(`state.${run.status}`)}
-                  status={run.status}
-                />
-                {target && <TargetIdentity targets={[target]} />}
-                {progress && (
-                  <Typography mono size="xs" type="note" variant="tertiary">
-                    {progress}
-                  </Typography>
-                )}
-              </Stack>
-            </Pressable>
+            {openDetail ? (
+              <Pressable
+                aria-label={t("openRunAria")}
+                data-testid={ChatRunCardTestId.Open}
+                onClick={openDetail}
+              >
+                {summary}
+              </Pressable>
+            ) : (
+              summary
+            )}
           </Stack>
           {openRunLink}
         </Stack>
       </Container>
-      {detail && (
-        <Container
-          data-testid={ChatRunCardTestId.Detail}
-          maxHeight="320px"
-          overflowY="auto"
-          padding={["0", "150", "150", "150"]}
-        >
-          {detail}
-        </Container>
-      )}
     </Card>
   );
 }

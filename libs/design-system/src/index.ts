@@ -808,6 +808,12 @@ export {
   type ZibbyThreadEmptyProps,
 } from "./components/ZibbyThreadEmpty/ZibbyThreadEmpty";
 export {
+  ZibbyArtifactRail,
+  ZibbyArtifactRailTestId,
+  type ZibbyArtifactRailItem,
+  type ZibbyArtifactRailProps,
+} from "./components/ZibbyArtifactRail/ZibbyArtifactRail";
+export {
   ZibbySuggestions,
   ZibbySuggestionsTestId,
   type ZibbySuggestionItem,

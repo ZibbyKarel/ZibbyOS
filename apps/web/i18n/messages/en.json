@@ -1387,6 +1387,17 @@
         "backToChat": "Back to chat",
         "close": "Close"
       }
+    },
+    "rail": {
+      "label": "Pinned",
+      "kind": {
+        "canvas": "Canvas",
+        "web": "Web",
+        "file": "File",
+        "page": "Page",
+        "run": "Run",
+        "approval": "Approval"
+      }
     }
   },
   "zibbyConversations": {
@@ -3133,9 +3144,7 @@
     },
     "runCard": {
       "loading": "Loading run…",
-      "openRunAria": "Open run",
-      "expandAria": "Expand run detail",
-      "collapseAria": "Collapse run detail"
+      "openRunAria": "Open run"
     },
     "tasks": {
       "empty": "No tasks",

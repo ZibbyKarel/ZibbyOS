@@ -2,6 +2,7 @@ import type { ChatAbout, ChatMessage, TaskTarget } from "@zibby/contracts";
 import {
   CanvasPanelTestId,
   StatusDotTestId,
+  ZibbyArtifactRailTestId,
   ZibbyBubbleTestId,
   ZibbyOverlayTestId,
   ZibbyToastTestId,
@@ -382,6 +383,39 @@ describe("ZibbyHost — open / close", () => {
     expect(await screen.findByTestId(ZibbyFilePanelTestId.Root)).toBeInTheDocument();
     fireEvent.click(screen.getByTestId(ZibbyFilePanelTestId.Close));
     await waitFor(() => expect(chat.file).toBeNull());
+  });
+
+  it("lists the session's artifacts in the rail; an entry re-opens the panel after it was closed", async () => {
+    renderHost();
+    await openOverlay();
+    act(() => {
+      chat.ensureConversation();
+      chat.setMessages([
+        msg({
+          id: "a1",
+          role: "assistant",
+          text: "hotovo",
+          toolEvents: [
+            {
+              name: "show_file",
+              status: "ok",
+              widget: { kind: "file", fileId: "0123456789abcdef", path: "/tmp/shot.png" },
+            },
+          ],
+        }),
+      ]);
+    });
+    const rail = await screen.findByTestId(ZibbyArtifactRailTestId.Root);
+    expect(within(rail).getByTestId(ZibbyArtifactRailTestId.Item)).toHaveTextContent("shot.png");
+    act(() => chat.openFile({ fileId: "0123456789abcdef", path: "/tmp/shot.png" }));
+    fireEvent.click(await screen.findByTestId(ZibbyFilePanelTestId.Close));
+    await waitFor(() => expect(chat.file).toBeNull());
+    fireEvent.click(
+      within(await screen.findByTestId(ZibbyArtifactRailTestId.Root)).getByTestId(
+        ZibbyArtifactRailTestId.Item,
+      ),
+    );
+    await waitFor(() => expect(chat.file?.fileId).toBe("0123456789abcdef"));
   });
 
   it("an open page sits in the side slot", async () => {

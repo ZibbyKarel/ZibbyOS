@@ -37,6 +37,7 @@ export enum ZibbyOverlayTestId {
   Divider = "zibby-overlay-divider",
   Shield = "zibby-overlay-shield",
   Pinned = "zibby-overlay-pinned",
+  Rail = "zibby-overlay-rail",
 }
 
 /** Mark an element inside a slot with this attribute to receive focus when the overlay opens. */
@@ -105,6 +106,8 @@ export interface ZibbyOverlayProps {
   onSideDismiss?: (mode: ZibbyOverlaySideMode) => void;
   /** Compact only: small element pinned at the right edge above the composer. */
   pinned?: ReactNode;
+  /** Desktop, while no `side` panel is open: a full-height column at the right edge (hidden on narrow windows). */
+  rail?: ReactNode;
 }
 
 export type ZibbyOverlaySideMode = "split" | "full";
@@ -197,6 +200,7 @@ export function ZibbyOverlay({
   onSideRatioChange,
   onSideDismiss,
   pinned,
+  rail,
 }: ZibbyOverlayProps) {
   const [phase, setPhase] = useState<ZibbyOverlayPhase>("closed");
   const [mode, setMode] = useState<Mode>("flight");
@@ -777,6 +781,18 @@ export function ZibbyOverlay({
             {drop}
             {toastEl}
           </div>
+          {rail != null && !hasSide && (
+            <div
+              className={cn(
+                "absolute top-[68px] right-4 bottom-4 z-[5] w-[220px] max-[1099px]:hidden",
+                "transition-opacity duration-[400ms] delay-[250ms] motion-reduce:duration-150 motion-reduce:delay-0",
+                isOpen ? "opacity-100" : "pointer-events-none opacity-0",
+              )}
+              data-testid={ZibbyOverlayTestId.Rail}
+            >
+              {rail}
+            </div>
+          )}
           {hasSide && (
             <>
               <div

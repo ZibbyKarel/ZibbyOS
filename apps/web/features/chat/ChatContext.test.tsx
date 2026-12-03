@@ -363,10 +363,10 @@ describe("ChatProvider — model (todo-30)", () => {
   });
 
   it("survives throwing storage", () => {
-    const get = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    const get = vi.spyOn(window.localStorage, "getItem").mockImplementation(() => {
       throw new Error("blocked");
     });
-    const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    const set = vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
       throw new Error("blocked");
     });
     const { result } = renderStore();

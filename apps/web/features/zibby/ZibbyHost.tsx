@@ -5,6 +5,8 @@ import type { ChatMessage, TaskTarget } from "@zibby/contracts";
 import {
   CanvasCard,
   StatusDot,
+  ZibbyArtifactRail,
+  type ZibbyArtifactRailItem,
   ZibbyOrb,
   ZibbyOverlay,
   ZibbySuggestions,
@@ -18,6 +20,7 @@ import { useIsPhone } from "../../hooks/useIsPhone";
 import { canvasUrls } from "../canvas/canvasUrl";
 import type { CanvasKeyPayload } from "../canvas/useCanvasBridge";
 import { type OpenCanvas, useChat } from "../chat/ChatContext";
+import { chatSelection } from "../chat/chatDetail";
 import type { ChatMessageOrigin } from "../chat/components/ChatMessage";
 import { useChatDock } from "../chat/hooks/useChatDock";
 import type { CommandLineHandle } from "../tasks/components/CommandLine/CommandLine";
@@ -28,6 +31,7 @@ import { ZibbyDetailPanel } from "./ZibbyDetailPanel";
 import { ZibbyFilePanel } from "./ZibbyFilePanel";
 import { ZibbyPagePanel } from "./ZibbyPagePanel";
 import { ZibbyWebPanel } from "./ZibbyWebPanel";
+import { sessionArtifacts } from "./sessionArtifacts";
 import { getDesktopWeb } from "../web/desktopWeb";
 import { ZibbyContextChips } from "./composer/ZibbyContextChips";
 import { ZibbyComposer } from "./composer/ZibbyComposer";
@@ -151,10 +155,13 @@ export function ZibbyHost() {
     openCanvas,
     closeCanvas,
     web,
+    openWeb,
     closeWeb,
     file,
+    openFile,
     closeFile,
     page,
+    openPage,
     closePage,
     detail,
     openDetail,
@@ -454,6 +461,75 @@ export function ZibbyHost() {
       : null;
 
   const desktopWeb = getDesktopWeb();
+  // The session's openable artifacts stay listed at the right edge once the panel is closed.
+  const tRail = useTranslations("zibby.rail");
+  const railItems = useMemo<ZibbyArtifactRailItem[]>(
+    () =>
+      sessionArtifacts(messages)
+        .filter((a) => a.kind !== "web" || desktopWeb)
+        .map((a) => {
+          const base = {
+            id: a.key,
+            label: a.title,
+            caption: tRail(`kind.${a.kind}`),
+          };
+          switch (a.kind) {
+            case "canvas":
+              return {
+                ...base,
+                icon: "layout" as const,
+                active: canvas?.id === a.open.id,
+                onSelect: () => openCanvas(a.open),
+              };
+            case "web":
+              return {
+                ...base,
+                icon: "globe" as const,
+                active: web?.url === a.open.url,
+                onSelect: () => openWeb(a.open),
+              };
+            case "file":
+              return {
+                ...base,
+                icon: "file" as const,
+                active: file?.fileId === a.open.fileId,
+                onSelect: () => openFile(a.open),
+              };
+            case "page":
+              return {
+                ...base,
+                icon: "doc" as const,
+                active: page?.path === a.open.path,
+                onSelect: () => openPage(a.open),
+              };
+            case "run":
+            case "approval": {
+              const selection = chatSelection(a.kind, a.id);
+              return {
+                ...base,
+                icon: a.kind === "run" ? ("run" as const) : ("check" as const),
+                active: detail?.key === selection.key,
+                onSelect: () => openDetail(selection),
+              };
+            }
+          }
+        }),
+    [
+      messages,
+      desktopWeb,
+      tRail,
+      canvas,
+      web,
+      file,
+      page,
+      detail,
+      openCanvas,
+      openWeb,
+      openFile,
+      openPage,
+      openDetail,
+    ],
+  );
   const threadEmpty = messages.length === 0;
   const showSuggestions = threadEmpty && !thinking && !stream.streaming;
   const prompt = (text: string) => sendMessage(text, undefined, undefined, "typed");
@@ -529,6 +605,11 @@ export function ZibbyHost() {
       orb={<ZibbyOrb level={voice.level} size={140} state={orbState} />}
       origin={origin}
       pinned={pinnedCanvas}
+      rail={
+        !compact && railItems.length > 0 ? (
+          <ZibbyArtifactRail items={railItems} label={tRail("label")} />
+        ) : undefined
+      }
       scrollKey={`${messages.length}:${stream.text.length}:${thinking}`}
       side={
         canvas && !compact ? (
