@@ -16,6 +16,7 @@ interface Automation {
   approval?: "ask"; // Tier 3: park an `automation-dispatch` approval before dispatching
   prompt?: string; // free-text steering forwarded to whatever the target runs
   enabled: boolean;
+  companyId?: string; // owning company; a machine whose `companies` omits it does not arm it (see machine.md)
   engine?: "claude" | "opencode"; // run-engine override for an agent target (see below)
   engineModel?: string; // opencode provider/model; ignored on claude
   system: boolean; // server-owned: cannot be deleted, only its schedule is editable

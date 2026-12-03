@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AgentIdSchema } from "../agents/agent.schema";
 import { IsoDateTimeSchema } from "../common.schema";
+import { isCompanyArmed } from "../machine/machine.schema";
 
 /** Which projects a goal covers. `none` = not tied to a project (my PRs, mozek, personal). */
 export const GoalScopeSchema = z.discriminatedUnion("kind", [
@@ -10,6 +11,23 @@ export const GoalScopeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("all") }),
 ]);
 export type GoalScope = z.infer<typeof GoalScopeSchema>;
+
+/**
+ * May this machine tick a goal with this scope? A company scope follows its company; a
+ * project scope needs every listed project's company armed (an unknown project counts as
+ * company-less); `none`/`all` are not company-owned.
+ */
+export function isGoalScopeArmed(
+  scope: GoalScope,
+  projects: readonly { id: string; companyId?: string | null | undefined }[],
+  machine: { companies?: readonly string[] | undefined } | null | undefined,
+): boolean {
+  if (scope.kind === "company") return isCompanyArmed(scope.companyId, machine);
+  if (scope.kind !== "projects") return true;
+  return scope.projectIds.every((id) =>
+    isCompanyArmed(projects.find((p) => p.id === id)?.companyId, machine),
+  );
+}
 
 export const GoalCadenceSchema = z.object({
   every: z.enum(["day", "weekday", "week", "month"]),

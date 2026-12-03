@@ -14,6 +14,7 @@ import {
   GoalPlanSchema,
   type GoalState,
   type GoalStep,
+  isGoalScopeArmed,
 } from "@zibby/contracts";
 import type { Subscription } from "rxjs";
 import { ActivityEventsService } from "../activity/activity-events.service";
@@ -22,6 +23,7 @@ import { ApprovalsService } from "../approvals/approvals.service";
 import { AutopilotService } from "../autopilot/autopilot.service";
 import { BudgetLedgerStore } from "../budget/ledger.store";
 import { WatcherHealthRegistry } from "../health/watcher-health.registry";
+import { MachineConfigStore } from "../machine/machine-config.store";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import { isPrimaryInstance } from "../shared/instance-role";
@@ -114,6 +116,8 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     @Optional() private readonly messages?: GoalMessageService,
     @Optional() private readonly decisions?: GoalDecisionService,
     @Optional() private readonly autopilot?: AutopilotService,
+    /** Multi-company arming filter; absent = every company armed. */
+    @Optional() private readonly machineConfig?: MachineConfigStore,
   ) {
     super();
     this.log = logger.child(GoalEngineService.name);
@@ -161,9 +165,14 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     this.dirtyRefs.clear();
     // Sources that fetch once per tick (the PR inbox) drop their per-tick memo here.
     this.facts.beginTick();
-    const goals = (await this.goals.list()).filter((g) => g.enabled);
     let projects: Promise<{ id: string; companyId?: string }[]> | null = null;
     const listProjects = () => (projects ??= this.projects.list());
+    const machine = await this.machineConfig?.read();
+    const goals: Goal[] = [];
+    for (const g of await this.goals.list()) {
+      // Another machine's company: not ticked here, its state stays as it is.
+      if (g.enabled && isGoalScopeArmed(g.scope, await listProjects(), machine)) goals.push(g);
+    }
     /** Refs a successfully processed instance saw; never put back. */
     const consumed = new Set<string>();
     let goalFailed = false;

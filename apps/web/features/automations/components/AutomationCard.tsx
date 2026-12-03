@@ -12,6 +12,7 @@ import {
   MiniTimeline,
   Stack,
   StatusDot,
+  Tag,
   Toggle,
   Typography,
 } from "@zibby/design-system";
@@ -30,6 +31,7 @@ export enum AutomationCardTestId {
   Run = "automation-card-run",
   Schedule = "automation-card-schedule",
   Target = "automation-card-target",
+  OtherMachine = "automation-card-other-machine",
 }
 
 const TRIGGER_GLYPH = { cron: "clock", event: "bolt", signal: "pulse" } as const satisfies Record<
@@ -78,6 +80,8 @@ export interface AutomationCardProps {
   /** Resolved icon for the target; falls back to a per-kind default. */
   targetGlyph?: IconName;
   onToggle: () => void;
+  /** Owned by a company this machine does not arm: read-only badge. */
+  otherMachine?: boolean;
   onEdit: () => void;
   onTrigger: () => void;
   triggering?: boolean;
@@ -96,6 +100,7 @@ export function AutomationCard({
   onEdit,
   onTrigger,
   triggering,
+  otherMachine = false,
 }: AutomationCardProps) {
   const t = useTranslations("automations");
   const locale = useLocale();
@@ -171,6 +176,11 @@ export function AutomationCard({
                   {name}
                 </Typography>
               </Container>
+              {otherMachine && (
+                <Tag data-testid={AutomationCardTestId.OtherMachine} tone="warn">
+                  {t("otherMachine")}
+                </Tag>
+              )}
             </Stack>
             <Stack align="center" direction="row" gap="100">
               <Typography
@@ -184,6 +194,7 @@ export function AutomationCard({
               <Toggle
                 checked={enabled}
                 data-testid={AutomationCardTestId.Toggle}
+                disabled={otherMachine}
                 label={t("toggleLabel", { name })}
                 onChange={onToggle}
                 size="md"

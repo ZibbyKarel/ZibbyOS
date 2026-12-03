@@ -102,3 +102,23 @@ describe("AutomationCard — engine badge", () => {
     expect(screen.queryByTestId(EngineBadgeTestId.Badge)).not.toBeInTheDocument();
   });
 });
+
+describe("AutomationCard — other machine", () => {
+  it("shows the badge and locks the toggle only for an unarmed company", () => {
+    const { rerender } = render(
+      <AutomationCard automation={base} onEdit={noop} onToggle={noop} onTrigger={noop} />,
+    );
+    expect(screen.queryByTestId(AutomationCardTestId.OtherMachine)).not.toBeInTheDocument();
+    rerender(
+      <AutomationCard
+        otherMachine
+        automation={base}
+        onEdit={noop}
+        onToggle={noop}
+        onTrigger={noop}
+      />,
+    );
+    expect(screen.getByTestId(AutomationCardTestId.OtherMachine)).toHaveTextContent("Jiný počítač");
+    expect(screen.getByTestId(AutomationCardTestId.Toggle)).toBeDisabled();
+  });
+});

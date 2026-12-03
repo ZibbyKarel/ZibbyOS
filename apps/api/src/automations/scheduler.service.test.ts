@@ -110,6 +110,8 @@ function makeService(opts: {
   gaps?: { detect: ReturnType<typeof vi.fn> };
   slackDigest?: { run: ReturnType<typeof vi.fn> };
   fires?: AutomationFiresStore;
+  /** This machine's active companies (multi-company arming); absent = all. */
+  companies?: string[];
 }): {
   service: SchedulerService;
   storage: { markFired: ReturnType<typeof vi.fn> };
@@ -160,6 +162,7 @@ function makeService(opts: {
       reconcile: vi.fn(async () => {}),
     }) as never,
     (opts.slackDigest ?? { run: vi.fn(async () => "slack-digest:empty") }) as never,
+    { read: async () => ({ companies: opts.companies }) } as never,
   );
   return { service, storage, registered: () => registered };
 }
@@ -652,6 +655,19 @@ describe("SchedulerService — every fire is recorded (todo-4)", () => {
       status: "done",
       runRef: "run_42",
     });
+  });
+
+  it("a cron tick skips an automation owned by a company this machine does not arm", async () => {
+    const detect = vi.fn(async () => ({ suggestions: [] }));
+    const owned = gapAutomation({ companyId: "acme" });
+    const now = new Date("2026-11-12T08:00:00Z");
+    const other = makeService({ automation: owned, gaps: { detect }, companies: ["personal"] });
+    expect(await other.service.tick(now)).toEqual([]);
+    expect(detect).not.toHaveBeenCalled();
+    const armed = makeService({ automation: owned, gaps: { detect }, companies: ["acme"] });
+    expect(await armed.service.tick(now)).toEqual(["gap-detect"]);
+    const all = makeService({ automation: owned, gaps: { detect } });
+    expect(await all.service.tick(now)).toEqual(["gap-detect"]);
   });
 
   it("records a cron tick fire with source cron", async () => {

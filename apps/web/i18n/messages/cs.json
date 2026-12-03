@@ -1581,6 +1581,8 @@
     },
     "machine": {
       "title": "Stroj",
+      "companiesLabel": "Firmy aktivní na tomto stroji",
+      "companiesHint": "Vyber firmy, pro které tento stroj spouští automatizace, hlídače a cíle; ostatní se zobrazí jako \"Jiný počítač\" a tady nic nedělají. Nic nevybráno = všechny firmy. Osobní účty a integrace jsou sdílené napříč stroji.",
       "generatedRootLabel": "Kořen generovaných souborů",
       "generatedRootHint": "Kam ZIBBY doručuje vše, co běhy vyrobí jako soubory (knihy, modely, zprávy). Workflow jmenuje jen podsložku, kořen určuješ ty. Per-stroj, nikdy se nesynchronizuje.",
       "generatedRootWarning": "Změna kořene nepřesune existující soubory — dřívější běhy zůstanou v {old}. Nové běhy se doručí na nové místo.",
@@ -2463,7 +2465,7 @@
     "deleteTitle": "Smazat projekt?",
     "deleteBody": "Opravdu smazat projekt {name}? Soubory na disku zůstanou, odebere se jen záznam z velínu.",
     "budgetHeld": "pozdrženo",
-    "otherMachine": "patří jinému stroji",
+    "otherMachine": "Jiný počítač",
     "integrations": {
       "title": "Účty",
       "empty": "Tomuto projektu zatím neslouží žádný účet — připoj ho u jeho firmy nebo v Nastavení → Účty.",
@@ -2800,6 +2802,7 @@
     "noMatch": "Žádný tým neodpovídá filtru."
   },
   "automations": {
+    "otherMachine": "Jiný počítač",
     "title": "Automatizace",
     "systemHint": "Automatizace, které si ZIBBY sám naseeduje (např. destilace paměti). Tady je můžeš zapnout nebo vypnout; úprava rozvrhu se otevře na detailu automatizace.",
     "emptyTitle": "Žádné automatizace",
@@ -5524,6 +5527,7 @@
     }
   },
   "goals": {
+    "otherMachine": "Jiný počítač",
     "title": "Cíle",
     "emptyTitle": "Zatím žádné cíle",
     "emptyBody": "Cíl je zadání pro ZIBBY: co má platit, kde, dokdy a s jakým rozpočtem. Vytvoř vlastní, nebo začni z připravených cílů níže.",

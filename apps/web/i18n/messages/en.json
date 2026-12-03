@@ -1581,6 +1581,8 @@
     },
     "machine": {
       "title": "Machine",
+      "companiesLabel": "Companies armed on this machine",
+      "companiesHint": "Pick the companies this machine runs automations, watchers and goals for; others show as \"Other machine\" and stay idle here. Nothing picked = all companies. Personal accounts and integrations are shared across machines.",
       "generatedRootLabel": "Generated files root",
       "generatedRootHint": "Where ZIBBY delivers everything a run produces as files (books, models, reports). Workflows name a subfolder; the root is yours. Per-machine, never synced.",
       "generatedRootWarning": "Changing the root does not move existing files — earlier runs stay in {old}. New runs deliver to the new location.",
@@ -2463,7 +2465,7 @@
     "deleteTitle": "Delete project?",
     "deleteBody": "Delete project {name}? The files on disk stay; only the registry record is removed.",
     "budgetHeld": "held",
-    "otherMachine": "belongs to another machine",
+    "otherMachine": "Other machine",
     "integrations": {
       "title": "Accounts",
       "empty": "No account serves this project yet — connect one on its company or in Settings → Accounts.",
@@ -2800,6 +2802,7 @@
     "noMatch": "No team matches the filter."
   },
   "automations": {
+    "otherMachine": "Other machine",
     "title": "Automations",
     "systemHint": "Automations ZIBBY seeds itself (e.g. memory distillation). You can enable or disable them here; rescheduling opens the automation's detail page.",
     "emptyTitle": "No automations yet",
@@ -5524,6 +5527,7 @@
     }
   },
   "goals": {
+    "otherMachine": "Other machine",
     "title": "Goals",
     "emptyTitle": "No goals yet",
     "emptyBody": "A goal is a mandate for ZIBBY: what must be true, where, by when and on what budget. Create your own or start from the ready-made goals below.",

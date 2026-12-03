@@ -22,7 +22,7 @@ Ends with `pnpm release:minor`.
 | F1 | 41, 61 PR detail | done | |
 | F2 | 46 stack rebase | done (recipes in iCloud) | |
 | G1 | 9 Printables/Etsy services | running | |
-| G2 | 28 multi-company phase 1 | pending | |
+| G2 | 28 multi-company phase 1 | done (phase 1) | |
 | G3 | 59 Instagram | pending | |
 
 ## Decisions / deferred

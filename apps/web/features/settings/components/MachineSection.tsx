@@ -2,8 +2,16 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { SettingsPanel, SettingsRow, TextInputField } from "@zibby/design-system";
+import {
+  Checkbox,
+  SettingsPanel,
+  SettingsRow,
+  Stack,
+  TextInputField,
+  Typography,
+} from "@zibby/design-system";
 import type { MachineConfig } from "@zibby/contracts";
+import { useCompaniesQuery } from "../../companies";
 import { useMachineConfigQuery, useUpdateMachineConfigMutation } from "../../machine";
 import { useDraftPanel, useSettingsReadOnly } from "../draft/SettingsDraftProvider";
 import { KeepAwakeRow } from "./KeepAwakeRow";
@@ -13,6 +21,7 @@ import { PanelActions } from "./PanelActions";
 export enum MachineSectionTestId {
   CloneRoot = "machine-clone-root",
   GeneratedRoot = "machine-generated-root",
+  Company = "machine-company",
 }
 
 /**
@@ -24,7 +33,12 @@ export function MachineSection() {
   const { data: config } = useMachineConfigQuery();
   if (!config) return null;
   // Remount the editor when the persisted config changes so local state reseeds.
-  return <MachineEditor config={config} key={`${config.cloneRoot}|${config.generatedRoot}`} />;
+  return (
+    <MachineEditor
+      config={config}
+      key={`${config.cloneRoot}|${config.generatedRoot}|${(config.companies ?? []).join(",")}`}
+    />
+  );
 }
 
 function MachineEditor({ config }: { config: MachineConfig }) {
@@ -33,24 +47,30 @@ function MachineEditor({ config }: { config: MachineConfig }) {
   const setConfig = useUpdateMachineConfigMutation();
   const [cloneRoot, setCloneRoot] = useState(config.cloneRoot);
   const [generatedRoot, setGeneratedRoot] = useState(config.generatedRoot);
+  const { data: companies = [] } = useCompaniesQuery();
+  const [armed, setArmed] = useState<string[]>(config.companies ?? []);
 
   const trimmed = cloneRoot.trim();
   const trimmedGenerated = generatedRoot.trim();
   const cloneDirty = trimmed !== config.cloneRoot;
   const generatedDirty = trimmedGenerated !== config.generatedRoot;
-  const dirty = cloneDirty || generatedDirty;
+  const companiesDirty =
+    armed.slice().sort().join(",") !== (config.companies ?? []).slice().sort().join(",");
+  const dirty = cloneDirty || generatedDirty || companiesDirty;
   const save = async () => {
     if (!trimmed || !trimmedGenerated) return;
     await setConfig.mutateAsync({
       body: {
         ...(cloneDirty ? { cloneRoot: trimmed } : {}),
         ...(generatedDirty ? { generatedRoot: trimmedGenerated } : {}),
+        ...(companiesDirty ? { companies: armed } : {}),
       },
     });
   };
   const discard = () => {
     setCloneRoot(config.cloneRoot);
     setGeneratedRoot(config.generatedRoot);
+    setArmed(config.companies ?? []);
   };
   useDraftPanel({ id: "machine", label: t("machine.title"), dirty, save, discard });
 
@@ -107,6 +127,34 @@ function MachineEditor({ config }: { config: MachineConfig }) {
           value={generatedRoot}
         />
       </SettingsRow>
+      {companies.length > 0 && (
+        <SettingsRow
+          stack
+          changed={companiesDirty}
+          hint={t("machine.companiesHint")}
+          label={t("machine.companiesLabel")}
+        >
+          <Stack gap="100">
+            {companies.map((c) => (
+              <Stack align="center" direction="row" gap="100" key={c.id}>
+                <Checkbox
+                  checked={armed.includes(c.id)}
+                  data-testid={`${MachineSectionTestId.Company}-${c.id}`}
+                  disabled={readOnly}
+                  label={c.name}
+                  onChange={(next) =>
+                    setArmed((cur) => (next ? [...cur, c.id] : cur.filter((id) => id !== c.id)))
+                  }
+                  size="sm"
+                />
+                <Typography size="sm" type="text">
+                  {c.name}
+                </Typography>
+              </Stack>
+            ))}
+          </Stack>
+        </SettingsRow>
+      )}
     </SettingsPanel>
   );
 }

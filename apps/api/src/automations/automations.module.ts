@@ -6,6 +6,7 @@ import { BriefingModule } from "../briefing/briefing.module";
 import { ExternalSkillsModule } from "../external-skills/external-skills.module";
 import { GapsModule } from "../gaps/gaps.module";
 import { ArchModule } from "../arch/arch.module";
+import { MachineConfigModule } from "../machine/machine-config.module";
 import { MemoryModule } from "../memory/memory.module";
 import { MemoryDistillerModule } from "../memory/memory-distiller.module";
 import { PatternsModule } from "../patterns/patterns.module";
@@ -63,6 +64,7 @@ export function resolveAutomationsDir(): string {
     ExternalSkillsModule,
     GapsModule,
     ArchModule,
+    MachineConfigModule,
     MemoryDistillerModule,
     MemoryModule,
     PatternsModule,

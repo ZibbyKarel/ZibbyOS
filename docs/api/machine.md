@@ -21,6 +21,16 @@ map of old→new (reversible by default).
   phases get it as `ZIBBY_GENERATED_DIR`. Changing it never moves existing files; the UI
   warns, and the brain's `generated-artifacts` note is updated to the new root (see
   `memory.md`). A config file from before a key existed keeps its keys and defaults the rest.
+- `companies` (optional `string[]`) — multi-company instances, phase 1: the company ids this
+  machine arms work for. Missing or empty = every company (today's behaviour). One shared
+  predicate, `isCompanyArmed(companyId, config)` (`libs/contracts`, `machine.schema.ts`), gates:
+  channel and monitor watchers (per integration), the task scheduler's boot recovery (per
+  project), the automation cron tick and signal bus (per `automation.companyId`), and the goal
+  engine tick (`isGoalScopeArmed`: company scope, or every listed project's company). A unit with
+  no company is not company-owned and always armed — personal accounts/integrations are shared
+  across machines and never filtered. Unarmed units stay visible with an "Other machine" badge
+  (projects, automations, goals, dashboard goals widget), read-only and idle here. Set in
+  Settings → Machine (company checkboxes; none ticked = all). Manual triggers are not filtered.
 
 ## Action vocabulary (closed, grows explicitly)
 

@@ -13,6 +13,7 @@ import { TasksModule } from "../tasks/tasks.module";
 import { TeamsModule } from "../teams/teams.module";
 import { WorkflowsModule } from "../workflows/workflows.module";
 import { GoalActionExecutor } from "./goal-action-executor";
+import { MachineConfigModule } from "../machine/machine-config.module";
 import { GoalEngineService } from "./goal-engine.service";
 import { GOAL_FACTS_SOURCES, GoalFactsService, TaskFactsSource } from "./goal-facts";
 import { GoalDecisionService } from "./goal-decision.service";
@@ -33,6 +34,7 @@ import { GoalsModule } from "./goals.module";
 @Module({
   imports: [
     GoalsModule,
+    MachineConfigModule,
     ProjectsModule,
     ScheduledTasksStorageModule,
     BudgetModule,

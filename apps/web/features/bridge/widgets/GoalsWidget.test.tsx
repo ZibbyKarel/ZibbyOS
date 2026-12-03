@@ -16,6 +16,8 @@ vi.mock("../../goals/mutations", () => ({
   useWakeGoalMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
+vi.mock("../../machine", () => ({ useMachineConfigQuery: () => ({ data: undefined }) }));
+vi.mock("../../projects/queries", () => ({ useProjectsQuery: () => ({ data: [] }) }));
 vi.mock("../../goals/queries", () => ({
   useGoalsQuery: () => ({ data: d.goals, isPending: false, isError: false }),
   useGoalTimelineQuery: (id: string) => ({

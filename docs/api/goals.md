@@ -614,3 +614,7 @@ action is always a `report` "ready to merge".
 - **Autonomy matrix** (`/governance/autonomy`): `autoDecideGoals` (cs "Spouštění a rozhodování
   cílů", en "Starting and deciding goals") is the sixth capability column and project rows nest under their company, see
   `docs/api/autopilot.md`.
+
+## Multi-company arming
+
+The tick skips a goal whose scope belongs to a company this machine does not arm (`isGoalScopeArmed`, see `machine.md`); its state is left untouched for the owning machine.

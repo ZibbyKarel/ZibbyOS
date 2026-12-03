@@ -189,6 +189,11 @@ export const AutomationSchema = z.object({
   prompt: z.string().optional(),
   enabled: z.boolean(),
   /**
+   * Owning company (multi-company instances, phase 1): a machine whose `companies` list
+   * omits it does not arm this automation. Absent = not company-owned, always armed.
+   */
+  companyId: z.string().min(1).optional(),
+  /**
    * Per-automation run engine override: wins over the target agent's own `engine`
    * (automation ?? agent ?? global). Absent = the agent's / global engine. Applies to
    * agent targets only (workflow stages keep their own phase/agent engines).

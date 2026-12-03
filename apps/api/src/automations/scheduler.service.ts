@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { Injectable, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import type { Automation, AutomationFire, Signal, TaskTarget } from "@zibby/contracts";
+import { Injectable, type OnModuleDestroy, type OnModuleInit, Optional } from "@nestjs/common";
+import {
+  type Automation,
+  type AutomationFire,
+  type Signal,
+  type TaskTarget,
+  isCompanyArmed,
+} from "@zibby/contracts";
 import { AgentFactoryService } from "../agent-factory/agent-factory.service";
 import { BriefingService } from "../briefing/briefing.service";
 import { ExternalSkillsService } from "../external-skills/external-skills.service";
@@ -13,6 +19,7 @@ import { WatcherHealthRegistry } from "../health/watcher-health.registry";
 import { ArchService } from "../arch/arch.service";
 import { ReviewLearningService } from "../review-learning/review-learning.service";
 import { SelfKnowledgeService } from "../self-knowledge/self-knowledge.service";
+import { MachineConfigStore } from "../machine/machine-config.store";
 import { SecurityService } from "../security/security.service";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import { TraceContextService } from "../shared/logging/trace-context.service";
@@ -69,6 +76,8 @@ export class SchedulerService extends TickingWatcherBase implements OnModuleInit
     private readonly externalSkills: ExternalSkillsService,
     private readonly fires: AutomationFiresStore,
     private readonly slackDigest: SlackDigestService,
+    /** Multi-company arming filter; absent = every company armed. */
+    @Optional() private readonly machineConfig?: MachineConfigStore,
   ) {
     super();
     this.log = logger.child(SchedulerService.name);
@@ -132,8 +141,10 @@ export class SchedulerService extends TickingWatcherBase implements OnModuleInit
     this.lastTickAtM8 = now.toISOString();
     const minute = now.toISOString().slice(0, 16);
     const fired: string[] = [];
+    const machine = await this.machineConfig?.read();
     for (const automation of await this.storage.list()) {
       if (!automation.enabled || automation.trigger.type !== "cron") continue;
+      if (!isCompanyArmed(automation.companyId, machine)) continue;
       if (!matchesCron(automation.trigger.expr, now)) continue;
       // Idempotence: don't fire twice within the same wall minute.
       if (automation.lastFiredAt?.slice(0, 16) === minute) continue;

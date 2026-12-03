@@ -1,6 +1,6 @@
 "use client";
 
-import { type Automation, automationTakesPrompt } from "@zibby/contracts";
+import { type Automation, automationTakesPrompt, isCompanyArmed } from "@zibby/contracts";
 import {
   Alert,
   Button,
@@ -28,6 +28,7 @@ import { useApprovalsQuery } from "../approvals/queries";
 import { useAgentsQuery } from "../agents/queries";
 import { useWorkflowsQuery } from "../workflows/queries";
 import { AutomationCard } from "./components/AutomationCard";
+import { useMachineConfigQuery } from "../machine";
 import { useNewTask } from "../tasks";
 import { AutomationFormDialog } from "./components/AutomationFormDialog";
 import { AutomationSystemRow } from "./components/AutomationSystemRow";
@@ -54,6 +55,7 @@ export function Screen() {
   const t = useTranslations("automations");
   const router = useRouter();
   const automationsQuery = useAutomationsQuery();
+  const { data: machineConfig } = useMachineConfigQuery();
   // One list for everything: the operator's own automations as cards, the
   // server-seeded system ones in their own block below.
   const all = useMemo(() => automationsQuery.data ?? [], [automationsQuery.data]);
@@ -128,6 +130,7 @@ export function Screen() {
           update.mutate({ params: { id: automation.id }, body: { enabled: !automation.enabled } })
         }
         onTrigger={() => runAutomation(automation)}
+        otherMachine={!isCompanyArmed(automation.companyId, machineConfig)}
         targetGlyph={glyph}
         targetName={name}
         triggering={trigger.isPending}

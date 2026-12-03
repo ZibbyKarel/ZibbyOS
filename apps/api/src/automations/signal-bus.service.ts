@@ -1,7 +1,13 @@
-import { Injectable, type OnModuleInit } from "@nestjs/common";
-import { type Automation, SIGNAL_SEVERITY_ORDER, type Signal } from "@zibby/contracts";
+import { Injectable, type OnModuleInit, Optional } from "@nestjs/common";
+import {
+  type Automation,
+  SIGNAL_SEVERITY_ORDER,
+  type Signal,
+  isCompanyArmed,
+} from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService, type ResumableRunner } from "../approvals/approvals.service";
+import { MachineConfigStore } from "../machine/machine-config.store";
 import { collisionResistantId } from "../shared/file-storage";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import { AutomationsStorageService } from "./automations.storage.service";
@@ -57,6 +63,8 @@ export class SignalBusService implements OnModuleInit, ResumableRunner {
     private readonly approvals: ApprovalsService,
     private readonly activity: ActivityLogService,
     logger: LoggerService,
+    /** Multi-company arming filter; absent = every company armed. */
+    @Optional() private readonly machineConfig?: MachineConfigStore,
   ) {
     this.log = logger.child(SignalBusService.name);
   }
@@ -73,8 +81,11 @@ export class SignalBusService implements OnModuleInit, ResumableRunner {
     const runRefs: string[] = [];
     try {
       const all = await this.automations.list();
+      const machine = await this.machineConfig?.read();
       for (const automation of all) {
         if (!matches(automation, signal)) continue;
+        // Another machine's company: not armed here.
+        if (!isCompanyArmed(automation.companyId, machine)) continue;
         try {
           const ref = await this.fireOne(automation, signal);
           if (ref) runRefs.push(ref);

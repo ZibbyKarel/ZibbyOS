@@ -26,6 +26,8 @@ export interface GoalCardProps {
   rowKey?: string;
   /** `compact` for a narrow widget: no parties, no actions. */
   size?: "full" | "compact";
+  /** Scoped to a company this machine does not arm: badge in the meta line. */
+  otherMachine?: boolean;
 }
 
 /**
@@ -40,6 +42,7 @@ export function GoalCard({
   selected,
   rowKey,
   size = "full",
+  otherMachine = false,
 }: GoalCardProps) {
   const t = useTranslations("goals");
   const locale = useLocale();
@@ -117,7 +120,7 @@ export function GoalCard({
       state={m.state}
       stateLabel={t(`status.${goal.rollup.status}`)}
       title={goal.name}
-      topMeta={label(m.topMeta)}
+      topMeta={otherMachine ? `${label(m.topMeta)} · ${t("otherMachine")}` : label(m.topMeta)}
       used={m.used}
       verdict={
         m.verdict && {

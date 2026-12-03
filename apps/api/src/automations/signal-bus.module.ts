@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ApprovalsModule } from "../approvals/approvals.module";
+import { MachineConfigModule } from "../machine/machine-config.module";
 import { dataDir, recipesDir } from "../shared/data-dir";
 import { AUTOMATIONS_DIR, AutomationsStorageService } from "./automations.storage.service";
 import { SignalBusService } from "./signal-bus.service";
@@ -13,7 +14,7 @@ import { SIGNAL_BUS_DIR, SignalBusStore } from "./signal-bus.store";
  * producers — that would be a cycle. `SchedulerService` registers the dispatcher.
  */
 @Module({
-  imports: [ApprovalsModule],
+  imports: [ApprovalsModule, MachineConfigModule],
   providers: [
     {
       provide: AUTOMATIONS_DIR,

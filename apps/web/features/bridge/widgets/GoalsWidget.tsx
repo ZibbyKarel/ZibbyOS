@@ -1,6 +1,6 @@
 "use client";
 
-import type { GoalRollupStatus, GoalWithRollup } from "@zibby/contracts";
+import { type GoalRollupStatus, type GoalWithRollup, isGoalScopeArmed } from "@zibby/contracts";
 import {
   Container,
   Dropdown,
@@ -15,6 +15,8 @@ import { useTranslations } from "next-intl";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { GoalCard } from "../../goals/components/GoalCard";
 import { useGoalsQuery } from "../../goals/queries";
+import { useMachineConfigQuery } from "../../machine";
+import { useProjectsQuery } from "../../projects/queries";
 import type { BridgeWidgetProps, WidgetSettingsProps } from "./registry";
 import { useWidgetReport } from "./useWidgetReport";
 
@@ -67,6 +69,8 @@ export function GoalsWidget({
 }: BridgeWidgetProps) {
   const t = useTranslations("bridge.widgets.goals");
   const query = useGoalsQuery();
+  const { data: machineConfig } = useMachineConfigQuery();
+  const projects = useProjectsQuery().data ?? [];
   const picked = widget.scope?.goalIds;
   const rows = widgetGoals(query.data ?? [], picked);
   const you = rows.filter((g) => g.rollup.status === "needs-you").length;
@@ -115,6 +119,7 @@ export function GoalsWidget({
               key={g.id}
               names={NAMES}
               onOpen={() => onOpen({ kind: "goal", id: g.id, widgetId: widget.id, key })}
+              otherMachine={!isGoalScopeArmed(g.scope, projects, machineConfig)}
               rowKey={key}
               selected={selection?.key === key}
               size="compact"

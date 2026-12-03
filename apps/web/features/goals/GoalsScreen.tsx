@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import type { GoalPreset, GoalWithRollup } from "@zibby/contracts";
+import { type GoalPreset, type GoalWithRollup, isGoalScopeArmed } from "@zibby/contracts";
 import {
   Alert,
   Button,
@@ -21,6 +21,7 @@ import { apiErrorMessage } from "../../state/apiErrorMessage";
 import { QueryError } from "../../components/LoadError/QueryError";
 import { PageContainer } from "../../components/PageContainer/PageContainer";
 import { useCompaniesQuery } from "../companies/queries";
+import { useMachineConfigQuery } from "../machine";
 import { useProjectsQuery } from "../projects/queries";
 import { GoalCard } from "./components/GoalCard";
 import { NewGoalSheet } from "./components/NewGoalSheet";
@@ -50,6 +51,7 @@ export function GoalsScreen() {
   const goals = useMemo(() => goalsQuery.data ?? [], [goalsQuery.data]);
   const projects = useProjectsQuery().data ?? [];
   const companies = useCompaniesQuery().data ?? [];
+  const { data: machineConfig } = useMachineConfigQuery();
   const create = useCreateGoalMutation();
   const [filter, setFilter] = useState<GoalFilter>("all");
   const [creating, setCreating] = useState(false);
@@ -143,6 +145,7 @@ export function GoalsScreen() {
           names={names}
           onError={fail}
           onOpen={() => open(goal.id)}
+          otherMachine={!isGoalScopeArmed(goal.scope, projects, machineConfig)}
         />
       ))}
     </Grid>
