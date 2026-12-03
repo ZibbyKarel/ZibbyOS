@@ -13,6 +13,7 @@ import {
 import { useTranslations } from "next-intl";
 import { QueryError } from "../../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../../components/LoadingState/QueryLoading";
+import { TierLevelLabel } from "../../../autopilot/components/TierLevelLabel";
 import { useChannelItemsQuery } from "../../../integrations/queries";
 
 /** Display tone for each item state — the single source for the inbox chip
@@ -23,14 +24,6 @@ const STATE_TONE: Record<ChannelItemState, "neutral" | "ok" | "warn" | "bad"> = 
   triaged: "warn",
   handled: "ok",
   ignored: "bad",
-};
-
-/** Autonomy-contract tier → chip tone, escalating: 1 act-silently, 2
- * act-then-report, 3 surface-and-wait. */
-const TIER_TONE: Record<1 | 2 | 3, "ok" | "accent" | "warn"> = {
-  1: "ok",
-  2: "accent",
-  3: "warn",
 };
 
 /**
@@ -72,7 +65,9 @@ export function ActivityInboxScreen() {
       width: "xs",
       render: (row) =>
         row.triage ? (
-          <Tag tone={TIER_TONE[row.triage.tier]}>{t("inbox.tier", { n: row.triage.tier })}</Tag>
+          <Tag tone="neutral">
+            <TierLevelLabel tier={row.triage.tier} />
+          </Tag>
         ) : (
           "—"
         ),

@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import { cn } from "../../utils/cn";
+import { autonomyLevelTextClass } from "../AutonomyLevelLabel/AutonomyLevelLabel";
 
 export enum LaneMatrixTestId {
   Root = "lane-matrix-root",
@@ -19,8 +20,8 @@ export type LaneHeadTone = "neutral" | "semi" | "auto";
 
 const headToneClass: Record<LaneHeadTone, string> = {
   neutral: "text-ink",
-  semi: "text-state-work",
-  auto: "text-accent-fg",
+  semi: autonomyLevelTextClass.semi,
+  auto: autonomyLevelTextClass.auto,
 };
 
 export interface LaneHeadProps {

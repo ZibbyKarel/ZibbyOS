@@ -10,6 +10,12 @@ cell**; the table has no default row, and a place without a cell is `manual`.
 - `auto` (Automat) — ZIBBY also approves its own outcome and reports it (Tier 2). A short
   allowlist of gate `ask` classes is lifted for it; never-rules and merge are not affected.
 
+**UI naming.** The web UI never shows "Tier 1/2/3": it shows the autonomy level name in that level's colour
+(`AutonomyLevelLabel`, `TierLevelLabel`; colours match the levels table headers, Ručně grey). Display only, tiers
+stay in the gate, contracts and stored data. Mapping: Tier 1 (act silently) = Automat, Tier 2 (act, then report) =
+Poloautomat, Tier 3 (surface and wait) = Ručně / Manual. Goal ceilings keep their own labels (`tier1`..`tier3`): a ceiling is an upper bound, not an action's tier,
+so renaming it would invert its meaning.
+
 - **Mode** (`mode`, `Ručně` / `Poloautomat` / `Automat`) is the master switch: `manual` = nothing acts on its
   own whatever the cells say (the cells stay stored and apply again once the mode is raised), `semi` = at
   most `semi` anywhere, `auto` = the cells as stored.

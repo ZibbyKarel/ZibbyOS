@@ -958,6 +958,13 @@ export {
 } from "./components/LaneChip/LaneChip";
 export { LaneCell, LaneCellTestId, type LaneCellProps } from "./components/LaneCell/LaneCell";
 export {
+  AutonomyLevelLabel,
+  AutonomyLevelLabelTestId,
+  autonomyLevelTextClass,
+  type AutonomyLevel,
+  type AutonomyLevelLabelProps,
+} from "./components/AutonomyLevelLabel/AutonomyLevelLabel";
+export {
   LaneMatrix,
   LaneHead,
   LaneMatrixTestId,

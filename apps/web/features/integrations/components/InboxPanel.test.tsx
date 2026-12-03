@@ -54,10 +54,10 @@ describe("InboxPanel", () => {
       }),
     ];
     render(<InboxPanel />);
-    expect(screen.getByText("Tier 3")).toBeInTheDocument();
+    expect(screen.getByText("Ručně")).toBeInTheDocument();
   });
 
-  it("shows the handling action — dispatched for a Tier-1 task, replied for a sent reply", () => {
+  it("shows the handling action — dispatched for a Automat task, replied for a sent reply", () => {
     items = [
       item({
         id: "t1",
@@ -75,8 +75,8 @@ describe("InboxPanel", () => {
     render(<InboxPanel />);
     expect(screen.getByText("předáno")).toBeInTheDocument();
     expect(screen.getByText("odpovězeno")).toBeInTheDocument();
-    expect(screen.getByText("Tier 1")).toBeInTheDocument();
-    expect(screen.getByText("Tier 2")).toBeInTheDocument();
+    expect(screen.getByText("Automat")).toBeInTheDocument();
+    expect(screen.getByText("Poloautomat")).toBeInTheDocument();
   });
 
   it("shows VIP badge and sender prefix when item is from a VIP", () => {

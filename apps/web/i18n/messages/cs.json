@@ -898,7 +898,7 @@
     "enabledLabel": "Aktivní",
     "detailPanel": "Konfigurace integrace",
     "autonomyPanel": "Autonomie",
-    "autonomyHint": "Ops tenhle kanál sleduje vždy. Tady určíš, co smí ZIBBY dělat sám: dispatch = jednat podle příchozích zpráv (Tier 1), odpověď = sám odepsat (Tier 2, jménem Heralda). Bez nastavení platí výchozí hodnoty ze Settings → Mandate.",
+    "autonomyHint": "Ops tenhle kanál sleduje vždy. Tady určíš, co smí ZIBBY dělat sám: dispatch = jednat podle příchozích zpráv (Automat), odpověď = sám odepsat (Poloautomat, jménem Heralda). Bez nastavení platí výchozí hodnoty ze Settings → Mandate.",
     "autonomyDispatch": "Dispatch (jednat)",
     "autonomyReply": "Odpověď (Comms)",
     "deleteTitle": "Smazat účet?",
@@ -937,11 +937,15 @@
       "unknown": "neznámé"
     }
   },
+  "autonomyLevel": {
+    "manual": "Ručně",
+    "semi": "Poloautomat",
+    "auto": "Automat"
+  },
   "inbox": {
     "title": "Příchozí zprávy",
     "needsApproval": "čeká na schválení",
     "vip": "VIP",
-    "tier": "Tier {n}",
     "dispatched": "předáno",
     "replied": "odpovězeno",
     "openSource": "Otevřít zdroj ↗",
@@ -1618,7 +1622,7 @@
     },
     "operatorChannel": {
       "title": "Kanál operátora (Slack)",
-      "hint": "ZIBBY ti napíše do Slacku, když se stane něco, co stojí za tvou pozornost — otevřené PR, čekající review nebo schválení, zaparkovaný běh, červené CI. Tichá práce (Tier-1) se nikdy neposílá. Tokeny bota a aplikace se ukládají přes API, nikdy ne zde.",
+      "hint": "ZIBBY ti napíše do Slacku, když se stane něco, co stojí za tvou pozornost — otevřené PR, čekající review nebo schválení, zaparkovaný běh, červené CI. Tichá práce (Automat) se nikdy neposílá. Tokeny bota a aplikace se ukládají přes API, nikdy ne zde.",
       "test": "Poslat test",
       "mode": "Režim",
       "connection": "Připojení",
@@ -2504,7 +2508,7 @@
       "gitRemote": "Git remote",
       "gitRemoteHint": "Git remote URL — odkud ZIBBY projekt naklonuje na dalším stroji.",
       "prOpenMode": "Režim otevírání PR",
-      "prOpenModeHint": "PR se otevírá vždy hned (Tier-2, bez schvalování) — tady jen volíš jeho stav při otevření. Nikdy nemění merge gate.",
+      "prOpenModeHint": "PR se otevírá vždy hned (Poloautomat, bez schvalování) — tady jen volíš jeho stav při otevření. Nikdy nemění merge gate.",
       "prOpenModeReady": "Připravené",
       "prOpenModeDraft": "Koncept",
       "ciIgnoredChecks": "Ignorované CI checky",
@@ -2592,7 +2596,7 @@
         "respondAs": "Odpovídat jako",
         "autonomous": "Autonomně",
         "draftOnly": "Jen návrh",
-        "vipEscalation": "Eskalovat zprávy od VIP (vynutit Tier 3)",
+        "vipEscalation": "Eskalovat zprávy od VIP (vynutit Ručně)",
         "canDoAlone": "Může sám",
         "canDoAloneHint": "Akce, které ZIBBY smí provést bez ptaní.",
         "alwaysAsk": "Vždy ptát se",
@@ -3541,7 +3545,7 @@
     "column": {
       "source": "Zdroj",
       "sender": "Odesílatel",
-      "tier": "Tier",
+      "tier": "Autonomie",
       "handling": "Zpracování",
       "triage": "Kategorie",
       "text": "Náhled"

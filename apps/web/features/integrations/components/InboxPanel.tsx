@@ -1,6 +1,7 @@
 import { useTranslations } from "next-intl";
 import { Container, Panel, Stack, Tag, Typography } from "@zibby/design-system";
 import type { ChannelItem, ChannelItemState } from "@zibby/contracts";
+import { TierLevelLabel } from "../../autopilot/components/TierLevelLabel";
 import { useChannelItemsQuery } from "../queries";
 
 /** Display tone for each item state — the single source for the inbox chip. */
@@ -10,14 +11,6 @@ const STATE_TONE: Record<ChannelItemState, "neutral" | "ok" | "warn" | "bad"> = 
   triaged: "warn",
   handled: "ok",
   ignored: "bad",
-};
-
-/** Autonomy-contract tier → chip tone, escalating: 1 act-silently, 2 act-then-report,
- *  3 surface-and-wait. The tier — not the channel — decides how ZIBBY acted. */
-const TIER_TONE: Record<1 | 2 | 3, "ok" | "accent" | "warn"> = {
-  1: "ok",
-  2: "accent",
-  3: "warn",
 };
 
 export enum InboxPanelTestId {
@@ -41,7 +34,9 @@ function InboxRow({ item }: { item: ChannelItem }) {
         <Tag tone={STATE_TONE[item.state]}>{t(`inbox.state.${item.state}`)}</Tag>
         {item.vip && <Tag tone="warn">{t("inbox.vip")}</Tag>}
         {item.triage && (
-          <Tag tone={TIER_TONE[item.triage.tier]}>{t("inbox.tier", { n: item.triage.tier })}</Tag>
+          <Tag tone="neutral">
+            <TierLevelLabel tier={item.triage.tier} />
+          </Tag>
         )}
         {item.triage && <Tag tone="neutral">{t(`inbox.category.${item.triage.category}`)}</Tag>}
         {item.projectId && <Tag tone="neutral">{item.projectId}</Tag>}

@@ -898,7 +898,7 @@
     "enabledLabel": "Enabled",
     "detailPanel": "Integration configuration",
     "autonomyPanel": "Autonomy",
-    "autonomyHint": "Ops always watches this channel. Set what ZIBBY may do on its own: dispatch = act on inbound messages (Tier 1), reply = send replies itself (Tier 2, as Comms). With nothing set here, the Settings → Mandate defaults apply.",
+    "autonomyHint": "Ops always watches this channel. Set what ZIBBY may do on its own: dispatch = act on inbound messages (Auto), reply = send replies itself (Semi-auto, as Comms). With nothing set here, the Settings → Mandate defaults apply.",
     "autonomyDispatch": "Dispatch (act)",
     "autonomyReply": "Reply (Comms)",
     "deleteTitle": "Delete account?",
@@ -937,11 +937,15 @@
       "unknown": "unknown"
     }
   },
+  "autonomyLevel": {
+    "manual": "Manual",
+    "semi": "Semi-auto",
+    "auto": "Auto"
+  },
   "inbox": {
     "title": "Inbox",
     "needsApproval": "needs approval",
     "vip": "VIP",
-    "tier": "Tier {n}",
     "dispatched": "dispatched",
     "replied": "replied",
     "openSource": "Open source ↗",
@@ -1618,7 +1622,7 @@
     },
     "operatorChannel": {
       "title": "Operator channel (Slack)",
-      "hint": "ZIBBY DMs you in Slack when something worth your attention happens — a PR opened, a review or approval waiting, a parked run, red CI. Silent (Tier-1) work is never sent. Bot and app tokens are stored via the API, never here.",
+      "hint": "ZIBBY DMs you in Slack when something worth your attention happens — a PR opened, a review or approval waiting, a parked run, red CI. Silent (Auto) work is never sent. Bot and app tokens are stored via the API, never here.",
       "test": "Send test",
       "mode": "Mode",
       "connection": "Connection",
@@ -2504,7 +2508,7 @@
       "gitRemote": "Git remote",
       "gitRemoteHint": "Git remote URL — where ZIBBY clones the project from on another machine.",
       "prOpenMode": "PR open mode",
-      "prOpenModeHint": "The PR always opens immediately (Tier-2, no gate) — this only chooses its state on open. Never changes the merge gate.",
+      "prOpenModeHint": "The PR always opens immediately (Semi-auto, no gate) — this only chooses its state on open. Never changes the merge gate.",
       "prOpenModeReady": "Ready",
       "prOpenModeDraft": "Draft",
       "ciIgnoredChecks": "Ignored CI checks",
@@ -2592,7 +2596,7 @@
         "respondAs": "Respond as",
         "autonomous": "Autonomous",
         "draftOnly": "Draft only",
-        "vipEscalation": "Escalate messages from VIPs (force Tier 3)",
+        "vipEscalation": "Escalate messages from VIPs (force Manual)",
         "canDoAlone": "Can do alone",
         "canDoAloneHint": "Action verbs ZIBBY may perform without asking.",
         "alwaysAsk": "Always ask",
@@ -3541,7 +3545,7 @@
     "column": {
       "source": "Source",
       "sender": "Sender",
-      "tier": "Tier",
+      "tier": "Autonomy",
       "handling": "Handling",
       "triage": "Category",
       "text": "Preview"
