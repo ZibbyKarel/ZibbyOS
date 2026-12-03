@@ -123,7 +123,7 @@ knows how to resume or cancel that kind of paused work:
 
 ```typescript
 interface ResumableRunner {
-  resume(runId: string, approval?: Approval): Promise<void> | void; // spawn the approved run; `approval` = the decided record (todo-10: PR-review runners read `reviewEvent`)
+  resume(runId: string, approval?: Approval, checkpointArtifact?: string): Promise<void> | void; // spawn the approved run; `approval` = the decided record (todo-10: PR-review runners read `reviewEvent`); `checkpointArtifact` only for `stage-approval`
   cancel(runId: string): Promise<void> | void; // terminate a rejected run without performing its action (awaited; a throw is logged, not returned)
   revise?(runId: string, note: string): Promise<void> | void; // only `workflow-gate`: re-run the gated step
 }
@@ -190,7 +190,8 @@ Deciding an already-decided approval returns `409`
 GET  /api/approvals              list (optional ?status=pending|approved|rejected)
 GET  /api/approvals/:id          get one approval
 POST /api/approvals/:id/approve  approve (resumes the gated run) — 404 | 409
-                                  body: { reviewEvent?: "APPROVE" | "REQUEST_CHANGES" | "COMMENT", reviewDocument?: string, ownReview?: boolean, replies?: OperatorThreadReply[], messageText?: string }
+                                  body: { reviewEvent?: "APPROVE" | "REQUEST_CHANGES" | "COMMENT", reviewDocument?: string, ownReview?: boolean, replies?: OperatorThreadReply[], messageText?: string, checkpointArtifact?: string }
+                                    checkpointArtifact — stage-approval only: the gated phase's produced file as the operator edited it (e.g. unticked `- [ ]` task-list items in the sheet's "Vyber položky" checklist); written over that file before the gate resumes; ignored for other kinds
                                     reviewEvent — todo-10, PR-review sign-off only; absent → COMMENT
                                     reviewDocument — PR-review gate only (approval carries suggestedReviewEvent); non-blank text is stored and written over the review artifact
                                     ownReview — todo-36, PR-review sign-off only: reviewDocument replaces ZIBBY's review even when blank; blank is valid only with reviewEvent APPROVE (else 400)

@@ -648,6 +648,9 @@ presenter is logged and treated as `"default"`. Budget parks never go through it
 `replaceArtifact(workflowRunId, name, content)` rewrites the latest finished stage copy of
 a produced file (chmod 644, write, back to 444) so an operator edit at the gate is what
 later phases and their `when` see.
+Approving a stage checkpoint with `checkpointArtifact` (`POST /api/approvals/:id/approve`)
+goes through it for the gated phase's `produces`: the approval sheet renders GFM task lines
+(`- [x] …`) of the output as a checklist, and the unticked result is what downstream phases consume.
 
 ### Conditional phases (`when`)
 
