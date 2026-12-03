@@ -1,6 +1,12 @@
 import { MarkdownTestId } from "@zibby/design-system";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, renderWithProviders as render, screen } from "../../test/render";
+import {
+  fireEvent,
+  renderWithProviders as render,
+  screen,
+  waitFor,
+  within,
+} from "../../test/render";
 import { ZibbyFilePanel, ZibbyFilePanelTestId } from "./ZibbyFilePanel";
 
 const props = (path: string) => ({
@@ -82,5 +88,35 @@ describe("ZibbyFilePanel", () => {
     fireEvent.click(screen.getByTestId(ZibbyFilePanelTestId.Expand));
     expect(p.onClose).toHaveBeenCalled();
     expect(p.onToggleFull).toHaveBeenCalled();
+  });
+
+  it("edit -> save PUTs the new text back and returns to the viewer", async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "PUT" ? new Response("{}") : new Response("# Hello"),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ZibbyFilePanel {...props("/tmp/notes.md")} />);
+    fireEvent.click(await screen.findByTestId(ZibbyFilePanelTestId.Edit));
+    const area = within(screen.getByTestId(ZibbyFilePanelTestId.Editor)).getByRole("textbox");
+    fireEvent.change(area, { target: { value: "# Changed" } });
+    fireEvent.click(screen.getByTestId(ZibbyFilePanelTestId.Save));
+    await waitFor(() => expect(screen.queryByTestId(ZibbyFilePanelTestId.Editor)).toBeNull());
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringMatching(/\/api\/files\/f1$/),
+      expect.objectContaining({ method: "PUT", body: JSON.stringify({ text: "# Changed" }) }),
+    );
+  });
+
+  it("cancel drops the draft without saving; images get no edit button", async () => {
+    const fetchMock = vi.fn(async () => new Response("# Hello"));
+    vi.stubGlobal("fetch", fetchMock);
+    const { unmount } = render(<ZibbyFilePanel {...props("/tmp/notes.md")} />);
+    fireEvent.click(await screen.findByTestId(ZibbyFilePanelTestId.Edit));
+    fireEvent.click(screen.getByTestId(ZibbyFilePanelTestId.Cancel));
+    expect(screen.queryByTestId(ZibbyFilePanelTestId.Editor)).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    unmount();
+    render(<ZibbyFilePanel {...props("/tmp/shot.png")} />);
+    expect(screen.queryByTestId(ZibbyFilePanelTestId.Edit)).toBeNull();
   });
 });

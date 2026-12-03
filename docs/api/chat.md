@@ -435,6 +435,13 @@ attachments) 404s a malformed or unknown id, sets the content type from the exte
 (default `application/octet-stream`), `inline` disposition, and `Content-Security-Policy:
 sandbox` so an HTML file can't run scripts even when opened directly.
 
+`PUT /api/files/:fileId` (todo-48, raw like the read; body `ChatFileWriteBodySchema`
+`{ text }`, at most `CHAT_FILE_WRITE_LIMIT` = 1 MiB) overwrites a registered file from the
+chat side panel's editor. It goes through the same `resolve(fileId)` checks, writes only an
+existing regular file (never creates one, never follows a symlink), and only text/markdown
+extensions (`md markdown txt json yaml yml ts tsx js mjs css csv log py sh toml xml`); html,
+svg and images get 415, a bad or oversized body 400, an unknown id 404.
+
 ### Files and pages in the side panel — `show_file`, `open_page` (todo-44)
 
 Two more card-emitting tools (like `open_url`), each pushing its widget through

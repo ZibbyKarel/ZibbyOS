@@ -13,8 +13,9 @@ export function getChatFileTextQueryKey(fileId: string) {
  * A registered chat file's text (`GET /api/files/:id`, plain fetch — the route is raw, not ts-rest),
  * cut to {@link CHAT_FILE_TEXT_LIMIT} characters. A non-OK response is a query error.
  */
-export function useChatFileTextQuery(fileId: string) {
+export function useChatFileTextQuery(fileId: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: getChatFileTextQueryKey(fileId),
     // A local file that failed (404 / refused) won't succeed on a retry — show the error at once.
     retry: false,

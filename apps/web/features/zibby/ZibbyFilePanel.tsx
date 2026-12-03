@@ -6,12 +6,15 @@ import {
   Container,
   FilePreview,
   Markdown,
+  MarkdownEditor,
   Stack,
   Typography,
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
+import { useState } from "react";
 import type { OpenFile } from "../chat/ChatContext";
 import { chatFileUrl, fileKind, fileName } from "../files/fileUrl";
+import { useSaveChatFileMutation } from "../files/mutations";
 import { useChatFileTextQuery } from "../files/queries";
 
 export enum ZibbyFilePanelTestId {
@@ -25,6 +28,11 @@ export enum ZibbyFilePanelTestId {
   Close = "zibby-file-panel-close",
   Expand = "zibby-file-panel-expand",
   OpenRaw = "zibby-file-panel-open-raw",
+  Edit = "zibby-file-panel-edit",
+  Editor = "zibby-file-panel-editor",
+  Save = "zibby-file-panel-save",
+  Cancel = "zibby-file-panel-cancel",
+  SaveError = "zibby-file-panel-save-error",
 }
 
 export interface ZibbyFilePanelProps {
@@ -35,9 +43,16 @@ export interface ZibbyFilePanelProps {
 }
 
 /** Fetched text of a markdown / text file, rendered as prose or a code block. */
-function FileText({ fileId, markdown }: { fileId: string; markdown: boolean }) {
+function FileText({
+  data,
+  isError,
+  markdown,
+}: {
+  data: { text: string; truncated: boolean } | undefined;
+  isError: boolean;
+  markdown: boolean;
+}) {
   const t = useTranslations("zibby.file.panel");
-  const { data, isError } = useChatFileTextQuery(fileId);
   if (isError) {
     return (
       <Typography data-testid={ZibbyFilePanelTestId.Error} size="sm" tone="bad" type="note">
@@ -75,6 +90,12 @@ export function ZibbyFilePanel({ file, full, onToggleFull, onClose }: ZibbyFileP
   const url = chatFileUrl(file.fileId);
   const name = fileName(file.path);
   const kind = fileKind(file.path);
+  const isText = kind === "markdown" || kind === "text";
+  const text = useChatFileTextQuery(file.fileId, isText);
+  const save = useSaveChatFileMutation(file.fileId);
+  const [draft, setDraft] = useState<string | null>(null);
+  // A truncated view must not be saved back: it would cut the file.
+  const canEdit = isText && !!text.data && !text.data.truncated;
 
   return (
     <Container data-testid={ZibbyFilePanelTestId.Root} height="100%">
@@ -89,6 +110,43 @@ export function ZibbyFilePanel({ file, full, onToggleFull, onClose }: ZibbyFileP
                 {file.path}
               </Typography>
             </Container>
+            {draft !== null ? (
+              <>
+                <Button
+                  data-testid={ZibbyFilePanelTestId.Cancel}
+                  disabled={save.isPending}
+                  intent="ghost"
+                  onClick={() => setDraft(null)}
+                  size="sm"
+                >
+                  {t("cancel")}
+                </Button>
+                <Button
+                  data-testid={ZibbyFilePanelTestId.Save}
+                  disabled={save.isPending || draft === text.data?.text}
+                  intent="primary"
+                  onClick={() => save.mutate(draft, { onSuccess: () => setDraft(null) })}
+                  size="sm"
+                >
+                  {t("save")}
+                </Button>
+              </>
+            ) : (
+              canEdit && (
+                <Button
+                  aria-label={t("edit")}
+                  data-testid={ZibbyFilePanelTestId.Edit}
+                  icon="edit"
+                  intent="ghost"
+                  onClick={() => {
+                    save.reset();
+                    setDraft(text.data?.text ?? "");
+                  }}
+                  size="sm"
+                  title={t("edit")}
+                />
+              )
+            )}
             <Button
               aria-label={t("openRaw")}
               data-testid={ZibbyFilePanelTestId.OpenRaw}
@@ -135,8 +193,29 @@ export function ZibbyFilePanel({ file, full, onToggleFull, onClose }: ZibbyFileP
             {kind === "image" ? (
               // eslint-disable-next-line @next/next/no-img-element -- a local file from the API, no optimisation wanted
               <img alt={name} data-testid={ZibbyFilePanelTestId.Image} src={url} />
-            ) : kind === "markdown" || kind === "text" ? (
-              <FileText fileId={file.fileId} markdown={kind === "markdown"} />
+            ) : isText && draft !== null ? (
+              <Stack fill direction="col" gap="75">
+                {save.isError && (
+                  <Typography
+                    data-testid={ZibbyFilePanelTestId.SaveError}
+                    size="xs"
+                    tone="bad"
+                    type="note"
+                  >
+                    {t("saveFailed")}
+                  </Typography>
+                )}
+                <Container grow data-testid={ZibbyFilePanelTestId.Editor} minHeight="0">
+                  <MarkdownEditor
+                    fill
+                    ariaLabel={t("editorLabel")}
+                    onChange={setDraft}
+                    value={draft}
+                  />
+                </Container>
+              </Stack>
+            ) : isText ? (
+              <FileText data={text.data} isError={text.isError} markdown={kind === "markdown"} />
             ) : (
               <Container data-testid={ZibbyFilePanelTestId.Other}>
                 <FilePreview href={url} name={name} />

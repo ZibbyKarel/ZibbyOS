@@ -1353,6 +1353,11 @@
       },
       "panel": {
         "openRaw": "Open the file in the browser",
+        "edit": "Edit",
+        "save": "Save",
+        "cancel": "Cancel",
+        "saveFailed": "Could not save the file",
+        "editorLabel": "File editor",
         "full": "Full screen",
         "backToChat": "Back to chat",
         "close": "Close",

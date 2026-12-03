@@ -111,6 +111,12 @@ export const HttpUrlSchema = z
 export const ChatFileIdSchema = z.string().regex(/^[0-9a-f]{16}$/);
 export type ChatFileId = z.infer<typeof ChatFileIdSchema>;
 
+/** Largest text the file panel may write back (equals the viewer's read limit, 1 MiB). */
+export const CHAT_FILE_WRITE_LIMIT = 1_048_576;
+/** `PUT /api/files/:fileId` body: the new full text of a markdown / plain-text file. */
+export const ChatFileWriteBodySchema = z.object({ text: z.string().max(CHAT_FILE_WRITE_LIMIT) });
+export type ChatFileWriteBody = z.infer<typeof ChatFileWriteBodySchema>;
+
 /** An in-app path: starts with `/`, not `//` or `/\`, no backslash, no whitespace. */
 export const InternalPathSchema = z
   .string()

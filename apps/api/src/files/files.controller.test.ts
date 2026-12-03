@@ -1,7 +1,11 @@
-import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  NotFoundException,
+  UnsupportedMediaTypeException,
+} from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ChatFilesService } from "./chat-files.service";
 import { FilesController } from "./files.controller";
@@ -77,5 +81,54 @@ describe("FilesController", () => {
     service.resolve.mockClear();
     await expect(controller.openFile("../x", res())).rejects.toBeInstanceOf(NotFoundException);
     expect(service.resolve).not.toHaveBeenCalled();
+  });
+
+  describe("writeFile", () => {
+    const put = (id: string, text: unknown) => controller.writeFile(id, { text });
+
+    it("overwrites a registered markdown file", async () => {
+      files["1111111111111111"] = path.join(dir, "edit.md");
+      await writeFile(files["1111111111111111"], "old old old");
+      await expect(put("1111111111111111", "# new")).resolves.toEqual({ ok: true });
+      expect(await readFile(files["1111111111111111"], "utf8")).toBe("# new");
+    });
+
+    it("404s an unknown id and a traversal-looking id without touching the registry", async () => {
+      await expect(put("2222222222222222", "x")).rejects.toBeInstanceOf(NotFoundException);
+      service.resolve.mockClear();
+      await expect(put("../x", "x")).rejects.toBeInstanceOf(NotFoundException);
+      expect(service.resolve).not.toHaveBeenCalled();
+    });
+
+    it("404s a path the registry refuses (disallowed root resolves to null)", async () => {
+      files["3333333333333333"] = "";
+      service.resolve.mockResolvedValueOnce(null);
+      await expect(put("3333333333333333", "x")).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it("refuses html, svg and images", async () => {
+      await expect(put("aaaaaaaaaaaaaaaa", "x")).rejects.toBeInstanceOf(
+        UnsupportedMediaTypeException,
+      );
+      await expect(put("bbbbbbbbbbbbbbbb", "x")).rejects.toBeInstanceOf(
+        UnsupportedMediaTypeException,
+      );
+      expect(await readFile(files["bbbbbbbbbbbbbbbb"] ?? "", "utf8")).toBe("png");
+    });
+
+    it("rejects a bad or oversized body", async () => {
+      await expect(put("1111111111111111", 5)).rejects.toBeInstanceOf(BadRequestException);
+      await expect(put("1111111111111111", "x".repeat(1_048_577))).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+
+    it("never follows a symlink and never creates a missing file", async () => {
+      // swapped.md is a symlink to shot.png (see the read test): the write must not reach the png.
+      await expect(put("eeeeeeeeeeeeeeee", "x")).rejects.toBeInstanceOf(NotFoundException);
+      expect(await readFile(files["bbbbbbbbbbbbbbbb"] ?? "", "utf8")).toBe("png");
+      await expect(put("dddddddddddddddd", "x")).rejects.toBeInstanceOf(NotFoundException);
+      await expect(stat(files["dddddddddddddddd"] ?? "")).rejects.toThrow();
+    });
   });
 });

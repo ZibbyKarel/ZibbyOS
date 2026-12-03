@@ -1,8 +1,19 @@
 import { constants, createReadStream } from "node:fs";
 import { open } from "node:fs/promises";
 import path from "node:path";
-import { Controller, Get, NotFoundException, Param, Res, StreamableFile } from "@nestjs/common";
-import { ChatFileIdSchema } from "@zibby/contracts";
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  NotFoundException,
+  Param,
+  Put,
+  Res,
+  StreamableFile,
+  UnsupportedMediaTypeException,
+} from "@nestjs/common";
+import { ChatFileIdSchema, ChatFileWriteBodySchema } from "@zibby/contracts";
 import type { Response } from "express";
 import { ChatFilesService } from "./chat-files.service";
 
@@ -25,6 +36,13 @@ const CONTENT_TYPES: Record<string, string> = {
       .map((ext) => [`.${ext}`, TEXT]),
   ),
 };
+
+/** Only markdown / plain-text files can be written back (never html, svg or binaries). */
+const WRITABLE = new Set(
+  ".md .markdown txt json yaml yml ts tsx js mjs css csv log py sh toml xml"
+    .split(" ")
+    .map((e) => (e.startsWith(".") ? e : `.${e}`)),
+);
 
 /**
  * Streams the bytes of a file the chat registered via `ChatFilesService` (todo-44). Raw `@Get`
@@ -67,5 +85,34 @@ export class FilesController {
       await handle.close().catch(() => undefined);
       throw err;
     }
+  }
+
+  /**
+   * The operator edits a text / markdown file from the chat's file panel. Same registry and
+   * path checks as the read route (`resolve`), restricted to {@link WRITABLE} extensions and 1 MiB;
+   * the file must already exist (no create) and a symlink is never followed.
+   */
+  @Put("/api/files/:fileId")
+  async writeFile(@Param("fileId") fileId: string, @Body() body: unknown): Promise<{ ok: true }> {
+    if (!ChatFileIdSchema.safeParse(fileId).success) throw new NotFoundException("File not found");
+    const parsed = ChatFileWriteBodySchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException("Invalid body");
+    const filePath = await this.files.resolve(fileId);
+    if (!filePath) throw new NotFoundException("File not found");
+    if (!WRITABLE.has(path.extname(filePath).toLowerCase())) {
+      throw new UnsupportedMediaTypeException("Only text and markdown files can be edited");
+    }
+    // No O_CREAT / O_TRUNC: open the existing file first, truncate only once it is ours to write.
+    const handle = await open(filePath, constants.O_WRONLY | constants.O_NOFOLLOW).catch(
+      () => null,
+    );
+    if (!handle) throw new NotFoundException("File not found");
+    try {
+      await handle.truncate(0);
+      await handle.writeFile(parsed.data.text, "utf8");
+    } finally {
+      await handle.close().catch(() => undefined);
+    }
+    return { ok: true };
   }
 }

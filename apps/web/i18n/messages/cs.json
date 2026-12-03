@@ -1353,6 +1353,11 @@
       },
       "panel": {
         "openRaw": "Otevřít soubor v prohlížeči",
+        "edit": "Upravit",
+        "save": "Uložit",
+        "cancel": "Zrušit",
+        "saveFailed": "Soubor se nepodařilo uložit",
+        "editorLabel": "Editor souboru",
         "full": "Na celou obrazovku",
         "backToChat": "Zpět do chatu",
         "close": "Zavřít",
