@@ -31,6 +31,7 @@ import { ZibbyDetailPanel } from "./ZibbyDetailPanel";
 import { ZibbyFilePanel } from "./ZibbyFilePanel";
 import { ZibbyPagePanel } from "./ZibbyPagePanel";
 import { ZibbyWebPanel } from "./ZibbyWebPanel";
+import { useApprovalsQuery } from "../approvals";
 import { sessionArtifacts } from "./sessionArtifacts";
 import { getDesktopWeb } from "../web/desktopWeb";
 import { ZibbyContextChips } from "./composer/ZibbyContextChips";
@@ -463,10 +464,13 @@ export function ZibbyHost() {
   const desktopWeb = getDesktopWeb();
   // The session's openable artifacts stay listed at the right edge once the panel is closed.
   const tRail = useTranslations("zibby.rail");
+  const { data: pendingApprovals } = useApprovalsQuery();
   const railItems = useMemo<ZibbyArtifactRailItem[]>(
     () =>
       sessionArtifacts(messages)
         .filter((a) => a.kind !== "web" || desktopWeb)
+        // Decided approvals leave the rail; only those still in the pending queue stay.
+        .filter((a) => a.kind !== "approval" || pendingApprovals?.some((p) => p.id === a.id))
         .map((a) => {
           const base = {
             id: a.key,
@@ -517,6 +521,7 @@ export function ZibbyHost() {
     [
       messages,
       desktopWeb,
+      pendingApprovals,
       tRail,
       canvas,
       web,

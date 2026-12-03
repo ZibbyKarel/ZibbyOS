@@ -71,42 +71,21 @@ describe("ChatApprovalWidgetCard", () => {
     );
   });
 
-  it("an approved approval renders settled with no buttons", () => {
-    one.mockReturnValue({
-      data: approval({ status: "approved" }),
-      isPending: false,
-      isError: false,
-    });
+  it.each([
+    ["approved", {}],
+    ["rejected", {}],
+    ["rejected", { reason: "Chat turn ended before a decision." }],
+    ["rejected", { reason: "Expired: no decision in time." }],
+  ])("a decided (%s) approval is not rendered", (status, over) => {
+    one.mockReturnValue({ data: approval({ status, ...over }), isPending: false, isError: false });
     render(<ChatApprovalWidgetCard widget={widget} />);
-    expect(screen.queryByTestId(ChatApprovalWidgetCardTestId.Approve)).toBeNull();
-    expect(screen.queryByTestId(ChatApprovalWidgetCardTestId.Reject)).toBeNull();
-    expect(screen.getByTestId(ChatApprovalWidgetCardTestId.Settled)).toHaveTextContent("Schváleno");
-  });
-
-  it("a turn-ended rejection renders as expired", () => {
-    one.mockReturnValue({
-      data: approval({ status: "rejected", reason: "Chat turn ended before a decision." }),
-      isPending: false,
-      isError: false,
-    });
-    render(<ChatApprovalWidgetCard widget={widget} />);
-    expect(screen.queryByTestId(ChatApprovalWidgetCardTestId.Approve)).toBeNull();
-    expect(screen.getByTestId(ChatApprovalWidgetCardTestId.Settled)).toHaveTextContent("Vypršelo");
-  });
-
-  it("an Expired: rejection renders as expired too", () => {
-    one.mockReturnValue({
-      data: approval({ status: "rejected", reason: "Expired: no decision in time." }),
-      isPending: false,
-      isError: false,
-    });
-    render(<ChatApprovalWidgetCard widget={widget} />);
-    expect(screen.getByTestId(ChatApprovalWidgetCardTestId.Settled)).toHaveTextContent("Vypršelo");
+    expect(screen.queryByTestId(ChatApprovalWidgetCardTestId.Root)).toBeNull();
   });
 
   it("a pending card has no settled state", () => {
     one.mockReturnValue({ data: approval(), isPending: false, isError: false });
     render(<ChatApprovalWidgetCard widget={widget} />);
+    expect(screen.getByTestId(ChatApprovalWidgetCardTestId.Root)).toBeInTheDocument();
     expect(screen.queryByTestId(ChatApprovalWidgetCardTestId.Settled)).toBeNull();
     expect(screen.queryByTestId(ChatApprovalWidgetCardTestId.HoldHint)).toBeNull();
   });

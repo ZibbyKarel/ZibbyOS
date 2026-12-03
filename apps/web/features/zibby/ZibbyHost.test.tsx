@@ -103,6 +103,8 @@ vi.mock("../chat/mutations/useSynthesizeSpeechMutation", () => ({
 vi.mock("../chat/hooks/useAudioPlayback", () => ({
   useAudioPlayback: () => ({ isPlaying: false, play: vi.fn(), stop: vi.fn() }),
 }));
+const approvalsState = vi.hoisted(() => ({ pending: [] as { id: string }[] }));
+vi.mock("../approvals", () => ({ useApprovalsQuery: () => ({ data: approvalsState.pending }) }));
 vi.mock("../system", () => ({ useSystemConfigQuery: () => ({ data: undefined }) }));
 vi.mock("../ai-providers", () => ({ useTierLabel: () => (tier: string) => `tier:${tier}` }));
 vi.mock("./widgets/ChatWidgetCard", () => ({
@@ -416,6 +418,29 @@ describe("ZibbyHost — open / close", () => {
       ),
     );
     await waitFor(() => expect(chat.file?.fileId).toBe("0123456789abcdef"));
+  });
+
+  it("keeps a pending approval in the rail and drops a decided one", async () => {
+    approvalsState.pending = [{ id: "ap-pending" }];
+    renderHost();
+    await openOverlay();
+    act(() => {
+      chat.ensureConversation();
+      chat.setMessages([
+        msg({
+          id: "a1",
+          role: "assistant",
+          text: "x",
+          toolEvents: [
+            { name: "w", status: "ok", widget: { kind: "approval", approvalId: "ap-pending" } },
+            { name: "w", status: "ok", widget: { kind: "approval", approvalId: "ap-done" } },
+          ],
+        }),
+      ]);
+    });
+    const rail = await screen.findByTestId(ZibbyArtifactRailTestId.Root);
+    expect(within(rail).getAllByTestId(ZibbyArtifactRailTestId.Item)).toHaveLength(1);
+    approvalsState.pending = [];
   });
 
   it("an open page sits in the side slot", async () => {

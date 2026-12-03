@@ -73,6 +73,9 @@ export function ChatApprovalWidgetCard({ widget }: ChatApprovalWidgetCardProps) 
     a?.risk === "high" || (a?.riskType !== undefined && HIGH_RISK_TYPES.has(a.riskType));
   const summary = a?.summary ?? a?.action ?? "";
 
+  // A decided approval leaves the thread (the assistant's follow-up text says what happened).
+  if (decided) return null;
+
   return (
     <ChatWidgetFrame
       emptyText={t("approval.empty")}
