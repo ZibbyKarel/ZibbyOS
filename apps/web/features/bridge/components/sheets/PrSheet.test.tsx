@@ -244,7 +244,7 @@ describe("PrSheet content", () => {
     ).toBeTruthy();
   });
 
-  it("shows the whole stack from any position, every arrow pointing at the viewed PR", () => {
+  it("shows the whole stack from any position, every arrow pointing at the base it merges into", () => {
     const a = pr(10, { headRef: "a", baseRef: "main" });
     const b = pr(11, { headRef: "b", baseRef: "a" });
     const c = pr(12, { headRef: "c", baseRef: "b" });
@@ -254,7 +254,7 @@ describe("PrSheet content", () => {
     expect(root()).toBe("Stack#10←#11←#12←#13");
     cleanup();
     show(c, [a, b, c, d]);
-    expect(root()).toBe("Stack#10→#11→#12←#13");
+    expect(root()).toBe("Stack#10←#11←#12←#13");
   });
 
   it("Diskuse sits between Kontroly and Issue: resolved of total threads, address button on my PR", () => {

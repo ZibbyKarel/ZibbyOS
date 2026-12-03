@@ -58,7 +58,7 @@ import { isFix, isFixCi, isMine } from "../../../inbox/state/prActions";
 import { EntityRunList, prRunTone } from "../../../runs/components/EntityRunList";
 import { prChatAbout } from "../../../inbox/prChatAbout";
 import { PrReviewers } from "../../../inbox/components/PrReviewers";
-import { PrThreads } from "../../../inbox/components/PrThreads";
+import { PrThreads, type ThreadDraft } from "../../../inbox/components/PrThreads";
 import {
   useInboxItemsQuery,
   useInboxPrDiffQuery,
@@ -279,6 +279,7 @@ export function PrSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
   const { data: diff } = useInboxPrDiffQuery(pr?.projectId, pr?.number);
   const files = useMemo(() => diffFiles(diff?.diff ?? ""), [diff]);
   const { data: threads } = useInboxPrThreadsQuery(pr?.projectId, pr?.number);
+  const [drafts, setDrafts] = useState<Record<string, ThreadDraft>>({});
   const { data: reviewers } = useInboxPrReviewersQuery(pr?.projectId, pr?.number);
   const hasReviewers = Boolean(reviewers && (reviewers.teams.length || reviewers.users.length));
 
@@ -456,7 +457,7 @@ export function PrSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
       expandable
       actions={
         <>
-          <PrReviewButton pr={pr} />
+          <PrReviewButton drafts={drafts} onDraftsChange={setDrafts} pr={pr} />
           <PrActionButtons hideAddress hideFixCi baseLabel={base} pr={pr} />
         </>
       }
@@ -592,7 +593,13 @@ export function PrSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
       ) : null}
       {threads?.length ? (
         <SheetSection>
-          <PrThreads now={now} number={pr.number} projectId={pr.projectId} />
+          <PrThreads
+            drafts={drafts}
+            now={now}
+            number={pr.number}
+            onDraftsChange={setDrafts}
+            projectId={pr.projectId}
+          />
         </SheetSection>
       ) : null}
       <SheetSection>

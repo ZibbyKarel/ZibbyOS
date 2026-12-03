@@ -10,7 +10,7 @@ import {
   Typography,
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { type Dispatch, type SetStateAction, useState } from "react";
 import { useReplyInboxPrThreadMutation } from "../mutations";
 import { useInboxPrThreadsQuery } from "../queries";
 import { ReviewThread } from "./ReviewThread/ReviewThread";
@@ -28,21 +28,23 @@ export interface PrThreadsProps {
   number: number;
   /** Epoch ms used for the relative comment ages. */
   now: number;
+  /** Per-thread reply drafts, owned by the PR detail so "Approve" can resolve the ticked ones. */
+  drafts: Record<string, ThreadDraft>;
+  onDraftsChange: Dispatch<SetStateAction<Record<string, ThreadDraft>>>;
 }
 
-interface Draft {
+export interface ThreadDraft {
   body: string;
   resolve: boolean;
 }
 
-const EMPTY: Draft = { body: "", resolve: false };
+const EMPTY: ThreadDraft = { body: "", resolve: false };
 
 /** Collapsible "Review threads" block of the PR detail: reply to / resolve open threads. */
-export function PrThreads({ projectId, number, now }: PrThreadsProps) {
+export function PrThreads({ projectId, number, now, drafts, onDraftsChange }: PrThreadsProps) {
   const t = useTranslations("inboxPage.threads");
   const { data, isError } = useInboxPrThreadsQuery(projectId, number);
   const reply = useReplyInboxPrThreadMutation();
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [expanded, setExpanded] = useState<boolean | undefined>(undefined);
   const [showResolved, setShowResolved] = useState(false);
 
@@ -77,7 +79,7 @@ export function PrThreads({ projectId, number, now }: PrThreadsProps) {
                     reply={{
                       ...draft,
                       sending: reply.isPending && reply.variables?.params.threadId === th.id,
-                      onChange: (next) => setDrafts((d) => ({ ...d, [th.id]: next })),
+                      onChange: (next) => onDraftsChange((d) => ({ ...d, [th.id]: next })),
                       onSend: () =>
                         reply.mutate(
                           {
@@ -87,7 +89,7 @@ export function PrThreads({ projectId, number, now }: PrThreadsProps) {
                               ...(draft.resolve ? { resolve: true } : {}),
                             },
                           },
-                          { onSuccess: () => setDrafts((d) => ({ ...d, [th.id]: EMPTY })) },
+                          { onSuccess: () => onDraftsChange((d) => ({ ...d, [th.id]: EMPTY })) },
                         ),
                     }}
                     thread={th}

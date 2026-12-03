@@ -4,9 +4,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, renderWithProviders, screen, within } from "../../../test/render";
 import { PrReviewButton, PrReviewButtonTestId } from "./PrReviewButton";
 
-const { submit } = vi.hoisted(() => ({ submit: vi.fn() }));
+const { submit, resolve } = vi.hoisted(() => ({ submit: vi.fn(), resolve: vi.fn() }));
+vi.mock("../queries", () => ({
+  useInboxPrThreadsQuery: () => ({
+    data: ["a", "b", "c", "bad"].map((id) => ({ id, isResolved: false })),
+  }),
+}));
 vi.mock("../mutations", () => ({
   useSubmitInboxPrReviewMutation: () => ({ mutate: submit, isPending: false }),
+  useReplyInboxPrThreadMutation: () => ({ mutateAsync: resolve }),
 }));
 
 function pr(over: Partial<InboxPr>): InboxPr {
@@ -39,16 +45,21 @@ const selectEvent = (event: string) => {
 const type = (value: string) =>
   fireEvent.change(screen.getByTestId(PrReviewButtonTestId.Comment), { target: { value } });
 
-afterEach(() => submit.mockReset());
+afterEach(() => {
+  submit.mockReset();
+  resolve.mockReset();
+});
+
+const noDrafts = { drafts: {}, onDraftsChange: vi.fn() };
 
 describe("PrReviewButton", () => {
   it("renders nothing on my own PR", () => {
-    renderWithProviders(<PrReviewButton pr={pr({ bucket: "mine" })} />);
+    renderWithProviders(<PrReviewButton {...noDrafts} pr={pr({ bucket: "mine" })} />);
     expect(screen.queryByTestId(PrReviewButtonTestId.Root)).toBeNull();
   });
 
   it("approves without a comment", () => {
-    renderWithProviders(<PrReviewButton pr={pr({})} />);
+    renderWithProviders(<PrReviewButton {...noDrafts} pr={pr({})} />);
     openDialog();
     expect(screen.getByTestId(PrReviewButtonTestId.Dialog)).toBeTruthy();
     fireEvent.click(screen.getByTestId(PrReviewButtonTestId.Submit));
@@ -59,7 +70,7 @@ describe("PrReviewButton", () => {
   });
 
   it("disables submit for comment without text", () => {
-    renderWithProviders(<PrReviewButton pr={pr({})} />);
+    renderWithProviders(<PrReviewButton {...noDrafts} pr={pr({})} />);
     selectEvent("COMMENT");
     openDialog();
     const btn = screen.getByTestId(PrReviewButtonTestId.Submit);
@@ -79,7 +90,7 @@ describe("PrReviewButton", () => {
     submit.mockImplementation((_v, opts) =>
       opts.onError({ status: 422, body: { message: "Can not approve your own pull request" } }),
     );
-    renderWithProviders(<PrReviewButton pr={pr({})} />);
+    renderWithProviders(<PrReviewButton {...noDrafts} pr={pr({})} />);
     openDialog();
     fireEvent.click(screen.getByTestId(PrReviewButtonTestId.Submit));
     expect(screen.getByTestId(PrReviewButtonTestId.Dialog)).toBeTruthy();
@@ -92,7 +103,7 @@ describe("PrReviewButton", () => {
     submit.mockImplementationOnce((_v, opts) =>
       opts.onError({ status: 502, body: { message: "x" } }),
     );
-    renderWithProviders(<PrReviewButton pr={pr({})} />);
+    renderWithProviders(<PrReviewButton {...noDrafts} pr={pr({})} />);
     openDialog();
     fireEvent.click(screen.getByTestId(PrReviewButtonTestId.Submit));
     expect(screen.getByTestId(PrReviewButtonTestId.Error).textContent).toBe(
@@ -104,7 +115,7 @@ describe("PrReviewButton", () => {
 
   it("resets to approve after submit", () => {
     submit.mockImplementation((_v, opts) => opts.onSuccess());
-    renderWithProviders(<PrReviewButton pr={pr({})} />);
+    renderWithProviders(<PrReviewButton {...noDrafts} pr={pr({})} />);
     selectEvent("REQUEST_CHANGES");
     openDialog();
     type("x");
@@ -118,5 +129,45 @@ describe("PrReviewButton", () => {
       "",
     );
     expect(screen.getByTestId(DialogTestId.Title).textContent).toContain("Schválit");
+  });
+
+  it("approving resolves exactly the ticked threads and reports failures", async () => {
+    submit.mockImplementation((_v, opts) => opts.onSuccess());
+    resolve.mockImplementation(({ params }) =>
+      params.threadId === "bad" ? Promise.reject(new Error("x")) : Promise.resolve(),
+    );
+    renderWithProviders(
+      <PrReviewButton
+        drafts={{
+          a: { body: "", resolve: true },
+          b: { body: "typed but not ticked", resolve: false },
+          c: { body: "thanks", resolve: true },
+          bad: { body: "", resolve: true },
+        }}
+        onDraftsChange={vi.fn()}
+        pr={pr({})}
+      />,
+    );
+    openDialog();
+    fireEvent.click(screen.getByTestId(PrReviewButtonTestId.Submit));
+    expect((await screen.findByTestId(PrReviewButtonTestId.ResolveError)).textContent).toContain(
+      "1",
+    );
+    const call = (id: string) => ({
+      params: { projectId: "api", number: 5, threadId: id },
+      body: id === "c" ? { body: "thanks", resolve: true } : { resolve: true },
+    });
+    expect(resolve.mock.calls.map(([v]) => v)).toEqual([call("a"), call("c"), call("bad")]);
+  });
+
+  it("does not resolve threads when the review is not an approval or fails", () => {
+    submit.mockImplementationOnce((_v, opts) =>
+      opts.onError({ status: 502, body: { message: "x" } }),
+    );
+    const drafts = { a: { body: "", resolve: true } };
+    renderWithProviders(<PrReviewButton drafts={drafts} onDraftsChange={vi.fn()} pr={pr({})} />);
+    openDialog();
+    fireEvent.click(screen.getByTestId(PrReviewButtonTestId.Submit));
+    expect(resolve).not.toHaveBeenCalled();
   });
 });

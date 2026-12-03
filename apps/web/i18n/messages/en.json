@@ -4059,7 +4059,8 @@
         "optional": "Optional",
         "required": "Required",
         "cancel": "Cancel",
-        "failed": "Could not post the review."
+        "failed": "Could not post the review.",
+        "resolveFailed": "Approved, but {n} thread(s) could not be resolved."
       },
       "actions": {
         "reviewLevelsAria": "More code review levels",

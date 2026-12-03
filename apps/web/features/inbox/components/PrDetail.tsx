@@ -15,7 +15,7 @@ import {
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import dynamic from "next/dynamic";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ChatAboutButton } from "../../chat/components/ChatAboutButton";
 import { prChatAbout } from "../prChatAbout";
 import { parentPr, prAncestors, prBaseLabel, prChildren, prState, prWaits } from "../inbox";
@@ -23,7 +23,7 @@ import { PrReviewButton } from "./PrReviewButton";
 import { useInboxPrDiffQuery } from "../queries";
 import { useElapsedLabel } from "../useElapsedLabel";
 import { PrStackPath } from "./PrStackPath";
-import { PrThreads } from "./PrThreads";
+import { PrThreads, type ThreadDraft } from "./PrThreads";
 import { ExternalAnchor, NavLink } from "./links";
 
 export enum PrDetailTestId {
@@ -100,6 +100,7 @@ export function PrDetail({ pr, all, projectName, now, item, onSelect }: PrDetail
       ? t("waitText.below")
       : t("waitText.bottom", { base: base });
   const elapsedLabel = useElapsedLabel();
+  const [drafts, setDrafts] = useState<Record<string, ThreadDraft>>({});
   const { data, isPending, isError, refetch } = useInboxPrDiffQuery(pr.projectId, pr.number);
 
   const about = useMemo(
@@ -181,7 +182,7 @@ export function PrDetail({ pr, all, projectName, now, item, onSelect }: PrDetail
                   </Stack>
                 </Container>
                 <ChatAboutButton about={about} />
-                <PrReviewButton pr={pr} />
+                <PrReviewButton drafts={drafts} onDraftsChange={setDrafts} pr={pr} />
               </Row>
               <Row wrap gap="75">
                 <Tag data-testid={PrDetailTestId.StateChip}>{stateLabel(pr)}</Tag>
@@ -220,7 +221,13 @@ export function PrDetail({ pr, all, projectName, now, item, onSelect }: PrDetail
           </CardContent>
         </Card>
       </Container>
-      <PrThreads now={now} number={pr.number} projectId={pr.projectId} />
+      <PrThreads
+        drafts={drafts}
+        now={now}
+        number={pr.number}
+        onDraftsChange={setDrafts}
+        projectId={pr.projectId}
+      />
       <Typography data-testid={PrDetailTestId.DiffLabel} type="labelSm">
         {t("diffVs", { base })}
       </Typography>

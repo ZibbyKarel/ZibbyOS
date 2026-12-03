@@ -1,8 +1,9 @@
 import type { InboxPrThread } from "@zibby/contracts";
 import { act, fireEvent } from "@testing-library/react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders, screen } from "../../../test/render";
-import { PrThreads, PrThreadsTestId } from "./PrThreads";
+import { PrThreads, PrThreadsTestId, type ThreadDraft } from "./PrThreads";
 import { ReviewThreadTestId } from "./ReviewThread/ReviewThread";
 
 const hooks = vi.hoisted(() => ({
@@ -39,7 +40,13 @@ function thread(id: string, isResolved: boolean): InboxPrThread {
   };
 }
 
-const ui = <PrThreads now={NOW} number={7} projectId="api" />;
+function Harness() {
+  const [drafts, setDrafts] = useState<Record<string, ThreadDraft>>({});
+  return (
+    <PrThreads drafts={drafts} now={NOW} number={7} onDraftsChange={setDrafts} projectId="api" />
+  );
+}
+const ui = <Harness />;
 
 describe("PrThreads", () => {
   beforeEach(() => {
