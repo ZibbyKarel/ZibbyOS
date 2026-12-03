@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import type { RunView } from "../run";
 import { useRunPrUrl } from "../useRunPrUrl";
 import { runOutputKind } from "./RunOutputView";
+import { RunFilePreviews } from "./RunFilePreviews";
 
 export enum RunArtifactInfoTestId {
   Root = "run-artifact-info",
@@ -28,7 +29,8 @@ export interface RunArtifactInfoProps {
 /**
  * The info message under the Summary: what the run left behind — the PR (link), the delivered
  * file (path + open) or its folder (path + open). A PR the coder opened itself with `gh pr create`
- * has no `prOutput`, so {@link useRunPrUrl} digs it out of the output.
+ * has no `prOutput`, so {@link useRunPrUrl} digs it out of the output. Below it, inline previews
+ * of the run folder's images / PDFs / 3D models ({@link RunFilePreviews}).
  */
 export function RunArtifactInfo({
   run,
@@ -71,36 +73,40 @@ export function RunArtifactInfo({
       ...(onOpenFolder && { action: [t("openFolder"), onOpenFolder] as [string, () => void] }),
     };
   }
-  if (!body) return null;
+  const previews = run.kind === "workflow" && <RunFilePreviews enabled run={run} />;
+  if (!body) return previews || null;
 
   return (
-    <Alert data-testid={RunArtifactInfoTestId.Root}>
-      <Stack wrap align="center" direction="row" gap="100" justify="between">
-        <Stack wrap align="center" direction="row" gap="100">
-          <Typography as="span" type="labelSm">
-            {body.label}
-          </Typography>
-          <Container data-testid={RunArtifactInfoTestId.Path}>
-            {body.copy ? (
-              <CopyableText copyLabel={t("copyPath")} text={body.text} />
-            ) : (
-              <Typography mono as="span" size="xs" type="note">
-                {body.text}
-              </Typography>
-            )}
-          </Container>
+    <>
+      <Alert data-testid={RunArtifactInfoTestId.Root}>
+        <Stack wrap align="center" direction="row" gap="100" justify="between">
+          <Stack wrap align="center" direction="row" gap="100">
+            <Typography as="span" type="labelSm">
+              {body.label}
+            </Typography>
+            <Container data-testid={RunArtifactInfoTestId.Path}>
+              {body.copy ? (
+                <CopyableText copyLabel={t("copyPath")} text={body.text} />
+              ) : (
+                <Typography mono as="span" size="xs" type="note">
+                  {body.text}
+                </Typography>
+              )}
+            </Container>
+          </Stack>
+          {body.action && (
+            <Button
+              data-testid={RunArtifactInfoTestId.Open}
+              intent="secondary"
+              onClick={body.action[1]}
+              size="sm"
+            >
+              {body.action[0]}
+            </Button>
+          )}
         </Stack>
-        {body.action && (
-          <Button
-            data-testid={RunArtifactInfoTestId.Open}
-            intent="secondary"
-            onClick={body.action[1]}
-            size="sm"
-          >
-            {body.action[0]}
-          </Button>
-        )}
-      </Stack>
-    </Alert>
+      </Alert>
+      {previews}
+    </>
   );
 }

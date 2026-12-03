@@ -145,6 +145,9 @@ function build() {
     onStageLogAppend: vi.fn(() => () => {}),
     readArtifact: vi.fn(async () => ({ name: "pr-draft.md", content: "PR" })),
     listRunFiles: vi.fn(async () => ({ entries: [], truncated: false })),
+    runFilePath: vi.fn(async (_id: string, rel: string) =>
+      rel === "ok.pdf" ? "/run/ok.pdf" : null,
+    ),
     runFolder: vi.fn(async (): Promise<string | null> => "/runs/p"),
     artifactPath: vi.fn(async (): Promise<string | null> => "/runs/p/02_plan/plan.md"),
     operatorTodos: vi.fn(async () => null),
@@ -880,6 +883,21 @@ describe("TaskRunsService", () => {
         TaskRunNotFoundError,
       );
       expect(opener).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("filePath", () => {
+    it("resolves a workflow run file via the runner", async () => {
+      const { service } = build();
+      await expect(service.filePath(pipeP.workflowRunId, "ok.pdf")).resolves.toBe("/run/ok.pdf");
+    });
+
+    it("is not found for a rejected path or a non-workflow run", async () => {
+      const { service } = build();
+      await expect(service.filePath(pipeP.workflowRunId, "../x.pdf")).rejects.toThrow(
+        TaskRunNotFoundError,
+      );
+      await expect(service.filePath(agentA.runId, "ok.pdf")).rejects.toThrow(TaskRunNotFoundError);
     });
   });
 

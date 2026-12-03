@@ -2270,7 +2270,9 @@
         "file": "Výstupní soubor",
         "openFolder": "Otevřít složku",
         "openFile": "Otevřít soubor",
-        "copyPath": "Kopírovat cestu"
+        "copyPath": "Kopírovat cestu",
+        "preview": "Náhled",
+        "modelUnavailable": "3D náhled není v tomto prohlížeči dostupný"
       }
     },
     "artifacts": {

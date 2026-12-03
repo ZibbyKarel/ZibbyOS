@@ -293,6 +293,41 @@ describe("WorkflowRunnerService — listRunFiles", () => {
   });
 });
 
+describe("WorkflowRunnerService — runFilePath", () => {
+  let dir: string;
+  let h: Harness;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "pipe-runner-file-"));
+    h = await makeHarness(dir);
+    await fs.mkdir(path.join(dir, "r1/book"), { recursive: true });
+    await fs.writeFile(path.join(dir, "r1/book/a.pdf"), "pdf");
+    await fs.writeFile(path.join(dir, "r1/.secret.png"), "x");
+    await fs.writeFile(path.join(dir, "outside.png"), "x");
+    await fs.symlink("../../outside.png", path.join(dir, "r1/book/link.png"));
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it("resolves a file inside the run folder", async () => {
+    const real = await fs.realpath(path.join(dir, "r1/book/a.pdf"));
+    expect(await h.service.runFilePath("r1", "book/a.pdf")).toBe(real);
+  });
+
+  it("rejects traversal, symlink escapes, dotfiles, directories and unknown runs", async () => {
+    expect(await h.service.runFilePath("r1", "../outside.png")).toBeNull();
+    expect(await h.service.runFilePath("r1", "book/../../outside.png")).toBeNull();
+    expect(await h.service.runFilePath("r1", "book/link.png")).toBeNull();
+    expect(await h.service.runFilePath("r1", ".secret.png")).toBeNull();
+    expect(await h.service.runFilePath("r1", "book")).toBeNull();
+    expect(await h.service.runFilePath("r1", "/etc/passwd")).toBeNull();
+    expect(await h.service.runFilePath("..", "outside.png")).toBeNull();
+    expect(await h.service.runFilePath("nope", "book/a.pdf")).toBeNull();
+  });
+});
+
 describe("WorkflowRunnerService — autopilot pr-review gate (Phase 4)", () => {
   let dir: string;
   let h: Harness;

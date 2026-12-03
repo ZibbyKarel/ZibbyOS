@@ -17,8 +17,8 @@ Ends with `pnpm release:minor`.
 | B5 | 64 hide decided approval cards in chat | done | |
 | D1 | 33, 39 workflow detail inline expand | done | |
 | D2 | 37 goal detail tasks | done | |
-| D3 | 57 summary previews | running | |
-| E1 | 51, 50, 43 autonomy/rules | pending | |
+| D3 | 57 summary previews | done | |
+| E1 | 51, 50, 43 autonomy/rules | running | |
 | F1 | 41, 61 PR detail | pending | |
 | F2 | 46 stack rebase | pending | |
 | G1 | 9 Printables/Etsy services | pending | |

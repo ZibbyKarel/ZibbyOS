@@ -265,6 +265,7 @@ GET  /api/tasks/runs/:runId/stages/:phaseId/logs?offset=&stageRunId= a single ph
 GET  /api/tasks/runs/:runId/stages/:phaseId/logs/stream  SSE tail of the currently running phase's log
 GET  /api/tasks/runs/:runId/artifacts/:name              a whitelisted artifact (pr-draft.md, …)
 GET  /api/tasks/runs/:runId/files                        the run root as a read-only tree (`listRunFiles`)
+GET  /api/tasks/runs/:runId/file?path=<rel>               one previewable file of the run folder (`runFilePath`; images, pdf, stl, 3mf)
 POST /api/tasks/runs/:runId/pause                        pause at the next stage boundary
 POST /api/tasks/runs/:runId/messages                     queue an operator message for the next agent stage
 POST /api/tasks/runs/:runId/resume                       resume a parked/paused run (or withdraw a pending pause); `mode: "fresh"` re-runs it

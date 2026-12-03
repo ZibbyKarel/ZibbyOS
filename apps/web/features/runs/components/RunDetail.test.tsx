@@ -72,6 +72,7 @@ vi.mock("../queries/useRunArtifactQuery", () => ({
   }),
 }));
 vi.mock("../queries/useTaskRunFilesQuery", () => ({
+  getTaskRunFilesQueryKey: (id: string) => ["files", id],
   useTaskRunFilesQuery: () => ({ data: undefined }),
 }));
 vi.mock("./LoopDetailPanel", () => ({

@@ -891,6 +891,9 @@ GET    /api/tasks/runs/:runId/files                          a workflow run's fo
                                                                 <= 500 entries -> `truncated`; dirs first; symlinks that resolve
                                                                 outside the run root are skipped; no file contents); 404 for
                                                                 non-workflow runs
+GET    /api/tasks/runs/:runId/file?path=<rel>                raw bytes of one previewable file (png/jpg/webp, pdf, stl, 3mf) inside
+                                                                the workflow run's own folder (inline run-detail / approval previews);
+                                                                `..`, symlink escapes, dotfiles and other extensions -> 404
 POST   /api/tasks/runs/:runId/stop                            stop a running run
 POST   /api/tasks/runs/:runId/pause                           pause a running workflow run at the next stage boundary (409 for
                                                                 other kinds / states)

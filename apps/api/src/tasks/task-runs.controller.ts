@@ -1,4 +1,7 @@
-import { Controller } from "@nestjs/common";
+import { constants, createReadStream } from "node:fs";
+import { open } from "node:fs/promises";
+import path from "node:path";
+import { Controller, Get, NotFoundException, Param, Query, StreamableFile } from "@nestjs/common";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
 import { taskRunsContract } from "@zibby/contracts";
 import { LoopRunNotParkedError } from "../loops/loops.errors";
@@ -26,9 +29,47 @@ function splitList(value: string | undefined): string[] | undefined {
   return list?.length ? list : undefined;
 }
 
+/**
+ * Previewable run files only: images, PDF and 3D models. No html / svg (they could run script
+ * from the API origin), so no `CSP: sandbox` is needed — which Chrome's PDF viewer would not survive.
+ */
+const PREVIEW_TYPES: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".pdf": "application/pdf",
+  ".stl": "model/stl",
+  ".3mf": "model/3mf",
+};
+
 @Controller()
 export class TaskRunsController {
   constructor(private readonly runs: TaskRunsService) {}
+
+  /**
+   * Streams one previewable file from a workflow run's own folder (`?path=book/interior.pdf`) for
+   * the inline previews in the run detail and approval sheet. Raw `@Get` like the chat file and
+   * attachment routes — binary streaming doesn't fit the ts-rest JSON contract. The service
+   * resolves the path strictly inside the run folder; O_NOFOLLOW closes the swap-for-symlink race.
+   */
+  @Get("/api/tasks/runs/:runId/file")
+  async openRunFile(
+    @Param("runId") runId: string,
+    @Query("path") rel: unknown,
+  ): Promise<StreamableFile> {
+    const type = typeof rel === "string" ? PREVIEW_TYPES[path.extname(rel).toLowerCase()] : null;
+    if (typeof rel !== "string" || !type) throw new NotFoundException("File not found");
+    const file = await this.runs.filePath(runId, rel).catch(() => null);
+    const handle = file
+      ? await open(file, constants.O_RDONLY | constants.O_NOFOLLOW).catch(() => null)
+      : null;
+    if (!handle || !file) throw new NotFoundException("File not found");
+    return new StreamableFile(createReadStream(file, { fd: handle }), {
+      type,
+      disposition: "inline",
+    });
+  }
 
   @TsRestHandler(taskRunsContract)
   handler() {

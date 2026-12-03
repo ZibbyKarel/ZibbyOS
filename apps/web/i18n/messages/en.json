@@ -2270,7 +2270,9 @@
         "file": "Output file",
         "openFolder": "Open folder",
         "openFile": "Open file",
-        "copyPath": "Copy path"
+        "copyPath": "Copy path",
+        "preview": "Preview",
+        "modelUnavailable": "3D preview is not available in this browser"
       }
     },
     "artifacts": {

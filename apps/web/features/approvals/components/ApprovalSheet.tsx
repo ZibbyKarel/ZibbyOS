@@ -60,6 +60,7 @@ import {
 } from "./AddressCommentsReview";
 import { applyCheckpointTasks, parseCheckpointTasks } from "../checkpointTasks";
 import { ApprovalPreview } from "./ApprovalPreview";
+import { RunFilePreviews } from "../../runs/components/RunFilePreviews";
 import { ReviewFindings } from "./ReviewFindings";
 import { parseReviewDoc, serializeReviewDoc } from "../prReviewDoc";
 import { isOperatorTokenError } from "../../../state/operatorToken";
@@ -380,6 +381,8 @@ export function ApprovalSheet({
           </Row>
         </Stack>
       )}
+
+      {gatedRun?.kind === "workflow" && <RunFilePreviews enabled run={gatedRun} />}
 
       {/* Plain-text detail is the whole description — shown in full, line breaks kept. */}
       {approval.text != null && (

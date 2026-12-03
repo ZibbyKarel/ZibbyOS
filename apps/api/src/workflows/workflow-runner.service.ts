@@ -1674,6 +1674,24 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * Real path of one regular file inside a run's own folder (`rel` is POSIX, relative to the run
+   * root) — the {@link listRunFiles} counterpart for serving bytes. Null for an unknown run, a
+   * dotfile segment, a missing / non-file target, or anything whose realpath leaves the root
+   * (`..` segments and symlink escapes alike).
+   */
+  async runFilePath(workflowRunId: string, rel: string): Promise<string | null> {
+    const dir = this.resolveRunDir(workflowRunId);
+    const root = dir ? await fs.realpath(dir).catch(() => null) : null;
+    if (!root || !rel || rel.includes("\0") || rel.split("/").some((s) => s.startsWith("."))) {
+      return null;
+    }
+    const real = await fs.realpath(path.resolve(root, rel)).catch(() => null);
+    if (!real || !real.startsWith(root + path.sep)) return null;
+    const st = await fs.stat(real).catch(() => null);
+    return st?.isFile() ? real : null;
+  }
+
+  /**
    * Read a stage's log by phase id (the most recent attempt of that phase), or —
    * with `stageRunId` — one specific recorded execution of it. The id is only ever
    * matched against the run's own `stageRuns`, never used as a path.

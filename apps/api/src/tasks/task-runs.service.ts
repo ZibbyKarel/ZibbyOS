@@ -188,6 +188,14 @@ export class TaskRunsService {
     return { path: folder };
   }
 
+  /** Real path of one file inside a workflow run's folder. Anything else → not found. */
+  async filePath(runId: string, rel: string): Promise<string> {
+    const kind = await this.kindOf(runId);
+    const file = kind === "workflow" ? await this.workflowRunner.runFilePath(runId, rel) : null;
+    if (!file) throw new TaskRunNotFoundError(runId);
+    return file;
+  }
+
   /** A workflow run's folder tree (read-only). Non-workflow / unknown runs → not found. */
   async listFiles(runId: string): Promise<RunFiles> {
     const kind = await this.kindOf(runId);
