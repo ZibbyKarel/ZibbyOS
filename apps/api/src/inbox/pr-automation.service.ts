@@ -45,8 +45,8 @@ const errMsg = (error: unknown): string => (error instanceof Error ? error.messa
  *   head (any state: a failed or discarded review of the same head is never retried) and none
  *   in flight → `InboxReviewService.start` at the level `selectReviewLevel` picks from the PR's
  *   files (fetch failure → `quick`). Posting stays behind the `pr-review` approval.
- * - **`autoAddressComments`** — the operator's own PR with unresolved
- *   threads (any review state), same head dedupe → `InboxAddressCommentsService.start(…, { auto: true })`. Such a
+ * - **`autoAddressComments`** — the operator's own PR with unresolved threads waiting on the
+ *   operator (`awaitingThreads`; any review state), same head dedupe (ZIBBY's own pushed heads too) → `InboxAddressCommentsService.start(…, { auto: true })`. Such a
  *   run never auto-pushes: its push always parks as an approval (Tier 3 — nobody clicked).
  * - **`autoFixCi`** ("Automatická oprava CI mých PRs") — the operator's own non-draft PR whose CI
  *   settled red (ignored checks left out) → the step {@link decideCiAutofix} picks: a cheap
@@ -174,7 +174,9 @@ export class PrAutomationService
         } else if (
           effective.autoAddressComments &&
           wantsAddressing(pr) &&
-          isFresh(pr, addressRuns)
+          isFresh(pr, addressRuns) &&
+          // A head ZIBBY's own CI-fix push created is not new review work either.
+          !(fixRuns.get(prKey(pr)) ?? []).some((r) => r.fixedSha === pr.headSha)
         ) {
           await this.startAddressing(pr, places);
           started++;
@@ -433,8 +435,9 @@ export function wantsReview(pr: InboxPr): boolean {
 
 export function wantsAddressing(pr: InboxPr): boolean {
   return (
-    // Any unresolved thread on my PR counts: plain review comments (no CHANGES_REQUESTED) too.
-    pr.bucket === "mine" && (pr.unresolvedThreads ?? 0) > 0
+    // Any unresolved thread on my PR counts: plain review comments (no CHANGES_REQUESTED) too —
+    // but only one waiting on me: a thread I answered last waits on the reviewer.
+    pr.bucket === "mine" && (pr.awaitingThreads ?? 0) > 0
   );
 }
 

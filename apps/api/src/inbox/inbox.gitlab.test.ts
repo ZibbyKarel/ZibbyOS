@@ -7,6 +7,7 @@ import {
   type GitlabDiscussion,
   type GitlabJob,
   type GitlabMr,
+  countAwaitingDiscussions,
   countUnresolvedDiscussions,
   jobAsCheckRun,
   listGitlabInboxPrs,
@@ -204,6 +205,23 @@ describe("listGitlabInboxPrs mapping", () => {
       blocker: "changes-requested",
       unresolvedThreads: 1,
     });
+  });
+
+  it("countAwaitingDiscussions skips discussions I answered last (system notes ignored)", () => {
+    const note = (username: string, system = false) => ({
+      resolvable: true,
+      resolved: false,
+      system,
+      author: { username },
+    });
+    const discussions = [
+      { notes: [note("bob"), note("Me"), note("bot", true)] },
+      { notes: [note("me"), note("bob")] },
+      { notes: [{ resolvable: true, resolved: true, author: { username: "bob" } }] },
+    ];
+    expect(countUnresolvedDiscussions(discussions)).toBe(2);
+    expect(countAwaitingDiscussions(discussions, "me")).toBe(1);
+    expect(countAwaitingDiscussions(discussions, undefined)).toBe(2);
   });
 
   it("conflict reads mergeable=false, need_rebase unknown (null); behind from diverged_commits_count", async () => {

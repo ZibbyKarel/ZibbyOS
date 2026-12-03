@@ -590,9 +590,9 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
       )
         review = "none";
       const mergeable = pull.mergeable ?? null;
-      const unresolvedThreads =
+      const threads =
         bucket.bucket === "mine"
-          ? await this.unresolvedThreads(token, repo, number).catch(() => undefined)
+          ? await this.unresolvedThreads(token, repo, number, login).catch(() => undefined)
           : undefined;
       const verdict =
         bucket.bucket === "mine"
@@ -628,7 +628,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
         ...(pull.head?.sha && /^[0-9a-f]{40}$/.test(pull.head.sha)
           ? { headSha: pull.head.sha }
           : {}),
-        ...(unresolvedThreads !== undefined ? { unresolvedThreads } : {}),
+        ...(threads ?? {}),
         ...bucket,
         ...(requested.has(number) ? { reviewTeams: requested.get(number) } : {}),
         ...(verdict
@@ -765,15 +765,23 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
     return (await res.json()) as T;
   }
 
-  /** todo-21 — unresolved review threads of one PR (GraphQL; REST has no thread state). */
-  private async unresolvedThreads(token: string, repo: string, n: number): Promise<number> {
+  /**
+   * todo-21 — unresolved review threads of one PR (GraphQL; REST has no thread state), and how
+   * many of them wait on `me`: their last comment is someone else's.
+   */
+  private async unresolvedThreads(
+    token: string,
+    repo: string,
+    n: number,
+    me: string | undefined,
+  ): Promise<{ unresolvedThreads: number; awaitingThreads: number }> {
     const [owner, name] = repo.split("/");
     const res = await this.fetchImpl(`${GITHUB_API}/graphql`, {
       method: "POST",
       headers: { ...this.headers(token), "content-type": "application/json" },
       body: JSON.stringify({
         query:
-          "query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved}}}}}",
+          "query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved comments(last:1){nodes{author{login}}}}}}}}",
         variables: { owner, name, n },
       }),
     });
@@ -781,7 +789,14 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
     const json = (await res.json()) as {
       data?: {
         repository?: {
-          pullRequest?: { reviewThreads?: { nodes?: { isResolved?: boolean }[] } } | null;
+          pullRequest?: {
+            reviewThreads?: {
+              nodes?: {
+                isResolved?: boolean;
+                comments?: { nodes?: { author?: { login?: string } | null }[] };
+              }[];
+            };
+          } | null;
         } | null;
       };
       errors?: unknown[];
@@ -789,7 +804,13 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
     const nodes = json.data?.repository?.pullRequest?.reviewThreads?.nodes;
     if (json.errors?.length || !nodes) throw new Error("github graphql: no data");
     // ponytail: first 100 threads; a PR with more counts only those.
-    return nodes.filter((t) => t.isResolved === false).length;
+    const open = nodes.filter((t) => t.isResolved === false);
+    const lastBy = (t: (typeof open)[number]) =>
+      t.comments?.nodes?.at(-1)?.author?.login?.toLowerCase();
+    return {
+      unresolvedThreads: open.length,
+      awaitingThreads: open.filter((t) => !me || lastBy(t) !== me.toLowerCase()).length,
+    };
   }
 
   /** GitHub's `reviewDecision` (APPROVED / CHANGES_REQUESTED / REVIEW_REQUIRED / null); undefined when unreadable. */

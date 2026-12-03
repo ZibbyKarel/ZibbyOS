@@ -50,6 +50,7 @@ const mine = (over: Partial<InboxPr> = {}) =>
     bucket: "mine",
     review: "changes-requested",
     unresolvedThreads: 2,
+    awaitingThreads: 2,
     blocker: "changes-requested",
     section: "needs-action",
     reviewTeams: undefined,
@@ -407,8 +408,9 @@ describe("PrAutomationService (todo-16)", () => {
 
     it.each([
       ["a PR to review", { bucket: "to-review" as const }],
-      ["no unresolved threads", { unresolvedThreads: 0 }],
-      ["unknown unresolved threads", { unresolvedThreads: undefined }],
+      ["no unresolved threads", { unresolvedThreads: 0, awaitingThreads: 0 }],
+      ["unknown unresolved threads", { unresolvedThreads: undefined, awaitingThreads: undefined }],
+      ["threads I answered last (waiting on the reviewer)", { awaitingThreads: 0 }],
       ["an unknown head", { headSha: undefined }],
     ])("skips %s", async (_label, over) => {
       prs = [mine(over)];
@@ -450,6 +452,20 @@ describe("PrAutomationService (todo-16)", () => {
 
     it("does not restart on the head its own approved push created (fixedSha)", async () => {
       tasks = [addressTask(B, "pushed", {}, { fixedSha: A })];
+      await make().tick();
+      expect(address.start).not.toHaveBeenCalled();
+    });
+
+    it("does not restart on the head its own CI-fix push created", async () => {
+      tasks = [
+        addressTask(B, "discarded"),
+        {
+          id: "t_f",
+          status: "dispatched",
+          createdAt: "2026-10-24T00:00:00.000Z",
+          prFixCi: { repo: "acme/app", number: 7, headSha: B, state: "pushed", fixedSha: A },
+        } as ScheduledTask,
+      ];
       await make().tick();
       expect(address.start).not.toHaveBeenCalled();
     });

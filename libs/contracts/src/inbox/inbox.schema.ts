@@ -243,6 +243,12 @@ export const InboxPrSchema = z.object({
    * "changes requested". Absent when not read or the read failed (unknown).
    */
   unresolvedThreads: z.number().int().nonnegative().optional(),
+  /**
+   * The unresolved threads whose last comment is not the operator's — the ones waiting on
+   * them. A thread the operator answered last waits on the reviewer, so the PR automation
+   * does not re-address it. Read and absent together with `unresolvedThreads`.
+   */
+  awaitingThreads: z.number().int().nonnegative().optional(),
   /** todo-11 — the latest ZIBBY rebase of this PR (see `PrRebaseStateSchema`). */
   rebase: z.object({ taskId: z.string().min(1), state: PrRebaseStateSchema }).optional(),
   /** PR inbox redesign — the latest ZIBBY "Address review comments" task of this PR. */

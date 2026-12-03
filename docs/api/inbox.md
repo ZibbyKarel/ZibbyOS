@@ -172,7 +172,7 @@ so `ciIgnoredChecks` applies to job names; `allow_failure` and `manual` jobs nev
 `approved` when `approvals.approved`; `mergeable` false on `detailed_merge_status`
 `conflict` (or `has_conflicts`), true on `mergeable`, else null (`need_rebase` is unknown, not a conflict); `behind` when
 `diverged_commits_count > 0`; `unresolvedThreads` (own MRs) counts resolvable discussions with an
-unresolved note (discussions 403/404 degrade to no count, any other failure rejects the MR). A failing project becomes an `errors[]` entry with `source: "gitlab"`. Within an MR
+unresolved note, `awaitingThreads` those whose last non-system note is not the viewer's (discussions 403/404 degrade to no count, any other failure rejects the MR). A failing project becomes an `errors[]` entry with `source: "gitlab"`. Within an MR
 only a 403/404 on an optional endpoint (e.g. approvals on a tier without them) degrades; any other
 per-MR failure surfaces as an `InboxSourceError`, it is not skipped. One git host per project: a
 project whose link is GitLab does not list GitHub PRs. Teams, `authorTeams` and stacked drafts are
@@ -535,10 +535,12 @@ Each tick first resolves every project's and every team's effective config; when
   fails, so the dedupe always has a head). Posting stays behind the workflow's `comment` gate and
   the `pr-review` approval, unchanged.
 - **Auto address comments** — effective `autoAddressComments`, `bucket === "mine"`,
-  `unresolvedThreads > 0` (any review state, plain comments included), a known head, the same head dedupe
-  against `prAddressComments.headSha` — and against `prAddressComments.fixedSha`, so the head
-  ZIBBY's own approved push created is never treated as new work (the reviewer's
-  CHANGES_REQUESTED and any skipped threads outlive the push) — nothing in flight. It calls
+  `awaitingThreads > 0` (unresolved threads whose last comment is not the operator's — one the
+  operator answered last waits on the reviewer; any review state, plain comments included), a
+  known head, the same head dedupe against `prAddressComments.headSha` — and against
+  `prAddressComments.fixedSha` and `prFixCi.fixedSha`, so a head ZIBBY's own approved push
+  (address or CI fix) created is never treated as new work (the reviewer's CHANGES_REQUESTED
+  and any skipped threads outlive the push) — nothing in flight. It calls
   `InboxAddressCommentsService.start({ projectId, repo, number, title }, { auto: true })`, which
   stamps `prAddressComments.auto: true`. **Such a run never auto-pushes:**
   `TaskOutputService.parkPrAddressComments` parks the push approval (Tier 3, risk high) even on

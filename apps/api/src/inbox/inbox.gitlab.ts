@@ -161,7 +161,25 @@ export async function readGitlabViewer(
 
 /** Resolvable discussions with at least one unresolved resolvable note. */
 export function countUnresolvedDiscussions(discussions: readonly GitlabDiscussion[]): number {
-  return discussions.filter((d) => (d.notes ?? []).some((n) => n.resolvable && !n.resolved)).length;
+  return unresolvedOf(discussions).length;
+}
+
+const unresolvedOf = (discussions: readonly GitlabDiscussion[]) =>
+  discussions.filter((d) => (d.notes ?? []).some((n) => n.resolvable && !n.resolved));
+
+/** Unresolved discussions whose last (non-system) note is not `me`'s — the ones waiting on me. */
+export function countAwaitingDiscussions(
+  discussions: readonly GitlabDiscussion[],
+  me: string | undefined,
+): number {
+  return unresolvedOf(discussions).filter(
+    (d) =>
+      !me ||
+      (d.notes ?? [])
+        .filter((n) => !n.system)
+        .at(-1)
+        ?.author?.username?.toLowerCase() !== me.toLowerCase(),
+  ).length;
 }
 
 /** A GitLab job as the check-run shape `ciState`/`ciDetails` read (a failed `allow_failure` job is neutral). */
@@ -357,7 +375,12 @@ export async function listGitlabInboxPrs(
         : {}),
       ...(mr.target_branch ? { baseRef: mr.target_branch } : {}),
       ...(mr.sha && /^[0-9a-f]{40}$/.test(mr.sha) ? { headSha: mr.sha } : {}),
-      ...(discussions ? { unresolvedThreads: countUnresolvedDiscussions(discussions) } : {}),
+      ...(discussions
+        ? {
+            unresolvedThreads: countUnresolvedDiscussions(discussions),
+            awaitingThreads: countAwaitingDiscussions(discussions, me),
+          }
+        : {}),
       ...placed,
       ...(verdict
         ? { myReview: verdict }

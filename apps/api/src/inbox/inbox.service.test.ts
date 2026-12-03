@@ -870,6 +870,21 @@ describe("InboxService.listPrs", () => {
     expect(byNumber[2]?.unresolvedThreads).toBeUndefined();
   });
 
+  it("a thread I answered last does not wait on me (awaitingThreads)", async () => {
+    const by = (login: string) => ({ nodes: [{ author: { login } }] });
+    const { service } = build([], {
+      changesRequested: true,
+      graphqlThreads: [
+        { isResolved: false, comments: by("Me") },
+        { isResolved: false, comments: by("bob") },
+        { isResolved: true, comments: by("bob") },
+      ],
+    });
+    const pr3 = (await service.listPrs()).prs.find((p) => p.number === 3);
+    expect(pr3?.unresolvedThreads).toBe(2);
+    expect(pr3?.awaitingThreads).toBe(1);
+  });
+
   it("0 unresolved threads -> unresolvedThreads 0", async () => {
     const { service } = build([], {
       changesRequested: true,
