@@ -48,6 +48,9 @@ export const approvalsContract = c.router(
           replies: z.array(OperatorThreadReplySchema).max(100).optional(),
           // A goal message's text as the operator edited it (goal-message only; blank = the draft).
           messageText: z.string().max(4000).optional(),
+          // Stage-approval only: the gated phase's produced file as the operator edited it
+          // (e.g. unticked task-list items); written back before the run resumes.
+          checkpointArtifact: z.string().max(200_000).optional(),
         })
         .refine((b) => !b.ownReview || !!b.reviewDocument?.trim() || b.reviewEvent === "APPROVE", {
           message: "an own review without text can only approve",

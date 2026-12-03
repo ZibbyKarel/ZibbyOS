@@ -45,6 +45,26 @@ describe("ApprovalsService", () => {
     expect(pending.map((a) => a.id)).toContain(created.id);
   });
 
+  it("approve passes the edited checkpoint to the runner for a stage-approval only", async () => {
+    const resume = vi.fn();
+    service.register("agent", { resume, cancel: vi.fn() });
+    const stage = await service.requestApproval({
+      runId: "agent-007_1_p0",
+      kind: "agent",
+      skill: "wf",
+      action: "stage-approval",
+      detail: "d",
+      risk: "low",
+    });
+    await service.approve(stage.id, { checkpointArtifact: "- [ ] a" });
+    expect(resume).toHaveBeenCalledWith("agent-007_1_p0", expect.anything(), "- [ ] a");
+
+    resume.mockClear();
+    const other = await request();
+    await service.approve(other.id, { checkpointArtifact: "- [ ] a" });
+    expect(resume).toHaveBeenCalledWith("agent-007_1_p0", expect.anything());
+  });
+
   it("approve resumes the registered runner exactly once and marks approved", async () => {
     const resume = vi.fn();
     const cancel = vi.fn();

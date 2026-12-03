@@ -3538,6 +3538,7 @@
         "title": "Approval",
         "highRisk": "High risk",
         "waited": "waited {waited}",
+        "chooseItems": "Choose items",
         "submitReview": "Submit review",
         "ownReview": {
           "start": "Write my own review",

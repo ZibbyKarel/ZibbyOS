@@ -142,6 +142,12 @@ describe("approval schema", () => {
 });
 
 describe("operator thread replies", () => {
+  it("approveApproval accepts an optional checkpointArtifact", () => {
+    const body = approvalsContract.approveApproval.body;
+    expect(body.safeParse({ checkpointArtifact: "- [ ] a" }).success).toBe(true);
+    expect(body.safeParse({ checkpointArtifact: "x".repeat(200_001) }).success).toBe(false);
+  });
+
   it("approveApproval accepts replies with a valid threadId and empty body", () => {
     const body = approvalsContract.approveApproval.body;
     expect(

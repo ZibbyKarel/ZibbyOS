@@ -45,7 +45,12 @@ export interface ResumableRunner {
    * Spawn an approved, previously-paused run. `approval` is the decided record —
    * todo-10: a PR-review runner reads the operator's `reviewEvent` from it.
    */
-  resume(runId: string, approval?: Approval): Promise<void> | void;
+  resume(
+    runId: string,
+    approval?: Approval,
+    /** Stage-approval only: the operator's edited copy of the gated phase's output. */
+    checkpointArtifact?: string,
+  ): Promise<void> | void;
   /**
    * Terminate a rejected run without performing its action. A returned promise is awaited
    * (todo-17), so the reject response and the settled signal land after the effect.
@@ -220,6 +225,8 @@ export class ApprovalsService {
       ownReview?: boolean;
       /** The operator's edited goal-message text (goal-message only). */
       messageText?: string;
+      /** The operator's edited gated-phase output (stage-approval only; ignored otherwise). */
+      checkpointArtifact?: string;
       decidedBy?: "autopilot";
     } = {},
   ): Promise<Approval> {
@@ -260,8 +267,16 @@ export class ApprovalsService {
       runId: approval.runId,
       kind: approval.kind,
     });
+    const checkpointArtifact =
+      approval.action === "stage-approval" ? opts.checkpointArtifact : undefined;
     await this.applyDecision(approval, () =>
-      this.runners.get(approval.kind)?.resume(approval.runId, approval),
+      this.runners
+        .get(approval.kind)
+        ?.resume(
+          approval.runId,
+          approval,
+          ...(checkpointArtifact === undefined ? [] : [checkpointArtifact]),
+        ),
     );
     return approval;
   }

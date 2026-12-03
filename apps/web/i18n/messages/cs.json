@@ -3538,6 +3538,7 @@
         "title": "Schválení",
         "highRisk": "Vysoké riziko",
         "waited": "čeká {waited}",
+        "chooseItems": "Vyber položky",
         "submitReview": "Odeslat review",
         "ownReview": {
           "start": "Napsat vlastní review",

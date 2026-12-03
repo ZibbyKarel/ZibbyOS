@@ -475,17 +475,19 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     });
     // P1-02/P1-03: a run parked at a phase boundary (stage checkpoint or spend cap).
     this.approvals.register("workflow-gate", {
-      resume: (workflowRunId, approval) =>
-        this.gated(workflowRunId, () =>
-          this.resumeGate(
+      resume: (workflowRunId, approval, checkpointArtifact) =>
+        this.gated(workflowRunId, async () => {
+          if (checkpointArtifact !== undefined)
+            await this.replaceGatedArtifact(workflowRunId, checkpointArtifact);
+          await this.resumeGate(
             workflowRunId,
             "approved",
             undefined,
             approval?.reviewEvent,
             approval?.reviewDocument,
             approval?.ownReview,
-          ),
-        ),
+          );
+        }),
       cancel: (workflowRunId) => void this.resumeGate(workflowRunId, "rejected"),
       revise: (workflowRunId, note) =>
         this.gated(workflowRunId, () => this.resumeGate(workflowRunId, "revised", note)),
@@ -1208,6 +1210,16 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
   /** Approve (continue) or reject (fail) a run parked at a gate; a no-op when it isn't gate-parked. */
   async decideGate(workflowRunId: string, decision: "approved" | "rejected"): Promise<void> {
     await this.resumeGate(workflowRunId, decision);
+  }
+
+  /** Write the operator's edited output of the gated phase (what `pendingGate.phaseId` produced). */
+  private async replaceGatedArtifact(workflowRunId: string, content: string): Promise<void> {
+    const run = this.runs.get(workflowRunId) ?? (await this.readAggregate(workflowRunId));
+    const gate = run?.pendingGate;
+    if (!run || !gate) return;
+    const workflow = await this.workflows.get(run.workflowId);
+    const name = workflow.phases.find((p) => p.id === gate.phaseId)?.produces;
+    if (name) await this.replaceArtifact(workflowRunId, name, content);
   }
 
   /**

@@ -142,6 +142,24 @@ describe("ApprovalSheet (ZB-08 / D-014)", () => {
     expect(screen.getByTestId("checkpoint-output")).toHaveTextContent("Which months?");
   });
 
+  it("unticking a checkpoint task item approves with the rewritten artifact", async () => {
+    hooks.approval = {
+      data: { ...APPROVAL, kind: "workflow-gate", action: "stage-approval" },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    };
+    hooks.checkpoint = "- [x] alpha\n- [x] beta";
+    render(<ApprovalSheet approvalId="appr-1" onClose={onClose} />);
+    expect(screen.getByTestId("checkpoint-tasks")).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("checkbox")[1] as HTMLElement);
+    await userEvent.click(screen.getByRole("button", { name: "Schválit" }));
+    expect(hooks.approve).toHaveBeenCalledWith(
+      { params: { id: "appr-1" }, body: { checkpointArtifact: "- [x] alpha\n- [ ] beta" } },
+      { onSuccess: expect.any(Function) },
+    );
+  });
+
   it("a goal's message shows the recipient and approves the operator's edited text", async () => {
     hooks.approval = {
       data: {

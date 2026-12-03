@@ -7,6 +7,7 @@ import {
   Button,
   ChainRouteStrip,
   type ChainRouteStripStep,
+  Checkbox,
   Container,
   DiffView,
   type DiffHunk as DsDiffHunk,
@@ -56,6 +57,7 @@ import {
   addressApproveReplies,
   approveRequestBody,
 } from "./AddressCommentsReview";
+import { applyCheckpointTasks, parseCheckpointTasks } from "../checkpointTasks";
 import { ApprovalPreview } from "./ApprovalPreview";
 import { ReviewFindings } from "./ReviewFindings";
 import { parseReviewDoc, serializeReviewDoc } from "../prReviewDoc";
@@ -182,6 +184,8 @@ export function ApprovalSheet({
   const [ownDraft, setOwnDraft] = useState<{ id: string; text: string } | null>(null);
   // A goal's message to a colleague: the operator's edit of its text, keyed by approval id.
   const [messageDraft, setMessageDraft] = useState<{ id: string; text: string } | null>(null);
+  // The operator's task-list toggles on a stage checkpoint, keyed by approval id.
+  const [taskDraft, setTaskDraft] = useState<{ id: string; checked: boolean[] } | null>(null);
   const [now] = useState(() => Date.now());
   const railAnchor = useRailAnchor(anchorProp ? null : approvalId);
   const anchor = anchorProp ?? railAnchor;
@@ -260,6 +264,17 @@ export function ApprovalSheet({
   );
   const checkpoint = useCheckpointArtifact(approval, gatedRun);
   const artifacts = useRunArtifacts(gatedRun);
+  const checkpointTasks =
+    checkpoint && !approval?.suggestedReviewEvent ? parseCheckpointTasks(checkpoint) : [];
+  const taskStates =
+    taskDraft &&
+    taskDraft.id === approval?.id &&
+    taskDraft.checked.length === checkpointTasks.length
+      ? taskDraft.checked
+      : checkpointTasks.map((task) => task.checked);
+  const taskEdited = checkpointTasks.some((task, i) => task.checked !== taskStates[i]);
+  const checkpointShown =
+    checkpoint && taskEdited ? applyCheckpointTasks(checkpoint, taskStates) : checkpoint;
   // A PR-review checkpoint (it carries a suggested review type) renders its findings as cards.
   const reviewDoc =
     checkpoint && approval?.suggestedReviewEvent ? parseReviewDoc(checkpoint) : null;
@@ -414,9 +429,33 @@ export function ApprovalSheet({
           summary={reviewDoc.summary}
         />
       ) : checkpoint ? (
-        <Container data-testid="checkpoint-output" maxHeight="50vh" overflow="auto">
-          <Markdown escapeHtml source={checkpoint} />
-        </Container>
+        <>
+          {checkpointTasks.length > 0 && approval && (
+            <Stack data-testid="checkpoint-tasks" gap="100">
+              <Typography type="labelSm" variant="tertiary">
+                {t("chooseItems")}
+              </Typography>
+              {checkpointTasks.map((task, i) => (
+                <Row gap="100" key={i}>
+                  <Checkbox
+                    checked={taskStates[i] ?? false}
+                    label={task.text}
+                    onChange={(next) =>
+                      setTaskDraft({
+                        id: approval.id,
+                        checked: taskStates.map((c, j) => (j === i ? next : c)),
+                      })
+                    }
+                  />
+                  <Typography type="note">{task.text}</Typography>
+                </Row>
+              ))}
+            </Stack>
+          )}
+          <Container data-testid="checkpoint-output" maxHeight="50vh" overflow="auto">
+            <Markdown escapeHtml source={checkpointShown ?? checkpoint} />
+          </Container>
+        </>
       ) : null}
 
       {approval.kind === "pr-address-comments" && task?.prAddressComments && (
@@ -546,6 +585,9 @@ export function ApprovalSheet({
                       own !== null || reviewEmptied,
                     ),
                     ...(messageText ? { messageText } : {}),
+                    ...(taskEdited && checkpointShown
+                      ? { checkpointArtifact: checkpointShown }
+                      : {}),
                   },
                 },
                 { onSuccess: close },

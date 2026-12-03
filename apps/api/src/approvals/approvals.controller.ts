@@ -55,6 +55,7 @@ export class ApprovalsController {
               reviewDocument: body?.reviewDocument,
               ownReview: body?.ownReview,
               messageText: body?.messageText,
+              checkpointArtifact: body?.checkpointArtifact,
             }),
           decided,
         ),
