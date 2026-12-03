@@ -39,6 +39,8 @@ export interface PrRowProps {
   waits: InboxPr[];
   /** `prBaseLabel` — handed to the action row ("Rebase on …"). */
   baseLabel: string;
+  /** The whole stack the PR belongs to (2+ PRs) — switches "Update branch" to "Update stack". */
+  stack?: readonly InboxPr[];
 }
 
 /**
@@ -55,6 +57,7 @@ export function PrRow({
   parent,
   waits,
   baseLabel,
+  stack,
 }: PrRowProps) {
   const t = useTranslations("inboxPage.prs");
   const elapsedLabel = useElapsedLabel();
@@ -121,7 +124,7 @@ export function PrRow({
               data-testid={PrRowTestId.Actions}
               onClick={(e) => e.stopPropagation()}
             >
-              <PrActions baseLabel={baseLabel} pr={pr} />
+              <PrActions baseLabel={baseLabel} pr={pr} {...(stack ? { stack } : {})} />
             </Container>
           )}
         </Stack>

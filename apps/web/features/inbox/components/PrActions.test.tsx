@@ -4,13 +4,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, renderWithProviders, screen } from "../../../test/render";
 import { PrActions, PrActionsTestId, REVIEW_MODE_STORAGE_KEY, hasPrActions } from "./PrActions";
 
-const { hooks, review, merge, rebase, address, fixCi } = vi.hoisted(() => ({
+const { hooks, review, merge, rebase, address, fixCi, updateStack } = vi.hoisted(() => ({
   hooks: { reviewPending: false },
   review: vi.fn(),
   merge: vi.fn(),
   rebase: vi.fn(),
   address: vi.fn(),
   fixCi: vi.fn(),
+  updateStack: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -22,6 +23,11 @@ vi.mock("../mutations", () => ({
   useRebaseInboxPrMutation: () => ({ mutate: rebase, isPending: false }),
   useAddressInboxPrCommentsMutation: () => ({ mutate: address, isPending: false }),
   useFixInboxPrCiMutation: () => ({ mutate: fixCi, isPending: false }),
+  useUpdateInboxPrStackMutation: () => ({
+    mutate: updateStack,
+    isPending: false,
+    isSuccess: false,
+  }),
 }));
 vi.mock("../../projects/mutations", () => ({
   useMergeProjectPrMutation: () => ({ mutate: merge, isPending: false }),
@@ -76,6 +82,7 @@ afterEach(() => {
   rebase.mockReset();
   address.mockReset();
   fixCi.mockReset();
+  updateStack.mockReset();
 });
 
 describe("PrActions review", () => {
@@ -313,6 +320,28 @@ describe("PrActions address / rebase", () => {
       { body: expect.objectContaining({ method: "rebase" }) },
       expect.anything(),
     );
+  });
+
+  it("a PR in a stack shows Aktualizovat stack instead of Update branch and starts the stack run", () => {
+    const bottom = pr(1, {});
+    const top = pr(2, { mergeable: false });
+    renderWithProviders(<PrActions baseLabel="#1" pr={top} stack={[bottom, top]} />);
+    expect(screen.queryByTestId(PrActionsTestId.Rebase)).toBeNull();
+    const button = screen.getByTestId(PrActionsTestId.UpdateStack);
+    expect(button).toHaveTextContent("Aktualizovat stack");
+    fireEvent.click(button);
+    expect(updateStack).toHaveBeenCalledWith(
+      { body: { projectId: "api", repo: "acme/api", number: 2, title: "PR 2", numbers: [1, 2] } },
+      expect.anything(),
+    );
+    expect(rebase).not.toHaveBeenCalled();
+  });
+
+  it("a single-PR stack keeps the Update branch button", () => {
+    const only = pr(2, { mergeable: false });
+    renderWithProviders(<PrActions baseLabel="main" pr={only} stack={[only]} />);
+    expect(screen.getByTestId(PrActionsTestId.Rebase)).toBeInTheDocument();
+    expect(screen.queryByTestId(PrActionsTestId.UpdateStack)).toBeNull();
   });
 
   it("a server-side update shows the confirmation", () => {

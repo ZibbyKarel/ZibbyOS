@@ -641,6 +641,23 @@ describe("claude approval hook — classify (push / PR / chains)", () => {
     expect(classify("gh -R owner/repo pr merge 42 --squash")?.action).toBe("pr.merge");
   });
 
+  it("gh stack push/submit/sync force-push, merge merges, rebase/checkout stay ungated", () => {
+    for (const v of ["push", "submit --auto", "sync"]) {
+      expect(classify(`gh stack ${v}`)?.action).toBe("git.force_push");
+    }
+    expect(classify("gh -R o/r stack merge")?.action).toBe("pr.merge");
+    expect(classify("gh stack unstack")?.action).toBe("gh.api_write");
+    for (const v of ["rebase", "rebase --continue", "checkout 42", "view"]) {
+      expect(classify(`gh stack ${v}`)).toBeNull();
+    }
+  });
+
+  it("glab stack sync force-pushes, list/next stay ungated, other verbs fail closed", () => {
+    expect(classify("glab stack sync --update-base")?.action).toBe("git.force_push");
+    expect(classify("glab stack list")).toBeNull();
+    expect(classify("glab stack amend")?.action).toBe("gh.api_write");
+  });
+
   it("gh pr review is a write, gh pr/issue comment the comment class", () => {
     expect(classify("gh pr review 42 --approve")?.action).toBe("gh.api_write");
     expect(classify("gh -R o/r pr comment 42 --body hi")?.action).toBe("gh.pr_comment");

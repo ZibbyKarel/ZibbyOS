@@ -24,6 +24,7 @@ import {
   SetInboxHiddenSchema,
   SubmitInboxPrReviewInputSchema,
   SubmitInboxPrReviewResultSchema,
+  UpdateInboxPrStackInputSchema,
   UpdatePrBranchResultSchema,
 } from "./inbox.schema";
 
@@ -97,6 +98,19 @@ export const inboxContract = c.router(
       },
       summary:
         "Update one PR's branch from its base (method merge by default, or rebase): GitHub's server-side update first ({ updated: true }); when it refuses (conflicts) a pr-rebase workflow task resolves them ({ taskId }) and ZIBBY pushes — right away when green, after a Tier-3 approval otherwise",
+    },
+    updateInboxPrStack: {
+      method: "POST",
+      path: "/inbox/prs/update-stack",
+      body: UpdateInboxPrStackInputSchema,
+      responses: {
+        201: ReviewInboxPrResultSchema,
+        404: ErrorSchema,
+        // 422: no git-host link or a foreign repo.
+        422: ErrorSchema,
+      },
+      summary:
+        "Start a pr-stack-update workflow task that rebases a whole PR/MR stack with gh stack / glab stack, resolves conflicts and pushes through the force-push gate",
     },
     addressInboxPrComments: {
       method: "POST",

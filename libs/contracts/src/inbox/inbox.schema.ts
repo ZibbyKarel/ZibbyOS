@@ -332,6 +332,18 @@ export const RebaseInboxPrInputSchema = PrActionBaseSchema.extend({
 }).strict();
 export type RebaseInboxPrInput = z.infer<typeof RebaseInboxPrInputSchema>;
 
+/**
+ * Body of `POST /api/inbox/prs/update-stack`: `number` is the PR the operator clicked, `numbers`
+ * the whole displayed stack bottom-to-top (must include `number`). Branch refs are never taken
+ * from the client — the agent reads them through `gh stack` / `glab stack`.
+ */
+export const UpdateInboxPrStackInputSchema = PrActionBaseSchema.extend({
+  numbers: z.array(z.number().int().positive()).min(2).max(20),
+})
+  .strict()
+  .refine((v) => v.numbers.includes(v.number), { message: "numbers must include number" });
+export type UpdateInboxPrStackInput = z.infer<typeof UpdateInboxPrStackInputSchema>;
+
 /** Response of the rebase route: `updated` = GitHub updated the branch itself (no task); else the fallback `taskId`. */
 export const UpdatePrBranchResultSchema = z.object({
   taskId: z.string().min(1).optional(),

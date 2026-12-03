@@ -14,6 +14,7 @@ import {
   InboxPrThreadsService,
   ThreadNotOnPrError,
 } from "./inbox-pr-threads.service";
+import { InboxStackUpdateService } from "./inbox-stack-update.service";
 import { InboxReviewService } from "./inbox-review.service";
 import { PrReplyRewriteService } from "./pr-reply-rewrite.service";
 import { InboxController } from "./inbox.controller";
@@ -55,6 +56,7 @@ describe("InboxController getInboxPrDiff GitHub error mapping", () => {
             },
           },
         },
+        { provide: InboxStackUpdateService, useValue: { start: async () => ({ taskId: "t" }) } },
         {
           provide: InboxAddressCommentsService,
           useValue: {

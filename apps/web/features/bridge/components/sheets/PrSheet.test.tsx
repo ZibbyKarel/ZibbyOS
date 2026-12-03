@@ -44,6 +44,7 @@ vi.mock("next/dynamic", () => ({ default: () => () => <div data-testid="pr-diff"
 vi.mock("../../../inbox/mutations", () => ({
   useReviewInboxPrMutation: () => ({ mutate: vi.fn(), isPending: false }),
   useRebaseInboxPrMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useUpdateInboxPrStackMutation: () => ({ mutate: vi.fn(), isPending: false, isSuccess: false }),
   useFixInboxPrCiMutation: () => ({ mutate: vi.fn(), isPending: false }),
   useAddressInboxPrCommentsMutation: () => ({ mutate: vi.fn(), isPending: false }),
   useReplyInboxPrThreadMutation: () => ({ mutate: vi.fn(), isPending: false }),

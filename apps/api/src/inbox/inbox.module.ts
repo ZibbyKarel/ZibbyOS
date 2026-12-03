@@ -16,6 +16,7 @@ import { InboxIssuesService } from "./inbox-issues.service";
 import { InboxPrDiffService } from "./inbox-pr-diff.service";
 import { InboxPrThreadsService } from "./inbox-pr-threads.service";
 import { InboxRebaseService } from "./inbox-rebase.service";
+import { InboxStackUpdateService } from "./inbox-stack-update.service";
 import { InboxReviewService } from "./inbox-review.service";
 import { InboxController } from "./inbox.controller";
 import { InboxService } from "./inbox.service";
@@ -48,6 +49,7 @@ export function resolveInboxStateFile(): string {
     InboxService,
     InboxReviewService,
     InboxRebaseService,
+    InboxStackUpdateService,
     InboxAddressCommentsService,
     InboxFixCiService,
     InboxCiTriageService,

@@ -57,6 +57,7 @@ vi.mock("../mutations", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useReviewInboxPrMutation: () => ({ mutate: review, isPending: hooks.reviewPending }),
   useRebaseInboxPrMutation: () => ({ mutate: rebase, isPending: false }),
+  useUpdateInboxPrStackMutation: () => ({ mutate: vi.fn(), isPending: false, isSuccess: false }),
   useAddressInboxPrCommentsMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("../../projects/mutations", () => ({

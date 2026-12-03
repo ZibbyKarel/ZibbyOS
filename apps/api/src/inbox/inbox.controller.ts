@@ -7,6 +7,7 @@ import { NoGithubLinkError, ProjectNotFoundError } from "../projects/projects.er
 import { InboxAddressCommentsService } from "./inbox-address-comments.service";
 import { InboxFixCiService } from "./inbox-fix-ci.service";
 import { InboxRebaseService, PrRefusedError } from "./inbox-rebase.service";
+import { InboxStackUpdateService } from "./inbox-stack-update.service";
 import { GithubDiffError, InboxPrDiffService } from "./inbox-pr-diff.service";
 import {
   GithubThreadsError,
@@ -33,6 +34,7 @@ export class InboxController {
     private readonly diffs: InboxPrDiffService,
     private readonly threads: InboxPrThreadsService,
     private readonly rebases: InboxRebaseService,
+    private readonly stackUpdates: InboxStackUpdateService,
     private readonly addressComments: InboxAddressCommentsService,
     private readonly fixCi: InboxFixCiService,
     private readonly replyRewrite: PrReplyRewriteService,
@@ -100,6 +102,19 @@ export class InboxController {
           }
           const gitlab = mapGitlabError(error);
           if (gitlab) return gitlab;
+          throw error;
+        }
+      },
+      updateInboxPrStack: async ({ body }) => {
+        try {
+          return { status: 201 as const, body: await this.stackUpdates.start(body) };
+        } catch (error) {
+          if (error instanceof ProjectNotFoundError) {
+            return { status: 404 as const, body: { message: error.message } };
+          }
+          if (error instanceof NoGithubLinkError || error instanceof ReviewRepoMismatchError) {
+            return { status: 422 as const, body: { message: error.message } };
+          }
           throw error;
         }
       },

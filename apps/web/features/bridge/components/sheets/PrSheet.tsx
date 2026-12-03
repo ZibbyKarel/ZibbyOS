@@ -458,7 +458,7 @@ export function PrSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
       actions={
         <>
           <PrReviewButton drafts={drafts} onDraftsChange={setDrafts} pr={pr} />
-          <PrActionButtons hideAddress hideFixCi baseLabel={base} pr={pr} />
+          <PrActionButtons hideAddress hideFixCi baseLabel={base} pr={pr} stack={path} />
         </>
       }
       banner={

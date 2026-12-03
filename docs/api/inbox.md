@@ -12,37 +12,39 @@ squash-and-merge through the projects merge route. UI spec: `docs/plans/inbox-ui
 
 <!-- 2026-11-17 reviewed: `inbox.module.ts` comment updated — TeamsModule now imports MemoryModule (KB registry); inbox behaviour unchanged. -->
 
-| Piece      | File                                                   | Role                                                          |
-| ---------- | ------------------------------------------------------ | ------------------------------------------------------------- |
-| Contract   | `libs/contracts/src/inbox/inbox.schema.ts`             | Item/epic/PR/state schemas                                    |
-| Contract   | `libs/contracts/src/inbox/inbox.contract.ts`           | `inboxContract`, `/api`                                       |
-| Service    | `apps/api/src/inbox/inbox.service.ts`                  | Cross-project item list, PR classification, state             |
-| Service    | `apps/api/src/inbox/inbox-review.service.ts`           | "Do code review" task + `pr-review` approval runner           |
-| Service    | `apps/api/src/inbox/inbox-rebase.service.ts`           | "Rebase" task + `pr-rebase` approval runner                   |
-| Service    | `apps/api/src/inbox/inbox-address-comments.service.ts` | "Address review comments" task + `pr-address-comments` runner |
-| Service    | `apps/api/src/inbox/inbox-fix-ci.service.ts`           | "Fix CI" task + `pr-fix-ci` runner                            |
-| Service    | `apps/api/src/inbox/inbox-pr-diff.service.ts`          | One PR's unified diff from GitHub (500 KB cap)                |
-| Store      | `apps/api/src/inbox/inbox-state.store.ts`              | `InboxStateStore` — hidden items, one JSON file               |
-| Controller | `apps/api/src/inbox/inbox.controller.ts`               | `@TsRestHandler(inboxContract)`                               |
+| Piece      | File                                                   | Role                                                               |
+| ---------- | ------------------------------------------------------ | ------------------------------------------------------------------ |
+| Contract   | `libs/contracts/src/inbox/inbox.schema.ts`             | Item/epic/PR/state schemas                                         |
+| Contract   | `libs/contracts/src/inbox/inbox.contract.ts`           | `inboxContract`, `/api`                                            |
+| Service    | `apps/api/src/inbox/inbox.service.ts`                  | Cross-project item list, PR classification, state                  |
+| Service    | `apps/api/src/inbox/inbox-review.service.ts`           | "Do code review" task + `pr-review` approval runner                |
+| Service    | `apps/api/src/inbox/inbox-rebase.service.ts`           | "Rebase" task + `pr-rebase` approval runner                        |
+| Service    | `apps/api/src/inbox/inbox-stack-update.service.ts`     | "Update stack" task (`pr-stack-update`, `gh stack` / `glab stack`) |
+| Service    | `apps/api/src/inbox/inbox-address-comments.service.ts` | "Address review comments" task + `pr-address-comments` runner      |
+| Service    | `apps/api/src/inbox/inbox-fix-ci.service.ts`           | "Fix CI" task + `pr-fix-ci` runner                                 |
+| Service    | `apps/api/src/inbox/inbox-pr-diff.service.ts`          | One PR's unified diff from GitHub (500 KB cap)                     |
+| Store      | `apps/api/src/inbox/inbox-state.store.ts`              | `InboxStateStore` — hidden items, one JSON file                    |
+| Controller | `apps/api/src/inbox/inbox.controller.ts`               | `@TsRestHandler(inboxContract)`                                    |
 
 ## Endpoints
 
-| Method | Path                                                        | Body                                                                                                                               | Response                                                                                                                                                              |
-| ------ | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/roadmap/items`                                        | —                                                                                                                                  | `InboxItemsResponse`                                                                                                                                                  |
-| GET    | `/api/inbox/prs`                                            | —                                                                                                                                  | `InboxPrsResponse`                                                                                                                                                    |
-| POST   | `/api/inbox/prs/review`                                     | `{ projectId, repo, number, title?, level? }` (strict; `level` = `quick` \| `thorough` \| `tested` \| `browser`, absent = `quick`) | 201 `{ taskId }`; 404 project; 422 no GitHub/GitLab link / repo not the project's; 502 GitLab read failed                                                             |
-| POST   | `/api/inbox/prs/rebase`                                     | `{ projectId, repo, number, title?, method? }` (strict; `method` merge (default) / rebase)                                         | 201 `{ updated: true }` or `{ taskId }`; 404 project; 422 no GitHub link / not the project's repo / fork / closed / head is base or default                           |
-| POST   | `/api/inbox/prs/address-comments`                           | `{ projectId, repo, number, title? }` (strict; same body as rebase)                                                                | 201 `{ taskId }`; 404 project; 422 no GitHub link / foreign repo / fork / closed / head is base or default / run in flight                                            |
-| POST   | `/api/inbox/prs/fix-ci`                                     | `{ projectId, repo, number, title? }` (strict; same body as rebase)                                                                | 201 `{ taskId }`; 404 project; 422 no GitHub link / foreign repo / fork / closed / head is base or default / run in flight                                            |
-| GET    | `/api/inbox/prs/:projectId/:number/diff`                    | —                                                                                                                                  | 200 `{ diff, truncated }`; 404 project/PR; 422 no GitHub link/token rejected; 502 GitHub error                                                                        |
-| GET    | `/api/inbox/prs/:projectId/:number/threads`                 | —                                                                                                                                  | 200 `InboxPrThread[]`; 404 project/PR; 422 no GitHub link/token rejected; 502 GitHub error                                                                            |
-| POST   | `/api/inbox/prs/:projectId/:number/threads/:threadId/reply` | `{ body?, resolve? }` (at least one; `body` 1–65536 chars trimmed)                                                                 | 200 the updated `InboxPrThread`; 404 unknown project or PR/thread GitHub does not know; 422 no GitHub link / token rejected / thread not on this PR; 502 GitHub error |
-| POST   | `/api/inbox/prs/rewrite-reply`                              | `{ body, mode, comment? }` (strict; `body` 1–4000 trimmed, `mode` shorter \| longer, `comment` = the thread context, ≤8000)        | 200 `{ body }` (the rewritten reply, 1–4000 chars); 422 the model call failed or no concrete rewrite came back (502 is declared, unused)                              |
-| GET    | `/api/inbox/prs/:projectId/:number/reviewers`               | —                                                                                                                                  | 200 `InboxPrReviewers` (see Reviewers below); 404/422/502 as threads                                                                                                  |
-| POST   | `/api/inbox/prs/:projectId/:number/reviewers/request`       | `{ login }`                                                                                                                        | 201 the updated `InboxPrReviewers`; GitHub refusal → 422; 404/502 as threads                                                                                          |
-| GET    | `/api/inbox/state`                                          | —                                                                                                                                  | `InboxState`                                                                                                                                                          |
-| PUT    | `/api/inbox/state`                                          | `{ integrationId, externalId, hidden }` (strict)                                                                                   | `InboxState`                                                                                                                                                          |
+| Method | Path                                                        | Body                                                                                                                                      | Response                                                                                                                                                              |
+| ------ | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/roadmap/items`                                        | —                                                                                                                                         | `InboxItemsResponse`                                                                                                                                                  |
+| GET    | `/api/inbox/prs`                                            | —                                                                                                                                         | `InboxPrsResponse`                                                                                                                                                    |
+| POST   | `/api/inbox/prs/review`                                     | `{ projectId, repo, number, title?, level? }` (strict; `level` = `quick` \| `thorough` \| `tested` \| `browser`, absent = `quick`)        | 201 `{ taskId }`; 404 project; 422 no GitHub/GitLab link / repo not the project's; 502 GitLab read failed                                                             |
+| POST   | `/api/inbox/prs/rebase`                                     | `{ projectId, repo, number, title?, method? }` (strict; `method` merge (default) / rebase)                                                | 201 `{ updated: true }` or `{ taskId }`; 404 project; 422 no GitHub link / not the project's repo / fork / closed / head is base or default                           |
+| POST   | `/api/inbox/prs/update-stack`                               | `{ projectId, repo, number, title?, numbers }` (strict; `numbers` = 2-20 PR/MR numbers of the stack bottom-to-top, must include `number`) | 201 `{ taskId }`; 404 project; 422 no GitHub/GitLab link / repo not the project's                                                                                     |
+| POST   | `/api/inbox/prs/address-comments`                           | `{ projectId, repo, number, title? }` (strict; same body as rebase)                                                                       | 201 `{ taskId }`; 404 project; 422 no GitHub link / foreign repo / fork / closed / head is base or default / run in flight                                            |
+| POST   | `/api/inbox/prs/fix-ci`                                     | `{ projectId, repo, number, title? }` (strict; same body as rebase)                                                                       | 201 `{ taskId }`; 404 project; 422 no GitHub link / foreign repo / fork / closed / head is base or default / run in flight                                            |
+| GET    | `/api/inbox/prs/:projectId/:number/diff`                    | —                                                                                                                                         | 200 `{ diff, truncated }`; 404 project/PR; 422 no GitHub link/token rejected; 502 GitHub error                                                                        |
+| GET    | `/api/inbox/prs/:projectId/:number/threads`                 | —                                                                                                                                         | 200 `InboxPrThread[]`; 404 project/PR; 422 no GitHub link/token rejected; 502 GitHub error                                                                            |
+| POST   | `/api/inbox/prs/:projectId/:number/threads/:threadId/reply` | `{ body?, resolve? }` (at least one; `body` 1–65536 chars trimmed)                                                                        | 200 the updated `InboxPrThread`; 404 unknown project or PR/thread GitHub does not know; 422 no GitHub link / token rejected / thread not on this PR; 502 GitHub error |
+| POST   | `/api/inbox/prs/rewrite-reply`                              | `{ body, mode, comment? }` (strict; `body` 1–4000 trimmed, `mode` shorter \| longer, `comment` = the thread context, ≤8000)               | 200 `{ body }` (the rewritten reply, 1–4000 chars); 422 the model call failed or no concrete rewrite came back (502 is declared, unused)                              |
+| GET    | `/api/inbox/prs/:projectId/:number/reviewers`               | —                                                                                                                                         | 200 `InboxPrReviewers` (see Reviewers below); 404/422/502 as threads                                                                                                  |
+| POST   | `/api/inbox/prs/:projectId/:number/reviewers/request`       | `{ login }`                                                                                                                               | 201 the updated `InboxPrReviewers`; GitHub refusal → 422; 404/502 as threads                                                                                          |
+| GET    | `/api/inbox/state`                                          | —                                                                                                                                         | `InboxState`                                                                                                                                                          |
+| PUT    | `/api/inbox/state`                                          | `{ integrationId, externalId, hidden }` (strict)                                                                                          | `InboxState`                                                                                                                                                          |
 
 `/api/roadmap/items` has no `:projectId` segment, so it can't collide with the
 per-project `/api/projects/:projectId/roadmap/...` routes.
@@ -673,6 +675,27 @@ autopilotAt? }`. It refuses (`PrRefusedError`) when the head moved off the `head
 
 Caps (decided by the heartbeat): 2 reruns per head, 2 fix attempts per PR chain, and the same failure
 after a fix parks. `GET /api/inbox/prs` rows list the triage in `runs[]` with kind `ci-triage`.
+
+## Update stack (`POST /api/inbox/prs/update-stack`)
+
+For a PR that is part of a displayed stack (2+ PRs chained by `baseRef` = `headRef`; the Inbox PR
+row and the Bridge `PrSheet` pass `stack`), the "Update branch" split button is replaced by a plain
+"Aktualizovat stack" button. It starts a `pr-stack-update` workflow task
+(`InboxStackUpdateService`, explicit target, project as `trustedProjectId`): the agent
+(`fullstack-developer` + skill `stacked-pr-update`) checks the stack out in its worktree, rebases it
+with `gh stack` (GitHub: `checkout`, `rebase`/`--continue`, `push`) or `glab stack` (GitLab:
+`sync --update-base`, git cascade for untracked stacks), resolves conflicts, and pushes the branches
+itself. The recipe files live in the vault recipes dir (`recipes/skills/stacked-pr-update.md`,
+`recipes/workflows/pr-stack-update.workflow.md`), not in the repo. The brief only carries the
+provider, the PR numbers and the clicked PR; branch refs are never taken from the client.
+
+The push is NOT done by ZIBBY (unlike `pr-rebase`): the agent's own push goes through the approval
+hook. `claude-approval-hook.mjs` classifies `gh stack push|submit|sync` and `glab stack sync` as
+`git.force_push` (ask by default), `gh stack merge` as `pr.merge`, `gh stack link|unstack` and
+unknown `glab stack` verbs as `gh.api_write`; `glab stack list|first|last|next|prev|move` and the
+local `gh stack` verbs stay ungated. The run waits for approval like any force-push. There is no
+`prRebase` stamp, so the PR row shows no running label and nothing guards against a second click
+(the button hides after a successful start).
 
 ## Update branch / Rebase (`POST /api/inbox/prs/rebase`)
 

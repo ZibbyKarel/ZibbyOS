@@ -27,7 +27,9 @@ import {
   pad2,
   parentPr,
   passesFilters,
+  prAncestors,
   prBaseLabel,
+  prDescendants,
   prWaits,
 } from "../inbox";
 import { useInboxItemsQuery, useInboxPrsQuery } from "../queries";
@@ -103,6 +105,12 @@ export function InboxPrsScreen() {
     detailRef.current?.scrollIntoView?.({ block: "start" });
   };
 
+  const stackOf = (p: InboxPr, list: InboxPr[]) => [
+    ...prAncestors(p, list),
+    p,
+    ...prDescendants(p, list),
+  ];
+
   const card = (p: InboxPr) => (
     <PrRow
       baseLabel={prBaseLabel(p, all)}
@@ -113,6 +121,7 @@ export function InboxPrsScreen() {
       parent={parentPr(p, all)}
       pr={p}
       projectName={projectNames.get(p.projectId)}
+      stack={stackOf(p, all)}
       waits={prWaits(p, all)}
     />
   );

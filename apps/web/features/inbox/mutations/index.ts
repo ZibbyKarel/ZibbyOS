@@ -4,6 +4,7 @@ export { useRefreshInboxMutation } from "./useRefreshInboxMutation";
 export { useReviewInboxPrMutation } from "./useReviewInboxPrMutation";
 export { useFixInboxPrCiMutation } from "./useFixInboxPrCiMutation";
 export { useRebaseInboxPrMutation } from "./useRebaseInboxPrMutation";
+export { useUpdateInboxPrStackMutation } from "./useUpdateInboxPrStackMutation";
 export { useAddressInboxPrCommentsMutation } from "./useAddressInboxPrCommentsMutation";
 export { useReplyInboxPrThreadMutation } from "./useReplyInboxPrThreadMutation";
 export { useSubmitInboxPrReviewMutation } from "./useSubmitInboxPrReviewMutation";

@@ -20,8 +20,8 @@ Ends with `pnpm release:minor`.
 | D3 | 57 summary previews | done | |
 | E1 | 51, 50, 43 autonomy/rules | done (51 already shipped fce43fb4b) | |
 | F1 | 41, 61 PR detail | done | |
-| F2 | 46 stack rebase | running | |
-| G1 | 9 Printables/Etsy services | pending | |
+| F2 | 46 stack rebase | done (recipes in iCloud) | |
+| G1 | 9 Printables/Etsy services | running | |
 | G2 | 28 multi-company phase 1 | pending | |
 | G3 | 59 Instagram | pending | |
 

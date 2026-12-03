@@ -4125,6 +4125,9 @@
           "failed": "CI fix failed"
         },
         "branchUpdated": "Branch updated.",
+        "updateStack": "Update stack",
+        "updateStackFailed": "Could not start the stack update.",
+        "stackUpdateStarted": "Stack update started.",
         "updateMethodsAria": "Update branch options",
         "updateMethod": {
           "merge": {

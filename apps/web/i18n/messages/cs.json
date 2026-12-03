@@ -4125,6 +4125,9 @@
           "failed": "Oprava CI selhala"
         },
         "branchUpdated": "Větev aktualizována.",
+        "updateStack": "Aktualizovat stack",
+        "updateStackFailed": "Aktualizaci stacku se nepodařilo spustit.",
+        "stackUpdateStarted": "Aktualizace stacku spuštěna.",
         "updateMethodsAria": "Možnosti aktualizace větve",
         "updateMethod": {
           "merge": {

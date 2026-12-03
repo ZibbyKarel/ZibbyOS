@@ -22,6 +22,7 @@ import {
   useFixInboxPrCiMutation,
   useRebaseInboxPrMutation,
   useReviewInboxPrMutation,
+  useUpdateInboxPrStackMutation,
 } from "../mutations";
 import { getInboxPrsQueryKey } from "../queries/useInboxPrsQuery";
 import { useSessionFlags } from "../useSessionFlags";
@@ -43,6 +44,7 @@ export enum PrActionsTestId {
   Address = "inbox-pr-address-comments",
   FixCi = "inbox-pr-fix-ci",
   Rebase = "inbox-pr-rebase",
+  UpdateStack = "inbox-pr-update-stack",
   Running = "inbox-pr-running",
   Failed = "inbox-pr-failed",
   Merge = "inbox-pr-merge",
@@ -70,6 +72,8 @@ export interface PrActionButtonsProps {
   hideFixCi?: boolean;
   /** Leave "Address comments" out — the PR detail renders `PrAddressButton` in its discussion summary instead. */
   hideAddress?: boolean;
+  /** The whole stack the PR belongs to, bottom first (this PR included) — shown only when it has 2+ PRs. */
+  stack?: readonly InboxPr[];
 }
 
 export interface PrFixCiButtonProps {
@@ -180,6 +184,7 @@ export function PrFixCiButton({ pr }: PrFixCiButtonProps) {
  * - a PR with failing checks → "Fix CI": a `pr-fix-ci` task. ZIBBY fast-forwards the fix (never force) —
  *   right away for `Fixed: all` on my own PR (Tier-2), after a Tier-3 approval otherwise;
  * - any PR conflicting with / behind its base → "Update branch" split button (todo-11): merge (default) or rebase, GitHub first. Never a fallback;
+ *   for a PR in a stack (`stack` has 2+ PRs) it is a plain "Update stack" button instead: a `pr-stack-update` task (gh stack / glab stack);
  * - `ready-to-merge` → hold-to-confirm "Squash and merge" (optionally deleting the head branch).
  * While a ZIBBY run is in flight its running label (linked to the task) replaces the buttons;
  * a failed run keeps the buttons and adds a link to the failed task. Review / Address / Fix CI hide once
@@ -189,12 +194,14 @@ export function PrActionButtons({
   pr,
   hideFixCi = false,
   hideAddress = false,
+  stack,
 }: PrActionButtonsProps) {
   const t = useTranslations("inboxPage.prs.actions");
   const qc = useQueryClient();
   const review = useReviewInboxPrMutation();
   const merge = useMergeProjectPrMutation();
   const rebase = useRebaseInboxPrMutation();
+  const updateStack = useUpdateInboxPrStackMutation();
   const [deleteBranch, setDeleteBranch] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
   const [modes, setMode] = useSessionFlags<string>(REVIEW_MODE_STORAGE_KEY);
@@ -244,6 +251,20 @@ export function PrActionButtons({
             "status" in err && err.status === 422
               ? t("rebaseRefused", { reason: err.body.message })
               : t("rebaseFailed"),
+          ),
+      },
+    );
+
+  const onUpdateStack = (numbers: number[]) =>
+    updateStack.mutate(
+      { body: { ...target, numbers } },
+      {
+        onSuccess: () => setMessage(t("stackUpdateStarted")),
+        onError: (err) =>
+          setMessage(
+            "status" in err && err.status === 422
+              ? t("rebaseRefused", { reason: err.body.message })
+              : t("updateStackFailed"),
           ),
       },
     );
@@ -313,7 +334,19 @@ export function PrActionButtons({
           )}
           {!hideAddress && <PrAddressButton pr={pr} />}
           {!hideFixCi && <PrFixCiButton pr={pr} />}
-          {isRebase(pr) && (
+          {isRebase(pr) && stack && stack.length > 1 && !updateStack.isSuccess && (
+            <Button
+              data-testid={PrActionsTestId.UpdateStack}
+              disabled={updateStack.isPending}
+              intent="secondary"
+              loading={updateStack.isPending}
+              onClick={() => onUpdateStack(stack.map((p) => p.number))}
+              size="sm"
+            >
+              {t("updateStack")}
+            </Button>
+          )}
+          {isRebase(pr) && !(stack && stack.length > 1) && (
             <Container data-testid={PrActionsTestId.Rebase}>
               <DropDownButton
                 disabled={rebase.isPending}

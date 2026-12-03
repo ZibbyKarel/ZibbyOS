@@ -472,6 +472,19 @@ function classifyGh(tokens) {
   }
   if (sub === "issue" && tokens[i + 1] === "comment") return { action: "gh.pr_comment" };
   if (sub === "api") return classifyGhApi(tokens, i + 1);
+  if (sub === "stack") return classifyGhStack(tokens[i + 1]);
+  return null;
+}
+
+/**
+ * `gh stack …` (github/gh-stack): push/submit/sync push every branch of the stack with
+ * force-with-lease → `git.force_push`; merge merges PRs → `pr.merge`; link/unstack rewrite
+ * the remote stack → `gh.api_write`. Local verbs (rebase, checkout, view, add, …) stay Tier-1.
+ */
+function classifyGhStack(verb) {
+  if (verb === "push" || verb === "submit" || verb === "sync") return { action: "git.force_push" };
+  if (verb === "merge") return { action: "pr.merge" };
+  if (verb === "link" || verb === "unstack") return { action: "gh.api_write" };
   return null;
 }
 
@@ -554,6 +567,8 @@ const GLAB_READ_VERBS = {
   auth: ["status"],
   config: ["get", "path"],
   alias: ["list"],
+  // `glab stack sync` force-pushes (see glabVerbAction); the rest of the group edits local stack state.
+  stack: ["list", "first", "last", "next", "prev", "move"],
 };
 const GLAB_GROUP = {
   "merge-request": "mr",
@@ -578,6 +593,7 @@ function glabVerbAction(group, verb, tokens) {
     if (/^(note|comment)$/.test(verb)) return { action: "gh.pr_comment" };
     // approve/revoke/unapprove carry a verdict, like a GitHub review → gh.api_write
   }
+  if (group === "stack" && verb === "sync") return { action: "git.force_push" };
   if (group === "issue" && /^(note|comment)$/.test(verb)) return { action: "gh.pr_comment" };
   // A read that prints the stored token hands out a credential: gate it like a write.
   if (group === "auth" && tokens.some((t) => t === "-t" || t === "--show-token")) {
