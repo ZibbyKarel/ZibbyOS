@@ -34,6 +34,29 @@ describe("ZibbySection", () => {
     expect(screen.getByTestId(ZibbySectionTestId.StatusButton)).toHaveTextContent("Paused");
   });
 
+  it("is more prominent with autonomy: halo in Poloautomat, breathing glow in Automat, calm otherwise", () => {
+    const { rerender } = render(
+      <ZibbySection ariaLabel="Zibby" status="paused">
+        <ZibbySectionStatusButton aria-label="Status" label="x" />
+      </ZibbySection>,
+    );
+    const root = () => screen.getByTestId(ZibbySectionTestId.Root);
+    expect(root().className).not.toMatch(/animate-zb-glow|shadow-/);
+    rerender(
+      <ZibbySection ariaLabel="Zibby" status="run">
+        <ZibbySectionStatusButton aria-label="Status" label="x" />
+      </ZibbySection>,
+    );
+    expect(root().className).toContain("shadow-");
+    expect(root().className).not.toContain("animate-zb-glow");
+    rerender(
+      <ZibbySection ariaLabel="Zibby" status="auto">
+        <ZibbySectionStatusButton aria-label="Status" label="x" />
+      </ZibbySection>,
+    );
+    expect(root().className).toContain("animate-zb-glow");
+  });
+
   it("tints the full-Automat status amber", () => {
     render(
       <ZibbySection ariaLabel="Zibby" status="auto">
@@ -42,6 +65,6 @@ describe("ZibbySection", () => {
     );
     const root = screen.getByTestId(ZibbySectionTestId.Root);
     expect(root).toHaveAttribute("data-status", "auto");
-    expect(root).toHaveClass("border-accent/55");
+    expect(root).toHaveClass("border-accent");
   });
 });

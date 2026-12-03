@@ -52,11 +52,13 @@ export function EngineFamilyMenu({ onNavigate }: EngineFamilyMenuProps) {
         icon={FAMILY_ICON[config.modelFamily]}
         label={t("title")}
         onClick={() => setOpen((v) => !v)}
+        trailing="chevron"
       />
       {open && (
         <>
           {MODEL_FAMILIES.map((f) => (
             <ZibbyStatusLink
+              nested
               aria-current={f === config.modelFamily ? "true" : undefined}
               data-testid={`${EngineFamilyMenuTestId.Family}-${f}`}
               disabled={disconnected.includes(f)}
@@ -71,9 +73,11 @@ export function EngineFamilyMenu({ onNavigate }: EngineFamilyMenuProps) {
               key={f}
               label={t(`family.${f}`)}
               onClick={() => choose(f)}
+              trailing="none"
             />
           ))}
           <ZibbyStatusLink
+            nested
             data-testid={EngineFamilyMenuTestId.Settings}
             icon="gear"
             label={t("switcherSettings")}

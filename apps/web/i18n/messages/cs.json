@@ -4966,7 +4966,6 @@
     "statusMenuLabel": "Stav Zibbyho",
     "resumeNeedsToken": "Obnovit autonomii vyžaduje operátorský token.",
     "failed": "Nepodařilo se uložit.",
-    "pendingLink": "{count, plural, one {# schválení čeká} few {# schválení čekají} other {# schválení čeká}} na tebe",
     "levelsLink": "Úrovně autonomie",
     "exceptionsList": "Povoleno pro: {names}",
     "noExceptions": "Nikde nic nepovoleno, všude Ručně",

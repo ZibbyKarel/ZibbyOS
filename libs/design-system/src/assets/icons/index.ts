@@ -42,6 +42,7 @@ import { moon } from "./moon";
 import { sun } from "./sun";
 import { coffee } from "./coffee";
 import { link } from "./link";
+import { external } from "./external";
 import { copy } from "./copy";
 import { warn } from "./warn";
 import { arrow } from "./arrow";
@@ -130,6 +131,7 @@ export const iconNames = [
   "sun",
   "coffee",
   "link",
+  "external",
   "copy",
   "warn",
   "arrow",
@@ -221,6 +223,7 @@ export const paths: Record<IconName, ReactNode> = {
   sun,
   coffee,
   link,
+  external,
   copy,
   warn,
   arrow,

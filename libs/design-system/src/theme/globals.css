@@ -283,6 +283,8 @@
    * above, which existing HUD call sites still use. */
   --animate-zb-live: zb-live 1.4s ease-in-out infinite;
   --animate-zb-pulse: zb-pulse 1s steps(1, end) infinite;
+  /* Soft breathing halo of the Zibby header section in full Automat (`zb-glow`). */
+  --animate-zb-glow: zb-glow 2.8s ease-in-out infinite;
   /* Voice-listening bars (`VoiceBars`) — keyframe lives in the reduced-motion guard. */
   --animate-zb-bar: zb-bar 0.7s ease-in-out infinite;
   --animate-spinner: zt-spin 0.7s linear infinite;
@@ -1139,6 +1141,15 @@
       opacity: 0.1;
     }
   } /* blocked, 1s steps */
+  @keyframes zb-glow {
+    0%,
+    100% {
+      box-shadow: 0 0 4px 0 color-mix(in srgb, currentColor 20%, transparent);
+    }
+    50% {
+      box-shadow: 0 0 16px 3px color-mix(in srgb, currentColor 45%, transparent);
+    }
+  } /* Zibby section, Automat, 2.8s ease-in-out */
   @keyframes zb-ring {
     0% {
       transform: scale(1);

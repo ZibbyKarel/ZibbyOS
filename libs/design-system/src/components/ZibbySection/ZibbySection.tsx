@@ -15,8 +15,8 @@ export type ZibbyStatus = "run" | "auto" | "paused";
 
 const sectionTone: Record<ZibbyStatus, string> = {
   paused: "border-line-2 bg-ink/[0.04] text-ink-3",
-  auto: "border-accent/55 bg-accent/[0.14] text-accent-fg",
-  run: "border-state-work/55 bg-state-work/[0.12] text-state-work",
+  auto: "border-accent bg-accent/[0.18] text-accent-fg animate-zb-glow",
+  run: "border-state-work bg-state-work/[0.18] text-state-work shadow-[0_0_10px_0_color-mix(in_srgb,var(--color-state-work)_30%,transparent)]",
 };
 
 export interface ZibbySectionProps {
@@ -31,6 +31,9 @@ export interface ZibbySectionProps {
 /**
  * The header's Zibby section: a 32px pill split into the orb button and the status button, tinted
  * by the status (violet running / amber full Automat / muted paused). The two buttons inherit its colour.
+ * Prominence grows with autonomy: calm when paused/manual, a solid violet border and halo in
+ * Poloautomat, a softly breathing amber glow in Automat (`animate-zb-glow` only exists under
+ * `prefers-reduced-motion: no-preference`, so reduced-motion users get the static border).
  */
 export function ZibbySection({ status, ariaLabel, children, ref }: ZibbySectionProps) {
   return (

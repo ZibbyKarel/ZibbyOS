@@ -23,7 +23,6 @@ import { saveOperatorToken } from "../hooks/useHasOperatorToken";
 import { LEVEL_ORB, PILL_ORB, pillKey, pillTone } from "../autonomy";
 
 export enum ZibbyModePanelTestId {
-  Pending = "zibby-mode-panel-pending",
   Levels = "zibby-mode-panel-levels",
   AutoError = "zibby-mode-panel-auto-error",
   TokenInput = "zibby-mode-panel-token-input",
@@ -35,11 +34,9 @@ export enum ZibbyModePanelTestId {
 const LEVELS = ["manual", "semi", "auto"] as const;
 
 export const AUTONOMY_HREF = "/governance/autonomy";
-export const APPROVALS_HREF = "/activity/approvals";
 
 export interface ZibbyModePanelProps {
   paused: boolean;
-  pendingApprovals: number;
   /** Names of the companies/teams that override something; empty = "no exceptions". */
   exceptions: string[];
   /** ZIBBY's mode. */
@@ -61,7 +58,6 @@ export interface ZibbyModePanelProps {
 /** Body of the status popover (desktop) and bottom sheet (phone): status, the autonomy slider, links. */
 export function ZibbyModePanel({
   paused,
-  pendingApprovals,
   exceptions,
   level,
   onSetLevel,
@@ -161,15 +157,6 @@ export function ZibbyModePanel({
               {t("unlock")}
             </Button>
           </Row>
-        ) : null}
-        {pendingApprovals > 0 ? (
-          <ZibbyStatusLink
-            highlight
-            data-testid={ZibbyModePanelTestId.Pending}
-            icon="bell"
-            label={t("pendingLink", { count: pendingApprovals })}
-            onClick={() => go(APPROVALS_HREF)}
-          />
         ) : null}
         <ZibbyStatusLink
           data-testid={ZibbyModePanelTestId.Levels}

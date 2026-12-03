@@ -4966,7 +4966,6 @@
     "statusMenuLabel": "Zibby status",
     "resumeNeedsToken": "Resuming autonomy needs the operator token.",
     "failed": "Could not save.",
-    "pendingLink": "{count, plural, one {# approval waits} other {# approvals wait}} for you",
     "levelsLink": "Autonomy levels",
     "exceptionsList": "Allowed for: {names}",
     "noExceptions": "Nothing allowed anywhere, Manual everywhere",

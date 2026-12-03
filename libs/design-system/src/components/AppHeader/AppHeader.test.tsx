@@ -68,10 +68,11 @@ describe("AppHeader", () => {
     }
   });
 
-  it("lays out zone A (brand + nav), the centred search, zone B and zone C in order", () => {
+  it("lays out zone A (brand + nav), the centred Zibby, the search, zone B and zone C in order", () => {
     render(<AppHeader nav={<nav>n</nav>} />);
     const order = [
       AppHeaderTestId.ZoneA,
+      AppHeaderTestId.ZoneCentre,
       AppHeaderTestId.ZoneSearch,
       AppHeaderTestId.ZoneB,
       AppHeaderTestId.ZoneC,
@@ -86,7 +87,7 @@ describe("AppHeader", () => {
     expect(zoneA).toContainElement(screen.getByTestId(AppHeaderTestId.Nav));
   });
 
-  it("puts create and zibby in zone B and the search trigger in its own centre cell", () => {
+  it("puts zibby in the centre cell, the search and create on the right", () => {
     render(
       <AppHeader
         create={<button type="button">New</button>}
@@ -94,26 +95,26 @@ describe("AppHeader", () => {
         zibby={<button type="button">Zibby</button>}
       />,
     );
+    expect(screen.getByTestId(AppHeaderTestId.ZoneCentre)).toContainElement(
+      screen.getByTestId(AppHeaderTestId.Zibby),
+    );
     const zoneB = screen.getByTestId(AppHeaderTestId.ZoneB);
     expect(zoneB).toContainElement(screen.getByTestId(AppHeaderTestId.Create));
-    expect(zoneB).toContainElement(screen.getByTestId(AppHeaderTestId.Zibby));
-    expect(zoneB).not.toContainElement(screen.getByTestId(AppHeaderTestId.Search));
+    expect(zoneB).not.toContainElement(screen.getByTestId(AppHeaderTestId.Zibby));
     expect(screen.getByTestId(AppHeaderTestId.ZoneSearch)).toContainElement(
       screen.getByTestId(AppHeaderTestId.Search),
     );
   });
 
-  it("is a centred grid; the search is wide, and only icon + shortcut when compact", () => {
+  it("is a centred grid; the search is a small bar, and only icon + shortcut when compact", () => {
     const { rerender } = render(<AppHeader onSearchClick={() => {}} searchLabel="Hledat" />);
     expect(screen.getByTestId(AppHeaderTestId.Root).className).toContain(
       "grid-cols-[1fr_auto_1fr]",
     );
-    expect(screen.getByTestId(AppHeaderTestId.ZoneSearch).className).toContain(
-      "w-[min(560px,40vw)]",
-    );
+    expect(screen.getByTestId(AppHeaderTestId.Search).className).toContain("w-[168px]");
     expect(screen.getByTestId(AppHeaderTestId.Search)).toHaveTextContent("Hledat");
     rerender(<AppHeader searchCompact onSearchClick={() => {}} searchLabel="Hledat" />);
-    expect(screen.getByTestId(AppHeaderTestId.ZoneSearch).className).not.toContain("w-[min");
+    expect(screen.getByTestId(AppHeaderTestId.Search).className).not.toContain("w-[168px]");
     expect(screen.getByTestId(AppHeaderTestId.Search)).not.toHaveTextContent("Hledat");
   });
 

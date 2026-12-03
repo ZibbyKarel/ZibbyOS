@@ -6,9 +6,9 @@ Ends with `pnpm release:minor`.
 
 | Cluster | Items | Status | Commit |
 | --- | --- | --- | --- |
-| A1 | extra: task/goal dock like note | running | |
-| A2 | 32, 62 topbar Zibby component | pending | |
-| A3 | 40, 55 shortcuts | pending | |
+| A1 | extra: task/goal dock like note | done | e2cccd255 |
+| A2 | 32, 62 topbar Zibby component | done | (see log) |
+| A3 | 40, 55 shortcuts | running | |
 | B1 | 34, 54 chat right panel + pinned artifacts | pending | |
 | B2 | 48 MD edit in chat panel | pending | |
 | B3 | 35 goals self-API | pending | |

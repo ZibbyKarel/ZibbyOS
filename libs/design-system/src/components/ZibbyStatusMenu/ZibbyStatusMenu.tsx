@@ -9,6 +9,7 @@ export enum ZibbyStatusMenuTestId {
   Head = "zibby-status-menu-head",
   Action = "zibby-status-menu-action",
   Link = "zibby-status-menu-link",
+  LinkChevron = "zibby-status-menu-link-chevron",
 }
 
 const headTone: Record<ZibbyStatus, string> = {
@@ -141,23 +142,31 @@ export interface ZibbyStatusLinkProps extends Omit<
   hint?: string;
   /** Tinted row: something waits on the operator. */
   highlight?: boolean;
+  /** Child option of an expandable row: indented, on the inset (`sheet-2`) background. */
+  nested?: boolean;
+  /** Trailing glyph: `external` (default, the row opens another page), `chevron` (expandable row:
+   *  points right, down while `aria-expanded`) or `none` (an in-place choice). */
+  trailing?: "external" | "chevron" | "none";
   ref?: Ref<HTMLButtonElement>;
 }
 
-/** A navigation row of the status menu: glyph, label, optional hint and a chevron. */
+/** A row of the status menu: glyph, label, optional hint and a trailing glyph (see `trailing`). */
 export function ZibbyStatusLink({
   icon,
   label,
   hint,
   highlight = false,
+  nested = false,
+  trailing = "external",
   ref,
   ...rest
 }: ZibbyStatusLinkProps) {
   return (
     <button
       className={cn(
-        "flex min-h-[38px] w-full cursor-pointer items-center gap-2.5 rounded-[9px] px-2.5 py-[9px] text-left font-sans text-[12.5px] text-ink hover:bg-panel-2",
+        "flex min-h-[38px] cursor-pointer items-center gap-2.5 rounded-[9px] px-2.5 py-[9px] text-left font-sans text-[12.5px] text-ink hover:bg-panel-2",
         highlight && "bg-ink/[0.04]",
+        nested ? "ml-4 bg-sheet-2" : "w-full",
         focusRingInset,
       )}
       data-testid={ZibbyStatusMenuTestId.Link}
@@ -170,7 +179,18 @@ export function ZibbyStatusLink({
         {label}
         {hint && <small className="block text-[11.5px] text-ink-3">{hint}</small>}
       </span>
-      <Icon name="chevron" size="sm" />
+      {trailing === "external" && <Icon name="external" size="sm" />}
+      {trailing === "chevron" && (
+        <span
+          className={cn(
+            "inline-flex transition-transform motion-reduce:transition-none",
+            rest["aria-expanded"] && "rotate-90",
+          )}
+          data-testid={ZibbyStatusMenuTestId.LinkChevron}
+        >
+          <Icon name="chevron" size="sm" />
+        </span>
+      )}
     </button>
   );
 }

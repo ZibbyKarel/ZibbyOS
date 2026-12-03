@@ -52,7 +52,6 @@ function useStatusUi() {
       onResume={() => sw.resume()}
       onSetLevel={(next) => void setLevel(next)}
       paused={sw.paused}
-      pendingApprovals={sw.pendingApprovals}
       resumeError={sw.error}
       resumePending={sw.pending}
       sheet={sheet}

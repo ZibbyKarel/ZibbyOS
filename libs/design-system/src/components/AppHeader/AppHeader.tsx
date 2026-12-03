@@ -14,9 +14,11 @@ export enum AppHeaderTestId {
   HomeLink = "app-header-home-link",
   /** Zone A - brand + section nav. */
   ZoneA = "app-header-zone-a",
-  /** Centre - the search trigger, at the true centre of the header row. */
+  /** Centre - Zibby, at the true centre of the header row. */
+  ZoneCentre = "app-header-zone-centre",
+  /** Right, first - the compact search trigger. */
   ZoneSearch = "app-header-zone-search",
-  /** Zone B - command: create, Zibby. */
+  /** Zone B - command: create. */
   ZoneB = "app-header-zone-b",
   /** Zone C - system: notifications, preferences. */
   ZoneC = "app-header-zone-c",
@@ -47,7 +49,7 @@ export interface AppHeaderProps {
   nav?: ReactNode;
   /** Zone B - create trigger (a `HeaderNewButton`, + its menu). */
   create?: ReactNode;
-  /** Zone B, last - summon button of the Zibby overlay (a `ZibbyChip`). */
+  /** Centre - the Zibby control (summon button + status; a `ZibbySection`). */
   zibby?: ReactNode;
   /** Zone C - notification bell (a `HeaderIconButton`). */
   notifications?: ReactNode;
@@ -55,7 +57,7 @@ export interface AppHeaderProps {
   preferences?: ReactNode;
   /** Narrow header: hide the wordmark text (the knot still links home). */
   hideWordmark?: boolean;
-  /** Narrow header: the search trigger shows only the icon and `⌘K`. */
+  /** Narrow header: the search trigger shrinks to the icon and `⌘K`. */
   searchCompact?: boolean;
   /** Search trigger label - the control itself is built in and always shows
    *  `⌘K`. Omit `onSearchClick` to not render the trigger at all. */
@@ -69,9 +71,9 @@ export interface AppHeaderProps {
 
 /**
  * Top-chrome row 1 - a fixed `LAYOUT.headerHeight` (52px) band on `--panel` with a
- * bottom hairline, a `1fr auto 1fr` grid so the search trigger sits at the true centre
- * (`min(560px, 40vw)` wide, just icon + `⌘K` when `searchCompact`): **A** brand + section nav
- * on the left; on the right **B** command (create, Zibby) and **C** system
+ * bottom hairline, a `1fr auto 1fr` grid so Zibby sits at the true centre: **A** brand + section
+ * nav on the left; on the right a small search trigger (168px, just icon + `⌘K` when
+ * `searchCompact`), **B** command (create) and **C** system
  * (notifications, preferences). Every slot is an opaque `ReactNode`
  * (domain-neutral, no `next/link` import here) except the search trigger, which
  * `AppHeader` renders itself so every screen gets the identical `⌘K` affordance.
@@ -134,40 +136,40 @@ export function AppHeader({
         )}
       </div>
 
-      <div
-        className={cn("hidden md:flex", !searchCompact && "w-[min(560px,40vw)]")}
-        data-testid={AppHeaderTestId.ZoneSearch}
-      >
-        {onSearchClick && (
-          <button
-            aria-label={searchLabel}
-            className={cn(
-              "inline-flex h-[30px] w-full items-center gap-[7px] rounded-lg border border-line-2 bg-bg py-0 pr-1.5 pl-[9px]",
-              "font-sans text-[12.5px] whitespace-nowrap text-ink-3 transition-colors",
-              "hover:border-ink-3 hover:text-ink",
-              "focus-visible:border-ink-2 focus-visible:text-ink focus-visible:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-ink)_12%,transparent)]",
-              "outline-none",
-            )}
-            data-testid={AppHeaderTestId.Search}
-            onClick={onSearchClick}
-            type="button"
-          >
-            <Icon name="search" size="sm" />
-            {!searchCompact && <span className="flex-1 text-left">{searchLabel}</span>}
-            <span
-              className="rounded-[4px] border border-line-2 px-[5px] py-px font-mono text-[10.5px] text-ink-3"
-              data-testid={AppHeaderTestId.SearchShortcut}
-            >
-              ⌘K
-            </span>
-          </button>
-        )}
+      <div className="flex items-center justify-center" data-testid={AppHeaderTestId.ZoneCentre}>
+        {zibby && <span data-testid={AppHeaderTestId.Zibby}>{zibby}</span>}
       </div>
 
       <div className="flex items-center justify-end gap-2.5">
+        <div className="hidden md:flex" data-testid={AppHeaderTestId.ZoneSearch}>
+          {onSearchClick && (
+            <button
+              aria-label={searchLabel}
+              className={cn(
+                "inline-flex h-[30px] items-center gap-[7px] rounded-lg border border-line-2 bg-bg py-0 pr-1.5 pl-[9px]",
+                "font-sans text-[12.5px] whitespace-nowrap text-ink-3 transition-colors",
+                "hover:border-ink-3 hover:text-ink",
+                "focus-visible:border-ink-2 focus-visible:text-ink focus-visible:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-ink)_12%,transparent)]",
+                "outline-none",
+                !searchCompact && "w-[168px]",
+              )}
+              data-testid={AppHeaderTestId.Search}
+              onClick={onSearchClick}
+              type="button"
+            >
+              <Icon name="search" size="sm" />
+              {!searchCompact && <span className="flex-1 text-left">{searchLabel}</span>}
+              <span
+                className="rounded-[4px] border border-line-2 px-[5px] py-px font-mono text-[10.5px] text-ink-3"
+                data-testid={AppHeaderTestId.SearchShortcut}
+              >
+                ⌘K
+              </span>
+            </button>
+          )}
+        </div>
         <div className="flex flex-none items-center gap-1.5" data-testid={AppHeaderTestId.ZoneB}>
           {create && <span data-testid={AppHeaderTestId.Create}>{create}</span>}
-          {zibby && <span data-testid={AppHeaderTestId.Zibby}>{zibby}</span>}
         </div>
 
         <div className="flex flex-none items-center gap-1.5" data-testid={AppHeaderTestId.ZoneC}>

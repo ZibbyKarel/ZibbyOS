@@ -68,9 +68,7 @@ describe("ZibbyModeControl", () => {
     expect(openChat).toHaveBeenCalled();
     await openPanel();
     expect(screen.getByTestId(ZibbyStatusMenuTestId.Head)).toHaveTextContent("Ručně");
-    expect(screen.getByTestId(ZibbyModePanelTestId.Pending)).toHaveTextContent(
-      "3 schválení čekají",
-    );
+    expect(screen.queryByText(/schválení/)).toBeNull();
     expect(screen.getByTestId(ZibbyModePanelTestId.Levels)).toHaveTextContent("Povoleno pro: Acme");
   });
 
@@ -110,7 +108,6 @@ describe("ZibbyModeControl", () => {
       "Autonomie pozastavena",
     );
     await openPanel();
-    expect(screen.queryByTestId(ZibbyModePanelTestId.Pending)).toBeNull();
     expect(screen.getByTestId(ZibbyModePanelTestId.Levels)).toHaveTextContent(
       "Nikde nic nepovoleno",
     );
