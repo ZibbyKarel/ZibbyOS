@@ -36,6 +36,7 @@ import {
   approvalForRun,
   isCancellableRun,
   isPausableRun,
+  isResumableRun,
   isStoppableRun,
 } from "../../runs/run";
 import { useWorkflowsQuery } from "../../workflows";
@@ -69,6 +70,8 @@ export enum RunsWidgetTestId {
   Pause = "runs-widget-pause",
   Resume = "runs-widget-resume",
   Stop = "runs-widget-stop",
+  /** "Run again" on a finished card — suffixed `-<row key>`. */
+  Rerun = "runs-widget-rerun",
 }
 
 const FINISHED_LIMIT = 10;
@@ -375,6 +378,15 @@ export function RunsWidget({
           {finished.map((r) => (
             <StatusRailItem
               dim
+              actions={
+                <RunHoverActions
+                  actions={runActions}
+                  onStop={setStopTarget}
+                  rowKey={r.key}
+                  run={archived.find((x) => x.runId === r.runId)}
+                  title={r.title}
+                />
+              }
               key={r.key}
               onClick={open(r)}
               rowKey={r.key}
@@ -396,7 +408,8 @@ const noop = () => undefined;
 
 /**
  * A running card's hover / focus controls (they replace the project on the right): Pause for a
- * workflow, Resume while its pause is pending, Stop behind the same confirm as the run detail.
+ * workflow, Resume while its pause is pending, Stop behind the same confirm as the run detail,
+ * Run again (fresh re-run) on a finished one.
  */
 function RunHoverActions({
   actions,
@@ -426,7 +439,7 @@ function RunHoverActions({
           icon="pause"
           intent="ghost"
           onClick={() => actions.pause(run)}
-          size="sm"
+          size="md"
           title={t("pause")}
         />
       )}
@@ -438,7 +451,7 @@ function RunHoverActions({
           icon="play"
           intent="ghost"
           onClick={() => actions.resume(run)}
-          size="sm"
+          size="md"
           title={t("resume")}
         />
       )}
@@ -449,8 +462,20 @@ function RunHoverActions({
           icon="stop"
           intent="ghost"
           onClick={() => onStop(run)}
-          size="sm"
+          size="md"
           title={t("stop")}
+        />
+      )}
+      {(run.status === "done" || isResumableRun(run)) && (
+        <Button
+          aria-label={named(t("rerun"))}
+          data-testid={`${RunsWidgetTestId.Rerun}-${rowKey}`}
+          disabled={actions.resuming}
+          icon="retry"
+          intent="ghost"
+          onClick={() => actions.resume(run, { mode: "fresh" })}
+          size="md"
+          title={t("rerun")}
         />
       )}
     </>

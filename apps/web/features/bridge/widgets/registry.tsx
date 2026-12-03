@@ -83,6 +83,8 @@ export interface BridgeWidgetProps {
   widget: BridgeWidget;
   /** The header `+` toggle is on (only for `addable` widgets): show the add UI. */
   adding: boolean;
+  /** Lets a widget end its own add mode (e.g. a closed add dialog). */
+  onAddingChange?: (adding: boolean) => void;
   onEmptyChange: (empty: boolean) => void;
   onCountChange?: (info: BridgeWidgetInfo) => void;
   selection: BridgeSelection | null;
@@ -251,6 +253,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     icon: "plug",
     species: "readingList",
     Component: ConnectedServicesWidget,
+    addable: true,
   },
   goals: {
     labelKey: "bridge.widget.goals.label",

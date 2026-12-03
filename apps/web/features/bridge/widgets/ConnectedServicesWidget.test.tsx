@@ -9,10 +9,7 @@ import {
   ConnectedServiceDeleteDialogTestId,
 } from "../../connected-services/components/ConnectedServiceDeleteDialog";
 import { ConnectedServiceDialogTestId } from "../../connected-services/components/ConnectedServiceDialog";
-import {
-  ConnectedServicesWidget,
-  ConnectedServicesWidgetTestId as WidgetTestId,
-} from "./ConnectedServicesWidget";
+import { ConnectedServicesWidget } from "./ConnectedServicesWidget";
 import type { BridgeWidgetProps } from "./registry";
 
 const connect = vi.hoisted(() => vi.fn());
@@ -111,12 +108,15 @@ describe("ConnectedServicesWidget", () => {
     );
   });
 
-  it("the add button opens the add-service dialog", () => {
-    renderWithProviders(<ConnectedServicesWidget {...props} />);
+  it("the header add mode (`adding`) shows the shared add-service dialog; closing ends it", () => {
+    const onAddingChange = vi.fn();
+    const { rerender } = renderWithProviders(<ConnectedServicesWidget {...props} />);
     expect(screen.queryByTestId(ConnectedServiceDialogTestId.Name)).toBeNull();
-    fireEvent.click(screen.getByTestId(WidgetTestId.Add));
+    rerender(<ConnectedServicesWidget {...props} adding onAddingChange={onAddingChange} />);
     expect(screen.getByTestId(ConnectedServiceDialogTestId.Name)).toBeTruthy();
     expect(screen.getByTestId(ConnectedServiceDialogTestId.AuthCookies)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /zrušit|cancel/i }));
+    expect(onAddingChange).toHaveBeenCalledWith(false);
   });
 
   it("delete asks for confirmation and says the profile stays", () => {

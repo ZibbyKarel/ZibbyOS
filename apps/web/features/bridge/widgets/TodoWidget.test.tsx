@@ -187,4 +187,15 @@ describe("TodoWidget", () => {
     expect(screen.getByTestId(PaperSheetTestId.Add)).toBeInTheDocument();
     expect(screen.getByTestId(CommandLineTestId.Input)).toBeInTheDocument();
   });
+
+  it("composer is one line tall and grows to at most 3 rows", async () => {
+    renderWithProviders(<TodoWidget {...props({ adding: true })} />);
+    const input = screen.getByTestId(CommandLineTestId.Input);
+    expect(input).toHaveAttribute("rows", "1");
+    await userEvent.type(
+      input,
+      "a{Shift>}{Enter}{/Shift}b{Shift>}{Enter}{/Shift}c{Shift>}{Enter}{/Shift}d",
+    );
+    expect(input).toHaveAttribute("rows", "3");
+  });
 });

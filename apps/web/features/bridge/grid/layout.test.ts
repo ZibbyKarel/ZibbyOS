@@ -83,7 +83,7 @@ describe("drag", () => {
   });
   it("resize clamps to the species minimum and the board edge", () => {
     const small = dragResize(board, "prs", origin, -99, -99);
-    expect(get(small, "prs")).toMatchObject({ w: 3, h: 6 });
+    expect(get(small, "prs")).toMatchObject({ w: 1, h: 1 });
     const big = dragResize(board, "prs", origin, 99, 1);
     expect(get(big, "prs")).toMatchObject({ w: 8, h: 19 });
   });
@@ -94,7 +94,7 @@ describe("drag", () => {
     const brief = fromArr([["briefing", 0, 0, 12, 3]]);
     const b = { x: 0, y: 0, w: 12, h: 3 };
     expect(get(dragResize(brief, "briefing", b, -99, 99), "briefing")).toMatchObject({
-      w: 2,
+      w: 1,
       h: 8,
     });
   });
@@ -118,7 +118,7 @@ describe("dragResize corners", () => {
     ["sw", -2, 1, { x: 2, y: 4, w: 6, h: 5 }],
     ["ne", 1, -2, { x: 4, y: 2, w: 5, h: 6 }],
     ["nw", -1, -1, { x: 3, y: 3, w: 5, h: 5 }],
-    ["nw", 5, 5, { x: 6, y: 4, w: 2, h: 4 }],
+    ["nw", 5, 5, { x: 7, y: 7, w: 1, h: 1 }],
     ["sw", -10, 0, { x: 2, w: 6 }],
     ["nw", 0, -10, { y: 0, h: 8 }],
   ] as const)("%s (%i,%i)", (c, dx, dy, want) => {

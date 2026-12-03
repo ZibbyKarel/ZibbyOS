@@ -4567,8 +4567,7 @@
         "signInHint": "Přihlaste se v okně Chrome a pak ho zavřete",
         "connectLabel": "Připojit službu {name}",
         "editLabel": "Upravit službu {name}",
-        "deleteLabel": "Smazat službu {name}",
-        "add": "Přidat službu"
+        "deleteLabel": "Smazat službu {name}"
       },
       "goals": {
         "goals": "Cíle",

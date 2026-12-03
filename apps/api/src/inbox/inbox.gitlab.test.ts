@@ -9,6 +9,7 @@ import {
   type GitlabMr,
   countAwaitingDiscussions,
   countUnresolvedDiscussions,
+  gitlabAvatarUrl,
   jobAsCheckRun,
   listGitlabInboxPrs,
 } from "./inbox.gitlab";
@@ -462,5 +463,16 @@ describe("InboxIssuesService with a GitLab project", () => {
     const res = await build(client).list(true, noPrs);
     expect(res.items).toEqual([]);
     expect(res.errors[0]).toMatchObject({ projectId: "app", source: "gitlab" });
+  });
+});
+
+describe("gitlabAvatarUrl", () => {
+  it("keeps absolute http(s), prefixes a host-relative path, drops anything else", () => {
+    expect(gitlabAvatarUrl("gl.x", "https://gl.x/a.png")).toBe("https://gl.x/a.png");
+    expect(gitlabAvatarUrl("gl.x", "http://gl.x/a.png")).toBe("http://gl.x/a.png");
+    expect(gitlabAvatarUrl("gl.x", "/uploads/-/a.png")).toBe("https://gl.x/uploads/-/a.png");
+    expect(gitlabAvatarUrl("gl.x", "//evil/a.png")).toBeUndefined();
+    expect(gitlabAvatarUrl("gl.x", "data:image/png;base64,AA")).toBeUndefined();
+    expect(gitlabAvatarUrl("gl.x", null)).toBeUndefined();
   });
 });

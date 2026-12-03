@@ -1,4 +1,6 @@
-import type { HTMLAttributes, Ref } from "react";
+"use client";
+
+import { type HTMLAttributes, type Ref, useState } from "react";
 import { cn } from "../../utils/cn";
 
 export enum AvatarTestId {
@@ -22,7 +24,7 @@ export interface AvatarProps extends Omit<
 > {
   /** Person's name — the fallback initial; the image itself is decorative (the name sits beside it). */
   name: string;
-  /** Image URL; empty or absent → the initial. */
+  /** Image URL; empty, absent or failing to load → the initial. */
   src?: string;
   size?: AvatarSize;
   ref?: Ref<HTMLSpanElement>;
@@ -30,6 +32,9 @@ export interface AvatarProps extends Omit<
 
 /** A round user avatar: the picture, or the name's first letter when there is none. */
 export function Avatar({ name, src, size = "sm", ref, ...props }: AvatarProps) {
+  // An image that fails to load (private host, expired URL) falls back to the initial.
+  const [failedSrc, setFailedSrc] = useState<string>();
+  const showImage = !!src && src !== failedSrc;
   return (
     <span
       className={cn(
@@ -41,9 +46,15 @@ export function Avatar({ name, src, size = "sm", ref, ...props }: AvatarProps) {
       ref={ref}
       {...props}
     >
-      {src ? (
+      {showImage ? (
         // eslint-disable-next-line @next/next/no-img-element -- remote avatar of arbitrary size, no optimisation wanted
-        <img alt="" className="size-full object-cover" data-testid={AvatarTestId.Image} src={src} />
+        <img
+          alt=""
+          className="size-full object-cover"
+          data-testid={AvatarTestId.Image}
+          onError={() => setFailedSrc(src)}
+          src={src}
+        />
       ) : (
         <span aria-hidden="true" data-testid={AvatarTestId.Fallback}>
           {name.trim().charAt(0)}

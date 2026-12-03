@@ -294,6 +294,13 @@ export const unavailable =
     throw error;
   };
 
+/** GitLab may return a host-relative `avatar_url` (`/uploads/…`); make it absolute, keep only http(s). */
+export function gitlabAvatarUrl(host: string, url: string | null | undefined): string | undefined {
+  if (!url) return undefined;
+  const abs = url.startsWith("/") && !url.startsWith("//") ? `https://${host}${url}` : url;
+  return /^https?:\/\//.test(abs) ? abs : undefined;
+}
+
 const OPENED = "state=opened&per_page=100";
 
 async function listIids(client: GitlabClient, link: GitlabLink, query: string): Promise<number[]> {
@@ -341,6 +348,7 @@ export async function listGitlabInboxPrs(
         : Promise.resolve(null),
     ]);
     const author = mr.author?.username ?? "";
+    const avatarUrl = gitlabAvatarUrl(link.host, mr.author?.avatar_url);
     const verdict =
       bucket.bucket === "mine" ? undefined : gitlabMyVerdict(approvals, reviewers, me);
     // GitLab keeps the reviewer on the MR after they reviewed; a verdict moves it to "reviewed".
@@ -360,9 +368,7 @@ export async function listGitlabInboxPrs(
       repo: link.repo,
       author,
       ...(mr.author?.name ? { authorName: mr.author.name } : {}),
-      ...(mr.author?.avatar_url?.startsWith("https://")
-        ? { authorAvatarUrl: mr.author.avatar_url }
-        : {}),
+      ...(avatarUrl ? { authorAvatarUrl: avatarUrl } : {}),
       createdAt: new Date(mr.created_at ?? Date.now()).toISOString(),
       ...(mr.updated_at ? { updatedAt: new Date(mr.updated_at).toISOString() } : {}),
       draft,

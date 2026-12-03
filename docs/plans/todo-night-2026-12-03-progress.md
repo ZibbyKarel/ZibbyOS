@@ -12,7 +12,9 @@ Ends with `pnpm release:minor`.
 | B1 | 34, 54 chat right panel + pinned artifacts | done | |
 | B2 | 48 MD edit in chat panel | done | |
 | B3 | 35 goals self-API | done | |
-| C1 | 38, 42, 49, 52, 56 widgets | running | |
+| C1 | 38, 42, 49, 52, 56 widgets | done (52 partial) | |
+| B4 | 63 chat-driven browser in the side panel | running | |
+| B5 | 64 hide decided approval cards in chat | pending | |
 | D1 | 33, 39 workflow detail inline expand | pending | |
 | D2 | 37 goal detail tasks | pending | |
 | D3 | 57 summary previews | pending | |

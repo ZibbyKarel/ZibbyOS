@@ -116,6 +116,7 @@ export function TodoWidget({ widget, onEmptyChange, onCountChange }: BridgeWidge
           <CommandLine
             allowSkillMentions
             bareFrame
+            frameless
             hideLabel
             inline
             multipleTargets
@@ -123,6 +124,8 @@ export function TodoWidget({ widget, onEmptyChange, onCountChange }: BridgeWidge
             chrome={false}
             key={composerKey}
             label={t("input")}
+            // One TODO row tall; grows with the text up to 3 lines, then scrolls.
+            maxRows={3}
             onSubmit={(text) => {
               const trimmed = text.trim();
               if (trimmed && !create.isPending)

@@ -4567,8 +4567,7 @@
         "signInHint": "Sign in in the Chrome window, then close it",
         "connectLabel": "Connect {name}",
         "editLabel": "Edit {name}",
-        "deleteLabel": "Delete service {name}",
-        "add": "Add service"
+        "deleteLabel": "Delete service {name}"
       },
       "goals": {
         "goals": "Goals",

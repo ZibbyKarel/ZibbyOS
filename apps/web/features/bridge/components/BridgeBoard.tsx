@@ -170,6 +170,7 @@ function BridgeWidgetHost({
         adding={adding}
         epicClosed={state.epicClosed}
         filtersOpen={filtersOpen}
+        onAddingChange={(next) => next !== adding && onToggleAdd(id)}
         onCountChange={onCountChange}
         onEmptyChange={onEmptyChange}
         onEpicToggle={state.setEpicClosed}

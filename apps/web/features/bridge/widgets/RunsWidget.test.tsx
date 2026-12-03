@@ -309,5 +309,16 @@ describe("RunsWidget", () => {
         "Zastavit: g",
       );
     });
+
+    it("a finished card gets a labelled Run again that re-runs fresh", async () => {
+      d.archived = [run("f", "done")];
+      renderWithProviders(<RunsWidget {...props} />);
+      const btn = screen.getByTestId(`${RunsWidgetTestId.Rerun}-${key("f")}`);
+      expect(btn).toHaveAccessibleName(expect.stringContaining(": f"));
+      await userEvent.click(btn);
+      expect(d.actions.resume).toHaveBeenCalledWith(expect.objectContaining({ runId: "f" }), {
+        mode: "fresh",
+      });
+    });
   });
 });
