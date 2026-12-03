@@ -155,6 +155,15 @@ export const SELF_API_ALLOWLIST: SelfApiAllowlist = {
       denyPaths: ["target.toolGrants"],
     },
   },
+  goals: {
+    listGoals: "read",
+    getGoal: "read",
+    // Goals start work on their own, so a chat-created goal is forced off until the operator
+    // enables it in the UI; `ceiling` (the autonomy filter) is the operator's. Update may not
+    // flip `enabled` either. No merge grant (denied above), no delete.
+    createGoal: { tier: "write", forceBody: { enabled: false }, denyPaths: ["ceiling"] },
+    updateGoal: { tier: "write", denyPaths: ["ceiling", "enabled"] },
+  },
   integrations: {
     listIntegrations: "read",
     getIntegration: "read",

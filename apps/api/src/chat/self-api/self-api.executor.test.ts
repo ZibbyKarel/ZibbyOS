@@ -290,6 +290,49 @@ describe("SelfApiExecutor", () => {
       });
     });
 
+    it("goals: create is forced disabled, ceiling is denied, controller 422 surfaces", async () => {
+      const fn = stub("goals.createGoal", async () => ({
+        status: 422,
+        body: { message: "name: Required" },
+      }));
+      const bad = await exec.call("goals.createGoal", { body: { id: "g", ceiling: "tier3" } });
+      expect(bad.ok).toBe(false);
+      expect(bad.text).toContain("ceiling");
+      expect(fn).not.toHaveBeenCalled();
+      const res = await exec.call("goals.createGoal", { body: { id: "g" } });
+      expect(fn).toHaveBeenCalledWith({ body: { id: "g", enabled: false } });
+      expect(res.ok).toBe(false);
+      expect(res.text).toContain("HTTP 422");
+      expect(record).not.toHaveBeenCalled();
+    });
+
+    it("goals: update of an unknown id surfaces 404, enabled/ceiling are denied", async () => {
+      const fn = stub("goals.updateGoal", async () => ({
+        status: 404,
+        body: { message: 'Goal "x" not found' },
+      }));
+      const denied = await exec.call("goals.updateGoal", {
+        params: { id: "x" },
+        body: { enabled: true },
+      });
+      expect(denied.ok).toBe(false);
+      expect(fn).not.toHaveBeenCalled();
+      const res = await exec.call("goals.updateGoal", { params: { id: "x" }, body: { name: "n" } });
+      expect(res.ok).toBe(false);
+      expect(res.text).toContain("HTTP 404");
+    });
+
+    it("goals: list/get are reads, mutations are writes recorded as activity", async () => {
+      stub("goals.listGoals", async () => ({ status: 200, body: [] }));
+      stub("goals.getGoal", async () => ({ status: 200, body: { id: "g" } }));
+      stub("goals.updateGoal", async () => ({ status: 200, body: { id: "g" } }));
+      expect((await exec.call("goals.listGoals", {})).text.startsWith(READ_DATA_PREFIX)).toBe(true);
+      expect((await exec.call("goals.getGoal", { params: { id: "g" } })).ok).toBe(true);
+      expect(record).not.toHaveBeenCalled();
+      await exec.call("goals.updateGoal", { params: { id: "g" }, body: { name: "n" } });
+      expect(record).toHaveBeenCalledTimes(1);
+    });
+
     it("rejects updateIntegration projectId (outside allowKeys)", async () => {
       const fn = stub("integrations.updateIntegration", async () => ({ status: 200, body: {} }));
       const res = await exec.call("integrations.updateIntegration", {
