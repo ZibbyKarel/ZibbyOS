@@ -4,8 +4,10 @@ import { type ReactNode, useState } from "react";
 import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { HeaderIconButton, HeaderNewButton, Icon, MenuButton } from "@zibby/design-system";
+import { useOptionalChat } from "../../../features/chat/ChatContext";
 import { NewGoalSheet } from "../../../features/goals/components/NewGoalSheet";
 import { useNewTask } from "../../../features/tasks";
+import { useIsPhone } from "../../../hooks/useIsPhone";
 import { SECTIONS } from "../../../state/config";
 import { useThemeToggle } from "../ThemeToggle/ThemeToggle";
 import { NavLink } from "./NavLink";
@@ -14,7 +16,7 @@ const SYSTEM_HREF = SECTIONS.find((s) => s.id === "system")?.href ?? "/system/se
 const ABOUT_HREF = "/system/settings/status" as Route;
 
 /** "+ New" (zone B; icon-only "+" on the phone): a menu of the create actions — a new task and a
- *  new goal (both right-edge sheets) and a new note (the floating window). */
+ *  new goal and a new note (all floating windows). */
 export function NewMenu({
   iconOnly = false,
   onNewNote,
@@ -25,13 +27,17 @@ export function NewMenu({
   const t = useTranslations("shell");
   const { open: openNewTask } = useNewTask();
   const [goalOpen, setGoalOpen] = useState(false);
+  const chat = useOptionalChat();
+  const phone = useIsPhone();
   const items = [
     { id: "new-task", label: t("newTask"), icon: "plus" as const, onSelect: () => openNewTask() },
     {
       id: "new-goal",
       label: t("newGoal"),
       icon: "compass" as const,
-      onSelect: () => setGoalOpen(true),
+      // With the chat overlay open (desktop) the goal form docks in its side slot, like the note.
+      onSelect: () =>
+        chat?.dockOpen && !phone ? chat.openCompose({ kind: "goal" }) : setGoalOpen(true),
     },
     { id: "new-note", label: t("newNote"), icon: "edit" as const, onSelect: onNewNote },
   ];

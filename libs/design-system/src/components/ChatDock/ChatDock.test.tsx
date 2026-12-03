@@ -7,6 +7,12 @@ import { ChatDock, ChatDockTestId } from "./ChatDock";
 const composer = <input aria-label="Message" />;
 
 describe("ChatDock", () => {
+  it("renders no footer when there is no composer (form window)", () => {
+    render(<ChatDock open transcript={<form aria-label="Form" />} />);
+    expect(screen.getByTestId(ChatDockTestId.Messages)).toBeInTheDocument();
+    expect(screen.queryByTestId(ChatDockTestId.Footer)).toBeNull();
+  });
+
   it("hides the root without unmounting when hidden", () => {
     const { rerender } = render(<ChatDock hidden composer={composer} />);
     expect(screen.getByTestId(ChatDockTestId.Root)).not.toBeVisible();

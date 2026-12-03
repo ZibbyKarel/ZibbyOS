@@ -2,7 +2,8 @@
 
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { Container, Sheet } from "@zibby/design-system";
+import { Typography } from "@zibby/design-system";
+import { FloatingFormWindow } from "../../../components/FloatingFormWindow";
 import { apiErrorMessage } from "../../../state/apiErrorMessage";
 import { buildCreateGoalInput } from "../goalForm";
 import { useCreateGoalMutation } from "../mutations";
@@ -13,43 +14,53 @@ export interface NewGoalSheetProps {
 }
 
 /**
- * The CREATE-ONLY goal sheet (the same right-edge `Sheet` as the new-task sheet): births a paused
- * goal and navigates to its detail page, where editing lives (it mounts the same {@link GoalForm}).
+ * The create form body (births a paused goal, then opens its detail page) — also hosted by the chat
+ * overlay's side panel.
+ */
+export function NewGoalBody({ onClose }: NewGoalSheetProps) {
+  const t = useTranslations("goals");
+  const router = useRouter();
+  const create = useCreateGoalMutation();
+  return (
+    <GoalForm
+      error={create.isError ? (apiErrorMessage(create.error) ?? t("actionFailed")) : undefined}
+      onCancel={onClose}
+      onSubmit={(values) => {
+        const body = buildCreateGoalInput(values);
+        create.mutate(
+          { body },
+          {
+            onSuccess: () => {
+              onClose();
+              router.push(`/work/goals/${encodeURIComponent(body.id)}`);
+            },
+          },
+        );
+      }}
+      pending={create.isPending}
+      submitLabel={t("form.create")}
+    />
+  );
+}
+
+/**
+ * The CREATE-ONLY goal window (the same floating window as the new-task and note UIs): editing
+ * lives on the goal's detail page (it mounts the same {@link GoalForm}).
  */
 export function NewGoalSheet({ onClose }: NewGoalSheetProps) {
   const t = useTranslations("goals");
   const tk = useTranslations();
-  const router = useRouter();
-  const create = useCreateGoalMutation();
   return (
-    <Sheet
-      open
-      ariaLabel={t("form.createTitle")}
+    <FloatingFormWindow
       closeLabel={tk("common.close")}
       onClose={onClose}
-      title={t("form.createTitle")}
-      width="xl"
+      title={
+        <Typography mono size="md" type="note" weight="bold">
+          {t("form.createTitle")}
+        </Typography>
+      }
     >
-      <Container padding={["200", "250"]}>
-        <GoalForm
-          error={create.isError ? (apiErrorMessage(create.error) ?? t("actionFailed")) : undefined}
-          onCancel={onClose}
-          onSubmit={(values) => {
-            const body = buildCreateGoalInput(values);
-            create.mutate(
-              { body },
-              {
-                onSuccess: () => {
-                  onClose();
-                  router.push(`/work/goals/${encodeURIComponent(body.id)}`);
-                },
-              },
-            );
-          }}
-          pending={create.isPending}
-          submitLabel={t("form.create")}
-        />
-      </Container>
-    </Sheet>
+      <NewGoalBody onClose={onClose} />
+    </FloatingFormWindow>
   );
 }

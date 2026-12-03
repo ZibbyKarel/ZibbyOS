@@ -32,8 +32,11 @@ export interface ChatDockProps {
   onOpenChange?: (open: boolean) => void;
   /** Message list — only rendered when open. */
   transcript?: ReactNode;
-  /** The composer bar — a render slot (input frame + send); `ChatDock` only positions it. */
-  composer: ReactNode;
+  /**
+   * The composer bar — a render slot (input frame + send); `ChatDock` only positions it. Omit it
+   * (form windows: new task / goal) and the footer is not rendered at all.
+   */
+  composer?: ReactNode;
   /** DS App mock O-20's target chip, e.g. "→ Dept: dev". */
   targetChip?: ReactNode;
   /** Shows a "+ New chat" header button when provided. */
@@ -245,16 +248,18 @@ export function ChatDock({
           </div>
         </div>
 
-        <div className="flex flex-col p-2" data-testid={ChatDockTestId.Footer}>
-          {targetChip && (
-            <span className="pb-2" data-testid={ChatDockTestId.TargetChip}>
-              {targetChip}
-            </span>
-          )}
-          <div className="min-w-0" data-testid={ChatDockTestId.Composer} ref={composerRef}>
-            {composer}
+        {composer != null && (
+          <div className="flex flex-col p-2" data-testid={ChatDockTestId.Footer}>
+            {targetChip && (
+              <span className="pb-2" data-testid={ChatDockTestId.TargetChip}>
+                {targetChip}
+              </span>
+            )}
+            <div className="min-w-0" data-testid={ChatDockTestId.Composer} ref={composerRef}>
+              {composer}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

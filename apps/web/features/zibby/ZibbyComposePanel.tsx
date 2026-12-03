@@ -5,6 +5,7 @@ import { Button, Container, Stack, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { chatSelection } from "../chat/chatDetail";
 import { type OpenCompose, useChat } from "../chat/ChatContext";
+import { NewGoalBody } from "../goals/components/NewGoalSheet";
 import { NotePanel } from "../knowledge/components/NoteDock";
 import { type NewTaskPreset, NewTaskSheetBody, TaskRunOpenerContext } from "../tasks";
 
@@ -54,7 +55,13 @@ export function ZibbyComposePanel({
       if (previous?.isConnected) previous.focus();
     };
   }, []);
-  const title = compose.kind === "note" ? tShell("newNote") : tTasks("dialogTitle");
+  const tGoals = useTranslations("goals");
+  const title =
+    compose.kind === "note"
+      ? tShell("newNote")
+      : compose.kind === "goal"
+        ? tGoals("form.createTitle")
+        : tTasks("dialogTitle");
   return (
     <Container
       aria-label={title}
@@ -93,6 +100,8 @@ export function ZibbyComposePanel({
         <Container grow minHeight="0" overflow="auto" padding={["100", "150"]}>
           {compose.kind === "note" ? (
             <NotePanel onClose={onClose} />
+          ) : compose.kind === "goal" ? (
+            <NewGoalBody onClose={onClose} />
           ) : (
             <TaskRunOpenerContext
               value={(runRef) => {

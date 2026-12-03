@@ -1,6 +1,7 @@
 "use client";
-import { Container, IconTile, Sheet, Stack, Typography } from "@zibby/design-system";
+import { Container, IconTile, Stack, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
+import { FloatingFormWindow } from "../../../components/FloatingFormWindow";
 import { AutomationRunForm } from "../../automations/components/AutomationRunForm";
 import { NewTaskForm, type NewTaskPreset } from "./NewTaskForm";
 
@@ -24,8 +25,7 @@ export function NewTaskSheetBody({
 }
 
 /**
- * THE new-task UI: the {@link NewTaskForm} in the shell's right-edge `Sheet` (the same one the
- * approval sheet falls back to). Opened by `useNewTask().open(preset)`; mount it directly only to
+ * THE new-task UI: the {@link NewTaskForm} in the floating note-style window. Opened by `useNewTask().open(preset)`; mount it directly only to
  * host the same form somewhere else (the workflow "Run" button does).
  */
 export function NewTaskSheet({ onClose, preset }: NewTaskSheetProps) {
@@ -46,17 +46,8 @@ export function NewTaskSheet({ onClose, preset }: NewTaskSheetProps) {
     </Stack>
   );
   return (
-    <Sheet
-      open
-      ariaLabel={automation ? tAuto("runDialogTitle") : t("dialogTitle")}
-      closeLabel={t("cancel")}
-      onClose={onClose}
-      title={header}
-      width="xl"
-    >
-      <Container padding={["200", "250"]}>
-        <NewTaskSheetBody onClose={onClose} preset={preset} />
-      </Container>
-    </Sheet>
+    <FloatingFormWindow closeLabel={t("cancel")} onClose={onClose} title={header}>
+      <NewTaskSheetBody onClose={onClose} preset={preset} />
+    </FloatingFormWindow>
   );
 }

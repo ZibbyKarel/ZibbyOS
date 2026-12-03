@@ -7,6 +7,9 @@ vi.mock("../chat/ChatContext", () => ({ useChat: () => ({ openDetail }) }));
 vi.mock("../knowledge/components/NoteDock", () => ({
   NotePanel: () => <div data-testid="note-panel-stub" />,
 }));
+vi.mock("../goals/components/NewGoalSheet", () => ({
+  NewGoalBody: () => <div data-testid="goal-body-stub" />,
+}));
 vi.mock("../tasks", async () => {
   const { useContext } = await import("react");
   const { createContext } = await import("react");
@@ -54,6 +57,11 @@ describe("ZibbyComposePanel", () => {
   it("hosts the note editor", () => {
     render(<ZibbyComposePanel {...props({ kind: "note" })} />);
     expect(screen.getByTestId("note-panel-stub")).toBeInTheDocument();
+  });
+
+  it("hosts the new-goal form", () => {
+    render(<ZibbyComposePanel {...props({ kind: "goal" })} />);
+    expect(screen.getByTestId("goal-body-stub")).toBeInTheDocument();
   });
 
   it("expand toggles full", () => {

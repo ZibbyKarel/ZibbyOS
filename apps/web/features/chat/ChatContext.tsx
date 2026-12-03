@@ -130,8 +130,12 @@ interface ChatStore {
   setCanvasMode: (mode: CanvasMode) => void;
 }
 
-/** What the side slot's compose panel shows: the canonical new-task form (preset-driven) or a new note. */
-export type OpenCompose = ({ kind: "task"; preset?: NewTaskPreset } | { kind: "note" }) & {
+/** What the side slot's compose panel shows: the canonical new-task form (preset-driven) a new note or a new goal. */
+export type OpenCompose = (
+  | { kind: "task"; preset?: NewTaskPreset }
+  | { kind: "note" }
+  | { kind: "goal" }
+) & {
   /** Bumped per open so re-opening with a new preset remounts (re-seeds) the form. Set by `openCompose`. */
   seq?: number;
 };

@@ -1,0 +1,26 @@
+# TODO night run 2026-12-03 — progress
+
+Source: vault `~/AI/Vault/projects/ZibbyOS/TODO.md` open items + extra request (new task / new goal
+displayed like the new-note dock). Sonnet implementers, Opus orchestrates/reviews/commits on `main`.
+Ends with `pnpm release:minor`.
+
+| Cluster | Items | Status | Commit |
+| --- | --- | --- | --- |
+| A1 | extra: task/goal dock like note | running | |
+| A2 | 32, 62 topbar Zibby component | pending | |
+| A3 | 40, 55 shortcuts | pending | |
+| B1 | 34, 54 chat right panel + pinned artifacts | pending | |
+| B2 | 48 MD edit in chat panel | pending | |
+| B3 | 35 goals self-API | pending | |
+| C1 | 38, 42, 49, 52, 56 widgets | pending | |
+| D1 | 33, 39 workflow detail inline expand | pending | |
+| D2 | 37 goal detail tasks | pending | |
+| D3 | 57 summary previews | pending | |
+| E1 | 51, 50, 43 autonomy/rules | pending | |
+| F1 | 41, 61 PR detail | pending | |
+| F2 | 46 stack rebase | pending | |
+| G1 | 9 Printables/Etsy services | pending | |
+| G2 | 28 multi-company phase 1 | pending | |
+| G3 | 59 Instagram | pending | |
+
+## Decisions / deferred

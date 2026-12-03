@@ -95,3 +95,13 @@ export const WithHeaderStart: Story = {
     </div>
   ),
 };
+
+/** A form window: no composer, so the footer is omitted. */
+export const FormWindow: Story = {
+  args: { defaultOpen: true, headerStart: <Chip>New task</Chip> },
+  render: (args) => (
+    <div className="flex h-[640px] items-end">
+      <ChatDock {...args} transcript={<div className="text-[13px]">Form fields…</div>} />
+    </div>
+  ),
+};

@@ -1,6 +1,11 @@
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DropDownButtonTestId, DropdownTestId, FilePreviewTestId } from "@zibby/design-system";
+import {
+  ChatDockTestId,
+  DropDownButtonTestId,
+  DropdownTestId,
+  FilePreviewTestId,
+} from "@zibby/design-system";
 import { renderWithProviders as render, screen, waitFor, within } from "../../../test/render";
 import { CommandLineTestId } from "./CommandLine/CommandLine";
 import { TaskCommandLineTestId } from "./CommandLine/TaskCommandLine";
@@ -257,7 +262,7 @@ describe("NewTaskSheet (Phase 11 unified composer, on the Phase 26 CommandLine)"
 
   it("renders one description field, no mode tabs", () => {
     render(<NewTaskSheet onClose={() => {}} />);
-    expect(screen.getByRole("dialog", { name: "Nový task" })).toBeInTheDocument();
+    expect(screen.getByTestId(ChatDockTestId.Root)).toBeInTheDocument();
     // The Standard/Loop tabs are gone — the mode is inferred, not chosen.
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     expect(screen.getByLabelText(/Zadání/)).toBeInTheDocument();
@@ -524,7 +529,7 @@ describe("NewTaskSheet (Phase 11 unified composer, on the Phase 26 CommandLine)"
     );
     // It's the standard composer (not a locked mode) with the workflow pre-assigned: the
     // CommandLine seeds the target as an inline `@Delivery` mention (no top chip — Phase 59).
-    expect(screen.getByRole("dialog", { name: "Nový task" })).toBeInTheDocument();
+    expect(screen.getByTestId(ChatDockTestId.Root)).toBeInTheDocument();
     expect(screen.getByTestId<HTMLTextAreaElement>(CommandLineTestId.Input).value).toContain(
       "@Delivery",
     );
@@ -676,9 +681,9 @@ describe("NewTaskSheet (Phase 11 unified composer, on the Phase 26 CommandLine)"
           />
         </NewTaskProvider>,
       );
-      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.queryByTestId(ChatDockTestId.Root)).toBeNull();
       await user.click(screen.getByText("open-sheet"));
-      expect(screen.getByRole("dialog", { name: "Nový task" })).toBeInTheDocument();
+      expect(screen.getByTestId(ChatDockTestId.Root)).toBeInTheDocument();
       const input = screen.getByTestId<HTMLTextAreaElement>(CommandLineTestId.Input);
       expect(input.value).toContain("@Delivery");
       expect(input.value).toContain("spusť delivery");
