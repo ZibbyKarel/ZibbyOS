@@ -1,159 +1,207 @@
 "use client";
 
-import type { Decision, DepartmentId, GlobalGateRule, GlobalGateRuleInput } from "@zibby/contracts";
-import { Button, Icon, type IconName, Panel, Stack, Typography } from "@zibby/design-system";
+import type { Decision, GlobalGateRule, GlobalGateRuleInput } from "@zibby/contracts";
+import {
+  Button,
+  Icon,
+  IconTile,
+  LaneCell,
+  LaneHead,
+  LaneMatrix,
+  type LaneMatrixRow,
+  Row,
+  Stack,
+  Tag,
+  Typography,
+} from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { ConfirmDeleteDialog } from "../../../components/ConfirmDeleteDialog/ConfirmDeleteDialog";
-import { EmptyState } from "../../../components/EmptyState/EmptyState";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
-import { useAgentsQuery } from "../../agents";
-import { useSkillsQuery } from "../../skills";
+import { useProjectsQuery } from "../../projects";
 import {
   useCreateGateRuleMutation,
   useDeleteGateRuleMutation,
   useUpdateGateRuleMutation,
 } from "../mutations";
 import { useGateRulesQuery } from "../queries";
-import { DecisionColumns } from "./DecisionColumns";
-import { GlobalRuleCard, type RuleUser } from "./GlobalRuleCard";
+import { DECISION_META, ruleGlyph, ruleLabel, verbGlyph } from "../gate";
 import { RuleModal } from "./RuleModal";
 
-export interface GateRulesSectionProps {
-  /**
-   * Restricts the visible catalog to rules tagged for this department, and
-   * auto-tags every rule CREATED from this context with it (Phase 87 Gates
-   * tab, its third call site). Absent = today's behavior exactly — the full
-   * catalog, no auto-tag — so the Settings tab (this component's other call
-   * site; F10 deleted the standalone `/gates` page, O8) is unaffected by this
-   * prop's existence.
-   */
-  department?: DepartmentId;
+/** The matrix columns, in reading order (strictest first). */
+const COLUMNS: Decision[] = ["deny", "ask", "notify", "allow"];
+
+export enum GateRulesSectionTestId {
+  Root = "gate-rules-section",
+  /** Suffixed with the rule id: the editable badge of a global rule. */
+  Badge = "gate-rules-badge",
+  /** Suffixed with `-<projectId>-<decision>-<index>`: a read-only badge on a project row. */
+  ProjectBadge = "gate-rules-project-badge",
+  /** Suffixed with `-global`. */
+  Expand = "gate-rules-expand",
+  Add = "gate-rules-add",
 }
 
 /**
- * The global gate-rule list body — ONE list of approval rules: the built-in system
- * rules (`system: true`, the former POLICY.md floor — editable and movable, never
- * deletable) alongside the operator's own, laid out in decision columns. The
- * server applies the strictest matching rule, so order within the list is
- * irrelevant (no reorder UI). Content only (no page chrome), so it serves
- * `/governance/gates?section=global` AND a department's Gates tab via `department`.
- * Owns its own data + modal state; `useGateRulesQuery` only fires once this mounts.
+ * `/governance/gates` — the gate rules as a matrix like the autonomy levels: columns deny / ask /
+ * notify / allow, one "Global rules" row and (collapsible) project rows beneath it. A badge is just
+ * the rule's name and a glyph for what it concerns; clicking a global badge opens the editor, where
+ * the decision (= the column) can be changed — system rules can be edited and moved, never deleted.
+ * Gate rules are not project-scoped, so a project row inherits the global rules and differs only
+ * where the project's own `autonomy_policy.always_ask` adds verbs to the ask column; rows that
+ * don't differ stay hidden until expanded.
  */
-export function GateRulesSection({ department }: GateRulesSectionProps = {}) {
+export function GateRulesSection() {
   const t = useTranslations("gates");
   const tk = useTranslations();
   const rulesQuery = useGateRulesQuery();
-  const allRules = rulesQuery.data ?? [];
-  const rules = department ? allRules.filter((r) => r.department === department) : allRules;
-  const { data: agents = [] } = useAgentsQuery();
-  const { data: skills = [] } = useSkillsQuery();
+  const rules = rulesQuery.data ?? [];
+  const { data: projects = [] } = useProjectsQuery();
 
   const create = useCreateGateRuleMutation();
   const update = useUpdateGateRuleMutation();
   const remove = useDeleteGateRuleMutation();
 
   const [editing, setEditing] = useState<GlobalGateRule | "new" | null>(null);
-  // Deleting a rule can silently un-harden every agent/skill linked to it — confirm
-  // before it fires (Phase 18).
+  const [open, setOpen] = useState(false);
+  // Deleting a rule can silently un-harden every agent/skill linked to it — confirm first.
   const [deletingId, setDeletingId] = useState<string | null>(null);
-
-  const usersFor = (ruleId: string): { agents: RuleUser[]; skills: RuleUser[] } => ({
-    agents: agents
-      .filter((a) => a.gateRuleIds?.includes(ruleId))
-      .map((a) => ({
-        id: a.id,
-        name: a.name ?? a.id,
-        glyph: (a.glyph as IconName | undefined) ?? "bot",
-      })),
-    skills: skills
-      .filter((s) => s.gateRuleIds?.includes(ruleId))
-      .map((s) => ({ id: s.id, name: s.name, glyph: s.glyph })),
-  });
-
-  // Moving a card to another column = a new decision (tier). `resolve` exists iff `ask`,
-  // so a move into ask defaults it to the operator, and a move out drops it.
-  const moveTo = (rule: GlobalGateRule, decision: Decision) => {
-    const base = {
-      name: rule.name,
-      desc: rule.desc,
-      match: rule.match,
-      department: rule.department,
-    };
-    update.mutate({
-      params: { id: rule.id },
-      body:
-        decision === "ask"
-          ? { ...base, decision, resolve: rule.resolve ?? { type: "human" } }
-          : { ...base, decision },
-    });
-  };
 
   const save = (input: GlobalGateRuleInput) => {
     const done = { onSuccess: () => setEditing(null) };
     if (editing && editing !== "new") {
-      // RuleModal's form has no department field (the sentence-builder
-      // AUTHORING UI is deferred, per the Phase 87 plan) — its `input` never
-      // carries the tag, so an edit must re-attach whatever tag the rule
-      // already had or saving would silently un-tag it.
+      // RuleModal's form has no department field — re-attach the rule's own tag or saving
+      // would silently un-tag it.
       const body = {
         ...input,
         ...(editing.department ? { department: editing.department } : {}),
       };
       update.mutate({ params: { id: editing.id }, body }, done);
     } else {
-      const body = department ? { ...input, department } : input;
-      create.mutate({ body }, done);
+      create.mutate({ body: input }, done);
     }
   };
 
-  return (
-    <Stack gap="250">
-      <Stack align="center" direction="row" justify="end">
-        <Typography mono size="2xs" type="note" variant="tertiary">
-          {t("totalCount", { count: rules.length })}
-        </Typography>
+  if (rulesQuery.isPending) return <QueryLoading />;
+  if (rulesQuery.isError) return <QueryError onRetry={() => void rulesQuery.refetch()} />;
+
+  const globalBadge = (rule: GlobalGateRule) => (
+    <Button
+      data-testid={`${GateRulesSectionTestId.Badge}-${rule.id}`}
+      icon={ruleGlyph(rule.match)}
+      intent="ghost"
+      key={rule.id}
+      onClick={() => setEditing(rule)}
+      size="sm"
+    >
+      {ruleLabel(rule)}
+    </Button>
+  );
+
+  const readOnlyBadge = (key: string, glyph: ReturnType<typeof verbGlyph>, label: string) => (
+    <Tag data-testid={`${GateRulesSectionTestId.ProjectBadge}-${key}`} key={key} tone="neutral">
+      <Stack inline align="center" as="span" direction="row" gap="50">
+        <Icon name={glyph} size="xs" />
+        {label}
       </Stack>
+    </Tag>
+  );
 
-      {/* hierarchy note: global rules (strictest match wins) → agent/skill can only tighten */}
-      <Panel padding="150">
-        <Stack align="center" direction="row" gap="100">
-          <Icon name="bolt" size="xs" tone="accent" />
-          <Typography mono leading="snug" size="2xs" type="note" variant="tertiary">
-            {t("hierarchyNote")}
-          </Typography>
-        </Stack>
-      </Panel>
+  const projectRows = projects
+    .map((p) => ({ project: p, extra: p.autonomy_policy?.always_ask ?? [] }))
+    .filter(({ extra }) => open || extra.length > 0);
 
-      {rulesQuery.isPending ? (
-        <QueryLoading />
-      ) : rulesQuery.isError ? (
-        <QueryError onRetry={() => void rulesQuery.refetch()} />
-      ) : rules.length === 0 ? (
-        <EmptyState description={t("emptyDesc")} glyph="shield" title={t("emptyTitle")} />
-      ) : (
-        <DecisionColumns
-          onMove={moveTo}
-          renderCard={(rule, _idx, _column, moveMenu) => {
-            const users = usersFor(rule.id);
-            return (
-              <GlobalRuleCard
-                agents={users.agents}
-                key={rule.id}
-                moveMenu={moveMenu}
-                onDelete={(id) => setDeletingId(id)}
-                onEdit={(r) => setEditing(r)}
-                rule={rule}
-                skills={users.skills}
-              />
-            );
-          }}
-          rules={rules}
-        />
-      )}
+  const rows: LaneMatrixRow[] = [
+    {
+      key: "global",
+      tinted: true,
+      header: (
+        <Row align="start" gap="100">
+          <IconTile glyph="shield" size="sm" tone="neutral" />
+          <Stack gap="25">
+            <Typography type="label" variant="primary">
+              {t("rowGlobal")}
+            </Typography>
+            {projects.length > 0 && (
+              <Button
+                aria-expanded={open}
+                aria-label={`${open ? tk("autopilot.collapse") : tk("autopilot.expand")}: ${t("rowGlobal")}`}
+                data-testid={`${GateRulesSectionTestId.Expand}-global`}
+                icon="chevron"
+                intent="ghost"
+                onClick={() => setOpen((o) => !o)}
+                size="sm"
+              >
+                {tk("autopilot.placesCount", { count: projects.length })}
+              </Button>
+            )}
+          </Stack>
+        </Row>
+      ),
+      cells: COLUMNS.map((d) => (
+        <LaneCell aria-label={t(`decision_.${d}`)} key={d} role="group">
+          {rules.filter((r) => r.decision === d).map(globalBadge)}
+        </LaneCell>
+      )),
+    },
+    ...projectRows.map(
+      ({ project, extra }): LaneMatrixRow => ({
+        key: `project-${project.id}`,
+        nested: true,
+        header: (
+          <Row align="start" gap="100">
+            <IconTile glyph="portfolio" size="sm" tone="neutral" />
+            <Stack gap="25">
+              <Typography type="label" variant="primary">
+                {project.name}
+              </Typography>
+              <Typography size="xs" type="note" variant="tertiary">
+                {t(extra.length > 0 ? "rowProjectOwn" : "rowProjectInherits")}
+              </Typography>
+            </Stack>
+          </Row>
+        ),
+        cells: COLUMNS.map((d) => (
+          <LaneCell aria-label={t(`decision_.${d}`)} key={d} role="group">
+            {rules
+              .filter((r) => r.decision === d)
+              .map((r) => readOnlyBadge(`${project.id}-${r.id}`, ruleGlyph(r.match), ruleLabel(r)))}
+            {d === "ask" &&
+              extra.map((verb) =>
+                readOnlyBadge(`${project.id}-ask-${verb}`, verbGlyph(verb), verb),
+              )}
+          </LaneCell>
+        )),
+      }),
+    ),
+  ];
 
-      <Button block icon="plus" intent="ghost" onClick={() => setEditing("new")}>
+  return (
+    <Stack data-testid={GateRulesSectionTestId.Root} gap="200">
+      <LaneMatrix
+        caption={t("tableCaption")}
+        columns={COLUMNS.map((d) => ({
+          key: d,
+          header: (
+            <LaneHead
+              icon={<Icon name={DECISION_META[d].icon} size="sm" tone={DECISION_META[d].tone} />}
+              meaning={t(`decisionHint.${d}`)}
+              title={t(`decision_.${d}`)}
+            />
+          ),
+        }))}
+        rowHeader={t("tableName")}
+        rows={rows}
+      />
+
+      <Button
+        block
+        data-testid={GateRulesSectionTestId.Add}
+        icon="plus"
+        intent="ghost"
+        onClick={() => setEditing("new")}
+      >
         {t("addRule")}
       </Button>
 
@@ -161,6 +209,14 @@ export function GateRulesSection({ department }: GateRulesSectionProps = {}) {
         <RuleModal
           initial={editing === "new" ? undefined : editing}
           onClose={() => setEditing(null)}
+          onDelete={
+            editing !== "new" && !editing.system
+              ? () => {
+                  setDeletingId(editing.id);
+                  setEditing(null);
+                }
+              : undefined
+          }
           onSave={save}
           pending={create.isPending || update.isPending}
         />

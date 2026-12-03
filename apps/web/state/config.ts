@@ -106,10 +106,10 @@ export const SECTIONS = [
   {
     id: "governance",
     glyph: "shieldCheck",
-    href: "/governance/gates" as Route,
+    href: "/governance/autonomy" as Route,
     tabs: [
-      { id: "gates", href: "/governance/gates" as Route },
       { id: "autonomy", href: "/governance/autonomy" as Route },
+      { id: "gates", href: "/governance/gates" as Route },
       { id: "patterns", href: "/governance/patterns" as Route },
       { id: "budgets", href: "/governance/budgets" as Route },
       { id: "spend", href: "/governance/spend" as Route },

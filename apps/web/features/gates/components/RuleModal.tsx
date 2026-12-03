@@ -21,11 +21,17 @@ import {
 import { FormSelect, FormTextInput, useFormControls } from "@zibby/forms";
 import { MATCH_TYPE_ORDER, type MatchType, flattenResolve } from "../gate";
 
+export enum RuleModalTestId {
+  Delete = "rule-modal-delete",
+}
+
 export interface RuleModalProps {
   /** The rule being edited, or undefined to create a fresh one. */
   initial?: GlobalGateRule;
   onClose: () => void;
   onSave: (rule: GlobalGateRuleInput) => void;
+  /** Absent for a new rule and for a system rule (never deletable). */
+  onDelete?: () => void;
   /** True while the save mutation is in flight. */
   pending?: boolean;
 }
@@ -117,7 +123,7 @@ function buildResolve(
  * resolution made of human/check/agent leaves combined by AND/OR. Editing prefills
  * from the stored rule; any trailing match conditions are preserved on save.
  */
-export function RuleModal({ initial, onClose, onSave, pending = false }: RuleModalProps) {
+export function RuleModal({ initial, onClose, onSave, onDelete, pending = false }: RuleModalProps) {
   const t = useTranslations("gates");
   const seeded = flattenResolve(initial?.resolve);
 
@@ -165,6 +171,16 @@ export function RuleModal({ initial, onClose, onSave, pending = false }: RuleMod
       open
       actions={
         <>
+          {onDelete && (
+            <Button
+              data-testid={RuleModalTestId.Delete}
+              icon="trash"
+              intent="ghost"
+              onClick={onDelete}
+            >
+              {t("delete")}
+            </Button>
+          )}
           <Button intent="ghost" onClick={onClose}>
             {t("cancel")}
           </Button>

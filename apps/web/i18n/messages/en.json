@@ -1522,13 +1522,6 @@
     "operatorTokenSaved": "Token saved",
     "operatorTokenMissing": "No token set — approvals will be refused",
     "title": "System settings",
-    "mandate": {
-      "title": "Autonomy mandate",
-      "hint": "What ZIBBY may do unprompted. Conservative by default: dispatch on, replies off — a reply only goes out after you opt in per channel.",
-      "defaults": "Defaults",
-      "dispatch": "Dispatch",
-      "reply": "Reply"
-    },
     "chat": {
       "title": "Chat personality",
       "hint": "How ZIBBY sounds when you talk to it. Only the tone changes — the rules for when to answer / ask / dispatch a task stay the same. Applies to the next conversation.",
@@ -2338,13 +2331,6 @@
   "gates": {
     "title": "Approval rules",
     "subtitle": "Global rule catalog = matcher → decision (→ resolution for ask). Evaluated top-down; first match wins.",
-    "totalCount": "{count} total",
-    "hierarchyNote": "Global rules apply to every action — the strictest match decides. System rules (shield) can't be deleted, only moved to another column; allow switches one off. An agent or skill can only tighten them.",
-    "emptyTitle": "No rules yet",
-    "emptyDesc": "Add your first global approval rule — then link it to specific agents and skills.",
-    "unused": "unused",
-    "usedByAgents": "agents",
-    "usedBySkills": "skills",
     "edit": "Edit",
     "delete": "Delete",
     "deleteTitle": "Delete the rule?",
@@ -2366,9 +2352,6 @@
     "addRule": "Add rule",
     "noOwnRules": "No own rules — this agent runs on the system floor only.",
     "you": "You",
-    "moveTo": "Move to",
-    "columnEmptyDrop": "No rules. Drag a card here.",
-    "columnEmpty": "No rules.",
     "notifyHint": "→ activity feed",
     "newRule": "New rule",
     "cancel": "Cancel",
@@ -2417,7 +2400,12 @@
       "agent": "Reviewing agent"
     },
     "resolveAgent": "Agent",
-    "resolveCheck": "Check"
+    "resolveCheck": "Check",
+    "rowGlobal": "Global rules",
+    "rowProjectOwn": "The project's own extra rules",
+    "rowProjectInherits": "Inherits the global rules",
+    "tableName": "Rules",
+    "tableCaption": "Approval rules by decision: deny, ask, notify, allow"
   },
   "projects": {
     "title": "Projects",
@@ -3643,18 +3631,6 @@
         }
       }
     },
-    "gates": {
-      "sections": {
-        "global": "Global rules",
-        "project": "Per project",
-        "agent": "Per agent",
-        "mandate": "Mandate"
-      },
-      "projectPicker": "Project",
-      "allProjects": "All",
-      "agentRuleCount": "{count, plural, =0 {no rules} one {# rule} other {# rules}}",
-      "projectRulesEmpty": "Rules aren't project-scoped today — clear the filter to edit them in the global catalog."
-    },
     "patterns": {
       "title": "Policy — Learned patterns",
       "accepted": "Now a rule",
@@ -3767,18 +3743,15 @@
       "access": "Access & notifications",
       "ai-engines": "AI engines"
     },
-    "gateSection": {
-      "global": "Global rules",
-      "per-project": "Per-project",
-      "per-agent": "Per-agent",
-      "mandate": "Mandate"
-    },
     "actions": {
       "newTask": "New task",
       "approveNext": "Approve next",
       "toggleTheme": "Toggle theme"
     },
-    "inventory": "Machine inventory"
+    "inventory": "Machine inventory",
+    "gateSection": {
+      "global": "Rules"
+    }
   },
   "registries": {
     "title": "Global libraries",

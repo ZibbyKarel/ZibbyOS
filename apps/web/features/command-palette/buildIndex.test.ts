@@ -179,8 +179,8 @@ describe("buildCommandPaletteIndex", () => {
     expect(entries.find((e) => e.id === "general" && e.group === "settings")?.href).toBe(
       "/system/settings/general",
     );
-    expect(entries.find((e) => e.id === "mandate" && e.group === "gates")?.href).toBe(
-      "/governance/gates?section=mandate",
+    expect(entries.find((e) => e.id === "global" && e.group === "gates")?.href).toBe(
+      "/governance/gates",
     );
   });
 

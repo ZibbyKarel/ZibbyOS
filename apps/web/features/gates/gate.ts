@@ -33,6 +33,44 @@ export const MATCHER_ICON: Record<MatchType, IconName> = {
   context: "compass",
 };
 
+/** What a rule concerns, by the first match condition's action/metric verb (first hit wins). */
+const GLYPH_BY_VERB: readonly (readonly [RegExp, IconName])[] = [
+  [/purchase|payment|spend|amount/, "dollar"],
+  [/^(gh|glab|pr)\b|^pr[._]/, "github"],
+  [/^git|merge|branch/, "branch"],
+  [/mail|message|reply|chat/, "chat"],
+  [/delete|overwrite|move|file/, "file"],
+  [/deploy/, "server"],
+  [/^agent/, "bot"],
+  [/^mcp/, "plug"],
+  [/^operator/, "user"],
+];
+
+/** The glyph for an action/metric verb. */
+export function verbGlyph(verb: string): IconName {
+  return GLYPH_BY_VERB.find(([re]) => re.test(verb))?.[1] ?? "shield";
+}
+
+/** The glyph a rule badge wears: the concern of its first match condition (file, money, git, …). */
+export function ruleGlyph(match: MatchCondition[]): IconName {
+  const c = match[0];
+  if (!c) return "shield";
+  if (c.type === "tool") return "code";
+  if (c.type === "context") return "compass";
+  if (c.type === "scope") return "branch";
+  const verb = c.type === "action" ? c.action : c.metric;
+  return verbGlyph(verb);
+}
+
+/** A rule's badge text: its name, else the matcher spelled out. */
+export function ruleLabel(rule: { name?: string; match: MatchCondition[] }): string {
+  if (rule.name) return rule.name;
+  const first = rule.match[0];
+  if (!first) return "";
+  const { lead, pattern } = matchText(first);
+  return pattern ? `${lead} → ${pattern}` : lead;
+}
+
 export const MATCH_TYPE_ORDER: MatchType[] = ["tool", "action", "threshold", "scope", "context"];
 
 /** A short human string for one match condition (the value is the emphasized part). */

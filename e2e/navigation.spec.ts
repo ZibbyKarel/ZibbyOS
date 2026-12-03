@@ -19,7 +19,7 @@ test("the section nav renders all eight sections and navigates on click", async 
     ["/workforce/agents", "AI"],
     ["/activity/log", "Activity"],
     ["/knowledge/vault", "Knowledge"],
-    ["/governance/gates", "Governance"],
+    ["/governance/autonomy", "Governance"],
     ["/system/settings/general", "Settings"],
   ];
   for (const [href, label] of sections) {

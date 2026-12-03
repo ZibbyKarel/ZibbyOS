@@ -29,9 +29,11 @@ optional `name`/`desc`, an optional `department` and the derived `system` flag.
   read and written back at startup. `system` is derived from the id and never stored.
 - **Department-tagged rules** form the department bucket (see _Per-department bucket_
   below) and are not part of the global bucket. Order matters there (first match wins).
-- On `/governance/gates` every rule sits in a decision column (ask / deny / notify /
-  allow). Dragging a card to another column, or using its "move to…" menu, is an
-  `updateGateRule` with the new `decision`: a move into `ask` defaults `resolve` to
+- On `/governance/gates` every rule is a badge (name + glyph) in a decision column of a
+  matrix (deny / ask / notify / allow); the "Global rules" row holds them all, project rows
+  inherit them (plus the project's `autonomy_policy.always_ask` verbs in the ask column).
+  Clicking a badge opens the editor; changing its decision there is an
+  `updateGateRule` with the new `decision` (delete is offered for operator rules only): a move into `ask` defaults `resolve` to
   `human` and a move out drops it. Moving a rule to **allow** is how it gets switched
   off. It still matches, so the fail-closed `ask` never kicks in, but it decides `allow`,
   and own or department rules can still harden it. Every system rule can be moved,

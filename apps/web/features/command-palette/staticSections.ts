@@ -9,7 +9,7 @@ export const SETTINGS_SECTIONS = ["general", "access", "ai-engines", "runtime", 
 
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number];
 
-/** ROUTE-MAP §1's `/governance/gates?section=<s>` tabs — same static posture. */
-export const GATE_SECTIONS = ["global", "per-project", "per-agent", "mandate"] as const;
+/** The `/governance/gates` page (one matrix; its former per-project/agent/mandate tabs are gone). */
+export const GATE_SECTIONS = ["global"] as const;
 
 export type GateSectionId = (typeof GATE_SECTIONS)[number];

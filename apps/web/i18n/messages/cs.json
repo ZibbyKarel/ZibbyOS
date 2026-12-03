@@ -1522,13 +1522,6 @@
     "operatorTokenSaved": "Token uložen",
     "operatorTokenMissing": "Token není nastaven — schvalování bude odmítnuto",
     "title": "Nastavení systému",
-    "mandate": {
-      "title": "Mandát autonomie",
-      "hint": "Co smí ZIBBY dělat bez vyzvání. Konzervativně: dispatch zapnutý, odpovědi vypnuté — odpověď odešle až po tvém svolení na daném kanálu.",
-      "defaults": "Výchozí",
-      "dispatch": "Dispatch",
-      "reply": "Odpověď"
-    },
     "chat": {
       "title": "Osobnost chatu",
       "hint": "Jak ZIBBY zní, když si s ním povídáš. Mění se jen tón — pravidla, kdy odpovědět / doptat se / spustit úkol, zůstávají stejná. Projeví se v další konverzaci.",
@@ -2338,13 +2331,6 @@
   "gates": {
     "title": "Pravidla schvalování",
     "subtitle": "Globální katalog pravidel = matcher → rozhodnutí (→ vyřešení u ask). Vyhodnocuje se shora; první shoda vyhrává.",
-    "totalCount": "{count} celkem",
-    "hierarchyNote": "Globální pravidla platí pro každou akci — rozhoduje nejpřísnější shoda. Systémová pravidla (štít) nejdou smazat, jen přesunout do jiného sloupce; allow je vypne. Agent nebo skill je může jen zpřísnit.",
-    "emptyTitle": "Zatím žádná pravidla",
-    "emptyDesc": "Přidej první globální pravidlo schvalování — pak ho přilinkuješ ke konkrétním agentům a skillům.",
-    "unused": "nepoužito",
-    "usedByAgents": "agenti",
-    "usedBySkills": "skilly",
     "edit": "Upravit",
     "delete": "Smazat",
     "deleteTitle": "Smazat pravidlo?",
@@ -2366,9 +2352,6 @@
     "addRule": "Přidat pravidlo",
     "noOwnRules": "Žádná vlastní pravidla — agent jede jen na systémovém flooru.",
     "you": "Ty",
-    "moveTo": "Přesunout do",
-    "columnEmptyDrop": "Žádná pravidla — přetáhni sem kartu.",
-    "columnEmpty": "Žádná pravidla.",
     "notifyHint": "→ activity feed",
     "newRule": "Nové pravidlo",
     "cancel": "Zrušit",
@@ -2417,7 +2400,12 @@
       "agent": "Revizní agent"
     },
     "resolveAgent": "Agent",
-    "resolveCheck": "Kontrola"
+    "resolveCheck": "Kontrola",
+    "rowGlobal": "Globální pravidla",
+    "rowProjectOwn": "Vlastní pravidla projektu navíc",
+    "rowProjectInherits": "Dědí globální pravidla",
+    "tableName": "Pravidla",
+    "tableCaption": "Pravidla schvalování podle rozhodnutí: deny, ask, notify, allow"
   },
   "projects": {
     "title": "Projekty",
@@ -3643,18 +3631,6 @@
         }
       }
     },
-    "gates": {
-      "sections": {
-        "global": "Globální pravidla",
-        "project": "Podle projektu",
-        "agent": "Podle agenta",
-        "mandate": "Mandát"
-      },
-      "projectPicker": "Projekt",
-      "allProjects": "Vše",
-      "agentRuleCount": "{count, plural, =0 {žádná pravidla} one {# pravidlo} few {# pravidla} other {# pravidel}}",
-      "projectRulesEmpty": "Pravidla dnes nejsou vázaná na projekt — vypni filtr a uprav je v globálním katalogu."
-    },
     "patterns": {
       "title": "Politika — Naučené vzory",
       "accepted": "Teď je to pravidlo",
@@ -3767,18 +3743,15 @@
       "access": "Přístup a oznámení",
       "ai-engines": "AI enginy"
     },
-    "gateSection": {
-      "global": "Globální pravidla",
-      "per-project": "Podle projektu",
-      "per-agent": "Podle agenta",
-      "mandate": "Mandát"
-    },
     "actions": {
       "newTask": "Nový úkol",
       "approveNext": "Schválit další",
       "toggleTheme": "Přepnout motiv"
     },
-    "inventory": "Inventář stroje"
+    "inventory": "Inventář stroje",
+    "gateSection": {
+      "global": "Pravidla"
+    }
   },
   "registries": {
     "title": "Globální knihovny",

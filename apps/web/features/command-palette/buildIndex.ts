@@ -234,7 +234,7 @@ export function buildCommandPaletteIndex(
       group: "gates",
       kind: "gate",
       label: labels.gateSection[section] ?? section,
-      href: `/governance/gates?section=${section}` as Route,
+      href: "/governance/gates" as Route,
     });
   }
 
