@@ -1393,6 +1393,16 @@
         "close": "Zavřít"
       }
     },
+    "browser": {
+      "panel": {
+        "title": "Prohlížeč",
+        "waiting": "Čekám na prohlížeč…",
+        "offline": "Prohlížeč je zavřený.",
+        "full": "Celá obrazovka",
+        "backToChat": "Zpět do chatu",
+        "close": "Zavřít"
+      }
+    },
     "rail": {
       "label": "Připnuté",
       "kind": {
@@ -1401,7 +1411,8 @@
         "file": "Soubor",
         "page": "Stránka",
         "run": "Běh",
-        "approval": "Schválení"
+        "approval": "Schválení",
+        "browser": "Prohlížeč"
       }
     }
   },

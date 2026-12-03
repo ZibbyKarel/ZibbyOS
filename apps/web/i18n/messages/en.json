@@ -1393,6 +1393,16 @@
         "close": "Close"
       }
     },
+    "browser": {
+      "panel": {
+        "title": "Browser",
+        "waiting": "Waiting for the browser…",
+        "offline": "The browser is closed.",
+        "full": "Full screen",
+        "backToChat": "Back to chat",
+        "close": "Close"
+      }
+    },
     "rail": {
       "label": "Pinned",
       "kind": {
@@ -1401,7 +1411,8 @@
         "file": "File",
         "page": "Page",
         "run": "Run",
-        "approval": "Approval"
+        "approval": "Approval",
+        "browser": "Browser"
       }
     }
   },

@@ -36,7 +36,8 @@ generic plug icon when that fails to load.
 
 Create also writes `recipesDir("mcp-servers")/playwright-<id>.json` (override: `MCP_DIR`), the same shape as the
 hand-made `playwright-kdp` / `playwright-makerworld`: stdio, `grantOnly: true`, `enabled: true`, args
-`--user-data-dir <browser-profiles>/<profile> --allow-unrestricted-file-access`. `command` is `playwright-mcp` next to
+`--headless --user-data-dir <browser-profiles>/<profile> --config <browser-profiles>/.live-cdp.json --allow-unrestricted-file-access`
+(headless + a CDP port for the live view, see [browser-live.md](browser-live.md); Connect below stays a real window). `command` is `playwright-mcp` next to
 the running node binary when present, else `playwright-mcp` from PATH. An existing file is never overwritten: the
 definition is still created, the file is left untouched (logged) and not marked as owned, so delete will not remove it.
 A create that fails part-way leaves no orphan MCP file behind. An agent still has to be granted the server

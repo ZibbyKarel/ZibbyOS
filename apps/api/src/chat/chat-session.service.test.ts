@@ -1190,7 +1190,10 @@ describe("ChatSessionService", () => {
       const config = JSON.parse(
         await fs.readFile(args[args.indexOf("--mcp-config") + 1] ?? "", "utf8"),
       );
-      expect(Object.keys(config.mcpServers).sort()).toEqual(["zibby", "zibby-kb"]);
+      expect(Object.keys(config.mcpServers).sort()).toEqual(["zibby", "zibby-browser", "zibby-kb"]);
+      // todo 63: the chat's browser is headless (no separate window) and live-viewable
+      expect(config.mcpServers["zibby-browser"].args).toContain("--headless");
+      expect(config.mcpServers["zibby-browser"].args).toContain("--config");
     });
 
     it("the real spawn switches off CLAUDE.md files and auto-memory", async () => {

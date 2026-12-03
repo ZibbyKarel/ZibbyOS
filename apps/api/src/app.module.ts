@@ -12,6 +12,7 @@ import { AutomationsModule } from "./automations/automations.module";
 import { BriefingModule } from "./briefing/briefing.module";
 import { BriefingTranscriptSinkModule } from "./briefing/briefing-transcript-sink.module";
 import { BudgetModule } from "./budget/budget.module";
+import { BrowserLiveModule } from "./browser-live/browser-live.module";
 import { ChatModule } from "./chat/chat.module";
 import { ChannelsModule } from "./channels/channels.module";
 import { CommandsModule } from "./commands/commands.module";
@@ -84,6 +85,7 @@ import { InstanceLockReleaser } from "./shared/instance-role";
     NotesModule,
     PinsModule,
     ConnectedServicesModule,
+    BrowserLiveModule,
     QuickActionsModule,
     MarketplacesModule,
     TodoModule,

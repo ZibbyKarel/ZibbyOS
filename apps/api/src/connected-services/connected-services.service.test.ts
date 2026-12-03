@@ -169,9 +169,13 @@ describe("ConnectedServicesService", () => {
       type: "stdio",
       enabled: true,
       grantOnly: true,
+      // headless + live-view config; the Connect (login) flow stays a real headed window
       args: [
+        "--headless",
         "--user-data-dir",
         path.join(tmp, "profiles", "sumava-shop"),
+        "--config",
+        path.join(tmp, "profiles", ".live-cdp.json"),
         "--allow-unrestricted-file-access",
       ],
     });

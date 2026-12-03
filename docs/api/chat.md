@@ -663,3 +663,11 @@ The chat "about" URL may be a GitLab merge request: its host + path is matched a
 Integrations are accounts owned by a company or by the operator (personal) — never by a
 project (`docs/api/integrations.md`). The chat self-API may create and edit an account, but
 changing its owner (`companyId`) stays operator-only.
+
+### Chat browser — `zibby-browser` (todo-63)
+
+Every Claude-engine chat turn gets an extra MCP server `zibby-browser` in its `--mcp-config`
+(headless `playwright-mcp`, persistent profile `chat`, live-view CDP config) and
+`mcp__zibby-browser__*` is allowed. The persona steers web browsing to it. The first `browser_*`
+tool event of a turn opens the browser card in the side panel, which streams the page via
+`docs/api/browser-live.md`. Opencode turns don't get it.

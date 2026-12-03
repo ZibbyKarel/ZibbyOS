@@ -36,6 +36,7 @@ import { AgentsStorageService } from "../agents/agents.storage.service";
 import { assertOpencodeReady, opencodeBin, resolveRunEngine } from "../runner/ai-engine";
 import { CompaniesStorageService } from "../companies/companies.storage.service";
 import { resolveClaudeLocations } from "../inventory/claude-locations";
+import { chatBrowserMcpServer } from "../browser-live/browser-live";
 import { type OperatorMcpServer, readOperatorMcpServers } from "../inventory/operator-mcp-servers";
 import { KbMcpAuthService } from "../kb/kb-mcp-auth.service";
 import { AutopilotService } from "../autopilot/autopilot.service";
@@ -644,14 +645,26 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
    * draft only.
    */
   protected async toolArgs(conversationId: string, teamId?: string): Promise<string[]> {
-    const config = { mcpServers: this.mcpServers(conversationId, teamId) };
+    const config = {
+      mcpServers: {
+        ...this.mcpServers(conversationId, teamId),
+        // Headless browser the side panel mirrors live (todo 63); Claude engine only for now.
+        "zibby-browser": chatBrowserMcpServer(this.chatDir),
+      },
+    };
     const file = await this.writeSecretFile("mcp-config", config);
     return [
       "--mcp-config",
       file,
       "--allowedTools",
       // Bash runs without a prompt (operator's call: chat gets the same shell as `cla`).
-      ["Bash", "mcp__zibby__*", "mcp__zibby-kb__*", ...CHAT_SLACK_TOOLS].join(","),
+      [
+        "Bash",
+        "mcp__zibby__*",
+        "mcp__zibby-kb__*",
+        ...CHAT_SLACK_TOOLS,
+        "mcp__zibby-browser__*",
+      ].join(","),
     ];
   }
 

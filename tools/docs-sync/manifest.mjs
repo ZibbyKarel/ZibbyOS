@@ -26,6 +26,7 @@ export const API_MODULE_DOC_MAP = {
   files: "docs/api/chat.md",
   commands: "docs/api/extensibility.md",
   companies: "docs/api/companies.md",
+  "browser-live": "docs/api/browser-live.md",
   "connected-services": "docs/api/connected-services.md",
   discovery: "docs/api/discovery.md",
   events: "docs/api/events.md",

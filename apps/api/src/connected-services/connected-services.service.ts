@@ -9,6 +9,7 @@ import type {
   UpdateConnectedService,
 } from "@zibby/contracts";
 import { z } from "zod";
+import { liveBrowserArgs, playwrightMcpCommand } from "../browser-live/browser-live";
 
 const execFileP = promisify(execFile);
 
@@ -112,12 +113,6 @@ export async function isConnected(
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") onError?.(error);
     return false;
   }
-}
-
-/** `playwright-mcp` next to the running node (nvm layout, as in the hand-made recipes), else from PATH. */
-function playwrightMcpCommand(): string {
-  const sibling = path.join(path.dirname(process.execPath), "playwright-mcp");
-  return existsSync(sibling) ? sibling : "playwright-mcp";
 }
 
 /** The file each loaded definition came from, so an edit rewrites it in place. */
@@ -236,14 +231,10 @@ export class ConnectedServicesService {
     const server = {
       id: mcpServer,
       name: `Playwright (${name} profile)`,
-      desc: `Headed browser with a persistent profile that stays signed in to ${name}. The operator signs in once in this profile; agents never enter credentials.`,
+      desc: `Headless browser with a persistent profile that stays signed in to ${name} (watch it live in the chat side panel). The operator signs in once in this profile (Connect opens a real window); agents never enter credentials.`,
       type: "stdio",
       command: playwrightMcpCommand(),
-      args: [
-        "--user-data-dir",
-        path.resolve(this.profilesDir, profile),
-        "--allow-unrestricted-file-access",
-      ],
+      args: [...liveBrowserArgs(this.profilesDir, profile), "--allow-unrestricted-file-access"],
       enabled: true,
       grantOnly: true,
     };

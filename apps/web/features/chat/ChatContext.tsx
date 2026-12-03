@@ -111,6 +111,10 @@ interface ChatStore {
   web: OpenWeb | null;
   openWeb: (web: OpenWeb) => void;
   closeWeb: () => void;
+  /** The live view of the headless browser Zibby drives, beside the chat; shares the side slot too. */
+  browser: boolean;
+  openBrowser: () => void;
+  closeBrowser: () => void;
   /** A local file open beside the chat; shares the side slot too. */
   file: OpenFile | null;
   openFile: (file: OpenFile) => void;
@@ -190,6 +194,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     conversationId: string | null;
   } | null>(null);
   const web = openedWeb?.conversationId === conversationId ? openedWeb.web : null;
+  const [browserConversation, setBrowserConversation] = useState<{ id: string | null } | null>(
+    null,
+  );
+  const browser = browserConversation?.id === conversationId;
   const [openedDetail, setOpenedDetail] = useState<{
     selection: BridgeSelection;
     conversationId: string | null;
@@ -215,6 +223,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const clearSide = useCallback(() => {
     setOpenedCanvas(null);
     setOpenedWeb(null);
+    setBrowserConversation(null);
     setOpenedFile(null);
     setOpenedPage(null);
     setOpenedDetail(null);
@@ -238,6 +247,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [conversationId, clearSide],
   );
   const closeWeb = useCallback(() => setOpenedWeb(null), []);
+  const openBrowser = useCallback(() => {
+    clearSide();
+    setBrowserConversation({ id: conversationId });
+    setCanvasMode("split");
+  }, [conversationId, clearSide]);
+  const closeBrowser = useCallback(() => setBrowserConversation(null), []);
   const openFile = useCallback(
     (next: OpenFile) => {
       clearSide();
@@ -373,6 +388,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       web,
       openWeb,
       closeWeb,
+      browser,
+      openBrowser,
+      closeBrowser,
       file,
       openFile,
       closeFile,
@@ -407,6 +425,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       web,
       openWeb,
       closeWeb,
+      browser,
+      openBrowser,
+      closeBrowser,
       file,
       openFile,
       closeFile,

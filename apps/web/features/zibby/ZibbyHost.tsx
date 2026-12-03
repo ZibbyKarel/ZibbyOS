@@ -30,9 +30,10 @@ import { ZibbyComposePanel } from "./ZibbyComposePanel";
 import { ZibbyDetailPanel } from "./ZibbyDetailPanel";
 import { ZibbyFilePanel } from "./ZibbyFilePanel";
 import { ZibbyPagePanel } from "./ZibbyPagePanel";
+import { ZibbyBrowserPanel } from "./ZibbyBrowserPanel";
 import { ZibbyWebPanel } from "./ZibbyWebPanel";
 import { useApprovalsQuery } from "../approvals";
-import { sessionArtifacts } from "./sessionArtifacts";
+import { isBrowserToolEvent, sessionArtifacts } from "./sessionArtifacts";
 import { getDesktopWeb } from "../web/desktopWeb";
 import { ZibbyContextChips } from "./composer/ZibbyContextChips";
 import { ZibbyComposer } from "./composer/ZibbyComposer";
@@ -158,6 +159,9 @@ export function ZibbyHost() {
     web,
     openWeb,
     closeWeb,
+    browser,
+    openBrowser,
+    closeBrowser,
     file,
     openFile,
     closeFile,
@@ -371,12 +375,22 @@ export function ZibbyHost() {
       // One thing occupies the side slot at a time — close whichever it is.
       closeCanvas();
       closeWeb();
+      closeBrowser();
       closeDetail();
       closeFile();
       closePage();
       closeCompose();
     },
-    [setCanvasMode, closeCanvas, closeWeb, closeDetail, closeFile, closePage, closeCompose],
+    [
+      setCanvasMode,
+      closeCanvas,
+      closeWeb,
+      closeBrowser,
+      closeDetail,
+      closeFile,
+      closePage,
+      closeCompose,
+    ],
   );
   /** `z:key` from the canvas page. ⌥Space is the summon chip's toggle — the overlay is open, so it closes. */
   const onCanvasKey = useCallback(
@@ -474,7 +488,7 @@ export function ZibbyHost() {
         .map((a) => {
           const base = {
             id: a.key,
-            label: a.title,
+            label: a.kind === "browser" ? tRail("kind.browser") : a.title,
             caption: tRail(`kind.${a.kind}`),
           };
           switch (a.kind) {
@@ -491,6 +505,13 @@ export function ZibbyHost() {
                 icon: "globe" as const,
                 active: web?.url === a.open.url,
                 onSelect: () => openWeb(a.open),
+              };
+            case "browser":
+              return {
+                ...base,
+                icon: "globe" as const,
+                active: browser,
+                onSelect: openBrowser,
               };
             case "file":
               return {
@@ -525,16 +546,28 @@ export function ZibbyHost() {
       tRail,
       canvas,
       web,
+      browser,
       file,
       page,
       detail,
       openCanvas,
       openWeb,
+      openBrowser,
       openFile,
       openPage,
       openDetail,
     ],
   );
+  // The first browser tool call of a turn opens the live view on its own; closing it mid-turn sticks.
+  const browserAutoOpened = useRef(false);
+  const browserCallLive = stream.toolEvents.some(isBrowserToolEvent);
+  useEffect(() => {
+    if (!browserCallLive) browserAutoOpened.current = false;
+    else if (!browserAutoOpened.current) {
+      browserAutoOpened.current = true;
+      if (!compact) openBrowser();
+    }
+  }, [browserCallLive, compact, openBrowser]);
   const threadEmpty = messages.length === 0;
   const showSuggestions = threadEmpty && !thinking && !stream.streaming;
   const prompt = (text: string) => sendMessage(text, undefined, undefined, "typed");
@@ -655,6 +688,12 @@ export function ZibbyHost() {
             onClose={closePage}
             onToggleFull={() => setCanvasMode(canvasMode === "full" ? "split" : "full")}
             page={page}
+          />
+        ) : browser && !compact ? (
+          <ZibbyBrowserPanel
+            full={canvasMode === "full"}
+            onClose={closeBrowser}
+            onToggleFull={() => setCanvasMode(canvasMode === "full" ? "split" : "full")}
           />
         ) : web && !compact && desktopWeb ? (
           <ZibbyWebPanel

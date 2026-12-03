@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage, ChatToolEvent } from "@zibby/contracts";
-import { sessionArtifacts } from "./sessionArtifacts";
+import { isBrowserToolEvent, sessionArtifacts } from "./sessionArtifacts";
 
 const msg = (...toolEvents: Partial<ChatToolEvent>[]): ChatMessage =>
   ({ role: "assistant", text: "", toolEvents }) as unknown as ChatMessage;
@@ -28,6 +28,16 @@ describe("sessionArtifacts", () => {
     ]);
     const canvas = list[1];
     expect(canvas?.kind === "canvas" && canvas.open.version).toBe(2);
+  });
+
+  it("lists the live browser once, from any browser_* tool call", () => {
+    const list = sessionArtifacts([
+      msg({ name: "browser_navigate" }, { name: "browser_click" }),
+      msg({ name: "browser_snapshot" }),
+    ]);
+    expect(list.map((a) => a.key)).toEqual(["browser"]);
+    expect(isBrowserToolEvent({ name: "browser_navigate" })).toBe(true);
+    expect(isBrowserToolEvent({ name: "create_task" })).toBe(false);
   });
 
   it("is empty for a thread without artifacts", () => {

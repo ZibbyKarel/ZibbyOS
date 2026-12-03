@@ -440,6 +440,12 @@ Run with: `pnpm web:test`
 Note: `apps/web` is **not** part of the root vitest workspace — run it via
 `pnpm web:test`, not `pnpm test` (the root workspace would skip it).
 
+## Browser live view
+
+`features/browser-live` holds `useBrowserLive(profile)`, the SSE hook behind `ZibbyBrowserPanel` (the chat
+overlay's side panel): it shows the JPEG screencast frames and current URL/title of Zibby's headless chat
+browser, read-only. See `docs/api/browser-live.md`.
+
 ## Connected services
 
 `features/connected-services` holds the query/mutation hooks behind the Bridge widget `ConnectedServicesWidget`
