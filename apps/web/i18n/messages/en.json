@@ -1262,6 +1262,8 @@
     "topBar": {
       "history": "History",
       "historyKbd": "⌥ H",
+      "newKbd": "⌥ N",
+      "clearKbd": "⌥ C",
       "titleHint": "Rename",
       "titleInput": "Chat title",
       "new": "New chat",
@@ -3446,6 +3448,7 @@
     }
   },
   "shell": {
+    "newTaskKbd": "⌥ N",
     "menu": "Menu",
     "menuClose": "Close menu",
     "search": "Search…",

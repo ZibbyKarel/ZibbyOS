@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_ZIBBY_SHORTCUT,
   type ShortcutEventLike,
@@ -249,6 +249,12 @@ describe("detectShortcutPlatform", () => {
   });
 
   it("falls back to linux without a navigator", () => {
-    expect(detectShortcutPlatform(undefined)).toBe("linux");
+    // `undefined` would trigger the default parameter (jsdom's navigator), so drop the global.
+    vi.stubGlobal("navigator", undefined);
+    try {
+      expect(detectShortcutPlatform()).toBe("linux");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

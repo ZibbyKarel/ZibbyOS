@@ -21,6 +21,8 @@ export interface SectionTrackItem {
   attention?: boolean;
   /** Icon only - the label moves to `aria-label`/`title` (narrow headers). */
   iconOnly?: boolean;
+  /** Keyboard hint (e.g. `"⌥ 1"`) appended to the tooltip. */
+  shortcut?: string;
 }
 
 export interface SectionTrackProps {
@@ -63,7 +65,13 @@ export function SectionTrack({
             data-testid={`${SectionTrackTestId.Item}-${item.href}`}
             href={item.href}
             key={item.href}
-            title={item.iconOnly ? item.label : undefined}
+            title={
+              item.shortcut
+                ? `${item.label} (${item.shortcut})`
+                : item.iconOnly
+                  ? item.label
+                  : undefined
+            }
           >
             {item.icon && <Icon name={item.icon} size="md" />}
             {!item.iconOnly && item.label}

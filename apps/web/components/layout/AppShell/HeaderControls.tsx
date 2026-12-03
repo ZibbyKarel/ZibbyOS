@@ -30,7 +30,13 @@ export function NewMenu({
   const chat = useOptionalChat();
   const phone = useIsPhone();
   const items = [
-    { id: "new-task", label: t("newTask"), icon: "plus" as const, onSelect: () => openNewTask() },
+    {
+      id: "new-task",
+      label: t("newTask"),
+      icon: "plus" as const,
+      trailing: t("newTaskKbd"),
+      onSelect: () => openNewTask(),
+    },
     {
       id: "new-goal",
       label: t("newGoal"),

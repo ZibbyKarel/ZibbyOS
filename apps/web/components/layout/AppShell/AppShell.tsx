@@ -52,6 +52,7 @@ import { PageBreadcrumbSlotProvider } from "../PageBreadcrumb";
 import { NewMenu, PreferencesMenu } from "./HeaderControls";
 import { NavLink } from "./NavLink";
 import { type HeaderCollapseLevel, useHeaderCollapse } from "./useHeaderCollapse";
+import { useSectionHotkeys } from "./useSectionHotkeys";
 import { SECTIONS, type SectionId, type SubTabConfig, sectionForPath } from "../../../state/config";
 
 export enum AppShellTestId {
@@ -71,6 +72,10 @@ function matchEntityDetail(
   if (!id || id === "new") return null;
   return { kind, id, href: `/${kind}/${id}` };
 }
+
+/** The header's sections, in display order (Settings lives in the preferences menu only). */
+const NAV_SECTIONS = SECTIONS.filter((section) => section.id !== "system");
+const NAV_HREFS = NAV_SECTIONS.map((section) => section.href);
 
 /**
  * The section nav (`AppHeader`'s `nav` slot) — a `SectionTrack` of links. Each section's `href`
@@ -92,14 +97,14 @@ function SectionNav({
   return (
     <SectionTrack
       ariaLabel={tShell("sectionsAria")}
-      // Settings is not a top-bar section: the preferences (gear) menu is its only entry.
-      items={SECTIONS.filter((section) => section.id !== "system").map((section) => ({
+      items={NAV_SECTIONS.map((section, index) => ({
         href: section.href,
         label: t(section.id),
         icon: section.glyph,
         active: section.id === active,
         attention: attention && section.id === "dashboard",
         iconOnly: iconOnlyInactive && section.id !== active,
+        shortcut: index < 9 ? `⌥ ${index + 1}` : undefined,
       }))}
       linkComponent={NavLink}
     />
@@ -311,6 +316,7 @@ function AppShellChrome({ children }: { children: ReactNode }) {
   // A first crumb equal to the tab's href or its prefix just repeats the tab.
   const activeSubHrefs = activeTab ? [activeTab.tab.href, activeTab.prefix] : [];
   useCommandPaletteHotkey(() => setPaletteOpen((o) => !o));
+  useSectionHotkeys(NAV_HREFS, !phone);
 
   const currentHref = pinHrefFor(pathname, searchParams.toString());
   const onPinRequested = () => setPinDialogOpen(true);

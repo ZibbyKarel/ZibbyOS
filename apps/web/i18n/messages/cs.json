@@ -1262,6 +1262,8 @@
     "topBar": {
       "history": "Historie",
       "historyKbd": "⌥ H",
+      "newKbd": "⌥ N",
+      "clearKbd": "⌥ C",
       "titleHint": "Přejmenovat",
       "titleInput": "Název chatu",
       "new": "Nový chat",
@@ -3446,6 +3448,7 @@
     }
   },
   "shell": {
+    "newTaskKbd": "⌥ N",
     "menu": "Menu",
     "menuClose": "Zavřít menu",
     "search": "Hledat…",

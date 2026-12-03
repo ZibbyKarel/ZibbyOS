@@ -8,8 +8,8 @@ Ends with `pnpm release:minor`.
 | --- | --- | --- | --- |
 | A1 | extra: task/goal dock like note | done | e2cccd255 |
 | A2 | 32, 62 topbar Zibby component | done | (see log) |
-| A3 | 40, 55 shortcuts | running | |
-| B1 | 34, 54 chat right panel + pinned artifacts | pending | |
+| A3 | 40, 55 shortcuts | done | |
+| B1 | 34, 54 chat right panel + pinned artifacts | running | |
 | B2 | 48 MD edit in chat panel | pending | |
 | B3 | 35 goals self-API | pending | |
 | C1 | 38, 42, 49, 52, 56 widgets | pending | |

@@ -4,6 +4,7 @@ import { useDismissOnOutside } from "../../hooks/useDismissOnOutside";
 import { cn } from "../../utils/cn";
 import { focusRingInset } from "../../utils/focus";
 import { Icon, type IconName } from "../Icon/Icon";
+import { Kbd } from "../Kbd/Kbd";
 import { ZibbyIconButton } from "../ZibbyIconButton/ZibbyIconButton";
 
 export enum ZibbyTopBarMenuTestId {
@@ -23,6 +24,8 @@ export interface ZibbyTopBarMenuItem {
   disabled?: boolean;
   /** Paints the row with the `bad` token (a destructive action). */
   danger?: boolean;
+  /** Keyboard hint at the row's right edge (e.g. `"⌥ C"`). */
+  kbd?: string;
 }
 
 export interface ZibbyTopBarMenuProps {
@@ -168,7 +171,8 @@ export function ZibbyTopBarMenu({
               type="button"
             >
               {item.icon && <Icon name={item.icon} size="sm" />}
-              <span>{item.label}</span>
+              <span className="flex-1">{item.label}</span>
+              {item.kbd && <Kbd aria-hidden="true">{item.kbd}</Kbd>}
             </button>
           ))}
         </div>

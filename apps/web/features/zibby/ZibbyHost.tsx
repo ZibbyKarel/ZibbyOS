@@ -345,11 +345,15 @@ export function ZibbyHost() {
   );
   useEffect(() => {
     if (!dockOpen) return;
+    // Capture phase + stopImmediatePropagation: while the overlay is open its keys (⌥N = new chat)
+    // win over the app-wide ones (⌥N = new task, ⌥1… = navigation).
     const onKeyDown = (event: KeyboardEvent) => {
-      if (handleHostKey(event)) event.preventDefault();
+      if (!handleHostKey(event)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [dockOpen, handleHostKey]);
 
   /** Esc: full → split, else close the canvas (the overlay's own Esc order, for the iframe). */

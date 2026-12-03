@@ -53,6 +53,7 @@ export function ZibbyOverlayTopBar({
             intent="ghost"
             onClick={conversations.startNew}
             size="sm"
+            title={`${t("topBar.new")} (${t("topBar.newKbd")})`}
           >
             {compact ? null : t("topBar.new")}
           </Button>
@@ -70,6 +71,7 @@ export function ZibbyOverlayTopBar({
                 label: t("topBar.clear"),
                 icon: "retry",
                 disabled: threadEmpty || busy,
+                kbd: t("topBar.clearKbd"),
                 onSelect: conversations.clearActive,
               },
               {
