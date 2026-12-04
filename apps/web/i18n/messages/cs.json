@@ -3886,6 +3886,12 @@
     "tokenAction": "Otevři integraci a aktualizuj token."
   },
   "inboxPage": {
+    "conversation": {
+      "title": "Komentáře v konverzaci ({count})",
+      "awaiting": "čeká na vás",
+      "openOnGithub": "Otevřít na GitHubu",
+      "unknownAuthor": "neznámý"
+    },
     "kicker": {
       "overview": "Inbox — přehled",
       "issues": "Inbox — issues",

@@ -307,7 +307,7 @@ export function prRow(
     reviewHint: prReviewHint(pr, review),
     needsYou: !mine && review === "review",
     muted,
-    conversations: mine ? (pr.unresolvedThreads ?? 0) : 0,
+    conversations: mine ? (pr.unresolvedThreads ?? 0) + (pr.awaitingComments ?? 0) : 0,
     mine,
     draft: pr.draft,
   };

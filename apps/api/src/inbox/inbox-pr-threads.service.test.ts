@@ -105,6 +105,42 @@ describe("InboxPrThreadsService", () => {
     expect(init.headers.authorization).toBe("Bearer tok");
   });
 
+  it("conversation maps comments, omits minimized ones and flags the ones awaiting the viewer", async () => {
+    const c = (id: string, login: string, createdAt: string, extra: object = {}) => ({
+      id,
+      url: `http://gh/${id}`,
+      author: { login, avatarUrl: "http://a/1", __typename: "User" },
+      createdAt,
+      body: id,
+      isMinimized: false,
+      ...extra,
+    });
+    fetchImpl.mockImplementation(async () =>
+      gqlResponse({
+        viewer: { login: "me" },
+        repository: {
+          pullRequest: {
+            comments: {
+              nodes: [
+                c("old", "rev", "2026-10-01T00:00:00Z"),
+                c("mine", "Me", "2026-10-02T00:00:00Z"),
+                c("new", "rev", "2026-10-03T00:00:00Z"),
+                c("hidden", "rev", "2026-10-04T00:00:00Z", { isMinimized: true }),
+              ],
+            },
+          },
+        },
+      }),
+    );
+    const out = await service.conversation("acme", 7);
+    expect(out.map((x) => [x.id, x.awaiting])).toEqual([
+      ["old", false],
+      ["mine", false],
+      ["new", true],
+    ]);
+    expect(out[2]?.url).toBe("http://gh/new");
+  });
+
   it("list marks threads started by the token's viewer (case-insensitive) as mine", async () => {
     nodes = [node("PRRT_1"), { ...node("PRRT_2"), comments: node("x").comments }];
     nodes[1]!.comments.nodes[0]!.author = { login: "Me", avatarUrl: "" };

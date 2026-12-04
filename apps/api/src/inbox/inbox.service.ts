@@ -31,6 +31,7 @@ import { TeamsStorageService } from "../teams/teams.storage.service";
 import { InboxIssuesService, InboxItemNotFoundError } from "./inbox-issues.service";
 import { InboxStateStore } from "./inbox-state.store";
 import { listGitlabInboxPrs } from "./inbox.gitlab";
+import { type ConversationCommentLike, awaitingConversationComments } from "./pr-conversation";
 
 const GITHUB_API = "https://api.github.com";
 // ponytail: whole-result in-memory cache, 5 min ceiling (web polls every 15 min + refetches
@@ -774,14 +775,14 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
     repo: string,
     n: number,
     me: string | undefined,
-  ): Promise<{ unresolvedThreads: number; awaitingThreads: number }> {
+  ): Promise<{ unresolvedThreads: number; awaitingThreads: number; awaitingComments: number }> {
     const [owner, name] = repo.split("/");
     const res = await this.fetchImpl(`${GITHUB_API}/graphql`, {
       method: "POST",
       headers: { ...this.headers(token), "content-type": "application/json" },
       body: JSON.stringify({
         query:
-          "query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved comments(last:1){nodes{author{login}}}}}}}}",
+          "query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved comments(last:1){nodes{author{login}}}}} comments(last:100){nodes{author{login __typename} createdAt isMinimized}}}}}",
         variables: { owner, name, n },
       }),
     });
@@ -796,6 +797,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
                 comments?: { nodes?: { author?: { login?: string } | null }[] };
               }[];
             };
+            comments?: { nodes?: ConversationCommentLike[] };
           } | null;
         } | null;
       };
@@ -810,6 +812,10 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
     return {
       unresolvedThreads: open.length,
       awaitingThreads: open.filter((t) => !me || lastBy(t) !== me.toLowerCase()).length,
+      awaitingComments: awaitingConversationComments(
+        me,
+        json.data?.repository?.pullRequest?.comments?.nodes ?? [],
+      ).length,
     };
   }
 

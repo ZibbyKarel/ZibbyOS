@@ -1,5 +1,6 @@
 import { Injectable, Optional } from "@nestjs/common";
 import type {
+  InboxPrConversationComment,
   InboxPrReviewers,
   InboxPrThread,
   ReplyInboxPrThreadInput,
@@ -26,6 +27,7 @@ import {
 } from "./inbox-pr-threads.gitlab";
 import { postGitlabNote } from "./inbox-review.gitlab";
 import { InboxService } from "./inbox.service";
+import { type ConversationCommentLike, awaitingConversationComments } from "./pr-conversation";
 import { type BuildReviewersInput, buildReviewers } from "./pr-reviewers";
 
 const GITHUB_GRAPHQL = "https://api.github.com/graphql";
@@ -35,6 +37,8 @@ const GITHUB_TIMEOUT_MS = 15_000;
 // upgrade = cursor pagination on reviewThreads / comments.
 const THREADS_QUERY =
   "query($owner:String!,$name:String!,$n:Int!){viewer{login} repository(owner:$owner,name:$name){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved isOutdated path line startLine comments(first:30){nodes{id url author{login avatarUrl} createdAt body diffHunk}}}}}}}";
+const CONVERSATION_QUERY =
+  "query($owner:String!,$name:String!,$n:Int!){viewer{login} repository(owner:$owner,name:$name){pullRequest(number:$n){comments(last:100){nodes{id url author{login avatarUrl __typename} createdAt body isMinimized}}}}}";
 const REPLY_MUTATION =
   "mutation($id:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$body}){comment{id}}}";
 const RESOLVE_MUTATION = "mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}";
@@ -143,6 +147,41 @@ export class InboxPrThreadsService {
     if (host.kind === "gitlab") return gitlabThreads(this.gitlab, host, number);
     const { gql, repo } = await this.open(projectId);
     return this.read(gql, repo, number);
+  }
+
+  /** The PR's conversation comments (GitHub only — GitLab notes are its threads); minimized ones are omitted. */
+  async conversation(projectId: string, number: number): Promise<InboxPrConversationComment[]> {
+    const host = await this.hostLink(projectId);
+    if (host.kind === "gitlab") return [];
+    const { gql, repo } = await this.open(projectId);
+    const [owner, name] = repo.split("/");
+    const data = await gql<{
+      viewer?: { login: string } | null;
+      repository: {
+        pullRequest: {
+          comments: {
+            nodes: (ConversationCommentLike & {
+              id: string;
+              url?: string;
+              body: string;
+              author: { login: string; avatarUrl: string; __typename?: string } | null;
+            })[];
+          };
+        } | null;
+      } | null;
+    }>(CONVERSATION_QUERY, { owner, name, n: number });
+    const nodes = data.repository?.pullRequest?.comments.nodes ?? [];
+    const awaiting = new Set(awaitingConversationComments(data.viewer?.login, nodes));
+    return nodes
+      .filter((c) => !c.isMinimized)
+      .map((c) => ({
+        id: c.id,
+        author: c.author && { login: c.author.login, avatarUrl: c.author.avatarUrl },
+        createdAt: c.createdAt,
+        body: c.body,
+        ...(c.url ? { url: c.url } : {}),
+        awaiting: awaiting.has(c),
+      }));
   }
 
   async reply(

@@ -192,6 +192,16 @@ export class InboxController {
           return mapThreadsError(error);
         }
       },
+      getInboxPrConversation: async ({ params }) => {
+        try {
+          return {
+            status: 200 as const,
+            body: await this.threads.conversation(params.projectId, params.number),
+          };
+        } catch (error) {
+          return mapThreadsError(error);
+        }
+      },
       replyInboxPrThread: async ({ params, body }) => {
         try {
           return {

@@ -249,6 +249,12 @@ export const InboxPrSchema = z.object({
    * does not re-address it. Read and absent together with `unresolvedThreads`.
    */
   awaitingThreads: z.number().int().nonnegative().optional(),
+  /**
+   * PR conversation (issue) comments waiting on the operator — a heuristic, see
+   * `awaitingConversationComments`. Separate from `awaitingThreads`: it never drives
+   * the PR automation's auto-address.
+   */
+  awaitingComments: z.number().int().nonnegative().optional(),
   /** todo-11 — the latest ZIBBY rebase of this PR (see `PrRebaseStateSchema`). */
   rebase: z.object({ taskId: z.string().min(1), state: PrRebaseStateSchema }).optional(),
   /** PR inbox redesign — the latest ZIBBY "Address review comments" task of this PR. */
@@ -374,6 +380,14 @@ export const InboxPrThreadCommentSchema = z.object({
   body: z.string(),
 });
 export type InboxPrThreadComment = z.infer<typeof InboxPrThreadCommentSchema>;
+
+/** One top-level PR conversation comment; `awaiting` = it waits on the operator's reply. */
+export const InboxPrConversationCommentSchema = InboxPrThreadCommentSchema.extend({
+  url: z.string().optional(),
+  awaiting: z.boolean(),
+});
+export type InboxPrConversationComment = z.infer<typeof InboxPrConversationCommentSchema>;
+export const InboxPrConversationCommentsSchema = z.array(InboxPrConversationCommentSchema);
 
 /** One review thread: a GitHub GraphQL node id (`PRRT_…`) or a GitLab discussion id (40 hex). */
 export const InboxPrThreadSchema = z.object({

@@ -240,6 +240,7 @@ describe("InboxService.listPrs", () => {
     opts: {
       changesRequested?: boolean;
       graphqlThreads?: unknown[];
+      graphqlComments?: unknown[];
       graphqlStatus?: number;
       reviewDecision?: string | null;
       graphqlBody?: unknown;
@@ -277,6 +278,7 @@ describe("InboxService.listPrs", () => {
               repository: {
                 pullRequest: {
                   reviewThreads: { nodes: graphqlThreads },
+                  comments: { nodes: opts.graphqlComments ?? [] },
                   reviewDecision: opts.reviewDecision,
                 },
               },
@@ -882,6 +884,26 @@ describe("InboxService.listPrs", () => {
     });
     const pr3 = (await service.listPrs()).prs.find((p) => p.number === 3);
     expect(pr3?.unresolvedThreads).toBe(2);
+    expect(pr3?.awaitingThreads).toBe(1);
+  });
+
+  it("counts conversation comments awaiting me separately from threads (awaitingComments)", async () => {
+    const c = (login: string, createdAt: string, extra: object = {}) => ({
+      author: { login, __typename: "User" },
+      createdAt,
+      ...extra,
+    });
+    const { service } = build([], {
+      changesRequested: true,
+      graphqlComments: [
+        c("bob", "2026-10-01T00:00:00Z"), // before my reply
+        c("Me", "2026-10-02T00:00:00Z"),
+        c("bob", "2026-10-03T00:00:00Z"),
+        c("ci", "2026-10-03T00:00:00Z", { author: { login: "ci", __typename: "Bot" } }),
+      ],
+    });
+    const pr3 = (await service.listPrs()).prs.find((p) => p.number === 3);
+    expect(pr3?.awaitingComments).toBe(1);
     expect(pr3?.awaitingThreads).toBe(1);
   });
 

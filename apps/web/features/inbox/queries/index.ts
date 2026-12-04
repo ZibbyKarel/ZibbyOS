@@ -3,3 +3,7 @@ export { getInboxPrsQueryKey, getInboxRootKey, useInboxPrsQuery } from "./useInb
 export { getInboxPrDiffQueryKey, useInboxPrDiffQuery } from "./useInboxPrDiffQuery";
 export { getInboxPrThreadsQueryKey, useInboxPrThreadsQuery } from "./useInboxPrThreadsQuery";
 export { getInboxPrReviewersQueryKey, useInboxPrReviewersQuery } from "./useInboxPrReviewersQuery";
+export {
+  getInboxPrConversationQueryKey,
+  useInboxPrConversationQuery,
+} from "./useInboxPrConversationQuery";

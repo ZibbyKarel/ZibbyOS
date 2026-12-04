@@ -6,6 +6,7 @@ import {
   AddressInboxPrCommentsInputSchema,
   FixInboxPrCiInputSchema,
   InboxItemsResponseSchema,
+  InboxPrConversationCommentsSchema,
   InboxPrDiffSchema,
   InboxPrReviewersSchema,
   InboxPrThreadSchema,
@@ -174,6 +175,21 @@ export const inboxContract = c.router(
         502: ErrorSchema,
       },
       summary: "List one PR's review threads from GitHub",
+    },
+    getInboxPrConversation: {
+      method: "GET",
+      path: "/inbox/prs/:projectId/:number/conversation",
+      pathParams: z.object({
+        projectId: z.string().min(1),
+        number: z.coerce.number().int().positive(),
+      }),
+      responses: {
+        200: InboxPrConversationCommentsSchema,
+        404: ErrorSchema,
+        422: ErrorSchema,
+        502: ErrorSchema,
+      },
+      summary: "List one PR's conversation comments (GitHub; empty on GitLab)",
     },
     replyInboxPrThread: {
       method: "POST",

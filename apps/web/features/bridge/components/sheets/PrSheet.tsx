@@ -58,9 +58,11 @@ import { isFix, isFixCi, isMine } from "../../../inbox/state/prActions";
 import { EntityRunList, prRunTone } from "../../../runs/components/EntityRunList";
 import { prChatAbout } from "../../../inbox/prChatAbout";
 import { PrReviewers } from "../../../inbox/components/PrReviewers";
+import { PrConversation } from "../../../inbox/components/PrConversation";
 import { PrThreads, type ThreadDraft } from "../../../inbox/components/PrThreads";
 import {
   useInboxItemsQuery,
+  useInboxPrConversationQuery,
   useInboxPrDiffQuery,
   useInboxPrReviewersQuery,
   useInboxPrThreadsQuery,
@@ -279,6 +281,7 @@ export function PrSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
   const { data: diff } = useInboxPrDiffQuery(pr?.projectId, pr?.number);
   const files = useMemo(() => diffFiles(diff?.diff ?? ""), [diff]);
   const { data: threads } = useInboxPrThreadsQuery(pr?.projectId, pr?.number);
+  const { data: conversation } = useInboxPrConversationQuery(pr?.projectId, pr?.number);
   const [drafts, setDrafts] = useState<Record<string, ThreadDraft>>({});
   const { data: reviewers } = useInboxPrReviewersQuery(pr?.projectId, pr?.number);
   const hasReviewers = Boolean(reviewers && (reviewers.teams.length || reviewers.users.length));
@@ -600,6 +603,11 @@ export function PrSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
             onDraftsChange={setDrafts}
             projectId={pr.projectId}
           />
+        </SheetSection>
+      ) : null}
+      {conversation?.length ? (
+        <SheetSection>
+          <PrConversation now={now} number={pr.number} projectId={pr.projectId} />
         </SheetSection>
       ) : null}
       <SheetSection>

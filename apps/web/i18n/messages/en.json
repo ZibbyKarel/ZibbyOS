@@ -3886,6 +3886,12 @@
     "tokenAction": "Open the integration and update the token."
   },
   "inboxPage": {
+    "conversation": {
+      "title": "Conversation comments ({count})",
+      "awaiting": "waiting on you",
+      "openOnGithub": "Open on GitHub",
+      "unknownAuthor": "unknown"
+    },
     "kicker": {
       "overview": "Inbox — overview",
       "issues": "Inbox — issues",
