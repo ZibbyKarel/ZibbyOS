@@ -22,7 +22,7 @@ export function useSectionHotkeys(hrefs: readonly string[], enabled = true): voi
         return;
       }
       event.preventDefault();
-      router.push(href);
+      router.push(href as never);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
