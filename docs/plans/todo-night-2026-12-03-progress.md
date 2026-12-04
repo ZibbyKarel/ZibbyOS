@@ -21,8 +21,18 @@ Ends with `pnpm release:minor`.
 | E1 | 51, 50, 43 autonomy/rules | done (51 already shipped fce43fb4b) | |
 | F1 | 41, 61 PR detail | done | |
 | F2 | 46 stack rebase | done (recipes in iCloud) | |
-| G1 | 9 Printables/Etsy services | running | |
+| G1 | 9 Printables/Etsy services | done (recipes in iCloud only; operator sets up Etsy shop, connects services, runs backfills) | |
 | G2 | 28 multi-company phase 1 | done (phase 1) | |
-| G3 | 59 Instagram | pending | |
+| G3 | 59 Instagram | done (already implemented earlier) | |
 
 ## Decisions / deferred
+
+- #52 GitLab avatar: initial fallback only; real avatars likely need VPN/session (glab proxy = follow-up).
+- #63 browser live view is read-only; hand-made playwright-*.json configs and connect/login stay headed.
+- #57 previews cover direct children only (no grandchildren).
+- #46 stack update untested live; no in-flight guard against double start.
+- #28 phase 1 only; units without a company are armed on every machine.
+- #35 chat-created goals forced to enabled:false; ceiling/enabled changes denied via self-API.
+- #9 Etsy default price $4.99 and per-listing $0.20 fee gated by approval; Etsy/Printables UI labels unverified.
+- Pre-existing test failures: DS density.test.tsx (localStorage under Node 26), 2 goal-engine tests.
+
