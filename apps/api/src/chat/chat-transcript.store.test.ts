@@ -26,6 +26,48 @@ describe("ChatTranscriptStore", () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
+  it("updateMeta serialises concurrent writers: 50 increments end at 50", async () => {
+    const id = await store.ensureConversation("conv-lock");
+    await Promise.all(
+      Array.from({ length: 50 }, () =>
+        store.updateMeta(id, (m) => ({
+          ...m,
+          title: String(Number(m.title ?? "0") + 1),
+        })),
+      ),
+    );
+    const raw = JSON.parse(await fs.readFile(path.join(dir, `${id}.meta.json`), "utf8"));
+    expect(raw.title).toBe("50");
+  });
+
+  it("meta written before the queue existed reads as an empty, not-held queue", async () => {
+    await fs.writeFile(
+      path.join(dir, "conv-old.meta.json"),
+      JSON.stringify({
+        conversationId: "conv-old",
+        sessionId: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      }),
+    );
+    expect(await store.getQueue("conv-old")).toEqual({ queue: [], held: false });
+    expect(await store.getQueue("conv-missing")).toEqual({ queue: [], held: false });
+  });
+
+  it("clearConversation and setSessionId keep the queue", async () => {
+    const id = await store.ensureConversation("conv-keep");
+    const entry = {
+      turnId: "t1",
+      body: { text: "later" },
+      profile: "interactive" as const,
+      at: "2026-12-05T10:00:00.000Z",
+    };
+    await store.updateMeta(id, (m) => ({ ...m, queue: [entry], queueHeld: true }));
+    await store.setSessionId(id, "sess");
+    await store.clearConversation(id);
+    expect(await store.getQueue(id)).toEqual({ queue: [entry], held: true });
+  });
+
   it("appendMessageOnce appends a message id once and skips a repeat", async () => {
     const id = await store.ensureConversation("conv-once");
     expect(await store.appendMessageOnce(id, msg({ id: "asst_t1", role: "assistant" }))).toBe(true);

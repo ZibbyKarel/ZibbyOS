@@ -2136,27 +2136,6 @@ describe("durable turns", () => {
     expect(await asst("c-ps")).toHaveLength(1);
   });
 
-  it("two concurrent interactive sends: exactly one spawns, the other gets 409 and writes nothing", async () => {
-    const svc = makeSession();
-    svc.onSpawn = (f) => writeFileSync(f, `${INIT}\n`);
-    const send = (text: string) =>
-      svc.sendMessage({ conversationId: "c-cc", text }, NOW2, "interactive");
-    const [a, b] = await Promise.allSettled([send("jedna"), send("dva")]);
-    const results = [a, b];
-    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    const rejected = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
-    expect(rejected.reason).toMatchObject({ status: 409 });
-    await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
-    const users = (await store.readTranscript("c-cc")).messages.filter((m) => m.role === "user");
-    expect(users).toHaveLength(1);
-    // busy while running, and the reservation does not leak once the turn is stopped
-    await vi.waitFor(() => expect(svc.snapshotFor("c-cc")?.type).toBe("snapshot"));
-    expect(svc.isConversationBusy("c-cc")).toBe(true);
-    vi.spyOn(process, "kill").mockImplementation(() => true);
-    await svc.stopTurn("c-cc");
-    expect(svc.isConversationBusy("c-cc")).toBe(false);
-  });
-
   it("a failed start releases the reservation", async () => {
     const svc = makeSession();
     svc.onSpawn = () => {
@@ -2185,5 +2164,208 @@ describe("durable turns", () => {
     await makeSession().onModuleInit();
     expect(kill.mock.calls.filter(([p]) => Math.abs(Number(p)) === 2_000_000_002)).toEqual([]);
     expect(await turnStore.get("t-u-old")).toBeNull(); // still settled as superseded
+  });
+  describe("queue", () => {
+    const userTexts = async (conv: string) =>
+      (await store.readTranscript(conv)).messages
+        .filter((m) => m.role === "user")
+        .map((m) => m.text);
+    const deadIds = new Set<string>();
+    /** Liveness per turn instead of the global `dead` flag. */
+    const perTurnLiveness = (): void => {
+      vi.mocked(turnStore.liveness).mockImplementation((r) =>
+        Promise.resolve(deadIds.has(r.turnId) ? ("dead" as const) : ("alive" as const)),
+      );
+    };
+    /** Finish a running interactive turn successfully (RESULT line + process gone). */
+    const finishOk = (outFile: string, turnId: string): void => {
+      appendFileSync(outFile, `${RESULT}\n`);
+      deadIds.add(turnId);
+    };
+    const outFiles: string[] = [];
+    const sessionWithSpawns = (): DurableSession => {
+      const svc = makeSession();
+      svc.onSpawn = (f) => {
+        outFiles.push(f);
+        writeFileSync(f, `${INIT}\n${delta("Půl")}\n`);
+      };
+      return svc;
+    };
+    const send = (svc: DurableSession, text: string, conv = "c-q") =>
+      svc.sendMessage({ conversationId: conv, text }, NOW2, "interactive");
+
+    beforeEach(() => {
+      deadIds.clear();
+      outFiles.length = 0;
+      perTurnLiveness();
+      vi.spyOn(process, "kill").mockImplementation(() => true);
+    });
+
+    it("a send while a turn runs is queued: fresh turnId, no user message yet, persisted", async () => {
+      const svc = sessionWithSpawns();
+      const first = await send(svc, "jedna");
+      const second = await send(svc, "dva");
+      expect(second).toMatchObject({ conversationId: "c-q", queued: true, queuePosition: 1 });
+      expect(second.turnId).not.toBe(first.turnId);
+      expect(first.queued).toBeUndefined();
+      expect(await userTexts("c-q")).toEqual(["jedna"]);
+      const q = await store.getQueue("c-q");
+      expect(q.held).toBe(false);
+      expect(q.queue).toMatchObject([{ turnId: second.turnId, profile: "interactive" }]);
+      expect(svc.spawns).toHaveLength(1);
+      const third = await send(svc, "tři");
+      expect(third).toMatchObject({ queued: true, queuePosition: 2 });
+    });
+
+    it("two concurrent sends to an idle conversation: one turn, one queued entry", async () => {
+      const svc = sessionWithSpawns();
+      const results = await Promise.all([send(svc, "a", "c-cc2"), send(svc, "b", "c-cc2")]);
+      expect(results.filter((r) => r.queued)).toHaveLength(1);
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+      expect(await userTexts("c-cc2")).toHaveLength(1);
+      expect((await store.getQueue("c-cc2")).queue).toHaveLength(1);
+    });
+
+    it("an ok settle starts the queued message automatically (its turnId carries the done)", async () => {
+      const svc = sessionWithSpawns();
+      const first = await send(svc, "jedna");
+      const second = await send(svc, "dva");
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+      finishOk(outFiles[0] ?? "", first.turnId);
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(2));
+      expect(await userTexts("c-q")).toEqual(["jedna", "dva"]);
+      expect((await store.getQueue("c-q")).queue).toEqual([]);
+      expect(seen.filter((e) => e.type === "done").map((e) => e.turnId)).toEqual([first.turnId]);
+      await vi.waitFor(async () =>
+        expect((await turnStore.get(second.turnId))?.status).toBe("running"),
+      );
+      finishOk(outFiles[1] ?? "", second.turnId);
+      await vi.waitFor(() =>
+        expect(seen.filter((e) => e.type === "done").map((e) => e.turnId)).toEqual([
+          first.turnId,
+          second.turnId,
+        ]),
+      );
+    });
+
+    it("a stopped turn holds the queue; resume starts the first entry, then the rest follows", async () => {
+      const svc = sessionWithSpawns();
+      await send(svc, "jedna");
+      const second = await send(svc, "dva");
+      await send(svc, "tři");
+      await vi.waitFor(() => expect(svc.snapshotFor("c-q")?.type).toBe("snapshot"));
+      expect(await svc.stopTurn("c-q")).toEqual({ stopped: true });
+      expect(await svc.getQueue("c-q")).toMatchObject({ held: true });
+      expect((await svc.getQueue("c-q")).queue).toHaveLength(2);
+      await new Promise((r) => setTimeout(r, 50));
+      expect(svc.spawns).toHaveLength(1);
+      // a NEW message while held goes behind, never ahead
+      const fourth = await send(svc, "čtyři");
+      expect(fourth).toMatchObject({ queued: true, queuePosition: 3 });
+      expect(svc.spawns).toHaveLength(1);
+      expect(await svc.resumeQueue("c-q")).toEqual({ conversationId: "c-q", resumed: true });
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(2));
+      expect(await userTexts("c-q")).toEqual(["jedna", "dva"]);
+      expect((await svc.getQueue("c-q")).held).toBe(false);
+      expect((await turnStore.get(second.turnId))?.status).toBe("running");
+    });
+
+    it("an errored turn holds the queue", async () => {
+      const svc = sessionWithSpawns();
+      const first = await send(svc, "jedna");
+      await send(svc, "dva");
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+      // process died without a result line = error
+      deadIds.add(first.turnId);
+      await vi.waitFor(async () => expect((await svc.getQueue("c-q")).held).toBe(true));
+      expect(svc.spawns).toHaveLength(1);
+      expect(await userTexts("c-q")).toEqual(["jedna"]);
+    });
+
+    it("resumeQueue on an empty queue is a no-op; removeQueuedMessage is idempotent", async () => {
+      const svc = sessionWithSpawns();
+      expect(await svc.resumeQueue("c-q")).toEqual({ conversationId: "c-q", resumed: false });
+      await send(svc, "jedna");
+      const second = await send(svc, "dva");
+      await svc.removeQueuedMessage("c-q", second.turnId);
+      await svc.removeQueuedMessage("c-q", second.turnId);
+      await svc.removeQueuedMessage("c-q", "turn-unknown");
+      expect((await svc.getQueue("c-q")).queue).toEqual([]);
+    });
+
+    it("removing an entry that was already sent does not crash", async () => {
+      const svc = sessionWithSpawns();
+      const first = await send(svc, "jedna");
+      const second = await send(svc, "dva");
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+      finishOk(outFiles[0] ?? "", first.turnId);
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(2));
+      await expect(svc.removeQueuedMessage("c-q", second.turnId)).resolves.toBeUndefined();
+      expect(await userTexts("c-q")).toEqual(["jedna", "dva"]);
+    });
+
+    it("the queue survives a re-instantiation over the same chat dir and is returned as ChatQueuedMessage", async () => {
+      const svc = sessionWithSpawns();
+      await send(svc, "jedna");
+      const second = await send(svc, "dva");
+      svc.onModuleDestroy();
+      const again = makeSession();
+      expect(await again.getQueue("c-q")).toEqual({
+        held: false,
+        queue: [
+          { turnId: second.turnId, text: "dva", at: NOW2.toISOString(), profile: "interactive" },
+        ],
+      });
+    });
+
+    it("clearing the conversation keeps the queue", async () => {
+      const svc = sessionWithSpawns();
+      await send(svc, "jedna");
+      await send(svc, "dva");
+      await store.clearConversation("c-q");
+      expect((await svc.getQueue("c-q")).queue).toHaveLength(1);
+    });
+
+    it("an unknown skillId is a 404 before anything is written or queued, even while busy", async () => {
+      const svc = sessionWithSpawns();
+      await send(svc, "jedna");
+      await expect(
+        svc.sendMessage(
+          { conversationId: "c-q", text: "x", skillId: "ghost" },
+          NOW2,
+          "interactive",
+        ),
+      ).rejects.toBeInstanceOf(SkillNotFoundError);
+      expect((await svc.getQueue("c-q")).queue).toEqual([]);
+    });
+
+    it("a remote message to a busy conversation is queued and starts when the turn ends", async () => {
+      const svc = makeSession();
+      svc.hang = true;
+      const procs: ClaudeProcess[] = [];
+      const real = (svc as unknown as { createProcess(...a: unknown[]): ClaudeProcess })
+        .createProcess;
+      vi.spyOn(
+        svc as unknown as { createProcess(...a: unknown[]): ClaudeProcess },
+        "createProcess",
+      ).mockImplementation((...a: unknown[]) => {
+        const p = real.apply(svc, a);
+        procs.push(p);
+        return p;
+      });
+      const first = await svc.sendMessage({ conversationId: "c-rem", text: "slack 1" }, NOW2);
+      const second = await svc.sendMessage({ conversationId: "c-rem", text: "slack 2" }, NOW2);
+      expect(second).toMatchObject({ queued: true, queuePosition: 1 });
+      expect((await store.getQueue("c-rem")).queue[0]).toMatchObject({ profile: "remote" });
+      await vi.waitFor(() => expect(procs).toHaveLength(1));
+      (procs[0] as unknown as EventEmitter).emit("close", 0);
+      await vi.waitFor(() => expect(procs).toHaveLength(2));
+      expect(await userTexts("c-rem")).toEqual(["slack 1", "slack 2"]);
+      expect(seen.filter((e) => e.type === "done").map((e) => e.turnId)).toContain(first.turnId);
+      (procs[1] as unknown as EventEmitter).emit("close", 0);
+      await vi.waitFor(() =>
+        expect(seen.filter((e) => e.type === "done").map((e) => e.turnId)).toContain(second.turnId),
+      );
+    });
   });
 });

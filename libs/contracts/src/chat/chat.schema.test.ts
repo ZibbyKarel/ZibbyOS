@@ -9,11 +9,15 @@ import {
   ChatGateDecisionSchema,
   ChatMentionTargetSchema,
   ChatMessageSchema,
+  ChatQueueSchema,
+  ChatQueuedMessageSchema,
+  ChatResumeQueueResultSchema,
   ChatStopResultSchema,
   ChatToolEventSchema,
   ChatWidgetSchema,
   RenameChatConversationBodySchema,
   SendChatMessageBodySchema,
+  SendChatMessageResultSchema,
 } from "./chat.schema";
 
 describe("ChatToolEventSchema.name (T11 finding #7)", () => {
@@ -439,6 +443,53 @@ describe("ChatStopResultSchema", () => {
     expect(
       ChatMessageSchema.safeParse({ id: "m", role: "assistant", text: "x", at: "2026-01-01" })
         .success,
+    ).toBe(true);
+  });
+});
+
+describe("chat queue schemas", () => {
+  it("SendChatMessageResult accepts queued + queuePosition and still parses the old shape", () => {
+    expect(
+      SendChatMessageResultSchema.safeParse({ conversationId: "c", turnId: "t" }).success,
+    ).toBe(true);
+    expect(
+      SendChatMessageResultSchema.parse({
+        conversationId: "c",
+        turnId: "t",
+        queued: true,
+        queuePosition: 1,
+      }),
+    ).toMatchObject({ queued: true, queuePosition: 1 });
+    expect(
+      SendChatMessageResultSchema.safeParse({
+        conversationId: "c",
+        turnId: "t",
+        queuePosition: 1.5,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("ChatQueuedMessage carries an optional profile; ChatQueue needs held", () => {
+    expect(ChatQueuedMessageSchema.safeParse({ turnId: "t", text: "x", at: "now" }).success).toBe(
+      true,
+    );
+    expect(
+      ChatQueuedMessageSchema.safeParse({ turnId: "t", text: "x", at: "now", profile: "remote" })
+        .success,
+    ).toBe(true);
+    expect(ChatQueueSchema.safeParse({ queue: [] }).success).toBe(false);
+    expect(ChatQueueSchema.safeParse({ queue: [], held: true }).success).toBe(true);
+  });
+
+  it("the body never accepts a profile", () => {
+    expect(
+      SendChatMessageBodySchema.parse({ text: "x", profile: "interactive" }),
+    ).not.toHaveProperty("profile");
+  });
+
+  it("ChatResumeQueueResult is { conversationId, resumed }", () => {
+    expect(
+      ChatResumeQueueResultSchema.safeParse({ conversationId: "c", resumed: false }).success,
     ).toBe(true);
   });
 });

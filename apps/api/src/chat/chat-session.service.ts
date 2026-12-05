@@ -24,6 +24,8 @@ import {
   type ChatMessage,
   type ChatModel,
   ChatModelSchema,
+  type ChatQueue,
+  type ChatResumeQueueResult,
   type Project,
   type SendChatMessageBody,
   type SendChatMessageResult,
@@ -75,7 +77,7 @@ import {
 } from "./opencode-event-stream";
 import { ChatToolResultRegistry } from "./chat-tool-result.registry";
 import { describeTarget } from "./chat-tools.service";
-import { CHAT_DIR, ChatTranscriptStore } from "./chat-transcript.store";
+import { CHAT_DIR, ChatTranscriptStore, type QueuedTurn } from "./chat-transcript.store";
 import type { ChatTurnEvent } from "./chat-events.service";
 
 /** How to spawn a non-default (opencode) turn; absent = `claude` with the API's env. */
@@ -128,6 +130,9 @@ interface DurableTurnStart {
   tier?: ChatModel;
   clearTurnState: () => void;
 }
+
+/** How a `runTurn` call ended: `started` = a durable turn now runs on its own and settles later. */
+type TurnRunOutcome = "done" | "error" | "started";
 
 /** How often a detached turn's liveness is checked (no `close` event after a re-attach). */
 const DURABLE_POLL_MS = 500;
@@ -462,9 +467,66 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     now: Date = new Date(),
     profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
   ): Promise<SendChatMessageResult> {
-    // TODO 13: resolve every tag BEFORE anything is written — an unknown id must fail
-    // the request (404 in ChatController) without minting a conversation or leaving an
-    // orphan user turn.
+    // Validate every tag BEFORE anything is written or queued: an unknown id fails the
+    // request (404 in ChatController) without minting a conversation or an orphan entry.
+    const resolved = await this.resolveTurnTags(body);
+    const conversationId = await this.store.ensureConversation(body.conversationId, now);
+    const turnId = collisionResistantId("turn");
+    const entry: QueuedTurn = { turnId, body, profile, at: now.toISOString() };
+    // One turn per conversation. Check-and-claim is synchronous (no await between them),
+    // so of two near-simultaneous sends exactly one claims and the other queues.
+    if (this.isConversationBusy(conversationId)) return this.enqueue(conversationId, entry);
+    this.reserved.set(conversationId, turnId);
+    let waiting: { queue: QueuedTurn[]; held: boolean };
+    try {
+      waiting = await this.store.getQueue(conversationId);
+      // A held or non-empty queue means this message goes behind it, never ahead.
+      if (waiting.held || waiting.queue.length > 0) {
+        return await this.enqueue(conversationId, entry, turnId);
+      }
+    } catch (error) {
+      this.releaseReservation(conversationId, turnId);
+      throw error;
+    }
+    return this.beginTurn(conversationId, entry, now, resolved);
+  }
+
+  /**
+   * Persist `entry` at the back of the conversation's queue and report its place. The caller
+   * may hold a reservation (`ownReservation` = its turnId): it is handed back here, after
+   * the entry is stored. A queue that is neither held nor behind a running turn is drained.
+   */
+  private async enqueue(
+    conversationId: string,
+    entry: QueuedTurn,
+    ownReservation?: string,
+  ): Promise<SendChatMessageResult> {
+    let position = 0;
+    let held = false;
+    try {
+      await this.store.updateMeta(conversationId, (meta) => {
+        const queue = [...(meta.queue ?? []), entry];
+        position = queue.length;
+        held = meta.queueHeld ?? false;
+        return { ...meta, queue };
+      });
+    } finally {
+      if (ownReservation) this.releaseReservation(conversationId, ownReservation);
+    }
+    // The running turn may have settled between our busy check and the write above.
+    if (!held && !this.isConversationBusy(conversationId)) void this.drainQueue(conversationId);
+    return {
+      conversationId,
+      turnId: entry.turnId,
+      queued: true,
+      queuePosition: position,
+    };
+  }
+
+  /** Resolve a body's `/skill`, `#project`, `#company`, `#team` tags (unknown id throws). */
+  private async resolveTurnTags(
+    body: SendChatMessageBody,
+  ): Promise<{ tags: ChatTurnTags; teamId: string | undefined }> {
     const [skill, project, company] = await Promise.all([
       body.skillId ? this.skills.get(body.skillId) : undefined,
       body.projectId ? this.projects.get(body.projectId) : undefined,
@@ -489,25 +551,136 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       ...(body.model ? { model: body.model } : {}),
     };
     // A tagged project scopes the KB to its own team unless a team is tagged explicitly.
-    const teamId = body.teamId ?? project?.teamId;
-    const conversationId = await this.store.ensureConversation(body.conversationId, now);
-    const turnId = collisionResistantId("turn");
-    // Interactive: one turn per conversation. Check-and-claim is synchronous (no await between
-    // them) and happens before the user message is written, so a 409 writes nothing.
-    const reservedHere = profile === "interactive";
-    if (reservedHere) {
-      if (this.isConversationBusy(conversationId)) {
-        throw new ConflictException(`Conversation ${conversationId} already has a running turn`);
-      }
-      this.reserved.set(conversationId, turnId);
-    }
-    const release = (): void => this.releaseReservation(conversationId, turnId);
+    return { tags, teamId: body.teamId ?? project?.teamId };
+  }
+
+  /**
+   * Start `entry` as a turn. The caller holds the reservation for `entry.turnId`; it is
+   * released here on failure and after `runTurn` returns (a durable turn then holds the
+   * conversation until it settles). `resolved` skips re-resolving tags already validated.
+   */
+  private async beginTurn(
+    conversationId: string,
+    entry: QueuedTurn,
+    now: Date,
+    resolved?: { tags: ChatTurnTags; teamId: string | undefined },
+  ): Promise<SendChatMessageResult> {
     try {
-      return await this.dispatchTurn(body, now, profile, conversationId, turnId, tags, teamId);
+      const { tags, teamId } = resolved ?? (await this.resolveTurnTags(entry.body));
+      return await this.dispatchTurn(
+        entry.body,
+        now,
+        entry.profile,
+        conversationId,
+        entry.turnId,
+        tags,
+        teamId,
+      );
     } catch (error) {
-      if (reservedHere) release();
+      this.releaseReservation(conversationId, entry.turnId);
       throw error;
     }
+  }
+
+  /**
+   * Start the first queued message when the conversation is idle and the queue is not
+   * held. Never throws: a message that cannot start (its tag vanished, spawn failed)
+   * goes back to the front, the queue is held and the failure surfaces as an `error`
+   * event of that message's turn. Returns whether a turn was started.
+   */
+  private async drainQueue(conversationId: string): Promise<boolean> {
+    if (this.isConversationBusy(conversationId)) return false;
+    const claim = collisionResistantId("claim");
+    this.reserved.set(conversationId, claim);
+    let entry: QueuedTurn | undefined;
+    try {
+      await this.store.updateMeta(conversationId, (meta) => {
+        if (meta.queueHeld || !meta.queue?.length) return meta;
+        const [first, ...rest] = meta.queue;
+        entry = first;
+        return { ...meta, queue: rest };
+      });
+    } catch (error) {
+      this.releaseReservation(conversationId, claim);
+      this.logger.error(`queue read of ${conversationId} failed: ${String(error)}`);
+      return false;
+    }
+    if (!entry) {
+      this.releaseReservation(conversationId, claim);
+      return false;
+    }
+    const next: QueuedTurn = entry;
+    this.reserved.set(conversationId, next.turnId);
+    try {
+      await this.beginTurn(conversationId, next, new Date());
+      return true;
+    } catch (error) {
+      this.logger.error(`queued turn ${next.turnId} failed to start: ${String(error)}`);
+      this.events.emit({
+        conversationId,
+        turnId: next.turnId,
+        type: "error",
+        message: "Zprávu z fronty se nepodařilo odeslat.",
+      });
+      await this.store
+        .updateMeta(conversationId, (meta) => ({
+          ...meta,
+          queue: [next, ...(meta.queue ?? [])],
+          queueHeld: true,
+        }))
+        .catch(() => undefined);
+      return false;
+    }
+  }
+
+  /**
+   * A turn of this conversation ended: after a successful one the queue moves on; after a
+   * stop or an error it is HELD (the operator decides). Never throws.
+   */
+  private async onTurnEnded(conversationId: string, outcome: "done" | "error"): Promise<void> {
+    try {
+      if (outcome === "done") {
+        await this.drainQueue(conversationId);
+      } else {
+        await this.store.updateMeta(conversationId, (meta) =>
+          meta.queue?.length && !meta.queueHeld ? { ...meta, queueHeld: true } : meta,
+        );
+      }
+    } catch (error) {
+      this.logger.error(`queue hand-over of ${conversationId} failed: ${String(error)}`);
+    }
+  }
+
+  /** The conversation's queue as the API returns it (never exposes the stored body). */
+  async getQueue(conversationId: string): Promise<ChatQueue> {
+    const { queue, held } = await this.store.getQueue(conversationId);
+    return {
+      held,
+      queue: queue.map((q) => ({
+        turnId: q.turnId,
+        text: q.body.text,
+        at: q.at,
+        profile: q.profile,
+      })),
+    };
+  }
+
+  /** Drop a queued message. Idempotent: unknown, or already sent, is a no-op. */
+  async removeQueuedMessage(conversationId: string, turnId: string): Promise<void> {
+    await this.store.updateMeta(conversationId, (meta) => {
+      const queue = (meta.queue ?? []).filter((q) => q.turnId !== turnId);
+      if (queue.length === (meta.queue ?? []).length) return meta;
+      // An emptied queue has nothing left to hold.
+      return { ...meta, queue, ...(queue.length === 0 ? { queueHeld: false } : {}) };
+    });
+  }
+
+  /** Release a held queue and start its first message (a running turn just takes its turn). */
+  async resumeQueue(conversationId: string): Promise<ChatResumeQueueResult> {
+    await this.store.updateMeta(conversationId, (meta) =>
+      meta.queueHeld ? { ...meta, queueHeld: false } : meta,
+    );
+    return { conversationId, resumed: await this.drainQueue(conversationId) };
   }
 
   private async dispatchTurn(
@@ -551,12 +724,17 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     // fresh timestamp (unchanged behaviour) while `body.teamId` threads through as
     // the turn's KB scope tag — Task 8, mirrors how `conversationId` already threads.
     void this.runTurn(conversationId, turnId, body.text, undefined, teamId, tags, profile)
-      .catch((error) => {
+      .catch((error): "error" => {
         this.logger.error(`chat turn ${turnId} failed: ${String(error)}`);
         this.events.emit({ conversationId, turnId, type: "error", message: "Něco se pokazilo." });
+        return "error";
       })
-      // Once runTurn returns an interactive turn is in `durable` (or failed): hand over.
-      .finally(() => this.releaseReservation(conversationId, turnId));
+      .then(async (outcome) => {
+        // Once runTurn returns an interactive turn is in `durable` (or failed): hand over.
+        this.releaseReservation(conversationId, turnId);
+        // A durable turn settles (and moves the queue) later; any other end is final now.
+        if (outcome !== "started") await this.onTurnEnded(conversationId, outcome);
+      });
 
     return { conversationId, turnId };
   }
@@ -1009,7 +1187,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     teamId?: string,
     tags?: ChatTurnTags,
     profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
-  ): Promise<void> {
+  ): Promise<TurnRunOutcome> {
     const interactive = profile === "interactive";
     const clearTurnState = (): void => this.clearConversationTurnState(conversationId);
     // A24: the turn's engine = the `@agent`'s override ?? the global `aiEngine`; on
@@ -1040,7 +1218,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         clearTurnState();
         const message = error instanceof Error ? error.message : String(error);
         this.events.emit({ conversationId, turnId, type: "error", message });
-        return;
+        return "error";
       }
     }
     // Interactive turns are detached to a file and outlive this call (and this API).
@@ -1056,7 +1234,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         tier,
         clearTurnState,
       });
-      return;
+      return "started";
     }
     let opencodeTurn: Awaited<ReturnType<ChatSessionService["buildOpencodeTurn"]>> | undefined;
     if (engine.engine === "opencode") {
@@ -1228,7 +1406,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     }
     if (errored && !accumulated) {
       this.events.emit({ conversationId, turnId, type: "error", message: errored });
-      return;
+      return "error";
     }
 
     // A non-enum ZIBBY_CHAT_MODEL env value still runs, but is not recorded.
@@ -1244,6 +1422,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     };
     await this.store.appendMessage(conversationId, assistant);
     this.events.emit({ conversationId, turnId, type: "done", text: accumulated });
+    return "done";
   }
 
   /**
@@ -1534,6 +1713,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     } catch (cleanupError) {
       this.logger.error(`turn ${turnId} cleanup failed: ${String(cleanupError)}`);
     }
+    await this.onTurnEnded(conversationId, outcome === "done" ? "done" : "error");
   }
 
   /** Delete a turn's secret configs, its output file and its record. */
@@ -1557,7 +1737,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  /** True while an interactive turn is running for the conversation (Task 4 queues on this). */
+  /** True while a turn (interactive or remote) is running or claimed for the conversation. */
   isConversationBusy(conversationId: string): boolean {
     return this.durable.has(conversationId) || this.reserved.has(conversationId);
   }

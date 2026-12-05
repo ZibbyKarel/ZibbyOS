@@ -92,6 +92,21 @@ export class ChatController {
               },
             }
           : notFound(params.conversationId),
+      getQueue: async ({ params }) =>
+        (await this.store.conversationExists(params.conversationId))
+          ? { status: 200 as const, body: await this.session.getQueue(params.conversationId) }
+          : notFound(params.conversationId),
+      removeQueuedMessage: async ({ params }) => {
+        if (!(await this.store.conversationExists(params.conversationId))) {
+          return notFound(params.conversationId);
+        }
+        await this.session.removeQueuedMessage(params.conversationId, params.turnId);
+        return { status: 200 as const, body: { conversationId: params.conversationId } };
+      },
+      resumeQueue: async ({ params }) =>
+        (await this.store.conversationExists(params.conversationId))
+          ? { status: 200 as const, body: await this.session.resumeQueue(params.conversationId) }
+          : notFound(params.conversationId),
       createHandoff: async ({ body }) => {
         const handoff = await this.handoff.build(body);
         return handoff

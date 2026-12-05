@@ -456,8 +456,35 @@ export const SendChatMessageResultSchema = z.object({
   conversationId: z.string(),
   /** Identifies the assistant turn; tokens for it arrive over the SSE stream. */
   turnId: z.string(),
+  /** True when a turn was already running: the message waits in the conversation's queue. */
+  queued: z.boolean().optional(),
+  /** 1-based place in the queue (only with `queued`). */
+  queuePosition: z.number().int().optional(),
 });
 export type SendChatMessageResult = z.infer<typeof SendChatMessageResultSchema>;
+
+/** A message waiting for the conversation's running turn to finish (not yet in the transcript). */
+export const ChatQueuedMessageSchema = z.object({
+  turnId: z.string(),
+  text: z.string(),
+  at: z.string(),
+  /** Returned by the server only; a client never picks it. */
+  profile: z.enum(["interactive", "remote"]).optional(),
+});
+export type ChatQueuedMessage = z.infer<typeof ChatQueuedMessageSchema>;
+
+/** The conversation's queue; `held` = nothing auto-sends until resumed (after a stop / error). */
+export const ChatQueueSchema = z.object({
+  queue: z.array(ChatQueuedMessageSchema),
+  held: z.boolean(),
+});
+export type ChatQueue = z.infer<typeof ChatQueueSchema>;
+
+export const ChatResumeQueueResultSchema = z.object({
+  conversationId: z.string(),
+  resumed: z.boolean(),
+});
+export type ChatResumeQueueResult = z.infer<typeof ChatResumeQueueResultSchema>;
 
 /**
  * "Create task" from chat — hand the WHOLE conversation to a task, not just the

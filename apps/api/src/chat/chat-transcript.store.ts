@@ -7,6 +7,7 @@ import {
   type ChatMessage,
   ChatMessageSchema,
   type ChatTranscript,
+  type SendChatMessageBody,
 } from "@zibby/contracts";
 import {
   collisionResistantId,
@@ -15,6 +16,7 @@ import {
   safeJson,
   writeFileAtomic,
 } from "../shared/file-storage";
+import type { ChatTurnProfile } from "./chat-turn-profile";
 import type { AttachmentSetRefProvider } from "../tasks/attachment-set-ref-provider";
 
 /** DI token for the directory holding per-conversation chat transcripts. */
@@ -67,8 +69,16 @@ function makeSnippet(text: string, needle: string): string {
   return `${start > 0 ? "…" : ""}${flat.slice(start, end)}${end < flat.length ? "…" : ""}`;
 }
 
+/** A message waiting behind the conversation's running turn (not in the transcript yet). */
+export interface QueuedTurn {
+  turnId: string;
+  body: SendChatMessageBody;
+  profile: ChatTurnProfile;
+  at: string;
+}
+
 /** Sidecar meta for one conversation: the threaded `claude` session id lives here. */
-interface ConversationMeta {
+export interface ConversationMeta {
   conversationId: string;
   sessionId: string | null;
   /** A24 — the engine `sessionId` belongs to; absent = `claude` (meta from before engines). */
@@ -77,6 +87,10 @@ interface ConversationMeta {
   title?: string;
   createdAt: string;
   updatedAt: string;
+  /** Messages queued behind the running turn; absent = empty (meta from before the queue). */
+  queue?: QueuedTurn[];
+  /** After a stop / error nothing auto-sends until the operator resumes; absent = not held. */
+  queueHeld?: boolean;
 }
 
 /**
@@ -93,6 +107,8 @@ interface ConversationMeta {
 @Injectable()
 export class ChatTranscriptStore implements AttachmentSetRefProvider {
   private readonly logger = new Logger(ChatTranscriptStore.name);
+  /** Per-conversation tail of the meta write chain (see {@link updateMeta}). */
+  private readonly metaLocks = new Map<string, Promise<unknown>>();
 
   constructor(@Inject(CHAT_DIR) private readonly dir: string) {}
 
@@ -177,13 +193,46 @@ export class ChatTranscriptStore implements AttachmentSetRefProvider {
     now: Date = new Date(),
     engine: AiEngine = "claude",
   ): Promise<void> {
-    const meta = (await this.readMeta(conversationId)) ?? this.freshMeta(conversationId, now);
-    await this.writeMeta({
-      ...meta,
-      sessionId,
-      sessionEngine: engine,
-      updatedAt: now.toISOString(),
+    await this.updateMeta(
+      conversationId,
+      (meta) => ({ ...meta, sessionId, sessionEngine: engine, updatedAt: now.toISOString() }),
+      now,
+    );
+  }
+
+  /**
+   * Read-modify-write of a conversation's meta, serialised per conversation (a promise
+   * chain), so concurrent writers — session id, rename, queue — never lose each other's
+   * update. A missing meta starts from a fresh one; returning the input unchanged writes nothing. Every meta writer goes through here.
+   */
+  async updateMeta(
+    conversationId: string,
+    fn: (meta: ConversationMeta) => ConversationMeta,
+    now: Date = new Date(),
+  ): Promise<ConversationMeta> {
+    const prev = this.metaLocks.get(conversationId) ?? Promise.resolve();
+    const run = prev.then(async () => {
+      const existing = await this.readMeta(conversationId);
+      const meta = existing ?? this.freshMeta(conversationId, now);
+      const next = fn(meta);
+      // `fn` returning its input untouched is "nothing to change": skip the write.
+      if (existing && next === existing) return next;
+      await this.writeMeta(next);
+      return next;
     });
+    const tail = run.catch(() => undefined);
+    this.metaLocks.set(conversationId, tail);
+    void tail.then(() => {
+      if (this.metaLocks.get(conversationId) === tail) this.metaLocks.delete(conversationId);
+    });
+    return run;
+  }
+
+  /** The queued messages and whether the queue is held (empty / not held when unrecorded). */
+  async getQueue(conversationId: string): Promise<{ queue: QueuedTurn[]; held: boolean }> {
+    await this.metaLocks.get(conversationId);
+    const meta = await this.readMeta(conversationId);
+    return { queue: meta?.queue ?? [], held: meta?.queueHeld ?? false };
   }
 
   /**
@@ -250,8 +299,11 @@ export class ChatTranscriptStore implements AttachmentSetRefProvider {
     now: Date = new Date(),
   ): Promise<ChatConversationSummary | null> {
     if (!(await this.conversationExists(conversationId))) return null;
-    const meta = (await this.readMeta(conversationId)) ?? this.freshMeta(conversationId, now);
-    await this.writeMeta({ ...meta, title: oneLine(title), updatedAt: now.toISOString() });
+    await this.updateMeta(
+      conversationId,
+      (meta) => ({ ...meta, title: oneLine(title), updatedAt: now.toISOString() }),
+      now,
+    );
     return this.summarize(conversationId);
   }
 
@@ -283,15 +335,21 @@ export class ChatTranscriptStore implements AttachmentSetRefProvider {
     for (const file of this.conversationFiles(conversationId)) {
       await fs.copyFile(file, path.join(trash, path.basename(file))).catch(ignoreMissing);
     }
-    const old = await this.readMeta(conversationId);
     await writeFileAtomic(this.fileFor(conversationId), "");
     await fs.rm(this.distilledFile(conversationId), { force: true });
-    await this.writeMeta({
+    // The queue is the operator's typeahead, not conversation history: a clear keeps it.
+    await this.updateMeta(
       conversationId,
-      sessionId: null,
-      createdAt: old?.createdAt ?? now.toISOString(),
-      updatedAt: now.toISOString(),
-    });
+      (old) => ({
+        conversationId,
+        sessionId: null,
+        createdAt: old.createdAt,
+        updatedAt: now.toISOString(),
+        ...(old.queue?.length ? { queue: old.queue } : {}),
+        ...(old.queueHeld ? { queueHeld: old.queueHeld } : {}),
+      }),
+      now,
+    );
     return true;
   }
 
@@ -397,7 +455,7 @@ export class ChatTranscriptStore implements AttachmentSetRefProvider {
 
   private async ensureMeta(conversationId: string, now: Date): Promise<void> {
     if (await fileExists(this.metaFile(conversationId))) return;
-    await this.writeMeta(this.freshMeta(conversationId, now));
+    await this.updateMeta(conversationId, (meta) => meta, now);
   }
 
   private freshMeta(conversationId: string, now: Date): ConversationMeta {

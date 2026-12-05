@@ -220,6 +220,32 @@ describe("OperatorInboundService", () => {
     expect(session.calls).toHaveLength(0);
   });
 
+  it("a message queued behind a running turn still gets its answer (waiter matches on turnId)", async () => {
+    session.sendMessage = function (this: FakeSession, body) {
+      this.calls.push(body);
+      const conversationId = body.conversationId ?? "";
+      // Another turn finishes first; the queued one starts later under its own turnId.
+      setImmediate(() => {
+        events.emit({ conversationId, turnId: "t-running", type: "done", text: "cizí odpověď" });
+        setTimeout(
+          () =>
+            events.emit({ conversationId, turnId: "t-queued", type: "done", text: "Moje odpověď" }),
+          20,
+        );
+      });
+      return Promise.resolve({
+        conversationId,
+        turnId: "t-queued",
+        queued: true,
+        queuePosition: 1,
+      });
+    } as FakeSession["sendMessage"];
+    const events = (inbound as unknown as { events: ChatEventsService }).events;
+    await channel.fake.receive(msg({ text: "ve frontě" }));
+    expect(JSON.stringify(channel.fake.sent)).toContain("Moje odpověď");
+    expect(JSON.stringify(channel.fake.sent)).not.toContain("cizí odpověď");
+  });
+
   it("a dispatched task's run link rides on the answer", async () => {
     await store.writeSettings({
       ...(await store.readSettings()),
