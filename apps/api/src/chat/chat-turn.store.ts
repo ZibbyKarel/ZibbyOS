@@ -16,6 +16,7 @@ export interface ChatTurnRecord {
   conversationId: string;
   engine: AiEngine;
   profile: ChatTurnProfile;
+  /** 0 while the record is provisional (written before the spawn). */
   pid: number;
   /** `ps -o lstart= -p <pid>` at spawn — guards against pid reuse. */
   pidFingerprint: string;
@@ -125,7 +126,22 @@ export class ChatTurnStore {
    * dead = no such pid, or the pid now has a different start time (reuse);
    * unknown = `ps` failed — callers must NOT treat that as death.
    */
-  async liveness(r: ChatTurnRecord): Promise<"alive" | "dead" | "unknown"> {
+  async liveness(
+    r: ChatTurnRecord,
+    opts: { fingerprint?: boolean } = {},
+  ): Promise<"alive" | "dead" | "unknown"> {
+    // pid 0 = provisional record (written before the spawn): never probe it — `kill(0, …)`
+    // would address the API's own process group.
+    if (!(r.pid > 0)) return "dead";
+    if (opts.fingerprint === false) {
+      // Cheap poll: ESRCH is definitive; the `ps` start-time check runs on its own cadence.
+      try {
+        process.kill(r.pid, 0);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "EPERM") return "dead";
+      }
+      return "alive";
+    }
     return processLiveness(r.pid, r.pidFingerprint, (p) => this.readFingerprint(p));
   }
 

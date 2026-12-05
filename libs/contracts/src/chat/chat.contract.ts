@@ -74,7 +74,7 @@ export const chatContract = c.router(
       path: "/chat/conversations/:conversationId",
       pathParams: conversationPathParams,
       body: c.noBody(),
-      responses: { 200: ChatConversationRefSchema, 404: ErrorSchema },
+      responses: { 200: ChatConversationRefSchema, 404: ErrorSchema, 409: ErrorSchema },
       summary: "Soft-delete a conversation (moved to the chat trash, restorable)",
     },
     clearConversation: {
@@ -82,7 +82,7 @@ export const chatContract = c.router(
       path: "/chat/conversations/:conversationId/clear",
       pathParams: conversationPathParams,
       body: c.noBody(),
-      responses: { 200: ChatConversationRefSchema, 404: ErrorSchema },
+      responses: { 200: ChatConversationRefSchema, 404: ErrorSchema, 409: ErrorSchema },
       summary: "Snapshot a conversation to the trash, then empty it in place",
     },
     restoreConversation: {

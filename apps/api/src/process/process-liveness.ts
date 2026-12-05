@@ -2,14 +2,9 @@ import { execFile } from "node:child_process";
 
 export type Liveness = "alive" | "dead" | "unknown";
 
-/** `ps -o lstart= -p <pid>` (trimmed), or null when the process does not exist. */
-export function processFingerprint(pid: number): Promise<string | null> {
-  return new Promise((resolve) => {
-    execFile("ps", ["-o", "lstart=", "-p", String(pid)], (err, stdout) => {
-      const out = err ? "" : stdout.trim();
-      resolve(out || null);
-    });
-  });
+/** `ps -o lstart= -p <pid>` (trimmed), or null when the process does not exist or ps failed. */
+export async function processFingerprint(pid: number): Promise<string | null> {
+  return (await readProcessFingerprint(pid)) ?? null;
 }
 
 /**

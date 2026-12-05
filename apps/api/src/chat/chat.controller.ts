@@ -16,6 +16,13 @@ function notFound(conversationId: string) {
   return { status: 404 as const, body: { message: `Conversation ${conversationId} not found` } };
 }
 
+function busy(conversationId: string) {
+  return {
+    status: 409 as const,
+    body: { message: `Conversation ${conversationId} is running a turn` },
+  };
+}
+
 /**
  * Chat HTTP surface. The ts-rest handlers cover the request/response routes
  * (`POST /chat/messages`, `GET /chat/transcript`, `GET /chat/conversations`); the streaming of assistant
@@ -87,14 +94,22 @@ export class ChatController {
         );
         return summary ? { status: 200 as const, body: summary } : notFound(params.conversationId);
       },
-      deleteConversation: async ({ params }) =>
-        (await this.store.deleteConversation(params.conversationId))
+      deleteConversation: async ({ params }) => {
+        if (this.session.isConversationBusy(params.conversationId)) {
+          return busy(params.conversationId);
+        }
+        return (await this.store.deleteConversation(params.conversationId))
           ? { status: 200 as const, body: { conversationId: params.conversationId } }
-          : notFound(params.conversationId),
-      clearConversation: async ({ params }) =>
-        (await this.store.clearConversation(params.conversationId))
+          : notFound(params.conversationId);
+      },
+      clearConversation: async ({ params }) => {
+        if (this.session.isConversationBusy(params.conversationId)) {
+          return busy(params.conversationId);
+        }
+        return (await this.store.clearConversation(params.conversationId))
           ? { status: 200 as const, body: { conversationId: params.conversationId } }
-          : notFound(params.conversationId),
+          : notFound(params.conversationId);
+      },
       restoreConversation: async ({ params }) => {
         const summary = await this.store.restoreConversation(params.conversationId);
         return summary ? { status: 200 as const, body: summary } : notFound(params.conversationId);

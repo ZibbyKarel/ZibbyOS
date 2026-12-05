@@ -3,7 +3,9 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import { agentBaseEnv } from "../shared/agent-env";
 import { resolveVaultDir } from "../shared/data-dir";
+import { isPrimaryInstance } from "../shared/instance-role";
 import { promises as fs } from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import {
   ConflictException,
@@ -142,6 +144,7 @@ type TurnRunOutcome = "done" | "error" | "started";
 
 /** How often a detached turn's liveness is checked (no `close` event after a re-attach). */
 const DURABLE_POLL_MS = 500;
+const DURABLE_FINGERPRINT_MS = 15_000;
 
 /** Hard ceiling on one turn; a stuck `claude` is killed and the turn ends in error. */
 const TURN_TIMEOUT_MS = 120_000;
@@ -310,6 +313,8 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   protected readonly model = process.env.ZIBBY_CHAT_MODEL ?? "sonnet";
   /** Liveness-poll and tail cadence of durable turns; tests shorten them. */
   protected durablePollMs = DURABLE_POLL_MS;
+  /** How often a live turn's process start time is re-verified with `ps` (the poll is `kill 0`). */
+  protected durableFingerprintMs = DURABLE_FINGERPRINT_MS;
   protected durableTailMs = 150;
 
   constructor(
@@ -354,6 +359,10 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
    * orphaned (pid files), except the ones a live record owns.
    */
   async onModuleInit(): Promise<void> {
+    // A secondary instance (shared/instance-role) shares this chat dir with the primary,
+    // whose turns are alive right now: re-attaching, settling, signalling a superseded
+    // record or draining a queue here would double-run a turn. Only the primary recovers.
+    if (!isPrimaryInstance()) return;
     const attach: {
       record: ChatTurnRecord;
       alive: boolean;
@@ -1148,7 +1157,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   ): Promise<{ args: string[]; env: NodeJS.ProcessEnv; configFile: string; serverIds: string[] }> {
     const agent = await this.turnAgent(conversationId);
     const prompt = await this.buildPrompt(conversationId, agent, tags);
-    const cwd = tags?.project?.path ?? process.cwd();
+    const cwd = tags?.project?.path ?? (profile === "interactive" ? os.homedir() : process.cwd());
     const servers = await this.opencodeTurnServers(conversationId, cwd, teamId, turnToken);
     // Inline delegation, not a run: an `@agent` turn never spawns a task (as on Claude).
     // Denied by the config AND by the chat gate plugin (defence in depth).
@@ -1632,26 +1641,35 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       }
       const outputFile = turns.outputPath(turnId);
       await fs.mkdir(path.dirname(outputFile), { recursive: true });
-      ({ pid } = this.createDetachedProcess(command, args, tags?.project?.path, env, outputFile));
+      const cwd = tags?.project?.path ?? os.homedir();
       const modelTier = engine.engine === "opencode" ? ctx.tier : this.effectiveModel(tags);
-      const record: ChatTurnRecord = {
+      // Provisional record BEFORE the spawn (pid 0 = not spawned yet): a crash between the
+      // spawn and the pid being filled in still leaves a record the next boot settles.
+      const provisional: ChatTurnRecord = {
         turnId,
         conversationId,
         engine: engine.engine,
         profile: "interactive",
-        pid,
-        pidFingerprint: (await processFingerprint(pid)) ?? "",
+        pid: 0,
+        pidFingerprint: "",
         startedAt: new Date().toISOString(),
         outputFile,
         mcpToken: token,
         secretFiles,
-        ...(tags?.project?.path ? { cwd: tags.project.path } : {}),
+        cwd,
         ...(serverIds ? { serverIds } : {}),
         ...(modelTier ? { modelTier } : {}),
         ...(engine.model ? { engineModel: engine.model } : {}),
         status: "running",
       };
-      await turns.create(record);
+      await turns.create(provisional);
+      ({ pid } = this.createDetachedProcess(command, args, cwd, env, outputFile));
+      const record: ChatTurnRecord = {
+        ...provisional,
+        pid,
+        pidFingerprint: (await processFingerprint(pid)) ?? "",
+      };
+      await turns.update(turnId, { pid: record.pid, pidFingerprint: record.pidFingerprint });
       await this.attachDurable(record, true, true);
     } catch (error) {
       if (pid) {
@@ -1732,11 +1750,14 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     });
     const turns = this.turns;
     let checking = false;
+    let lastFingerprint = Date.now();
     d.poll = setInterval(() => {
       if (checking || d.settling || !turns) return;
       checking = true;
+      const checkFingerprint = Date.now() - lastFingerprint >= this.durableFingerprintMs;
+      if (checkFingerprint) lastFingerprint = Date.now();
       void turns
-        .liveness(record)
+        .liveness(record, { fingerprint: checkFingerprint })
         // Only a proven death settles; "unknown" (ps failed) retries on the next poll.
         .then((state) => (state === "dead" ? this.settleDurable(d, "exit") : undefined))
         .catch((error) => this.logger.error(`turn ${turnId} poll failed: ${String(error)}`))

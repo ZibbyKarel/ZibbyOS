@@ -19,6 +19,9 @@ const resumeQueue = vi.fn();
 const conversationExists = vi.fn();
 const list = vi.fn();
 const run = vi.fn();
+const isConversationBusy = vi.fn();
+const deleteConversation = vi.fn();
+const clearConversation = vi.fn();
 const memoryFiles = vi.fn();
 const live = new Subject<unknown>();
 
@@ -38,9 +41,13 @@ describe("ChatController", () => {
             getQueue,
             removeQueuedMessage,
             resumeQueue,
+            isConversationBusy,
           },
         },
-        { provide: ChatTranscriptStore, useValue: { conversationExists } },
+        {
+          provide: ChatTranscriptStore,
+          useValue: { conversationExists, deleteConversation, clearConversation },
+        },
         { provide: ChatEventsService, useValue: { stream: () => live.asObservable() } },
         { provide: ChatHandoffService, useValue: {} },
         { provide: ChatCommandsService, useValue: { list, run, memoryFiles } },
@@ -138,5 +145,23 @@ describe("ChatController", () => {
     sub.unsubscribe();
     expect(got.map((g) => JSON.parse(g).type)).toEqual(["snapshot", "delta"]);
     expect(snapshotFor).toHaveBeenCalledWith("c1");
+  });
+
+  it("refuses to delete or clear a conversation whose turn is running (409)", async () => {
+    isConversationBusy.mockReturnValue(true);
+    deleteConversation.mockClear();
+    clearConversation.mockClear();
+    await request(app.getHttpServer()).delete("/api/chat/conversations/c1").expect(409);
+    await request(app.getHttpServer()).post("/api/chat/conversations/c1/clear").expect(409);
+    expect(deleteConversation).not.toHaveBeenCalled();
+    expect(clearConversation).not.toHaveBeenCalled();
+  });
+
+  it("deletes and clears an idle conversation", async () => {
+    isConversationBusy.mockReturnValue(false);
+    deleteConversation.mockResolvedValue(true);
+    clearConversation.mockResolvedValue(true);
+    await request(app.getHttpServer()).delete("/api/chat/conversations/c1").expect(200);
+    await request(app.getHttpServer()).post("/api/chat/conversations/c1/clear").expect(200);
   });
 });

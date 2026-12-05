@@ -39,6 +39,9 @@ import type { OpencodeEventServer } from "./opencode-event-stream";
 import { ChatTranscriptStore } from "./chat-transcript.store";
 import { type ChatTurnRecord, ChatTurnStore, processFingerprint } from "./chat-turn.store";
 
+const instance = vi.hoisted(() => ({ primary: true }));
+vi.mock("../shared/instance-role", () => ({ isPrimaryInstance: () => instance.primary }));
+
 /** A fake `claude` process that replays canned stream-json lines then closes. */
 class FakeClaude extends EventEmitter implements ClaudeProcess {
   readonly stdout = new PassThrough();
@@ -1821,6 +1824,7 @@ describe("durable turns", () => {
     (svc as unknown as { turns: ChatTurnStore }).turns = turnStore;
     (svc as unknown as { durablePollMs: number }).durablePollMs = 10;
     (svc as unknown as { durableTailMs: number }).durableTailMs = 10;
+    (svc as unknown as { durableFingerprintMs: number }).durableFingerprintMs = 10;
     sessions.push(svc);
     return svc;
   };
@@ -2745,6 +2749,149 @@ describe("durable turns", () => {
       await vi.waitFor(() =>
         expect(seen.filter((e) => e.type === "done").map((e) => e.turnId)).toContain(second.turnId),
       );
+    });
+  });
+  describe("final-review hardening", () => {
+    afterEach(() => {
+      instance.primary = true;
+    });
+
+    it("a secondary instance neither re-attaches, settles, supersedes nor drains at boot", async () => {
+      for (const [id, conv, pid, at] of [
+        ["t-s-old", "c-sec", 2_000_000_002, "2026-12-05T10:00:00.000Z"],
+        ["t-s-new", "c-sec", FAKE_PID, "2026-12-05T10:05:00.000Z"],
+        ["t-s-dead", "c-sec-dead", 2_000_000_003, "2026-12-05T10:00:00.000Z"],
+      ] as const) {
+        const out = turnStore.outputPath(id);
+        await fs.mkdir(path.dirname(out), { recursive: true });
+        await fs.writeFile(out, `${INIT}\n${delta("x")}\n${RESULT}\n`);
+        await record({ turnId: id, conversationId: conv, pid, startedAt: at });
+      }
+      vi.mocked(turnStore.liveness).mockImplementation((r) =>
+        Promise.resolve(r.pid === 2_000_000_003 ? ("dead" as const) : ("alive" as const)),
+      );
+      await store.ensureConversation("c-q");
+      await store.updateMeta("c-q", (m) => ({
+        ...m,
+        queue: [
+          {
+            turnId: "t-q",
+            body: { conversationId: "c-q", text: "dál" },
+            profile: "interactive",
+            at: NOW2.toISOString(),
+          },
+        ],
+      }));
+      instance.primary = false;
+      const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+      const svc = makeSession();
+      await svc.onModuleInit();
+      await new Promise((r) => setTimeout(r, 60));
+      expect(svc.isConversationBusy("c-sec")).toBe(false);
+      expect(kill).not.toHaveBeenCalled();
+      expect(svc.spawns).toHaveLength(0);
+      expect(seen).toEqual([]);
+      for (const id of ["t-s-old", "t-s-new", "t-s-dead"]) {
+        expect((await turnStore.get(id))?.status).toBe("running");
+      }
+      expect((await store.getQueue("c-q")).queue).toHaveLength(1);
+    });
+
+    it("polls a live turn with kill(0) and runs ps only on the fingerprint cadence", async () => {
+      vi.mocked(turnStore.liveness).mockRestore();
+      const out = turnStore.outputPath("t-ps2");
+      await fs.mkdir(path.dirname(out), { recursive: true });
+      await fs.writeFile(out, `${INIT}\n`);
+      await record({
+        turnId: "t-ps2",
+        conversationId: "c-ps2",
+        pid: process.pid,
+        pidFingerprint: "fp",
+      });
+      const ps = vi
+        .spyOn(
+          turnStore as unknown as {
+            readFingerprint(p: number): Promise<string | null | undefined>;
+          },
+          "readFingerprint",
+        )
+        .mockResolvedValue("fp");
+      const svc = makeSession();
+      (svc as unknown as { durableFingerprintMs: number }).durableFingerprintMs = 100;
+      await svc.onModuleInit();
+      ps.mockClear(); // the boot verdict is not a poll
+      await new Promise((r) => setTimeout(r, 450)); // ~45 polls at 10 ms
+      expect(ps.mock.calls.length).toBeGreaterThanOrEqual(1);
+      expect(ps.mock.calls.length).toBeLessThanOrEqual(6);
+    });
+
+    it("an ESRCH on the cheap probe settles a turn without asking ps", async () => {
+      vi.mocked(turnStore.liveness).mockRestore();
+      const out = turnStore.outputPath("t-esrch");
+      await fs.mkdir(path.dirname(out), { recursive: true });
+      await fs.writeFile(out, `${INIT}\n${delta("hi")}\n${RESULT}\n`);
+      const child = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
+      child.unref();
+      await record({
+        turnId: "t-esrch",
+        conversationId: "c-esrch",
+        pid: child.pid ?? 0,
+        pidFingerprint: "",
+      });
+      const ps = vi
+        .spyOn(
+          turnStore as unknown as {
+            readFingerprint(p: number): Promise<string | null | undefined>;
+          },
+          "readFingerprint",
+        )
+        .mockResolvedValue("fp");
+      const svc = makeSession();
+      (svc as unknown as { durableFingerprintMs: number }).durableFingerprintMs = 60_000;
+      await svc.onModuleInit();
+      child.kill("SIGKILL");
+      await vi.waitFor(() => expect(types()).toContain("done"));
+      expect(ps).not.toHaveBeenCalled();
+    });
+
+    it("writes a provisional record before the spawn and fills the pid after", async () => {
+      const svc = makeSession();
+      let atSpawn: ChatTurnRecord | null = null;
+      svc.onSpawn = (outputFile) => {
+        const id = path.basename(outputFile, ".out");
+        atSpawn = JSON.parse(readFileSync(path.join(dir, "turns", `${id}.json`), "utf8"));
+        writeFileSync(outputFile, `${INIT}\n`);
+      };
+      const sent = await svc.sendMessage(
+        { conversationId: "c-prov", text: "a" },
+        NOW2,
+        "interactive",
+      );
+      await vi.waitFor(() => expect(svc.snapshotFor("c-prov")?.type).toBe("snapshot"));
+      expect(atSpawn).toMatchObject({ turnId: sent.turnId, pid: 0, status: "running" });
+      expect(await turnStore.get(sent.turnId)).toMatchObject({ pid: FAKE_PID, status: "running" });
+    });
+
+    it("boot settles a provisional record without a pid from its file and never signals pid 0", async () => {
+      vi.mocked(turnStore.liveness).mockRestore();
+      const out = turnStore.outputPath("t-prov");
+      await fs.mkdir(path.dirname(out), { recursive: true });
+      await fs.writeFile(out, `${INIT}\n${delta("Ahoj")}\n${RESULT}\n`);
+      await record({ turnId: "t-prov", conversationId: "c-prov2", pid: 0, pidFingerprint: "" });
+      const kill = vi.spyOn(process, "kill");
+      await makeSession().onModuleInit();
+      await vi.waitFor(() => expect(types()).toContain("done"));
+      expect(kill.mock.calls.filter(([p]) => Number(p) === 0)).toEqual([]);
+      expect(await turnStore.get("t-prov")).toBeNull();
+    });
+
+    it("an untagged interactive turn runs in the home directory, a tagged one in its project", async () => {
+      const svc = makeSession();
+      svc.onSpawn = (f) => writeFileSync(f, `${INIT}\n${delta("Půl")}\n`);
+      await svc.sendMessage({ conversationId: "c-home", text: "a" }, NOW2, "interactive");
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+      expect(svc.spawns[0]?.cwd).toBe(os.homedir());
+      expect((await turnStore.list())[0]?.cwd).toBe(os.homedir());
     });
   });
 });
