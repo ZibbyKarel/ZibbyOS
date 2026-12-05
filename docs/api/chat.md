@@ -32,6 +32,7 @@ of the conversation.
 | `POST`       | `/api/chat/conversations/:conversationId/seen`           | Mark the last turn seen and make it the active session -> `ChatSessionState`.                                                                                                                                                                                                                                                                                                                                    |
 | `GET`        | `/api/chat/commands`                                     | Slash commands for the composer: builtins in fixed order, then custom (alphabetical), each with per-engine availability.                                                                                                                                                                                                                                                                                         |
 | `POST`       | `/api/chat/conversations/:conversationId/commands/:name` | Run a `server`-executed command (`/clear`).                                                                                                                                                                                                                                                                                                                                                                      |
+| `GET`        | `/api/chat/memory-files?projectId=`                      | The `CLAUDE.md` memory files (user + project) that exist, as chat file ids; backs `/memory`.                                                                                                                                                                                                                                                                                                                     |
 
 ### Send body
 
@@ -94,7 +95,10 @@ attaches it to the task. A pure read — nothing is written.
 ## Engine (`chat-session.service.ts`)
 
 One turn = one spawn of the `claude` CLI (no API key, runs on the Max
-subscription). The verified recipe (spike, see spec §7):
+subscription). The verified recipe (spike, see spec §7) below is the **`remote` profile**
+(operator channel and other non-composer callers). The `interactive` profile (web/desktop composer)
+differs: `--permission-mode bypassPermissions`, no built-in denylist, `--setting-sources user,project,local`,
+user hooks enabled, no timeouts — see [Work sessions](#work-sessions-interactive-profile-durable-turns-queue).
 
 ```
 claude -p <msg> [--resume <sid>] \
@@ -113,7 +117,7 @@ claude -p <msg> [--resume <sid>] \
 - **Continuity:** `--resume <sessionId>` keeps context; the session id persists
   per conversation and is passed again every turn (the server is stateless per
   turn).
-- **The operator's setup, without its context (A30).** The chat is a superstructure
+- **The operator's setup, without its context (A30) — `remote` profile only.** The chat is a superstructure
   over the operator's terminal, so a turn loads the operator's **user** settings
   (`--setting-sources user`): the claude.ai connectors (Slack, Atlassian, Figma,
   Claude Data/Docs, …), the user-scope MCP servers and the MCP servers of enabled
@@ -130,7 +134,8 @@ claude -p <msg> [--resume <sid>] \
   - Plugin skills are listed in the init event but the `Skill` tool is on the denylist,
     so no skills listing reaches the prompt (the model reported none, live).
 
-  Project and local settings are still not loaded. The rest of the user settings
+  (Everything in this list applies to the `remote` profile only; `interactive` turns load user, project and local
+  settings, keep hooks and `CLAUDE.md` on, and have no denylist.) On the `remote` profile project and local settings are still not loaded. The rest of the user settings
   (`env`, permission rules, language, output style) comes along too; only the effects
   above were checked live. Auth stays the keychain login (`CLAUDE_CONFIG_DIR` breaks
   auth — do not use it). History: the former `--setting-sources ""` isolation (A23 era)
@@ -661,12 +666,12 @@ further messages queue behind it. Design: `docs/superpowers/specs/2026-12-05-cha
 
 ### Turn profiles
 
-`ChatSessionService.sendMessage` takes a `profile`; it defaults to `remote` (fail closed).
+`ChatSessionService.sendMessage` takes a `profile`; it defaults to `remote` (fail closed), so only the web/desktop composer opts into `interactive`. Of the other callers, only the operator channel calls `sendMessage` (passing `remote` explicitly).
 
-| Entry point                                        | Profile       | Flags                                                                                                                                                                |
-| -------------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web / desktop composer (`POST /api/chat/messages`) | `interactive` | `--permission-mode bypassPermissions`, full built-in tools (no denylist, no gate), `--setting-sources user,project,local`, user hooks enabled, no turn/idle timeouts |
-| Operator channel (Slack), briefing sink, hand-off  | `remote`      | Unchanged gated path: `--setting-sources user`, hooks disabled, built-ins denied, gate, timeouts kept (see [operator channel](operator-channel.md))                  |
+| Entry point                                                            | Profile       | Flags                                                                                                                                                                                                             |
+| ---------------------------------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web / desktop composer (`POST /api/chat/messages`)                     | `interactive` | `--permission-mode bypassPermissions`, no builtin denylist (`mcp__zibby__create_task` stays denied on `@agent` turns), no gate, `--setting-sources user,project,local`, user hooks enabled, no turn/idle timeouts |
+| Operator channel (Slack, passes `remote` explicitly); any other caller | `remote`      | Unchanged gated path: `--setting-sources user`, hooks disabled, built-ins denied, gate, timeouts kept (see [operator channel](operator-channel.md))                                                               |
 
 `interactive` is a terminal-like session on the operator's own machine, so the operator's `CLAUDE.md`, project settings and hooks apply.
 Slack turns never get it. `apps/desktop` needed no change: it only loads the web app, and the turn processes are detached
