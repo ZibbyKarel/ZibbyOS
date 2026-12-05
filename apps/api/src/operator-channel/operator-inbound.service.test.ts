@@ -28,14 +28,20 @@ const logger = {
 /** Stands in for ChatSessionService.sendMessage: records the call, then plays a reply. */
 class FakeSession {
   readonly calls: SendChatMessageBody[] = [];
+  /** Every `sendMessage` call's trailing arguments, for the turn-profile assertion. */
+  readonly extraArgs: unknown[][] = [];
   reply: (text: string) => string = (text) => `Re: ${text}`;
   /** While set, replies wait for it (holds a turn in flight). */
   hold: Promise<void> | null = null;
   private seq = 0;
   constructor(private readonly events: ChatEventsService) {}
 
-  sendMessage(body: SendChatMessageBody): Promise<{ conversationId: string; turnId: string }> {
+  sendMessage(
+    body: SendChatMessageBody,
+    ...extra: unknown[]
+  ): Promise<{ conversationId: string; turnId: string }> {
     this.calls.push(body);
+    this.extraArgs.push(extra);
     const conversationId = body.conversationId ?? "conv-x";
     const turnId = `turn-${++this.seq}`;
     void (this.hold ?? Promise.resolve()).then(() => {
@@ -104,6 +110,11 @@ describe("OperatorInboundService", () => {
     expect((await store.readSettings()).dmChannelId).toBe(DM);
     expect(channel.fake.handler).not.toBeNull();
     expect((await channel.status()).listening).toBe(true);
+  });
+
+  it("runs the operator's turn with the gated remote profile", async () => {
+    await channel.fake.receive(msg());
+    expect(session.extraArgs).toEqual([[undefined, "remote"]]);
   });
 
   it("an operator DM runs one chat turn in the stable conversation and the answer replaces the placeholder", async () => {

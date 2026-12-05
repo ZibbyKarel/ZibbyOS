@@ -64,6 +64,7 @@ import {
   parseOpencodeChatLine,
 } from "./chat-opencode";
 import { type ChatStreamEvent, parseChatStreamLine } from "./chat-stream-parser";
+import { type ChatTurnProfile, DEFAULT_TURN_PROFILE } from "./chat-turn-profile";
 import {
   type OpencodeEventServer,
   startOpencodeEventServer,
@@ -369,6 +370,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   async sendMessage(
     body: SendChatMessageBody,
     now: Date = new Date(),
+    profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
   ): Promise<SendChatMessageResult> {
     // TODO 13: resolve every tag BEFORE anything is written — an unknown id must fail
     // the request (404 in ChatController) without minting a conversation or leaving an
@@ -431,10 +433,12 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     // `now` is passed explicitly as `undefined` so `runTurn` keeps minting its OWN
     // fresh timestamp (unchanged behaviour) while `body.teamId` threads through as
     // the turn's KB scope tag — Task 8, mirrors how `conversationId` already threads.
-    void this.runTurn(conversationId, turnId, body.text, undefined, teamId, tags).catch((error) => {
-      this.logger.error(`chat turn ${turnId} failed: ${String(error)}`);
-      this.events.emit({ conversationId, turnId, type: "error", message: "Něco se pokazilo." });
-    });
+    void this.runTurn(conversationId, turnId, body.text, undefined, teamId, tags, profile).catch(
+      (error) => {
+        this.logger.error(`chat turn ${turnId} failed: ${String(error)}`);
+        this.events.emit({ conversationId, turnId, type: "error", message: "Něco se pokazilo." });
+      },
+    );
 
     return { conversationId, turnId };
   }
@@ -448,18 +452,20 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     conversationId: string,
     teamId?: string,
     tags?: ChatTurnTags,
+    profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
   ): Promise<string[]> {
     const agent = await this.turnAgent(conversationId);
     const prompt = await this.buildPrompt(conversationId, agent, tags);
+    const interactive = profile === "interactive";
     const args = [
       "-p",
       text,
       // A30: the operator's user setup (connectors, MCP servers, plugins) minus hooks;
       // CLAUDE.md + auto-memory are off via CHAT_CLAUDE_ENV (see createProcess).
       "--setting-sources",
-      "user",
-      "--settings",
-      CHAT_CLAUDE_SETTINGS,
+      // Interactive = terminal parity: user hooks and project commands/CLAUDE.md load.
+      interactive ? "user,project,local" : "user",
+      ...(interactive ? [] : ["--settings", CHAT_CLAUDE_SETTINGS]),
       // Hide the built-in tools (Bash/Write/Edit/…). ZIBBY chat is a conversational
       // butler, not a coding agent: its only way to ACT is the `zibby` MCP tools
       // (create_task delegates real work to the workflow). Without this the model
@@ -469,11 +475,19 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       // allowlist below needs. Read-only built-ins (Read/Glob/Grep) run
       // without a permission prompt, so they MUST stay on this list; everything else
       // is left to the `auto` permission classifier.
-      "--disallowedTools",
-      // Inline delegation, not a run: an `@agent` turn may read, but never spawn a task.
-      agent
-        ? `${hiddenBuiltinTools(chatAgentReadTools(agent))},mcp__zibby__create_task`
-        : CHAT_HIDDEN_BUILTIN_TOOLS,
+      // Interactive: no builtin denylist (the terminal has Bash/Write/Edit); an `@agent`
+      // turn still never spawns a task.
+      ...(interactive && !agent
+        ? []
+        : [
+            "--disallowedTools",
+            // Inline delegation, not a run: an `@agent` turn may read, but never spawn a task.
+            interactive
+              ? "mcp__zibby__create_task"
+              : agent
+                ? `${hiddenBuiltinTools(chatAgentReadTools(agent))},mcp__zibby__create_task`
+                : CHAT_HIDDEN_BUILTIN_TOOLS,
+          ]),
       // Persona (tone) is operator-selectable and read live from SystemConfig; the
       // answer/ask/act governor inside is constant across personas.
       "--append-system-prompt",
@@ -489,7 +503,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       // classifier decides off-list calls, so connector WRITES (Slack send, Jira
       // create/transition) are no longer hard-denied; `--disallowedTools` still is.
       "--permission-mode",
-      "auto",
+      interactive ? "bypassPermissions" : "auto",
     ];
     if (sessionId) args.push("--resume", sessionId);
     args.push(...(await this.toolArgs(conversationId, teamId)));
@@ -712,6 +726,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     model: string,
     teamId?: string,
     tags?: ChatTurnTags,
+    profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
   ): Promise<{ args: string[]; env: NodeJS.ProcessEnv; configFile: string; serverIds: string[] }> {
     const agent = await this.turnAgent(conversationId);
     const prompt = await this.buildPrompt(conversationId, agent, tags);
@@ -724,15 +739,23 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       `${prompt}\n\n${OPENCODE_CHAT_NOTE}`,
       servers,
       denyTools,
+      profile,
     );
     const configFile = await this.writeSecretFile("opencode-chat", config);
     return {
       args: opencodeChatArgs(model, sessionId, text),
-      env: opencodeChatEnv(configFile, cwd, serverIds, denyTools, {
-        url: this.gateUrl(conversationId),
-        token: this.mcpAuth.bearerToken,
-        deadlineS: (CHAT_APPROVAL_WAIT_MS + 30_000) / 1000,
-      }),
+      env: opencodeChatEnv(
+        configFile,
+        cwd,
+        serverIds,
+        denyTools,
+        {
+          url: this.gateUrl(conversationId),
+          token: this.mcpAuth.bearerToken,
+          deadlineS: (CHAT_APPROVAL_WAIT_MS + 30_000) / 1000,
+        },
+        profile,
+      ),
       configFile,
       serverIds,
     };
@@ -776,16 +799,30 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     return startOpencodeEventServer({ env, cwd: cwd ?? process.cwd(), pidDir: this.chatDir });
   }
 
+  /** Env of a Claude turn. Interactive keeps CLAUDE.md + auto-memory on (terminal parity). */
+  protected claudeTurnEnv(profile: ChatTurnProfile): NodeJS.ProcessEnv {
+    return agentBaseEnv({
+      ...(profile === "interactive" ? {} : CHAT_CLAUDE_ENV),
+      // ZIBBY_VAULT: where the zibby:todo script finds `projects/<id>/TODO.md` (same vault ZibbyOS uses).
+      ZIBBY_VAULT: resolveVaultDir(),
+    });
+  }
+
   /** The real spawn; overridden in tests. Isolated stdin, piped stdout/stderr. Detached
    *  (own process group) so {@link killTurnProcess} takes the grandchildren down too. */
-  protected createProcess(args: string[], cwd?: string, opts?: ChatSpawnOptions): ClaudeProcess {
+  protected createProcess(
+    args: string[],
+    cwd?: string,
+    opts?: ChatSpawnOptions,
+    profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
+  ): ClaudeProcess {
     return spawn(opts?.command ?? process.env.CLAUDE_BIN ?? "claude", args, {
       ...(cwd ? { cwd } : {}),
       detached: true,
       // opencode's stderr is never read; an unread pipe could stall it.
       stdio: ["ignore", "pipe", opts ? "ignore" : "pipe"],
       // ZIBBY_VAULT: where the zibby:todo script finds `projects/<id>/TODO.md` (same vault ZibbyOS uses).
-      env: opts?.env ?? agentBaseEnv({ ...CHAT_CLAUDE_ENV, ZIBBY_VAULT: resolveVaultDir() }),
+      env: opts?.env ?? this.claudeTurnEnv(profile),
     }) as ChildProcess;
   }
 
@@ -815,7 +852,9 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     // threading `conversationId` already gets, not new registry state.
     teamId?: string,
     tags?: ChatTurnTags,
+    profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
   ): Promise<void> {
+    const interactive = profile === "interactive";
     const clearTurnState = (): void => {
       // The @mention target(s) and any attachment set (if any) are one-shot per turn —
       // discard them now so nothing stale leaks into the conversation's next turn.
@@ -861,11 +900,12 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         engine.model ?? "",
         teamId,
         tags,
+        profile,
       );
     }
     const claudeArgs = opencodeTurn
       ? undefined
-      : await this.buildArgs(text, sessionId, conversationId, teamId, tags);
+      : await this.buildArgs(text, sessionId, conversationId, teamId, tags, profile);
     // The turn's secret-bearing config (ZibbyOS's bearer tokens): deleted
     // once the turn ends, whatever way it ends.
     const secretFile =
@@ -886,9 +926,11 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     let liveStreamed = false;
     let proc: ClaudeProcess;
     try {
-      eventServer = opencodeTurn
-        ? await this.startEventServer(opencodeTurn.env, tags?.project?.path)
-        : null;
+      // Interactive opencode runs --standalone: no per-turn server, text arrives per part.
+      eventServer =
+        opencodeTurn && !interactive
+          ? await this.startEventServer(opencodeTurn.env, tags?.project?.path)
+          : null;
       if (eventServer) {
         this.liveEventServers.add(eventServer);
         // Subscribe before the run spawns, so no early frame is missed.
@@ -909,8 +951,9 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
                 ? { ...opencodeTurn.env, OPENCODE_SERVER_PASSWORD: eventServer.password }
                 : opencodeTurn.env,
             },
+            profile,
           )
-        : this.createProcess(claudeArgs ?? [], tags?.project?.path);
+        : this.createProcess(claudeArgs ?? [], tags?.project?.path, undefined, profile);
     } catch (error) {
       await cleanupTurn();
       await this.chatGate?.settleTurn(conversationId).catch(() => {});
@@ -1034,13 +1077,15 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         killTurnProcess(proc);
         finish();
       };
+      // Interactive turns have no inactivity timeout and no hard cap: the operator stops them.
       let timer = setTimeout(onTimeout, TURN_TIMEOUT_MS);
       timer.unref?.();
+      if (interactive) clearTimeout(timer);
       // An approval card is waiting on the operator: give the turn the wait plus a fresh budget,
       // but never past TURN_MAX_MS from the turn's start (a card flood can't keep it alive).
       const hardDeadline = Date.now() + TURN_MAX_MS;
       rearm = (ms) => {
-        if (settled) return;
+        if (settled || interactive) return;
         clearTimeout(timer);
         timer = setTimeout(onTimeout, Math.max(0, Math.min(ms, hardDeadline - Date.now())));
         timer.unref?.();

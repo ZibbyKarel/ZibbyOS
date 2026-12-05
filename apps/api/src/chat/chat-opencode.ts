@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { bluecodeConfigPart } from "../ai-providers/bluecode-provider";
 import { agentBaseEnv } from "../shared/agent-env";
 import type { ChatStreamEvent } from "./chat-stream-parser";
+import { type ChatTurnProfile, DEFAULT_TURN_PROFILE } from "./chat-turn-profile";
 
 /** The gate plugin an opencode chat turn loads (A25/A33): holds a gated call for the operator's inline approval. */
 export const OPENCODE_CHAT_GATE_PLUGIN = path.resolve(__dirname, "opencode-chat-gate");
@@ -123,7 +124,10 @@ export function buildOpencodeChatConfig(
   mcpServers: Record<string, Record<string, unknown>>,
   /** Mounted MCP tools (`<server>_<tool>`) still denied — rules match last-wins (verified). */
   denyTools: readonly string[] = [],
+  /** `interactive`: allow everything, no gate plugin (terminal parity). */
+  profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
 ): { config: Record<string, unknown>; serverIds: string[] } {
+  const interactive = profile === "interactive";
   const serverIds = opencodeChatServerIds(mcpServers);
   const servers = Object.fromEntries(
     serverIds.map((id) => [id, toOpencodeMcpServer(mcpServers[id] ?? {})]),
@@ -133,16 +137,20 @@ export function buildOpencodeChatConfig(
     config: {
       agents: { [OPENCODE_CHAT_AGENT]: { mode: "primary", system } },
       permissions: [
-        { action: "*", resource: "*", effect: "deny" },
-        ...OPENCODE_CHAT_BUILTIN_TOOLS.map((action) => ({
-          action,
-          resource: "*",
-          effect: "allow",
-        })),
-        ...serverIds.map((id) => ({ action: `${id}_*`, resource: "*", effect: "allow" })),
+        ...(interactive
+          ? [{ action: "*", resource: "*", effect: "allow" }]
+          : [
+              { action: "*", resource: "*", effect: "deny" },
+              ...OPENCODE_CHAT_BUILTIN_TOOLS.map((action) => ({
+                action,
+                resource: "*",
+                effect: "allow",
+              })),
+              ...serverIds.map((id) => ({ action: `${id}_*`, resource: "*", effect: "allow" })),
+            ]),
         ...denyTools.map((action) => ({ action, resource: "*", effect: "deny" })),
       ],
-      plugins: [OPENCODE_CHAT_GATE_PLUGIN],
+      plugins: interactive ? [] : [OPENCODE_CHAT_GATE_PLUGIN],
       ...(serverIds.length ? { mcp: { servers } } : {}),
       ...bluecodeConfigPart(),
     },
@@ -202,6 +210,7 @@ export function opencodeChatEnv(
   serverIds: readonly string[],
   denyTools: readonly string[] = [],
   gate?: { url: string; token: string; deadlineS: number },
+  profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
 ): NodeJS.ProcessEnv {
   const env = agentBaseEnv();
   for (const key of Object.keys(env)) if (key.startsWith("OPENCODE_")) delete env[key];
@@ -213,7 +222,7 @@ export function opencodeChatEnv(
     PWD: cwd,
     ZIBBY_CHAT_MCP_SERVERS: serverIds.join(","),
     ZIBBY_CHAT_DENY_TOOLS: denyTools.join(","),
-    ...(gate
+    ...(gate && profile !== "interactive"
       ? {
           ZIBBY_CHAT_GATE_URL: gate.url,
           ZIBBY_CHAT_GATE_TOKEN: gate.token,

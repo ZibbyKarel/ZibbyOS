@@ -36,7 +36,10 @@ export class ChatController {
     return tsRestHandler(chatContract, {
       sendMessage: async ({ body }) => {
         try {
-          return { status: 201 as const, body: await this.session.sendMessage(body) };
+          return {
+            status: 201 as const,
+            body: await this.session.sendMessage(body, new Date(), "interactive"),
+          };
         } catch (error) {
           // TODO 13: an unknown #project / #company / #team / /skill tag is a 404, not a 500.
           if (

@@ -346,11 +346,15 @@ export class OperatorInboundService implements OnModuleInit, OnModuleDestroy {
     const timer = setTimeout(() => settle({ error: "timeout" }), this.turnTimeoutMs);
     timer.unref?.();
     try {
-      const res = await this.session.sendMessage({
-        conversationId,
-        text,
-        ...(binding ? { about: threadAbout(binding) } : {}),
-      });
+      const res = await this.session.sendMessage(
+        {
+          conversationId,
+          text,
+          ...(binding ? { about: threadAbout(binding) } : {}),
+        },
+        undefined,
+        "remote",
+      );
       turnId = res.turnId;
       for (const e of early) if (e.turnId === turnId) apply(e);
       const outcome = await finished;

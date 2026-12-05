@@ -24,6 +24,8 @@ import { CHAT_GOVERNOR_PROMPT, CHAT_PERSONAS } from "./chat-persona";
 import { ChatEventsService, type ChatTurnEvent } from "./chat-events.service";
 import { ChatMcpAuthService } from "./chat-mcp-auth.service";
 import {
+  CHAT_CLAUDE_SETTINGS,
+  CHAT_HIDDEN_BUILTIN_TOOLS,
   ChatSessionService,
   type ChatSpawnOptions,
   type ClaudeProcess,
@@ -930,6 +932,103 @@ describe("ChatSessionService", () => {
       for (const name of [...stale, "c1.jsonl"]) await fs.utimes(path.join(dir, name), old, old);
       await new TestSession(store, events, [], "jarvis", undefined, undefined, dir).onModuleInit();
       expect((await fs.readdir(dir)).sort()).toEqual(["c1.jsonl", "mcp-config_2_aaa111.json"]);
+    });
+  });
+
+  describe("turn profile", () => {
+    const flag = (args: string[], name: string): string | undefined => args[args.indexOf(name) + 1];
+
+    it("interactive: bypassPermissions, no builtin denylist, no --settings, project sources", async () => {
+      const args = await new TestSession(store, events, []).buildArgs(
+        "ahoj",
+        null,
+        "c1",
+        undefined,
+        undefined,
+        "interactive",
+      );
+      expect(flag(args, "--permission-mode")).toBe("bypassPermissions");
+      expect(args).not.toContain("--disallowedTools");
+      expect(args).not.toContain("--settings");
+      expect(flag(args, "--setting-sources")).toBe("user,project,local");
+    });
+
+    it("interactive @agent turn still denies create_task only", async () => {
+      const svc = new TestSession(
+        store,
+        events,
+        [],
+        "jarvis",
+        new ChatToolResultRegistry(),
+        new ChatMcpAuthService(),
+        os.tmpdir(),
+        new KbMcpAuthService(),
+        new AttachmentStorageService(),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        {
+          get: async () => ({ id: "builder", instructions: "Jsi Builder.", tools: ["Read"] }),
+        } as never,
+      );
+      svc["toolResults"].setMentions("c1", [{ kind: "agent", id: "builder", name: "Builder" }]);
+      const args = await svc.buildArgs("ahoj", null, "c1", undefined, undefined, "interactive");
+      expect(flag(args, "--disallowedTools")).toBe("mcp__zibby__create_task");
+    });
+
+    it("remote (default and explicit) keeps today's vector", async () => {
+      const svc = new TestSession(store, events, []);
+      const implicit = await svc.buildArgs("ahoj", null, "c1");
+      const explicit = await svc.buildArgs("ahoj", null, "c1", undefined, undefined, "remote");
+      for (const args of [implicit, explicit]) {
+        expect(flag(args, "--permission-mode")).toBe("auto");
+        expect(flag(args, "--settings")).toBe(CHAT_CLAUDE_SETTINGS);
+        expect(flag(args, "--disallowedTools")).toBe(CHAT_HIDDEN_BUILTIN_TOOLS);
+        expect(flag(args, "--setting-sources")).toBe("user");
+      }
+    });
+
+    it("interactive spawn env keeps CLAUDE.md + auto-memory; remote switches them off", () => {
+      const svc = new TestSession(store, events, []);
+      const env = (profile: "interactive" | "remote"): NodeJS.ProcessEnv =>
+        (svc as unknown as { claudeTurnEnv(p: string): NodeJS.ProcessEnv }).claudeTurnEnv(profile);
+      expect(env("interactive").CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBeUndefined();
+      expect(env("interactive").CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBeUndefined();
+      expect(env("remote").CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBeDefined();
+      expect(env("remote").CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBeDefined();
+    });
+
+    it("an interactive turn is neither errored nor killed at the 20 min cap", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const svc = new TestSession(store, events, []);
+        const proc = new HangingProc();
+        const kill = vi.spyOn(proc, "kill");
+        let spawned = false;
+        (svc as unknown as { createProcess: () => ClaudeProcess }).createProcess = () => {
+          spawned = true;
+          return proc;
+        };
+        const turn = svc.runTurn(
+          "c-int",
+          "t-int",
+          "ahoj",
+          NOW,
+          undefined,
+          undefined,
+          "interactive",
+        );
+        await vi.waitFor(() => expect(spawned).toBe(true), { interval: 5 });
+        await vi.advanceTimersByTimeAsync(TURN_MAX_MS + 1);
+        expect(seen.filter((e) => e.type === "error")).toEqual([]);
+        expect(kill).not.toHaveBeenCalled();
+        proc.stdout.end();
+        proc.emit("close", 0);
+        await turn;
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
