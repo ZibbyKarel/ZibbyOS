@@ -139,9 +139,11 @@ false`) mirrors the records read-only and never tails, reattaches, settles or mo
     cannot answer — plus a fingerprint re-check every 15 s, every 5 s while `unknown`;
     only a proven `dead` settles). The run id, pid and log continue unchanged.
   - `dead` → **settle from the file**: the rest of `.out` is parsed and the run settles
-    with `verdictFor`: `done` only on a successful stream `result` (opencode: a final
-    `step_finish` with reason `stop`), `interrupted` when the stream shows a failure or
-    a limit hit or simply stops early, `error` for a success carrying a blocked reason.
+    with `verdictFor`: `done` on a successful stream `result` (opencode: a final
+    `step_finish` with reason `stop`), or, when the stream shows no verdict at all
+    (`completion` unknown), when progress already reached 100%; `interrupted` when the stream
+    shows a failure or a limit hit or simply stops early; `error` for a success carrying a
+    blocked reason.
     A run killed while the API was down therefore lands `interrupted`, never `done`.
 - `status: "running"` **without a tail state** (a run from before this feature, or one that
   never snapshotted) — the legacy path: a live pgid is polled until it dies (finalized

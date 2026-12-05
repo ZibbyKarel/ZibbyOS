@@ -227,7 +227,7 @@ quick second boot or the minute tick cannot fire the same slot twice:
   left `running` by the restart is closed `error` (interrupted) and run again once as a new
   fire, unless its run-backed target (`agent` / `workflow` / `task`) already created its task
   (that dispatch happened; the run itself is durable). A rerun that is itself interrupted is
-  never rerun again, so a crash loop cannot repeat forever. Manual and signal fires are **not**
+  never rerun again, so a crash loop cannot repeat forever (its slot can still be caught up, below). Manual and signal fires are **not**
   rerun: their trigger payload (prompt, signal event) is not persisted.
 - **Catch-up** (`reason: "catch-up"`): otherwise the **latest** cron slot between the
   heartbeat and now (not already fired) fires once, never one per missed slot. The

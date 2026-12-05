@@ -87,9 +87,10 @@ const ErrorSchema = z.object({ message: z.string() });
 const IsoDateTimeSchema = z.string().datetime();
 
 // Shared run lifecycle, across every run kind (agent, skill, workflow stage).
-// `awaiting-approval` and `paused-limit` are both *safe paused states with no
-// live child* — each survives a restart unchanged rather than being
-// reconciled to `interrupted`.
+// `awaiting-approval` and `paused-limit` are both *safe paused states* —
+// `paused-limit` has no live child; a mid-run `awaiting-approval` may keep one
+// (reattached at boot). Each survives a restart rather than being reconciled
+// to `interrupted`.
 const RunStatusSchema = z.enum([
   "running",
   "done",
