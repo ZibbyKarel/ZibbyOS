@@ -19,6 +19,7 @@ import {
   ChatSessionStateSchema,
   ChatStopResultSchema,
   ChatTranscriptSchema,
+  CreateChatConversationBodySchema,
   RenameChatConversationBodySchema,
   SendChatMessageBodySchema,
   SendChatMessageResultSchema,
@@ -60,6 +61,13 @@ export const chatContract = c.router(
       query: z.object({ q: z.string().optional() }),
       responses: { 200: z.array(ChatConversationSummarySchema) },
       summary: "List past conversations, newest first (pure read)",
+    },
+    createConversation: {
+      method: "POST",
+      path: "/chat/conversations",
+      body: CreateChatConversationBodySchema,
+      responses: { 200: ChatConversationSummarySchema, 400: ErrorSchema },
+      summary: "Create an empty conversation (New chat) so it is listed immediately; idempotent",
     },
     renameConversation: {
       method: "PATCH",

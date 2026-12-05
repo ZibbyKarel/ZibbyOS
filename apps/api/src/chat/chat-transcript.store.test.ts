@@ -158,6 +158,22 @@ describe("ChatTranscriptStore", () => {
     expect(await store.readActive()).toBeNull();
   });
 
+  it("createConversation lists an empty chat (idempotent, renamable) but clear unlists it", async () => {
+    expect(await store.createConversation("../bad")).toBeNull();
+    const created = await store.createConversation("conv-new");
+    expect(created).toMatchObject({ conversationId: "conv-new", messageCount: 0 });
+    await store.createConversation("conv-new");
+    await store.createConversation("conv-new-2");
+    expect((await store.listConversations()).map((c) => c.conversationId).sort()).toEqual([
+      "conv-new",
+      "conv-new-2",
+    ]);
+    const renamed = await store.renameConversation("conv-new", "Plán");
+    expect(renamed?.title).toBe("Plán");
+    await store.clearConversation("conv-new-2");
+    expect((await store.listConversations()).map((c) => c.conversationId)).toEqual(["conv-new"]);
+  });
+
   it("round-trips appended messages newest-last", async () => {
     const id = await store.ensureConversation("c1");
     await store.appendMessage(id, msg({ id: "u1", role: "user", text: "jak se máš?" }));

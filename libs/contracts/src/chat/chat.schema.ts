@@ -424,6 +424,10 @@ export const RenameChatConversationBodySchema = z.object({
 });
 export type RenameChatConversationBody = z.infer<typeof RenameChatConversationBodySchema>;
 
+/** Create body: the id the client minted for its fresh "New chat". */
+export const CreateChatConversationBodySchema = z.object({ conversationId: z.string().min(1) });
+export type CreateChatConversationBody = z.infer<typeof CreateChatConversationBodySchema>;
+
 /** Result of a delete / clear. */
 export const ChatConversationRefSchema = z.object({ conversationId: z.string() });
 export type ChatConversationRef = z.infer<typeof ChatConversationRefSchema>;

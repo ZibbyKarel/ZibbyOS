@@ -6,6 +6,7 @@ import { apiClient } from "../../../state/api";
 import { useChat } from "../../chat/ChatContext";
 import {
   useClearChatConversationMutation,
+  useCreateChatConversationMutation,
   useDeleteChatConversationMutation,
   useMarkChatSeenMutation,
   useRenameChatConversationMutation,
@@ -240,6 +241,7 @@ export function useZibbyConversations(
 
   // ---- latest values for identity-stable callbacks -------------------------
   const clearMutation = useClearChatConversationMutation();
+  const createMutation = useCreateChatConversationMutation();
   const deleteMutation = useDeleteChatConversationMutation();
   const renameMutation = useRenameChatConversationMutation();
   const restoreMutation = useRestoreChatConversationMutation();
@@ -252,6 +254,7 @@ export function useZibbyConversations(
     t,
     allItems,
     clearMutation,
+    createMutation,
     deleteMutation,
     renameMutation,
     restoreMutation,
@@ -266,6 +269,7 @@ export function useZibbyConversations(
       t,
       allItems,
       clearMutation,
+      createMutation,
       deleteMutation,
       renameMutation,
       restoreMutation,
@@ -322,7 +326,9 @@ export function useZibbyConversations(
     const s = latest.current;
     const hadMessages = s.messages.length > 0;
     loadSeq.current++; // a pending open must not land on top of the fresh thread
-    newChat();
+    const id = newChat();
+    // Persist the empty thread right away so it shows up in the history as "New chat".
+    void s.createMutation.mutateAsync({ body: { conversationId: id } }).catch(() => undefined);
     if (hadMessages) showToast(s.t("toast.savedInHistory"));
   }, [newChat, showToast]);
 

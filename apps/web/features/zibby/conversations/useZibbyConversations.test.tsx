@@ -32,11 +32,13 @@ vi.mock("../../chat/queries", () => ({
 const clearFn = vi.fn();
 const deleteFn = vi.fn();
 const renameFn = vi.fn();
+const createFn = vi.fn();
 const restoreFn = vi.fn();
 const stopFn = vi.fn();
 const markSeenFn = vi.fn();
 vi.mock("../../chat/mutations", () => ({
   useClearChatConversationMutation: () => ({ mutateAsync: clearFn }),
+  useCreateChatConversationMutation: () => ({ mutateAsync: createFn }),
   useDeleteChatConversationMutation: () => ({ mutateAsync: deleteFn }),
   useRenameChatConversationMutation: () => ({ mutateAsync: renameFn }),
   useRestoreChatConversationMutation: () => ({ mutateAsync: restoreFn }),
@@ -127,6 +129,7 @@ beforeEach(() => {
   clearFn.mockReset().mockResolvedValue(ok);
   deleteFn.mockReset().mockResolvedValue(ok);
   renameFn.mockReset().mockResolvedValue(ok);
+  createFn.mockReset().mockResolvedValue(ok);
   restoreFn.mockReset().mockResolvedValue(ok);
   getTranscript.mockClear();
 });
@@ -285,6 +288,17 @@ describe("useZibbyConversations: open / new", () => {
     expect(r.result.current.z.toast).toEqual({
       message: "Předchozí chat je uložený v historii",
     });
+  });
+
+  it("startNew persists the fresh thread so it is listed straight away — every click, even on an empty one", () => {
+    const r = setup();
+    activate(r, "fresh", []);
+    act(() => r.result.current.z.startNew());
+    act(() => r.result.current.z.startNew());
+    expect(createFn).toHaveBeenCalledTimes(2);
+    const [first, second] = createFn.mock.calls.map((c) => c[0].body.conversationId);
+    expect(first).not.toBe(second);
+    expect(second).toBe(r.result.current.chat.conversationId);
   });
 
   it("startNew on an empty thread shows no toast", () => {
