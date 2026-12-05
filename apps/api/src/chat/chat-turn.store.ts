@@ -1,9 +1,13 @@
-import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { Inject, Injectable } from "@nestjs/common";
 import type { AiEngine } from "@zibby/contracts";
 import type { ChatTurnProfile } from "./chat-turn-profile";
+import {
+  processFingerprint,
+  processLiveness,
+  readProcessFingerprint,
+} from "../process/process-liveness";
 import { CHAT_DIR } from "./chat-transcript.store";
 
 /** One interactive/remote chat turn's durable record, so a turn survives an API restart. */
@@ -30,15 +34,7 @@ export interface ChatTurnRecord {
   settledAt?: string;
 }
 
-/** `ps -o lstart= -p <pid>` (trimmed), or null when the process does not exist. */
-export function processFingerprint(pid: number): Promise<string | null> {
-  return new Promise((resolve) => {
-    execFile("ps", ["-o", "lstart=", "-p", String(pid)], (err, stdout) => {
-      const out = err ? "" : stdout.trim();
-      resolve(out || null);
-    });
-  });
-}
+export { processFingerprint };
 
 /**
  * On-disk turn records at `<chatDir>/turns/<turnId>.json` (mode 0600 — they hold the
@@ -122,13 +118,7 @@ export class ChatTurnStore {
    * `undefined` when ps itself failed (EAGAIN/EMFILE/timeout) — liveness unknown.
    */
   protected readFingerprint(pid: number): Promise<string | null | undefined> {
-    return new Promise((resolve) => {
-      execFile("ps", ["-o", "lstart=", "-p", String(pid)], { timeout: 5_000 }, (err, stdout) => {
-        if (!err) return resolve(stdout.trim() || null);
-        // `ps -p <missing pid>` exits 1 with no output; anything else is a ps failure.
-        resolve((err as { code?: unknown }).code === 1 ? null : undefined);
-      });
-    });
+    return readProcessFingerprint(pid);
   }
 
   /**
@@ -136,16 +126,7 @@ export class ChatTurnStore {
    * unknown = `ps` failed — callers must NOT treat that as death.
    */
   async liveness(r: ChatTurnRecord): Promise<"alive" | "dead" | "unknown"> {
-    try {
-      process.kill(r.pid, 0);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "EPERM") return "dead";
-    }
-    // No fingerprint was captured at spawn (ps failed then): the pid check is all we have.
-    if (!r.pidFingerprint) return "alive";
-    const fp = await this.readFingerprint(r.pid);
-    if (fp === undefined) return "unknown";
-    return fp === r.pidFingerprint ? "alive" : "dead";
+    return processLiveness(r.pid, r.pidFingerprint, (p) => this.readFingerprint(p));
   }
 
   /** Alive AND still the same process (unknown counts as not alive; use {@link liveness}). */
