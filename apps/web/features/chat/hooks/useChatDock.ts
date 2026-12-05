@@ -16,6 +16,7 @@ import type { ScopeKind } from "../../tasks/components/CommandLine/CommandLine";
 import type { TaskAttachmentSet } from "../../tasks/components/TaskAttachments";
 import { useChat } from "../ChatContext";
 import { apiErrorMessage } from "../../../state/apiErrorMessage";
+import { useMarkChatSeenMutation } from "../mutations/useMarkChatSeenMutation";
 import { useInvalidateChatQueue } from "../mutations/useInvalidateChatQueue";
 import { useRemoveQueuedMessageMutation } from "../mutations/useRemoveQueuedMessageMutation";
 import { useResumeChatQueueMutation } from "../mutations/useResumeChatQueueMutation";
@@ -118,6 +119,7 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
 
   const {
     conversationId,
+    dockOpen,
     ensureConversation,
     setMessages,
     dockTarget,
@@ -173,10 +175,23 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
   // One-shot reopen restore: the stored thread (or the server's active one) + mark seen.
   useChatSessionRestore(transcript);
 
+  // A reply that lands in the open, visible thread is seen as it arrives; a closed overlay is not
+  // watching, so that reply stays `waiting` until opened. Refs keep the stream handlers stable.
+  const markSeen = useMarkChatSeenMutation();
+  const markSeenRef = useRef(markSeen.mutate);
+  const dockOpenRef = useRef(dockOpen);
+  useEffect(() => {
+    markSeenRef.current = markSeen.mutate;
+    dockOpenRef.current = dockOpen;
+  });
+
   const appendAssistant = useCallback(
     (turn: CompletedTurn) => {
       const { turnId, text, toolEvents } = turn;
       onTurnCompleteRef.current?.(turn);
+      if (conversationId && dockOpenRef.current) {
+        markSeenRef.current({ params: { conversationId } });
+      }
       // The server may have started the next queued message (or held the queue).
       if (conversationId) invalidateQueue(conversationId);
       refreshEngine();

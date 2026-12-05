@@ -39,7 +39,10 @@ export function useChatSessionRestore(transcript: ChatTranscript | undefined): v
       adopt(transcript);
       return;
     }
-    // Only a conversation the server still has (200) beats the server's active one.
+    // Only a conversation the server still has (200) beats the server's active one. `markSeen`
+    // doubles as the existence probe: it 404s for an unknown id. On that fallback the server's
+    // active conversation is adopted and marked seen too (which also moves `active.json` to it),
+    // so the thread shown and the server's active session never disagree.
     void (async () => {
       try {
         const seen = await markSeenRef.current({ params: { conversationId: stored } });

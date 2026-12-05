@@ -47,11 +47,18 @@ const h = vi.hoisted(() => ({
   commandsQueryArgs: [] as unknown[],
   runError: undefined as unknown,
   transcript: undefined as unknown,
+  dockOpen: true,
+  markSeen: vi.fn(),
+  streamHandlers: undefined as
+    | { onComplete?: (t: { turnId: string; text: string; toolEvents: [] }) => void }
+    | undefined,
+  conversationId: "c1",
 }));
 
 vi.mock("../ChatContext", () => ({
   useChat: () => ({
-    conversationId: "c1",
+    conversationId: h.conversationId,
+    dockOpen: h.dockOpen,
     ensureConversation: vi.fn(),
     setConversationId: vi.fn(),
     setMessages: h.setMessages,
@@ -65,15 +72,22 @@ vi.mock("../ChatContext", () => ({
 // Reopen restore is covered by useChatSessionRestore.test.tsx.
 vi.mock("./useChatSessionRestore", () => ({ useChatSessionRestore: () => undefined }));
 vi.mock("./useChatStream", () => ({
-  useChatStream: () => ({
-    turnId: null,
-    text: "",
-    toolEvents: [],
-    streaming: false,
-    error: null,
-  }),
+  useChatStream: (_id: unknown, handlers: typeof h.streamHandlers) => {
+    h.streamHandlers = handlers;
+    return {
+      turnId: null,
+      text: "",
+      toolEvents: [],
+      streaming: false,
+      error: null,
+    };
+  },
+}));
+vi.mock("../mutations/useMarkChatSeenMutation", () => ({
+  useMarkChatSeenMutation: () => ({ mutate: h.markSeen }),
 }));
 vi.mock("../queries/useChatTranscriptQuery", () => ({
+  getChatTranscriptRootQueryKey: () => ["chat", "transcript"],
   useChatTranscriptQuery: () => ({
     data: h.transcript,
     isSuccess: true,
@@ -140,6 +154,9 @@ beforeEach(() => {
   h.messages = [];
   h.queue = { queue: [], held: false };
   h.runError = undefined;
+  h.dockOpen = true;
+  h.conversationId = "c1";
+  h.markSeen.mockReset();
   h.transcript = undefined;
   h.sendResult = { conversationId: "c1", turnId: "t-queued", queued: true, queuePosition: 1 };
   for (const fn of [
@@ -326,5 +343,32 @@ describe("useChatDock — queue and stop", () => {
   it("exposes the commands for the composer", () => {
     const { result } = renderDock();
     expect(result.current.commands).toEqual(COMMANDS);
+  });
+});
+
+describe("useChatDock — seen on completion", () => {
+  const done = (turnId = "t1") =>
+    act(() => h.streamHandlers?.onComplete?.({ turnId, text: "hotovo", toolEvents: [] }));
+
+  it("marks the open conversation seen when its turn finishes while the overlay is visible", () => {
+    renderDock();
+    done();
+    expect(h.markSeen).toHaveBeenCalledTimes(1);
+    expect(h.markSeen).toHaveBeenCalledWith({ params: { conversationId: "c1" } });
+  });
+
+  it("does not mark seen while the overlay is closed", () => {
+    h.dockOpen = false;
+    renderDock();
+    done();
+    expect(h.markSeen).not.toHaveBeenCalled();
+  });
+
+  it("marks seen only for the open conversation (a stream of another one never reaches it)", () => {
+    h.conversationId = "c2";
+    renderDock();
+    done();
+    expect(h.markSeen).toHaveBeenCalledWith({ params: { conversationId: "c2" } });
+    expect(h.markSeen).not.toHaveBeenCalledWith({ params: { conversationId: "c1" } });
   });
 });
