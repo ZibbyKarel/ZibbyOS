@@ -549,3 +549,35 @@ export const ChatHandoffSchema = z.object({
   transcriptPath: z.string(),
 });
 export type ChatHandoff = z.infer<typeof ChatHandoffSchema>;
+
+/**
+ * A slash command the chat composer offers. `execution`: `passthrough` is sent to the engine
+ * as the turn text; `server` is run by `POST .../commands/:name`; `client` is handled by the
+ * web app itself. An unavailable command is listed (greyed out) with the reason.
+ */
+export const ChatCommandSchema = z.object({
+  /** Without the leading slash; a nested custom command is `a:b`. */
+  name: z.string().min(1),
+  description: z.string(),
+  argumentHint: z.string().optional(),
+  source: z.enum(["builtin", "user", "project"]),
+  execution: z.enum(["passthrough", "server", "client"]),
+  available: z.boolean(),
+  unavailableReason: z.string().optional(),
+});
+export type ChatCommand = z.infer<typeof ChatCommandSchema>;
+
+export const ChatCommandBodySchema = z.object({ args: z.string().optional() });
+export type ChatCommandBody = z.infer<typeof ChatCommandBodySchema>;
+
+export const ChatCommandResultSchema = z.object({
+  kind: z.literal("done"),
+  message: z.string().optional(),
+});
+export type ChatCommandResult = z.infer<typeof ChatCommandResultSchema>;
+
+/** The memory files `/memory` opens: the user's and the project's `CLAUDE.md` that exist. */
+export const ChatMemoryFilesSchema = z.object({
+  files: z.array(z.object({ fileId: z.string(), path: z.string(), title: z.string() })),
+});
+export type ChatMemoryFiles = z.infer<typeof ChatMemoryFilesSchema>;

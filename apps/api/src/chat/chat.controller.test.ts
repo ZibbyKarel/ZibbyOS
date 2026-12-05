@@ -4,6 +4,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Subject } from "rxjs";
 import { ChatController } from "./chat.controller";
+import { ChatCommandsService } from "./chat-commands.service";
 import { ChatEventsService } from "./chat-events.service";
 import { ChatHandoffService } from "./chat-handoff.service";
 import { ChatSessionService } from "./chat-session.service";
@@ -16,6 +17,9 @@ const getQueue = vi.fn();
 const removeQueuedMessage = vi.fn();
 const resumeQueue = vi.fn();
 const conversationExists = vi.fn();
+const list = vi.fn();
+const run = vi.fn();
+const memoryFiles = vi.fn();
 const live = new Subject<unknown>();
 
 describe("ChatController", () => {
@@ -39,6 +43,7 @@ describe("ChatController", () => {
         { provide: ChatTranscriptStore, useValue: { conversationExists } },
         { provide: ChatEventsService, useValue: { stream: () => live.asObservable() } },
         { provide: ChatHandoffService, useValue: {} },
+        { provide: ChatCommandsService, useValue: { list, run, memoryFiles } },
       ],
     }).compile();
     app = moduleRef.createNestApplication();
@@ -51,6 +56,25 @@ describe("ChatController", () => {
     const body = { text: "ahoj", conversationId: "c1" };
     await request(app.getHttpServer()).post("/api/chat/messages").send(body).expect(201);
     expect(sendMessage).toHaveBeenCalledWith(body, expect.any(Date), "interactive");
+  });
+
+  it("command routes: list passes engine+project, run maps outcomes, memory files", async () => {
+    const http = app.getHttpServer();
+    list.mockResolvedValueOnce([]);
+    await request(http).get("/api/chat/commands?engine=opencode&projectId=p1").expect(200);
+    expect(list).toHaveBeenCalledWith("opencode", "p1");
+    run.mockResolvedValueOnce({ status: "ok", result: { kind: "done" } });
+    await request(http)
+      .post("/api/chat/conversations/c1/commands/clear")
+      .send({})
+      .expect(200)
+      .expect({ kind: "done" });
+    run.mockResolvedValueOnce({ status: "busy" });
+    await request(http).post("/api/chat/conversations/c1/commands/clear").send({}).expect(409);
+    run.mockResolvedValueOnce({ status: "notFound" });
+    await request(http).post("/api/chat/conversations/c1/commands/xyz").send({}).expect(404);
+    memoryFiles.mockResolvedValueOnce({ files: [] });
+    await request(http).get("/api/chat/memory-files").expect(200).expect({ files: [] });
   });
 
   it("stop: 200 with stopped flag, 404 for an unknown conversation", async () => {

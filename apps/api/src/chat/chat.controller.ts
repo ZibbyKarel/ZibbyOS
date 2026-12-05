@@ -6,6 +6,7 @@ import { CompanyNotFoundError } from "../companies/companies.errors";
 import { ProjectNotFoundError } from "../projects/projects.errors";
 import { InvalidSkillIdError, SkillNotFoundError } from "../skills/skills.errors";
 import { TeamNotFoundError } from "../teams/teams.errors";
+import { ChatCommandsService } from "./chat-commands.service";
 import { ChatEventsService } from "./chat-events.service";
 import { ChatHandoffService } from "./chat-handoff.service";
 import { ChatSessionService } from "./chat-session.service";
@@ -29,6 +30,7 @@ export class ChatController {
     private readonly store: ChatTranscriptStore,
     private readonly events: ChatEventsService,
     private readonly handoff: ChatHandoffService,
+    private readonly commands: ChatCommandsService,
   ) {}
 
   @TsRestHandler(chatContract)
@@ -122,6 +124,28 @@ export class ChatController {
         (await this.store.conversationExists(params.conversationId))
           ? { status: 200 as const, body: await this.session.resumeQueue(params.conversationId) }
           : notFound(params.conversationId),
+      listChatCommands: async ({ query }) => ({
+        status: 200 as const,
+        body: await this.commands.list(query.engine, query.projectId),
+      }),
+      runChatCommand: async ({ params }) => {
+        const outcome = await this.commands.run(params.conversationId, params.name);
+        if (outcome.status === "ok") return { status: 200 as const, body: outcome.result };
+        if (outcome.status === "busy") {
+          return {
+            status: 409 as const,
+            body: { message: `Conversation ${params.conversationId} is running a turn` },
+          };
+        }
+        return {
+          status: 404 as const,
+          body: { message: `Command /${params.name} not found for ${params.conversationId}` },
+        };
+      },
+      listMemoryFiles: async ({ query }) => ({
+        status: 200 as const,
+        body: await this.commands.memoryFiles(query.projectId),
+      }),
       createHandoff: async ({ body }) => {
         const handoff = await this.handoff.build(body);
         return handoff

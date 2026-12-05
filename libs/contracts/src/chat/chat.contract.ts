@@ -1,7 +1,11 @@
 import { initContract } from "@ts-rest/core";
 import { z } from "zod";
 import { ErrorSchema } from "../common.schema";
+import { AiEngineSchema } from "../ai-providers/ai-providers.schema";
 import {
+  ChatCommandBodySchema,
+  ChatCommandResultSchema,
+  ChatCommandSchema,
   ChatConversationRefSchema,
   ChatConversationSummarySchema,
   ChatGateCheckBodySchema,
@@ -9,6 +13,7 @@ import {
   ChatGateStatusSchema,
   ChatHandoffBodySchema,
   ChatHandoffSchema,
+  ChatMemoryFilesSchema,
   ChatQueueSchema,
   ChatResumeQueueResultSchema,
   ChatSessionStateSchema,
@@ -132,6 +137,37 @@ export const chatContract = c.router(
       body: c.noBody(),
       responses: { 200: ChatSessionStateSchema, 404: ErrorSchema },
       summary: "Mark the session's last turn seen and make it the active session",
+    },
+    listChatCommands: {
+      method: "GET",
+      path: "/chat/commands",
+      query: z.object({
+        engine: AiEngineSchema.default("claude"),
+        projectId: z.string().optional(),
+      }),
+      responses: { 200: z.array(ChatCommandSchema) },
+      summary:
+        "Slash commands for the composer: builtins in fixed order, then custom, alphabetical",
+    },
+    runChatCommand: {
+      method: "POST",
+      path: "/chat/conversations/:conversationId/commands/:name",
+      pathParams: z.object({ conversationId: z.string(), name: z.string() }),
+      body: ChatCommandBodySchema,
+      responses: {
+        200: ChatCommandResultSchema,
+        404: ErrorSchema,
+        409: ErrorSchema,
+      },
+      summary:
+        "Run a server-side slash command (404 unknown/unavailable, 409 conversation running)",
+    },
+    listMemoryFiles: {
+      method: "GET",
+      path: "/chat/memory-files",
+      query: z.object({ projectId: z.string().optional() }),
+      responses: { 200: ChatMemoryFilesSchema },
+      summary: "The CLAUDE.md memory files (user + project) that exist, as chat file ids",
     },
     createHandoff: {
       method: "POST",

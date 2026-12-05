@@ -4,9 +4,12 @@ import { TaskTargetSchema } from "../tasks/task.schema";
 import {
   CHAT_MODELS,
   ChatAboutRefSchema,
+  ChatCommandResultSchema,
+  ChatCommandSchema,
   ChatConversationSummarySchema,
   ChatGateCheckBodySchema,
   ChatGateDecisionSchema,
+  ChatMemoryFilesSchema,
   ChatMentionTargetSchema,
   ChatMessageSchema,
   ChatQueueSchema,
@@ -553,5 +556,42 @@ describe("ChatMessageSchema.divider", () => {
 
   it("rejects an unknown divider kind", () => {
     expect(ChatMessageSchema.safeParse({ ...base, divider: { kind: "nope" } }).success).toBe(false);
+  });
+});
+
+describe("slash command shapes", () => {
+  it("parses a command with and without the optional fields", () => {
+    const base = {
+      name: "compact",
+      description: "Summarise",
+      source: "builtin",
+      execution: "passthrough",
+      available: true,
+    };
+    expect(ChatCommandSchema.parse(base)).toEqual(base);
+    const full = { ...base, argumentHint: "[focus]", available: false, unavailableReason: "no" };
+    expect(ChatCommandSchema.parse(full)).toEqual(full);
+  });
+
+  it("rejects an unknown source or execution", () => {
+    const base = { name: "x", description: "", available: true };
+    expect(
+      ChatCommandSchema.safeParse({ ...base, source: "plugin", execution: "client" }).success,
+    ).toBe(false);
+    expect(
+      ChatCommandSchema.safeParse({ ...base, source: "user", execution: "magic" }).success,
+    ).toBe(false);
+  });
+
+  it("parses a command result", () => {
+    expect(ChatCommandResultSchema.parse({ kind: "done" })).toEqual({ kind: "done" });
+    expect(ChatCommandResultSchema.parse({ kind: "done", message: "ok" }).message).toBe("ok");
+    expect(ChatCommandResultSchema.safeParse({ kind: "nope" }).success).toBe(false);
+  });
+
+  it("parses memory files", () => {
+    const body = { files: [{ fileId: "f1", path: "/a/CLAUDE.md", title: "CLAUDE.md" }] };
+    expect(ChatMemoryFilesSchema.parse(body)).toEqual(body);
+    expect(ChatMemoryFilesSchema.safeParse({ files: [{ fileId: "f1" }] }).success).toBe(false);
   });
 });

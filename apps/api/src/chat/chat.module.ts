@@ -16,6 +16,7 @@ import { SkillsModule } from "../skills/skills.module";
 import { TasksModule } from "../tasks/tasks.module";
 import { TeamsModule } from "../teams/teams.module";
 import { dataDir } from "../shared/data-dir";
+import { ChatCommandsService } from "./chat-commands.service";
 import { ChatHandoffService } from "./chat-handoff.service";
 import { ChatController } from "./chat.controller";
 import { ChatGateController } from "./chat-gate.controller";
@@ -91,6 +92,7 @@ export function resolveChatDir(): string {
     ChatSessionService,
     ChatGateService,
     ChatHandoffService,
+    ChatCommandsService,
     ChatToolsService,
     KbReaderService, // stateless; KbModule does not export it
     ChatToolResultRegistry,
