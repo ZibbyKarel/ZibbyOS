@@ -127,7 +127,37 @@ export class ChatTranscriptStore implements AttachmentSetRefProvider {
         if (message.attachmentSetId) ids.add(message.attachmentSetId);
       }
     }
+    // A queued message (possibly held for days) keeps its attachment set alive too.
+    for (const meta of await this.readAllMetas()) {
+      for (const entry of meta.queue ?? []) {
+        if (entry.body.attachmentSetId) ids.add(entry.body.attachmentSetId);
+      }
+    }
     return [...ids];
+  }
+
+  /** Conversations with queued messages that are not held (boot drains these). */
+  async drainableConversationIds(): Promise<string[]> {
+    return (await this.readAllMetas())
+      .filter((m) => (m.queue?.length ?? 0) > 0 && !m.queueHeld)
+      .map((m) => m.conversationId);
+  }
+
+  /** Is a message with this id already in the transcript? */
+  async hasMessage(conversationId: string, messageId: string): Promise<boolean> {
+    return (await this.readMessages(conversationId)).some((m) => m.id === messageId);
+  }
+
+  private async readAllMetas(): Promise<ConversationMeta[]> {
+    const entries = await fs.readdir(this.dir).catch(() => [] as string[]);
+    const out: ConversationMeta[] = [];
+    for (const name of entries.filter((n) => n.endsWith(".meta.json"))) {
+      const id = name.slice(0, -".meta.json".length);
+      if (!isValidConversationId(id)) continue;
+      const meta = await this.readMeta(id);
+      if (meta) out.push({ ...meta, conversationId: id });
+    }
+    return out;
   }
 
   /**

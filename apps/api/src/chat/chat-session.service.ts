@@ -131,6 +131,9 @@ interface DurableTurnStart {
   clearTurnState: () => void;
 }
 
+/** Deterministic id of a turn's user message, so a replayed queue entry is recognisable. */
+const userMessageId = (turnId: string): string => `msg_${turnId}`;
+
 /** How a `runTurn` call ended: `started` = a durable turn now runs on its own and settles later. */
 type TurnRunOutcome = "done" | "error" | "started";
 
@@ -403,6 +406,10 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         this.logger.error(`re-attach of turn ${record.turnId} failed: ${String(error)}`);
       }
     }
+    // Queues a crash left behind (settled but not yet handed over): start them now.
+    for (const conversationId of await this.store.drainableConversationIds().catch(() => [])) {
+      await this.drainQueue(conversationId);
+    }
   }
 
   /**
@@ -564,6 +571,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     entry: QueuedTurn,
     now: Date,
     resolved?: { tags: ChatTurnTags; teamId: string | undefined },
+    fromQueue = false,
   ): Promise<SendChatMessageResult> {
     try {
       const { tags, teamId } = resolved ?? (await this.resolveTurnTags(entry.body));
@@ -575,6 +583,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         entry.turnId,
         tags,
         teamId,
+        fromQueue,
       );
     } catch (error) {
       this.releaseReservation(conversationId, entry.turnId);
@@ -584,9 +593,12 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Start the first queued message when the conversation is idle and the queue is not
-   * held. Never throws: a message that cannot start (its tag vanished, spawn failed)
-   * goes back to the front, the queue is held and the failure surfaces as an `error`
-   * event of that message's turn. Returns whether a turn was started.
+   * held. The entry stays in the persisted queue until its user message is in the
+   * transcript (see `dispatchTurn`), so a crash in between loses nothing; an entry whose
+   * user message is already there was started before a crash and is just dropped. Never
+   * throws: a message that cannot start (its tag vanished, spawn failed) stays queued,
+   * the queue is held and the failure surfaces as an `error` event of that message's
+   * turn. Returns whether a turn was started.
    */
   private async drainQueue(conversationId: string): Promise<boolean> {
     if (this.isConversationBusy(conversationId)) return false;
@@ -594,12 +606,15 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     this.reserved.set(conversationId, claim);
     let entry: QueuedTurn | undefined;
     try {
-      await this.store.updateMeta(conversationId, (meta) => {
-        if (meta.queueHeld || !meta.queue?.length) return meta;
-        const [first, ...rest] = meta.queue;
-        entry = first;
-        return { ...meta, queue: rest };
-      });
+      for (;;) {
+        const { queue, held } = await this.store.getQueue(conversationId);
+        entry = held ? undefined : queue[0];
+        if (!entry || !(await this.store.hasMessage(conversationId, userMessageId(entry.turnId)))) {
+          break;
+        }
+        const startedAlready = entry.turnId;
+        await this.removeQueued(conversationId, startedAlready);
+      }
     } catch (error) {
       this.releaseReservation(conversationId, claim);
       this.logger.error(`queue read of ${conversationId} failed: ${String(error)}`);
@@ -612,7 +627,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     const next: QueuedTurn = entry;
     this.reserved.set(conversationId, next.turnId);
     try {
-      await this.beginTurn(conversationId, next, new Date());
+      await this.beginTurn(conversationId, next, new Date(), undefined, true);
       return true;
     } catch (error) {
       this.logger.error(`queued turn ${next.turnId} failed to start: ${String(error)}`);
@@ -623,14 +638,23 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         message: "Zprávu z fronty se nepodařilo odeslat.",
       });
       await this.store
-        .updateMeta(conversationId, (meta) => ({
-          ...meta,
-          queue: [next, ...(meta.queue ?? [])],
-          queueHeld: true,
-        }))
-        .catch(() => undefined);
+        .updateMeta(conversationId, (meta) =>
+          meta.queueHeld ? meta : { ...meta, queueHeld: true },
+        )
+        .catch((holdError: unknown) =>
+          this.logger.error(`holding the queue of ${conversationId} failed: ${String(holdError)}`),
+        );
       return false;
     }
+  }
+
+  private async removeQueued(conversationId: string, turnId: string): Promise<void> {
+    await this.store.updateMeta(conversationId, (meta) => {
+      const queue = (meta.queue ?? []).filter((q) => q.turnId !== turnId);
+      if (queue.length === (meta.queue ?? []).length) return meta;
+      // An emptied queue has nothing left to hold.
+      return { ...meta, queue, ...(queue.length === 0 ? { queueHeld: false } : {}) };
+    });
   }
 
   /**
@@ -667,12 +691,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
 
   /** Drop a queued message. Idempotent: unknown, or already sent, is a no-op. */
   async removeQueuedMessage(conversationId: string, turnId: string): Promise<void> {
-    await this.store.updateMeta(conversationId, (meta) => {
-      const queue = (meta.queue ?? []).filter((q) => q.turnId !== turnId);
-      if (queue.length === (meta.queue ?? []).length) return meta;
-      // An emptied queue has nothing left to hold.
-      return { ...meta, queue, ...(queue.length === 0 ? { queueHeld: false } : {}) };
-    });
+    await this.removeQueued(conversationId, turnId);
   }
 
   /** Release a held queue and start its first message (a running turn just takes its turn). */
@@ -691,6 +710,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     turnId: string,
     tags: ChatTurnTags,
     teamId: string | undefined,
+    fromQueue = false,
   ): Promise<SendChatMessageResult> {
     const mentions: ChatMentionTarget[] =
       body.mentions ?? (body.target && isChatMentionTarget(body.target) ? [body.target] : []);
@@ -708,7 +728,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       attachments = await this.attachmentStorage.list(body.attachmentSetId).catch(() => []);
     }
     const userMessage: ChatMessage = {
-      id: collisionResistantId("msg"),
+      id: userMessageId(turnId),
       role: "user",
       text: body.text,
       at: now.toISOString(),
@@ -717,6 +737,13 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       ...(attachments.length > 0 ? { attachments, attachmentSetId: body.attachmentSetId } : {}),
     };
     await this.store.appendMessage(conversationId, userMessage);
+    // Only now is the queued entry safe to drop: the message is in the transcript. A failed
+    // removal is not fatal — the next drain recognises the entry as already started.
+    if (fromQueue) {
+      await this.removeQueued(conversationId, turnId).catch((error: unknown) =>
+        this.logger.error(`dropping queued ${turnId} failed: ${String(error)}`),
+      );
+    }
 
     // Fire-and-forget: the turn streams over SSE and persists itself. Failures are
     // surfaced as an `error` turn event and logged, never thrown at the caller.

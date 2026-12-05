@@ -68,6 +68,44 @@ describe("ChatTranscriptStore", () => {
     expect(await store.getQueue(id)).toEqual({ queue: [entry], held: true });
   });
 
+  it("referencedSetIds also reports the attachment sets of queued messages", async () => {
+    const id = await store.ensureConversation("conv-att");
+    await store.appendMessage(id, msg({ attachmentSetId: "set-sent" }));
+    const queued = (turnId: string, attachmentSetId?: string) => ({
+      turnId,
+      body: { text: "later", ...(attachmentSetId ? { attachmentSetId } : {}) },
+      profile: "interactive" as const,
+      at: "2026-12-05T10:00:00.000Z",
+    });
+    await store.updateMeta(id, (m) => ({
+      ...m,
+      queue: [queued("t1", "set-queued"), queued("t2")],
+      queueHeld: true,
+    }));
+    // a conversation that only has a meta file (no transcript yet) counts as well
+    await store.ensureConversation("conv-meta-only");
+    await store.updateMeta("conv-meta-only", (m) => ({ ...m, queue: [queued("t3", "set-meta")] }));
+    expect((await store.referencedSetIds()).sort()).toEqual(["set-meta", "set-queued", "set-sent"]);
+  });
+
+  it("drainableConversationIds lists non-held conversations with a queue", async () => {
+    const entry = {
+      turnId: "t1",
+      body: { text: "x" },
+      profile: "remote" as const,
+      at: "2026-12-05T10:00:00.000Z",
+    };
+    for (const [id, queueHeld] of [
+      ["conv-a", false],
+      ["conv-b", true],
+    ] as const) {
+      await store.ensureConversation(id);
+      await store.updateMeta(id, (m) => ({ ...m, queue: [entry], queueHeld }));
+    }
+    await store.ensureConversation("conv-c");
+    expect(await store.drainableConversationIds()).toEqual(["conv-a"]);
+  });
+
   it("appendMessageOnce appends a message id once and skips a repeat", async () => {
     const id = await store.ensureConversation("conv-once");
     expect(await store.appendMessageOnce(id, msg({ id: "asst_t1", role: "assistant" }))).toBe(true);

@@ -2194,6 +2194,17 @@ describe("durable turns", () => {
     const send = (svc: DurableSession, text: string, conv = "c-q") =>
       svc.sendMessage({ conversationId: conv, text }, NOW2, "interactive");
 
+    afterEach(async () => {
+      // A just-sent turn is still launching (files, record) when its test ends: let it finish
+      // before the dir goes. A start deliberately left hanging (crash test) times out quietly.
+      for (const svc of sessions) {
+        const reserved = (svc as unknown as { reserved: Map<string, string> }).reserved;
+        await vi
+          .waitFor(() => expect(reserved.size).toBe(0), { timeout: 300 })
+          .catch(() => undefined);
+      }
+    });
+
     beforeEach(() => {
       deadIds.clear();
       outFiles.length = 0;
@@ -2337,6 +2348,106 @@ describe("durable turns", () => {
         ),
       ).rejects.toBeInstanceOf(SkillNotFoundError);
       expect((await svc.getQueue("c-q")).queue).toEqual([]);
+    });
+
+    const queued = (turnId: string, text = "z fronty", extra: object = {}) => ({
+      turnId,
+      body: { text, ...extra },
+      profile: "interactive" as const,
+      at: NOW2.toISOString(),
+    });
+
+    it("the entry stays persisted until its user message is written (a crash mid-start loses nothing)", async () => {
+      const svc = sessionWithSpawns();
+      const first = await send(svc, "jedna");
+      const second = await send(svc, "dva");
+      await vi.waitFor(() => expect(svc.snapshotFor("c-q")?.type).toBe("snapshot"));
+      // the API "dies" while appending the queued message's user line
+      const append = store.appendMessage.bind(store);
+      const stuck = vi
+        .spyOn(store, "appendMessage")
+        .mockImplementation((conv, m) =>
+          m.id.includes(second.turnId) ? new Promise<void>(() => undefined) : append(conv, m),
+        );
+      finishOk(outFiles[0] ?? "", first.turnId);
+      await vi.waitFor(() =>
+        expect(stuck.mock.calls.some(([, m]) => m.id.includes(second.turnId))).toBe(true),
+      );
+      const fresh = new ChatTranscriptStore(dir);
+      expect((await fresh.getQueue("c-q")).queue.map((q) => q.turnId)).toEqual([second.turnId]);
+      expect(await userTexts("c-q")).toEqual(["jedna"]);
+    });
+
+    it("boot drops a queued entry whose user message is already in the transcript", async () => {
+      await store.ensureConversation("c-dup");
+      await store.updateMeta("c-dup", (m) => ({ ...m, queue: [queued("t-dup")] }));
+      await store.appendMessage("c-dup", {
+        id: "msg_t-dup",
+        role: "user",
+        text: "z fronty",
+        at: NOW2.toISOString(),
+      });
+      const svc = makeSession();
+      await svc.onModuleInit();
+      expect(svc.spawns).toHaveLength(0);
+      expect((await store.getQueue("c-dup")).queue).toEqual([]);
+    });
+
+    it("boot starts an idle, non-held queue", async () => {
+      await store.ensureConversation("c-boot-idle");
+      await store.updateMeta("c-boot-idle", (m) => ({ ...m, queue: [queued("t-b1")] }));
+      const svc = sessionWithSpawns();
+      await svc.onModuleInit();
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+      expect(await userTexts("c-boot-idle")).toEqual(["z fronty"]);
+      expect((await turnStore.get("t-b1"))?.status).toBe("running");
+    });
+
+    it("boot leaves a held queue alone", async () => {
+      await store.ensureConversation("c-boot-held");
+      await store.updateMeta("c-boot-held", (m) => ({
+        ...m,
+        queue: [queued("t-h1")],
+        queueHeld: true,
+      }));
+      const svc = sessionWithSpawns();
+      await svc.onModuleInit();
+      expect(svc.spawns).toHaveLength(0);
+    });
+
+    it("a turn re-attached at boot is busy, and its settle hands over to the queue", async () => {
+      const out = turnStore.outputPath("t-prev");
+      await fs.mkdir(path.dirname(out), { recursive: true });
+      await fs.writeFile(out, `${INIT}\n${delta("Půl")}\n`);
+      await record({ turnId: "t-prev", conversationId: "c-re" });
+      await store.ensureConversation("c-re");
+      await store.updateMeta("c-re", (m) => ({ ...m, queue: [queued("t-next", "další")] }));
+      const svc = sessionWithSpawns();
+      await svc.onModuleInit();
+      expect(svc.isConversationBusy("c-re")).toBe(true);
+      expect(svc.spawns).toHaveLength(0);
+      finishOk(out, "t-prev");
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+      expect(await userTexts("c-re")).toEqual(["další"]);
+      expect(seen.filter((e) => e.type === "done").map((e) => e.turnId)).toEqual(["t-prev"]);
+    });
+
+    it("a queued message that cannot start stays queued, the queue is held, and a failing hold is logged", async () => {
+      await store.ensureConversation("c-bad");
+      await store.updateMeta("c-bad", (m) => ({
+        ...m,
+        queue: [queued("t-bad", "x", { skillId: "ghost" })],
+      }));
+      const svc = sessionWithSpawns();
+      const logged = vi
+        .spyOn((svc as unknown as { logger: { error(m: string): void } }).logger, "error")
+        .mockImplementation(() => undefined);
+      const failing = vi.spyOn(store, "updateMeta").mockRejectedValue(new Error("disk full"));
+      await svc.onModuleInit();
+      expect(logged.mock.calls.map(([m]) => m).join("\n")).toContain("holding the queue");
+      failing.mockRestore();
+      expect((await store.getQueue("c-bad")).queue).toHaveLength(1);
+      expect(seen).toMatchObject([{ turnId: "t-bad", type: "error" }]);
     });
 
     it("a remote message to a busy conversation is queued and starts when the turn ends", async () => {

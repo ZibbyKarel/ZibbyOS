@@ -12,6 +12,9 @@ import { ChatTranscriptStore } from "./chat-transcript.store";
 const sendMessage = vi.fn();
 const stopTurn = vi.fn();
 const snapshotFor = vi.fn();
+const getQueue = vi.fn();
+const removeQueuedMessage = vi.fn();
+const resumeQueue = vi.fn();
 const conversationExists = vi.fn();
 const live = new Subject<unknown>();
 
@@ -22,7 +25,17 @@ describe("ChatController", () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [ChatController],
       providers: [
-        { provide: ChatSessionService, useValue: { sendMessage, stopTurn, snapshotFor } },
+        {
+          provide: ChatSessionService,
+          useValue: {
+            sendMessage,
+            stopTurn,
+            snapshotFor,
+            getQueue,
+            removeQueuedMessage,
+            resumeQueue,
+          },
+        },
         { provide: ChatTranscriptStore, useValue: { conversationExists } },
         { provide: ChatEventsService, useValue: { stream: () => live.asObservable() } },
         { provide: ChatHandoffService, useValue: {} },
@@ -49,6 +62,38 @@ describe("ChatController", () => {
       .expect({ conversationId: "c1", stopped: true });
     conversationExists.mockResolvedValueOnce(false);
     await request(app.getHttpServer()).post("/api/chat/conversations/nope/stop").expect(404);
+  });
+
+  it("queue routes: 200 for a known conversation, 404 for an unknown one", async () => {
+    const http = app.getHttpServer();
+    const queue = {
+      queue: [{ turnId: "t2", text: "dál", at: "x", profile: "interactive" }],
+      held: true,
+    };
+    getQueue.mockResolvedValueOnce(queue);
+    conversationExists.mockResolvedValueOnce(true);
+    await request(http).get("/api/chat/conversations/c1/queue").expect(200).expect(queue);
+    conversationExists.mockResolvedValueOnce(false);
+    await request(http).get("/api/chat/conversations/nope/queue").expect(404);
+
+    conversationExists.mockResolvedValueOnce(true);
+    removeQueuedMessage.mockResolvedValueOnce(undefined);
+    await request(http)
+      .delete("/api/chat/conversations/c1/queue/t2")
+      .expect(200)
+      .expect({ conversationId: "c1" });
+    expect(removeQueuedMessage).toHaveBeenCalledWith("c1", "t2");
+    conversationExists.mockResolvedValueOnce(false);
+    await request(http).delete("/api/chat/conversations/nope/queue/t2").expect(404);
+
+    conversationExists.mockResolvedValueOnce(true);
+    resumeQueue.mockResolvedValueOnce({ conversationId: "c1", resumed: true });
+    await request(http)
+      .post("/api/chat/conversations/c1/queue/resume")
+      .expect(200)
+      .expect({ conversationId: "c1", resumed: true });
+    conversationExists.mockResolvedValueOnce(false);
+    await request(http).post("/api/chat/conversations/nope/queue/resume").expect(404);
   });
 
   it("stream replays the running turn's snapshot first for a conversation-scoped connection", async () => {
