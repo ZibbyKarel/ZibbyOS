@@ -13,7 +13,8 @@ import type { McpCredentialsStore } from "../mcp/mcp-credentials.store";
 import type { McpServersStorageService } from "../mcp/mcp.storage.service";
 import type { SkillsStorageService } from "../skills/skills.storage.service";
 import { ClaudeRunCommandService } from "../runner/claude-run-command.service";
-import type { AgentRunRecord } from "./agent-run.record";
+import { RunnerCore } from "../runner/runner-core";
+import { type AgentRunRecord, agentStrategy } from "./agent-run.record";
 import { AgentRunnerService, intersectToolGrants } from "./agent-runner.service";
 
 /**
@@ -576,5 +577,133 @@ describe("AgentRunnerService.startSynthetic", () => {
     expect(built.args[built.args.indexOf("--tools") + 1]).toBe("");
     expect(built.args).not.toContain("--plugin-dir");
     expect(built.args[built.args.indexOf("-p") + 1]).toBe("plan");
+  });
+});
+
+describe("AgentRunnerService boot over runs that outlived the API", () => {
+  let dir: string;
+  const pids: number[] = [];
+  const NODE = process.execPath;
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  async function until(cond: () => Promise<boolean> | boolean, ms = 8000): Promise<void> {
+    const t0 = Date.now();
+    while (!(await cond())) {
+      if (Date.now() - t0 > ms) throw new Error("until: timed out");
+      await sleep(25);
+    }
+  }
+  const spec = (owner: string, body: string) => ({
+    kind: "agent" as const,
+    ownerId: owner,
+    command: NODE,
+    args: ["-e", body],
+    cwd: join(dir, `${owner}_sandbox`),
+    extra: { agentId: "writer", title: "t", prompt: "p", project: "" },
+  });
+
+  /** The service's boot wiring over a runs dir, with the approvals queue stubbed. */
+  function bootRunner() {
+    const approvals = {
+      register: vi.fn(),
+      cancelPendingForRun: vi.fn(async () => {}),
+    };
+    const runner = Object.create(AgentRunnerService.prototype) as AgentRunnerService;
+    const onIntent = vi.fn();
+    const core = new RunnerCore(dir, agentStrategy, undefined, onIntent);
+    Object.assign(runner, {
+      approvals,
+      core,
+      log: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
+    });
+    return { runner, approvals, core, onIntent };
+  }
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "zibby-agent-boot-"));
+  });
+  afterEach(async () => {
+    for (const pid of pids.splice(0)) {
+      try {
+        process.kill(-pid, "SIGKILL");
+      } catch {
+        /* gone */
+      }
+    }
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
+  it("keeps a reattached awaiting-approval run (and its pending approval) answerable", async () => {
+    const intent = `console.log("PROGRESS 10");console.log('INTENT {"action":"payment"}');setInterval(()=>{},1000)`;
+    const ref: { core?: RunnerCore<AgentRunRecord> } = {};
+    const core1 = new RunnerCore(dir, agentStrategy, undefined, (runId) => {
+      void ref.core?.holdForApproval(runId);
+    });
+    ref.core = core1;
+    await core1.init();
+    const run = await core1.start(spec("held", intent));
+    pids.push(run.pid);
+    await until(() => core1.get(run.runId).status === "awaiting-approval");
+    await until(async () =>
+      fs.access(join(dir, `${run.runId}.tail.json`)).then(
+        () => true,
+        () => false,
+      ),
+    );
+    await core1.shutdown(); // the API quits
+
+    const { runner, approvals, core, onIntent } = bootRunner();
+    await runner.onModuleInit();
+    expect(core.get(run.runId).status).toBe("awaiting-approval");
+    expect(alive(run.pid)).toBe(true);
+    await sleep(300);
+    // Nothing cancelled the queue's pending approval, and the already-handled INTENT
+    // line was not replayed into the gate.
+    expect(approvals.cancelPendingForRun).not.toHaveBeenCalled();
+    expect(onIntent).not.toHaveBeenCalled();
+    // The registered resume callback still reaches the live child.
+    const cb = approvals.register.mock.calls[0]?.[1] as { cancel(runId: string): void };
+    cb.cancel(run.runId);
+    await until(() => core.get(run.runId).status === "interrupted");
+    await until(() => !alive(run.pid));
+  });
+
+  it("a run that settled while down cancels its pending approvals once at boot", async () => {
+    const ok = JSON.stringify({
+      type: "result",
+      subtype: "success",
+      is_error: false,
+      result: "ok",
+    });
+    const core1 = new RunnerCore(dir, agentStrategy);
+    await core1.init();
+    const run = await core1.start(
+      spec("gone", `console.log(${JSON.stringify(ok)});setTimeout(()=>{},500)`),
+    );
+    await until(async () =>
+      fs.access(join(dir, `${run.runId}.tail.json`)).then(
+        () => true,
+        () => false,
+      ),
+    );
+    await core1.shutdown();
+    await until(() => !alive(run.pid));
+
+    const { runner, approvals, core } = bootRunner();
+    await runner.onModuleInit();
+    expect(core.get(run.runId).status).toBe("done");
+    await sleep(100);
+    expect(approvals.cancelPendingForRun).toHaveBeenCalledTimes(1);
+    expect(approvals.cancelPendingForRun).toHaveBeenCalledWith(run.runId);
+    // The settled record is already on disk when the status event went out.
+    const sidecar = JSON.parse(await fs.readFile(join(dir, `${run.runId}.json`), "utf8"));
+    expect(sidecar.status).toBe("done");
   });
 });

@@ -40,6 +40,7 @@ import {
   type RunTailState,
   observeCompletion,
   outputPath,
+  readTailState,
   removeDurableFiles,
   verdictFor,
   writeTailState,
@@ -72,6 +73,16 @@ const INTENT_DECISION_FILE = "intent-decision.json";
  * it and routes it through the same {@link IntentHandler}.
  */
 const INTENT_REQUEST_FILE = "intent-request.json";
+
+/** The hook's per-run lock: holds the pid of the hook currently waiting on a decision. */
+const INTENT_LOCK_FILE = "intent.lock";
+
+/** The pid in `lockFile`, or null when the lock is missing or unreadable. */
+async function readGateLockHolder(lockFile: string): Promise<number | null> {
+  const raw = await fs.readFile(lockFile, "utf8").catch(() => null);
+  const pid = Number(raw?.trim());
+  return Number.isInteger(pid) && pid > 0 ? pid : null;
+}
 
 /**
  * Env var naming the directory the approval hook and the core exchange their
@@ -181,8 +192,12 @@ const RETENTION_MS = 30 * 60 * 1000;
  */
 const RESUME_FALLBACK_MS = 30 * 60 * 1000;
 
-/** Phase 12.9: grace after SIGTERM before a shutdown reap escalates a child to SIGKILL. */
-const SHUTDOWN_GRACE_MS = 5000;
+/** How often a reattached run's process group is probed (`kill(pgid, 0)`, no signal sent). */
+const DEATH_PROBE_MS = 500;
+/** How often a reattached run's pid fingerprint is re-verified (catches pid reuse). */
+const LIVENESS_RECHECK_MS = 15_000;
+/** While a reattach could not prove liveness (`ps` failed), how often it asks again. */
+const UNKNOWN_RECHECK_MS = 5_000;
 
 /** How often a live run's parser state is persisted (only when it changed). */
 const SNAPSHOT_INTERVAL_MS = 1000;
@@ -220,6 +235,26 @@ interface RunHandle<R extends BaseRun> {
   interrupting?: boolean;
   /** Poll timer watching `cwd` for the hook's `intent-request.json` (Variant B). */
   intentTimer?: ReturnType<typeof setInterval>;
+  /**
+   * True for a run adopted at boot whose process outlived the previous API: there is no
+   * `ChildProcess`, only the output file and a death monitor. See {@link RunnerCore.isLive}.
+   */
+  attached?: boolean;
+  /**
+   * Set by {@link RunnerCore.shutdown}: this core has let go of the run (it keeps running
+   * on its own). Every `exit` / timer callback of a detached handle is a no-op.
+   */
+  detached?: boolean;
+  /** Size of `<runId>.log` the parser state was restored at (the log is rewound to it). */
+  logBase?: number;
+  /** Resolves once a settled run's sidecar is written, status emitted and files removed. */
+  settled?: Promise<void>;
+  /** The opencode idle watchdog interval. */
+  watchdogTimer?: ReturnType<typeof setInterval>;
+  /** The reattach death monitor interval. */
+  monitorTimer?: ReturnType<typeof setInterval>;
+  /** Unhooks this core from the child's `exit`/`error` events (shutdown). */
+  unhook?: () => void;
   /** Set when the opencode idle watchdog killed the run (see {@link OPENCODE_IDLE_ENV}). */
   idleKilled?: boolean;
   /** Absolute `<runId>.out`: the file the child's stdout + stderr go to. */
@@ -252,14 +287,16 @@ interface RunHandle<R extends BaseRun> {
  * run's metadata to a `<runId>.json` sidecar — the two together survive both a
  * frontend reload and a backend restart.
  *
- * On {@link init} the registry is rebuilt from the sidecars on disk. A sidecar
- * still marked `running` means its process died with the previous backend (the
- * child is a child of the API process); it can't be resumed, so it is reconciled
- * to `interrupted`. An `awaiting-approval` run is reconciled by whether a spawn
- * spec was stashed: with one (a spawn-boundary pause via {@link createPending}) it
- * survives restart and can still be resumed once approved; without one (a Variant B
- * mid-run pause, whose blocking child died with the backend) there is nothing to
- * resume, so it is reconciled to `interrupted` like a dead `running` child.
+ * On {@link init} the registry is rebuilt from the sidecars on disk. A run is durable:
+ * its child writes to `<runId>.out` and outlives this process ({@link shutdown} signals
+ * nothing). A sidecar still marked `running` / `awaiting-approval` with a `.tail.json`
+ * is reattached when its process lives (replaying the output from the persisted
+ * offset) or settled from the file when it died (`done` only on a successful result,
+ * else `interrupted`). Without a tail state (a pre-durable sidecar) the old rules
+ * apply: a live process group is polled, a dead one is reconciled to `interrupted`.
+ * An `awaiting-approval` run with a stashed spawn spec (a spawn-boundary pause via
+ * {@link createPending}) survives restart and can still be resumed once approved;
+ * without a spec or tail state there is nothing to resume → `interrupted`.
  *
  * Variant B (mid-run gating): a live child may announce an external-effect action
  * via a `INTENT {json}` stdout line and then block on a decision file in its
@@ -337,8 +374,17 @@ export class RunnerCore<R extends BaseRun> {
      * detected value or {@link RESUME_FALLBACK_MS}).
      */
     private readonly resolveResumeAt?: (detected: number | null) => Promise<number>,
-    /** Test seam for process liveness checks (used when reattaching to a live run). */
-    private readonly deps?: { liveness?: typeof processLiveness },
+    /**
+     * Test seam for process liveness checks (used when reattaching to a live run) and
+     * for the death monitor's cadences.
+     */
+    private readonly deps?: {
+      liveness?: typeof processLiveness;
+      /** Re-check interval while liveness is `unknown` (default 5 s). */
+      recheckMs?: number;
+      /** Fingerprint re-verification interval for a live reattached run (default 15 s). */
+      livenessMs?: number;
+    },
   ) {
     this.dir = path.resolve(dir);
     // One listener pair is added per open SSE connection; with many concurrent
@@ -420,6 +466,11 @@ export class RunnerCore<R extends BaseRun> {
         continue;
       }
       if (run.status === "running") {
+        const tail = await readTailState(this.dir, run.runId);
+        if (tail) {
+          await this.adoptDurable(run, tail);
+          continue;
+        }
         // Phase 6: a run left "running" may be a live orphan that survived a hard
         // crash (kill -9 reparents a detached child to init). Probe its process
         // group before relabelling — if it's still alive, DON'T mark it
@@ -448,7 +499,13 @@ export class RunnerCore<R extends BaseRun> {
           // Spawn-boundary pause: the stashed spec lets it resume after a restart.
           this.runs.set(run.runId, { run, pendingSpec });
         } else {
-          // Variant B mid-run pause: its blocking child was a child of the previous
+          const tail = await readTailState(this.dir, run.runId);
+          if (tail) {
+            // Variant B mid-run pause whose blocking child outlived the API.
+            await this.adoptDurable(run, tail);
+            continue;
+          }
+          // No durable state: its blocking child was a child of the previous
           // backend and died with it; nothing to resume → reconcile to interrupted.
           run = { ...run, status: "interrupted" };
           await this.writeSidecar(run);
@@ -479,66 +536,139 @@ export class RunnerCore<R extends BaseRun> {
           });
         }
       } else {
+        // A settled run keeps no durable output; drop what a crash left behind.
+        await removeDurableFiles(this.dir, run.runId);
         this.runs.set(run.runId, { run });
       }
     }
   }
 
-  /**
-   * Kill any still-live children (whole process group) on shutdown and AWAIT their
-   * exit + log flush (Phase 12.9). The old fire-and-forget `void` returned before a
-   * SIGTERM'd child had stopped writing its `.log`, so on a real signal the process
-   * could exit mid-flush (and an e2e `fs.rm` after `app.close()` raced the write).
-   * Each child gets a {@link SHUTDOWN_GRACE_MS} grace, then SIGKILL; the await never
-   * hangs shutdown.
-   */
-  async shutdown(): Promise<void> {
-    await Promise.all([...this.runs.values()].map((handle) => this.reapOnShutdown(handle)));
+  /** The liveness probe (injectable for tests). */
+  private liveness(): typeof processLiveness {
+    return this.deps?.liveness ?? processLiveness;
   }
 
-  /** Kill one live run's process group and await its exit + log flush (Phase 12.9). */
-  private reapOnShutdown(handle: RunHandle<R>): Promise<void> {
-    // A run held at `awaiting-approval` (Variant B) still has a live child blocking
-    // on its decision file — kill it too so we don't orphan a node process.
-    const live = handle.run.status === "running" || handle.run.status === "awaiting-approval";
-    const child = handle.child;
-    if (!child || !live) return Promise.resolve();
-    // We are stopping the run, not failing it: flag it so the kill's non-zero exit
-    // reconciles to `interrupted`, not `error`.
-    handle.interrupting = true;
-    const pgid = handle.run.pgid ?? handle.run.pid;
-    killGroup(pgid);
+  /** A run this core can still steer: it spawned the child, or adopted its orphan at boot. */
+  private isLive(handle: RunHandle<R>): boolean {
+    return handle.child !== undefined || handle.attached === true;
+  }
 
-    return new Promise<void>((resolve) => {
-      let settled = false;
-      const settle = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve();
-      };
-      // On the child's `exit` the run's `finalize` (wired earlier) has already called
-      // `log.end()`; wait for the log stream's `finish` so the `.log` is fully flushed
-      // to disk before we return (then a teardown `fs.rm` can't race the write).
-      const afterExit = () => {
-        const log = handle.log;
-        if (!log || log.writableFinished) return settle();
-        log.once("finish", settle);
-        if (log.writableFinished) settle();
-      };
-      if (child.exitCode !== null || child.signalCode !== null) afterExit();
-      else child.once("exit", afterExit);
-      // SIGTERM ignored past the grace → SIGKILL the group and resolve (never hang).
-      const timer = setTimeout(() => {
-        try {
-          process.kill(-pgid, "SIGKILL");
-        } catch {
-          // already gone
-        }
-        settle();
-      }, SHUTDOWN_GRACE_MS);
-      timer.unref?.();
-    });
+  /**
+   * Boot: a sidecar says `running` / `awaiting-approval` and a tail state says where the
+   * parser stood. A process that is alive (or whose liveness `ps` could not tell) is
+   * reattached: the log is rewound to the snapshot, the output file is replayed from its
+   * offset and a death monitor takes over the child's `exit`. A dead one is settled from
+   * the file alone. Both converge on one `onExit(undefined)`, guarded to run once.
+   */
+  private async adoptDurable(run: R, tail: RunTailState): Promise<void> {
+    const pgid = run.pgid ?? run.pid;
+    const liveness = pgid > 1 ? await this.liveness()(pgid, tail.pidFingerprint) : "dead";
+    const handle: RunHandle<R> = {
+      run,
+      outputFile: outputPath(this.dir, run.runId),
+      pidFingerprint: tail.pidFingerprint,
+      logBase: tail.logSize,
+    };
+    this.runs.set(run.runId, handle);
+    // Log bytes past the snapshot came from lines the replay is about to handle again.
+    const size = (await fs.stat(run.logFile).catch(() => null))?.size;
+    if (size !== undefined && size > tail.logSize) await fs.truncate(run.logFile, tail.logSize);
+    handle.log = createWriteStream(run.logFile, { flags: "a" });
+    if (liveness === "dead") {
+      this.attachOutput(handle, { fromOffset: tail.offset, restored: tail, settleOnly: true });
+      await handle.onExit?.(undefined);
+      await handle.settled;
+      return;
+    }
+    handle.attached = true;
+    this.attachOutput(handle, { fromOffset: tail.offset, restored: tail });
+    this.monitorDeath(handle, liveness === "unknown");
+    this.logger?.info("run reattached after restart", { runId: run.runId, pgid, liveness });
+  }
+
+  /**
+   * Watch a reattached run's process. Alive: probe the group every 500 ms (`kill 0`),
+   * re-verify the fingerprint every 15 s. A failed `ps` (`unknown`) proves nothing: only
+   * the re-check every 5 s decides, and only a proven `dead` settles. Never signals.
+   */
+  private monitorDeath(handle: RunHandle<R>, startUnknown: boolean): void {
+    const pgid = handle.run.pgid ?? handle.run.pid;
+    const fingerprint = handle.pidFingerprint;
+    const recheckMs = this.deps?.recheckMs ?? UNKNOWN_RECHECK_MS;
+    const livenessMs = this.deps?.livenessMs ?? LIVENESS_RECHECK_MS;
+    let unknown = startUnknown;
+    let probing = false;
+    let lastCheck = Date.now();
+    const dead = () => {
+      this.stopMonitor(handle);
+      void handle.onExit?.(undefined);
+    };
+    const tick = async () => {
+      if (handle.detached || probing) return;
+      if (!unknown && !isAlive(pgid)) return dead();
+      if (Date.now() - lastCheck < (unknown ? recheckMs : livenessMs)) return;
+      lastCheck = Date.now();
+      probing = true;
+      try {
+        const verdict = await this.liveness()(pgid, fingerprint);
+        if (handle.detached) return;
+        if (verdict === "dead") dead();
+        else unknown = verdict === "unknown";
+      } catch {
+        // a failed probe proves nothing
+      } finally {
+        probing = false;
+      }
+    };
+    handle.monitorTimer = setInterval(
+      () => void tick(),
+      Math.min(DEATH_PROBE_MS, Math.max(10, recheckMs)),
+    );
+    handle.monitorTimer.unref?.();
+  }
+
+  private stopMonitor(handle: RunHandle<R>): void {
+    if (handle.monitorTimer) clearInterval(handle.monitorTimer);
+    handle.monitorTimer = undefined;
+  }
+
+  /**
+   * The API is quitting: let go of every live run WITHOUT touching its process. A run
+   * outlives this process (its output is a file, not a pipe); the next boot reattaches.
+   * Per live handle: stop the tailer and every timer, unhook the child's events, flush
+   * the log, then persist one last tail snapshot + sidecar so the next boot resumes
+   * exactly here. Nothing is signalled and no `run.status` changes.
+   */
+  async shutdown(): Promise<void> {
+    await Promise.all([...this.runs.values()].map((handle) => this.detach(handle)));
+  }
+
+  private async detach(handle: RunHandle<R>): Promise<void> {
+    this.stopMonitor(handle); // also the legacy pgid poller's timer
+    const running = handle.run.status === "running" || handle.run.status === "awaiting-approval";
+    if (!running || !this.isLive(handle) || handle.detached || handle.durableDone) return;
+    handle.detached = true;
+    this.stopIntentWatch(handle);
+    if (handle.watchdogTimer) clearInterval(handle.watchdogTimer);
+    handle.watchdogTimer = undefined;
+    this.stopSnapshots(handle);
+    handle.unhook?.();
+    await handle.tailer?.stop();
+    await handle.tailWrites;
+    const { log } = handle;
+    if (log && !log.writableFinished) {
+      await new Promise<void>((resolve) => {
+        log.once("finish", resolve);
+        log.once("error", () => resolve());
+        log.end();
+      });
+    }
+    // Unresolved fingerprint = unverifiable at boot: the sidecar alone then describes the run.
+    if (handle.tailState && handle.pidFingerprint !== undefined) {
+      this.queueTailWrite(handle, handle.tailState());
+      await handle.tailWrites;
+    }
+    await this.writeSidecar(handle.run);
   }
 
   /**
@@ -634,7 +764,7 @@ export class RunnerCore<R extends BaseRun> {
       return handle.run;
     }
 
-    if (handle.child) {
+    if (this.isLive(handle)) {
       // Variant B: release the blocked child.
       await this.writeIntentDecision(handle.run.cwd, "allow");
       handle.run.status = "running";
@@ -658,6 +788,9 @@ export class RunnerCore<R extends BaseRun> {
     const outFile = outputPath(this.dir, runId);
     const child = this.spawnToFile(spec, env, outFile, "w");
     handle.outputFile = outFile;
+    handle.attached = false;
+    handle.pidFingerprint = undefined;
+    handle.settled = undefined;
     handle.durableDone = false;
     handle.lastSnapshotKey = undefined;
     handle.tailWrites = undefined;
@@ -687,7 +820,7 @@ export class RunnerCore<R extends BaseRun> {
     const handle = this.runs.get(runId);
     if (!handle) throw new RunNotFoundError(runId);
     if (handle.run.status === "awaiting-approval") {
-      if (handle.child) {
+      if (this.isLive(handle)) {
         // Variant B: a live child is blocking on its decision file. Tell it to abort
         // (it exits non-zero); `interrupting` makes its exit reconcile to interrupted.
         // Then kill the group: a demo child exits on the `deny` itself, but a real
@@ -706,7 +839,7 @@ export class RunnerCore<R extends BaseRun> {
       handle.pendingSpec = undefined;
       void this.writeSidecar(handle.run);
       this.emitStatus(handle.run);
-    } else if (handle.child && handle.run.status === "running") {
+    } else if (this.isLive(handle) && handle.run.status === "running") {
       // The kill's `exit` lands in `finalize`. Flag it as a deliberate teardown so the
       // non-zero exit reconciles to `interrupted` (operator intent), not `error` — and,
       // Phase 9, so a run that printed a usage-limit line before the operator killed it
@@ -746,7 +879,7 @@ export class RunnerCore<R extends BaseRun> {
     // so stop watching and kill the group to land on `interrupted` deterministically
     // and block any follow-up gate request from a retried destructive command.
     this.stopIntentWatch(handle);
-    if (handle.child) killGroup(handle.run.pgid ?? handle.run.pid);
+    if (this.isLive(handle)) killGroup(handle.run.pgid ?? handle.run.pid);
   }
 
   /**
@@ -957,11 +1090,12 @@ export class RunnerCore<R extends BaseRun> {
       // An `awaiting-approval` run (Variant B) still has a live child blocking on its
       // decision file — kill it too, or deleting the run would orphan the process.
       const live = handle.run.status === "running" || handle.run.status === "awaiting-approval";
-      if (handle.child && live) {
+      if (this.isLive(handle) && live) {
         handle.interrupting = true;
         killGroup(handle.run.pgid ?? handle.run.pid);
       }
       this.stopIntentWatch(handle);
+      this.stopMonitor(handle);
       this.stopSnapshots(handle);
       await handle.tailer?.stop();
       await handle.tailWrites;
@@ -1105,6 +1239,7 @@ export class RunnerCore<R extends BaseRun> {
       });
     }, 200);
     timer.unref?.();
+    handle.monitorTimer = timer;
   }
 
   /**
@@ -1156,10 +1291,16 @@ export class RunnerCore<R extends BaseRun> {
    */
   private attachOutput(
     handle: RunHandle<R>,
-    opts: { fromOffset: number; restored?: RunTailState; child?: ChildProcess },
+    opts: {
+      fromOffset: number;
+      restored?: RunTailState;
+      child?: ChildProcess;
+      /** Replay the output only to settle a run whose process is gone: no gate, timers or callbacks. */
+      settleOnly?: boolean;
+    },
   ): void {
     const { log, run } = handle;
-    const { child, restored } = opts;
+    const { child, restored, settleOnly } = opts;
     const outputFile = handle.outputFile;
     if (!log || !outputFile) return;
 
@@ -1173,9 +1314,13 @@ export class RunnerCore<R extends BaseRun> {
     // Byte offset just past the last line the parser fully handled.
     let handledOffset = opts.fromOffset;
     if (restored) {
+      // The snapshot is authoritative at its offset: whatever the sidecar accumulated
+      // after it (cost, session) is re-derived by the replay, never added twice.
       run.pct = restored.pct;
       if (restored.costUsd !== undefined) run.costUsd = restored.costUsd;
+      else delete run.costUsd;
       if (restored.sessionId !== undefined) run.sessionId = restored.sessionId;
+      else delete run.sessionId;
     }
     // The run's engine picks how its output is read: opencode emits its own JSONL
     // (cost per `step_finish`, `sessionID` on every event); everything else keeps the
@@ -1225,7 +1370,7 @@ export class RunnerCore<R extends BaseRun> {
         if (hit) {
           limitSeen = true;
           limitResetsAt = resetsAt;
-          this.onLimitHit?.(resetsAt);
+          if (!settleOnly) this.onLimitHit?.(resetsAt);
         }
       }
       const line = raw.trim();
@@ -1237,7 +1382,7 @@ export class RunnerCore<R extends BaseRun> {
         // blocking on its decision file. Parse it as an IntendedAction and hand it
         // to the gate (which writes the file). A malformed line is ignored.
         const intent = /^INTENT\s+(\{.*\})$/.exec(line);
-        if (intent?.[1] && this.onIntent) {
+        if (intent?.[1] && this.onIntent && !settleOnly) {
           let action: IntendedAction | undefined;
           try {
             const parsed = IntendedActionSchema.safeParse(JSON.parse(intent[1]));
@@ -1269,7 +1414,7 @@ export class RunnerCore<R extends BaseRun> {
     // opencode: copy the gate plugin's decision log into the run log (subagent tool
     // calls never reach the JSONL stream) and kill a run that went silent.
     let watchdog: ReturnType<typeof setInterval> | undefined;
-    const gateLog = opencode && handle.spec ? this.opencodeFiles(handle.spec).gateLog : null;
+    const gateLog = opencode ? this.opencodeFiles(run).gateLog : null;
     let gateOffset = restored?.gateOffset ?? 0;
     let gateMtime = 0;
     const drainGateLog = () => {
@@ -1292,7 +1437,7 @@ export class RunnerCore<R extends BaseRun> {
         // no decisions yet
       }
     };
-    if (gateLog) {
+    if (gateLog && !settleOnly) {
       const idleMs = opencodeIdleMs();
       watchdog = setInterval(
         () => {
@@ -1306,13 +1451,14 @@ export class RunnerCore<R extends BaseRun> {
         Math.min(30_000, Math.max(50, idleMs / 4)),
       );
       watchdog.unref?.();
+      handle.watchdogTimer = watchdog;
     }
 
     // Variant B (real claude): the gate is a PreToolUse hook that writes an
     // `intent-request.json` into the sandbox rather than printing an INTENT line
     // (a hook's stdout never reaches the output file). Watch for it alongside the
     // output path so both demo and real runs route through the same {@link IntentHandler}.
-    this.watchIntentRequest(handle);
+    if (!settleOnly) this.watchIntentRequest(handle);
 
     // The parser's current state as of the last handled line. Only meaningful to
     // persist while `log` holds no unflushed bytes (see {@link snapshotTailState}).
@@ -1331,14 +1477,22 @@ export class RunnerCore<R extends BaseRun> {
       completion,
       savedAt: new Date().toISOString(),
     });
-    handle.snapshotTimer = setInterval(() => this.snapshotTailState(handle), SNAPSHOT_INTERVAL_MS);
-    handle.snapshotTimer.unref?.();
+    if (!settleOnly) {
+      handle.snapshotTimer = setInterval(
+        () => this.snapshotTailState(handle),
+        SNAPSHOT_INTERVAL_MS,
+      );
+      handle.snapshotTimer.unref?.();
+    }
 
     const finalize = (status: RunnerRunStatus) => {
+      if (handle.detached) return; // this core let go of the run (shutdown)
       if (watchdog) clearInterval(watchdog);
+      this.stopMonitor(handle);
+      handle.attached = false;
       drainGateLog();
       // The config holds MCP secrets; a resume rewrites both files before it spawns.
-      if (opencode && handle.spec) this.removeOpencodeFiles(handle.spec);
+      if (opencode) this.removeOpencodeFiles(run);
       // A child that exits while the run is still `awaiting-approval` ended without
       // the gate ever being decided (e.g. its blocking hook died) — that must never
       // surface as `done`, which would read as "completed as if approved".
@@ -1349,14 +1503,20 @@ export class RunnerCore<R extends BaseRun> {
       // A run that finished `done` despite a transient 429 line also stays done (only
       // the error path reclassifies). The async tail resolves `resumeAt`, stashes the
       // spawn spec (restart survival + respawn), and emits the paused status.
-      if (status === "error" && limitSeen) {
+      // (Only with the spawn spec in hand: a reattached run has none — it holds project
+      // secrets and is never persisted — so it cannot respawn and stays `error`.)
+      if (status === "error" && limitSeen && handle.spec) {
         run.status = "paused-limit";
         this.stopIntentWatch(handle);
         log.end(() => this.emitLog(run.runId));
         // The child is dead; clear it so {@link resume} respawns from the stashed spec
         // (the Variant-B "release a live blocked child" branch must not fire here).
         handle.child = undefined;
-        void this.completeLimitPause(handle, limitResetsAt).then(() => this.removeDurable(handle));
+        void this.completeLimitPause(handle, limitResetsAt).then(() => {
+          // A resume() may already have respawned into the same `.out` / `.tail.json`.
+          if (handle.child || handle.run.status === "running") return;
+          return this.removeDurable(handle);
+        });
         this.logger?.warn("run paused on usage limit", { runId: run.runId });
         return;
       }
@@ -1367,10 +1527,18 @@ export class RunnerCore<R extends BaseRun> {
       // tail the child emitted right before exit can't be lost to the done event
       // racing the buffered write to disk.
       log.end(() => this.emitLog(run.runId));
-      void this.writeSidecar(run).then(() => this.removeDurable(handle));
-      // Status is already terminal in memory, so the channel can fire immediately
-      // (it doesn't depend on the log file being flushed).
-      this.emitStatus(run);
+      if (child) {
+        handle.settled = this.writeSidecar(run).then(() => this.removeDurable(handle));
+        // Status is already terminal in memory, so the channel can fire immediately
+        // (it doesn't depend on the log file being flushed).
+        this.emitStatus(run);
+      } else {
+        // A boot-time settle: the sidecar is on disk before anyone hears about it
+        // (a subscriber's sweep reads the record, not the event).
+        handle.settled = this.writeSidecar(run)
+          .then(() => this.emitStatus(run))
+          .then(() => this.removeDurable(handle));
+      }
       const meta = { runId: run.runId, status, pct: run.pct };
       if (status === "error") this.logger?.error("run finished", meta);
       else this.logger?.info("run finished", meta);
@@ -1378,13 +1546,14 @@ export class RunnerCore<R extends BaseRun> {
 
     /** Parse everything the child wrote (incl. an unterminated last line), then stop tailing. */
     const closeOutput = async () => {
+      this.stopMonitor(handle);
       await handle.tailer?.drain();
       await handle.tailer?.stop();
       this.stopSnapshots(handle);
     };
     let exited = false;
     const onExit = async (code: number | null | undefined) => {
-      if (exited) return;
+      if (exited || handle.detached) return;
       exited = true;
       // Drain BEFORE the exit logic so the last `result` / `blocked` line is parsed.
       await closeOutput();
@@ -1414,12 +1583,21 @@ export class RunnerCore<R extends BaseRun> {
       finalize(status);
     };
     handle.onExit = onExit;
-    child?.on("error", () => {
-      if (exited) return;
+    const onChildError = () => {
+      if (exited || handle.detached) return;
       exited = true;
       void closeOutput().then(() => finalize("error"));
-    });
-    child?.on("exit", (code) => void onExit(code));
+    };
+    const onChildExit = (code: number | null) => void onExit(code);
+    child?.on("error", onChildError);
+    child?.on("exit", onChildExit);
+    // Shutdown lets go of the child: stop listening, but keep an `error` sink so a late
+    // one cannot crash the process as an unhandled event.
+    handle.unhook = () => {
+      child?.off("error", onChildError);
+      child?.off("exit", onChildExit);
+      child?.on("error", () => {});
+    };
   }
 
   /**
@@ -1430,6 +1608,8 @@ export class RunnerCore<R extends BaseRun> {
   private snapshotTailState(handle: RunHandle<R>): void {
     const { log, tailState } = handle;
     if (!log || !tailState || handle.durableDone || log.writableLength !== 0) return;
+    // An empty fingerprint would be unverifiable at boot; wait for `ps` to answer.
+    if (handle.pidFingerprint === undefined) return;
     const state = tailState();
     const key = JSON.stringify({ ...state, savedAt: "" });
     if (key === handle.lastSnapshotKey) return;
@@ -1470,7 +1650,8 @@ export class RunnerCore<R extends BaseRun> {
     handle.pidFingerprint = pid > 0 ? ((await processFingerprint(pid)) ?? "") : "";
     // Unflushed log bytes would make offset and logSize disagree; the snapshot timer
     // writes the first state on its next tick instead.
-    if (handle.durableDone || !handle.tailState || handle.log?.writableLength) return;
+    if (handle.durableDone || handle.detached || !handle.tailState || handle.log?.writableLength)
+      return;
     const state = handle.tailState();
     handle.lastSnapshotKey = JSON.stringify({ ...state, savedAt: "" });
     this.queueTailWrite(handle, state);
@@ -1516,11 +1697,20 @@ export class RunnerCore<R extends BaseRun> {
   private watchIntentRequest(handle: RunHandle<R>): void {
     if (!this.onIntent) return;
     const reqFile = path.join(handle.run.cwd, INTENT_REQUEST_FILE);
+    const lockFile = path.join(handle.run.cwd, INTENT_LOCK_FILE);
     const timer = setInterval(() => {
       void fs
         .readFile(reqFile, "utf8")
         .then(async (raw) => {
+          const holder = await readGateLockHolder(lockFile);
           await fs.rm(reqFile, { force: true }).catch(() => {});
+          if (holder === null || !isAlive(holder)) {
+            // The hook that wrote this request is gone (it timed out, or died with the
+            // previous API's run): nobody is waiting on a decision, so don't raise one.
+            await fs.rm(lockFile, { force: true }).catch(() => {});
+            this.logger?.info("dropped a stale intent request", { runId: handle.run.runId });
+            return;
+          }
           let action: IntendedAction | undefined;
           try {
             const parsed = IntendedActionSchema.safeParse(JSON.parse(raw));

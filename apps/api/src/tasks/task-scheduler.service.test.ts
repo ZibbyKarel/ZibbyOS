@@ -833,6 +833,30 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     });
   });
 
+  it("a run settled at boot reaches the outcome once even when the status event and the sweep both land", async () => {
+    // A run that finished while the API was down is settled by RunnerCore at init: its
+    // status event (fast path) and the catch-up sweep race for the same task.
+    const id = storage.newId();
+    await storage.createDispatched(
+      id,
+      { text: "old task" },
+      "writer_1_1",
+      { kind: "agent", id: "writer", name: "Writer" },
+      Date.now(),
+    );
+    const write = vi.spyOn(storage, "writeOutcome");
+    const settled = agentRun({ status: "done", runId: "writer_1_1", taskId: id });
+    agentRunner.get.mockReturnValue(settled);
+
+    agentListener?.(settled);
+    service.onApplicationBootstrap();
+    await vi.waitFor(async () => {
+      expect((await storage.get(id)).outcome?.status).toBe("done");
+    });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
   it("writeOutcome is idempotent — the first verdict wins", async () => {
     const id = storage.newId();
     await storage.createDispatched(
