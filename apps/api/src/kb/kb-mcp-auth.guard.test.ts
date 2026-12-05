@@ -129,4 +129,24 @@ describe("KbMcpAuthGuard", () => {
       expect(guard.canActivate(chatCtx)).toBe(true);
     }
   });
+
+  it('classifies a registered chat turn token as kbCaller "chat" until revoked', () => {
+    const auth = makeAuth();
+    const guard = new KbMcpAuthGuard(auth);
+    const turn = "e".repeat(64);
+    auth.acceptChatTurnToken(turn);
+    expect(auth.isChatToken(turn)).toBe(true);
+    const { context, req } = makeContext({
+      authorization: `Bearer ${turn}`,
+      remoteAddress: "127.0.0.1",
+    });
+    expect(guard.canActivate(context)).toBe(true);
+    expect(req.kbCaller).toBe("chat");
+    auth.revokeChatTurnToken(turn);
+    const { context: again } = makeContext({
+      authorization: `Bearer ${turn}`,
+      remoteAddress: "127.0.0.1",
+    });
+    expect(() => guard.canActivate(again)).toThrow(UnauthorizedException);
+  });
 });

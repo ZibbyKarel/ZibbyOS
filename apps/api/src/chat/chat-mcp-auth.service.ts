@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 
 /**
@@ -16,8 +16,39 @@ import { Injectable } from "@nestjs/common";
 export class ChatMcpAuthService {
   private readonly token = randomBytes(32).toString("hex");
 
+  /** Per-turn tokens: minted for a spawned turn, re-accepted after an API restart. */
+  private readonly turnTokens = new Set<string>();
+
   /** This boot's bearer token for `POST /api/chat/mcp`. */
   get bearerToken(): string {
     return this.token;
+  }
+
+  /** Mint and register a per-turn token (survives only in memory; persisted on the turn record). */
+  mintTurnToken(): string {
+    const token = randomBytes(32).toString("hex");
+    this.turnTokens.add(token);
+    return token;
+  }
+
+  /** Re-register a token read back from a turn record after a restart. */
+  acceptTurnToken(token: string): void {
+    this.turnTokens.add(token);
+  }
+
+  revokeTurnToken(token: string): void {
+    this.turnTokens.delete(token);
+  }
+
+  /** The boot token OR a registered turn token (constant-time, length-checked). */
+  isValidToken(token: string): boolean {
+    const provided = Buffer.from(token, "utf8");
+    const candidates = [this.token, ...this.turnTokens];
+    let ok = false;
+    for (const c of candidates) {
+      const expected = Buffer.from(c, "utf8");
+      if (provided.length === expected.length && timingSafeEqual(provided, expected)) ok = true;
+    }
+    return ok;
   }
 }

@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 
 /**
@@ -67,5 +67,28 @@ export class KbMcpAuthService {
    * always resolves via `rootsForChat`, `X-Zibby-Run-Id` or not. */
   get chatBearerToken(): string {
     return this.chatToken;
+  }
+
+  /** Per-turn chat tokens (one token per chat turn, shared with the chat MCP
+   * server); each resolves as the **chat** caller, never run. */
+  private readonly chatTurnTokens = new Set<string>();
+
+  acceptChatTurnToken(token: string): void {
+    this.chatTurnTokens.add(token);
+  }
+
+  revokeChatTurnToken(token: string): void {
+    this.chatTurnTokens.delete(token);
+  }
+
+  /** The boot chat token OR a registered per-turn token (constant-time, length-checked). */
+  isChatToken(token: string): boolean {
+    const provided = Buffer.from(token, "utf8");
+    let ok = false;
+    for (const c of [this.chatToken, ...this.chatTurnTokens]) {
+      const expected = Buffer.from(c, "utf8");
+      if (provided.length === expected.length && timingSafeEqual(provided, expected)) ok = true;
+    }
+    return ok;
   }
 }

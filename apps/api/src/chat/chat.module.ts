@@ -33,6 +33,7 @@ import {
   createLoopbackSelfApiClient,
 } from "./self-api/self-api.executor";
 import { CHAT_DIR, ChatTranscriptStore } from "./chat-transcript.store";
+import { ChatTurnStore } from "./chat-turn.store";
 
 /** Default chat dir, anchored to `apps/api/data/chat` (gitignored), overridable by env. */
 export function resolveChatDir(): string {
@@ -85,6 +86,7 @@ export function resolveChatDir(): string {
   providers: [
     { provide: CHAT_DIR, useFactory: resolveChatDir },
     ChatTranscriptStore,
+    ChatTurnStore,
     ChatEventsService,
     ChatSessionService,
     ChatGateService,

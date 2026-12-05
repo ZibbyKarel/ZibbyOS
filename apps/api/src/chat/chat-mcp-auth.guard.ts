@@ -1,4 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import {
   type CanActivate,
@@ -52,11 +51,9 @@ export class ChatMcpAuthGuard implements CanActivate {
       throw new UnauthorizedException("Missing or malformed Authorization header.");
     }
 
-    const provided = Buffer.from(header.slice(BEARER_PREFIX.length), "utf8");
-    const expected = Buffer.from(this.auth.bearerToken, "utf8");
-    // timingSafeEqual throws on unequal-length buffers — check length first so a
-    // wrong-length token 401s like any other mismatch instead of throwing a 500.
-    if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
+    // isValidToken checks length before timingSafeEqual (which throws on unequal
+    // lengths), against the boot token and every registered per-turn token.
+    if (!this.auth.isValidToken(header.slice(BEARER_PREFIX.length))) {
       throw new UnauthorizedException("Invalid token.");
     }
 
