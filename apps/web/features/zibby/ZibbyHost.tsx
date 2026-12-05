@@ -198,7 +198,19 @@ export function ZibbyHost() {
     openRef.current = dockOpen;
   });
 
-  const { stream, thinking, send, setScope, setSkillId } = useChatDock({
+  const {
+    stream,
+    thinking,
+    commands,
+    queued,
+    queueHeld,
+    stop,
+    removeQueued,
+    resumeQueue,
+    send,
+    setScope,
+    setSkillId,
+  } = useChatDock({
     onTurnComplete: (turn: CompletedTurn) => {
       // A dispatched task (create_task / anything that produced a run) = a finished action.
       if (turn.toolEvents.some((e) => e.name.endsWith("create_task") || e.runRef !== undefined)) {
@@ -588,6 +600,7 @@ export function ZibbyHost() {
       compact={compact}
       composer={
         <ZibbyComposer
+          commands={commands}
           compact={compact}
           handleRef={composerHandle}
           injectedFiles={injectedFiles}
@@ -601,9 +614,14 @@ export function ZibbyHost() {
           onModelChange={setModel}
           onPressTalk={voice.pressTalk}
           onReleaseTalk={voice.releaseTalk}
+          onRemoveQueued={removeQueued}
+          onResumeQueue={resumeQueue}
           onScopeChange={setScope}
           onSend={sendFromComposer}
           onSkillChange={setSkillId}
+          onStop={stop}
+          queueHeld={queueHeld}
+          queued={queued}
           thinking={thinking}
         />
       }

@@ -1,10 +1,18 @@
 "use client";
 
-import { CHAT_MODELS, type ChatModel, type TaskTarget } from "@zibby/contracts";
+import {
+  CHAT_MODELS,
+  type ChatCommand,
+  type ChatModel,
+  type ChatQueuedMessage,
+  type TaskTarget,
+} from "@zibby/contracts";
 import {
   Button,
   Container,
   Dropdown,
+  Stack,
+  Typography,
   ZibbyComposerBar,
   ZibbyPttButton,
 } from "@zibby/design-system";
@@ -23,6 +31,11 @@ export enum ZibbyComposerTestId {
   Send = "zibby-composer-send",
   ModelPicker = "zibby-composer-model",
   Ptt = "zibby-composer-ptt",
+  QueueStrip = "zibby-composer-queue-strip",
+  QueueItem = "zibby-composer-queue-item",
+  QueueRemove = "zibby-composer-queue-remove",
+  QueueSend = "zibby-composer-queue-send",
+  Stop = "zibby-composer-stop",
 }
 
 /** Composer auto-grows up to this many lines, then scrolls. */
@@ -42,8 +55,16 @@ export interface ZibbyComposerProps {
   /** Mode-aware talk start / end (`ZibbyVoice.pressTalk` / `releaseTalk`). */
   onPressTalk: () => void;
   onReleaseTalk: () => void;
-  /** A turn is in flight — Enter / the send button wait for it, typing stays live. */
+  /** A turn is in flight — shows Stop. Sending stays live: the server queues the message. */
   thinking: boolean;
+  /** The `/` commands listed before the skills. */
+  commands: ChatCommand[];
+  /** Messages waiting behind the running turn, and whether the queue is held. */
+  queued: ChatQueuedMessage[];
+  queueHeld: boolean;
+  onStop: () => void;
+  onRemoveQueued: (turnId: string) => void;
+  onResumeQueue: () => void;
   model: ChatModel;
   onModelChange: (model: ChatModel) => void;
   onSend: (text: string, mentions?: TaskTarget[], attachments?: TaskAttachmentSet) => void;
@@ -73,6 +94,12 @@ export function ZibbyComposer({
   onPressTalk,
   onReleaseTalk,
   thinking,
+  commands,
+  queued,
+  queueHeld,
+  onStop,
+  onRemoveQueued,
+  onResumeQueue,
   model,
   onModelChange,
   onSend,
@@ -120,7 +147,69 @@ export function ZibbyComposer({
           </ZibbyPttButton>
         </Container>
       }
+      trailing={
+        thinking ? (
+          <Button
+            aria-label={t("composer.stopAria")}
+            data-testid={ZibbyComposerTestId.Stop}
+            icon="stop"
+            intent="ghost"
+            onClick={onStop}
+            size="sm"
+          >
+            {t("composer.stop")}
+          </Button>
+        ) : undefined
+      }
     >
+      {queued.length > 0 ? (
+        <Stack
+          aria-label={t("composer.queueLabel")}
+          data-testid={ZibbyComposerTestId.QueueStrip}
+          gap="50"
+          role="group"
+        >
+          {queueHeld ? (
+            <Typography size="sm" type="note" variant="tertiary">
+              {t("composer.queueHeld")}
+            </Typography>
+          ) : null}
+          {queued.map((entry, index) => (
+            <Stack
+              align="center"
+              data-testid={ZibbyComposerTestId.QueueItem}
+              direction="row"
+              gap="75"
+              justify="between"
+              key={entry.turnId}
+            >
+              <Typography truncate size="sm" type="note">
+                {entry.text}
+              </Typography>
+              <Stack inline align="center" direction="row" gap="25">
+                {queueHeld && index === 0 ? (
+                  <Button
+                    aria-label={t("composer.queueSend")}
+                    data-testid={ZibbyComposerTestId.QueueSend}
+                    icon="play"
+                    intent="ghost"
+                    onClick={onResumeQueue}
+                    size="sm"
+                  />
+                ) : null}
+                <Button
+                  aria-label={t("composer.queueRemove")}
+                  data-testid={ZibbyComposerTestId.QueueRemove}
+                  icon="x"
+                  intent="ghost"
+                  onClick={() => onRemoveQueued(entry.turnId)}
+                  size="sm"
+                />
+              </Stack>
+            </Stack>
+          ))}
+        </Stack>
+      ) : null}
       <CommandLine
         allowSkillMentions
         bareFrame
@@ -156,12 +245,11 @@ export function ZibbyComposer({
         onSubmit={(text, _target, attachments, mentions) => onSend(text, mentions, attachments)}
         placeholder={hasAttachments ? t("composer.placeholderAttached") : t("composer.placeholder")}
         renderTrailing={({ submit }) => (
-          // Always filled per the design — an empty draft is ignored by `submit` itself, so the
-          // button only greys out while a turn is in flight.
+          // Always filled per the design — an empty draft is ignored by `submit` itself. While a
+          // turn runs it still sends: the server queues the message behind the running turn.
           <Button
-            aria-label={thinking ? t("composer.sendBusy") : t("composer.send")}
+            aria-label={t("composer.send")}
             data-testid={ZibbyComposerTestId.Send}
-            disabled={thinking}
             icon="arrow"
             intent="primary"
             onClick={submit}
@@ -169,7 +257,7 @@ export function ZibbyComposer({
           />
         )}
         scopeKinds={CHAT_SCOPE_KINDS}
-        submitDisabled={thinking}
+        slashCommands={commands}
       />
     </ZibbyComposerBar>
   );

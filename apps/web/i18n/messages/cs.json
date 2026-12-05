@@ -1253,7 +1253,12 @@
       "placeholder": "nebo napiš…",
       "placeholderAttached": "Napiš, co s tím…",
       "send": "Odeslat",
-      "sendBusy": "Zibby ještě odpovídá"
+      "queueLabel": "Zprávy ve frontě",
+      "queueHeld": "Fronta je pozastavená. Nic se neodešle, dokud ji nepustíš.",
+      "queueRemove": "Odebrat z fronty",
+      "queueSend": "Odeslat teď",
+      "stop": "Zastavit",
+      "stopAria": "Zastavit běžící tah"
     },
     "ptt": {
       "holdAria": "Drž a mluv",
@@ -3231,6 +3236,29 @@
       "empty": "Zatím žádné konverzace.",
       "noMatch": "Nic nenalezeno.",
       "untitled": "Konverzace bez názvu"
+    },
+    "commands": {
+      "helpTitle": "Dostupné příkazy:",
+      "blocked": "/{name} tady není k dispozici: {reason}",
+      "reason": {
+        "compactOpencode": "Komprese zatím není pro relace opencode podporovaná.",
+        "claudeOnly": "Dostupné jen s enginem claude.",
+        "customClaudeOnly": "Vlastní příkazy běží jen s enginem claude."
+      },
+      "desc": {
+        "compact": "Shrne konverzaci a uvolní kontext",
+        "clear": "Začne v této konverzaci novou relaci",
+        "memory": "Otevře paměťové soubory CLAUDE.md",
+        "model": "Vybere model pro další tahy",
+        "context": "Ukáže, kolik kontextového okna je využito",
+        "cost": "Ukáže spotřebu tokenů a cenu relace",
+        "help": "Vypíše dostupné příkazy"
+      },
+      "modelCurrent": "Aktuální model: {model}. K dispozici: {models}.",
+      "modelChanged": "Model změněn na {model}.",
+      "modelUnknown": "Neznámý model „{model}“. K dispozici: {models}.",
+      "memoryNone": "Nenalezeny žádné paměťové soubory CLAUDE.md.",
+      "clearBusy": "Běží tah. Před vyčištěním relace ho zastav."
     }
   },
   "departments": {

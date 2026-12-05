@@ -1,4 +1,4 @@
-import type { ChatAbout, ChatMessage, TaskTarget } from "@zibby/contracts";
+import type { ChatAbout, ChatCommand, ChatMessage, TaskTarget } from "@zibby/contracts";
 import {
   CanvasPanelTestId,
   StatusDotTestId,
@@ -132,6 +132,7 @@ interface ComposerStubProps {
   onSkillChange?: (id: string | undefined) => void;
   leadingActions?: React.ReactNode;
   submitDisabled?: boolean;
+  slashCommands?: ChatCommand[];
   placeholder?: string;
   multipleTargets?: boolean;
   allowSkillMentions?: boolean;
@@ -168,6 +169,12 @@ function makeEngine(overrides: Partial<ChatDockEngine> = {}): ChatDockEngine {
   return {
     stream: EMPTY_STREAM,
     thinking: false,
+    commands: [],
+    queued: [],
+    queueHeld: false,
+    stop: vi.fn(),
+    removeQueued: vi.fn(),
+    resumeQueue: vi.fn(),
     send: vi.fn(() => "u-sent"),
     setScope: vi.fn(),
     setSkillId: vi.fn(),
@@ -1084,5 +1091,79 @@ describe("ZibbyHost — phone", () => {
     // Top bar actions collapse to icons.
     expect(screen.getByTestId(ZibbyOverlayTopBarTestId.New)).toHaveAccessibleName("Nový chat");
     expect(screen.getByTestId(ZibbyOverlayTopBarTestId.New)).toHaveTextContent("");
+  });
+});
+
+describe("ZibbyHost — queue and stop", () => {
+  it("keeps the composer enabled while a turn runs: Enter still sends (the server queues it)", async () => {
+    engine = makeEngine({ thinking: true });
+    renderHost();
+    await openOverlay();
+    expect(composerProps?.submitDisabled).toBeFalsy();
+    act(() => composerProps?.onSubmit("next thing"));
+    expect(engine.send).toHaveBeenCalledWith("next thing", undefined, undefined);
+  });
+
+  it("shows Stop only while a turn runs, and it stops the turn", async () => {
+    const user = userEvent.setup();
+    const view = renderHost();
+    await openOverlay();
+    expect(screen.queryByTestId(ZibbyComposerTestId.Stop)).not.toBeInTheDocument();
+    view.unmount();
+
+    engine = makeEngine({ thinking: true });
+    renderHost();
+    await openOverlay();
+    await user.click(screen.getByTestId(ZibbyComposerTestId.Stop));
+    expect(engine.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists the queued messages with a remove button each", async () => {
+    const user = userEvent.setup();
+    engine = makeEngine({
+      thinking: true,
+      queued: [
+        { turnId: "q1", text: "first later", at: "2026-01-01T00:00:00.000Z" },
+        { turnId: "q2", text: "second later", at: "2026-01-01T00:00:01.000Z" },
+      ],
+    });
+    renderHost();
+    await openOverlay();
+    const strip = screen.getByTestId(ZibbyComposerTestId.QueueStrip);
+    const items = within(strip).getAllByTestId(ZibbyComposerTestId.QueueItem);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("first later");
+    expect(within(strip).queryByTestId(ZibbyComposerTestId.QueueSend)).not.toBeInTheDocument();
+    await user.click(within(items[1]!).getByTestId(ZibbyComposerTestId.QueueRemove));
+    expect(engine.removeQueued).toHaveBeenCalledWith("q2");
+  });
+
+  it("a held queue offers Send, which resumes it", async () => {
+    const user = userEvent.setup();
+    engine = makeEngine({
+      queueHeld: true,
+      queued: [{ turnId: "q1", text: "held one", at: "2026-01-01T00:00:00.000Z" }],
+    });
+    renderHost();
+    await openOverlay();
+    await user.click(screen.getByTestId(ZibbyComposerTestId.QueueSend));
+    expect(engine.resumeQueue).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders no strip for an empty queue and hands the commands to the composer", async () => {
+    const commands: ChatCommand[] = [
+      {
+        name: "compact",
+        description: "x",
+        source: "builtin",
+        execution: "passthrough",
+        available: true,
+      },
+    ];
+    engine = makeEngine({ commands });
+    renderHost();
+    await openOverlay();
+    expect(screen.queryByTestId(ZibbyComposerTestId.QueueStrip)).not.toBeInTheDocument();
+    expect(composerProps?.slashCommands).toEqual(commands);
   });
 });

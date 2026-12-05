@@ -9,3 +9,6 @@ export {
   getChatConversationsRootQueryKey,
 } from "./useChatConversationsQuery";
 export { useSpeechStatusQuery, getSpeechStatusQueryKey } from "./useSpeechStatusQuery";
+export { useChatCommandsQuery, getChatCommandsQueryKey } from "./useChatCommandsQuery";
+export { useChatQueueQuery, getChatQueueQueryKey } from "./useChatQueueQuery";
+export { useChatMemoryFilesQuery, getChatMemoryFilesQueryKey } from "./useChatMemoryFilesQuery";

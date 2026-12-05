@@ -8,3 +8,7 @@ export { useRenameChatConversationMutation } from "./useRenameChatConversationMu
 export { useDeleteChatConversationMutation } from "./useDeleteChatConversationMutation";
 export { useClearChatConversationMutation } from "./useClearChatConversationMutation";
 export { useRestoreChatConversationMutation } from "./useRestoreChatConversationMutation";
+export { useRunChatCommandMutation } from "./useRunChatCommandMutation";
+export { useStopChatTurnMutation } from "./useStopChatTurnMutation";
+export { useRemoveQueuedMessageMutation } from "./useRemoveQueuedMessageMutation";
+export { useResumeChatQueueMutation } from "./useResumeChatQueueMutation";
