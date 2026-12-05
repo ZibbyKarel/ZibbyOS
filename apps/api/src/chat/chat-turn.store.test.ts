@@ -79,3 +79,18 @@ describe("ChatTurnStore", () => {
     expect(r).toMatchObject({ eventServerPid: 42, status: "settled", outcome: "done", cwd: "/w" });
   });
 });
+
+describe("ChatTurnStore.liveness", () => {
+  it("alive for this process, dead for a gone pid or a different start time, unknown when ps fails", async () => {
+    const fp = (await processFingerprint(process.pid)) ?? "";
+    expect(await store.liveness(record({ pidFingerprint: fp }))).toBe("alive");
+    expect(await store.liveness(record({ pidFingerprint: "other" }))).toBe("dead");
+    expect(await store.liveness(record({ pid: 2_000_000_001 }))).toBe("dead");
+    const failing = store as unknown as { readFingerprint: () => Promise<undefined> };
+    const orig = failing.readFingerprint;
+    failing.readFingerprint = () => Promise.resolve(undefined);
+    expect(await store.liveness(record({ pidFingerprint: fp }))).toBe("unknown");
+    expect(await store.isLive(record({ pidFingerprint: fp }))).toBe(false);
+    failing.readFingerprint = orig;
+  });
+});

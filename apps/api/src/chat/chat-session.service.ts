@@ -6,6 +6,7 @@ import { resolveVaultDir } from "../shared/data-dir";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import {
+  ConflictException,
   Inject,
   Injectable,
   Logger,
@@ -336,7 +337,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
    * orphaned (pid files), except the ones a live record owns.
    */
   async onModuleInit(): Promise<void> {
-    const attach: { record: ChatTurnRecord; alive: boolean }[] = [];
+    const attach: { record: ChatTurnRecord; alive: boolean; superseded?: boolean }[] = [];
     const keepFiles = new Set<string>();
     const keepPids = new Set<number>();
     for (const record of (await this.turns?.list()) ?? []) {
@@ -344,12 +345,23 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         await this.removeTurnFiles(record);
         continue;
       }
-      const alive = await this.turns?.isLive(record);
+      // Unknown liveness (ps failed) is treated as alive: never settle a maybe-running turn.
+      const alive = (await this.turns?.liveness(record)) !== "dead";
       if (alive) {
         for (const f of record.secretFiles) keepFiles.add(f);
         if (record.eventServerPid) keepPids.add(record.eventServerPid);
       }
       attach.push({ record, alive: !!alive });
+    }
+    // One turn per conversation: of several running records keep the newest, supersede the rest.
+    attach.sort((a, b) => a.record.startedAt.localeCompare(b.record.startedAt));
+    const newest = new Map<string, string>();
+    for (const { record } of attach) newest.set(record.conversationId, record.turnId);
+    for (const entry of attach) {
+      if (newest.get(entry.record.conversationId) !== entry.record.turnId) {
+        entry.superseded = true;
+        for (const f of entry.record.secretFiles) keepFiles.delete(f);
+      }
     }
     await sweepOrphanEventServers(this.chatDir, keepPids);
     const cutoff = Date.now() - TURN_TIMEOUT_MS - KILL_GRACE_MS;
@@ -360,8 +372,13 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       const stat = await fs.stat(file).catch(() => undefined);
       if (stat && stat.mtimeMs < cutoff) await fs.rm(file, { force: true }).catch(() => undefined);
     }
-    for (const { record, alive } of attach) {
+    for (const { record, alive, superseded } of attach) {
       try {
+        if (superseded) {
+          if (alive) this.signalGroup(record.pid, "SIGTERM");
+          await this.attachDurable(record, false, false, "superseded");
+          continue;
+        }
         await this.attachDurable(record, alive);
       } catch (error) {
         this.logger.error(`re-attach of turn ${record.turnId} failed: ${String(error)}`);
@@ -1196,6 +1213,10 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     const { conversationId, turnId, text, teamId, tags, engine, sessionId } = ctx;
     const turns = this.turns;
     if (!turns) throw new Error("interactive chat turns need the ChatTurnStore");
+    // One turn per conversation: checked before anything is spawned or written.
+    if (this.isConversationBusy(conversationId)) {
+      throw new ConflictException(`Conversation ${conversationId} already has a running turn`);
+    }
     const token = this.mcpAuth.mintTurnToken();
     this.kbMcpAuth.acceptChatTurnToken(token);
     const secretFiles: string[] = [];
@@ -1265,6 +1286,14 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
           // already gone
         }
       }
+      const half = this.durable.get(conversationId);
+      if (half?.record.turnId === turnId) {
+        if (half.poll) clearInterval(half.poll);
+        void half.tailer?.stop();
+        half.unsubscribe();
+        this.durable.delete(conversationId);
+      }
+      await turns.remove(turnId).catch(() => undefined);
       this.mcpAuth.revokeTurnToken(token);
       this.kbMcpAuth.revokeChatTurnToken(token);
       await Promise.all(secretFiles.map((f) => fs.rm(f, { force: true }).catch(() => undefined)));
@@ -1283,6 +1312,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     record: ChatTurnRecord,
     alive: boolean,
     fresh = false,
+    reason: "exit" | "superseded" = "exit",
   ): Promise<void> {
     const { conversationId, turnId } = record;
     const opencode = record.engine === "opencode";
@@ -1318,7 +1348,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       pipeline.setEmit(true);
     }
     if (!alive) {
-      await this.settleDurable(d, "exit");
+      await this.settleDurable(d, reason);
       return;
     }
     d.tailer = tailFile(record.outputFile, (line) => pipeline.feedLine(line), {
@@ -1331,8 +1361,9 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       if (checking || d.settling || !turns) return;
       checking = true;
       void turns
-        .isLive(record)
-        .then((live) => (live ? undefined : this.settleDurable(d, "exit")))
+        .liveness(record)
+        // Only a proven death settles; "unknown" (ps failed) retries on the next poll.
+        .then((state) => (state === "dead" ? this.settleDurable(d, "exit") : undefined))
         .catch((error) => this.logger.error(`turn ${turnId} poll failed: ${String(error)}`))
         .finally(() => {
           checking = false;
@@ -1354,12 +1385,15 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Settle once: drain, persist the reply, emit the terminal event, then clean up. */
-  private settleDurable(d: DurableTurn, reason: "exit" | "stopped"): Promise<void> {
+  private settleDurable(d: DurableTurn, reason: "exit" | "stopped" | "superseded"): Promise<void> {
     d.settling ??= this.doSettleDurable(d, reason);
     return d.settling;
   }
 
-  private async doSettleDurable(d: DurableTurn, reason: "exit" | "stopped"): Promise<void> {
+  private async doSettleDurable(
+    d: DurableTurn,
+    reason: "exit" | "stopped" | "superseded",
+  ): Promise<void> {
     const { record, pipeline } = d;
     const { conversationId, turnId } = record;
     if (d.poll) clearInterval(d.poll);
@@ -1394,7 +1428,11 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     let outcome: "done" | "error" | "stopped" = error ? "error" : "done";
     let persist = true;
     let terminal: "done" | { error: string } = "done";
-    if (reason === "stopped") {
+    if (reason === "superseded") {
+      outcome = "error";
+      persist = false;
+      terminal = { error: "superseded" };
+    } else if (reason === "stopped") {
       outcome = "stopped";
       persist = !!text.trim() || result.toolEvents.length > 0;
       terminal = { error: "Zastaveno." };
@@ -1464,21 +1502,49 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  /** Stop the running interactive turn: SIGTERM its group, settle `stopped`. Idle = no-op. */
+  /** True while an interactive turn is running for the conversation (Task 4 queues on this). */
+  isConversationBusy(conversationId: string): boolean {
+    return this.durable.has(conversationId);
+  }
+
+  private signalGroup(pid: number, signal: NodeJS.Signals): void {
+    try {
+      process.kill(-pid, signal);
+    } catch {
+      try {
+        process.kill(pid, signal);
+      } catch {
+        // already gone
+      }
+    }
+  }
+
+  /**
+   * Stop the running interactive turn: SIGTERM its group, settle `stopped`. Idle = no-op.
+   * Never settles without having signalled a proven-alive process: liveness unknown
+   * (`ps` failing) is retried once, then reported as not stopped.
+   */
   async stopTurn(conversationId: string): Promise<{ stopped: boolean }> {
     const d = this.durable.get(conversationId);
-    if (!d || d.settling) return { stopped: false };
-    const { pid } = d.record;
-    // Only signal a pid that is still the same process (a reused pid is someone else's).
-    if (await this.turns?.isLive(d.record)) {
-      killTurnProcess({
-        pid,
-        stdout: null,
-        on: () => undefined,
-        kill: (signal) => process.kill(pid, signal ?? "SIGTERM"),
-      });
+    if (!d || d.settling || !this.turns) return { stopped: false };
+    const { record } = d;
+    let state = await this.turns.liveness(record);
+    if (state === "unknown") state = await this.turns.liveness(record);
+    if (state === "unknown") {
+      this.logger.warn(`stop of turn ${record.turnId}: process liveness unknown, not stopping`);
+      return { stopped: false };
     }
     if (d.settling) return { stopped: false };
+    if (state === "alive") {
+      this.signalGroup(record.pid, "SIGTERM");
+      const turns = this.turns;
+      // Escalate only if it is still the same process (the pid may be reused by then).
+      setTimeout(() => {
+        void turns.liveness(record).then((s) => {
+          if (s === "alive") this.signalGroup(record.pid, "SIGKILL");
+        });
+      }, KILL_GRACE_MS).unref?.();
+    }
     await this.settleDurable(d, "stopped");
     return { stopped: true };
   }

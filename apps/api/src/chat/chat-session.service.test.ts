@@ -1757,11 +1757,13 @@ describe("durable turns", () => {
   let kbAuth: KbMcpAuthService;
   let dead: boolean;
 
+  const sessions: DurableSession[] = [];
   const makeSession = (): DurableSession => {
     const svc = new DurableSession(store, events, [], "jarvis", undefined, mcpAuth, dir, kbAuth);
     (svc as unknown as { turns: ChatTurnStore }).turns = turnStore;
     (svc as unknown as { durablePollMs: number }).durablePollMs = 10;
     (svc as unknown as { durableTailMs: number }).durableTailMs = 10;
+    sessions.push(svc);
     return svc;
   };
   const record = async (over: Partial<ChatTurnRecord> = {}): Promise<ChatTurnRecord> => {
@@ -1797,12 +1799,18 @@ describe("durable turns", () => {
     mcpAuth = new ChatMcpAuthService();
     kbAuth = new KbMcpAuthService();
     dead = false;
-    const real = turnStore.isLive.bind(turnStore);
-    vi.spyOn(turnStore, "isLive").mockImplementation((r) =>
-      dead ? Promise.resolve(false) : r.pid === FAKE_PID ? Promise.resolve(true) : real(r),
+    const real = turnStore.liveness.bind(turnStore);
+    vi.spyOn(turnStore, "liveness").mockImplementation((r) =>
+      dead
+        ? Promise.resolve("dead" as const)
+        : r.pid === FAKE_PID
+          ? Promise.resolve("alive" as const)
+          : real(r),
     );
   });
   afterEach(async () => {
+    // Stop pollers/tailers of sessions a test left running (they would emit into later tests).
+    for (const svc of sessions.splice(0)) svc.onModuleDestroy();
     vi.restoreAllMocks();
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   });
@@ -2039,7 +2047,7 @@ describe("durable turns", () => {
     try {
       const first = makeSession();
       // real spawn + real liveness for this test
-      vi.mocked(turnStore.isLive).mockRestore();
+      vi.mocked(turnStore.liveness).mockRestore();
       first.realSpawn = true;
       await first.runTurn("c-real", "t-real", "ahoj", NOW2, undefined, undefined, "interactive");
       first.onModuleDestroy(); // the API "quits": the child must keep running
@@ -2060,5 +2068,71 @@ describe("durable turns", () => {
       if (prev === undefined) delete process.env.CLAUDE_BIN;
       else process.env.CLAUDE_BIN = prev;
     }
+  });
+
+  it("a second interactive send while a turn runs is refused with 409; the first still stops cleanly", async () => {
+    const svc = makeSession();
+    svc.onSpawn = (f) => writeFileSync(f, `${INIT}\n${delta("Půl")}\n`);
+    await svc.runTurn("c-2x", "t-1", "a", NOW2, undefined, undefined, "interactive");
+    expect(svc.isConversationBusy("c-2x")).toBe(true);
+    await expect(
+      svc.runTurn("c-2x", "t-2", "b", NOW2, undefined, undefined, "interactive"),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(svc.spawns).toHaveLength(1);
+    expect(await turnStore.get("t-2")).toBeNull();
+    vi.spyOn(process, "kill").mockImplementation(() => true);
+    expect(await svc.stopTurn("c-2x")).toEqual({ stopped: true });
+    expect(svc.isConversationBusy("c-2x")).toBe(false);
+    expect(await turnStore.get("t-1")).toBeNull();
+  });
+
+  it("at boot, of two running records for one conversation the newest attaches and the older is superseded", async () => {
+    for (const [id, at] of [
+      ["t-old", "2026-12-05T10:00:00.000Z"],
+      ["t-new", "2026-12-05T10:05:00.000Z"],
+    ] as const) {
+      const out = turnStore.outputPath(id);
+      await fs.mkdir(path.dirname(out), { recursive: true });
+      await fs.writeFile(out, `${INIT}\n${delta(id)}\n`);
+      await record({ turnId: id, conversationId: "c-sup", startedAt: at });
+    }
+    vi.spyOn(process, "kill").mockImplementation(() => true);
+    const svc = makeSession();
+    await svc.onModuleInit();
+    expect(await turnStore.get("t-old")).toBeNull();
+    expect((await turnStore.get("t-new"))?.status).toBe("running");
+    expect(seen).toMatchObject([{ turnId: "t-old", type: "error", message: "superseded" }]);
+    expect(svc.snapshotFor("c-sup")).toMatchObject({ turnId: "t-new", text: "t-new" });
+  });
+
+  it("a failing ps does not settle a live turn; a proven death does", async () => {
+    vi.mocked(turnStore.liveness).mockRestore();
+    const out = turnStore.outputPath("t-ps");
+    await fs.mkdir(path.dirname(out), { recursive: true });
+    await fs.writeFile(out, `${INIT}\n${delta("Ahoj světe")}\n${RESULT}\n`);
+    await record({
+      turnId: "t-ps",
+      conversationId: "c-ps",
+      pid: process.pid,
+      pidFingerprint: "fp",
+    });
+    let fp: string | null | undefined = undefined; // ps failing
+    vi.spyOn(
+      turnStore as unknown as { readFingerprint(p: number): Promise<string | null | undefined> },
+      "readFingerprint",
+    ).mockImplementation(() => Promise.resolve(fp));
+    const svc = makeSession();
+    await svc.onModuleInit();
+    await new Promise((r) => setTimeout(r, 120)); // many 10 ms polls
+    expect(seen).toEqual([]);
+    expect((await turnStore.get("t-ps"))?.status).toBe("running");
+    expect(existsSync(out)).toBe(true);
+    // stop with unknown liveness neither signals nor settles
+    const kill = vi.spyOn(process, "kill");
+    expect(await svc.stopTurn("c-ps")).toEqual({ stopped: false });
+    expect(kill.mock.calls.filter(([, sig]) => sig === "SIGTERM")).toEqual([]);
+    fp = null; // ps now reports the process gone
+    await vi.waitFor(() => expect(types()).toContain("done"));
+    expect(await asst("c-ps")).toHaveLength(1);
   });
 });
