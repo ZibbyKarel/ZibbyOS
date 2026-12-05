@@ -254,6 +254,38 @@ describe("plugin: in-flight tools keep the gate log fresh", () => {
   });
 });
 
+describe("runHook — waits on the decision file, not the API", () => {
+  it("passes ZIBBY_GATE_DEADLINE_S as argv[2] and resolves only once the decision file appears", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "oc-wait-"));
+    const argvOut = join(dir, "argv.txt");
+    const decision = join(dir, "intent-decision.json");
+    const stub = join(dir, "wait.mjs");
+    writeFileSync(
+      stub,
+      `import { existsSync, writeFileSync } from "node:fs";
+writeFileSync(${JSON.stringify(argvOut)}, process.argv[2] ?? "");
+while (!existsSync(${JSON.stringify(decision)})) await new Promise((r) => setTimeout(r, 50));
+process.stdout.write(JSON.stringify({hookSpecificOutput:{permissionDecision:"allow"}}));`,
+    );
+    const env = {
+      ZIBBY_GATE_NODE: process.execPath,
+      ZIBBY_GATE_HOOK: stub,
+      ZIBBY_GATE_DEADLINE_S: "86400",
+      PATH: process.env.PATH ?? "",
+    };
+    let settled = false;
+    const p = hook({ tool_name: "Bash", tool_input: { command: "x" }, cwd: dir }, env).then((r) => {
+      settled = true;
+      return r;
+    });
+    await new Promise((r) => setTimeout(r, 800));
+    expect(settled).toBe(false);
+    expect(readFileSync(argvOut, "utf8")).toBe("86400");
+    writeFileSync(decision, "{}");
+    expect(await p).toBeNull();
+  });
+});
+
 describe("A28 — an opencode MCP call through the real approval hook", () => {
   const realHook = join(__dirname, "..", "claude-approval-hook.mjs");
   const run = (tool: string, decision: string | null, registry = "") => {

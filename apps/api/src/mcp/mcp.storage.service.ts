@@ -100,10 +100,11 @@ export class McpServersStorageService extends EntityFileStore<McpServer> {
    * The entity row itself follows the same idempotent "create only if absent"
    * rule as {@link seedEntitiesServer} — an operator's edit (disabling it, say)
    * survives a restart. The CREDENTIAL is deliberately different: it is
-   * OVERWRITTEN on every boot, unconditionally, because `KbMcpAuthService`'s
-   * tokens are minted fresh per process (never persisted) — a credential left
-   * over from a prior boot would 401 every run's call to this server after a
-   * restart. `ClaudeRunCommandService.buildMcpConfig` reads this credential
+   * OVERWRITTEN on every boot, unconditionally, so the store always matches
+   * `KbMcpAuthService.runBearerToken`. That token is persisted (stable across
+   * boots), so a run that survived the restart keeps authenticating with the
+   * credential already in its `--mcp-config`; the rewrite just self-heals a
+   * deleted/stale store. `ClaudeRunCommandService.buildMcpConfig` reads this credential
    * fresh (live filesystem read) at EVERY run's spawn time, folding it into the
    * `Authorization: Bearer` header exactly like any other server's stored
    * `authToken` — so refreshing it once here, at boot, is sufficient; no
@@ -141,7 +142,8 @@ export class McpServersStorageService extends EntityFileStore<McpServer> {
    * Ensure the built-in `zibby-run` row exists (D-ASK — `RunMcpController`,
    * `apps/api/src/runner/run-mcp.controller.ts`, the `ask_operator` tool). Same
    * rules as {@link seedKbServer}: the row is created only when absent, the RUN
-   * bearer credential is rewritten on every boot.
+   * bearer credential (stable across boots, persisted by `KbMcpAuthService`) is
+   * still rewritten on every boot.
    */
   private async seedRunServer(): Promise<void> {
     let existing: McpServer | null = null;
