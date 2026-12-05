@@ -67,6 +67,8 @@ export interface ZibbyHistoryItemData {
   elapsed?: string;
   /** Project / scope name shown next to the status. */
   meta?: string;
+  /** The delete affordance is shown disabled (e.g. a running session must be stopped first). */
+  deleteBlocked?: boolean;
 }
 
 export interface ZibbyHistoryGroup {
@@ -101,6 +103,8 @@ export interface ZibbyHistoryPanelProps {
   onRenamingIdChange?: (id: string | null) => void;
   renameLabel?: (title: string) => string;
   deleteLabel?: (title: string) => string;
+  /** Accessible name / tooltip of the disabled delete button of a `deleteBlocked` row. */
+  deleteBlockedLabel?: (title: string) => string;
   renameInputLabel?: string;
   /** Footer slot (hints). */
   footer?: ReactNode;
@@ -232,6 +236,7 @@ export function ZibbyHistoryPanel({
   onRenamingIdChange,
   renameLabel = (t) => `Rename “${t}”`,
   deleteLabel = (t) => `Delete “${t}”`,
+  deleteBlockedLabel = (t) => `Stop “${t}” before deleting`,
   renameInputLabel = "New conversation name",
   footer,
   ref,
@@ -490,10 +495,16 @@ export function ZibbyHistoryPanel({
                         {onDelete && (
                           <ZibbyIconButton
                             data-testid={`${ZibbyHistoryPanelTestId.DeleteButton}-${item.id}`}
+                            disabled={item.deleteBlocked}
                             icon="trash"
-                            label={deleteLabel(item.title)}
+                            label={
+                              item.deleteBlocked
+                                ? deleteBlockedLabel(item.title)
+                                : deleteLabel(item.title)
+                            }
                             onClick={() => onDelete(item.id)}
                             size="sm"
+                            title={item.deleteBlocked ? deleteBlockedLabel(item.title) : undefined}
                           />
                         )}
                       </span>

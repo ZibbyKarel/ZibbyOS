@@ -287,5 +287,31 @@ describe("ZibbyHistoryPanel", () => {
       await user.type(input, "Renamed{Enter}");
       expect(fns.onRename).toHaveBeenCalledWith("r", "Renamed");
     });
+
+    it("shows a disabled delete with its own label for a deleteBlocked row", async () => {
+      const user = userEvent.setup();
+      const fns = setup({
+        groups: [
+          {
+            label: "Today",
+            items: [
+              {
+                id: "r",
+                title: "Running one",
+                time: "now",
+                status: "running",
+                deleteBlocked: true,
+              },
+            ],
+          },
+        ],
+        deleteBlockedLabel: (t) => `Stop “${t}” first`,
+      });
+      const del = screen.getByTestId(`${T.DeleteButton}-r`);
+      expect(del).toBeDisabled();
+      expect(del).toHaveAccessibleName("Stop “Running one” first");
+      await user.click(del);
+      expect(fns.onDelete).not.toHaveBeenCalled();
+    });
   });
 });

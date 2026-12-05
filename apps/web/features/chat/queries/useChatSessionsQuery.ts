@@ -11,13 +11,15 @@ export function getChatSessionsQueryKey() {
 
 /**
  * Status of every chat work session (`GET /api/chat/sessions`), polled every 3 s.
+ * Polls (and refetches immediately when `enabled` turns true) only while enabled.
  * The server is authoritative for `running`; the history list merges this by `conversationId`.
  */
-export function useChatSessionsQuery() {
+export function useChatSessionsQuery(enabled = true) {
   return apiClient.chat.listSessionStates.useQuery({
     queryKey: getChatSessionsQueryKey(),
     queryData: {},
-    refetchInterval: CHAT_SESSIONS_REFETCH_MS,
+    enabled,
+    refetchInterval: enabled ? CHAT_SESSIONS_REFETCH_MS : false,
     select: selectApiResponseBody,
   });
 }

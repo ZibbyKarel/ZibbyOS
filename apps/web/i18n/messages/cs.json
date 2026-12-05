@@ -1295,6 +1295,7 @@
       "rename": "Přejmenovat „{title}“",
       "delete": "Smazat „{title}“",
       "renameInput": "Nový název chatu",
+      "deleteRunning": "Před smazáním zastav „{title}“",
       "stop": "Zastavit „{title}“",
       "status": {
         "running": "Běží",

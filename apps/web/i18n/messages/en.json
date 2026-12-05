@@ -1295,6 +1295,7 @@
       "rename": "Rename “{title}”",
       "delete": "Delete “{title}”",
       "renameInput": "New chat title",
+      "deleteRunning": "Stop “{title}” before deleting",
       "stop": "Stop “{title}”",
       "status": {
         "running": "Running",

@@ -62,6 +62,8 @@ export interface UseZibbyConversationsOptions {
    * (`open`) and `startNew` stay allowed: sessions run in parallel on the server.
    */
   busy?: boolean;
+  /** The history is on screen (the overlay is open): the sessions poll runs only then. Default true. */
+  active?: boolean;
 }
 
 export interface ZibbyConversations {
@@ -104,6 +106,7 @@ export function useZibbyConversations(
   options: UseZibbyConversationsOptions = {},
 ): ZibbyConversations {
   const busy = options.busy ?? false;
+  const active = options.active ?? true;
   const t = useTranslations("zibbyConversations");
   const locale = useLocale();
   const { conversationId, setConversationId, messages, setMessages, setAbout, newChat } = useChat();
@@ -121,7 +124,7 @@ export function useZibbyConversations(
 
   const allQuery = useChatConversationsQuery(undefined);
   const searchQuery = useChatConversationsQuery(searchTerm || undefined);
-  const sessionsQuery = useChatSessionsQuery();
+  const sessionsQuery = useChatSessionsQuery(active);
   const sessions = sessionsQuery.data;
 
   // ---- optimistic removal -------------------------------------------------

@@ -17,8 +17,12 @@ const queryArgs: (string | undefined)[] = [];
 let listData: ChatConversationSummary[] = [];
 let searchData: ChatConversationSummary[] = [];
 let sessionsData: ChatSessionState[] = [];
+const sessionsEnabledArgs: (boolean | undefined)[] = [];
 vi.mock("../../chat/queries", () => ({
-  useChatSessionsQuery: () => ({ data: sessionsData }),
+  useChatSessionsQuery: (enabled?: boolean) => {
+    sessionsEnabledArgs.push(enabled);
+    return { data: sessionsData };
+  },
   useChatConversationsQuery: (q?: string) => {
     queryArgs.push(q);
     return { data: q ? searchData : listData, isLoading: false };
@@ -113,6 +117,7 @@ beforeEach(() => {
   ];
   searchData = [];
   sessionsData = [];
+  sessionsEnabledArgs.length = 0;
   stopFn.mockReset().mockResolvedValue(ok);
   transcripts.clear();
   transcripts.set("c2", [msg("p1", "faktura")]);
@@ -588,5 +593,16 @@ describe("useZibbyConversations: session status", () => {
     act(() => r.result.current.z.stop("c1"));
     await flush();
     expect(stopFn).toHaveBeenCalledWith({ params: { conversationId: "c1" } });
+  });
+});
+
+describe("useZibbyConversations: sessions polling follows the overlay", () => {
+  it("enables the sessions query by default and passes active through", () => {
+    const r = setup();
+    expect(sessionsEnabledArgs.at(-1)).toBe(true);
+    r.rerender({ active: false });
+    expect(sessionsEnabledArgs.at(-1)).toBe(false);
+    r.rerender({ active: true });
+    expect(sessionsEnabledArgs.at(-1)).toBe(true);
   });
 });

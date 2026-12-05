@@ -90,7 +90,7 @@ describe("ZibbyOverlay", () => {
     expect(screen.getByTestId(ZibbyOverlayTestId.Flyer)).toBeInTheDocument();
   });
 
-  it("Esc closes the history first, then the overlay; ignores handled Esc", () => {
+  it("Esc closes the overlay even with the history open; ignores handled Esc", () => {
     const onOpenChange = vi.fn();
     const onHistoryOpenChange = vi.fn();
     const props = base({
@@ -99,18 +99,15 @@ describe("ZibbyOverlay", () => {
       history: <div>h</div>,
       historyOpen: true,
     });
-    const { rerender } = render(<ZibbyOverlay {...props} />);
+    render(<ZibbyOverlay {...props} />);
     advance(850);
-    fireEvent.keyDown(document.body, { key: "Escape" });
-    expect(onHistoryOpenChange).toHaveBeenCalledWith(false);
-    expect(onOpenChange).not.toHaveBeenCalled();
-    rerender(<ZibbyOverlay {...props} historyOpen={false} />);
     const handled = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
     handled.preventDefault();
     document.dispatchEvent(handled);
     expect(onOpenChange).not.toHaveBeenCalled();
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onHistoryOpenChange).not.toHaveBeenCalled();
   });
 
   it("backdrop click closes the history first, then the overlay", () => {
@@ -329,7 +326,7 @@ describe("ZibbyOverlay", () => {
       expect(screen.queryByTestId(ZibbyOverlayTestId.Divider)).toBeNull();
     });
 
-    it("Esc order: history, full, side, then the overlay", () => {
+    it("Esc order: full, side, then the overlay (history is skipped)", () => {
       const onOpenChange = vi.fn();
       const onHistoryOpenChange = vi.fn();
       const onSideDismiss = vi.fn();
@@ -345,18 +342,15 @@ describe("ZibbyOverlay", () => {
       advance(450);
       const esc = () => fireEvent.keyDown(document.body, { key: "Escape" });
       esc();
-      expect(onHistoryOpenChange).toHaveBeenCalledWith(false);
-      expect(onSideDismiss).not.toHaveBeenCalled();
-      rerender(<ZibbyOverlay {...props} historyOpen={false} />);
-      esc();
       expect(onSideDismiss).toHaveBeenLastCalledWith("full");
-      rerender(<ZibbyOverlay {...props} historyOpen={false} sideMode="split" />);
+      rerender(<ZibbyOverlay {...props} sideMode="split" />);
       esc();
       expect(onSideDismiss).toHaveBeenLastCalledWith("split");
       expect(onOpenChange).not.toHaveBeenCalled();
-      rerender(<ZibbyOverlay {...props} historyOpen={false} side={undefined} />);
+      rerender(<ZibbyOverlay {...props} side={undefined} />);
       esc();
       expect(onOpenChange).toHaveBeenCalledWith(false);
+      expect(onHistoryOpenChange).not.toHaveBeenCalled();
     });
 
     it("Tab trap treats an iframe as focusable (full mode: it is the only stop)", () => {

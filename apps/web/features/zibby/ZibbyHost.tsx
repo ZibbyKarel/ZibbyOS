@@ -75,12 +75,16 @@ const CANVAS_RATIO_KEY = "zibby.canvas.ratio";
 /** localStorage key of the history panel's open state (desktop only; default open). */
 const HISTORY_OPEN_KEY = "zibby.history.open";
 
-function readHistoryOpen(): boolean {
+function readHistoryPref(): string | null {
   try {
-    return window.localStorage.getItem(HISTORY_OPEN_KEY) !== "false";
+    return window.localStorage.getItem(HISTORY_OPEN_KEY);
   } catch {
-    return true;
+    return null;
   }
+}
+
+function readHistoryOpen(): boolean {
+  return readHistoryPref() !== "false";
 }
 
 function readCanvasRatio(): number {
@@ -192,6 +196,12 @@ export function ZibbyHost() {
   const [phase, setPhase] = useState<ZibbyOverlayPhase>("closed");
   // Desktop: open by default, remembered across sessions. Phone: closed (the panel would cover the thread).
   const [historyOpen, setHistoryOpenState] = useState(() => !compact && readHistoryOpen());
+  // `compact` can flip after hydration: without a stored preference the default follows it.
+  const [seenCompact, setSeenCompact] = useState(compact);
+  if (seenCompact !== compact) {
+    setSeenCompact(compact);
+    if (readHistoryPref() === null) setHistoryOpenState(!compact);
+  }
   const historyOpenRef = useRef(historyOpen);
   useEffect(() => {
     historyOpenRef.current = historyOpen;
@@ -352,7 +362,7 @@ export function ZibbyHost() {
   const origin = useMemo(() => readOrbOrigin(), [dockOpen]);
 
   // ---- conversations -----------------------------------------------------------------------
-  const conversations = useZibbyConversations({ busy: thinking });
+  const conversations = useZibbyConversations({ busy: thinking, active: dockOpen });
   const { createTask, pendingFor } = useZibbyCreateTask();
   // While the overlay is open (desktop), every "new task" entry — the New menu, ⌥N, the CREATE TASK
   // action — renders the same form in the side slot instead of the right-edge sheet behind it.

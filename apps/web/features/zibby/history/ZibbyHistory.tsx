@@ -28,6 +28,7 @@ export function ZibbyHistory({ conversations, onClose }: ZibbyHistoryProps) {
         label: group.label,
         items: group.items.map(({ project, ...item }) => ({
           ...item,
+          ...(item.status === "running" ? { deleteBlocked: true } : {}),
           ...(item.status ? { statusLabel: t(`history.status.${item.status}`) } : {}),
           ...(project ? { meta: project } : {}),
         })),
@@ -40,6 +41,7 @@ export function ZibbyHistory({ conversations, onClose }: ZibbyHistoryProps) {
       clearSearchLabel={t("history.clearSearch")}
       closeLabel={t("history.close")}
       count={conversations.count}
+      deleteBlockedLabel={(title) => t("history.deleteRunning", { title })}
       deleteLabel={(title) => t("history.delete", { title })}
       emptyLabel={query.trim() ? t("history.noMatch", { query: query.trim() }) : t("history.empty")}
       footer={t("history.footer")}
@@ -48,6 +50,8 @@ export function ZibbyHistory({ conversations, onClose }: ZibbyHistoryProps) {
       onClose={onClose}
       onDelete={(id) => {
         if (busy && id === activeId) return;
+        // A running session must be stopped first, or its no-timeout turn becomes unstoppable.
+        if (groups.some((g) => g.items.some((i) => i.id === id && i.status === "running"))) return;
         conversations.remove(id);
       }}
       onNew={conversations.startNew}
