@@ -675,3 +675,37 @@ describe("BlueCode provider block (A34)", () => {
     }
   });
 });
+
+describe("interactive turn profile", () => {
+  const servers = { zibby: { type: "http", url: "http://x" } };
+
+  it("allows everything (denyTools last) and loads no gate plugin", () => {
+    const { config } = buildOpencodeChatConfig(
+      "sys",
+      servers,
+      ["zibby_create_task"],
+      "interactive",
+    );
+    expect(config.permissions).toEqual([
+      { action: "*", resource: "*", effect: "allow" },
+      { action: "zibby_create_task", resource: "*", effect: "deny" },
+    ]);
+    expect(config.plugins).toEqual([]);
+  });
+
+  it("remote (explicit or default) keeps the gated config", () => {
+    const base = buildOpencodeChatConfig("sys", servers, []);
+    expect(buildOpencodeChatConfig("sys", servers, [], "remote")).toEqual(base);
+    expect(base.config.plugins).toEqual([OPENCODE_CHAT_GATE_PLUGIN]);
+    expect(base.config.permissions).toContainEqual({ action: "*", resource: "*", effect: "deny" });
+  });
+
+  it("interactive env has no gate vars; remote keeps them", () => {
+    const gate = { url: "http://g", token: "t", deadlineS: 330 };
+    const interactive = opencodeChatEnv("/c.json", "/w", ["zibby"], [], gate, "interactive");
+    expect(Object.keys(interactive).filter((k) => k.startsWith("ZIBBY_CHAT_GATE_"))).toEqual([]);
+    expect(opencodeChatEnv("/c.json", "/w", ["zibby"], [], gate).ZIBBY_CHAT_GATE_URL).toBe(
+      "http://g",
+    );
+  });
+});

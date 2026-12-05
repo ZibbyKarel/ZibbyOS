@@ -103,7 +103,7 @@ overlays it on the stored agent before `launch`, so precedence is
 ```
 running → done
        → error
-       → interrupted        (kill / crash / restart reconciliation)
+       → interrupted        (kill / crash / child died while the API was down)
        → awaiting-approval  (a gate stopped the run, waiting on approval)
 ```
 
@@ -134,7 +134,7 @@ workflow stages.
 
 1. Creates a sandbox directory (`cwd`) for the run.
 2. Spawns `child_process.spawn(command, args, { cwd: spawnCwd ?? cwd })`.
-3. Streams stdout/stderr into a log file.
+3. Writes stdout/stderr to a per-run output file (`<runId>.out`, not a pipe), tails it into the log file.
 4. Writes a sidecar JSON file (`sidecar.json`) — runId, pid, pgid, status, startedAt, cwd, workspace.
 5. Parses the log for `PROGRESS <n>` lines → `pct` (0–100).
 6. Parses intent markers (the agent's stated intent before each action).
@@ -161,8 +161,13 @@ Kinds: `"agent"` | `"skill"` | `"workflow-stage"`
 ### Restart reconciliation
 
 On API startup (`OnApplicationBootstrap`), `RunnerCore.init()` walks every
-sidecar file. Runs with status `running` but a dead PID transition to
-`interrupted`. This makes an API restart safe even mid-run.
+sidecar file. A `running` run whose child is still alive is **reattached** (same run id and
+pid, the log continues from the persisted offset, no event applied twice); one whose child
+died while the API was down is **settled from its output file** — `done` only when the
+stream shows a successful `result` (opencode: final `stop`), otherwise `interrupted`. The API
+shutting down never signals a child, so an API restart no longer interrupts runs. A run
+parked on a mid-run approval stays `awaiting-approval` and its approval stays answerable.
+Details: [runner.md](./runner.md#restart-survival-init).
 
 ### Git worktree integration
 

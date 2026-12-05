@@ -554,6 +554,49 @@ describe("claude approval hook — destructive-command gate", () => {
   });
 });
 
+describe("claude approval hook — approval wait is independent of the API", () => {
+  let cwd: string;
+  beforeEach(async () => {
+    cwd = await fs.mkdtemp(path.join(os.tmpdir(), "hook-wait-"));
+  });
+  afterEach(async () => {
+    await fs.rm(cwd, { recursive: true, force: true });
+  });
+  const decisionFile = () => path.join(cwd, "intent-decision.json");
+  const gated = () => bashEvent("rm -rf scratch.tmp", cwd);
+
+  it("keeps blocking with no decision file (no API/listener) and allows once one says allow", async () => {
+    let done = false;
+    const run = runHook(cwd, gated(), undefined, ["30"]).then((r) => {
+      done = true;
+      return r;
+    });
+    await new Promise((r) => setTimeout(r, 1200)); // well over several poll intervals
+    expect(done).toBe(false);
+    await fs.writeFile(decisionFile(), JSON.stringify({ decision: "allow" }), "utf8");
+    expect((await run).stdout).toContain('"permissionDecision":"allow"');
+  });
+
+  it("denies on deny, on an unreadable decision file, and on the deadline", async () => {
+    await fs.writeFile(decisionFile(), JSON.stringify({ decision: "deny" }), "utf8");
+    expect((await runHook(cwd, gated(), undefined, ["30"])).stdout).toContain(
+      '"permissionDecision":"deny"',
+    );
+    await fs.writeFile(decisionFile(), "{not json", "utf8");
+    expect((await runHook(cwd, gated(), undefined, ["30"])).stdout).toContain(
+      '"permissionDecision":"deny"',
+    );
+    const timedOut = await runHook(cwd, gated(), undefined, ["1"]);
+    expect(timedOut.stdout).toContain('"permissionDecision":"deny"');
+    expect(timedOut.stdout).toContain("Approval window elapsed");
+  });
+
+  it("never contacts the API: the hook source has no fetch/http call", async () => {
+    const hookSource = await fs.readFile(HOOK, "utf8");
+    expect(hookSource).not.toMatch(/\bfetch\(|node:http/);
+  });
+});
+
 describe("claude approval hook — classify (push / PR / chains)", () => {
   it("classifies a plain push as git.push and extracts the branch", () => {
     const c = classify("git push origin main");

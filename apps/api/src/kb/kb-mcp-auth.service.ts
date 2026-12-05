@@ -1,11 +1,43 @@
-import { randomBytes } from "node:crypto";
-import { Injectable } from "@nestjs/common";
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { Inject, Injectable, Optional } from "@nestjs/common";
+import { dataDir } from "../shared/data-dir";
+
+/** Optional DI token: where the persisted run bearer token lives
+ * (default `dataDir(".secrets", "kb-run-token")`). */
+export const KB_RUN_TOKEN_FILE = "KB_RUN_TOKEN_FILE";
+
+const TOKEN_SHAPE = /^[0-9a-f]{64}$/;
+
+/** Read the persisted run token (64 hex chars), or mint one and write it
+ * atomically with mode 0600. A missing/short/garbage file is replaced. */
+function loadOrMintRunToken(file: string): string {
+  try {
+    const existing = readFileSync(file, "utf8").trim();
+    if (TOKEN_SHAPE.test(existing)) {
+      chmodSync(file, 0o600);
+      return existing;
+    }
+  } catch {
+    // absent or unreadable → mint below
+  }
+  const minted = randomBytes(32).toString("hex");
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${minted}\n`, { mode: 0o600 });
+  renameSync(tmp, file);
+  return minted;
+}
 
 /**
- * TWO per-boot shared secrets for the `zibby-kb` MCP endpoint (`POST
+ * TWO shared secrets for the `zibby-kb` MCP endpoint (`POST
  * /api/kb/mcp`) — a **run token** and a **chat token** — each minted once at
- * construction (`randomBytes(32).toString("hex")`), kept in memory only: no
- * env var, no persistence, no rotation. Mirrors `ChatMcpAuthService`'s
+ * construction (`randomBytes(32).toString("hex")`). The CHAT token is in
+ * memory only (per boot). The RUN token is persisted (0600, see
+ * {@link KB_RUN_TOKEN_FILE}) so a run that survives an API restart keeps
+ * authenticating its `zibby-kb` / `zibby-run` MCP calls; it is read from that
+ * file at construction or minted once. No env var, no rotation. Mirrors `ChatMcpAuthService`'s
  * posture (`../chat/chat-mcp-auth.service.ts`) exactly, doubled.
  *
  * WHY TWO (fix round 1, finding F3 — the caller path was fail-OPEN):
@@ -54,10 +86,16 @@ import { Injectable } from "@nestjs/common";
  */
 @Injectable()
 export class KbMcpAuthService {
-  private readonly runToken = randomBytes(32).toString("hex");
+  private readonly runToken: string;
   private readonly chatToken = randomBytes(32).toString("hex");
 
-  /** This boot's bearer token for an agent/workflow run's `--mcp-config`
+  constructor(
+    @Optional() @Inject(KB_RUN_TOKEN_FILE) tokenFile: string = dataDir(".secrets", "kb-run-token"),
+  ) {
+    this.runToken = loadOrMintRunToken(tokenFile);
+  }
+
+  /** The (boot-stable, persisted) bearer token for an agent/workflow run's `--mcp-config`
    * header — the ONLY token that can ever resolve via `rootsForRun`. */
   get runBearerToken(): string {
     return this.runToken;
@@ -67,5 +105,28 @@ export class KbMcpAuthService {
    * always resolves via `rootsForChat`, `X-Zibby-Run-Id` or not. */
   get chatBearerToken(): string {
     return this.chatToken;
+  }
+
+  /** Per-turn chat tokens (one token per chat turn, shared with the chat MCP
+   * server); each resolves as the **chat** caller, never run. */
+  private readonly chatTurnTokens = new Set<string>();
+
+  acceptChatTurnToken(token: string): void {
+    this.chatTurnTokens.add(token);
+  }
+
+  revokeChatTurnToken(token: string): void {
+    this.chatTurnTokens.delete(token);
+  }
+
+  /** The boot chat token OR a registered per-turn token (constant-time, length-checked). */
+  isChatToken(token: string): boolean {
+    const provided = Buffer.from(token, "utf8");
+    let ok = false;
+    for (const c of [this.chatToken, ...this.chatTurnTokens]) {
+      const expected = Buffer.from(c, "utf8");
+      if (provided.length === expected.length && timingSafeEqual(provided, expected)) ok = true;
+    }
+    return ok;
   }
 }

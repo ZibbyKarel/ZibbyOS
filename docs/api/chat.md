@@ -10,20 +10,29 @@ of the conversation.
 
 ## Endpoints
 
-| Method       | Path                                              | Description                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ------------ | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST`       | `/api/chat/messages`                              | Adds the operator's turn and starts the streaming reply. Body: see [Send body](#send-body) → `{ conversationId, turnId }` (returns immediately; tokens arrive over SSE).                                                                                                                                                                                                                                         |
-| `GET`        | `/api/chat/transcript?conversationId=`            | Plain read of the conversation transcript (`{ conversationId, sessionId, sessionEngine?, messages }`). Without `conversationId` → the active thread.                                                                                                                                                                                                                                                             |
-| `GET`        | `/api/chat/conversations?q=`                      | Past conversations for the history panel, newest first: `[{ conversationId, title, messageCount, updatedAt, snippet? }]`. `title` = custom title (rename) else first operator turn (80 chars); empty threads skipped; `q` = case-insensitive substring over the title and every message; with `q`, `snippet` = ≈140-char single-line excerpt centred on the first matching message (omitted on title-only hits). |
-| `PATCH`      | `/api/chat/conversations/:conversationId`         | Rename. Body `{ title }` (trimmed, 1-120 chars, single line) -> `ChatConversationSummary`; unknown -> 404.                                                                                                                                                                                                                                                                                                       |
-| `DELETE`     | `/api/chat/conversations/:conversationId`         | **Soft** delete: files move to the [trash](#trash--restore); clears the active pointer if it was active -> `{ conversationId }`; unknown -> 404.                                                                                                                                                                                                                                                                 |
-| `POST`       | `/api/chat/conversations/:conversationId/clear`   | Snapshot to the trash, then empty in place (no messages, `sessionId` null so the next turn does not `--resume`, custom title and distilled counter reset) -> `{ conversationId }`; unknown -> 404.                                                                                                                                                                                                               |
-| `POST`       | `/api/chat/conversations/:conversationId/restore` | Bring back the trashed snapshot (after a delete or a clear; the UI's 5 s Undo) -> `ChatConversationSummary`; nothing in the trash -> 404.                                                                                                                                                                                                                                                                        |
-| `POST`       | `/api/chat/handoff`                               | "Create task" from chat. Body `{ conversationId, upToMessageId? }` → `{ text, compacted, transcriptPath }`: a task description carrying the conversation up to that reply — see [Hand-off](#hand-off-create-task-from-chat). No messages → 404.                                                                                                                                                                  |
-| `GET`        | `/api/chat/stream?conversationId=`                | **SSE** (raw `@Sse()`, outside ts-rest) — live tokens. Each `data` is a JSON `ChatTurnEvent`.                                                                                                                                                                                                                                                                                                                    |
-| `POST`       | `/api/chat/gate`                                  | Chat plugin only (chat bearer, loopback). Body `{ tool, input, hash, intents[] }` -> `{ decision: "allow" }` \| `{ decision: "deny", reason }` \| `{ decision: "pending", approvalId }`; see [Inline approval gate](#chat-on-opencode-a24--a33--the-default-path). Not in the web client.                                                                                                                        |
-| `GET`        | `/api/chat/gate/:approvalId?conversationId=`      | Chat plugin only. Poll a held call -> `{ status }` (the approval status: `pending` \| `approved` \| `rejected`; an expired wait reads as `rejected`); 404 unknown.                                                                                                                                                                                                                                               |
-| `POST`/`GET` | `/api/chat/mcp`                                   | In-process **MCP server** (Streamable HTTP) exposing ZIBBY's tools. Called by the spawned `claude` process, not the frontend — gated by `ChatMcpAuthGuard` (see below); `GET` is an unguarded 405 (no server-initiated streaming needed).                                                                                                                                                                        |
+| Method       | Path                                                     | Description                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------ | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST`       | `/api/chat/messages`                                     | Adds the operator's turn and starts the streaming reply. Body: see [Send body](#send-body) → `{ conversationId, turnId }` (returns immediately; tokens arrive over SSE).                                                                                                                                                                                                                                         |
+| `GET`        | `/api/chat/transcript?conversationId=`                   | Plain read of the conversation transcript (`{ conversationId, sessionId, sessionEngine?, messages }`). Without `conversationId` → the active thread.                                                                                                                                                                                                                                                             |
+| `GET`        | `/api/chat/conversations?q=`                             | Past conversations for the history panel, newest first: `[{ conversationId, title, messageCount, updatedAt, snippet? }]`. `title` = custom title (rename) else first operator turn (80 chars); empty threads skipped; `q` = case-insensitive substring over the title and every message; with `q`, `snippet` = ≈140-char single-line excerpt centred on the first matching message (omitted on title-only hits). |
+| `PATCH`      | `/api/chat/conversations/:conversationId`                | Rename. Body `{ title }` (trimmed, 1-120 chars, single line) -> `ChatConversationSummary`; unknown -> 404.                                                                                                                                                                                                                                                                                                       |
+| `DELETE`     | `/api/chat/conversations/:conversationId`                | **Soft** delete: files move to the [trash](#trash--restore); clears the active pointer if it was active -> `{ conversationId }`; unknown -> 404; a running turn -> 409.                                                                                                                                                                                                                                          |
+| `POST`       | `/api/chat/conversations/:conversationId/clear`          | Snapshot to the trash, then empty in place (no messages, `sessionId` null so the next turn does not `--resume`, custom title and distilled counter reset) -> `{ conversationId }`; unknown -> 404; a running turn -> 409.                                                                                                                                                                                        |
+| `POST`       | `/api/chat/conversations/:conversationId/restore`        | Bring back the trashed snapshot (after a delete or a clear; the UI's 5 s Undo) -> `ChatConversationSummary`; nothing in the trash -> 404.                                                                                                                                                                                                                                                                        |
+| `POST`       | `/api/chat/handoff`                                      | "Create task" from chat. Body `{ conversationId, upToMessageId? }` → `{ text, compacted, transcriptPath }`: a task description carrying the conversation up to that reply — see [Hand-off](#hand-off-create-task-from-chat). No messages → 404.                                                                                                                                                                  |
+| `GET`        | `/api/chat/stream?conversationId=`                       | **SSE** (raw `@Sse()`, outside ts-rest) — live tokens. Each `data` is a JSON `ChatTurnEvent`.                                                                                                                                                                                                                                                                                                                    |
+| `POST`       | `/api/chat/gate`                                         | Chat plugin only (chat bearer, loopback). Body `{ tool, input, hash, intents[] }` -> `{ decision: "allow" }` \| `{ decision: "deny", reason }` \| `{ decision: "pending", approvalId }`; see [Inline approval gate](#chat-on-opencode-a24--a33--the-default-path). Not in the web client.                                                                                                                        |
+| `GET`        | `/api/chat/gate/:approvalId?conversationId=`             | Chat plugin only. Poll a held call -> `{ status }` (the approval status: `pending` \| `approved` \| `rejected`; an expired wait reads as `rejected`); 404 unknown.                                                                                                                                                                                                                                               |
+| `POST`/`GET` | `/api/chat/mcp`                                          | In-process **MCP server** (Streamable HTTP) exposing ZIBBY's tools. Called by the spawned `claude` process, not the frontend — gated by `ChatMcpAuthGuard` (see below); `GET` is an unguarded 405 (no server-initiated streaming needed).                                                                                                                                                                        |
+| `POST`       | `/api/chat/conversations/:conversationId/stop`           | Stop the running turn (kills its process group, settles the record as `stopped`, holds the queue). `200 { stopped }`; `stopped:false` when idle.                                                                                                                                                                                                                                                                 |
+| `GET`        | `/api/chat/conversations/:conversationId/queue`          | Messages queued behind the running turn: `{ queue, held }`.                                                                                                                                                                                                                                                                                                                                                      |
+| `DELETE`     | `/api/chat/conversations/:conversationId/queue/:turnId`  | Drop a queued message. Idempotent: unknown or already-sent is still 200.                                                                                                                                                                                                                                                                                                                                         |
+| `POST`       | `/api/chat/conversations/:conversationId/queue/resume`   | Release a held queue and start its first message -> `{ conversationId, resumed }`.                                                                                                                                                                                                                                                                                                                               |
+| `GET`        | `/api/chat/sessions`                                     | Status of every work session (polled; reads meta only, never transcripts) -> `ChatSessionState[]`.                                                                                                                                                                                                                                                                                                               |
+| `POST`       | `/api/chat/conversations/:conversationId/seen`           | Mark the last turn seen and make it the active session -> `ChatSessionState`.                                                                                                                                                                                                                                                                                                                                    |
+| `GET`        | `/api/chat/commands`                                     | Slash commands for the composer: builtins in fixed order, then custom (alphabetical), each with per-engine availability.                                                                                                                                                                                                                                                                                         |
+| `POST`       | `/api/chat/conversations/:conversationId/commands/:name` | Run a `server`-executed command (`/clear`).                                                                                                                                                                                                                                                                                                                                                                      |
+| `GET`        | `/api/chat/memory-files?projectId=`                      | The `CLAUDE.md` memory files (user + project) that exist, as chat file ids; backs `/memory`.                                                                                                                                                                                                                                                                                                                     |
 
 ### Send body
 
@@ -86,7 +95,10 @@ attaches it to the task. A pure read — nothing is written.
 ## Engine (`chat-session.service.ts`)
 
 One turn = one spawn of the `claude` CLI (no API key, runs on the Max
-subscription). The verified recipe (spike, see spec §7):
+subscription). The verified recipe (spike, see spec §7) below is the **`remote` profile**
+(operator channel and other non-composer callers). The `interactive` profile (web/desktop composer)
+differs: `--permission-mode bypassPermissions`, no built-in denylist, `--setting-sources user,project,local`,
+user hooks enabled, no timeouts — see [Work sessions](#work-sessions-interactive-profile-durable-turns-queue).
 
 ```
 claude -p <msg> [--resume <sid>] \
@@ -105,7 +117,7 @@ claude -p <msg> [--resume <sid>] \
 - **Continuity:** `--resume <sessionId>` keeps context; the session id persists
   per conversation and is passed again every turn (the server is stateless per
   turn).
-- **The operator's setup, without its context (A30).** The chat is a superstructure
+- **The operator's setup, without its context (A30) — `remote` profile only.** The chat is a superstructure
   over the operator's terminal, so a turn loads the operator's **user** settings
   (`--setting-sources user`): the claude.ai connectors (Slack, Atlassian, Figma,
   Claude Data/Docs, …), the user-scope MCP servers and the MCP servers of enabled
@@ -122,7 +134,8 @@ claude -p <msg> [--resume <sid>] \
   - Plugin skills are listed in the init event but the `Skill` tool is on the denylist,
     so no skills listing reaches the prompt (the model reported none, live).
 
-  Project and local settings are still not loaded. The rest of the user settings
+  (Everything in this list applies to the `remote` profile only; `interactive` turns load user, project and local
+  settings, keep hooks and `CLAUDE.md` on, and have no denylist.) On the `remote` profile project and local settings are still not loaded. The rest of the user settings
   (`env`, permission rules, language, output style) comes along too; only the effects
   above were checked live. Auth stays the keychain login (`CLAUDE_CONFIG_DIR` breaks
   auth — do not use it). History: the former `--setting-sources ""` isolation (A23 era)
@@ -645,6 +658,103 @@ components still exist for the knowledge `NoteDock` window.
   keeps it between routes — the same id keeps `--resume`-ing ZIBBY's `claude` session.
 - "Create task" on a settled reply calls `POST /api/chat/handoff` and opens the new-task sheet prefilled with the
   hand-off text; if that call fails, the form gets the reply plus a pointer to the conversation id.
+
+## Work sessions (interactive profile, durable turns, queue)
+
+A conversation is a **work session**: it keeps running when the page is closed or the API restarts, and
+further messages queue behind it. Design: `docs/superpowers/specs/2026-12-05-chat-work-sessions-design.md`.
+
+### Turn profiles
+
+`ChatSessionService.sendMessage` takes a `profile`; it defaults to `remote` (fail closed), so only the web/desktop composer opts into `interactive`. Of the other callers, only the operator channel calls `sendMessage` (passing `remote` explicitly).
+
+| Entry point                                                            | Profile       | Flags                                                                                                                                                                                                             |
+| ---------------------------------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web / desktop composer (`POST /api/chat/messages`)                     | `interactive` | `--permission-mode bypassPermissions`, no builtin denylist (`mcp__zibby__create_task` stays denied on `@agent` turns), no gate, `--setting-sources user,project,local`, user hooks enabled, no turn/idle timeouts |
+| Operator channel (Slack, passes `remote` explicitly); any other caller | `remote`      | Unchanged gated path: `--setting-sources user`, hooks disabled, built-ins denied, gate, timeouts kept (see [operator channel](operator-channel.md))                                                               |
+
+`interactive` is a terminal-like session on the operator's own machine, so the operator's `CLAUDE.md`, project settings and hooks apply.
+Slack turns never get it. `apps/desktop` needed no change: it only loads the web app, and the turn processes are detached
+(before this change only `onModuleDestroy` reaped them).
+
+### Durable turns
+
+An `interactive` (and `remote`) turn is spawned detached in its own session/process group (so launchd or an API restart does not kill it),
+with stdout redirected to a file instead of a pipe. Each turn has a record under `<chatDir>/turns/`:
+
+- `<turnId>.json`, mode `0600` (it holds the per-turn MCP token): `turnId`, `conversationId`, `engine`, `profile`, `pid`,
+  `pidFingerprint` (`ps -o lstart=`, guards pid reuse), `startedAt`, `outputFile`, `mcpToken`, `secretFiles`, `eventServerPid`, `cwd`,
+  `serverIds`, `modelTier`, `engineModel`, `status` (`running` | `settled`), `outcome` (`done` | `error` | `stopped`), `settledAt`.
+- `<turnId>.out`: the turn's captured stdout, tailed by the API.
+
+Each turn gets its own **MCP token**, valid for both `zibby` (`/api/chat/mcp`) and `zibby-kb`, revoked when the turn settles.
+
+**Liveness is tri-state** (`alive` / `dead` / `unknown`): a failed `ps` is `unknown` and is never treated as death.
+
+**Primary only.** Boot recovery (re-attach, settle, supersede, queue drain) runs only on the primary instance; a secondary API sharing the chat dir touches nothing, so a turn never runs twice. A secondary also treats a conversation as busy while a `running` turn record of it has a process not proven dead: a send queues (persisted for the primary, never drained there) and delete/clear answer 409.
+A live turn is polled with `kill(pid, 0)` twice a second; the `ps` start-time check runs every 15 s (ESRCH = dead at once).
+The record is written provisionally (`pid: 0`) before the spawn and filled in after, so a crash in between leaves a record that boot settles from the output file.
+An interactive turn with no `#project` tag runs in the operator's home directory.
+
+**On boot** the API reads the records: a live turn is re-attached (the output file is replayed through the same parser, then tailed), a
+dead one is settled from what its output file holds, and an unknown one is left untouched. A newer record for a conversation
+supersedes older ones (the older process is terminated). The stop route kills the process group and settles the record (when liveness is `unknown` it logs and does not kill).
+
+Each conversation is reserved **synchronously** when a message arrives, so two concurrent sends cannot both start a turn.
+
+Known limits:
+
+- MCP calls (`zibby`, `zibby-kb`) made while the API is down fail; the turn sees a tool error.
+- A `create_task` card of a re-attached turn can stay `started` (it is not enriched to `ok` after re-attach).
+- opencode `interactive` turns run as a standalone process (no live token deltas; the reply appears when the turn finishes), and a
+  premature opencode exit looks like `done`.
+
+### Queue
+
+Messages sent while a turn runs are persisted in the conversation meta (`queue`, attachments referenced by set id) and sent one by one
+as each turn finishes. After a **stop** or an **error** the queue is _held_: nothing auto-sends until
+`POST .../queue/resume`; a single entry can be removed with `DELETE .../queue/:turnId`. The queue survives a crash and drains on boot.
+
+### Session status
+
+`GET /api/chat/sessions` returns `ChatSessionState` per conversation: `status`, `runningSince`, `queuedCount`, `queueHeld`, `lastOutcome`.
+
+| Status    | Meaning                                                        |
+| --------- | -------------------------------------------------------------- |
+| `running` | A turn is in flight (or being re-attached).                    |
+| `waiting` | The last turn finished successfully and has not been seen yet. |
+| `done`    | Idle: the last turn finished and was seen (or there is none).  |
+| `error`   | The last turn errored, was stopped, or its process was lost.   |
+
+`POST .../seen` records `lastSeenTurnId` (so `waiting` becomes `done`). The web marks a session seen when it is opened and when a turn
+finishes while its overlay is open.
+
+### Transcript dividers
+
+Engine switch, `/clear` and `/compact` write a `divider` transcript entry (rendered as a rule with a label) instead of a normal message.
+
+### Slash commands
+
+`GET /api/chat/commands` returns the registry (`chat-commands.registry.ts`, `chat-commands.service.ts`). `execution` says who runs it:
+`passthrough` is sent to the engine as the turn text, `server` runs via `POST .../commands/:name`, `client` is handled in the browser.
+
+| Command    | Execution   | claude                                                              | opencode                                               |
+| ---------- | ----------- | ------------------------------------------------------------------- | ------------------------------------------------------ |
+| `/compact` | passthrough | yes                                                                 | unavailable                                            |
+| `/clear`   | server      | yes                                                                 | yes (fresh session, writes a divider)                  |
+| `/memory`  | client      | yes                                                                 | yes (opens the trusted `~/.claude/CLAUDE.md`)          |
+| `/model`   | client      | yes                                                                 | yes (client-side picker; sets the next turns' `model`) |
+| `/context` | passthrough | yes                                                                 | unavailable                                            |
+| `/cost`    | passthrough | yes                                                                 | unavailable                                            |
+| `/help`    | client      | yes                                                                 | yes                                                    |
+| custom     | passthrough | yes (`.claude/commands` user + project; verified to expand in `-p`) | unavailable                                            |
+
+`/memory` serves only the trusted `~/.claude/CLAUDE.md` (a symlinked file is followed by operator choice).
+
+### Web
+
+The history panel is open by default and shows each session's status, elapsed time and a stop button; Esc closes the overlay. A running
+session cannot be deleted. Queued messages show above the composer with remove, and a held queue shows a resume action.
 
 ## MVP scope
 

@@ -100,4 +100,29 @@ describe("ChatMcpAuthGuard", () => {
       ),
     ).toThrow(UnauthorizedException);
   });
+
+  it("accepts a minted turn token until it is revoked", () => {
+    const auth = makeAuth();
+    const guard = new ChatMcpAuthGuard(auth);
+    const turn = auth.mintTurnToken();
+    const ctx = () => makeContext({ authorization: `Bearer ${turn}`, remoteAddress: "127.0.0.1" });
+    expect(guard.canActivate(ctx())).toBe(true);
+    expect(auth.isValidToken(turn)).toBe(true);
+    auth.revokeTurnToken(turn);
+    expect(() => guard.canActivate(ctx())).toThrow(UnauthorizedException);
+    expect(auth.isValidToken(turn)).toBe(false);
+  });
+
+  it("accepts a re-registered turn token and still rejects wrong-length tokens", () => {
+    const auth = makeAuth();
+    const guard = new ChatMcpAuthGuard(auth);
+    const token = "d".repeat(64);
+    auth.acceptTurnToken(token);
+    expect(
+      guard.canActivate(makeContext({ authorization: `Bearer ${token}`, remoteAddress: "::1" })),
+    ).toBe(true);
+    expect(() =>
+      guard.canActivate(makeContext({ authorization: "Bearer short", remoteAddress: "::1" })),
+    ).toThrow(UnauthorizedException);
+  });
 });

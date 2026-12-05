@@ -833,6 +833,30 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     });
   });
 
+  it("a run settled at boot reaches the outcome once even when the status event and the sweep both land", async () => {
+    // A run that finished while the API was down is settled by RunnerCore at init: its
+    // status event (fast path) and the catch-up sweep race for the same task.
+    const id = storage.newId();
+    await storage.createDispatched(
+      id,
+      { text: "old task" },
+      "writer_1_1",
+      { kind: "agent", id: "writer", name: "Writer" },
+      Date.now(),
+    );
+    const write = vi.spyOn(storage, "writeOutcome");
+    const settled = agentRun({ status: "done", runId: "writer_1_1", taskId: id });
+    agentRunner.get.mockReturnValue(settled);
+
+    agentListener?.(settled);
+    service.onApplicationBootstrap();
+    await vi.waitFor(async () => {
+      expect((await storage.get(id)).outcome?.status).toBe("done");
+    });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
   it("writeOutcome is idempotent — the first verdict wins", async () => {
     const id = storage.newId();
     await storage.createDispatched(
@@ -2627,6 +2651,31 @@ describe("Task 3c — project-capacity lock closes the budget check→record rac
     expect(agentRunner.start).toHaveBeenCalledTimes(1);
   });
 
+  it("boot: surviving running runs hold their slots, so the boot drain starts nothing until one settles", async () => {
+    const { onRunStatusListener } = makeService(null, 1);
+    const survivorId = storage.newId();
+    await storage.createDispatched(
+      survivorId,
+      { text: "survivor" },
+      "writer_9",
+      { kind: "agent", id: "writer", name: "Writer" },
+      Date.now(),
+    );
+    const queuedId = storage.newId();
+    await storage.createQueued(queuedId, { text: "waiting", title: "W" }, undefined, Date.now());
+    const survivor = agentRun({ runId: "writer_9", status: "running", taskId: survivorId });
+    agentRunner.get.mockReturnValue(survivor);
+
+    service.onApplicationBootstrap();
+    await new Promise((r) => setTimeout(r, 150));
+    expect(agentRunner.start).not.toHaveBeenCalled();
+    expect((await storage.get(queuedId)).status).toBe("queued");
+
+    // the survivor settles: its slot frees and exactly the queued task starts
+    onRunStatusListener()?.(agentRun({ runId: "writer_9", status: "done", taskId: survivorId }));
+    await vi.waitFor(() => expect(agentRunner.start).toHaveBeenCalledTimes(1));
+  });
+
   it("slot TOCTOU (#8): two concurrent SYNCHRONOUS creates under a global cap of 1 dispatch exactly one, queue the other", async () => {
     makeService({ id: PROJECT_ID, name: "Proj" }, 1);
 
@@ -2714,6 +2763,20 @@ describe("Task 3c — project-capacity lock closes the budget check→record rac
     );
     expect(r.outcome).toBe("scheduled");
     expect(r.task.status).toBe("held");
+  });
+
+  it("hasTaskForAutomation: true only for that automation's tasks created at/after the cutoff", async () => {
+    makeService({ id: PROJECT_ID, name: "Proj" }, 1);
+    const created = Date.parse("2026-12-05T09:00:00.000Z");
+    const task = await storage.create(
+      { text: "x", title: "X", scheduledAt: created, automationId: "nightly" } as never,
+      new Date(created).toISOString(),
+      PROJECT_ID,
+    );
+    vi.spyOn(storage, "list").mockResolvedValue([{ ...task, automationId: "nightly" }]);
+    expect(await service.hasTaskForAutomation("nightly", "2026-12-05T08:59:00.000Z")).toBe(true);
+    expect(await service.hasTaskForAutomation("nightly", "2026-12-05T09:00:00.001Z")).toBe(false);
+    expect(await service.hasTaskForAutomation("other", "2026-12-05T08:59:00.000Z")).toBe(false);
   });
 
   it("tick heartbeat path (finding #1): tick's dispatch of a due scheduled task racing dispatchPending's dispatch of a pending task, both under a global cap of 1, dispatch exactly one and queue the other", async () => {

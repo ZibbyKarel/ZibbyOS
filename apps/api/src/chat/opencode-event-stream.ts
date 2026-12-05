@@ -81,15 +81,20 @@ function isAlive(pid: number): boolean {
 
 /**
  * Kill the `opencode serve` process groups a crashed API left behind (their pid files
- * under `dir`, owner API no longer alive). Only a pid whose command line still reads
+ * under `dir`, owner API no longer alive), except `skipPids`. Only a pid whose command line still reads
  * `opencode … serve` is signalled, so a reused pid is never hit.
  */
-export async function sweepOrphanEventServers(dir: string): Promise<void> {
+export async function sweepOrphanEventServers(
+  dir: string,
+  /** Server pids owned by a live interactive turn record: never signalled, pid file kept. */
+  skipPids: ReadonlySet<number> = new Set(),
+): Promise<void> {
   const names = await fs.readdir(dir).catch(() => [] as string[]);
   for (const name of names) {
     const match = PID_FILE.exec(name);
     if (!match || isAlive(Number(match[1]))) continue;
     const pid = Number(match[2]);
+    if (skipPids.has(pid)) continue;
     const command = await promisify(execFile)("ps", ["-o", "command=", "-p", String(pid)])
       .then((r) => r.stdout)
       .catch(() => "");

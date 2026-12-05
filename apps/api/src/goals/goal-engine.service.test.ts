@@ -42,6 +42,7 @@ describe("GoalEngineService", () => {
   let planner: GoalPlanner & { plan: ReturnType<typeof vi.fn> };
   let activity: { record: ReturnType<typeof vi.fn> };
   let engine: GoalEngineService;
+  let makeEngine: () => GoalEngineService;
   let projectList: { id: string; companyId?: string }[];
   let systemConfig: ReturnType<typeof fakeSystemConfigStore>;
   let executor: GoalActionExecutor;
@@ -74,24 +75,26 @@ describe("GoalEngineService", () => {
         return t;
       },
     };
-    engine = new GoalEngineService(
-      goals,
-      store,
-      { list: async () => projectList } as never,
-      new GoalFactsService([new TaskFactsSource(taskStore as never)]),
-      planner,
-      executor,
-      new BudgetLedgerStore(path.join(dir, "ledger")),
-      activity as never,
-      new ActivityEventsService(),
-      { settled: () => new Subject() } as never,
-      systemConfig,
-      { register: vi.fn() } as never,
-      fakeLogger as never,
-      messages as never,
-      undefined,
-      autopilot as never,
-    );
+    makeEngine = () =>
+      new GoalEngineService(
+        goals,
+        store,
+        { list: async () => projectList } as never,
+        new GoalFactsService([new TaskFactsSource(taskStore as never)]),
+        planner,
+        executor,
+        new BudgetLedgerStore(path.join(dir, "ledger")),
+        activity as never,
+        new ActivityEventsService(),
+        { settled: () => new Subject() } as never,
+        systemConfig,
+        { register: vi.fn() } as never,
+        fakeLogger as never,
+        messages as never,
+        undefined,
+        autopilot as never,
+      );
+    engine = makeEngine();
   });
   afterEach(async () => {
     engine.onModuleDestroy();
@@ -1014,6 +1017,33 @@ describe("GoalEngineService", () => {
         expect((await inst())?.taskIds).toEqual(["t1", "t2"]);
       },
     );
+
+    it("leaves a running step alone after a restart loses the dirty refs, then settles it once when the outcome lands", async () => {
+      await create();
+      planner.plan.mockResolvedValueOnce({
+        plan: "",
+        feasibility: "ok",
+        steps: steps3,
+        actions: [startAction(1, "s1")],
+      });
+      await engine.tick(NOW);
+      engine.onModuleDestroy();
+      // API restart: a fresh engine over the same state store has no dirty refs.
+      engine = makeEngine();
+      await engine.tick(later(1));
+      expect((await inst())?.steps?.find((s) => s.id === "s1")?.status).toBe("running");
+      // The reattached run settles; sweepOutcomes writes the outcome onto the task.
+      tasks.set("t1", {
+        id: "t1",
+        status: "dispatched",
+        outcome: { status: "done", summary: "ok", finishedAt: later(2).toISOString() },
+      });
+      await engine.tick(later(3));
+      expect((await inst())?.steps?.find((s) => s.id === "s1")?.status).toBe("done");
+      await engine.tick(later(4));
+      expect((await inst())?.steps?.find((s) => s.id === "s1")?.status).toBe("done");
+      expect((await inst())?.taskIds).toEqual(["t1"]);
+    });
 
     it("refuses a start for a step whose task is parked on the operator", async () => {
       await create();

@@ -212,7 +212,31 @@ when the config changes.
      [tasks.md](./tasks.md) → _Parent/subtask read model_.)
 4. Updates `lastFiredAt = now` (idempotence — a double fire within the same
    minute is safe).
-5. Logs the fire; missed triggers are skipped, not caught up.
+5. Logs the fire. A cron slot missed while the API was down is caught up once at boot
+   (see _Restart recovery_ below).
+
+### Restart recovery
+
+Fires are durable like runs. The scheduler writes a heartbeat
+(`<dataDir>/scheduler-heartbeat.json`, `{ lastTickAt }`) at the end of every tick. On boot
+the **primary** instance (never a secondary) does, per enabled, armed **cron** automation,
+at most **one** recovery fire; the claim (`lastFiredAt`) is stamped before dispatch so a
+quick second boot or the minute tick cannot fire the same slot twice:
+
+- **Rerun** (`reason: "rerun-after-restart"`, `rerunOf: <interrupted fire id>`): a cron fire
+  left `running` by the restart is closed `error` (interrupted) and run again once as a new
+  fire, unless its run-backed target (`agent` / `workflow` / `task`) already created its task
+  (that dispatch happened; the run itself is durable). A rerun that is itself interrupted is
+  never rerun again, so a crash loop cannot repeat forever (its slot can still be caught up, below). Manual and signal fires are **not**
+  rerun: their trigger payload (prompt, signal event) is not persisted.
+- **Catch-up** (`reason: "catch-up"`): otherwise the **latest** cron slot between the
+  heartbeat and now (not already fired) fires once, never one per missed slot. The
+  look-back is capped at 7 days, and with no heartbeat file there is no catch-up.
+
+`AutomationFire` records carry optional `reason` and `rerunOf`. Law 3 is untouched: the
+rerun/catch-up is the automation's own scheduled trigger, and loop re-dispatch at boot is
+still gated (a loop's already-running maker is reattached; a dead one parks
+`awaiting-resume`).
 
 ### Fire history (todo-4)
 

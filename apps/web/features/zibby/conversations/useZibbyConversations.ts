@@ -7,10 +7,13 @@ import { useChat } from "../../chat/ChatContext";
 import {
   useClearChatConversationMutation,
   useDeleteChatConversationMutation,
+  useMarkChatSeenMutation,
   useRenameChatConversationMutation,
   useRestoreChatConversationMutation,
+  useStopChatTurnMutation,
 } from "../../chat/mutations";
-import { useChatConversationsQuery } from "../../chat/queries";
+import { useChatConversationsQuery, useChatSessionsQuery } from "../../chat/queries";
+import { formatElapsed } from "./elapsed";
 import { formatConversationTime, groupConversations } from "./groupConversations";
 
 /** Delay between the last keystroke and the search hitting the API. */
@@ -19,6 +22,11 @@ export const SEARCH_DEBOUNCE_MS = 200;
 export const TOAST_DURATION_MS = 5000;
 /** How often "now" is re-read so Today / Yesterday buckets roll over at midnight. */
 const NOW_REFRESH_MS = 60_000;
+/** Elapsed-time tick while some session is running. */
+const ELAPSED_TICK_MS = 1000;
+
+/** Work-session status of a history row. */
+export type ZibbyConversationStatus = "running" | "waiting" | "done" | "error";
 
 /** One history row, shaped for `ZibbyHistoryPanel`. */
 export interface ZibbyConversationItem {
@@ -29,6 +37,12 @@ export interface ZibbyConversationItem {
   /** Only while searching; the list API has no snippet otherwise. */
   snippet?: string;
   active: boolean;
+  /** Server-authoritative work-session status; absent for sessions without one. */
+  status?: ZibbyConversationStatus;
+  /** `m:ss` since the running turn started; only while `running`. */
+  elapsed?: string;
+  /** Project / scope name of the session (when the server provides one). */
+  project?: string;
 }
 
 export interface ZibbyConversationGroup {
@@ -44,12 +58,13 @@ export interface ZibbyConversationsToast {
 
 export interface UseZibbyConversationsOptions {
   /**
-   * A turn is in flight (pass `useChatDock().thinking`). While true, the actions
-   * that would swap or empty the streaming thread (`open` of another conversation,
-   * `startNew`, `clearActive`, `remove` of the active one) are no-ops — the
-   * container should disable the matching controls using the returned `busy`.
+   * A turn is in flight in the open thread (pass `useChatDock().thinking`). While true,
+   * `clearActive` and `remove` of the active conversation are no-ops. Switching
+   * (`open`) and `startNew` stay allowed: sessions run in parallel on the server.
    */
   busy?: boolean;
+  /** The history is on screen (the overlay is open): the sessions poll runs only then. Default true. */
+  active?: boolean;
 }
 
 export interface ZibbyConversations {
@@ -67,6 +82,8 @@ export interface ZibbyConversations {
   busy: boolean;
   open: (id: string) => void;
   startNew: () => void;
+  /** Stop the running turn of a session. */
+  stop: (id: string) => void;
   rename: (id: string, title: string) => void;
   clearActive: () => void;
   remove: (id: string) => void;
@@ -90,6 +107,7 @@ export function useZibbyConversations(
   options: UseZibbyConversationsOptions = {},
 ): ZibbyConversations {
   const busy = options.busy ?? false;
+  const active = options.active ?? true;
   const t = useTranslations("zibbyConversations");
   const locale = useLocale();
   const { conversationId, setConversationId, messages, setMessages, setAbout, newChat } = useChat();
@@ -107,6 +125,8 @@ export function useZibbyConversations(
 
   const allQuery = useChatConversationsQuery(undefined);
   const searchQuery = useChatConversationsQuery(searchTerm || undefined);
+  const sessionsQuery = useChatSessionsQuery(active);
+  const sessions = sessionsQuery.data;
 
   // ---- optimistic removal -------------------------------------------------
   // Ids hidden from the list while (or after) their delete is in flight; an id
@@ -124,6 +144,18 @@ export function useZibbyConversations(
     const timer = setInterval(() => setNow(new Date()), NOW_REFRESH_MS);
     return () => clearInterval(timer);
   }, []);
+  const anyRunning = useMemo(
+    () =>
+      (sessions ?? []).some((s) => s.status === "running") ||
+      [...(allQuery.data ?? []), ...(searchQuery.data ?? [])].some((c) => c.status === "running"),
+    [sessions, allQuery.data, searchQuery.data],
+  );
+  // The elapsed clock ticks each second, but only while a row is running.
+  useEffect(() => {
+    if (!anyRunning) return;
+    const timer = setInterval(() => setNow(new Date()), ELAPSED_TICK_MS);
+    return () => clearInterval(timer);
+  }, [anyRunning]);
 
   // ---- derived list -------------------------------------------------------
   const untitled = t("newTitle");
@@ -131,10 +163,20 @@ export function useZibbyConversations(
     () => (allQuery.data ?? []).filter((c) => !hiddenIds.includes(c.conversationId)),
     [allQuery.data, hiddenIds],
   );
-  const searchItems = useMemo(
-    () => (searchQuery.data ?? []).filter((c) => !hiddenIds.includes(c.conversationId)),
-    [searchQuery.data, hiddenIds],
-  );
+  // The sessions poll is authoritative; the summary's own status is only a fallback.
+  const searchItems = useMemo(() => {
+    const byId = new Map((sessions ?? []).map((s) => [s.conversationId, s]));
+    return (searchQuery.data ?? [])
+      .filter((c) => !hiddenIds.includes(c.conversationId))
+      .map((c) => {
+        const session = byId.get(c.conversationId);
+        return {
+          ...c,
+          status: session?.status ?? c.status,
+          runningSince: session ? session.runningSince : c.runningSince,
+        };
+      });
+  }, [searchQuery.data, sessions, hiddenIds]);
   const searching = searchTerm !== "";
   const groups = useMemo<ZibbyConversationGroup[]>(
     () =>
@@ -151,6 +193,10 @@ export function useZibbyConversations(
           time: formatConversationTime(c.updatedAt, now, locale),
           ...(searching && c.snippet ? { snippet: c.snippet } : {}),
           active: c.conversationId === conversationId,
+          ...(c.status ? { status: c.status } : {}),
+          ...(c.status === "running" && c.runningSince
+            ? { elapsed: formatElapsed(c.runningSince, now) }
+            : {}),
         })),
       })),
     [searchItems, now, t, untitled, locale, searching, conversationId],
@@ -197,6 +243,8 @@ export function useZibbyConversations(
   const deleteMutation = useDeleteChatConversationMutation();
   const renameMutation = useRenameChatConversationMutation();
   const restoreMutation = useRestoreChatConversationMutation();
+  const stopMutation = useStopChatTurnMutation();
+  const markSeenMutation = useMarkChatSeenMutation();
   const latest = useRef({
     conversationId,
     messages,
@@ -207,6 +255,8 @@ export function useZibbyConversations(
     deleteMutation,
     renameMutation,
     restoreMutation,
+    stopMutation,
+    markSeenMutation,
   });
   useEffect(() => {
     latest.current = {
@@ -219,6 +269,8 @@ export function useZibbyConversations(
       deleteMutation,
       renameMutation,
       restoreMutation,
+      stopMutation,
+      markSeenMutation,
     };
   });
 
@@ -251,9 +303,16 @@ export function useZibbyConversations(
   const open = useCallback(
     (id: string) => {
       const s = latest.current;
-      if (id === s.conversationId || s.busy) return;
+      if (id === s.conversationId) return;
       void loadConversation(id, false).then((ok) => {
-        if (!ok) showToast(latest.current.t("errors.open"));
+        if (!ok) {
+          showToast(latest.current.t("errors.open"));
+          return;
+        }
+        // Viewing a session marks its last turn seen (and makes it the server's active one).
+        void latest.current.markSeenMutation
+          .mutateAsync({ params: { conversationId: id } })
+          .catch(() => undefined);
       });
     },
     [loadConversation, showToast],
@@ -261,12 +320,23 @@ export function useZibbyConversations(
 
   const startNew = useCallback(() => {
     const s = latest.current;
-    if (s.busy) return;
     const hadMessages = s.messages.length > 0;
     loadSeq.current++; // a pending open must not land on top of the fresh thread
     newChat();
     if (hadMessages) showToast(s.t("toast.savedInHistory"));
   }, [newChat, showToast]);
+
+  const stop = useCallback(
+    (id: string) => {
+      void latest.current.stopMutation.mutateAsync({ params: { conversationId: id } }).then(
+        (res) => {
+          if (res.status !== 200) showToast(latest.current.t("errors.stop"));
+        },
+        () => showToast(latest.current.t("errors.stop")),
+      );
+    },
+    [showToast],
+  );
 
   const rename = useCallback(
     (id: string, title: string) => {
@@ -377,6 +447,7 @@ export function useZibbyConversations(
     busy,
     open,
     startNew,
+    stop,
     rename,
     clearActive,
     remove,

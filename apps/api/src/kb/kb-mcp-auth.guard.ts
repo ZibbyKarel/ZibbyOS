@@ -87,8 +87,7 @@ export class KbMcpAuthGuard implements CanActivate {
     if (provided.length === run.length && timingSafeEqual(provided, run)) {
       return "run";
     }
-    const chat = Buffer.from(this.auth.chatBearerToken, "utf8");
-    if (provided.length === chat.length && timingSafeEqual(provided, chat)) {
+    if (this.auth.isChatToken(provided.toString("utf8"))) {
       return "chat";
     }
     return undefined;

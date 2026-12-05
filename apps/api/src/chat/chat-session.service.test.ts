@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { promises as fs, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, promises as fs, readFileSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { PassThrough } from "node:stream";
@@ -24,6 +24,8 @@ import { CHAT_GOVERNOR_PROMPT, CHAT_PERSONAS } from "./chat-persona";
 import { ChatEventsService, type ChatTurnEvent } from "./chat-events.service";
 import { ChatMcpAuthService } from "./chat-mcp-auth.service";
 import {
+  CHAT_CLAUDE_SETTINGS,
+  CHAT_HIDDEN_BUILTIN_TOOLS,
   ChatSessionService,
   type ChatSpawnOptions,
   type ClaudeProcess,
@@ -35,6 +37,10 @@ import type { ChatGateService } from "./chat-gate.service";
 import { ChatToolResultRegistry } from "./chat-tool-result.registry";
 import type { OpencodeEventServer } from "./opencode-event-stream";
 import { ChatTranscriptStore } from "./chat-transcript.store";
+import { type ChatTurnRecord, ChatTurnStore, processFingerprint } from "./chat-turn.store";
+
+const instance = vi.hoisted(() => ({ primary: true }));
+vi.mock("../shared/instance-role", () => ({ isPrimaryInstance: () => instance.primary }));
 
 /** A fake `claude` process that replays canned stream-json lines then closes. */
 class FakeClaude extends EventEmitter implements ClaudeProcess {
@@ -440,6 +446,30 @@ describe("ChatSessionService", () => {
     expect(transcript.sessionId).toBe("sess-1");
     const assistant = transcript.messages.find((m) => m.role === "assistant");
     expect(assistant?.text).toBe("Ahoj, pane.");
+  });
+
+  it("a compact boundary in the stream persists a compact divider before the reply", async () => {
+    const svc = new TestSession(store, events, [
+      line({ type: "system", subtype: "init", session_id: "sess-1" }),
+      line({ type: "system", subtype: "compact_boundary", session_id: "sess-1" }),
+      line({ type: "result", is_error: false, result: "Hotovo." }),
+    ]);
+    const id = await store.ensureConversation("c-compact");
+    await svc.runTurn(id, "turn-c", "/compact", NOW);
+    const messages = (await store.readTranscript(id)).messages;
+    expect(messages.map((m) => m.divider?.kind ?? m.text)).toEqual(["compact", "Hotovo."]);
+    expect(messages[0]).toMatchObject({ role: "assistant", text: "" });
+  });
+
+  it("a compact boundary followed by an error with no text still persists the divider", async () => {
+    const svc = new TestSession(store, events, [
+      line({ type: "system", subtype: "compact_boundary", session_id: "sess-1" }),
+      line({ type: "result", is_error: true, result: "boom" }),
+    ]);
+    const id = await store.ensureConversation("c-compact-err");
+    await svc.runTurn(id, "turn-ce", "/compact", NOW);
+    const messages = (await store.readTranscript(id)).messages;
+    expect(messages.map((m) => m.divider?.kind)).toEqual(["compact"]);
   });
 
   it("announces a create_task dispatch as started immediately, carrying its callId", async () => {
@@ -930,6 +960,71 @@ describe("ChatSessionService", () => {
       for (const name of [...stale, "c1.jsonl"]) await fs.utimes(path.join(dir, name), old, old);
       await new TestSession(store, events, [], "jarvis", undefined, undefined, dir).onModuleInit();
       expect((await fs.readdir(dir)).sort()).toEqual(["c1.jsonl", "mcp-config_2_aaa111.json"]);
+    });
+  });
+
+  describe("turn profile", () => {
+    const flag = (args: string[], name: string): string | undefined => args[args.indexOf(name) + 1];
+
+    it("interactive: bypassPermissions, no builtin denylist, no --settings, project sources", async () => {
+      const args = await new TestSession(store, events, []).buildArgs(
+        "ahoj",
+        null,
+        "c1",
+        undefined,
+        undefined,
+        "interactive",
+      );
+      expect(flag(args, "--permission-mode")).toBe("bypassPermissions");
+      expect(args).not.toContain("--disallowedTools");
+      expect(args).not.toContain("--settings");
+      expect(flag(args, "--setting-sources")).toBe("user,project,local");
+    });
+
+    it("interactive @agent turn still denies create_task only", async () => {
+      const svc = new TestSession(
+        store,
+        events,
+        [],
+        "jarvis",
+        new ChatToolResultRegistry(),
+        new ChatMcpAuthService(),
+        os.tmpdir(),
+        new KbMcpAuthService(),
+        new AttachmentStorageService(),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        {
+          get: async () => ({ id: "builder", instructions: "Jsi Builder.", tools: ["Read"] }),
+        } as never,
+      );
+      svc["toolResults"].setMentions("c1", [{ kind: "agent", id: "builder", name: "Builder" }]);
+      const args = await svc.buildArgs("ahoj", null, "c1", undefined, undefined, "interactive");
+      expect(flag(args, "--disallowedTools")).toBe("mcp__zibby__create_task");
+    });
+
+    it("remote (default and explicit) keeps today's vector", async () => {
+      const svc = new TestSession(store, events, []);
+      const implicit = await svc.buildArgs("ahoj", null, "c1");
+      const explicit = await svc.buildArgs("ahoj", null, "c1", undefined, undefined, "remote");
+      for (const args of [implicit, explicit]) {
+        expect(flag(args, "--permission-mode")).toBe("auto");
+        expect(flag(args, "--settings")).toBe(CHAT_CLAUDE_SETTINGS);
+        expect(flag(args, "--disallowedTools")).toBe(CHAT_HIDDEN_BUILTIN_TOOLS);
+        expect(flag(args, "--setting-sources")).toBe("user");
+      }
+    });
+
+    it("interactive spawn env keeps CLAUDE.md + auto-memory; remote switches them off", () => {
+      const svc = new TestSession(store, events, []);
+      const env = (profile: "interactive" | "remote"): NodeJS.ProcessEnv =>
+        (svc as unknown as { claudeTurnEnv(p: string): NodeJS.ProcessEnv }).claudeTurnEnv(profile);
+      expect(env("interactive").CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBeUndefined();
+      expect(env("interactive").CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBeUndefined();
+      expect(env("remote").CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBeDefined();
+      expect(env("remote").CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBeDefined();
     });
   });
 
@@ -1554,6 +1649,40 @@ describe("ChatSessionService", () => {
       expect(claude.lastArgs).not.toContain("--resume");
     });
 
+    describe("engine-switch divider", () => {
+      const dividers = async (conv: string) =>
+        (await store.readTranscript(conv)).messages.map((m) => m.divider ?? m.role);
+
+      it("a stored claude session + an opencode turn: the divider precedes the user message", async () => {
+        await store.setSessionId("c-sw", "claude-sess", NOW);
+        const svc = opencodeSession(ocLines("ses_new", "Nová session."));
+        const r = await svc.sendMessage({ conversationId: "c-sw", text: "ahoj" }, NOW);
+        await settled(r.turnId);
+        expect(await dividers("c-sw")).toEqual([
+          { kind: "engine-switch", engine: "opencode" },
+          "user",
+          "assistant",
+        ]);
+        const [divider] = (await store.readTranscript("c-sw")).messages;
+        expect(divider).toMatchObject({ role: "assistant", text: "" });
+      });
+
+      it("the same engine adds no divider", async () => {
+        await store.setSessionId("c-same", "ses_old", NOW, "opencode");
+        const svc = opencodeSession(ocLines("ses_old", "Dál."));
+        const r = await svc.sendMessage({ conversationId: "c-same", text: "ahoj" }, NOW);
+        await settled(r.turnId);
+        expect(await dividers("c-same")).toEqual(["user", "assistant"]);
+      });
+
+      it("no stored session adds no divider", async () => {
+        const svc = opencodeSession(ocLines("ses_x", "Poprvé."));
+        const r = await svc.sendMessage({ conversationId: "c-none", text: "ahoj" }, NOW);
+        await settled(r.turnId);
+        expect(await dividers("c-none")).toEqual(["user", "assistant"]);
+      });
+    });
+
     it("fails the turn with opencode's reason when it is unusable — no Claude fallback (A7)", async () => {
       // No model anywhere (A31 defaults filled in by the fixture are cleared).
       const svc = opencodeSession([], {
@@ -1639,6 +1768,1160 @@ describe("ChatSessionService", () => {
       expect(svc.lastArgs[svc.lastArgs.indexOf("-m") + 1]).toBe("opencode/test-free");
       // An `@agent` turn never spawns a task — the gate plugin denies it too.
       expect(svc.lastSpawn?.env.ZIBBY_CHAT_DENY_TOOLS).toBe("zibby_create_task");
+    });
+  });
+});
+
+describe("durable turns", () => {
+  const FAKE_PID = 2_000_000_001;
+  const NOW2 = new Date("2026-12-05T10:00:00.000Z");
+  const delta = (text: string): string =>
+    line({
+      type: "stream_event",
+      event: { type: "content_block_delta", delta: { type: "text_delta", text } },
+    });
+  const INIT = line({ type: "system", subtype: "init", session_id: "sess-d" });
+  const RESULT = line({ type: "result", result: "Ahoj světe", is_error: false });
+
+  /** An interactive session whose detached spawn is a seam: it records the call and runs `onSpawn`. */
+  class DurableSession extends TestSession {
+    spawns: { command: string; args: string[]; cwd?: string; outputFile: string }[] = [];
+    mcpConfigAtSpawn:
+      | { mcpServers: Record<string, { headers: { Authorization: string } }> }
+      | undefined;
+    onSpawn: (outputFile: string) => void = () => undefined;
+    pid = FAKE_PID;
+    /** Use the real detached spawn instead of the recording seam. */
+    realSpawn = false;
+    protected createDetachedProcess(
+      command: string,
+      args: string[],
+      cwd: string | undefined,
+      _env: NodeJS.ProcessEnv,
+      outputFile: string,
+    ): { pid: number } {
+      if (this.realSpawn) return super.createDetachedProcess(command, args, cwd, _env, outputFile);
+      this.spawns.push({ command, args, cwd, outputFile });
+      const cfg = args.indexOf("--mcp-config");
+      if (cfg !== -1) this.mcpConfigAtSpawn = JSON.parse(readFileSync(args[cfg + 1] ?? "", "utf8"));
+      this.onSpawn(outputFile);
+      return { pid: this.pid };
+    }
+  }
+
+  let dir: string;
+  let store: ChatTranscriptStore;
+  let turnStore: ChatTurnStore;
+  let events: ChatEventsService;
+  let seen: ChatTurnEvent[];
+  let mcpAuth: ChatMcpAuthService;
+  let kbAuth: KbMcpAuthService;
+  let dead: boolean;
+
+  const sessions: DurableSession[] = [];
+  const makeSession = (): DurableSession => {
+    const svc = new DurableSession(store, events, [], "jarvis", undefined, mcpAuth, dir, kbAuth);
+    (svc as unknown as { turns: ChatTurnStore }).turns = turnStore;
+    (svc as unknown as { durablePollMs: number }).durablePollMs = 10;
+    (svc as unknown as { durableTailMs: number }).durableTailMs = 10;
+    (svc as unknown as { durableFingerprintMs: number }).durableFingerprintMs = 10;
+    sessions.push(svc);
+    return svc;
+  };
+  const record = async (over: Partial<ChatTurnRecord> = {}): Promise<ChatTurnRecord> => {
+    const turnId = over.turnId ?? "t-r";
+    const rec: ChatTurnRecord = {
+      turnId,
+      conversationId: "c-r",
+      engine: "claude",
+      profile: "interactive",
+      pid: FAKE_PID,
+      pidFingerprint: "x",
+      startedAt: NOW2.toISOString(),
+      outputFile: turnStore.outputPath(turnId),
+      mcpToken: `tok-${turnId}`,
+      secretFiles: [],
+      status: "running",
+      ...over,
+    };
+    await turnStore.create(rec);
+    return rec;
+  };
+  const types = (): string[] => seen.map((e) => e.type);
+  const asst = async (conv: string) =>
+    (await store.readTranscript(conv)).messages.filter((m) => m.role === "assistant");
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "zibby-chat-durable-"));
+    store = new ChatTranscriptStore(dir);
+    turnStore = new ChatTurnStore(dir);
+    events = new ChatEventsService();
+    seen = [];
+    events.stream().subscribe((e) => seen.push(e));
+    mcpAuth = new ChatMcpAuthService();
+    kbAuth = new KbMcpAuthService();
+    dead = false;
+    const real = turnStore.liveness.bind(turnStore);
+    vi.spyOn(turnStore, "liveness").mockImplementation((r) =>
+      dead
+        ? Promise.resolve("dead" as const)
+        : r.pid === FAKE_PID
+          ? Promise.resolve("alive" as const)
+          : real(r),
+    );
+  });
+  afterEach(async () => {
+    // Stop pollers/tailers of sessions a test left running (they would emit into later tests).
+    for (const svc of sessions.splice(0)) svc.onModuleDestroy();
+    vi.restoreAllMocks();
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  });
+
+  it("createDetachedProcess sends stdout+stderr to the file and does not pipe to this process", async () => {
+    const svc = makeSession();
+    const out = path.join(dir, "real.out");
+    const { pid } = (
+      ChatSessionService.prototype as unknown as {
+        createDetachedProcess(...a: unknown[]): { pid: number };
+      }
+    ).createDetachedProcess.call(
+      svc,
+      process.execPath,
+      ["-e", "console.log('to-out');console.error('to-err')"],
+      undefined,
+      { ...process.env },
+      out,
+    );
+    expect(pid).toBeGreaterThan(0);
+    await vi.waitFor(async () => {
+      const text = await fs.readFile(out, "utf8");
+      expect(text).toContain("to-out");
+      expect(text).toContain("to-err");
+    });
+    expect((await fs.stat(out)).mode & 0o777).toBe(0o600);
+  });
+
+  it("an interactive turn is recorded, tailed from its file, persisted once and cleaned up", async () => {
+    const svc = makeSession();
+    let outFile = "";
+    svc.onSpawn = (f) => {
+      outFile = f;
+      writeFileSync(f, `${INIT}\n${delta("Ahoj ")}\n`);
+    };
+    await svc.runTurn("c-d1", "t-d1", "ahoj", NOW2, undefined, undefined, "interactive");
+
+    expect(svc.spawns).toHaveLength(1);
+    expect(svc.spawns[0]?.command).toBe(process.env.CLAUDE_BIN ?? "claude");
+    expect(svc.lastArgs).toEqual([]); // the pipe seam is remote-only
+    const rec = await turnStore.get("t-d1");
+    expect(rec).toMatchObject({
+      profile: "interactive",
+      conversationId: "c-d1",
+      pid: FAKE_PID,
+      status: "running",
+      outputFile: outFile,
+    });
+    // per-turn token registered with both auth services and used in both MCP headers
+    const token = rec?.mcpToken ?? "";
+    expect(mcpAuth.isValidToken(token)).toBe(true);
+    expect(kbAuth.isChatToken(token)).toBe(true);
+    const servers = svc.mcpConfigAtSpawn?.mcpServers ?? {};
+    expect(servers["zibby"]?.headers.Authorization).toBe(`Bearer ${token}`);
+    expect(servers["zibby-kb"]?.headers.Authorization).toBe(`Bearer ${token}`);
+    const secret = rec?.secretFiles[0] ?? "";
+    expect(readFileSync(secret, "utf8")).toContain(token);
+
+    await vi.waitFor(() => expect(seen.map((e) => e.type)).toContain("delta"));
+    appendFileSync(outFile, `${delta("světe")}\n${RESULT}\n`);
+    dead = true;
+    await vi.waitFor(() => expect(types()).toContain("done"));
+    await vi.waitFor(async () => expect(await turnStore.get("t-d1")).toBeNull());
+
+    const msgs = await asst("c-d1");
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0]).toMatchObject({ id: "asst_t-d1", text: "Ahoj světe" });
+    expect(await store.getSessionId("c-d1")).toBe("sess-d");
+    expect(mcpAuth.isValidToken(token)).toBe(false);
+    expect(kbAuth.isChatToken(token)).toBe(false);
+    expect(existsSync(secret)).toBe(false);
+    expect(existsSync(outFile)).toBe(false);
+  });
+
+  it("re-attaches to a live pid: replays silently, tails the rest, appends one reply", async () => {
+    const out = turnStore.outputPath("t-live");
+    await fs.mkdir(path.dirname(out), { recursive: true });
+    const second = delta("světe");
+    await fs.writeFile(out, `${INIT}\n${delta("Ahoj ")}\n${second.slice(0, 20)}`);
+    await record({
+      turnId: "t-live",
+      conversationId: "c-live",
+      pid: process.pid,
+      pidFingerprint: (await processFingerprint(process.pid)) ?? "",
+    });
+    const svc = makeSession();
+    await svc.onModuleInit();
+
+    expect(seen).toEqual([]); // replay emits nothing
+    expect(mcpAuth.isValidToken("tok-t-live")).toBe(true);
+    expect(kbAuth.isChatToken("tok-t-live")).toBe(true);
+    expect(svc.snapshotFor("c-live")).toMatchObject({ type: "snapshot", text: "Ahoj " });
+
+    await fs.appendFile(out, `${second.slice(20)}\n${RESULT}\n`);
+    dead = true;
+    await vi.waitFor(() => expect(types()).toContain("done"));
+    expect(seen.filter((e) => e.type === "done")).toHaveLength(1);
+    expect(await asst("c-live")).toHaveLength(1);
+    expect(svc.snapshotFor("c-live")).toBeNull();
+  });
+
+  it("settles a dead record with a complete file as done", async () => {
+    const out = turnStore.outputPath("t-dead");
+    await fs.mkdir(path.dirname(out), { recursive: true });
+    await fs.writeFile(out, `${INIT}\n${delta("Ahoj světe")}\n${RESULT}`); // no trailing newline
+    await record({ turnId: "t-dead", conversationId: "c-dead" });
+    dead = true;
+    const svc = makeSession();
+    await svc.onModuleInit();
+    const msgs = await asst("c-dead");
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0]?.text).toBe("Ahoj světe");
+    expect(types()).toEqual(["done"]);
+    expect(await turnStore.get("t-dead")).toBeNull();
+  });
+
+  it("a dead record without a result line becomes an error (process lost)", async () => {
+    const out = turnStore.outputPath("t-lost");
+    await fs.mkdir(path.dirname(out), { recursive: true });
+    await fs.writeFile(out, `${INIT}\n${delta("Půl věty")}\n`);
+    await record({ turnId: "t-lost", conversationId: "c-lost" });
+    dead = true;
+    await makeSession().onModuleInit();
+    const msgs = await asst("c-lost");
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0]?.text).toContain("Půl věty");
+    expect(msgs[0]?.text).toContain("process lost");
+    expect(seen.map((e) => e.type)).toEqual(["error"]);
+    expect(await turnStore.get("t-lost")).toBeNull();
+  });
+
+  it("re-settle after a crash between append and settle appends nothing new", async () => {
+    await store.ensureConversation("c-crash");
+    await store.appendMessage("c-crash", {
+      id: "asst_t-crash",
+      role: "assistant",
+      text: "Ahoj světe",
+      at: NOW2.toISOString(),
+    });
+    const out = turnStore.outputPath("t-crash");
+    await fs.mkdir(path.dirname(out), { recursive: true });
+    await fs.writeFile(out, `${INIT}\n${delta("Ahoj světe")}\n${RESULT}\n`);
+    await record({ turnId: "t-crash", conversationId: "c-crash" });
+    dead = true;
+    await makeSession().onModuleInit();
+    expect(await asst("c-crash")).toHaveLength(1);
+    expect(await turnStore.get("t-crash")).toBeNull();
+  });
+
+  it("shutdown leaves interactive turn pids alone but still reaps remote ones", async () => {
+    const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+    const svc = makeSession();
+    svc.onSpawn = (f) => writeFileSync(f, `${INIT}\n`);
+    await svc.runTurn("c-sd", "t-sd", "ahoj", NOW2, undefined, undefined, "interactive");
+
+    const remote = new HangingProc();
+    const remoteKill = vi.spyOn(remote, "kill");
+    (svc as unknown as { createProcess: () => ClaudeProcess }).createProcess = () => remote;
+    const remoteTurn = svc.runTurn("c-sd-r", "t-sd-r", "ahoj", NOW2);
+    await vi.waitFor(() => expect((svc as unknown as { live: Set<unknown> }).live.size).toBe(1));
+    svc.onModuleDestroy();
+
+    expect(remoteKill).toHaveBeenCalled();
+    expect(kill.mock.calls.filter(([p]) => Math.abs(Number(p)) === FAKE_PID)).toEqual([]);
+    expect((await turnStore.get("t-sd"))?.status).toBe("running");
+    remote.stdout.end();
+    remote.emit("close", 0);
+    await remoteTurn;
+  });
+
+  it("init spares the secret files of a live record and sweeps other stale ones", async () => {
+    const keep = path.join(dir, "mcp-config_1_aaaa.json");
+    const stale = path.join(dir, "mcp-config_1_bbbb.json");
+    for (const f of [keep, stale]) {
+      await fs.writeFile(f, "{}");
+      await fs.utimes(f, new Date(0), new Date(0));
+    }
+    await record({ turnId: "t-keep", conversationId: "c-keep", secretFiles: [keep] });
+    await makeSession().onModuleInit();
+    expect(existsSync(keep)).toBe(true);
+    expect(existsSync(stale)).toBe(false);
+  });
+
+  it("stopTurn SIGTERMs the group, settles stopped with the partial text, revokes the token", async () => {
+    const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+    const svc = makeSession();
+    svc.onSpawn = (f) => writeFileSync(f, `${INIT}\n${delta("Půl")}\n`);
+    await svc.runTurn("c-st", "t-st", "ahoj", NOW2, undefined, undefined, "interactive");
+    await vi.waitFor(() => expect(svc.snapshotFor("c-st")?.type).toBe("snapshot"));
+    await vi.waitFor(() => expect((svc.snapshotFor("c-st") as { text: string }).text).toBe("Půl"));
+    const token = (await turnStore.get("t-st"))?.mcpToken ?? "";
+
+    expect(await svc.stopTurn("c-st")).toEqual({ stopped: true });
+    expect(kill).toHaveBeenCalledWith(-FAKE_PID, "SIGTERM");
+    expect((await asst("c-st")).map((m) => m.text)).toEqual(["Půl"]);
+    expect(seen.at(-1)).toMatchObject({ type: "error" });
+    expect(mcpAuth.isValidToken(token)).toBe(false);
+    expect(await turnStore.get("t-st")).toBeNull();
+
+    expect(await svc.stopTurn("c-st")).toEqual({ stopped: false });
+    expect(await svc.stopTurn("c-never")).toEqual({ stopped: false });
+  });
+
+  it("snapshotFor returns the running turn's accumulated text and null when idle", async () => {
+    const svc = makeSession();
+    expect(svc.snapshotFor("c-sn")).toBeNull();
+    svc.onSpawn = (f) => writeFileSync(f, `${INIT}\n${delta("Ahoj")}\n`);
+    await svc.runTurn("c-sn", "t-sn", "ahoj", NOW2, undefined, undefined, "interactive");
+    await vi.waitFor(() =>
+      expect(svc.snapshotFor("c-sn")).toMatchObject({
+        conversationId: "c-sn",
+        turnId: "t-sn",
+        type: "snapshot",
+        text: "Ahoj",
+        toolEvents: [],
+        startedAt: expect.any(String),
+      }),
+    );
+    dead = true;
+    await vi.waitFor(() => expect(svc.snapshotFor("c-sn")).toBeNull());
+  });
+
+  it("a real detached stub survives onModuleDestroy and a second service re-attaches to it", async () => {
+    const stub = path.join(dir, "claude-stub.sh");
+    const lines = [INIT, delta("Ahoj "), delta("světe"), RESULT].map((l) => `echo '${l}'`);
+    // First half now, then a pause long enough to "restart the API", then the rest.
+    writeFileSync(
+      stub,
+      `#!/bin/sh\n${lines[0]}\n${lines[1]}\nsleep 1\n${lines[2]}\n${lines[3]}\n`,
+      { mode: 0o755 },
+    );
+    const prev = process.env.CLAUDE_BIN;
+    process.env.CLAUDE_BIN = stub;
+    try {
+      const first = makeSession();
+      // real spawn + real liveness for this test
+      vi.mocked(turnStore.liveness).mockRestore();
+      first.realSpawn = true;
+      await first.runTurn("c-real", "t-real", "ahoj", NOW2, undefined, undefined, "interactive");
+      first.onModuleDestroy(); // the API "quits": the child must keep running
+      const rec = await turnStore.get("t-real");
+      expect(rec?.status).toBe("running");
+      expect(await turnStore.isLive(rec as ChatTurnRecord)).toBe(true);
+
+      seen.length = 0;
+      const second = makeSession();
+      await second.onModuleInit(); // the API "restarts" and re-attaches
+      await vi.waitFor(() => expect(types()).toContain("done"), { timeout: 8000, interval: 50 });
+      const msgs = await asst("c-real");
+      expect(msgs).toHaveLength(1);
+      expect(msgs[0]?.text).toBe("Ahoj světe");
+      expect(seen.filter((e) => e.type === "done")).toHaveLength(1);
+      expect(await turnStore.get("t-real")).toBeNull();
+    } finally {
+      if (prev === undefined) delete process.env.CLAUDE_BIN;
+      else process.env.CLAUDE_BIN = prev;
+    }
+  });
+
+  it("a second interactive send while a turn runs is refused with 409; the first still stops cleanly", async () => {
+    const svc = makeSession();
+    svc.onSpawn = (f) => writeFileSync(f, `${INIT}\n${delta("Půl")}\n`);
+    await svc.runTurn("c-2x", "t-1", "a", NOW2, undefined, undefined, "interactive");
+    expect(svc.isConversationBusy("c-2x")).toBe(true);
+    await expect(
+      svc.runTurn("c-2x", "t-2", "b", NOW2, undefined, undefined, "interactive"),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(svc.spawns).toHaveLength(1);
+    expect(await turnStore.get("t-2")).toBeNull();
+    vi.spyOn(process, "kill").mockImplementation(() => true);
+    expect(await svc.stopTurn("c-2x")).toEqual({ stopped: true });
+    expect(svc.isConversationBusy("c-2x")).toBe(false);
+    expect(await turnStore.get("t-1")).toBeNull();
+  });
+
+  it("at boot, of two running records for one conversation the newest attaches and the older is superseded", async () => {
+    for (const [id, at] of [
+      ["t-old", "2026-12-05T10:00:00.000Z"],
+      ["t-new", "2026-12-05T10:05:00.000Z"],
+    ] as const) {
+      const out = turnStore.outputPath(id);
+      await fs.mkdir(path.dirname(out), { recursive: true });
+      await fs.writeFile(out, `${INIT}\n${delta(id)}\n`);
+      await record({ turnId: id, conversationId: "c-sup", startedAt: at });
+    }
+    vi.spyOn(process, "kill").mockImplementation(() => true);
+    const svc = makeSession();
+    await svc.onModuleInit();
+    expect(await turnStore.get("t-old")).toBeNull();
+    expect((await turnStore.get("t-new"))?.status).toBe("running");
+    expect(seen).toMatchObject([{ turnId: "t-old", type: "error", message: "superseded" }]);
+    expect(svc.snapshotFor("c-sup")).toMatchObject({ turnId: "t-new", text: "t-new" });
+  });
+
+  it("a failing ps does not settle a live turn; a proven death does", async () => {
+    vi.mocked(turnStore.liveness).mockRestore();
+    const out = turnStore.outputPath("t-ps");
+    await fs.mkdir(path.dirname(out), { recursive: true });
+    await fs.writeFile(out, `${INIT}\n${delta("Ahoj světe")}\n${RESULT}\n`);
+    await record({
+      turnId: "t-ps",
+      conversationId: "c-ps",
+      pid: process.pid,
+      pidFingerprint: "fp",
+    });
+    let fp: string | null | undefined = undefined; // ps failing
+    vi.spyOn(
+      turnStore as unknown as { readFingerprint(p: number): Promise<string | null | undefined> },
+      "readFingerprint",
+    ).mockImplementation(() => Promise.resolve(fp));
+    const svc = makeSession();
+    await svc.onModuleInit();
+    await new Promise((r) => setTimeout(r, 120)); // many 10 ms polls
+    expect(seen).toEqual([]);
+    expect((await turnStore.get("t-ps"))?.status).toBe("running");
+    expect(existsSync(out)).toBe(true);
+    // stop with unknown liveness neither signals nor settles
+    const kill = vi.spyOn(process, "kill");
+    expect(await svc.stopTurn("c-ps")).toEqual({ stopped: false });
+    expect(kill.mock.calls.filter(([, sig]) => sig === "SIGTERM")).toEqual([]);
+    fp = null; // ps now reports the process gone
+    await vi.waitFor(() => expect(types()).toContain("done"));
+    expect(await asst("c-ps")).toHaveLength(1);
+  });
+
+  it("a failed start releases the reservation", async () => {
+    const svc = makeSession();
+    svc.onSpawn = () => {
+      throw new Error("spawn failed");
+    };
+    await expect(
+      svc.runTurn("c-fail", "t-f", "a", NOW2, undefined, undefined, "interactive"),
+    ).rejects.toThrow("spawn failed");
+    expect(svc.isConversationBusy("c-fail")).toBe(false);
+  });
+
+  it("boot supersede signals the older record only when its liveness is proven alive", async () => {
+    for (const [id, pid, at] of [
+      ["t-u-old", 2_000_000_002, "2026-12-05T10:00:00.000Z"],
+      ["t-u-new", FAKE_PID, "2026-12-05T10:05:00.000Z"],
+    ] as const) {
+      const out = turnStore.outputPath(id);
+      await fs.mkdir(path.dirname(out), { recursive: true });
+      await fs.writeFile(out, `${INIT}\n`);
+      await record({ turnId: id, conversationId: "c-unk", pid, startedAt: at });
+    }
+    vi.mocked(turnStore.liveness).mockImplementation((r) =>
+      Promise.resolve(r.pid === FAKE_PID ? ("alive" as const) : ("unknown" as const)),
+    );
+    const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+    await makeSession().onModuleInit();
+    expect(kill.mock.calls.filter(([p]) => Math.abs(Number(p)) === 2_000_000_002)).toEqual([]);
+    expect(await turnStore.get("t-u-old")).toBeNull(); // still settled as superseded
+  });
+  describe("session status", () => {
+    const stateOf = async (svc: DurableSession, conv: string) =>
+      (await svc.listSessionStates()).find((s) => s.conversationId === conv);
+    const startOne = async (conv: string) => {
+      const svc = makeSession();
+      let out = "";
+      svc.onSpawn = (f) => {
+        out = f;
+        writeFileSync(f, `${INIT}\n${delta("Půl")}\n`);
+      };
+      const sent = await svc.sendMessage(
+        { conversationId: conv, text: "ahoj" },
+        NOW2,
+        "interactive",
+      );
+      await vi.waitFor(() => expect(svc.snapshotFor(conv)?.type).toBe("snapshot"));
+      return { svc, sent, out: () => out };
+    };
+
+    it("starting a turn records lastTurnId and runningSince and reports running", async () => {
+      const { svc, sent } = await startOne("c-s1");
+      const meta = (await store.listSessionMetas()).find((m) => m.conversationId === "c-s1");
+      expect(meta?.lastTurnId).toBe(sent.turnId);
+      expect(meta?.runningSince).toEqual(expect.any(String));
+      expect(await stateOf(svc, "c-s1")).toMatchObject({
+        status: "running",
+        runningSince: meta?.runningSince,
+        queuedCount: 0,
+        queueHeld: false,
+      });
+    });
+
+    it("an ok settle reports waiting; markSeen makes it done and moves the active pointer", async () => {
+      const { svc, sent, out } = await startOne("c-s2");
+      appendFileSync(out(), `${RESULT}\n`);
+      dead = true;
+      await vi.waitFor(async () => expect((await stateOf(svc, "c-s2"))?.status).toBe("waiting"));
+      expect(await stateOf(svc, "c-s2")).toMatchObject({ lastOutcome: "done" });
+      expect(await stateOf(svc, "c-s2")).not.toHaveProperty("runningSince");
+      expect((await store.listSessionMetas())[0]?.lastTurnId).toBe(sent.turnId);
+
+      expect(await svc.markSeen("c-s2")).toMatchObject({ status: "done" });
+      expect(await svc.markSeen("c-s2")).toMatchObject({ status: "done" });
+      expect(await store.readActive()).toBe("c-s2");
+    });
+
+    it("a stopped turn reports error", async () => {
+      const { svc } = await startOne("c-s3");
+      await svc.stopTurn("c-s3");
+      expect(await stateOf(svc, "c-s3")).toMatchObject({ status: "error", lastOutcome: "stopped" });
+    });
+
+    it("markSeen does nothing while the turn runs; an unknown id is null", async () => {
+      const { svc } = await startOne("c-s4");
+      expect(await svc.markSeen("c-s4")).toMatchObject({ status: "running" });
+      expect(
+        (await store.listSessionMetas()).find((m) => m.conversationId === "c-s4")?.lastSeenTurnId,
+      ).toBeUndefined();
+      expect(await svc.markSeen("c-unknown")).toBeNull();
+    });
+
+    it("a boot with a live record reports running", async () => {
+      await store.updateMeta("c-boot", (m) => ({
+        ...m,
+        lastTurnId: "t-boot",
+        runningSince: NOW2.toISOString(),
+      }));
+      const out = turnStore.outputPath("t-boot");
+      await fs.mkdir(path.dirname(out), { recursive: true });
+      await fs.writeFile(out, `${INIT}\n`);
+      await record({ turnId: "t-boot", conversationId: "c-boot" });
+      const svc = makeSession();
+      await svc.onModuleInit();
+      expect(await stateOf(svc, "c-boot")).toMatchObject({
+        status: "running",
+        runningSince: NOW2.toISOString(),
+      });
+    });
+
+    it("a dead record settled as process lost reports error", async () => {
+      const out = turnStore.outputPath("t-pl");
+      await fs.mkdir(path.dirname(out), { recursive: true });
+      await fs.writeFile(out, `${INIT}\n${delta("Půl věty")}\n`);
+      await record({ turnId: "t-pl", conversationId: "c-pl" });
+      dead = true;
+      const svc = makeSession();
+      await svc.onModuleInit();
+      expect(await stateOf(svc, "c-pl")).toMatchObject({ status: "error", lastOutcome: "error" });
+      // the boot recorded the record's turn as current before settling it
+      expect(
+        (await store.listSessionMetas()).find((m) => m.conversationId === "c-pl"),
+      ).toMatchObject({ lastTurnId: "t-pl", lastOutcome: "error" });
+    });
+
+    it("listSessionStates never reads a transcript", async () => {
+      const { svc } = await startOne("c-s5");
+      await store.appendMessage("c-s5", {
+        id: "m",
+        role: "user",
+        text: "x",
+        at: NOW2.toISOString(),
+      });
+      const read = vi.spyOn(fs, "readFile");
+      await svc.listSessionStates();
+      const paths = read.mock.calls.map((c) => String(c[0]));
+      read.mockRestore();
+      expect(paths.filter((p) => p.endsWith(".jsonl"))).toEqual([]);
+    });
+  });
+
+  describe("queue", () => {
+    const userTexts = async (conv: string) =>
+      (await store.readTranscript(conv)).messages
+        .filter((m) => m.role === "user")
+        .map((m) => m.text);
+    const deadIds = new Set<string>();
+    /** Liveness per turn instead of the global `dead` flag. */
+    const perTurnLiveness = (): void => {
+      vi.mocked(turnStore.liveness).mockImplementation((r) =>
+        Promise.resolve(deadIds.has(r.turnId) ? ("dead" as const) : ("alive" as const)),
+      );
+    };
+    /** Finish a running interactive turn successfully (RESULT line + process gone). */
+    const finishOk = (outFile: string, turnId: string): void => {
+      appendFileSync(outFile, `${RESULT}\n`);
+      deadIds.add(turnId);
+    };
+    const outFiles: string[] = [];
+    const sessionWithSpawns = (): DurableSession => {
+      const svc = makeSession();
+      svc.onSpawn = (f) => {
+        outFiles.push(f);
+        writeFileSync(f, `${INIT}\n${delta("Půl")}\n`);
+      };
+      return svc;
+    };
+    const send = (svc: DurableSession, text: string, conv = "c-q") =>
+      svc.sendMessage({ conversationId: conv, text }, NOW2, "interactive");
+
+    afterEach(async () => {
+      // A just-sent turn is still launching (files, record) when its test ends: let it finish
+      // before the dir goes. A start deliberately left hanging (crash test) times out quietly.
+      for (const svc of sessions) {
+        const reserved = (svc as unknown as { reserved: Map<string, string> }).reserved;
+        await vi
+          .waitFor(() => expect(reserved.size).toBe(0), { timeout: 300 })
+          .catch(() => undefined);
+      }
+    });
+
+    beforeEach(() => {
+      deadIds.clear();
+      outFiles.length = 0;
+      perTurnLiveness();
+      vi.spyOn(process, "kill").mockImplementation(() => true);
+    });
+
+    it("a send while a turn runs is queued: fresh turnId, no user message yet, persisted", async () => {
+      const svc = sessionWithSpawns();
+      const first = await send(svc, "jedna");
+      const second = await send(svc, "dva");
+      expect(second).toMatchObject({ conversationId: "c-q", queued: true, queuePosition: 1 });
+      expect(second.turnId).not.toBe(first.turnId);
+      expect(first.queued).toBeUndefined();
+      expect(await userTexts("c-q")).toEqual(["jedna"]);
+      const q = await store.getQueue("c-q");
+      expect(q.held).toBe(false);
+      expect(q.queue).toMatchObject([{ turnId: second.turnId, profile: "interactive" }]);
+      expect(svc.spawns).toHaveLength(1);
+      const third = await send(svc, "tři");
+      expect(third).toMatchObject({ queued: true, queuePosition: 2 });
+    });
+
+    it("two concurrent sends to an idle conversation: one turn, one queued entry", async () => {
+      const svc = sessionWithSpawns();
+      const results = await Promise.all([send(svc, "a", "c-cc2"), send(svc, "b", "c-cc2")]);
+      expect(results.filter((r) => r.queued)).toHaveLength(1);
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+      expect(await userTexts("c-cc2")).toHaveLength(1);
+      expect((await store.getQueue("c-cc2")).queue).toHaveLength(1);
+    });
+
+    it("an ok settle starts the queued message automatically (its turnId carries the done)", async () => {
+      const svc = sessionWithSpawns();
+      const first = await send(svc, "jedna");
+      const second = await send(svc, "dva");
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+      finishOk(outFiles[0] ?? "", first.turnId);
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(2));
+      expect(await userTexts("c-q")).toEqual(["jedna", "dva"]);
+      expect((await store.getQueue("c-q")).queue).toEqual([]);
+      expect(seen.filter((e) => e.type === "done").map((e) => e.turnId)).toEqual([first.turnId]);
+      await vi.waitFor(async () =>
+        expect((await turnStore.get(second.turnId))?.status).toBe("running"),
+      );
+      finishOk(outFiles[1] ?? "", second.turnId);
+      await vi.waitFor(() =>
+        expect(seen.filter((e) => e.type === "done").map((e) => e.turnId)).toEqual([
+          first.turnId,
+          second.turnId,
+        ]),
+      );
+    });
+
+    it("a stopped turn holds the queue; resume starts the first entry, then the rest follows", async () => {
+      const svc = sessionWithSpawns();
+      await send(svc, "jedna");
+      const second = await send(svc, "dva");
+      await send(svc, "tři");
+      await vi.waitFor(() => expect(svc.snapshotFor("c-q")?.type).toBe("snapshot"));
+      expect(await svc.stopTurn("c-q")).toEqual({ stopped: true });
+      expect(await svc.getQueue("c-q")).toMatchObject({ held: true });
+      expect((await svc.getQueue("c-q")).queue).toHaveLength(2);
+      await new Promise((r) => setTimeout(r, 50));
+      expect(svc.spawns).toHaveLength(1);
+      // a NEW message while held goes behind, never ahead
+      const fourth = await send(svc, "čtyři");
+      expect(fourth).toMatchObject({ queued: true, queuePosition: 3 });
+      expect(svc.spawns).toHaveLength(1);
+      expect(await svc.resumeQueue("c-q")).toEqual({ conversationId: "c-q", resumed: true });
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(2));
+      expect(await userTexts("c-q")).toEqual(["jedna", "dva"]);
+      expect((await svc.getQueue("c-q")).held).toBe(false);
+      expect((await turnStore.get(second.turnId))?.status).toBe("running");
+    });
+
+    it("an errored turn holds the queue", async () => {
+      const svc = sessionWithSpawns();
+      const first = await send(svc, "jedna");
+      await send(svc, "dva");
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+      // process died without a result line = error
+      deadIds.add(first.turnId);
+      await vi.waitFor(async () => expect((await svc.getQueue("c-q")).held).toBe(true));
+      expect(svc.spawns).toHaveLength(1);
+      expect(await userTexts("c-q")).toEqual(["jedna"]);
+    });
+
+    it("resumeQueue on an empty queue is a no-op; removeQueuedMessage is idempotent", async () => {
+      const svc = sessionWithSpawns();
+      expect(await svc.resumeQueue("c-q")).toEqual({ conversationId: "c-q", resumed: false });
+      await send(svc, "jedna");
+      const second = await send(svc, "dva");
+      await svc.removeQueuedMessage("c-q", second.turnId);
+      await svc.removeQueuedMessage("c-q", second.turnId);
+      await svc.removeQueuedMessage("c-q", "turn-unknown");
+      expect((await svc.getQueue("c-q")).queue).toEqual([]);
+    });
+
+    it("removing an entry that was already sent does not crash", async () => {
+      const svc = sessionWithSpawns();
+      const first = await send(svc, "jedna");
+      const second = await send(svc, "dva");
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+      finishOk(outFiles[0] ?? "", first.turnId);
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(2));
+      await expect(svc.removeQueuedMessage("c-q", second.turnId)).resolves.toBeUndefined();
+      expect(await userTexts("c-q")).toEqual(["jedna", "dva"]);
+    });
+
+    it("the queue survives a re-instantiation over the same chat dir and is returned as ChatQueuedMessage", async () => {
+      const svc = sessionWithSpawns();
+      await send(svc, "jedna");
+      const second = await send(svc, "dva");
+      svc.onModuleDestroy();
+      const again = makeSession();
+      expect(await again.getQueue("c-q")).toEqual({
+        held: false,
+        queue: [
+          { turnId: second.turnId, text: "dva", at: NOW2.toISOString(), profile: "interactive" },
+        ],
+      });
+    });
+
+    it("a durable turn whose stream has a compact boundary persists the divider first", async () => {
+      const svc = sessionWithSpawns();
+      const first = await send(svc, "/compact", "c-cmp");
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+      appendFileSync(
+        outFiles[0] ?? "",
+        `${line({ type: "system", subtype: "compact_boundary", session_id: "s" })}\n`,
+      );
+      finishOk(outFiles[0] ?? "", first.turnId);
+      await vi.waitFor(async () =>
+        expect((await store.readTranscript("c-cmp")).messages.map((m) => m.role)).toEqual([
+          "user",
+          "assistant",
+          "assistant",
+        ]),
+      );
+      const messages = (await store.readTranscript("c-cmp")).messages;
+      expect(messages[1]?.divider).toEqual({ kind: "compact" });
+      expect(messages[2]?.divider).toBeUndefined();
+    });
+
+    describe("clearSession", () => {
+      it("drops the session, appends a clear divider, keeps title and queue", async () => {
+        const svc = sessionWithSpawns();
+        await store.ensureConversation("c-clr");
+        await store.setSessionId("c-clr", "sess", NOW2);
+        await store.updateMeta("c-clr", (m) => ({
+          ...m,
+          title: "Název",
+          queue: [
+            { turnId: "tq", body: { text: "later" }, profile: "interactive" as const, at: "x" },
+          ],
+          queueHeld: true,
+        }));
+        expect(await svc.clearSession("c-clr")).toEqual({ cleared: true });
+        expect(await store.getSession("c-clr")).toEqual({ sessionId: null, engine: "claude" });
+        expect((await store.readTranscript("c-clr")).messages.map((m) => m.divider)).toEqual([
+          { kind: "clear" },
+        ]);
+        expect((await store.getQueue("c-clr")).queue).toHaveLength(1);
+        expect((await store.listConversations())[0]?.title).toBe("Název");
+        // the next turn starts without --resume
+        await store.setSessionId("c-clr", "sess", NOW2);
+        await store.updateMeta("c-clr", (m) => ({ ...m, queueHeld: false, queue: [] }));
+        await svc.clearSession("c-clr");
+        expect(await store.getSessionId("c-clr")).toBeNull();
+      });
+
+      it("refuses while a turn runs, changing nothing", async () => {
+        const svc = sessionWithSpawns();
+        await send(svc, "jedna", "c-clr2");
+        await store.setSessionId("c-clr2", "sess", NOW2);
+        const before = (await store.readTranscript("c-clr2")).messages;
+        expect(await svc.clearSession("c-clr2")).toEqual({ cleared: false });
+        expect(await store.getSessionId("c-clr2")).toBe("sess");
+        expect((await store.readTranscript("c-clr2")).messages).toEqual(before);
+      });
+
+      it("refuses an unknown conversation", async () => {
+        const svc = sessionWithSpawns();
+        expect(await svc.clearSession("c-nope")).toEqual({ cleared: false });
+      });
+    });
+
+    it("a stale settle does not overwrite a newer turn's meta", async () => {
+      const svc = sessionWithSpawns();
+      await store.updateMeta("c-stale", (m) => ({
+        ...m,
+        lastTurnId: "turn-new",
+        runningSince: "2026-12-05T10:00:00.000Z",
+      }));
+      await (
+        svc as unknown as {
+          onTurnEnded: (c: string, o: string, t: string) => Promise<void>;
+        }
+      ).onTurnEnded("c-stale", "error", "turn-old");
+      const meta = (await store.listSessionMetas()).find((m) => m.conversationId === "c-stale");
+      expect(meta).toMatchObject({
+        lastTurnId: "turn-new",
+        runningSince: "2026-12-05T10:00:00.000Z",
+      });
+      expect(meta?.lastOutcome).toBeUndefined();
+    });
+
+    it("a stale error settle neither holds the queue nor stops the newer turn's success draining it", async () => {
+      const svc = sessionWithSpawns();
+      const first = await send(svc, "jedna", "c-stale2");
+      await send(svc, "dva", "c-stale2");
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+      await (
+        svc as unknown as {
+          onTurnEnded: (c: string, o: string, t: string) => Promise<void>;
+        }
+      ).onTurnEnded("c-stale2", "error", "turn-old");
+      expect((await store.getQueue("c-stale2")).held).toBe(false);
+      finishOk(outFiles[0] ?? "", first.turnId);
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(2));
+      expect(await userTexts("c-stale2")).toEqual(["jedna", "dva"]);
+    });
+
+    it("clearing the conversation keeps the queue", async () => {
+      const svc = sessionWithSpawns();
+      await send(svc, "jedna");
+      await send(svc, "dva");
+      await store.clearConversation("c-q");
+      expect((await svc.getQueue("c-q")).queue).toHaveLength(1);
+    });
+
+    it("an unknown skillId is a 404 before anything is written or queued, even while busy", async () => {
+      const svc = sessionWithSpawns();
+      await send(svc, "jedna");
+      await expect(
+        svc.sendMessage(
+          { conversationId: "c-q", text: "x", skillId: "ghost" },
+          NOW2,
+          "interactive",
+        ),
+      ).rejects.toBeInstanceOf(SkillNotFoundError);
+      expect((await svc.getQueue("c-q")).queue).toEqual([]);
+    });
+
+    const queued = (turnId: string, text = "z fronty", extra: object = {}) => ({
+      turnId,
+      body: { text, ...extra },
+      profile: "interactive" as const,
+      at: NOW2.toISOString(),
+    });
+
+    it("the entry stays persisted until its user message is written (a crash mid-start loses nothing)", async () => {
+      const svc = sessionWithSpawns();
+      const first = await send(svc, "jedna");
+      const second = await send(svc, "dva");
+      await vi.waitFor(() => expect(svc.snapshotFor("c-q")?.type).toBe("snapshot"));
+      // the API "dies" while appending the queued message's user line
+      const append = store.appendMessage.bind(store);
+      const stuck = vi
+        .spyOn(store, "appendMessage")
+        .mockImplementation((conv, m) =>
+          m.id.includes(second.turnId) ? new Promise<void>(() => undefined) : append(conv, m),
+        );
+      finishOk(outFiles[0] ?? "", first.turnId);
+      await vi.waitFor(() =>
+        expect(stuck.mock.calls.some(([, m]) => m.id.includes(second.turnId))).toBe(true),
+      );
+      const fresh = new ChatTranscriptStore(dir);
+      expect((await fresh.getQueue("c-q")).queue.map((q) => q.turnId)).toEqual([second.turnId]);
+      expect(await userTexts("c-q")).toEqual(["jedna"]);
+    });
+
+    it("boot drops a queued entry whose user message is already in the transcript", async () => {
+      await store.ensureConversation("c-dup");
+      await store.updateMeta("c-dup", (m) => ({ ...m, queue: [queued("t-dup")] }));
+      await store.appendMessage("c-dup", {
+        id: "msg_t-dup",
+        role: "user",
+        text: "z fronty",
+        at: NOW2.toISOString(),
+      });
+      const svc = makeSession();
+      await svc.onModuleInit();
+      expect(svc.spawns).toHaveLength(0);
+      expect((await store.getQueue("c-dup")).queue).toEqual([]);
+    });
+
+    it("boot starts an idle, non-held queue", async () => {
+      await store.ensureConversation("c-boot-idle");
+      await store.updateMeta("c-boot-idle", (m) => ({ ...m, queue: [queued("t-b1")] }));
+      const svc = sessionWithSpawns();
+      await svc.onModuleInit();
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+      expect(await userTexts("c-boot-idle")).toEqual(["z fronty"]);
+      expect((await turnStore.get("t-b1"))?.status).toBe("running");
+    });
+
+    it("boot leaves a held queue alone", async () => {
+      await store.ensureConversation("c-boot-held");
+      await store.updateMeta("c-boot-held", (m) => ({
+        ...m,
+        queue: [queued("t-h1")],
+        queueHeld: true,
+      }));
+      const svc = sessionWithSpawns();
+      await svc.onModuleInit();
+      expect(svc.spawns).toHaveLength(0);
+    });
+
+    it("a turn re-attached at boot is busy, and its settle hands over to the queue", async () => {
+      const out = turnStore.outputPath("t-prev");
+      await fs.mkdir(path.dirname(out), { recursive: true });
+      await fs.writeFile(out, `${INIT}\n${delta("Půl")}\n`);
+      await record({ turnId: "t-prev", conversationId: "c-re" });
+      await store.ensureConversation("c-re");
+      await store.updateMeta("c-re", (m) => ({ ...m, queue: [queued("t-next", "další")] }));
+      const svc = sessionWithSpawns();
+      await svc.onModuleInit();
+      expect(svc.isConversationBusy("c-re")).toBe(true);
+      expect(svc.spawns).toHaveLength(0);
+      finishOk(out, "t-prev");
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+      expect(await userTexts("c-re")).toEqual(["další"]);
+      expect(seen.filter((e) => e.type === "done").map((e) => e.turnId)).toEqual(["t-prev"]);
+    });
+
+    it("a queued message that cannot start stays queued, the queue is held, and a failing hold is logged", async () => {
+      await store.ensureConversation("c-bad");
+      await store.updateMeta("c-bad", (m) => ({
+        ...m,
+        queue: [queued("t-bad", "x", { skillId: "ghost" })],
+      }));
+      const svc = sessionWithSpawns();
+      const logged = vi
+        .spyOn((svc as unknown as { logger: { error(m: string): void } }).logger, "error")
+        .mockImplementation(() => undefined);
+      const failing = vi.spyOn(store, "updateMeta").mockRejectedValue(new Error("disk full"));
+      await svc.onModuleInit();
+      expect(logged.mock.calls.map(([m]) => m).join("\n")).toContain("holding the queue");
+      failing.mockRestore();
+      expect((await store.getQueue("c-bad")).queue).toHaveLength(1);
+      expect(seen).toMatchObject([{ turnId: "t-bad", type: "error" }]);
+    });
+
+    it("a remote message to a busy conversation is queued and starts when the turn ends", async () => {
+      const svc = makeSession();
+      svc.hang = true;
+      const procs: ClaudeProcess[] = [];
+      const real = (svc as unknown as { createProcess(...a: unknown[]): ClaudeProcess })
+        .createProcess;
+      vi.spyOn(
+        svc as unknown as { createProcess(...a: unknown[]): ClaudeProcess },
+        "createProcess",
+      ).mockImplementation((...a: unknown[]) => {
+        const p = real.apply(svc, a);
+        procs.push(p);
+        return p;
+      });
+      const first = await svc.sendMessage({ conversationId: "c-rem", text: "slack 1" }, NOW2);
+      const second = await svc.sendMessage({ conversationId: "c-rem", text: "slack 2" }, NOW2);
+      expect(second).toMatchObject({ queued: true, queuePosition: 1 });
+      expect((await store.getQueue("c-rem")).queue[0]).toMatchObject({ profile: "remote" });
+      await vi.waitFor(() => expect(procs).toHaveLength(1));
+      (procs[0] as unknown as EventEmitter).emit("close", 0);
+      await vi.waitFor(() => expect(procs).toHaveLength(2));
+      expect(await userTexts("c-rem")).toEqual(["slack 1", "slack 2"]);
+      expect(seen.filter((e) => e.type === "done").map((e) => e.turnId)).toContain(first.turnId);
+      (procs[1] as unknown as EventEmitter).emit("close", 0);
+      await vi.waitFor(() =>
+        expect(seen.filter((e) => e.type === "done").map((e) => e.turnId)).toContain(second.turnId),
+      );
+    });
+  });
+  describe("final-review hardening", () => {
+    afterEach(() => {
+      instance.primary = true;
+    });
+
+    it("a secondary instance neither re-attaches, settles, supersedes nor drains at boot", async () => {
+      for (const [id, conv, pid, at] of [
+        ["t-s-old", "c-sec", 2_000_000_002, "2026-12-05T10:00:00.000Z"],
+        ["t-s-new", "c-sec", FAKE_PID, "2026-12-05T10:05:00.000Z"],
+        ["t-s-dead", "c-sec-dead", 2_000_000_003, "2026-12-05T10:00:00.000Z"],
+      ] as const) {
+        const out = turnStore.outputPath(id);
+        await fs.mkdir(path.dirname(out), { recursive: true });
+        await fs.writeFile(out, `${INIT}\n${delta("x")}\n${RESULT}\n`);
+        await record({ turnId: id, conversationId: conv, pid, startedAt: at });
+      }
+      vi.mocked(turnStore.liveness).mockImplementation((r) =>
+        Promise.resolve(r.pid === 2_000_000_003 ? ("dead" as const) : ("alive" as const)),
+      );
+      await store.ensureConversation("c-q");
+      await store.updateMeta("c-q", (m) => ({
+        ...m,
+        queue: [
+          {
+            turnId: "t-q",
+            body: { conversationId: "c-q", text: "dál" },
+            profile: "interactive",
+            at: NOW2.toISOString(),
+          },
+        ],
+      }));
+      instance.primary = false;
+      const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+      const svc = makeSession();
+      await svc.onModuleInit();
+      await new Promise((r) => setTimeout(r, 60));
+      expect(svc.isConversationBusy("c-sec")).toBe(false);
+      expect(kill).not.toHaveBeenCalled();
+      expect(svc.spawns).toHaveLength(0);
+      expect(seen).toEqual([]);
+      for (const id of ["t-s-old", "t-s-new", "t-s-dead"]) {
+        expect((await turnStore.get(id))?.status).toBe("running");
+      }
+      expect((await store.getQueue("c-q")).queue).toHaveLength(1);
+    });
+
+    it("polls a live turn with kill(0) and runs ps only on the fingerprint cadence", async () => {
+      vi.mocked(turnStore.liveness).mockRestore();
+      const out = turnStore.outputPath("t-ps2");
+      await fs.mkdir(path.dirname(out), { recursive: true });
+      await fs.writeFile(out, `${INIT}\n`);
+      await record({
+        turnId: "t-ps2",
+        conversationId: "c-ps2",
+        pid: process.pid,
+        pidFingerprint: "fp",
+      });
+      const ps = vi
+        .spyOn(
+          turnStore as unknown as {
+            readFingerprint(p: number): Promise<string | null | undefined>;
+          },
+          "readFingerprint",
+        )
+        .mockResolvedValue("fp");
+      const svc = makeSession();
+      (svc as unknown as { durableFingerprintMs: number }).durableFingerprintMs = 100;
+      await svc.onModuleInit();
+      ps.mockClear(); // the boot verdict is not a poll
+      await new Promise((r) => setTimeout(r, 450)); // ~45 polls at 10 ms
+      expect(ps.mock.calls.length).toBeGreaterThanOrEqual(1);
+      expect(ps.mock.calls.length).toBeLessThanOrEqual(6);
+    });
+
+    it("an ESRCH on the cheap probe settles a turn without asking ps", async () => {
+      vi.mocked(turnStore.liveness).mockRestore();
+      const out = turnStore.outputPath("t-esrch");
+      await fs.mkdir(path.dirname(out), { recursive: true });
+      await fs.writeFile(out, `${INIT}\n${delta("hi")}\n${RESULT}\n`);
+      const child = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
+      child.unref();
+      await record({
+        turnId: "t-esrch",
+        conversationId: "c-esrch",
+        pid: child.pid ?? 0,
+        pidFingerprint: "",
+      });
+      const ps = vi
+        .spyOn(
+          turnStore as unknown as {
+            readFingerprint(p: number): Promise<string | null | undefined>;
+          },
+          "readFingerprint",
+        )
+        .mockResolvedValue("fp");
+      const svc = makeSession();
+      (svc as unknown as { durableFingerprintMs: number }).durableFingerprintMs = 60_000;
+      await svc.onModuleInit();
+      child.kill("SIGKILL");
+      await vi.waitFor(() => expect(types()).toContain("done"));
+      expect(ps).not.toHaveBeenCalled();
+    });
+
+    it("writes a provisional record before the spawn and fills the pid after", async () => {
+      const svc = makeSession();
+      let atSpawn: ChatTurnRecord | null = null;
+      svc.onSpawn = (outputFile) => {
+        const id = path.basename(outputFile, ".out");
+        atSpawn = JSON.parse(readFileSync(path.join(dir, "turns", `${id}.json`), "utf8"));
+        writeFileSync(outputFile, `${INIT}\n`);
+      };
+      const sent = await svc.sendMessage(
+        { conversationId: "c-prov", text: "a" },
+        NOW2,
+        "interactive",
+      );
+      await vi.waitFor(() => expect(svc.snapshotFor("c-prov")?.type).toBe("snapshot"));
+      expect(atSpawn).toMatchObject({ turnId: sent.turnId, pid: 0, status: "running" });
+      expect(await turnStore.get(sent.turnId)).toMatchObject({ pid: FAKE_PID, status: "running" });
+    });
+
+    it("boot settles a provisional record without a pid from its file and never signals pid 0", async () => {
+      vi.mocked(turnStore.liveness).mockRestore();
+      const out = turnStore.outputPath("t-prov");
+      await fs.mkdir(path.dirname(out), { recursive: true });
+      await fs.writeFile(out, `${INIT}\n${delta("Ahoj")}\n${RESULT}\n`);
+      await record({ turnId: "t-prov", conversationId: "c-prov2", pid: 0, pidFingerprint: "" });
+      const kill = vi.spyOn(process, "kill");
+      await makeSession().onModuleInit();
+      await vi.waitFor(() => expect(types()).toContain("done"));
+      expect(kill.mock.calls.filter(([p]) => Number(p) === 0)).toEqual([]);
+      expect(await turnStore.get("t-prov")).toBeNull();
+    });
+
+    it("a secondary queues behind the primary's running turn (never spawns, never drains) and reports it busy", async () => {
+      await record({ turnId: "t-prim", conversationId: "c-foreign", pid: FAKE_PID });
+      instance.primary = false;
+      const svc = makeSession();
+      expect(await svc.isBusy("c-foreign")).toBe(true);
+      const sent = await svc.sendMessage(
+        { conversationId: "c-foreign", text: "dál" },
+        NOW2,
+        "interactive",
+      );
+      expect(sent).toMatchObject({ queued: true, queuePosition: 1 });
+      await new Promise((r) => setTimeout(r, 60));
+      expect(svc.spawns).toHaveLength(0);
+      expect((await store.getQueue("c-foreign")).queue).toHaveLength(1);
+      // a dead record does not count
+      dead = true;
+      expect(await svc.isBusy("c-foreign")).toBe(false);
+    });
+
+    it("writes the pid with a bare update right after the spawn, then the fingerprint", async () => {
+      const svc = makeSession();
+      svc.onSpawn = (f) => writeFileSync(f, `${INIT}\n${delta("Půl")}\n`);
+      const update = vi.spyOn(turnStore, "update");
+      await svc.sendMessage({ conversationId: "c-ord", text: "a" }, NOW2, "interactive");
+      await vi.waitFor(() => expect(svc.snapshotFor("c-ord")?.type).toBe("snapshot"));
+      const patches = update.mock.calls.map(([, patch]) => Object.keys(patch));
+      expect(patches[0]).toEqual(["pid"]);
+      expect(patches[1]).toEqual(["pidFingerprint"]);
+    });
+
+    it("an untagged interactive turn runs in the home directory, a tagged one in its project", async () => {
+      const svc = makeSession();
+      svc.onSpawn = (f) => writeFileSync(f, `${INIT}\n${delta("Půl")}\n`);
+      await svc.sendMessage({ conversationId: "c-home", text: "a" }, NOW2, "interactive");
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+      expect(svc.spawns[0]?.cwd).toBe(os.homedir());
+      expect((await turnStore.list())[0]?.cwd).toBe(os.homedir());
     });
   });
 });

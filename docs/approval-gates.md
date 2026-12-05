@@ -199,12 +199,15 @@ as `allow` without interruption.
 
 For a real `claude -p` run doing destructive or publishing work, the equivalent is the hook classifying `rm -rf build/` as `delete`, or `git push origin main` as `git.push`, and pausing on the same `ask`/`deny` floor rules.
 
-### Limitation: restart survival
+### Restart survival
 
-A mid-run pause (`awaiting-approval` with a live blocked run) **does not survive a backend restart** — the
-run is a child of the API process and dies with it, and no spawn spec is stashed for it. On `init()`, such a run
-is reconciled to `interrupted` (the distinction: `awaiting-approval` _with_ a stashed spec is a workflow-stage
-pause at the spawn boundary, which does survive and can be resumed; _without_ a spec, it's a dead mid-run pause → `interrupted`).
+A mid-run pause (`awaiting-approval` with a live blocked run) **survives a backend restart**. The hook (or the
+opencode plugin) blocks on a decision **file**, not on the API, and the child writes its output to a file, so the
+run keeps going when the API exits. On `init()` a run with a tail state is reattached (liveness-checked, replayed
+from its persisted offset) and stays `awaiting-approval`; the approval still resolves it. A stale `intent.lock`
+(its holder gone) drops the request. If the child died while the API was down, the run is settled from its output
+file (`interrupted` unless the stream shows success). A spawn-boundary pause (`awaiting-approval` with a stashed
+spec) survives as before. See [api/runner.md](./api/runner.md).
 
 ---
 

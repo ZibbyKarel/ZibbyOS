@@ -211,4 +211,107 @@ describe("ZibbyHistoryPanel", () => {
       "Rel",
     );
   });
+
+  describe("session status", () => {
+    const statusGroups = [
+      {
+        label: "Today",
+        items: [
+          {
+            id: "r",
+            title: "Running one",
+            time: "now",
+            status: "running" as const,
+            statusLabel: "Running",
+            elapsed: "3:12",
+            meta: "ZibbyOS",
+          },
+          {
+            id: "w",
+            title: "Waiting one",
+            time: "1",
+            status: "waiting" as const,
+            statusLabel: "Waiting for you",
+          },
+          { id: "d", title: "Done one", time: "2", status: "done" as const, statusLabel: "Done" },
+          {
+            id: "e",
+            title: "Error one",
+            time: "3",
+            status: "error" as const,
+            statusLabel: "Error",
+            elapsed: "9:99",
+          },
+          { id: "n", title: "Plain one", time: "4" },
+        ],
+      },
+    ];
+
+    it("renders the status label for each status and none without a status", () => {
+      setup({ groups: statusGroups });
+      expect(screen.getByTestId(`${T.RowStatus}-r`)).toHaveTextContent("Running");
+      expect(screen.getByTestId(`${T.RowStatus}-w`)).toHaveTextContent("Waiting for you");
+      expect(screen.getByTestId(`${T.RowStatus}-d`)).toHaveTextContent("Done");
+      expect(screen.getByTestId(`${T.RowStatus}-e`)).toHaveTextContent("Error");
+      expect(screen.getByTestId(`${T.RowStatus}-r`)).toHaveTextContent("ZibbyOS");
+      expect(screen.queryByTestId(`${T.RowStatus}-n`)).not.toBeInTheDocument();
+    });
+
+    it("shows elapsed time only while running", () => {
+      setup({ groups: statusGroups });
+      expect(screen.getByTestId(`${T.RowElapsed}-r`)).toHaveTextContent("3:12");
+      expect(screen.queryByTestId(`${T.RowElapsed}-e`)).not.toBeInTheDocument();
+    });
+
+    it("shows Stop only for running rows when onStop is given and does not open the row", async () => {
+      const user = userEvent.setup();
+      const onStop = vi.fn();
+      const fns = setup({ groups: statusGroups, onStop, stopLabel: (t) => `Stop “${t}”` });
+      expect(screen.queryByTestId(`${T.RowStop}-w`)).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Stop “Running one”" }));
+      expect(onStop).toHaveBeenCalledWith("r");
+      expect(fns.onOpen).not.toHaveBeenCalled();
+    });
+
+    it("has no Stop without onStop", () => {
+      setup({ groups: statusGroups });
+      expect(screen.queryByTestId(`${T.RowStop}-r`)).not.toBeInTheDocument();
+    });
+
+    it("still renames on double-click of a row with status", async () => {
+      const user = userEvent.setup();
+      const fns = setup({ groups: statusGroups });
+      await user.dblClick(screen.getByTestId(`${T.RowButton}-r`));
+      const input = screen.getByTestId(`${T.RenameInput}-r`);
+      await user.clear(input);
+      await user.type(input, "Renamed{Enter}");
+      expect(fns.onRename).toHaveBeenCalledWith("r", "Renamed");
+    });
+
+    it("shows a disabled delete with its own label for a deleteBlocked row", async () => {
+      const user = userEvent.setup();
+      const fns = setup({
+        groups: [
+          {
+            label: "Today",
+            items: [
+              {
+                id: "r",
+                title: "Running one",
+                time: "now",
+                status: "running",
+                deleteBlocked: true,
+              },
+            ],
+          },
+        ],
+        deleteBlockedLabel: (t) => `Stop “${t}” first`,
+      });
+      const del = screen.getByTestId(`${T.DeleteButton}-r`);
+      expect(del).toBeDisabled();
+      expect(del).toHaveAccessibleName("Stop “Running one” first");
+      await user.click(del);
+      expect(fns.onDelete).not.toHaveBeenCalled();
+    });
+  });
 });

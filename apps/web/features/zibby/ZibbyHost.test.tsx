@@ -1,9 +1,10 @@
-import type { ChatAbout, ChatMessage, TaskTarget } from "@zibby/contracts";
+import type { ChatAbout, ChatCommand, ChatMessage, TaskTarget } from "@zibby/contracts";
 import {
   CanvasPanelTestId,
   StatusDotTestId,
   ZibbyArtifactRailTestId,
   ZibbyBubbleTestId,
+  ZibbyHistoryPanelTestId,
   ZibbyOverlayTestId,
   ZibbyToastTestId,
   ZibbyTopBarMenuTestId,
@@ -87,7 +88,13 @@ vi.mock("./voice/useZibbyVoice", () => ({
 }));
 
 let conversations: ZibbyConversations;
-vi.mock("./conversations", () => ({ useZibbyConversations: () => conversations }));
+const useConversationsOptions: { busy?: boolean; active?: boolean }[] = [];
+vi.mock("./conversations", () => ({
+  useZibbyConversations: (options: { busy?: boolean; active?: boolean }) => {
+    useConversationsOptions.push(options);
+    return conversations;
+  },
+}));
 
 const handoffMutate = vi.fn();
 vi.mock("../chat/mutations", () => ({
@@ -132,6 +139,7 @@ interface ComposerStubProps {
   onSkillChange?: (id: string | undefined) => void;
   leadingActions?: React.ReactNode;
   submitDisabled?: boolean;
+  slashCommands?: ChatCommand[];
   placeholder?: string;
   multipleTargets?: boolean;
   allowSkillMentions?: boolean;
@@ -168,6 +176,12 @@ function makeEngine(overrides: Partial<ChatDockEngine> = {}): ChatDockEngine {
   return {
     stream: EMPTY_STREAM,
     thinking: false,
+    commands: [],
+    queued: [],
+    queueHeld: false,
+    stop: vi.fn(),
+    removeQueued: vi.fn(),
+    resumeQueue: vi.fn(),
     send: vi.fn(() => "u-sent"),
     setScope: vi.fn(),
     setSkillId: vi.fn(),
@@ -224,6 +238,7 @@ function makeConversations(overrides: Partial<ZibbyConversations> = {}): ZibbyCo
     busy: false,
     open: vi.fn(),
     startNew: vi.fn(),
+    stop: vi.fn(),
     rename: vi.fn(),
     clearActive: vi.fn(),
     remove: vi.fn(),
@@ -287,6 +302,7 @@ beforeEach(() => {
   voice = makeVoice();
   conversations = makeConversations();
   window.localStorage.clear();
+  useConversationsOptions.length = 0;
 });
 
 // ---- tests ------------------------------------------------------------------------------------
@@ -317,10 +333,12 @@ describe("ZibbyHost — open / close", () => {
     expect(chat.dockOpen).toBe(false);
 
     await openOverlay();
+    // History is a persistent panel: one Esc closes the whole overlay and leaves the preference alone.
     await user.keyboard("{Escape}");
     await waitFor(() =>
       expect(screen.queryByTestId(ZibbyOverlayTestId.Root)).not.toBeInTheDocument(),
     );
+    expect(window.localStorage.getItem("zibby.history.open")).toBeNull();
   });
 
   it("closes when the route changes (cards and links in the thread navigate)", async () => {
@@ -459,11 +477,73 @@ describe("ZibbyHost — open / close", () => {
     renderHost();
     await openOverlay();
     const aside = () => screen.getByTestId(ZibbyOverlayTestId.History);
-    expect(aside()).toHaveAttribute("aria-hidden", "true");
-    fireEvent.keyDown(window, { code: "KeyH", key: "h", altKey: true });
-    await waitFor(() => expect(aside()).toHaveAttribute("aria-hidden", "false"));
+    expect(aside()).toHaveAttribute("aria-hidden", "false");
     fireEvent.keyDown(window, { code: "KeyH", key: "h", altKey: true });
     await waitFor(() => expect(aside()).toHaveAttribute("aria-hidden", "true"));
+    fireEvent.keyDown(window, { code: "KeyH", key: "h", altKey: true });
+    await waitFor(() => expect(aside()).toHaveAttribute("aria-hidden", "false"));
+  });
+
+  it("history is open on first render with empty localStorage", async () => {
+    renderHost();
+    await openOverlay();
+    expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute("aria-hidden", "false");
+  });
+
+  it("closing the history persists zibby.history.open=false and the next mount respects it", async () => {
+    const user = userEvent.setup();
+    const first = renderHost();
+    await openOverlay();
+    await user.click(screen.getByTestId(ZibbyTopBarTestId.HistoryButton));
+    await waitFor(() =>
+      expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute("aria-hidden", "true"),
+    );
+    expect(window.localStorage.getItem("zibby.history.open")).toBe("false");
+    first.unmount();
+    renderHost();
+    await openOverlay();
+    expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("recomputes the default when the viewport flips to phone and nothing is stored", async () => {
+    let phone = false;
+    const listeners = new Set<(e: MediaQueryListEvent) => void>();
+    window.matchMedia = ((query: string) => ({
+      get matches() {
+        return query.includes("max-width") ? phone : query.includes("prefers-reduced-motion");
+      },
+      media: query,
+      addEventListener: (_: string, l: (e: MediaQueryListEvent) => void) => {
+        if (query.includes("max-width")) listeners.add(l);
+      },
+      removeEventListener: (_: string, l: (e: MediaQueryListEvent) => void) => {
+        listeners.delete(l);
+      },
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+      onchange: null,
+    })) as typeof window.matchMedia;
+    renderHost();
+    await openOverlay();
+    expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute("aria-hidden", "false");
+    phone = true;
+    act(() => listeners.forEach((l) => l(new Event("change") as MediaQueryListEvent)));
+    await waitFor(() =>
+      expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute("aria-hidden", "true"),
+    );
+    expect(window.localStorage.getItem("zibby.history.open")).toBeNull();
+  });
+
+  it("closing the overlay does not overwrite the stored preference", async () => {
+    const user = userEvent.setup();
+    renderHost();
+    await openOverlay();
+    await user.click(screen.getByTestId(ZibbyOverlayTopBarTestId.Close));
+    await waitFor(() =>
+      expect(screen.queryByTestId(ZibbyOverlayTestId.Root)).not.toBeInTheDocument(),
+    );
+    expect(window.localStorage.getItem("zibby.history.open")).not.toBe("false");
   });
 
   it("Option+N starts a new chat and Option+C clears, by event.code, only while open", async () => {
@@ -986,15 +1066,101 @@ describe("ZibbyHost — conversations", () => {
     expect(conversations.setQuery).toHaveBeenCalled();
   });
 
-  it("the history panel does not swap conversations while a turn is in flight", async () => {
+  it("the history panel still switches conversations while a turn is in flight (parallel sessions)", async () => {
     const user = userEvent.setup();
     conversations = makeConversations({ busy: true });
     renderHost();
     await openOverlay();
-    await user.click(screen.getByTestId(ZibbyTopBarTestId.HistoryButton));
     await user.click(
       within(screen.getByTestId(ZibbyOverlayTestId.History)).getByText("Rebase #47385"),
     );
+    expect(conversations.open).toHaveBeenCalledWith("conv-2");
+  });
+
+  it("does not delete a running row (active or not) and disables its delete button", async () => {
+    const user = userEvent.setup();
+    conversations = makeConversations({
+      busy: false,
+      groups: [
+        {
+          label: "Dnes",
+          items: [
+            { id: "conv-1", title: "Nový chat", time: "teď", active: true, status: "running" },
+            {
+              id: "conv-2",
+              title: "Rebase #47385",
+              time: "09:12",
+              active: false,
+              status: "running",
+            },
+            { id: "conv-3", title: "Hotovo", time: "08:00", active: false, status: "done" },
+          ],
+        },
+      ],
+    });
+    renderHost();
+    await openOverlay();
+    const panel = within(screen.getByTestId(ZibbyOverlayTestId.History));
+    const blocked = panel.getByTestId(`${ZibbyHistoryPanelTestId.DeleteButton}-conv-2`);
+    expect(blocked).toBeDisabled();
+    expect(blocked).toHaveAccessibleName("Před smazáním zastav „Rebase #47385“");
+    await user.click(panel.getByTestId(`${ZibbyHistoryPanelTestId.DeleteButton}-conv-1`));
+    await user.click(blocked);
+    expect(conversations.remove).not.toHaveBeenCalled();
+    await user.click(panel.getByTestId(`${ZibbyHistoryPanelTestId.DeleteButton}-conv-3`));
+    expect(conversations.remove).toHaveBeenCalledWith("conv-3");
+  });
+
+  it("polls sessions only while the overlay is open", async () => {
+    renderHost();
+    expect(useConversationsOptions.at(-1)?.active).toBe(false);
+    await openOverlay();
+    expect(useConversationsOptions.at(-1)?.active).toBe(true);
+  });
+
+  it("shows session status, elapsed time and a working Stop on running rows", async () => {
+    const user = userEvent.setup();
+    conversations = makeConversations({
+      groups: [
+        {
+          label: "Dnes",
+          items: [
+            {
+              id: "conv-1",
+              title: "Nový chat",
+              time: "teď",
+              active: true,
+              status: "running",
+              elapsed: "3:12",
+            },
+            {
+              id: "conv-2",
+              title: "Rebase #47385",
+              time: "09:12",
+              active: false,
+              status: "waiting",
+            },
+          ],
+        },
+      ],
+    });
+    renderHost();
+    await openOverlay();
+    const panel = within(screen.getByTestId(ZibbyOverlayTestId.History));
+    expect(panel.getByTestId(`${ZibbyHistoryPanelTestId.RowStatus}-conv-1`)).toHaveTextContent(
+      "Běží",
+    );
+    expect(panel.getByTestId(`${ZibbyHistoryPanelTestId.RowElapsed}-conv-1`)).toHaveTextContent(
+      "3:12",
+    );
+    expect(panel.getByTestId(`${ZibbyHistoryPanelTestId.RowStatus}-conv-2`)).toHaveTextContent(
+      "Čeká na tebe",
+    );
+    expect(
+      panel.queryByTestId(`${ZibbyHistoryPanelTestId.RowStop}-conv-2`),
+    ).not.toBeInTheDocument();
+    await user.click(panel.getByTestId(`${ZibbyHistoryPanelTestId.RowStop}-conv-1`));
+    expect(conversations.stop).toHaveBeenCalledWith("conv-1");
     expect(conversations.open).not.toHaveBeenCalled();
   });
 
@@ -1084,5 +1250,79 @@ describe("ZibbyHost — phone", () => {
     // Top bar actions collapse to icons.
     expect(screen.getByTestId(ZibbyOverlayTopBarTestId.New)).toHaveAccessibleName("Nový chat");
     expect(screen.getByTestId(ZibbyOverlayTopBarTestId.New)).toHaveTextContent("");
+  });
+});
+
+describe("ZibbyHost — queue and stop", () => {
+  it("keeps the composer enabled while a turn runs: Enter still sends (the server queues it)", async () => {
+    engine = makeEngine({ thinking: true });
+    renderHost();
+    await openOverlay();
+    expect(composerProps?.submitDisabled).toBeFalsy();
+    act(() => composerProps?.onSubmit("next thing"));
+    expect(engine.send).toHaveBeenCalledWith("next thing", undefined, undefined);
+  });
+
+  it("shows Stop only while a turn runs, and it stops the turn", async () => {
+    const user = userEvent.setup();
+    const view = renderHost();
+    await openOverlay();
+    expect(screen.queryByTestId(ZibbyComposerTestId.Stop)).not.toBeInTheDocument();
+    view.unmount();
+
+    engine = makeEngine({ thinking: true });
+    renderHost();
+    await openOverlay();
+    await user.click(screen.getByTestId(ZibbyComposerTestId.Stop));
+    expect(engine.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists the queued messages with a remove button each", async () => {
+    const user = userEvent.setup();
+    engine = makeEngine({
+      thinking: true,
+      queued: [
+        { turnId: "q1", text: "first later", at: "2026-01-01T00:00:00.000Z" },
+        { turnId: "q2", text: "second later", at: "2026-01-01T00:00:01.000Z" },
+      ],
+    });
+    renderHost();
+    await openOverlay();
+    const strip = screen.getByTestId(ZibbyComposerTestId.QueueStrip);
+    const items = within(strip).getAllByTestId(ZibbyComposerTestId.QueueItem);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("first later");
+    expect(within(strip).queryByTestId(ZibbyComposerTestId.QueueSend)).not.toBeInTheDocument();
+    await user.click(within(items[1]!).getByTestId(ZibbyComposerTestId.QueueRemove));
+    expect(engine.removeQueued).toHaveBeenCalledWith("q2");
+  });
+
+  it("a held queue offers Send, which resumes it", async () => {
+    const user = userEvent.setup();
+    engine = makeEngine({
+      queueHeld: true,
+      queued: [{ turnId: "q1", text: "held one", at: "2026-01-01T00:00:00.000Z" }],
+    });
+    renderHost();
+    await openOverlay();
+    await user.click(screen.getByTestId(ZibbyComposerTestId.QueueSend));
+    expect(engine.resumeQueue).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders no strip for an empty queue and hands the commands to the composer", async () => {
+    const commands: ChatCommand[] = [
+      {
+        name: "compact",
+        description: "x",
+        source: "builtin",
+        execution: "passthrough",
+        available: true,
+      },
+    ];
+    engine = makeEngine({ commands });
+    renderHost();
+    await openOverlay();
+    expect(screen.queryByTestId(ZibbyComposerTestId.QueueStrip)).not.toBeInTheDocument();
+    expect(composerProps?.slashCommands).toEqual(commands);
   });
 });

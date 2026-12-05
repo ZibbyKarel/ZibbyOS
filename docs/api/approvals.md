@@ -4,7 +4,10 @@
 
 An `Approval` is a durable record of a decision where ZIBBY needs the
 operator's explicit sign-off before continuing. It survives an API restart —
-`ApprovalsStorageService` reads it from disk.
+`ApprovalsStorageService` reads it from disk — and so does the run waiting on it: the
+mid-run gate hook blocks on a decision file (24 h deadline), not on the API, so the run
+stays `awaiting-approval` across a restart and the approval still resolves it (see
+[runner.md](./runner.md)).
 
 ## Kinds of approval (ApprovalRunKind)
 

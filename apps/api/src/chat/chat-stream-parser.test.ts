@@ -105,4 +105,11 @@ describe("parseChatStreamLine", () => {
     expect(parseChatStreamLine("not json")).toEqual([]);
     expect(parseChatStreamLine("42")).toEqual([]);
   });
+
+  it("maps the real compact_boundary line (CLI /compact) to a compact event", () => {
+    // Captured with: claude -p "/compact" --resume <sid> --output-format stream-json --verbose
+    const real =
+      '{"type":"system","subtype":"compact_boundary","session_id":"3dfaf793-f0d4-403b-b753-2470eed64a29","uuid":"bebe5469-2703-4aac-b75f-d042b098c620","compact_metadata":{"trigger":"manual","pre_tokens":30512,"post_tokens":12000,"cumulative_dropped_tokens":18512,"duration_ms":6213},"logical_parent_uuid":"e626dbf8-dca3-4549-b215-f127d89e6e26","written_at":"2026-12-05T08:02:17.667Z"}';
+    expect(parseChatStreamLine(real)).toEqual([{ type: "compact" }]);
+  });
 });

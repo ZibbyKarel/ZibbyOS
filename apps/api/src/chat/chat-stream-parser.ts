@@ -13,6 +13,7 @@
  *  - {"type":"assistant","message":{"content":[{"type":"tool_use",…}]}} → tool
  *  - {"type":"result","result":"…","is_error":false}                    → done
  *  - {"type":"result","is_error":true}                                  → error
+ *  - {"type":"system","subtype":"compact_boundary",…}  (`/compact`)     → compact
  */
 
 export type ChatStreamEvent =
@@ -22,7 +23,9 @@ export type ChatStreamEvent =
   /** `failed`: the call was blocked or errored (opencode reports tool calls finished). */
   | { type: "tool"; name: string; input: unknown; id: string; failed?: boolean }
   | { type: "done"; text: string }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  /** The CLI compacted the session's context (`/compact` or auto-compaction). */
+  | { type: "compact" };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -45,6 +48,10 @@ export function parseChatStreamLine(line: string): ChatStreamEvent[] {
   if (type === "system" && parsed["subtype"] === "init") {
     const sessionId = parsed["session_id"];
     return typeof sessionId === "string" ? [{ type: "session", sessionId }] : [];
+  }
+
+  if (type === "system" && parsed["subtype"] === "compact_boundary") {
+    return [{ type: "compact" }];
   }
 
   if (type === "stream_event") {

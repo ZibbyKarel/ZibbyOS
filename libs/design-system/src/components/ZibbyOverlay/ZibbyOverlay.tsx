@@ -356,7 +356,8 @@ export function ZibbyOverlay({
   const dismiss = (viaEsc = false) => {
     if (phaseRef.current !== "open" && phaseRef.current !== "summoning") return;
     const l = latest.current;
-    if (l.historyOpen && l.onHistoryOpenChange) {
+    // Esc closes the whole overlay (the history is a persistent panel); only a backdrop click closes it first.
+    if (!viaEsc && l.historyOpen && l.onHistoryOpenChange) {
       l.onHistoryOpenChange(false);
     } else if (viaEsc && l.full && l.onSideDismiss) {
       l.onSideDismiss("full");
@@ -371,7 +372,7 @@ export function ZibbyOverlay({
     dismissRef.current = dismiss;
   });
 
-  // Esc: history, full, side panel, then the overlay. Ignored when a slot already handled it.
+  // Esc: full, side panel, then the overlay (the history panel closes via its own toggle). Ignored when a slot already handled it.
   useEffect(() => {
     if (phase === "closed") return;
     const onKey = (e: KeyboardEvent) => {

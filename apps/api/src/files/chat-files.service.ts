@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { Injectable } from "@nestjs/common";
 import { protectedDirs } from "../chat/chat-gate.service";
+import { resolveClaudeLocations } from "../inventory/claude-locations";
 import { dataDir } from "../shared/data-dir";
 import { safeJson, writeFileAtomic } from "../shared/file-storage/file-utils";
 
@@ -24,10 +25,14 @@ export function fileDenial(
   realPath: string,
   home: string,
   protectedRoots: string[],
+  /** Skip only the hidden-segment rule (the trusted memory file lives under `~/.claude`). */
+  allowHidden = false,
 ): string | null {
   if (!path.isAbsolute(realPath)) return "path is not absolute";
   if (realPath === home || !within(realPath, home)) return "path is outside the home directory";
-  if (realPath.split(path.sep).some((s) => s.startsWith("."))) return "hidden path";
+  if (!allowHidden && realPath.split(path.sep).some((s) => s.startsWith("."))) {
+    return "hidden path";
+  }
   // protectedDirs() lowercases its paths, and the macOS fs is case-insensitive: compare lowercased.
   const lower = realPath.toLowerCase();
   if (protectedRoots.some((r) => within(lower, r.toLowerCase()))) return "ZibbyOS data path";
@@ -61,13 +66,19 @@ export class ChatFilesService {
     return os.homedir();
   }
 
+  /** The one server-chosen file exempt from the hidden-path rule: `<claudeDir>/CLAUDE.md`. */
+  protected trustedMemoryPath(): string {
+    return path.join(resolveClaudeLocations().claudeDir, "CLAUDE.md");
+  }
+
   private async check(
     p: string,
+    allowHidden = false,
   ): Promise<{ ok: true; path: string } | { ok: false; reason: string }> {
     const real = await realpath(p).catch(() => null);
     if (!real) return { ok: false, reason: "file not found" };
     const roots = protectedDirs().flatMap((d) => [d, realOrSelf(d)]);
-    const denial = fileDenial(real, realOrSelf(this.homeDir()), roots);
+    const denial = fileDenial(real, realOrSelf(this.homeDir()), roots, allowHidden);
     if (denial) return { ok: false, reason: denial };
     const st = await stat(real).catch(() => null);
     if (!st?.isFile()) return { ok: false, reason: "not a regular file" };
@@ -89,7 +100,24 @@ export class ChatFilesService {
   async register(
     p: string,
   ): Promise<{ ok: true; fileId: string; path: string } | { ok: false; reason: string }> {
-    const res = await this.check(p);
+    return this.persist(await this.check(p));
+  }
+
+  /**
+   * Register the operator's memory file. Only the exact `<claudeDir>/CLAUDE.md` is accepted
+   * (matched before realpath, so a symlink into a dotfiles repo works); home containment and
+   * the secret-name check still apply, only the hidden-segment rule is waived.
+   */
+  async registerTrusted(
+    p: string,
+  ): Promise<{ ok: true; fileId: string; path: string } | { ok: false; reason: string }> {
+    if (p !== this.trustedMemoryPath()) return { ok: false, reason: "not a trusted file" };
+    return this.persist(await this.check(p, true));
+  }
+
+  private async persist(
+    res: { ok: true; path: string } | { ok: false; reason: string },
+  ): Promise<{ ok: true; fileId: string; path: string } | { ok: false; reason: string }> {
     if (!res.ok) return res;
     const fileId = createHash("sha256").update(res.path).digest("hex").slice(0, 16);
     const map = await this.load();
@@ -104,7 +132,8 @@ export class ChatFilesService {
   async resolve(fileId: string): Promise<string | null> {
     const registered = (await this.load())[fileId];
     if (!registered) return null;
-    const res = await this.check(registered);
+    const trusted = (await realpath(this.trustedMemoryPath()).catch(() => null)) === registered;
+    const res = await this.check(registered, trusted);
     // The realpath must still be the registered one: a swap to a symlink elsewhere is refused.
     return res.ok && res.path === registered ? res.path : null;
   }

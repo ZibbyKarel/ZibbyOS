@@ -4,15 +4,25 @@ import { TaskTargetSchema } from "../tasks/task.schema";
 import {
   CHAT_MODELS,
   ChatAboutRefSchema,
+  ChatCommandResultSchema,
+  ChatCommandSchema,
   ChatConversationSummarySchema,
   ChatGateCheckBodySchema,
   ChatGateDecisionSchema,
+  ChatMemoryFilesSchema,
   ChatMentionTargetSchema,
   ChatMessageSchema,
+  ChatQueueSchema,
+  ChatQueuedMessageSchema,
+  ChatResumeQueueResultSchema,
+  ChatSessionStateSchema,
+  ChatSessionStatusSchema,
+  ChatStopResultSchema,
   ChatToolEventSchema,
   ChatWidgetSchema,
   RenameChatConversationBodySchema,
   SendChatMessageBodySchema,
+  SendChatMessageResultSchema,
 } from "./chat.schema";
 
 describe("ChatToolEventSchema.name (T11 finding #7)", () => {
@@ -428,5 +438,160 @@ describe("file / page widgets", () => {
     ]) {
       expect(ChatWidgetSchema.safeParse({ kind: "page", path }).success, path).toBe(false);
     }
+  });
+});
+
+describe("ChatStopResultSchema", () => {
+  it("parses both outcomes and an old transcript line still parses", () => {
+    expect(ChatStopResultSchema.parse({ conversationId: "c1", stopped: true }).stopped).toBe(true);
+    expect(ChatStopResultSchema.safeParse({ conversationId: "c1" }).success).toBe(false);
+    expect(
+      ChatMessageSchema.safeParse({ id: "m", role: "assistant", text: "x", at: "2026-01-01" })
+        .success,
+    ).toBe(true);
+  });
+});
+
+describe("chat queue schemas", () => {
+  it("SendChatMessageResult accepts queued + queuePosition and still parses the old shape", () => {
+    expect(
+      SendChatMessageResultSchema.safeParse({ conversationId: "c", turnId: "t" }).success,
+    ).toBe(true);
+    expect(
+      SendChatMessageResultSchema.parse({
+        conversationId: "c",
+        turnId: "t",
+        queued: true,
+        queuePosition: 1,
+      }),
+    ).toMatchObject({ queued: true, queuePosition: 1 });
+    expect(
+      SendChatMessageResultSchema.safeParse({
+        conversationId: "c",
+        turnId: "t",
+        queuePosition: 1.5,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("ChatQueuedMessage carries an optional profile; ChatQueue needs held", () => {
+    expect(ChatQueuedMessageSchema.safeParse({ turnId: "t", text: "x", at: "now" }).success).toBe(
+      true,
+    );
+    expect(
+      ChatQueuedMessageSchema.safeParse({ turnId: "t", text: "x", at: "now", profile: "remote" })
+        .success,
+    ).toBe(true);
+    expect(ChatQueueSchema.safeParse({ queue: [] }).success).toBe(false);
+    expect(ChatQueueSchema.safeParse({ queue: [], held: true }).success).toBe(true);
+  });
+
+  it("the body never accepts a profile", () => {
+    expect(
+      SendChatMessageBodySchema.parse({ text: "x", profile: "interactive" }),
+    ).not.toHaveProperty("profile");
+  });
+
+  it("ChatResumeQueueResult is { conversationId, resumed }", () => {
+    expect(
+      ChatResumeQueueResultSchema.safeParse({ conversationId: "c", resumed: false }).success,
+    ).toBe(true);
+  });
+});
+
+describe("chat session status", () => {
+  it("ChatSessionStatus is running | waiting | done | error", () => {
+    for (const v of ["running", "waiting", "done", "error"]) {
+      expect(ChatSessionStatusSchema.safeParse(v).success).toBe(true);
+    }
+    expect(ChatSessionStatusSchema.safeParse("stopped").success).toBe(false);
+  });
+
+  it("ChatSessionState needs queuedCount and queueHeld, the rest is optional", () => {
+    const base = { conversationId: "c", status: "done", queuedCount: 0, queueHeld: false };
+    expect(ChatSessionStateSchema.safeParse(base).success).toBe(true);
+    expect(
+      ChatSessionStateSchema.safeParse({
+        ...base,
+        status: "running",
+        runningSince: "2026-12-05T10:00:00.000Z",
+        lastOutcome: "stopped",
+      }).success,
+    ).toBe(true);
+    expect(ChatSessionStateSchema.safeParse({ conversationId: "c", status: "done" }).success).toBe(
+      false,
+    );
+    expect(ChatSessionStateSchema.safeParse({ ...base, lastOutcome: "nope" }).success).toBe(false);
+  });
+
+  it("ChatConversationSummary gains optional status, runningSince, queuedCount", () => {
+    const base = { conversationId: "c", title: "t", messageCount: 1, updatedAt: "now" };
+    expect(ChatConversationSummarySchema.safeParse(base).success).toBe(true);
+    expect(
+      ChatConversationSummarySchema.safeParse({
+        ...base,
+        status: "waiting",
+        runningSince: "x",
+        queuedCount: 2,
+      }).success,
+    ).toBe(true);
+  });
+});
+
+describe("ChatMessageSchema.divider", () => {
+  const base = { id: "d1", role: "assistant", text: "", at: "2026-12-05T10:00:00.000Z" };
+
+  it("an old message line without divider still parses", () => {
+    const parsed = ChatMessageSchema.parse({ ...base, text: "Ahoj" });
+    expect(parsed).not.toHaveProperty("divider");
+  });
+
+  it.each([{ kind: "clear" }, { kind: "compact" }, { kind: "engine-switch", engine: "opencode" }])(
+    "a %o divider round-trips",
+    (divider) => {
+      const line = JSON.stringify({ ...base, divider });
+      expect(ChatMessageSchema.parse(JSON.parse(line)).divider).toEqual(divider);
+    },
+  );
+
+  it("rejects an unknown divider kind", () => {
+    expect(ChatMessageSchema.safeParse({ ...base, divider: { kind: "nope" } }).success).toBe(false);
+  });
+});
+
+describe("slash command shapes", () => {
+  it("parses a command with and without the optional fields", () => {
+    const base = {
+      name: "compact",
+      description: "Summarise",
+      source: "builtin",
+      execution: "passthrough",
+      available: true,
+    };
+    expect(ChatCommandSchema.parse(base)).toEqual(base);
+    const full = { ...base, argumentHint: "[focus]", available: false, unavailableReason: "no" };
+    expect(ChatCommandSchema.parse(full)).toEqual(full);
+  });
+
+  it("rejects an unknown source or execution", () => {
+    const base = { name: "x", description: "", available: true };
+    expect(
+      ChatCommandSchema.safeParse({ ...base, source: "plugin", execution: "client" }).success,
+    ).toBe(false);
+    expect(
+      ChatCommandSchema.safeParse({ ...base, source: "user", execution: "magic" }).success,
+    ).toBe(false);
+  });
+
+  it("parses a command result", () => {
+    expect(ChatCommandResultSchema.parse({ kind: "done" })).toEqual({ kind: "done" });
+    expect(ChatCommandResultSchema.parse({ kind: "done", message: "ok" }).message).toBe("ok");
+    expect(ChatCommandResultSchema.safeParse({ kind: "nope" }).success).toBe(false);
+  });
+
+  it("parses memory files", () => {
+    const body = { files: [{ fileId: "f1", path: "/a/CLAUDE.md", title: "CLAUDE.md" }] };
+    expect(ChatMemoryFilesSchema.parse(body)).toEqual(body);
+    expect(ChatMemoryFilesSchema.safeParse({ files: [{ fileId: "f1" }] }).success).toBe(false);
   });
 });

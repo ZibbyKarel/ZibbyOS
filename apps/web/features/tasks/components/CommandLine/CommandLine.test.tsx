@@ -1,5 +1,6 @@
 import { StrictMode, createRef } from "react";
 import userEvent from "@testing-library/user-event";
+import type { ChatCommand } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FilePreviewTestId,
@@ -603,6 +604,102 @@ describe("CommandLine (Phase 118d generic composer)", () => {
 
       await user.type(input, "go{Enter}");
       expect(onSkillChange).toHaveBeenLastCalledWith(undefined);
+    });
+
+    describe("slashCommands", () => {
+      const slashCommands: ChatCommand[] = [
+        {
+          name: "compact",
+          description: "Summarise",
+          argumentHint: "[focus]",
+          source: "builtin",
+          execution: "passthrough",
+          available: true,
+        },
+        {
+          name: "context",
+          description: "Context usage",
+          source: "builtin",
+          execution: "passthrough",
+          available: false,
+          unavailableReason: "Only available on the claude engine",
+        },
+      ];
+
+      it("typing / lists the commands before the skills", async () => {
+        const user = userEvent.setup();
+        render(<CommandLine allowSkillMentions onSubmit={vi.fn()} slashCommands={slashCommands} />);
+        await user.type(screen.getByTestId(CommandLineTestId.Input), "/");
+        const ids = screen.getAllByRole("option").map((o) => o.getAttribute("data-testid"));
+        expect(ids.slice(0, 3)).toEqual([
+          `${CommandLineTestId.MentionItem}-command-compact`,
+          `${CommandLineTestId.MentionItem}-command-context`,
+          `${CommandLineTestId.MentionItem}-skill-tdd`,
+        ]);
+      });
+
+      it("an unavailable command is aria-disabled, shows its reason and cannot be picked", async () => {
+        const user = userEvent.setup();
+        render(<CommandLine allowSkillMentions onSubmit={vi.fn()} slashCommands={slashCommands} />);
+        const input = screen.getByTestId(CommandLineTestId.Input);
+        await user.type(input, "/con");
+        const row = screen.getByTestId(`${CommandLineTestId.MentionItem}-command-context`);
+        expect(row).toHaveAttribute("aria-disabled", "true");
+        expect(row).toHaveTextContent("Only available on the claude engine");
+        await user.click(row);
+        expect(input).toHaveValue("/con");
+        expect(screen.getByTestId(CommandLineTestId.MentionMenu)).toBeInTheDocument();
+      });
+
+      it("arrow keys skip unavailable commands and Enter on one picks nothing", async () => {
+        const user = userEvent.setup();
+        const cmds: ChatCommand[] = [
+          { ...slashCommands[0]!, name: "aaa" },
+          { ...slashCommands[1]!, name: "bbb" },
+          { ...slashCommands[0]!, name: "ccc" },
+        ];
+        render(<CommandLine allowSkillMentions onSubmit={vi.fn()} slashCommands={cmds} />);
+        const input = screen.getByTestId(CommandLineTestId.Input);
+        await user.type(input, "/");
+        await user.keyboard("{ArrowDown}");
+        const selected = () =>
+          screen
+            .getAllByRole("option")
+            .find((o) => o.getAttribute("aria-selected") === "true")
+            ?.getAttribute("data-testid");
+        expect(selected()).toBe(`${CommandLineTestId.MentionItem}-command-ccc`);
+        await user.keyboard("{ArrowUp}");
+        expect(selected()).toBe(`${CommandLineTestId.MentionItem}-command-aaa`);
+        await user.keyboard("{Enter}");
+        expect(input).toHaveValue("/aaa ");
+      });
+
+      it("Enter on a hovered unavailable command is a no-op", async () => {
+        const user = userEvent.setup();
+        render(<CommandLine allowSkillMentions onSubmit={vi.fn()} slashCommands={slashCommands} />);
+        const input = screen.getByTestId(CommandLineTestId.Input);
+        await user.type(input, "/con");
+        await user.keyboard("{Enter}");
+        expect(input).toHaveValue("/con");
+      });
+
+      it("picking a command inserts /name and does not tag a skill", async () => {
+        const onSkillChange = vi.fn();
+        const user = userEvent.setup();
+        render(
+          <CommandLine
+            allowSkillMentions
+            onSkillChange={onSkillChange}
+            onSubmit={vi.fn()}
+            slashCommands={slashCommands}
+          />,
+        );
+        const input = screen.getByTestId(CommandLineTestId.Input);
+        await user.type(input, "/com");
+        await user.click(screen.getByTestId(`${CommandLineTestId.MentionItem}-command-compact`));
+        expect(input).toHaveValue("/compact ");
+        expect(onSkillChange).not.toHaveBeenCalled();
+      });
     });
 
     it("initialSkill seeds the / tag of a prefilled initialText; deleting the token clears it", async () => {

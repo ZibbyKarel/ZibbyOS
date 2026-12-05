@@ -186,3 +186,86 @@ describe("useChatStream", () => {
     expect(source.closed).toBe(true);
   });
 });
+
+describe("useChatStream — resume snapshot", () => {
+  let mock: ReturnType<typeof installEventSourceMock>;
+  beforeEach(() => {
+    mock = installEventSourceMock();
+  });
+  afterEach(() => {
+    mock.restore();
+  });
+
+  const snapshot = (over: Record<string, unknown> = {}) => ({
+    conversationId: "c1",
+    turnId: "t1",
+    type: "snapshot",
+    text: "Hotovo část",
+    toolEvents: [{ name: "recall_memory", status: "ok", summary: "x" }],
+    startedAt: "2026-12-05T10:00:00.000Z",
+    ...over,
+  });
+
+  it("seeds the live turn from a snapshot frame and keeps appending deltas", () => {
+    const onComplete = vi.fn();
+    const { result } = renderHook(() => useChatStream("c1", { onComplete }));
+    act(() => {
+      mock.last().emit(snapshot());
+    });
+    expect(result.current).toMatchObject({ turnId: "t1", text: "Hotovo část", streaming: true });
+    expect(result.current.toolEvents).toHaveLength(1);
+    act(() => {
+      mock.last().emit({ conversationId: "c1", turnId: "t1", type: "delta", text: " a" });
+      mock.last().emit({ conversationId: "c1", turnId: "t1", type: "delta", text: " dál" });
+    });
+    expect(result.current.text).toBe("Hotovo část a dál");
+    act(() => {
+      mock.last().emit({ conversationId: "c1", turnId: "t1", type: "done", text: "" });
+    });
+    expect(onComplete).toHaveBeenCalledWith({
+      turnId: "t1",
+      text: "Hotovo část a dál",
+      toolEvents: [expect.objectContaining({ name: "recall_memory" })],
+    });
+    expect(result.current.streaming).toBe(false);
+  });
+
+  it("a snapshot for another turn resets the buffer", () => {
+    const { result } = renderHook(() => useChatStream("c1"));
+    act(() => {
+      mock.last().emit({ conversationId: "c1", turnId: "t0", type: "delta", text: "stará" });
+      mock.last().emit(snapshot({ turnId: "t2", text: "nová", toolEvents: [] }));
+    });
+    expect(result.current).toMatchObject({ turnId: "t2", text: "nová", toolEvents: [] });
+  });
+
+  it("a repeated snapshot (reconnect) replaces rather than duplicates the text", () => {
+    const { result } = renderHook(() => useChatStream("c1"));
+    act(() => {
+      mock.last().emit(snapshot({ text: "ab" }));
+      mock.last().emit(snapshot({ text: "abc" }));
+    });
+    expect(result.current.text).toBe("abc");
+  });
+
+  it("ignores frames of another conversation and starts clean after the id changes", () => {
+    const { result, rerender } = renderHook(({ id }) => useChatStream(id), {
+      initialProps: { id: "c1" },
+    });
+    act(() => {
+      mock.last().emit(snapshot());
+    });
+    expect(result.current.text).toBe("Hotovo část");
+    act(() => {
+      mock.last().emit({ conversationId: "other", turnId: "t9", type: "delta", text: "cizí" });
+    });
+    expect(result.current.text).toBe("Hotovo část");
+    rerender({ id: "c2" });
+    expect(result.current.text).toBe("");
+    act(() => {
+      mock.last().emit({ conversationId: "c2", turnId: "t1", type: "delta", text: "B" });
+    });
+    // The buffer of c1's turn "t1" must not leak into c2's turn with the same id.
+    expect(result.current.text).toBe("B");
+  });
+});

@@ -16,6 +16,7 @@ import { SkillsModule } from "../skills/skills.module";
 import { TasksModule } from "../tasks/tasks.module";
 import { TeamsModule } from "../teams/teams.module";
 import { dataDir } from "../shared/data-dir";
+import { ChatCommandsService } from "./chat-commands.service";
 import { ChatHandoffService } from "./chat-handoff.service";
 import { ChatController } from "./chat.controller";
 import { ChatGateController } from "./chat-gate.controller";
@@ -33,6 +34,7 @@ import {
   createLoopbackSelfApiClient,
 } from "./self-api/self-api.executor";
 import { CHAT_DIR, ChatTranscriptStore } from "./chat-transcript.store";
+import { ChatTurnStore } from "./chat-turn.store";
 
 /** Default chat dir, anchored to `apps/api/data/chat` (gitignored), overridable by env. */
 export function resolveChatDir(): string {
@@ -85,10 +87,12 @@ export function resolveChatDir(): string {
   providers: [
     { provide: CHAT_DIR, useFactory: resolveChatDir },
     ChatTranscriptStore,
+    ChatTurnStore,
     ChatEventsService,
     ChatSessionService,
     ChatGateService,
     ChatHandoffService,
+    ChatCommandsService,
     ChatToolsService,
     KbReaderService, // stateless; KbModule does not export it
     ChatToolResultRegistry,

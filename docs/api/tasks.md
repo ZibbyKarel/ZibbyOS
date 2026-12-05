@@ -588,6 +588,13 @@ below, same round-robin / FIFO fairness):
   auto-resume, a sub-run mirror) best-effort re-takes a slot (`reclaimOnRunning`), over-
   admitting rather than leaving it uncounted.
 
+**Survivors of a restart are counted.** Slots are in-memory and start empty at boot. After the
+outcome sweep and **before** the boot queue drain, `holdSurvivorSlots` takes a slot (`tryTake`,
+else an uncounted one) for every dispatched, non-immediate task whose run is still `running` or
+`paused-limit`, recorded by run ref so the run's terminal status releases it. A parked or
+approval-waiting run holds none. So with `maxConcurrentRuns = N` and N survivors the boot drain
+starts nothing until one settles.
+
 **Chain workflows and slots.** Sub-runs of a `workflow` / `parallel` phase take **no slot of
 their own** — only the top-level run is dispatched through the scheduler, so a parent
 waiting on its children can never deadlock against them for a slot. While a child works the
@@ -620,7 +627,7 @@ once if the spawn throws. Workflow stages lock per stage inside the runner (see
 Nothing waits inside `RunSlots`: when `tryTake` returns `null` the task moves to
 **queued** (no approval), persisting its resolved `target` / `classification` so a drain
 does not re-classify it. Waiting is a field, not a lifecycle status. The counts are
-in-memory: a run that survives an API restart is not counted until it ends, so the limit
+in-memory: a run that survives an API restart (its child is reattached at boot) is not counted until it ends, so the limit
 can briefly over-admit after a reboot.
 
 An operator "continue" of a failed/interrupted run (resume `mode: "continue"`) goes

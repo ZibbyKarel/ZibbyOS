@@ -1253,7 +1253,12 @@
       "placeholder": "or type…",
       "placeholderAttached": "Say what to do with these…",
       "send": "Send",
-      "sendBusy": "Zibby is still answering"
+      "queueLabel": "Queued messages",
+      "queueHeld": "Queue held. Nothing is sent until you resume it.",
+      "queueRemove": "Remove from queue",
+      "queueSend": "Send now",
+      "stop": "Stop",
+      "stopAria": "Stop the running turn"
     },
     "ptt": {
       "holdAria": "Hold and talk",
@@ -1290,6 +1295,14 @@
       "rename": "Rename “{title}”",
       "delete": "Delete “{title}”",
       "renameInput": "New chat title",
+      "deleteRunning": "Stop “{title}” before deleting",
+      "stop": "Stop “{title}”",
+      "status": {
+        "running": "Running",
+        "waiting": "Waiting for you",
+        "done": "Done",
+        "error": "Error"
+      },
       "footer": "Saved automatically · ⌥ H opens and closes · double-click renames"
     },
     "footer": {
@@ -1439,7 +1452,8 @@
       "rename": "Couldn't rename the chat.",
       "clear": "Couldn't clear the chat.",
       "delete": "Couldn't delete the chat.",
-      "restore": "Couldn't restore the chat."
+      "restore": "Couldn't restore the chat.",
+      "stop": "Couldn't stop the chat."
     }
   },
   "zibbyVoice": {
@@ -3111,6 +3125,11 @@
   },
   "chat": {
     "createTask": "Create task",
+    "divider": {
+      "engineSwitch": "Switched to {engine} — new context",
+      "clear": "Conversation cleared",
+      "compact": "Context compacted"
+    },
     "about": {
       "button": "Talk it over in chat",
       "buttonTitle": "Open the chat with this as its context"
@@ -3231,6 +3250,30 @@
       "empty": "No conversations yet.",
       "noMatch": "Nothing found.",
       "untitled": "Untitled conversation"
+    },
+    "commands": {
+      "helpTitle": "Available commands:",
+      "blocked": "/{name} is not available here: {reason}",
+      "reason": {
+        "compactOpencode": "Compaction is not supported for opencode sessions yet.",
+        "claudeOnly": "Only available on the claude engine.",
+        "customClaudeOnly": "Custom commands run on the claude engine only."
+      },
+      "desc": {
+        "compact": "Summarise the conversation to free up context",
+        "clear": "Start a fresh session in this conversation",
+        "memory": "Open the CLAUDE.md memory files",
+        "model": "Choose the model for the next turns",
+        "context": "Show how much of the context window is used",
+        "cost": "Show the session's token usage and cost",
+        "help": "List the available commands"
+      },
+      "modelCurrent": "Current model: {model}. Available: {models}.",
+      "modelChanged": "Model changed to {model}.",
+      "modelUnknown": "Unknown model \"{model}\". Available: {models}.",
+      "memoryNone": "No CLAUDE.md memory files found.",
+      "clearBusy": "A turn is running. Stop it before clearing the session.",
+      "commandFailed": "Could not run /{name}."
     }
   },
   "departments": {

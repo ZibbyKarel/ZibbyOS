@@ -72,6 +72,21 @@ export const MAX_ATTACHED_FILES = 10;
 /** localStorage key of the canvas panel's share of the overlay width. */
 const CANVAS_RATIO_KEY = "zibby.canvas.ratio";
 
+/** localStorage key of the history panel's open state (desktop only; default open). */
+const HISTORY_OPEN_KEY = "zibby.history.open";
+
+function readHistoryPref(): string | null {
+  try {
+    return window.localStorage.getItem(HISTORY_OPEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function readHistoryOpen(): boolean {
+  return readHistoryPref() !== "false";
+}
+
 function readCanvasRatio(): number {
   try {
     const n = Number(window.localStorage.getItem(CANVAS_RATIO_KEY));
@@ -179,7 +194,33 @@ export function ZibbyHost() {
 
   // ---- overlay state --------------------------------------------------------------------
   const [phase, setPhase] = useState<ZibbyOverlayPhase>("closed");
-  const [historyOpen, setHistoryOpen] = useState(false);
+  // Desktop: open by default, remembered across sessions. Phone: closed (the panel would cover the thread).
+  const [historyOpen, setHistoryOpenState] = useState(() => !compact && readHistoryOpen());
+  // `compact` can flip after hydration: without a stored preference the default follows it.
+  const [seenCompact, setSeenCompact] = useState(compact);
+  if (seenCompact !== compact) {
+    setSeenCompact(compact);
+    if (readHistoryPref() === null) setHistoryOpenState(!compact);
+  }
+  const historyOpenRef = useRef(historyOpen);
+  useEffect(() => {
+    historyOpenRef.current = historyOpen;
+  });
+  /** A deliberate toggle by the operator — remembered on desktop. */
+  const setHistoryOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const value = typeof next === "function" ? next(historyOpenRef.current) : next;
+      historyOpenRef.current = value;
+      setHistoryOpenState(value);
+      if (compact) return;
+      try {
+        window.localStorage.setItem(HISTORY_OPEN_KEY, String(value));
+      } catch {
+        // Storage unavailable (private mode) — the choice just doesn't persist.
+      }
+    },
+    [compact],
+  );
   const [dragging, setDragging] = useState(false);
   const [injectedFiles, setInjectedFiles] = useState<File[] | undefined>(undefined);
   const [injectedText, setInjectedText] = useState<string | undefined>(undefined);
@@ -198,7 +239,19 @@ export function ZibbyHost() {
     openRef.current = dockOpen;
   });
 
-  const { stream, thinking, send, setScope, setSkillId } = useChatDock({
+  const {
+    stream,
+    thinking,
+    commands,
+    queued,
+    queueHeld,
+    stop,
+    removeQueued,
+    resumeQueue,
+    send,
+    setScope,
+    setSkillId,
+  } = useChatDock({
     onTurnComplete: (turn: CompletedTurn) => {
       // A dispatched task (create_task / anything that produced a run) = a finished action.
       if (turn.toolEvents.some((e) => e.name.endsWith("create_task") || e.runRef !== undefined)) {
@@ -309,7 +362,7 @@ export function ZibbyHost() {
   const origin = useMemo(() => readOrbOrigin(), [dockOpen]);
 
   // ---- conversations -----------------------------------------------------------------------
-  const conversations = useZibbyConversations({ busy: thinking });
+  const conversations = useZibbyConversations({ busy: thinking, active: dockOpen });
   const { createTask, pendingFor } = useZibbyCreateTask();
   // While the overlay is open (desktop), every "new task" entry — the New menu, ⌥N, the CREATE TASK
   // action — renders the same form in the side slot instead of the right-edge sheet behind it.
@@ -353,7 +406,17 @@ export function ZibbyHost() {
       }
       return false;
     },
-    [compact, canvas, canvasMode, startNew, clearActive, setCanvasMode, closeCanvas, openCanvas],
+    [
+      compact,
+      canvas,
+      canvasMode,
+      startNew,
+      clearActive,
+      setCanvasMode,
+      closeCanvas,
+      openCanvas,
+      setHistoryOpen,
+    ],
   );
   useEffect(() => {
     if (!dockOpen) return;
@@ -588,6 +651,7 @@ export function ZibbyHost() {
       compact={compact}
       composer={
         <ZibbyComposer
+          commands={commands}
           compact={compact}
           handleRef={composerHandle}
           injectedFiles={injectedFiles}
@@ -601,9 +665,14 @@ export function ZibbyHost() {
           onModelChange={setModel}
           onPressTalk={voice.pressTalk}
           onReleaseTalk={voice.releaseTalk}
+          onRemoveQueued={removeQueued}
+          onResumeQueue={resumeQueue}
           onScopeChange={setScope}
           onSend={sendFromComposer}
           onSkillChange={setSkillId}
+          onStop={stop}
+          queueHeld={queueHeld}
+          queued={queued}
           thinking={thinking}
         />
       }
@@ -628,12 +697,13 @@ export function ZibbyHost() {
       live={<ZibbyLiveTranscript transcript={voice.transcript} />}
       onDragActiveChange={setDragging}
       onFilesDrop={onFilesDrop}
-      onHistoryOpenChange={setHistoryOpen}
+      onHistoryOpenChange={setHistoryOpenState}
       onOpenChange={setDockOpen}
       onPhaseChange={(next) => {
         setPhase(next);
         if (next === "closed") {
-          setHistoryOpen(false);
+          // Not a user choice: reset to the default without touching the stored preference.
+          setHistoryOpenState(!compact && readHistoryOpen());
           setDragging(false);
         }
       }}

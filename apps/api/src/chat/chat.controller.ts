@@ -1,11 +1,12 @@
 import { Controller, type MessageEvent, Query, Sse } from "@nestjs/common";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
 import { chatContract } from "@zibby/contracts";
-import { type Observable, filter, map } from "rxjs";
+import { type Observable, concat, defer, filter, map, of } from "rxjs";
 import { CompanyNotFoundError } from "../companies/companies.errors";
 import { ProjectNotFoundError } from "../projects/projects.errors";
 import { InvalidSkillIdError, SkillNotFoundError } from "../skills/skills.errors";
 import { TeamNotFoundError } from "../teams/teams.errors";
+import { ChatCommandsService } from "./chat-commands.service";
 import { ChatEventsService } from "./chat-events.service";
 import { ChatHandoffService } from "./chat-handoff.service";
 import { ChatSessionService } from "./chat-session.service";
@@ -13,6 +14,13 @@ import { ChatTranscriptStore } from "./chat-transcript.store";
 
 function notFound(conversationId: string) {
   return { status: 404 as const, body: { message: `Conversation ${conversationId} not found` } };
+}
+
+function busy(conversationId: string) {
+  return {
+    status: 409 as const,
+    body: { message: `Conversation ${conversationId} is running a turn` },
+  };
 }
 
 /**
@@ -29,6 +37,7 @@ export class ChatController {
     private readonly store: ChatTranscriptStore,
     private readonly events: ChatEventsService,
     private readonly handoff: ChatHandoffService,
+    private readonly commands: ChatCommandsService,
   ) {}
 
   @TsRestHandler(chatContract)
@@ -36,7 +45,10 @@ export class ChatController {
     return tsRestHandler(chatContract, {
       sendMessage: async ({ body }) => {
         try {
-          return { status: 201 as const, body: await this.session.sendMessage(body) };
+          return {
+            status: 201 as const,
+            body: await this.session.sendMessage(body, new Date(), "interactive"),
+          };
         } catch (error) {
           // TODO 13: an unknown #project / #company / #team / /skill tag is a 404, not a 500.
           if (
@@ -61,24 +73,94 @@ export class ChatController {
       },
       listConversations: async ({ query }) => ({
         status: 200 as const,
-        body: await this.store.listConversations(query.q),
+        body: await this.store.listConversations(query.q, (id) =>
+          this.session.isConversationBusy(id),
+        ),
       }),
+      listSessionStates: async () => ({
+        status: 200 as const,
+        body: await this.session.listSessionStates(),
+      }),
+      markSeen: async ({ params }) => {
+        const state = await this.session.markSeen(params.conversationId);
+        return state ? { status: 200 as const, body: state } : notFound(params.conversationId);
+      },
       renameConversation: async ({ params, body }) => {
-        const summary = await this.store.renameConversation(params.conversationId, body.title);
+        const summary = await this.store.renameConversation(
+          params.conversationId,
+          body.title,
+          new Date(),
+          this.session.isConversationBusy(params.conversationId),
+        );
         return summary ? { status: 200 as const, body: summary } : notFound(params.conversationId);
       },
-      deleteConversation: async ({ params }) =>
-        (await this.store.deleteConversation(params.conversationId))
+      deleteConversation: async ({ params }) => {
+        if (await this.session.isBusy(params.conversationId)) {
+          return busy(params.conversationId);
+        }
+        return (await this.store.deleteConversation(params.conversationId))
           ? { status: 200 as const, body: { conversationId: params.conversationId } }
-          : notFound(params.conversationId),
-      clearConversation: async ({ params }) =>
-        (await this.store.clearConversation(params.conversationId))
+          : notFound(params.conversationId);
+      },
+      clearConversation: async ({ params }) => {
+        if (await this.session.isBusy(params.conversationId)) {
+          return busy(params.conversationId);
+        }
+        return (await this.store.clearConversation(params.conversationId))
           ? { status: 200 as const, body: { conversationId: params.conversationId } }
-          : notFound(params.conversationId),
+          : notFound(params.conversationId);
+      },
       restoreConversation: async ({ params }) => {
         const summary = await this.store.restoreConversation(params.conversationId);
         return summary ? { status: 200 as const, body: summary } : notFound(params.conversationId);
       },
+      stopTurn: async ({ params }) =>
+        (await this.store.conversationExists(params.conversationId))
+          ? {
+              status: 200 as const,
+              body: {
+                conversationId: params.conversationId,
+                ...(await this.session.stopTurn(params.conversationId)),
+              },
+            }
+          : notFound(params.conversationId),
+      getQueue: async ({ params }) =>
+        (await this.store.conversationExists(params.conversationId))
+          ? { status: 200 as const, body: await this.session.getQueue(params.conversationId) }
+          : notFound(params.conversationId),
+      removeQueuedMessage: async ({ params }) => {
+        if (!(await this.store.conversationExists(params.conversationId))) {
+          return notFound(params.conversationId);
+        }
+        await this.session.removeQueuedMessage(params.conversationId, params.turnId);
+        return { status: 200 as const, body: { conversationId: params.conversationId } };
+      },
+      resumeQueue: async ({ params }) =>
+        (await this.store.conversationExists(params.conversationId))
+          ? { status: 200 as const, body: await this.session.resumeQueue(params.conversationId) }
+          : notFound(params.conversationId),
+      listChatCommands: async ({ query }) => ({
+        status: 200 as const,
+        body: await this.commands.list(query.engine, query.projectId),
+      }),
+      runChatCommand: async ({ params }) => {
+        const outcome = await this.commands.run(params.conversationId, params.name);
+        if (outcome.status === "ok") return { status: 200 as const, body: outcome.result };
+        if (outcome.status === "busy") {
+          return {
+            status: 409 as const,
+            body: { message: `Conversation ${params.conversationId} is running a turn` },
+          };
+        }
+        return {
+          status: 404 as const,
+          body: { message: `Command /${params.name} not found for ${params.conversationId}` },
+        };
+      },
+      listMemoryFiles: async ({ query }) => ({
+        status: 200 as const,
+        body: await this.commands.memoryFiles(query.projectId),
+      }),
       createHandoff: async ({ body }) => {
         const handoff = await this.handoff.build(body);
         return handoff
@@ -93,8 +175,16 @@ export class ChatController {
 
   @Sse("api/chat/stream")
   stream(@Query("conversationId") conversationId?: string): Observable<MessageEvent> {
-    return this.events.stream().pipe(
-      filter((event) => !conversationId || event.conversationId === conversationId),
+    // A connection scoped to a conversation first gets the running turn's snapshot
+    // (so a client that attaches mid-turn, or after an API restart, catches up).
+    const live = this.events
+      .stream()
+      .pipe(filter((event) => !conversationId || event.conversationId === conversationId));
+    const snapshot = defer(() => {
+      const event = conversationId ? this.session.snapshotFor(conversationId) : null;
+      return event ? of(event) : of();
+    });
+    return concat(snapshot, live).pipe(
       map((event): MessageEvent => ({ data: JSON.stringify(event) })),
     );
   }

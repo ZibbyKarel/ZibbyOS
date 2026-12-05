@@ -56,6 +56,7 @@ export class AutomationFiresStore {
     automationId: string,
     source: AutomationFire["source"],
     now: Date = new Date(),
+    link?: { reason: "rerun-after-restart" | "catch-up"; rerunOf?: string },
   ): Promise<AutomationFire> {
     const folder = this.folder(automationId);
     if (!folder) throw new AutomationFireNotFoundError(automationId, "");
@@ -65,6 +66,7 @@ export class AutomationFiresStore {
       source,
       startedAt: now.toISOString(),
       status: "running",
+      ...(link ? { reason: link.reason, ...(link.rerunOf ? { rerunOf: link.rerunOf } : {}) } : {}),
     };
     await ensureDir(folder);
     await writeFileAtomic(path.join(folder, `${fire.id}.json`), JSON.stringify(fire, null, 2));
@@ -124,20 +126,25 @@ export class AutomationFiresStore {
   /**
    * Boot-time sweep: a fire still `running` that started before `now` was cut off by a
    * process restart — its handler is gone, so it would read as running forever.
+   * Returns the fires it closed (as finished records) so the scheduler can re-run them.
    */
-  async reconcile(now: Date = new Date()): Promise<void> {
+  async reconcile(now: Date = new Date()): Promise<AutomationFire[]> {
+    const closed: AutomationFire[] = [];
     const folders = await fs.readdir(this.dir).catch(() => []);
     for (const automationId of folders) {
       for (const fire of await this.list(automationId)) {
         if (fire.status !== "running" || Date.parse(fire.startedAt) >= now.getTime()) continue;
-        await this.finish(
-          automationId,
-          fire.id,
-          { status: "error", error: "interrupted (process restart)" },
-          now,
+        closed.push(
+          await this.finish(
+            automationId,
+            fire.id,
+            { status: "error", error: "interrupted (process restart)" },
+            now,
+          ),
         );
       }
     }
+    return closed;
   }
 
   async readLog(automationId: string, fireId: string, offset: number): Promise<RunLogChunk> {

@@ -1253,7 +1253,12 @@
       "placeholder": "nebo napiš…",
       "placeholderAttached": "Napiš, co s tím…",
       "send": "Odeslat",
-      "sendBusy": "Zibby ještě odpovídá"
+      "queueLabel": "Zprávy ve frontě",
+      "queueHeld": "Fronta je pozastavená. Nic se neodešle, dokud ji nepustíš.",
+      "queueRemove": "Odebrat z fronty",
+      "queueSend": "Odeslat teď",
+      "stop": "Zastavit",
+      "stopAria": "Zastavit běžící tah"
     },
     "ptt": {
       "holdAria": "Drž a mluv",
@@ -1290,6 +1295,14 @@
       "rename": "Přejmenovat „{title}“",
       "delete": "Smazat „{title}“",
       "renameInput": "Nový název chatu",
+      "deleteRunning": "Před smazáním zastav „{title}“",
+      "stop": "Zastavit „{title}“",
+      "status": {
+        "running": "Běží",
+        "waiting": "Čeká na tebe",
+        "done": "Hotovo",
+        "error": "Chyba"
+      },
       "footer": "Ukládá se automaticky · ⌥ H otevře a zavře · dvojklik přejmenuje"
     },
     "footer": {
@@ -1439,7 +1452,8 @@
       "rename": "Chat se nepodařilo přejmenovat.",
       "clear": "Chat se nepodařilo vyčistit.",
       "delete": "Chat se nepodařilo smazat.",
-      "restore": "Chat se nepodařilo vrátit."
+      "restore": "Chat se nepodařilo vrátit.",
+      "stop": "Chat se nepodařilo zastavit."
     }
   },
   "zibbyVoice": {
@@ -3111,6 +3125,11 @@
   },
   "chat": {
     "createTask": "Vytvořit úkol",
+    "divider": {
+      "engineSwitch": "Přepnuto na {engine} — nový kontext",
+      "clear": "Konverzace vyčištěna",
+      "compact": "Kontext zkomprimován"
+    },
     "about": {
       "button": "Probrat v chatu",
       "buttonTitle": "Otevřít chat s touto věcí jako kontextem"
@@ -3231,6 +3250,30 @@
       "empty": "Zatím žádné konverzace.",
       "noMatch": "Nic nenalezeno.",
       "untitled": "Konverzace bez názvu"
+    },
+    "commands": {
+      "helpTitle": "Dostupné příkazy:",
+      "blocked": "/{name} tady není k dispozici: {reason}",
+      "reason": {
+        "compactOpencode": "Komprese zatím není pro relace opencode podporovaná.",
+        "claudeOnly": "Dostupné jen s enginem claude.",
+        "customClaudeOnly": "Vlastní příkazy běží jen s enginem claude."
+      },
+      "desc": {
+        "compact": "Shrne konverzaci a uvolní kontext",
+        "clear": "Začne v této konverzaci novou relaci",
+        "memory": "Otevře paměťové soubory CLAUDE.md",
+        "model": "Vybere model pro další tahy",
+        "context": "Ukáže, kolik kontextového okna je využito",
+        "cost": "Ukáže spotřebu tokenů a cenu relace",
+        "help": "Vypíše dostupné příkazy"
+      },
+      "modelCurrent": "Aktuální model: {model}. K dispozici: {models}.",
+      "modelChanged": "Model změněn na {model}.",
+      "modelUnknown": "Neznámý model „{model}“. K dispozici: {models}.",
+      "memoryNone": "Nenalezeny žádné paměťové soubory CLAUDE.md.",
+      "clearBusy": "Běží tah. Před vyčištěním relace ho zastav.",
+      "commandFailed": "Příkaz /{name} se nepodařilo spustit."
     }
   },
   "departments": {

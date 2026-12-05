@@ -1,4 +1,5 @@
 "use client";
+import type { ChatCommand } from "@zibby/contracts";
 import {
   Button,
   Card,
@@ -29,6 +30,7 @@ import type {
 } from "react";
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { orderSlashRows } from "../../../chat/slashCommands";
 import { useAgentsQuery } from "../../../agents";
 import { useWorkflowsQuery } from "../../../workflows";
 import { useDepartmentsQuery } from "../../../departments/queries/useDepartmentsQuery";
@@ -150,6 +152,10 @@ export interface CommandLineProps {
   onScopeChange?: (kind: ScopeKind, id: string | undefined) => void;
   /** Offer the `/` skill picker — default `false`. */
   allowSkillMentions?: boolean;
+  /** Slash commands offered by the `/` picker, listed BEFORE the skills (needs `allowSkillMentions`).
+   *  Picking one only inserts `/name ` — it never sets the skill tag; an unavailable one is
+   *  greyed out with its reason and cannot be picked. */
+  slashCommands?: ChatCommand[];
   /** Seeds the `/` skill tag of a prefilled `initialText` that carries its `/Name`
    *  (nothing is prepended — a tag whose token is missing drops on the first edit). */
   initialSkill?: { id: string; name: string };
@@ -294,9 +300,11 @@ interface MentionRow {
   /** A marketplace skill row — it inserts its `/plugin:skill` text but never sets
    *  the `skill` tag (its id is no ZIBBY skill id; sending it would 404). */
   marketplace?: boolean;
+  /** A slash command row: `available: false` greys it out (`reason` says why) and it cannot be picked. */
+  command?: { available: boolean; reason?: string; hint?: string };
 }
 type MentionResult = MentionRow & {
-  kind: "agent" | "workflow" | "department" | ScopeKind | "skill";
+  kind: "agent" | "workflow" | "department" | ScopeKind | "skill" | "command";
 };
 
 const NO_SCOPE_KINDS: readonly ScopeKind[] = [];
@@ -545,6 +553,7 @@ export function CommandLine({
   scopeKinds = NO_SCOPE_KINDS,
   onScopeChange,
   allowSkillMentions = false,
+  slashCommands,
   initialSkill,
   autoFocus = true,
   allowTargetMentions = true,
@@ -989,16 +998,18 @@ export function CommandLine({
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (mention) {
-      if (e.key === "ArrowDown") {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
-        setMentionIndex((i) => (mentionResults.length === 0 ? 0 : (i + 1) % mentionResults.length));
-        return;
-      }
-      if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setMentionIndex((i) =>
-          mentionResults.length === 0 ? 0 : (i - 1 + mentionResults.length) % mentionResults.length,
-        );
+        const dir = e.key === "ArrowDown" ? 1 : -1;
+        const n = mentionResults.length;
+        // Step to the next row, skipping unavailable commands (stay put when none is left).
+        setMentionIndex((i) => {
+          for (let step = 1; step <= n; step++) {
+            const next = (((i + dir * step) % n) + n) % n;
+            if (mentionResults[next]?.command?.available !== false) return next;
+          }
+          return i;
+        });
         return;
       }
       // Tab picks like Enter — but only a real pick: Shift+Tab, or Tab over an
@@ -1040,6 +1051,8 @@ export function CommandLine({
 
   function pickMentionResult(result: MentionResult) {
     if (!mention) return;
+    // An unavailable command is shown (with its reason) but never inserted.
+    if (result.command && !result.command.available) return;
     const mentionText = `${mention.trigger}${result.name} `;
     const el = textareaRef.current;
     const end = el?.selectionStart ?? mention.start + 1 + mention.query.length;
@@ -1054,6 +1067,8 @@ export function CommandLine({
       const kind = result.kind;
       setScopeTags((prev) => ({ ...prev, [kind]: { id: result.id, name: result.name } }));
       onScopeChange?.(kind, result.id);
+    } else if (result.kind === "command") {
+      // A slash command is just its inserted `/name ` text — no skill tag.
     } else if (result.kind === "skill") {
       // A marketplace skill is just its inserted `/plugin:skill` text.
       if (!result.marketplace) {
@@ -1203,21 +1218,38 @@ export function CommandLine({
         .slice(0, 50);
     }
     if (mention.trigger === "/") {
-      return skills
+      const commandRows = (slashCommands ?? [])
+        .filter((c) => matchesQuery(q, c.name, c.name))
+        .map(
+          (c): MentionResult => ({
+            kind: "command",
+            id: c.name,
+            name: c.name,
+            glyph: "terminal",
+            command: {
+              available: c.available,
+              reason: c.unavailableReason,
+              hint: c.argumentHint,
+            },
+          }),
+        );
+      const skillRows = skills
         .filter((sk) => matchesQuery(q, sk.name, sk.id))
-        .map((sk) => ({
-          kind: "skill" as const,
-          id: sk.id,
-          name: sk.name,
-          glyph: sk.glyph,
-          marketplace: sk.marketplace,
-        }))
-        .slice(0, 50);
+        .map(
+          (sk): MentionResult => ({
+            kind: "skill",
+            id: sk.id,
+            name: sk.name,
+            glyph: sk.glyph,
+            marketplace: sk.marketplace,
+          }),
+        );
+      return orderSlashRows(commandRows, skillRows).slice(0, 50);
     }
     return atCandidates
       .flatMap((rows) => rows.filter((r) => matchesQuery(q, r.name, r.id)).slice(0, perKind))
       .slice(0, 50);
-  }, [mention, atCandidates, scopeKinds, scopeSources, skills]);
+  }, [mention, atCandidates, scopeKinds, scopeSources, skills, slashCommands]);
 
   // Clamp at read time so a result list that shrank between renders never
   // leaves the keyboard highlight out of range.
@@ -1519,6 +1551,7 @@ export function CommandLine({
                   const active = index === activeMentionIndex;
                   return (
                     <Card
+                      aria-disabled={result.command?.available === false ? true : undefined}
                       aria-selected={active}
                       as="button"
                       background={active ? "surface" : "raised"}
@@ -1548,6 +1581,13 @@ export function CommandLine({
                                 {result.name}
                               </Typography>
                             </Stack>
+                          ) : result.command?.available === false ? (
+                            <Stack inline align="center" direction="row" gap="50">
+                              <Icon name={result.glyph} size="sm" />
+                              <Typography size="sm" type="note" variant="tertiary">
+                                {result.name}
+                              </Typography>
+                            </Stack>
                           ) : (
                             <Tag
                               icon={result.glyph}
@@ -1556,7 +1596,7 @@ export function CommandLine({
                                   ? "accent"
                                   : result.kind === "workflow"
                                     ? "push"
-                                    : result.kind === "skill"
+                                    : result.kind === "skill" || result.kind === "command"
                                       ? "neutral"
                                       : // a `#` scope row — WHAT a turn sees, not WHO runs it
                                         "send"
@@ -1566,7 +1606,9 @@ export function CommandLine({
                             </Tag>
                           )}
                           <Typography mono size="xs" type="note" variant="tertiary">
-                            {`${mention.trigger}${result.name}`}
+                            {result.command?.available === false
+                              ? (result.command.reason ?? `${mention.trigger}${result.name}`)
+                              : `${mention.trigger}${result.name}${result.command?.hint ? ` ${result.command.hint}` : ""}`}
                           </Typography>
                         </Stack>
                       </CardContent>

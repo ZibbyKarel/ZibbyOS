@@ -7,6 +7,8 @@ import {
   type ChatMessage,
   ChatMessageSchema,
   type ChatTranscript,
+  type ChatTurnOutcome,
+  type SendChatMessageBody,
 } from "@zibby/contracts";
 import {
   collisionResistantId,
@@ -15,6 +17,8 @@ import {
   safeJson,
   writeFileAtomic,
 } from "../shared/file-storage";
+import { deriveSessionStatus } from "./chat-session-state";
+import type { ChatTurnProfile } from "./chat-turn-profile";
 import type { AttachmentSetRefProvider } from "../tasks/attachment-set-ref-provider";
 
 /** DI token for the directory holding per-conversation chat transcripts. */
@@ -67,8 +71,16 @@ function makeSnippet(text: string, needle: string): string {
   return `${start > 0 ? "…" : ""}${flat.slice(start, end)}${end < flat.length ? "…" : ""}`;
 }
 
+/** A message waiting behind the conversation's running turn (not in the transcript yet). */
+export interface QueuedTurn {
+  turnId: string;
+  body: SendChatMessageBody;
+  profile: ChatTurnProfile;
+  at: string;
+}
+
 /** Sidecar meta for one conversation: the threaded `claude` session id lives here. */
-interface ConversationMeta {
+export interface ConversationMeta {
   conversationId: string;
   sessionId: string | null;
   /** A24 — the engine `sessionId` belongs to; absent = `claude` (meta from before engines). */
@@ -77,6 +89,18 @@ interface ConversationMeta {
   title?: string;
   createdAt: string;
   updatedAt: string;
+  /** Messages queued behind the running turn; absent = empty (meta from before the queue). */
+  queue?: QueuedTurn[];
+  /** After a stop / error nothing auto-sends until the operator resumes; absent = not held. */
+  queueHeld?: boolean;
+  /** The most recently started turn (also set when it ends). */
+  lastTurnId?: string;
+  /** How the last turn ended; absent while it runs (or when its end was never recorded). */
+  lastOutcome?: ChatTurnOutcome;
+  /** The last turn the operator has viewed (`markSeen`). */
+  lastSeenTurnId?: string;
+  /** ISO start of the running turn; cleared when it ends. */
+  runningSince?: string;
 }
 
 /**
@@ -93,6 +117,8 @@ interface ConversationMeta {
 @Injectable()
 export class ChatTranscriptStore implements AttachmentSetRefProvider {
   private readonly logger = new Logger(ChatTranscriptStore.name);
+  /** Per-conversation tail of the meta write chain (see {@link updateMeta}). */
+  private readonly metaLocks = new Map<string, Promise<unknown>>();
 
   constructor(@Inject(CHAT_DIR) private readonly dir: string) {}
 
@@ -111,7 +137,38 @@ export class ChatTranscriptStore implements AttachmentSetRefProvider {
         if (message.attachmentSetId) ids.add(message.attachmentSetId);
       }
     }
+    // A queued message (possibly held for days) keeps its attachment set alive too.
+    for (const meta of await this.listSessionMetas()) {
+      for (const entry of meta.queue ?? []) {
+        if (entry.body.attachmentSetId) ids.add(entry.body.attachmentSetId);
+      }
+    }
     return [...ids];
+  }
+
+  /** Conversations with queued messages that are not held (boot drains these). */
+  async drainableConversationIds(): Promise<string[]> {
+    return (await this.listSessionMetas())
+      .filter((m) => (m.queue?.length ?? 0) > 0 && !m.queueHeld)
+      .map((m) => m.conversationId);
+  }
+
+  /** Is a message with this id already in the transcript? */
+  async hasMessage(conversationId: string, messageId: string): Promise<boolean> {
+    return (await this.readMessages(conversationId)).some((m) => m.id === messageId);
+  }
+
+  /** Every conversation's meta sidecar (no transcript reads) — the polled session list. */
+  async listSessionMetas(): Promise<ConversationMeta[]> {
+    const entries = await fs.readdir(this.dir).catch(() => [] as string[]);
+    const out: ConversationMeta[] = [];
+    for (const name of entries.filter((n) => n.endsWith(".meta.json"))) {
+      const id = name.slice(0, -".meta.json".length);
+      if (!isValidConversationId(id)) continue;
+      const meta = await this.readMeta(id);
+      if (meta) out.push({ ...meta, conversationId: id });
+    }
+    return out;
   }
 
   /**
@@ -135,6 +192,18 @@ export class ChatTranscriptStore implements AttachmentSetRefProvider {
   async appendMessage(conversationId: string, message: ChatMessage): Promise<void> {
     await ensureDir(this.dir);
     await fs.appendFile(this.fileFor(conversationId), `${JSON.stringify(message)}\n`, "utf8");
+  }
+
+  /**
+   * Append unless a message with this id is already in the transcript — makes a
+   * durable turn's settle idempotent when the API crashed between append and settle.
+   * Returns whether it appended.
+   */
+  async appendMessageOnce(conversationId: string, message: ChatMessage): Promise<boolean> {
+    const existing = await this.readMessages(conversationId);
+    if (existing.some((m) => m.id === message.id)) return false;
+    await this.appendMessage(conversationId, message);
+    return true;
   }
 
   async readTranscript(conversationId: string): Promise<ChatTranscript> {
@@ -165,13 +234,70 @@ export class ChatTranscriptStore implements AttachmentSetRefProvider {
     now: Date = new Date(),
     engine: AiEngine = "claude",
   ): Promise<void> {
-    const meta = (await this.readMeta(conversationId)) ?? this.freshMeta(conversationId, now);
-    await this.writeMeta({
-      ...meta,
-      sessionId,
-      sessionEngine: engine,
-      updatedAt: now.toISOString(),
+    await this.updateMeta(
+      conversationId,
+      (meta) => ({ ...meta, sessionId, sessionEngine: engine, updatedAt: now.toISOString() }),
+      now,
+    );
+  }
+
+  /**
+   * Drop the threaded CLI session (the next turn starts fresh, no `--resume`) and mark
+   * the cut in the transcript with a `clear` divider. Title and queue stay; the
+   * messages stay. Idempotent in effect (a second call adds a second divider).
+   */
+  async resetSession(conversationId: string, now: Date = new Date()): Promise<void> {
+    await this.updateMeta(
+      conversationId,
+      (meta) => {
+        const next = { ...meta, sessionId: null, updatedAt: now.toISOString() };
+        delete next.sessionEngine;
+        return next;
+      },
+      now,
+    );
+    await this.appendMessage(conversationId, {
+      id: collisionResistantId("div"),
+      role: "assistant",
+      text: "",
+      at: now.toISOString(),
+      divider: { kind: "clear" },
     });
+  }
+
+  /**
+   * Read-modify-write of a conversation's meta, serialised per conversation (a promise
+   * chain), so concurrent writers — session id, rename, queue — never lose each other's
+   * update. A missing meta starts from a fresh one; returning the input unchanged writes nothing. Every meta writer goes through here.
+   */
+  async updateMeta(
+    conversationId: string,
+    fn: (meta: ConversationMeta) => ConversationMeta,
+    now: Date = new Date(),
+  ): Promise<ConversationMeta> {
+    const prev = this.metaLocks.get(conversationId) ?? Promise.resolve();
+    const run = prev.then(async () => {
+      const existing = await this.readMeta(conversationId);
+      const meta = existing ?? this.freshMeta(conversationId, now);
+      const next = fn(meta);
+      // `fn` returning its input untouched is "nothing to change": skip the write.
+      if (existing && next === existing) return next;
+      await this.writeMeta(next);
+      return next;
+    });
+    const tail = run.catch(() => undefined);
+    this.metaLocks.set(conversationId, tail);
+    void tail.then(() => {
+      if (this.metaLocks.get(conversationId) === tail) this.metaLocks.delete(conversationId);
+    });
+    return run;
+  }
+
+  /** The queued messages and whether the queue is held (empty / not held when unrecorded). */
+  async getQueue(conversationId: string): Promise<{ queue: QueuedTurn[]; held: boolean }> {
+    await this.metaLocks.get(conversationId);
+    const meta = await this.readMeta(conversationId);
+    return { queue: meta?.queue ?? [], held: meta?.queueHeld ?? false };
   }
 
   /**
@@ -180,13 +306,16 @@ export class ChatTranscriptStore implements AttachmentSetRefProvider {
    * (case-insensitive, whitespace-normalised) and adds a `snippet` of the first
    * matching message (omitted when only the title matched).
    */
-  async listConversations(q?: string): Promise<ChatConversationSummary[]> {
+  async listConversations(
+    q?: string,
+    isRunning: (conversationId: string) => boolean = () => false,
+  ): Promise<ChatConversationSummary[]> {
     // ponytail: reads every transcript per call — fine for one operator's history,
     // add a summary index if it grows to thousands of threads.
     const needle = q ? oneLine(q).toLowerCase() : "";
     const out: ChatConversationSummary[] = [];
     for (const conversationId of await this.listConversationIds()) {
-      const summary = await this.summarize(conversationId, needle);
+      const summary = await this.summarize(conversationId, needle, isRunning(conversationId));
       if (summary && summary.messageCount > 0) out.push(summary);
     }
     return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -199,6 +328,7 @@ export class ChatTranscriptStore implements AttachmentSetRefProvider {
   private async summarize(
     conversationId: string,
     needle = "",
+    running = false,
   ): Promise<ChatConversationSummary | null> {
     const messages = await this.readMessages(conversationId);
     const meta = await this.readMeta(conversationId);
@@ -219,7 +349,25 @@ export class ChatTranscriptStore implements AttachmentSetRefProvider {
       messageCount: messages.length,
       updatedAt: last?.at ?? meta?.updatedAt ?? new Date(0).toISOString(),
       ...(snippet !== undefined ? { snippet } : {}),
+      status: deriveSessionStatus(meta ?? {}, running),
+      ...(running && meta?.runningSince ? { runningSince: meta.runningSince } : {}),
+      queuedCount: meta?.queue?.length ?? 0,
     };
+  }
+
+  /**
+   * The operator viewed this session: its last turn counts as seen (not while it runs —
+   * the turn is not over) and it becomes the active session. Null when unknown.
+   */
+  async markSeen(conversationId: string, running: boolean): Promise<ConversationMeta | null> {
+    if (!(await this.conversationExists(conversationId))) return null;
+    const meta = await this.updateMeta(conversationId, (old) =>
+      running || !old.lastTurnId || old.lastSeenTurnId === old.lastTurnId
+        ? old
+        : { ...old, lastSeenTurnId: old.lastTurnId },
+    );
+    await this.setActive(conversationId);
+    return meta;
   }
 
   /** Does this conversation have any file on disk (transcript or meta)? */
@@ -236,11 +384,15 @@ export class ChatTranscriptStore implements AttachmentSetRefProvider {
     conversationId: string,
     title: string,
     now: Date = new Date(),
+    running = false,
   ): Promise<ChatConversationSummary | null> {
     if (!(await this.conversationExists(conversationId))) return null;
-    const meta = (await this.readMeta(conversationId)) ?? this.freshMeta(conversationId, now);
-    await this.writeMeta({ ...meta, title: oneLine(title), updatedAt: now.toISOString() });
-    return this.summarize(conversationId);
+    await this.updateMeta(
+      conversationId,
+      (meta) => ({ ...meta, title: oneLine(title), updatedAt: now.toISOString() }),
+      now,
+    );
+    return this.summarize(conversationId, "", running);
   }
 
   /**
@@ -271,15 +423,21 @@ export class ChatTranscriptStore implements AttachmentSetRefProvider {
     for (const file of this.conversationFiles(conversationId)) {
       await fs.copyFile(file, path.join(trash, path.basename(file))).catch(ignoreMissing);
     }
-    const old = await this.readMeta(conversationId);
     await writeFileAtomic(this.fileFor(conversationId), "");
     await fs.rm(this.distilledFile(conversationId), { force: true });
-    await this.writeMeta({
+    // The queue is the operator's typeahead, not conversation history: a clear keeps it.
+    await this.updateMeta(
       conversationId,
-      sessionId: null,
-      createdAt: old?.createdAt ?? now.toISOString(),
-      updatedAt: now.toISOString(),
-    });
+      (old) => ({
+        conversationId,
+        sessionId: null,
+        createdAt: old.createdAt,
+        updatedAt: now.toISOString(),
+        ...(old.queue?.length ? { queue: old.queue } : {}),
+        ...(old.queueHeld ? { queueHeld: old.queueHeld } : {}),
+      }),
+      now,
+    );
     return true;
   }
 
@@ -385,7 +543,7 @@ export class ChatTranscriptStore implements AttachmentSetRefProvider {
 
   private async ensureMeta(conversationId: string, now: Date): Promise<void> {
     if (await fileExists(this.metaFile(conversationId))) return;
-    await this.writeMeta(this.freshMeta(conversationId, now));
+    await this.updateMeta(conversationId, (meta) => meta, now);
   }
 
   private freshMeta(conversationId: string, now: Date): ConversationMeta {

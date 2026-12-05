@@ -26,6 +26,22 @@ describe("AutomationFireSchema", () => {
     expect(AutomationFireSchema.parse(running).finishedAt).toBeUndefined();
   });
 
+  it("parses a fire with reason and rerunOf, and one without", () => {
+    const linked = AutomationFireSchema.parse({
+      ...running,
+      reason: "rerun-after-restart",
+      rerunOf: "fire_1_a",
+    });
+    expect(linked.reason).toBe("rerun-after-restart");
+    expect(linked.rerunOf).toBe("fire_1_a");
+    expect(AutomationFireSchema.parse({ ...running, reason: "catch-up" }).reason).toBe("catch-up");
+    expect(AutomationFireSchema.parse(running).reason).toBeUndefined();
+  });
+
+  it("rejects an unknown reason", () => {
+    expect(AutomationFireSchema.safeParse({ ...running, reason: "because" }).success).toBe(false);
+  });
+
   it("rejects an unknown status", () => {
     expect(AutomationFireSchema.safeParse({ ...running, status: "queued" }).success).toBe(false);
   });

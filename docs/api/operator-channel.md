@@ -177,6 +177,9 @@ retries up to 3 times. Then it logs `failed`.
 4. **Chat turn.** `ChatSessionService.sendMessage({ conversationId, text })` is the same
    entry point as `POST /api/chat/messages`. The persona, the answer/ask/act governor,
    every chat MCP tool and the gate are reused, not copied.
+   Slack turns pass `profile: "remote"` explicitly: the gated path (`--setting-sources user`, user hooks disabled,
+   built-ins denied, the approval gate, timeouts) is unchanged. Only the web/desktop composer runs the `interactive`
+   profile (see [chat work sessions](chat.md#work-sessions-interactive-profile-durable-turns-queue)).
 5. **Reply.** A `…` placeholder is posted first. It is updated with `chat.update` at coarse
    milestones (a tool started), at most once every 2 s, and the final answer replaces it.
    An answer longer than about 2500 characters is split, and the extra chunks are posted

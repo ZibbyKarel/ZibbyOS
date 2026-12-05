@@ -1,9 +1,14 @@
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "@zibby/contracts";
-import { ChatTranscriptStore, isValidConversationId } from "./chat-transcript.store";
+import { deriveSessionStatus } from "./chat-session-state";
+import {
+  ChatTranscriptStore,
+  type ConversationMeta,
+  isValidConversationId,
+} from "./chat-transcript.store";
 
 const msg = (over: Partial<ChatMessage> = {}): ChatMessage => ({
   id: "m1",
@@ -24,6 +29,119 @@ describe("ChatTranscriptStore", () => {
 
   afterEach(async () => {
     await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it("updateMeta serialises concurrent writers: 50 increments end at 50", async () => {
+    const id = await store.ensureConversation("conv-lock");
+    await Promise.all(
+      Array.from({ length: 50 }, () =>
+        store.updateMeta(id, (m) => ({
+          ...m,
+          title: String(Number(m.title ?? "0") + 1),
+        })),
+      ),
+    );
+    const raw = JSON.parse(await fs.readFile(path.join(dir, `${id}.meta.json`), "utf8"));
+    expect(raw.title).toBe("50");
+  });
+
+  it("meta written before the queue existed reads as an empty, not-held queue", async () => {
+    await fs.writeFile(
+      path.join(dir, "conv-old.meta.json"),
+      JSON.stringify({
+        conversationId: "conv-old",
+        sessionId: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      }),
+    );
+    expect(await store.getQueue("conv-old")).toEqual({ queue: [], held: false });
+    expect(await store.getQueue("conv-missing")).toEqual({ queue: [], held: false });
+  });
+
+  it("clearConversation and setSessionId keep the queue", async () => {
+    const id = await store.ensureConversation("conv-keep");
+    const entry = {
+      turnId: "t1",
+      body: { text: "later" },
+      profile: "interactive" as const,
+      at: "2026-12-05T10:00:00.000Z",
+    };
+    await store.updateMeta(id, (m) => ({ ...m, queue: [entry], queueHeld: true }));
+    await store.setSessionId(id, "sess");
+    await store.clearConversation(id);
+    expect(await store.getQueue(id)).toEqual({ queue: [entry], held: true });
+  });
+
+  it("resetSession drops the session, appends a clear divider, keeps title and queue", async () => {
+    const id = await store.ensureConversation("conv-reset");
+    const entry = {
+      turnId: "t1",
+      body: { text: "later" },
+      profile: "interactive" as const,
+      at: "2026-12-05T10:00:00.000Z",
+    };
+    await store.appendMessage(id, msg());
+    await store.setSessionId(id, "sess", new Date(), "opencode");
+    await store.updateMeta(id, (m) => ({ ...m, title: "Název", queue: [entry], queueHeld: true }));
+    await store.resetSession(id);
+    expect(await store.getSession(id)).toEqual({ sessionId: null, engine: "claude" });
+    const transcript = await store.readTranscript(id);
+    expect(transcript.messages).toHaveLength(2);
+    expect(transcript.messages[1]).toMatchObject({
+      role: "assistant",
+      text: "",
+      divider: { kind: "clear" },
+    });
+    expect(await store.getQueue(id)).toEqual({ queue: [entry], held: true });
+    expect((await store.listConversations())[0]?.title).toBe("Název");
+  });
+
+  it("referencedSetIds also reports the attachment sets of queued messages", async () => {
+    const id = await store.ensureConversation("conv-att");
+    await store.appendMessage(id, msg({ attachmentSetId: "set-sent" }));
+    const queued = (turnId: string, attachmentSetId?: string) => ({
+      turnId,
+      body: { text: "later", ...(attachmentSetId ? { attachmentSetId } : {}) },
+      profile: "interactive" as const,
+      at: "2026-12-05T10:00:00.000Z",
+    });
+    await store.updateMeta(id, (m) => ({
+      ...m,
+      queue: [queued("t1", "set-queued"), queued("t2")],
+      queueHeld: true,
+    }));
+    // a conversation that only has a meta file (no transcript yet) counts as well
+    await store.ensureConversation("conv-meta-only");
+    await store.updateMeta("conv-meta-only", (m) => ({ ...m, queue: [queued("t3", "set-meta")] }));
+    expect((await store.referencedSetIds()).sort()).toEqual(["set-meta", "set-queued", "set-sent"]);
+  });
+
+  it("drainableConversationIds lists non-held conversations with a queue", async () => {
+    const entry = {
+      turnId: "t1",
+      body: { text: "x" },
+      profile: "remote" as const,
+      at: "2026-12-05T10:00:00.000Z",
+    };
+    for (const [id, queueHeld] of [
+      ["conv-a", false],
+      ["conv-b", true],
+    ] as const) {
+      await store.ensureConversation(id);
+      await store.updateMeta(id, (m) => ({ ...m, queue: [entry], queueHeld }));
+    }
+    await store.ensureConversation("conv-c");
+    expect(await store.drainableConversationIds()).toEqual(["conv-a"]);
+  });
+
+  it("appendMessageOnce appends a message id once and skips a repeat", async () => {
+    const id = await store.ensureConversation("conv-once");
+    expect(await store.appendMessageOnce(id, msg({ id: "asst_t1", role: "assistant" }))).toBe(true);
+    expect(await store.appendMessageOnce(id, msg({ id: "asst_t1", role: "assistant" }))).toBe(
+      false,
+    );
+    expect((await store.readTranscript(id)).messages.map((m) => m.id)).toEqual(["asst_t1"]);
   });
 
   it("creates and reuses the single active conversation when no id is given", async () => {
@@ -134,6 +252,8 @@ describe("ChatTranscriptStore", () => {
       title: "Deploy the API",
       messageCount: 2,
       updatedAt: "2026-06-23T10:01:00.000Z",
+      status: "done",
+      queuedCount: 0,
     });
     expect((await store.listConversations("BRIEF")).map((c) => c.conversationId)).toEqual(["old"]);
   });
@@ -246,6 +366,73 @@ describe("ChatTranscriptStore", () => {
       const [hit] = await store.listConversations("rozpo");
       expect(hit?.conversationId).toBe("c1");
       expect(hit).not.toHaveProperty("snippet");
+    });
+  });
+
+  describe("session status", () => {
+    const settled = (id: string, outcome: "done" | "error" | "stopped" = "done") =>
+      store.updateMeta(id, (m) => ({ ...m, lastTurnId: "t1", lastOutcome: outcome }));
+
+    it("markSeen flips waiting to done, is idempotent and moves the active pointer", async () => {
+      const a = await store.ensureConversation("conv-a");
+      await store.ensureConversation("conv-b");
+      await settled(a);
+      const [before] = await store
+        .listSessionMetas()
+        .then((all) => all.filter((m) => m.conversationId === a));
+      expect(deriveSessionStatus(before as ConversationMeta, false)).toBe("waiting");
+
+      expect((await store.markSeen(a, false))?.lastSeenTurnId).toBe("t1");
+      expect((await store.markSeen(a, false))?.lastSeenTurnId).toBe("t1");
+      expect(await store.readActive()).toBe(a);
+      const [after] = await store
+        .listSessionMetas()
+        .then((all) => all.filter((m) => m.conversationId === a));
+      expect(deriveSessionStatus(after as ConversationMeta, false)).toBe("done");
+    });
+
+    it("markSeen does not mark a running session seen", async () => {
+      const id = await store.ensureConversation("conv-run");
+      await store.updateMeta(id, (m) => ({ ...m, lastTurnId: "t1" }));
+      const meta = await store.markSeen(id, true);
+      expect(meta?.lastSeenTurnId).toBeUndefined();
+      expect(await store.readActive()).toBe(id);
+    });
+
+    it("markSeen of an unknown conversation is null and leaves the pointer alone", async () => {
+      expect(await store.markSeen("conv-nope", false)).toBeNull();
+      expect(await store.readActive()).toBeNull();
+    });
+
+    it("listSessionMetas never reads a transcript", async () => {
+      const id = await store.ensureConversation("conv-quiet");
+      await store.appendMessage(id, msg());
+      const read = vi.spyOn(fs, "readFile");
+      await store.listSessionMetas();
+      const paths = read.mock.calls.map((c) => String(c[0]));
+      read.mockRestore();
+      expect(paths.length).toBeGreaterThan(0);
+      expect(paths.filter((p) => p.endsWith(".jsonl"))).toEqual([]);
+    });
+
+    it("listConversations adds status, runningSince (running only) and queuedCount", async () => {
+      const id = await store.ensureConversation("conv-row");
+      await store.appendMessage(id, msg());
+      await store.updateMeta(id, (m) => ({
+        ...m,
+        lastTurnId: "t1",
+        lastOutcome: "done",
+        runningSince: "2026-12-05T10:00:00.000Z",
+        queue: [{ turnId: "q", body: { text: "x" }, profile: "interactive" as const, at: "now" }],
+      }));
+      const [idle] = await store.listConversations();
+      expect(idle).toMatchObject({ status: "waiting", queuedCount: 1 });
+      expect(idle).not.toHaveProperty("runningSince");
+      const [running] = await store.listConversations(undefined, () => true);
+      expect(running).toMatchObject({
+        status: "running",
+        runningSince: "2026-12-05T10:00:00.000Z",
+      });
     });
   });
 });

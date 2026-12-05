@@ -1883,6 +1883,11 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       resumeContext?: string;
       /** The settled stage of the `workflow` phase at `cursor` (its sub-run finished). */
       child?: StageRun;
+      /**
+       * A stage whose child survived an API restart: the FIRST iteration adopts it
+       * (waits for it, records it) instead of preparing a folder and spawning.
+       */
+      live?: { stageRunId: string };
     },
   ): Promise<void> {
     const byId = new Map(workflow.phases.map((p) => [p.id, p]));
@@ -1903,19 +1908,25 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     // A sub-run that just settled is recorded first, before any boundary check could
     // park the run and lose it; consumed by the first iteration only.
     let settledChild: StageRun | undefined = resume?.child;
+    let liveStage: { stageRunId: string } | undefined = resume?.live;
 
     while (cursor) {
       const phase = byId.get(cursor);
       if (!phase) break; // defensive; superRefine guarantees targets exist
       run.currentStage = phase.id;
+      const adopting = liveStage;
+      liveStage = undefined;
       const settled = settledChild?.phaseId === phase.id ? settledChild : undefined;
       settledChild = undefined;
+      // A sub-run settled, or a surviving stage adopted: this iteration re-enters a
+      // phase whose boundary checks and dispatch prep already happened.
+      const reentered = Boolean(settled ?? adopting);
 
       // Operator pause (D-PAUSE): the boundary is reached — park before spending the
       // next stage. The exact cursor + handoff
       // are kept so the resume re-enters identically (a loop back-edge included).
       // A just-settled sub-run is recorded first; the next boundary parks it.
-      if (!settled && run.pauseRequested) {
+      if (!reentered && run.pauseRequested) {
         run.pauseRequested = false;
         run.status = "parked";
         run.parkedReason = "paused";
@@ -1929,7 +1940,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
 
       // `when`: a false condition skips the phase — no stage, a `skipped` record, the
       // handoff untouched (bar consumes-by-name), the cursor on to the next phase.
-      if (!settled && phase.when && !(await this.evaluateWhen(run, order, phase.when))) {
+      if (!reentered && phase.when && !(await this.evaluateWhen(run, order, phase.when))) {
         const now = new Date().toISOString();
         run.stageRuns.push({
           phaseId: phase.id,
@@ -1959,10 +1970,10 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       // wrongly-dispatched stage that dies on a limit is caught by the mid-stage path.
       // A stage that doesn't spend the Claude subscription never waits on its window.
       const boundary =
-        !settled && !(await this.phaseSpendsClaude(phase))
+        !reentered && !(await this.phaseSpendsClaude(phase))
           ? { exhausted: false, resumeAt: null }
           : await this.limits.windowExhausted();
-      if (!settled && boundary.exhausted) {
+      if (!reentered && boundary.exhausted) {
         run.status = "paused-limit";
         run.resumeAt = boundary.resumeAt ?? (await this.limits.resolveResumeAt(null));
         run.limitResumeCycles = run.limitResumeCycles ?? 0;
@@ -1979,7 +1990,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       // P1-03: the spend cap is checked at the boundary too — after the stage that
       // crossed it, before the next one spends more. Parks durably on a gate approval.
       if (
-        !settled &&
+        !reentered &&
         phase.type !== "system" &&
         run.budget &&
         run.budget.spentUsd > run.budget.maxCostUsd
@@ -2011,9 +2022,13 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       // second run of the same phase gets its own folder instead of overwriting the
       // first. A synthetic escalation marker also occupies a slot, which leaves a
       // gap in the numbering, never a clash.
-      const stageDir = settled?.dir ?? this.stageDirName(run.stageRuns.length + 1, phase.id);
+      const adoptedCwd = adopting ? this.core.get(adopting.stageRunId).cwd : undefined;
+      const stageDir =
+        settled?.dir ??
+        (adoptedCwd ? path.basename(adoptedCwd) : undefined) ??
+        this.stageDirName(run.stageRuns.length + 1, phase.id);
       const stageCwd = path.join(run.cwd, stageDir);
-      if (!settled) {
+      if (!reentered) {
         await this.prepareStageDir(run, stageCwd, handoffSource, phase);
       }
 
@@ -2026,9 +2041,12 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       const consumedResumeContext = pendingResumeContext ?? undefined;
       pendingResumeContext = null; // consumed by this phase only
       // D-MSG: queued operator messages ride the same channel into this stage.
-      const stageResumeContext = settled
+      const stageResumeContext = reentered
         ? consumedResumeContext
         : await this.deliverOperatorMessages(run, phase, consumedResumeContext);
+      // Persist the real attempt counters before every dispatch, so a restart sees
+      // them (not only the ones captured when the run last parked).
+      run.retries = Object.fromEntries(retries);
       let stageRun: StageRun;
       if (phase.type === "workflow") {
         // A sub-run: the parent waits durably (`pendingChild`); the driver returns and
@@ -2069,15 +2087,17 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       } else {
         // No per-stage slot: the whole run holds one run slot, taken at dispatch.
         try {
-          stageRun = await this.runStage(
-            run,
-            phase,
-            stageCwd,
-            attempt,
-            project,
-            stageResumeContext,
-            delegates,
-          );
+          stageRun = adopting
+            ? await this.adoptLiveStage(run, phase, adopting.stageRunId, stageCwd)
+            : await this.runStage(
+                run,
+                phase,
+                stageCwd,
+                attempt,
+                project,
+                stageResumeContext,
+                delegates,
+              );
         } catch (error) {
           if (!(error instanceof StageBuildError)) throw error;
           // Deterministic — skip the loop/then branch; fail the run with the reason.
@@ -3446,23 +3466,69 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     run.currentStageStartedAt = rec.startedAt;
     await this.writeAggregate(run); // also emits the status event, so the live row shows at once
     const status = await this.waitForStage(rec.runId);
-    // Cena té fáze se čte z dokončeného stage recordu (naakumulovaná přes
-    // případné limit-pause respawny) a promítá se na vrácený StageRun.
-    const finishedRec = this.core.get(rec.runId);
-    // `dir` records the numbered sandbox folder this dispatch ran in (the basename
-    // of the cwd drive() computed), so later lookups find THIS run's folder even
-    // after a loop re-runs the same phase into a new one.
+    // The phase's cost is read from the finished stage record (accumulated over any
+    // limit-pause respawns); identity comes from the start record and this dispatch.
+    return this.stageRunFromRecord(
+      {
+        ...this.core.get(rec.runId),
+        runId: rec.runId,
+        phaseId: phase.id,
+        attempt,
+        startedAt: rec.startedAt,
+      },
+      stageCwd,
+      status,
+      engine,
+    );
+  }
+
+  /** Build the `StageRun` for a settled stage record (shared by dispatch and adoption). */
+  private stageRunFromRecord(
+    rec: Pick<
+      WorkflowStageRecord,
+      "runId" | "phaseId" | "attempt" | "startedAt" | "costUsd" | "engine" | "engineModel"
+    >,
+    stageCwd: string,
+    status: StageRun["status"],
+    engine?: Pick<ResolvedAiEngine, "engine" | "model">,
+  ): StageRun {
+    const eng = engine ?? (rec.engine ? { engine: rec.engine, model: rec.engineModel } : undefined);
     return {
-      phaseId: phase.id,
+      phaseId: rec.phaseId,
       runId: rec.runId,
-      attempt,
+      attempt: rec.attempt,
       status,
       dir: path.basename(stageCwd),
       startedAt: rec.startedAt,
       finishedAt: new Date().toISOString(),
-      ...(finishedRec?.costUsd != null ? { costUsd: finishedRec.costUsd } : {}),
-      ...(engine ? { engine: engine.engine, engineModel: engine.model } : {}),
+      ...(rec.costUsd != null ? { costUsd: rec.costUsd } : {}),
+      ...(eng ? { engine: eng.engine, engineModel: eng.model } : {}),
     };
+  }
+
+  /**
+   * Adopt a stage whose child outlived the API: publish it as the run's live stage
+   * (re-emitting the aggregate status so the task scheduler re-takes the run slot the
+   * old process held), wait for it like a freshly spawned one, and describe it from
+   * its record. Nothing is spawned or prepared.
+   */
+  private async adoptLiveStage(
+    run: WorkflowRun,
+    phase: WorkflowPhase,
+    stageRunId: string,
+    stageCwd: string,
+  ): Promise<StageRun> {
+    const rec = this.core.get(stageRunId);
+    run.currentStageRunId = rec.runId;
+    run.currentStageStartedAt = rec.startedAt;
+    this.log.info("workflow stage adopted after restart", {
+      phase: phase.id,
+      stageRunId,
+      status: rec.status,
+    });
+    await this.writeAggregate(run);
+    const status = await this.waitForStage(stageRunId);
+    return this.stageRunFromRecord(this.core.get(stageRunId), stageCwd, status);
   }
 
   /**
@@ -3476,6 +3542,9 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     runId: string,
   ): Promise<"done" | "error" | "interrupted" | "paused-limit"> {
     for (;;) {
+      // The API is dying: the stage child lives on and the next boot adopts it, so
+      // this abandoned driver must never push a half-finished StageRun.
+      if (this.shuttingDown) return new Promise(() => {});
       const status = this.core.get(runId).status;
       // `awaiting-approval` rides through (the live child still blocks on its
       // decision); every other non-running state is terminal for this wait —
@@ -4521,7 +4590,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
    */
   private stageStillRunning(stageRunId: string): boolean {
     try {
-      return this.core.get(stageRunId).status === "running";
+      const status = this.core.get(stageRunId).status;
+      return status === "running" || status === "awaiting-approval";
     } catch {
       return false;
     }
@@ -4535,6 +4605,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
    * drives it to its normal terminal transition.
    */
   private async reconstruct(): Promise<void> {
+    const adopt: WorkflowRun[] = [];
     const entries = await fs.readdir(this.dir, { withFileTypes: true }).catch(() => []);
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
@@ -4584,10 +4655,23 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         "paused",
       ];
       const approvalParked = run.status === "parked" && !durableParks.includes(run.parkedReason);
+      // Durable runs: a stage child that survived the restart (running, held on an
+      // approval, or already settled `done` from its file) is ADOPTED — the aggregate
+      // gets a driver again instead of failing. A dead stage (interrupted / unknown)
+      // still reconciles to `failed` below.
+      const adoptable =
+        run.currentStageRunId !== undefined &&
+        (run.status === "running" ||
+          (run.status === "parked" && run.parkedReason === "approval")) &&
+        this.stageAdoptable(run.currentStageRunId);
+      if (adoptable) adopt.push(run);
       // A parent waiting on a sub-run has no child process of its own — it is settled
       // from the child's state right after this sweep.
       const waitsOnChild = run.pendingChild !== undefined || run.pendingBranches !== undefined;
-      if ((run.status === "running" && !survivingOrphan && !waitsOnChild) || approvalParked) {
+      if (
+        !adoptable &&
+        ((run.status === "running" && !survivingOrphan && !waitsOnChild) || approvalParked)
+      ) {
         run = {
           ...run,
           status: "failed",
@@ -4639,6 +4723,69 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         },
       );
     }
+    for (const run of adopt) await this.startAdoptedDriver(run);
+  }
+
+  /** True when a stage record survived boot in a state the aggregate can adopt. */
+  private stageAdoptable(stageRunId: string): boolean {
+    if (this.stageStillRunning(stageRunId)) return true;
+    try {
+      return this.core.get(stageRunId).status === "done";
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Re-create the driver of an aggregate whose current stage child survived the
+   * restart (see {@link adoptLiveStage}); mirrors {@link resumeInPlace}'s re-entry.
+   */
+  private async startAdoptedDriver(run: WorkflowRun): Promise<void> {
+    const stageRunId = run.currentStageRunId;
+    if (!stageRunId) return;
+    try {
+      const rec = this.core.get(stageRunId);
+      const workflow = await this.workflows.get(run.workflowId);
+      const cursor = rec.phaseId;
+      const phase = workflow.phases.find((p) => p.id === cursor);
+      if (
+        !phase ||
+        phase.type === "workflow" ||
+        phase.type === "parallel" ||
+        phase.type === "system"
+      ) {
+        throw new Error(`phase "${cursor}" cannot adopt a stage child`);
+      }
+      const retries = new Map(Object.entries(run.retries ?? {}));
+      retries.set(cursor, rec.attempt - 1);
+      const handoffSource = this.recomputeHandoff(run, workflow, cursor);
+      const project = await this.projectForRun(run);
+      const traceId = this.trace.getTraceId() ?? randomUUID();
+      void this.trace
+        .run({ traceId, runId: run.workflowRunId }, () =>
+          this.drive(run, workflow, project, {
+            cursor,
+            handoffSource,
+            retries,
+            live: { stageRunId },
+          }),
+        )
+        .catch((err) => this.failAdoption(run, err));
+    } catch (err) {
+      await this.failAdoption(run, err);
+    }
+  }
+
+  private async failAdoption(run: WorkflowRun, err: unknown): Promise<void> {
+    this.log.error("could not adopt the surviving stage; failing run", {
+      workflowRunId: run.workflowRunId,
+      err: err instanceof Error ? err.message : String(err),
+    });
+    run.status = "failed";
+    run.currentStage = null;
+    delete run.parkedReason;
+    delete run.parked;
+    await this.writeAggregate(run);
   }
 }
 

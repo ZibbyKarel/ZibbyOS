@@ -52,6 +52,14 @@ type ChatTurnEvent =
   | { conversationId: string; turnId: string; type: "delta"; text: string }
   | { conversationId: string; turnId: string; type: "tool"; tool: ChatToolEvent }
   | { conversationId: string; turnId: string; type: "done"; text: string }
+  | {
+      conversationId: string;
+      turnId: string;
+      type: "snapshot";
+      text: string;
+      toolEvents: ChatToolEvent[];
+      startedAt: string;
+    }
   | { conversationId: string; turnId: string; type: "error"; message: string };
 
 const EMPTY: ChatStreamState = {
@@ -120,6 +128,8 @@ export function useChatStream(
   const bufferRef = useRef<CompletedTurn>({ turnId: "", text: "", toolEvents: [] });
 
   useEffect(() => {
+    // A new conversation never inherits the previous one's in-flight buffer.
+    bufferRef.current = { turnId: "", text: "", toolEvents: [] };
     if (!conversationId || !API_URL || typeof EventSource === "undefined") return;
 
     const source = new EventSource(
@@ -133,6 +143,8 @@ export function useChatStream(
       } catch {
         return;
       }
+      // A late frame of a conversation we already switched away from.
+      if (parsed.conversationId !== conversationId) return;
 
       // A new turn id starts a fresh accumulation buffer.
       if (bufferRef.current.turnId !== parsed.turnId) {
@@ -141,6 +153,20 @@ export function useChatStream(
       const buf = bufferRef.current;
 
       switch (parsed.type) {
+        case "snapshot":
+          // Resume of a turn already running on the server: seed (replace, so a reconnect's
+          // repeated snapshot never duplicates text) and carry on appending live frames.
+          buf.text = parsed.text;
+          buf.toolEvents = parsed.toolEvents;
+          setState({
+            forConversation: conversationId,
+            turnId: parsed.turnId,
+            text: buf.text,
+            toolEvents: buf.toolEvents,
+            streaming: true,
+            error: null,
+          });
+          break;
         case "delta":
           buf.text += parsed.text;
           setState({

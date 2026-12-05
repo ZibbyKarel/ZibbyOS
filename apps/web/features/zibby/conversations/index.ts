@@ -16,6 +16,7 @@ export {
 } from "./useZibbyConversations";
 export type {
   UseZibbyConversationsOptions,
+  ZibbyConversationStatus,
   ZibbyConversationGroup,
   ZibbyConversationItem,
   ZibbyConversations,

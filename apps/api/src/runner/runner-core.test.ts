@@ -31,6 +31,7 @@ const TestRecordSchema = z.object({
   resumeAt: z.number().int().nullable().optional(),
   limitResumeCycles: z.number().int().nonnegative().optional(),
   label: z.string().default(""),
+  engine: z.enum(["claude", "opencode"]).optional(),
 });
 type TestRecord = z.infer<typeof TestRecordSchema> & BaseRun;
 
@@ -78,7 +79,9 @@ function intentScript(cwd: string): string[] {
 function fileIntentScript(cwd: string): string[] {
   const req = JSON.stringify(path.join(cwd, "intent-request.json"));
   const dec = JSON.stringify(path.join(cwd, "intent-decision.json"));
-  const body = `const fs=require("node:fs");console.log("PROGRESS 10");fs.writeFileSync(${req},JSON.stringify({action:"payment",metrics:{"purchase.amount":1200}}));const t=setInterval(()=>{let r;try{r=fs.readFileSync(${dec},"utf8")}catch{return}clearInterval(t);let d;try{d=JSON.parse(r).decision}catch{d="deny"}if(d!=="allow")process.exit(1);console.log("PROGRESS 100");process.exit(0)},50)`;
+  const lock = JSON.stringify(path.join(cwd, "intent.lock"));
+  // The real hook holds `intent.lock` (its pid) while a request is in flight.
+  const body = `const fs=require("node:fs");console.log("PROGRESS 10");fs.writeFileSync(${lock},String(process.pid));fs.writeFileSync(${req},JSON.stringify({action:"payment",metrics:{"purchase.amount":1200}}));const t=setInterval(()=>{let r;try{r=fs.readFileSync(${dec},"utf8")}catch{return}clearInterval(t);let d;try{d=JSON.parse(r).decision}catch{d="deny"}if(d!=="allow")process.exit(1);console.log("PROGRESS 100");process.exit(0)},50)`;
   return ["-e", body];
 }
 
@@ -195,14 +198,13 @@ describe("RunnerCore", () => {
     expect(log).not.toContain("/tmp/evil");
   });
 
-  it("shutdown() kills a live child, awaits its exit + log flush, and resolves (12.9)", async () => {
+  it("shutdown() leaves a live child running and keeps its record + tail state", async () => {
     const core = new RunnerCore(dir, strategy);
     await core.init();
     const run = await core.start({
       kind: "agent",
       ownerId: "agent-longrun",
       command: NODE,
-      // Print a line (so the log has content to flush) then run forever.
       args: ["-e", "console.log('PROGRESS 1'); setInterval(() => {}, 1000)"],
       cwd: path.join(dir, "agent-longrun_sandbox"),
       extra: { label: "long" },
@@ -210,14 +212,23 @@ describe("RunnerCore", () => {
     await waitForStatus(core, run.runId, "running");
     const { pid } = core.get(run.runId);
     expect(isProcAlive(pid)).toBe(true);
+    for (let i = 0; i < 200; i++) {
+      if ((await fs.readFile(run.logFile, "utf8").catch(() => "")).length > 0) break;
+      await sleep(25);
+    }
 
-    const before = Date.now();
     await core.shutdown();
-    // Resolves promptly — well under the 5s grace, since a plain node child dies on SIGTERM.
-    expect(Date.now() - before).toBeLessThan(4000);
-    // The child is reaped and the run reconciled to `interrupted` (deliberate teardown).
-    expect(isProcAlive(pid)).toBe(false);
-    expect(core.get(run.runId).status).toBe("interrupted");
+    try {
+      expect(isProcAlive(pid)).toBe(true);
+      expect(core.get(run.runId).status).toBe("running");
+      const sidecar = JSON.parse(await fs.readFile(path.join(dir, `${run.runId}.json`), "utf8"));
+      expect(sidecar.status).toBe("running");
+      const tail = JSON.parse(await fs.readFile(path.join(dir, `${run.runId}.tail.json`), "utf8"));
+      expect(tail.offset).toBe(Buffer.byteLength("PROGRESS 1\n"));
+      expect(await fs.readFile(run.logFile, "utf8")).toBe("PROGRESS 1\n");
+    } finally {
+      process.kill(-pid, "SIGKILL");
+    }
   });
 
   it("emits status transitions and log-append signals to subscribers (SSE push)", async () => {
@@ -499,6 +510,7 @@ describe("RunnerCore", () => {
         bin,
         [
           "#!/bin/sh",
+          `echo $$ > "${path.join(cwd, "intent.lock")}"`,
           `echo '{"action":"delete"}' > "${path.join(cwd, "intent-request.json")}"`,
           `while [ ! -f "${path.join(cwd, "intent-decision.json")}" ]; do sleep 0.05; done`,
           "echo released",
@@ -1130,6 +1142,23 @@ describe("RunnerCore", () => {
    * run to `interrupted`, which under suite-wide load made
    * "survives a restart (init)" fail intermittently.
    */
+  /** The persisted sidecar (what a restart reads) says paused-limit with its resume time. */
+  async function waitForPausedSidecar(runId: string, timeoutMs = 5000): Promise<void> {
+    const start = Date.now();
+    for (;;) {
+      const raw = await fs.readFile(path.join(dir, `${runId}.json`), "utf8").catch(() => "");
+      try {
+        const side = JSON.parse(raw) as { status?: string; resumeAt?: number };
+        if (side.status === "paused-limit" && side.resumeAt != null) return;
+      } catch {
+        // missing or mid-write
+      }
+      if (Date.now() - start > timeoutMs)
+        throw new Error(`paused sidecar never written for ${runId}`);
+      await sleep(20);
+    }
+  }
+
   async function waitForPendingSpec(runId: string, timeoutMs = 5000): Promise<void> {
     const start = Date.now();
     for (;;) {
@@ -1426,8 +1455,10 @@ describe("RunnerCore", () => {
     await waitForStatus(core, run.runId, "paused-limit");
     await waitForResumeAt(core, run.runId);
     // The pending spec is what makes the restart resumable rather than
-    // interrupted, and it is written async — wait for the FILE, not just memory.
+    // interrupted, and it is written async — wait for what a restart actually reads:
+    // the pending spec file AND the sidecar carrying paused-limit + resumeAt.
     await waitForPendingSpec(run.runId);
+    await waitForPausedSidecar(run.runId);
 
     // A fresh core over the same dir rebuilds the registry from disk.
     const core2 = new RunnerCore(
@@ -1612,5 +1643,667 @@ describe("operator token never reaches agent processes", () => {
     expect("ZIBBY_OPERATOR_TOKEN_FILE" in env).toBe(false);
     expect(env.FOO).toBe("bar");
     expect(env[INTENT_DIR_ENV]).toBe("/tmp/run");
+  });
+});
+
+describe("RunnerCore durable output file", () => {
+  let dir: string;
+  const exists = (f: string) =>
+    fs.access(f).then(
+      () => true,
+      () => false,
+    );
+  async function until(cond: () => Promise<boolean> | boolean, timeoutMs = 6000): Promise<void> {
+    const start = Date.now();
+    while (!(await cond())) {
+      if (Date.now() - start > timeoutMs) throw new Error("until: timed out");
+      await sleep(25);
+    }
+  }
+  const sleeper = "setInterval(()=>{},1000)";
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "runner-durable-"));
+  });
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
+  it("holds raw stdout and stderr interleaved in order while live; both files vanish on settle", async () => {
+    const core = new RunnerCore(dir, strategy);
+    await core.init();
+    const body = `process.stdout.write("A\\n");process.stderr.write("B\\n");process.stdout.write("C\\n");${sleeper}`;
+    const run = await core.start({
+      kind: "agent",
+      ownerId: "dur-io",
+      command: NODE,
+      args: ["-e", body],
+      cwd: path.join(dir, "dur-io_sandbox"),
+      extra: { label: "x" },
+    });
+    const out = path.join(dir, `${run.runId}.out`);
+    await until(async () => (await fs.readFile(out, "utf8").catch(() => "")) === "A\nB\nC\n");
+    await until(() => exists(path.join(dir, `${run.runId}.tail.json`)));
+    await until(async () => (await fs.readFile(run.logFile, "utf8")) === "A\nB\nC\n");
+    core.cancel(run.runId);
+    await waitForStatus(core, run.runId, "interrupted");
+    await until(async () => !(await exists(out)));
+    expect(await exists(path.join(dir, `${run.runId}.tail.json`))).toBe(false);
+    expect(await fs.readFile(run.logFile, "utf8")).toBe("A\nB\nC\n");
+  });
+
+  it("snapshots the byte offset of consumed lines (multi-byte) and the log size", async () => {
+    const core = new RunnerCore(dir, strategy);
+    await core.init();
+    const lines = ["line 1", "řádek 2 ✓", "line 3"];
+    const body = `process.stdout.write(${JSON.stringify(lines.map((l) => `${l}\n`).join(""))});${sleeper}`;
+    const run = await core.start({
+      kind: "agent",
+      ownerId: "dur-snap",
+      command: NODE,
+      args: ["-e", body],
+      cwd: path.join(dir, "dur-snap_sandbox"),
+      extra: { label: "x" },
+    });
+    const expected = Buffer.byteLength(lines.map((l) => `${l}\n`).join(""));
+    expect(expected).toBeGreaterThan(lines.join("\n").length + 1);
+    const { readTailState } = await import("./run-durable");
+    await until(async () => (await readTailState(dir, run.runId))?.offset === expected);
+    const state = await readTailState(dir, run.runId);
+    expect(state?.outputFile).toBe(path.join(dir, `${run.runId}.out`));
+    expect(state?.logSize).toBe((await fs.stat(run.logFile)).size);
+    core.cancel(run.runId);
+    await waitForStatus(core, run.runId, "interrupted");
+  });
+
+  it("counts a result line's cost exactly once", async () => {
+    const core = new RunnerCore(
+      dir,
+      strategy,
+      undefined,
+      undefined,
+      undefined,
+      formatClaudeStreamLine,
+    );
+    await core.init();
+    const line = JSON.stringify({
+      type: "result",
+      subtype: "success",
+      is_error: false,
+      result: "ok",
+      total_cost_usd: 0.25,
+    });
+    const run = await core.start({
+      kind: "agent",
+      ownerId: "dur-cost",
+      command: NODE,
+      args: ["-e", `console.log(${JSON.stringify(line)});console.log("PROGRESS 100")`],
+      cwd: path.join(dir, "dur-cost_sandbox"),
+      extra: { label: "x" },
+    });
+    await waitForStatus(core, run.runId, "done");
+    expect(core.get(run.runId).costUsd).toBe(0.25);
+  });
+
+  it("delete() of a live run removes its .out and .tail.json and stops snapshotting", async () => {
+    const core = new RunnerCore(dir, strategy);
+    await core.init();
+    const run = await core.start({
+      kind: "agent",
+      ownerId: "dur-del",
+      command: NODE,
+      args: ["-e", `console.log("hi");${sleeper}`],
+      cwd: path.join(dir, "dur-del_sandbox"),
+      extra: { label: "x" },
+    });
+    const out = path.join(dir, `${run.runId}.out`);
+    const tail = path.join(dir, `${run.runId}.tail.json`);
+    await until(() => exists(tail));
+    await core.delete(run.runId);
+    await sleep(1400); // longer than one snapshot interval
+    expect(await exists(out)).toBe(false);
+    expect(await exists(tail)).toBe(false);
+  });
+
+  it("onExit(undefined) settles from the stream's verdict instead of an exit code", async () => {
+    const core = new RunnerCore(dir, strategy);
+    await core.init();
+    const run = await core.start({
+      kind: "agent",
+      ownerId: "dur-exit",
+      command: NODE,
+      args: ["-e", `console.log("PROGRESS 100");${sleeper}`],
+      cwd: path.join(dir, "dur-exit_sandbox"),
+      extra: { label: "x" },
+    });
+    await until(async () => (await fs.readFile(run.logFile, "utf8")).includes("PROGRESS 100"));
+    const handles = (
+      core as unknown as {
+        runs: Map<string, { onExit?: (c: number | null | undefined) => Promise<void> }>;
+      }
+    ).runs;
+    await handles.get(run.runId)?.onExit?.(undefined);
+    expect(core.get(run.runId).status).toBe("done");
+    process.kill(-run.pid, "SIGKILL");
+  });
+});
+
+describe("RunnerCore durable restart (shutdown leaves children alive; boot reattaches)", () => {
+  let dir: string;
+  const cores: RunnerCore<TestRecord>[] = [];
+  const pids: number[] = [];
+  const exists = (f: string) =>
+    fs.access(f).then(
+      () => true,
+      () => false,
+    );
+  async function until(cond: () => Promise<boolean> | boolean, timeoutMs = 8000): Promise<void> {
+    const start = Date.now();
+    while (!(await cond())) {
+      if (Date.now() - start > timeoutMs) throw new Error("until: timed out");
+      await sleep(25);
+    }
+  }
+  const sleeper = "setInterval(()=>{},1000)";
+  const mk = (...args: ConstructorParameters<typeof RunnerCore<TestRecord>>) => {
+    const core = new RunnerCore<TestRecord>(...args);
+    cores.push(core);
+    return core;
+  };
+  const resultLine = (cost: number, subtype = "success") =>
+    JSON.stringify({
+      type: "result",
+      subtype,
+      is_error: subtype !== "success",
+      result: "ok",
+      total_cost_usd: cost,
+    });
+  const spec = (owner: string, body: string[], extra: Record<string, unknown> = {}) => ({
+    kind: "agent" as const,
+    ownerId: owner,
+    command: NODE,
+    args: body,
+    cwd: path.join(dir, `${owner}_sandbox`),
+    extra: { label: "x" },
+    ...extra,
+  });
+  const tailPath = (runId: string) => path.join(dir, `${runId}.tail.json`);
+  const readTail = async (runId: string) => JSON.parse(await fs.readFile(tailPath(runId), "utf8"));
+  /** Start a run on `core`, wait for its first tail state, then "quit the API". */
+  async function startAndQuit(
+    core: RunnerCore<TestRecord>,
+    s: ReturnType<typeof spec>,
+    ready?: (runId: string) => Promise<boolean>,
+  ) {
+    const run = await core.start(s);
+    pids.push(run.pid);
+    await until(
+      async () => (await exists(tailPath(run.runId))) && (!ready || (await ready(run.runId))),
+    );
+    await core.shutdown();
+    return run;
+  }
+  const logOf = (logFile: string) => fs.readFile(logFile, "utf8");
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "runner-restart-"));
+  });
+  afterEach(async () => {
+    for (const pid of pids.splice(0)) {
+      try {
+        process.kill(-pid, "SIGKILL");
+      } catch {
+        /* gone */
+      }
+    }
+    await Promise.all(cores.splice(0).map((c) => c.shutdown().catch(() => {})));
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
+  it("reattaches a live run: the log has every line exactly once and one done event", async () => {
+    const body = `let i=1;const t=setInterval(()=>{console.log("L"+i);if(i++===6){clearInterval(t);console.log("PROGRESS 100")}},100)`;
+    const core1 = mk(dir, strategy);
+    await core1.init();
+    const run = await core1.start(spec("re-dup", ["-e", body]));
+    pids.push(run.pid);
+    await until(async () => (await logOf(run.logFile)).includes("L3"));
+    await core1.shutdown();
+
+    const core2 = mk(dir, strategy);
+    const statuses: string[] = [];
+    core2.onStatus((r) => {
+      if (r.runId === run.runId) statuses.push(r.status);
+    });
+    await core2.init();
+    await waitForStatus(core2, run.runId, "done");
+    await sleep(300);
+    expect(statuses.filter((s) => s === "done")).toHaveLength(1);
+    const lines = (await logOf(run.logFile)).split("\n").filter(Boolean);
+    expect(lines.filter((l) => /^L\d$/.test(l))).toEqual(["L1", "L2", "L3", "L4", "L5", "L6"]);
+    expect(core2.get(run.runId).exitCode).toBeUndefined();
+  });
+
+  it("never double-counts a result line's cost across a restart (fresh or stale snapshot)", async () => {
+    for (const stale of [false, true]) {
+      const body = `console.log(${JSON.stringify(resultLine(0.5))});setTimeout(()=>process.exit(0),1500)`;
+      const core1 = mk(dir, strategy, undefined, undefined, undefined, formatClaudeStreamLine);
+      await core1.init();
+      const run = await startAndQuit(core1, spec(`re-cost-${stale}`, ["-e", body]), async (id) => {
+        return (await fs.readFile(path.join(dir, `${id}.log`), "utf8").catch(() => "")).length > 0;
+      });
+      if (stale) {
+        // A snapshot taken before the result line was handled: offset 0, no cost.
+        const t = await readTail(run.runId);
+        await fs.writeFile(
+          tailPath(run.runId),
+          JSON.stringify({
+            ...t,
+            offset: 0,
+            logSize: 0,
+            costUsd: undefined,
+            completion: "unknown",
+          }),
+        );
+      }
+      const core2 = mk(dir, strategy, undefined, undefined, undefined, formatClaudeStreamLine);
+      await core2.init();
+      await waitForStatus(core2, run.runId, "done");
+      expect(core2.get(run.runId).costUsd).toBe(0.5);
+    }
+  });
+
+  describe("settles from the file when the child finished while the API was down", () => {
+    async function settle(
+      owner: string,
+      body: string,
+      mkOpts: { limit?: boolean; engine?: "opencode" } = {},
+    ) {
+      const mkCore = () =>
+        mk(
+          dir,
+          strategy,
+          mkOpts.limit ? () => {} : undefined,
+          undefined,
+          undefined,
+          formatClaudeStreamLine,
+        );
+      const core1 = mkCore();
+      await core1.init();
+      const extra =
+        mkOpts.engine === "opencode" ? { engine: "opencode" as const, opencodeConfig: "{}" } : {};
+      const run = await startAndQuit(core1, spec(owner, ["-e", body], extra));
+      await until(() => !isProcAlive(run.pid));
+      const core2 = mkCore();
+      await core2.init();
+      return { run, core2 };
+    }
+    const sleepThen = (lines: string[], ms = 700) =>
+      `${lines.map((l) => `console.log(${JSON.stringify(l)});`).join("")}setTimeout(()=>{},${ms})`;
+
+    it("done on a successful stream result", async () => {
+      const { run, core2 } = await settle("st-ok", sleepThen([resultLine(0.1)], 500));
+      expect(core2.get(run.runId).status).toBe("done");
+      expect(await exists(tailPath(run.runId))).toBe(false);
+    });
+    it("interrupted when it died without a result", async () => {
+      const { run, core2 } = await settle("st-dead", sleepThen(["hello"], 500));
+      expect(core2.get(run.runId).status).toBe("interrupted");
+      expect(core2.get(run.runId).exitCode).toBeUndefined();
+    });
+    it("error when the result succeeded but the agent reported ZIBBY_STATUS: blocked", async () => {
+      const { run, core2 } = await settle(
+        "st-blocked",
+        sleepThen(["ZIBBY_STATUS: blocked no permission", resultLine(0.1)], 500),
+      );
+      expect(core2.get(run.runId).status).toBe("error");
+    });
+    it("opencode step_finish stop -> done, tool-calls last -> interrupted", async () => {
+      const finish = (reason: string) =>
+        JSON.stringify({
+          type: "step_finish",
+          sessionID: "s",
+          part: { type: "step-finish", reason },
+        });
+      const ok = await settle("st-oc-ok", sleepThen([finish("tool-calls"), finish("stop")], 500), {
+        engine: "opencode",
+      });
+      expect(ok.core2.get(ok.run.runId).status).toBe("done");
+      const mid = await settle("st-oc-mid", sleepThen([finish("tool-calls")], 500), {
+        engine: "opencode",
+      });
+      expect(mid.core2.get(mid.run.runId).status).toBe("interrupted");
+    });
+    it("a limit line without a success is interrupted, never paused-limit", async () => {
+      const { run, core2 } = await settle(
+        "st-limit",
+        sleepThen(["Claude usage limit reached | 1780833600"], 500),
+        { limit: true },
+      );
+      expect(core2.get(run.runId).status).toBe("interrupted");
+      expect(await exists(path.join(dir, `${run.runId}.pending.json`))).toBe(false);
+    });
+  });
+
+  it("a reused pid (fingerprint mismatch) is treated as dead: settles from the file, never signalled", async () => {
+    const core1 = mk(dir, strategy);
+    await core1.init();
+    const run = await startAndQuit(core1, spec("re-reuse", ["-e", `console.log("hi");${sleeper}`]));
+    const t = await readTail(run.runId);
+    await fs.writeFile(
+      tailPath(run.runId),
+      JSON.stringify({ ...t, pidFingerprint: "not-this-process" }),
+    );
+    const core2 = mk(dir, strategy);
+    await core2.init();
+    expect(core2.get(run.runId).status).toBe("interrupted");
+    await sleep(300);
+    expect(isProcAlive(run.pid)).toBe(true); // not ours: never signalled
+  });
+
+  it("an unknown liveness keeps the run running (no settle/kill/emit) until it resolves", async () => {
+    const release = path.join(dir, "release-unknown");
+    const body = `const fs=require("fs");console.log("hi");setInterval(()=>{if(fs.existsSync(${JSON.stringify(release)}))process.exit(0)},50)`;
+    const core1 = mk(dir, strategy);
+    await core1.init();
+    const run = await startAndQuit(core1, spec("re-unknown", ["-e", body]));
+    let verdict: "unknown" | "alive" | "dead" = "unknown";
+    const core2 = mk(dir, strategy, undefined, undefined, undefined, undefined, undefined, {
+      liveness: async () => verdict,
+      recheckMs: 50,
+      livenessMs: 50,
+    });
+    const emitted: string[] = [];
+    core2.onStatus((r) => emitted.push(r.status));
+    await core2.init();
+    await sleep(800); // ps "failed": nothing is proven
+    expect(core2.get(run.runId).status).toBe("running");
+    expect(emitted).toEqual([]);
+    expect(isProcAlive(run.pid)).toBe(true);
+    verdict = "alive";
+    await sleep(400);
+    expect(core2.get(run.runId).status).toBe("running");
+    verdict = "dead"; // the next fingerprint re-check proves it
+    await waitForStatus(core2, run.runId, "interrupted");
+    expect(emitted).toEqual(["interrupted"]);
+    expect(isProcAlive(run.pid)).toBe(true); // proven-dead settles; it never signals
+  });
+
+  describe("operator teardown of a reattached run re-verifies the pid first", () => {
+    async function reattach(owner: string, initial: "unknown" | "alive" | "dead") {
+      const core1 = mk(dir, strategy);
+      await core1.init();
+      const run = await startAndQuit(core1, spec(owner, ["-e", `console.log("hi");${sleeper}`]));
+      const state = { verdict: initial };
+      const core2 = mk(dir, strategy, undefined, undefined, undefined, undefined, undefined, {
+        liveness: async () => state.verdict,
+      });
+      await core2.init();
+      return { run, core2, state };
+    }
+
+    it("liveness unknown: cancel signals nothing and the run stays", async () => {
+      const { run, core2 } = await reattach("td-unknown", "unknown");
+      core2.cancel(run.runId);
+      await sleep(500);
+      expect(isProcAlive(run.pid)).toBe(true);
+      expect(core2.get(run.runId).status).toBe("running");
+      await core2.delete(run.runId); // delete must not signal either
+      await sleep(300);
+      expect(isProcAlive(run.pid)).toBe(true);
+    });
+
+    it("liveness alive: cancel signals the group and the run lands interrupted", async () => {
+      const { run, core2 } = await reattach("td-alive", "alive");
+      core2.cancel(run.runId);
+      await waitForStatus(core2, run.runId, "interrupted");
+      await until(() => !isProcAlive(run.pid));
+    });
+
+    it("liveness dead (pid reused since boot): cancel settles without signalling", async () => {
+      const { run, core2, state } = await reattach("td-dead", "alive");
+      state.verdict = "dead";
+      core2.cancel(run.runId);
+      await waitForStatus(core2, run.runId, "interrupted");
+      await sleep(300);
+      expect(isProcAlive(run.pid)).toBe(true);
+    });
+  });
+
+  it("a reattached run whose process vanished settles even while liveness stays unknown (ESRCH)", async () => {
+    const core1 = mk(dir, strategy);
+    await core1.init();
+    const run = await startAndQuit(core1, spec("re-esrch", ["-e", `console.log("hi");${sleeper}`]));
+    const core2 = mk(dir, strategy, undefined, undefined, undefined, undefined, undefined, {
+      liveness: async () => "unknown",
+      recheckMs: 50,
+    });
+    await core2.init();
+    expect(core2.get(run.runId).status).toBe("running");
+    process.kill(-run.pid, "SIGKILL");
+    await waitForStatus(core2, run.runId, "interrupted");
+  });
+
+  it("does not re-route an INTENT line replayed from a stale snapshot", async () => {
+    const body = `console.log('INTENT {"action":"payment"}');${sleeper}`;
+    const core1 = mk(dir, strategy, undefined, () => {});
+    await core1.init();
+    const run = await startAndQuit(
+      core1,
+      spec("re-stale-intent", ["-e", body]),
+      async (id) => (await readTail(id)).offset > 0,
+    );
+    const t = await readTail(run.runId);
+    await fs.writeFile(tailPath(run.runId), JSON.stringify({ ...t, offset: 0, logSize: 0 }));
+    const seen: string[] = [];
+    const core2 = mk(dir, strategy, undefined, (id) => {
+      seen.push(id);
+    });
+    await core2.init();
+    await sleep(600);
+    expect(seen).toEqual([]);
+  });
+
+  it("an awaiting-approval run survives shutdown; resume releases it, cancel denies and kills it", async () => {
+    for (const mode of ["resume", "cancel"] as const) {
+      const onIntent = (c: RunnerCore<TestRecord>) => (runId: string) => {
+        void c.holdForApproval(runId);
+      };
+      const ref: { c?: RunnerCore<TestRecord> } = {};
+      const core1 = mk(dir, strategy, undefined, (id) =>
+        onIntent(ref.c as RunnerCore<TestRecord>)(id),
+      );
+      ref.c = core1;
+      await core1.init();
+      const cwd = path.join(dir, `held-${mode}`);
+      const run = await core1.start({
+        kind: "agent",
+        ownerId: `held-${mode}`,
+        command: NODE,
+        args: fileIntentScript(cwd),
+        cwd,
+        extra: { label: "x" },
+      });
+      pids.push(run.pid);
+      await waitForStatus(core1, run.runId, "awaiting-approval", 15000);
+      await until(() => exists(tailPath(run.runId)));
+      await core1.shutdown();
+
+      const ref2: { c?: RunnerCore<TestRecord> } = {};
+      const seen: string[] = [];
+      const core2 = mk(dir, strategy, undefined, (id) => {
+        seen.push(id);
+      });
+      ref2.c = core2;
+      await core2.init();
+      expect(core2.get(run.runId).status).toBe("awaiting-approval");
+      expect(isProcAlive(run.pid)).toBe(true);
+      await sleep(600); // the watcher is armed but the request was consumed once already
+      expect(seen).toEqual([]);
+      if (mode === "resume") {
+        await core2.resume(run.runId);
+        await waitForStatus(core2, run.runId, "done", 15000);
+      } else {
+        core2.cancel(run.runId);
+        await waitForStatus(core2, run.runId, "interrupted");
+        await until(() => !isProcAlive(run.pid));
+      }
+    }
+  }, 40000);
+
+  describe("stale gate files", () => {
+    it("drops an intent-request whose lock holder is dead without calling onIntent", async () => {
+      const seen: string[] = [];
+      const core = mk(dir, strategy, undefined, (id) => {
+        seen.push(id);
+      });
+      await core.init();
+      const cwd = path.join(dir, "gate-dead");
+      const run = await core.start(spec("gate-dead", ["-e", sleeper], { cwd }));
+      pids.push(run.pid);
+      const gone = (await import("node:child_process")).spawnSync(NODE, ["-e", ""]);
+      await fs.writeFile(path.join(cwd, "intent.lock"), String(gone.pid));
+      await fs.writeFile(
+        path.join(cwd, "intent-request.json"),
+        JSON.stringify({ action: "payment", metrics: { "purchase.amount": 1 } }),
+      );
+      await until(async () => !(await exists(path.join(cwd, "intent-request.json"))));
+      await sleep(400);
+      expect(seen).toEqual([]);
+      expect(await exists(path.join(cwd, "intent.lock"))).toBe(false);
+    });
+
+    it("drops an intent-request with no lock at all (the hook is gone)", async () => {
+      const seen: string[] = [];
+      const core = mk(dir, strategy, undefined, (id) => {
+        seen.push(id);
+      });
+      await core.init();
+      const cwd = path.join(dir, "gate-nolock");
+      const run = await core.start(spec("gate-nolock", ["-e", sleeper], { cwd }));
+      pids.push(run.pid);
+      await fs.writeFile(
+        path.join(cwd, "intent-request.json"),
+        JSON.stringify({ action: "payment" }),
+      );
+      await until(async () => !(await exists(path.join(cwd, "intent-request.json"))));
+      await sleep(400);
+      expect(seen).toEqual([]);
+    });
+
+    it("routes a live-holder request exactly once", async () => {
+      const seen: string[] = [];
+      const core = mk(dir, strategy, undefined, (id) => {
+        seen.push(id);
+      });
+      await core.init();
+      const cwd = path.join(dir, "gate-live");
+      const run = await core.start(spec("gate-live", ["-e", sleeper], { cwd }));
+      pids.push(run.pid);
+      await fs.writeFile(path.join(cwd, "intent.lock"), String(process.pid));
+      await fs.writeFile(
+        path.join(cwd, "intent-request.json"),
+        JSON.stringify({ action: "payment", metrics: { "purchase.amount": 1 } }),
+      );
+      await until(() => seen.length > 0);
+      await sleep(600);
+      expect(seen).toEqual([run.runId]);
+    });
+  });
+
+  it("a secondary instance mirrors a reattachable run read-only: no tailer, no write, no kill", async () => {
+    const core1 = mk(dir, strategy);
+    await core1.init();
+    const run = await startAndQuit(
+      core1,
+      spec("re-secondary", ["-e", `console.log("hi");${sleeper}`]),
+    );
+    const sidecarFile = path.join(dir, `${run.runId}.json`);
+    const before = await fs.readFile(sidecarFile, "utf8");
+    const tailBefore = await fs.readFile(tailPath(run.runId), "utf8");
+    process.env.ZIBBY_ROLE = "secondary";
+    initInstanceRole({ port: 0 });
+    try {
+      const core2 = mk(dir, strategy);
+      await core2.init();
+      expect(core2.get(run.runId).status).toBe("running");
+      const handle = (
+        core2 as unknown as { runs: Map<string, { tailer?: unknown; log?: unknown }> }
+      ).runs.get(run.runId);
+      expect(handle?.tailer).toBeUndefined();
+      expect(handle?.log).toBeUndefined();
+      process.kill(-run.pid, "SIGKILL"); // died while a secondary watches: it must not settle
+      await sleep(1300);
+      expect(core2.get(run.runId).status).toBe("running");
+      expect(await fs.readFile(sidecarFile, "utf8")).toBe(before);
+      expect(await fs.readFile(tailPath(run.runId), "utf8")).toBe(tailBefore);
+    } finally {
+      delete process.env.ZIBBY_ROLE;
+      resetInstanceRoleForTest();
+    }
+  });
+
+  it("a running sidecar with NO tail state keeps the pgid monitor", async () => {
+    const { spawn } = await import("node:child_process");
+    const child = spawn(NODE, ["-e", sleeper], { detached: true, stdio: "ignore" });
+    child.unref();
+    const pid = child.pid as number;
+    pids.push(pid);
+    const runId = `legacy_1780000000000_${pid}`;
+    await fs.writeFile(
+      path.join(dir, `${runId}.json`),
+      JSON.stringify({
+        runId,
+        kind: "agent",
+        status: "running",
+        pct: 5,
+        cwd: path.join(dir, "legacy"),
+        startedAt: new Date().toISOString(),
+        pid,
+        pgid: pid,
+        logFile: path.join(dir, `${runId}.log`),
+      }),
+    );
+    const core = mk(dir, strategy);
+    await core.init();
+    expect(core.get(runId).status).toBe("running");
+    process.kill(-pid, "SIGKILL");
+    await waitForStatus(core, runId, "interrupted");
+  });
+
+  it("a limit pause raced by resume() does not lose the respawned run's .out / .tail.json", async () => {
+    const marker = path.join(dir, "limit-marker");
+    const body = `const fs=require("fs");if(!fs.existsSync(${JSON.stringify(marker)})){fs.writeFileSync(${JSON.stringify(marker)},"1");console.log("Claude usage limit reached | 1780833600");process.exit(1)}console.log("second");${sleeper}`;
+    const ref: { c?: RunnerCore<TestRecord> } = {};
+    const core = mk(dir, strategy, () => {});
+    ref.c = core;
+    core.onStatus((r) => {
+      if (r.status === "paused-limit") void core.resume(r.runId);
+    });
+    await core.init();
+    const run = await core.start(spec("re-race", ["-e", body]));
+    pids.push(run.pid);
+    await until(async () => (await logOf(run.logFile)).includes("second"));
+    await sleep(500);
+    pids.push(core.get(run.runId).pid);
+    expect(await exists(path.join(dir, `${run.runId}.out`))).toBe(true);
+    await until(() => exists(tailPath(run.runId)));
+  });
+
+  it("writes no tail snapshot before the pid fingerprint is resolved", async () => {
+    const core = mk(dir, strategy);
+    await core.init();
+    const run = await core.start(spec("re-fp", ["-e", `console.log("hi");${sleeper}`]));
+    pids.push(run.pid);
+    const handles = (core as unknown as { runs: Map<string, Record<string, unknown>> }).runs;
+    const handle = handles.get(run.runId) as {
+      pidFingerprint?: string;
+      tailWrites?: Promise<void>;
+    };
+    await until(() => exists(tailPath(run.runId)));
+    await fs.rm(tailPath(run.runId));
+    handle.pidFingerprint = undefined;
+    (core as unknown as { snapshotTailState(h: unknown): void }).snapshotTailState(handle);
+    await handle.tailWrites;
+    expect(await exists(tailPath(run.runId))).toBe(false);
   });
 });

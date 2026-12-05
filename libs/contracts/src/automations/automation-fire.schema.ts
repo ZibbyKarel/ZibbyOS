@@ -11,6 +11,10 @@ export type AutomationFireStatus = z.infer<typeof AutomationFireStatusSchema>;
 export const AutomationFireSourceSchema = z.enum(["cron", "manual", "signal"]);
 export type AutomationFireSource = z.infer<typeof AutomationFireSourceSchema>;
 
+/** Why a cron fire ran outside its normal minute tick (additive; `source` stays `cron`). */
+export const AutomationFireReasonSchema = z.enum(["rerun-after-restart", "catch-up"]);
+export type AutomationFireReason = z.infer<typeof AutomationFireReasonSchema>;
+
 /**
  * One fire of an automation (cron, manual trigger or signal), stored as
  * `automation-fires/<automationId>/<id>.json` next to a plain-text `<id>.log`.
@@ -27,6 +31,10 @@ export const AutomationFireSchema = z.object({
   result: z.string().optional(),
   error: z.string().optional(),
   runRef: z.string().optional(),
+  /** Set when the fire re-ran an interrupted one or covered a slot missed during downtime. */
+  reason: AutomationFireReasonSchema.optional(),
+  /** The interrupted fire this one re-ran (reason `rerun-after-restart`). */
+  rerunOf: z.string().optional(),
 });
 export type AutomationFire = z.infer<typeof AutomationFireSchema>;
 

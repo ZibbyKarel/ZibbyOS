@@ -42,4 +42,26 @@ describe("detectLimit", () => {
   it("does not treat an unrelated number like 4291 as a 429", () => {
     expect(detectLimit("processed 4291 rows").hit).toBe(false);
   });
+
+  // The runner now scans one output line at a time (tailFile), so every pattern, reset
+  // included, must live on a single line.
+  it("matches every limit form from one line of a stream, reset epoch included", () => {
+    const lines = [
+      '{"type":"result","is_error":true,"result":"Claude usage limit reached | 1780833600"}',
+      "You've hit your 5-hour limit · resets 6pm Resets at 2026-11-27T17:10:00.000Z.",
+      "Claude AI usage limit reached",
+    ];
+    expect(lines.map((l) => detectLimit(l).hit)).toEqual([true, true, true]);
+    expect(detectLimit(lines[0] ?? "").resetsAt).toBe(1_780_833_600_000);
+    expect(detectLimit(lines[1] ?? "").resetsAt).toBe(Date.parse("2026-11-27T17:10:00.000Z"));
+  });
+
+  it("does not stitch a hit together across lines (a reset on the next line is not read)", () => {
+    expect(
+      detectLimit("You've hit your weekly limit\nResets at 2026-11-27T17:10:00.000Z."),
+    ).toEqual({
+      hit: true,
+      resetsAt: null,
+    });
+  });
 });

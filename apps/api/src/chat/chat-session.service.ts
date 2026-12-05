@@ -1,11 +1,14 @@
-import { randomUUID } from "node:crypto";
 import { externalSkillPrompt } from "../external-skills/skill-repo";
 import { type ChildProcess, spawn } from "node:child_process";
+import { closeSync, openSync } from "node:fs";
 import { agentBaseEnv } from "../shared/agent-env";
 import { resolveVaultDir } from "../shared/data-dir";
+import { isPrimaryInstance } from "../shared/instance-role";
 import { promises as fs } from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import {
+  ConflictException,
   Inject,
   Injectable,
   Logger,
@@ -23,7 +26,10 @@ import {
   type ChatMessage,
   type ChatModel,
   ChatModelSchema,
-  type ChatToolEvent,
+  type ChatQueue,
+  type ChatResumeQueueResult,
+  type ChatSessionState,
+  type ChatTurnOutcome,
   type Project,
   type SendChatMessageBody,
   type SendChatMessageResult,
@@ -52,6 +58,7 @@ import { buildAttachmentPromptSection } from "./chat-attachment-prompt";
 import { ChatEventsService } from "./chat-events.service";
 import { CHAT_APPROVAL_WAIT_MS, ChatGateService } from "./chat-gate.service";
 import { ChatMcpAuthService } from "./chat-mcp-auth.service";
+import { toSessionState } from "./chat-session-state";
 import { buildAgentChatPrompt, chatAgentReadTools } from "./chat-agent-prompt";
 import { buildChatPrompt } from "./chat-persona";
 import {
@@ -63,15 +70,20 @@ import {
   opencodeChatEnv,
   parseOpencodeChatLine,
 } from "./chat-opencode";
-import { type ChatStreamEvent, parseChatStreamLine } from "./chat-stream-parser";
+import { parseChatStreamLine } from "./chat-stream-parser";
+import { ChatTurnPipeline, mergeToolEvent } from "./chat-turn-pipeline";
+import { type ChatTurnRecord, ChatTurnStore, processFingerprint } from "./chat-turn.store";
+import { tailFile } from "./chat-turn-tail";
+import { type ChatTurnProfile, DEFAULT_TURN_PROFILE } from "./chat-turn-profile";
 import {
   type OpencodeEventServer,
   startOpencodeEventServer,
   sweepOrphanEventServers,
 } from "./opencode-event-stream";
-import { type ChatCreateTaskMeta, ChatToolResultRegistry } from "./chat-tool-result.registry";
+import { ChatToolResultRegistry } from "./chat-tool-result.registry";
 import { describeTarget } from "./chat-tools.service";
-import { CHAT_DIR, ChatTranscriptStore } from "./chat-transcript.store";
+import { CHAT_DIR, ChatTranscriptStore, type QueuedTurn } from "./chat-transcript.store";
+import type { ChatTurnEvent } from "./chat-events.service";
 
 /** How to spawn a non-default (opencode) turn; absent = `claude` with the API's env. */
 export interface ChatSpawnOptions {
@@ -100,6 +112,42 @@ export interface ChatTurnTags {
   model?: ChatModel;
 }
 
+/** An interactive turn running detached from this API: its record, pipeline and tailer. */
+interface DurableTurn {
+  record: ChatTurnRecord;
+  pipeline: ChatTurnPipeline;
+  tailer?: { stop(): Promise<void>; drain(): Promise<void> };
+  poll?: NodeJS.Timeout;
+  unsubscribe: () => void;
+  /** Set once settling began — settle is idempotent. */
+  settling?: Promise<void>;
+}
+
+/** Context handed from `runTurn` to {@link ChatSessionService.startDurableTurn}. */
+interface DurableTurnStart {
+  conversationId: string;
+  turnId: string;
+  text: string;
+  teamId?: string;
+  tags?: ChatTurnTags;
+  engine: Awaited<ReturnType<typeof resolveRunEngine>>;
+  sessionId: string | null;
+  tier?: ChatModel;
+  clearTurnState: () => void;
+}
+
+/** Deterministic id of a turn's user message, so a replayed queue entry is recognisable. */
+const userMessageId = (turnId: string): string => `msg_${turnId}`;
+
+/** How a `runTurn` call ended: `started` = a durable turn now runs on its own and settles later. */
+type TurnRunOutcome = "done" | "error" | "started";
+
+/** How often a detached turn's liveness is checked (no `close` event after a re-attach). */
+const DURABLE_POLL_MS = 500;
+const DURABLE_FINGERPRINT_MS = 15_000;
+/** A provisional (pid 0) turn record counts as a running turn for this long. */
+const PROVISIONAL_BUSY_MS = 60_000;
+
 /** Hard ceiling on one turn; a stuck `claude` is killed and the turn ends in error. */
 const TURN_TIMEOUT_MS = 120_000;
 /** Hard ceiling of one turn however many approval cards re-arm its timer (review #8). */
@@ -107,6 +155,9 @@ export const TURN_MAX_MS = 20 * 60_000;
 
 /** Grace after SIGTERM before a killed turn's process group gets SIGKILL. */
 const KILL_GRACE_MS = 3_000;
+
+/** Reply text of an interactive turn whose process vanished without a result. */
+const PROCESS_LOST = "Odpověď byla přerušena — proces se ztratil (process lost).";
 
 /** The per-turn secret configs `writeSecretFile` spills (`<prefix>_<ms>_<hex>.json`). */
 const TURN_SECRET_FILE = /^(mcp-config|opencode-chat)_\d+_[0-9a-f]+\.json$/;
@@ -224,26 +275,7 @@ function isChatMentionTarget(target: TaskTarget): target is ChatMentionTarget {
   return target.kind === "agent" || target.kind === "workflow" || target.kind === "department";
 }
 
-/**
- * Merge a newly emitted {@link ChatToolEvent} into the turn's accumulated (and
- * eventually persisted) list. When the event carries a `callId` that matches an
- * existing entry, it REPLACES that entry in place — this is how a `create_task`
- * two-phase dispatch (`started` → `ok`) collapses to a single persisted event
- * instead of leaving both the started and the finished announcement in the
- * transcript. An event without a matching `callId` (no correlation, or the
- * first sighting of one) is appended. Exported for direct unit testing.
- */
-export function mergeToolEvent(events: ChatToolEvent[], event: ChatToolEvent): ChatToolEvent[] {
-  if (event.callId) {
-    const index = events.findIndex((existing) => existing.callId === event.callId);
-    if (index !== -1) {
-      const next = events.slice();
-      next[index] = event;
-      return next;
-    }
-  }
-  return [...events, event];
-}
+export { mergeToolEvent };
 
 /**
  * The conversational engine. One operator message = one streaming `claude` CLI
@@ -272,7 +304,20 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   private readonly live = new Set<ClaudeProcess>();
   /** Per-turn `opencode serve` processes (they hold the turn's bearer tokens too). */
   private readonly liveEventServers = new Set<OpencodeEventServer>();
+  /** Interactive turns running detached from this API, keyed by conversation. */
+  private readonly durable = new Map<string, DurableTurn>();
+  /**
+   * Conversations an interactive turn has claimed (value = its turnId) from the moment the
+   * send is accepted until the turn is attached — durable.set only happens after several
+   * awaits, so this closes the race between two near-simultaneous sends.
+   */
+  private readonly reserved = new Map<string, string>();
   protected readonly model = process.env.ZIBBY_CHAT_MODEL ?? "sonnet";
+  /** Liveness-poll and tail cadence of durable turns; tests shorten them. */
+  protected durablePollMs = DURABLE_POLL_MS;
+  /** How often a live turn's process start time is re-verified with `ps` (the poll is `kill 0`). */
+  protected durableFingerprintMs = DURABLE_FINGERPRINT_MS;
+  protected durableTailMs = 150;
 
   constructor(
     private readonly store: ChatTranscriptStore,
@@ -303,25 +348,101 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly autopilot?: AutopilotService,
     // Inline approvals: rejects the turn's pending chat approvals when it ends.
     @Optional() private readonly chatGate?: ChatGateService,
+    // Durable interactive turns (records on disk); required to run an interactive turn.
+    @Optional() private readonly turns?: ChatTurnStore,
   ) {}
 
-  /** Remove per-turn secret configs a crash left behind. Only files older than any live
-   *  turn could be, so a second API on the same chat dir keeps its in-flight configs.
-   *  Also kills the per-turn `opencode serve`s a crashed API orphaned (pid files). */
+  /**
+   * Re-attach to the interactive turns a previous API left running (a live record is
+   * tailed again; a dead one is settled from its output file), then remove per-turn
+   * secret configs a crash left behind — sparing everything a live record owns. Only
+   * files older than any remote turn could be go, so a second API on the same chat dir
+   * keeps its in-flight configs. Also kills the per-turn `opencode serve`s a crashed API
+   * orphaned (pid files), except the ones a live record owns.
+   */
   async onModuleInit(): Promise<void> {
-    await sweepOrphanEventServers(this.chatDir);
+    // A secondary instance (shared/instance-role) shares this chat dir with the primary,
+    // whose turns are alive right now: re-attaching, settling, signalling a superseded
+    // record or draining a queue here would double-run a turn. Only the primary recovers.
+    if (!isPrimaryInstance()) return;
+    const attach: {
+      record: ChatTurnRecord;
+      alive: boolean;
+      proven: boolean;
+      superseded?: boolean;
+    }[] = [];
+    const keepFiles = new Set<string>();
+    const keepPids = new Set<number>();
+    for (const record of (await this.turns?.list()) ?? []) {
+      if (record.status === "settled") {
+        await this.removeTurnFiles(record);
+        continue;
+      }
+      // Unknown liveness (ps failed) is treated as alive: never settle a maybe-running turn.
+      const state = await this.turns?.liveness(record);
+      const alive = state !== "dead";
+      if (alive) {
+        for (const f of record.secretFiles) keepFiles.add(f);
+        if (record.eventServerPid) keepPids.add(record.eventServerPid);
+      }
+      attach.push({ record, alive: !!alive, proven: state === "alive" });
+    }
+    // One turn per conversation: of several running records keep the newest, supersede the rest.
+    attach.sort((a, b) => a.record.startedAt.localeCompare(b.record.startedAt));
+    const newest = new Map<string, string>();
+    for (const { record } of attach) newest.set(record.conversationId, record.turnId);
+    for (const entry of attach) {
+      if (newest.get(entry.record.conversationId) !== entry.record.turnId) {
+        entry.superseded = true;
+        for (const f of entry.record.secretFiles) keepFiles.delete(f);
+        if (entry.record.eventServerPid) keepPids.delete(entry.record.eventServerPid);
+      }
+    }
+    await sweepOrphanEventServers(this.chatDir, keepPids);
     const cutoff = Date.now() - TURN_TIMEOUT_MS - KILL_GRACE_MS;
     const names = await fs.readdir(this.chatDir).catch(() => [] as string[]);
     for (const name of names.filter((n) => TURN_SECRET_FILE.test(n))) {
       const file = path.join(this.chatDir, name);
+      if (keepFiles.has(file)) continue;
       const stat = await fs.stat(file).catch(() => undefined);
       if (stat && stat.mtimeMs < cutoff) await fs.rm(file, { force: true }).catch(() => undefined);
     }
+    for (const { record, alive, proven, superseded } of attach) {
+      try {
+        if (superseded) {
+          // Only a proven-alive process is signalled (never on unknown liveness).
+          if (proven) this.terminateGroup(record);
+          await this.attachDurable(record, false, false, "superseded");
+          continue;
+        }
+        // The settle only counts for the conversation's current turn: make this record it.
+        await this.store.updateMeta(record.conversationId, (meta) =>
+          meta.lastTurnId ? meta : { ...meta, lastTurnId: record.turnId },
+        );
+        await this.attachDurable(record, alive);
+      } catch (error) {
+        this.logger.error(`re-attach of turn ${record.turnId} failed: ${String(error)}`);
+      }
+    }
+    // Queues a crash left behind (settled but not yet handed over): start them now.
+    for (const conversationId of await this.store.drainableConversationIds().catch(() => [])) {
+      await this.drainQueue(conversationId);
+    }
   }
 
+  /**
+   * Remote turns are reaped (they are the API's own children). Interactive turns are NOT
+   * signalled: they keep running detached and the next boot re-attaches to them — only
+   * this process's tailers and pollers stop.
+   */
   onModuleDestroy(): void {
     for (const proc of this.live) killTurnProcess(proc);
     for (const server of this.liveEventServers) server.close();
+    for (const d of this.durable.values()) {
+      if (d.poll) clearInterval(d.poll);
+      void d.tailer?.stop();
+      d.unsubscribe();
+    }
   }
 
   /** The turn's project: the `#project` tag, else the project whose `gitRemote` is the
@@ -369,10 +490,73 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   async sendMessage(
     body: SendChatMessageBody,
     now: Date = new Date(),
+    profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
   ): Promise<SendChatMessageResult> {
-    // TODO 13: resolve every tag BEFORE anything is written — an unknown id must fail
-    // the request (404 in ChatController) without minting a conversation or leaving an
-    // orphan user turn.
+    // Validate every tag BEFORE anything is written or queued: an unknown id fails the
+    // request (404 in ChatController) without minting a conversation or an orphan entry.
+    const resolved = await this.resolveTurnTags(body);
+    const conversationId = await this.store.ensureConversation(body.conversationId, now);
+    const turnId = collisionResistantId("turn");
+    const entry: QueuedTurn = { turnId, body, profile, at: now.toISOString() };
+    // One turn per conversation. Check-and-claim is synchronous (no await between them),
+    // so of two near-simultaneous sends exactly one claims and the other queues.
+    if (this.isConversationBusy(conversationId)) return this.enqueue(conversationId, entry);
+    // A secondary must not start a turn the primary is running: persist the message for the primary.
+    if (!isPrimaryInstance() && (await this.isBusy(conversationId))) {
+      return this.enqueue(conversationId, entry);
+    }
+    if (this.isConversationBusy(conversationId)) return this.enqueue(conversationId, entry);
+    this.reserved.set(conversationId, turnId);
+    let waiting: { queue: QueuedTurn[]; held: boolean };
+    try {
+      waiting = await this.store.getQueue(conversationId);
+      // A held or non-empty queue means this message goes behind it, never ahead.
+      if (waiting.held || waiting.queue.length > 0) {
+        return await this.enqueue(conversationId, entry, turnId);
+      }
+    } catch (error) {
+      this.releaseReservation(conversationId, turnId);
+      throw error;
+    }
+    return this.beginTurn(conversationId, entry, now, resolved);
+  }
+
+  /**
+   * Persist `entry` at the back of the conversation's queue and report its place. The caller
+   * may hold a reservation (`ownReservation` = its turnId): it is handed back here, after
+   * the entry is stored. A queue that is neither held nor behind a running turn is drained.
+   */
+  private async enqueue(
+    conversationId: string,
+    entry: QueuedTurn,
+    ownReservation?: string,
+  ): Promise<SendChatMessageResult> {
+    let position = 0;
+    let held = false;
+    try {
+      await this.store.updateMeta(conversationId, (meta) => {
+        const queue = [...(meta.queue ?? []), entry];
+        position = queue.length;
+        held = meta.queueHeld ?? false;
+        return { ...meta, queue };
+      });
+    } finally {
+      if (ownReservation) this.releaseReservation(conversationId, ownReservation);
+    }
+    // The running turn may have settled between our busy check and the write above.
+    if (!held && !this.isConversationBusy(conversationId)) void this.drainQueue(conversationId);
+    return {
+      conversationId,
+      turnId: entry.turnId,
+      queued: true,
+      queuePosition: position,
+    };
+  }
+
+  /** Resolve a body's `/skill`, `#project`, `#company`, `#team` tags (unknown id throws). */
+  private async resolveTurnTags(
+    body: SendChatMessageBody,
+  ): Promise<{ tags: ChatTurnTags; teamId: string | undefined }> {
     const [skill, project, company] = await Promise.all([
       body.skillId ? this.skills.get(body.skillId) : undefined,
       body.projectId ? this.projects.get(body.projectId) : undefined,
@@ -397,8 +581,234 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       ...(body.model ? { model: body.model } : {}),
     };
     // A tagged project scopes the KB to its own team unless a team is tagged explicitly.
-    const teamId = body.teamId ?? project?.teamId;
-    const conversationId = await this.store.ensureConversation(body.conversationId, now);
+    return { tags, teamId: body.teamId ?? project?.teamId };
+  }
+
+  /**
+   * Start `entry` as a turn. The caller holds the reservation for `entry.turnId`; it is
+   * released here on failure and after `runTurn` returns (a durable turn then holds the
+   * conversation until it settles). `resolved` skips re-resolving tags already validated.
+   */
+  private async beginTurn(
+    conversationId: string,
+    entry: QueuedTurn,
+    now: Date,
+    resolved?: { tags: ChatTurnTags; teamId: string | undefined },
+    fromQueue = false,
+  ): Promise<SendChatMessageResult> {
+    try {
+      const { tags, teamId } = resolved ?? (await this.resolveTurnTags(entry.body));
+      return await this.dispatchTurn(
+        entry.body,
+        now,
+        entry.profile,
+        conversationId,
+        entry.turnId,
+        tags,
+        teamId,
+        fromQueue,
+      );
+    } catch (error) {
+      this.releaseReservation(conversationId, entry.turnId);
+      throw error;
+    }
+  }
+
+  /**
+   * Start the first queued message when the conversation is idle and the queue is not
+   * held. The entry stays in the persisted queue until its user message is in the
+   * transcript (see `dispatchTurn`), so a crash in between loses nothing; an entry whose
+   * user message is already there was started before a crash and is just dropped. Never
+   * throws: a message that cannot start (its tag vanished, spawn failed) stays queued,
+   * the queue is held and the failure surfaces as an `error` event of that message's
+   * turn. Returns whether a turn was started.
+   */
+  private async drainQueue(conversationId: string): Promise<boolean> {
+    if (this.isConversationBusy(conversationId)) return false;
+    // On a secondary the primary's running turn owns the queue: leave it persisted.
+    if (!isPrimaryInstance() && (await this.isBusy(conversationId))) return false;
+    if (this.isConversationBusy(conversationId)) return false;
+    const claim = collisionResistantId("claim");
+    this.reserved.set(conversationId, claim);
+    let entry: QueuedTurn | undefined;
+    try {
+      for (;;) {
+        const { queue, held } = await this.store.getQueue(conversationId);
+        entry = held ? undefined : queue[0];
+        if (!entry || !(await this.store.hasMessage(conversationId, userMessageId(entry.turnId)))) {
+          break;
+        }
+        const startedAlready = entry.turnId;
+        await this.removeQueued(conversationId, startedAlready);
+      }
+    } catch (error) {
+      this.releaseReservation(conversationId, claim);
+      this.logger.error(`queue read of ${conversationId} failed: ${String(error)}`);
+      return false;
+    }
+    if (!entry) {
+      this.releaseReservation(conversationId, claim);
+      return false;
+    }
+    const next: QueuedTurn = entry;
+    this.reserved.set(conversationId, next.turnId);
+    try {
+      await this.beginTurn(conversationId, next, new Date(), undefined, true);
+      return true;
+    } catch (error) {
+      this.logger.error(`queued turn ${next.turnId} failed to start: ${String(error)}`);
+      this.events.emit({
+        conversationId,
+        turnId: next.turnId,
+        type: "error",
+        message: "Zprávu z fronty se nepodařilo odeslat.",
+      });
+      await this.store
+        .updateMeta(conversationId, (meta) =>
+          meta.queueHeld ? meta : { ...meta, queueHeld: true },
+        )
+        .catch((holdError: unknown) =>
+          this.logger.error(`holding the queue of ${conversationId} failed: ${String(holdError)}`),
+        );
+      return false;
+    }
+  }
+
+  private async removeQueued(conversationId: string, turnId: string): Promise<void> {
+    await this.store.updateMeta(conversationId, (meta) => {
+      const queue = (meta.queue ?? []).filter((q) => q.turnId !== turnId);
+      if (queue.length === (meta.queue ?? []).length) return meta;
+      // An emptied queue has nothing left to hold.
+      return { ...meta, queue, ...(queue.length === 0 ? { queueHeld: false } : {}) };
+    });
+  }
+
+  /**
+   * A turn of this conversation ended: after a successful one the queue moves on; after a
+   * stop or an error it is HELD (the operator decides). Never throws.
+   */
+  private async onTurnEnded(
+    conversationId: string,
+    outcome: ChatTurnOutcome,
+    /** The turn that ended; omitted for a superseded one (a newer turn owns the status). */
+    turnId?: string,
+  ): Promise<void> {
+    try {
+      if (turnId) {
+        // Recorded BEFORE the queue moves on, so the next turn's start never races this write.
+        // A stale settle (a newer turn already owns the meta) changes nothing and ends here:
+        // it must neither overwrite the status nor hold the queue of the newer turn.
+        let stale = false;
+        await this.store.updateMeta(conversationId, (meta) => {
+          if (meta.lastTurnId !== turnId) {
+            stale = true;
+            return meta;
+          }
+          return { ...meta, lastOutcome: outcome, runningSince: undefined };
+        });
+        if (stale) return;
+      }
+      if (outcome === "done") {
+        await this.drainQueue(conversationId);
+      } else {
+        await this.store.updateMeta(conversationId, (meta) =>
+          meta.queue?.length && !meta.queueHeld ? { ...meta, queueHeld: true } : meta,
+        );
+      }
+    } catch (error) {
+      this.logger.error(`queue hand-over of ${conversationId} failed: ${String(error)}`);
+    }
+  }
+
+  /**
+   * `/clear`: forget the CLI session (the next turn starts without `--resume`) and leave a
+   * `clear` divider in the transcript. Title, messages and queue stay. Refused (`cleared:
+   * false`) while a turn runs or for an unknown conversation. The conversation is reserved
+   * for the duration, so a send landing meanwhile queues behind the reset.
+   */
+  async clearSession(conversationId: string): Promise<{ cleared: boolean }> {
+    if (this.isConversationBusy(conversationId)) return { cleared: false };
+    if (!(await this.store.conversationExists(conversationId))) return { cleared: false };
+    // Re-checked: the existence read yielded, a send may have claimed the conversation.
+    if (this.isConversationBusy(conversationId)) return { cleared: false };
+    const claim = collisionResistantId("clear");
+    this.reserved.set(conversationId, claim);
+    try {
+      await this.store.resetSession(conversationId);
+    } finally {
+      this.releaseReservation(conversationId, claim);
+    }
+    // A message queued while the reset ran is not stuck behind a claim that no longer exists.
+    void this.drainQueue(conversationId);
+    return { cleared: true };
+  }
+
+  /** The conversation's queue as the API returns it (never exposes the stored body). */
+  async getQueue(conversationId: string): Promise<ChatQueue> {
+    const { queue, held } = await this.store.getQueue(conversationId);
+    return {
+      held,
+      queue: queue.map((q) => ({
+        turnId: q.turnId,
+        text: q.body.text,
+        at: q.at,
+        profile: q.profile,
+      })),
+    };
+  }
+
+  /** Drop a queued message. Idempotent: unknown, or already sent, is a no-op. */
+  async removeQueuedMessage(conversationId: string, turnId: string): Promise<void> {
+    await this.removeQueued(conversationId, turnId);
+  }
+
+  /** Release a held queue and start its first message (a running turn just takes its turn). */
+  async resumeQueue(conversationId: string): Promise<ChatResumeQueueResult> {
+    await this.store.updateMeta(conversationId, (meta) =>
+      meta.queueHeld ? { ...meta, queueHeld: false } : meta,
+    );
+    return { conversationId, resumed: await this.drainQueue(conversationId) };
+  }
+
+  /**
+   * Mark an engine change in the transcript: a stored session of another engine will not
+   * resume, so the operator sees where the conversation switched. Written before the turn's
+   * user message (and idempotent per turn). A turn whose engine cannot be resolved writes
+   * nothing here — `runTurn` meets the same error and reports it.
+   */
+  private async appendEngineSwitchDivider(
+    conversationId: string,
+    turnId: string,
+    tags: ChatTurnTags,
+  ): Promise<void> {
+    const stored = await this.store.getSession(conversationId);
+    if (!stored.sessionId) return;
+    let engine: AiEngine;
+    try {
+      engine = (await this.resolveTurnEngine(conversationId, tags)).engine.engine;
+    } catch {
+      return;
+    }
+    if (engine === stored.engine) return;
+    await this.store.appendMessageOnce(conversationId, {
+      id: `div_${turnId}`,
+      role: "assistant",
+      text: "",
+      at: new Date().toISOString(),
+      divider: { kind: "engine-switch", engine },
+    });
+  }
+
+  private async dispatchTurn(
+    body: SendChatMessageBody,
+    now: Date,
+    profile: ChatTurnProfile,
+    conversationId: string,
+    turnId: string,
+    tags: ChatTurnTags,
+    teamId: string | undefined,
+    fromQueue = false,
+  ): Promise<SendChatMessageResult> {
     const mentions: ChatMentionTarget[] =
       body.mentions ?? (body.target && isChatMentionTarget(body.target) ? [body.target] : []);
     if (mentions.length > 0) {
@@ -415,7 +825,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       attachments = await this.attachmentStorage.list(body.attachmentSetId).catch(() => []);
     }
     const userMessage: ChatMessage = {
-      id: collisionResistantId("msg"),
+      id: userMessageId(turnId),
       role: "user",
       text: body.text,
       at: now.toISOString(),
@@ -423,18 +833,41 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       ...(body.about ? { about: ChatAboutRefSchema.parse(body.about) } : {}),
       ...(attachments.length > 0 ? { attachments, attachmentSetId: body.attachmentSetId } : {}),
     };
+    await this.appendEngineSwitchDivider(conversationId, turnId, tags);
     await this.store.appendMessage(conversationId, userMessage);
+    // Only now is the queued entry safe to drop: the message is in the transcript. A failed
+    // removal is not fatal — the next drain recognises the entry as already started.
+    if (fromQueue) {
+      await this.removeQueued(conversationId, turnId).catch((error: unknown) =>
+        this.logger.error(`dropping queued ${turnId} failed: ${String(error)}`),
+      );
+    }
 
-    const turnId = collisionResistantId("turn");
+    // The turn is now the session's running one (status `running` while it is live).
+    await this.store.updateMeta(conversationId, (meta) => ({
+      ...meta,
+      lastOutcome: undefined,
+      lastTurnId: turnId,
+      runningSince: new Date().toISOString(),
+    }));
+
     // Fire-and-forget: the turn streams over SSE and persists itself. Failures are
     // surfaced as an `error` turn event and logged, never thrown at the caller.
     // `now` is passed explicitly as `undefined` so `runTurn` keeps minting its OWN
     // fresh timestamp (unchanged behaviour) while `body.teamId` threads through as
     // the turn's KB scope tag — Task 8, mirrors how `conversationId` already threads.
-    void this.runTurn(conversationId, turnId, body.text, undefined, teamId, tags).catch((error) => {
-      this.logger.error(`chat turn ${turnId} failed: ${String(error)}`);
-      this.events.emit({ conversationId, turnId, type: "error", message: "Něco se pokazilo." });
-    });
+    void this.runTurn(conversationId, turnId, body.text, undefined, teamId, tags, profile)
+      .catch((error): "error" => {
+        this.logger.error(`chat turn ${turnId} failed: ${String(error)}`);
+        this.events.emit({ conversationId, turnId, type: "error", message: "Něco se pokazilo." });
+        return "error";
+      })
+      .then(async (outcome) => {
+        // Once runTurn returns an interactive turn is in `durable` (or failed): hand over.
+        this.releaseReservation(conversationId, turnId);
+        // A durable turn settles (and moves the queue) later; any other end is final now.
+        if (outcome !== "started") await this.onTurnEnded(conversationId, outcome, turnId);
+      });
 
     return { conversationId, turnId };
   }
@@ -448,18 +881,22 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     conversationId: string,
     teamId?: string,
     tags?: ChatTurnTags,
+    profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
+    /** An interactive turn's own bearer token (replaces the boot tokens in the MCP headers). */
+    turnToken?: string,
   ): Promise<string[]> {
     const agent = await this.turnAgent(conversationId);
     const prompt = await this.buildPrompt(conversationId, agent, tags);
+    const interactive = profile === "interactive";
     const args = [
       "-p",
       text,
       // A30: the operator's user setup (connectors, MCP servers, plugins) minus hooks;
       // CLAUDE.md + auto-memory are off via CHAT_CLAUDE_ENV (see createProcess).
       "--setting-sources",
-      "user",
-      "--settings",
-      CHAT_CLAUDE_SETTINGS,
+      // Interactive = terminal parity: user hooks and project commands/CLAUDE.md load.
+      interactive ? "user,project,local" : "user",
+      ...(interactive ? [] : ["--settings", CHAT_CLAUDE_SETTINGS]),
       // Hide the built-in tools (Bash/Write/Edit/…). ZIBBY chat is a conversational
       // butler, not a coding agent: its only way to ACT is the `zibby` MCP tools
       // (create_task delegates real work to the workflow). Without this the model
@@ -469,11 +906,19 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       // allowlist below needs. Read-only built-ins (Read/Glob/Grep) run
       // without a permission prompt, so they MUST stay on this list; everything else
       // is left to the `auto` permission classifier.
-      "--disallowedTools",
-      // Inline delegation, not a run: an `@agent` turn may read, but never spawn a task.
-      agent
-        ? `${hiddenBuiltinTools(chatAgentReadTools(agent))},mcp__zibby__create_task`
-        : CHAT_HIDDEN_BUILTIN_TOOLS,
+      // Interactive: no builtin denylist (the terminal has Bash/Write/Edit); an `@agent`
+      // turn still never spawns a task.
+      ...(interactive && !agent
+        ? []
+        : [
+            "--disallowedTools",
+            // Inline delegation, not a run: an `@agent` turn may read, but never spawn a task.
+            interactive
+              ? "mcp__zibby__create_task"
+              : agent
+                ? `${hiddenBuiltinTools(chatAgentReadTools(agent))},mcp__zibby__create_task`
+                : CHAT_HIDDEN_BUILTIN_TOOLS,
+          ]),
       // Persona (tone) is operator-selectable and read live from SystemConfig; the
       // answer/ask/act governor inside is constant across personas.
       "--append-system-prompt",
@@ -489,10 +934,10 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       // classifier decides off-list calls, so connector WRITES (Slack send, Jira
       // create/transition) are no longer hard-denied; `--disallowedTools` still is.
       "--permission-mode",
-      "auto",
+      interactive ? "bypassPermissions" : "auto",
     ];
     if (sessionId) args.push("--resume", sessionId);
-    args.push(...(await this.toolArgs(conversationId, teamId)));
+    args.push(...(await this.toolArgs(conversationId, teamId, turnToken)));
     return args;
   }
 
@@ -644,10 +1089,14 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
    * CLI loads from the operator's login + user settings (not from `mcpServers`), read +
    * draft only.
    */
-  protected async toolArgs(conversationId: string, teamId?: string): Promise<string[]> {
+  protected async toolArgs(
+    conversationId: string,
+    teamId?: string,
+    turnToken?: string,
+  ): Promise<string[]> {
     const config = {
       mcpServers: {
-        ...this.mcpServers(conversationId, teamId),
+        ...this.mcpServers(conversationId, teamId, turnToken),
         // Headless browser the side panel mirrors live (todo 63); Claude engine only for now.
         "zibby-browser": chatBrowserMcpServer(this.chatDir),
       },
@@ -675,17 +1124,18 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   private mcpServers(
     conversationId: string,
     teamId?: string,
+    turnToken?: string,
   ): Record<string, Record<string, unknown>> {
     return {
       zibby: {
         type: "http",
         url: this.mcpBaseUrl(conversationId),
-        headers: { Authorization: `Bearer ${this.mcpAuth.bearerToken}` },
+        headers: { Authorization: `Bearer ${turnToken ?? this.mcpAuth.bearerToken}` },
       },
       "zibby-kb": {
         type: "http",
         url: this.kbMcpUrl(teamId),
-        headers: { Authorization: `Bearer ${this.kbMcpAuth.chatBearerToken}` },
+        headers: { Authorization: `Bearer ${turnToken ?? this.kbMcpAuth.chatBearerToken}` },
       },
     };
   }
@@ -712,11 +1162,13 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     model: string,
     teamId?: string,
     tags?: ChatTurnTags,
+    profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
+    turnToken?: string,
   ): Promise<{ args: string[]; env: NodeJS.ProcessEnv; configFile: string; serverIds: string[] }> {
     const agent = await this.turnAgent(conversationId);
     const prompt = await this.buildPrompt(conversationId, agent, tags);
-    const cwd = tags?.project?.path ?? process.cwd();
-    const servers = await this.opencodeTurnServers(conversationId, cwd, teamId);
+    const cwd = tags?.project?.path ?? (profile === "interactive" ? os.homedir() : process.cwd());
+    const servers = await this.opencodeTurnServers(conversationId, cwd, teamId, turnToken);
     // Inline delegation, not a run: an `@agent` turn never spawns a task (as on Claude).
     // Denied by the config AND by the chat gate plugin (defence in depth).
     const denyTools = agent ? ["zibby_create_task"] : [];
@@ -724,15 +1176,23 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       `${prompt}\n\n${OPENCODE_CHAT_NOTE}`,
       servers,
       denyTools,
+      profile,
     );
     const configFile = await this.writeSecretFile("opencode-chat", config);
     return {
       args: opencodeChatArgs(model, sessionId, text),
-      env: opencodeChatEnv(configFile, cwd, serverIds, denyTools, {
-        url: this.gateUrl(conversationId),
-        token: this.mcpAuth.bearerToken,
-        deadlineS: (CHAT_APPROVAL_WAIT_MS + 30_000) / 1000,
-      }),
+      env: opencodeChatEnv(
+        configFile,
+        cwd,
+        serverIds,
+        denyTools,
+        {
+          url: this.gateUrl(conversationId),
+          token: this.mcpAuth.bearerToken,
+          deadlineS: (CHAT_APPROVAL_WAIT_MS + 30_000) / 1000,
+        },
+        profile,
+      ),
       configFile,
       serverIds,
     };
@@ -750,6 +1210,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     conversationId: string,
     cwd: string,
     teamId?: string,
+    turnToken?: string,
   ): Promise<Record<string, Record<string, unknown>>> {
     const operator = await this.operatorMcpServers(cwd).catch((): OperatorMcpServer[] => []);
     return {
@@ -759,7 +1220,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
           .filter((s) => !OPENCODE_CHAT_EXCLUDED_SERVERS.has(s.id))
           .map((s) => [s.id, s.config]),
       ),
-      ...this.mcpServers(conversationId, teamId),
+      ...this.mcpServers(conversationId, teamId, turnToken),
     };
   }
 
@@ -776,17 +1237,79 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     return startOpencodeEventServer({ env, cwd: cwd ?? process.cwd(), pidDir: this.chatDir });
   }
 
+  /** Env of a Claude turn. Interactive keeps CLAUDE.md + auto-memory on (terminal parity). */
+  protected claudeTurnEnv(profile: ChatTurnProfile): NodeJS.ProcessEnv {
+    return agentBaseEnv({
+      ...(profile === "interactive" ? {} : CHAT_CLAUDE_ENV),
+      // ZIBBY_VAULT: where the zibby:todo script finds `projects/<id>/TODO.md` (same vault ZibbyOS uses).
+      ZIBBY_VAULT: resolveVaultDir(),
+    });
+  }
+
   /** The real spawn; overridden in tests. Isolated stdin, piped stdout/stderr. Detached
    *  (own process group) so {@link killTurnProcess} takes the grandchildren down too. */
-  protected createProcess(args: string[], cwd?: string, opts?: ChatSpawnOptions): ClaudeProcess {
+  protected createProcess(
+    args: string[],
+    cwd?: string,
+    opts?: ChatSpawnOptions,
+    profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
+  ): ClaudeProcess {
     return spawn(opts?.command ?? process.env.CLAUDE_BIN ?? "claude", args, {
       ...(cwd ? { cwd } : {}),
       detached: true,
       // opencode's stderr is never read; an unread pipe could stall it.
       stdio: ["ignore", "pipe", opts ? "ignore" : "pipe"],
       // ZIBBY_VAULT: where the zibby:todo script finds `projects/<id>/TODO.md` (same vault ZibbyOS uses).
-      env: opts?.env ?? agentBaseEnv({ ...CHAT_CLAUDE_ENV, ZIBBY_VAULT: resolveVaultDir() }),
+      env: opts?.env ?? this.claudeTurnEnv(profile),
     }) as ChildProcess;
+  }
+
+  /**
+   * The interactive spawn: detached (own process group, survives this API) with stdout
+   * AND stderr appended straight to `outputFile` — no pipe back to this process. The
+   * parent's fd is closed once the child has its copy. Overridden in tests.
+   */
+  protected createDetachedProcess(
+    command: string,
+    args: string[],
+    cwd: string | undefined,
+    env: NodeJS.ProcessEnv,
+    outputFile: string,
+  ): { pid: number } {
+    const fd = openSync(outputFile, "a", 0o600);
+    try {
+      const child = spawn(command, args, {
+        ...(cwd ? { cwd } : {}),
+        detached: true,
+        stdio: ["ignore", fd, fd],
+        env,
+      });
+      child.on("error", () => undefined);
+      child.unref();
+      if (!child.pid) throw new Error(`failed to spawn ${command}`);
+      return { pid: child.pid };
+    } finally {
+      closeSync(fd);
+    }
+  }
+
+  /** The turn's engine (and picked tier): the `@agent`'s override ?? the global `aiEngine`. */
+  private async resolveTurnEngine(
+    conversationId: string,
+    tags?: ChatTurnTags,
+  ): Promise<{
+    engine: Awaited<ReturnType<typeof resolveRunEngine>>;
+    tier: ChatModel | undefined;
+  }> {
+    const agent = await this.turnAgent(conversationId);
+    const defaultTier = ChatModelSchema.safeParse(this.model);
+    const tier =
+      tags?.model ?? agent?.model ?? (defaultTier.success ? defaultTier.data : undefined);
+    const engine = await resolveRunEngine(
+      { engine: agent?.engine, engineModel: agent?.engineModel, model: tier },
+      this.systemConfig.current(),
+    );
+    return { engine, tier };
   }
 
   /**
@@ -815,25 +1338,14 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     // threading `conversationId` already gets, not new registry state.
     teamId?: string,
     tags?: ChatTurnTags,
-  ): Promise<void> {
-    const clearTurnState = (): void => {
-      // The @mention target(s) and any attachment set (if any) are one-shot per turn —
-      // discard them now so nothing stale leaks into the conversation's next turn.
-      this.toolResults.clearExplicitTarget(conversationId);
-      this.toolResults.clearMentions(conversationId);
-      this.toolResults.clearAttachmentSetId(conversationId);
-    };
+    profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
+  ): Promise<TurnRunOutcome> {
+    const interactive = profile === "interactive";
+    const clearTurnState = (): void => this.clearConversationTurnState(conversationId);
     // A24: the turn's engine = the `@agent`'s override ?? the global `aiEngine`; on
     // opencode the picked tier maps through `opencodeTierModels` (the agent's exact
     // `engineModel` wins).
-    const agent = await this.turnAgent(conversationId);
-    const defaultTier = ChatModelSchema.safeParse(this.model);
-    const tier =
-      tags?.model ?? agent?.model ?? (defaultTier.success ? defaultTier.data : undefined);
-    const engine = await resolveRunEngine(
-      { engine: agent?.engine, engineModel: agent?.engineModel, model: tier },
-      this.systemConfig.current(),
-    );
+    const { engine, tier } = await this.resolveTurnEngine(conversationId, tags);
     const stored = await this.store.getSession(conversationId);
     // A session id only resumes on the engine that minted it; switching engines starts a
     // fresh session (the transcript on disk is unchanged).
@@ -843,7 +1355,6 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         `chat ${conversationId}: engine ${stored.engine} → ${engine.engine}, fresh session`,
       );
     }
-    let opencodeTurn: Awaited<ReturnType<ChatSessionService["buildOpencodeTurn"]>> | undefined;
     if (engine.engine === "opencode") {
       try {
         // A7: an unusable opencode fails the turn with the reason, never falls back to Claude.
@@ -852,8 +1363,26 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         clearTurnState();
         const message = error instanceof Error ? error.message : String(error);
         this.events.emit({ conversationId, turnId, type: "error", message });
-        return;
+        return "error";
       }
+    }
+    // Interactive turns are detached to a file and outlive this call (and this API).
+    if (interactive) {
+      await this.startDurableTurn({
+        conversationId,
+        turnId,
+        text,
+        teamId,
+        tags,
+        engine,
+        sessionId,
+        tier,
+        clearTurnState,
+      });
+      return "started";
+    }
+    let opencodeTurn: Awaited<ReturnType<ChatSessionService["buildOpencodeTurn"]>> | undefined;
+    if (engine.engine === "opencode") {
       opencodeTurn = await this.buildOpencodeTurn(
         text,
         sessionId,
@@ -861,11 +1390,24 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         engine.model ?? "",
         teamId,
         tags,
+        profile,
       );
     }
     const claudeArgs = opencodeTurn
       ? undefined
-      : await this.buildArgs(text, sessionId, conversationId, teamId, tags);
+      : await this.buildArgs(text, sessionId, conversationId, teamId, tags, profile);
+    const parseLine = opencodeTurn
+      ? (line: string) => parseOpencodeChatLine(line, opencodeTurn.serverIds)
+      : parseChatStreamLine;
+
+    const pipeline = new ChatTurnPipeline({
+      conversationId,
+      turnId,
+      emit: (event) => this.events.emit(event),
+      parseLine,
+      opencode: !!opencodeTurn,
+    });
+
     // The turn's secret-bearing config (ZibbyOS's bearer tokens): deleted
     // once the turn ends, whatever way it ends.
     const secretFile =
@@ -882,8 +1424,6 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         ? fs.rm(secretFile, { force: true }).catch(() => undefined)
         : Promise.resolve();
     };
-    // Set by the first live delta: the run's whole `text` parts then only feed `accumulated`.
-    let liveStreamed = false;
     let proc: ClaudeProcess;
     try {
       eventServer = opencodeTurn
@@ -893,7 +1433,8 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         this.liveEventServers.add(eventServer);
         // Subscribe before the run spawns, so no early frame is missed.
         eventServer.subscribe((delta) => {
-          liveStreamed = true;
+          // The first live delta: the run's whole `text` parts then only accumulate.
+          pipeline.markLiveStreamed();
           this.events.emit({ conversationId, turnId, type: "delta", text: delta });
         });
       }
@@ -909,115 +1450,22 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
                 ? { ...opencodeTurn.env, OPENCODE_SERVER_PASSWORD: eventServer.password }
                 : opencodeTurn.env,
             },
+            profile,
           )
-        : this.createProcess(claudeArgs ?? [], tags?.project?.path);
+        : this.createProcess(claudeArgs ?? [], tags?.project?.path, undefined, profile);
     } catch (error) {
       await cleanupTurn();
       await this.chatGate?.settleTurn(conversationId).catch(() => {});
       throw error;
     }
-    const parseLine = opencodeTurn
-      ? (line: string) => parseOpencodeChatLine(line, opencodeTurn.serverIds)
-      : parseChatStreamLine;
-
-    let accumulated = "";
-    let capturedSession: string | null = null;
-    let errored: string | null = null;
-    let toolEvents: ChatToolEvent[] = [];
-    // FIFO of `create_task` callIds awaiting their structured result, in the order
-    // their `started` events were emitted.
-    const pendingCreateTaskCallIds: string[] = [];
-
-    /** Pair a structured create_task result with the oldest pending callId and emit
-     * (+ persist-merge) the enriched `ok` event. Used both for a live push during the
-     * turn and for the turn-end sweep of anything left in the fallback queue. */
-    const emitCreateTaskOk = (result: ChatCreateTaskMeta): void => {
-      const callId = pendingCreateTaskCallIds.shift();
-      const tool: ChatToolEvent = {
-        name: "create_task",
-        status: "ok",
-        // `!== undefined` (not truthy) — a shifted "" callId (the parser's fallback
-        // for a `tool_use` block with no id) must still round-trip so `mergeToolEvent`
-        // can pair it with the started entry that also carries "".
-        ...(callId !== undefined ? { callId } : {}),
-        summary: `Spustil jsem úkol — ${describeTarget(result.target)}.`,
-        // F8d (D17): `/activity/runs` replaced `/runs` as the task archive — stop minting
-        // new `/runs` links. `/runs` itself stays a redirect shim (preserving
-        // `?run=`) so already-persisted transcript JSONL carrying the old href
-        // still lands on the right run; this is the one live call site that used
-        // to mint it, so from here on every NEW event points straight at `/activity/runs`.
-        href: result.runRef ? `/activity/runs/${result.runRef}` : "/activity/runs",
-        target: result.target,
-        ...(result.runRef ? { runRef: result.runRef } : {}),
-        taskId: result.taskId,
-      };
-      toolEvents = mergeToolEvent(toolEvents, tool);
-      this.events.emit({ conversationId, turnId, type: "tool", tool });
-    };
-
-    const unsubscribe = this.toolResults.onCreateTaskResult(conversationId, emitCreateTaskOk);
-    // `show_widget` / `publish_canvas` — the MCP handler pushes the validated widget; it becomes its
-    // own tool event (unique callId, so two cards never collapse into one).
+    const unsubscribe = this.toolResults.onCreateTaskResult(conversationId, (result) =>
+      pipeline.emitCreateTaskOk(result),
+    );
     let rearm: (ms: number) => void = () => {};
     const unsubscribeWidgets = this.toolResults.onWidget(conversationId, (widget) => {
-      const tool: ChatToolEvent = {
-        name: "show_widget",
-        status: "ok",
-        callId: `w-${randomUUID()}`,
-        widget,
-      };
-      toolEvents = mergeToolEvent(toolEvents, tool);
-      this.events.emit({ conversationId, turnId, type: "tool", tool });
+      pipeline.addWidget(widget);
       if (widget.kind === "approval") rearm(CHAT_APPROVAL_WAIT_MS + TURN_TIMEOUT_MS);
     });
-
-    const apply = (event: ChatStreamEvent): void => {
-      switch (event.type) {
-        case "session":
-          capturedSession = event.sessionId;
-          break;
-        case "delta": {
-          const text = event.block && accumulated ? `\n\n${event.text}` : event.text;
-          accumulated += text;
-          if (!liveStreamed) this.events.emit({ conversationId, turnId, type: "delta", text });
-          break;
-        }
-        case "tool": {
-          const name = event.name.split("__").pop() ?? event.name;
-          if (event.failed) {
-            const tool: ChatToolEvent = { name, status: "error", callId: event.id };
-            toolEvents = mergeToolEvent(toolEvents, tool);
-            this.events.emit({ conversationId, turnId, type: "tool", tool });
-            break;
-          }
-          // opencode reports a tool call only once it has finished, after the registry
-          // already delivered create_task's result — that result is the event.
-          if (opencodeTurn && name === "create_task") break;
-          // The widget itself is the event (emitted when the handler pushes it).
-          if (
-            name === "show_widget" ||
-            name === "propose_pr_replies" ||
-            name === "publish_canvas" ||
-            name === "open_url" ||
-            name === "show_file" ||
-            name === "open_page" ||
-            name === "set_canvas_params"
-          )
-            break;
-          const tool = this.describeToolStarted(event.name, event.id);
-          if (tool.status === "started") pendingCreateTaskCallIds.push(event.id);
-          toolEvents = mergeToolEvent(toolEvents, tool);
-          this.events.emit({ conversationId, turnId, type: "tool", tool });
-          break;
-        }
-        case "done":
-          if (event.text) accumulated = event.text;
-          break;
-        case "error":
-          errored = event.message;
-          break;
-      }
-    };
 
     this.live.add(proc);
     await new Promise<void>((resolve) => {
@@ -1030,7 +1478,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         resolve();
       };
       const onTimeout = () => {
-        errored = errored ?? "Odpověď trvala příliš dlouho.";
+        pipeline.setErrorIfNone("Odpověď trvala příliš dlouho.");
         killTurnProcess(proc);
         finish();
       };
@@ -1046,9 +1494,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         timer.unref?.();
       };
 
-      const consumeLine = (line: string): void => {
-        for (const event of parseLine(line)) apply(event);
-      };
+      const consumeLine = (line: string): void => pipeline.feedLine(line);
 
       proc.stdout?.on("data", (chunk: Buffer | string) => {
         buffer += chunk.toString();
@@ -1061,14 +1507,16 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       });
       proc.on("error", (err) => {
         this.live.delete(proc);
-        errored = errored ?? String(err);
+        pipeline.setErrorIfNone(String(err));
         finish();
       });
       proc.on("close", (code) => {
         this.live.delete(proc);
         if (buffer.trim()) consumeLine(buffer);
-        if (code && !errored && !accumulated) {
-          errored = `${opencodeTurn ? "opencode" : "claude"} skončil s kódem ${code}.`;
+        if (code && !pipeline.result().error && !pipeline.result().text) {
+          pipeline.setErrorIfNone(
+            `${opencodeTurn ? "opencode" : "claude"} skončil s kódem ${code}.`,
+          );
         }
         finish();
       });
@@ -1084,11 +1532,18 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     // `started` create_task that never got a result (the tool errored) is left as-is.
     unsubscribe();
     unsubscribeWidgets();
-    let leftover: ChatCreateTaskMeta | undefined;
+    let leftover: ReturnType<ChatToolResultRegistry["drainCreateTaskResult"]>;
     while ((leftover = this.toolResults.drainCreateTaskResult(conversationId))) {
-      emitCreateTaskOk(leftover);
+      pipeline.emitCreateTaskOk(leftover);
     }
 
+    const {
+      text: accumulated,
+      toolEvents,
+      sessionId: capturedSession,
+      compacted,
+    } = pipeline.result();
+    let errored = pipeline.result().error;
     if (capturedSession) {
       await this.store.setSessionId(conversationId, capturedSession, now, engine.engine);
     }
@@ -1099,9 +1554,19 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     if (opencodeTurn && !errored && !accumulated.trim() && toolEvents.length === 0) {
       errored = "opencode skončil bez odpovědi.";
     }
+    // The context was compacted even if the reply then failed: the cut stays visible.
+    if (compacted) {
+      await this.store.appendMessage(conversationId, {
+        id: collisionResistantId("div"),
+        role: "assistant",
+        text: "",
+        at: now.toISOString(),
+        divider: { kind: "compact" },
+      });
+    }
     if (errored && !accumulated) {
       this.events.emit({ conversationId, turnId, type: "error", message: errored });
-      return;
+      return "error";
     }
 
     // A non-enum ZIBBY_CHAT_MODEL env value still runs, but is not recorded.
@@ -1117,27 +1582,435 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     };
     await this.store.appendMessage(conversationId, assistant);
     this.events.emit({ conversationId, turnId, type: "done", text: accumulated });
+    return "done";
+  }
+
+  /**
+   * Start an interactive turn: spawn it detached with its output going to a file, write
+   * its durable record, then tail it. Returns once the turn is running — it settles on
+   * its own (also across an API restart, see {@link onModuleInit}).
+   */
+  private async startDurableTurn(ctx: DurableTurnStart): Promise<void> {
+    const { conversationId, turnId } = ctx;
+    // One turn per conversation, checked before anything is spawned or written. A reservation
+    // held by this very turn (taken in sendMessage) is not "busy".
+    const holder = this.reserved.get(conversationId);
+    if (this.durable.has(conversationId) || (holder !== undefined && holder !== turnId)) {
+      throw new ConflictException(`Conversation ${conversationId} already has a running turn`);
+    }
+    // A direct runTurn caller has no reservation yet: hold one for the startup window.
+    if (holder === undefined) this.reserved.set(conversationId, turnId);
+    try {
+      await this.launchDurableTurn(ctx);
+    } finally {
+      if (holder === undefined) this.releaseReservation(conversationId, turnId);
+    }
+  }
+
+  private async launchDurableTurn(ctx: DurableTurnStart): Promise<void> {
+    const { conversationId, turnId, text, teamId, tags, engine, sessionId } = ctx;
+    const turns = this.turns;
+    if (!turns) throw new Error("interactive chat turns need the ChatTurnStore");
+    const token = this.mcpAuth.mintTurnToken();
+    this.kbMcpAuth.acceptChatTurnToken(token);
+    const secretFiles: string[] = [];
+    let pid: number | undefined;
+    try {
+      let command: string;
+      let args: string[];
+      let env: NodeJS.ProcessEnv;
+      let serverIds: string[] | undefined;
+      if (engine.engine === "opencode") {
+        const oc = await this.buildOpencodeTurn(
+          text,
+          sessionId,
+          conversationId,
+          engine.model ?? "",
+          teamId,
+          tags,
+          "interactive",
+          token,
+        );
+        secretFiles.push(oc.configFile);
+        // Standalone run: no per-turn event server, text arrives per part.
+        ({ args, env, serverIds } = oc);
+        command = opencodeBin();
+      } else {
+        args = await this.buildArgs(
+          text,
+          sessionId,
+          conversationId,
+          teamId,
+          tags,
+          "interactive",
+          token,
+        );
+        secretFiles.push(args[args.indexOf("--mcp-config") + 1] ?? "");
+        env = this.claudeTurnEnv("interactive");
+        command = process.env.CLAUDE_BIN ?? "claude";
+      }
+      const outputFile = turns.outputPath(turnId);
+      await fs.mkdir(path.dirname(outputFile), { recursive: true });
+      const cwd = tags?.project?.path ?? os.homedir();
+      const modelTier = engine.engine === "opencode" ? ctx.tier : this.effectiveModel(tags);
+      // Provisional record BEFORE the spawn (pid 0 = not spawned yet): a crash between the
+      // spawn and the pid being filled in still leaves a record the next boot settles.
+      const provisional: ChatTurnRecord = {
+        turnId,
+        conversationId,
+        engine: engine.engine,
+        profile: "interactive",
+        pid: 0,
+        pidFingerprint: "",
+        startedAt: new Date().toISOString(),
+        outputFile,
+        mcpToken: token,
+        secretFiles,
+        cwd,
+        ...(serverIds ? { serverIds } : {}),
+        ...(modelTier ? { modelTier } : {}),
+        ...(engine.model ? { engineModel: engine.model } : {}),
+        status: "running",
+      };
+      await turns.create(provisional);
+      ({ pid } = this.createDetachedProcess(command, args, cwd, env, outputFile));
+      // The pid goes to disk BEFORE the slow `ps`, so a kill right after the spawn leaves it.
+      await turns.update(turnId, { pid });
+      const pidFingerprint = (await processFingerprint(pid)) ?? "";
+      await turns.update(turnId, { pidFingerprint });
+      const record: ChatTurnRecord = { ...provisional, pid, pidFingerprint };
+      await this.attachDurable(record, true, true);
+    } catch (error) {
+      if (pid) {
+        try {
+          process.kill(-pid, "SIGKILL");
+        } catch {
+          // already gone
+        }
+      }
+      const half = this.durable.get(conversationId);
+      if (half?.record.turnId === turnId) {
+        if (half.poll) clearInterval(half.poll);
+        void half.tailer?.stop();
+        half.unsubscribe();
+        this.durable.delete(conversationId);
+      }
+      await turns.remove(turnId).catch(() => undefined);
+      this.mcpAuth.revokeTurnToken(token);
+      this.kbMcpAuth.revokeChatTurnToken(token);
+      await Promise.all(secretFiles.map((f) => fs.rm(f, { force: true }).catch(() => undefined)));
+      ctx.clearTurnState();
+      throw error;
+    }
+  }
+
+  /**
+   * Take over a durable turn: build its pipeline and, unless it just started (`fresh`),
+   * replay its output file from byte 0 with emission off so the accumulated state matches
+   * a normal turn. A live process is then tailed (emission on) and polled for its end;
+   * a dead one is settled straight from the file.
+   */
+  private async attachDurable(
+    record: ChatTurnRecord,
+    alive: boolean,
+    fresh = false,
+    reason: "exit" | "superseded" = "exit",
+  ): Promise<void> {
+    const { conversationId, turnId } = record;
+    const opencode = record.engine === "opencode";
+    const pipeline = new ChatTurnPipeline({
+      conversationId,
+      turnId,
+      emit: (event) => this.events.emit(event),
+      parseLine: opencode
+        ? (line) => parseOpencodeChatLine(line, record.serverIds ?? [])
+        : parseChatStreamLine,
+      opencode,
+    });
+    const unsubscribes = [
+      this.toolResults.onCreateTaskResult(conversationId, (r) => pipeline.emitCreateTaskOk(r)),
+      this.toolResults.onWidget(conversationId, (widget) => pipeline.addWidget(widget)),
+    ];
+    const d: DurableTurn = {
+      record,
+      pipeline,
+      unsubscribe: () => unsubscribes.forEach((u) => u()),
+    };
+    this.durable.set(conversationId, d);
+    if (alive) {
+      this.mcpAuth.acceptTurnToken(record.mcpToken);
+      this.kbMcpAuth.acceptChatTurnToken(record.mcpToken);
+    }
+    let offset = 0;
+    if (!fresh) {
+      pipeline.setEmit(false);
+      const replay = await this.readReplay(record.outputFile, !alive);
+      for (const line of replay.lines) pipeline.feedLine(line);
+      offset = replay.consumed;
+      pipeline.setEmit(true);
+    }
+    if (!alive) {
+      await this.settleDurable(d, reason);
+      return;
+    }
+    d.tailer = tailFile(record.outputFile, (line) => pipeline.feedLine(line), {
+      pollMs: this.durableTailMs,
+      fromOffset: offset,
+    });
+    const turns = this.turns;
+    let checking = false;
+    let lastFingerprint = Date.now();
+    d.poll = setInterval(() => {
+      if (checking || d.settling || !turns) return;
+      checking = true;
+      const checkFingerprint = Date.now() - lastFingerprint >= this.durableFingerprintMs;
+      if (checkFingerprint) lastFingerprint = Date.now();
+      void turns
+        .liveness(record, { fingerprint: checkFingerprint })
+        // Only a proven death settles; "unknown" (ps failed) retries on the next poll.
+        .then((state) => (state === "dead" ? this.settleDurable(d, "exit") : undefined))
+        .catch((error) => this.logger.error(`turn ${turnId} poll failed: ${String(error)}`))
+        .finally(() => {
+          checking = false;
+        });
+    }, this.durablePollMs);
+    d.poll.unref?.();
+  }
+
+  /** The output file as lines; `all` also takes an unterminated last line (process is dead). */
+  private async readReplay(
+    file: string,
+    all: boolean,
+  ): Promise<{ lines: string[]; consumed: number }> {
+    const buf = await fs.readFile(file).catch(() => Buffer.alloc(0));
+    const end = all ? buf.length : buf.lastIndexOf(0x0a) + 1;
+    const lines = buf.subarray(0, end).toString("utf8").split("\n");
+    if (lines.at(-1) === "") lines.pop();
+    return { lines, consumed: end };
+  }
+
+  /** Settle once: drain, persist the reply, emit the terminal event, then clean up. */
+  private settleDurable(d: DurableTurn, reason: "exit" | "stopped" | "superseded"): Promise<void> {
+    d.settling ??= this.doSettleDurable(d, reason);
+    return d.settling;
+  }
+
+  private async doSettleDurable(
+    d: DurableTurn,
+    reason: "exit" | "stopped" | "superseded",
+  ): Promise<void> {
+    const { record, pipeline } = d;
+    const { conversationId, turnId } = record;
+    if (d.poll) clearInterval(d.poll);
+    await d.tailer?.drain();
+    await d.tailer?.stop();
+    d.unsubscribe();
+    let leftover: ReturnType<ChatToolResultRegistry["drainCreateTaskResult"]>;
+    while ((leftover = this.toolResults.drainCreateTaskResult(conversationId))) {
+      pipeline.emitCreateTaskOk(leftover);
+    }
+    const result = pipeline.result();
+    const now = new Date();
+    if (result.sessionId) {
+      await this.store.setSessionId(conversationId, result.sessionId, now, record.engine);
+    }
+    this.clearConversationTurnState(conversationId);
+
+    const opencode = record.engine === "opencode";
+    // opencode has no terminal `result` line; claude without one died mid-turn.
+    const lost = reason === "exit" && !opencode && !result.sawResult;
+    let error = result.error;
+    if (
+      opencode &&
+      reason === "exit" &&
+      !error &&
+      !result.text.trim() &&
+      result.toolEvents.length === 0
+    ) {
+      error = "opencode skončil bez odpovědi.";
+    }
+    let text = result.text;
+    let outcome: "done" | "error" | "stopped" = error ? "error" : "done";
+    let persist = true;
+    let terminal: "done" | { error: string } = "done";
+    if (reason === "superseded") {
+      outcome = "error";
+      persist = false;
+      terminal = { error: "superseded" };
+    } else if (reason === "stopped") {
+      outcome = "stopped";
+      persist = !!text.trim() || result.toolEvents.length > 0;
+      terminal = { error: "Zastaveno." };
+    } else if (lost) {
+      outcome = "error";
+      text = text ? `${text}\n\n${PROCESS_LOST}` : PROCESS_LOST;
+      terminal = { error: PROCESS_LOST };
+    } else if (error && !text) {
+      persist = false;
+      terminal = { error };
+    }
+    if (reason !== "superseded" && result.compacted) {
+      await this.store.appendMessageOnce(conversationId, {
+        id: `div_${turnId}_compact`,
+        role: "assistant",
+        text: "",
+        at: now.toISOString(),
+        divider: { kind: "compact" },
+      });
+    }
+    if (persist) {
+      const model = ChatModelSchema.safeParse(record.modelTier);
+      const assistant: ChatMessage = {
+        id: `asst_${turnId}`,
+        role: "assistant",
+        text,
+        at: now.toISOString(),
+        ...(model.success ? { model: model.data } : {}),
+        ...(record.engine === "opencode"
+          ? { engine: "opencode" as AiEngine, engineModel: record.engineModel }
+          : {}),
+        ...(result.toolEvents.length > 0 ? { toolEvents: result.toolEvents } : {}),
+      };
+      await this.store.appendMessageOnce(conversationId, assistant);
+    }
+    if (this.durable.get(conversationId) === d) this.durable.delete(conversationId);
+    if (terminal === "done") {
+      this.events.emit({ conversationId, turnId, type: "done", text });
+    } else {
+      this.events.emit({ conversationId, turnId, type: "error", message: terminal.error });
+    }
+
+    try {
+      await this.chatGate?.settleTurn(conversationId).catch(() => {});
+      this.mcpAuth.revokeTurnToken(record.mcpToken);
+      this.kbMcpAuth.revokeChatTurnToken(record.mcpToken);
+      await this.turns?.update(turnId, {
+        status: "settled",
+        outcome,
+        settledAt: new Date().toISOString(),
+      });
+      await this.removeTurnFiles(record);
+    } catch (cleanupError) {
+      this.logger.error(`turn ${turnId} cleanup failed: ${String(cleanupError)}`);
+    }
+    await this.onTurnEnded(conversationId, outcome, reason === "superseded" ? undefined : turnId);
+  }
+
+  /** Delete a turn's secret configs, its output file and its record. */
+  private async removeTurnFiles(record: ChatTurnRecord): Promise<void> {
+    await Promise.all(
+      record.secretFiles.map((f) => fs.rm(f, { force: true }).catch(() => undefined)),
+    );
+    await this.turns?.remove(record.turnId);
+  }
+
+  /** What the running interactive turn of a conversation has produced so far (null = idle). */
+  snapshotFor(conversationId: string): ChatTurnEvent | null {
+    const d = this.durable.get(conversationId);
+    if (!d || d.settling) return null;
+    return {
+      conversationId,
+      turnId: d.record.turnId,
+      type: "snapshot",
+      ...d.pipeline.snapshot(),
+      startedAt: d.record.startedAt,
+    };
+  }
+
+  /**
+   * Busy across instances: {@link isConversationBusy}, plus — on a secondary, whose memory
+   * knows nothing of the primary's turns — a `running` turn record of the conversation
+   * whose process is not proven dead (a provisional record counts while it is young).
+   */
+  async isBusy(conversationId: string): Promise<boolean> {
+    if (this.isConversationBusy(conversationId)) return true;
+    if (isPrimaryInstance() || !this.turns) return false;
+    for (const record of await this.turns.list().catch(() => [] as ChatTurnRecord[])) {
+      if (record.conversationId !== conversationId || record.status !== "running") continue;
+      if (record.pid <= 0) {
+        if (Date.now() - Date.parse(record.startedAt) < PROVISIONAL_BUSY_MS) return true;
+        continue;
+      }
+      if ((await this.turns.liveness(record)) !== "dead") return true;
+    }
+    return false;
+  }
+
+  /** True while a turn (interactive or remote) is running or claimed for the conversation. */
+  isConversationBusy(conversationId: string): boolean {
+    return this.durable.has(conversationId) || this.reserved.has(conversationId);
+  }
+
+  /** Status of every session, from the meta sidecars and the in-memory busy set only. */
+  async listSessionStates(): Promise<ChatSessionState[]> {
+    return (await this.store.listSessionMetas()).map((meta) =>
+      toSessionState(meta, this.isConversationBusy(meta.conversationId)),
+    );
+  }
+
+  /** The operator viewed the session: mark its last turn seen and make it active. Null = unknown. */
+  async markSeen(conversationId: string): Promise<ChatSessionState | null> {
+    const running = this.isConversationBusy(conversationId);
+    const meta = await this.store.markSeen(conversationId, running);
+    return meta ? toSessionState(meta, running) : null;
+  }
+
+  private releaseReservation(conversationId: string, turnId: string): void {
+    if (this.reserved.get(conversationId) === turnId) this.reserved.delete(conversationId);
+  }
+
+  private signalGroup(pid: number, signal: NodeJS.Signals): void {
+    try {
+      process.kill(-pid, signal);
+    } catch {
+      try {
+        process.kill(pid, signal);
+      } catch {
+        // already gone
+      }
+    }
+  }
+
+  /** SIGTERM the turn's group; SIGKILL after the grace only if it is still the same process. */
+  private terminateGroup(record: ChatTurnRecord): void {
+    this.signalGroup(record.pid, "SIGTERM");
+    const turns = this.turns;
+    setTimeout(() => {
+      void turns?.liveness(record).then((s) => {
+        if (s === "alive") this.signalGroup(record.pid, "SIGKILL");
+      });
+    }, KILL_GRACE_MS).unref?.();
+  }
+
+  /**
+   * Stop the running interactive turn: SIGTERM its group, settle `stopped`. Idle = no-op.
+   * Never settles without having signalled a proven-alive process: liveness unknown
+   * (`ps` failing) is retried once, then reported as not stopped.
+   */
+  async stopTurn(conversationId: string): Promise<{ stopped: boolean }> {
+    const d = this.durable.get(conversationId);
+    if (!d || d.settling || !this.turns) return { stopped: false };
+    const { record } = d;
+    let state = await this.turns.liveness(record);
+    if (state === "unknown") state = await this.turns.liveness(record);
+    if (state === "unknown") {
+      this.logger.warn(`stop of turn ${record.turnId}: process liveness unknown, not stopping`);
+      return { stopped: false };
+    }
+    if (d.settling) return { stopped: false };
+    if (state === "alive") this.terminateGroup(record);
+    await this.settleDurable(d, "stopped");
+    return { stopped: true };
+  }
+
+  private clearConversationTurnState(conversationId: string): void {
+    // The @mention target(s) and any attachment set are one-shot per turn.
+    this.toolResults.clearExplicitTarget(conversationId);
+    this.toolResults.clearMentions(conversationId);
+    this.toolResults.clearAttachmentSetId(conversationId);
   }
 
   private effectiveModel(tags?: ChatTurnTags, agentModel?: string): string {
     return tags?.model ?? agentModel ?? this.model;
-  }
-
-  /**
-   * Map a raw tool name (e.g. `mcp__zibby__create_task`) to its FIRST-phase inline
-   * announcement, emitted the instant the `tool_use` stream line is parsed (i.e.
-   * before the tool has actually run). `create_task` gets a `started` event carrying
-   * `callId` — its enrichment (`target`/`runRef`/`taskId`/deep `href`) arrives later
-   * as a second, correlated `ok` event once the registry delivers the structured
-   * result (see {@link runTurn}'s `emitCreateTaskOk`). Every other tool has no
-   * completion signal available to this seam, so it keeps the old single-phase
-   * behaviour unchanged: one `ok` event, no `callId`, no regression.
-   */
-  private describeToolStarted(rawName: string, callId: string): ChatToolEvent {
-    const name = rawName.split("__").pop() ?? rawName;
-    if (name === "create_task") {
-      return { name, status: "started", callId, summary: "Spouštím úkol…" };
-    }
-    return { name, status: "ok" };
   }
 }

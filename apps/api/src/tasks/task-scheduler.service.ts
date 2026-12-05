@@ -375,6 +375,7 @@ export class TaskSchedulerService
     // Recovery rewrites and re-dispatches shared task state — the primary's job only.
     if (!isPrimaryInstance()) return;
     void this.sweepOutcomes()
+      .then(() => this.holdSurvivorSlots())
       .then(() => this.drainQueues())
       .then(() => this.recoverPending());
   }
@@ -783,6 +784,17 @@ export class TaskSchedulerService
     }
     // Under the project-capacity lock so it serializes with a dispatch in flight.
     return this.withCapacityLock(task.projectId, () => this.storage.cancel(id));
+  }
+
+  /**
+   * Whether a persisted task fired by this automation was created at/after `sinceIso` —
+   * i.e. a dispatch already happened (used to avoid re-running a fire cut off after
+   * `createTask` returned).
+   */
+  async hasTaskForAutomation(automationId: string, sinceIso: string): Promise<boolean> {
+    const since = Date.parse(sinceIso);
+    const tasks = await this.storage.list();
+    return tasks.some((t) => t.automationId === automationId && Date.parse(t.createdAt) >= since);
   }
 
   /** Fire every scheduled task whose time has come; returns the fired ids. */
@@ -2136,6 +2148,38 @@ export class TaskSchedulerService
     for (const task of tasks) {
       if (task.status !== "dispatched" || task.outcome || !task.runRef) continue;
       await this.reconcileOutcome(task);
+    }
+  }
+
+  /**
+   * Slots are in-memory: after a restart they start empty while runs that survived it keep
+   * working. Re-take one for every dispatched, still-working run (`running` / `paused-limit`
+   * — a parked or approval-waiting run holds none) BEFORE the boot drain, so the drain does
+   * not admit `maxConcurrentRuns` new runs on top of the survivors. The slot is released by
+   * the run's terminal status like any other. Immediate runs were never counted.
+   */
+  private async holdSurvivorSlots(): Promise<void> {
+    const tasks = await this.storage.list().catch((): ScheduledTask[] => []);
+    for (const task of tasks) {
+      const ref = task.runRef;
+      if (task.status !== "dispatched" || task.outcome || !ref || task.immediate) continue;
+      const cap = await this.projectRunCap(task.projectId).catch(() => undefined);
+      // Read the status AFTER the await and take the slot in the same tick: a settle
+      // event cannot slip between the two.
+      if (this.runSlots.has(ref)) continue;
+      let status: string;
+      try {
+        status =
+          task.target?.kind === "workflow"
+            ? this.workflowRunner.get(ref).status
+            : task.target?.kind === "loop"
+              ? this.loopRunner.get(ref).status
+              : this.agentRunner.get(ref).status;
+      } catch {
+        continue; // run unknown (deleted / another machine)
+      }
+      if (status !== "running" && status !== "paused-limit") continue;
+      this.runSlots.set(ref, this.slots.tryTake(task.projectId, cap) ?? UNCOUNTED_SLOT);
     }
   }
 

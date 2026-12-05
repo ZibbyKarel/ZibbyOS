@@ -29,7 +29,11 @@ import { TaskSchedulerService } from "../tasks/task-scheduler.service";
 import { AutomationFiresStore } from "./automation-fires.store";
 import { AutomationsStorageService } from "./automations.storage.service";
 import { SignalBusService } from "./signal-bus.service";
-import { matchesCron } from "./cron";
+import { latestMatchBetween, matchesCron } from "./cron";
+import { SchedulerHeartbeatStore } from "./scheduler-heartbeat.store";
+import { isPrimaryInstance } from "../shared/instance-role";
+
+type FireLink = NonNullable<Parameters<AutomationFiresStore["begin"]>[3]>;
 
 /** What a dispatch produced: its ref, and `runRef` only when that ref is a live run. */
 interface DispatchResult {
@@ -42,12 +46,14 @@ interface DispatchResult {
  * starting their target run through the normal runners — so any external-effect
  * action still hits the approval gate (autonomy of planning, not of destructive
  * action). Idempotent per minute (a run won't double-fire within the same wall
- * minute); missed triggers are skipped, not caught up. Event triggers are fired
- * via the manual `trigger` path (no event bus yet).
+ * minute); after a restart one catch-up fire covers the latest missed slot (see
+ * recoverAfterRestart). Event triggers are fired via the manual `trigger` path (no event bus yet).
  */
 @Injectable()
 export class SchedulerService extends TickingWatcherBase implements OnModuleInit, OnModuleDestroy {
   private unsubscribe: (() => void) | null = null;
+  /** Pending while boot recovery is still claiming slots; ticks wait on it. */
+  private claimsDone: Promise<void> | null = null;
   /** Wall-clock of the last tick (any path, incl. test-driven `tick()`) — the M8
    * department probe's heartbeat. Distinct from the base's timer-path-only F6c
    * field (which is private up there, so this needed its own name). */
@@ -78,6 +84,8 @@ export class SchedulerService extends TickingWatcherBase implements OnModuleInit
     private readonly slackDigest: SlackDigestService,
     /** Multi-company arming filter; absent = every company armed. */
     @Optional() private readonly machineConfig?: MachineConfigStore,
+    /** Persisted `lastTickAt` for the boot catch-up; absent = no catch-up, no writes. */
+    @Optional() private readonly heartbeat?: SchedulerHeartbeatStore,
   ) {
     super();
     this.log = logger.child(SchedulerService.name);
@@ -94,12 +102,18 @@ export class SchedulerService extends TickingWatcherBase implements OnModuleInit
     // timer path; the M8 `health()` below keeps its own tick()-stamped field).
     this.watcherHealthRegistry.register(() => this.watcherHealth());
     // Fires a crashed process left `running` are closed out before the loop arms.
-    await this.fires
-      .reconcile()
-      .catch((error) => this.log.warn("fire reconcile failed", { error: String(error) }));
+    const interrupted = await this.fires.reconcile().catch((error): AutomationFire[] => {
+      this.log.warn("fire reconcile failed", { error: String(error) });
+      return [];
+    });
     // Loop interval from the operator-owned system config; `0` disables it (the test
     // default — tests drive `tick()` directly). Re-arm live when the config changes.
     this.arm();
+    // Re-run interrupted cron fires and catch up one missed slot — NOT awaited: a slow
+    // in-process handler must never hold up API startup.
+    void this.recoverAfterRestart(new Date(), interrupted ?? []).catch((error) =>
+      this.log.warn("restart recovery failed", { error: String(error) }),
+    );
   }
 
   protected tickMs(): number {
@@ -138,6 +152,9 @@ export class SchedulerService extends TickingWatcherBase implements OnModuleInit
 
   /** Evaluate all enabled cron automations against `now`; fire the due ones. */
   async tick(now: Date = new Date()): Promise<string[]> {
+    // Wait for boot recovery's claims (not its handlers) so we neither double-fire a slot
+    // it is about to claim nor advance the heartbeat past a slot it hasn't processed.
+    await this.claimsDone;
     this.lastTickAtM8 = now.toISOString();
     const minute = now.toISOString().slice(0, 16);
     const fired: string[] = [];
@@ -156,7 +173,119 @@ export class SchedulerService extends TickingWatcherBase implements OnModuleInit
       fired.push(automation.id);
     }
     if (fired.length > 0) this.log.info("automations fired", { count: fired.length, ids: fired });
+    // Written last: a crash mid-tick leaves the unfired slots inside the next catch-up window.
+    await this.writeHeartbeat(now);
     return fired;
+  }
+
+  private async writeHeartbeat(at: Date): Promise<void> {
+    await this.heartbeat
+      ?.write(at)
+      .catch((error) => this.log.warn("heartbeat write failed", { error: String(error) }));
+  }
+
+  /**
+   * Boot recovery for the primary instance. Per enabled, armed, cron automation at most
+   * ONE fire: an interrupted cron fire is re-run (`rerun-after-restart`; never a rerun of
+   * a rerun, so a crash loop can't repeat forever), otherwise the latest cron slot missed
+   * since the persisted heartbeat fires once (`catch-up`). The claim (`lastFiredAt`) is
+   * stamped BEFORE dispatch, off a fresh read of the automation, so a second quick boot or
+   * the minute tick can't fire the same slot again. Claims run one automation at a time
+   * but dispatches don't block each other; `tick` waits for the claims (never the
+   * handlers), so it can't race them or advance the heartbeat past an unprocessed slot.
+   * Manual/signal fires are not re-run (payload isn't persisted). No heartbeat = no catch-up.
+   */
+  private async recoverAfterRestart(now: Date, closed?: AutomationFire[]): Promise<void> {
+    if (!isPrimaryInstance()) return;
+    let claimsDone: () => void = () => {};
+    this.claimsDone = new Promise<void>((resolve) => {
+      claimsDone = resolve;
+    });
+    const dispatches: Promise<void>[] = [];
+    try {
+      const interrupted = closed ?? (await this.fires.reconcile(now));
+      const heartbeat = (await this.heartbeat?.read()) ?? null;
+      const machine = await this.machineConfig?.read();
+      for (const listed of await this.storage.list()) {
+        if (!listed.enabled || listed.trigger.type !== "cron") continue;
+        if (!isCompanyArmed(listed.companyId, machine)) continue;
+        try {
+          const dispatch = await this.recoverAutomation(listed.id, interrupted, heartbeat, now);
+          if (dispatch) dispatches.push(dispatch);
+        } catch (error) {
+          this.log.warn("automation recovery failed", { id: listed.id, error: String(error) });
+        }
+        await new Promise<void>((resolve) => setImmediate(resolve)); // keep the loop responsive
+      }
+      // Never move the heartbeat backwards (a tick may have written a later one).
+      const existing = (await this.heartbeat?.read().catch(() => null)) ?? null;
+      await this.writeHeartbeat(existing && existing > now ? existing : now);
+    } finally {
+      claimsDone();
+    }
+    await Promise.allSettled(dispatches);
+  }
+
+  /** Claims this automation's recovery fire (if any); resolves to its in-flight dispatch. */
+  private async recoverAutomation(
+    id: string,
+    interrupted: AutomationFire[],
+    heartbeat: Date | null,
+    now: Date,
+  ): Promise<Promise<void> | undefined> {
+    // Fresh read: the listed copy may predate a claim made while we were busy elsewhere.
+    const automation = await this.storage.get(id);
+    if (!automation.enabled || automation.trigger.type !== "cron") return undefined;
+    const expr = automation.trigger.expr;
+    const lastFired = automation.lastFiredAt ? Date.parse(automation.lastFiredAt) : 0;
+    let covered = 0; // an interrupted fire whose dispatch had already happened
+    const cut = interrupted
+      .filter((f) => f.source === "cron" && f.automationId === id)
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+    if (cut) {
+      const startedAt = Date.parse(cut.startedAt);
+      if (lastFired >= startedAt) return undefined; // already re-run/fired: quick second boot
+      if (cut.reason === "rerun-after-restart") {
+        covered = startedAt; // a rerun is never re-run; its slot may still be caught up below
+      } else if (await this.dispatchAlreadyHappened(automation, cut.startedAt)) {
+        covered = startedAt;
+      } else {
+        return this.claimAndFire(automation, now, {
+          reason: "rerun-after-restart",
+          rerunOf: cut.id,
+        });
+      }
+    }
+    if (!heartbeat || heartbeat.getTime() >= now.getTime()) return undefined;
+    const after = Math.max(heartbeat.getTime(), lastFired, covered);
+    const slot = latestMatchBetween(expr, new Date(after), now);
+    return slot ? this.claimAndFire(automation, slot, { reason: "catch-up" }) : undefined;
+  }
+
+  /** A run-backed target's fire is closed once `createTask` returns; check it got that far. */
+  private async dispatchAlreadyHappened(
+    automation: Automation,
+    sinceIso: string,
+  ): Promise<boolean> {
+    const { type } = automation.target;
+    if (type !== "agent" && type !== "workflow" && type !== "task") return false;
+    return this.taskScheduler.hasTaskForAutomation(automation.id, sinceIso).catch(() => false);
+  }
+
+  private async claimAndFire(
+    automation: Automation,
+    claimAt: Date,
+    link: FireLink,
+  ): Promise<Promise<void>> {
+    await this.storage.markFired(automation.id, claimAt.toISOString());
+    return this.trace
+      .run({ traceId: randomUUID() }, () =>
+        this.recordFire(automation, "cron", undefined, undefined, link),
+      )
+      .then(
+        () => undefined,
+        () => undefined, // recordFire already logged the failure on the fire record
+      );
   }
 
   /** Fire an automation now (manual/event path); returns a run reference. */
@@ -184,11 +313,14 @@ export class SchedulerService extends TickingWatcherBase implements OnModuleInit
     source: AutomationFire["source"],
     signal?: Signal,
     extraPrompt?: string,
+    link?: FireLink,
   ): Promise<string> {
     const { id } = automation;
     const warn = (error: unknown) =>
       this.log.warn("automation fire record failed", { id, error: String(error) });
-    const fire = await this.fires.begin(id, source).catch(warn);
+    const fire = await (
+      link ? this.fires.begin(id, source, undefined, link) : this.fires.begin(id, source)
+    ).catch(warn);
     const note = async (line: string) => {
       if (fire) await this.fires.appendLog(id, fire.id, line).catch(warn);
     };

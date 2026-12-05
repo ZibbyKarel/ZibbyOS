@@ -1,7 +1,11 @@
 import { initContract } from "@ts-rest/core";
 import { z } from "zod";
 import { ErrorSchema } from "../common.schema";
+import { AiEngineSchema } from "../ai-providers/ai-providers.schema";
 import {
+  ChatCommandBodySchema,
+  ChatCommandResultSchema,
+  ChatCommandSchema,
   ChatConversationRefSchema,
   ChatConversationSummarySchema,
   ChatGateCheckBodySchema,
@@ -9,6 +13,11 @@ import {
   ChatGateStatusSchema,
   ChatHandoffBodySchema,
   ChatHandoffSchema,
+  ChatMemoryFilesSchema,
+  ChatQueueSchema,
+  ChatResumeQueueResultSchema,
+  ChatSessionStateSchema,
+  ChatStopResultSchema,
   ChatTranscriptSchema,
   RenameChatConversationBodySchema,
   SendChatMessageBodySchema,
@@ -65,7 +74,7 @@ export const chatContract = c.router(
       path: "/chat/conversations/:conversationId",
       pathParams: conversationPathParams,
       body: c.noBody(),
-      responses: { 200: ChatConversationRefSchema, 404: ErrorSchema },
+      responses: { 200: ChatConversationRefSchema, 404: ErrorSchema, 409: ErrorSchema },
       summary: "Soft-delete a conversation (moved to the chat trash, restorable)",
     },
     clearConversation: {
@@ -73,7 +82,7 @@ export const chatContract = c.router(
       path: "/chat/conversations/:conversationId/clear",
       pathParams: conversationPathParams,
       body: c.noBody(),
-      responses: { 200: ChatConversationRefSchema, 404: ErrorSchema },
+      responses: { 200: ChatConversationRefSchema, 404: ErrorSchema, 409: ErrorSchema },
       summary: "Snapshot a conversation to the trash, then empty it in place",
     },
     restoreConversation: {
@@ -83,6 +92,82 @@ export const chatContract = c.router(
       body: c.noBody(),
       responses: { 200: ChatConversationSummarySchema, 404: ErrorSchema },
       summary: "Restore a conversation from the trash (after a delete or a clear)",
+    },
+    stopTurn: {
+      method: "POST",
+      path: "/chat/conversations/:conversationId/stop",
+      pathParams: conversationPathParams,
+      body: c.noBody(),
+      responses: { 200: ChatStopResultSchema, 404: ErrorSchema },
+      summary: "Stop the conversation's running turn (200 stopped:false when idle)",
+    },
+    getQueue: {
+      method: "GET",
+      path: "/chat/conversations/:conversationId/queue",
+      pathParams: conversationPathParams,
+      responses: { 200: ChatQueueSchema, 404: ErrorSchema },
+      summary: "The messages queued behind the running turn, and whether the queue is held",
+    },
+    removeQueuedMessage: {
+      method: "DELETE",
+      path: "/chat/conversations/:conversationId/queue/:turnId",
+      pathParams: z.object({ conversationId: z.string(), turnId: z.string() }),
+      body: c.noBody(),
+      responses: { 200: ChatConversationRefSchema, 404: ErrorSchema },
+      summary: "Drop a queued message (idempotent: unknown or already sent is still 200)",
+    },
+    resumeQueue: {
+      method: "POST",
+      path: "/chat/conversations/:conversationId/queue/resume",
+      pathParams: conversationPathParams,
+      body: c.noBody(),
+      responses: { 200: ChatResumeQueueResultSchema, 404: ErrorSchema },
+      summary: "Release a held queue and start its first message",
+    },
+    listSessionStates: {
+      method: "GET",
+      path: "/chat/sessions",
+      responses: { 200: z.array(ChatSessionStateSchema) },
+      summary: "Status of every work session (polled; reads meta only, never transcripts)",
+    },
+    markSeen: {
+      method: "POST",
+      path: "/chat/conversations/:conversationId/seen",
+      pathParams: conversationPathParams,
+      body: c.noBody(),
+      responses: { 200: ChatSessionStateSchema, 404: ErrorSchema },
+      summary: "Mark the session's last turn seen and make it the active session",
+    },
+    listChatCommands: {
+      method: "GET",
+      path: "/chat/commands",
+      query: z.object({
+        engine: AiEngineSchema.default("claude"),
+        projectId: z.string().optional(),
+      }),
+      responses: { 200: z.array(ChatCommandSchema) },
+      summary:
+        "Slash commands for the composer: builtins in fixed order, then custom, alphabetical",
+    },
+    runChatCommand: {
+      method: "POST",
+      path: "/chat/conversations/:conversationId/commands/:name",
+      pathParams: z.object({ conversationId: z.string(), name: z.string() }),
+      body: ChatCommandBodySchema,
+      responses: {
+        200: ChatCommandResultSchema,
+        404: ErrorSchema,
+        409: ErrorSchema,
+      },
+      summary:
+        "Run a server-side slash command (404 unknown/unavailable, 409 conversation running)",
+    },
+    listMemoryFiles: {
+      method: "GET",
+      path: "/chat/memory-files",
+      query: z.object({ projectId: z.string().optional() }),
+      responses: { 200: ChatMemoryFilesSchema },
+      summary: "The CLAUDE.md memory files (user + project) that exist, as chat file ids",
     },
     createHandoff: {
       method: "POST",

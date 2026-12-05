@@ -107,7 +107,7 @@ immediately; `drive()` runs the loop in the background.
    (`buildResumeContext`, shared with the workflow resume path) and continue.
 
 Every transition is persisted to `<runRoot>/run.json` (the aggregate) so the loop
-survives an API restart.
+survives an API restart, and so does its running maker.
 
 ### Storage format
 
@@ -129,7 +129,9 @@ verdict (`kind`, `satisfied`, `output`), and status. Restart rebuilds the whole
 registry from these files (`reconstruct()`); a `running`/`paused-limit` loop is
 **not** auto-re-dispatched on boot by default (Law 3 / Tier 3 — a bare respawn must
 not spawn a maker without approval) but parked `awaiting-resume` for an explicit
-operator resume, unless the operator-owned `systemConfig.goalAutoResume` is `true` (read
+operator resume — except that a loop whose maker run is **still alive** is reattached
+(its child survived the restart; re-attaching is not a re-dispatch) and a dead maker still
+parks — unless the operator-owned `systemConfig.goalAutoResume` is `true` (read
 at boot; the key keeps its old name, see `docs/ops/environment.md`).
 
 ### Park reasons and resume

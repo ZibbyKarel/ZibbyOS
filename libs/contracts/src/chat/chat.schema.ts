@@ -347,6 +347,17 @@ export const ChatMessageSchema = z.object({
   engine: AiEngineSchema.optional(),
   /** A24 — opencode only: the `provider/model` the tier resolved to. */
   engineModel: z.string().optional(),
+  /**
+   * A transcript divider (engine switch, `/clear`, `/compact`) rather than a spoken turn:
+   * `role` is "assistant" with empty `text`. Optional/additive — old lines omit it.
+   */
+  divider: z
+    .object({
+      kind: z.enum(["engine-switch", "clear", "compact"]),
+      /** The engine the conversation switched to (`engine-switch` only). */
+      engine: AiEngineSchema.optional(),
+    })
+    .optional(),
 });
 export type ChatMessage = z.infer<typeof ChatMessageSchema>;
 
@@ -360,6 +371,30 @@ export const ChatTranscriptSchema = z.object({
 });
 export type ChatTranscript = z.infer<typeof ChatTranscriptSchema>;
 
+/**
+ * A work session's status: `running` (a live turn), `waiting` (the last turn ended ok and
+ * the operator has not viewed it yet), `done` (seen / never ran), `error` (the last turn
+ * failed, was stopped or lost its process — stays until the next turn).
+ */
+export const ChatSessionStatusSchema = z.enum(["running", "waiting", "done", "error"]);
+export type ChatSessionStatus = z.infer<typeof ChatSessionStatusSchema>;
+
+/** How a conversation's last turn ended. */
+export const ChatTurnOutcomeSchema = z.enum(["done", "error", "stopped"]);
+export type ChatTurnOutcome = z.infer<typeof ChatTurnOutcomeSchema>;
+
+/** One session's live state (the polled `GET /chat/sessions` row; never reads transcripts). */
+export const ChatSessionStateSchema = z.object({
+  conversationId: z.string(),
+  status: ChatSessionStatusSchema,
+  /** ISO start of the running turn; only while `running`. */
+  runningSince: z.string().optional(),
+  queuedCount: z.number().int().nonnegative(),
+  queueHeld: z.boolean(),
+  lastOutcome: ChatTurnOutcomeSchema.optional(),
+});
+export type ChatSessionState = z.infer<typeof ChatSessionStateSchema>;
+
 /** One row of the chat history sidebar — a past conversation, newest first. */
 export const ChatConversationSummarySchema = z.object({
   conversationId: z.string(),
@@ -370,6 +405,11 @@ export const ChatConversationSummarySchema = z.object({
   updatedAt: z.string(),
   /** Only with `?q=`: ≈140-char single-line excerpt of the first matching message (omitted on title-only hits). */
   snippet: z.string().optional(),
+  /** Work-session status (additive: absent from older servers). */
+  status: ChatSessionStatusSchema.optional(),
+  /** ISO start of the running turn; only while `running`. */
+  runningSince: z.string().optional(),
+  queuedCount: z.number().int().nonnegative().optional(),
 });
 export type ChatConversationSummary = z.infer<typeof ChatConversationSummarySchema>;
 
@@ -387,6 +427,13 @@ export type RenameChatConversationBody = z.infer<typeof RenameChatConversationBo
 /** Result of a delete / clear. */
 export const ChatConversationRefSchema = z.object({ conversationId: z.string() });
 export type ChatConversationRef = z.infer<typeof ChatConversationRefSchema>;
+
+/** Result of stopping a conversation's running turn (`stopped:false` = nothing was running). */
+export const ChatStopResultSchema = z.object({
+  conversationId: z.string(),
+  stopped: z.boolean(),
+});
+export type ChatStopResult = z.infer<typeof ChatStopResultSchema>;
 
 export const SendChatMessageBodySchema = z.object({
   /** Omit to use (or create) the single active conversation. */
@@ -449,8 +496,35 @@ export const SendChatMessageResultSchema = z.object({
   conversationId: z.string(),
   /** Identifies the assistant turn; tokens for it arrive over the SSE stream. */
   turnId: z.string(),
+  /** True when a turn was already running: the message waits in the conversation's queue. */
+  queued: z.boolean().optional(),
+  /** 1-based place in the queue (only with `queued`). */
+  queuePosition: z.number().int().optional(),
 });
 export type SendChatMessageResult = z.infer<typeof SendChatMessageResultSchema>;
+
+/** A message waiting for the conversation's running turn to finish (not yet in the transcript). */
+export const ChatQueuedMessageSchema = z.object({
+  turnId: z.string(),
+  text: z.string(),
+  at: z.string(),
+  /** Returned by the server only; a client never picks it. */
+  profile: z.enum(["interactive", "remote"]).optional(),
+});
+export type ChatQueuedMessage = z.infer<typeof ChatQueuedMessageSchema>;
+
+/** The conversation's queue; `held` = nothing auto-sends until resumed (after a stop / error). */
+export const ChatQueueSchema = z.object({
+  queue: z.array(ChatQueuedMessageSchema),
+  held: z.boolean(),
+});
+export type ChatQueue = z.infer<typeof ChatQueueSchema>;
+
+export const ChatResumeQueueResultSchema = z.object({
+  conversationId: z.string(),
+  resumed: z.boolean(),
+});
+export type ChatResumeQueueResult = z.infer<typeof ChatResumeQueueResultSchema>;
 
 /**
  * "Create task" from chat — hand the WHOLE conversation to a task, not just the
@@ -475,3 +549,35 @@ export const ChatHandoffSchema = z.object({
   transcriptPath: z.string(),
 });
 export type ChatHandoff = z.infer<typeof ChatHandoffSchema>;
+
+/**
+ * A slash command the chat composer offers. `execution`: `passthrough` is sent to the engine
+ * as the turn text; `server` is run by `POST .../commands/:name`; `client` is handled by the
+ * web app itself. An unavailable command is listed (greyed out) with the reason.
+ */
+export const ChatCommandSchema = z.object({
+  /** Without the leading slash; a nested custom command is `a:b`. */
+  name: z.string().min(1),
+  description: z.string(),
+  argumentHint: z.string().optional(),
+  source: z.enum(["builtin", "user", "project"]),
+  execution: z.enum(["passthrough", "server", "client"]),
+  available: z.boolean(),
+  unavailableReason: z.string().optional(),
+});
+export type ChatCommand = z.infer<typeof ChatCommandSchema>;
+
+export const ChatCommandBodySchema = z.object({ args: z.string().optional() });
+export type ChatCommandBody = z.infer<typeof ChatCommandBodySchema>;
+
+export const ChatCommandResultSchema = z.object({
+  kind: z.literal("done"),
+  message: z.string().optional(),
+});
+export type ChatCommandResult = z.infer<typeof ChatCommandResultSchema>;
+
+/** The memory files `/memory` opens: the user's and the project's `CLAUDE.md` that exist. */
+export const ChatMemoryFilesSchema = z.object({
+  files: z.array(z.object({ fileId: z.string(), path: z.string(), title: z.string() })),
+});
+export type ChatMemoryFiles = z.infer<typeof ChatMemoryFilesSchema>;

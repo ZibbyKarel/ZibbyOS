@@ -904,24 +904,34 @@ A parked workflow run:
 
 - Is durable (survives an API restart) for the parks that have no live child:
   `retries`, `output`, `gate`, `budget`, `child` and `paused`. An `approval` park (a live stage child
-  blocking on a gate decision) does not survive — its child dies with the API.
+  blocking on a gate decision) **survives** too: the stage child keeps running and its
+  file-based approval wait stays answerable.
 - Shows up in the UI with a human-review option.
 - Can be manually decided by the operator (resume / abandon).
 - Writes a `workflow-parked` event to the activity log.
 
 ## Consistency after a restart
 
-Same as for agent runs: `WorkflowRunnerService` checks running stage runs on
-init and reconciles orphaned `running` → `interrupted`.
+Stage runs are durable (see [runner.md](./runner.md)), so a restart no longer kills a
+stage. `WorkflowRunnerService` reconstructs each aggregate and looks at its current stage:
+
+- stage `running` / `awaiting-approval` (child reattached) → the aggregate **stays
+  `running`** and adopts the surviving stage; it advances when the stage settles;
+- stage `done` (it finished while the API was down) → the aggregate advances and spawns
+  the **next phase at boot**;
+- stage `interrupted` / `error` (the child died while the API was down) → the aggregate
+  still fails and nothing is spawned; the operator continues it manually
+  (`continueFailed`).
 
 Runs parked `retries`, `output`, `gate`, `budget`, `child` or `paused` are **left parked** on reconstruct:
 their `pendingGate` / `pendingOutput` / `parked` detail is in the persisted aggregate,
 and the matching `workflow-gate` / `workflow-output` approval resumes them after the
 restart.
 
-A restart also drops every in-memory run slot — a stage found `running` with a dead
-PID reconciles to `interrupted` same as always, and a resumed run is not counted against
-the limit until it is dispatched again.
+A restart also drops every in-memory run slot — a stage whose child died while the API
+was down settles `interrupted`. A reattached run that is still `running` (or `paused-limit`)
+is counted again: at boot the task scheduler re-takes a slot for every dispatched task whose
+run is still working, before it drains the queues, and releases it when the run settles.
 
 <!-- ZibbyOS ZB-05a (2026-09-25): recordArtifact gains the chain-step emitter (fail-soft, like the scout emission). -->
 
