@@ -2740,6 +2740,20 @@ describe("Task 3c — project-capacity lock closes the budget check→record rac
     expect(r.task.status).toBe("held");
   });
 
+  it("hasTaskForAutomation: true only for that automation's tasks created at/after the cutoff", async () => {
+    makeService({ id: PROJECT_ID, name: "Proj" }, 1);
+    const created = Date.parse("2026-12-05T09:00:00.000Z");
+    const task = await storage.create(
+      { text: "x", title: "X", scheduledAt: created, automationId: "nightly" } as never,
+      new Date(created).toISOString(),
+      PROJECT_ID,
+    );
+    vi.spyOn(storage, "list").mockResolvedValue([{ ...task, automationId: "nightly" }]);
+    expect(await service.hasTaskForAutomation("nightly", "2026-12-05T08:59:00.000Z")).toBe(true);
+    expect(await service.hasTaskForAutomation("nightly", "2026-12-05T09:00:00.001Z")).toBe(false);
+    expect(await service.hasTaskForAutomation("other", "2026-12-05T08:59:00.000Z")).toBe(false);
+  });
+
   it("tick heartbeat path (finding #1): tick's dispatch of a due scheduled task racing dispatchPending's dispatch of a pending task, both under a global cap of 1, dispatch exactly one and queue the other", async () => {
     const { fakeBudget } = makeService({ id: PROJECT_ID, name: "Proj" }, 1);
     const project = { id: PROJECT_ID, name: "Proj" };

@@ -785,6 +785,17 @@ export class TaskSchedulerService
     return this.withCapacityLock(task.projectId, () => this.storage.cancel(id));
   }
 
+  /**
+   * Whether a persisted task fired by this automation was created at/after `sinceIso` —
+   * i.e. a dispatch already happened (used to avoid re-running a fire cut off after
+   * `createTask` returned).
+   */
+  async hasTaskForAutomation(automationId: string, sinceIso: string): Promise<boolean> {
+    const since = Date.parse(sinceIso);
+    const tasks = await this.storage.list();
+    return tasks.some((t) => t.automationId === automationId && Date.parse(t.createdAt) >= since);
+  }
+
   /** Fire every scheduled task whose time has come; returns the fired ids. */
   async tick(now: Date = new Date()): Promise<string[]> {
     const fired: string[] = [];

@@ -27,6 +27,30 @@ export function matchesCron(expr: string, date: Date, timeZone = "Europe/Prague"
   return true;
 }
 
+const MINUTE_MS = 60_000;
+/** Default cap on how far back {@link latestMatchBetween} scans (bounded cost). */
+const DEFAULT_MAX_LOOKBACK_MS = 7 * 24 * 60 * MINUTE_MS;
+
+/**
+ * The latest whole-minute instant `m` with `after < m <= upTo` that matches `expr`, or
+ * null. The window is clipped to `maxLookbackMs` (default 7 days) so the scan stays cheap.
+ */
+export function latestMatchBetween(
+  expr: string,
+  after: Date,
+  upTo: Date,
+  opts: { timeZone?: string; maxLookbackMs?: number } = {},
+): Date | null {
+  const floor = Math.max(
+    after.getTime(),
+    upTo.getTime() - (opts.maxLookbackMs ?? DEFAULT_MAX_LOOKBACK_MS),
+  );
+  for (let ms = Math.floor(upTo.getTime() / MINUTE_MS) * MINUTE_MS; ms > floor; ms -= MINUTE_MS) {
+    if (matchesCron(expr, new Date(ms), opts.timeZone)) return new Date(ms);
+  }
+  return null;
+}
+
 function matchField(field: string, value: number, [lo, hi]: [number, number]): boolean {
   return field.split(",").some((part) => matchAtom(part, value, lo, hi));
 }
@@ -66,16 +90,22 @@ interface ZonedParts {
 }
 
 /** The wall-clock fields of `date` in `timeZone`. */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
 function zonedParts(date: Date, timeZone: string): ZonedParts {
-  const fmt = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hour12: false,
-    minute: "2-digit",
-    hour: "2-digit",
-    day: "2-digit",
-    month: "2-digit",
-    weekday: "short",
-  });
+  let fmt = formatters.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hour12: false,
+      minute: "2-digit",
+      hour: "2-digit",
+      day: "2-digit",
+      month: "2-digit",
+      weekday: "short",
+    });
+    formatters.set(timeZone, fmt);
+  }
   const lookup: Record<string, string> = {};
   for (const p of fmt.formatToParts(date)) lookup[p.type] = p.value;
   const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

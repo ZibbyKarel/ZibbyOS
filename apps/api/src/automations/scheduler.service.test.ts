@@ -1,4 +1,4 @@
-import type { Automation, Signal } from "@zibby/contracts";
+import type { Automation, AutomationFire, Signal } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeSystemConfigStore } from "../system/system-config.fixture";
 import { promises as fs } from "node:fs";
@@ -6,6 +6,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { AutomationFiresStore } from "./automation-fires.store";
 import { SchedulerService } from "./scheduler.service";
+
+const primary = vi.hoisted(() => ({ value: true }));
+vi.mock("../shared/instance-role", () => ({ isPrimaryInstance: () => primary.value }));
 
 const fakeLogger = {
   child: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
@@ -96,6 +99,13 @@ function reviewLearnAutomation(over: Partial<Automation> = {}): Automation {
   };
 }
 
+interface FakeFires {
+  begin: ReturnType<typeof vi.fn>;
+  reconcile: ReturnType<typeof vi.fn>;
+  appendLog?: ReturnType<typeof vi.fn>;
+  finish?: ReturnType<typeof vi.fn>;
+}
+
 /** Build a SchedulerService with every non-exercised dependency stubbed to a
  * no-op — each describe block below only wires the dependency its own case needs. */
 function makeService(opts: {
@@ -109,7 +119,10 @@ function makeService(opts: {
   externalSkills?: { syncAll: ReturnType<typeof vi.fn> };
   gaps?: { detect: ReturnType<typeof vi.fn> };
   slackDigest?: { run: ReturnType<typeof vi.fn> };
-  fires?: AutomationFiresStore;
+  fires?: AutomationFiresStore | FakeFires;
+  /** Several automations (recovery tests); `markFired` then really stamps `lastFiredAt`. */
+  automations?: Automation[];
+  heartbeat?: { read: ReturnType<typeof vi.fn>; write: ReturnType<typeof vi.fn> };
   /** This machine's active companies (multi-company arming); absent = all. */
   companies?: string[];
 }): {
@@ -119,13 +132,19 @@ function makeService(opts: {
   registered: () => ((automation: Automation, signal: Signal) => Promise<string>) | undefined;
 } {
   let registered: ((automation: Automation, signal: Signal) => Promise<string>) | undefined;
+  const all = opts.automations ?? [opts.automation];
   const storage = {
-    list: async () => [opts.automation],
+    list: async () => all,
     get: async (id: string) => {
-      if (id !== opts.automation.id) throw new Error("not found");
-      return opts.automation;
+      const found = all.find((a) => a.id === id);
+      if (!found) throw new Error("not found");
+      return found;
     },
-    markFired: vi.fn(async () => opts.automation),
+    markFired: vi.fn(async (id: string, at: string) => {
+      const found = all.find((a) => a.id === id) ?? opts.automation;
+      if (opts.automations) found.lastFiredAt = at;
+      return found;
+    }),
   };
   const service = new SchedulerService(
     storage as never,
@@ -163,6 +182,7 @@ function makeService(opts: {
     }) as never,
     (opts.slackDigest ?? { run: vi.fn(async () => "slack-digest:empty") }) as never,
     { read: async () => ({ companies: opts.companies }) } as never,
+    opts.heartbeat as never,
   );
   return { service, storage, registered: () => registered };
 }
@@ -770,8 +790,9 @@ describe("SchedulerService — every fire is recorded (todo-4)", () => {
     const { service } = makeService({ automation: gapAutomation(), fires });
     await service.onModuleInit();
     service.onModuleDestroy();
-    expect(await fires.latest("gap-detect")).toMatchObject({
-      id: stuck.id,
+    // (The interrupted cron fire is then re-run as a new, linked fire.)
+    const all = await fires.list("gap-detect");
+    expect(all.find((f) => f.id === stuck.id)).toMatchObject({
       status: "error",
       error: "interrupted (process restart)",
     });
@@ -801,5 +822,252 @@ describe("SchedulerService — dispatch (slack-digest case)", () => {
     });
     const { service } = makeService({ automation: automation(), slackDigest: { run } });
     expect(await service.trigger("slack-digest")).toBe("slack-digest:error");
+  });
+});
+
+describe("SchedulerService — recovery after restart (rerun + catch-up + heartbeat)", () => {
+  const NOW = new Date("2026-12-05T10:00:30.000Z");
+  const HEARTBEAT = new Date("2026-12-05T08:00:10.000Z");
+  const hourly = (over: Partial<Automation> = {}): Automation =>
+    agentFactoryAutomation({
+      id: "hourly",
+      trigger: { type: "cron", expr: "0 * * * *" },
+      ...over,
+    });
+
+  const interrupted = (over: Partial<AutomationFire> = {}): AutomationFire => ({
+    id: "fire_old",
+    automationId: "hourly",
+    source: "cron",
+    startedAt: "2026-12-05T09:00:01.000Z",
+    status: "error",
+    error: "interrupted (process restart)",
+    ...over,
+  });
+
+  function setup(o: {
+    automations?: Automation[];
+    closed?: AutomationFire[];
+    heartbeat?: Date | null;
+    detect?: ReturnType<typeof vi.fn>;
+    hasTask?: boolean;
+    companies?: string[];
+  }) {
+    const automations = o.automations ?? [hourly()];
+    const begin = vi.fn(async (id: string, source: string, _now?: Date, link?: unknown) => ({
+      id: `fire_new_${begin.mock.calls.length}`,
+      automationId: id,
+      source,
+      startedAt: NOW.toISOString(),
+      status: "running",
+      ...(link as object),
+    }));
+    const fires: FakeFires = {
+      begin,
+      reconcile: vi.fn(async () => o.closed ?? []),
+      appendLog: vi.fn(async () => {}),
+      finish: vi.fn(async () => ({})),
+    };
+    const heartbeat = {
+      read: vi.fn(async () => (o.heartbeat === undefined ? HEARTBEAT : o.heartbeat)),
+      write: vi.fn(async () => {}),
+    };
+    const hasTaskForAutomation = vi.fn(async () => o.hasTask ?? false);
+    const detect = o.detect ?? vi.fn(async () => ({ proposed: [] }));
+    const made = makeService({
+      automation: automations[0] as Automation,
+      automations,
+      fires,
+      heartbeat,
+      detect,
+      companies: o.companies,
+      taskScheduler: {
+        createTask: vi.fn(async () => ({ outcome: "dispatched", runRef: "r1", task: { id: "t" } })),
+        hasTaskForAutomation,
+      } as never,
+    });
+    const recover = (now: Date = NOW) =>
+      (
+        made.service as unknown as {
+          recoverAfterRestart(now: Date, closed?: unknown): Promise<void>;
+        }
+      ).recoverAfterRestart(now);
+    return { ...made, fires, begin, heartbeat, detect, automations, hasTaskForAutomation, recover };
+  }
+
+  it("(a) re-runs an interrupted cron fire once, linked, with lastFiredAt stamped BEFORE dispatch", async () => {
+    const order: string[] = [];
+    const detect = vi.fn(async () => {
+      order.push("dispatch");
+      return { proposed: [] };
+    });
+    const t = setup({ closed: [interrupted()], detect });
+    t.storage.markFired.mockImplementation(async (id: string, at: string) => {
+      order.push("claim");
+      const a = t.automations.find((x) => x.id === id) as Automation;
+      a.lastFiredAt = at;
+      return a;
+    });
+    await t.recover();
+    expect(t.begin).toHaveBeenCalledTimes(1);
+    expect(t.begin).toHaveBeenCalledWith("hourly", "cron", undefined, {
+      reason: "rerun-after-restart",
+      rerunOf: "fire_old",
+    });
+    expect(order).toEqual(["claim", "dispatch"]);
+    expect(t.storage.markFired).toHaveBeenCalledWith("hourly", NOW.toISOString());
+  });
+
+  it("(b) an interrupted fire plus a missed slot is still one fire (rerun wins)", async () => {
+    const t = setup({ closed: [interrupted()] });
+    await t.recover();
+    expect(t.begin).toHaveBeenCalledTimes(1);
+    expect(t.begin.mock.calls[0]?.[3]).toMatchObject({ reason: "rerun-after-restart" });
+    expect(t.detect).toHaveBeenCalledTimes(1);
+  });
+
+  it("(c) fires one catch-up for the LATEST missed slot, even with three missed", async () => {
+    const t = setup({});
+    await t.recover(); // slots 09:00 and 10:00 missed (heartbeat 08:00:10)
+    expect(t.begin).toHaveBeenCalledTimes(1);
+    expect(t.begin).toHaveBeenCalledWith("hourly", "cron", undefined, { reason: "catch-up" });
+    expect(t.storage.markFired).toHaveBeenCalledWith("hourly", "2026-12-05T10:00:00.000Z");
+    expect(t.heartbeat.write).toHaveBeenCalledWith(NOW);
+  });
+
+  it("(d) no catch-up without a heartbeat, with a future one, or when the slot was fired", async () => {
+    const none = setup({ heartbeat: null });
+    await none.recover();
+    expect(none.begin).not.toHaveBeenCalled();
+    expect(none.heartbeat.write).toHaveBeenCalledWith(NOW);
+
+    const future = setup({ heartbeat: new Date("2026-12-05T11:00:00Z") });
+    await future.recover();
+    expect(future.begin).not.toHaveBeenCalled();
+
+    const fired = setup({ automations: [hourly({ lastFiredAt: "2026-12-05T10:00:00.000Z" })] });
+    await fired.recover();
+    expect(fired.begin).not.toHaveBeenCalled();
+  });
+
+  it("(d) skips disabled, non-cron and unarmed-company automations", async () => {
+    const automations = [
+      hourly({ id: "off", enabled: false }),
+      hourly({ id: "sig", trigger: { type: "signal" } as never }),
+      hourly({ id: "other", companyId: "elsewhere" }),
+    ];
+    const t = setup({
+      automations,
+      companies: ["mine"],
+      closed: [interrupted({ automationId: "off" }), interrupted({ automationId: "other" })],
+    });
+    await t.recover();
+    expect(t.begin).not.toHaveBeenCalled();
+  });
+
+  it("(e) does not re-run interrupted manual or signal fires", async () => {
+    const t = setup({
+      heartbeat: null,
+      closed: [interrupted({ source: "manual" }), interrupted({ id: "fire_s", source: "signal" })],
+    });
+    await t.recover();
+    expect(t.begin).not.toHaveBeenCalled();
+  });
+
+  it("(f) a task-backed fire is only re-run when no task was created for it", async () => {
+    const target = { type: "workflow", workflowId: "release" } as const;
+    const dispatched = setup({
+      automations: [hourly({ target })],
+      closed: [interrupted()],
+      heartbeat: null,
+      hasTask: true,
+    });
+    await dispatched.recover();
+    expect(dispatched.hasTaskForAutomation).toHaveBeenCalledWith(
+      "hourly",
+      "2026-12-05T09:00:01.000Z",
+    );
+    expect(dispatched.begin).not.toHaveBeenCalled();
+
+    const notDispatched = setup({
+      automations: [hourly({ target })],
+      closed: [interrupted()],
+      hasTask: false,
+    });
+    await notDispatched.recover();
+    expect(notDispatched.begin).toHaveBeenCalledTimes(1);
+  });
+
+  it("(g) two quick boots in a row fire once", async () => {
+    const t = setup({ closed: [interrupted()] });
+    await t.recover();
+    await t.recover();
+    expect(t.begin).toHaveBeenCalledTimes(1);
+    const c = setup({});
+    await c.recover();
+    await c.recover();
+    expect(c.begin).toHaveBeenCalledTimes(1);
+  });
+
+  it("(h) a tick in the catch-up slot's minute does not fire it again", async () => {
+    const t = setup({});
+    await t.recover();
+    expect(await t.service.tick(NOW)).toEqual([]);
+  });
+
+  it("(i) onModuleInit does not await the recovery and runs it after arm()", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const detect = vi.fn(async () => {
+      await gate;
+      return { proposed: [] };
+    });
+    const t = setup({ closed: [interrupted()], detect });
+    const order: string[] = [];
+    const svc = t.service as unknown as { arm(): void };
+    const realArm = svc.arm.bind(t.service);
+    svc.arm = () => {
+      order.push("arm");
+      realArm();
+    };
+    await t.service.onModuleInit();
+    expect(order).toEqual(["arm"]);
+    await vi.waitFor(() => expect(detect).toHaveBeenCalled());
+    expect(t.heartbeat.write).not.toHaveBeenCalled();
+    release();
+    await vi.waitFor(() => expect(t.heartbeat.write).toHaveBeenCalled());
+  });
+
+  it("secondary instances never rerun or catch up", async () => {
+    const t = setup({ closed: [interrupted()] });
+    primary.value = false;
+    try {
+      await t.recover();
+    } finally {
+      primary.value = true;
+    }
+    expect(t.begin).not.toHaveBeenCalled();
+  });
+
+  it("(j) tick writes the heartbeat after its fires, and not when it throws", async () => {
+    const order: string[] = [];
+    const t = setup({ automations: [hourly()] });
+    t.heartbeat.write.mockImplementation(async () => {
+      order.push("heartbeat");
+    });
+    t.detect.mockImplementation(async () => {
+      order.push("fire");
+      return { proposed: [] };
+    });
+    await t.service.tick(new Date("2026-12-05T11:00:00.000Z"));
+    expect(order).toEqual(["fire", "heartbeat"]);
+
+    const failing = setup({ automations: [hourly()] });
+    failing.begin.mockRejectedValue(new Error("x"));
+    failing.detect.mockRejectedValue(new Error("boom"));
+    await expect(failing.service.tick(new Date("2026-12-05T11:00:00.000Z"))).rejects.toThrow();
+    expect(failing.heartbeat.write).not.toHaveBeenCalled();
   });
 });

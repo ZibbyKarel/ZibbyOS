@@ -146,4 +146,34 @@ describe("AutomationFiresStore", () => {
     });
     expect(await store.latest("other")).toMatchObject({ status: "done", durationMs: 10 });
   });
+
+  it("begin persists reason/rerunOf from the link", async () => {
+    const fire = await store.begin("nightly", "cron", at(0), {
+      reason: "rerun-after-restart",
+      rerunOf: "fire_1_a",
+    });
+    expect(fire).toMatchObject({ reason: "rerun-after-restart", rerunOf: "fire_1_a" });
+    expect(await store.latest("nightly")).toMatchObject({
+      reason: "rerun-after-restart",
+      rerunOf: "fire_1_a",
+    });
+    const plain = await store.begin("nightly", "cron", at(10));
+    expect(plain.reason).toBeUndefined();
+  });
+
+  it("reconcile returns the fires it closed as finished records", async () => {
+    const stale = await store.begin("nightly", "cron", at(0));
+    const done = await store.begin("other", "cron", at(0));
+    await store.finish("other", done.id, { status: "done" }, at(5));
+    const closed = await store.reconcile(at(1000));
+    expect(closed).toHaveLength(1);
+    expect(closed[0]).toMatchObject({
+      id: stale.id,
+      automationId: "nightly",
+      source: "cron",
+      status: "error",
+      error: "interrupted (process restart)",
+    });
+    expect(await store.reconcile(at(2000))).toEqual([]);
+  });
 });
