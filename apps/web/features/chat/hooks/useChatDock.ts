@@ -9,11 +9,13 @@ import {
   type ChatQueuedMessage,
   type TaskTarget,
 } from "@zibby/contracts";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ScopeKind } from "../../tasks/components/CommandLine/CommandLine";
 import type { TaskAttachmentSet } from "../../tasks/components/TaskAttachments";
 import { useChat } from "../ChatContext";
+import { apiErrorMessage } from "../../../state/apiErrorMessage";
 import { useInvalidateChatQueue } from "../mutations/useInvalidateChatQueue";
 import { useRemoveQueuedMessageMutation } from "../mutations/useRemoveQueuedMessageMutation";
 import { useResumeChatQueueMutation } from "../mutations/useResumeChatQueueMutation";
@@ -23,7 +25,10 @@ import { useStopChatTurnMutation } from "../mutations/useStopChatTurnMutation";
 import { useChatCommandsQuery } from "../queries/useChatCommandsQuery";
 import { useChatMemoryFilesQuery } from "../queries/useChatMemoryFilesQuery";
 import { useChatQueueQuery } from "../queries/useChatQueueQuery";
-import { useChatTranscriptQuery } from "../queries/useChatTranscriptQuery";
+import {
+  getChatTranscriptRootQueryKey,
+  useChatTranscriptQuery,
+} from "../queries/useChatTranscriptQuery";
 import { BUILTIN_DESCRIPTION_KEYS, UNAVAILABLE_REASON_KEYS, routeSlash } from "../slashCommands";
 import { type ChatStreamState, type CompletedTurn, useChatStream } from "./useChatStream";
 
@@ -123,6 +128,13 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
   } = useChat();
   const t = useTranslations("chat.commands");
   const invalidateQueue = useInvalidateChatQueue();
+  const queryClient = useQueryClient();
+  // A finished turn may have switched the conversation's engine: re-read the transcript so the
+  // command availability follows (hydration is one-shot, so this never replaces the thread).
+  const refreshEngine = useCallback(
+    () => void queryClient.invalidateQueries({ queryKey: getChatTranscriptRootQueryKey() }),
+    [queryClient],
+  );
 
   // The `#`/`/` tags are not part of `CommandLine.onSubmit`'s signature, so they
   // ride in their own state, cleared after every send (see `send`).
@@ -176,6 +188,7 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
       onTurnCompleteRef.current?.(turn);
       // The server may have started the next queued message (or held the queue).
       if (conversationId) invalidateQueue(conversationId);
+      refreshEngine();
       if (!text && toolEvents.length === 0) return;
       setMessages((prev) => [
         ...prev,
@@ -188,13 +201,14 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
         },
       ]);
     },
-    [setMessages, conversationId, invalidateQueue],
+    [setMessages, conversationId, invalidateQueue, refreshEngine],
   );
 
   const appendError = useCallback(
     (message: string) => {
       onTurnErrorRef.current?.(message);
       if (conversationId) invalidateQueue(conversationId);
+      refreshEngine();
       setMessages((prev) => [
         ...prev,
         {
@@ -205,7 +219,7 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
         },
       ]);
     },
-    [setMessages, conversationId, invalidateQueue],
+    [setMessages, conversationId, invalidateQueue, refreshEngine],
   );
 
   const stream = useChatStream(conversationId, {
@@ -370,6 +384,7 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
       if (command && routed.route === "blocked") {
         appendLocal(
           t("blocked", { name: command.name, reason: explainReason(command.unavailableReason) }),
+          text,
         );
         return undefined;
       }
@@ -377,7 +392,17 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
         const { args } = routed;
         runCommand.mutate(
           { params: { conversationId, name: command.name }, body: args ? { args } : {} },
-          { onSuccess: () => setMessages([]) },
+          {
+            onSuccess: () => setMessages([]),
+            // The draft is already gone from the composer: echo it and say why it did not run.
+            onError: (error) =>
+              appendLocal(
+                (error as { status?: number }).status === 409
+                  ? t("clearBusy")
+                  : (apiErrorMessage(error) ?? t("commandFailed", { name: command.name })),
+                text,
+              ),
+          },
         );
         return undefined;
       }

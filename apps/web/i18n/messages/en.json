@@ -3258,7 +3258,8 @@
       "modelChanged": "Model changed to {model}.",
       "modelUnknown": "Unknown model \"{model}\". Available: {models}.",
       "memoryNone": "No CLAUDE.md memory files found.",
-      "clearBusy": "A turn is running. Stop it before clearing the session."
+      "clearBusy": "A turn is running. Stop it before clearing the session.",
+      "commandFailed": "Could not run /{name}."
     }
   },
   "departments": {

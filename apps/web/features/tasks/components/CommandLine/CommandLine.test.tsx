@@ -651,6 +651,38 @@ describe("CommandLine (Phase 118d generic composer)", () => {
         expect(screen.getByTestId(CommandLineTestId.MentionMenu)).toBeInTheDocument();
       });
 
+      it("arrow keys skip unavailable commands and Enter on one picks nothing", async () => {
+        const user = userEvent.setup();
+        const cmds: ChatCommand[] = [
+          { ...slashCommands[0]!, name: "aaa" },
+          { ...slashCommands[1]!, name: "bbb" },
+          { ...slashCommands[0]!, name: "ccc" },
+        ];
+        render(<CommandLine allowSkillMentions onSubmit={vi.fn()} slashCommands={cmds} />);
+        const input = screen.getByTestId(CommandLineTestId.Input);
+        await user.type(input, "/");
+        await user.keyboard("{ArrowDown}");
+        const selected = () =>
+          screen
+            .getAllByRole("option")
+            .find((o) => o.getAttribute("aria-selected") === "true")
+            ?.getAttribute("data-testid");
+        expect(selected()).toBe(`${CommandLineTestId.MentionItem}-command-ccc`);
+        await user.keyboard("{ArrowUp}");
+        expect(selected()).toBe(`${CommandLineTestId.MentionItem}-command-aaa`);
+        await user.keyboard("{Enter}");
+        expect(input).toHaveValue("/aaa ");
+      });
+
+      it("Enter on a hovered unavailable command is a no-op", async () => {
+        const user = userEvent.setup();
+        render(<CommandLine allowSkillMentions onSubmit={vi.fn()} slashCommands={slashCommands} />);
+        const input = screen.getByTestId(CommandLineTestId.Input);
+        await user.type(input, "/con");
+        await user.keyboard("{Enter}");
+        expect(input).toHaveValue("/con");
+      });
+
       it("picking a command inserts /name and does not tag a skill", async () => {
         const onSkillChange = vi.fn();
         const user = userEvent.setup();

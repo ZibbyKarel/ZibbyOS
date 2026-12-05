@@ -45,6 +45,8 @@ const h = vi.hoisted(() => ({
   queue: { queue: [], held: false } as ChatQueue,
   engine: undefined as "claude" | "opencode" | undefined,
   commandsQueryArgs: [] as unknown[],
+  runError: undefined as unknown,
+  transcript: undefined as unknown,
 }));
 
 vi.mock("../ChatContext", () => ({
@@ -71,7 +73,7 @@ vi.mock("./useChatStream", () => ({
 }));
 vi.mock("../queries/useChatTranscriptQuery", () => ({
   useChatTranscriptQuery: () => ({
-    data: undefined,
+    data: h.transcript,
     isSuccess: true,
     isError: false,
   }),
@@ -103,9 +105,13 @@ vi.mock("../mutations/useSendChatMessageMutation", () => ({
 }));
 vi.mock("../mutations/useRunChatCommandMutation", () => ({
   useRunChatCommandMutation: () => ({
-    mutate: (vars: unknown, opts?: { onSuccess?: (res: { status: number }) => void }) => {
+    mutate: (
+      vars: unknown,
+      opts?: { onSuccess?: (res: { status: number }) => void; onError?: (e: unknown) => void },
+    ) => {
       h.runMutate(vars);
-      opts?.onSuccess?.({ status: 200 });
+      if (h.runError) opts?.onError?.(h.runError);
+      else opts?.onSuccess?.({ status: 200 });
     },
   }),
 }));
@@ -131,6 +137,8 @@ const renderDock = () => renderHook(() => useChatDock(), { wrapper });
 beforeEach(() => {
   h.messages = [];
   h.queue = { queue: [], held: false };
+  h.runError = undefined;
+  h.transcript = undefined;
   h.sendResult = { conversationId: "c1", turnId: "t-queued", queued: true, queuePosition: 1 };
   for (const fn of [
     h.setModel,
@@ -218,10 +226,42 @@ describe("useChatDock — slash commands", () => {
     for (const c of COMMANDS) expect(last?.text).toContain(`/${c.name}`);
   });
 
+  it("a failed /clear (409) echoes the draft and says a turn is running", () => {
+    h.runError = { status: 409, body: { message: "busy" } };
+    const { result } = renderDock();
+    act(() => void result.current.send("/clear"));
+    expect(h.messages.map((m) => [m.role, m.text])).toEqual([
+      ["user", "/clear"],
+      ["assistant", expect.stringMatching(/Běží tah/)],
+    ]);
+  });
+
+  it("another /clear failure shows the server message", () => {
+    h.runError = { status: 500, body: { message: "disk on fire" } };
+    const { result } = renderDock();
+    act(() => void result.current.send("/clear"));
+    expect(h.messages.at(-1)?.text).toBe("disk on fire");
+  });
+
+  it("follows the conversation's engine from the transcript data", () => {
+    h.transcript = {
+      conversationId: "c1",
+      sessionId: null,
+      sessionEngine: "opencode",
+      messages: [],
+    };
+    const { rerender } = renderDock();
+    expect(h.commandsQueryArgs[0]).toBe("opencode");
+    h.transcript = { conversationId: "c1", sessionId: null, sessionEngine: "claude", messages: [] };
+    rerender();
+    expect(h.commandsQueryArgs[0]).toBe("claude");
+  });
+
   it("blocks a known-but-unavailable command with its reason and sends nothing", () => {
     const { result } = renderDock();
     act(() => void result.current.send("/context"));
     expect(h.sendMutate).not.toHaveBeenCalled();
+    expect(h.messages[0]).toMatchObject({ role: "user", text: "/context" });
     expect(h.messages.at(-1)?.text).toContain("Only on claude");
   });
 

@@ -3258,7 +3258,8 @@
       "modelChanged": "Model změněn na {model}.",
       "modelUnknown": "Neznámý model „{model}“. K dispozici: {models}.",
       "memoryNone": "Nenalezeny žádné paměťové soubory CLAUDE.md.",
-      "clearBusy": "Běží tah. Před vyčištěním relace ho zastav."
+      "clearBusy": "Běží tah. Před vyčištěním relace ho zastav.",
+      "commandFailed": "Příkaz /{name} se nepodařilo spustit."
     }
   },
   "departments": {

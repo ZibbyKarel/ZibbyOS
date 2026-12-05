@@ -998,16 +998,18 @@ export function CommandLine({
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (mention) {
-      if (e.key === "ArrowDown") {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
-        setMentionIndex((i) => (mentionResults.length === 0 ? 0 : (i + 1) % mentionResults.length));
-        return;
-      }
-      if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setMentionIndex((i) =>
-          mentionResults.length === 0 ? 0 : (i - 1 + mentionResults.length) % mentionResults.length,
-        );
+        const dir = e.key === "ArrowDown" ? 1 : -1;
+        const n = mentionResults.length;
+        // Step to the next row, skipping unavailable commands (stay put when none is left).
+        setMentionIndex((i) => {
+          for (let step = 1; step <= n; step++) {
+            const next = (((i + dir * step) % n) + n) % n;
+            if (mentionResults[next]?.command?.available !== false) return next;
+          }
+          return i;
+        });
         return;
       }
       // Tab picks like Enter — but only a real pick: Shift+Tab, or Tab over an
