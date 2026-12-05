@@ -1,5 +1,6 @@
 import { externalSkillPrompt } from "../external-skills/skill-repo";
 import { type ChildProcess, spawn } from "node:child_process";
+import { closeSync, openSync } from "node:fs";
 import { agentBaseEnv } from "../shared/agent-env";
 import { resolveVaultDir } from "../shared/data-dir";
 import { promises as fs } from "node:fs";
@@ -63,6 +64,8 @@ import {
 } from "./chat-opencode";
 import { parseChatStreamLine } from "./chat-stream-parser";
 import { ChatTurnPipeline, mergeToolEvent } from "./chat-turn-pipeline";
+import { type ChatTurnRecord, ChatTurnStore, processFingerprint } from "./chat-turn.store";
+import { tailFile } from "./chat-turn-tail";
 import { type ChatTurnProfile, DEFAULT_TURN_PROFILE } from "./chat-turn-profile";
 import {
   type OpencodeEventServer,
@@ -72,6 +75,7 @@ import {
 import { ChatToolResultRegistry } from "./chat-tool-result.registry";
 import { describeTarget } from "./chat-tools.service";
 import { CHAT_DIR, ChatTranscriptStore } from "./chat-transcript.store";
+import type { ChatTurnEvent } from "./chat-events.service";
 
 /** How to spawn a non-default (opencode) turn; absent = `claude` with the API's env. */
 export interface ChatSpawnOptions {
@@ -100,6 +104,33 @@ export interface ChatTurnTags {
   model?: ChatModel;
 }
 
+/** An interactive turn running detached from this API: its record, pipeline and tailer. */
+interface DurableTurn {
+  record: ChatTurnRecord;
+  pipeline: ChatTurnPipeline;
+  tailer?: { stop(): Promise<void>; drain(): Promise<void> };
+  poll?: NodeJS.Timeout;
+  unsubscribe: () => void;
+  /** Set once settling began — settle is idempotent. */
+  settling?: Promise<void>;
+}
+
+/** Context handed from `runTurn` to {@link ChatSessionService.startDurableTurn}. */
+interface DurableTurnStart {
+  conversationId: string;
+  turnId: string;
+  text: string;
+  teamId?: string;
+  tags?: ChatTurnTags;
+  engine: Awaited<ReturnType<typeof resolveRunEngine>>;
+  sessionId: string | null;
+  tier?: ChatModel;
+  clearTurnState: () => void;
+}
+
+/** How often a detached turn's liveness is checked (no `close` event after a re-attach). */
+const DURABLE_POLL_MS = 500;
+
 /** Hard ceiling on one turn; a stuck `claude` is killed and the turn ends in error. */
 const TURN_TIMEOUT_MS = 120_000;
 /** Hard ceiling of one turn however many approval cards re-arm its timer (review #8). */
@@ -107,6 +138,9 @@ export const TURN_MAX_MS = 20 * 60_000;
 
 /** Grace after SIGTERM before a killed turn's process group gets SIGKILL. */
 const KILL_GRACE_MS = 3_000;
+
+/** Reply text of an interactive turn whose process vanished without a result. */
+const PROCESS_LOST = "Odpověď byla přerušena — proces se ztratil (process lost).";
 
 /** The per-turn secret configs `writeSecretFile` spills (`<prefix>_<ms>_<hex>.json`). */
 const TURN_SECRET_FILE = /^(mcp-config|opencode-chat)_\d+_[0-9a-f]+\.json$/;
@@ -253,7 +287,12 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   private readonly live = new Set<ClaudeProcess>();
   /** Per-turn `opencode serve` processes (they hold the turn's bearer tokens too). */
   private readonly liveEventServers = new Set<OpencodeEventServer>();
+  /** Interactive turns running detached from this API, keyed by conversation. */
+  private readonly durable = new Map<string, DurableTurn>();
   protected readonly model = process.env.ZIBBY_CHAT_MODEL ?? "sonnet";
+  /** Liveness-poll and tail cadence of durable turns; tests shorten them. */
+  protected durablePollMs = DURABLE_POLL_MS;
+  protected durableTailMs = 150;
 
   constructor(
     private readonly store: ChatTranscriptStore,
@@ -284,25 +323,65 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly autopilot?: AutopilotService,
     // Inline approvals: rejects the turn's pending chat approvals when it ends.
     @Optional() private readonly chatGate?: ChatGateService,
+    // Durable interactive turns (records on disk); required to run an interactive turn.
+    @Optional() private readonly turns?: ChatTurnStore,
   ) {}
 
-  /** Remove per-turn secret configs a crash left behind. Only files older than any live
-   *  turn could be, so a second API on the same chat dir keeps its in-flight configs.
-   *  Also kills the per-turn `opencode serve`s a crashed API orphaned (pid files). */
+  /**
+   * Re-attach to the interactive turns a previous API left running (a live record is
+   * tailed again; a dead one is settled from its output file), then remove per-turn
+   * secret configs a crash left behind — sparing everything a live record owns. Only
+   * files older than any remote turn could be go, so a second API on the same chat dir
+   * keeps its in-flight configs. Also kills the per-turn `opencode serve`s a crashed API
+   * orphaned (pid files), except the ones a live record owns.
+   */
   async onModuleInit(): Promise<void> {
-    await sweepOrphanEventServers(this.chatDir);
+    const attach: { record: ChatTurnRecord; alive: boolean }[] = [];
+    const keepFiles = new Set<string>();
+    const keepPids = new Set<number>();
+    for (const record of (await this.turns?.list()) ?? []) {
+      if (record.status === "settled") {
+        await this.removeTurnFiles(record);
+        continue;
+      }
+      const alive = await this.turns?.isLive(record);
+      if (alive) {
+        for (const f of record.secretFiles) keepFiles.add(f);
+        if (record.eventServerPid) keepPids.add(record.eventServerPid);
+      }
+      attach.push({ record, alive: !!alive });
+    }
+    await sweepOrphanEventServers(this.chatDir, keepPids);
     const cutoff = Date.now() - TURN_TIMEOUT_MS - KILL_GRACE_MS;
     const names = await fs.readdir(this.chatDir).catch(() => [] as string[]);
     for (const name of names.filter((n) => TURN_SECRET_FILE.test(n))) {
       const file = path.join(this.chatDir, name);
+      if (keepFiles.has(file)) continue;
       const stat = await fs.stat(file).catch(() => undefined);
       if (stat && stat.mtimeMs < cutoff) await fs.rm(file, { force: true }).catch(() => undefined);
     }
+    for (const { record, alive } of attach) {
+      try {
+        await this.attachDurable(record, alive);
+      } catch (error) {
+        this.logger.error(`re-attach of turn ${record.turnId} failed: ${String(error)}`);
+      }
+    }
   }
 
+  /**
+   * Remote turns are reaped (they are the API's own children). Interactive turns are NOT
+   * signalled: they keep running detached and the next boot re-attaches to them — only
+   * this process's tailers and pollers stop.
+   */
   onModuleDestroy(): void {
     for (const proc of this.live) killTurnProcess(proc);
     for (const server of this.liveEventServers) server.close();
+    for (const d of this.durable.values()) {
+      if (d.poll) clearInterval(d.poll);
+      void d.tailer?.stop();
+      d.unsubscribe();
+    }
   }
 
   /** The turn's project: the `#project` tag, else the project whose `gitRemote` is the
@@ -433,6 +512,8 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     teamId?: string,
     tags?: ChatTurnTags,
     profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
+    /** An interactive turn's own bearer token (replaces the boot tokens in the MCP headers). */
+    turnToken?: string,
   ): Promise<string[]> {
     const agent = await this.turnAgent(conversationId);
     const prompt = await this.buildPrompt(conversationId, agent, tags);
@@ -486,7 +567,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       interactive ? "bypassPermissions" : "auto",
     ];
     if (sessionId) args.push("--resume", sessionId);
-    args.push(...(await this.toolArgs(conversationId, teamId)));
+    args.push(...(await this.toolArgs(conversationId, teamId, turnToken)));
     return args;
   }
 
@@ -638,10 +719,14 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
    * CLI loads from the operator's login + user settings (not from `mcpServers`), read +
    * draft only.
    */
-  protected async toolArgs(conversationId: string, teamId?: string): Promise<string[]> {
+  protected async toolArgs(
+    conversationId: string,
+    teamId?: string,
+    turnToken?: string,
+  ): Promise<string[]> {
     const config = {
       mcpServers: {
-        ...this.mcpServers(conversationId, teamId),
+        ...this.mcpServers(conversationId, teamId, turnToken),
         // Headless browser the side panel mirrors live (todo 63); Claude engine only for now.
         "zibby-browser": chatBrowserMcpServer(this.chatDir),
       },
@@ -669,17 +754,18 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   private mcpServers(
     conversationId: string,
     teamId?: string,
+    turnToken?: string,
   ): Record<string, Record<string, unknown>> {
     return {
       zibby: {
         type: "http",
         url: this.mcpBaseUrl(conversationId),
-        headers: { Authorization: `Bearer ${this.mcpAuth.bearerToken}` },
+        headers: { Authorization: `Bearer ${turnToken ?? this.mcpAuth.bearerToken}` },
       },
       "zibby-kb": {
         type: "http",
         url: this.kbMcpUrl(teamId),
-        headers: { Authorization: `Bearer ${this.kbMcpAuth.chatBearerToken}` },
+        headers: { Authorization: `Bearer ${turnToken ?? this.kbMcpAuth.chatBearerToken}` },
       },
     };
   }
@@ -707,11 +793,12 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     teamId?: string,
     tags?: ChatTurnTags,
     profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
+    turnToken?: string,
   ): Promise<{ args: string[]; env: NodeJS.ProcessEnv; configFile: string; serverIds: string[] }> {
     const agent = await this.turnAgent(conversationId);
     const prompt = await this.buildPrompt(conversationId, agent, tags);
     const cwd = tags?.project?.path ?? process.cwd();
-    const servers = await this.opencodeTurnServers(conversationId, cwd, teamId);
+    const servers = await this.opencodeTurnServers(conversationId, cwd, teamId, turnToken);
     // Inline delegation, not a run: an `@agent` turn never spawns a task (as on Claude).
     // Denied by the config AND by the chat gate plugin (defence in depth).
     const denyTools = agent ? ["zibby_create_task"] : [];
@@ -753,6 +840,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     conversationId: string,
     cwd: string,
     teamId?: string,
+    turnToken?: string,
   ): Promise<Record<string, Record<string, unknown>>> {
     const operator = await this.operatorMcpServers(cwd).catch((): OperatorMcpServer[] => []);
     return {
@@ -762,7 +850,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
           .filter((s) => !OPENCODE_CHAT_EXCLUDED_SERVERS.has(s.id))
           .map((s) => [s.id, s.config]),
       ),
-      ...this.mcpServers(conversationId, teamId),
+      ...this.mcpServers(conversationId, teamId, turnToken),
     };
   }
 
@@ -807,6 +895,35 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * The interactive spawn: detached (own process group, survives this API) with stdout
+   * AND stderr appended straight to `outputFile` — no pipe back to this process. The
+   * parent's fd is closed once the child has its copy. Overridden in tests.
+   */
+  protected createDetachedProcess(
+    command: string,
+    args: string[],
+    cwd: string | undefined,
+    env: NodeJS.ProcessEnv,
+    outputFile: string,
+  ): { pid: number } {
+    const fd = openSync(outputFile, "a", 0o600);
+    try {
+      const child = spawn(command, args, {
+        ...(cwd ? { cwd } : {}),
+        detached: true,
+        stdio: ["ignore", fd, fd],
+        env,
+      });
+      child.on("error", () => undefined);
+      child.unref();
+      if (!child.pid) throw new Error(`failed to spawn ${command}`);
+      return { pid: child.pid };
+    } finally {
+      closeSync(fd);
+    }
+  }
+
+  /**
    * Run one turn end-to-end: spawn, parse the stream line-by-line, emit live events,
    * then persist the assistant message + session id. Resolves when the process ends.
    *
@@ -835,13 +952,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
   ): Promise<void> {
     const interactive = profile === "interactive";
-    const clearTurnState = (): void => {
-      // The @mention target(s) and any attachment set (if any) are one-shot per turn —
-      // discard them now so nothing stale leaks into the conversation's next turn.
-      this.toolResults.clearExplicitTarget(conversationId);
-      this.toolResults.clearMentions(conversationId);
-      this.toolResults.clearAttachmentSetId(conversationId);
-    };
+    const clearTurnState = (): void => this.clearConversationTurnState(conversationId);
     // A24: the turn's engine = the `@agent`'s override ?? the global `aiEngine`; on
     // opencode the picked tier maps through `opencodeTierModels` (the agent's exact
     // `engineModel` wins).
@@ -862,7 +973,6 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         `chat ${conversationId}: engine ${stored.engine} → ${engine.engine}, fresh session`,
       );
     }
-    let opencodeTurn: Awaited<ReturnType<ChatSessionService["buildOpencodeTurn"]>> | undefined;
     if (engine.engine === "opencode") {
       try {
         // A7: an unusable opencode fails the turn with the reason, never falls back to Claude.
@@ -873,6 +983,24 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         this.events.emit({ conversationId, turnId, type: "error", message });
         return;
       }
+    }
+    // Interactive turns are detached to a file and outlive this call (and this API).
+    if (interactive) {
+      await this.startDurableTurn({
+        conversationId,
+        turnId,
+        text,
+        teamId,
+        tags,
+        engine,
+        sessionId,
+        tier,
+        clearTurnState,
+      });
+      return;
+    }
+    let opencodeTurn: Awaited<ReturnType<ChatSessionService["buildOpencodeTurn"]>> | undefined;
+    if (engine.engine === "opencode") {
       opencodeTurn = await this.buildOpencodeTurn(
         text,
         sessionId,
@@ -916,11 +1044,9 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     };
     let proc: ClaudeProcess;
     try {
-      // Interactive opencode runs --standalone: no per-turn server, text arrives per part.
-      eventServer =
-        opencodeTurn && !interactive
-          ? await this.startEventServer(opencodeTurn.env, tags?.project?.path)
-          : null;
+      eventServer = opencodeTurn
+        ? await this.startEventServer(opencodeTurn.env, tags?.project?.path)
+        : null;
       if (eventServer) {
         this.liveEventServers.add(eventServer);
         // Subscribe before the run spawns, so no early frame is missed.
@@ -974,15 +1100,13 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         killTurnProcess(proc);
         finish();
       };
-      // Interactive turns have no inactivity timeout and no hard cap: the operator stops them.
       let timer = setTimeout(onTimeout, TURN_TIMEOUT_MS);
       timer.unref?.();
-      if (interactive) clearTimeout(timer);
       // An approval card is waiting on the operator: give the turn the wait plus a fresh budget,
       // but never past TURN_MAX_MS from the turn's start (a card flood can't keep it alive).
       const hardDeadline = Date.now() + TURN_MAX_MS;
       rearm = (ms) => {
-        if (settled || interactive) return;
+        if (settled) return;
         clearTimeout(timer);
         timer = setTimeout(onTimeout, Math.max(0, Math.min(ms, hardDeadline - Date.now())));
         timer.unref?.();
@@ -1061,6 +1185,309 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     };
     await this.store.appendMessage(conversationId, assistant);
     this.events.emit({ conversationId, turnId, type: "done", text: accumulated });
+  }
+
+  /**
+   * Start an interactive turn: spawn it detached with its output going to a file, write
+   * its durable record, then tail it. Returns once the turn is running — it settles on
+   * its own (also across an API restart, see {@link onModuleInit}).
+   */
+  private async startDurableTurn(ctx: DurableTurnStart): Promise<void> {
+    const { conversationId, turnId, text, teamId, tags, engine, sessionId } = ctx;
+    const turns = this.turns;
+    if (!turns) throw new Error("interactive chat turns need the ChatTurnStore");
+    const token = this.mcpAuth.mintTurnToken();
+    this.kbMcpAuth.acceptChatTurnToken(token);
+    const secretFiles: string[] = [];
+    let pid: number | undefined;
+    try {
+      let command: string;
+      let args: string[];
+      let env: NodeJS.ProcessEnv;
+      let serverIds: string[] | undefined;
+      if (engine.engine === "opencode") {
+        const oc = await this.buildOpencodeTurn(
+          text,
+          sessionId,
+          conversationId,
+          engine.model ?? "",
+          teamId,
+          tags,
+          "interactive",
+          token,
+        );
+        secretFiles.push(oc.configFile);
+        // Standalone run: no per-turn event server, text arrives per part.
+        ({ args, env, serverIds } = oc);
+        command = opencodeBin();
+      } else {
+        args = await this.buildArgs(
+          text,
+          sessionId,
+          conversationId,
+          teamId,
+          tags,
+          "interactive",
+          token,
+        );
+        secretFiles.push(args[args.indexOf("--mcp-config") + 1] ?? "");
+        env = this.claudeTurnEnv("interactive");
+        command = process.env.CLAUDE_BIN ?? "claude";
+      }
+      const outputFile = turns.outputPath(turnId);
+      await fs.mkdir(path.dirname(outputFile), { recursive: true });
+      ({ pid } = this.createDetachedProcess(command, args, tags?.project?.path, env, outputFile));
+      const modelTier = engine.engine === "opencode" ? ctx.tier : this.effectiveModel(tags);
+      const record: ChatTurnRecord = {
+        turnId,
+        conversationId,
+        engine: engine.engine,
+        profile: "interactive",
+        pid,
+        pidFingerprint: (await processFingerprint(pid)) ?? "",
+        startedAt: new Date().toISOString(),
+        outputFile,
+        mcpToken: token,
+        secretFiles,
+        ...(tags?.project?.path ? { cwd: tags.project.path } : {}),
+        ...(serverIds ? { serverIds } : {}),
+        ...(modelTier ? { modelTier } : {}),
+        ...(engine.model ? { engineModel: engine.model } : {}),
+        status: "running",
+      };
+      await turns.create(record);
+      await this.attachDurable(record, true, true);
+    } catch (error) {
+      if (pid) {
+        try {
+          process.kill(-pid, "SIGKILL");
+        } catch {
+          // already gone
+        }
+      }
+      this.mcpAuth.revokeTurnToken(token);
+      this.kbMcpAuth.revokeChatTurnToken(token);
+      await Promise.all(secretFiles.map((f) => fs.rm(f, { force: true }).catch(() => undefined)));
+      ctx.clearTurnState();
+      throw error;
+    }
+  }
+
+  /**
+   * Take over a durable turn: build its pipeline and, unless it just started (`fresh`),
+   * replay its output file from byte 0 with emission off so the accumulated state matches
+   * a normal turn. A live process is then tailed (emission on) and polled for its end;
+   * a dead one is settled straight from the file.
+   */
+  private async attachDurable(
+    record: ChatTurnRecord,
+    alive: boolean,
+    fresh = false,
+  ): Promise<void> {
+    const { conversationId, turnId } = record;
+    const opencode = record.engine === "opencode";
+    const pipeline = new ChatTurnPipeline({
+      conversationId,
+      turnId,
+      emit: (event) => this.events.emit(event),
+      parseLine: opencode
+        ? (line) => parseOpencodeChatLine(line, record.serverIds ?? [])
+        : parseChatStreamLine,
+      opencode,
+    });
+    const unsubscribes = [
+      this.toolResults.onCreateTaskResult(conversationId, (r) => pipeline.emitCreateTaskOk(r)),
+      this.toolResults.onWidget(conversationId, (widget) => pipeline.addWidget(widget)),
+    ];
+    const d: DurableTurn = {
+      record,
+      pipeline,
+      unsubscribe: () => unsubscribes.forEach((u) => u()),
+    };
+    this.durable.set(conversationId, d);
+    if (alive) {
+      this.mcpAuth.acceptTurnToken(record.mcpToken);
+      this.kbMcpAuth.acceptChatTurnToken(record.mcpToken);
+    }
+    let offset = 0;
+    if (!fresh) {
+      pipeline.setEmit(false);
+      const replay = await this.readReplay(record.outputFile, !alive);
+      for (const line of replay.lines) pipeline.feedLine(line);
+      offset = replay.consumed;
+      pipeline.setEmit(true);
+    }
+    if (!alive) {
+      await this.settleDurable(d, "exit");
+      return;
+    }
+    d.tailer = tailFile(record.outputFile, (line) => pipeline.feedLine(line), {
+      pollMs: this.durableTailMs,
+      fromOffset: offset,
+    });
+    const turns = this.turns;
+    let checking = false;
+    d.poll = setInterval(() => {
+      if (checking || d.settling || !turns) return;
+      checking = true;
+      void turns
+        .isLive(record)
+        .then((live) => (live ? undefined : this.settleDurable(d, "exit")))
+        .catch((error) => this.logger.error(`turn ${turnId} poll failed: ${String(error)}`))
+        .finally(() => {
+          checking = false;
+        });
+    }, this.durablePollMs);
+    d.poll.unref?.();
+  }
+
+  /** The output file as lines; `all` also takes an unterminated last line (process is dead). */
+  private async readReplay(
+    file: string,
+    all: boolean,
+  ): Promise<{ lines: string[]; consumed: number }> {
+    const buf = await fs.readFile(file).catch(() => Buffer.alloc(0));
+    const end = all ? buf.length : buf.lastIndexOf(0x0a) + 1;
+    const lines = buf.subarray(0, end).toString("utf8").split("\n");
+    if (lines.at(-1) === "") lines.pop();
+    return { lines, consumed: end };
+  }
+
+  /** Settle once: drain, persist the reply, emit the terminal event, then clean up. */
+  private settleDurable(d: DurableTurn, reason: "exit" | "stopped"): Promise<void> {
+    d.settling ??= this.doSettleDurable(d, reason);
+    return d.settling;
+  }
+
+  private async doSettleDurable(d: DurableTurn, reason: "exit" | "stopped"): Promise<void> {
+    const { record, pipeline } = d;
+    const { conversationId, turnId } = record;
+    if (d.poll) clearInterval(d.poll);
+    await d.tailer?.drain();
+    await d.tailer?.stop();
+    d.unsubscribe();
+    let leftover: ReturnType<ChatToolResultRegistry["drainCreateTaskResult"]>;
+    while ((leftover = this.toolResults.drainCreateTaskResult(conversationId))) {
+      pipeline.emitCreateTaskOk(leftover);
+    }
+    const result = pipeline.result();
+    const now = new Date();
+    if (result.sessionId) {
+      await this.store.setSessionId(conversationId, result.sessionId, now, record.engine);
+    }
+    this.clearConversationTurnState(conversationId);
+
+    const opencode = record.engine === "opencode";
+    // opencode has no terminal `result` line; claude without one died mid-turn.
+    const lost = reason === "exit" && !opencode && !result.sawResult;
+    let error = result.error;
+    if (
+      opencode &&
+      reason === "exit" &&
+      !error &&
+      !result.text.trim() &&
+      result.toolEvents.length === 0
+    ) {
+      error = "opencode skončil bez odpovědi.";
+    }
+    let text = result.text;
+    let outcome: "done" | "error" | "stopped" = error ? "error" : "done";
+    let persist = true;
+    let terminal: "done" | { error: string } = "done";
+    if (reason === "stopped") {
+      outcome = "stopped";
+      persist = !!text.trim() || result.toolEvents.length > 0;
+      terminal = { error: "Zastaveno." };
+    } else if (lost) {
+      outcome = "error";
+      text = text ? `${text}\n\n${PROCESS_LOST}` : PROCESS_LOST;
+      terminal = { error: PROCESS_LOST };
+    } else if (error && !text) {
+      persist = false;
+      terminal = { error };
+    }
+    if (persist) {
+      const model = ChatModelSchema.safeParse(record.modelTier);
+      const assistant: ChatMessage = {
+        id: `asst_${turnId}`,
+        role: "assistant",
+        text,
+        at: now.toISOString(),
+        ...(model.success ? { model: model.data } : {}),
+        ...(record.engine === "opencode"
+          ? { engine: "opencode" as AiEngine, engineModel: record.engineModel }
+          : {}),
+        ...(result.toolEvents.length > 0 ? { toolEvents: result.toolEvents } : {}),
+      };
+      await this.store.appendMessageOnce(conversationId, assistant);
+    }
+    if (this.durable.get(conversationId) === d) this.durable.delete(conversationId);
+    if (terminal === "done") {
+      this.events.emit({ conversationId, turnId, type: "done", text });
+    } else {
+      this.events.emit({ conversationId, turnId, type: "error", message: terminal.error });
+    }
+
+    try {
+      await this.chatGate?.settleTurn(conversationId).catch(() => {});
+      this.mcpAuth.revokeTurnToken(record.mcpToken);
+      this.kbMcpAuth.revokeChatTurnToken(record.mcpToken);
+      await this.turns?.update(turnId, {
+        status: "settled",
+        outcome,
+        settledAt: new Date().toISOString(),
+      });
+      await this.removeTurnFiles(record);
+    } catch (cleanupError) {
+      this.logger.error(`turn ${turnId} cleanup failed: ${String(cleanupError)}`);
+    }
+  }
+
+  /** Delete a turn's secret configs, its output file and its record. */
+  private async removeTurnFiles(record: ChatTurnRecord): Promise<void> {
+    await Promise.all(
+      record.secretFiles.map((f) => fs.rm(f, { force: true }).catch(() => undefined)),
+    );
+    await this.turns?.remove(record.turnId);
+  }
+
+  /** What the running interactive turn of a conversation has produced so far (null = idle). */
+  snapshotFor(conversationId: string): ChatTurnEvent | null {
+    const d = this.durable.get(conversationId);
+    if (!d || d.settling) return null;
+    return {
+      conversationId,
+      turnId: d.record.turnId,
+      type: "snapshot",
+      ...d.pipeline.snapshot(),
+      startedAt: d.record.startedAt,
+    };
+  }
+
+  /** Stop the running interactive turn: SIGTERM its group, settle `stopped`. Idle = no-op. */
+  async stopTurn(conversationId: string): Promise<{ stopped: boolean }> {
+    const d = this.durable.get(conversationId);
+    if (!d || d.settling) return { stopped: false };
+    const { pid } = d.record;
+    // Only signal a pid that is still the same process (a reused pid is someone else's).
+    if (await this.turns?.isLive(d.record)) {
+      killTurnProcess({
+        pid,
+        stdout: null,
+        on: () => undefined,
+        kill: (signal) => process.kill(pid, signal ?? "SIGTERM"),
+      });
+    }
+    if (d.settling) return { stopped: false };
+    await this.settleDurable(d, "stopped");
+    return { stopped: true };
+  }
+
+  private clearConversationTurnState(conversationId: string): void {
+    // The @mention target(s) and any attachment set are one-shot per turn.
+    this.toolResults.clearExplicitTarget(conversationId);
+    this.toolResults.clearMentions(conversationId);
+    this.toolResults.clearAttachmentSetId(conversationId);
   }
 
   private effectiveModel(tags?: ChatTurnTags, agentModel?: string): string {

@@ -137,6 +137,18 @@ export class ChatTranscriptStore implements AttachmentSetRefProvider {
     await fs.appendFile(this.fileFor(conversationId), `${JSON.stringify(message)}\n`, "utf8");
   }
 
+  /**
+   * Append unless a message with this id is already in the transcript — makes a
+   * durable turn's settle idempotent when the API crashed between append and settle.
+   * Returns whether it appended.
+   */
+  async appendMessageOnce(conversationId: string, message: ChatMessage): Promise<boolean> {
+    const existing = await this.readMessages(conversationId);
+    if (existing.some((m) => m.id === message.id)) return false;
+    await this.appendMessage(conversationId, message);
+    return true;
+  }
+
   async readTranscript(conversationId: string): Promise<ChatTranscript> {
     const meta = await this.readMeta(conversationId);
     return {

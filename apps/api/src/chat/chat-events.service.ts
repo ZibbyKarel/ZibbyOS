@@ -13,6 +13,15 @@ export type ChatTurnEvent =
   | { conversationId: string; turnId: string; type: "delta"; text: string }
   | { conversationId: string; turnId: string; type: "tool"; tool: ChatToolEvent }
   | { conversationId: string; turnId: string; type: "done"; text: string }
+  /** Replayed first to a (re)connecting stream: what the running turn has produced so far. */
+  | {
+      conversationId: string;
+      turnId: string;
+      type: "snapshot";
+      text: string;
+      toolEvents: ChatToolEvent[];
+      startedAt: string;
+    }
   | { conversationId: string; turnId: string; type: "error"; message: string };
 
 /**

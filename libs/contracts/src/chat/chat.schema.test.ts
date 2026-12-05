@@ -9,6 +9,7 @@ import {
   ChatGateDecisionSchema,
   ChatMentionTargetSchema,
   ChatMessageSchema,
+  ChatStopResultSchema,
   ChatToolEventSchema,
   ChatWidgetSchema,
   RenameChatConversationBodySchema,
@@ -428,5 +429,16 @@ describe("file / page widgets", () => {
     ]) {
       expect(ChatWidgetSchema.safeParse({ kind: "page", path }).success, path).toBe(false);
     }
+  });
+});
+
+describe("ChatStopResultSchema", () => {
+  it("parses both outcomes and an old transcript line still parses", () => {
+    expect(ChatStopResultSchema.parse({ conversationId: "c1", stopped: true }).stopped).toBe(true);
+    expect(ChatStopResultSchema.safeParse({ conversationId: "c1" }).success).toBe(false);
+    expect(
+      ChatMessageSchema.safeParse({ id: "m", role: "assistant", text: "x", at: "2026-01-01" })
+        .success,
+    ).toBe(true);
   });
 });

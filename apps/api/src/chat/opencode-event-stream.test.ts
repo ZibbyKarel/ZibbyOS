@@ -204,6 +204,16 @@ describe("event server pid files (crash-orphan sweep)", () => {
       expect(await pidFiles()).toEqual([siblingFile]);
     });
 
+    it("spares a server whose pid a live interactive turn record owns", async () => {
+      const dead = await deadPid();
+      const owned = longLived("opencode", "serve");
+      const file = `opencode-serve_${dead}_${owned.pid}.pid`;
+      await fs.writeFile(path.join(dir, file), "");
+      await sweepOrphanEventServers(dir, new Set([owned.pid ?? 0]));
+      expect(alive(owned.pid ?? 0)).toBe(true);
+      expect(await pidFiles()).toEqual([file]);
+    });
+
     it("drops a pid file whose process is already gone", async () => {
       const dead = await deadPid();
       await fs.writeFile(path.join(dir, `opencode-serve_${dead}_${await deadPid()}.pid`), "");

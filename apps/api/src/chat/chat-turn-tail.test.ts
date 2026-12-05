@@ -38,6 +38,15 @@ describe("tailFile", () => {
     await t.stop();
   });
 
+  it("starts at fromOffset, skipping what a replay already consumed", async () => {
+    const lines: string[] = [];
+    await fs.writeFile(file, "old\nnew\n");
+    const t = tailFile(file, (l) => lines.push(l), { pollMs: 10, fromOffset: 4 });
+    await sleep(60);
+    expect(lines).toEqual(["new"]);
+    await t.stop();
+  });
+
   it("picks up a file created after start", async () => {
     const lines: string[] = [];
     const t = tailFile(file, (l) => lines.push(l), { pollMs: 10 });

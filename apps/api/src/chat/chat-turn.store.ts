@@ -21,6 +21,10 @@ export interface ChatTurnRecord {
   secretFiles: string[];
   eventServerPid?: number;
   cwd?: string;
+  /** Needed to rebuild the stream parser and the persisted assistant message after a restart. */
+  serverIds?: string[];
+  modelTier?: string;
+  engineModel?: string;
   status: "running" | "settled";
   outcome?: "done" | "error" | "stopped";
   settledAt?: string;

@@ -5,17 +5,18 @@ import { Logger } from "@nestjs/common";
 const logger = new Logger("tailFile");
 
 /**
- * Tails an append-only file, emitting whole lines in order from byte 0. A trailing
+ * Tails an append-only file, emitting whole lines in order from byte 0 (or `fromOffset`,
+ * which must sit on a line boundary). A trailing
  * partial line is held until its `\n`; `drain()` reads to EOF and flushes it.
  * The file may not exist yet — it is picked up once created.
  */
 export function tailFile(
   file: string,
   onLine: (line: string) => void,
-  opts: { pollMs?: number } = {},
+  opts: { pollMs?: number; fromOffset?: number } = {},
 ): { stop(): Promise<void>; drain(): Promise<void> } {
   const pollMs = opts.pollMs ?? 150;
-  let offset = 0;
+  let offset = opts.fromOffset ?? 0;
   let buffer = "";
   const decoder = new StringDecoder("utf8");
 

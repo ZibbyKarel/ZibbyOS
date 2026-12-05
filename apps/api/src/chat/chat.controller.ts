@@ -1,7 +1,7 @@
 import { Controller, type MessageEvent, Query, Sse } from "@nestjs/common";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
 import { chatContract } from "@zibby/contracts";
-import { type Observable, filter, map } from "rxjs";
+import { type Observable, concat, defer, filter, map, of } from "rxjs";
 import { CompanyNotFoundError } from "../companies/companies.errors";
 import { ProjectNotFoundError } from "../projects/projects.errors";
 import { InvalidSkillIdError, SkillNotFoundError } from "../skills/skills.errors";
@@ -82,6 +82,16 @@ export class ChatController {
         const summary = await this.store.restoreConversation(params.conversationId);
         return summary ? { status: 200 as const, body: summary } : notFound(params.conversationId);
       },
+      stopTurn: async ({ params }) =>
+        (await this.store.conversationExists(params.conversationId))
+          ? {
+              status: 200 as const,
+              body: {
+                conversationId: params.conversationId,
+                ...(await this.session.stopTurn(params.conversationId)),
+              },
+            }
+          : notFound(params.conversationId),
       createHandoff: async ({ body }) => {
         const handoff = await this.handoff.build(body);
         return handoff
@@ -96,8 +106,16 @@ export class ChatController {
 
   @Sse("api/chat/stream")
   stream(@Query("conversationId") conversationId?: string): Observable<MessageEvent> {
-    return this.events.stream().pipe(
-      filter((event) => !conversationId || event.conversationId === conversationId),
+    // A connection scoped to a conversation first gets the running turn's snapshot
+    // (so a client that attaches mid-turn, or after an API restart, catches up).
+    const live = this.events
+      .stream()
+      .pipe(filter((event) => !conversationId || event.conversationId === conversationId));
+    const snapshot = defer(() => {
+      const event = conversationId ? this.session.snapshotFor(conversationId) : null;
+      return event ? of(event) : of();
+    });
+    return concat(snapshot, live).pipe(
       map((event): MessageEvent => ({ data: JSON.stringify(event) })),
     );
   }

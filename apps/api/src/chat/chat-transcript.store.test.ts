@@ -26,6 +26,15 @@ describe("ChatTranscriptStore", () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
+  it("appendMessageOnce appends a message id once and skips a repeat", async () => {
+    const id = await store.ensureConversation("conv-once");
+    expect(await store.appendMessageOnce(id, msg({ id: "asst_t1", role: "assistant" }))).toBe(true);
+    expect(await store.appendMessageOnce(id, msg({ id: "asst_t1", role: "assistant" }))).toBe(
+      false,
+    );
+    expect((await store.readTranscript(id)).messages.map((m) => m.id)).toEqual(["asst_t1"]);
+  });
+
   it("creates and reuses the single active conversation when no id is given", async () => {
     const first = await store.ensureConversation();
     const second = await store.ensureConversation();

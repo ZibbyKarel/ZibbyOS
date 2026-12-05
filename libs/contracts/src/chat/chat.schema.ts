@@ -388,6 +388,13 @@ export type RenameChatConversationBody = z.infer<typeof RenameChatConversationBo
 export const ChatConversationRefSchema = z.object({ conversationId: z.string() });
 export type ChatConversationRef = z.infer<typeof ChatConversationRefSchema>;
 
+/** Result of stopping a conversation's running turn (`stopped:false` = nothing was running). */
+export const ChatStopResultSchema = z.object({
+  conversationId: z.string(),
+  stopped: z.boolean(),
+});
+export type ChatStopResult = z.infer<typeof ChatStopResultSchema>;
+
 export const SendChatMessageBodySchema = z.object({
   /** Omit to use (or create) the single active conversation. */
   conversationId: z.string().optional(),

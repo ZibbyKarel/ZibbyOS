@@ -9,6 +9,7 @@ import {
   ChatGateStatusSchema,
   ChatHandoffBodySchema,
   ChatHandoffSchema,
+  ChatStopResultSchema,
   ChatTranscriptSchema,
   RenameChatConversationBodySchema,
   SendChatMessageBodySchema,
@@ -83,6 +84,14 @@ export const chatContract = c.router(
       body: c.noBody(),
       responses: { 200: ChatConversationSummarySchema, 404: ErrorSchema },
       summary: "Restore a conversation from the trash (after a delete or a clear)",
+    },
+    stopTurn: {
+      method: "POST",
+      path: "/chat/conversations/:conversationId/stop",
+      pathParams: conversationPathParams,
+      body: c.noBody(),
+      responses: { 200: ChatStopResultSchema, 404: ErrorSchema },
+      summary: "Stop the conversation's running turn (200 stopped:false when idle)",
     },
     createHandoff: {
       method: "POST",
