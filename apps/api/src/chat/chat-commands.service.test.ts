@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +14,7 @@ const getSession = vi.fn();
 const conversationExists = vi.fn();
 const getProject = vi.fn();
 const register = vi.fn();
+const registerTrusted = vi.fn();
 
 class TestService extends ChatCommandsService {
   protected override claudeDir(): string {
@@ -26,7 +27,7 @@ function make(): TestService {
     { clearSession, isConversationBusy } as never,
     { getSession, conversationExists } as never,
     { get: getProject } as never,
-    { register } as never,
+    { register, registerTrusted } as never,
   );
 }
 
@@ -110,6 +111,33 @@ describe("list", () => {
   });
 });
 
+describe("custom command hygiene", () => {
+  const customNames = async () =>
+    (await make().list("claude")).filter((c) => c.source !== "builtin").map((c) => c.name);
+
+  it("skips names the composer cannot use (empty, spaces, colliding dots)", async () => {
+    const dir = path.join(claudeDir, "commands");
+    write(path.join(dir, ".md"), "x");
+    write(path.join(dir, "has space.md"), "x");
+    write(path.join(dir, "a:b.md"), "x");
+    write(path.join(dir, "ok-1.md"), "x");
+    write(path.join(dir, "a", "b.md"), "x");
+    expect(await customNames()).toEqual(["a:b", "ok-1"]);
+  });
+
+  it("follows symlinks that stay under the commands root, not ones that escape", async () => {
+    const dir = path.join(claudeDir, "commands");
+    write(path.join(dir, "real", "inner.md"), "x");
+    write(path.join(dir, "target.md"), "x");
+    symlinkSync(path.join(dir, "target.md"), path.join(dir, "linkfile.md"));
+    symlinkSync(path.join(dir, "real"), path.join(dir, "linkdir"));
+    write(path.join(root, "outside", "evil.md"), "x");
+    symlinkSync(path.join(root, "outside"), path.join(dir, "escape"));
+    symlinkSync(dir, path.join(dir, "real", "loop"));
+    expect(await customNames()).toEqual(["linkdir:inner", "linkfile", "real:inner", "target"]);
+  });
+});
+
 describe("run", () => {
   beforeEach(() => {
     conversationExists.mockResolvedValue(true);
@@ -148,11 +176,12 @@ describe("run", () => {
 describe("memoryFiles", () => {
   it("returns registered ids for existing files only", async () => {
     const userFile = path.join(claudeDir, "CLAUDE.md");
-    register.mockImplementation(async (p: string) =>
+    registerTrusted.mockImplementation(async (p: string) =>
       p === userFile
         ? { ok: true, fileId: "u1", path: p }
         : { ok: false, reason: "file not found" },
     );
+    register.mockResolvedValue({ ok: false, reason: "file not found" });
     expect(await make().memoryFiles("p1")).toEqual({
       files: [{ fileId: "u1", path: userFile, title: "User CLAUDE.md" }],
     });
@@ -160,9 +189,14 @@ describe("memoryFiles", () => {
   });
 
   it("includes the project file and skips an unresolved project", async () => {
-    register.mockImplementation(async (p: string) => ({
+    registerTrusted.mockImplementation(async (p: string) => ({
       ok: true,
       fileId: path.basename(path.dirname(p)),
+      path: p,
+    }));
+    register.mockImplementation(async (p: string) => ({
+      ok: true,
+      fileId: "p",
       path: p,
     }));
     const withProject = await make().memoryFiles("p1");

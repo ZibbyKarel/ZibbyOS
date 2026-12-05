@@ -8,11 +8,15 @@ class TestChatFilesService extends ChatFilesService {
   constructor(
     private readonly store: string,
     private readonly fakeHome: string,
+    private readonly trusted = "",
   ) {
     super();
   }
   protected override storePath(): string {
     return this.store;
+  }
+  protected override trustedMemoryPath(): string {
+    return this.trusted;
   }
   protected override homeDir(): string {
     return this.fakeHome;
@@ -122,5 +126,57 @@ describe("ChatFilesService", () => {
     const fresh = new TestChatFilesService(store, home);
     expect(await fresh.resolve(reg.fileId)).toBeNull();
     expect((await fresh.register(file)).ok).toBe(true);
+  });
+
+  describe("registerTrusted (memory file)", () => {
+    let memory: string;
+    let trusted: ChatFilesService;
+    beforeEach(async () => {
+      await mkdir(path.join(home, ".claude"), { recursive: true });
+      memory = path.join(home, ".claude", "CLAUDE.md");
+      await writeFile(memory, "# memory");
+      trusted = new TestChatFilesService(store, home, memory);
+    });
+
+    it("registers exactly the trusted path though it sits under a dot dir, and resolves it", async () => {
+      expect((await svc.register(memory)).ok).toBe(false);
+      const reg = await trusted.registerTrusted(memory);
+      expect(reg).toMatchObject({ ok: true, path: memory });
+      if (!reg.ok) throw new Error("unreachable");
+      expect(await trusted.resolve(reg.fileId)).toBe(memory);
+      expect(await svc.resolve(reg.fileId)).toBeNull();
+    });
+
+    it("accepts a symlink into a dotfiles repo (match before realpath)", async () => {
+      const repo = path.join(home, ".dotfiles", "claude");
+      await mkdir(repo, { recursive: true });
+      await writeFile(path.join(repo, "CLAUDE.md"), "# linked");
+      await rm(memory);
+      await symlink(path.join(repo, "CLAUDE.md"), memory);
+      const reg = await trusted.registerTrusted(memory);
+      expect(reg).toMatchObject({ ok: true, path: path.join(repo, "CLAUDE.md") });
+      if (!reg.ok) throw new Error("unreachable");
+      expect(await trusted.resolve(reg.fileId)).toBe(path.join(repo, "CLAUDE.md"));
+    });
+
+    it("refuses any other dot path and a target outside home", async () => {
+      const other = path.join(home, ".claude", "settings.md");
+      await writeFile(other, "x");
+      expect((await trusted.registerTrusted(other)).ok).toBe(false);
+      expect((await trusted.registerTrusted(path.join(home, ".ssh", "key"))).ok).toBe(false);
+      await rm(memory);
+      const outside = path.join(root, "outside.md");
+      await writeFile(outside, "x");
+      await symlink(outside, memory);
+      expect((await trusted.registerTrusted(memory)).ok).toBe(false);
+    });
+
+    it("still refuses a missing file", async () => {
+      await rm(memory);
+      expect(await trusted.registerTrusted(memory)).toEqual({
+        ok: false,
+        reason: "file not found",
+      });
+    });
   });
 });
