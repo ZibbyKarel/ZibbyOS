@@ -1614,3 +1614,145 @@ describe("operator token never reaches agent processes", () => {
     expect(env[INTENT_DIR_ENV]).toBe("/tmp/run");
   });
 });
+
+describe("RunnerCore durable output file", () => {
+  let dir: string;
+  const exists = (f: string) =>
+    fs.access(f).then(
+      () => true,
+      () => false,
+    );
+  async function until(cond: () => Promise<boolean> | boolean, timeoutMs = 6000): Promise<void> {
+    const start = Date.now();
+    while (!(await cond())) {
+      if (Date.now() - start > timeoutMs) throw new Error("until: timed out");
+      await sleep(25);
+    }
+  }
+  const sleeper = "setInterval(()=>{},1000)";
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "runner-durable-"));
+  });
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
+  it("holds raw stdout and stderr interleaved in order while live; both files vanish on settle", async () => {
+    const core = new RunnerCore(dir, strategy);
+    await core.init();
+    const body = `process.stdout.write("A\\n");process.stderr.write("B\\n");process.stdout.write("C\\n");${sleeper}`;
+    const run = await core.start({
+      kind: "agent",
+      ownerId: "dur-io",
+      command: NODE,
+      args: ["-e", body],
+      cwd: path.join(dir, "dur-io_sandbox"),
+      extra: { label: "x" },
+    });
+    const out = path.join(dir, `${run.runId}.out`);
+    await until(async () => (await fs.readFile(out, "utf8").catch(() => "")) === "A\nB\nC\n");
+    await until(() => exists(path.join(dir, `${run.runId}.tail.json`)));
+    await until(async () => (await fs.readFile(run.logFile, "utf8")) === "A\nB\nC\n");
+    core.cancel(run.runId);
+    await waitForStatus(core, run.runId, "interrupted");
+    await until(async () => !(await exists(out)));
+    expect(await exists(path.join(dir, `${run.runId}.tail.json`))).toBe(false);
+    expect(await fs.readFile(run.logFile, "utf8")).toBe("A\nB\nC\n");
+  });
+
+  it("snapshots the byte offset of consumed lines (multi-byte) and the log size", async () => {
+    const core = new RunnerCore(dir, strategy);
+    await core.init();
+    const lines = ["line 1", "řádek 2 ✓", "line 3"];
+    const body = `process.stdout.write(${JSON.stringify(lines.map((l) => `${l}\n`).join(""))});${sleeper}`;
+    const run = await core.start({
+      kind: "agent",
+      ownerId: "dur-snap",
+      command: NODE,
+      args: ["-e", body],
+      cwd: path.join(dir, "dur-snap_sandbox"),
+      extra: { label: "x" },
+    });
+    const expected = Buffer.byteLength(lines.map((l) => `${l}\n`).join(""));
+    expect(expected).toBeGreaterThan(lines.join("\n").length + 1);
+    const { readTailState } = await import("./run-durable");
+    await until(async () => (await readTailState(dir, run.runId))?.offset === expected);
+    const state = await readTailState(dir, run.runId);
+    expect(state?.outputFile).toBe(path.join(dir, `${run.runId}.out`));
+    expect(state?.logSize).toBe((await fs.stat(run.logFile)).size);
+    core.cancel(run.runId);
+    await waitForStatus(core, run.runId, "interrupted");
+  });
+
+  it("counts a result line's cost exactly once", async () => {
+    const core = new RunnerCore(
+      dir,
+      strategy,
+      undefined,
+      undefined,
+      undefined,
+      formatClaudeStreamLine,
+    );
+    await core.init();
+    const line = JSON.stringify({
+      type: "result",
+      subtype: "success",
+      is_error: false,
+      result: "ok",
+      total_cost_usd: 0.25,
+    });
+    const run = await core.start({
+      kind: "agent",
+      ownerId: "dur-cost",
+      command: NODE,
+      args: ["-e", `console.log(${JSON.stringify(line)});console.log("PROGRESS 100")`],
+      cwd: path.join(dir, "dur-cost_sandbox"),
+      extra: { label: "x" },
+    });
+    await waitForStatus(core, run.runId, "done");
+    expect(core.get(run.runId).costUsd).toBe(0.25);
+  });
+
+  it("delete() of a live run removes its .out and .tail.json and stops snapshotting", async () => {
+    const core = new RunnerCore(dir, strategy);
+    await core.init();
+    const run = await core.start({
+      kind: "agent",
+      ownerId: "dur-del",
+      command: NODE,
+      args: ["-e", `console.log("hi");${sleeper}`],
+      cwd: path.join(dir, "dur-del_sandbox"),
+      extra: { label: "x" },
+    });
+    const out = path.join(dir, `${run.runId}.out`);
+    const tail = path.join(dir, `${run.runId}.tail.json`);
+    await until(() => exists(tail));
+    await core.delete(run.runId);
+    await sleep(1400); // longer than one snapshot interval
+    expect(await exists(out)).toBe(false);
+    expect(await exists(tail)).toBe(false);
+  });
+
+  it("onExit(undefined) settles from the stream's verdict instead of an exit code", async () => {
+    const core = new RunnerCore(dir, strategy);
+    await core.init();
+    const run = await core.start({
+      kind: "agent",
+      ownerId: "dur-exit",
+      command: NODE,
+      args: ["-e", `console.log("PROGRESS 100");${sleeper}`],
+      cwd: path.join(dir, "dur-exit_sandbox"),
+      extra: { label: "x" },
+    });
+    await until(async () => (await fs.readFile(run.logFile, "utf8")).includes("PROGRESS 100"));
+    const handles = (
+      core as unknown as {
+        runs: Map<string, { onExit?: (c: number | null | undefined) => Promise<void> }>;
+      }
+    ).runs;
+    await handles.get(run.runId)?.onExit?.(undefined);
+    expect(core.get(run.runId).status).toBe("done");
+    process.kill(-run.pid, "SIGKILL");
+  });
+});
