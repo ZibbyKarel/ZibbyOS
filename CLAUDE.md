@@ -103,6 +103,13 @@ Autonomy is **tiered**. The tier — not the channel — decides how ZIBBY acts.
 
 When unsure which tier applies, ZIBBY treats it as the higher one.
 
+**Operator work sessions are outside the contract.** The tiers govern what ZIBBY does
+_on its own_ — background runs, workflows, heartbeat and channel-triggered turns. An
+interactive work session the operator drives from the ZibbyOS chat is the operator acting
+through ZIBBY, exactly like their own terminal in `bypassPermissions`: no gates, full
+toolset, no turn timeout. Anything that reaches chat from a remote channel (Slack,
+operator inbox, handoffs, briefings) is not an operator work session and stays gated.
+
 **Autonomy levels** refine the tiers per capability (code review, review comments,
 implementation, communication, CI fix) and per company and team: `manual` (the operator does
 it), `semi` / Poloautomat (ZIBBY prepares, the outcome waits for approval) or `auto` / Automat
@@ -133,7 +140,8 @@ already handle.
 1. **Approval-first is structural** — wired into the global gate rules, not a setting an
    agent's config can weaken. The built-in system rules can't be deleted; only the operator
    can move one to another decision tier on the gates page (moving it to `allow` switches
-   it off). Agent rules can only tighten them.
+   it off). Agent rules can only tighten them. This binds ZIBBY's own actions; an
+   interactive operator work session (see the autonomy contract) is not gated.
 2. **Files are the source of truth** — including memory, which is index-first markdown
    in the vault.
 3. **No autonomous commit to the outside world** — no auto-merge, no bare push to a
