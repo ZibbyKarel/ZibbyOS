@@ -33,7 +33,7 @@ import type {
   RunnerRunStatus,
 } from "./runner-core.types";
 import { isPrimaryInstance } from "../shared/instance-role";
-import { processFingerprint, processLiveness } from "../process/process-liveness";
+import { type Liveness, processFingerprint, processLiveness } from "../process/process-liveness";
 import { tailFile } from "../process/tail-file";
 import {
   type Completion,
@@ -245,8 +245,6 @@ interface RunHandle<R extends BaseRun> {
    * on its own). Every `exit` / timer callback of a detached handle is a no-op.
    */
   detached?: boolean;
-  /** Size of `<runId>.log` the parser state was restored at (the log is rewound to it). */
-  logBase?: number;
   /** Resolves once a settled run's sidecar is written, status emitted and files removed. */
   settled?: Promise<void>;
   /** The opencode idle watchdog interval. */
@@ -567,7 +565,6 @@ export class RunnerCore<R extends BaseRun> {
       run,
       outputFile: outputPath(this.dir, run.runId),
       pidFingerprint: tail.pidFingerprint,
-      logBase: tail.logSize,
     };
     this.runs.set(run.runId, handle);
     // Log bytes past the snapshot came from lines the replay is about to handle again.
@@ -581,7 +578,10 @@ export class RunnerCore<R extends BaseRun> {
       return;
     }
     handle.attached = true;
-    this.attachOutput(handle, { fromOffset: tail.offset, restored: tail });
+    // A snapshot can be stale (a crash): its replay region may hold INTENT lines already
+    // routed in the previous life, and a second gate request would double the approval.
+    const replayedUntil = (await fs.stat(handle.outputFile ?? "").catch(() => null))?.size ?? 0;
+    this.attachOutput(handle, { fromOffset: tail.offset, restored: tail, replayedUntil });
     this.monitorDeath(handle, liveness === "unknown");
     this.logger?.info("run reattached after restart", { runId: run.runId, pgid, liveness });
   }
@@ -605,7 +605,8 @@ export class RunnerCore<R extends BaseRun> {
     };
     const tick = async () => {
       if (handle.detached || probing) return;
-      if (!unknown && !isAlive(pgid)) return dead();
+      // ESRCH is definitive even when `ps` is not (a reused pid would show alive here).
+      if (!isAlive(pgid)) return dead();
       if (Date.now() - lastCheck < (unknown ? recheckMs : livenessMs)) return;
       lastCheck = Date.now();
       probing = true;
@@ -827,10 +828,9 @@ export class RunnerCore<R extends BaseRun> {
         // `claude` session may keep going (and could raise a *new* gate request via a
         // retried `rm`). Stop the watcher and the process so a cancelled run is truly
         // dead — no phantom approval on an already-rejected run.
-        handle.interrupting = true;
         void this.writeIntentDecision(handle.run.cwd, "deny");
         this.stopIntentWatch(handle);
-        killGroup(handle.run.pgid ?? handle.run.pid);
+        void this.terminate(handle);
       } else {
         // Spawn-boundary pause: it never spawned, so just mark it interrupted.
         void this.clearPendingSpec(runId);
@@ -844,8 +844,7 @@ export class RunnerCore<R extends BaseRun> {
       // non-zero exit reconciles to `interrupted` (operator intent), not `error` — and,
       // Phase 9, so a run that printed a usage-limit line before the operator killed it
       // is NOT reclassified as `paused-limit` and auto-respawned (the watch-out).
-      handle.interrupting = true;
-      killGroup(handle.run.pgid ?? handle.run.pid);
+      void this.terminate(handle);
     } else if (handle.run.status === "paused-limit") {
       // No live child — waiting on the usage window. Stop = never auto-resume it
       // (`discardPausedLimit` flips the status synchronously, persists async).
@@ -873,13 +872,56 @@ export class RunnerCore<R extends BaseRun> {
   async denyIntent(runId: string): Promise<void> {
     const handle = this.runs.get(runId);
     if (!handle) return;
-    handle.interrupting = true;
+    if (!handle.attached) handle.interrupting = true;
     await this.writeIntentDecision(handle.run.cwd, "deny");
     // As with a reject: a real `claude` session won't necessarily exit on the deny,
     // so stop watching and kill the group to land on `interrupted` deterministically
     // and block any follow-up gate request from a retried destructive command.
     this.stopIntentWatch(handle);
-    if (this.isLive(handle)) killGroup(handle.run.pgid ?? handle.run.pid);
+    if (this.isLive(handle)) await this.terminate(handle);
+  }
+
+  /**
+   * Tear down a live run's process group. A child this core spawned is ours: signal it.
+   * A reattached one is only a pid we re-verify (boot and every 15 s), so a pid that was
+   * never fingerprint-verified (liveness `unknown` at boot) or has since been reused
+   * could be a stranger's: ask first, signal only on `alive`; `dead` settles the run
+   * (unless `settleOnDead` is off); `unknown` signals nothing and leaves the run be.
+   */
+  private async terminate(
+    handle: RunHandle<R>,
+    opts: { settleOnDead?: boolean; interrupt?: boolean } = {},
+  ): Promise<"signalled" | "dead" | "unknown"> {
+    const pgid = handle.run.pgid ?? handle.run.pid;
+    const interrupt = opts.interrupt ?? true;
+    if (!handle.attached) {
+      if (interrupt) handle.interrupting = true;
+      killGroup(pgid);
+      return "signalled";
+    }
+    let verdict: Liveness = "unknown";
+    try {
+      verdict = await this.liveness()(pgid, handle.pidFingerprint);
+    } catch {
+      // a failed probe proves nothing
+    }
+    if (handle.detached) return "unknown";
+    if (verdict === "alive") {
+      if (interrupt) handle.interrupting = true;
+      killGroup(pgid);
+      return "signalled";
+    }
+    if (verdict === "dead") {
+      if (opts.settleOnDead !== false) {
+        if (interrupt) handle.interrupting = true;
+        void handle.onExit?.(undefined);
+      }
+      return "dead";
+    }
+    this.logger?.warn("not signalling a reattached run: its process could not be verified", {
+      runId: handle.run.runId,
+    });
+    return "unknown";
   }
 
   /**
@@ -1091,8 +1133,7 @@ export class RunnerCore<R extends BaseRun> {
       // decision file — kill it too, or deleting the run would orphan the process.
       const live = handle.run.status === "running" || handle.run.status === "awaiting-approval";
       if (this.isLive(handle) && live) {
-        handle.interrupting = true;
-        killGroup(handle.run.pgid ?? handle.run.pid);
+        await this.terminate(handle, { settleOnDead: false });
       }
       this.stopIntentWatch(handle);
       this.stopMonitor(handle);
@@ -1297,6 +1338,8 @@ export class RunnerCore<R extends BaseRun> {
       child?: ChildProcess;
       /** Replay the output only to settle a run whose process is gone: no gate, timers or callbacks. */
       settleOnly?: boolean;
+      /** Output lines ending at or before this offset were on disk at reattach: never re-route their INTENT. */
+      replayedUntil?: number;
     },
   ): void {
     const { log, run } = handle;
@@ -1382,7 +1425,7 @@ export class RunnerCore<R extends BaseRun> {
         // blocking on its decision file. Parse it as an IntendedAction and hand it
         // to the gate (which writes the file). A malformed line is ignored.
         const intent = /^INTENT\s+(\{.*\})$/.exec(line);
-        if (intent?.[1] && this.onIntent && !settleOnly) {
+        if (intent?.[1] && this.onIntent && !settleOnly && endOffset > (opts.replayedUntil ?? 0)) {
           let action: IntendedAction | undefined;
           try {
             const parsed = IntendedActionSchema.safeParse(JSON.parse(intent[1]));
@@ -1446,7 +1489,10 @@ export class RunnerCore<R extends BaseRun> {
           if (run.status !== "running") lastActivity = Date.now();
           if (handle.idleKilled || Date.now() - lastActivity < idleMs) return;
           handle.idleKilled = true;
-          killGroup(run.pgid ?? run.pid);
+          void this.terminate(handle, { interrupt: false }).then((r) => {
+            // Not verified: nothing was signalled, so it was not "killed as hung".
+            if (r === "unknown") handle.idleKilled = false;
+          });
         },
         Math.min(30_000, Math.max(50, idleMs / 4)),
       );

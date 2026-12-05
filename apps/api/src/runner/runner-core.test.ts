@@ -2009,6 +2009,81 @@ describe("RunnerCore durable restart (shutdown leaves children alive; boot reatt
     expect(isProcAlive(run.pid)).toBe(true); // proven-dead settles; it never signals
   });
 
+  describe("operator teardown of a reattached run re-verifies the pid first", () => {
+    async function reattach(owner: string, initial: "unknown" | "alive" | "dead") {
+      const core1 = mk(dir, strategy);
+      await core1.init();
+      const run = await startAndQuit(core1, spec(owner, ["-e", `console.log("hi");${sleeper}`]));
+      const state = { verdict: initial };
+      const core2 = mk(dir, strategy, undefined, undefined, undefined, undefined, undefined, {
+        liveness: async () => state.verdict,
+      });
+      await core2.init();
+      return { run, core2, state };
+    }
+
+    it("liveness unknown: cancel signals nothing and the run stays", async () => {
+      const { run, core2 } = await reattach("td-unknown", "unknown");
+      core2.cancel(run.runId);
+      await sleep(500);
+      expect(isProcAlive(run.pid)).toBe(true);
+      expect(core2.get(run.runId).status).toBe("running");
+      await core2.delete(run.runId); // delete must not signal either
+      await sleep(300);
+      expect(isProcAlive(run.pid)).toBe(true);
+    });
+
+    it("liveness alive: cancel signals the group and the run lands interrupted", async () => {
+      const { run, core2 } = await reattach("td-alive", "alive");
+      core2.cancel(run.runId);
+      await waitForStatus(core2, run.runId, "interrupted");
+      await until(() => !isProcAlive(run.pid));
+    });
+
+    it("liveness dead (pid reused since boot): cancel settles without signalling", async () => {
+      const { run, core2, state } = await reattach("td-dead", "alive");
+      state.verdict = "dead";
+      core2.cancel(run.runId);
+      await waitForStatus(core2, run.runId, "interrupted");
+      await sleep(300);
+      expect(isProcAlive(run.pid)).toBe(true);
+    });
+  });
+
+  it("a reattached run whose process vanished settles even while liveness stays unknown (ESRCH)", async () => {
+    const core1 = mk(dir, strategy);
+    await core1.init();
+    const run = await startAndQuit(core1, spec("re-esrch", ["-e", `console.log("hi");${sleeper}`]));
+    const core2 = mk(dir, strategy, undefined, undefined, undefined, undefined, undefined, {
+      liveness: async () => "unknown",
+      recheckMs: 50,
+    });
+    await core2.init();
+    expect(core2.get(run.runId).status).toBe("running");
+    process.kill(-run.pid, "SIGKILL");
+    await waitForStatus(core2, run.runId, "interrupted");
+  });
+
+  it("does not re-route an INTENT line replayed from a stale snapshot", async () => {
+    const body = `console.log('INTENT {"action":"payment"}');${sleeper}`;
+    const core1 = mk(dir, strategy, undefined, () => {});
+    await core1.init();
+    const run = await startAndQuit(
+      core1,
+      spec("re-stale-intent", ["-e", body]),
+      async (id) => (await readTail(id)).offset > 0,
+    );
+    const t = await readTail(run.runId);
+    await fs.writeFile(tailPath(run.runId), JSON.stringify({ ...t, offset: 0, logSize: 0 }));
+    const seen: string[] = [];
+    const core2 = mk(dir, strategy, undefined, (id) => {
+      seen.push(id);
+    });
+    await core2.init();
+    await sleep(600);
+    expect(seen).toEqual([]);
+  });
+
   it("an awaiting-approval run survives shutdown; resume releases it, cancel denies and kills it", async () => {
     for (const mode of ["resume", "cancel"] as const) {
       const onIntent = (c: RunnerCore<TestRecord>) => (runId: string) => {
