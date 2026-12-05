@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { externalSkillPrompt } from "../external-skills/skill-repo";
 import { type ChildProcess, spawn } from "node:child_process";
 import { agentBaseEnv } from "../shared/agent-env";
@@ -23,7 +22,6 @@ import {
   type ChatMessage,
   type ChatModel,
   ChatModelSchema,
-  type ChatToolEvent,
   type Project,
   type SendChatMessageBody,
   type SendChatMessageResult,
@@ -63,14 +61,15 @@ import {
   opencodeChatEnv,
   parseOpencodeChatLine,
 } from "./chat-opencode";
-import { type ChatStreamEvent, parseChatStreamLine } from "./chat-stream-parser";
+import { parseChatStreamLine } from "./chat-stream-parser";
+import { ChatTurnPipeline, mergeToolEvent } from "./chat-turn-pipeline";
 import { type ChatTurnProfile, DEFAULT_TURN_PROFILE } from "./chat-turn-profile";
 import {
   type OpencodeEventServer,
   startOpencodeEventServer,
   sweepOrphanEventServers,
 } from "./opencode-event-stream";
-import { type ChatCreateTaskMeta, ChatToolResultRegistry } from "./chat-tool-result.registry";
+import { ChatToolResultRegistry } from "./chat-tool-result.registry";
 import { describeTarget } from "./chat-tools.service";
 import { CHAT_DIR, ChatTranscriptStore } from "./chat-transcript.store";
 
@@ -225,26 +224,7 @@ function isChatMentionTarget(target: TaskTarget): target is ChatMentionTarget {
   return target.kind === "agent" || target.kind === "workflow" || target.kind === "department";
 }
 
-/**
- * Merge a newly emitted {@link ChatToolEvent} into the turn's accumulated (and
- * eventually persisted) list. When the event carries a `callId` that matches an
- * existing entry, it REPLACES that entry in place — this is how a `create_task`
- * two-phase dispatch (`started` → `ok`) collapses to a single persisted event
- * instead of leaving both the started and the finished announcement in the
- * transcript. An event without a matching `callId` (no correlation, or the
- * first sighting of one) is appended. Exported for direct unit testing.
- */
-export function mergeToolEvent(events: ChatToolEvent[], event: ChatToolEvent): ChatToolEvent[] {
-  if (event.callId) {
-    const index = events.findIndex((existing) => existing.callId === event.callId);
-    if (index !== -1) {
-      const next = events.slice();
-      next[index] = event;
-      return next;
-    }
-  }
-  return [...events, event];
-}
+export { mergeToolEvent };
 
 /**
  * The conversational engine. One operator message = one streaming `claude` CLI
@@ -906,6 +886,18 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     const claudeArgs = opencodeTurn
       ? undefined
       : await this.buildArgs(text, sessionId, conversationId, teamId, tags, profile);
+    const parseLine = opencodeTurn
+      ? (line: string) => parseOpencodeChatLine(line, opencodeTurn.serverIds)
+      : parseChatStreamLine;
+
+    const pipeline = new ChatTurnPipeline({
+      conversationId,
+      turnId,
+      emit: (event) => this.events.emit(event),
+      parseLine,
+      opencode: !!opencodeTurn,
+    });
+
     // The turn's secret-bearing config (ZibbyOS's bearer tokens): deleted
     // once the turn ends, whatever way it ends.
     const secretFile =
@@ -922,8 +914,6 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         ? fs.rm(secretFile, { force: true }).catch(() => undefined)
         : Promise.resolve();
     };
-    // Set by the first live delta: the run's whole `text` parts then only feed `accumulated`.
-    let liveStreamed = false;
     let proc: ClaudeProcess;
     try {
       // Interactive opencode runs --standalone: no per-turn server, text arrives per part.
@@ -935,7 +925,8 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         this.liveEventServers.add(eventServer);
         // Subscribe before the run spawns, so no early frame is missed.
         eventServer.subscribe((delta) => {
-          liveStreamed = true;
+          // The first live delta: the run's whole `text` parts then only accumulate.
+          pipeline.markLiveStreamed();
           this.events.emit({ conversationId, turnId, type: "delta", text: delta });
         });
       }
@@ -959,108 +950,14 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       await this.chatGate?.settleTurn(conversationId).catch(() => {});
       throw error;
     }
-    const parseLine = opencodeTurn
-      ? (line: string) => parseOpencodeChatLine(line, opencodeTurn.serverIds)
-      : parseChatStreamLine;
-
-    let accumulated = "";
-    let capturedSession: string | null = null;
-    let errored: string | null = null;
-    let toolEvents: ChatToolEvent[] = [];
-    // FIFO of `create_task` callIds awaiting their structured result, in the order
-    // their `started` events were emitted.
-    const pendingCreateTaskCallIds: string[] = [];
-
-    /** Pair a structured create_task result with the oldest pending callId and emit
-     * (+ persist-merge) the enriched `ok` event. Used both for a live push during the
-     * turn and for the turn-end sweep of anything left in the fallback queue. */
-    const emitCreateTaskOk = (result: ChatCreateTaskMeta): void => {
-      const callId = pendingCreateTaskCallIds.shift();
-      const tool: ChatToolEvent = {
-        name: "create_task",
-        status: "ok",
-        // `!== undefined` (not truthy) — a shifted "" callId (the parser's fallback
-        // for a `tool_use` block with no id) must still round-trip so `mergeToolEvent`
-        // can pair it with the started entry that also carries "".
-        ...(callId !== undefined ? { callId } : {}),
-        summary: `Spustil jsem úkol — ${describeTarget(result.target)}.`,
-        // F8d (D17): `/activity/runs` replaced `/runs` as the task archive — stop minting
-        // new `/runs` links. `/runs` itself stays a redirect shim (preserving
-        // `?run=`) so already-persisted transcript JSONL carrying the old href
-        // still lands on the right run; this is the one live call site that used
-        // to mint it, so from here on every NEW event points straight at `/activity/runs`.
-        href: result.runRef ? `/activity/runs/${result.runRef}` : "/activity/runs",
-        target: result.target,
-        ...(result.runRef ? { runRef: result.runRef } : {}),
-        taskId: result.taskId,
-      };
-      toolEvents = mergeToolEvent(toolEvents, tool);
-      this.events.emit({ conversationId, turnId, type: "tool", tool });
-    };
-
-    const unsubscribe = this.toolResults.onCreateTaskResult(conversationId, emitCreateTaskOk);
-    // `show_widget` / `publish_canvas` — the MCP handler pushes the validated widget; it becomes its
-    // own tool event (unique callId, so two cards never collapse into one).
+    const unsubscribe = this.toolResults.onCreateTaskResult(conversationId, (result) =>
+      pipeline.emitCreateTaskOk(result),
+    );
     let rearm: (ms: number) => void = () => {};
     const unsubscribeWidgets = this.toolResults.onWidget(conversationId, (widget) => {
-      const tool: ChatToolEvent = {
-        name: "show_widget",
-        status: "ok",
-        callId: `w-${randomUUID()}`,
-        widget,
-      };
-      toolEvents = mergeToolEvent(toolEvents, tool);
-      this.events.emit({ conversationId, turnId, type: "tool", tool });
+      pipeline.addWidget(widget);
       if (widget.kind === "approval") rearm(CHAT_APPROVAL_WAIT_MS + TURN_TIMEOUT_MS);
     });
-
-    const apply = (event: ChatStreamEvent): void => {
-      switch (event.type) {
-        case "session":
-          capturedSession = event.sessionId;
-          break;
-        case "delta": {
-          const text = event.block && accumulated ? `\n\n${event.text}` : event.text;
-          accumulated += text;
-          if (!liveStreamed) this.events.emit({ conversationId, turnId, type: "delta", text });
-          break;
-        }
-        case "tool": {
-          const name = event.name.split("__").pop() ?? event.name;
-          if (event.failed) {
-            const tool: ChatToolEvent = { name, status: "error", callId: event.id };
-            toolEvents = mergeToolEvent(toolEvents, tool);
-            this.events.emit({ conversationId, turnId, type: "tool", tool });
-            break;
-          }
-          // opencode reports a tool call only once it has finished, after the registry
-          // already delivered create_task's result — that result is the event.
-          if (opencodeTurn && name === "create_task") break;
-          // The widget itself is the event (emitted when the handler pushes it).
-          if (
-            name === "show_widget" ||
-            name === "propose_pr_replies" ||
-            name === "publish_canvas" ||
-            name === "open_url" ||
-            name === "show_file" ||
-            name === "open_page" ||
-            name === "set_canvas_params"
-          )
-            break;
-          const tool = this.describeToolStarted(event.name, event.id);
-          if (tool.status === "started") pendingCreateTaskCallIds.push(event.id);
-          toolEvents = mergeToolEvent(toolEvents, tool);
-          this.events.emit({ conversationId, turnId, type: "tool", tool });
-          break;
-        }
-        case "done":
-          if (event.text) accumulated = event.text;
-          break;
-        case "error":
-          errored = event.message;
-          break;
-      }
-    };
 
     this.live.add(proc);
     await new Promise<void>((resolve) => {
@@ -1073,7 +970,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         resolve();
       };
       const onTimeout = () => {
-        errored = errored ?? "Odpověď trvala příliš dlouho.";
+        pipeline.setErrorIfNone("Odpověď trvala příliš dlouho.");
         killTurnProcess(proc);
         finish();
       };
@@ -1091,9 +988,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         timer.unref?.();
       };
 
-      const consumeLine = (line: string): void => {
-        for (const event of parseLine(line)) apply(event);
-      };
+      const consumeLine = (line: string): void => pipeline.feedLine(line);
 
       proc.stdout?.on("data", (chunk: Buffer | string) => {
         buffer += chunk.toString();
@@ -1106,14 +1001,16 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       });
       proc.on("error", (err) => {
         this.live.delete(proc);
-        errored = errored ?? String(err);
+        pipeline.setErrorIfNone(String(err));
         finish();
       });
       proc.on("close", (code) => {
         this.live.delete(proc);
         if (buffer.trim()) consumeLine(buffer);
-        if (code && !errored && !accumulated) {
-          errored = `${opencodeTurn ? "opencode" : "claude"} skončil s kódem ${code}.`;
+        if (code && !pipeline.result().error && !pipeline.result().text) {
+          pipeline.setErrorIfNone(
+            `${opencodeTurn ? "opencode" : "claude"} skončil s kódem ${code}.`,
+          );
         }
         finish();
       });
@@ -1129,11 +1026,13 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     // `started` create_task that never got a result (the tool errored) is left as-is.
     unsubscribe();
     unsubscribeWidgets();
-    let leftover: ChatCreateTaskMeta | undefined;
+    let leftover: ReturnType<ChatToolResultRegistry["drainCreateTaskResult"]>;
     while ((leftover = this.toolResults.drainCreateTaskResult(conversationId))) {
-      emitCreateTaskOk(leftover);
+      pipeline.emitCreateTaskOk(leftover);
     }
 
+    const { text: accumulated, toolEvents, sessionId: capturedSession } = pipeline.result();
+    let errored = pipeline.result().error;
     if (capturedSession) {
       await this.store.setSessionId(conversationId, capturedSession, now, engine.engine);
     }
@@ -1166,23 +1065,5 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
 
   private effectiveModel(tags?: ChatTurnTags, agentModel?: string): string {
     return tags?.model ?? agentModel ?? this.model;
-  }
-
-  /**
-   * Map a raw tool name (e.g. `mcp__zibby__create_task`) to its FIRST-phase inline
-   * announcement, emitted the instant the `tool_use` stream line is parsed (i.e.
-   * before the tool has actually run). `create_task` gets a `started` event carrying
-   * `callId` — its enrichment (`target`/`runRef`/`taskId`/deep `href`) arrives later
-   * as a second, correlated `ok` event once the registry delivers the structured
-   * result (see {@link runTurn}'s `emitCreateTaskOk`). Every other tool has no
-   * completion signal available to this seam, so it keeps the old single-phase
-   * behaviour unchanged: one `ok` event, no `callId`, no regression.
-   */
-  private describeToolStarted(rawName: string, callId: string): ChatToolEvent {
-    const name = rawName.split("__").pop() ?? rawName;
-    if (name === "create_task") {
-      return { name, status: "started", callId, summary: "Spouštím úkol…" };
-    }
-    return { name, status: "ok" };
   }
 }
