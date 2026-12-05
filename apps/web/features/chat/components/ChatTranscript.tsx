@@ -78,6 +78,7 @@ export function ChatTranscript({
           attachments={message.attachments}
           briefing={message.briefing}
           createTaskPending={creatingTaskFor === message.id}
+          divider={message.divider}
           interrupted={interruptedId === message.id}
           key={message.id}
           mentions={message.mentions}

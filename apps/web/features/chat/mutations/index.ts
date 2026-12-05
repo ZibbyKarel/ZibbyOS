@@ -12,3 +12,4 @@ export { useRunChatCommandMutation } from "./useRunChatCommandMutation";
 export { useStopChatTurnMutation } from "./useStopChatTurnMutation";
 export { useRemoveQueuedMessageMutation } from "./useRemoveQueuedMessageMutation";
 export { useResumeChatQueueMutation } from "./useResumeChatQueueMutation";
+export { useMarkChatSeenMutation } from "./useMarkChatSeenMutation";

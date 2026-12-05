@@ -3125,6 +3125,11 @@
   },
   "chat": {
     "createTask": "Create task",
+    "divider": {
+      "engineSwitch": "Switched to {engine} — new context",
+      "clear": "Conversation cleared",
+      "compact": "Context compacted"
+    },
     "about": {
       "button": "Talk it over in chat",
       "buttonTitle": "Open the chat with this as its context"

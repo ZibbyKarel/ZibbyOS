@@ -3125,6 +3125,11 @@
   },
   "chat": {
     "createTask": "Vytvořit úkol",
+    "divider": {
+      "engineSwitch": "Přepnuto na {engine} — nový kontext",
+      "clear": "Konverzace vyčištěna",
+      "compact": "Kontext zkomprimován"
+    },
     "about": {
       "button": "Probrat v chatu",
       "buttonTitle": "Otevřít chat s touto věcí jako kontextem"

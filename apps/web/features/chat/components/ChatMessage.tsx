@@ -2,10 +2,12 @@ import { useTranslations } from "next-intl";
 import {
   Button,
   Container,
+  Divider,
   FilePreview,
   Icon,
   Markdown,
   Stack,
+  Typography,
   ZibbyBubble,
   ZibbyOrb,
 } from "@zibby/design-system";
@@ -70,6 +72,8 @@ export interface ChatMessageProps {
   origin?: ChatMessageOrigin;
   /** Assistant turn: Zibby was cut off while reading this aloud — trails a "…". */
   interrupted?: boolean;
+  /** A transcript divider (engine switch, `/clear`, `/compact`): rendered as a labelled separator, no bubble. */
+  divider?: ChatMessageType["divider"];
 }
 
 /**
@@ -95,10 +99,36 @@ export function ChatMessage({
   time,
   origin,
   interrupted,
+  divider,
 }: ChatMessageProps) {
   const t = useTranslations("chat");
   const tz = useTranslations("zibby");
   const isUser = role === "user";
+
+  if (divider) {
+    const label =
+      divider.kind === "engine-switch"
+        ? t("divider.engineSwitch", { engine: divider.engine ?? "" })
+        : divider.kind === "clear"
+          ? t("divider.clear")
+          : t("divider.compact");
+    return (
+      <Stack
+        align="center"
+        aria-label={label}
+        data-testid={ChatMessageTestId.Divider}
+        direction="row"
+        gap="100"
+        role="separator"
+      >
+        <Divider />
+        <Typography as="span" size="2xs" type="note" variant="tertiary">
+          {label}
+        </Typography>
+        <Divider />
+      </Stack>
+    );
+  }
   // Manual read-aloud (Phase 120) + CREATE TASK — only on a settled assistant turn,
   // never the live-streaming bubble (its text isn't final yet) or a user turn.
   const showActions = !isUser && !streaming && text.trim().length > 0;

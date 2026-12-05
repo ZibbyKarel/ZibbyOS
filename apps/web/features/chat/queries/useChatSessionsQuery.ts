@@ -19,6 +19,8 @@ export function useChatSessionsQuery(enabled = true) {
     queryKey: getChatSessionsQueryKey(),
     queryData: {},
     enabled,
+    // Never fresh: the app-wide staleTime (30 s) would otherwise skip the refetch when the overlay opens.
+    staleTime: 0,
     refetchInterval: enabled ? CHAT_SESSIONS_REFETCH_MS : false,
     select: selectApiResponseBody,
   });

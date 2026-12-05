@@ -34,12 +34,14 @@ const deleteFn = vi.fn();
 const renameFn = vi.fn();
 const restoreFn = vi.fn();
 const stopFn = vi.fn();
+const markSeenFn = vi.fn();
 vi.mock("../../chat/mutations", () => ({
   useClearChatConversationMutation: () => ({ mutateAsync: clearFn }),
   useDeleteChatConversationMutation: () => ({ mutateAsync: deleteFn }),
   useRenameChatConversationMutation: () => ({ mutateAsync: renameFn }),
   useRestoreChatConversationMutation: () => ({ mutateAsync: restoreFn }),
   useStopChatTurnMutation: () => ({ mutateAsync: stopFn }),
+  useMarkChatSeenMutation: () => ({ mutateAsync: markSeenFn }),
 }));
 
 const transcripts = new Map<string, ChatMessage[]>();
@@ -119,6 +121,7 @@ beforeEach(() => {
   sessionsData = [];
   sessionsEnabledArgs.length = 0;
   stopFn.mockReset().mockResolvedValue(ok);
+  markSeenFn.mockReset().mockResolvedValue(ok);
   transcripts.clear();
   transcripts.set("c2", [msg("p1", "faktura")]);
   clearFn.mockReset().mockResolvedValue(ok);
@@ -228,6 +231,28 @@ describe("useZibbyConversations: open / new", () => {
     expect(r.result.current.chat.conversationId).toBe("c2");
     expect(r.result.current.chat.messages.map((m) => m.id)).toEqual(["p1"]);
     expect(r.result.current.chat.about).toBeNull();
+  });
+
+  it("marks the opened conversation seen, and never stops the one it leaves", async () => {
+    const r = setup();
+    activate(r, "c1");
+    act(() => r.result.current.z.open("c2"));
+    await flush();
+    expect(markSeenFn).toHaveBeenCalledTimes(1);
+    expect(markSeenFn).toHaveBeenCalledWith({ params: { conversationId: "c2" } });
+    expect(stopFn).not.toHaveBeenCalled();
+  });
+
+  it("does not mark seen when the transcript cannot be loaded", async () => {
+    getTranscript.mockResolvedValueOnce({
+      status: 404,
+      body: { conversationId: "x", sessionId: null, messages: [] },
+    });
+    const r = setup();
+    activate(r, "c1");
+    act(() => r.result.current.z.open("c2"));
+    await flush();
+    expect(markSeenFn).not.toHaveBeenCalled();
   });
 
   it("is a no-op for the active conversation", async () => {

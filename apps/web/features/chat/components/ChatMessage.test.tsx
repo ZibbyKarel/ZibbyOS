@@ -517,3 +517,16 @@ describe("ChatMessage", () => {
     });
   });
 });
+
+describe("ChatMessage dividers", () => {
+  it.each([
+    [{ kind: "engine-switch", engine: "opencode" }, "Přepnuto na opencode — nový kontext"],
+    [{ kind: "clear" }, "Konverzace vyčištěna"],
+    [{ kind: "compact" }, "Kontext zkomprimován"],
+  ] as const)("renders %j as a separator, not a bubble", (divider, label) => {
+    renderWithProviders(<ChatMessage divider={divider} role="assistant" text="" />);
+    const separator = screen.getByRole("separator", { name: label });
+    expect(separator).toBeInTheDocument();
+    expect(screen.queryByTestId(ChatMessageTestId.Root)).not.toBeInTheDocument();
+  });
+});

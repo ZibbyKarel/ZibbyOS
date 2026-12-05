@@ -7,6 +7,7 @@ import { useChat } from "../../chat/ChatContext";
 import {
   useClearChatConversationMutation,
   useDeleteChatConversationMutation,
+  useMarkChatSeenMutation,
   useRenameChatConversationMutation,
   useRestoreChatConversationMutation,
   useStopChatTurnMutation,
@@ -243,6 +244,7 @@ export function useZibbyConversations(
   const renameMutation = useRenameChatConversationMutation();
   const restoreMutation = useRestoreChatConversationMutation();
   const stopMutation = useStopChatTurnMutation();
+  const markSeenMutation = useMarkChatSeenMutation();
   const latest = useRef({
     conversationId,
     messages,
@@ -254,6 +256,7 @@ export function useZibbyConversations(
     renameMutation,
     restoreMutation,
     stopMutation,
+    markSeenMutation,
   });
   useEffect(() => {
     latest.current = {
@@ -267,6 +270,7 @@ export function useZibbyConversations(
       renameMutation,
       restoreMutation,
       stopMutation,
+      markSeenMutation,
     };
   });
 
@@ -301,7 +305,14 @@ export function useZibbyConversations(
       const s = latest.current;
       if (id === s.conversationId) return;
       void loadConversation(id, false).then((ok) => {
-        if (!ok) showToast(latest.current.t("errors.open"));
+        if (!ok) {
+          showToast(latest.current.t("errors.open"));
+          return;
+        }
+        // Viewing a session marks its last turn seen (and makes it the server's active one).
+        void latest.current.markSeenMutation
+          .mutateAsync({ params: { conversationId: id } })
+          .catch(() => undefined);
       });
     },
     [loadConversation, showToast],

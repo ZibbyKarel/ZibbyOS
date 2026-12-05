@@ -36,6 +36,8 @@ export enum ChatMessageTestId {
   ToolEventLink = "chat-message-tool-event-link",
   ReadAloudButton = "chat-message-read-aloud",
   CreateTaskButton = "chat-message-create-task",
+  /** A transcript divider (engine switch / clear / compact). */
+  Divider = "chat-message-divider",
   /** D-020 — the user bubble's `@mention` chip row. */
   Mentions = "chat-message-mentions",
   /** D-020 — the user bubble's attached-file row. */

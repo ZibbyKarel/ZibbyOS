@@ -62,6 +62,8 @@ vi.mock("../ChatContext", () => ({
     openFile: h.openFile,
   }),
 }));
+// Reopen restore is covered by useChatSessionRestore.test.tsx.
+vi.mock("./useChatSessionRestore", () => ({ useChatSessionRestore: () => undefined }));
 vi.mock("./useChatStream", () => ({
   useChatStream: () => ({
     turnId: null,

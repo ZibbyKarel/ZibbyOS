@@ -30,6 +30,7 @@ import {
   useChatTranscriptQuery,
 } from "../queries/useChatTranscriptQuery";
 import { BUILTIN_DESCRIPTION_KEYS, UNAVAILABLE_REASON_KEYS, routeSlash } from "../slashCommands";
+import { useChatSessionRestore } from "./useChatSessionRestore";
 import { type ChatStreamState, type CompletedTurn, useChatStream } from "./useChatStream";
 
 /** D-020 — every kind `CommandLine`'s `multipleTargets` mention picker ever
@@ -118,7 +119,6 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
   const {
     conversationId,
     ensureConversation,
-    setConversationId,
     setMessages,
     dockTarget,
     about,
@@ -170,17 +170,8 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
   useEffect(() => {
     if (hydrationSettled && !transcript) ensureConversation();
   }, [hydrationSettled, transcript, ensureConversation]);
-  const hydratedFor = useRef<string | null>(null);
-  useEffect(() => {
-    if (!transcript) return;
-    // One-shot per mount: a later refetch of the "active thread" (the conversation mutations
-    // invalidate this key — rename / clear / delete / restore) must never yank the operator
-    // off the conversation they have open.
-    if (hydratedFor.current !== null) return;
-    hydratedFor.current = transcript.conversationId;
-    setConversationId(transcript.conversationId);
-    setMessages(transcript.messages);
-  }, [transcript, setConversationId, setMessages]);
+  // One-shot reopen restore: the stored thread (or the server's active one) + mark seen.
+  useChatSessionRestore(transcript);
 
   const appendAssistant = useCallback(
     (turn: CompletedTurn) => {
@@ -191,7 +182,8 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
       refreshEngine();
       if (!text && toolEvents.length === 0) return;
       setMessages((prev) => [
-        ...prev,
+        // A resumed turn may already be in the loaded transcript (finished meanwhile).
+        ...prev.filter((m) => m.id !== turnId),
         {
           id: turnId,
           role: "assistant",
