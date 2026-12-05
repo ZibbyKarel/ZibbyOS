@@ -28,6 +28,12 @@ ships them as a plugin.
 
 ## MCP servers (`/api/mcp-servers`)
 
+> Restart durability: the bearer token the runs use for the loopback `zibby-kb` / `zibby-run`
+> servers is persisted (`<dataDir>/.secrets/kb-run-token`, 0600; delete to rotate), and the
+> approval hook / opencode plugin wait on a decision **file**, so runs and their pending
+> approvals survive an API restart. MCP calls made while the API is down fail. See
+> [runner.md](./runner.md).
+
 <!-- 2026-11-17: built-in server descriptions now call the vault "mozek" (the operator's brain); no API change. -->
 
 Connected MCP servers injected into **every** run (except `grantOnly` servers, which ride only runs that grant them; the root `.mcp.json` is NOT

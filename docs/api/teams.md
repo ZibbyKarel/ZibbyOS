@@ -343,8 +343,10 @@ exactly (same length-check-then-`crypto.timingSafeEqual` comparison, same
 loopback check on `req.socket.remoteAddress`, both enforced independently) —
 but instead of one shared token, `KbMcpAuthService`
 (`apps/api/src/kb/kb-mcp-auth.service.ts`, provided by the leaf
-`KbAuthModule`) mints **two** per-boot, in-memory-only tokens: a run token
-and a chat token. The guard accepts either, and records which one matched as
+`KbAuthModule`) mints **two** tokens: a run token (**persisted** at
+`<dataDir>/.secrets/kb-run-token`, mode 0600, so a run that outlives an API restart keeps
+a valid token; delete the file to rotate — see [runner.md](./runner.md)) and a per-boot,
+in-memory chat token. The guard accepts either, and records which one matched as
 `req.kbCaller: "run" | "chat"`. The controller branches on `kbCaller`, never
 on whether `X-Zibby-Run-Id` is present:
 

@@ -620,7 +620,7 @@ once if the spawn throws. Workflow stages lock per stage inside the runner (see
 Nothing waits inside `RunSlots`: when `tryTake` returns `null` the task moves to
 **queued** (no approval), persisting its resolved `target` / `classification` so a drain
 does not re-classify it. Waiting is a field, not a lifecycle status. The counts are
-in-memory: a run that survives an API restart is not counted until it ends, so the limit
+in-memory: a run that survives an API restart (its child is reattached at boot) is not counted until it ends, so the limit
 can briefly over-admit after a reboot.
 
 An operator "continue" of a failed/interrupted run (resume `mode: "continue"`) goes

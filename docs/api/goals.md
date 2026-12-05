@@ -250,6 +250,10 @@ step becomes `running` with that `taskId`. Before every planner run the engine s
 running steps whose task finished (`reconcileSteps`): outcome `done` -> `done`; outcome
 `error` (or a cancelled / failed / dead-lettered task) -> `failed` with the error as `note`
 (300 chars). The planner sees the settled state and its own statuses win afterwards.
+Runs now survive an API restart (see [runner.md](./runner.md)), and goals need no restart-specific
+handling: a step whose task is still running stays `running` after a boot (the lost in-memory
+dirty set only means one extra look), and when a reattached run settles and its outcome lands,
+the next tick settles the step exactly once.
 
 **Task states.** Each `facts.tasks.tasks[]` entry carries `state`: `queued` (task `queued` /
 `scheduled`, or its run queued), `running`, `waiting-operator` (task `awaiting-output` /

@@ -70,7 +70,9 @@ This is the only place a wrapper injects its own fields (`agentId`, `prompt`,
 
 `start(spec: RunSpec)` spawns immediately, no gate:
 
-- `spawn(spec.command, spec.args, { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] })`.
+- `spawn(spec.command, spec.args, { cwd, env, detached: true, stdio: ["ignore", fd, fd] })`
+  — stdout and stderr (`2>&1`) go to one per-run **output file**, not a pipe, so the child
+  outlives the API (see _Durable output_ below).
   `detached: true` puts the child in its **own process group** (`pgid === pid`
   on Linux) so the whole group — including anything the child itself forks —
   can be probed/killed as one unit. `stdin: "ignore"` stops `claude -p` from
@@ -85,7 +87,8 @@ This is the only place a wrapper injects its own fields (`agentId`, `prompt`,
   (`ZIBBY_INTENT_DIR`) and the free zone (`ZIBBY_FREE_DIRS`, see the free-zone
   paragraph below) are applied **last** so they can never be overridden.
 - The run id is `${ownerId}_${startedMs}_${pid}`; the log file is
-  `<dir>/<runId>.log` (append mode); the sidecar is `<dir>/<runId>.json`.
+  `<dir>/<runId>.log` (append mode); the sidecar is `<dir>/<runId>.json`; the raw output
+  is `<dir>/<runId>.out` and the parser snapshot `<dir>/<runId>.tail.json`.
 - The child's `exit`/`error` listeners are wired **synchronously, before any
   await** — a trivially fast child (e.g. a tool phase's `/bin/sh -c "true"`)
   can exit during the sidecar write, and `exit` is a one-shot event a
@@ -96,30 +99,71 @@ This is the only place a wrapper injects its own fields (`agentId`, `prompt`,
 the spec is stashed (memory + `<runId>.pending.json` on disk) so `resume()` can
 start it once approved, surviving a restart in between.
 
+### Durable output (`.out` + `.tail.json`)
+
+A run's stdout/stderr land in `<runId>.out` (mode 0600; created under a temporary name
+and renamed once the pid is known). The API **tails** that file (`tailFile`,
+`apps/api/src/process/tail-file.ts`) and feeds every line through the same parser as
+before (progress, `INTENT`, cost, session id, limit detection, stream-json `result`).
+Because the child writes to a file, not to the API's pipe, it keeps running when the API
+exits.
+
+The parser state is snapshotted to `<runId>.tail.json` (`RunTailState`,
+`run-durable.ts`): the byte `offset` after the last fully handled line, `logSize` (size of
+`<runId>.log` at that instant), the opencode gate-log offset, the child's `ps` start time
+(`pidFingerprint`), `pct`, cost, session id, limit/blocked state and `completion`
+(`unknown | success | failed`, the stream's own verdict). It lives in a core-owned file,
+never in the run sidecar, because the per-kind sidecar schemas strip unknown keys.
+
+**Snapshot rule:** a snapshot is written only while the log stream is drained
+(`writableLength === 0`), so `offset` and `logSize` always describe the same instant; a
+skipped tick leaves the previous, self-consistent snapshot in place. No snapshot is
+written until the pid fingerprint has resolved (an unverifiable fingerprint would make the
+boot-time pid-reuse check meaningless). A settled run deletes its `.out` and `.tail.json`.
+
 ### Restart survival (`init()`)
 
-Rebuilds the in-memory registry from `<dir>/*.json` sidecars on boot:
+Rebuilds the in-memory registry from `<dir>/*.json` sidecars on boot. Only the
+**primary** instance does any of this; a secondary instance (`isPrimaryInstance() ===
+false`) mirrors the records read-only and never tails, reattaches, settles or monitors.
 
-- `status: "running"` — probes the stashed `pgid` (`isAlive`). If the process
-  group **is still alive** (a hard `kill -9` reparented the backend but not the
-  child — a live orphan), it is **not** marked interrupted; instead
-  `monitorPgid` polls the pgid every 200ms and finalizes (`done` if it reached
-  100%, else `interrupted`) once it dies. Otherwise → reconciled to
-  `interrupted`.
-- `status: "awaiting-approval"` — if a `.pending.json` spec exists (a
-  spawn-boundary pause via `createPending`), it survives and can still be
-  resumed. Without one (a Variant-B mid-run pause whose blocking child died
-  with the previous backend) → reconciled to `interrupted`.
-- `status: "paused-limit"` — same shape as an approval pause: a stashed spec
-  survives; without one → reconciled to `interrupted`.
+- `status: "running"` (or a mid-run `awaiting-approval`) **with a tail state** — the run is
+  adopted (`adoptDurable`) after a tri-state liveness check of its process group
+  (`processLiveness`: `alive | dead | unknown`, matching the pid's start time against the
+  stored fingerprint so a **reused pid is not mistaken for the child**; a failed `ps` is
+  `unknown`, never "dead"):
+  - `alive` / `unknown` → **reattach**: the log is truncated back to the snapshot's
+    `logSize`, the `.out` file is replayed from the snapshot `offset` (so no event is applied
+    twice) and then tailed on; a death monitor takes over the child's exit
+    (`kill -0` every 500 ms — `ESRCH` is definitive and settles the run, even when `ps`
+    cannot answer — plus a fingerprint re-check every 15 s, every 5 s while `unknown`;
+    only a proven `dead` settles). The run id, pid and log continue unchanged.
+  - `dead` → **settle from the file**: the rest of `.out` is parsed and the run settles
+    with `verdictFor`: `done` only on a successful stream `result` (opencode: a final
+    `step_finish` with reason `stop`), `interrupted` when the stream shows a failure or
+    a limit hit or simply stops early, `error` for a success carrying a blocked reason.
+    A run killed while the API was down therefore lands `interrupted`, never `done`.
+- `status: "running"` **without a tail state** (a run from before this feature, or one that
+  never snapshotted) — the legacy path: a live pgid is polled until it dies (finalized
+  `done` at 100%, else `interrupted`); a dead one is reconciled to `interrupted`.
+- `status: "awaiting-approval"` — a `.pending.json` spec (spawn-boundary pause via
+  `createPending`) survives and can still be resumed. A mid-run pause whose blocking child
+  is still alive (tail state present) is reattached like a running run and stays
+  `awaiting-approval`; the pending approval stays answerable. With neither → `interrupted`.
+- `status: "paused-limit"` — a stashed spec survives; without one → `interrupted`.
+
+Known limits: `INTENT` lines a **stdout**-announcing child wrote while the API was down
+are not routed afterwards (the demo/test path only; the real `claude -p` hook path is
+file-based and is picked up, see below), and any MCP call a run makes while the API is
+down fails (the run sees an ordinary tool error).
 
 ### Shutdown (`shutdown()`)
 
-Kills every still-live child's **process group** and **awaits** its exit +
-log flush (not fire-and-forget — an earlier `void` version let the process
-exit mid-flush, racing an e2e's post-shutdown `fs.rm`). Each child gets a
-5-second grace (`SHUTDOWN_GRACE_MS`) after `SIGTERM` before an escalation to
-`SIGKILL`.
+Shutdown **never signals a child**. For every live run it only lets go: stops the tailer
+and all timers, unhooks the child's `exit`/`error` events, flushes the log, then persists
+one last tail snapshot and the sidecar (status untouched) so the next boot resumes
+exactly there. `SIGTERM`/`SIGINT`/`kill -9` of the API all leave the children running.
+(The old `SHUTDOWN_GRACE_MS` kill-and-wait is gone.)
 
 ### Cancellation
 
@@ -131,6 +175,11 @@ destructive command); a spawn-boundary pause with no child is simply marked
 `interrupted`. A live `running` run's group is killed; `handle.interrupting`
 is set first so the non-zero exit this produces reconciles to `interrupted`
 (operator intent), not `error`.
+
+For a **reattached** run (one this process did not spawn), `terminate()` first
+re-verifies the process: it signals only on `alive`; `dead` settles the run; `unknown`
+(the `ps` check failed) signals nothing and leaves the run as it is, because the pid might
+belong to a stranger.
 
 `delete(runId)` permanently erases a run: kills a still-live child, drops the
 registry entry, and removes the sidecar, log, pending spec, **and the sandbox
@@ -151,7 +200,15 @@ A live child announces an external-effect action either by:
 - printing `INTENT {json}` to stdout (demo/test path), or
 - (real `claude -p` runs) the PreToolUse approval hook writing
   `intent-request.json` into the coordination dir — a hook's stdout never
-  reaches the parent's pipe, so this is file-based instead.
+  reaches the parent's pipe, so this is file-based instead. The opencode gate plugin is
+  file-based the same way.
+
+**Approval waits survive a restart.** The hook/plugin blocks on a decision **file**, with a
+24 h deadline (`GATE_DEADLINE_S`), not on the API, so a run parked on a destructive-command
+approval stays `awaiting-approval` across an API restart and the approval card still
+answers it. The hook holds `intent.lock` (its pid); a request whose holder is no longer
+alive is dropped as stale instead of raising a phantom approval. An unreachable API is
+never a deny and never an allow — the hook just keeps waiting.
 
 `RunnerCore.wire()` parses the stdout line; `watchIntentRequest` polls the
 sandbox `cwd` every 200ms for the request file. Either path calls the same
@@ -656,3 +713,13 @@ Four callers each own their own `RunnerCore` instance and runs directory:
   without it never populate `costUsd`/`sessionId`.
 
 <!-- Last reviewed 2026-11-16: engine precedence now includes the automation override. -->
+
+### Run MCP token (`zibby-kb`, `zibby-run`)
+
+The bearer token runs use to call the loopback `zibby-kb` and `zibby-run` MCP servers is
+**persisted** at `<dataDir>/.secrets/kb-run-token` (64 hex chars, mode 0600; minted on
+first boot, rewritten atomically if the file is missing or malformed). It is no longer
+minted per boot, so a run that survives a restart keeps a valid token. There is no
+automatic rotation: delete the file and restart the API to rotate (running children keep
+the old token until they end, so their MCP calls fail until then). The chat token stays
+per-boot and in memory.
