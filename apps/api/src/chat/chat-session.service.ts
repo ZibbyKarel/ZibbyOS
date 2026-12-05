@@ -290,6 +290,12 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   private readonly liveEventServers = new Set<OpencodeEventServer>();
   /** Interactive turns running detached from this API, keyed by conversation. */
   private readonly durable = new Map<string, DurableTurn>();
+  /**
+   * Conversations an interactive turn has claimed (value = its turnId) from the moment the
+   * send is accepted until the turn is attached — durable.set only happens after several
+   * awaits, so this closes the race between two near-simultaneous sends.
+   */
+  private readonly reserved = new Map<string, string>();
   protected readonly model = process.env.ZIBBY_CHAT_MODEL ?? "sonnet";
   /** Liveness-poll and tail cadence of durable turns; tests shorten them. */
   protected durablePollMs = DURABLE_POLL_MS;
@@ -337,7 +343,12 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
    * orphaned (pid files), except the ones a live record owns.
    */
   async onModuleInit(): Promise<void> {
-    const attach: { record: ChatTurnRecord; alive: boolean; superseded?: boolean }[] = [];
+    const attach: {
+      record: ChatTurnRecord;
+      alive: boolean;
+      proven: boolean;
+      superseded?: boolean;
+    }[] = [];
     const keepFiles = new Set<string>();
     const keepPids = new Set<number>();
     for (const record of (await this.turns?.list()) ?? []) {
@@ -346,12 +357,13 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         continue;
       }
       // Unknown liveness (ps failed) is treated as alive: never settle a maybe-running turn.
-      const alive = (await this.turns?.liveness(record)) !== "dead";
+      const state = await this.turns?.liveness(record);
+      const alive = state !== "dead";
       if (alive) {
         for (const f of record.secretFiles) keepFiles.add(f);
         if (record.eventServerPid) keepPids.add(record.eventServerPid);
       }
-      attach.push({ record, alive: !!alive });
+      attach.push({ record, alive: !!alive, proven: state === "alive" });
     }
     // One turn per conversation: of several running records keep the newest, supersede the rest.
     attach.sort((a, b) => a.record.startedAt.localeCompare(b.record.startedAt));
@@ -361,6 +373,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       if (newest.get(entry.record.conversationId) !== entry.record.turnId) {
         entry.superseded = true;
         for (const f of entry.record.secretFiles) keepFiles.delete(f);
+        if (entry.record.eventServerPid) keepPids.delete(entry.record.eventServerPid);
       }
     }
     await sweepOrphanEventServers(this.chatDir, keepPids);
@@ -372,10 +385,11 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       const stat = await fs.stat(file).catch(() => undefined);
       if (stat && stat.mtimeMs < cutoff) await fs.rm(file, { force: true }).catch(() => undefined);
     }
-    for (const { record, alive, superseded } of attach) {
+    for (const { record, alive, proven, superseded } of attach) {
       try {
         if (superseded) {
-          if (alive) this.signalGroup(record.pid, "SIGTERM");
+          // Only a proven-alive process is signalled (never on unknown liveness).
+          if (proven) this.terminateGroup(record);
           await this.attachDurable(record, false, false, "superseded");
           continue;
         }
@@ -477,6 +491,34 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     // A tagged project scopes the KB to its own team unless a team is tagged explicitly.
     const teamId = body.teamId ?? project?.teamId;
     const conversationId = await this.store.ensureConversation(body.conversationId, now);
+    const turnId = collisionResistantId("turn");
+    // Interactive: one turn per conversation. Check-and-claim is synchronous (no await between
+    // them) and happens before the user message is written, so a 409 writes nothing.
+    const reservedHere = profile === "interactive";
+    if (reservedHere) {
+      if (this.isConversationBusy(conversationId)) {
+        throw new ConflictException(`Conversation ${conversationId} already has a running turn`);
+      }
+      this.reserved.set(conversationId, turnId);
+    }
+    const release = (): void => this.releaseReservation(conversationId, turnId);
+    try {
+      return await this.dispatchTurn(body, now, profile, conversationId, turnId, tags, teamId);
+    } catch (error) {
+      if (reservedHere) release();
+      throw error;
+    }
+  }
+
+  private async dispatchTurn(
+    body: SendChatMessageBody,
+    now: Date,
+    profile: ChatTurnProfile,
+    conversationId: string,
+    turnId: string,
+    tags: ChatTurnTags,
+    teamId: string | undefined,
+  ): Promise<SendChatMessageResult> {
     const mentions: ChatMentionTarget[] =
       body.mentions ?? (body.target && isChatMentionTarget(body.target) ? [body.target] : []);
     if (mentions.length > 0) {
@@ -503,18 +545,18 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     };
     await this.store.appendMessage(conversationId, userMessage);
 
-    const turnId = collisionResistantId("turn");
     // Fire-and-forget: the turn streams over SSE and persists itself. Failures are
     // surfaced as an `error` turn event and logged, never thrown at the caller.
     // `now` is passed explicitly as `undefined` so `runTurn` keeps minting its OWN
     // fresh timestamp (unchanged behaviour) while `body.teamId` threads through as
     // the turn's KB scope tag — Task 8, mirrors how `conversationId` already threads.
-    void this.runTurn(conversationId, turnId, body.text, undefined, teamId, tags, profile).catch(
-      (error) => {
+    void this.runTurn(conversationId, turnId, body.text, undefined, teamId, tags, profile)
+      .catch((error) => {
         this.logger.error(`chat turn ${turnId} failed: ${String(error)}`);
         this.events.emit({ conversationId, turnId, type: "error", message: "Něco se pokazilo." });
-      },
-    );
+      })
+      // Once runTurn returns an interactive turn is in `durable` (or failed): hand over.
+      .finally(() => this.releaseReservation(conversationId, turnId));
 
     return { conversationId, turnId };
   }
@@ -1210,13 +1252,26 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
    * its own (also across an API restart, see {@link onModuleInit}).
    */
   private async startDurableTurn(ctx: DurableTurnStart): Promise<void> {
+    const { conversationId, turnId } = ctx;
+    // One turn per conversation, checked before anything is spawned or written. A reservation
+    // held by this very turn (taken in sendMessage) is not "busy".
+    const holder = this.reserved.get(conversationId);
+    if (this.durable.has(conversationId) || (holder !== undefined && holder !== turnId)) {
+      throw new ConflictException(`Conversation ${conversationId} already has a running turn`);
+    }
+    // A direct runTurn caller has no reservation yet: hold one for the startup window.
+    if (holder === undefined) this.reserved.set(conversationId, turnId);
+    try {
+      await this.launchDurableTurn(ctx);
+    } finally {
+      if (holder === undefined) this.releaseReservation(conversationId, turnId);
+    }
+  }
+
+  private async launchDurableTurn(ctx: DurableTurnStart): Promise<void> {
     const { conversationId, turnId, text, teamId, tags, engine, sessionId } = ctx;
     const turns = this.turns;
     if (!turns) throw new Error("interactive chat turns need the ChatTurnStore");
-    // One turn per conversation: checked before anything is spawned or written.
-    if (this.isConversationBusy(conversationId)) {
-      throw new ConflictException(`Conversation ${conversationId} already has a running turn`);
-    }
     const token = this.mcpAuth.mintTurnToken();
     this.kbMcpAuth.acceptChatTurnToken(token);
     const secretFiles: string[] = [];
@@ -1504,7 +1559,11 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
 
   /** True while an interactive turn is running for the conversation (Task 4 queues on this). */
   isConversationBusy(conversationId: string): boolean {
-    return this.durable.has(conversationId);
+    return this.durable.has(conversationId) || this.reserved.has(conversationId);
+  }
+
+  private releaseReservation(conversationId: string, turnId: string): void {
+    if (this.reserved.get(conversationId) === turnId) this.reserved.delete(conversationId);
   }
 
   private signalGroup(pid: number, signal: NodeJS.Signals): void {
@@ -1517,6 +1576,17 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         // already gone
       }
     }
+  }
+
+  /** SIGTERM the turn's group; SIGKILL after the grace only if it is still the same process. */
+  private terminateGroup(record: ChatTurnRecord): void {
+    this.signalGroup(record.pid, "SIGTERM");
+    const turns = this.turns;
+    setTimeout(() => {
+      void turns?.liveness(record).then((s) => {
+        if (s === "alive") this.signalGroup(record.pid, "SIGKILL");
+      });
+    }, KILL_GRACE_MS).unref?.();
   }
 
   /**
@@ -1535,16 +1605,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       return { stopped: false };
     }
     if (d.settling) return { stopped: false };
-    if (state === "alive") {
-      this.signalGroup(record.pid, "SIGTERM");
-      const turns = this.turns;
-      // Escalate only if it is still the same process (the pid may be reused by then).
-      setTimeout(() => {
-        void turns.liveness(record).then((s) => {
-          if (s === "alive") this.signalGroup(record.pid, "SIGKILL");
-        });
-      }, KILL_GRACE_MS).unref?.();
-    }
+    if (state === "alive") this.terminateGroup(record);
     await this.settleDurable(d, "stopped");
     return { stopped: true };
   }

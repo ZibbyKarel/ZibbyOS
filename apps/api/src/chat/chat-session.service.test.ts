@@ -2135,4 +2135,55 @@ describe("durable turns", () => {
     await vi.waitFor(() => expect(types()).toContain("done"));
     expect(await asst("c-ps")).toHaveLength(1);
   });
+
+  it("two concurrent interactive sends: exactly one spawns, the other gets 409 and writes nothing", async () => {
+    const svc = makeSession();
+    svc.onSpawn = (f) => writeFileSync(f, `${INIT}\n`);
+    const send = (text: string) =>
+      svc.sendMessage({ conversationId: "c-cc", text }, NOW2, "interactive");
+    const [a, b] = await Promise.allSettled([send("jedna"), send("dva")]);
+    const results = [a, b];
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const rejected = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
+    expect(rejected.reason).toMatchObject({ status: 409 });
+    await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+    const users = (await store.readTranscript("c-cc")).messages.filter((m) => m.role === "user");
+    expect(users).toHaveLength(1);
+    // busy while running, and the reservation does not leak once the turn is stopped
+    await vi.waitFor(() => expect(svc.snapshotFor("c-cc")?.type).toBe("snapshot"));
+    expect(svc.isConversationBusy("c-cc")).toBe(true);
+    vi.spyOn(process, "kill").mockImplementation(() => true);
+    await svc.stopTurn("c-cc");
+    expect(svc.isConversationBusy("c-cc")).toBe(false);
+  });
+
+  it("a failed start releases the reservation", async () => {
+    const svc = makeSession();
+    svc.onSpawn = () => {
+      throw new Error("spawn failed");
+    };
+    await expect(
+      svc.runTurn("c-fail", "t-f", "a", NOW2, undefined, undefined, "interactive"),
+    ).rejects.toThrow("spawn failed");
+    expect(svc.isConversationBusy("c-fail")).toBe(false);
+  });
+
+  it("boot supersede signals the older record only when its liveness is proven alive", async () => {
+    for (const [id, pid, at] of [
+      ["t-u-old", 2_000_000_002, "2026-12-05T10:00:00.000Z"],
+      ["t-u-new", FAKE_PID, "2026-12-05T10:05:00.000Z"],
+    ] as const) {
+      const out = turnStore.outputPath(id);
+      await fs.mkdir(path.dirname(out), { recursive: true });
+      await fs.writeFile(out, `${INIT}\n`);
+      await record({ turnId: id, conversationId: "c-unk", pid, startedAt: at });
+    }
+    vi.mocked(turnStore.liveness).mockImplementation((r) =>
+      Promise.resolve(r.pid === FAKE_PID ? ("alive" as const) : ("unknown" as const)),
+    );
+    const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+    await makeSession().onModuleInit();
+    expect(kill.mock.calls.filter(([p]) => Math.abs(Number(p)) === 2_000_000_002)).toEqual([]);
+    expect(await turnStore.get("t-u-old")).toBeNull(); // still settled as superseded
+  });
 });
