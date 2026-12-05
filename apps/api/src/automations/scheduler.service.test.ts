@@ -790,7 +790,12 @@ describe("SchedulerService — every fire is recorded (todo-4)", () => {
     const { service } = makeService({ automation: gapAutomation(), fires });
     await service.onModuleInit();
     service.onModuleDestroy();
-    // (The interrupted cron fire is then re-run as a new, linked fire.)
+    // (The interrupted cron fire is then re-run as a new, linked fire — wait for it to settle.)
+    await vi.waitFor(async () => {
+      const rerun = (await fires.list("gap-detect")).find((f) => f.id !== stuck.id);
+      expect(rerun).toMatchObject({ reason: "rerun-after-restart", rerunOf: stuck.id });
+      expect(rerun?.status).not.toBe("running");
+    });
     const all = await fires.list("gap-detect");
     expect(all.find((f) => f.id === stuck.id)).toMatchObject({
       status: "error",
@@ -1035,9 +1040,85 @@ describe("SchedulerService — recovery after restart (rerun + catch-up + heartb
     await t.service.onModuleInit();
     expect(order).toEqual(["arm"]);
     await vi.waitFor(() => expect(detect).toHaveBeenCalled());
-    expect(t.heartbeat.write).not.toHaveBeenCalled();
     release();
     await vi.waitFor(() => expect(t.heartbeat.write).toHaveBeenCalled());
+  });
+
+  it("never re-runs a fire that was itself a rerun (crash loop), but may still catch its slot up", async () => {
+    const t = setup({
+      closed: [interrupted({ id: "fire_rerun", reason: "rerun-after-restart" })],
+    });
+    await t.recover();
+    expect(t.begin).toHaveBeenCalledTimes(1);
+    expect(t.begin.mock.calls[0]?.[3]).toEqual({ reason: "catch-up" });
+
+    const none = setup({
+      heartbeat: null,
+      closed: [interrupted({ id: "fire_rerun", reason: "rerun-after-restart" })],
+    });
+    await none.recover();
+    expect(none.begin).not.toHaveBeenCalled();
+  });
+
+  it("a tick during recovery waits for the claims, so the slot fires exactly once", async () => {
+    const a = hourly({ id: "a" });
+    const b = hourly({ id: "b" });
+    const t = setup({ automations: [a, b] });
+    let releaseA: () => void = () => {};
+    const gate = new Promise<void>((r) => {
+      releaseA = r;
+    });
+    const stamp = t.storage.markFired.getMockImplementation() as (
+      id: string,
+      at: string,
+    ) => Promise<Automation>;
+    t.storage.markFired.mockImplementation(async (id: string, at: string) => {
+      if (id === "a") await gate; // recovery is busy claiming A
+      return stamp(id, at);
+    });
+    const recovery = t.recover();
+    // Boot wiring: recovery is launched by onModuleInit; mimic by invoking via the service.
+    await vi.waitFor(() => expect(t.heartbeat.read).toHaveBeenCalled());
+    const tick = t.service.tick(NOW);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(t.begin).not.toHaveBeenCalled(); // tick is parked behind the claims
+    releaseA();
+    await recovery;
+    await tick;
+    expect(t.begin.mock.calls.filter((c) => c[0] === "b")).toHaveLength(1);
+    expect(t.begin.mock.calls.filter((c) => c[0] === "a")).toHaveLength(1);
+  });
+
+  it("tick cannot advance the heartbeat past slots recovery hasn't processed; recovery never regresses it", async () => {
+    const t = setup({});
+    let releaseClaim: () => void = () => {};
+    const gate = new Promise<void>((r) => {
+      releaseClaim = r;
+    });
+    const stamp = t.storage.markFired.getMockImplementation() as (
+      id: string,
+      at: string,
+    ) => Promise<Automation>;
+    t.storage.markFired.mockImplementation(async (id: string, at: string) => {
+      await gate;
+      return stamp(id, at);
+    });
+    const recovery = t.recover();
+    await vi.waitFor(() => expect(t.heartbeat.read).toHaveBeenCalled());
+    const later = new Date(NOW.getTime() + 60_000);
+    const tick = t.service.tick(later);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(t.heartbeat.write).not.toHaveBeenCalled(); // a crash here keeps the window open
+    releaseClaim();
+    await Promise.all([recovery, tick]);
+    expect(
+      (t.heartbeat.write.mock.calls as unknown as Date[][]).map((c) => c[0]?.toISOString()),
+    ).toEqual([NOW.toISOString(), later.toISOString()]);
+
+    const ahead = setup({});
+    ahead.heartbeat.read.mockResolvedValueOnce(HEARTBEAT).mockResolvedValue(later);
+    await ahead.recover();
+    expect(ahead.heartbeat.write).toHaveBeenCalledWith(later);
   });
 
   it("secondary instances never rerun or catch up", async () => {

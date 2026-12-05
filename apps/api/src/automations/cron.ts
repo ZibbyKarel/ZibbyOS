@@ -89,9 +89,9 @@ interface ZonedParts {
   weekday: number;
 }
 
-/** The wall-clock fields of `date` in `timeZone`. */
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
+/** The wall-clock fields of `date` in `timeZone`. */
 function zonedParts(date: Date, timeZone: string): ZonedParts {
   let fmt = formatters.get(timeZone);
   if (!fmt) {
