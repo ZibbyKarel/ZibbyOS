@@ -101,6 +101,8 @@ export interface ConversationMeta {
   lastSeenTurnId?: string;
   /** ISO start of the running turn; cleared when it ends. */
   runningSince?: string;
+  /** Created explicitly by "New chat": shown in the history even while it has no messages. */
+  listed?: boolean;
 }
 
 /**
@@ -316,9 +318,32 @@ export class ChatTranscriptStore implements AttachmentSetRefProvider {
     const out: ChatConversationSummary[] = [];
     for (const conversationId of await this.listConversationIds()) {
       const summary = await this.summarize(conversationId, needle, isRunning(conversationId));
-      if (summary && summary.messageCount > 0) out.push(summary);
+      if (summary && (summary.messageCount > 0 || (await this.readMeta(conversationId))?.listed)) {
+        out.push(summary);
+      }
     }
     return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  /**
+   * "New chat": persist an empty, listed conversation under the client-minted id so it shows
+   * in the history straight away (and can be renamed). Idempotent; null for an invalid id.
+   */
+  async createConversation(
+    conversationId: string,
+    now: Date = new Date(),
+  ): Promise<ChatConversationSummary | null> {
+    if (!isValidConversationId(conversationId)) return null;
+    await ensureDir(this.dir);
+    if (!(await fileExists(this.fileFor(conversationId)))) {
+      await fs.appendFile(this.fileFor(conversationId), "", "utf8");
+    }
+    await this.updateMeta(
+      conversationId,
+      (meta) => (meta.listed ? meta : { ...meta, listed: true }),
+      now,
+    );
+    return this.summarize(conversationId);
   }
 
   /**

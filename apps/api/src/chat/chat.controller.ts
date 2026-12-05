@@ -85,6 +85,15 @@ export class ChatController {
         const state = await this.session.markSeen(params.conversationId);
         return state ? { status: 200 as const, body: state } : notFound(params.conversationId);
       },
+      createConversation: async ({ body }) => {
+        const summary = await this.store.createConversation(body.conversationId);
+        return summary
+          ? { status: 200 as const, body: summary }
+          : {
+              status: 400 as const,
+              body: { message: `Invalid conversation id ${body.conversationId}` },
+            };
+      },
       renameConversation: async ({ params, body }) => {
         const summary = await this.store.renameConversation(
           params.conversationId,

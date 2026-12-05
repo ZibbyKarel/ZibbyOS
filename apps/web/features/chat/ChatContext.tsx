@@ -86,8 +86,8 @@ interface ChatStore {
   /** The transcript, lifted here so it survives the dock collapsing. */
   messages: ChatMessageType[];
   setMessages: Dispatch<SetStateAction<ChatMessageType[]>>;
-  /** Start a fresh thread: clears the transcript, `about`, and mints a new conversation id. */
-  newChat: () => void;
+  /** Start a fresh thread: clears the transcript, `about`, and mints a new conversation id (returned). */
+  newChat: () => string;
   /**
    * What the thread is about (todo-29) — sticky like `dockTarget`: sent with every
    * turn until the operator clears the chip or starts a new chat.
@@ -350,7 +350,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const newChat = useCallback(() => {
     setMessages([]);
     setAbout(null);
-    setConversationId(`conv_${crypto.randomUUID()}`);
+    const id = `conv_${crypto.randomUUID()}`;
+    setConversationId(id);
+    return id;
   }, [setAbout]);
 
   const openAbout = useCallback(
