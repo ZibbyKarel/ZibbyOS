@@ -696,9 +696,13 @@ export class LoopRunnerService implements OnModuleInit {
   /** The maker run's current status, or null if the run is unknown (swept/gone). */
   private makerStatus(kind: "agent" | "workflow", runRef: string): string | null {
     try {
-      return kind === "agent"
-        ? this.agentRunner.get(runRef).status
-        : this.workflowRunner.get(runRef).status;
+      if (kind === "agent") return this.agentRunner.get(runRef).status;
+      const run = this.workflowRunner.get(runRef);
+      // A workflow maker parked on a mid-run approval still has a live stage child
+      // waiting on the decision — it rides through like an agent's `awaiting-approval`.
+      return run.status === "parked" && run.parkedReason === "approval"
+        ? "awaiting-approval"
+        : run.status;
     } catch {
       return null;
     }
@@ -954,6 +958,9 @@ export class LoopRunnerService implements OnModuleInit {
    * - `running`/`paused-limit` loop whose maker is still alive/durable
    *   (`running`/`paused-limit`) → re-ATTACH the wait (continuation, no re-dispatch),
    *   so the maker's own Phase 9.2 auto-resume owns a paused maker.
+   * - A maker held on an approval (agent `awaiting-approval`, workflow parked on
+   *   `approval`) counts as alive too. Re-attaching is allowed even with
+   *   `goalAutoResume` off: it spawns nothing, so the Law 3 boot gate does not apply.
    * - `running`/`paused-limit` loop whose maker died with the API
    *   (`interrupted`/`failed`/missing) → re-DISPATCH that iteration fresh with
    *   resume-context (the worktree + checkpoints survive on disk).
@@ -973,7 +980,9 @@ export class LoopRunnerService implements OnModuleInit {
       // A secondary instance (shared/instance-role) only mirrors loops: the primary
       // may be driving this one right now, so never park or re-dispatch it here.
       if (!isPrimaryInstance()) continue;
-      if (autoResume) {
+      if (autoResume || (await this.makerStillAlive(run))) {
+        // Re-attaching to a maker that is already running is NOT a new spawn, so the
+        // Law 3 boot gate does not apply; only re-DISPATCH (a dead maker) is gated.
         void this.reconcileLoop(run).catch((err) => this.onDriveError(run, err));
       } else {
         await this.parkLoop(run, "awaiting-resume", run.currentIteration ?? 0);
@@ -998,6 +1007,19 @@ export class LoopRunnerService implements OnModuleInit {
     await this.writeAggregate(run).catch(() => {});
   }
 
+  /**
+   * True when the current iteration's maker run survived the restart (running,
+   * limit-paused, or held on an approval) — the loop only has to re-attach its wait.
+   */
+  private async makerStillAlive(run: LoopRun): Promise<boolean> {
+    const loop = await this.loops.get(run.loopId).catch(() => null);
+    if (!loop) return false;
+    const ref = run.iterations.find((i) => i.index === (run.currentIteration ?? 0))?.makerRunRef;
+    if (!ref) return false;
+    const status = this.makerStatus(loop.maker.kind, ref);
+    return status === "running" || status === "paused-limit" || status === "awaiting-approval";
+  }
+
   private async reconcileLoop(run: LoopRun): Promise<void> {
     const loop = await this.loops.get(run.loopId).catch(() => null);
     if (!loop) {
@@ -1013,7 +1035,12 @@ export class LoopRunnerService implements OnModuleInit {
     const makerStatus = makerRunRef ? this.makerStatus(loop.maker.kind, makerRunRef) : null;
     const traceId = randomUUID();
 
-    if (makerRunRef && (makerStatus === "running" || makerStatus === "paused-limit")) {
+    if (
+      makerRunRef &&
+      (makerStatus === "running" ||
+        makerStatus === "paused-limit" ||
+        makerStatus === "awaiting-approval")
+    ) {
       // The maker survived — re-attach the wait; its own 9.2 owns a paused maker.
       this.log.info("loop reconcile: re-attaching to in-flight maker", {
         loopRunId: run.loopRunId,

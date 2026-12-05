@@ -1252,36 +1252,276 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     expect(run.retries).toEqual({ build: 2 });
   });
 
-  it("reconstruct leaves a running aggregate alone when its stage survived as a live orphan (Phase 6)", async () => {
-    const ghostId = "ghost_1780000000002";
-    const root = path.join(dir, ghostId);
-    const stageRunId = `${ghostId}.build_1`;
-    await fs.mkdir(root, { recursive: true });
-    await fs.writeFile(
-      path.join(root, "run.json"),
-      JSON.stringify({
+  describe("reconstruct adopts a surviving stage (durable runs)", () => {
+    const twoPhases = {
+      id: "release",
+      phases: [
+        { id: "build", agent: "writer", produces: "out.md", model: "sonnet", thinking: "medium" },
+        { id: "ship", agent: "writer", consumes: "out.md", model: "sonnet", thinking: "medium" },
+      ],
+      instructions: "ship",
+    };
+    type Svc = {
+      reconstruct(): Promise<void>;
+      waitForStage(runId: string): Promise<string>;
+      runStage: unknown;
+      prepareStageDir: unknown;
+      shuttingDown: boolean;
+      workflows: { get: ReturnType<typeof vi.fn> };
+      events: { on(e: string, l: (run: WorkflowRun) => void): void };
+    };
+    const svc = () => h.service as unknown as Svc;
+
+    async function seedGhost(
+      ghostId: string,
+      extra: Record<string, unknown> = {},
+    ): Promise<{ root: string; stageRunId: string }> {
+      const root = path.join(dir, ghostId);
+      const stageRunId = `${ghostId}.build_1`;
+      await fs.mkdir(root, { recursive: true });
+      await fs.writeFile(
+        path.join(root, "run.json"),
+        JSON.stringify({
+          workflowRunId: ghostId,
+          workflowId: "release",
+          status: "running",
+          currentStage: "build",
+          currentStageRunId: stageRunId,
+          stageRuns: [],
+          startedAt: new Date().toISOString(),
+          cwd: root,
+          ...extra,
+        }),
+        "utf8",
+      );
+      return { root, stageRunId };
+    }
+
+    /** A mutable stage record the fake core serves for `stageRunId`. */
+    function stageRecord(ghostId: string, root: string, over: Record<string, unknown> = {}) {
+      const rec: Record<string, unknown> = {
+        runId: `${ghostId}.build_1`,
         workflowRunId: ghostId,
-        workflowId: "release",
+        phaseId: "build",
         status: "running",
-        currentStage: "build",
-        currentStageRunId: stageRunId,
-        stageRuns: [],
-        startedAt: new Date().toISOString(),
-        cwd: root,
-      }),
-      "utf8",
-    );
-    // core.init() reattached a pgid monitor to this stage — it is still "running".
-    h.core.get.mockImplementation((id: unknown) => ({
-      runId: id,
-      workflowRunId: ghostId,
-      phaseId: "build",
-      status: "running",
-    }));
-    await (h.service as unknown as { reconstruct(): Promise<void> }).reconstruct();
-    const run = h.service.get(ghostId);
-    expect(run.status).toBe("running");
-    expect(run.currentStage).toBe("build");
+        attempt: 2,
+        startedAt: "2026-12-05T10:00:00.000Z",
+        costUsd: 0.42,
+        cwd: path.join(root, "01_build"),
+        ...over,
+      };
+      h.core.get.mockImplementation((id: string) => {
+        if (id === rec.runId) return rec;
+        throw new RunNotFoundError(id);
+      });
+      return rec;
+    }
+
+    function scriptRunStage(): { phases: string[] } {
+      const calls = { phases: [] as string[] };
+      svc().runStage = vi.fn(
+        async (_r: unknown, phase: { id: string }, cwd: string, attempt: number) => {
+          calls.phases.push(phase.id);
+          return {
+            phaseId: phase.id,
+            runId: `x.${phase.id}`,
+            attempt,
+            status: "done",
+            dir: path.basename(cwd),
+          };
+        },
+      );
+      return calls;
+    }
+
+    it("a running aggregate whose stage survived gets a driver: it advances when the stage settles, without re-spawning", async () => {
+      const ghostId = "ghost_1780000000002";
+      const { root } = await seedGhost(ghostId);
+      svc().workflows.get.mockResolvedValue(twoPhases);
+      const rec = stageRecord(ghostId, root);
+      const calls = scriptRunStage();
+      const prepare = vi.fn(async () => {});
+      svc().prepareStageDir = prepare;
+      const emitted: string[] = [];
+      svc().events.on("status", (r) => {
+        if (r.workflowRunId === ghostId) emitted.push(r.status);
+      });
+
+      await svc().reconstruct();
+      const run = h.service.get(ghostId);
+      expect(run.status).toBe("running");
+      expect(run.currentStage).toBe("build");
+      // Adoption re-emits `running` (the task scheduler re-takes the run slot from it).
+      await vi.waitFor(() => expect(emitted).toContain("running"));
+      // The adopted stage is still alive: nothing dispatched yet.
+      expect(calls.phases).toEqual([]);
+
+      rec.status = "done";
+      await vi.waitFor(() => expect(calls.phases).toEqual(["ship"]));
+      // The adopted stage is recorded once, from the record; never re-spawned or re-prepared.
+      expect(run.stageRuns.filter((s) => s.phaseId === "build")).toHaveLength(1);
+      expect(run.stageRuns[0]).toMatchObject({
+        runId: rec.runId,
+        attempt: 2,
+        status: "done",
+        costUsd: 0.42,
+        dir: "01_build",
+        startedAt: "2026-12-05T10:00:00.000Z",
+      });
+      expect(prepare).toHaveBeenCalledTimes(1); // the NEXT phase only
+      expect(h.core.start).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(run.status).toBe("done"));
+    });
+
+    it("seeds the phase's retries from the record's attempt before the driver continues", async () => {
+      const ghostId = "ghost_1780000000010";
+      const { root } = await seedGhost(ghostId, { retries: { build: 0 } });
+      svc().workflows.get.mockResolvedValue({
+        ...twoPhases,
+        phases: [
+          { ...twoPhases.phases[0], loop: { to: "build", maxRetries: 3, then: "fail" } },
+          twoPhases.phases[1],
+        ],
+      });
+      const rec = stageRecord(ghostId, root);
+      const attempts: number[] = [];
+      svc().runStage = vi.fn(
+        async (_r: unknown, phase: { id: string }, cwd: string, attempt: number) => {
+          attempts.push(attempt);
+          return { phaseId: phase.id, runId: `x.${phase.id}`, attempt, status: "done", dir: cwd };
+        },
+      );
+      svc().prepareStageDir = vi.fn(async () => {});
+
+      await svc().reconstruct();
+      rec.status = "error"; // the adopted attempt 2 then fails
+      // attempt 2 failed -> retried as attempt 3 (retries seeded to attempt-1 = 1, then +1).
+      await vi.waitFor(() => expect(attempts[0]).toBe(3));
+      expect(rec.attempt).toBe(2);
+      expect(h.service.get(ghostId).retries).toMatchObject({ build: 2 });
+    });
+
+    it("a failed adopted stage with no loop takes drive's normal fail path", async () => {
+      const ghostId = "ghost_1780000000011";
+      const { root } = await seedGhost(ghostId);
+      svc().workflows.get.mockResolvedValue(twoPhases);
+      const rec = stageRecord(ghostId, root);
+      const calls = scriptRunStage();
+      await svc().reconstruct();
+      rec.status = "error";
+      const run = h.service.get(ghostId);
+      await vi.waitFor(() => expect(run.status).toBe("failed"));
+      expect(calls.phases).toEqual([]);
+    });
+
+    it("a stage already terminal (died/finished while the API was down) is adopted without waiting", async () => {
+      const ghostId = "ghost_1780000000012";
+      const { root, stageRunId } = await seedGhost(ghostId);
+      const rec = stageRecord(ghostId, root, { status: "interrupted" });
+      const adopted = await (
+        h.service as unknown as {
+          adoptLiveStage(
+            run: WorkflowRun,
+            phase: WorkflowPhase,
+            id: string,
+            cwd: string,
+          ): Promise<{ status: string; attempt: number; runId: string }>;
+        }
+      ).adoptLiveStage(
+        { workflowRunId: ghostId, cwd: root } as WorkflowRun,
+        twoPhases.phases[0] as unknown as WorkflowPhase,
+        stageRunId,
+        path.join(root, "01_build"),
+      );
+      expect(adopted).toMatchObject({ status: "interrupted", attempt: 2, runId: rec.runId });
+    });
+
+    it("an approval-parked aggregate with a live awaiting-approval stage stays parked; approving returns it to running", async () => {
+      await h.service.onModuleInit(); // registers the approval handlers (before the ghost exists)
+      const ghostId = "ghost_1780000000013";
+      const { root, stageRunId } = await seedGhost(ghostId, {
+        status: "parked",
+        parkedReason: "approval",
+      });
+      svc().workflows.get.mockResolvedValue(twoPhases);
+      const rec = stageRecord(ghostId, root, { status: "awaiting-approval" });
+      const calls = scriptRunStage();
+      svc().prepareStageDir = vi.fn(async () => {});
+      await svc().reconstruct();
+      const run = h.service.get(ghostId);
+      expect(run.status).toBe("parked");
+      expect(run.parkedReason).toBe("approval");
+      expect(calls.phases).toEqual([]);
+
+      // The approval's resume handler releases the held child and un-parks the aggregate.
+      h.core.resume.mockImplementation(async () => {
+        rec.status = "running";
+      });
+      await h.registered.get("workflow-stage")?.resume(stageRunId);
+      expect(run.status).toBe("running");
+      expect(run.parkedReason).toBeUndefined();
+      rec.status = "done";
+      await vi.waitFor(() => expect(calls.phases).toEqual(["ship"]));
+    });
+
+    it("an approval-parked aggregate whose stage is dead still fails", async () => {
+      const ghostId = "ghost_1780000000014";
+      await seedGhost(ghostId, { status: "parked", parkedReason: "approval" });
+      h.core.get.mockImplementation((id: string) => {
+        throw new RunNotFoundError(id);
+      });
+      await svc().reconstruct();
+      expect(h.service.get(ghostId).status).toBe("failed");
+    });
+
+    it("drive persists run.retries before each dispatch", async () => {
+      const run = h.runs.get(WORKFLOW_RUN_ID);
+      if (!run) throw new Error("missing run");
+      let seen: unknown;
+      svc().runStage = vi.fn(
+        async (r: WorkflowRun, phase: { id: string }, cwd: string, attempt: number) => {
+          seen = r.retries;
+          return { phaseId: phase.id, runId: "x", attempt, status: "done", dir: cwd };
+        },
+      );
+      svc().workflows.get.mockResolvedValue({ ...twoPhases, phases: [twoPhases.phases[0]] });
+      await (
+        h.service as unknown as {
+          drive(
+            r: WorkflowRun,
+            w: unknown,
+            p: null,
+            res: { cursor: string; handoffSource: null; retries: Map<string, number> },
+          ): Promise<void>;
+        }
+      ).drive(run, { ...twoPhases, phases: [twoPhases.phases[0]] }, null, {
+        cursor: "build",
+        handoffSource: null,
+        retries: new Map([["build", 2]]),
+      });
+      expect(seen).toEqual({ build: 2 });
+    });
+
+    it("waitForStage never resolves and writes nothing once shutting down", async () => {
+      vi.useFakeTimers();
+      try {
+        const rec = { status: "running" };
+        h.core.get.mockImplementation(() => rec);
+        let settled = false;
+        void svc()
+          .waitForStage("s1")
+          .then(() => {
+            settled = true;
+          });
+        await vi.advanceTimersByTimeAsync(100);
+        svc().shuttingDown = true;
+        rec.status = "done"; // the stage "ends" as the API dies
+        await vi.advanceTimersByTimeAsync(500);
+        expect(settled).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it("reconstruct fails a running aggregate whose stage did NOT survive (dead orphan)", async () => {
