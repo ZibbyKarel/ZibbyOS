@@ -12,6 +12,8 @@ import {
   ChatQueueSchema,
   ChatQueuedMessageSchema,
   ChatResumeQueueResultSchema,
+  ChatSessionStateSchema,
+  ChatSessionStatusSchema,
   ChatStopResultSchema,
   ChatToolEventSchema,
   ChatWidgetSchema,
@@ -490,6 +492,45 @@ describe("chat queue schemas", () => {
   it("ChatResumeQueueResult is { conversationId, resumed }", () => {
     expect(
       ChatResumeQueueResultSchema.safeParse({ conversationId: "c", resumed: false }).success,
+    ).toBe(true);
+  });
+});
+
+describe("chat session status", () => {
+  it("ChatSessionStatus is running | waiting | done | error", () => {
+    for (const v of ["running", "waiting", "done", "error"]) {
+      expect(ChatSessionStatusSchema.safeParse(v).success).toBe(true);
+    }
+    expect(ChatSessionStatusSchema.safeParse("stopped").success).toBe(false);
+  });
+
+  it("ChatSessionState needs queuedCount and queueHeld, the rest is optional", () => {
+    const base = { conversationId: "c", status: "done", queuedCount: 0, queueHeld: false };
+    expect(ChatSessionStateSchema.safeParse(base).success).toBe(true);
+    expect(
+      ChatSessionStateSchema.safeParse({
+        ...base,
+        status: "running",
+        runningSince: "2026-12-05T10:00:00.000Z",
+        lastOutcome: "stopped",
+      }).success,
+    ).toBe(true);
+    expect(ChatSessionStateSchema.safeParse({ conversationId: "c", status: "done" }).success).toBe(
+      false,
+    );
+    expect(ChatSessionStateSchema.safeParse({ ...base, lastOutcome: "nope" }).success).toBe(false);
+  });
+
+  it("ChatConversationSummary gains optional status, runningSince, queuedCount", () => {
+    const base = { conversationId: "c", title: "t", messageCount: 1, updatedAt: "now" };
+    expect(ChatConversationSummarySchema.safeParse(base).success).toBe(true);
+    expect(
+      ChatConversationSummarySchema.safeParse({
+        ...base,
+        status: "waiting",
+        runningSince: "x",
+        queuedCount: 2,
+      }).success,
     ).toBe(true);
   });
 });

@@ -26,6 +26,8 @@ import {
   ChatModelSchema,
   type ChatQueue,
   type ChatResumeQueueResult,
+  type ChatSessionState,
+  type ChatTurnOutcome,
   type Project,
   type SendChatMessageBody,
   type SendChatMessageResult,
@@ -54,6 +56,7 @@ import { buildAttachmentPromptSection } from "./chat-attachment-prompt";
 import { ChatEventsService } from "./chat-events.service";
 import { CHAT_APPROVAL_WAIT_MS, ChatGateService } from "./chat-gate.service";
 import { ChatMcpAuthService } from "./chat-mcp-auth.service";
+import { toSessionState } from "./chat-session-state";
 import { buildAgentChatPrompt, chatAgentReadTools } from "./chat-agent-prompt";
 import { buildChatPrompt } from "./chat-persona";
 import {
@@ -661,8 +664,22 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
    * A turn of this conversation ended: after a successful one the queue moves on; after a
    * stop or an error it is HELD (the operator decides). Never throws.
    */
-  private async onTurnEnded(conversationId: string, outcome: "done" | "error"): Promise<void> {
+  private async onTurnEnded(
+    conversationId: string,
+    outcome: ChatTurnOutcome,
+    /** The turn that ended; omitted for a superseded one (a newer turn owns the status). */
+    turnId?: string,
+  ): Promise<void> {
     try {
+      if (turnId) {
+        // Recorded BEFORE the queue moves on, so the next turn's start never races this write.
+        await this.store.updateMeta(conversationId, (meta) => ({
+          ...meta,
+          lastTurnId: turnId,
+          lastOutcome: outcome,
+          runningSince: undefined,
+        }));
+      }
       if (outcome === "done") {
         await this.drainQueue(conversationId);
       } else {
@@ -745,6 +762,14 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
+    // The turn is now the session's running one (status `running` while it is live).
+    await this.store.updateMeta(conversationId, (meta) => ({
+      ...meta,
+      lastOutcome: undefined,
+      lastTurnId: turnId,
+      runningSince: new Date().toISOString(),
+    }));
+
     // Fire-and-forget: the turn streams over SSE and persists itself. Failures are
     // surfaced as an `error` turn event and logged, never thrown at the caller.
     // `now` is passed explicitly as `undefined` so `runTurn` keeps minting its OWN
@@ -760,7 +785,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         // Once runTurn returns an interactive turn is in `durable` (or failed): hand over.
         this.releaseReservation(conversationId, turnId);
         // A durable turn settles (and moves the queue) later; any other end is final now.
-        if (outcome !== "started") await this.onTurnEnded(conversationId, outcome);
+        if (outcome !== "started") await this.onTurnEnded(conversationId, outcome, turnId);
       });
 
     return { conversationId, turnId };
@@ -1740,7 +1765,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     } catch (cleanupError) {
       this.logger.error(`turn ${turnId} cleanup failed: ${String(cleanupError)}`);
     }
-    await this.onTurnEnded(conversationId, outcome === "done" ? "done" : "error");
+    await this.onTurnEnded(conversationId, outcome, reason === "superseded" ? undefined : turnId);
   }
 
   /** Delete a turn's secret configs, its output file and its record. */
@@ -1767,6 +1792,20 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   /** True while a turn (interactive or remote) is running or claimed for the conversation. */
   isConversationBusy(conversationId: string): boolean {
     return this.durable.has(conversationId) || this.reserved.has(conversationId);
+  }
+
+  /** Status of every session, from the meta sidecars and the in-memory busy set only. */
+  async listSessionStates(): Promise<ChatSessionState[]> {
+    return (await this.store.listSessionMetas()).map((meta) =>
+      toSessionState(meta, this.isConversationBusy(meta.conversationId)),
+    );
+  }
+
+  /** The operator viewed the session: mark its last turn seen and make it active. Null = unknown. */
+  async markSeen(conversationId: string): Promise<ChatSessionState | null> {
+    const running = this.isConversationBusy(conversationId);
+    const meta = await this.store.markSeen(conversationId, running);
+    return meta ? toSessionState(meta, running) : null;
   }
 
   private releaseReservation(conversationId: string, turnId: string): void {

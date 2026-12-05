@@ -64,10 +64,25 @@ export class ChatController {
       },
       listConversations: async ({ query }) => ({
         status: 200 as const,
-        body: await this.store.listConversations(query.q),
+        body: await this.store.listConversations(query.q, (id) =>
+          this.session.isConversationBusy(id),
+        ),
       }),
+      listSessionStates: async () => ({
+        status: 200 as const,
+        body: await this.session.listSessionStates(),
+      }),
+      markSeen: async ({ params }) => {
+        const state = await this.session.markSeen(params.conversationId);
+        return state ? { status: 200 as const, body: state } : notFound(params.conversationId);
+      },
       renameConversation: async ({ params, body }) => {
-        const summary = await this.store.renameConversation(params.conversationId, body.title);
+        const summary = await this.store.renameConversation(
+          params.conversationId,
+          body.title,
+          new Date(),
+          this.session.isConversationBusy(params.conversationId),
+        );
         return summary ? { status: 200 as const, body: summary } : notFound(params.conversationId);
       },
       deleteConversation: async ({ params }) =>

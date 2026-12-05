@@ -11,6 +11,7 @@ import {
   ChatHandoffSchema,
   ChatQueueSchema,
   ChatResumeQueueResultSchema,
+  ChatSessionStateSchema,
   ChatStopResultSchema,
   ChatTranscriptSchema,
   RenameChatConversationBodySchema,
@@ -117,6 +118,20 @@ export const chatContract = c.router(
       body: c.noBody(),
       responses: { 200: ChatResumeQueueResultSchema, 404: ErrorSchema },
       summary: "Release a held queue and start its first message",
+    },
+    listSessionStates: {
+      method: "GET",
+      path: "/chat/sessions",
+      responses: { 200: z.array(ChatSessionStateSchema) },
+      summary: "Status of every work session (polled; reads meta only, never transcripts)",
+    },
+    markSeen: {
+      method: "POST",
+      path: "/chat/conversations/:conversationId/seen",
+      pathParams: conversationPathParams,
+      body: c.noBody(),
+      responses: { 200: ChatSessionStateSchema, 404: ErrorSchema },
+      summary: "Mark the session's last turn seen and make it the active session",
     },
     createHandoff: {
       method: "POST",

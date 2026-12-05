@@ -1,9 +1,14 @@
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "@zibby/contracts";
-import { ChatTranscriptStore, isValidConversationId } from "./chat-transcript.store";
+import { deriveSessionStatus } from "./chat-session-state";
+import {
+  ChatTranscriptStore,
+  type ConversationMeta,
+  isValidConversationId,
+} from "./chat-transcript.store";
 
 const msg = (over: Partial<ChatMessage> = {}): ChatMessage => ({
   id: "m1",
@@ -223,6 +228,8 @@ describe("ChatTranscriptStore", () => {
       title: "Deploy the API",
       messageCount: 2,
       updatedAt: "2026-06-23T10:01:00.000Z",
+      status: "done",
+      queuedCount: 0,
     });
     expect((await store.listConversations("BRIEF")).map((c) => c.conversationId)).toEqual(["old"]);
   });
@@ -335,6 +342,73 @@ describe("ChatTranscriptStore", () => {
       const [hit] = await store.listConversations("rozpo");
       expect(hit?.conversationId).toBe("c1");
       expect(hit).not.toHaveProperty("snippet");
+    });
+  });
+
+  describe("session status", () => {
+    const settled = (id: string, outcome: "done" | "error" | "stopped" = "done") =>
+      store.updateMeta(id, (m) => ({ ...m, lastTurnId: "t1", lastOutcome: outcome }));
+
+    it("markSeen flips waiting to done, is idempotent and moves the active pointer", async () => {
+      const a = await store.ensureConversation("conv-a");
+      await store.ensureConversation("conv-b");
+      await settled(a);
+      const [before] = await store
+        .listSessionMetas()
+        .then((all) => all.filter((m) => m.conversationId === a));
+      expect(deriveSessionStatus(before as ConversationMeta, false)).toBe("waiting");
+
+      expect((await store.markSeen(a, false))?.lastSeenTurnId).toBe("t1");
+      expect((await store.markSeen(a, false))?.lastSeenTurnId).toBe("t1");
+      expect(await store.readActive()).toBe(a);
+      const [after] = await store
+        .listSessionMetas()
+        .then((all) => all.filter((m) => m.conversationId === a));
+      expect(deriveSessionStatus(after as ConversationMeta, false)).toBe("done");
+    });
+
+    it("markSeen does not mark a running session seen", async () => {
+      const id = await store.ensureConversation("conv-run");
+      await store.updateMeta(id, (m) => ({ ...m, lastTurnId: "t1" }));
+      const meta = await store.markSeen(id, true);
+      expect(meta?.lastSeenTurnId).toBeUndefined();
+      expect(await store.readActive()).toBe(id);
+    });
+
+    it("markSeen of an unknown conversation is null and leaves the pointer alone", async () => {
+      expect(await store.markSeen("conv-nope", false)).toBeNull();
+      expect(await store.readActive()).toBeNull();
+    });
+
+    it("listSessionMetas never reads a transcript", async () => {
+      const id = await store.ensureConversation("conv-quiet");
+      await store.appendMessage(id, msg());
+      const read = vi.spyOn(fs, "readFile");
+      await store.listSessionMetas();
+      const paths = read.mock.calls.map((c) => String(c[0]));
+      read.mockRestore();
+      expect(paths.length).toBeGreaterThan(0);
+      expect(paths.filter((p) => p.endsWith(".jsonl"))).toEqual([]);
+    });
+
+    it("listConversations adds status, runningSince (running only) and queuedCount", async () => {
+      const id = await store.ensureConversation("conv-row");
+      await store.appendMessage(id, msg());
+      await store.updateMeta(id, (m) => ({
+        ...m,
+        lastTurnId: "t1",
+        lastOutcome: "done",
+        runningSince: "2026-12-05T10:00:00.000Z",
+        queue: [{ turnId: "q", body: { text: "x" }, profile: "interactive" as const, at: "now" }],
+      }));
+      const [idle] = await store.listConversations();
+      expect(idle).toMatchObject({ status: "waiting", queuedCount: 1 });
+      expect(idle).not.toHaveProperty("runningSince");
+      const [running] = await store.listConversations(undefined, () => true);
+      expect(running).toMatchObject({
+        status: "running",
+        runningSince: "2026-12-05T10:00:00.000Z",
+      });
     });
   });
 });

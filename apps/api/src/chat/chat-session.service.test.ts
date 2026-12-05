@@ -2165,6 +2165,112 @@ describe("durable turns", () => {
     expect(kill.mock.calls.filter(([p]) => Math.abs(Number(p)) === 2_000_000_002)).toEqual([]);
     expect(await turnStore.get("t-u-old")).toBeNull(); // still settled as superseded
   });
+  describe("session status", () => {
+    const stateOf = async (svc: DurableSession, conv: string) =>
+      (await svc.listSessionStates()).find((s) => s.conversationId === conv);
+    const startOne = async (conv: string) => {
+      const svc = makeSession();
+      let out = "";
+      svc.onSpawn = (f) => {
+        out = f;
+        writeFileSync(f, `${INIT}\n${delta("Půl")}\n`);
+      };
+      const sent = await svc.sendMessage(
+        { conversationId: conv, text: "ahoj" },
+        NOW2,
+        "interactive",
+      );
+      await vi.waitFor(() => expect(svc.snapshotFor(conv)?.type).toBe("snapshot"));
+      return { svc, sent, out: () => out };
+    };
+
+    it("starting a turn records lastTurnId and runningSince and reports running", async () => {
+      const { svc, sent } = await startOne("c-s1");
+      const meta = (await store.listSessionMetas()).find((m) => m.conversationId === "c-s1");
+      expect(meta?.lastTurnId).toBe(sent.turnId);
+      expect(meta?.runningSince).toEqual(expect.any(String));
+      expect(await stateOf(svc, "c-s1")).toMatchObject({
+        status: "running",
+        runningSince: meta?.runningSince,
+        queuedCount: 0,
+        queueHeld: false,
+      });
+    });
+
+    it("an ok settle reports waiting; markSeen makes it done and moves the active pointer", async () => {
+      const { svc, sent, out } = await startOne("c-s2");
+      appendFileSync(out(), `${RESULT}\n`);
+      dead = true;
+      await vi.waitFor(async () => expect((await stateOf(svc, "c-s2"))?.status).toBe("waiting"));
+      expect(await stateOf(svc, "c-s2")).toMatchObject({ lastOutcome: "done" });
+      expect(await stateOf(svc, "c-s2")).not.toHaveProperty("runningSince");
+      expect((await store.listSessionMetas())[0]?.lastTurnId).toBe(sent.turnId);
+
+      expect(await svc.markSeen("c-s2")).toMatchObject({ status: "done" });
+      expect(await svc.markSeen("c-s2")).toMatchObject({ status: "done" });
+      expect(await store.readActive()).toBe("c-s2");
+    });
+
+    it("a stopped turn reports error", async () => {
+      const { svc } = await startOne("c-s3");
+      await svc.stopTurn("c-s3");
+      expect(await stateOf(svc, "c-s3")).toMatchObject({ status: "error", lastOutcome: "stopped" });
+    });
+
+    it("markSeen does nothing while the turn runs; an unknown id is null", async () => {
+      const { svc } = await startOne("c-s4");
+      expect(await svc.markSeen("c-s4")).toMatchObject({ status: "running" });
+      expect(
+        (await store.listSessionMetas()).find((m) => m.conversationId === "c-s4")?.lastSeenTurnId,
+      ).toBeUndefined();
+      expect(await svc.markSeen("c-unknown")).toBeNull();
+    });
+
+    it("a boot with a live record reports running", async () => {
+      await store.updateMeta("c-boot", (m) => ({
+        ...m,
+        lastTurnId: "t-boot",
+        runningSince: NOW2.toISOString(),
+      }));
+      const out = turnStore.outputPath("t-boot");
+      await fs.mkdir(path.dirname(out), { recursive: true });
+      await fs.writeFile(out, `${INIT}\n`);
+      await record({ turnId: "t-boot", conversationId: "c-boot" });
+      const svc = makeSession();
+      await svc.onModuleInit();
+      expect(await stateOf(svc, "c-boot")).toMatchObject({
+        status: "running",
+        runningSince: NOW2.toISOString(),
+      });
+    });
+
+    it("a dead record settled as process lost reports error", async () => {
+      const out = turnStore.outputPath("t-pl");
+      await fs.mkdir(path.dirname(out), { recursive: true });
+      await fs.writeFile(out, `${INIT}\n${delta("Půl věty")}\n`);
+      await record({ turnId: "t-pl", conversationId: "c-pl" });
+      dead = true;
+      const svc = makeSession();
+      await svc.onModuleInit();
+      expect(await stateOf(svc, "c-pl")).toMatchObject({ status: "error", lastOutcome: "error" });
+    });
+
+    it("listSessionStates never reads a transcript", async () => {
+      const { svc } = await startOne("c-s5");
+      await store.appendMessage("c-s5", {
+        id: "m",
+        role: "user",
+        text: "x",
+        at: NOW2.toISOString(),
+      });
+      const read = vi.spyOn(fs, "readFile");
+      await svc.listSessionStates();
+      const paths = read.mock.calls.map((c) => String(c[0]));
+      read.mockRestore();
+      expect(paths.filter((p) => p.endsWith(".jsonl"))).toEqual([]);
+    });
+  });
+
   describe("queue", () => {
     const userTexts = async (conv: string) =>
       (await store.readTranscript(conv)).messages

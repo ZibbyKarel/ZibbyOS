@@ -360,6 +360,30 @@ export const ChatTranscriptSchema = z.object({
 });
 export type ChatTranscript = z.infer<typeof ChatTranscriptSchema>;
 
+/**
+ * A work session's status: `running` (a live turn), `waiting` (the last turn ended ok and
+ * the operator has not viewed it yet), `done` (seen / never ran), `error` (the last turn
+ * failed, was stopped or lost its process — stays until the next turn).
+ */
+export const ChatSessionStatusSchema = z.enum(["running", "waiting", "done", "error"]);
+export type ChatSessionStatus = z.infer<typeof ChatSessionStatusSchema>;
+
+/** How a conversation's last turn ended. */
+export const ChatTurnOutcomeSchema = z.enum(["done", "error", "stopped"]);
+export type ChatTurnOutcome = z.infer<typeof ChatTurnOutcomeSchema>;
+
+/** One session's live state (the polled `GET /chat/sessions` row; never reads transcripts). */
+export const ChatSessionStateSchema = z.object({
+  conversationId: z.string(),
+  status: ChatSessionStatusSchema,
+  /** ISO start of the running turn; only while `running`. */
+  runningSince: z.string().optional(),
+  queuedCount: z.number().int().nonnegative(),
+  queueHeld: z.boolean(),
+  lastOutcome: ChatTurnOutcomeSchema.optional(),
+});
+export type ChatSessionState = z.infer<typeof ChatSessionStateSchema>;
+
 /** One row of the chat history sidebar — a past conversation, newest first. */
 export const ChatConversationSummarySchema = z.object({
   conversationId: z.string(),
@@ -370,6 +394,11 @@ export const ChatConversationSummarySchema = z.object({
   updatedAt: z.string(),
   /** Only with `?q=`: ≈140-char single-line excerpt of the first matching message (omitted on title-only hits). */
   snippet: z.string().optional(),
+  /** Work-session status (additive: absent from older servers). */
+  status: ChatSessionStatusSchema.optional(),
+  /** ISO start of the running turn; only while `running`. */
+  runningSince: z.string().optional(),
+  queuedCount: z.number().int().nonnegative().optional(),
 });
 export type ChatConversationSummary = z.infer<typeof ChatConversationSummarySchema>;
 
