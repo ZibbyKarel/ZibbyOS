@@ -72,6 +72,17 @@ export const MAX_ATTACHED_FILES = 10;
 /** localStorage key of the canvas panel's share of the overlay width. */
 const CANVAS_RATIO_KEY = "zibby.canvas.ratio";
 
+/** localStorage key of the history panel's open state (desktop only; default open). */
+const HISTORY_OPEN_KEY = "zibby.history.open";
+
+function readHistoryOpen(): boolean {
+  try {
+    return window.localStorage.getItem(HISTORY_OPEN_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
 function readCanvasRatio(): number {
   try {
     const n = Number(window.localStorage.getItem(CANVAS_RATIO_KEY));
@@ -179,7 +190,27 @@ export function ZibbyHost() {
 
   // ---- overlay state --------------------------------------------------------------------
   const [phase, setPhase] = useState<ZibbyOverlayPhase>("closed");
-  const [historyOpen, setHistoryOpen] = useState(false);
+  // Desktop: open by default, remembered across sessions. Phone: closed (the panel would cover the thread).
+  const [historyOpen, setHistoryOpenState] = useState(() => !compact && readHistoryOpen());
+  const historyOpenRef = useRef(historyOpen);
+  useEffect(() => {
+    historyOpenRef.current = historyOpen;
+  });
+  /** A deliberate toggle by the operator — remembered on desktop. */
+  const setHistoryOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const value = typeof next === "function" ? next(historyOpenRef.current) : next;
+      historyOpenRef.current = value;
+      setHistoryOpenState(value);
+      if (compact) return;
+      try {
+        window.localStorage.setItem(HISTORY_OPEN_KEY, String(value));
+      } catch {
+        // Storage unavailable (private mode) — the choice just doesn't persist.
+      }
+    },
+    [compact],
+  );
   const [dragging, setDragging] = useState(false);
   const [injectedFiles, setInjectedFiles] = useState<File[] | undefined>(undefined);
   const [injectedText, setInjectedText] = useState<string | undefined>(undefined);
@@ -365,7 +396,17 @@ export function ZibbyHost() {
       }
       return false;
     },
-    [compact, canvas, canvasMode, startNew, clearActive, setCanvasMode, closeCanvas, openCanvas],
+    [
+      compact,
+      canvas,
+      canvasMode,
+      startNew,
+      clearActive,
+      setCanvasMode,
+      closeCanvas,
+      openCanvas,
+      setHistoryOpen,
+    ],
   );
   useEffect(() => {
     if (!dockOpen) return;
@@ -646,12 +687,13 @@ export function ZibbyHost() {
       live={<ZibbyLiveTranscript transcript={voice.transcript} />}
       onDragActiveChange={setDragging}
       onFilesDrop={onFilesDrop}
-      onHistoryOpenChange={setHistoryOpen}
+      onHistoryOpenChange={setHistoryOpenState}
       onOpenChange={setDockOpen}
       onPhaseChange={(next) => {
         setPhase(next);
         if (next === "closed") {
-          setHistoryOpen(false);
+          // Not a user choice: reset to the default without touching the stored preference.
+          setHistoryOpenState(!compact && readHistoryOpen());
           setDragging(false);
         }
       }}

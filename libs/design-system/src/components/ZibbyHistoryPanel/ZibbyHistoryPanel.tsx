@@ -34,6 +34,12 @@ export enum ZibbyHistoryPanelTestId {
   RowTitle = "zibby-history-panel-row-title",
   RowTime = "zibby-history-panel-row-time",
   RowSnippet = "zibby-history-panel-row-snippet",
+  /** Suffixed with the conversation id — status icon + label (+ meta). */
+  RowStatus = "zibby-history-panel-row-status",
+  /** Suffixed with the conversation id — elapsed time of the running turn. */
+  RowElapsed = "zibby-history-panel-row-elapsed",
+  /** Suffixed with the conversation id — the Stop button of a running row. */
+  RowStop = "zibby-history-panel-row-stop",
   RenameButton = "zibby-history-panel-rename-button",
   DeleteButton = "zibby-history-panel-delete-button",
   RenameInput = "zibby-history-panel-rename-input",
@@ -41,6 +47,8 @@ export enum ZibbyHistoryPanelTestId {
   Empty = "zibby-history-panel-empty",
   Footer = "zibby-history-panel-footer",
 }
+
+export type ZibbyHistoryItemStatus = "running" | "waiting" | "done" | "error";
 
 export interface ZibbyHistoryItemData {
   id: string;
@@ -51,6 +59,14 @@ export interface ZibbyHistoryItemData {
   snippet?: string;
   /** The conversation currently open (`aria-current`). */
   active?: boolean;
+  /** Work-session status; conveyed by icon + colour AND `statusLabel` text. */
+  status?: ZibbyHistoryItemStatus;
+  /** Localised status text ("Running", "Waiting for you", …). */
+  statusLabel?: string;
+  /** Pre-formatted elapsed time of the running turn ("3:12"); shown only while running. */
+  elapsed?: string;
+  /** Project / scope name shown next to the status. */
+  meta?: string;
 }
 
 export interface ZibbyHistoryGroup {
@@ -77,6 +93,9 @@ export interface ZibbyHistoryPanelProps {
   onOpen: (id: string) => void;
   onRename?: (id: string, next: string) => void;
   onDelete?: (id: string) => void;
+  /** Stop the running turn of a row; the Stop button shows only on `running` rows. */
+  onStop?: (id: string) => void;
+  stopLabel?: (title: string) => string;
   /** Id of the row in rename mode. Controlled with `onRenamingIdChange`; omit for internal state. */
   renamingId?: string | null;
   onRenamingIdChange?: (id: string | null) => void;
@@ -89,6 +108,26 @@ export interface ZibbyHistoryPanelProps {
 }
 
 const markClass = "rounded-[3px] bg-accent/[0.18] px-px text-accent-fg dark:bg-accent/[0.12]";
+
+const statusTone: Record<ZibbyHistoryItemStatus, string> = {
+  running: "text-run",
+  waiting: "text-warn",
+  done: "text-ok",
+  error: "text-bad",
+};
+
+function StatusIndicator({ status }: { status: ZibbyHistoryItemStatus }) {
+  if (status === "running") {
+    return (
+      <span
+        aria-hidden="true"
+        className="block h-3 w-3 shrink-0 rounded-full border-[1.5px] border-run/30 border-t-run animate-spinner motion-reduce:animate-none"
+      />
+    );
+  }
+  const icon = status === "waiting" ? "bell" : status === "done" ? "check" : "warn";
+  return <Icon name={icon} size="xs" stroke="medium" />;
+}
 
 function Highlighted({ text, query }: { text: string; query: string }) {
   const q = query.trim();
@@ -187,6 +226,8 @@ export function ZibbyHistoryPanel({
   onOpen,
   onRename,
   onDelete,
+  onStop,
+  stopLabel = (t) => `Stop “${t}”`,
   renamingId,
   onRenamingIdChange,
   renameLabel = (t) => `Rename “${t}”`,
@@ -385,6 +426,30 @@ export function ZibbyHistoryPanel({
                       >
                         {item.time}
                       </span>
+                      {item.status != null && (
+                        <span
+                          className={cn(
+                            "col-span-full flex min-w-0 items-center gap-[6px] text-[11.5px]",
+                            statusTone[item.status],
+                          )}
+                          data-status={item.status}
+                          data-testid={`${ZibbyHistoryPanelTestId.RowStatus}-${item.id}`}
+                        >
+                          <StatusIndicator status={item.status} />
+                          <span className="truncate font-medium">{item.statusLabel}</span>
+                          {item.meta != null && item.meta !== "" && (
+                            <span className="truncate text-ink-3">· {item.meta}</span>
+                          )}
+                          {item.status === "running" && item.elapsed != null && (
+                            <span
+                              className="ml-auto pr-6 font-mono text-ink-3"
+                              data-testid={`${ZibbyHistoryPanelTestId.RowElapsed}-${item.id}`}
+                            >
+                              {item.elapsed}
+                            </span>
+                          )}
+                        </span>
+                      )}
                       {item.snippet != null && item.snippet !== "" && (
                         <span
                           className="col-span-full truncate text-[12px] text-ink-3"
@@ -394,6 +459,17 @@ export function ZibbyHistoryPanel({
                         </span>
                       )}
                     </button>
+                    {onStop && item.status === "running" && (
+                      <span className="absolute right-[6px] bottom-[6px]">
+                        <ZibbyIconButton
+                          data-testid={`${ZibbyHistoryPanelTestId.RowStop}-${item.id}`}
+                          icon="stop"
+                          label={stopLabel(item.title)}
+                          onClick={() => onStop(item.id)}
+                          size="sm"
+                        />
+                      </span>
+                    )}
                     {(onRename || onDelete) && (
                       <span
                         className={cn(

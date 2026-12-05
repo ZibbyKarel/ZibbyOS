@@ -134,6 +134,52 @@ export const Overview: Story = {
   ),
 };
 
+const statusGroups: ZibbyHistoryGroup[] = [
+  {
+    label: "Today",
+    items: [
+      {
+        id: "s1",
+        title: "Migrate billing service",
+        time: "now",
+        status: "running",
+        statusLabel: "Running",
+        elapsed: "3:12",
+        meta: "ZibbyOS",
+        active: true,
+      },
+      {
+        id: "s2",
+        title: "Review the release plan",
+        time: "14:32",
+        status: "waiting",
+        statusLabel: "Waiting for you",
+        meta: "ZibbyOS",
+      },
+      { id: "s3", title: "Morning briefing", time: "08:10", status: "done", statusLabel: "Done" },
+      {
+        id: "s4",
+        title: "Fix CI on partner-cli",
+        time: "08:02",
+        status: "error",
+        statusLabel: "Error",
+        meta: "partner-cli",
+      },
+    ],
+  },
+];
+
+/** Status matrix: running (spinner + elapsed + Stop), waiting, done, error. */
+export const Statuses: Story = {
+  render: () => (
+    <div className="flex">
+      {(["dark", "light"] as const).map((theme) =>
+        frame(theme, <Panel groups={statusGroups} key={theme} onStop={() => undefined} />),
+      )}
+    </div>
+  ),
+};
+
 export const Playground: Story = {
   args: { query: "", groups, count: 5, footer },
   render: (args) => <Panel {...args} />,

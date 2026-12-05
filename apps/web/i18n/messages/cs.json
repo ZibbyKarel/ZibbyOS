@@ -1295,6 +1295,13 @@
       "rename": "Přejmenovat „{title}“",
       "delete": "Smazat „{title}“",
       "renameInput": "Nový název chatu",
+      "stop": "Zastavit „{title}“",
+      "status": {
+        "running": "Běží",
+        "waiting": "Čeká na tebe",
+        "done": "Hotovo",
+        "error": "Chyba"
+      },
       "footer": "Ukládá se automaticky · ⌥ H otevře a zavře · dvojklik přejmenuje"
     },
     "footer": {
@@ -1444,7 +1451,8 @@
       "rename": "Chat se nepodařilo přejmenovat.",
       "clear": "Chat se nepodařilo vyčistit.",
       "delete": "Chat se nepodařilo smazat.",
-      "restore": "Chat se nepodařilo vrátit."
+      "restore": "Chat se nepodařilo vrátit.",
+      "stop": "Chat se nepodařilo zastavit."
     }
   },
   "zibbyVoice": {

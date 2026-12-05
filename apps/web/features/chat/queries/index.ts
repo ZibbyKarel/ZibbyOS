@@ -12,3 +12,8 @@ export { useSpeechStatusQuery, getSpeechStatusQueryKey } from "./useSpeechStatus
 export { useChatCommandsQuery, getChatCommandsQueryKey } from "./useChatCommandsQuery";
 export { useChatQueueQuery, getChatQueueQueryKey } from "./useChatQueueQuery";
 export { useChatMemoryFilesQuery, getChatMemoryFilesQueryKey } from "./useChatMemoryFilesQuery";
+export {
+  useChatSessionsQuery,
+  getChatSessionsQueryKey,
+  CHAT_SESSIONS_REFETCH_MS,
+} from "./useChatSessionsQuery";

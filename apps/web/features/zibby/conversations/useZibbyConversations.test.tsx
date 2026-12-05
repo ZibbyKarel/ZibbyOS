@@ -1,4 +1,4 @@
-import type { ChatConversationSummary, ChatMessage } from "@zibby/contracts";
+import type { ChatConversationSummary, ChatMessage, ChatSessionState } from "@zibby/contracts";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { act, renderHook } from "@testing-library/react";
@@ -16,7 +16,9 @@ import {
 const queryArgs: (string | undefined)[] = [];
 let listData: ChatConversationSummary[] = [];
 let searchData: ChatConversationSummary[] = [];
+let sessionsData: ChatSessionState[] = [];
 vi.mock("../../chat/queries", () => ({
+  useChatSessionsQuery: () => ({ data: sessionsData }),
   useChatConversationsQuery: (q?: string) => {
     queryArgs.push(q);
     return { data: q ? searchData : listData, isLoading: false };
@@ -27,11 +29,13 @@ const clearFn = vi.fn();
 const deleteFn = vi.fn();
 const renameFn = vi.fn();
 const restoreFn = vi.fn();
+const stopFn = vi.fn();
 vi.mock("../../chat/mutations", () => ({
   useClearChatConversationMutation: () => ({ mutateAsync: clearFn }),
   useDeleteChatConversationMutation: () => ({ mutateAsync: deleteFn }),
   useRenameChatConversationMutation: () => ({ mutateAsync: renameFn }),
   useRestoreChatConversationMutation: () => ({ mutateAsync: restoreFn }),
+  useStopChatTurnMutation: () => ({ mutateAsync: stopFn }),
 }));
 
 const transcripts = new Map<string, ChatMessage[]>();
@@ -108,6 +112,8 @@ beforeEach(() => {
     summary("c3", "Stará věc", new Date(2026, 9, 1, 8, 0).toISOString()),
   ];
   searchData = [];
+  sessionsData = [];
+  stopFn.mockReset().mockResolvedValue(ok);
   transcripts.clear();
   transcripts.set("c2", [msg("p1", "faktura")]);
   clearFn.mockReset().mockResolvedValue(ok);
@@ -453,20 +459,29 @@ describe("useZibbyConversations: toast", () => {
 });
 
 describe("useZibbyConversations: busy (a turn is streaming)", () => {
-  it("blocks the actions that would swap or empty the streaming thread", async () => {
+  it("blocks only clearing and deleting the active conversation", async () => {
     const r = setup({ busy: true });
     activate(r, "c1");
     expect(r.result.current.z.busy).toBe(true);
-    act(() => r.result.current.z.open("c2"));
-    act(() => r.result.current.z.startNew());
     act(() => r.result.current.z.clearActive());
     act(() => r.result.current.z.remove("c1"));
     await flush();
-    expect(getTranscript).not.toHaveBeenCalled();
     expect(clearFn).not.toHaveBeenCalled();
     expect(deleteFn).not.toHaveBeenCalled();
     expect(r.result.current.chat.conversationId).toBe("c1");
     expect(r.result.current.chat.messages).toHaveLength(2);
+  });
+
+  it("lets the operator switch to another conversation and start a new one while a turn runs (parallel sessions)", async () => {
+    const r = setup({ busy: true });
+    activate(r, "c1");
+    act(() => r.result.current.z.open("c2"));
+    await flush();
+    expect(getTranscript).toHaveBeenCalledWith({ query: { conversationId: "c2" } });
+    expect(r.result.current.chat.conversationId).toBe("c2");
+    act(() => r.result.current.z.startNew());
+    expect(r.result.current.chat.conversationId).not.toBe("c2");
+    expect(r.result.current.chat.messages).toHaveLength(0);
   });
 
   it("still allows rename and deleting another conversation", async () => {
@@ -499,5 +514,79 @@ describe("useZibbyConversations: identity", () => {
     ] as const) {
       expect(next[key]).toBe(first[key]);
     }
+  });
+});
+
+describe("useZibbyConversations: session status", () => {
+  const find = (r: ReturnType<typeof setup>, id: string) =>
+    r.result.current.z.groups.flatMap((g) => g.items).find((i) => i.id === id);
+
+  it("merges session states into the rows by conversationId", () => {
+    sessionsData = [
+      {
+        conversationId: "c1",
+        status: "running",
+        runningSince: new Date(2026, 10, 15, 11, 56, 48).toISOString(),
+        queuedCount: 0,
+        queueHeld: false,
+      },
+      { conversationId: "c2", status: "waiting", queuedCount: 0, queueHeld: false },
+    ];
+    const r = setup();
+    expect(find(r, "c1")).toMatchObject({ status: "running", elapsed: "3:12" });
+    expect(find(r, "c2")).toMatchObject({ status: "waiting" });
+    expect(find(r, "c2")?.elapsed).toBeUndefined();
+    expect(find(r, "c3")?.status).toBeUndefined();
+  });
+
+  it("falls back to the summary's own status when there is no session state", () => {
+    listData = listData.map((c, i) => (i === 0 ? { ...c, status: "done" as const } : c));
+    const r = setup();
+    expect(find(r, "c1")?.status).toBe("done");
+  });
+
+  it("ticks the elapsed time every second only while a row is running", () => {
+    sessionsData = [
+      {
+        conversationId: "c1",
+        status: "running",
+        runningSince: new Date(2026, 10, 15, 12, 0, 0).toISOString(),
+        queuedCount: 0,
+        queueHeld: false,
+      },
+    ];
+    const r = setup();
+    expect(find(r, "c1")?.elapsed).toBe("0:00");
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(find(r, "c1")?.elapsed).toBe("0:05");
+  });
+
+  it("runs the 1 s ticker only while a row is running", () => {
+    sessionsData = [{ conversationId: "c1", status: "done", queuedCount: 0, queueHeld: false }];
+    const idle = setup();
+    const idleTimers = vi.getTimerCount();
+    idle.unmount();
+    sessionsData = [
+      {
+        conversationId: "c1",
+        status: "running",
+        runningSince: new Date(2026, 10, 15, 12, 0, 0).toISOString(),
+        queuedCount: 0,
+        queueHeld: false,
+      },
+    ];
+    const running = setup();
+    const runningTimers = vi.getTimerCount();
+    running.unmount();
+    expect(runningTimers).toBe(idleTimers + 1);
+  });
+
+  it("stop() calls the stop mutation for that conversation", async () => {
+    const r = setup();
+    act(() => r.result.current.z.stop("c1"));
+    await flush();
+    expect(stopFn).toHaveBeenCalledWith({ params: { conversationId: "c1" } });
   });
 });

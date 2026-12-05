@@ -1295,6 +1295,13 @@
       "rename": "Rename “{title}”",
       "delete": "Delete “{title}”",
       "renameInput": "New chat title",
+      "stop": "Stop “{title}”",
+      "status": {
+        "running": "Running",
+        "waiting": "Waiting for you",
+        "done": "Done",
+        "error": "Error"
+      },
       "footer": "Saved automatically · ⌥ H opens and closes · double-click renames"
     },
     "footer": {
@@ -1444,7 +1451,8 @@
       "rename": "Couldn't rename the chat.",
       "clear": "Couldn't clear the chat.",
       "delete": "Couldn't delete the chat.",
-      "restore": "Couldn't restore the chat."
+      "restore": "Couldn't restore the chat.",
+      "stop": "Couldn't stop the chat."
     }
   },
   "zibbyVoice": {

@@ -874,6 +874,7 @@ export {
 export type {
   ZibbyHistoryGroup,
   ZibbyHistoryItemData,
+  ZibbyHistoryItemStatus,
   ZibbyHistoryPanelProps,
 } from "./components/ZibbyHistoryPanel/ZibbyHistoryPanel";
 export { ZibbyToast, ZibbyToastTestId } from "./components/ZibbyToast/ZibbyToast";

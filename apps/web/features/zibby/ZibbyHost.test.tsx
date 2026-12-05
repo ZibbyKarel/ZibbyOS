@@ -4,6 +4,7 @@ import {
   StatusDotTestId,
   ZibbyArtifactRailTestId,
   ZibbyBubbleTestId,
+  ZibbyHistoryPanelTestId,
   ZibbyOverlayTestId,
   ZibbyToastTestId,
   ZibbyTopBarMenuTestId,
@@ -231,6 +232,7 @@ function makeConversations(overrides: Partial<ZibbyConversations> = {}): ZibbyCo
     busy: false,
     open: vi.fn(),
     startNew: vi.fn(),
+    stop: vi.fn(),
     rename: vi.fn(),
     clearActive: vi.fn(),
     remove: vi.fn(),
@@ -324,6 +326,12 @@ describe("ZibbyHost — open / close", () => {
     expect(chat.dockOpen).toBe(false);
 
     await openOverlay();
+    // The (default-open) history closes first, without touching the stored preference.
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute("aria-hidden", "true"),
+    );
+    expect(window.localStorage.getItem("zibby.history.open")).toBeNull();
     await user.keyboard("{Escape}");
     await waitFor(() =>
       expect(screen.queryByTestId(ZibbyOverlayTestId.Root)).not.toBeInTheDocument(),
@@ -466,11 +474,43 @@ describe("ZibbyHost — open / close", () => {
     renderHost();
     await openOverlay();
     const aside = () => screen.getByTestId(ZibbyOverlayTestId.History);
-    expect(aside()).toHaveAttribute("aria-hidden", "true");
-    fireEvent.keyDown(window, { code: "KeyH", key: "h", altKey: true });
-    await waitFor(() => expect(aside()).toHaveAttribute("aria-hidden", "false"));
+    expect(aside()).toHaveAttribute("aria-hidden", "false");
     fireEvent.keyDown(window, { code: "KeyH", key: "h", altKey: true });
     await waitFor(() => expect(aside()).toHaveAttribute("aria-hidden", "true"));
+    fireEvent.keyDown(window, { code: "KeyH", key: "h", altKey: true });
+    await waitFor(() => expect(aside()).toHaveAttribute("aria-hidden", "false"));
+  });
+
+  it("history is open on first render with empty localStorage", async () => {
+    renderHost();
+    await openOverlay();
+    expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute("aria-hidden", "false");
+  });
+
+  it("closing the history persists zibby.history.open=false and the next mount respects it", async () => {
+    const user = userEvent.setup();
+    const first = renderHost();
+    await openOverlay();
+    await user.click(screen.getByTestId(ZibbyTopBarTestId.HistoryButton));
+    await waitFor(() =>
+      expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute("aria-hidden", "true"),
+    );
+    expect(window.localStorage.getItem("zibby.history.open")).toBe("false");
+    first.unmount();
+    renderHost();
+    await openOverlay();
+    expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("closing the overlay does not overwrite the stored preference", async () => {
+    const user = userEvent.setup();
+    renderHost();
+    await openOverlay();
+    await user.click(screen.getByTestId(ZibbyOverlayTopBarTestId.Close));
+    await waitFor(() =>
+      expect(screen.queryByTestId(ZibbyOverlayTestId.Root)).not.toBeInTheDocument(),
+    );
+    expect(window.localStorage.getItem("zibby.history.open")).not.toBe("false");
   });
 
   it("Option+N starts a new chat and Option+C clears, by event.code, only while open", async () => {
@@ -818,7 +858,7 @@ describe("ZibbyHost — composer & voice", () => {
     renderHost();
     await openOverlay();
     expect(focusInput).toHaveBeenCalledTimes(1);
-    await user.keyboard("{Escape}");
+    await user.keyboard("{Escape}{Escape}");
     await waitFor(() =>
       expect(screen.queryByTestId(ZibbyOverlayTestId.Root)).not.toBeInTheDocument(),
     );
@@ -993,15 +1033,60 @@ describe("ZibbyHost — conversations", () => {
     expect(conversations.setQuery).toHaveBeenCalled();
   });
 
-  it("the history panel does not swap conversations while a turn is in flight", async () => {
+  it("the history panel still switches conversations while a turn is in flight (parallel sessions)", async () => {
     const user = userEvent.setup();
     conversations = makeConversations({ busy: true });
     renderHost();
     await openOverlay();
-    await user.click(screen.getByTestId(ZibbyTopBarTestId.HistoryButton));
     await user.click(
       within(screen.getByTestId(ZibbyOverlayTestId.History)).getByText("Rebase #47385"),
     );
+    expect(conversations.open).toHaveBeenCalledWith("conv-2");
+  });
+
+  it("shows session status, elapsed time and a working Stop on running rows", async () => {
+    const user = userEvent.setup();
+    conversations = makeConversations({
+      groups: [
+        {
+          label: "Dnes",
+          items: [
+            {
+              id: "conv-1",
+              title: "Nový chat",
+              time: "teď",
+              active: true,
+              status: "running",
+              elapsed: "3:12",
+            },
+            {
+              id: "conv-2",
+              title: "Rebase #47385",
+              time: "09:12",
+              active: false,
+              status: "waiting",
+            },
+          ],
+        },
+      ],
+    });
+    renderHost();
+    await openOverlay();
+    const panel = within(screen.getByTestId(ZibbyOverlayTestId.History));
+    expect(panel.getByTestId(`${ZibbyHistoryPanelTestId.RowStatus}-conv-1`)).toHaveTextContent(
+      "Běží",
+    );
+    expect(panel.getByTestId(`${ZibbyHistoryPanelTestId.RowElapsed}-conv-1`)).toHaveTextContent(
+      "3:12",
+    );
+    expect(panel.getByTestId(`${ZibbyHistoryPanelTestId.RowStatus}-conv-2`)).toHaveTextContent(
+      "Čeká na tebe",
+    );
+    expect(
+      panel.queryByTestId(`${ZibbyHistoryPanelTestId.RowStop}-conv-2`),
+    ).not.toBeInTheDocument();
+    await user.click(panel.getByTestId(`${ZibbyHistoryPanelTestId.RowStop}-conv-1`));
+    expect(conversations.stop).toHaveBeenCalledWith("conv-1");
     expect(conversations.open).not.toHaveBeenCalled();
   });
 
