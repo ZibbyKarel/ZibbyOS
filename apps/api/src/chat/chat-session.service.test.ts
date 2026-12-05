@@ -458,6 +458,17 @@ describe("ChatSessionService", () => {
     expect(messages[0]).toMatchObject({ role: "assistant", text: "" });
   });
 
+  it("a compact boundary followed by an error with no text still persists the divider", async () => {
+    const svc = new TestSession(store, events, [
+      line({ type: "system", subtype: "compact_boundary", session_id: "sess-1" }),
+      line({ type: "result", is_error: true, result: "boom" }),
+    ]);
+    const id = await store.ensureConversation("c-compact-err");
+    await svc.runTurn(id, "turn-ce", "/compact", NOW);
+    const messages = (await store.readTranscript(id)).messages;
+    expect(messages.map((m) => m.divider?.kind)).toEqual(["compact"]);
+  });
+
   it("announces a create_task dispatch as started immediately, carrying its callId", async () => {
     const svc = new TestSession(store, events, [
       line({ type: "system", subtype: "init", session_id: "s" }),
@@ -2300,6 +2311,10 @@ describe("durable turns", () => {
       const svc = makeSession();
       await svc.onModuleInit();
       expect(await stateOf(svc, "c-pl")).toMatchObject({ status: "error", lastOutcome: "error" });
+      // the boot recorded the record's turn as current before settling it
+      expect(
+        (await store.listSessionMetas()).find((m) => m.conversationId === "c-pl"),
+      ).toMatchObject({ lastTurnId: "t-pl", lastOutcome: "error" });
     });
 
     it("listSessionStates never reads a transcript", async () => {
@@ -2564,6 +2579,22 @@ describe("durable turns", () => {
         runningSince: "2026-12-05T10:00:00.000Z",
       });
       expect(meta?.lastOutcome).toBeUndefined();
+    });
+
+    it("a stale error settle neither holds the queue nor stops the newer turn's success draining it", async () => {
+      const svc = sessionWithSpawns();
+      const first = await send(svc, "jedna", "c-stale2");
+      await send(svc, "dva", "c-stale2");
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+      await (
+        svc as unknown as {
+          onTurnEnded: (c: string, o: string, t: string) => Promise<void>;
+        }
+      ).onTurnEnded("c-stale2", "error", "turn-old");
+      expect((await store.getQueue("c-stale2")).held).toBe(false);
+      finishOk(outFiles[0] ?? "", first.turnId);
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(2));
+      expect(await userTexts("c-stale2")).toEqual(["jedna", "dva"]);
     });
 
     it("clearing the conversation keeps the queue", async () => {

@@ -404,6 +404,10 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
           await this.attachDurable(record, false, false, "superseded");
           continue;
         }
+        // The settle only counts for the conversation's current turn: make this record it.
+        await this.store.updateMeta(record.conversationId, (meta) =>
+          meta.lastTurnId ? meta : { ...meta, lastTurnId: record.turnId },
+        );
         await this.attachDurable(record, alive);
       } catch (error) {
         this.logger.error(`re-attach of turn ${record.turnId} failed: ${String(error)}`);
@@ -673,12 +677,17 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     try {
       if (turnId) {
         // Recorded BEFORE the queue moves on, so the next turn's start never races this write.
-        // A stale settle (a newer turn already owns the meta) must not overwrite it.
-        await this.store.updateMeta(conversationId, (meta) =>
-          meta.lastTurnId && meta.lastTurnId !== turnId
-            ? meta
-            : { ...meta, lastTurnId: turnId, lastOutcome: outcome, runningSince: undefined },
-        );
+        // A stale settle (a newer turn already owns the meta) changes nothing and ends here:
+        // it must neither overwrite the status nor hold the queue of the newer turn.
+        let stale = false;
+        await this.store.updateMeta(conversationId, (meta) => {
+          if (meta.lastTurnId !== turnId) {
+            stale = true;
+            return meta;
+          }
+          return { ...meta, lastOutcome: outcome, runningSince: undefined };
+        });
+        if (stale) return;
       }
       if (outcome === "done") {
         await this.drainQueue(conversationId);
@@ -1265,22 +1274,6 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /**
-   * Run one turn end-to-end: spawn, parse the stream line-by-line, emit live events,
-   * then persist the assistant message + session id. Resolves when the process ends.
-   *
-   * Two-phase `create_task` emission (the ordering fix): the `tool_use` stream line
-   * always arrives BEFORE the MCP handler has actually run the tool (the CLI emits it
-   * as it decides to call the tool, not once the call returns), so an enrichment read
-   * at that moment would always see an empty registry. Instead: on the `tool` stream
-   * event, emit a `started` announcement immediately and remember its `callId`
-   * (`tool_use`'s block id) in arrival order; separately, subscribe to the registry
-   * for the conversation's `create_task` results for the duration of the turn — when
-   * one is pushed (whenever the MCP handler actually finishes, which races the rest
-   * of the stream), pair it with the OLDEST pending callId and emit the enriched `ok`
-   * event with the same `callId`. The turn's persisted `toolEvents` collapse the pair
-   * into one entry (see {@link mergeToolEvent}) rather than keeping both.
-   */
   /** The turn's engine (and picked tier): the `@agent`'s override ?? the global `aiEngine`. */
   private async resolveTurnEngine(
     conversationId: string,
@@ -1300,6 +1293,22 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     return { engine, tier };
   }
 
+  /**
+   * Run one turn end-to-end: spawn, parse the stream line-by-line, emit live events,
+   * then persist the assistant message + session id. Resolves when the process ends.
+   *
+   * Two-phase `create_task` emission (the ordering fix): the `tool_use` stream line
+   * always arrives BEFORE the MCP handler has actually run the tool (the CLI emits it
+   * as it decides to call the tool, not once the call returns), so an enrichment read
+   * at that moment would always see an empty registry. Instead: on the `tool` stream
+   * event, emit a `started` announcement immediately and remember its `callId`
+   * (`tool_use`'s block id) in arrival order; separately, subscribe to the registry
+   * for the conversation's `create_task` results for the duration of the turn — when
+   * one is pushed (whenever the MCP handler actually finishes, which races the rest
+   * of the stream), pair it with the OLDEST pending callId and emit the enriched `ok`
+   * event with the same `callId`. The turn's persisted `toolEvents` collapse the pair
+   * into one entry (see {@link mergeToolEvent}) rather than keeping both.
+   */
   async runTurn(
     conversationId: string,
     turnId: string,
@@ -1526,12 +1535,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     if (opencodeTurn && !errored && !accumulated.trim() && toolEvents.length === 0) {
       errored = "opencode skončil bez odpovědi.";
     }
-    if (errored && !accumulated) {
-      this.events.emit({ conversationId, turnId, type: "error", message: errored });
-      return "error";
-    }
-
-    // A non-enum ZIBBY_CHAT_MODEL env value still runs, but is not recorded.
+    // The context was compacted even if the reply then failed: the cut stays visible.
     if (compacted) {
       await this.store.appendMessage(conversationId, {
         id: collisionResistantId("div"),
@@ -1541,6 +1545,12 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         divider: { kind: "compact" },
       });
     }
+    if (errored && !accumulated) {
+      this.events.emit({ conversationId, turnId, type: "error", message: errored });
+      return "error";
+    }
+
+    // A non-enum ZIBBY_CHAT_MODEL env value still runs, but is not recorded.
     const model = ChatModelSchema.safeParse(opencodeTurn ? tier : this.effectiveModel(tags));
     const assistant: ChatMessage = {
       id: collisionResistantId("msg"),
@@ -1809,7 +1819,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       persist = false;
       terminal = { error };
     }
-    if (persist && result.compacted) {
+    if (reason !== "superseded" && result.compacted) {
       await this.store.appendMessageOnce(conversationId, {
         id: `div_${turnId}_compact`,
         role: "assistant",
