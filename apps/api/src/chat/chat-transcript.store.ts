@@ -242,6 +242,30 @@ export class ChatTranscriptStore implements AttachmentSetRefProvider {
   }
 
   /**
+   * Drop the threaded CLI session (the next turn starts fresh, no `--resume`) and mark
+   * the cut in the transcript with a `clear` divider. Title and queue stay; the
+   * messages stay. Idempotent in effect (a second call adds a second divider).
+   */
+  async resetSession(conversationId: string, now: Date = new Date()): Promise<void> {
+    await this.updateMeta(
+      conversationId,
+      (meta) => {
+        const next = { ...meta, sessionId: null, updatedAt: now.toISOString() };
+        delete next.sessionEngine;
+        return next;
+      },
+      now,
+    );
+    await this.appendMessage(conversationId, {
+      id: collisionResistantId("div"),
+      role: "assistant",
+      text: "",
+      at: now.toISOString(),
+      divider: { kind: "clear" },
+    });
+  }
+
+  /**
    * Read-modify-write of a conversation's meta, serialised per conversation (a promise
    * chain), so concurrent writers — session id, rename, queue — never lose each other's
    * update. A missing meta starts from a fresh one; returning the input unchanged writes nothing. Every meta writer goes through here.

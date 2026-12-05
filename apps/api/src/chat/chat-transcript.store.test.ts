@@ -73,6 +73,30 @@ describe("ChatTranscriptStore", () => {
     expect(await store.getQueue(id)).toEqual({ queue: [entry], held: true });
   });
 
+  it("resetSession drops the session, appends a clear divider, keeps title and queue", async () => {
+    const id = await store.ensureConversation("conv-reset");
+    const entry = {
+      turnId: "t1",
+      body: { text: "later" },
+      profile: "interactive" as const,
+      at: "2026-12-05T10:00:00.000Z",
+    };
+    await store.appendMessage(id, msg());
+    await store.setSessionId(id, "sess", new Date(), "opencode");
+    await store.updateMeta(id, (m) => ({ ...m, title: "Název", queue: [entry], queueHeld: true }));
+    await store.resetSession(id);
+    expect(await store.getSession(id)).toEqual({ sessionId: null, engine: "claude" });
+    const transcript = await store.readTranscript(id);
+    expect(transcript.messages).toHaveLength(2);
+    expect(transcript.messages[1]).toMatchObject({
+      role: "assistant",
+      text: "",
+      divider: { kind: "clear" },
+    });
+    expect(await store.getQueue(id)).toEqual({ queue: [entry], held: true });
+    expect((await store.listConversations())[0]?.title).toBe("Název");
+  });
+
   it("referencedSetIds also reports the attachment sets of queued messages", async () => {
     const id = await store.ensureConversation("conv-att");
     await store.appendMessage(id, msg({ attachmentSetId: "set-sent" }));

@@ -60,6 +60,8 @@ export interface ChatTurnPipelineResult {
   error: string | null;
   /** The CLI's terminal `result` line (done or error) was seen. */
   sawResult: boolean;
+  /** The CLI compacted the session during the turn (persist a `compact` divider). */
+  compacted: boolean;
 }
 
 /**
@@ -73,6 +75,7 @@ export class ChatTurnPipeline {
   private sessionId: string | null = null;
   private error: string | null = null;
   private sawResult = false;
+  private compacted = false;
   private emitting = true;
   private liveStreamed = false;
   /** FIFO of `create_task` callIds awaiting their structured result, in `started` order. */
@@ -109,6 +112,7 @@ export class ChatTurnPipeline {
       sessionId: this.sessionId,
       error: this.error,
       sawResult: this.sawResult,
+      compacted: this.compacted,
     };
   }
 
@@ -190,6 +194,9 @@ export class ChatTurnPipeline {
         this.pushTool(tool);
         break;
       }
+      case "compact":
+        this.compacted = true;
+        break;
       case "done":
         this.sawResult = true;
         if (event.text) this.text = event.text;

@@ -534,3 +534,24 @@ describe("chat session status", () => {
     ).toBe(true);
   });
 });
+
+describe("ChatMessageSchema.divider", () => {
+  const base = { id: "d1", role: "assistant", text: "", at: "2026-12-05T10:00:00.000Z" };
+
+  it("an old message line without divider still parses", () => {
+    const parsed = ChatMessageSchema.parse({ ...base, text: "Ahoj" });
+    expect(parsed).not.toHaveProperty("divider");
+  });
+
+  it.each([{ kind: "clear" }, { kind: "compact" }, { kind: "engine-switch", engine: "opencode" }])(
+    "a %o divider round-trips",
+    (divider) => {
+      const line = JSON.stringify({ ...base, divider });
+      expect(ChatMessageSchema.parse(JSON.parse(line)).divider).toEqual(divider);
+    },
+  );
+
+  it("rejects an unknown divider kind", () => {
+    expect(ChatMessageSchema.safeParse({ ...base, divider: { kind: "nope" } }).success).toBe(false);
+  });
+});

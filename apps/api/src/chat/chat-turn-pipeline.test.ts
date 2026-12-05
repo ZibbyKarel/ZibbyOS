@@ -66,7 +66,15 @@ describe("ChatTurnPipeline", () => {
       sessionId: "sess-1",
       error: null,
       sawResult: true,
+      compacted: false,
     });
+  });
+
+  it("notes a compact boundary without emitting anything", () => {
+    const { events, pipeline } = make();
+    pipeline.feedLine(line({ type: "system", subtype: "compact_boundary", session_id: "s" }));
+    expect(events).toEqual([]);
+    expect(pipeline.result().compacted).toBe(true);
   });
 
   it("with emit disabled nothing is emitted but snapshot() still accumulates", () => {

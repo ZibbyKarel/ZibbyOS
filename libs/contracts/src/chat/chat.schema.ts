@@ -347,6 +347,17 @@ export const ChatMessageSchema = z.object({
   engine: AiEngineSchema.optional(),
   /** A24 — opencode only: the `provider/model` the tier resolved to. */
   engineModel: z.string().optional(),
+  /**
+   * A transcript divider (engine switch, `/clear`, `/compact`) rather than a spoken turn:
+   * `role` is "assistant" with empty `text`. Optional/additive — old lines omit it.
+   */
+  divider: z
+    .object({
+      kind: z.enum(["engine-switch", "clear", "compact"]),
+      /** The engine the conversation switched to (`engine-switch` only). */
+      engine: AiEngineSchema.optional(),
+    })
+    .optional(),
 });
 export type ChatMessage = z.infer<typeof ChatMessageSchema>;
 

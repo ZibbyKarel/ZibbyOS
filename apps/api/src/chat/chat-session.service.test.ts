@@ -445,6 +445,19 @@ describe("ChatSessionService", () => {
     expect(assistant?.text).toBe("Ahoj, pane.");
   });
 
+  it("a compact boundary in the stream persists a compact divider before the reply", async () => {
+    const svc = new TestSession(store, events, [
+      line({ type: "system", subtype: "init", session_id: "sess-1" }),
+      line({ type: "system", subtype: "compact_boundary", session_id: "sess-1" }),
+      line({ type: "result", is_error: false, result: "Hotovo." }),
+    ]);
+    const id = await store.ensureConversation("c-compact");
+    await svc.runTurn(id, "turn-c", "/compact", NOW);
+    const messages = (await store.readTranscript(id)).messages;
+    expect(messages.map((m) => m.divider?.kind ?? m.text)).toEqual(["compact", "Hotovo."]);
+    expect(messages[0]).toMatchObject({ role: "assistant", text: "" });
+  });
+
   it("announces a create_task dispatch as started immediately, carrying its callId", async () => {
     const svc = new TestSession(store, events, [
       line({ type: "system", subtype: "init", session_id: "s" }),
@@ -1622,6 +1635,40 @@ describe("ChatSessionService", () => {
       expect(claude.lastArgs).not.toContain("--resume");
     });
 
+    describe("engine-switch divider", () => {
+      const dividers = async (conv: string) =>
+        (await store.readTranscript(conv)).messages.map((m) => m.divider ?? m.role);
+
+      it("a stored claude session + an opencode turn: the divider precedes the user message", async () => {
+        await store.setSessionId("c-sw", "claude-sess", NOW);
+        const svc = opencodeSession(ocLines("ses_new", "Nová session."));
+        const r = await svc.sendMessage({ conversationId: "c-sw", text: "ahoj" }, NOW);
+        await settled(r.turnId);
+        expect(await dividers("c-sw")).toEqual([
+          { kind: "engine-switch", engine: "opencode" },
+          "user",
+          "assistant",
+        ]);
+        const [divider] = (await store.readTranscript("c-sw")).messages;
+        expect(divider).toMatchObject({ role: "assistant", text: "" });
+      });
+
+      it("the same engine adds no divider", async () => {
+        await store.setSessionId("c-same", "ses_old", NOW, "opencode");
+        const svc = opencodeSession(ocLines("ses_old", "Dál."));
+        const r = await svc.sendMessage({ conversationId: "c-same", text: "ahoj" }, NOW);
+        await settled(r.turnId);
+        expect(await dividers("c-same")).toEqual(["user", "assistant"]);
+      });
+
+      it("no stored session adds no divider", async () => {
+        const svc = opencodeSession(ocLines("ses_x", "Poprvé."));
+        const r = await svc.sendMessage({ conversationId: "c-none", text: "ahoj" }, NOW);
+        await settled(r.turnId);
+        expect(await dividers("c-none")).toEqual(["user", "assistant"]);
+      });
+    });
+
     it("fails the turn with opencode's reason when it is unusable — no Claude fallback (A7)", async () => {
       // No model anywhere (A31 defaults filled in by the fixture are cleared).
       const svc = opencodeSession([], {
@@ -2433,6 +2480,90 @@ describe("durable turns", () => {
           { turnId: second.turnId, text: "dva", at: NOW2.toISOString(), profile: "interactive" },
         ],
       });
+    });
+
+    it("a durable turn whose stream has a compact boundary persists the divider first", async () => {
+      const svc = sessionWithSpawns();
+      const first = await send(svc, "/compact", "c-cmp");
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1));
+      appendFileSync(
+        outFiles[0] ?? "",
+        `${line({ type: "system", subtype: "compact_boundary", session_id: "s" })}\n`,
+      );
+      finishOk(outFiles[0] ?? "", first.turnId);
+      await vi.waitFor(async () =>
+        expect((await store.readTranscript("c-cmp")).messages.map((m) => m.role)).toEqual([
+          "user",
+          "assistant",
+          "assistant",
+        ]),
+      );
+      const messages = (await store.readTranscript("c-cmp")).messages;
+      expect(messages[1]?.divider).toEqual({ kind: "compact" });
+      expect(messages[2]?.divider).toBeUndefined();
+    });
+
+    describe("clearSession", () => {
+      it("drops the session, appends a clear divider, keeps title and queue", async () => {
+        const svc = sessionWithSpawns();
+        await store.ensureConversation("c-clr");
+        await store.setSessionId("c-clr", "sess", NOW2);
+        await store.updateMeta("c-clr", (m) => ({
+          ...m,
+          title: "Název",
+          queue: [
+            { turnId: "tq", body: { text: "later" }, profile: "interactive" as const, at: "x" },
+          ],
+          queueHeld: true,
+        }));
+        expect(await svc.clearSession("c-clr")).toEqual({ cleared: true });
+        expect(await store.getSession("c-clr")).toEqual({ sessionId: null, engine: "claude" });
+        expect((await store.readTranscript("c-clr")).messages.map((m) => m.divider)).toEqual([
+          { kind: "clear" },
+        ]);
+        expect((await store.getQueue("c-clr")).queue).toHaveLength(1);
+        expect((await store.listConversations())[0]?.title).toBe("Název");
+        // the next turn starts without --resume
+        await store.setSessionId("c-clr", "sess", NOW2);
+        await store.updateMeta("c-clr", (m) => ({ ...m, queueHeld: false, queue: [] }));
+        await svc.clearSession("c-clr");
+        expect(await store.getSessionId("c-clr")).toBeNull();
+      });
+
+      it("refuses while a turn runs, changing nothing", async () => {
+        const svc = sessionWithSpawns();
+        await send(svc, "jedna", "c-clr2");
+        await store.setSessionId("c-clr2", "sess", NOW2);
+        const before = (await store.readTranscript("c-clr2")).messages;
+        expect(await svc.clearSession("c-clr2")).toEqual({ cleared: false });
+        expect(await store.getSessionId("c-clr2")).toBe("sess");
+        expect((await store.readTranscript("c-clr2")).messages).toEqual(before);
+      });
+
+      it("refuses an unknown conversation", async () => {
+        const svc = sessionWithSpawns();
+        expect(await svc.clearSession("c-nope")).toEqual({ cleared: false });
+      });
+    });
+
+    it("a stale settle does not overwrite a newer turn's meta", async () => {
+      const svc = sessionWithSpawns();
+      await store.updateMeta("c-stale", (m) => ({
+        ...m,
+        lastTurnId: "turn-new",
+        runningSince: "2026-12-05T10:00:00.000Z",
+      }));
+      await (
+        svc as unknown as {
+          onTurnEnded: (c: string, o: string, t: string) => Promise<void>;
+        }
+      ).onTurnEnded("c-stale", "error", "turn-old");
+      const meta = (await store.listSessionMetas()).find((m) => m.conversationId === "c-stale");
+      expect(meta).toMatchObject({
+        lastTurnId: "turn-new",
+        runningSince: "2026-12-05T10:00:00.000Z",
+      });
+      expect(meta?.lastOutcome).toBeUndefined();
     });
 
     it("clearing the conversation keeps the queue", async () => {

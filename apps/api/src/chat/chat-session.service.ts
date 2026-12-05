@@ -673,12 +673,12 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     try {
       if (turnId) {
         // Recorded BEFORE the queue moves on, so the next turn's start never races this write.
-        await this.store.updateMeta(conversationId, (meta) => ({
-          ...meta,
-          lastTurnId: turnId,
-          lastOutcome: outcome,
-          runningSince: undefined,
-        }));
+        // A stale settle (a newer turn already owns the meta) must not overwrite it.
+        await this.store.updateMeta(conversationId, (meta) =>
+          meta.lastTurnId && meta.lastTurnId !== turnId
+            ? meta
+            : { ...meta, lastTurnId: turnId, lastOutcome: outcome, runningSince: undefined },
+        );
       }
       if (outcome === "done") {
         await this.drainQueue(conversationId);
@@ -690,6 +690,29 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     } catch (error) {
       this.logger.error(`queue hand-over of ${conversationId} failed: ${String(error)}`);
     }
+  }
+
+  /**
+   * `/clear`: forget the CLI session (the next turn starts without `--resume`) and leave a
+   * `clear` divider in the transcript. Title, messages and queue stay. Refused (`cleared:
+   * false`) while a turn runs or for an unknown conversation. The conversation is reserved
+   * for the duration, so a send landing meanwhile queues behind the reset.
+   */
+  async clearSession(conversationId: string): Promise<{ cleared: boolean }> {
+    if (this.isConversationBusy(conversationId)) return { cleared: false };
+    if (!(await this.store.conversationExists(conversationId))) return { cleared: false };
+    // Re-checked: the existence read yielded, a send may have claimed the conversation.
+    if (this.isConversationBusy(conversationId)) return { cleared: false };
+    const claim = collisionResistantId("clear");
+    this.reserved.set(conversationId, claim);
+    try {
+      await this.store.resetSession(conversationId);
+    } finally {
+      this.releaseReservation(conversationId, claim);
+    }
+    // A message queued while the reset ran is not stuck behind a claim that no longer exists.
+    void this.drainQueue(conversationId);
+    return { cleared: true };
   }
 
   /** The conversation's queue as the API returns it (never exposes the stored body). */
@@ -717,6 +740,35 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       meta.queueHeld ? { ...meta, queueHeld: false } : meta,
     );
     return { conversationId, resumed: await this.drainQueue(conversationId) };
+  }
+
+  /**
+   * Mark an engine change in the transcript: a stored session of another engine will not
+   * resume, so the operator sees where the conversation switched. Written before the turn's
+   * user message (and idempotent per turn). A turn whose engine cannot be resolved writes
+   * nothing here — `runTurn` meets the same error and reports it.
+   */
+  private async appendEngineSwitchDivider(
+    conversationId: string,
+    turnId: string,
+    tags: ChatTurnTags,
+  ): Promise<void> {
+    const stored = await this.store.getSession(conversationId);
+    if (!stored.sessionId) return;
+    let engine: AiEngine;
+    try {
+      engine = (await this.resolveTurnEngine(conversationId, tags)).engine.engine;
+    } catch {
+      return;
+    }
+    if (engine === stored.engine) return;
+    await this.store.appendMessageOnce(conversationId, {
+      id: `div_${turnId}`,
+      role: "assistant",
+      text: "",
+      at: new Date().toISOString(),
+      divider: { kind: "engine-switch", engine },
+    });
   }
 
   private async dispatchTurn(
@@ -753,6 +805,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       ...(body.about ? { about: ChatAboutRefSchema.parse(body.about) } : {}),
       ...(attachments.length > 0 ? { attachments, attachmentSetId: body.attachmentSetId } : {}),
     };
+    await this.appendEngineSwitchDivider(conversationId, turnId, tags);
     await this.store.appendMessage(conversationId, userMessage);
     // Only now is the queued entry safe to drop: the message is in the transcript. A failed
     // removal is not fatal — the next drain recognises the entry as already started.
@@ -1228,6 +1281,25 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
    * event with the same `callId`. The turn's persisted `toolEvents` collapse the pair
    * into one entry (see {@link mergeToolEvent}) rather than keeping both.
    */
+  /** The turn's engine (and picked tier): the `@agent`'s override ?? the global `aiEngine`. */
+  private async resolveTurnEngine(
+    conversationId: string,
+    tags?: ChatTurnTags,
+  ): Promise<{
+    engine: Awaited<ReturnType<typeof resolveRunEngine>>;
+    tier: ChatModel | undefined;
+  }> {
+    const agent = await this.turnAgent(conversationId);
+    const defaultTier = ChatModelSchema.safeParse(this.model);
+    const tier =
+      tags?.model ?? agent?.model ?? (defaultTier.success ? defaultTier.data : undefined);
+    const engine = await resolveRunEngine(
+      { engine: agent?.engine, engineModel: agent?.engineModel, model: tier },
+      this.systemConfig.current(),
+    );
+    return { engine, tier };
+  }
+
   async runTurn(
     conversationId: string,
     turnId: string,
@@ -1245,14 +1317,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     // A24: the turn's engine = the `@agent`'s override ?? the global `aiEngine`; on
     // opencode the picked tier maps through `opencodeTierModels` (the agent's exact
     // `engineModel` wins).
-    const agent = await this.turnAgent(conversationId);
-    const defaultTier = ChatModelSchema.safeParse(this.model);
-    const tier =
-      tags?.model ?? agent?.model ?? (defaultTier.success ? defaultTier.data : undefined);
-    const engine = await resolveRunEngine(
-      { engine: agent?.engine, engineModel: agent?.engineModel, model: tier },
-      this.systemConfig.current(),
-    );
+    const { engine, tier } = await this.resolveTurnEngine(conversationId, tags);
     const stored = await this.store.getSession(conversationId);
     // A session id only resumes on the engine that minted it; switching engines starts a
     // fresh session (the transcript on disk is unchanged).
@@ -1444,7 +1509,12 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       pipeline.emitCreateTaskOk(leftover);
     }
 
-    const { text: accumulated, toolEvents, sessionId: capturedSession } = pipeline.result();
+    const {
+      text: accumulated,
+      toolEvents,
+      sessionId: capturedSession,
+      compacted,
+    } = pipeline.result();
     let errored = pipeline.result().error;
     if (capturedSession) {
       await this.store.setSessionId(conversationId, capturedSession, now, engine.engine);
@@ -1462,6 +1532,15 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     }
 
     // A non-enum ZIBBY_CHAT_MODEL env value still runs, but is not recorded.
+    if (compacted) {
+      await this.store.appendMessage(conversationId, {
+        id: collisionResistantId("div"),
+        role: "assistant",
+        text: "",
+        at: now.toISOString(),
+        divider: { kind: "compact" },
+      });
+    }
     const model = ChatModelSchema.safeParse(opencodeTurn ? tier : this.effectiveModel(tags));
     const assistant: ChatMessage = {
       id: collisionResistantId("msg"),
@@ -1729,6 +1808,15 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     } else if (error && !text) {
       persist = false;
       terminal = { error };
+    }
+    if (persist && result.compacted) {
+      await this.store.appendMessageOnce(conversationId, {
+        id: `div_${turnId}_compact`,
+        role: "assistant",
+        text: "",
+        at: now.toISOString(),
+        divider: { kind: "compact" },
+      });
     }
     if (persist) {
       const model = ChatModelSchema.safeParse(record.modelTier);
