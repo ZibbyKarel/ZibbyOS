@@ -1142,6 +1142,23 @@ describe("RunnerCore", () => {
    * run to `interrupted`, which under suite-wide load made
    * "survives a restart (init)" fail intermittently.
    */
+  /** The persisted sidecar (what a restart reads) says paused-limit with its resume time. */
+  async function waitForPausedSidecar(runId: string, timeoutMs = 5000): Promise<void> {
+    const start = Date.now();
+    for (;;) {
+      const raw = await fs.readFile(path.join(dir, `${runId}.json`), "utf8").catch(() => "");
+      try {
+        const side = JSON.parse(raw) as { status?: string; resumeAt?: number };
+        if (side.status === "paused-limit" && side.resumeAt != null) return;
+      } catch {
+        // missing or mid-write
+      }
+      if (Date.now() - start > timeoutMs)
+        throw new Error(`paused sidecar never written for ${runId}`);
+      await sleep(20);
+    }
+  }
+
   async function waitForPendingSpec(runId: string, timeoutMs = 5000): Promise<void> {
     const start = Date.now();
     for (;;) {
@@ -1438,8 +1455,10 @@ describe("RunnerCore", () => {
     await waitForStatus(core, run.runId, "paused-limit");
     await waitForResumeAt(core, run.runId);
     // The pending spec is what makes the restart resumable rather than
-    // interrupted, and it is written async — wait for the FILE, not just memory.
+    // interrupted, and it is written async — wait for what a restart actually reads:
+    // the pending spec file AND the sidecar carrying paused-limit + resumeAt.
     await waitForPendingSpec(run.runId);
+    await waitForPausedSidecar(run.runId);
 
     // A fresh core over the same dir rebuilds the registry from disk.
     const core2 = new RunnerCore(
