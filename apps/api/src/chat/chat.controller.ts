@@ -95,7 +95,7 @@ export class ChatController {
         return summary ? { status: 200 as const, body: summary } : notFound(params.conversationId);
       },
       deleteConversation: async ({ params }) => {
-        if (this.session.isConversationBusy(params.conversationId)) {
+        if (await this.session.isBusy(params.conversationId)) {
           return busy(params.conversationId);
         }
         return (await this.store.deleteConversation(params.conversationId))
@@ -103,7 +103,7 @@ export class ChatController {
           : notFound(params.conversationId);
       },
       clearConversation: async ({ params }) => {
-        if (this.session.isConversationBusy(params.conversationId)) {
+        if (await this.session.isBusy(params.conversationId)) {
           return busy(params.conversationId);
         }
         return (await this.store.clearConversation(params.conversationId))

@@ -691,7 +691,7 @@ Each turn gets its own **MCP token**, valid for both `zibby` (`/api/chat/mcp`) a
 
 **Liveness is tri-state** (`alive` / `dead` / `unknown`): a failed `ps` is `unknown` and is never treated as death.
 
-**Primary only.** Boot recovery (re-attach, settle, supersede, queue drain) runs only on the primary instance; a secondary API sharing the chat dir touches nothing, so a turn never runs twice.
+**Primary only.** Boot recovery (re-attach, settle, supersede, queue drain) runs only on the primary instance; a secondary API sharing the chat dir touches nothing, so a turn never runs twice. A secondary also treats a conversation as busy while a `running` turn record of it has a process not proven dead: a send queues (persisted for the primary, never drained there) and delete/clear answer 409.
 A live turn is polled with `kill(pid, 0)` twice a second; the `ps` start-time check runs every 15 s (ESRCH = dead at once).
 The record is written provisionally (`pid: 0`) before the spawn and filled in after, so a crash in between leaves a record that boot settles from the output file.
 An interactive turn with no `#project` tag runs in the operator's home directory.

@@ -19,7 +19,7 @@ const resumeQueue = vi.fn();
 const conversationExists = vi.fn();
 const list = vi.fn();
 const run = vi.fn();
-const isConversationBusy = vi.fn();
+const isBusy = vi.fn();
 const deleteConversation = vi.fn();
 const clearConversation = vi.fn();
 const memoryFiles = vi.fn();
@@ -41,7 +41,7 @@ describe("ChatController", () => {
             getQueue,
             removeQueuedMessage,
             resumeQueue,
-            isConversationBusy,
+            isBusy,
           },
         },
         {
@@ -148,7 +148,7 @@ describe("ChatController", () => {
   });
 
   it("refuses to delete or clear a conversation whose turn is running (409)", async () => {
-    isConversationBusy.mockReturnValue(true);
+    isBusy.mockResolvedValue(true);
     deleteConversation.mockClear();
     clearConversation.mockClear();
     await request(app.getHttpServer()).delete("/api/chat/conversations/c1").expect(409);
@@ -158,7 +158,7 @@ describe("ChatController", () => {
   });
 
   it("deletes and clears an idle conversation", async () => {
-    isConversationBusy.mockReturnValue(false);
+    isBusy.mockResolvedValue(false);
     deleteConversation.mockResolvedValue(true);
     clearConversation.mockResolvedValue(true);
     await request(app.getHttpServer()).delete("/api/chat/conversations/c1").expect(200);

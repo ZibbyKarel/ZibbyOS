@@ -2885,6 +2885,36 @@ describe("durable turns", () => {
       expect(await turnStore.get("t-prov")).toBeNull();
     });
 
+    it("a secondary queues behind the primary's running turn (never spawns, never drains) and reports it busy", async () => {
+      await record({ turnId: "t-prim", conversationId: "c-foreign", pid: FAKE_PID });
+      instance.primary = false;
+      const svc = makeSession();
+      expect(await svc.isBusy("c-foreign")).toBe(true);
+      const sent = await svc.sendMessage(
+        { conversationId: "c-foreign", text: "dál" },
+        NOW2,
+        "interactive",
+      );
+      expect(sent).toMatchObject({ queued: true, queuePosition: 1 });
+      await new Promise((r) => setTimeout(r, 60));
+      expect(svc.spawns).toHaveLength(0);
+      expect((await store.getQueue("c-foreign")).queue).toHaveLength(1);
+      // a dead record does not count
+      dead = true;
+      expect(await svc.isBusy("c-foreign")).toBe(false);
+    });
+
+    it("writes the pid with a bare update right after the spawn, then the fingerprint", async () => {
+      const svc = makeSession();
+      svc.onSpawn = (f) => writeFileSync(f, `${INIT}\n${delta("Půl")}\n`);
+      const update = vi.spyOn(turnStore, "update");
+      await svc.sendMessage({ conversationId: "c-ord", text: "a" }, NOW2, "interactive");
+      await vi.waitFor(() => expect(svc.snapshotFor("c-ord")?.type).toBe("snapshot"));
+      const patches = update.mock.calls.map(([, patch]) => Object.keys(patch));
+      expect(patches[0]).toEqual(["pid"]);
+      expect(patches[1]).toEqual(["pidFingerprint"]);
+    });
+
     it("an untagged interactive turn runs in the home directory, a tagged one in its project", async () => {
       const svc = makeSession();
       svc.onSpawn = (f) => writeFileSync(f, `${INIT}\n${delta("Půl")}\n`);

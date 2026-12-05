@@ -145,6 +145,8 @@ type TurnRunOutcome = "done" | "error" | "started";
 /** How often a detached turn's liveness is checked (no `close` event after a re-attach). */
 const DURABLE_POLL_MS = 500;
 const DURABLE_FINGERPRINT_MS = 15_000;
+/** A provisional (pid 0) turn record counts as a running turn for this long. */
+const PROVISIONAL_BUSY_MS = 60_000;
 
 /** Hard ceiling on one turn; a stuck `claude` is killed and the turn ends in error. */
 const TURN_TIMEOUT_MS = 120_000;
@@ -499,6 +501,11 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     // One turn per conversation. Check-and-claim is synchronous (no await between them),
     // so of two near-simultaneous sends exactly one claims and the other queues.
     if (this.isConversationBusy(conversationId)) return this.enqueue(conversationId, entry);
+    // A secondary must not start a turn the primary is running: persist the message for the primary.
+    if (!isPrimaryInstance() && (await this.isBusy(conversationId))) {
+      return this.enqueue(conversationId, entry);
+    }
+    if (this.isConversationBusy(conversationId)) return this.enqueue(conversationId, entry);
     this.reserved.set(conversationId, turnId);
     let waiting: { queue: QueuedTurn[]; held: boolean };
     try {
@@ -617,6 +624,9 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
    * turn. Returns whether a turn was started.
    */
   private async drainQueue(conversationId: string): Promise<boolean> {
+    if (this.isConversationBusy(conversationId)) return false;
+    // On a secondary the primary's running turn owns the queue: leave it persisted.
+    if (!isPrimaryInstance() && (await this.isBusy(conversationId))) return false;
     if (this.isConversationBusy(conversationId)) return false;
     const claim = collisionResistantId("claim");
     this.reserved.set(conversationId, claim);
@@ -1664,12 +1674,11 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       };
       await turns.create(provisional);
       ({ pid } = this.createDetachedProcess(command, args, cwd, env, outputFile));
-      const record: ChatTurnRecord = {
-        ...provisional,
-        pid,
-        pidFingerprint: (await processFingerprint(pid)) ?? "",
-      };
-      await turns.update(turnId, { pid: record.pid, pidFingerprint: record.pidFingerprint });
+      // The pid goes to disk BEFORE the slow `ps`, so a kill right after the spawn leaves it.
+      await turns.update(turnId, { pid });
+      const pidFingerprint = (await processFingerprint(pid)) ?? "";
+      await turns.update(turnId, { pidFingerprint });
+      const record: ChatTurnRecord = { ...provisional, pid, pidFingerprint };
       await this.attachDurable(record, true, true);
     } catch (error) {
       if (pid) {
@@ -1906,6 +1915,25 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       ...d.pipeline.snapshot(),
       startedAt: d.record.startedAt,
     };
+  }
+
+  /**
+   * Busy across instances: {@link isConversationBusy}, plus — on a secondary, whose memory
+   * knows nothing of the primary's turns — a `running` turn record of the conversation
+   * whose process is not proven dead (a provisional record counts while it is young).
+   */
+  async isBusy(conversationId: string): Promise<boolean> {
+    if (this.isConversationBusy(conversationId)) return true;
+    if (isPrimaryInstance() || !this.turns) return false;
+    for (const record of await this.turns.list().catch(() => [] as ChatTurnRecord[])) {
+      if (record.conversationId !== conversationId || record.status !== "running") continue;
+      if (record.pid <= 0) {
+        if (Date.now() - Date.parse(record.startedAt) < PROVISIONAL_BUSY_MS) return true;
+        continue;
+      }
+      if ((await this.turns.liveness(record)) !== "dead") return true;
+    }
+    return false;
   }
 
   /** True while a turn (interactive or remote) is running or claimed for the conversation. */
