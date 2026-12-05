@@ -69,12 +69,27 @@ export class ChatTurnStore {
     }
   }
 
-  async update(turnId: string, patch: Partial<ChatTurnRecord>): Promise<ChatTurnRecord | null> {
-    const current = await this.get(turnId);
-    if (!current) return null;
-    const next = { ...current, ...patch, turnId };
-    await this.write(next);
-    return next;
+  /** Per-turn tail of the update chain: serialises read-modify-write per turnId. */
+  private readonly updateChains = new Map<string, Promise<unknown>>();
+
+  update(turnId: string, patch: Partial<ChatTurnRecord>): Promise<ChatTurnRecord | null> {
+    const prev = this.updateChains.get(turnId) ?? Promise.resolve();
+    const run = prev
+      .catch(() => undefined)
+      .then(async () => {
+        const current = await this.get(turnId);
+        if (!current) return null;
+        const next = { ...current, ...patch, turnId };
+        await this.write(next);
+        return next;
+      });
+    this.updateChains.set(turnId, run);
+    void run
+      .catch(() => undefined)
+      .then(() => {
+        if (this.updateChains.get(turnId) === run) this.updateChains.delete(turnId);
+      });
+    return run;
   }
 
   async list(): Promise<ChatTurnRecord[]> {

@@ -1,4 +1,8 @@
 import { promises as fs } from "node:fs";
+import { StringDecoder } from "node:string_decoder";
+import { Logger } from "@nestjs/common";
+
+const logger = new Logger("tailFile");
 
 /**
  * Tails an append-only file, emitting whole lines in order from byte 0. A trailing
@@ -13,6 +17,16 @@ export function tailFile(
   const pollMs = opts.pollMs ?? 150;
   let offset = 0;
   let buffer = "";
+  const decoder = new StringDecoder("utf8");
+
+  const emit = (line: string): void => {
+    if (stopped) return;
+    try {
+      onLine(line);
+    } catch (err) {
+      logger.warn(`onLine handler threw: ${(err as Error).message}`);
+    }
+  };
   let stopped = false;
   let timer: NodeJS.Timeout | undefined;
   let inflight: Promise<void> = Promise.resolve();
@@ -26,12 +40,12 @@ export function tailFile(
       const chunk = Buffer.alloc(size - offset);
       const { bytesRead } = await handle.read(chunk, 0, chunk.length, offset);
       offset += bytesRead;
-      buffer += chunk.toString("utf8", 0, bytesRead);
+      buffer += decoder.write(chunk.subarray(0, bytesRead));
       let nl = buffer.indexOf("\n");
       while (nl !== -1) {
         const line = buffer.slice(0, nl);
         buffer = buffer.slice(nl + 1);
-        if (!stopped) onLine(line);
+        emit(line);
         nl = buffer.indexOf("\n");
       }
     } catch {
@@ -59,10 +73,11 @@ export function tailFile(
   return {
     async drain() {
       await enqueue();
+      buffer += decoder.end();
       if (buffer.length > 0) {
         const rest = buffer;
         buffer = "";
-        if (!stopped) onLine(rest);
+        emit(rest);
       }
     },
     async stop() {

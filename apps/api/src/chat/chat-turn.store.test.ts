@@ -67,4 +67,15 @@ describe("ChatTurnStore", () => {
     expect(await store.isLive(record({ pidFingerprint: "Thu Jan  1 00:00:00 1970" }))).toBe(false);
     expect(await store.isLive(record({ pid: 2 ** 22 + 12345, pidFingerprint: fp! }))).toBe(false);
   });
+
+  it("serialises concurrent updates of different fields", async () => {
+    await store.create(record());
+    await Promise.all([
+      store.update("t1", { eventServerPid: 42 }),
+      store.update("t1", { status: "settled", outcome: "done" }),
+      store.update("t1", { cwd: "/w" }),
+    ]);
+    const r = await store.get("t1");
+    expect(r).toMatchObject({ eventServerPid: 42, status: "settled", outcome: "done", cwd: "/w" });
+  });
 });

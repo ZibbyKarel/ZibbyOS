@@ -58,4 +58,36 @@ describe("tailFile", () => {
     await sleep(60);
     expect(lines).toEqual(["a"]);
   });
+
+  it("does not corrupt a multi-byte char split across two appends", async () => {
+    const lines: string[] = [];
+    const bytes = Buffer.from("žluťoučký 😀\n", "utf8");
+    const cut = bytes.indexOf(0xc5) + 1; // mid "ž"
+    const emojiCut = bytes.length - 3; // mid emoji
+    await fs.writeFile(file, bytes.subarray(0, cut));
+    const t = tailFile(file, (l) => lines.push(l), { pollMs: 10 });
+    await sleep(40);
+    await fs.appendFile(file, bytes.subarray(cut, emojiCut));
+    await sleep(40);
+    await fs.appendFile(file, bytes.subarray(emojiCut));
+    await sleep(60);
+    expect(lines).toEqual(["žluťoučký 😀"]);
+    await t.stop();
+  });
+
+  it("keeps going when onLine throws", async () => {
+    const lines: string[] = [];
+    await fs.writeFile(file, "a\nb\n");
+    const t = tailFile(
+      file,
+      (l) => {
+        lines.push(l);
+        if (l === "a") throw new Error("boom");
+      },
+      { pollMs: 10 },
+    );
+    await sleep(60);
+    expect(lines).toEqual(["a", "b"]);
+    await t.stop();
+  });
 });
