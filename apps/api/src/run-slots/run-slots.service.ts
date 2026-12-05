@@ -18,10 +18,8 @@ export type RunSlot = () => void;
  * is queued by the scheduler, which re-drains on {@link onFreed}. The global cap is
  * read live, so a raised cap admits queued work immediately.
  *
- * ponytail: in-memory count — a run that survives an API restart (a parked
- * workflow) is not counted until it ends, so the limit can briefly over-admit
- * after a reboot; rebuild `held` from the runners' registries at boot if that
- * ever matters.
+ * The count is in-memory: at boot `TaskSchedulerService.holdSurvivorSlots` re-takes a slot for
+ * every dispatched run that survived the restart and is still working, before the queues drain.
  */
 @Injectable()
 export class RunSlots implements OnModuleDestroy {

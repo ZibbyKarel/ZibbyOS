@@ -929,8 +929,9 @@ and the matching `workflow-gate` / `workflow-output` approval resumes them after
 restart.
 
 A restart also drops every in-memory run slot — a stage whose child died while the API
-was down settles `interrupted`, and a reattached or resumed run is not counted against
-the limit until it is dispatched again.
+was down settles `interrupted`. A reattached run that is still `running` (or `paused-limit`)
+is counted again: at boot the task scheduler re-takes a slot for every dispatched task whose
+run is still working, before it drains the queues, and releases it when the run settles.
 
 <!-- ZibbyOS ZB-05a (2026-09-25): recordArtifact gains the chain-step emitter (fail-soft, like the scout emission). -->
 

@@ -1351,7 +1351,9 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
       const run = h.service.get(ghostId);
       expect(run.status).toBe("running");
       expect(run.currentStage).toBe("build");
-      // Adoption re-emits `running` (the task scheduler re-takes the run slot from it).
+      // Adoption re-emits `running`. (Counting the survivor against the run slots is NOT done from
+      // this event: the task scheduler re-takes the slots of dispatched, still-running runs from
+      // the task records at boot, see `holdSurvivorSlots`.)
       await vi.waitFor(() => expect(emitted).toContain("running"));
       // The adopted stage is still alive: nothing dispatched yet.
       expect(calls.phases).toEqual([]);

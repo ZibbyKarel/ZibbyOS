@@ -588,6 +588,13 @@ below, same round-robin / FIFO fairness):
   auto-resume, a sub-run mirror) best-effort re-takes a slot (`reclaimOnRunning`), over-
   admitting rather than leaving it uncounted.
 
+**Survivors of a restart are counted.** Slots are in-memory and start empty at boot. After the
+outcome sweep and **before** the boot queue drain, `holdSurvivorSlots` takes a slot (`tryTake`,
+else an uncounted one) for every dispatched, non-immediate task whose run is still `running` or
+`paused-limit`, recorded by run ref so the run's terminal status releases it. A parked or
+approval-waiting run holds none. So with `maxConcurrentRuns = N` and N survivors the boot drain
+starts nothing until one settles.
+
 **Chain workflows and slots.** Sub-runs of a `workflow` / `parallel` phase take **no slot of
 their own** — only the top-level run is dispatched through the scheduler, so a parent
 waiting on its children can never deadlock against them for a slot. While a child works the

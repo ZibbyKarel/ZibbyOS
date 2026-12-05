@@ -2651,6 +2651,31 @@ describe("Task 3c — project-capacity lock closes the budget check→record rac
     expect(agentRunner.start).toHaveBeenCalledTimes(1);
   });
 
+  it("boot: surviving running runs hold their slots, so the boot drain starts nothing until one settles", async () => {
+    const { onRunStatusListener } = makeService(null, 1);
+    const survivorId = storage.newId();
+    await storage.createDispatched(
+      survivorId,
+      { text: "survivor" },
+      "writer_9",
+      { kind: "agent", id: "writer", name: "Writer" },
+      Date.now(),
+    );
+    const queuedId = storage.newId();
+    await storage.createQueued(queuedId, { text: "waiting", title: "W" }, undefined, Date.now());
+    const survivor = agentRun({ runId: "writer_9", status: "running", taskId: survivorId });
+    agentRunner.get.mockReturnValue(survivor);
+
+    service.onApplicationBootstrap();
+    await new Promise((r) => setTimeout(r, 150));
+    expect(agentRunner.start).not.toHaveBeenCalled();
+    expect((await storage.get(queuedId)).status).toBe("queued");
+
+    // the survivor settles: its slot frees and exactly the queued task starts
+    onRunStatusListener()?.(agentRun({ runId: "writer_9", status: "done", taskId: survivorId }));
+    await vi.waitFor(() => expect(agentRunner.start).toHaveBeenCalledTimes(1));
+  });
+
   it("slot TOCTOU (#8): two concurrent SYNCHRONOUS creates under a global cap of 1 dispatch exactly one, queue the other", async () => {
     makeService({ id: PROJECT_ID, name: "Proj" }, 1);
 
