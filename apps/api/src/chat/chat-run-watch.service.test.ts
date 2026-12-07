@@ -1,6 +1,7 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
+import { Logger } from "@nestjs/common";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatRunWatchService } from "./chat-run-watch.service";
 import { ChatRunWatchStore } from "./chat-run-watch.store";
@@ -51,7 +52,7 @@ describe("ChatRunWatchService", () => {
 
   it("a terminal status resumes the chat once (remote profile, run-watch origin), even on a duplicate event", async () => {
     const { svc, sendMessage, emit } = await setup();
-    await svc.onModuleInit();
+    svc.onModuleInit();
     expect(await svc.watch(input)).toEqual({ ok: true, firedNow: false });
     emit("run1", "running");
     await flush();
@@ -91,7 +92,8 @@ describe("ChatRunWatchService", () => {
     const { svc, store, sendMessage, runs } = await setup();
     await store.add({ conversationId: "c1", runRef: "run1", then: "t", chain: 2 });
     runs.run1 = "interrupted";
-    await svc.onModuleInit();
+    svc.onModuleInit();
+    await svc.onApplicationBootstrap();
     await flush();
     expect(sendMessage).toHaveBeenCalledTimes(1);
     expect(sendMessage.mock.calls[0]?.[3]).toEqual({ origin: "run-watch", chain: 2 });
@@ -100,10 +102,55 @@ describe("ChatRunWatchService", () => {
 
   it("a failing sendMessage is logged, not thrown, and the watch is gone", async () => {
     const { svc, store, emit } = await setup({ sendRejects: true });
-    await svc.onModuleInit();
+    const logged = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+    svc.onModuleInit();
     await svc.watch(input);
     emit("run1", "done");
     await flush();
+    expect(await store.pending()).toEqual([]);
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining("continuation of c1 failed"));
+    logged.mockRestore();
+  });
+
+  it("boot sweep drops a watch whose run no longer exists and sends nothing", async () => {
+    const { svc, store, sendMessage, runs } = await setup();
+    await store.add({ conversationId: "c1", runRef: "run1", then: "t", chain: 1 });
+    delete runs.run1;
+    await svc.onApplicationBootstrap();
+    await flush();
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(await store.pending()).toEqual([]);
+  });
+
+  it("the sweep runs on application bootstrap, not on module init", async () => {
+    const { svc, store, sendMessage, runs } = await setup();
+    await store.add({ conversationId: "c1", runRef: "run1", then: "t", chain: 1 });
+    runs.run1 = "done";
+    svc.onModuleInit();
+    await flush();
+    expect(sendMessage).not.toHaveBeenCalled();
+    await svc.onApplicationBootstrap();
+    await flush();
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses an empty conversationId and stores nothing", async () => {
+    const { svc, store } = await setup();
+    expect((await svc.watch({ ...input, conversationId: "" })).ok).toBe(false);
+    expect(await store.pending()).toEqual([]);
+  });
+
+  it("fires when the run ends between the lookup and the add", async () => {
+    const { svc, store, sendMessage, runs } = await setup();
+    const add = store.add.bind(store);
+    vi.spyOn(store, "add").mockImplementation(async (w) => {
+      const added = await add(w);
+      runs.run1 = "done";
+      return added;
+    });
+    expect(await svc.watch(input)).toEqual({ ok: true, firedNow: false });
+    await flush();
+    expect(sendMessage).toHaveBeenCalledTimes(1);
     expect(await store.pending()).toEqual([]);
   });
 
@@ -114,7 +161,8 @@ describe("ChatRunWatchService", () => {
       initInstanceRole({ port: 0 });
       const { svc, store, sendMessage, listeners } = await setup();
       await store.add({ conversationId: "c1", runRef: "run1", then: "t", chain: 1 });
-      await svc.onModuleInit();
+      svc.onModuleInit();
+      await svc.onApplicationBootstrap();
       expect(listeners).toHaveLength(0);
       expect(sendMessage).not.toHaveBeenCalled();
     } finally {

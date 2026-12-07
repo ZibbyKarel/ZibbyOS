@@ -1,4 +1,10 @@
-import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import {
+  Injectable,
+  Logger,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from "@nestjs/common";
 import { AgentRunnerService } from "../agents/agent-runner.service";
 import { LoopRunnerService } from "../loops/loop-runner.service";
 import { isPrimaryInstance } from "../shared/instance-role";
@@ -26,7 +32,7 @@ export type WatchResult = { ok: true; firedNow: boolean } | { ok: false; error: 
  * queued by `ChatSessionService.sendMessage`.
  */
 @Injectable()
-export class ChatRunWatchService implements OnModuleInit, OnModuleDestroy {
+export class ChatRunWatchService implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(ChatRunWatchService.name);
   private unsubscribes: Array<() => void> = [];
 
@@ -38,7 +44,7 @@ export class ChatRunWatchService implements OnModuleInit, OnModuleDestroy {
     private readonly loops: LoopRunnerService,
   ) {}
 
-  async onModuleInit(): Promise<void> {
+  onModuleInit(): void {
     if (!isPrimaryInstance()) return;
     this.unsubscribes = [
       this.agents.onRunStatus((r) => this.onStatus(r.runId, r.status, TERMINAL_AGENT)),
@@ -47,10 +53,19 @@ export class ChatRunWatchService implements OnModuleInit, OnModuleDestroy {
       ),
       this.loops.onRunStatus((r) => this.onStatus(r.loopRunId, r.status, TERMINAL_LOOP)),
     ];
-    // Boot sweep: a run that ended while the API was down never emitted to us.
+  }
+
+  /**
+   * Boot sweep: a run that ended while the API was down never emitted to us. Runs after every
+   * onModuleInit, so ChatSessionService has re-attached detached turns before we send.
+   */
+  async onApplicationBootstrap(): Promise<void> {
+    if (!isPrimaryInstance()) return;
     for (const w of await this.store.pending()) {
       const run = this.lookup(w.runRef);
-      if (run?.terminal) await this.fire(w.runRef, run.status);
+      if (!run)
+        await this.store.take(w.runRef); // the run is gone — the watch can never fire
+      else if (run.terminal) void this.fire(w.runRef, run.status);
     }
   }
 
@@ -70,6 +85,7 @@ export class ChatRunWatchService implements OnModuleInit, OnModuleDestroy {
     if (input.then.length > MAX_THEN_LENGTH) {
       return { ok: false, error: `Text „then“ má max ${MAX_THEN_LENGTH} znaků.` };
     }
+    if (!input.conversationId) return { ok: false, error: "Chybí konverzace pro čekání na běh." };
     const run = this.lookup(input.runRef);
     if (!run) return { ok: false, error: `Běh ${input.runRef} neexistuje.` };
     if (run.terminal) {
@@ -83,6 +99,9 @@ export class ChatRunWatchService implements OnModuleInit, OnModuleDestroy {
       };
     }
     await this.store.add(input);
+    // The run may have ended between the lookup and the add; nothing would emit again.
+    const again = this.lookup(input.runRef);
+    if (again?.terminal) void this.fire(input.runRef, again.status);
     return { ok: true, firedNow: false };
   }
 

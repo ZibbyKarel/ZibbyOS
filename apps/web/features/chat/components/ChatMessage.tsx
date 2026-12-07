@@ -138,6 +138,7 @@ export function ChatMessage({
         data-testid={ChatMessageTestId.RunWatchNotice}
         direction="row"
         gap="75"
+        role="note"
       >
         <Icon name="clock" size="sm" />
         <Typography as="span" size="xs" type="note" variant="tertiary">
