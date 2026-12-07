@@ -54,6 +54,11 @@ export default async function globalSetup(): Promise<void> {
     })
     .catch(() => {});
 
+  // Name this instance (todo-38): an unnamed one opens every page under the
+  // non-dismissable "Name this computer" dialog. Through the API, so the store keeps
+  // its instance id and any other keys of `.e2e-data/machine/config.json`.
+  await ctx.put("/api/machine/config", { data: { name: "e2e" } }).catch(() => {});
+
   // Drain any pending approvals BEFORE seeding. `.e2e-data` (agent-runs, approvals)
   // persists across runs and isn't reset here, so without this a repeated `pnpm e2e`
   // accumulates stale gated-agent approvals (the queue grows to 2, 3, … cards and

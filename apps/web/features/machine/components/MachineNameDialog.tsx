@@ -26,7 +26,8 @@ function NameForm({ hostname }: { hostname: string }) {
   const t = useTranslations("machineName");
   const tc = useTranslations("common");
   const update = useUpdateMachineConfigMutation();
-  const [name, setName] = useState(hostname);
+  // maxLength does not cap a value set in code; a longer hostname would 400 on save.
+  const [name, setName] = useState(hostname.slice(0, 64));
   const trimmed = name.trim();
 
   return (
@@ -35,7 +36,8 @@ function NameForm({ hostname }: { hostname: string }) {
       actions={
         <Button
           data-testid={MachineNameDialogTestId.Save}
-          disabled={!trimmed || update.isPending}
+          // Stays disabled after success until the refetched identity unmounts the dialog.
+          disabled={!trimmed || update.isPending || update.isSuccess}
           intent="primary"
           loading={update.isPending}
           onClick={() => update.mutate({ body: { name: trimmed } })}

@@ -7,9 +7,10 @@ import { MachineNameDialog, MachineNameDialogTestId } from "./MachineNameDialog"
 type Identity = { id: string; name: string | null; hostname: string } | undefined;
 let mockIdentity: Identity;
 const mutate = vi.fn();
+let mockSuccess = false;
 vi.mock("../queries", () => ({ useMachineIdentityQuery: () => ({ data: mockIdentity }) }));
 vi.mock("../mutations", () => ({
-  useUpdateMachineConfigMutation: () => ({ mutate, isPending: false }),
+  useUpdateMachineConfigMutation: () => ({ mutate, isPending: false, isSuccess: mockSuccess }),
 }));
 
 const ID = "3f2b8c1e-4d5a-4b6c-8e9f-0a1b2c3d4e5f";
@@ -17,6 +18,7 @@ const ID = "3f2b8c1e-4d5a-4b6c-8e9f-0a1b2c3d4e5f";
 describe("MachineNameDialog (todo-38)", () => {
   beforeEach(() => {
     mutate.mockReset();
+    mockSuccess = false;
     mockIdentity = { id: ID, name: null, hostname: "Karels-MacBook-Pro" };
   });
 
@@ -42,6 +44,18 @@ describe("MachineNameDialog (todo-38)", () => {
     await userEvent.type(input, " Kancelář ");
     await userEvent.click(screen.getByTestId(MachineNameDialogTestId.Save));
     expect(mutate).toHaveBeenCalledWith({ body: { name: "Kancelář" } });
+  });
+
+  it("keeps Save disabled after a successful save until the identity refetch closes it", () => {
+    mockSuccess = true;
+    renderWithProviders(<MachineNameDialog />);
+    expect(screen.getByTestId(MachineNameDialogTestId.Save)).toBeDisabled();
+  });
+
+  it("caps a long hostname prefill at 64 characters", () => {
+    mockIdentity = { id: ID, name: null, hostname: "h".repeat(80) };
+    renderWithProviders(<MachineNameDialog />);
+    expect(screen.getByTestId(MachineNameDialogTestId.Input)).toHaveValue("h".repeat(64));
   });
 
   it("renders nothing once named or before the identity loads", () => {
