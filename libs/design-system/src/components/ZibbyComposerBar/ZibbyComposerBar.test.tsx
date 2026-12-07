@@ -14,7 +14,7 @@ describe("ZibbyComposerBar", () => {
     const root = screen.getByTestId(ZibbyComposerBarTestId.Root);
     expect(root).toHaveRole("group");
     expect(root).toHaveAccessibleName("Composer");
-    expect(root).toHaveClass("items-end");
+    expect(root).toHaveClass("items-end", "rounded-[18px]");
     expect(screen.getByTestId(ZibbyComposerBarTestId.Leading)).toHaveTextContent("L");
     expect(screen.getByTestId(ZibbyComposerBarTestId.Middle)).toHaveClass("flex-1", "min-w-0");
     expect(screen.getByTestId(ZibbyComposerBarTestId.Middle)).toHaveTextContent("M");

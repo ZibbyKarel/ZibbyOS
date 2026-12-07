@@ -6,7 +6,11 @@ import { ZibbyFooter, ZibbyFooterTestId } from "./ZibbyFooter";
 describe("ZibbyFooter", () => {
   it("renders start and end slots", () => {
     render(<ZibbyFooter end="Esc zavře" start="Hlas zapnutý" />);
-    expect(screen.getByTestId(ZibbyFooterTestId.Root)).toHaveClass("flex-wrap");
+    expect(screen.getByTestId(ZibbyFooterTestId.Root)).toHaveClass(
+      "flex-wrap",
+      "gap-3",
+      "text-[11.5px]",
+    );
     expect(screen.getByTestId(ZibbyFooterTestId.Start)).toHaveTextContent("Hlas zapnutý");
     expect(screen.getByTestId(ZibbyFooterTestId.End)).toHaveTextContent("Esc zavře");
   });

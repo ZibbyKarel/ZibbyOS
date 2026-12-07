@@ -836,6 +836,25 @@ export {
   type ZibbyComposerInputProps,
 } from "./components/ZibbyComposerBar/ZibbyComposerBar";
 export {
+  ZibbyQueue,
+  ZibbyQueueRow,
+  ZibbyQueueTestId,
+  type ZibbyQueueProps,
+  type ZibbyQueueRowProps,
+} from "./components/ZibbyQueue/ZibbyQueue";
+export {
+  ZibbyContextChip,
+  ZibbyContextChipTestId,
+  type ZibbyContextChipProps,
+} from "./components/ZibbyContextChip/ZibbyContextChip";
+export {
+  ZibbySendButton,
+  ZibbyStopButton,
+  ZibbyComposerButtonsTestId,
+  type ZibbySendButtonProps,
+  type ZibbyStopButtonProps,
+} from "./components/ZibbyComposerButtons/ZibbyComposerButtons";
+export {
   ZibbyFooter,
   ZibbyFooterTestId,
   type ZibbyFooterProps,

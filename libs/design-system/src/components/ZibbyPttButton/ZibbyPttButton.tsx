@@ -16,8 +16,8 @@ export enum ZibbyPttButtonTestId {
 export interface ZibbyPttButtonProps {
   /** `hold`: press = start, release/leave/cancel = end (Enter/Space too). `tap`: click toggles. Default `hold`. */
   mode?: "hold" | "tap";
-  /** `md` = 48 px pill with label, `lg` = 76 px round phone button (label content is not shown). Default `md`. */
-  size?: "md" | "lg";
+  /** `sm` = 38 px round mic disc (dock, no label), `md` = 48 px pill with label, `lg` = 76 px round phone button (label content is not shown). Default `md`. */
+  size?: "sm" | "md" | "lg";
   /** Controlled talking state. Omitted → the button tracks it itself. */
   active?: boolean;
   /** Live mic level 0–1; drives the waveform bars instead of the looping animation. */
@@ -109,6 +109,7 @@ export function ZibbyPttButton({
   };
 
   const large = size === "lg";
+  const small = size === "sm";
   return (
     <button
       aria-label={label}
@@ -117,16 +118,22 @@ export function ZibbyPttButton({
         "select-none touch-none border text-ink",
         focusRing,
         "disabled:cursor-not-allowed disabled:opacity-50",
-        large
-          ? "grid h-[76px] w-[76px] place-items-center rounded-full border-2"
-          : "inline-flex h-12 items-center gap-[10px] whitespace-nowrap rounded-full pl-[6px] pr-4 font-medium",
-        large
+        small
+          ? "relative grid h-[38px] w-[38px] flex-none place-items-center rounded-full"
+          : large
+            ? "grid h-[76px] w-[76px] place-items-center rounded-full border-2"
+            : "inline-flex h-12 items-center gap-[10px] whitespace-nowrap rounded-full pl-[6px] pr-4 font-medium",
+        small
           ? talking
-            ? "border-state-think bg-[color-mix(in_srgb,var(--color-state-think)_20%,var(--color-panel-2))] shadow-[0_0_0_8px_color-mix(in_srgb,var(--color-state-think)_12%,transparent)]"
-            : "border-line-2 bg-panel-2"
-          : talking
-            ? "border-[color-mix(in_srgb,var(--color-state-think)_60%,transparent)] bg-[color-mix(in_srgb,var(--color-state-think)_16%,var(--color-panel-2))]"
-            : "border-line-2 bg-panel-2",
+            ? "border-state-think bg-state-think/20"
+            : "border-line-2 bg-panel-2 hover:border-state-think"
+          : large
+            ? talking
+              ? "border-state-think bg-[color-mix(in_srgb,var(--color-state-think)_20%,var(--color-panel-2))] shadow-[0_0_0_8px_color-mix(in_srgb,var(--color-state-think)_12%,transparent)]"
+              : "border-line-2 bg-panel-2"
+            : talking
+              ? "border-[color-mix(in_srgb,var(--color-state-think)_60%,transparent)] bg-[color-mix(in_srgb,var(--color-state-think)_16%,var(--color-panel-2))]"
+              : "border-line-2 bg-panel-2",
       )}
       data-testid={testId}
       disabled={disabled}
@@ -142,7 +149,9 @@ export function ZibbyPttButton({
       ref={ref}
       type="button"
     >
-      {large ? (
+      {small ? (
+        <Icon name="mic" size="md" />
+      ) : large ? (
         <Icon name="mic" size="xl" />
       ) : (
         <>

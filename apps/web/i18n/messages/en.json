@@ -1254,6 +1254,8 @@
       "placeholderAttached": "Say what to do with these…",
       "send": "Send",
       "queueLabel": "Queued messages",
+      "queueTitle": "Queue · {count}",
+      "queueHeldRow": "Held until you resume",
       "queueHeld": "Queue held. Nothing is sent until you resume it.",
       "queueRemove": "Remove from queue",
       "queueSend": "Send now",
@@ -3139,9 +3141,9 @@
     },
     "dock": {
       "launcher": "Open chat",
-      "aboutChip": "About: {label}",
+      "aboutLabel": "About",
       "clearAbout": "Remove the context",
-      "targetExplicit": "→ {name}",
+      "targetLabel": "Target",
       "clearTarget": "Clear the target (back to automatic routing)",
       "empty": "Ask anything, or hand over a task."
     },

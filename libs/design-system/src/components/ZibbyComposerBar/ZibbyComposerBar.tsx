@@ -22,7 +22,7 @@ export interface ZibbyComposerBarProps {
   ref?: Ref<HTMLDivElement>;
 }
 
-/** The raised composer container (`.zc`). Items align to the bottom when the editor grows beyond one line. Top margin is the consumer's. */
+/** The raised composer container (`.cmp`, radius 18). Items align to the bottom when the editor grows beyond one line. Top margin is the consumer's. */
 export function ZibbyComposerBar({
   leading,
   children,
@@ -35,7 +35,7 @@ export function ZibbyComposerBar({
   return (
     <div
       aria-label={label}
-      className="flex items-end gap-[10px] rounded-[22px] border border-line-2 bg-panel p-2 shadow-[var(--shadow-pop)] focus-within:border-ink-3"
+      className="flex items-end gap-[10px] rounded-[18px] border border-line-2 bg-panel p-2 shadow-[var(--shadow-pop)] transition-colors focus-within:border-ink/30 motion-reduce:transition-none"
       data-testid={testId}
       ref={ref}
       role={label ? "group" : undefined}
@@ -77,7 +77,7 @@ export function ZibbyComposerInput({ ref, ...rest }: ZibbyComposerInputProps) {
       data-testid={ZibbyComposerBarTestId.Input}
       type="text"
       {...rest}
-      className="h-10 w-full min-w-0 border-0 bg-transparent px-1.5 text-[14px] text-ink outline-none placeholder:text-ink-3"
+      className="h-10 w-full min-w-0 border-0 bg-transparent px-1.5 text-[15px] text-ink outline-none placeholder:text-ink-3"
       ref={ref}
     />
   );

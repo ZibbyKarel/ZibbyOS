@@ -121,4 +121,15 @@ describe("ZibbyPttButton", () => {
     expect(screen.queryByTestId(ZibbyPttButtonTestId.Label)).toBeNull();
     expect(root()).toHaveAccessibleName("Drž a mluv");
   });
+
+  it("sm size renders the 38 px round dock disc without label", () => {
+    render(
+      <ZibbyPttButton label="Drž a mluv" size="sm">
+        hidden
+      </ZibbyPttButton>,
+    );
+    expect(root()).toHaveClass("h-[38px]", "w-[38px]", "rounded-full");
+    expect(screen.queryByTestId(ZibbyPttButtonTestId.Label)).toBeNull();
+    expect(root()).toHaveAccessibleName("Drž a mluv");
+  });
 });

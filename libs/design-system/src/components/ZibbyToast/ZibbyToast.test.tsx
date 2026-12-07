@@ -8,6 +8,7 @@ describe("ZibbyToast", () => {
   it("renders the message as a status", () => {
     render(<ZibbyToast message="Conversation deleted" />);
     const root = screen.getByTestId(ZibbyToastTestId.Root);
+    expect(root).toHaveClass("h-10", "rounded-[12px]");
     expect(root).toHaveRole("status");
     expect(screen.getByTestId(ZibbyToastTestId.Message)).toHaveTextContent("Conversation deleted");
   });

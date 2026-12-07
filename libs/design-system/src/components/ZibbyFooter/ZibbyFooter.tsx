@@ -24,7 +24,7 @@ export function ZibbyFooter({
 }: ZibbyFooterProps) {
   return (
     <div
-      className="flex flex-wrap items-center gap-[10px] text-[12px] text-ink-3"
+      className="flex flex-wrap items-center gap-3 px-1 text-[11.5px] text-ink-3"
       data-testid={testId}
       ref={ref}
     >

@@ -1254,6 +1254,8 @@
       "placeholderAttached": "Napiš, co s tím…",
       "send": "Odeslat",
       "queueLabel": "Zprávy ve frontě",
+      "queueTitle": "Fronta · {count}",
+      "queueHeldRow": "Pozastaveno, dokud ji nepustíš",
       "queueHeld": "Fronta je pozastavená. Nic se neodešle, dokud ji nepustíš.",
       "queueRemove": "Odebrat z fronty",
       "queueSend": "Odeslat teď",
@@ -3139,9 +3141,9 @@
     },
     "dock": {
       "launcher": "Otevřít chat",
-      "aboutChip": "O čem: {label}",
+      "aboutLabel": "O čem",
       "clearAbout": "Odebrat kontext",
-      "targetExplicit": "→ {name}",
+      "targetLabel": "Cíl",
       "clearTarget": "Zrušit cíl (zpět na automatické směrování)",
       "empty": "Zeptejte se na cokoli, nebo předejte úkol."
     },

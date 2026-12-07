@@ -4,8 +4,10 @@ import {
   StatusDotTestId,
   ZibbyArtifactRailTestId,
   ZibbyBubbleTestId,
+  ZibbyContextChipTestId,
   ZibbyHistoryPanelTestId,
   ZibbyOverlayTestId,
+  ZibbyQueueTestId,
   ZibbyToastTestId,
   ZibbyTopBarMenuTestId,
   ZibbyTopBarTestId,
@@ -319,7 +321,7 @@ describe("ZibbyHost — open / close", () => {
     renderHost();
     act(() => chat.open({ kind: "department", id: "dev", name: "Dev" }));
     await screen.findByTestId(ZibbyOverlayTestId.Root);
-    expect(screen.getByTestId(ZibbyContextChipsTestId.TargetChip)).toHaveTextContent("→ Dev");
+    expect(screen.getByTestId(ZibbyContextChipsTestId.TargetChip)).toHaveTextContent("Dev");
   });
 
   it("closes on Esc (history first) and on the close button", async () => {
@@ -1001,7 +1003,12 @@ describe("ZibbyHost — composer & voice", () => {
       chat.setAbout(about);
     });
     await openOverlay();
-    expect(screen.getByTestId(ZibbyContextChipsTestId.AboutChip)).toHaveTextContent("PR #47385");
+    const aboutChip = screen.getByTestId(ZibbyContextChipsTestId.AboutChip);
+    expect(within(aboutChip).getByTestId(ZibbyContextChipTestId.Label)).toHaveTextContent("O čem");
+    expect(within(aboutChip).getByTestId(ZibbyContextChipTestId.Text)).toHaveTextContent(
+      "PR #47385",
+    );
+    expect(within(aboutChip).getByRole("button")).toHaveAccessibleName(/\S/);
     await user.click(
       within(screen.getByTestId(ZibbyContextChipsTestId.TargetChip)).getByRole("button"),
     );
@@ -1292,6 +1299,10 @@ describe("ZibbyHost — queue and stop", () => {
     const items = within(strip).getAllByTestId(ZibbyComposerTestId.QueueItem);
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent("first later");
+    expect(within(items[0]!).getByTestId(ZibbyQueueTestId.Num)).toHaveTextContent("1");
+    expect(within(items[1]!).getByTestId(ZibbyQueueTestId.Num)).toHaveTextContent("2");
+    expect(within(strip).getByTestId(ZibbyQueueTestId.Header)).toHaveTextContent("2");
+    expect(items[0]).not.toHaveAttribute("data-held");
     expect(within(strip).queryByTestId(ZibbyComposerTestId.QueueSend)).not.toBeInTheDocument();
     await user.click(within(items[1]!).getByTestId(ZibbyComposerTestId.QueueRemove));
     expect(engine.removeQueued).toHaveBeenCalledWith("q2");
@@ -1305,6 +1316,7 @@ describe("ZibbyHost — queue and stop", () => {
     });
     renderHost();
     await openOverlay();
+    expect(screen.getByTestId(ZibbyComposerTestId.QueueItem)).toHaveAttribute("data-held", "true");
     await user.click(screen.getByTestId(ZibbyComposerTestId.QueueSend));
     expect(engine.resumeQueue).toHaveBeenCalledTimes(1);
   });

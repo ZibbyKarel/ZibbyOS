@@ -1,7 +1,7 @@
 "use client";
 
 import type { ChatAbout, TaskTarget } from "@zibby/contracts";
-import { Chip } from "@zibby/design-system";
+import { ZibbyContextChip } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 
 export enum ZibbyContextChipsTestId {
@@ -40,26 +40,24 @@ export function ZibbyContextChips({
   return (
     <>
       {about && (
-        <Chip
-          closable
+        <ZibbyContextChip
           closeLabel={t("dock.clearAbout")}
           data-testid={ZibbyContextChipsTestId.AboutChip}
+          label={t("dock.aboutLabel")}
           onClose={onClearAbout}
-          tone="working"
         >
-          {t("dock.aboutChip", { label: about.label })}
-        </Chip>
+          {about.label}
+        </ZibbyContextChip>
       )}
       {target && (
-        <Chip
-          closable
+        <ZibbyContextChip
           closeLabel={t("dock.clearTarget")}
           data-testid={ZibbyContextChipsTestId.TargetChip}
+          label={t("dock.targetLabel")}
           onClose={onClearTarget}
-          tone="thinking"
         >
-          {t("dock.targetExplicit", { name: targetLabel(target) })}
-        </Chip>
+          {targetLabel(target)}
+        </ZibbyContextChip>
       )}
     </>
   );
