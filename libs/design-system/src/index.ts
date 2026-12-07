@@ -603,6 +603,7 @@ export {
   ZibbyOverlay,
   ZibbyOverlayTestId,
   ZIBBY_OVERLAY_AUTOFOCUS_ATTR,
+  SIDE_RATIO_DEFAULT as ZIBBY_OVERLAY_SIDE_RATIO_DEFAULT,
 } from "./components/ZibbyOverlay/ZibbyOverlay";
 export type {
   ZibbyOverlayProps,

@@ -6,6 +6,7 @@ import {
   Button,
   CanvasCard,
   Kbd,
+  ZIBBY_OVERLAY_SIDE_RATIO_DEFAULT,
   ZibbyArtifactRail,
   type ZibbyArtifactRailItem,
   ZibbyOrb,
@@ -94,9 +95,9 @@ function readHistoryOpen(): boolean {
 function readCanvasRatio(): number {
   try {
     const n = Number(window.localStorage.getItem(CANVAS_RATIO_KEY));
-    return n > 0 && n < 1 ? n : 0.5;
+    return n > 0 && n < 1 ? n : ZIBBY_OVERLAY_SIDE_RATIO_DEFAULT;
   } catch {
-    return 0.5;
+    return ZIBBY_OVERLAY_SIDE_RATIO_DEFAULT;
   }
 }
 

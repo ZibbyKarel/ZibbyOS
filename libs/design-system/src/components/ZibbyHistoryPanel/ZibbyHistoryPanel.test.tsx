@@ -113,6 +113,16 @@ describe("ZibbyHistoryPanel", () => {
     expect(fns.onQueryChange).toHaveBeenCalledWith("");
   });
 
+  it("hides the row time while the hover actions cover it (only when the row has actions)", () => {
+    setup();
+    expect(screen.getByTestId(`${T.RowTime}-b`)).toHaveClass("group-hover:invisible");
+  });
+
+  it("keeps the row time when the row has no actions", () => {
+    setup({ onRename: undefined, onDelete: undefined });
+    expect(screen.getByTestId(`${T.RowTime}-b`)).not.toHaveClass("group-hover:invisible");
+  });
+
   it("labels row actions from templates and deletes", async () => {
     const user = userEvent.setup();
     const fns = setup({

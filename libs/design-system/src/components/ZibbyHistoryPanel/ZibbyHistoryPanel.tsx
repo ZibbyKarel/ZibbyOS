@@ -521,7 +521,12 @@ export function ZibbyHistoryPanel({
                         <Highlighted query={query} text={item.title} />
                       </span>
                       <span
-                        className="pt-[2px] font-mono text-[11px] text-ink-3"
+                        className={cn(
+                          "pt-[2px] font-mono text-[11px] text-ink-3",
+                          // The hover actions sit over it; hide it so nothing peeks out.
+                          (onRename || onDelete) &&
+                            "group-focus-within:invisible group-hover:invisible",
+                        )}
                         data-testid={`${ZibbyHistoryPanelTestId.RowTime}-${item.id}`}
                       >
                         {item.time}

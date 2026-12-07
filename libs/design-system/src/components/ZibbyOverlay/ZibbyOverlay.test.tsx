@@ -545,4 +545,47 @@ describe("ZibbyOverlay", () => {
       expect(screen.getByTestId(ZibbyOverlayTestId.Flyer).innerHTML).toContain("animate-zo-fx");
     });
   });
+
+  describe("visual parity with the mock", () => {
+    it("desktop layer is opaque: the backdrop paints the bg token, no see-through blur", () => {
+      render(<ZibbyOverlay {...base()} />);
+      const bd = screen.getByTestId(ZibbyOverlayTestId.Backdrop);
+      expect(bd.className).toContain("var(--color-bg)");
+      expect(bd.className).not.toContain("backdrop-blur");
+    });
+
+    it("the divider cell paints the bg token behind its hairline", () => {
+      render(<ZibbyOverlay {...base({ side: <b>p</b> })} />);
+      expect(screen.getByTestId(ZibbyOverlayTestId.Divider)).toHaveClass("bg-background");
+    });
+
+    it("the toast sits above the hint and suggestions rows, not just the dock", () => {
+      render(<ZibbyOverlay {...base({ hint: "hn", suggestions: "sg", toast: "ts" })} />);
+      const toast = screen.getByTestId(ZibbyOverlayTestId.Toast);
+      expect(screen.getByTestId(ZibbyOverlayTestId.Dock)).not.toContainElement(toast);
+      const anchor = toast.parentElement;
+      expect(anchor).toContainElement(screen.getByTestId(ZibbyOverlayTestId.Hint));
+      expect(anchor).toContainElement(screen.getByTestId(ZibbyOverlayTestId.Suggestions));
+      expect(anchor).toContainElement(screen.getByTestId(ZibbyOverlayTestId.Dock));
+    });
+
+    it("compact: the toast anchors above the bottom bar that holds the suggestions", () => {
+      render(<ZibbyOverlay {...base({ compact: true, suggestions: "sg", toast: "ts" })} />);
+      expect(screen.getByTestId(ZibbyOverlayTestId.Toast).parentElement).toContainElement(
+        screen.getByTestId(ZibbyOverlayTestId.Suggestions),
+      );
+    });
+
+    it("empty: the unused header orb slot takes no space", () => {
+      render(<ZibbyOverlay {...base({ empty: true })} />);
+      expect(screen.getByTestId(ZibbyOverlayTestId.HeaderOrb)).toHaveClass("hidden");
+    });
+
+    it("default split is the mock's 1fr : 1.25fr", () => {
+      render(<ZibbyOverlay {...base({ side: <b>p</b> })} />);
+      expect(screen.getByTestId(ZibbyOverlayTestId.Grid).style.gridTemplateColumns).toBe(
+        "minmax(0,1fr) 10px minmax(0,1.250fr)",
+      );
+    });
+  });
 });

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { useRef, useState } from "react";
+import { cn } from "../../utils/cn";
 import { Button } from "../Button/Button";
 import { CanvasCard } from "../CanvasCard/CanvasCard";
 import { CanvasPanel } from "../CanvasPanel/CanvasPanel";
@@ -128,11 +129,11 @@ function Demo({
         dropTitle="Drop files here"
         empty={empty}
         footer={
-          <>
+          <div className="flex items-center gap-2.5 text-[12px] text-ink-3">
             <span>Hold Space</span>
             <span className="flex-1" />
             <span>Esc closes</span>
-          </>
+          </div>
         }
         headerActions={
           <Button icon="plus" intent="ghost" size="sm">
@@ -295,8 +296,39 @@ const scenes = {
   compact: { compact: true, startHistoryOpen: false },
 } satisfies Record<string, DemoProps>;
 
-/** A: active conversation, open, history docked, rail at the right. */
-export const Overview: Story = { render: () => <Demo startOpen /> };
+const overviewScenes: { scene: keyof typeof scenes; title: string; height: number }[] = [
+  { scene: "active", title: "A · active conversation", height: 900 },
+  { scene: "split", title: "B · split with a side panel", height: 900 },
+  { scene: "needs", title: "Needs you · amber header", height: 900 },
+  { scene: "listening", title: "D · listening", height: 720 },
+  { scene: "empty", title: "E · empty conversation", height: 720 },
+  { scene: "compact", title: "Compact · phone", height: 780 },
+];
+
+/**
+ * The main states stacked. Each overlay is a full-screen portal with its own focus trap and Esc,
+ * so every scene renders in its own frame (the Playground story with that scene).
+ */
+export const Overview: Story = {
+  render: () => (
+    <div className="flex flex-col gap-6 bg-background p-6 text-ink">
+      {overviewScenes.map(({ scene, title, height }) => (
+        <section className="flex flex-col gap-2" key={scene}>
+          <h3 className="m-0 text-[13px] font-semibold text-ink-2">{title}</h3>
+          <iframe
+            className={cn(
+              "rounded-[18px] border border-line-2 bg-background",
+              scene === "compact" ? "w-[390px]" : "w-[1440px]",
+              height === 900 ? "h-[900px]" : height === 720 ? "h-[720px]" : "h-[780px]",
+            )}
+            src={`iframe.html?id=designsystem-zibbyoverlay--playground&viewMode=story&args=startOpen:!true;scene:${scene}`}
+            title={title}
+          />
+        </section>
+      ))}
+    </div>
+  ),
+};
 
 interface PlaygroundArgs {
   /** Mock sections: A active, B split, D listening, E empty, needs header, compact. */

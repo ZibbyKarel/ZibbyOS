@@ -122,7 +122,7 @@ export interface ZibbyOverlayProps {
   side?: ReactNode;
   /** `split` (default): chat left, panel right. `full`: panel spans the chat column, chat inert. */
   sideMode?: ZibbyOverlaySideMode;
-  /** Panel share of the chat + panel width, clamped to 0.35-0.65 (default 0.5). Seeds the divider. */
+  /** Panel share of the chat + panel width, clamped to 0.35-0.65 (default 5/9 = 1fr : 1.25fr). Seeds the divider. */
   sideRatio?: number;
   /** Fires while the divider is dragged / moved with the arrow keys (clamped). */
   onSideRatioChange?: (ratio: number) => void;
@@ -139,9 +139,14 @@ export type ZibbyOverlaySideMode = "split" | "full";
 export const SIDE_RATIO_MIN = 0.35;
 export const SIDE_RATIO_MAX = 0.65;
 const SIDE_RATIO_STEP = 0.02;
+/** The mock's split: chat 1fr, panel 1.25fr. */
+export const SIDE_RATIO_DEFAULT = 5 / 9;
 
 function clampRatio(r: number): number {
-  return Math.min(SIDE_RATIO_MAX, Math.max(SIDE_RATIO_MIN, Number.isFinite(r) ? r : 0.5));
+  return Math.min(
+    SIDE_RATIO_MAX,
+    Math.max(SIDE_RATIO_MIN, Number.isFinite(r) ? r : SIDE_RATIO_DEFAULT),
+  );
 }
 
 type Mode = "flight" | "pop" | "none";
@@ -220,7 +225,7 @@ export function ZibbyOverlay({
   compact = false,
   side,
   sideMode = "split",
-  sideRatio = 0.5,
+  sideRatio = SIDE_RATIO_DEFAULT,
   onSideRatioChange,
   onSideDismiss,
   pinned,
@@ -614,7 +619,12 @@ export function ZibbyOverlay({
       data-testid={ZibbyOverlayTestId.Header}
     >
       <div
-        className={cn("mx-0.5 shrink-0", compact ? "size-[26px]" : "size-[30px]")}
+        className={cn(
+          "mx-0.5 shrink-0",
+          compact ? "size-[26px]" : "size-[30px]",
+          // Empty: the orb is in the thread; the slot takes no space (mock E).
+          orbSlot === "empty" && "hidden",
+        )}
         data-placeholder={orbSlot === "dock"}
         data-testid={ZibbyOverlayTestId.HeaderOrb}
       >
@@ -724,14 +734,6 @@ export function ZibbyOverlay({
       )}
       data-testid={ZibbyOverlayTestId.Dock}
     >
-      {toast != null && (
-        <div
-          className={cn("absolute bottom-full left-1/2 z-[6] mb-2 -translate-x-1/2", fade)}
-          data-testid={ZibbyOverlayTestId.Toast}
-        >
-          {toast}
-        </div>
-      )}
       {voiceDock != null && (
         <div
           className={cn(
@@ -766,6 +768,16 @@ export function ZibbyOverlay({
           {footer}
         </div>
       )}
+    </div>
+  );
+
+  // Anchored above the whole bottom stack (hint + suggestions + dock), so it never covers them.
+  const toastEl = toast != null && (
+    <div
+      className={cn("absolute bottom-full left-1/2 z-[6] mb-2 -translate-x-1/2", fade)}
+      data-testid={ZibbyOverlayTestId.Toast}
+    >
+      {toast}
     </div>
   );
 
@@ -833,6 +845,7 @@ export function ZibbyOverlay({
               )}
               {!empty && suggestionsEl}
               {dock}
+              {toastEl}
             </div>
             {drop}
           </div>
@@ -842,8 +855,9 @@ export function ZibbyOverlay({
         <>
           <div
             className={cn(
-              "absolute inset-0 backdrop-blur-[10px] backdrop-saturate-[0.6]",
-              "bg-[color-mix(in_srgb,var(--color-bg)_66%,transparent)]",
+              // Opaque like the mock's screen (.scr): bg + a faint violet glow from the top.
+              "absolute inset-0",
+              "[background:radial-gradient(900px_420px_at_50%_-10%,color-mix(in_srgb,var(--color-state-work)_7%,transparent),transparent_70%),var(--color-bg)]",
               leaving ? "animate-zo-bd-out" : "animate-zo-bd-in",
             )}
             data-testid={ZibbyOverlayTestId.Backdrop}
@@ -875,10 +889,13 @@ export function ZibbyOverlay({
                 data-testid={ZibbyOverlayTestId.Body}
               >
                 {threadEl}
-                {liveEl}
-                {hintEl}
-                {!empty && suggestionsEl}
-                {dock}
+                <div className="relative flex shrink-0 flex-col">
+                  {liveEl}
+                  {hintEl}
+                  {!empty && suggestionsEl}
+                  {dock}
+                  {toastEl}
+                </div>
                 {drop}
               </div>
             </section>
@@ -889,7 +906,7 @@ export function ZibbyOverlay({
                 aria-valuemax={Math.round(SIDE_RATIO_MAX * 100)}
                 aria-valuemin={Math.round(SIDE_RATIO_MIN * 100)}
                 aria-valuenow={Math.round(ratio * 100)}
-                className="group relative z-[4] flex cursor-col-resize touch-none justify-center outline-none"
+                className="group relative z-[4] flex cursor-col-resize touch-none justify-center bg-background outline-none"
                 data-testid={ZibbyOverlayTestId.Divider}
                 onKeyDown={onDividerKey}
                 onLostPointerCapture={() => setDragging(false)}
