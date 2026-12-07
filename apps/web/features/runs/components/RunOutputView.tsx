@@ -137,8 +137,7 @@ export function RunOutputView({ run, mode, onOpenFolder, onContinueTask }: RunOu
       add: run.diffstat?.additions ?? run.prOutput?.additions ?? 0,
       del: run.diffstat?.deletions ?? run.prOutput?.deletions ?? 0,
     });
-    const url = run.prOutput?.url;
-    if (url) action = { label: t("output.openPr"), onClick: () => open(url) };
+    // No "open PR" action: the header's result card is the one place the PR is linked.
   } else if (kind === "markdown") {
     title = run.outputArtifactName ?? runTitle(run);
     if (href) action = { label: t("output.openOutput"), onClick: () => open(href) };

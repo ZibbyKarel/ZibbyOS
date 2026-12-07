@@ -129,6 +129,21 @@ describe("RunDetail", () => {
     expect(screen.getByTestId(RunLiveFeedTestId.Root)).toBeInTheDocument();
   });
 
+  it("a done delivery run with a PR output links the PR exactly once", () => {
+    const url = "https://github.com/a/b/pull/9";
+    render(
+      <RunDetail
+        run={{
+          ...workflowRun,
+          status: "done",
+          prOutput: { url, additions: 1, deletions: 0, files: [] },
+        }}
+      />,
+    );
+    expect(screen.getAllByTestId(RunDetailHeaderTestId.OutputPrLink)).toHaveLength(1);
+    expect(screen.queryByTestId(RunOutputViewTestId.Open)).not.toBeInTheDocument();
+  });
+
   it("a running run defaults to LIVE", () => {
     render(<RunDetail run={workflowRun} />);
     expect(screen.getByTestId(RunLiveFeedTestId.Root)).toBeInTheDocument();

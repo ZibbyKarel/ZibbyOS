@@ -2282,7 +2282,6 @@
         "folderMeta": "Task folder · {n} files",
         "changesTitle": "Changes in this run",
         "changesTruncated": "The diff is too large; showing only part of it.",
-        "openPr": "Open PR ↗",
         "openOutput": "Open output ↗",
         "openFolder": "Open folder ↗",
         "pending": {

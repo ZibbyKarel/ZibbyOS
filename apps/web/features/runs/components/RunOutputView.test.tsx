@@ -115,12 +115,9 @@ describe("RunOutputView", () => {
     expect(onContinueTask).toHaveBeenCalledOnce();
   });
 
-  it("OPEN PR opens the PR url in a new tab", async () => {
-    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+  it("has no open-PR action (the header result card links the PR)", () => {
     render(<RunOutputView mode="done" onContinueTask={vi.fn()} run={prRun} />);
-    await userEvent.click(screen.getByTestId(RunOutputViewTestId.Open));
-    expect(open).toHaveBeenCalledWith(prRun.prOutput?.url, "_blank", "noopener,noreferrer");
-    open.mockRestore();
+    expect(screen.queryByTestId(RunOutputViewTestId.Open)).not.toBeInTheDocument();
   });
 
   it("a running run shows the in-progress pending notice and no continue action", () => {
