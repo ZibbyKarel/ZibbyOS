@@ -51,6 +51,22 @@ const tick = () => {
   act(() => f?.(now));
 };
 
+let rafCalls = 0;
+beforeEach(() => {
+  rafCalls = 0;
+  const raf = globalThis.requestAnimationFrame;
+  vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => {
+    rafCalls++;
+    return raf(cb);
+  });
+});
+const reduced = (matches: boolean) =>
+  vi.stubGlobal("matchMedia", () => ({
+    matches,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+
 function mount() {
   const counter = { commits: 0 };
   render(
@@ -97,5 +113,30 @@ describe("BrainGraph idle cost", () => {
     tick();
     expect(counter.commits - mounted).toBe(0);
     expect(e.cam().x).not.toBe(x0);
+  });
+
+  it("an animated graph stays at 0 React commits over 120 frames", () => {
+    const { counter, mounted, e } = mount();
+    tick();
+    const p0 = e.screenOf("vault:n5")!;
+    for (let i = 0; i < 60; i++) tick();
+    const p60 = e.screenOf("vault:n5")!;
+    for (let i = 0; i < 60; i++) tick();
+    expect(Math.hypot(p60.x - p0.x, p60.y - p0.y)).toBeGreaterThan(0.1);
+    expect(counter.commits - mounted).toBe(0);
+  });
+
+  it("reduced motion idles", () => {
+    reduced(true);
+    const { e } = mount();
+    tick();
+    const calls = rafCalls;
+    const p = e.screenOf("vault:n5");
+    for (let i = 0; i < 60; i++) {
+      now += 16;
+      act(() => frame?.(now));
+    }
+    expect(rafCalls).toBe(calls);
+    expect(e.screenOf("vault:n5")).toEqual(p);
   });
 });

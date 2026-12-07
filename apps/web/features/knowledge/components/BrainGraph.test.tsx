@@ -131,9 +131,79 @@ describe("BrainGraph", () => {
   });
 
   it("a new node count refits", () => {
-    const { e, rerender, cb } = setup();
+    const { e, rerender, cb } = setup(null);
     const small: BrainGraphData = { nodes: graph.nodes.slice(0, 2), edges: [] };
-    rerender(ui(small, "vault:a", cb));
+    rerender(ui(small, null, cb));
     expect(e.cam()).toEqual(fitCam(layoutBrain(small).bounds, { w: 800, h: 520 }));
+  });
+
+  it("a deep-linked note stays centred when another source finishes loading", () => {
+    const small: BrainGraphData = { nodes: graph.nodes.slice(0, 2), edges: [] };
+    const cb = callbacks();
+    const { rerender } = render(ui(small, "vault:a", cb));
+    const e = engineOf(screen.getByTestId(BrainGraphTestId.Canvas) as HTMLCanvasElement)!;
+    rerender(ui(graph, "vault:a", cb));
+    const p = e.screenOf("vault:a")!;
+    expect(p.x).toBeCloseTo(400, 0);
+    expect(p.y).toBeCloseTo(260, 0);
+  });
+
+  it("after the user pans, a refit drops the selection view", () => {
+    const small: BrainGraphData = { nodes: graph.nodes.slice(0, 2), edges: [] };
+    const cb = callbacks();
+    const { rerender } = render(ui(small, "vault:a", cb));
+    const e = engineOf(screen.getByTestId(BrainGraphTestId.Canvas) as HTMLCanvasElement)!;
+    fireEvent.click(screen.getByTestId(BrainGraphTestId.ZoomIn));
+    rerender(ui(graph, "vault:a", cb));
+    expect(e.cam()).toEqual(fitCam(layoutBrain(graph).bounds, { w: 800, h: 520 }));
+  });
+
+  it("a hovered note that leaves the graph drops its hover and tooltip", () => {
+    const { c, e, rerender, cb } = setup(null);
+    act(() => void fire(c, "pointermove", e.screenOf("vault:b")!));
+    expect(screen.getByTestId(BrainGraphTestId.Tooltip)).toHaveTextContent("B");
+    const without: BrainGraphData = { nodes: graph.nodes.slice(0, 2), edges: [] };
+    expect(() => rerender(ui(without, null, cb))).not.toThrow();
+    expect(screen.queryByTestId(BrainGraphTestId.Tooltip)).not.toBeInTheDocument();
+  });
+
+  describe("animated", () => {
+    let frame: ((t: number) => void) | null = null;
+    let now = 0;
+    beforeEach(() => {
+      vi.stubGlobal("matchMedia", () => ({
+        matches: false,
+        addEventListener() {},
+        removeEventListener() {},
+      }));
+      vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => {
+        frame = cb;
+        return 1;
+      });
+      vi.stubGlobal("cancelAnimationFrame", () => (frame = null));
+      vi.spyOn(performance, "now").mockImplementation(() => now);
+    });
+    /** `ms` of 16 ms frames; `at()` (when given) is where the pointer sits during each frame. */
+    const run = (c: Element, ms: number, at?: () => { x: number; y: number }) => {
+      for (let t = 0; t < ms; t += 16) {
+        if (at) act(() => void fire(c, "pointermove", at()));
+        now += 16;
+        const f = frame;
+        frame = null;
+        act(() => f?.(now));
+      }
+    };
+
+    it("hover intent keeps the tooltip through a brief exit", () => {
+      const { c, e } = setup(null);
+      const onA = () => e.screenOf("vault:a")!;
+      run(c, 700, onA);
+      expect(screen.getByTestId(BrainGraphTestId.Tooltip)).toHaveTextContent("A");
+      run(c, 100, () => ({ x: 1, y: 1 }));
+      expect(screen.getByTestId(BrainGraphTestId.Tooltip)).toBeInTheDocument();
+      run(c, 200, onA);
+      run(c, 240, () => ({ x: 1, y: 1 }));
+      expect(screen.queryByTestId(BrainGraphTestId.Tooltip)).not.toBeInTheDocument();
+    });
   });
 });

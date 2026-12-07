@@ -64,6 +64,26 @@ export const MINIMAP = { w: 176, h: 116 };
 /** Keyboard navigation: a neighbour must lie within this half-angle of the arrow direction. */
 const KEY_CONE = Math.PI / 3; // Ruling: ±60°, tunable
 
+// Ambient motion (skipped when still). Design values: 70/170 ms intent, ≤ 12 px float, 85 px
+// cursor field, 900 ms fade-in, 1.6 s ring. The rest are Rulings: chosen, tunable.
+const ENTER_MS = 70;
+const LEAVE_MS = 170;
+const FLOAT_MAX = 12;
+const SPREAD = 8;
+const FIELD_R = 85;
+const FIELD_PUSH = 10;
+const PULL = 4;
+/** Time constant (ms) of a node easing to its target offset. */
+const OFF_EASE_MS = 120;
+const FADE_MS = 900;
+const RING_MS = 1600;
+/** Breathing wave from the Index: angular speed (rad/ms) and wavelength (world units). */
+const BREATH_W = 0.0012;
+const BREATH_L = 120;
+/** Hover hysteresis: the hovered node keeps the pointer this many px further out. */
+const HOVER_SLACK = 4;
+const OLD = -1e12;
+
 const clampK = (k: number) => Math.min(MAX_K, Math.max(MIN_K, k));
 
 /** Stable 0.35–1 depth per id: fades some leaf nodes so the cloud reads as layered. */
@@ -189,9 +209,20 @@ interface Scene {
   adj: Map<string, Set<string>>;
   /** Minimap projection: world centre and scale. */
   mm: { cx: number; cy: number; s: number } | null;
+  /** When each node joined the scene (fade-in); `OLD` for nodes of the first scene. */
+  born: Float64Array;
+  /** World distance from the Index (breathing wave). */
+  dist: Float32Array;
+  /** Scene order of each node id. */
+  idx: Map<string, number>;
 }
 
-function buildScene(graph: BrainGraphData, layout: BrainLayout): Scene {
+function buildScene(
+  graph: BrainGraphData,
+  layout: BrainLayout,
+  prev: Scene | null,
+  now: number,
+): Scene {
   const degrees = brainDegrees(graph.edges);
   const deg = (id: string) => (degrees.get(id)?.out ?? 0) + (degrees.get(id)?.in ?? 0);
   const adj = new Map<string, Set<string>>();
@@ -216,7 +247,18 @@ function buildScene(graph: BrainGraphData, layout: BrainLayout): Scene {
       s: Math.min(MINIMAP.w / (x1 - x0 + 80), MINIMAP.h / (y1 - y0 + 80)),
     };
   }
+  const hub = layout.pos.get(HUB_ID) ?? { x: 0, y: 0 };
+  const born = new Float64Array(graph.nodes.length);
+  const dist = new Float32Array(graph.nodes.length);
+  graph.nodes.forEach((n, i) => {
+    born[i] = prev && !prev.byId.has(n.id) ? now : OLD;
+    const p = layout.pos.get(n.id);
+    dist[i] = p ? Math.hypot(p.x - hub.x, p.y - hub.y) : 0;
+  });
   return {
+    born,
+    dist,
+    idx: new Map(graph.nodes.map((n, i) => [n.id, i])),
     nodes: graph.nodes,
     byId: new Map(graph.nodes.map((n) => [n.id, n])),
     degrees,
@@ -245,19 +287,30 @@ export function createBrainEngine(
 ): BrainEngine {
   const ctx = canvas.getContext("2d");
   let st = getState();
-  let scene = buildScene(st.graph, st.layout);
+  let scene = buildScene(st.graph, st.layout, null, 0);
+  /** Displayed offset of each node from its rest position, in screen px (scene order). */
+  let offX = new Float32Array(scene.nodes.length);
+  let offY = new Float32Array(scene.nodes.length);
   let size = { ...FALLBACK };
   let dpr = 1;
   let cam: Cam = fitCam(st.layout.bounds, size);
   let camT: Cam | null = null;
   /** The user (or a selection) moved the camera: a resize no longer refits. */
   let moved = false;
+  /** The user panned or zoomed since the last selection (a refit then drops the selection view). */
+  let userMoved = false;
 
   let pan: { x: number; y: number; cam: Cam } | null = null;
   let dragged = false;
   let hoverId: string | null = null;
   let hoverAt = 0;
   let pointer = { x: 0, y: 0 };
+  let pointerIn = false;
+  /** Hover intent: the candidate under the pointer and since when (debounced enter/leave). */
+  let pend: { id: string | null; since: number } | null = null;
+  /** Where the tooltip points: the pointer while it is on the hovered node. */
+  let hoverPt = { x: 0, y: 0 };
+  let clock = 0;
   let focusId: string | null = null;
   /** Eased hover state: highlight, grow and the subject that keeps fading out. */
   let hl = 0;
@@ -282,16 +335,23 @@ export function createBrainEngine(
     const r = canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
+  /** Displayed screen position of the i-th scene node (rest + ambient offset). */
+  const disp = (i: number, p: { x: number; y: number }) => {
+    const s = toScr(p);
+    return { x: s.x + (offX[i] ?? 0), y: s.y + (offY[i] ?? 0) };
+  };
   const nodeAt = (sx: number, sy: number): string | null => {
     const pad = 5 / Math.max(cam.k, 0.7);
     let best: string | null = null;
     let bestD = Infinity;
-    for (const n of scene.nodes) {
+    for (let i = 0; i < scene.nodes.length; i++) {
+      const n = scene.nodes[i]!;
       const p = st.layout.pos.get(n.id);
       if (!p) continue;
-      const s = toScr(p);
+      const s = disp(i, p);
       const d = Math.hypot(s.x - sx, s.y - sy);
-      if (d <= (radius(n) + pad) * cam.k && d < bestD) {
+      const slack = n.id === hoverId && !st.still ? HOVER_SLACK : 0;
+      if (d <= (radius(n) + pad) * cam.k + slack && d < bestD) {
         best = n.id;
         bestD = d;
       }
@@ -333,7 +393,8 @@ export function createBrainEngine(
   };
   const hoverInfo = (): HoverInfo | null => {
     if (!hoverId || scene.byId.get(hoverId)?.hub) return null;
-    return { id: hoverId, px: pointer.x, py: pointer.y, maxLeft: Math.max(0, size.w - 300) };
+    const at = st.still ? pointer : hoverPt;
+    return { id: hoverId, px: at.x, py: at.y, maxLeft: Math.max(0, size.w - 300) };
   };
   const publish = (info: HoverInfo | null) => {
     const p = published;
@@ -345,12 +406,17 @@ export function createBrainEngine(
 
   // ---- state reconcile (sync rule) ----
   const reconcile = (prev: EngineState | null) => {
+    let reselect = false;
     if (!prev || prev.layout !== st.layout) {
-      scene = buildScene(st.graph, st.layout);
+      scene = buildScene(st.graph, st.layout, prev ? scene : null, performance.now());
+      offX = new Float32Array(scene.nodes.length);
+      offY = new Float32Array(scene.nodes.length);
       if (prev && prev.graph.nodes.length !== st.graph.nodes.length) {
         cam = fitCam(st.layout.bounds, size);
         camT = null;
         moved = false;
+        // a source finishing loading must not lose a deep-linked (or just made) selection
+        reselect = !userMoved;
       }
       const has = (id: string | null) => id !== null && st.layout.pos.has(id);
       if (!has(hoverId)) hoverId = null;
@@ -358,11 +424,12 @@ export function createBrainEngine(
       if (!has(hid)) hid = null;
       if (published && !has(published.id)) publish(null);
     }
-    if (!prev || prev.selectedId !== st.selectedId) {
+    if (!prev || prev.selectedId !== st.selectedId || reselect) {
       const p = st.selectedId ? st.layout.pos.get(st.selectedId) : undefined;
       if (p) {
         const target = selectionCam(cam, p);
         moved = true;
+        userMoved = false;
         if (st.still) {
           cam = target;
           camT = null;
@@ -372,6 +439,11 @@ export function createBrainEngine(
     if (st.still && camT) {
       cam = camT;
       camT = null;
+    }
+    if (st.still && prev && !prev.still) {
+      offX.fill(0);
+      offY.fill(0);
+      pend = null;
     }
   };
 
@@ -383,6 +455,10 @@ export function createBrainEngine(
       cam = r.cam;
       if (r.done) camT = null;
       else busy = true;
+    }
+    if (!st.still) {
+      intent(now);
+      ambient(now, dt);
     }
     const dwell = hoverId ? now - hoverAt : 0;
     if (hoverId) hid = hoverId;
@@ -397,7 +473,7 @@ export function createBrainEngine(
       // highlight after a 480 ms dwell (fade .0045/ms in, .009/ms out); the node grows at once
       const nhl = ease(hl, hoverId && dwell > HL_DWELL ? 1 : 0, hoverId ? 0.0045 : 0.009);
       const nhs = ease(hs, hoverId ? 1 : 0, 0.012);
-      busy ||= nhl !== hl || nhs !== hs || (hoverId !== null && dwell <= HL_DWELL);
+      busy = true; // ambient motion runs continuously while animated
       hl = nhl;
       hs = nhs;
       if (frameNo % 3 === 0 || !busy) publish(hoverId && dwell > TIP_DWELL ? hoverInfo() : null);
@@ -406,8 +482,90 @@ export function createBrainEngine(
     return busy;
   };
 
+  /** Hover intent: enter after ENTER_MS on a node, leave after LEAVE_MS off it. */
+  const intent = (now: number) => {
+    if (!pointerIn || pan) return;
+    const cand = nodeAt(pointer.x, pointer.y);
+    if (cand === hoverId) {
+      pend = null;
+      if (cand) hoverPt = { ...pointer };
+      return;
+    }
+    if (!pend || pend.id !== cand) pend = { id: cand, since: now };
+    else if (now - pend.since >= (cand ? ENTER_MS : LEAVE_MS)) {
+      pend = null;
+      if (cand) hoverPt = { ...pointer };
+      setHover(cand, now);
+    }
+  };
+
+  /**
+   * Ambient offsets in screen px: idle float (a shared current field of 3 sines plus a per-node
+   * wobble, ≤ 12 px), the hovered note's neighbours spreading out, and the cursor field (nodes
+   * near the pointer pushed away, the hovered one pulled towards it). Hubs stay anchored.
+   */
+  const ambient = (now: number, dt: number) => {
+    const t = now;
+    const a = Math.min(1, dt / OFF_EASE_MS);
+    // the pull target: the hovered note, or the one the pointer is entering (never push it away)
+    const target = pend?.id ?? hoverId;
+    const hovI = target ? (scene.idx.get(target) ?? -1) : -1;
+    const hovP = hoverId ? st.layout.pos.get(hoverId) : undefined;
+    const hovS = hovP ? toScr(hovP) : null;
+    const near = (hoverId && scene.adj.get(hoverId)) || EMPTY;
+    const field = pointerIn && !pan;
+    for (let i = 0; i < scene.nodes.length; i++) {
+      const n = scene.nodes[i]!;
+      const p = st.layout.pos.get(n.id);
+      if (!p || n.hub) continue;
+      let fx =
+        4 * Math.sin(t * 0.00042 + p.y * 0.011) +
+        3 * Math.sin(t * 0.00029 + p.x * 0.007 + 1.7) +
+        2 * Math.sin(t * 0.00061 + (p.x - p.y) * 0.005);
+      let fy =
+        4 * Math.cos(t * 0.00037 + p.x * 0.01) +
+        3 * Math.sin(t * 0.00033 + p.y * 0.008 + 0.6) +
+        2 * Math.cos(t * 0.00053 + (p.x + p.y) * 0.006);
+      const ph = depthOf(n.id) * 40;
+      fx += 2.5 * Math.sin(t * 0.0011 + ph);
+      fy += 2.5 * Math.cos(t * 0.0013 + ph * 1.3);
+      const fl = Math.hypot(fx, fy);
+      if (fl > FLOAT_MAX) {
+        fx *= FLOAT_MAX / fl;
+        fy *= FLOAT_MAX / fl;
+      }
+      let tx = fx;
+      let ty = fy;
+      const s = toScr(p);
+      if (hovS && near.has(n.id)) {
+        const dx = s.x - hovS.x;
+        const dy = s.y - hovS.y;
+        const d = Math.hypot(dx, dy) || 1;
+        tx += (dx / d) * SPREAD * hs;
+        ty += (dy / d) * SPREAD * hs;
+      }
+      if (field) {
+        const dx = s.x + tx - pointer.x;
+        const dy = s.y + ty - pointer.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (i === hovI) {
+          const pull = Math.min(PULL, d);
+          tx -= (dx / d) * pull;
+          ty -= (dy / d) * pull;
+        } else if (d < FIELD_R) {
+          const push = FIELD_PUSH * (1 - d / FIELD_R);
+          tx += (dx / d) * push;
+          ty += (dy / d) * push;
+        }
+      }
+      offX[i] = offX[i]! + (tx - offX[i]!) * a;
+      offY[i] = offY[i]! + (ty - offY[i]!) * a;
+    }
+  };
+
   const frame = (now: number) => {
     pending = false;
+    clock = now;
     const dt = last ? Math.min(64, now - last) : 16;
     last = now;
     frameNo++;
@@ -436,6 +594,15 @@ export function createBrainEngine(
     const near = (live && scene.adj.get(live)) || EMPTY;
     const dim = st.matchIds !== null;
     const pos = st.layout.pos;
+    const anim = !st.still;
+    const idx = scene.idx;
+    /** Displayed world position (rest + ambient offset). */
+    const wp = (id: string) => {
+      const p = pos.get(id);
+      if (!p) return undefined;
+      const i = idx.get(id) ?? -1;
+      return { x: p.x + (offX[i] ?? 0) / k, y: p.y + (offY[i] ?? 0) / k };
+    };
 
     ctx.save();
     ctx.translate(w / 2, h / 2);
@@ -481,16 +648,29 @@ export function createBrainEngine(
       ctx.beginPath();
       for (const e of st.graph.edges) {
         const lit = live !== null && (e.from === live || e.to === live);
-        if (lit !== (b === 1)) continue;
-        const a = pos.get(e.from);
-        const z = pos.get(e.to);
+        // While a hover highlight builds up, the live node's edges draw out (length 0→1 with the
+        // highlight) over their normal full-length stroke; a selection's edges are simply lit.
+        const drawOut = lit && anim && (hoverId !== null || fading) ? hl : 1;
+        if (b === 0 ? lit && drawOut >= 1 : !lit) continue;
+        const rev = lit && e.to === live;
+        const a = wp(rev ? e.to : e.from);
+        const z = wp(rev ? e.from : e.to);
         if (!a || !z) continue;
         const na = scene.byId.get(e.from);
         const nz = scene.byId.get(e.to);
+        const u = b === 1 ? drawOut : 1;
+        if (u <= 0) continue;
         ctx.moveTo(a.x, a.y);
-        if (na && nz && !na.hub && !nz.hub && na.sourceId !== nz.sourceId)
-          ctx.quadraticCurveTo((a.x + z.x) * 0.12, (a.y + z.y) * 0.28, z.x, z.y);
-        else ctx.lineTo(z.x, z.y);
+        if (na && nz && !na.hub && !nz.hub && na.sourceId !== nz.sourceId) {
+          const cx = (a.x + z.x) * 0.12;
+          const cy = (a.y + z.y) * 0.28;
+          // de Casteljau split of the quadratic at u
+          const c1x = a.x + (cx - a.x) * u;
+          const c1y = a.y + (cy - a.y) * u;
+          const ex = c1x + (cx + (z.x - cx) * u - c1x) * u;
+          const ey = c1y + (cy + (z.y - cy) * u - c1y) * u;
+          ctx.quadraticCurveTo(c1x, c1y, ex, ey);
+        } else ctx.lineTo(a.x + (z.x - a.x) * u, a.y + (z.y - a.y) * u);
       }
       ctx.globalAlpha = batch.alpha;
       ctx.strokeStyle = resolve(batch.color);
@@ -515,20 +695,32 @@ export function createBrainEngine(
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
     };
-    for (const n of scene.nodes) {
-      const p = pos.get(n.id);
+    for (let i = 0; i < scene.nodes.length; i++) {
+      const n = scene.nodes[i]!;
+      const p = wp(n.id);
       if (!p) continue;
       const selected = n.id === st.selectedId;
       const hit = st.matchIds?.has(n.id) ?? false;
       const faded = dim && !hit && !n.hub;
       const hovered = live === n.id && (hoverId === n.id || fading);
-      const r = radius(n) * (hovered ? 1 + 0.28 * grow : 1);
+      // breathing: a wave from the Index swells leaf radius ±6 % and alpha ±0.08
+      const wave = anim ? Math.sin(clock * BREATH_W - scene.dist[i]! / BREATH_L) : 0;
+      const leaf = !n.hub && !scene.mocs.has(n.id);
+      const age = clock - scene.born[i]!;
+      const fade = anim && age < FADE_MS ? Math.max(0, age / FADE_MS) : 1;
+      const r = radius(n) * (hovered ? 1 + 0.28 * grow : 1) * (leaf ? 1 + 0.06 * wave : 1);
       const c = resolve(st.color(n));
       const neigh = live !== null && (n.id === live || near.has(n.id));
       const baseOp = faded ? 0.14 : n.hub ? 1 : 0.5 + 0.5 * depthOf(n.id);
-      const op = faded ? 0.14 : live && !neigh ? baseOp + (0.3 - baseOp) * emph : baseOp;
+      const op0 = faded ? 0.14 : live && !neigh ? baseOp + (0.3 - baseOp) * emph : baseOp;
+      const op = Math.min(1, Math.max(0, op0 + (leaf && !faded ? 0.08 * wave : 0))) * fade;
       const kb = !n.hub && n.sourceId !== "vault";
-      if (n.hub) disc(p.x, p.y, r * 2.6, c, 0.14 * op);
+      const glow = anim ? 1 + 0.35 * Math.sin(clock * BREATH_W) : 1;
+      if (n.hub) disc(p.x, p.y, r * 2.6 * (anim ? 1 + 0.06 * glow : 1), c, 0.14 * op * glow);
+      if (anim && age < RING_MS) {
+        const q = age / RING_MS;
+        ring(p.x, p.y, r + (4 + 22 * q) / k, c, 0.6 * (1 - q), 1.2);
+      }
       if (hovered) disc(p.x, p.y, r * 2.4, c, 0.25 * grow);
       if (n.raw && !n.hub) {
         disc(p.x, p.y, r + 0.6, c, 0.14 * op);
@@ -684,6 +876,7 @@ export function createBrainEngine(
     cam = next;
     camT = null;
     moved = true;
+    userMoved = true;
     schedule();
   };
   const setHover = (id: string | null, now: number) => {
@@ -715,12 +908,16 @@ export function createBrainEngine(
       return;
     }
     pointer = local(e);
-    setHover(nodeAt(pointer.x, pointer.y), performance.now());
+    pointerIn = true;
+    // animated: the frame picks with the hover-intent debounce; still: pick at once
+    if (st.still) setHover(nodeAt(pointer.x, pointer.y), performance.now());
   };
   const onPointerUp = () => {
     pan = null;
   };
   const onPointerLeave = () => {
+    pointerIn = false;
+    pend = null;
     if (!pan) setHover(null, performance.now());
   };
   const onClick = (e: MouseEvent) => {
@@ -806,6 +1003,11 @@ export function createBrainEngine(
       ? new ResizeObserver(() => {
           if (!measure()) return;
           if (!moved) cam = fitCam(st.layout.bounds, size);
+          // resizing the buffer cleared it: repaint now, not a frame later (no blank flash)
+          if (!document.hidden && canvas.isConnected) {
+            paint();
+            paintMinimap();
+          }
           schedule();
         })
       : null;
@@ -853,7 +1055,7 @@ export function createBrainEngine(
     cam: () => ({ ...cam }),
     screenOf(id) {
       const p = st.layout.pos.get(id);
-      return p ? toScr(p) : null;
+      return p ? disp(scene.idx.get(id) ?? -1, p) : null;
     },
     nodeAt,
     destroy() {
