@@ -37,10 +37,14 @@ vi.mock("../../../features/autopilot", async (importOriginal) => ({
   }),
 }));
 // todo-38: a named instance, so the first-open naming dialog stays closed in every shell test.
-vi.mock("../../../features/machine", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../../features/machine")>()),
+// Mocked at the hook's own module so both AppShellChrome and MachineNameDialog see it.
+const mockMachineName: string | null = "Kancelář";
+vi.mock("../../../features/machine/queries/useMachineIdentityQuery", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../../../features/machine/queries/useMachineIdentityQuery")
+  >()),
   useMachineIdentityQuery: () => ({
-    data: { id: "3f2b8c1e-4d5a-4b6c-8e9f-0a1b2c3d4e5f", name: "Kancelář", hostname: "mac" },
+    data: { id: "3f2b8c1e-4d5a-4b6c-8e9f-0a1b2c3d4e5f", name: mockMachineName, hostname: "mac" },
   }),
 }));
 let mockPhone = false;

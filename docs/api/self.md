@@ -127,8 +127,8 @@ limits, rendered only when `appUpdateAvailable` is true. Its `aria-label`/`title
 name the newer version. In ZibbyOS.app it calls `window.zibbyDesktop.checkForUpdates()`
 (the preload bridge, `apps/desktop/src/preload.ts` → IPC `zibby:check-for-updates`
 → the same updater as the menu's "Check for Updates…"); in a plain browser it opens
-`latestAppReleaseUrl` in a new tab. `AppShell` passes `v<appVersion>` to
-`AppHeader`'s `version`, shown small under the `ZibbyOS` wordmark.
+`latestAppReleaseUrl` in a new tab. `AppHeader`'s `version` slot (small under the
+wordmark) carries this computer's name (todo-38, see `machine.md`), not the app version.
 
 `apps/web/features/settings/components/UpdatesSection.tsx` — Settings → General →
 Updates: current and latest version, "Check for updates"
