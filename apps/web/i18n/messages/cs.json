@@ -3210,6 +3210,10 @@
   },
   "chat": {
     "runWatchNotice": "Automatické pokračování po doběhnutí běhu",
+    "sessionId": {
+      "copy": "Zkopírovat ID session",
+      "copied": "Zkopírováno"
+    },
     "createTask": "Vytvořit úkol",
     "divider": {
       "engineSwitch": "Přepnuto na {engine} — nový kontext",

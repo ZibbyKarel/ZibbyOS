@@ -11,6 +11,7 @@ export enum ZibbyPresenceTestId {
   TitleInput = "zibby-presence-title-input",
   Line = "zibby-presence-line",
   Elapsed = "zibby-presence-elapsed",
+  Subtitle = "zibby-presence-subtitle",
 }
 
 export interface ZibbyPresenceProps {
@@ -33,6 +34,8 @@ export interface ZibbyPresenceProps {
   status: ReactNode;
   /** Ticking time (`2:14`) after the label; hidden from assistive tech so it isn't announced. */
   elapsed?: ReactNode;
+  /** Muted slot right of the title (e.g. a copyable session id). */
+  subtitle?: ReactNode;
 }
 
 const toneText: Record<StateTone, string> = {
@@ -115,6 +118,7 @@ export function ZibbyPresence({
   live = false,
   status,
   elapsed,
+  subtitle,
 }: ZibbyPresenceProps) {
   const [innerRenaming, setInnerRenaming] = useState(false);
   const isRenaming = (renaming ?? innerRenaming) && onRename != null;
@@ -125,36 +129,46 @@ export function ZibbyPresence({
 
   return (
     <div className="flex min-w-0 flex-col gap-px" data-testid={ZibbyPresenceTestId.Root}>
-      {isRenaming ? (
-        <TitleInput
-          initial={title}
-          label={titleInputLabel}
-          onCancel={() => setRenaming(false)}
-          onCommit={(next) => {
-            onRename?.(next);
-            setRenaming(false);
-          }}
-        />
-      ) : onRename ? (
-        <button
-          className={cn(
-            titleText,
-            "cursor-pointer self-start rounded-md border-none bg-transparent p-0 text-left text-ink",
-            "decoration-ink-3 decoration-dotted underline-offset-4 hover:underline",
-            focusRing,
-          )}
-          data-testid={ZibbyPresenceTestId.Title}
-          onClick={() => setRenaming(true)}
-          title={renameHint}
-          type="button"
-        >
-          {title}
-        </button>
-      ) : (
-        <span className={cn(titleText, "text-ink")} data-testid={ZibbyPresenceTestId.Title}>
-          {title}
-        </span>
-      )}
+      <div className="flex min-w-0 items-baseline gap-2">
+        {isRenaming ? (
+          <TitleInput
+            initial={title}
+            label={titleInputLabel}
+            onCancel={() => setRenaming(false)}
+            onCommit={(next) => {
+              onRename?.(next);
+              setRenaming(false);
+            }}
+          />
+        ) : onRename ? (
+          <button
+            className={cn(
+              titleText,
+              "cursor-pointer self-start rounded-md border-none bg-transparent p-0 text-left text-ink",
+              "decoration-ink-3 decoration-dotted underline-offset-4 hover:underline",
+              focusRing,
+            )}
+            data-testid={ZibbyPresenceTestId.Title}
+            onClick={() => setRenaming(true)}
+            title={renameHint}
+            type="button"
+          >
+            {title}
+          </button>
+        ) : (
+          <span className={cn(titleText, "text-ink")} data-testid={ZibbyPresenceTestId.Title}>
+            {title}
+          </span>
+        )}
+        {subtitle != null && (
+          <span
+            className="shrink-0 font-mono text-[11px] text-ink-3"
+            data-testid={ZibbyPresenceTestId.Subtitle}
+          >
+            {subtitle}
+          </span>
+        )}
+      </div>
       <span
         className={cn("flex min-w-0 items-center gap-[7px] text-[12px]", toneText[tone])}
         data-testid={ZibbyPresenceTestId.Line}

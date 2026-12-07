@@ -18,6 +18,13 @@ describe("ZibbyPresence", () => {
     expect(elapsed).toHaveAttribute("aria-hidden", "true");
   });
 
+  it("renders the subtitle slot only when given", () => {
+    const { rerender } = render(<ZibbyPresence status="Ready" title="T" tone="idle" />);
+    expect(screen.queryByTestId(ZibbyPresenceTestId.Subtitle)).toBeNull();
+    rerender(<ZibbyPresence status="Ready" subtitle="abc12345…" title="T" tone="idle" />);
+    expect(screen.getByTestId(ZibbyPresenceTestId.Subtitle)).toHaveTextContent("abc12345…");
+  });
+
   it("has no elapsed without one; read-only title without onRename", () => {
     render(<ZibbyPresence status="Ready" title="New chat" tone="idle" />);
     expect(screen.queryByTestId(ZibbyPresenceTestId.Elapsed)).toBeNull();

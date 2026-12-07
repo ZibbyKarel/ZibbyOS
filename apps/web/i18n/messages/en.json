@@ -3210,6 +3210,10 @@
   },
   "chat": {
     "runWatchNotice": "Automatic follow-up after a run finished",
+    "sessionId": {
+      "copy": "Copy session ID",
+      "copied": "Copied"
+    },
     "createTask": "Create task",
     "divider": {
       "engineSwitch": "Switched to {engine} — new context",

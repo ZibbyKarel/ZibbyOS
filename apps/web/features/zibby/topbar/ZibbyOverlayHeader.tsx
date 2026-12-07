@@ -2,6 +2,7 @@
 
 import {
   Button,
+  Copyable,
   type StateTone,
   ZibbyIconButton,
   ZibbyPresence,
@@ -9,12 +10,14 @@ import {
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
+import { useChatTranscriptQuery } from "../../chat/queries/useChatTranscriptQuery";
 import type { ZibbyConversations } from "../conversations";
 import { formatElapsed } from "../conversations/elapsed";
 
 export enum ZibbyOverlayHeaderTestId {
   New = "zibby-overlay-header-new",
   History = "zibby-overlay-header-history",
+  SessionId = "zibby-overlay-header-session-id",
 }
 
 export interface ZibbyOverlayHeaderActionsProps {
@@ -136,7 +139,10 @@ export function ZibbyOverlayPresence({
   since,
 }: ZibbyOverlayPresenceProps) {
   const t = useTranslations("zibby");
+  const tChat = useTranslations("chat");
   const { activeId } = conversations;
+  // Null until the first turn is captured; the transcript cache is invalidated when a turn lands.
+  const sessionId = useChatTranscriptQuery(activeId ?? undefined).data?.sessionId;
   return (
     <ZibbyPresence
       elapsed={since ? <Elapsed since={since} /> : undefined}
@@ -146,6 +152,19 @@ export function ZibbyOverlayPresence({
       renameHint={t("topBar.titleHint")}
       renaming={renaming}
       status={status}
+      subtitle={
+        sessionId ? (
+          <Copyable
+            copiedLabel={tChat("sessionId.copied")}
+            copyLabel={tChat("sessionId.copy")}
+            text={sessionId}
+          >
+            <span data-testid={ZibbyOverlayHeaderTestId.SessionId} title={sessionId}>
+              {sessionId.slice(0, 8)}…
+            </span>
+          </Copyable>
+        ) : undefined
+      }
       title={conversations.activeTitle}
       titleInputLabel={t("topBar.titleInput")}
       tone={tone}

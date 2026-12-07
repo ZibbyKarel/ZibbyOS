@@ -45,3 +45,7 @@ export const Playground: Story = {
     onRename: () => undefined,
   },
 };
+
+export const WithSubtitle: Story = {
+  args: { ...Playground.args, subtitle: "3f9a1c2e…" },
+};
