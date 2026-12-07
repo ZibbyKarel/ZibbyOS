@@ -1693,7 +1693,9 @@
       "cloneRootLabel": "Kořen klonů",
       "cloneRootHint": "Kam ZIBBY na tomto stroji klonuje projekty, které tu ještě nemají lokální kopii (kořen/id projektu). Toto nastavení je per-stroj a nikdy se nesynchronizuje mezi stroji.",
       "save": "Uložit",
-      "panelHint": "Nastavení jen pro tento počítač. Ostatní hostitelé mají vlastní."
+      "panelHint": "Nastavení jen pro tento počítač. Ostatní hostitelé mají vlastní.",
+      "nameLabel": "Název počítače",
+      "nameHint": "Zobrazuje se v hlavičce a identifikuje tenhle počítač. ID instance: {id}"
     },
     "aiModels": {
       "openai": "OpenAI",

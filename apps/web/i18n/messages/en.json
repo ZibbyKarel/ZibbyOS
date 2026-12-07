@@ -1693,7 +1693,9 @@
       "cloneRootLabel": "Clone root",
       "cloneRootHint": "Where ZIBBY clones a project on this machine when it isn't already present locally (root/project id). This setting is per-machine and never syncs between machines.",
       "save": "Save",
-      "panelHint": "Settings for this computer only. Other hosts keep their own."
+      "panelHint": "Settings for this computer only. Other hosts keep their own.",
+      "nameLabel": "Computer name",
+      "nameHint": "Shown in the header and identifies this computer. Instance ID: {id}"
     },
     "aiModels": {
       "openai": "OpenAI",

@@ -14,11 +14,12 @@ export enum MachineSectionTestId {
   CloneRoot = "machine-clone-root",
   GeneratedRoot = "machine-generated-root",
   VaultPath = "machine-vault-path",
+  Name = "machine-name",
 }
 
 /**
  * THIS machine's per-machine config — `cloneRoot` (where ZIBBY clones a
- * project when it is not already present) and `generatedRoot` (where run deliverables land). Per-machine and never synced; keep-awake
+ * project when it is not already present), the computer's `name` (todo-38) and `generatedRoot` (where run deliverables land). Per-machine and never synced; keep-awake
  * is a per-browser switch that applies instantly (no draft).
  */
 export function MachineSection() {
@@ -28,7 +29,7 @@ export function MachineSection() {
   return (
     <MachineEditor
       config={config}
-      key={`${config.cloneRoot}|${config.generatedRoot}|${config.vaultPath ?? ""}`}
+      key={`${config.cloneRoot}|${config.generatedRoot}|${config.vaultPath ?? ""}|${config.name ?? ""}`}
     />
   );
 }
@@ -41,6 +42,7 @@ function MachineEditor({ config }: { config: MachineConfig }) {
   const [generatedRoot, setGeneratedRoot] = useState(config.generatedRoot);
 
   const [vaultPath, setVaultPath] = useState(config.vaultPath ?? "");
+  const [name, setName] = useState(config.name ?? "");
 
   const trimmed = cloneRoot.trim();
   const trimmedGenerated = generatedRoot.trim();
@@ -48,15 +50,20 @@ function MachineEditor({ config }: { config: MachineConfig }) {
   const generatedDirty = trimmedGenerated !== config.generatedRoot;
   const trimmedVault = vaultPath.trim();
   const vaultDirty = trimmedVault !== (config.vaultPath ?? "");
-  const dirty = cloneDirty || generatedDirty || vaultDirty;
+  const trimmedName = name.trim();
+  const nameDirty = trimmedName !== (config.name ?? "");
+  // A name can be changed but never cleared (todo-38).
+  const nameInvalid = !trimmedName && config.name !== undefined;
+  const dirty = cloneDirty || generatedDirty || vaultDirty || nameDirty;
   const save = async () => {
-    if (!trimmed || !trimmedGenerated) return;
+    if (!trimmed || !trimmedGenerated || nameInvalid) return;
     await setConfig.mutateAsync({
       body: {
         ...(cloneDirty ? { cloneRoot: trimmed } : {}),
         ...(generatedDirty ? { generatedRoot: trimmedGenerated } : {}),
         // Empty = unset: null makes the store drop the key (default vault).
         ...(vaultDirty ? { vaultPath: trimmedVault || null } : {}),
+        ...(nameDirty && trimmedName ? { name: trimmedName } : {}),
       },
     });
   };
@@ -64,6 +71,7 @@ function MachineEditor({ config }: { config: MachineConfig }) {
     setCloneRoot(config.cloneRoot);
     setGeneratedRoot(config.generatedRoot);
     setVaultPath(config.vaultPath ?? "");
+    setName(config.name ?? "");
   };
   useDraftPanel({ id: "machine", label: t("machine.title"), dirty, save, discard });
 
@@ -72,7 +80,9 @@ function MachineEditor({ config }: { config: MachineConfig }) {
       actions={
         <PanelActions
           dirty={dirty}
-          disabled={readOnly || trimmed.length === 0 || trimmedGenerated.length === 0}
+          disabled={
+            readOnly || trimmed.length === 0 || trimmedGenerated.length === 0 || nameInvalid
+          }
           onDiscard={discard}
           onSave={() => void save().catch(() => undefined)}
           saving={setConfig.isPending}
@@ -84,6 +94,22 @@ function MachineEditor({ config }: { config: MachineConfig }) {
       tone={dirty ? "dirty" : "default"}
     >
       <KeepAwakeRow />
+      <SettingsRow
+        changed={nameDirty}
+        hint={t("machine.nameHint", { id: config.instanceId ?? "—" })}
+        label={t("machine.nameLabel")}
+        was={nameDirty ? (config.name ?? "") : undefined}
+      >
+        <TextInputField
+          hideLabel
+          data-testid={MachineSectionTestId.Name}
+          disabled={readOnly}
+          label={t("machine.nameLabel")}
+          maxLength={64}
+          onChange={(e) => setName(e.target.value)}
+          value={name}
+        />
+      </SettingsRow>
       <SettingsRow
         changed={cloneDirty}
         hint={t("machine.cloneRootHint")}

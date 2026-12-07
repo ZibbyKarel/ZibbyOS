@@ -90,6 +90,34 @@ describe("MachineSection", () => {
     expect(screen.queryByTestId(PanelActionsTestId.Save)).not.toBeInTheDocument();
   });
 
+  describe("computer name (todo-38)", () => {
+    const ID = "3f2b8c1e-4d5a-4b6c-8e9f-0a1b2c3d4e5f";
+    beforeEach(() => {
+      config = { ...DEFAULTS, instanceId: ID, name: "Kancelář" };
+    });
+
+    it("seeds the name and shows the instance id in the hint", () => {
+      render(<MachineSection />);
+      expect(screen.getByTestId(MachineSectionTestId.Name)).toHaveValue("Kancelář");
+      expect(screen.getByText(new RegExp(ID))).toBeInTheDocument();
+    });
+
+    it("saves only the edited name", async () => {
+      render(<MachineSection />);
+      const input = screen.getByTestId(MachineSectionTestId.Name);
+      await userEvent.clear(input);
+      await userEvent.type(input, " Domů ");
+      await userEvent.click(screen.getByTestId(PanelActionsTestId.Save));
+      expect(setConfig).toHaveBeenCalledWith({ body: { name: "Domů" } });
+    });
+
+    it("disables Save for an empty name", async () => {
+      render(<MachineSection />);
+      await userEvent.clear(screen.getByTestId(MachineSectionTestId.Name));
+      expect(screen.getByTestId(PanelActionsTestId.Save)).toBeDisabled();
+    });
+  });
+
   it("no longer edits companies", () => {
     render(<MachineSection />);
     expect(screen.queryAllByTestId(/^machine-company/)).toHaveLength(0);
