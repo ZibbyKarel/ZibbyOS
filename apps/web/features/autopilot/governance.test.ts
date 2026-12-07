@@ -1,7 +1,25 @@
-import { type Company, NO_ACTION_OVERRIDES, type Project, type Team } from "@zibby/contracts";
+import {
+  AUTONOMY_ACTION_IDS,
+  type AutonomyActions,
+  type Company,
+  NO_ACTION_OVERRIDES,
+  type Project,
+  type Team,
+  resolveActionLevel,
+} from "@zibby/contracts";
 import { describe, expect, it } from "vitest";
 import { EMPTY_AUTOMATION } from "./autonomy";
-import { type GovNode, buildGovernanceTree, chainOf, matchIds, overrideCount } from "./governance";
+import {
+  type GovNode,
+  buildGovernanceTree,
+  chainOf,
+  effectiveAction,
+  effectiveCapability,
+  matchIds,
+  overrideCount,
+  setAction,
+  setCapability,
+} from "./governance";
 
 const companies = [
   { id: "shoptet", name: "Shoptet" },
@@ -106,5 +124,99 @@ describe("overrideCount", () => {
     expect(at("company:shoptet")).toBe(3);
     expect(at("team:devrel")).toBe(0);
     expect(at("project:cms4")).toBe(1);
+  });
+});
+
+describe("effectiveAction", () => {
+  const actions: AutonomyActions = {
+    ...NO_ACTION_OVERRIDES,
+    defaults: { push: "auto", merge: "manual", payment: "auto" },
+    companies: { shoptet: { push: "manual", deploy: "auto" }, acme: { delete: "auto" } },
+    teams: { devrel: { push: "semi", merge: "semi", delete: "manual" } },
+    projects: { cms4: { merge: "auto" }, cross: { deploy: "manual" } },
+  };
+  const places: Record<string, { companyId?: string; teamId?: string; projectId?: string }> = {
+    root: {},
+    "company:shoptet": { companyId: "shoptet" },
+    "team:devrel": { companyId: "shoptet", teamId: "devrel" },
+    "project:cms4": { companyId: "shoptet", teamId: "devrel", projectId: "cms4" },
+    "project:site": { companyId: "shoptet", projectId: "site" },
+    // acme's project on shoptet's team: the engine still applies the team
+    "project:cross": { companyId: "acme", teamId: "devrel", projectId: "cross" },
+    // company only through the team
+    "project:via-team": { companyId: "shoptet", teamId: "devrel", projectId: "via-team" },
+  };
+
+  it("equals resolveActionLevel at every node for every action", () => {
+    for (const [nodeId, at] of Object.entries(places)) {
+      const chain = chainOf(tree, nodeId);
+      for (const id of AUTONOMY_ACTION_IDS) {
+        expect([nodeId, id, effectiveAction(actions, chain, id).level]).toEqual([
+          nodeId,
+          id,
+          resolveActionLevel(actions, id, at),
+        ]);
+      }
+    }
+  });
+
+  it("names the source: a node, the root or the built-in default", () => {
+    const chain = chainOf(tree, "project:cms4");
+    expect(effectiveAction(actions, chain, "push").from).toBe("team:devrel");
+    expect(effectiveAction(actions, chain, "deploy").from).toBe("company:shoptet");
+    expect(effectiveAction(actions, chain, "merge").from).toBe("project:cms4");
+    expect(effectiveAction(actions, chain, "email").from).toBe("builtin");
+    expect(effectiveAction(actions, chainOf(tree, "project:site"), "merge").from).toBe("root");
+    expect(effectiveAction(actions, chainOf(tree, "project:cross"), "delete").from).toBe(
+      "team:devrel",
+    );
+  });
+
+  it("caps a locked action at its ceiling", () => {
+    expect(effectiveAction(actions, chainOf(tree, "root"), "payment").level).toBe("semi");
+  });
+});
+
+describe("effectiveCapability", () => {
+  const automation = {
+    companies: { shoptet: { autoReview: "semi" as const } },
+    teams: { devrel: { autoReview: "auto" as const, autoFixCi: "auto" as const } },
+    projects: {},
+  };
+  it("a team inherits its company; a project skips the team", () => {
+    expect(effectiveCapability(automation, chainOf(tree, "team:devrel"), "autoReview")).toEqual({
+      level: "auto",
+      from: "team:devrel",
+    });
+    expect(effectiveCapability(automation, chainOf(tree, "project:cms4"), "autoReview")).toEqual({
+      level: "semi",
+      from: "company:shoptet",
+    });
+    expect(effectiveCapability(automation, chainOf(tree, "project:cms4"), "autoFixCi")).toEqual({
+      level: "manual",
+      from: "root",
+    });
+  });
+});
+
+describe("setAction / setCapability", () => {
+  const project = find("project:cms4") as GovNode;
+  const root = find("root") as GovNode;
+  it("sets and clears a node's action, dropping an empty node", () => {
+    const set = setAction(NO_ACTION_OVERRIDES, project, "merge", "auto");
+    expect(set.projects).toEqual({ cms4: { merge: "auto" } });
+    expect(setAction(set, project, "merge", undefined).projects).toEqual({});
+  });
+  it("on the root a value equal to the built-in default is cleared", () => {
+    const set = setAction(NO_ACTION_OVERRIDES, root, "push", "auto");
+    expect(set.defaults).toEqual({ push: "auto" });
+    expect(setAction(set, root, "push", "semi").defaults).toEqual({});
+  });
+  it("writes capabilities into the node's bucket; the root has none", () => {
+    const team = find("team:devrel") as GovNode;
+    expect(setCapability(EMPTY_AUTOMATION, team, "autoFixCi", "semi").teams).toEqual({
+      devrel: { autoFixCi: "semi" },
+    });
+    expect(setCapability(EMPTY_AUTOMATION, root, "autoFixCi", "semi")).toBe(EMPTY_AUTOMATION);
   });
 });

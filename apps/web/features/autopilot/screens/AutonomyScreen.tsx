@@ -1,6 +1,10 @@
 "use client";
 
-import { NO_ACTION_OVERRIDES } from "@zibby/contracts";
+import {
+  type AutonomyActions,
+  type AutopilotAutomation,
+  NO_ACTION_OVERRIDES,
+} from "@zibby/contracts";
 import {
   Button,
   Container,
@@ -19,13 +23,16 @@ import {
   ZibbyToast,
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { isOperatorTokenError } from "../../../state/operatorToken";
 import { useCompaniesQuery } from "../../companies";
 import { useProjectsQuery } from "../../projects";
 import { useTeamsQuery } from "../../teams";
 import { type GovNode, buildGovernanceTree, chainOf, matchIds, overrideCount } from "../governance";
+import { NodeSettings } from "../components/NodeSettings";
 import { saveOperatorToken, useHasOperatorToken } from "../hooks/useHasOperatorToken";
+import { useSaveActions } from "../hooks/useSaveActions";
+import { type SaveResult, useSaveAutomation } from "../hooks/useSaveAutomation";
 import { usePauseSwitch } from "../hooks/usePauseSwitch";
 import { useSetAutopilotMutation } from "../mutations";
 import { useAutopilotQuery } from "../queries";
@@ -82,6 +89,9 @@ export function AutonomyScreen() {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(ROOT);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set([ROOT]));
+  const [saving, setSaving] = useState(false);
+  const saveActions = useSaveActions();
+  const saveAutomation = useSaveAutomation();
 
   const actions = status?.actions ?? NO_ACTION_OVERRIDES;
   const automation = sw.automation;
@@ -123,6 +133,40 @@ export function AutonomyScreen() {
           setToast({ message: isOperatorTokenError(e) ? t("saveLocked") : t("failed") }),
       },
     );
+
+  // A save toasts its message with an undo that writes the previous value back; a 401 means the
+  // change raised something without the operator token.
+  const persist = useCallback(
+    async (save: () => Promise<SaveResult>, message: string, undo?: () => void) => {
+      setSaving(true);
+      const result = await save();
+      setSaving(false);
+      setToast(
+        result === "ok"
+          ? { message, ...(undo ? { undo } : {}) }
+          : { message: result === "locked" ? t("saveLocked") : t("failed") },
+      );
+    },
+    [t],
+  );
+  const onActions = (next: AutonomyActions, message: string) => {
+    if (saving) return;
+    const before = actions;
+    void persist(
+      () => saveActions(next),
+      message,
+      () => void persist(() => saveActions(before), t("undone")),
+    );
+  };
+  const onAutomation = (next: AutopilotAutomation, message: string) => {
+    if (saving) return;
+    const before = automation;
+    void persist(
+      () => saveAutomation(next),
+      message,
+      () => void persist(() => saveAutomation(before), t("undone")),
+    );
+  };
 
   const node = chain.at(-1);
 
@@ -224,14 +268,24 @@ export function AutonomyScreen() {
             }
           >
             {node ? (
-              <Stack data-testid={AutonomyScreenTestId.Node} gap="50">
-                <Row align="center" gap="100">
-                  <Typography type="h3">{label(node)}</Typography>
-                  <Tag>{t(`gov.kind_${node.kind}`)}</Tag>
-                </Row>
-                <Typography size="sm" type="text" variant="secondary">
-                  {chain.map(label).join(" › ")}
-                </Typography>
+              <Stack data-testid={AutonomyScreenTestId.Node} gap="200">
+                <Stack gap="50">
+                  <Row align="center" gap="100">
+                    <Typography type="h3">{label(node)}</Typography>
+                    <Tag>{t(`gov.kind_${node.kind}`)}</Tag>
+                  </Row>
+                  <Typography size="sm" type="text" variant="secondary">
+                    {chain.map(label).join(" › ")}
+                  </Typography>
+                </Stack>
+                <NodeSettings
+                  actions={actions}
+                  automation={automation}
+                  chain={chain}
+                  node={node}
+                  onActions={onActions}
+                  onAutomation={onAutomation}
+                />
               </Stack>
             ) : null}
           </RailSplit>

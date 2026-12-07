@@ -4,11 +4,13 @@ import type { AutopilotStatus } from "@zibby/contracts";
 import { SegmentedControlTestId, TagTestId, TreeViewTestId } from "@zibby/design-system";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OPERATOR_TOKEN_STORAGE_KEY } from "../../../state/operatorToken";
+import { NodeSettingsTestId } from "../components/NodeSettings";
 import { renderAutonomy } from "../test/renderAutonomy";
 import { AutonomyScreen, AutonomyScreenTestId } from "./AutonomyScreen";
 
 let status: AutopilotStatus = { paused: false, mode: "manual", pendingApprovals: 0 };
 const mutate = vi.fn();
+const saveActions = vi.fn();
 
 vi.mock("../../companies", () => ({
   useCompaniesQuery: () => ({ data: [{ id: "shoptet", name: "Shoptet" }] }),
@@ -24,6 +26,7 @@ vi.mock("../../projects", () => ({
     ],
   }),
 }));
+vi.mock("../hooks/useSaveActions", () => ({ useSaveActions: () => saveActions }));
 vi.mock("../queries", () => ({ useAutopilotQuery: () => ({ data: status }) }));
 vi.mock("../mutations", () => ({
   useSetAutopilotMutation: () => ({ mutate, mutateAsync: vi.fn(), isPending: false }),
@@ -31,6 +34,7 @@ vi.mock("../mutations", () => ({
 
 beforeEach(() => {
   mutate.mockReset();
+  saveActions.mockReset().mockResolvedValue("ok");
   localStorage.setItem(OPERATOR_TOKEN_STORAGE_KEY, "zby_op_x");
   status = {
     paused: false,
@@ -120,5 +124,27 @@ describe("AutonomyScreen", () => {
     await userEvent.click(screen.getByTestId(AutonomyScreenTestId.UnlockSave));
     expect(localStorage.getItem(OPERATOR_TOKEN_STORAGE_KEY)).toBe("zby_op_new");
     await waitFor(() => expect(screen.queryByTestId(AutonomyScreenTestId.Unlock)).toBeNull());
+  });
+
+  it("a node's setting saves the action tree, with a toast and undo", async () => {
+    renderAutonomy(<AutonomyScreen />);
+    await userEvent.click(row("company:shoptet"));
+    const merge = screen.getByTestId(`${NodeSettingsTestId.Row}-merge`);
+    await userEvent.click(within(merge).getByTestId(`${SegmentedControlTestId.Item}-auto`));
+    await waitFor(() => expect(saveActions).toHaveBeenCalledTimes(1));
+    expect(saveActions.mock.calls[0]?.[0].companies).toEqual({ shoptet: { merge: "auto" } });
+    const toast = await screen.findByTestId(AutonomyScreenTestId.Toast);
+    expect(toast).toHaveTextContent("Merge PR · Shoptet → Automat");
+    await userEvent.click(within(toast).getByRole("button"));
+    await waitFor(() => expect(saveActions).toHaveBeenCalledTimes(2));
+    expect(saveActions.mock.calls[1]?.[0].companies).toEqual({ shoptet: { merge: "semi" } });
+  });
+
+  it("a locked save toasts that raising needs the token", async () => {
+    saveActions.mockResolvedValue("locked");
+    renderAutonomy(<AutonomyScreen />);
+    const merge = screen.getByTestId(`${NodeSettingsTestId.Row}-merge`);
+    await userEvent.click(within(merge).getByTestId(`${SegmentedControlTestId.Item}-auto`));
+    expect(await screen.findByTestId(AutonomyScreenTestId.Toast)).toHaveTextContent("token");
   });
 });
