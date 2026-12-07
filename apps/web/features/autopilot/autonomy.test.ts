@@ -5,6 +5,7 @@ import {
   EMPTY_AUTOMATION,
   PILL_ORB,
   buildScopes,
+  deriveTopbarOrbState,
   effectiveByNode,
   exceptionsOf,
   inColumn,
@@ -178,5 +179,22 @@ describe("visibleScopes", () => {
     const rows = visibleScopes(chain, eff, open);
     expect(nodes(rows)).toEqual(chain.map((s) => s.node));
     expect(rows.every((r) => !r.viaDiff)).toBe(true);
+  });
+});
+
+describe("deriveTopbarOrbState", () => {
+  const running = [{ status: "running" }];
+  const idle = [{ status: "waiting" }, { status: "done" }];
+  it.each([
+    [running, true, "needs", "waiting"],
+    [idle, true, "needs", "waiting"],
+    [running, false, "work", "working"],
+    [idle, false, "think", null],
+    [[], false, "think", null],
+  ] as const)("sessions %j waiting=%s -> %s", (sessions, waitingOnOperator, orb, labelKey) => {
+    expect(deriveTopbarOrbState({ sessions, waitingOnOperator, modeOrb: "think" })).toEqual({
+      orb,
+      labelKey,
+    });
   });
 });

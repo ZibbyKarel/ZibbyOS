@@ -13,6 +13,8 @@ import { ZibbyModeChange, ZibbyModeControl, ZibbyModeControlTestId } from "./Zib
 import { ZibbyModePanelTestId } from "./ZibbyModePanel";
 
 let status: AutopilotStatus = { paused: false, mode: "manual", pendingApprovals: 3 };
+let sessions: { status: string }[] = [];
+let approvals: unknown[] = [];
 const mutate = vi.fn();
 const mutateAsync = vi.fn();
 const openChat = vi.fn();
@@ -26,6 +28,8 @@ vi.mock("../../machine", () => ({
   }),
   useUpdateMachineConfigMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
+vi.mock("../../approvals", () => ({ useApprovalsQuery: () => ({ data: approvals }) }));
+vi.mock("../../chat/queries", () => ({ useChatSessionsQuery: () => ({ data: sessions }) }));
 vi.mock("../../teams", () => ({ useTeamsQuery: () => ({ data: [] }) }));
 vi.mock("../../projects", () => ({ useProjectsQuery: () => ({ data: [] }) }));
 vi.mock("../queries", () => ({ useAutopilotQuery: () => ({ data: status }) }));
@@ -51,6 +55,8 @@ beforeEach(() => {
   mutateAsync.mockReset();
   localStorage.clear();
   openChat.mockReset();
+  sessions = [];
+  approvals = [];
   status = {
     paused: false,
     mode: "manual",
@@ -77,6 +83,16 @@ describe("ZibbyModeControl", () => {
     expect(screen.getByTestId(ZibbyStatusMenuTestId.Head)).toHaveTextContent("Ručně");
     expect(screen.queryByText(/schválení/)).toBeNull();
     expect(screen.getByTestId(ZibbyModePanelTestId.Levels)).toHaveTextContent("Povoleno pro: Acme");
+  });
+
+  it("says Čeká na mě while an approval is pending, Pracuje while a chat runs", () => {
+    sessions = [{ status: "running" }];
+    const { unmount } = renderAutonomy(<ZibbyModeControl />);
+    expect(screen.getByTestId(ZibbySectionTestId.StatusButton)).toHaveTextContent("Pracuje");
+    unmount();
+    approvals = [{ id: "a1" }];
+    renderAutonomy(<ZibbyModeControl />);
+    expect(screen.getByTestId(ZibbySectionTestId.StatusButton)).toHaveTextContent("Čeká na mě");
   });
 
   it("never says Zibby runs: the all-manual default reads Ručně", () => {

@@ -5115,6 +5115,8 @@
     "pill_manual": "Manual",
     "pill_semi": "Semi-auto",
     "pill_auto": "Auto",
+    "pill_waiting": "Waiting for me",
+    "pill_working": "Working",
     "pill_paused": "Autonomy paused",
     "pillDesc_manual": "Zibby is available; it does nothing on its own — everything waits for you.",
     "pillDesc_semi": "Zibby prepares, the outcome waits for your approval.",

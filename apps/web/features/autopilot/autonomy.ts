@@ -56,6 +56,21 @@ export const PILL_ORB: Record<ZibbyPillKey, ZibbyOrbState> = {
   auto: "speak",
 };
 
+/**
+ * One orb + label for the topbar across all chats: waiting on the operator beats working beats the mode.
+ * Only `running` counts as working (a session's `waiting` means unread, not blocked).
+ */
+export function deriveTopbarOrbState(input: {
+  sessions: readonly { status: string }[];
+  waitingOnOperator: boolean;
+  modeOrb: ZibbyOrbState;
+}): { orb: ZibbyOrbState; labelKey: "waiting" | "working" | null } {
+  if (input.waitingOnOperator) return { orb: "needs", labelKey: "waiting" };
+  if (input.sessions.some((s) => s.status === "running"))
+    return { orb: "work", labelKey: "working" };
+  return { orb: input.modeOrb, labelKey: null };
+}
+
 export const EMPTY_AUTOMATION: AutopilotAutomation = {
   companies: {},
   teams: {},

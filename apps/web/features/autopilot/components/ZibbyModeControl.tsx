@@ -10,7 +10,9 @@ import {
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
+import { useApprovalsQuery } from "../../approvals";
 import { useChat } from "../../chat/ChatContext";
+import { useChatSessionsQuery } from "../../chat/queries";
 import { useCompaniesQuery } from "../../companies";
 import { useProjectsQuery } from "../../projects";
 import { useTeamsQuery } from "../../teams";
@@ -18,7 +20,14 @@ import { useZibbyLive } from "../../zibby/live/ZibbyLiveContext";
 import { formatShortcut } from "../../zibby/shortcut/shortcut";
 import { useShortcutPlatform, useZibbyShortcut } from "../../zibby/shortcut/useZibbyShortcut";
 import type { AutomationLevel } from "@zibby/contracts";
-import { PILL_ORB, buildScopes, exceptionsOf, pillKey, pillTone } from "../autonomy";
+import {
+  PILL_ORB,
+  buildScopes,
+  deriveTopbarOrbState,
+  exceptionsOf,
+  pillKey,
+  pillTone,
+} from "../autonomy";
 import { usePauseSwitch } from "../hooks/usePauseSwitch";
 import type { SaveResult } from "../hooks/useSaveAutomation";
 import { useSaveMode } from "../hooks/useSaveMode";
@@ -86,8 +95,18 @@ export function ZibbyModeControl({ variant = "section" }: ZibbyModeControlProps)
   const compact = variant === "toolbar";
 
   const key = pillKey(sw.paused, sw.mode);
-  const orbState: ZibbyOrbState = live.phase === "closed" ? PILL_ORB[key] : live.orbState;
-  const statusAria = t("statusButtonAria", { status: t(`pill_${key}`) });
+  // Aggregate across all chats. Approvals aren't attributable to a chat, so any pending one counts
+  // as "waiting on the operator". The sessions query is always on (it is otherwise dock-only).
+  const { data: sessions = [] } = useChatSessionsQuery();
+  const { data: approvals = [] } = useApprovalsQuery();
+  const modeOrb: ZibbyOrbState = live.phase === "closed" ? PILL_ORB[key] : live.orbState;
+  const { orb: orbState, labelKey } = deriveTopbarOrbState({
+    sessions,
+    waitingOnOperator: approvals.length > 0,
+    modeOrb,
+  });
+  const pillLabel = t(`pill_${labelKey ?? key}`);
+  const statusAria = t("statusButtonAria", { status: pillLabel });
 
   return (
     <>
@@ -105,7 +124,7 @@ export function ZibbyModeControl({ variant = "section" }: ZibbyModeControlProps)
             aria-expanded={popoverOpen}
             aria-haspopup="dialog"
             aria-label={statusAria}
-            label={t(`pill_${key}`)}
+            label={pillLabel}
             onClick={() => setPopoverOpen(true)}
           />
         ) : (
@@ -117,7 +136,7 @@ export function ZibbyModeControl({ variant = "section" }: ZibbyModeControlProps)
               <ZibbySectionStatusButton
                 {...props}
                 aria-label={statusAria}
-                label={t(`pill_${key}`)}
+                label={pillLabel}
                 title={t(`pillDesc_${key}`)}
               />
             )}

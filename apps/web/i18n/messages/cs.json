@@ -5115,6 +5115,8 @@
     "pill_manual": "Ručně",
     "pill_semi": "Poloautomat",
     "pill_auto": "Automat",
+    "pill_waiting": "Čeká na mě",
+    "pill_working": "Pracuje",
     "pill_paused": "Autonomie pozastavena",
     "pillDesc_manual": "Zibby je k dispozici, sám nic nedělá — vše čeká na tebe.",
     "pillDesc_semi": "Zibby připraví, výsledek čeká na tvé schválení.",
