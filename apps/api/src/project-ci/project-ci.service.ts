@@ -87,7 +87,7 @@ export class ProjectCiService {
   private readonly fetchImpl: typeof fetch;
   private readonly gitlab: GitlabClient;
   private readonly runsReader: GithubRunsReader;
-  private readonly cache = new Map<string, { at: number; ci: ProjectCi }>();
+  private readonly cache = new Map<string, { at: number; base?: string; ci: ProjectCi }>();
   /** Jobs of COMPLETED runs per project (immutable once done), keyed by run id. */
   private readonly jobsCache = new Map<string, Map<number, GhJob[]>>();
   /** Default branch per repo; ponytail: never refreshed, a renamed default needs an API restart. */
@@ -115,7 +115,8 @@ export class ProjectCiService {
     const project = await this.projects.get(projectId); // ProjectNotFoundError → 404
     const hit = this.cache.get(projectId);
     let ci = hit?.ci;
-    if (fresh || !hit || now - hit.at >= PROJECT_CI_CACHE_MS) {
+    // A changed `baseBranch` drops the entry: the cached CI is of the old branch.
+    if (fresh || !hit || hit.base !== project.baseBranch || now - hit.at >= PROJECT_CI_CACHE_MS) {
       // An unreachable repo is cached as `error` too — a 403 loop must not burn the quota.
       ci = await this.read(project, now, fresh).catch(
         (err: unknown): ProjectCi => ({
@@ -127,7 +128,7 @@ export class ProjectCiService {
           checkedAt: new Date(now).toISOString(),
         }),
       );
-      this.cache.set(projectId, { at: now, ci });
+      this.cache.set(projectId, { at: now, base: project.baseBranch, ci });
     }
     // Not cached: a fix started a second ago must show at once.
     const open = ci?.headSha ? await this.openFix(projectId, ci.headSha) : undefined;
@@ -181,7 +182,7 @@ export class ProjectCiService {
     const checkedAt = new Date(now).toISOString();
     const base = { projectId: project.id, state: "none" as const, workflows: [], checkedAt };
     const link = await resolveGitHostLink(this.resolvedProjects, this.credentials, project);
-    if (link?.kind === "gitlab") return readGitlabCi(this.gitlab, link, base);
+    if (link?.kind === "gitlab") return readGitlabCi(this.gitlab, link, base, project.baseBranch);
     if (!link) {
       const url = gitlabUrl(project.gitRemote);
       return url ? { ...base, provider: "gitlab", repoUrl: url } : { ...base, provider: "none" };
@@ -201,7 +202,7 @@ export class ProjectCiService {
       if (!res.ok) throw new Error(`github ${path}: HTTP ${res.status}`);
       return (await res.json()) as T;
     };
-    let branch = this.defaultBranches.get(link.repo);
+    let branch = project.baseBranch ?? this.defaultBranches.get(link.repo);
     if (!branch) {
       branch = (await gh<{ default_branch?: string }>("")).default_branch;
       if (!branch) return { ...base, provider: "github", repoUrl };

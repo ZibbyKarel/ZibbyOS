@@ -38,7 +38,7 @@ export function gitlabCiStateOf(status?: string): CiState {
 }
 
 /**
- * Base-branch CI of a GitLab project: default branch → its newest pipelines → every pipeline on
+ * Base-branch CI of a GitLab project: base branch (else the default) → its newest pipelines → every pipeline on
  * the newest commit (a retry is a new pipeline) with its jobs. GitLab has no step level, so jobs
  * carry `steps: []`. A failed read comes back as `state: "error"` (cached like the GitHub one).
  */
@@ -46,15 +46,15 @@ export async function readGitlabCi(
   client: GitlabClient,
   link: { host: string; repo: string },
   base: Pick<ProjectCi, "projectId" | "checkedAt">,
+  baseBranch?: string,
 ): Promise<ProjectCi> {
   const repoUrl = `https://${link.host}/${link.repo}`;
   const common = { ...base, provider: "gitlab" as const, repoUrl };
   try {
     const project = client.projectPath(link.repo);
-    const { default_branch: branch } = await client.api<{ default_branch?: string }>(
-      link.host,
-      project,
-    );
+    const branch =
+      baseBranch ??
+      (await client.api<{ default_branch?: string }>(link.host, project)).default_branch;
     if (!branch) return { ...common, state: "none", workflows: [] };
     const pipelines =
       (await client.api<GlPipeline[] | undefined>(

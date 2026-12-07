@@ -48,6 +48,12 @@ describe("readGitlabCi", () => {
     [`${P}/pipelines/11/jobs?per_page=100`]: [{ id: 3, name: "e2e", status: "running" }],
   };
 
+  it("reads the project's baseBranch instead of the default", async () => {
+    const dev = { ...routes, [`${P}/pipelines?ref=develop&order_by=id&sort=desc&per_page=20`]: [] };
+    const ci = await readGitlabCi(clientWith(dev), LINK, BASE, "develop");
+    expect(ci).toMatchObject({ branch: "develop", state: "none" });
+  });
+
   it("maps the newest commit's pipelines into the project-CI contract", async () => {
     const ci = await readGitlabCi(clientWith(routes), LINK, BASE);
     expect(ci).toMatchObject({

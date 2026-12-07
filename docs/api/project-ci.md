@@ -12,12 +12,12 @@ Contract: `libs/contracts/src/project-ci/` (`projectCiContract`). Implementation
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `provider`    | `github` (read), `gitlab` (read through `glab` when a gitlab integration resolves a repo; a bare `gitRemote` is only recognised, `state: "none"`), `none` (no GitHub link/token)            |
 | `repoUrl`     | repo root on GitHub / GitLab (the sheet title links here)                                                                                                                                   |
-| `branch`      | the base branch = the GitHub repo's `default_branch` (the branch `gh pr create` targets)                                                                                                    |
+| `branch`      | the project's `baseBranch` when set, else the repo's `default_branch` (GitHub and GitLab alike); a changed `baseBranch` drops the cached entry                                              |
 | `headSha`     | newest commit on the branch that has workflow runs                                                                                                                                          |
 | `state`       | `passing` \| `failing` \| `running` \| `pending` \| `cancelled` \| `skipped` \| `none` \| `error` — worst-first rollup of the workflows; `error` = the repo could not be read (see `error`) |
 | `workflows[]` | one run per workflow on `headSha` (the newest attempt), each with `jobs[]` → `steps[]`, all carrying a `state`                                                                              |
 
-GitHub reads: `GET /repos/{repo}` (default branch, once per API process) → the newest runs of
+GitHub reads: `GET /repos/{repo}` (default branch, once per API process; skipped when the project has a `baseBranch`) → the newest runs of
 the repo from `GithubRunsReader` (`git-host/github-runs.reader.ts`, the one `actions/runs?per_page=50`
 read per repo per 5 min that the CI monitor shares), filtered to the default branch; only when that
 page has none of its runs, `GET /repos/{repo}/actions/runs?branch=…` →
@@ -26,7 +26,7 @@ shared cache. State mapping: `in_progress` → running,
 other non-completed → pending; `success` → passing; `failure` / `timed_out` / `startup_failure` →
 failing; `cancelled` → cancelled; any other conclusion (skipped, neutral, …) → skipped.
 
-GitLab reads (`project-ci.gitlab.ts`, via `GitlabClient`): `projects/:id` (default branch) →
+GitLab reads (`project-ci.gitlab.ts`, via `GitlabClient`): `projects/:id` (default branch; skipped when the project has a `baseBranch`) →
 `pipelines?ref=<branch>` → `pipelines/:id/jobs` for every pipeline on the newest commit; each
 pipeline is a `workflows[]` entry (`Pipeline #<id>`), its jobs carry `steps: []`. Status mapping:
 `success` → passing, `failed` → failing, `running` → running, `canceled`/`canceling` → cancelled,

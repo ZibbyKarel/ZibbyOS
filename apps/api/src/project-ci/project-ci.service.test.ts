@@ -144,6 +144,28 @@ describe("ProjectCiService", () => {
     ]);
   });
 
+  it("follows the project's baseBranch instead of the repo default", async () => {
+    const develop = "/repos/acme/app/actions/runs?branch=develop&per_page=50";
+    gh[develop] = {
+      workflow_runs: [
+        {
+          id: 31,
+          workflow_id: 1,
+          name: "CI",
+          head_sha: "dev1",
+          status: "completed",
+          conclusion: "success",
+        },
+      ],
+    };
+    gh["/repos/acme/app/actions/runs/31/jobs?per_page=100"] = { jobs: [] };
+    const before = calls("/repos/acme/app");
+    project = { ...PROJECT, baseBranch: "develop" };
+    const ci = await service.get("acme");
+    expect(ci).toMatchObject({ branch: "develop", headSha: "dev1", state: "passing" });
+    expect(calls("/repos/acme/app")).toBe(before); // default branch not fetched
+  });
+
   it("takes base-branch runs from the shared runs read; the default branch is read once", async () => {
     const page = (gh[RUNS] as { workflow_runs: Record<string, unknown>[] }).workflow_runs;
     gh[SHARED] = {
