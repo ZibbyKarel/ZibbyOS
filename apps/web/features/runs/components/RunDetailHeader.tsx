@@ -72,7 +72,7 @@ export interface RunDetailHeaderProps {
   compact?: boolean;
   /** The run's one banner (`pickRunBanner`), right under the title / state line. */
   banner?: ReactNode;
-  /** Open a PR in place (bridge sheet) instead of navigating to the PR list. */
+  /** Open the source PR in place (bridge sheet) instead of navigating to the PR list. */
   onOpenPr?: (url: string) => void;
   /** Open the source issue in place (bridge sheet) instead of navigating to its page. */
   onOpenIssue?: (projectId: string, itemId: string) => void;
@@ -290,7 +290,7 @@ export function RunDetailHeader({
         icon={prIcon(outputPr.url)}
         key="output-pr"
         label={t("detail.about.result")}
-        onClick={() => openPr(outputPr.url)}
+        onClick={() => window.open(outputPr.url, "_blank", "noopener,noreferrer")}
         text={outputPrRef}
       />
     ) : null,

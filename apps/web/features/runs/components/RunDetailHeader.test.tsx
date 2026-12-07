@@ -69,7 +69,10 @@ function renderHeader(over: Partial<RunView> = {}, compact = false) {
 }
 
 describe("RunDetailHeader", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
   beforeEach(() => {
     push.mockClear();
@@ -300,9 +303,45 @@ describe("RunDetailHeader", () => {
       expect(screen.getByTestId(RunDetailHeaderTestId.OutputPrLink)).toHaveTextContent("#9");
       expect(screen.queryByText(/PR otevřen/)).not.toBeInTheDocument();
     });
+
+    const url = "https://github.com/a/b/pull/9";
+
+    it("the result PR card opens the PR in the browser", async () => {
+      const open = vi.spyOn(window, "open").mockReturnValue(null);
+      renderDone({ prOutput: { url, additions: 1, deletions: 0 } });
+      await userEvent.click(screen.getByTestId(RunDetailHeaderTestId.OutputPrLink));
+      expect(open).toHaveBeenCalledWith(url, "_blank", "noopener,noreferrer");
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("the result PR card opens the browser even with onOpenPr (bridge sheet)", async () => {
+      const open = vi.spyOn(window, "open").mockReturnValue(null);
+      const onOpenPr = vi.fn();
+      render(
+        <RunDetailHeader
+          actions={null}
+          metrics={metrics}
+          mode="done"
+          onOpenPr={onOpenPr}
+          progressPct={100}
+          run={{ ...run, prOutput: { url, additions: 1, deletions: 0 } }}
+        />,
+      );
+      await userEvent.click(screen.getByTestId(RunDetailHeaderTestId.OutputPrLink));
+      expect(open).toHaveBeenCalledWith(url, "_blank", "noopener,noreferrer");
+      expect(onOpenPr).not.toHaveBeenCalled();
+    });
+
+    it("a summary-only run opens the URL derived from the summary", async () => {
+      const open = vi.spyOn(window, "open").mockReturnValue(null);
+      renderDone({ taskOutcomeSummary: summary });
+      await userEvent.click(screen.getByTestId(RunDetailHeaderTestId.OutputPrLink));
+      expect(open).toHaveBeenCalledWith(url, "_blank", "noopener,noreferrer");
+    });
   });
 
-  it("opens the source PR / issue / output PR in place via the callbacks", async () => {
+  it("opens the source PR / issue in place via the callbacks; the result PR in the browser", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
     const onOpenPr = vi.fn();
     const onOpenIssue = vi.fn();
     render(
@@ -330,7 +369,12 @@ describe("RunDetailHeader", () => {
     await userEvent.click(screen.getByTestId(RunDetailHeaderTestId.SourcePrLink));
     expect(onOpenPr).toHaveBeenLastCalledWith("https://github.com/a/b/pull/3");
     await userEvent.click(screen.getByTestId(RunDetailHeaderTestId.OutputPrLink));
-    expect(onOpenPr).toHaveBeenLastCalledWith("https://github.com/a/b/pull/9");
+    expect(open).toHaveBeenCalledWith(
+      "https://github.com/a/b/pull/9",
+      "_blank",
+      "noopener,noreferrer",
+    );
+    expect(onOpenPr).toHaveBeenCalledTimes(1);
     await userEvent.click(screen.getByTestId(RunDetailHeaderTestId.SourceIssueLink));
     expect(onOpenIssue).toHaveBeenCalledWith("p1", "i1");
     expect(push).not.toHaveBeenCalled();
