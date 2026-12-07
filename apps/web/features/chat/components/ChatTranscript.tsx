@@ -1,6 +1,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { Stack, TypingDots, ZibbyBubble, ZibbyOrb } from "@zibby/design-system";
 import type { ChatMessage as ChatMessageType, ChatToolEvent } from "@zibby/contracts";
+import { useModeOrbState } from "../../autopilot/useModeOrbState";
 import { ChatMessage, type ChatMessageOrigin } from "./ChatMessage";
 
 export enum ChatTranscriptTestId {
@@ -63,6 +64,7 @@ export function ChatTranscript({
 }: ChatTranscriptProps) {
   const t = useTranslations("chat");
   const locale = useLocale();
+  const orbState = useModeOrbState();
   const hasLive =
     Boolean(streaming) && ((liveText ?? "").length > 0 || (liveToolEvents?.length ?? 0) > 0);
   // The gap between send and the first token/tool event — `thinking` is already
@@ -112,7 +114,7 @@ export function ChatTranscript({
           direction="col"
           gap="75"
         >
-          <ZibbyBubble author="zibby" avatar={<ZibbyOrb size={28} state="think" />}>
+          <ZibbyBubble author="zibby" avatar={<ZibbyOrb size={28} state={orbState} />}>
             <TypingDots label={t("streaming")} />
           </ZibbyBubble>
         </Stack>
