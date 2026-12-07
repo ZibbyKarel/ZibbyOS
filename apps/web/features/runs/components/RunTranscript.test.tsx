@@ -1,7 +1,7 @@
 import { renderWithProviders as render, screen } from "../../../test/render";
 import { afterEach, describe, expect, it } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { MarkdownTestId } from "@zibby/design-system";
+import { CodeBlockTestId, MarkdownTestId } from "@zibby/design-system";
 import { LOG_MODE_STORAGE_KEY } from "../useLogMode";
 import { RunTranscript, RunTranscriptTestId } from "./RunTranscript";
 
@@ -87,6 +87,13 @@ describe("RunTranscript", () => {
       <RunTranscript live={false} text={"Wrap it in <Suspense> for layout."} />,
     );
     expect(container.textContent).toContain("<Suspense>");
+  });
+
+  it("renders a plain multi-line log raw, one line per line", () => {
+    const log = "start target=x\nerror: boom\n    at a (f.ts:1:2)\nfailed in 12 ms";
+    render(<RunTranscript live={false} text={log} />);
+    expect(screen.getByTestId(CodeBlockTestId.Pre).textContent).toBe(log);
+    expect(screen.queryByTestId(MarkdownTestId.Root)).not.toBeInTheDocument();
   });
 
   it("shows the placeholder while empty", () => {

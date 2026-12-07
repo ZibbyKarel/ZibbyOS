@@ -94,6 +94,14 @@ export function rawLogLines(rawText: string): string[] {
     .filter((l) => l.trim() && !INSTALL_NOISE.test(l));
 }
 
+/**
+ * A non-empty log with no transcript glyph line (a fire log, a plain stage CLI): its
+ * lines are not agent prose, so it renders raw mono — markdown would join them.
+ */
+export function isPlainLog(rawText: string): boolean {
+  return rawText.length > 0 && !GLYPH_LINE.test(rawText.replace(ANSI, ""));
+}
+
 export function parseTranscript(rawText: string): TranscriptSegment[] {
   const text = rawText.replace(ANSI, "");
   const hasNoise = text !== rawText || /^Progress: /m.test(text);

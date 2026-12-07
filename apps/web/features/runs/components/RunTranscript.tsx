@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import {
+  CodeBlock,
   type CodeBlockHeight,
   Container,
   Markdown,
@@ -23,6 +24,7 @@ import {
   type TranscriptSegment,
   focusTranscript,
   groupTranscript,
+  isPlainLog,
   parseTranscript,
 } from "../transcript";
 import { useLogMode } from "../useLogMode";
@@ -114,6 +116,12 @@ export function RunTranscript({
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [scrollKey]);
+
+  if (isPlainLog(text)) {
+    return (
+      <CodeBlock followTail caret={live} maxHeight={maxHeight} scrollKey={scrollKey} text={text} />
+    );
+  }
 
   return (
     <Container

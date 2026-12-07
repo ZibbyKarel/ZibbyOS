@@ -1,6 +1,6 @@
 import { renderWithProviders as render, screen } from "../../../test/render";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SegmentedControlTestId } from "@zibby/design-system";
+import { CodeBlockTestId, SegmentedControlTestId } from "@zibby/design-system";
 
 // RunLogStream tails a run via `useRunLog` (SSE-preferring, offset-poll fallback).
 // Stub it so the test drives the render off a fixed `{ text, done }` without a backend.
@@ -39,16 +39,14 @@ describe("RunLogStream — log rendered through RunTranscript", () => {
     render(<RunLogStream {...baseProps} live phaseId="kodér" />);
     expect(useStageMock).toHaveBeenCalledWith("run_1", "kodér");
     expect(useRunLogMock).toHaveBeenCalledWith(null);
-    expect(screen.getByTestId(RunTranscriptTestId.Root)).toHaveTextContent("stage out");
+    expect(screen.getByTestId(CodeBlockTestId.Root)).toHaveTextContent("stage out");
   });
 
-  it("renders the streamed log through the transcript view", () => {
+  it("renders a plain log raw, keeping its lines separate", () => {
     useRunLogMock.mockReturnValue({ text: "line one\nline two\n", done: true });
     render(<RunLogStream {...baseProps} live={false} />);
 
-    const root = screen.getByTestId(RunTranscriptTestId.Root);
-    expect(root).toHaveTextContent("line one");
-    expect(root).toHaveTextContent("line two");
+    expect(screen.getByTestId(CodeBlockTestId.Pre).textContent).toBe("line one\nline two");
   });
 
   it("renders the log-mode toggle and hides thinking in focus mode", () => {
@@ -61,11 +59,11 @@ describe("RunLogStream — log rendered through RunTranscript", () => {
   it("shows the live caret while streaming and drops it once the run is done", () => {
     useRunLogMock.mockReturnValue({ text: "working…", done: false });
     const { rerender } = render(<RunLogStream {...baseProps} live />);
-    expect(screen.getByTestId(RunTranscriptTestId.Caret)).toBeInTheDocument();
+    expect(screen.getByTestId(CodeBlockTestId.Caret)).toBeInTheDocument();
 
     useRunLogMock.mockReturnValue({ text: "working…", done: true });
     rerender(<RunLogStream {...baseProps} live />);
-    expect(screen.queryByTestId(RunTranscriptTestId.Caret)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(CodeBlockTestId.Caret)).not.toBeInTheDocument();
   });
 
   it("labels the streamed line count (trailing newline not counted)", () => {
