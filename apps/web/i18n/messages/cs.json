@@ -1625,7 +1625,14 @@
       "persona": {
         "jarvis": "Jarvis",
         "concise": "Stručný",
-        "formal": "Profesionální"
+        "formal": "Profesionální",
+        "add": "Přidat osobnost",
+        "edit": "Upravit",
+        "delete": "Smazat",
+        "nameLabel": "Název",
+        "promptLabel": "Popis chování (prompt)",
+        "deleteConfirm": "Smazat osobnost „{name}“?",
+        "custom": "Vlastní"
       },
       "personaDesc": {
         "jarvis": "Butler s osobností — vřele, lidsky, se suchým humorem a předvídavostí. Výchozí.",

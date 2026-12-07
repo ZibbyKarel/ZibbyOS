@@ -1625,7 +1625,14 @@
       "persona": {
         "jarvis": "Jarvis",
         "concise": "Concise",
-        "formal": "Professional"
+        "formal": "Professional",
+        "add": "Add personality",
+        "edit": "Edit",
+        "delete": "Delete",
+        "nameLabel": "Name",
+        "promptLabel": "Behaviour (prompt)",
+        "deleteConfirm": "Delete personality “{name}”?",
+        "custom": "Custom"
       },
       "personaDesc": {
         "jarvis": "A butler with character — warm, human, dry wit and foresight. Default.",
