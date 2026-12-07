@@ -79,6 +79,26 @@ const dot = (id: string) =>
   ).getByTestId(StatusRailTestId.Dot);
 
 describe("RunsWidget", () => {
+  it("lists finished runs by finish time, latest first (todo-21)", () => {
+    d.live = [];
+    d.archived = [
+      {
+        ...run("B", "done"),
+        startedAt: "2026-10-27T11:00:00Z",
+        taskOutcomeFinishedAt: "2026-10-27T11:30:00Z",
+      },
+      {
+        ...run("A", "done"),
+        startedAt: "2026-10-27T10:00:00Z",
+        taskOutcomeFinishedAt: "2026-10-27T12:00:00Z",
+      },
+    ];
+    renderWithProviders(<RunsWidget {...props} />);
+    expect(
+      screen.getAllByTestId(StatusRailTestId.Item).map((r) => r.getAttribute("data-rk")),
+    ).toEqual([key("A"), key("B")]);
+  });
+
   // todo-16: the old task queue widget's runs sit in the Active group, below the running ones.
   describe("queued runs in the Active group (todo-16)", () => {
     beforeEach(() => {

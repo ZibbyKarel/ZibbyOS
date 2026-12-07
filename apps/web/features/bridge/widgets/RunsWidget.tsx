@@ -176,7 +176,12 @@ export function RunsWidget({
     }));
   }, [widget.id, live, locale, now]);
   const finished = useMemo(() => {
-    const runs = archived.slice(0, FINISHED_LIMIT);
+    // Latest finish first (the feed arrives ordered by start time).
+    const finishedAt = (r: (typeof archived)[number]) =>
+      Date.parse(r.taskOutcomeFinishedAt ?? r.startedAt);
+    const runs = [...archived]
+      .sort((a, b) => finishedAt(b) - finishedAt(a))
+      .slice(0, FINISHED_LIMIT);
     const rows = runRows(widget.id, runs);
     return rows.map((r, i) => {
       const run = runs[i];
