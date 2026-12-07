@@ -351,6 +351,8 @@ export const ChatMessageSchema = z.object({
    * instead). Optional/additive.
    */
   attachmentSetId: z.string().optional(),
+  /** todo-4 — set on a user turn ZIBBY sent itself when a watched run ended; never from the public body. */
+  origin: z.enum(["run-watch"]).optional(),
   /** todo-29 — the context this user turn was sent about (no `details`). Optional/additive. */
   about: ChatAboutRefSchema.optional(),
   /** todo-30 — the model that produced this assistant turn. Optional/additive. */

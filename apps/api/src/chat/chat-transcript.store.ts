@@ -77,6 +77,9 @@ export interface QueuedTurn {
   body: SendChatMessageBody;
   profile: ChatTurnProfile;
   at: string;
+  /** todo-4: internal turn metadata (a run-watch continuation); never from the public body. */
+  origin?: "run-watch";
+  chain?: number;
 }
 
 /** Sidecar meta for one conversation: the threaded `claude` session id lives here. */

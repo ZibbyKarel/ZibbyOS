@@ -835,3 +835,11 @@ Every Claude-engine chat turn gets an extra MCP server `zibby-browser` in its `-
 `mcp__zibby-browser__*` is allowed. The persona steers web browsing to it. The first `browser_*`
 tool event of a turn opens the browser card in the side panel, which streams the page via
 `docs/api/browser-live.md`. Opencode turns don't get it.
+
+## Waiting for a run (`wait_for_run`)
+
+The chat can wait for an agent, workflow or loop run and resume on its own. `ChatRunWatchService.watch({ conversationId, runRef, then, chain })` stores a durable watch (`<chatDir>/run-watches.json`). When the run reaches a terminal status (agent `done|error|interrupted`, workflow/loop `done|failed|interrupted`) the primary instance sends the conversation a user message `Běh <runRef> doběhl se stavem <status>. Pokračuj: <then>` on the gated `remote` profile, persisted with `origin: "run-watch"` (additive on `ChatMessage`, never accepted from `POST /chat/messages`). A busy conversation queues it as usual.
+
+- Already-terminal run: fires immediately, nothing is stored. Unknown `runRef`: refused.
+- Caps: 5 pending watches per conversation, `then` max 2000 chars, `chain >= 3` refused (a watch made during a run-watch turn has `chain = ChatSessionService.currentChain(conversationId) + 1`).
+- API restart: a boot sweep fires watches whose run ended meanwhile. A failing send is logged and the watch is dropped.

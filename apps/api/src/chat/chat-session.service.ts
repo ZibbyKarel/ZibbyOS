@@ -312,6 +312,8 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
    * awaits, so this closes the race between two near-simultaneous sends.
    */
   private readonly reserved = new Map<string, string>();
+  /** todo-4: run-watch chain depth of each conversation's current turn (absent = 0). */
+  private readonly chains = new Map<string, number>();
   protected readonly model = process.env.ZIBBY_CHAT_MODEL ?? "sonnet";
   /** Liveness-poll and tail cadence of durable turns; tests shorten them. */
   protected durablePollMs = DURABLE_POLL_MS;
@@ -491,13 +493,14 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     body: SendChatMessageBody,
     now: Date = new Date(),
     profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
+    internal?: { origin?: "run-watch"; chain?: number },
   ): Promise<SendChatMessageResult> {
     // Validate every tag BEFORE anything is written or queued: an unknown id fails the
     // request (404 in ChatController) without minting a conversation or an orphan entry.
     const resolved = await this.resolveTurnTags(body);
     const conversationId = await this.store.ensureConversation(body.conversationId, now);
     const turnId = collisionResistantId("turn");
-    const entry: QueuedTurn = { turnId, body, profile, at: now.toISOString() };
+    const entry: QueuedTurn = { turnId, body, profile, at: now.toISOString(), ...internal };
     // One turn per conversation. Check-and-claim is synchronous (no await between them),
     // so of two near-simultaneous sends exactly one claims and the other queues.
     if (this.isConversationBusy(conversationId)) return this.enqueue(conversationId, entry);
@@ -519,6 +522,11 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       throw error;
     }
     return this.beginTurn(conversationId, entry, now, resolved);
+  }
+
+  /** How many run-watch continuations led to the conversation's current turn (0 = operator). */
+  currentChain(conversationId: string): number {
+    return this.chains.get(conversationId) ?? 0;
   }
 
   /**
@@ -607,6 +615,8 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         tags,
         teamId,
         fromQueue,
+        entry.origin,
+        entry.chain,
       );
     } catch (error) {
       this.releaseReservation(conversationId, entry.turnId);
@@ -808,7 +818,11 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     tags: ChatTurnTags,
     teamId: string | undefined,
     fromQueue = false,
+    origin?: "run-watch",
+    chain = 0,
   ): Promise<SendChatMessageResult> {
+    // todo-4: how many run-watch continuations led to this turn (0 = an operator turn).
+    this.chains.set(conversationId, origin ? chain : 0);
     const mentions: ChatMentionTarget[] =
       body.mentions ?? (body.target && isChatMentionTarget(body.target) ? [body.target] : []);
     if (mentions.length > 0) {
@@ -831,6 +845,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       at: now.toISOString(),
       ...(mentions.length > 0 ? { mentions } : {}),
       ...(body.about ? { about: ChatAboutRefSchema.parse(body.about) } : {}),
+      ...(origin ? { origin } : {}),
       ...(attachments.length > 0 ? { attachments, attachmentSetId: body.attachmentSetId } : {}),
     };
     await this.appendEngineSwitchDivider(conversationId, turnId, tags);

@@ -154,7 +154,7 @@ const UNCOUNTED_SLOT: RunSlot = () => {};
 const ATTACHMENT_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** Agent run statuses that free a concurrency slot. */
-const TERMINAL_AGENT = new Set<AgentRun["status"]>(["done", "error", "interrupted"]);
+export const TERMINAL_AGENT = new Set<AgentRun["status"]>(["done", "error", "interrupted"]);
 /**
  * Workflow / loop run statuses that free a run slot for good. A `parked` run (any
  * reason, an approval included) and an agent run `awaiting-approval` give its slot
@@ -162,8 +162,8 @@ const TERMINAL_AGENT = new Set<AgentRun["status"]>(["done", "error", "interrupte
  * re-takes one through the queue ({@link queueContinue} / the approval slot gate).
  * `paused-limit` still holds it — the usage-limit auto-resume bypasses the queue.
  */
-const TERMINAL_WORKFLOW = new Set<WorkflowRun["status"]>(["done", "failed", "interrupted"]);
-const TERMINAL_LOOP = new Set<LoopRun["status"]>(["done", "failed", "interrupted"]);
+export const TERMINAL_WORKFLOW = new Set<WorkflowRun["status"]>(["done", "failed", "interrupted"]);
+export const TERMINAL_LOOP = new Set<LoopRun["status"]>(["done", "failed", "interrupted"]);
 
 /**
  * The deferred-task daemon. {@link createTask} is the single action behind the New

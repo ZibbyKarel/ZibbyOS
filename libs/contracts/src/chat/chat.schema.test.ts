@@ -604,3 +604,12 @@ describe("slash command shapes", () => {
     expect(ChatMemoryFilesSchema.safeParse({ files: [{ fileId: "f1" }] }).success).toBe(false);
   });
 });
+
+describe("ChatMessageSchema origin (todo-4)", () => {
+  const base = { id: "m1", role: "user", text: "x", at: "2026-12-07T00:00:00.000Z" };
+  it("parses with and without origin; rejects unknown origin", () => {
+    expect(ChatMessageSchema.safeParse(base).success).toBe(true);
+    expect(ChatMessageSchema.parse({ ...base, origin: "run-watch" }).origin).toBe("run-watch");
+    expect(ChatMessageSchema.safeParse({ ...base, origin: "x" }).success).toBe(false);
+  });
+});

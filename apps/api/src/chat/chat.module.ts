@@ -2,6 +2,8 @@ import { ApprovalsModule } from "../approvals/approvals.module";
 import { GatesModule } from "../gates/gates.module";
 import { AgentsModule } from "../agents/agents.module";
 import { Module } from "@nestjs/common";
+import { LoopsModule } from "../loops/loops.module";
+import { WorkflowsModule } from "../workflows/workflows.module";
 import { MachineModule } from "../machine/machine.module";
 import { CanvasModule } from "../canvas/canvas.module";
 import { BriefingModule } from "../briefing/briefing.module";
@@ -26,6 +28,8 @@ import { ChatMcpAuthGuard } from "./chat-mcp-auth.guard";
 import { ChatMcpAuthService } from "./chat-mcp-auth.service";
 import { ChatMcpController } from "./chat-mcp.controller";
 import { ChatSessionService } from "./chat-session.service";
+import { ChatRunWatchService } from "./chat-run-watch.service";
+import { ChatRunWatchStore } from "./chat-run-watch.store";
 import { ChatToolResultRegistry } from "./chat-tool-result.registry";
 import { ChatToolsService } from "./chat-tools.service";
 import {
@@ -68,6 +72,9 @@ export function resolveChatDir(): string {
     AgentsModule,
     FilesModule,
     TasksModule,
+    // todo-4: the run-watch service subscribes to workflow and loop run status.
+    WorkflowsModule,
+    LoopsModule,
     MemoryModule,
     BriefingModule,
     MachineModule,
@@ -88,6 +95,8 @@ export function resolveChatDir(): string {
     { provide: CHAT_DIR, useFactory: resolveChatDir },
     ChatTranscriptStore,
     ChatTurnStore,
+    ChatRunWatchStore,
+    ChatRunWatchService,
     ChatEventsService,
     ChatSessionService,
     ChatGateService,
@@ -104,6 +113,6 @@ export function resolveChatDir(): string {
     { provide: SELF_API_CLIENT, useFactory: () => createLoopbackSelfApiClient() },
   ],
   // ChatEventsService: the operator channel (Slack DM) follows its turns' events.
-  exports: [ChatSessionService, ChatTranscriptStore, ChatEventsService],
+  exports: [ChatSessionService, ChatTranscriptStore, ChatEventsService, ChatRunWatchService],
 })
 export class ChatModule {}
