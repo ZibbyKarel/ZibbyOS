@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, OptionToggle, ZibbyFooter } from "@zibby/design-system";
+import { OptionToggle, ZibbyFooter, ZibbyFooterToggle } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { formatShortcut } from "../shortcut/shortcut";
 import { useShortcutPlatform, useZibbyShortcut } from "../shortcut/useZibbyShortcut";
@@ -52,22 +52,22 @@ export function ZibbyOverlayFooter({
               { id: "ptt", label: tVoice("mode.ptt") },
               { id: "handsfree", label: tVoice("mode.handsfree") },
             ]}
+            size="sm"
             value={mode}
           />
-          <Button
+          <ZibbyFooterToggle
             aria-pressed={muted}
             data-testid={ZibbyOverlayFooterTestId.Mute}
             disabled={voiceUnavailable}
-            intent="ghost"
+            on={!muted && !voiceUnavailable}
             onClick={() => onMutedChange(!muted)}
-            size="sm"
           >
             {voiceUnavailable
               ? t("footer.voiceUnavailable")
               : muted
                 ? t("footer.voiceOff")
                 : t("footer.voiceOn")}
-          </Button>
+          </ZibbyFooterToggle>
         </>
       }
     />

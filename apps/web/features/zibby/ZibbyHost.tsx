@@ -622,21 +622,21 @@ export function ZibbyHost() {
 
   return (
     <ZibbyOverlay
-      attachments={
-        dockTarget || about ? (
-          <ZibbyContextChips
-            about={about}
-            onClearAbout={() => setAbout(null)}
-            onClearTarget={() => setDockTarget(null)}
-            target={dockTarget}
-          />
-        ) : undefined
-      }
       compact={compact}
       composer={
         <ZibbyComposer
           commands={commands}
           compact={compact}
+          contextChips={
+            dockTarget || about ? (
+              <ZibbyContextChips
+                about={about}
+                onClearAbout={() => setAbout(null)}
+                onClearTarget={() => setDockTarget(null)}
+                target={dockTarget}
+              />
+            ) : undefined
+          }
           handleRef={composerHandle}
           injectedFiles={injectedFiles}
           injectedText={injectedText}

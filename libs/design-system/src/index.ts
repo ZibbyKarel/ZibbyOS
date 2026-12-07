@@ -856,8 +856,10 @@ export {
 } from "./components/ZibbyComposerButtons/ZibbyComposerButtons";
 export {
   ZibbyFooter,
+  ZibbyFooterToggle,
   ZibbyFooterTestId,
   type ZibbyFooterProps,
+  type ZibbyFooterToggleProps,
 } from "./components/ZibbyFooter/ZibbyFooter";
 export {
   ZibbyAttachmentChip,

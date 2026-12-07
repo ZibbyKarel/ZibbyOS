@@ -31,6 +31,7 @@ export enum ZibbyOverlayTestId {
   Attachments = "zibby-overlay-attachments",
   Composer = "zibby-overlay-composer",
   Footer = "zibby-overlay-footer",
+  Dock = "zibby-overlay-dock",
   Toast = "zibby-overlay-toast",
   Drop = "zibby-overlay-drop",
   Side = "zibby-overlay-side",
@@ -504,10 +505,7 @@ export function ZibbyOverlay({
 
   const toastEl = toast != null && (
     <div
-      className={cn(
-        "absolute left-1/2 z-[6] -translate-x-1/2",
-        compact ? "bottom-full mb-2" : "bottom-[118px]",
-      )}
+      className="absolute bottom-full left-1/2 z-[6] mb-2 -translate-x-1/2"
       data-testid={ZibbyOverlayTestId.Toast}
     >
       {toast}
@@ -569,22 +567,28 @@ export function ZibbyOverlay({
           {suggestions}
         </div>
       )}
-      {attachments != null && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5" data-testid={ZibbyOverlayTestId.Attachments}>
-          {attachments}
-        </div>
-      )}
-      <div className="mt-2.5 min-w-0" data-testid={ZibbyOverlayTestId.Composer} ref={composerRef}>
-        {composer}
-      </div>
-      {footer != null && (
+      <div
+        className={cn(
+          "mx-auto flex w-full max-w-[760px] flex-col gap-2",
+          compact ? "mt-2.5" : "mt-2.5 px-8 pb-3.5",
+        )}
+        data-testid={ZibbyOverlayTestId.Dock}
+      >
+        {attachments != null && (
+          <div className="flex flex-wrap gap-1.5" data-testid={ZibbyOverlayTestId.Attachments}>
+            {attachments}
+          </div>
+        )}
         <div
-          className="mt-2.5 flex flex-wrap items-center gap-2.5 text-[12px] text-ink-3"
-          data-testid={ZibbyOverlayTestId.Footer}
+          className="relative min-w-0"
+          data-testid={ZibbyOverlayTestId.Composer}
+          ref={composerRef}
         >
-          {footer}
+          {composer}
+          {toastEl}
         </div>
-      )}
+        {footer != null && <div data-testid={ZibbyOverlayTestId.Footer}>{footer}</div>}
+      </div>
     </>
   );
 
@@ -678,7 +682,6 @@ export function ZibbyOverlay({
                 </div>
               )}
               {lower}
-              {toastEl}
             </div>
             {drop}
           </div>
@@ -780,7 +783,6 @@ export function ZibbyOverlay({
             {threadEl}
             {lower}
             {drop}
-            {toastEl}
           </div>
           {rail != null && !hasSide && (
             <div

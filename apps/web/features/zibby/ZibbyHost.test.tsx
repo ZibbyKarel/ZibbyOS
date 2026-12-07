@@ -4,6 +4,7 @@ import {
   StatusDotTestId,
   ZibbyArtifactRailTestId,
   ZibbyBubbleTestId,
+  ZibbyComposerBarTestId,
   ZibbyContextChipTestId,
   ZibbyHistoryPanelTestId,
   ZibbyOverlayTestId,
@@ -140,6 +141,8 @@ interface ComposerStubProps {
   onScopeChange?: (kind: string, id: string | undefined) => void;
   onSkillChange?: (id: string | undefined) => void;
   leadingActions?: React.ReactNode;
+  bottomStart?: React.ReactNode;
+  bottomEnd?: React.ReactNode;
   submitDisabled?: boolean;
   slashCommands?: ChatCommand[];
   placeholder?: string;
@@ -166,7 +169,9 @@ vi.mock("../tasks/components/CommandLine/CommandLine", async () => {
           <span data-testid="stub-injected-files">
             {props.injectedFiles?.map((f) => f.name).join(",")}
           </span>
+          {props.bottomStart}
           {props.leadingActions}
+          {props.bottomEnd}
         </div>
       );
     },
@@ -1008,6 +1013,9 @@ describe("ZibbyHost — composer & voice", () => {
       "PR #47385",
     );
     expect(within(aboutChip).getByRole("button")).toHaveAccessibleName(/\S/);
+    // The chips live inside the composer card (top row), not above it.
+    expect(screen.getByTestId(ZibbyComposerBarTestId.Top)).toContainElement(aboutChip);
+    expect(screen.getByTestId(ZibbyOverlayTestId.Dock)).toContainElement(aboutChip);
     await user.click(
       within(screen.getByTestId(ZibbyContextChipsTestId.TargetChip)).getByRole("button"),
     );

@@ -8,6 +8,7 @@ import { Icon } from "../Icon/Icon";
 export enum ZibbyPttButtonTestId {
   Root = "zibby-ptt-button-root",
   Disc = "zibby-ptt-button-disc",
+  Ring = "zibby-ptt-button-ring",
   Wave = "zibby-ptt-button-wave",
   WaveBar = "zibby-ptt-button-wave-bar",
   Label = "zibby-ptt-button-label",
@@ -150,7 +151,28 @@ export function ZibbyPttButton({
       type="button"
     >
       {small ? (
-        <Icon name="mic" size="md" />
+        <>
+          <Icon name="mic" size="md" />
+          {talking ? (
+            <span
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none absolute -inset-1 rounded-full border-2 border-state-think/60",
+                level === undefined
+                  ? "animate-pulse motion-reduce:animate-none"
+                  : "transition-transform duration-75",
+              )}
+              data-testid={ZibbyPttButtonTestId.Ring}
+              style={
+                level === undefined
+                  ? undefined
+                  : {
+                      transform: `scale(${Number((1 + Math.max(0, Math.min(1, level)) * 0.25).toFixed(3))})`,
+                    }
+              }
+            />
+          ) : null}
+        </>
       ) : large ? (
         <Icon name="mic" size="xl" />
       ) : (

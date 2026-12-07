@@ -14,15 +14,23 @@ describe("ZibbyComposerBar", () => {
     const root = screen.getByTestId(ZibbyComposerBarTestId.Root);
     expect(root).toHaveRole("group");
     expect(root).toHaveAccessibleName("Composer");
-    expect(root).toHaveClass("items-end", "rounded-[18px]");
+    expect(root).toHaveClass("rounded-[18px]");
     expect(screen.getByTestId(ZibbyComposerBarTestId.Leading)).toHaveTextContent("L");
     expect(screen.getByTestId(ZibbyComposerBarTestId.Middle)).toHaveClass("flex-1", "min-w-0");
     expect(screen.getByTestId(ZibbyComposerBarTestId.Middle)).toHaveTextContent("M");
     expect(screen.getByTestId(ZibbyComposerBarTestId.Trailing)).toHaveTextContent("T");
   });
 
+  it("renders chips in a top row inside the card", () => {
+    render(<ZibbyComposerBar top="chips">M</ZibbyComposerBar>);
+    const root = screen.getByTestId(ZibbyComposerBarTestId.Root);
+    expect(root).toContainElement(screen.getByTestId(ZibbyComposerBarTestId.Top));
+    expect(screen.getByTestId(ZibbyComposerBarTestId.Top)).toHaveTextContent("chips");
+  });
+
   it("omits absent leading/trailing", () => {
     render(<ZibbyComposerBar>M</ZibbyComposerBar>);
+    expect(screen.queryByTestId(ZibbyComposerBarTestId.Top)).toBeNull();
     expect(screen.queryByTestId(ZibbyComposerBarTestId.Leading)).toBeNull();
     expect(screen.queryByTestId(ZibbyComposerBarTestId.Trailing)).toBeNull();
   });

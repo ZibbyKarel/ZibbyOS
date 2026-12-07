@@ -8,11 +8,13 @@ export enum OptionToggleTestId {
   Option = "option-toggle-option",
 }
 
-export type OptionToggleSize = "md" | "lg";
+/** `sm` — the 22 px segment of the Zibby footer (`.seg2`). */
+export type OptionToggleSize = "sm" | "md" | "lg";
 /** `primary` — the active segment wears the primary-button colours. */
 export type OptionToggleIntent = "default" | "primary";
 
 const sizeClass: Record<OptionToggleSize, string> = {
+  sm: "h-[22px] px-[9px] text-[11.5px] !rounded-[6px]",
   md: "px-[10px] py-[4px] text-[12px]",
   lg: "px-5 py-2 text-[13px]",
 };
@@ -60,7 +62,12 @@ export function OptionToggle<T extends string = string>({
   return (
     <div
       aria-label={ariaLabel}
-      className="inline-flex w-fit gap-0.5 rounded-[9px] border border-line bg-panel p-[3px]"
+      className={cn(
+        "inline-flex w-fit border border-line",
+        size === "sm"
+          ? "gap-0 rounded-lg bg-panel-2 p-0.5"
+          : "gap-0.5 rounded-[9px] bg-panel p-[3px]",
+      )}
       data-testid={OptionToggleTestId.Root}
       ref={ref}
       role="group"
@@ -76,7 +83,14 @@ export function OptionToggle<T extends string = string>({
               sizeClass[size],
               !(active && intent === "primary") && "border-none",
               !readOnly && focusRing,
-              active ? activeClass[intent] : "bg-transparent text-ink-3",
+              active
+                ? cn(
+                    activeClass[intent],
+                    size === "sm" &&
+                      intent === "default" &&
+                      "!bg-panel shadow-[var(--shadow-card)]",
+                  )
+                : "bg-transparent text-ink-3",
               !readOnly && !active && "cursor-pointer hover:text-ink",
               readOnly && "cursor-default",
             )}

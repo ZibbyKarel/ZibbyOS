@@ -275,6 +275,11 @@ export interface CommandLineProps {
   /** With {@link CommandLineProps.inline}: the row's own border/fill is dropped — for a host
    *  that frames the composer itself (the Zibby composer bar). Default `false`. */
   bareFrame?: boolean;
+  /** With {@link CommandLineProps.inline}: stack the input over a button row —
+   * `bottomStart` · attach · `leadingActions` · spacer · `bottomEnd` · trailing — instead of one line. */
+  stacked?: boolean;
+  bottomStart?: ReactNode;
+  bottomEnd?: ReactNode;
 }
 
 /** An in-progress `<trigger>query` the caret is currently sitting inside — `start` is
@@ -576,6 +581,9 @@ export function CommandLine({
   renderTrailing,
   inline = false,
   bareFrame = false,
+  stacked = false,
+  bottomStart,
+  bottomEnd,
 }: CommandLineProps) {
   const t = useTranslations("tasks");
   const tMention = useTranslations("chat.mention");
@@ -1400,12 +1408,30 @@ export function CommandLine({
               ))}
             </Stack>
           )}
-          <Stack align="center" direction="row" gap="100">
-            <InputFrame
-              bare={bareFrame}
-              end={leadingActions}
-              start={
-                showAttach && (
+          {stacked ? (
+            <Stack direction="col" gap="25">
+              <InputFrame bare>
+                <HighlightTextAreaField
+                  data-testid={CommandLineTestId.Input}
+                  disabled={disabled}
+                  frameless={frameless}
+                  hideLabel={hideLabel}
+                  highlights={highlights}
+                  label={label ?? t("commandLine.label")}
+                  onBlur={closeMention}
+                  onChange={handleChange}
+                  onClick={handleMentionClick}
+                  onKeyDown={handleKeyDown}
+                  onKeyUp={handleMentionKeyUp}
+                  placeholder={placeholder ?? t("commandLine.placeholder")}
+                  ref={textareaRef}
+                  rows={visibleRows}
+                  value={text}
+                />
+              </InputFrame>
+              <Stack align="center" direction="row" gap="50">
+                {bottomStart}
+                {showAttach && (
                   <Button
                     aria-label={t("commandLine.attachAria")}
                     data-testid={CommandLineTestId.Attach}
@@ -1414,29 +1440,52 @@ export function CommandLine({
                     onClick={openFilePicker}
                     size="sm"
                   />
-                )
-              }
-            >
-              <HighlightTextAreaField
-                data-testid={CommandLineTestId.Input}
-                disabled={disabled}
-                frameless={frameless}
-                hideLabel={hideLabel}
-                highlights={highlights}
-                label={label ?? t("commandLine.label")}
-                onBlur={closeMention}
-                onChange={handleChange}
-                onClick={handleMentionClick}
-                onKeyDown={handleKeyDown}
-                onKeyUp={handleMentionKeyUp}
-                placeholder={placeholder ?? t("commandLine.placeholder")}
-                ref={textareaRef}
-                rows={visibleRows}
-                value={text}
-              />
-            </InputFrame>
-            {trailing}
-          </Stack>
+                )}
+                {leadingActions}
+                <Container grow />
+                {bottomEnd}
+                {trailing}
+              </Stack>
+            </Stack>
+          ) : (
+            <Stack align="center" direction="row" gap="100">
+              <InputFrame
+                bare={bareFrame}
+                end={leadingActions}
+                start={
+                  showAttach && (
+                    <Button
+                      aria-label={t("commandLine.attachAria")}
+                      data-testid={CommandLineTestId.Attach}
+                      icon={attachIcon}
+                      intent="ghost"
+                      onClick={openFilePicker}
+                      size="sm"
+                    />
+                  )
+                }
+              >
+                <HighlightTextAreaField
+                  data-testid={CommandLineTestId.Input}
+                  disabled={disabled}
+                  frameless={frameless}
+                  hideLabel={hideLabel}
+                  highlights={highlights}
+                  label={label ?? t("commandLine.label")}
+                  onBlur={closeMention}
+                  onChange={handleChange}
+                  onClick={handleMentionClick}
+                  onKeyDown={handleKeyDown}
+                  onKeyUp={handleMentionKeyUp}
+                  placeholder={placeholder ?? t("commandLine.placeholder")}
+                  ref={textareaRef}
+                  rows={visibleRows}
+                  value={text}
+                />
+              </InputFrame>
+              {trailing}
+            </Stack>
+          )}
         </Stack>
       ) : (
         <Container position="relative">

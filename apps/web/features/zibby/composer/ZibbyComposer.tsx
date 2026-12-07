@@ -20,7 +20,7 @@ import {
   ZibbyStopButton,
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
-import { type Ref, useState } from "react";
+import { type ReactNode, type Ref, useState } from "react";
 import { useTierLabel } from "../../ai-providers";
 import {
   CommandLine,
@@ -81,6 +81,8 @@ export interface ZibbyComposerProps {
   onInjectedFilesConsumed: () => void;
   /** Imperative handle to send a spoken utterance together with the pending attachments. */
   handleRef: Ref<CommandLineHandle>;
+  /** Context chips shown inside the card, above the input. */
+  contextChips?: ReactNode;
 }
 
 /**
@@ -113,6 +115,7 @@ export function ZibbyComposer({
   injectedFiles,
   onInjectedFilesConsumed,
   handleRef,
+  contextChips,
 }: ZibbyComposerProps) {
   const t = useTranslations("zibby");
   const tChat = useTranslations("chat");
@@ -120,14 +123,6 @@ export function ZibbyComposer({
   const modelOptions = CHAT_MODELS.map((m) => ({ value: m, label: tierLabel(m) }));
   const [hasAttachments, setHasAttachments] = useState(false);
   const hold = mode === "ptt";
-
-  const pttLabel = hold
-    ? listening
-      ? t("ptt.holdActive")
-      : t("ptt.holdIdle")
-    : listening
-      ? t("ptt.tapActive")
-      : t("ptt.tapIdle");
 
   // `data-ptt-allow`: Space still talks while the PTT button holds focus after a click. The host
   // focuses the input on open.
@@ -179,36 +174,7 @@ export function ZibbyComposer({
           })}
         </ZibbyQueue>
       ) : null}
-      <ZibbyComposerBar
-        label={t("composer.label")}
-        leading={
-          <Container data-ptt-allow>
-            <ZibbyPttButton
-              active={listening}
-              data-testid={ZibbyComposerTestId.Ptt}
-              label={hold ? t("ptt.holdAria") : t("ptt.tapAria")}
-              level={level}
-              mode={hold ? "hold" : "tap"}
-              onTalkEnd={hold ? onReleaseTalk : onPressTalk}
-              onTalkStart={onPressTalk}
-              size={compact ? "lg" : "sm"}
-            >
-              {pttLabel}
-            </ZibbyPttButton>
-          </Container>
-        }
-        trailing={
-          thinking ? (
-            <ZibbyStopButton
-              data-testid={ZibbyComposerTestId.Stop}
-              label={t("composer.stopAria")}
-              onClick={onStop}
-            >
-              {t("composer.stop")}
-            </ZibbyStopButton>
-          ) : undefined
-        }
-      >
+      <ZibbyComposerBar label={t("composer.label")} top={contextChips}>
         <CommandLine
           allowSkillMentions
           bareFrame
@@ -217,7 +183,33 @@ export function ZibbyComposer({
           inline
           multipleTargets
           showAttach
+          stacked
           attachIcon="paperclip"
+          bottomEnd={
+            thinking ? (
+              <ZibbyStopButton
+                data-testid={ZibbyComposerTestId.Stop}
+                label={t("composer.stopAria")}
+                onClick={onStop}
+              >
+                {t("composer.stop")}
+              </ZibbyStopButton>
+            ) : undefined
+          }
+          bottomStart={
+            <Container data-ptt-allow>
+              <ZibbyPttButton
+                active={listening}
+                data-testid={ZibbyComposerTestId.Ptt}
+                label={hold ? t("ptt.holdAria") : t("ptt.tapAria")}
+                level={level}
+                mode={hold ? "hold" : "tap"}
+                onTalkEnd={hold ? onReleaseTalk : onPressTalk}
+                onTalkStart={onPressTalk}
+                size={compact ? "lg" : "sm"}
+              />
+            </Container>
+          }
           chrome={false}
           handleRef={handleRef}
           injectedFiles={injectedFiles}

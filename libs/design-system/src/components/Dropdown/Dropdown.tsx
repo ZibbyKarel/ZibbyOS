@@ -81,6 +81,8 @@ interface DropdownBaseProps<T extends string = string> {
   size?: DropdownSize;
   /** Borderless text trigger with a down chevron (`inline` variant, filter rows). */
   plain?: boolean;
+  /** With `plain`: set the trigger in the mono face at ink-2 (a model name, a code). */
+  mono?: boolean;
   /** Trigger element id — lets `Field`'s `<label htmlFor>` target it. */
   id?: string;
   /** Paints the trigger with the danger border/ring. The invalid state is
@@ -140,6 +142,7 @@ export function Dropdown<T extends string = string>(props: DropdownProps<T>) {
     variant = "inline",
     size = "md",
     plain = false,
+    mono = false,
     id,
     invalid = false,
     disabled = false,
@@ -424,7 +427,10 @@ export function Dropdown<T extends string = string>(props: DropdownProps<T>) {
           size === "sm" || size === "xs" ? "px-2.5 py-1 text-sm" : "px-[11px] py-2 text-base",
         ),
     plain && !isField
-      ? "border-transparent bg-transparent text-ink-3 !px-1.5 !py-0.5 !text-[12px] !font-normal enabled:hover:text-ink"
+      ? cn(
+          "border-transparent bg-transparent text-ink-3 !px-1.5 !py-0.5 !text-[12px] !font-normal enabled:hover:text-ink",
+          mono && "!font-mono !text-ink-2",
+        )
       : open
         ? "border-ink-3 bg-panel"
         : invalid

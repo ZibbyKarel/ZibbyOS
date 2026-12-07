@@ -132,4 +132,11 @@ describe("ZibbyPttButton", () => {
     expect(screen.queryByTestId(ZibbyPttButtonTestId.Label)).toBeNull();
     expect(root()).toHaveAccessibleName("Drž a mluv");
   });
+
+  it("sm shows a level-scaled ring only while talking", () => {
+    const { rerender } = render(<ZibbyPttButton label="ptt" level={1} size="sm" />);
+    expect(screen.queryByTestId(ZibbyPttButtonTestId.Ring)).toBeNull();
+    rerender(<ZibbyPttButton active label="ptt" level={1} size="sm" />);
+    expect(screen.getByTestId(ZibbyPttButtonTestId.Ring)).toHaveStyle({ transform: "scale(1.25)" });
+  });
 });
