@@ -39,9 +39,14 @@ const SYSTEM_RULE_IDS = [
   "floor-shell.opaque",
 ];
 
+// A stored rule as today's reader accepts it: a floor rule gets its stock matcher, `ask` a human.
 const rule = (id: string, decision: string, extra: Record<string, unknown> = {}) => ({
   id,
+  ...(id.startsWith("floor-")
+    ? { match: [{ type: "action", action: id.slice("floor-".length) }] }
+    : {}),
   decision,
+  ...(decision === "ask" ? { resolve: { type: "human" } } : {}),
   ...extra,
 });
 
@@ -203,6 +208,65 @@ describe("actionsFromGateRules", () => {
   it("counts a missing rule of a merged row as the built-in default", () => {
     const gh = actionsFromGateRules([rule("floor-gh.api_write", "allow")]);
     expect(resolveActionLevel(gh, "githubWrite", {})).toBe("semi");
+  });
+
+  it("caps a migrated ceiling row: payment all allow stores nothing", () => {
+    const pay = actionsFromGateRules([
+      rule("floor-payment", "allow"),
+      rule("floor-purchase", "allow"),
+      rule("floor-spend-past-cap", "allow"),
+    ]);
+    expect(pay.defaults).toEqual({});
+  });
+
+  it("a schema-invalid entry counts as the built-in, never as permissive", () => {
+    const broken = actionsFromGateRules([
+      { id: "floor-pr.merge", decision: "allow", match: "broken" },
+      { id: "floor-git.push", decision: "allow" },
+    ]);
+    expect(resolveActionLevel(broken, "merge", {})).toBe("manual");
+    expect(resolveActionLevel(broken, "push", {})).toBe("semi");
+    // It also caps a valid looser copy of the same id.
+    const dup = actionsFromGateRules([
+      rule("floor-git.push", "allow"),
+      { id: "floor-git.push", decision: "allow", match: [] },
+    ]);
+    expect(resolveActionLevel(dup, "push", {})).toBe("semi");
+  });
+
+  it("a duplicated id takes its strictest copy", () => {
+    const out = actionsFromGateRules([rule("floor-move", "ask"), rule("floor-move", "allow")]);
+    expect(resolveActionLevel(out, "move", {})).toBe("semi");
+    const merge = actionsFromGateRules([
+      rule("floor-pr.merge", "deny"),
+      rule("floor-pr.merge", "allow"),
+    ]);
+    expect(resolveActionLevel(merge, "merge", {})).toBe("manual");
+  });
+
+  it("a non-stock match may only tighten", () => {
+    const narrowed = actionsFromGateRules([
+      rule("floor-git.push", "allow", {
+        match: [{ type: "action", action: "git.push", branch: "release" }],
+      }),
+    ]);
+    expect(resolveActionLevel(narrowed, "push", {})).toBe("semi");
+    const tighter = actionsFromGateRules([
+      rule("floor-overwrite", "ask", { match: [{ type: "scope", scope: "src/*" }] }),
+    ]);
+    expect(resolveActionLevel(tighter, "overwrite", {})).toBe("semi");
+    const anyBranch = actionsFromGateRules([
+      rule("floor-git.push", "allow", {
+        match: [{ type: "action", action: "git.push", branch: "*" }],
+      }),
+    ]);
+    expect(resolveActionLevel(anyBranch, "push", {})).toBe("auto");
+  });
+
+  it("gr-push-main without a usable match still tightens main", () => {
+    expect(actionsFromGateRules([{ id: "gr-push-main", decision: "ask" }]).pushBranches).toEqual({
+      main: "semi",
+    });
   });
 
   it("without gr-push-main there are no push branches", () => {

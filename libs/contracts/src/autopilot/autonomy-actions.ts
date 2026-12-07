@@ -1,5 +1,10 @@
 import { z } from "zod";
-import type { Decision, Resolve } from "../gates/gate.schema";
+import {
+  type Decision,
+  type GlobalGateRule,
+  GlobalGateRuleSchema,
+  type Resolve,
+} from "../gates/gate.schema";
 import {
   AUTOMATION_LEVEL_RANK,
   type AutomationLevel,
@@ -196,11 +201,26 @@ const LEVEL_OF_DECISION: Readonly<Record<string, AutomationLevel>> = {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** A system rule's stock matcher: `[{ action: <id without floor-> }]`, any branch. */
+function isStockMatch(rule: GlobalGateRule): boolean {
+  const [m, ...rest] = rule.match;
+  return (
+    !rest.length &&
+    m?.type === "action" &&
+    `floor-${m.action}` === rule.id &&
+    (m.branch === undefined || m.branch === "*")
+  );
+}
+
 /**
- * One-shot migration from the raw `gate-rules.json` array: each action takes the strictest of its
- * system rules (a missing one counts as the built-in default) and is kept in `defaults` only when
- * it differs from the built-in; `gr-push-main` becomes `pushBranches[<its branch>]`. Anything else
- * (retired starters, custom rules, garbage) is ignored here.
+ * One-shot migration from the raw `gate-rules.json` array; it never loosens what today's engine
+ * decides. Each action takes the strictest of its system rules. A missing or schema-invalid rule
+ * counts as the built-in default (today's reader drops it and back-fills the built-in), a
+ * duplicated id takes its strictest copy, and a rule whose `match` was edited away from the stock
+ * matcher may only tighten (actions it no longer matches fell to the built-in). The value is kept
+ * in `defaults` only when it differs from the built-in. `gr-push-main` becomes
+ * `pushBranches[<its branch>]` (`main` when its match is unusable). Anything else (retired
+ * starters, custom rules, garbage) is ignored here.
  */
 export function actionsFromGateRules(raw: unknown): AutonomyActions {
   const out: AutonomyActions = {
@@ -212,25 +232,39 @@ export function actionsFromGateRules(raw: unknown): AutonomyActions {
   };
   if (!Array.isArray(raw)) return out;
   const levelOf = new Map<string, AutomationLevel>();
+  const note = (ruleId: string, level: AutomationLevel) => {
+    const prev = levelOf.get(ruleId);
+    levelOf.set(ruleId, prev ? lower(prev, level) : level);
+  };
   for (const item of raw) {
-    if (!isRecord(item) || typeof item.id !== "string" || typeof item.decision !== "string") {
+    if (!isRecord(item) || typeof item.id !== "string") continue;
+    if (item.id === "gr-push-main") {
+      // A branch entry can only tighten push, so a malformed one still maps to `main`.
+      const level =
+        (typeof item.decision === "string" && LEVEL_OF_DECISION[item.decision]) || "semi";
+      const branches = (Array.isArray(item.match) ? item.match : [])
+        .filter(isRecord)
+        .filter((m) => m.action === "git.push" && typeof m.branch === "string" && m.branch)
+        .map((m) => m.branch as string);
+      for (const b of branches.length ? branches : ["main"]) {
+        out.pushBranches[b] = out.pushBranches[b] ? lower(out.pushBranches[b], level) : level;
+      }
       continue;
     }
-    const level = LEVEL_OF_DECISION[item.decision];
-    if (!level) continue;
-    levelOf.set(item.id, level);
-    if (item.id === "gr-push-main" && Array.isArray(item.match)) {
-      for (const m of item.match) {
-        if (isRecord(m) && m.action === "git.push" && typeof m.branch === "string" && m.branch) {
-          out.pushBranches[m.branch] = level;
-        }
-      }
+    const action = ACTION_OF_RULE[item.id];
+    if (!action) continue;
+    const def = AUTONOMY_ACTIONS[action];
+    const parsed = GlobalGateRuleSchema.safeParse(item);
+    if (!parsed.success) {
+      note(item.id, def.default);
+      continue;
     }
+    const level = LEVEL_OF_DECISION[parsed.data.decision] ?? def.default;
+    note(item.id, isStockMatch(parsed.data) ? level : lower(level, def.default));
   }
   for (const id of AUTONOMY_ACTION_IDS) {
     const def = AUTONOMY_ACTIONS[id];
-    const seen = def.ruleIds.filter((r) => levelOf.has(r));
-    if (!seen.length) continue;
+    if (!def.ruleIds.some((r) => levelOf.has(r))) continue;
     let level = def.ruleIds.map((r) => levelOf.get(r) ?? def.default).reduce(lower);
     if (def.ceiling) level = lower(level, def.ceiling);
     if (level !== def.default) out.defaults[id] = level;

@@ -270,7 +270,10 @@ export const SetAutopilotInputSchema = z
     mode: AutopilotModeSchema.optional(),
     /** Omitted = keep the stored tree. Raising any cell needs the operator token. */
     automation: AutopilotAutomationSchema.optional(),
-    /** Omitted = keep. Raising any action (a removed push branch counts as `auto`) needs the token. */
+    /**
+     * Omitted = keep; present = replaces the whole tree (send it complete, never a partial one).
+     * Raising any action (a removed push branch counts as `auto`) needs the token.
+     */
     actions: AutonomyActionsSchema.optional(),
   })
   .strict();
