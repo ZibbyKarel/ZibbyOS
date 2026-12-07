@@ -1399,6 +1399,19 @@ describe("ZibbyHost — v2 frame", () => {
     expect(screen.getByTestId("command-line-stub")).not.toBeVisible();
   });
 
+  it("hands-free has no button to release, so the dock offers send and cancel", async () => {
+    const user = userEvent.setup();
+    voice = makeVoice({ listening: true, mode: "handsfree" });
+    renderHost();
+    await openOverlay();
+    const hints = screen.getByTestId(ZibbyVoiceDockTestId.Hints);
+    expect(hints).not.toHaveTextContent("pusť Space");
+    await user.click(within(hints).getByTestId(ZibbyHostTestId.VoiceSend));
+    expect(voice.stopTalk).toHaveBeenCalledOnce();
+    await user.click(within(hints).getByTestId(ZibbyHostTestId.VoiceCancel));
+    expect(voice.cancelTalk).toHaveBeenCalledOnce();
+  });
+
   it("Esc while listening cancels the talk and keeps the overlay open", async () => {
     voice = makeVoice({ listening: true });
     renderHost();

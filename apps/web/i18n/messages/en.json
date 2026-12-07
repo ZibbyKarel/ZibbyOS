@@ -1269,7 +1269,9 @@
     "voiceDock": {
       "listening": "Listening · {language}",
       "releaseToSend": "release <kbd>Space</kbd> = send",
-      "cancel": "<kbd>Esc</kbd> cancel"
+      "cancel": "<kbd>Esc</kbd> cancel",
+      "send": "Send",
+      "discard": "Cancel"
     },
     "topBar": {
       "history": "History",

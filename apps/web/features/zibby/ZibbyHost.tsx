@@ -3,6 +3,7 @@
 import type { CompletedTurn } from "../chat/hooks/useChatStream";
 import type { ChatMessage, TaskTarget } from "@zibby/contracts";
 import {
+  Button,
   CanvasCard,
   Kbd,
   ZibbyArtifactRail,
@@ -65,6 +66,9 @@ import { type ZibbyVoice, useZibbyVoice } from "./voice/useZibbyVoice";
 export enum ZibbyHostTestId {
   /** The state label in the header presence. */
   Status = "zibby-host-status",
+  /** Voice dock: send the utterance now (when there is no key to release). */
+  VoiceSend = "zibby-host-voice-send",
+  VoiceCancel = "zibby-host-voice-cancel",
 }
 
 /** Attachments per message (the server's upload limit). */
@@ -866,10 +870,33 @@ export function ZibbyHost() {
           <ZibbyVoiceDock
             final={voice.transcript.final}
             hints={
-              <>
-                <span>{t.rich("voiceDock.releaseToSend", { kbd: (c) => <Kbd>{c}</Kbd> })}</span>
-                <span>{t.rich("voiceDock.cancel", { kbd: (c) => <Kbd>{c}</Kbd> })}</span>
-              </>
+              // Holding Space on a desktop: release sends, Esc cancels. Otherwise (hands-free,
+              // phone) the composer's button is hidden, so the dock carries the controls.
+              voice.mode === "ptt" && !compact ? (
+                <>
+                  <span>{t.rich("voiceDock.releaseToSend", { kbd: (c) => <Kbd>{c}</Kbd> })}</span>
+                  <span>{t.rich("voiceDock.cancel", { kbd: (c) => <Kbd>{c}</Kbd> })}</span>
+                </>
+              ) : (
+                <>
+                  <Button
+                    data-testid={ZibbyHostTestId.VoiceSend}
+                    intent="secondary"
+                    onClick={voice.stopTalk}
+                    size="sm"
+                  >
+                    {t("voiceDock.send")}
+                  </Button>
+                  <Button
+                    data-testid={ZibbyHostTestId.VoiceCancel}
+                    intent="ghost"
+                    onClick={voice.cancelTalk}
+                    size="sm"
+                  >
+                    {t("voiceDock.discard")}
+                  </Button>
+                </>
+              )
             }
             interim={voice.transcript.interim}
             level={voice.level}

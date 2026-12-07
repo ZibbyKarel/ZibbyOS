@@ -1269,7 +1269,9 @@
     "voiceDock": {
       "listening": "Poslouchám · {language}",
       "releaseToSend": "pusť <kbd>Space</kbd> = odeslat",
-      "cancel": "<kbd>Esc</kbd> zrušit"
+      "cancel": "<kbd>Esc</kbd> zrušit",
+      "send": "Odeslat",
+      "discard": "Zrušit"
     },
     "topBar": {
       "history": "Historie",
