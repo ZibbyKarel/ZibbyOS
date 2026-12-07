@@ -619,6 +619,11 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       cwd: root,
       ...(taskId ? { taskId } : {}),
       ...(project ? { projectPath: project.path } : {}),
+      // todo-32: a named ref that did not resolve is kept, so the stage gate resolves its
+      // actions at the strictest place rather than the root.
+      ...(!project && (projectRef ?? workflow.project)
+        ? { unresolvedProject: projectRef ?? workflow.project }
+        : {}),
       // Persisted so a parked/resumed run re-grounds each stage identically after
       // a restart (Phase 4) — the classifier's matched terms drive MOC selection.
       ...(matchedTerms?.length ? { matchedTerms } : {}),
@@ -3591,10 +3596,10 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
           requires_approval: agent.requires_approval,
         },
         workflow.department,
-        // The run keeps only the resolved path: without one, the workflow's own binding is the
-        // ref, so a binding that failed to resolve at start is the strictest place, not the root.
-        this.autopilot?.actionAt(
-          run.projectPath ?? workflow.project,
+        // A ref that failed to resolve at start (`unresolvedProject`, or the workflow's own
+        // binding) is the strictest place, never the root.
+        await this.autopilot?.actionAt(
+          run.projectPath ?? run.unresolvedProject ?? workflow.project,
           run.projectPath ? await this.projectForRun(run) : null,
         ),
       );

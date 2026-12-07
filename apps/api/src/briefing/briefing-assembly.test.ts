@@ -93,6 +93,7 @@ describe("assembleBriefing", () => {
         entry({ kind: "workflow-finished", summary: "pipe failed", refs: { status: "failed" } }),
         entry({ kind: "channel-reply", summary: "replied" }),
         entry({ kind: "gate-decision", summary: "gate ask" }), // not a did-kind
+        entry({ kind: "autopilot-action", summary: "the chat opened a PR without asking" }),
       ],
     });
 
@@ -104,6 +105,7 @@ describe("assembleBriefing", () => {
         "run-finished",
         "workflow-finished",
         "channel-reply",
+        "autopilot-action", // Tier 2: an action let through without a click is reported
       ]),
     );
     expect(briefing.didForYou.some((d) => d.kind === "gate-decision")).toBe(false);

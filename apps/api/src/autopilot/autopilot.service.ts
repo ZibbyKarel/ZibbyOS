@@ -37,6 +37,7 @@ import {
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { ensureDir, safeJson, writeFileAtomic } from "../shared/file-storage";
+import { TeamsStorageService } from "../teams/teams.storage.service";
 
 /**
  * The capabilities whose `auto` cell turns the gate overlay on. `autoDecideGoals` has no gate
@@ -469,6 +470,9 @@ export class AutopilotService implements OnModuleInit {
     @Optional() private readonly approvals?: ApprovalsService,
     @Optional() private readonly activity?: ActivityLogService,
     @Optional() @Inject(AUTOPILOT_GATE_RULES_DIR) private readonly gateRulesDir?: string,
+    // A project's company may come through its team (`actionAt`). Optional for bare unit tests:
+    // absence = a team-only project resolves at the strictest of every node.
+    @Optional() private readonly teams?: TeamsStorageService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -534,18 +538,25 @@ export class AutopilotService implements OnModuleInit {
   }
 
   /**
-   * Where an intent's actions resolve: no project ref (chat, a projectless run) is the root by
-   * design; a ref that did not resolve (or the runners' `"unregistered"` stand-in) is the strictest
-   * of every node, so a lookup error never lifts a node set below the root; else the project's place.
+   * Where an intent's actions resolve (the one place helper every gate caller routes through):
+   * - no project ref (chat, a projectless run) is the root, by design;
+   * - a ref that did not resolve (or the runners' `"unregistered"` stand-in) is the strictest of
+   *   every node, so a lookup error never lifts a node set below the root;
+   * - else the project's place, its company being `companyId ?? project.companyId ?? team's`
+   *   (`resolveEffectiveCompanyId`). A team lookup that fails is the strictest of every node too.
    */
-  actionAt(
+  async actionAt(
     ref: string | undefined,
     project: Pick<Project, "id" | "companyId" | "teamId"> | null,
     companyId?: string,
-  ): AutopilotAt {
+  ): Promise<AutopilotAt> {
     if (!ref) return {};
     if (!project || project.id === "unregistered") return this.allActionPlaces();
-    return actionPlace(project, companyId);
+    const company = companyId ?? project.companyId;
+    if (company || !project.teamId) return actionPlace(project, company);
+    const team = await this.teams?.get(project.teamId).catch(() => null);
+    if (!team) return this.allActionPlaces();
+    return actionPlace(project, team.companyId);
   }
 
   /** Whether the mode is `auto`, nothing is paused and some cell is `auto`: the overlay can act at all. */

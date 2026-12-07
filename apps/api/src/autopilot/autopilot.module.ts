@@ -1,5 +1,6 @@
 import { Global, Module } from "@nestjs/common";
 import { ApprovalsModule } from "../approvals/approvals.module";
+import { TeamsModule } from "../teams/teams.module";
 import { dataDir } from "../shared/data-dir";
 import { AutopilotController } from "./autopilot.controller";
 import { AUTOPILOT_DIR, AUTOPILOT_GATE_RULES_DIR, AutopilotService } from "./autopilot.service";
@@ -17,7 +18,8 @@ export function resolveAutopilotDir(): string {
  */
 @Global()
 @Module({
-  imports: [ApprovalsModule],
+  // TeamsModule: a project's company may come through its team (`actionAt`).
+  imports: [ApprovalsModule, TeamsModule],
   controllers: [AutopilotController],
   providers: [
     { provide: AUTOPILOT_DIR, useFactory: resolveAutopilotDir },

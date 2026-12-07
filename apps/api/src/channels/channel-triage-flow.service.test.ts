@@ -10,7 +10,7 @@ import type {
   TriageVerdict,
 } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type AutopilotService, autopilotCoversApproval } from "../autopilot/autopilot.service";
+import { AutopilotService, autopilotCoversApproval } from "../autopilot/autopilot.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { PolicyStorageService } from "../gates/policy.storage.service";
@@ -181,6 +181,7 @@ describe("ChannelTriageFlowService", () => {
           ? {
               isOn: () => true,
               allActionPlaces: () => [{}],
+              actionAt: AutopilotService.prototype.actionAt,
               coversApproval: (
                 approval: Parameters<typeof autopilotCoversApproval>[0],
                 head?: string,
@@ -457,7 +458,7 @@ describe("ChannelTriageFlowService", () => {
 
     it("autopilot: an unreadable account never borrows a project's or company's autonomy", async () => {
       const acme: Project = { id: "acme", name: "Acme", path: "/work/acme", companyId: "co" };
-      const covers = vi.fn((_at: { companyId?: string; projectId?: string }) => true);
+      const covers = vi.fn<(at: { companyId?: string; projectId?: string }) => boolean>(() => true);
       const flow = makeFlow({
         verdict: scope,
         integrationUnreadable: true,
@@ -519,15 +520,19 @@ describe("ChannelTriageFlowService", () => {
         projects: { acme: { channelReply: "auto" } },
         pushBranches: {},
       };
-      const gateRules = new GateRulesStorageService(rulesDir, {
+      const autopilot = {
         actions: () => actions,
-      } as unknown as AutopilotService);
+        allActionPlaces: () => [{}],
+        isOn: () => false,
+        actionAt: AutopilotService.prototype.actionAt,
+      } as unknown as AutopilotService;
+      const gateRules = new GateRulesStorageService(rulesDir, autopilot);
       const gates = new GateEvaluatorService(new PolicyStorageService(gateRules));
       const flow = makeFlow({
         verdict: question,
         projects: [acme],
         projectCompanyId: "co",
-        realGates: { gates, gateRules },
+        realGates: { gates, gateRules, autopilot },
       });
       await researched(flow, item({ text: "Acme: can you check this?", projectId: "acme" }), "ok");
       expect(send).toHaveBeenCalledTimes(1);
@@ -548,6 +553,7 @@ describe("ChannelTriageFlowService", () => {
           actions: () => actions,
           allActionPlaces: () => [{}, { companyId: "co" }, { projectId: "acme" }],
           isOn: () => false,
+          actionAt: AutopilotService.prototype.actionAt,
         } as unknown as AutopilotService;
         const gateRules = new GateRulesStorageService(rulesDir, autopilot);
         return {

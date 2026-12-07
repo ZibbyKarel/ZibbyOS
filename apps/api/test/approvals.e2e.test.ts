@@ -52,13 +52,11 @@ describe("Mid-run approval gate (Variant B, e2e)", () => {
   let agentsDir: string;
   let runsDir: string;
   let approvalsDir: string;
-  let policyDir: string;
 
   async function boot(): Promise<INestApplication> {
     process.env.AGENTS_DIR = agentsDir;
     process.env.AGENT_RUNS_DIR = runsDir;
     process.env.APPROVALS_DIR = approvalsDir;
-    process.env.POLICY_DIR = policyDir;
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     const fresh = moduleRef.createNestApplication();
@@ -90,7 +88,6 @@ describe("Mid-run approval gate (Variant B, e2e)", () => {
     agentsDir = await fs.mkdtemp(path.join(os.tmpdir(), "appr-agents-"));
     runsDir = await fs.mkdtemp(path.join(os.tmpdir(), "appr-runs-"));
     approvalsDir = await fs.mkdtemp(path.join(os.tmpdir(), "appr-store-"));
-    policyDir = await fs.mkdtemp(path.join(os.tmpdir(), "appr-policy-"));
     process.env.FAKE_CLAUDE_STEPS = "4";
     process.env.FAKE_CLAUDE_DELAY_MS = "40";
     app = await boot();
@@ -135,14 +132,13 @@ describe("Mid-run approval gate (Variant B, e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    for (const d of [agentsDir, runsDir, approvalsDir, policyDir]) {
+    for (const d of [agentsDir, runsDir, approvalsDir]) {
       await fs.rm(d, { recursive: true, force: true });
     }
     for (const k of [
       "AGENTS_DIR",
       "AGENT_RUNS_DIR",
       "APPROVALS_DIR",
-      "POLICY_DIR",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",
       "FAKE_CLAUDE_DELAY_MS",
@@ -271,13 +267,11 @@ describe("Mid-run pause is not durable across restart (e2e)", () => {
   let agentsDir: string;
   let runsDir: string;
   let approvalsDir: string;
-  let policyDir: string;
 
   async function boot(): Promise<INestApplication> {
     process.env.AGENTS_DIR = agentsDir;
     process.env.AGENT_RUNS_DIR = runsDir;
     process.env.APPROVALS_DIR = approvalsDir;
-    process.env.POLICY_DIR = policyDir;
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     const fresh = moduleRef.createNestApplication();
@@ -289,18 +283,16 @@ describe("Mid-run pause is not durable across restart (e2e)", () => {
     agentsDir = await fs.mkdtemp(path.join(os.tmpdir(), "appr2-agents-"));
     runsDir = await fs.mkdtemp(path.join(os.tmpdir(), "appr2-runs-"));
     approvalsDir = await fs.mkdtemp(path.join(os.tmpdir(), "appr2-store-"));
-    policyDir = await fs.mkdtemp(path.join(os.tmpdir(), "appr2-policy-"));
   });
 
   afterAll(async () => {
-    for (const d of [agentsDir, runsDir, approvalsDir, policyDir]) {
+    for (const d of [agentsDir, runsDir, approvalsDir]) {
       await fs.rm(d, { recursive: true, force: true });
     }
     for (const k of [
       "AGENTS_DIR",
       "AGENT_RUNS_DIR",
       "APPROVALS_DIR",
-      "POLICY_DIR",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",
       "FAKE_CLAUDE_DELAY_MS",

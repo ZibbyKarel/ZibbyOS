@@ -629,7 +629,10 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       // strictest-union already probes every catalog agent — a documented F3a
       // scope boundary, not an oversight.
       // The run's place: its project's company › team › project (see AutopilotService.actionAt).
-      const at = this.autopilot?.actionAt(rec.project, await this.resolveProject(rec.project));
+      const at = await this.autopilot?.actionAt(
+        rec.project,
+        await this.resolveProject(rec.project),
+      );
       const evaluation = isOrchestrator
         ? await this.gates.evaluateForOrchestrator(
             agentInput,

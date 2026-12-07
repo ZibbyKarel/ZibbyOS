@@ -415,13 +415,16 @@ describe("AgentRunnerService.evaluateIntent — the run's place (todo-32)", () =
   let gates: GateEvaluatorService;
   let autopilot: AutopilotService;
 
-  const setup = async (actions: Partial<AutonomyActions>) => {
+  const setup = async (
+    actions: Partial<AutonomyActions>,
+    teams?: { get: (id: string) => Promise<{ id: string; companyId?: string }> },
+  ) => {
     dir = mkdtempSync(join(tmpdir(), "zibby-place-"));
     await fs.writeFile(
       join(dir, "autonomy-actions.json"),
       JSON.stringify({ ...NO_ACTION_OVERRIDES, ...actions }),
     );
-    autopilot = new AutopilotService(dir);
+    autopilot = new AutopilotService(dir, undefined, undefined, undefined, teams as never);
     await autopilot.onModuleInit();
     gates = new GateEvaluatorService(
       new PolicyStorageService(new GateRulesStorageService(dir, autopilot)),
@@ -460,6 +463,33 @@ describe("AgentRunnerService.evaluateIntent — the run's place (todo-32)", () =
     const core = await run("", null, { action: "git.push", branch: "x" });
     expect(core.holdForApproval).toHaveBeenCalledWith("run-1");
     expect(core.denyIntent).not.toHaveBeenCalled();
+  });
+
+  it("a project whose company comes only through its team resolves at that company", async () => {
+    const teams = {
+      get: async (id: string) => {
+        if (id !== "t") throw new Error(`no team ${id}`);
+        return { id: "t", companyId: "c" };
+      },
+    };
+    await setup({ companies: { c: { push: "manual" } } }, teams);
+    const project: Project = { id: "p", name: "P", path: "/p", teamId: "t" };
+    const core = await run("p", project, { action: "git.push", branch: "x" });
+    expect(core.denyIntent).toHaveBeenCalledWith("run-1");
+  });
+
+  it("a failed team lookup takes the strictest of every node, never the root", async () => {
+    await setup(
+      { companies: { c: { push: "manual" } } },
+      {
+        get: async () => {
+          throw new Error("teams unreadable");
+        },
+      },
+    );
+    const project: Project = { id: "p", name: "P", path: "/p", teamId: "t" };
+    const core = await run("p", project, { action: "git.push", branch: "x" });
+    expect(core.denyIntent).toHaveBeenCalledWith("run-1");
   });
 
   it("a run whose project has a merge override is evaluated at that place", async () => {

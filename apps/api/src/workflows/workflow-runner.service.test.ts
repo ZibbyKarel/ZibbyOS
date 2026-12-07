@@ -9,7 +9,7 @@ import {
 } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResumableRunner } from "../approvals/approvals.service";
-import { autopilotCoversApproval } from "../autopilot/autopilot.service";
+import { AutopilotService, autopilotCoversApproval } from "../autopilot/autopilot.service";
 import { ProjectLocalUnresolvedError } from "../projects/projects.errors";
 import { clearOpencodeCache } from "../runner/ai-engine";
 import { RunNotFoundError } from "../runner/runner-core";
@@ -234,6 +234,53 @@ async function fireIntent(h: Harness): Promise<void> {
     }
   ).onStageIntent(STAGE_RUN_ID, intent);
 }
+
+/** todo-32 — the stage gate evaluates the autonomy actions at the run's place. */
+describe("WorkflowRunnerService — stage intent place (todo-32)", () => {
+  let dir: string;
+  let h: Harness;
+  const STRICTEST = [{}, { companyId: "c" }];
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "pipe-runner-place-"));
+    h = await makeHarness(dir);
+    await fs.writeFile(
+      path.join(dir, "autonomy-actions.json"),
+      JSON.stringify({ companies: { c: { push: "manual" } } }),
+    );
+    const autopilot = new AutopilotService(dir);
+    await autopilot.onModuleInit();
+    Object.assign(h.service as unknown as Record<string, unknown>, { autopilot });
+  });
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  const placeOf = async () => {
+    await fireIntent(h);
+    return h.gates.rulesForAgentInDepartment.mock.calls.at(-1)?.[2 as never];
+  };
+
+  it("no project ref by design is the root", async () => {
+    expect(await placeOf()).toEqual({});
+  });
+
+  it("a named ref that failed to resolve at start is the strictest place, never the root", async () => {
+    h.runs.get(WORKFLOW_RUN_ID)!.unresolvedProject = "gone";
+    expect(await placeOf()).toEqual(STRICTEST);
+  });
+
+  it("a projectPath the registry no longer knows (unregistered) is the strictest place", async () => {
+    h.runs.get(WORKFLOW_RUN_ID)!.projectPath = "/nowhere";
+    expect(await placeOf()).toEqual(STRICTEST);
+  });
+
+  it("start keeps a ref that did not resolve", async () => {
+    const run = await h.service.start("release", undefined, "gone");
+    expect(run.unresolvedProject).toBe("gone");
+    expect(run.projectPath).toBeUndefined();
+  });
+});
 
 describe("WorkflowRunnerService — listRunFiles", () => {
   let dir: string;

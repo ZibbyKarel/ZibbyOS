@@ -142,9 +142,14 @@ partial action → level map, `pushBranches` (root only) a branch → level map.
   no project (or the runners' `"unregistered"` stand-in) is the root `{}`.
   `AutopilotService.allActionPlaces()` is the root plus every company, team and project the tree
   names, for a project ref that fails to resolve (the strictest anywhere).
-  `AutopilotService.actionAt(ref, project, companyId?)` is what the gate callers use: no ref is
-  the root, a ref that did not resolve (or `"unregistered"`) is `allActionPlaces()`, otherwise
-  `actionPlace`.
+  `AutopilotService.actionAt(ref, project, companyId?)` (async) is what every gate caller uses:
+  - no ref is the root;
+  - a ref that did not resolve (or `"unregistered"`) is `allActionPlaces()`;
+  - otherwise `actionPlace`, with the company `companyId ?? project.companyId ?? team.companyId`
+    (it reads the team through `TeamsStorageService`). A failed team lookup is `allActionPlaces()`.
+- **Reported:** a chat (remote-profile) turn whose `pr.open` runs without a card at Automat records
+  an `autopilot-action` entry. `autopilot-action` is a briefing "did for you" kind, so every
+  action let through without a click shows in the next briefing (Tier 2).
 - **Gate:** the engine compiles the actions into the floor at the intent's place. Each system
   rule's decision is its action's level mapped (`manual` → `deny`, `semi` → `ask`, `auto` →
   `allow`), and each `pushBranches` entry adds a `floor-git.push.branch-*` rule that can only

@@ -11,6 +11,7 @@ import {
   CHAT_APPROVAL_WAIT_MS,
   chatApprovalExpired,
 } from "../approvals/approvals.service";
+import { ActivityLogService } from "../activity/activity-log.service";
 import { AutopilotService } from "../autopilot/autopilot.service";
 import { GateEvaluatorService, actionInClass } from "../gates/gate-evaluator.service";
 import { intentApprovalDetail } from "../gates/intent-approval-detail";
@@ -221,6 +222,8 @@ export class ChatGateService implements OnModuleInit, OnModuleDestroy {
     private readonly gates: GateEvaluatorService,
     private readonly toolResults: ChatToolResultRegistry,
     @Optional() private readonly autopilot?: AutopilotService,
+    // Optional so bare tests work; the global ActivityLogModule supplies it live.
+    @Optional() private readonly activity?: ActivityLogService,
   ) {}
 
   /**
@@ -300,6 +303,14 @@ export class ChatGateService implements OnModuleInit, OnModuleDestroy {
           everyMatchingRuleAllows(floor, e.intent.action),
       )
     ) {
+      // Tier 2 (act, then report): a PR opened without a card at Auto still reaches the briefing.
+      if (gated.some((i) => i.action === "pr.open")) {
+        void this.activity?.record({
+          kind: "autopilot-action",
+          summary: "the chat opened a PR without asking (Open a PR is Automat)",
+          refs: { action: "pr.open", decision: "allow", status: "floor-pr.open" },
+        });
+      }
       return { decision: "allow" };
     }
 

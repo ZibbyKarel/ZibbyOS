@@ -88,6 +88,8 @@ const DID_KINDS = new Set<ActivityEntry["kind"]>([
   "approval-approved",
   "self-api-write",
   "skill-updated",
+  // Tier 2 (act, then report): what autopilot or an Automat action let through without a click.
+  "autopilot-action",
 ]);
 
 /** Max "did for you" lines surfaced (the rest are still in the activity feed). */

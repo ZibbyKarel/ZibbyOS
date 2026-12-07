@@ -56,7 +56,6 @@ describe("Activity log (e2e)", () => {
       "AGENT_RUNS_DIR",
       "TASKS_DIR",
       "APPROVALS_DIR",
-      "POLICY_DIR",
       "ACTIVITY_DIR",
     ]) {
       dirs[key] = await fs.mkdtemp(path.join(os.tmpdir(), `act-${key}-`));
@@ -110,7 +109,6 @@ describe("Activity log (e2e)", () => {
       "AGENT_RUNS_DIR",
       "TASKS_DIR",
       "APPROVALS_DIR",
-      "POLICY_DIR",
       "ACTIVITY_DIR",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",

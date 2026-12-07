@@ -96,7 +96,8 @@ of `generate`:
      the manual steps it left; the headline counts them as "N run(s) with manual steps".
    - **`didForYou`** — the last 10 activity entries of kinds that count as "ZIBBY
      did this for you" (`task-outcome`, `channel-reply`, `run-finished`,
-     `workflow-finished`, `approval-approved`, `self-api-write`, `skill-updated`).
+     `workflow-finished`, `approval-approved`, `self-api-write`, `skill-updated`,
+     `autopilot-action`: what autopilot or an Automat action let through without a click).
    - **`watching`** — channel integrations with new items, workflow runs paused on
      the usage limit, and in-flight/paused loop runs — things ZIBBY is doing or
      tracking, not decisions waiting on the operator. An enabled goal with acting or

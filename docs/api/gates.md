@@ -45,11 +45,15 @@ project, companyId?)` builds the place for the callers:
   - A ref that does not resolve (or the runners' `"unregistered"` stand-in) is the strictest
     of the root and every node (`allActionPlaces()`), so a lookup error never lifts a node
     that sits below the root.
-  - Otherwise it is the project's `{ companyId, teamId, projectId }`.
+  - Otherwise it is the project's `{ companyId, teamId, projectId }`. The company is
+    `project.companyId ?? team.companyId` (the effective company), and a team lookup that
+    fails is the strictest of every node too.
 
   The callers:
   - the agent runner, from `rec.project`;
-  - the workflow stage gate, from `run.projectPath` via `projectForRun`;
+  - the workflow stage gate, from `run.projectPath` via `projectForRun`. A ref that did not
+    resolve at start, caller-named or the workflow's binding, is kept on the run as
+    `unresolvedProject`, so the stage resolves at the strictest place, never the root;
   - channel triage, whose `evaluateReply` passes the same place to `gateRules.list(at)`
     and `floor(at)`. Otherwise the root copy in its non-floor bucket would beat a
     project's raise. An unreadable account or project gives the strictest. A personal

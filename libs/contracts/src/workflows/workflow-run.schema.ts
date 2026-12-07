@@ -263,6 +263,12 @@ export const WorkflowRunSchema = z.object({
    */
   projectPath: z.string().optional(),
   /**
+   * The project ref the run was started with (caller-named or the workflow's binding) when it
+   * did not resolve. The stage gate then evaluates the autonomy actions at the strictest place
+   * (`AutopilotService.actionAt`), never the root.
+   */
+  unresolvedProject: z.string().optional(),
+  /**
    * The dedicated git worktree this run works in (Phase 3.1), when the target
    * project is a git repo. Absent for non-git / projectless runs (direct-checkout
    * fallback). Persisted so resume/restart and the PR-gate diffstat keep it.

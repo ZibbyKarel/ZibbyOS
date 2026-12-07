@@ -11,6 +11,7 @@ import {
 } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApprovalsService } from "../approvals/approvals.service";
+import type { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsStorageService } from "../approvals/approvals.storage.service";
 import type { AutopilotService } from "../autopilot/autopilot.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
@@ -38,6 +39,7 @@ describe("ChatGateService with the real gate evaluator and SYSTEM_RULES", () => 
   let dir: string;
   let catalog: GateRulesStorageService;
   let actions: AutonomyActions;
+  let recorded: { kind: string; refs: Record<string, unknown> }[];
   let evaluator: GateEvaluatorService;
   let approvals: ApprovalsService;
   let service: ChatGateService;
@@ -54,7 +56,13 @@ describe("ChatGateService with the real gate evaluator and SYSTEM_RULES", () => 
     approvals = new ApprovalsService(new ApprovalsStorageService(path.join(dir, "approvals")));
     const registry = new ChatToolResultRegistry();
     unsubscribe = registry.onWidget(CONV, () => {});
-    service = new ChatGateService(approvals, evaluator, registry);
+    recorded = [];
+    const activity = {
+      record: async (e: { kind: string; refs: Record<string, unknown> }) => {
+        recorded.push(e);
+      },
+    } as unknown as ActivityLogService;
+    service = new ChatGateService(approvals, evaluator, registry, undefined, activity);
   });
 
   afterEach(async () => {
@@ -238,6 +246,20 @@ describe("ChatGateService with the real gate evaluator and SYSTEM_RULES", () => 
     const none = evaluator.evaluate(floor, { action: "no.rule.matches.this" });
     expect(none.decision).toBe("ask");
     expect(none.ruleId).toBeUndefined();
+  });
+
+  it("todo-32: a PR opened without a card at Automat is reported for the briefing (Tier 2)", async () => {
+    expect(await gate("gh pr create --fill")).toEqual({ decision: "allow" });
+    expect(recorded).toEqual([
+      expect.objectContaining({
+        kind: "autopilot-action",
+        refs: expect.objectContaining({ action: "pr.open" }),
+      }),
+    ]);
+    recorded = [];
+    setDecision("floor-pr.open", "ask");
+    expect((await gate("gh pr create --fill"))?.decision).toBe("pending");
+    expect(recorded).toEqual([]);
   });
 
   it("an operator deny on shell.opaque refuses opaque forms outright", async () => {

@@ -22,7 +22,6 @@ import {
   type AutopilotAt,
   type AutopilotLocation,
   AutopilotService,
-  actionPlace,
 } from "../autopilot/autopilot.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
@@ -668,9 +667,9 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
     const loc = await this.autopilotLocation(item, integration);
     if (!item.projectId) return loc;
     const project = await this.projects.get(item.projectId).catch(() => null);
-    if (!project) return all;
-    const place = actionPlace(project, loc.companyId);
-    return loc.projectId ? place : [{}, place];
+    // The shared helper: a missing project or a failed team→company lookup is the strictest.
+    const place = (await this.autopilot?.actionAt(item.projectId, project, loc.companyId)) ?? {};
+    return loc.projectId ? place : [{}, ...(Array.isArray(place) ? place : [place])];
   }
 
   // ---- Tier 3 / fallback: park a kind-"channel" approval ----------------------
