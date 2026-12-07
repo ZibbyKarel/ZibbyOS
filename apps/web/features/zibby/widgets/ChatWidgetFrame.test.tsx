@@ -40,6 +40,7 @@ describe("ChatWidgetFrame", () => {
         count={4}
         emptyText="e"
         footer={<span>pata</span>}
+        icon="shield"
         status="ready"
         title="K"
         tone="blocked"
@@ -49,11 +50,13 @@ describe("ChatWidgetFrame", () => {
     );
     const stripe = screen.getByTestId(CardTestId.Edge);
     expect(stripe).toHaveClass("bg-warn", "w-[2px]");
-    expect(screen.getByTestId(ChatWidgetFrameTestId.Header).parentElement).toHaveStyle({
+    expect(screen.getByTestId(ChatWidgetFrameTestId.Icon)).toBeInTheDocument();
+    expect(screen.getByTestId(ChatWidgetFrameTestId.HeaderBar)).toHaveStyle({
       height: "42px",
     });
     expect(screen.getByTestId(ChatWidgetFrameTestId.Count)).toHaveTextContent("4");
     expect(screen.getByTestId(ChatWidgetFrameTestId.Footer)).toHaveTextContent("pata");
+    expect(screen.getByTestId(ChatWidgetFrameTestId.Footer).style.background).toContain("panel-2");
     rerender(<ChatWidgetFrame emptyText="e" status="ready" title="K" />);
     expect(screen.queryByTestId(CardTestId.Edge)).not.toBeInTheDocument();
     expect(screen.queryByTestId(ChatWidgetFrameTestId.Footer)).not.toBeInTheDocument();

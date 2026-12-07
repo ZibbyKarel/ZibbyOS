@@ -92,6 +92,7 @@ export function ApprovalsWidgetCard({ widget }: ApprovalsWidgetCardProps) {
       count={pendingCount}
       emptyText={t("approvals.empty")}
       hiddenCount={hiddenCount}
+      icon="shield"
       onRetry={() => void query.refetch()}
       openHref="/activity/approvals"
       rootTestId={ApprovalsWidgetCardTestId.Root}

@@ -76,6 +76,7 @@ export function PrsWidgetCard({ widget }: PrsWidgetCardProps) {
       count={rows.length}
       emptyText={t("prs.empty")}
       hiddenCount={hiddenCount}
+      icon="branch"
       onRetry={() => void query.refetch()}
       openHref="/dashboard/inbox/pull-requests"
       rootTestId={PrsWidgetCardTestId.Root}
