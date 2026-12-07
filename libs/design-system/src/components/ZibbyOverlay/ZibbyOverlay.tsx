@@ -27,6 +27,7 @@ export enum ZibbyOverlayTestId {
   TopBar = "zibby-overlay-top-bar",
   History = "zibby-overlay-history",
   HistoryStrip = "zibby-overlay-history-strip",
+  Grid = "zibby-overlay-grid",
   Column = "zibby-overlay-column",
   Body = "zibby-overlay-body",
   Live = "zibby-overlay-live",
@@ -54,7 +55,7 @@ export const ZIBBY_OVERLAY_AUTOFOCUS_ATTR = "data-zibby-autofocus";
 export interface ZibbyOverlayProps {
   /** Controlled open state. Flipping it drives the summon / leave phases. */
   open: boolean;
-  /** Called with `false` on Esc / backdrop click / close (history panel first, if open). */
+  /** Called with `false` on Esc (after any side panel) and on the close button. */
   onOpenChange: (open: boolean) => void;
   /** Fires on every phase change: `summoning` → `open` → `leaving` → `closed`. */
   onPhaseChange?: (phase: ZibbyOverlayPhase) => void;
@@ -83,6 +84,7 @@ export interface ZibbyOverlayProps {
   /** Content of the history column (desktop) / drawer (compact). Omit for no history. */
   history?: ReactNode;
   historyOpen?: boolean;
+  /** Not called by the overlay (the history closes via its own toggle); kept for API stability. */
   onHistoryOpenChange?: (open: boolean) => void;
   /** Accessible name of the history `aside`. */
   historyLabel?: string;
@@ -206,7 +208,6 @@ export function ZibbyOverlay({
   topBar,
   history,
   historyOpen = false,
-  onHistoryOpenChange,
   historyLabel = "History",
   historyCollapsed,
   live,
@@ -256,8 +257,6 @@ export function ZibbyOverlay({
   const latest = useRef({
     onPhaseChange,
     onOpenChange,
-    onHistoryOpenChange,
-    historyOpen,
     hasSide,
     full,
     onSideDismiss,
@@ -267,8 +266,6 @@ export function ZibbyOverlay({
     latest.current = {
       onPhaseChange,
       onOpenChange,
-      onHistoryOpenChange,
-      historyOpen,
       hasSide,
       full,
       onSideDismiss,
@@ -356,7 +353,7 @@ export function ZibbyOverlay({
     const r = orbSlotRef.current?.getBoundingClientRect();
     if (!o || !r) return;
     setFly({ dx: o.x - (r.left + r.width / 2), dy: o.y - (r.top + r.height / 2) });
-  }, [phase]);
+  }, [phase, orbSlot]);
 
   // Focus: move in on open, restore on leave / unmount.
   useEffect(() => {
@@ -391,15 +388,13 @@ export function ZibbyOverlay({
     [],
   );
 
-  const dismiss = (viaEsc = false) => {
+  // Esc: `full` first, then the side panel, then the overlay (the history is a persistent panel).
+  const dismiss = () => {
     if (phaseRef.current !== "open" && phaseRef.current !== "summoning") return;
     const l = latest.current;
-    // Esc closes the whole overlay (the history is a persistent panel); only a backdrop click closes it first.
-    if (!viaEsc && l.historyOpen && l.onHistoryOpenChange) {
-      l.onHistoryOpenChange(false);
-    } else if (viaEsc && l.full && l.onSideDismiss) {
+    if (l.full && l.onSideDismiss) {
       l.onSideDismiss("full");
-    } else if (viaEsc && l.hasSide && l.onSideDismiss) {
+    } else if (l.hasSide && l.onSideDismiss) {
       l.onSideDismiss("split");
     } else {
       latest.current.onOpenChange(false);
@@ -416,7 +411,7 @@ export function ZibbyOverlay({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
       if (!isTopmost()) return;
-      dismissRef.current(true);
+      dismissRef.current();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -872,10 +867,13 @@ export function ZibbyOverlay({
               leaving ? "animate-zo-bd-out" : "animate-zo-bd-in",
             )}
             data-testid={ZibbyOverlayTestId.Backdrop}
-            onClick={() => dismiss()}
           />
           {/* Not overflow-clipped per cell: the rail's tooltips pop out to its left. */}
-          <div className="absolute inset-0 z-[3] grid" style={gridStyle}>
+          <div
+            className="absolute inset-0 z-[3] grid"
+            data-testid={ZibbyOverlayTestId.Grid}
+            style={gridStyle}
+          >
             {historyEl}
             {stripShown && (
               <div
@@ -953,7 +951,7 @@ export function ZibbyOverlay({
             )}
             {rail != null && (
               <div
-                className={cn("relative z-[5] min-h-0 border-l border-line", headerFade)}
+                className={cn("relative z-[5] min-h-0", headerFade)}
                 data-testid={ZibbyOverlayTestId.Rail}
               >
                 {rail}

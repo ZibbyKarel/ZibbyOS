@@ -123,20 +123,6 @@ describe("ZibbyOverlay", () => {
     expect(onHistoryOpenChange).not.toHaveBeenCalled();
   });
 
-  it("backdrop click closes the history first, then the overlay", () => {
-    const onOpenChange = vi.fn();
-    const onHistoryOpenChange = vi.fn();
-    const props = base({ onOpenChange, onHistoryOpenChange, history: "h", historyOpen: true });
-    const { rerender } = render(<ZibbyOverlay {...props} />);
-    advance(850);
-    fireEvent.click(screen.getByTestId(ZibbyOverlayTestId.Backdrop));
-    expect(onHistoryOpenChange).toHaveBeenCalledWith(false);
-    expect(onOpenChange).not.toHaveBeenCalled();
-    rerender(<ZibbyOverlay {...props} historyOpen={false} />);
-    fireEvent.click(screen.getByTestId(ZibbyOverlayTestId.Backdrop));
-    expect(onOpenChange).toHaveBeenCalledWith(false);
-  });
-
   it("history aside is hidden + inert when closed", () => {
     const { rerender } = render(
       <ZibbyOverlay {...base({ history: <button>x</button>, historyLabel: "Historie" })} />,
@@ -287,26 +273,26 @@ describe("ZibbyOverlay", () => {
     const sideProps = (over: Partial<ZibbyOverlayProps> = {}) =>
       base({ side: <iframe title="canvas" />, ...over });
 
-    const grid = () => screen.getByTestId(ZibbyOverlayTestId.Column).parentElement?.style;
+    const grid = () => screen.getByTestId(ZibbyOverlayTestId.Grid).style;
 
     it("without side there is no panel, the chat column takes the width", () => {
       render(<ZibbyOverlay {...base()} />);
       advance(450);
       expect(screen.queryByTestId(ZibbyOverlayTestId.Side)).toBeNull();
       expect(screen.queryByTestId(ZibbyOverlayTestId.Divider)).toBeNull();
-      expect(grid()?.gridTemplateColumns).toBe("minmax(0,1fr)");
+      expect(grid().gridTemplateColumns).toBe("minmax(0,1fr)");
     });
 
     it("grid columns: history 264 / strip 56, chat, divider + side, rail 52", () => {
       const props = base({ history: "h", historyCollapsed: "s", rail: "r" });
       const { rerender } = render(<ZibbyOverlay {...props} historyOpen />);
-      expect(grid()?.gridTemplateColumns).toBe("264px minmax(0,1fr) 52px");
+      expect(grid().gridTemplateColumns).toBe("264px minmax(0,1fr) 52px");
       rerender(<ZibbyOverlay {...props} historyOpen={false} />);
-      expect(grid()?.gridTemplateColumns).toBe("56px minmax(0,1fr) 52px");
+      expect(grid().gridTemplateColumns).toBe("56px minmax(0,1fr) 52px");
       rerender(<ZibbyOverlay {...props} historyOpen side={<b>p</b>} sideRatio={5 / 9} />);
-      expect(grid()?.gridTemplateColumns).toBe("56px minmax(0,1fr) 10px minmax(0,1.250fr) 52px");
+      expect(grid().gridTemplateColumns).toBe("56px minmax(0,1fr) 10px minmax(0,1.250fr) 52px");
       rerender(<ZibbyOverlay {...props} side={<b>p</b>} sideMode="full" />);
-      expect(grid()?.gridTemplateColumns).toBe("56px minmax(0,1fr) 52px");
+      expect(grid().gridTemplateColumns).toBe("56px minmax(0,1fr) 52px");
     });
 
     it("renders the panel and a separator beside the chat column", () => {
@@ -553,7 +539,7 @@ describe("ZibbyOverlay", () => {
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
-    it("the flight targets the header slot; reduced motion has no flight animation", () => {
+    it("with an origin the orb flies into the header slot", () => {
       render(<ZibbyOverlay {...base({ origin: { x: 100, y: 50 } })} />);
       expect(screen.getByTestId(ZibbyOverlayTestId.HeaderOrb)).toContainElement(
         screen.getByTestId(ZibbyOverlayTestId.Flyer),
