@@ -1,7 +1,7 @@
 "use client";
 
 import type { ChatMessage, ChatToolEvent } from "@zibby/contracts";
-import { ZibbyThreadEmpty } from "@zibby/design-system";
+import { Container, Stack, ZibbyThreadEmpty } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import type { ChatMessageOrigin } from "../../chat/components/ChatMessage";
 import { ChatTranscript } from "../../chat/components/ChatTranscript";
@@ -52,18 +52,23 @@ export function ZibbyThread({
       <ZibbyThreadEmpty data-testid={ZibbyThreadTestId.Empty}>{t("thread.empty")}</ZibbyThreadEmpty>
     );
   }
+  // Mock `.thread`: 720 px column, 22 32 30 padding (nearest spacing tokens 24 32 28).
   return (
-    <ChatTranscript
-      creatingTaskFor={creatingTaskFor}
-      interruptedId={interruptedId}
-      liveText={liveText}
-      liveToolEvents={liveToolEvents}
-      messages={messages}
-      onCreateTask={onCreateTask}
-      onPrompt={onPrompt}
-      origins={origins}
-      streaming={streaming}
-      thinking={thinking}
-    />
+    <Stack align="center" direction="col">
+      <Container maxWidth="720px" padding={["300", "400", "350", "400"]} width="100%">
+        <ChatTranscript
+          creatingTaskFor={creatingTaskFor}
+          interruptedId={interruptedId}
+          liveText={liveText}
+          liveToolEvents={liveToolEvents}
+          messages={messages}
+          onCreateTask={onCreateTask}
+          onPrompt={onPrompt}
+          origins={origins}
+          streaming={streaming}
+          thinking={thinking}
+        />
+      </Container>
+    </Stack>
   );
 }

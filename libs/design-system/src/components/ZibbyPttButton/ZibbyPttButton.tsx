@@ -1,6 +1,6 @@
 "use client";
 import type { KeyboardEvent, PointerEvent, ReactNode, Ref } from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "../../utils/cn";
 import { focusRing } from "../../utils/focus";
 import { Icon } from "../Icon/Icon";
@@ -8,6 +8,7 @@ import { Icon } from "../Icon/Icon";
 export enum ZibbyPttButtonTestId {
   Root = "zibby-ptt-button-root",
   Disc = "zibby-ptt-button-disc",
+  Ring = "zibby-ptt-button-ring",
   Wave = "zibby-ptt-button-wave",
   WaveBar = "zibby-ptt-button-wave-bar",
   Label = "zibby-ptt-button-label",
@@ -16,8 +17,8 @@ export enum ZibbyPttButtonTestId {
 export interface ZibbyPttButtonProps {
   /** `hold`: press = start, release/leave/cancel = end (Enter/Space too). `tap`: click toggles. Default `hold`. */
   mode?: "hold" | "tap";
-  /** `md` = 48 px pill with label, `lg` = 76 px round phone button (label content is not shown). Default `md`. */
-  size?: "md" | "lg";
+  /** `sm` = 38 px round mic disc (dock, no label), `md` = 48 px pill with label, `lg` = 76 px round phone button (label content is not shown). Default `md`. */
+  size?: "sm" | "md" | "lg";
   /** Controlled talking state. Omitted → the button tracks it itself. */
   active?: boolean;
   /** Live mic level 0–1; drives the waveform bars instead of the looping animation. */
@@ -55,6 +56,7 @@ export function ZibbyPttButton({
   const talking = active ?? inner;
   // Guards against double start/end within one gesture (pointer + keyboard + leave).
   const heldRef = useRef(false);
+  const endRef = useRef<() => void>(() => undefined);
 
   const start = () => {
     if (heldRef.current) return;
@@ -68,6 +70,29 @@ export function ZibbyPttButton({
     setInner(false);
     onTalkEnd?.();
   };
+  useEffect(() => {
+    endRef.current = end;
+  });
+
+  // While held, the release is heard on the window: the button may get hidden (or lose focus)
+  // mid-hold, e.g. when a voice dock replaces the composer it sits in. Losing the window ends it.
+  useEffect(() => {
+    if (!inner || mode !== "hold") return;
+    const release = () => endRef.current();
+    const onKeyUp = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") release();
+    };
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", release);
+    };
+  }, [inner, mode]);
 
   const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
     if (disabled || e.button !== 0) return;
@@ -109,6 +134,7 @@ export function ZibbyPttButton({
   };
 
   const large = size === "lg";
+  const small = size === "sm";
   return (
     <button
       aria-label={label}
@@ -117,20 +143,25 @@ export function ZibbyPttButton({
         "select-none touch-none border text-ink",
         focusRing,
         "disabled:cursor-not-allowed disabled:opacity-50",
-        large
-          ? "grid h-[76px] w-[76px] place-items-center rounded-full border-2"
-          : "inline-flex h-12 items-center gap-[10px] whitespace-nowrap rounded-full pl-[6px] pr-4 font-medium",
-        large
+        small
+          ? "relative grid h-[38px] w-[38px] flex-none place-items-center rounded-full"
+          : large
+            ? "grid h-[76px] w-[76px] place-items-center rounded-full border-2"
+            : "inline-flex h-12 items-center gap-[10px] whitespace-nowrap rounded-full pl-[6px] pr-4 font-medium",
+        small
           ? talking
-            ? "border-state-think bg-[color-mix(in_srgb,var(--color-state-think)_20%,var(--color-panel-2))] shadow-[0_0_0_8px_color-mix(in_srgb,var(--color-state-think)_12%,transparent)]"
-            : "border-line-2 bg-panel-2"
-          : talking
-            ? "border-[color-mix(in_srgb,var(--color-state-think)_60%,transparent)] bg-[color-mix(in_srgb,var(--color-state-think)_16%,var(--color-panel-2))]"
-            : "border-line-2 bg-panel-2",
+            ? "border-state-think bg-state-think/20"
+            : "border-line-2 bg-panel-2 hover:border-state-think"
+          : large
+            ? talking
+              ? "border-state-think bg-[color-mix(in_srgb,var(--color-state-think)_20%,var(--color-panel-2))] shadow-[0_0_0_8px_color-mix(in_srgb,var(--color-state-think)_12%,transparent)]"
+              : "border-line-2 bg-panel-2"
+            : talking
+              ? "border-[color-mix(in_srgb,var(--color-state-think)_60%,transparent)] bg-[color-mix(in_srgb,var(--color-state-think)_16%,var(--color-panel-2))]"
+              : "border-line-2 bg-panel-2",
       )}
       data-testid={testId}
       disabled={disabled}
-      onBlur={onRelease}
       onClick={onClick}
       onKeyDown={onKeyDown}
       onKeyUp={onKeyUp}
@@ -142,7 +173,30 @@ export function ZibbyPttButton({
       ref={ref}
       type="button"
     >
-      {large ? (
+      {small ? (
+        <>
+          <Icon name="mic" size="md" />
+          {talking ? (
+            <span
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none absolute -inset-1 rounded-full border-2 border-state-think/60",
+                level === undefined
+                  ? "animate-pulse motion-reduce:animate-none"
+                  : "transition-transform duration-75",
+              )}
+              data-testid={ZibbyPttButtonTestId.Ring}
+              style={
+                level === undefined
+                  ? undefined
+                  : {
+                      transform: `scale(${Number((1 + Math.max(0, Math.min(1, level)) * 0.25).toFixed(3))})`,
+                    }
+              }
+            />
+          ) : null}
+        </>
+      ) : large ? (
         <Icon name="mic" size="xl" />
       ) : (
         <>

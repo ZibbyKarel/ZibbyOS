@@ -35,6 +35,11 @@ export function mergeRuns(live: RunView[], archived: RunView[], projectId?: stri
   return projectId ? all.filter((r) => r.projectId === projectId) : all;
 }
 
+/** The card stripe: the most pressing run state wins — error > blocked > working. */
+export function dominantTone(tones: StateTone[]): StateTone | undefined {
+  return (["error", "blocked", "working"] as const).find((t) => tones.includes(t));
+}
+
 const LIVE_TONES: ReadonlySet<StateTone> = new Set(["working", "thinking"]);
 
 /**
@@ -64,6 +69,7 @@ export function RunsWidgetCard({ widget }: RunsWidgetCardProps) {
       count={rows.length}
       emptyText={t("runs.empty")}
       hiddenCount={hiddenCount}
+      icon="run"
       onRetry={() => void feed.refetch()}
       openHref="/activity/runs"
       rootTestId={RunsWidgetCardTestId.Root}
@@ -73,6 +79,7 @@ export function RunsWidgetCard({ widget }: RunsWidgetCardProps) {
         count: rows.length,
       })}
       title={widget.title ?? t("runs.title")}
+      tone={dominantTone(shown.map((r) => r.tone))}
     >
       {shown.map((r) => {
         const run = byId.get(r.runId);

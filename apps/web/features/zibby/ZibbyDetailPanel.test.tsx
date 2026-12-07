@@ -1,3 +1,4 @@
+import { ZibbyPanelHeaderTestId } from "@zibby/design-system";
 import { fireEvent, renderWithProviders as render, screen } from "../../test/render";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SheetForSelectionProps } from "../bridge/components/sheets/SheetForSelection";
@@ -116,11 +117,18 @@ describe("chat detail in the overlay side slot", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it("has exactly one header close control and a translated kind", () => {
+    renderHost();
+    fireEvent.click(screen.getByTestId(`${ChatWidgetFrameTestId.RowLink}-r`));
+    expect(screen.getAllByTestId(ZibbyPanelHeaderTestId.Close)).toHaveLength(1);
+    expect(screen.getByTestId(ZibbyPanelHeaderTestId.Kind)).not.toHaveTextContent(/\bpr\b|\brun\b/);
+  });
+
   it("toggles split / full and closes back to the plain chat", () => {
     renderHost();
     fireEvent.click(screen.getByTestId(`${ChatWidgetFrameTestId.RowLink}-r`));
     expect(screen.getByTestId("mode")).toHaveTextContent("split");
-    fireEvent.click(screen.getByTestId(ZibbyDetailPanelTestId.Expand));
+    fireEvent.click(screen.getByTestId(ZibbyPanelHeaderTestId.Full));
     expect(screen.getByTestId("mode")).toHaveTextContent("full");
     fireEvent.click(screen.getByTestId("sheet-close"));
     expect(screen.queryByTestId(ZibbyDetailPanelTestId.Root)).toBeNull();

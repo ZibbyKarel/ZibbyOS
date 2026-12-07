@@ -92,6 +92,7 @@ export function ApprovalsWidgetCard({ widget }: ApprovalsWidgetCardProps) {
       count={pendingCount}
       emptyText={t("approvals.empty")}
       hiddenCount={hiddenCount}
+      icon="shield"
       onRetry={() => void query.refetch()}
       openHref="/activity/approvals"
       rootTestId={ApprovalsWidgetCardTestId.Root}
@@ -101,6 +102,7 @@ export function ApprovalsWidgetCard({ widget }: ApprovalsWidgetCardProps) {
         count: rows.length,
       })}
       title={widget.title ?? t("approvals.title")}
+      tone={pendingCount > 0 ? "blocked" : undefined}
     >
       {shown.map((a) => {
         const title = approvalTitle(a);

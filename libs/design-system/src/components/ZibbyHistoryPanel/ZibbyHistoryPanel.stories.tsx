@@ -184,3 +184,19 @@ export const Playground: Story = {
   args: { query: "", groups, count: 5, footer },
   render: (args) => <Panel {...args} />,
 };
+
+/** Full column with state lines (running / waiting / error) and a done row without one. */
+export const Full: Story = {
+  render: () => frame("dark", <Panel groups={statusGroups} />),
+};
+
+/** Collapsed 56 px strip: expand / new / search, then one monogram per conversation. */
+export const Collapsed: Story = {
+  render: () =>
+    frame(
+      "dark",
+      <div className="h-[640px] w-14 border-r border-line">
+        <Panel collapsed groups={statusGroups} onExpand={() => undefined} />
+      </div>,
+    ),
+};

@@ -1254,6 +1254,8 @@
       "placeholderAttached": "Say what to do with these…",
       "send": "Send",
       "queueLabel": "Queued messages",
+      "queueTitle": "Queue · {count}",
+      "queueHeldRow": "Held until you resume",
       "queueHeld": "Queue held. Nothing is sent until you resume it.",
       "queueRemove": "Remove from queue",
       "queueSend": "Send now",
@@ -1262,15 +1264,17 @@
     },
     "ptt": {
       "holdAria": "Hold and talk",
-      "tapAria": "Tap and talk",
-      "holdIdle": "Talk",
-      "holdActive": "Release to transcribe",
-      "tapIdle": "Tap and talk",
-      "tapActive": "Tap to finish"
+      "tapAria": "Tap and talk"
+    },
+    "voiceDock": {
+      "listening": "Listening · {language}",
+      "releaseToSend": "release <kbd>Space</kbd> = send",
+      "cancel": "<kbd>Esc</kbd> cancel",
+      "send": "Send",
+      "discard": "Cancel"
     },
     "topBar": {
       "history": "History",
-      "historyKbd": "⌥ H",
       "newKbd": "⌥ N",
       "clearKbd": "⌥ C",
       "titleHint": "Rename",
@@ -1285,6 +1289,7 @@
     "history": {
       "label": "Chat history",
       "title": "Chats",
+      "expand": "Expand chats",
       "close": "Close history (⌥ H)",
       "new": "New chat",
       "searchLabel": "Search chats",
@@ -1431,6 +1436,28 @@
         "approval": "Approval",
         "browser": "Browser"
       }
+    },
+    "panelKind": {
+      "detail": "Detail",
+      "compose": "New",
+      "page": "Page",
+      "file": "File",
+      "web": "Web",
+      "browser": "Browser",
+      "canvas": "Canvas"
+    },
+    "detailKind": {
+      "issue": "Issue",
+      "task": "Task",
+      "pr": "Pull request",
+      "run": "Run",
+      "quickAction": "Quick action",
+      "note": "Note",
+      "automation": "Automation",
+      "project": "Project",
+      "vaultNote": "Vault note",
+      "approval": "Approval",
+      "goal": "Goal"
     }
   },
   "zibbyConversations": {
@@ -3136,9 +3163,9 @@
     },
     "dock": {
       "launcher": "Open chat",
-      "aboutChip": "About: {label}",
+      "aboutLabel": "About",
       "clearAbout": "Remove the context",
-      "targetExplicit": "→ {name}",
+      "targetLabel": "Target",
       "clearTarget": "Clear the target (back to automatic routing)",
       "empty": "Ask anything, or hand over a task."
     },

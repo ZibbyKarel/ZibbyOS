@@ -1,3 +1,4 @@
+import { ZibbyPanelHeaderTestId } from "@zibby/design-system";
 import { MarkdownTestId } from "@zibby/design-system";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -84,8 +85,8 @@ describe("ZibbyFilePanel", () => {
   it("close and expand call their handlers", () => {
     const p = props("/tmp/shot.png");
     render(<ZibbyFilePanel {...p} />);
-    fireEvent.click(screen.getByTestId(ZibbyFilePanelTestId.Close));
-    fireEvent.click(screen.getByTestId(ZibbyFilePanelTestId.Expand));
+    fireEvent.click(screen.getByTestId(ZibbyPanelHeaderTestId.Close));
+    fireEvent.click(screen.getByTestId(ZibbyPanelHeaderTestId.Full));
     expect(p.onClose).toHaveBeenCalled();
     expect(p.onToggleFull).toHaveBeenCalled();
   });

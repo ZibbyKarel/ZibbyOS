@@ -1,0 +1,154 @@
+"use client";
+
+import {
+  Button,
+  type StateTone,
+  ZibbyIconButton,
+  ZibbyPresence,
+  ZibbyTopBarMenu,
+} from "@zibby/design-system";
+import { useTranslations } from "next-intl";
+import { type ReactNode, useEffect, useState } from "react";
+import type { ZibbyConversations } from "../conversations";
+import { formatElapsed } from "../conversations/elapsed";
+
+export enum ZibbyOverlayHeaderTestId {
+  New = "zibby-overlay-header-new",
+  History = "zibby-overlay-header-history",
+}
+
+export interface ZibbyOverlayHeaderActionsProps {
+  conversations: ZibbyConversations;
+  /** The active conversation has no messages — "Clear" has nothing to clear. */
+  threadEmpty: boolean;
+  /** Starts the inline rename of the title in the presence. */
+  onRename: () => void;
+  /** Phone: icon-only actions plus the history toggle (there is no collapsed strip). */
+  compact: boolean;
+  historyOpen: boolean;
+  onHistoryToggle: () => void;
+  /** Id of the history panel (`aria-controls`). */
+  historyControls?: string;
+}
+
+/**
+ * The overlay header's actions, left of its close button: (phone) the history toggle, "New
+ * chat" and the ⋯ menu (Rename · Clear · Delete). Actions the conversations hook treats as
+ * no-ops while a turn is in flight are disabled.
+ */
+export function ZibbyOverlayHeaderActions({
+  conversations,
+  threadEmpty,
+  onRename,
+  compact,
+  historyOpen,
+  onHistoryToggle,
+  historyControls,
+}: ZibbyOverlayHeaderActionsProps) {
+  const t = useTranslations("zibby");
+  const { activeId, busy } = conversations;
+  return (
+    <>
+      {compact && (
+        <ZibbyIconButton
+          aria-controls={historyControls}
+          aria-expanded={historyOpen}
+          data-testid={ZibbyOverlayHeaderTestId.History}
+          icon="layout"
+          label={t("topBar.history")}
+          onClick={onHistoryToggle}
+        />
+      )}
+      <Button
+        aria-label={compact ? t("topBar.new") : undefined}
+        data-testid={ZibbyOverlayHeaderTestId.New}
+        disabled={busy}
+        icon="plus"
+        intent="ghost"
+        onClick={conversations.startNew}
+        size="sm"
+        title={`${t("topBar.new")} (${t("topBar.newKbd")})`}
+      >
+        {compact ? null : t("topBar.new")}
+      </Button>
+      <ZibbyTopBarMenu
+        items={[
+          {
+            id: "rename",
+            label: t("topBar.rename"),
+            icon: "pen",
+            disabled: activeId === null,
+            onSelect: onRename,
+          },
+          {
+            id: "clear",
+            label: t("topBar.clear"),
+            icon: "retry",
+            disabled: threadEmpty || busy,
+            kbd: t("topBar.clearKbd"),
+            onSelect: conversations.clearActive,
+          },
+          {
+            id: "delete",
+            label: t("topBar.delete"),
+            icon: "trash",
+            danger: true,
+            disabled: activeId === null || busy,
+            onSelect: () => {
+              if (activeId) conversations.remove(activeId);
+            },
+          },
+        ]}
+        label={t("topBar.menu")}
+      />
+    </>
+  );
+}
+
+/** `m:ss` since `since`, ticking every second. A leaf, so the tick re-renders only itself. */
+function Elapsed({ since }: { since: string }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return <>{formatElapsed(since, now)}</>;
+}
+
+export interface ZibbyOverlayPresenceProps {
+  conversations: ZibbyConversations;
+  renaming: boolean;
+  onRenamingChange: (renaming: boolean) => void;
+  tone: StateTone;
+  /** The state label node (the host marks it with its own test id). */
+  status: ReactNode;
+  /** ISO start of the running turn; shows the ticking elapsed time. */
+  since: string | null;
+}
+
+/** The header presence: the conversation title (click to rename) over the state line. */
+export function ZibbyOverlayPresence({
+  conversations,
+  renaming,
+  onRenamingChange,
+  tone,
+  status,
+  since,
+}: ZibbyOverlayPresenceProps) {
+  const t = useTranslations("zibby");
+  const { activeId } = conversations;
+  return (
+    <ZibbyPresence
+      elapsed={since ? <Elapsed since={since} /> : undefined}
+      live={tone === "working" || tone === "blocked"}
+      onRename={activeId ? (next) => conversations.rename(activeId, next) : undefined}
+      onRenamingChange={onRenamingChange}
+      renameHint={t("topBar.titleHint")}
+      renaming={renaming}
+      status={status}
+      title={conversations.activeTitle}
+      titleInputLabel={t("topBar.titleInput")}
+      tone={tone}
+    />
+  );
+}

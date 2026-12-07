@@ -9,6 +9,7 @@ import {
   MarkdownEditor,
   Stack,
   Typography,
+  ZibbyPanelHeader,
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -25,8 +26,6 @@ export enum ZibbyFilePanelTestId {
   Text = "zibby-file-panel-text",
   Other = "zibby-file-panel-other",
   Error = "zibby-file-panel-error",
-  Close = "zibby-file-panel-close",
-  Expand = "zibby-file-panel-expand",
   OpenRaw = "zibby-file-panel-open-raw",
   Edit = "zibby-file-panel-edit",
   Editor = "zibby-file-panel-editor",
@@ -87,6 +86,7 @@ function FileText({
  */
 export function ZibbyFilePanel({ file, full, onToggleFull, onClose }: ZibbyFilePanelProps) {
   const t = useTranslations("zibby.file.panel");
+  const tKind = useTranslations("zibby.panelKind");
   const url = chatFileUrl(file.fileId);
   const name = fileName(file.path);
   const kind = fileKind(file.path);
@@ -100,82 +100,67 @@ export function ZibbyFilePanel({ file, full, onToggleFull, onClose }: ZibbyFileP
   return (
     <Container data-testid={ZibbyFilePanelTestId.Root} height="100%">
       <Stack fill direction="col" gap="0">
-        <Container padding={["75", "100"]}>
-          <Stack align="center" direction="row" gap="75">
-            <Container grow minW0>
-              <Typography truncate size="sm" type="note" weight="semibold">
-                {file.title ?? name}
-              </Typography>
-              <Typography truncate size="xs" type="note" variant="tertiary">
-                {file.path}
-              </Typography>
-            </Container>
-            {draft !== null ? (
-              <>
-                <Button
-                  data-testid={ZibbyFilePanelTestId.Cancel}
-                  disabled={save.isPending}
-                  intent="ghost"
-                  onClick={() => setDraft(null)}
-                  size="sm"
-                >
-                  {t("cancel")}
-                </Button>
-                <Button
-                  data-testid={ZibbyFilePanelTestId.Save}
-                  disabled={save.isPending || draft === text.data?.text}
-                  intent="primary"
-                  onClick={() => save.mutate(draft, { onSuccess: () => setDraft(null) })}
-                  size="sm"
-                >
-                  {t("save")}
-                </Button>
-              </>
-            ) : (
-              canEdit && (
-                <Button
-                  aria-label={t("edit")}
-                  data-testid={ZibbyFilePanelTestId.Edit}
-                  icon="edit"
-                  intent="ghost"
-                  onClick={() => {
-                    save.reset();
-                    setDraft(text.data?.text ?? "");
-                  }}
-                  size="sm"
-                  title={t("edit")}
-                />
-              )
-            )}
-            <Button
-              aria-label={t("openRaw")}
-              data-testid={ZibbyFilePanelTestId.OpenRaw}
-              icon="link"
-              intent="ghost"
-              onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
-              size="sm"
-              title={t("openRaw")}
-            />
-            <Button
-              aria-label={full ? t("backToChat") : t("full")}
-              data-testid={ZibbyFilePanelTestId.Expand}
-              icon={full ? "arrow" : "expand"}
-              intent="ghost"
-              onClick={onToggleFull}
-              size="sm"
-              title={full ? t("backToChat") : t("full")}
-            />
-            <Button
-              aria-label={t("close")}
-              data-testid={ZibbyFilePanelTestId.Close}
-              icon="x"
-              intent="ghost"
-              onClick={onClose}
-              size="sm"
-              title={t("close")}
-            />
-          </Stack>
-        </Container>
+        <ZibbyPanelHeader
+          actions={
+            <>
+              {draft !== null ? (
+                <>
+                  <Button
+                    data-testid={ZibbyFilePanelTestId.Cancel}
+                    disabled={save.isPending}
+                    intent="ghost"
+                    onClick={() => setDraft(null)}
+                    size="sm"
+                  >
+                    {t("cancel")}
+                  </Button>
+                  <Button
+                    data-testid={ZibbyFilePanelTestId.Save}
+                    disabled={save.isPending || draft === text.data?.text}
+                    intent="primary"
+                    onClick={() => save.mutate(draft, { onSuccess: () => setDraft(null) })}
+                    size="sm"
+                  >
+                    {t("save")}
+                  </Button>
+                </>
+              ) : (
+                canEdit && (
+                  <Button
+                    aria-label={t("edit")}
+                    data-testid={ZibbyFilePanelTestId.Edit}
+                    icon="edit"
+                    intent="ghost"
+                    onClick={() => {
+                      save.reset();
+                      setDraft(text.data?.text ?? "");
+                    }}
+                    size="sm"
+                    title={t("edit")}
+                  />
+                )
+              )}
+              <Button
+                aria-label={t("openRaw")}
+                data-testid={ZibbyFilePanelTestId.OpenRaw}
+                icon="link"
+                intent="ghost"
+                onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
+                size="sm"
+                title={t("openRaw")}
+              />
+            </>
+          }
+          closeLabel={t("close")}
+          full={full}
+          fullLabel={full ? t("backToChat") : t("full")}
+          icon="file"
+          kind={tKind("file")}
+          meta={<span>{file.path}</span>}
+          onClose={onClose}
+          onToggleFull={onToggleFull}
+          title={file.title ?? name}
+        />
         {kind === "html" ? (
           <Container grow minHeight="0" position="relative">
             {/* Empty sandbox: no scripts, no same-origin — the API also sends `CSP: sandbox`. */}

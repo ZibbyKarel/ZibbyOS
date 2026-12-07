@@ -85,6 +85,7 @@ interface GrantPrompt {
 /** The side panel of the overlay: the canvas iframe, its bridge and the panel actions. */
 export function ZibbyCanvasPanel({ canvas, onKey, onPrefill, onSend }: ZibbyCanvasPanelProps) {
   const t = useTranslations("zibby.canvas.panel");
+  const tKind = useTranslations("zibby.panelKind");
   const locale = useLocale();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -348,6 +349,7 @@ export function ZibbyCanvasPanel({ canvas, onKey, onPrefill, onSend }: ZibbyCanv
       frameTitle={t("frameTitle", { title: canvas.title })}
       full={full}
       fullLabel={t("full")}
+      kindLabel={tKind("canvas")}
       message={message}
       onClose={closeCanvas}
       onExport={() => {

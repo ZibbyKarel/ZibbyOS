@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Container, Stack, TextInputField, Typography } from "@zibby/design-system";
+import { Button, Container, Stack, TextInputField, ZibbyPanelHeader } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { type DesktopWebBridge, type DesktopWebState } from "../web/desktopWeb";
@@ -13,8 +13,6 @@ export enum ZibbyWebPanelTestId {
   Reload = "zibby-web-panel-reload",
   Address = "zibby-web-panel-address",
   OpenExternal = "zibby-web-panel-open-external",
-  Expand = "zibby-web-panel-expand",
-  Close = "zibby-web-panel-close",
   Slot = "zibby-web-panel-slot",
 }
 
@@ -32,6 +30,7 @@ export interface ZibbyWebPanelProps {
  */
 export function ZibbyWebPanel({ page, desktop, full, onToggleFull, onClose }: ZibbyWebPanelProps) {
   const t = useTranslations("zibby.web.panel");
+  const tKind = useTranslations("zibby.panelKind");
   const slotRef = useRef<HTMLElement>(null);
   const [state, setState] = useState<DesktopWebState>({
     url: page.url,
@@ -82,7 +81,16 @@ export function ZibbyWebPanel({ page, desktop, full, onToggleFull, onClose }: Zi
   return (
     <Container data-testid={ZibbyWebPanelTestId.Root} height="100%">
       <Stack fill direction="col" gap="0">
-        <Container padding={["75", "100"]}>
+        <ZibbyPanelHeader
+          closeLabel={t("close")}
+          full={full}
+          fullLabel={full ? t("backToChat") : t("full")}
+          icon="globe"
+          kind={tKind("web")}
+          onClose={onClose}
+          onToggleFull={onToggleFull}
+          title={state.title || state.url}
+        >
           <Stack align="center" direction="row" gap="75">
             <Button
               data-testid={ZibbyWebPanelTestId.Back}
@@ -124,33 +132,8 @@ export function ZibbyWebPanel({ page, desktop, full, onToggleFull, onClose }: Zi
               size="sm"
               title={t("openExternal")}
             />
-            <Button
-              aria-label={full ? t("backToChat") : t("full")}
-              data-testid={ZibbyWebPanelTestId.Expand}
-              icon={full ? "arrow" : "expand"}
-              intent="ghost"
-              onClick={onToggleFull}
-              size="sm"
-              title={full ? t("backToChat") : t("full")}
-            />
-            <Button
-              aria-label={t("close")}
-              data-testid={ZibbyWebPanelTestId.Close}
-              icon="x"
-              intent="ghost"
-              onClick={onClose}
-              size="sm"
-              title={t("close")}
-            />
           </Stack>
-        </Container>
-        {state.title && (
-          <Container padding={["0", "100", "50", "100"]}>
-            <Typography truncate size="xs" type="note" variant="tertiary">
-              {state.title}
-            </Typography>
-          </Container>
-        )}
+        </ZibbyPanelHeader>
         <Container
           grow
           data-testid={ZibbyWebPanelTestId.Slot}

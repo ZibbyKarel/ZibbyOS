@@ -1,6 +1,7 @@
 import { renderWithProviders as render, screen } from "../../../test/render";
 import { describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
+import { CardTestId } from "@zibby/design-system";
 import {
   ChatWidgetFrame,
   ChatWidgetFrameTestId,
@@ -31,6 +32,34 @@ describe("ChatWidgetFrame", () => {
       "běží · m",
     );
     expect(screen.getByTestId(ChatWidgetFrameTestId.More)).toHaveTextContent("+2 dalších");
+  });
+
+  it("v2 anatomy: tone stripe, 42px header, mono count, footer", () => {
+    const { rerender } = render(
+      <ChatWidgetFrame
+        count={4}
+        emptyText="e"
+        footer={<span>pata</span>}
+        icon="shield"
+        status="ready"
+        title="K"
+        tone="blocked"
+      >
+        <ChatWidgetRow itemKey="a" statusLabel="s" title="R" tone="working" />
+      </ChatWidgetFrame>,
+    );
+    const stripe = screen.getByTestId(CardTestId.Edge);
+    expect(stripe).toHaveClass("bg-warn", "w-[2px]");
+    expect(screen.getByTestId(ChatWidgetFrameTestId.Icon)).toBeInTheDocument();
+    expect(screen.getByTestId(ChatWidgetFrameTestId.HeaderBar)).toHaveStyle({
+      height: "42px",
+    });
+    expect(screen.getByTestId(ChatWidgetFrameTestId.Count)).toHaveTextContent("4");
+    expect(screen.getByTestId(ChatWidgetFrameTestId.Footer)).toHaveTextContent("pata");
+    expect(screen.getByTestId(ChatWidgetFrameTestId.Footer).style.background).toContain("panel-2");
+    rerender(<ChatWidgetFrame emptyText="e" status="ready" title="K" />);
+    expect(screen.queryByTestId(CardTestId.Edge)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(ChatWidgetFrameTestId.Footer)).not.toBeInTheDocument();
   });
 
   it("shows loading, empty and error (with retry) states", async () => {

@@ -2,7 +2,7 @@ import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "../../utils/testRender";
-import { ZibbyBubble, ZibbyBubbleTestId } from "./ZibbyBubble";
+import { ZibbyBubble, ZibbyBubbleTestId, ZibbyToolAxis, ZibbyToolRow } from "./ZibbyBubble";
 
 describe("ZibbyBubble", () => {
   it("renders a right-aligned me bubble with attachments and meta", () => {
@@ -17,6 +17,11 @@ describe("ZibbyBubble", () => {
     expect(root).not.toHaveAttribute("role");
     expect(screen.getByTestId(ZibbyBubbleTestId.Attachments)).toHaveTextContent("chip");
     expect(screen.getByTestId(ZibbyBubbleTestId.Meta)).toHaveTextContent("přepis · 17:33");
+    // The meta line sits under the bubble body, not inside it.
+    const body = screen.getByTestId(ZibbyBubbleTestId.Content);
+    expect(body).toHaveClass("py-[9px]");
+    expect(body).not.toContainElement(screen.getByTestId(ZibbyBubbleTestId.Meta));
+    expect(root).toContainElement(screen.getByTestId(ZibbyBubbleTestId.Meta));
   });
 
   it("becomes an accessible button with onEdit (click, Enter, Space)", async () => {
@@ -77,5 +82,18 @@ describe("ZibbyBubble", () => {
     fireEvent.click(screen.getByTestId(ZibbyBubbleTestId.Root));
     expect(onEdit).not.toHaveBeenCalled();
     vi.restoreAllMocks();
+  });
+
+  it("renders a tool axis with a live row shimmering only under motion-safe", () => {
+    render(
+      <ZibbyToolAxis>
+        <ZibbyToolRow dot={<i />} duration="1.2s" name="Read" summary="a.ts" />
+        <ZibbyToolRow live data-testid="live-row" dot={<i />} name="Bash" />
+      </ZibbyToolAxis>,
+    );
+    expect(screen.getByTestId(ZibbyBubbleTestId.ToolAxis)).toHaveTextContent("Reada.ts1.2sBash");
+    const live = screen.getByTestId("live-row");
+    expect(live).toHaveAttribute("data-live", "true");
+    expect(live.innerHTML).toContain("motion-safe:animate-pulse");
   });
 });

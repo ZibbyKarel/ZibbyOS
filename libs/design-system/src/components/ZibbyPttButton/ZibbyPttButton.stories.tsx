@@ -36,6 +36,8 @@ export const Overview: Story = {
         </ZibbyPttButton>
       </div>
       <div className="flex items-center gap-8 p-3">
+        <ZibbyPttButton label="Drž a mluv" size="sm" />
+        <ZibbyPttButton active label="Drž a mluv" size="sm" />
         <ZibbyPttButton label="Drž a mluv" size="lg" />
         <ZibbyPttButton active label="Drž a mluv" size="lg" />
       </div>

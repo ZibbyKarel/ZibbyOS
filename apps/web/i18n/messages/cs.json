@@ -1254,6 +1254,8 @@
       "placeholderAttached": "Napiš, co s tím…",
       "send": "Odeslat",
       "queueLabel": "Zprávy ve frontě",
+      "queueTitle": "Fronta · {count}",
+      "queueHeldRow": "Pozastaveno, dokud ji nepustíš",
       "queueHeld": "Fronta je pozastavená. Nic se neodešle, dokud ji nepustíš.",
       "queueRemove": "Odebrat z fronty",
       "queueSend": "Odeslat teď",
@@ -1262,15 +1264,17 @@
     },
     "ptt": {
       "holdAria": "Drž a mluv",
-      "tapAria": "Ťukni a mluv",
-      "holdIdle": "Mluv",
-      "holdActive": "Pusť a přepíše se",
-      "tapIdle": "Ťukni a mluv",
-      "tapActive": "Ťukni pro konec"
+      "tapAria": "Ťukni a mluv"
+    },
+    "voiceDock": {
+      "listening": "Poslouchám · {language}",
+      "releaseToSend": "pusť <kbd>Space</kbd> = odeslat",
+      "cancel": "<kbd>Esc</kbd> zrušit",
+      "send": "Odeslat",
+      "discard": "Zrušit"
     },
     "topBar": {
       "history": "Historie",
-      "historyKbd": "⌥ H",
       "newKbd": "⌥ N",
       "clearKbd": "⌥ C",
       "titleHint": "Přejmenovat",
@@ -1285,6 +1289,7 @@
     "history": {
       "label": "Historie chatů",
       "title": "Chaty",
+      "expand": "Rozbalit chaty",
       "close": "Zavřít historii (⌥ H)",
       "new": "Nový chat",
       "searchLabel": "Hledat v chatech",
@@ -1431,6 +1436,28 @@
         "approval": "Schválení",
         "browser": "Prohlížeč"
       }
+    },
+    "panelKind": {
+      "detail": "Detail",
+      "compose": "Nový",
+      "page": "Stránka",
+      "file": "Soubor",
+      "web": "Web",
+      "browser": "Prohlížeč",
+      "canvas": "Canvas"
+    },
+    "detailKind": {
+      "issue": "Úkol",
+      "task": "Úloha",
+      "pr": "Pull request",
+      "run": "Běh",
+      "quickAction": "Rychlá akce",
+      "note": "Poznámka",
+      "automation": "Automatizace",
+      "project": "Projekt",
+      "vaultNote": "Poznámka z mozku",
+      "approval": "Schválení",
+      "goal": "Cíl"
     }
   },
   "zibbyConversations": {
@@ -3136,9 +3163,9 @@
     },
     "dock": {
       "launcher": "Otevřít chat",
-      "aboutChip": "O čem: {label}",
+      "aboutLabel": "O čem",
       "clearAbout": "Odebrat kontext",
-      "targetExplicit": "→ {name}",
+      "targetLabel": "Cíl",
       "clearTarget": "Zrušit cíl (zpět na automatické směrování)",
       "empty": "Zeptejte se na cokoli, nebo předejte úkol."
     },

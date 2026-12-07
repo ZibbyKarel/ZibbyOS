@@ -24,9 +24,9 @@ export function ZibbyToast({ message, actionLabel, onAction, ref }: ZibbyToastPr
   return (
     <div
       className={cn(
-        "inline-flex h-[38px] items-center gap-3 whitespace-nowrap rounded-full bg-ink text-[13px] text-on-ink",
+        "inline-flex h-10 items-center gap-3 whitespace-nowrap rounded-[12px] bg-ink text-[13px] text-on-ink",
         "shadow-[var(--shadow-pop)] animate-fade-in motion-reduce:animate-none",
-        hasAction ? "pr-[6px] pl-4" : "px-4",
+        hasAction ? "pr-1.5 pl-3.5" : "px-3.5",
       )}
       data-testid={ZibbyToastTestId.Root}
       ref={ref}
@@ -36,8 +36,8 @@ export function ZibbyToast({ message, actionLabel, onAction, ref }: ZibbyToastPr
       {hasAction && (
         <button
           className={cn(
-            "h-7 cursor-pointer rounded-full border-none px-3 font-sans text-[13px] font-semibold text-on-ink",
-            "bg-on-ink/[0.16] transition-colors hover:bg-on-ink/[0.24] motion-reduce:transition-none",
+            "h-7 cursor-pointer rounded-lg border-none px-2.5 font-sans text-[13px] font-semibold text-on-ink",
+            "bg-on-ink/15 transition-colors hover:bg-on-ink/25 motion-reduce:transition-none",
             "outline-none focus-visible:ring-2 focus-visible:ring-accent",
           )}
           data-testid={ZibbyToastTestId.Action}

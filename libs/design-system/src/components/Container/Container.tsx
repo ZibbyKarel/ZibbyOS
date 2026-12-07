@@ -50,6 +50,8 @@ export interface ContainerProps extends Omit<HTMLAttributes<HTMLElement>, "class
   textAlign?: CSSProperties["textAlign"];
   resize?: CSSProperties["resize"];
   // Flex child
+  /** Soft panel-2 wash (45%) — card footers. */
+  tint?: "panel-2";
   grow?: boolean;
   shrink?: boolean;
   minW0?: boolean;
@@ -81,6 +83,7 @@ export const CONTAINER_STYLE_KEYS: Array<keyof ContainerProps> = [
   "grow",
   "shrink",
   "minW0",
+  "tint",
 ];
 
 export function computeContainerStyle(props: ContainerProps): CSSProperties {
@@ -113,6 +116,7 @@ export function computeContainerStyle(props: ContainerProps): CSSProperties {
   if (props.grow) style.flexGrow = 1;
   if (props.shrink === false) style.flexShrink = 0;
   if (props.minW0) style.minWidth = "0";
+  if (props.tint) style.background = "color-mix(in srgb, var(--color-panel-2) 45%, transparent)";
 
   return style;
 }
@@ -143,6 +147,7 @@ export function Container({
   grow,
   shrink,
   minW0,
+  tint,
   style,
   ref,
   ...rest
@@ -172,6 +177,7 @@ export function Container({
     grow,
     shrink,
     minW0,
+    tint,
   });
 
   return (

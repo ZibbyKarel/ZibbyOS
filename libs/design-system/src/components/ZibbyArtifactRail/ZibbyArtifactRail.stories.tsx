@@ -13,7 +13,14 @@ export const Playground: Story = {
   args: {
     label: "Artefakty",
     items: [
-      { id: "1", label: "Plán releasu", caption: "Canvas", icon: "layout", onSelect: () => {} },
+      {
+        id: "1",
+        label: "Plán releasu",
+        caption: "Canvas",
+        icon: "layout",
+        onSelect: () => {},
+        badge: 2,
+      },
       {
         id: "2",
         label: "notes.md",
@@ -22,11 +29,18 @@ export const Playground: Story = {
         onSelect: () => {},
         active: true,
       },
-      { id: "3", label: "example.com", caption: "Web", icon: "globe", onSelect: () => {} },
+      {
+        id: "3",
+        label: "example.com",
+        caption: "Web",
+        icon: "globe",
+        onSelect: () => {},
+        tone: "working",
+      },
     ],
   },
   render: (args) => (
-    <div className="h-[320px] w-[220px]">
+    <div className="ml-[240px] h-[320px] w-[52px]">
       <ZibbyArtifactRail {...args} />
     </div>
   ),

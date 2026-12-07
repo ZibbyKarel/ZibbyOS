@@ -105,6 +105,12 @@ describe("Card", () => {
     expect(edge).toHaveClass("bg-run");
   });
 
+  it("edgeSize sm is 2px; radius xl and borderTone line-2 resolve", () => {
+    render(<Card borderTone="line-2" edge="blocked" edgeSize="sm" radius="xl" />);
+    expect(screen.getByTestId(CardTestId.Edge)).toHaveClass("w-[2px]");
+    expect(screen.getByTestId(CardTestId.Root)).toHaveClass("rounded-xl", "border-line-2");
+  });
+
   it("edge defaults to a 3px left bar; edgeSize lg is 4px; edgeSide top spans the top", () => {
     const { rerender } = render(<Card edge="working" />);
     expect(screen.getByTestId(CardTestId.Edge)).toHaveClass("left-0", "w-[3px]");

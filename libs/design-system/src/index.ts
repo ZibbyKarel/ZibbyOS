@@ -603,6 +603,7 @@ export {
   ZibbyOverlay,
   ZibbyOverlayTestId,
   ZIBBY_OVERLAY_AUTOFOCUS_ATTR,
+  SIDE_RATIO_DEFAULT as ZIBBY_OVERLAY_SIDE_RATIO_DEFAULT,
 } from "./components/ZibbyOverlay/ZibbyOverlay";
 export type {
   ZibbyOverlayProps,
@@ -801,6 +802,10 @@ export {
   ZibbyBubbleTestId,
   type ZibbyBubbleAuthor,
   type ZibbyBubbleProps,
+  ZibbyToolAxis,
+  type ZibbyToolAxisProps,
+  ZibbyToolRow,
+  type ZibbyToolRowProps,
 } from "./components/ZibbyBubble/ZibbyBubble";
 export {
   ZibbyThreadEmpty,
@@ -832,9 +837,30 @@ export {
   type ZibbyComposerInputProps,
 } from "./components/ZibbyComposerBar/ZibbyComposerBar";
 export {
+  ZibbyQueue,
+  ZibbyQueueRow,
+  ZibbyQueueTestId,
+  type ZibbyQueueProps,
+  type ZibbyQueueRowProps,
+} from "./components/ZibbyQueue/ZibbyQueue";
+export {
+  ZibbyContextChip,
+  ZibbyContextChipTestId,
+  type ZibbyContextChipProps,
+} from "./components/ZibbyContextChip/ZibbyContextChip";
+export {
+  ZibbySendButton,
+  ZibbyStopButton,
+  ZibbyComposerButtonsTestId,
+  type ZibbySendButtonProps,
+  type ZibbyStopButtonProps,
+} from "./components/ZibbyComposerButtons/ZibbyComposerButtons";
+export {
   ZibbyFooter,
+  ZibbyFooterToggle,
   ZibbyFooterTestId,
   type ZibbyFooterProps,
+  type ZibbyFooterToggleProps,
 } from "./components/ZibbyFooter/ZibbyFooter";
 export {
   ZibbyAttachmentChip,
@@ -857,8 +883,21 @@ export type {
   ZibbyIconButtonProps,
   ZibbyIconButtonSize,
 } from "./components/ZibbyIconButton/ZibbyIconButton";
-export { ZibbyTopBar, ZibbyTopBarTestId } from "./components/ZibbyTopBar/ZibbyTopBar";
-export type { ZibbyTopBarProps } from "./components/ZibbyTopBar/ZibbyTopBar";
+export {
+  ZibbyPanelHeader,
+  ZibbyPanelHeaderTestId,
+} from "./components/ZibbyPanelHeader/ZibbyPanelHeader";
+export type { ZibbyPanelHeaderProps } from "./components/ZibbyPanelHeader/ZibbyPanelHeader";
+export {
+  ZibbyPresence,
+  ZibbyPresenceTestId,
+  type ZibbyPresenceProps,
+} from "./components/ZibbyPresence/ZibbyPresence";
+export {
+  ZibbyVoiceDock,
+  ZibbyVoiceDockTestId,
+  type ZibbyVoiceDockProps,
+} from "./components/ZibbyVoiceDock/ZibbyVoiceDock";
 export {
   ZibbyTopBarMenu,
   ZibbyTopBarMenuTestId,

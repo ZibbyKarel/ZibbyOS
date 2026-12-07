@@ -4,7 +4,8 @@ import { Icon } from "../Icon/Icon";
 import { ZibbyAttachmentChip } from "../ZibbyAttachmentChip/ZibbyAttachmentChip";
 import { ZibbyAttachmentRow } from "../ZibbyAttachmentRow/ZibbyAttachmentRow";
 import { ZibbyOrb } from "../ZibbyOrb/ZibbyOrb";
-import { ZibbyBubble } from "./ZibbyBubble";
+import { StatusDot } from "../StatusDot/StatusDot";
+import { ZibbyBubble, ZibbyToolAxis, ZibbyToolRow } from "./ZibbyBubble";
 
 const meta: Meta<typeof ZibbyBubble> = {
   title: "DesignSystem/ZibbyBubble",
@@ -78,6 +79,27 @@ export const Playground: Story = {
         {...args}
         avatar={args.author === "zibby" ? <ZibbyOrb size={28} /> : undefined}
       />
+    </div>
+  ),
+};
+
+export const ToolAxis: Story = {
+  render: () => (
+    <div className="w-[560px] text-ink">
+      <ZibbyToolAxis>
+        <ZibbyToolRow
+          dot={<StatusDot tone="ok" />}
+          duration="0.4s"
+          name="Read"
+          summary="apps/web/app.tsx"
+        />
+        <ZibbyToolRow
+          live
+          dot={<StatusDot pulse tone="run" />}
+          name="Bash"
+          summary="pnpm exec vitest run"
+        />
+      </ZibbyToolAxis>
     </div>
   ),
 };

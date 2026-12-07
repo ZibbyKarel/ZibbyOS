@@ -1,14 +1,20 @@
 import type { ChatAbout, ChatCommand, ChatMessage, TaskTarget } from "@zibby/contracts";
 import {
   CanvasPanelTestId,
+  DropdownTestId,
   StatusDotTestId,
   ZibbyArtifactRailTestId,
   ZibbyBubbleTestId,
+  ZibbyComposerBarTestId,
+  ZibbyContextChipTestId,
   ZibbyHistoryPanelTestId,
   ZibbyOverlayTestId,
+  ZibbyPanelHeaderTestId,
+  ZibbyPresenceTestId,
+  ZibbyQueueTestId,
   ZibbyToastTestId,
   ZibbyTopBarMenuTestId,
-  ZibbyTopBarTestId,
+  ZibbyVoiceDockTestId,
 } from "@zibby/design-system";
 import userEvent from "@testing-library/user-event";
 import { type Ref, useEffect } from "react";
@@ -29,7 +35,7 @@ import { ZibbyFilePanelTestId } from "./ZibbyFilePanel";
 import { ZibbyHost, ZibbyHostTestId } from "./ZibbyHost";
 import { ZibbyPagePanelTestId } from "./ZibbyPagePanel";
 import { ZibbyThreadTestId } from "./thread/ZibbyThread";
-import { ZibbyOverlayTopBarTestId } from "./topbar/ZibbyOverlayTopBar";
+import { ZibbyOverlayHeaderTestId } from "./topbar/ZibbyOverlayHeader";
 import type { ZibbyVoice } from "./voice/useZibbyVoice";
 
 // ---- environment -------------------------------------------------------------------------
@@ -114,6 +120,10 @@ const approvalsState = vi.hoisted(() => ({ pending: [] as { id: string }[] }));
 vi.mock("../approvals", () => ({ useApprovalsQuery: () => ({ data: approvalsState.pending }) }));
 vi.mock("../system", () => ({ useSystemConfigQuery: () => ({ data: undefined }) }));
 vi.mock("../ai-providers", () => ({ useTierLabel: () => (tier: string) => `tier:${tier}` }));
+// The compose forms (task / goal / note) have their own suites; here only its presence matters.
+vi.mock("./ZibbyComposePanel", () => ({
+  ZibbyComposePanel: () => <div data-testid="compose-panel-stub" />,
+}));
 vi.mock("./widgets/ChatWidgetCard", () => ({
   ChatWidgetCard: (p: { widget: { kind: string }; onPrompt?: (text: string) => void }) => (
     <button data-testid="widget-card" onClick={() => p.onPrompt?.("fix it")} type="button">
@@ -138,6 +148,8 @@ interface ComposerStubProps {
   onScopeChange?: (kind: string, id: string | undefined) => void;
   onSkillChange?: (id: string | undefined) => void;
   leadingActions?: React.ReactNode;
+  bottomStart?: React.ReactNode;
+  bottomEnd?: React.ReactNode;
   submitDisabled?: boolean;
   slashCommands?: ChatCommand[];
   placeholder?: string;
@@ -164,7 +176,9 @@ vi.mock("../tasks/components/CommandLine/CommandLine", async () => {
           <span data-testid="stub-injected-files">
             {props.injectedFiles?.map((f) => f.name).join(",")}
           </span>
+          {props.bottomStart}
           {props.leadingActions}
+          {props.bottomEnd}
         </div>
       );
     },
@@ -285,11 +299,9 @@ async function openOverlay() {
 }
 
 const status = () => screen.getByTestId(ZibbyHostTestId.Status).textContent;
-/** The status line's dot (a sibling of the status text). */
+/** The status line's dot (in the presence line next to the status text). */
 const statusDot = () =>
-  within(screen.getByTestId(ZibbyHostTestId.Status).parentElement ?? document.body).getByTestId(
-    StatusDotTestId.Dot,
-  );
+  within(screen.getByTestId(ZibbyPresenceTestId.Line)).getByTestId(StatusDotTestId.Dot);
 
 beforeEach(() => {
   mockPath = "/dashboard";
@@ -303,6 +315,7 @@ beforeEach(() => {
   conversations = makeConversations();
   window.localStorage.clear();
   useConversationsOptions.length = 0;
+  approvalsState.pending = [];
 });
 
 // ---- tests ------------------------------------------------------------------------------------
@@ -319,14 +332,14 @@ describe("ZibbyHost — open / close", () => {
     renderHost();
     act(() => chat.open({ kind: "department", id: "dev", name: "Dev" }));
     await screen.findByTestId(ZibbyOverlayTestId.Root);
-    expect(screen.getByTestId(ZibbyContextChipsTestId.TargetChip)).toHaveTextContent("→ Dev");
+    expect(screen.getByTestId(ZibbyContextChipsTestId.TargetChip)).toHaveTextContent("Dev");
   });
 
   it("closes on Esc (history first) and on the close button", async () => {
     const user = userEvent.setup();
     renderHost();
     await openOverlay();
-    await user.click(screen.getByTestId(ZibbyOverlayTopBarTestId.Close));
+    await user.click(screen.getByTestId(ZibbyOverlayTestId.Close));
     await waitFor(() =>
       expect(screen.queryByTestId(ZibbyOverlayTestId.Root)).not.toBeInTheDocument(),
     );
@@ -401,7 +414,7 @@ describe("ZibbyHost — open / close", () => {
     await openOverlay();
     act(() => chat.openFile({ fileId: "f1", path: "/tmp/shot.png" }));
     expect(await screen.findByTestId(ZibbyFilePanelTestId.Root)).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId(ZibbyFilePanelTestId.Close));
+    fireEvent.click(screen.getByTestId(ZibbyPanelHeaderTestId.Close));
     await waitFor(() => expect(chat.file).toBeNull());
   });
 
@@ -426,9 +439,9 @@ describe("ZibbyHost — open / close", () => {
       ]);
     });
     const rail = await screen.findByTestId(ZibbyArtifactRailTestId.Root);
-    expect(within(rail).getByTestId(ZibbyArtifactRailTestId.Item)).toHaveTextContent("shot.png");
+    expect(within(rail).getByTestId(ZibbyArtifactRailTestId.Item)).toHaveAccessibleName("shot.png");
     act(() => chat.openFile({ fileId: "0123456789abcdef", path: "/tmp/shot.png" }));
-    fireEvent.click(await screen.findByTestId(ZibbyFilePanelTestId.Close));
+    fireEvent.click(await screen.findByTestId(ZibbyPanelHeaderTestId.Close));
     await waitFor(() => expect(chat.file).toBeNull());
     fireEvent.click(
       within(await screen.findByTestId(ZibbyArtifactRailTestId.Root)).getByTestId(
@@ -436,6 +449,12 @@ describe("ZibbyHost — open / close", () => {
       ),
     );
     await waitFor(() => expect(chat.file?.fileId).toBe("0123456789abcdef"));
+  });
+
+  it("renders the rail on desktop even for an empty session", async () => {
+    renderHost();
+    await openOverlay();
+    expect(screen.getByTestId(ZibbyArtifactRailTestId.Root)).toBeInTheDocument();
   });
 
   it("keeps a pending approval in the rail and drops a decided one", async () => {
@@ -458,7 +477,6 @@ describe("ZibbyHost — open / close", () => {
     });
     const rail = await screen.findByTestId(ZibbyArtifactRailTestId.Root);
     expect(within(rail).getAllByTestId(ZibbyArtifactRailTestId.Item)).toHaveLength(1);
-    approvalsState.pending = [];
   });
 
   it("an open page sits in the side slot", async () => {
@@ -469,7 +487,7 @@ describe("ZibbyHost — open / close", () => {
       "src",
       "/knowledge/brain",
     );
-    fireEvent.click(screen.getByTestId(ZibbyPagePanelTestId.Close));
+    fireEvent.click(screen.getByTestId(ZibbyPanelHeaderTestId.Close));
     await waitFor(() => expect(chat.page).toBeNull());
   });
 
@@ -494,7 +512,7 @@ describe("ZibbyHost — open / close", () => {
     const user = userEvent.setup();
     const first = renderHost();
     await openOverlay();
-    await user.click(screen.getByTestId(ZibbyTopBarTestId.HistoryButton));
+    await user.click(screen.getByTestId(ZibbyHistoryPanelTestId.CloseButton));
     await waitFor(() =>
       expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute("aria-hidden", "true"),
     );
@@ -539,7 +557,7 @@ describe("ZibbyHost — open / close", () => {
     const user = userEvent.setup();
     renderHost();
     await openOverlay();
-    await user.click(screen.getByTestId(ZibbyOverlayTopBarTestId.Close));
+    await user.click(screen.getByTestId(ZibbyOverlayTestId.Close));
     await waitFor(() =>
       expect(screen.queryByTestId(ZibbyOverlayTestId.Root)).not.toBeInTheDocument(),
     );
@@ -685,7 +703,7 @@ describe("ZibbyHost — orb state & status line", () => {
     await waitFor(() => expect(live.orbState).toBe("listen"));
   });
 
-  it("shows the live transcript (confirmed in ink, interim muted) and the mic hint", async () => {
+  it("shows the live transcript in the voice dock (interim muted) and the mic hint", async () => {
     voice = makeVoice({
       listening: true,
       transcript: { final: "A ten rebase předej", interim: "agentovi" },
@@ -693,12 +711,45 @@ describe("ZibbyHost — orb state & status line", () => {
     });
     renderHost();
     await openOverlay();
-    expect(screen.getByTestId(ZibbyOverlayTestId.Live)).toHaveTextContent(
+    expect(screen.getByTestId(ZibbyVoiceDockTestId.Transcript)).toHaveTextContent(
       "A ten rebase předej agentovi",
     );
+    expect(screen.getByTestId(ZibbyVoiceDockTestId.Interim)).toHaveTextContent("agentovi");
+    // Shown once: the overlay's live line stays empty.
+    expect(screen.getByTestId(ZibbyOverlayTestId.Live)).toBeEmptyDOMElement();
     expect(screen.getByTestId(ZibbyOverlayTestId.Hint)).toHaveTextContent(
       "Drž tlačítko po celou dobu, co mluvíš.",
     );
+  });
+
+  it("keeps the transcript in the live line while the utterance is finalizing", async () => {
+    voice = makeVoice({ listening: false, transcript: { final: "pošli to", interim: "" } });
+    renderHost();
+    await openOverlay();
+    expect(screen.getByTestId(ZibbyOverlayTestId.Live)).toHaveTextContent("pošli to");
+  });
+
+  it("returns focus to the composer input when listening ends, not to a queue button", async () => {
+    engine = makeEngine({
+      queued: [{ turnId: "q1", text: "later", at: "2026-11-15T17:34:00.000Z" }],
+    });
+    const view = renderHost();
+    await openOverlay();
+    const rerender = () =>
+      view.rerender(
+        <ChatProvider>
+          <ZibbyLiveProvider>
+            <Probe />
+            <ZibbyHost />
+          </ZibbyLiveProvider>
+        </ChatProvider>,
+      );
+    voice = makeVoice({ listening: true });
+    rerender();
+    focusInput.mockClear();
+    voice = makeVoice();
+    rerender();
+    await waitFor(() => expect(focusInput).toHaveBeenCalled());
   });
 
   it("shows the microphone error as the hint", async () => {
@@ -932,7 +983,7 @@ describe("ZibbyHost — composer & voice", () => {
     await openOverlay();
     const ptt = screen.getByTestId(ZibbyComposerTestId.Ptt);
     expect(ptt).toHaveAccessibleName("Drž a mluv");
-    expect(ptt).toHaveTextContent("Mluv");
+    expect(ptt).toHaveAttribute("aria-pressed", "false");
     const user = userEvent.setup();
     await user.pointer({ keys: "[MouseLeft>]", target: ptt });
     expect(voice.pressTalk).toHaveBeenCalledTimes(1);
@@ -950,7 +1001,6 @@ describe("ZibbyHost — composer & voice", () => {
     );
     const tap = screen.getByTestId(ZibbyComposerTestId.Ptt);
     expect(tap).toHaveAccessibleName("Ťukni a mluv");
-    expect(tap).toHaveTextContent("Ťukni a mluv");
   });
 
   it("auto-speaks a completed reply while open and voice is on", async () => {
@@ -1001,7 +1051,15 @@ describe("ZibbyHost — composer & voice", () => {
       chat.setAbout(about);
     });
     await openOverlay();
-    expect(screen.getByTestId(ZibbyContextChipsTestId.AboutChip)).toHaveTextContent("PR #47385");
+    const aboutChip = screen.getByTestId(ZibbyContextChipsTestId.AboutChip);
+    expect(within(aboutChip).getByTestId(ZibbyContextChipTestId.Label)).toHaveTextContent("O čem");
+    expect(within(aboutChip).getByTestId(ZibbyContextChipTestId.Text)).toHaveTextContent(
+      "PR #47385",
+    );
+    expect(within(aboutChip).getByRole("button")).toHaveAccessibleName(/\S/);
+    // The chips live inside the composer card (top row), not above it.
+    expect(screen.getByTestId(ZibbyComposerBarTestId.Top)).toContainElement(aboutChip);
+    expect(screen.getByTestId(ZibbyOverlayTestId.Dock)).toContainElement(aboutChip);
     await user.click(
       within(screen.getByTestId(ZibbyContextChipsTestId.TargetChip)).getByRole("button"),
     );
@@ -1014,14 +1072,14 @@ describe("ZibbyHost — composer & voice", () => {
 });
 
 describe("ZibbyHost — conversations", () => {
-  it("the top bar shows the title; New conversation, the menu actions and rename call the hook", async () => {
+  it("the header shows the title; New conversation, the menu actions and rename call the hook", async () => {
     const user = userEvent.setup();
     renderHost();
     await openOverlay();
     act(() => chat.setMessages([msg({ id: "u1", role: "user", text: "x" })]));
-    expect(screen.getByTestId(ZibbyTopBarTestId.Title)).toHaveTextContent("Nový chat");
+    expect(screen.getByTestId(ZibbyPresenceTestId.Title)).toHaveTextContent("Nový chat");
 
-    await user.click(screen.getByTestId(ZibbyOverlayTopBarTestId.New));
+    await user.click(screen.getByTestId(ZibbyOverlayHeaderTestId.New));
     expect(conversations.startNew).toHaveBeenCalled();
 
     const openMenu = () => user.click(screen.getByTestId(ZibbyTopBarMenuTestId.Trigger));
@@ -1035,7 +1093,7 @@ describe("ZibbyHost — conversations", () => {
 
     await openMenu();
     await user.click(screen.getByRole("menuitem", { name: "Přejmenovat" }));
-    const input = await screen.findByTestId(ZibbyTopBarTestId.TitleInput);
+    const input = await screen.findByTestId(ZibbyPresenceTestId.TitleInput);
     await user.clear(input);
     await user.type(input, "Moje téma{Enter}");
     expect(conversations.rename).toHaveBeenCalledWith("conv-1", "Moje téma");
@@ -1047,7 +1105,7 @@ describe("ZibbyHost — conversations", () => {
     engine = makeEngine({ thinking: true });
     renderHost();
     await openOverlay();
-    expect(screen.getByTestId(ZibbyOverlayTopBarTestId.New)).toBeDisabled();
+    expect(screen.getByTestId(ZibbyOverlayHeaderTestId.New)).toBeDisabled();
     await user.click(screen.getByTestId(ZibbyTopBarMenuTestId.Trigger));
     expect(screen.getByRole("menuitem", { name: "Vyčistit" })).toBeDisabled();
     expect(screen.getByRole("menuitem", { name: "Smazat chat" })).toBeDisabled();
@@ -1057,7 +1115,6 @@ describe("ZibbyHost — conversations", () => {
     const user = userEvent.setup();
     renderHost();
     await openOverlay();
-    await user.click(screen.getByTestId(ZibbyTopBarTestId.HistoryButton));
     const panel = screen.getByTestId(ZibbyOverlayTestId.History);
     expect(within(panel).getByText("Rebase #47385")).toBeInTheDocument();
     await user.click(within(panel).getByText("Rebase #47385"));
@@ -1248,8 +1305,12 @@ describe("ZibbyHost — phone", () => {
     expect(screen.getByTestId(ZibbyComposerTestId.Ptt).className).toContain("h-[76px]");
     expect(screen.getByTestId(ZibbyOverlayTestId.Footer)).not.toHaveTextContent("Esc zavře");
     // Top bar actions collapse to icons.
-    expect(screen.getByTestId(ZibbyOverlayTopBarTestId.New)).toHaveAccessibleName("Nový chat");
-    expect(screen.getByTestId(ZibbyOverlayTopBarTestId.New)).toHaveTextContent("");
+    expect(screen.getByTestId(ZibbyOverlayHeaderTestId.New)).toHaveAccessibleName("Nový chat");
+    expect(screen.getByTestId(ZibbyOverlayHeaderTestId.New)).toHaveTextContent("");
+    // No strip on a phone: the header carries the history toggle.
+    const toggle = screen.getByTestId(ZibbyOverlayHeaderTestId.History);
+    expect(toggle).toHaveAccessibleName("Historie");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
 });
 
@@ -1261,6 +1322,15 @@ describe("ZibbyHost — queue and stop", () => {
     expect(composerProps?.submitDisabled).toBeFalsy();
     act(() => composerProps?.onSubmit("next thing"));
     expect(engine.send).toHaveBeenCalledWith("next thing", undefined, undefined);
+  });
+
+  it("renders the model picker trigger as mono text", async () => {
+    renderHost();
+    await openOverlay();
+    const trigger = within(screen.getByTestId(ZibbyComposerTestId.ModelPicker)).getByTestId(
+      DropdownTestId.Trigger,
+    );
+    expect(trigger).toHaveClass("!font-mono", "!text-ink-2", "border-transparent");
   });
 
   it("shows Stop only while a turn runs, and it stops the turn", async () => {
@@ -1292,6 +1362,10 @@ describe("ZibbyHost — queue and stop", () => {
     const items = within(strip).getAllByTestId(ZibbyComposerTestId.QueueItem);
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent("first later");
+    expect(within(items[0]!).getByTestId(ZibbyQueueTestId.Num)).toHaveTextContent("1");
+    expect(within(items[1]!).getByTestId(ZibbyQueueTestId.Num)).toHaveTextContent("2");
+    expect(within(strip).getByTestId(ZibbyQueueTestId.Header)).toHaveTextContent("2");
+    expect(items[0]).not.toHaveAttribute("data-held");
     expect(within(strip).queryByTestId(ZibbyComposerTestId.QueueSend)).not.toBeInTheDocument();
     await user.click(within(items[1]!).getByTestId(ZibbyComposerTestId.QueueRemove));
     expect(engine.removeQueued).toHaveBeenCalledWith("q2");
@@ -1305,6 +1379,7 @@ describe("ZibbyHost — queue and stop", () => {
     });
     renderHost();
     await openOverlay();
+    expect(screen.getByTestId(ZibbyComposerTestId.QueueItem)).toHaveAttribute("data-held", "true");
     await user.click(screen.getByTestId(ZibbyComposerTestId.QueueSend));
     expect(engine.resumeQueue).toHaveBeenCalledTimes(1);
   });
@@ -1324,5 +1399,182 @@ describe("ZibbyHost — queue and stop", () => {
     await openOverlay();
     expect(screen.queryByTestId(ZibbyComposerTestId.QueueStrip)).not.toBeInTheDocument();
     expect(composerProps?.slashCommands).toEqual(commands);
+  });
+});
+
+describe("ZibbyHost — v2 frame", () => {
+  it("puts the title and the status line into the header presence; the overlay owns close", async () => {
+    renderHost();
+    await openOverlay();
+    const presence = screen.getByTestId(ZibbyOverlayTestId.Presence);
+    expect(presence).toContainElement(screen.getByTestId(ZibbyHostTestId.Status));
+    expect(within(presence).getByTestId(ZibbyPresenceTestId.Title)).toHaveTextContent("Nový chat");
+    expect(screen.getByTestId(ZibbyOverlayTestId.Close)).toHaveAccessibleName("Zavřít (Esc)");
+    expect(screen.queryByTestId(ZibbyPresenceTestId.Elapsed)).toBeNull();
+  });
+
+  it("shows the elapsed time while a turn runs, hidden from the live region", async () => {
+    engine = makeEngine({ thinking: true });
+    renderHost();
+    await openOverlay();
+    const elapsed = screen.getByTestId(ZibbyPresenceTestId.Elapsed);
+    expect(elapsed).toHaveTextContent("0:00");
+    expect(elapsed).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("while listening the voice dock replaces the composer: state line, transcript, hints", async () => {
+    voice = makeVoice({ listening: true, transcript: { final: "Co mě čeká", interim: "" } });
+    renderHost();
+    await openOverlay();
+    const dock = screen.getByTestId(ZibbyOverlayTestId.VoiceDock);
+    expect(within(dock).getByTestId(ZibbyVoiceDockTestId.Status)).toHaveTextContent(
+      "Poslouchám · čeština",
+    );
+    expect(within(dock).getByTestId(ZibbyVoiceDockTestId.Transcript)).toHaveTextContent(
+      "Co mě čeká",
+    );
+    const hints = within(dock).getByTestId(ZibbyVoiceDockTestId.Hints);
+    expect(hints).toHaveTextContent("pusť Space = odeslat");
+    expect(hints).toHaveTextContent("Esc zrušit");
+    expect(screen.getByTestId("command-line-stub")).not.toBeVisible();
+  });
+
+  it("hands-free has no button to release, so the dock offers send and cancel", async () => {
+    const user = userEvent.setup();
+    voice = makeVoice({ listening: true, mode: "handsfree" });
+    renderHost();
+    await openOverlay();
+    const hints = screen.getByTestId(ZibbyVoiceDockTestId.Hints);
+    expect(hints).not.toHaveTextContent("pusť Space");
+    await user.click(within(hints).getByTestId(ZibbyHostTestId.VoiceSend));
+    expect(voice.stopTalk).toHaveBeenCalledOnce();
+    await user.click(within(hints).getByTestId(ZibbyHostTestId.VoiceCancel));
+    expect(voice.cancelTalk).toHaveBeenCalledOnce();
+  });
+
+  it("Esc while listening cancels the talk and keeps the overlay open", async () => {
+    voice = makeVoice({ listening: true });
+    renderHost();
+    await openOverlay();
+    fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
+    expect(voice.cancelTalk).toHaveBeenCalledOnce();
+    expect(chat.dockOpen).toBe(true);
+    expect(screen.getByTestId(ZibbyOverlayTestId.Root)).toBeInTheDocument();
+  });
+
+  it("holding talk with a side panel open still shows the voice dock", async () => {
+    voice = makeVoice({ listening: true });
+    renderHost();
+    await openOverlay();
+    act(() => chat.openPage({ path: "/knowledge/brain" }));
+    await screen.findByTestId(ZibbyPagePanelTestId.Frame);
+    expect(screen.getByTestId(ZibbyOverlayTestId.VoiceDock)).toBeVisible();
+    expect(screen.getByTestId("command-line-stub")).not.toBeVisible();
+  });
+
+  it("talking in full mode drops the side panel back to split, so the voice dock shows", async () => {
+    voice = makeVoice({ listening: true });
+    renderHost();
+    await openOverlay();
+    act(() => {
+      chat.openPage({ path: "/knowledge/brain" });
+      chat.setCanvasMode("full");
+    });
+    await waitFor(() => expect(chat.canvasMode).toBe("split"));
+    expect(screen.getByTestId(ZibbyOverlayTestId.VoiceDock)).toBeVisible();
+  });
+
+  it("a fresh conversation renders the empty orb and the suggestions; a message ends it", async () => {
+    renderHost();
+    await openOverlay();
+    expect(screen.getByTestId(ZibbyOverlayTestId.EmptyOrb)).toBeInTheDocument();
+    expect(screen.getByTestId(ZibbyOverlayTestId.Suggestions)).toBeInTheDocument();
+    act(() => chat.setMessages([msg({ id: "u1", role: "user", text: "x" })]));
+    expect(screen.queryByTestId(ZibbyOverlayTestId.EmptyOrb)).toBeNull();
+  });
+
+  it("a needs state marks the header", async () => {
+    renderHost();
+    await openOverlay();
+    expect(screen.getByTestId(ZibbyOverlayTestId.Header)).toHaveAttribute("data-needs", "false");
+    act(() =>
+      chat.setMessages([
+        msg({
+          id: "a1",
+          role: "assistant",
+          text: "x",
+          toolEvents: [{ name: "w", status: "ok", widget: { kind: "approvals" } }],
+        }),
+      ]),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId(ZibbyOverlayTestId.Header)).toHaveAttribute("data-needs", "true"),
+    );
+  });
+
+  it("the approvals rail item shows the pending count", async () => {
+    approvalsState.pending = [{ id: "ap-1" }, { id: "ap-2" }];
+    renderHost();
+    await openOverlay();
+    act(() =>
+      chat.setMessages([
+        msg({
+          id: "a1",
+          role: "assistant",
+          text: "x",
+          toolEvents: [
+            { name: "w", status: "ok", widget: { kind: "approval", approvalId: "ap-1" } },
+            { name: "w", status: "ok", widget: { kind: "approval", approvalId: "ap-2" } },
+          ],
+        }),
+      ]),
+    );
+    const rail = await screen.findByTestId(ZibbyArtifactRailTestId.Root);
+    // One count for the queue, on its first item — not repeated per approval.
+    const badges = within(rail).getAllByTestId(ZibbyArtifactRailTestId.Badge);
+    expect(badges).toHaveLength(1);
+    expect(badges[0]).toHaveTextContent("2");
+  });
+
+  it("expanding the strip never closes an open compose form (its input would be lost)", async () => {
+    renderHost();
+    await openOverlay();
+    act(() => chat.openCompose({ kind: "task" }));
+    await screen.findByTestId("compose-panel-stub");
+    // The strip offers no expand while a compose form is open.
+    expect(screen.queryByTestId(ZibbyHistoryPanelTestId.StripExpand)).toBeNull();
+    expect(chat.compose).not.toBeNull();
+    expect(screen.getByTestId("compose-panel-stub")).toBeInTheDocument();
+  });
+
+  it("expanding the strip closes a read-only side panel to make room for the list", async () => {
+    const user = userEvent.setup();
+    renderHost();
+    await openOverlay();
+    act(() => chat.openPage({ path: "/knowledge/brain" }));
+    await screen.findByTestId(ZibbyPagePanelTestId.Frame);
+    await user.click(screen.getByTestId(ZibbyHistoryPanelTestId.StripExpand));
+    expect(chat.page).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute(
+        "aria-hidden",
+        "false",
+      ),
+    );
+  });
+
+  it("a closed history leaves the collapsed strip, which expands it again", async () => {
+    const user = userEvent.setup();
+    renderHost();
+    await openOverlay();
+    expect(screen.queryByTestId(ZibbyHistoryPanelTestId.Strip)).toBeNull();
+    await user.click(screen.getByTestId(ZibbyHistoryPanelTestId.CloseButton));
+    await user.click(await screen.findByTestId(ZibbyHistoryPanelTestId.StripExpand));
+    await waitFor(() =>
+      expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute(
+        "aria-hidden",
+        "false",
+      ),
+    );
   });
 });

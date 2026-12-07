@@ -113,6 +113,20 @@ describe("ZibbyHistoryPanel", () => {
     expect(fns.onQueryChange).toHaveBeenCalledWith("");
   });
 
+  it("hides the row time while the hover actions cover it (only when the row has actions)", () => {
+    setup();
+    expect(screen.getByTestId(`${T.RowTime}-b`)).toHaveClass(
+      "group-hover:opacity-0",
+      "group-focus-within:opacity-0",
+    );
+    expect(screen.getByTestId(`${T.RowTime}-b`)).not.toHaveClass("invisible");
+  });
+
+  it("keeps the row time when the row has no actions", () => {
+    setup({ onRename: undefined, onDelete: undefined });
+    expect(screen.getByTestId(`${T.RowTime}-b`)).not.toHaveClass("group-hover:opacity-0");
+  });
+
   it("labels row actions from templates and deletes", async () => {
     const user = userEvent.setup();
     const fns = setup({
@@ -247,11 +261,11 @@ describe("ZibbyHistoryPanel", () => {
       },
     ];
 
-    it("renders the status label for each status and none without a status", () => {
+    it("renders the status line for live states and none for done or without a status", () => {
       setup({ groups: statusGroups });
       expect(screen.getByTestId(`${T.RowStatus}-r`)).toHaveTextContent("Running");
       expect(screen.getByTestId(`${T.RowStatus}-w`)).toHaveTextContent("Waiting for you");
-      expect(screen.getByTestId(`${T.RowStatus}-d`)).toHaveTextContent("Done");
+      expect(screen.queryByTestId(`${T.RowStatus}-d`)).not.toBeInTheDocument();
       expect(screen.getByTestId(`${T.RowStatus}-e`)).toHaveTextContent("Error");
       expect(screen.getByTestId(`${T.RowStatus}-r`)).toHaveTextContent("ZibbyOS");
       expect(screen.queryByTestId(`${T.RowStatus}-n`)).not.toBeInTheDocument();
@@ -312,6 +326,69 @@ describe("ZibbyHistoryPanel", () => {
       expect(del).toHaveAccessibleName("Stop “Running one” first");
       await user.click(del);
       expect(fns.onDelete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("row layout", () => {
+    it("truncates a long title on one line", () => {
+      setup({
+        groups: [{ label: "Today", items: [{ id: "l", title: "x".repeat(200), time: "1" }] }],
+      });
+      const title = screen.getByTestId(`${T.RowTitle}-l`);
+      expect(title).toHaveClass("truncate");
+      expect(title).toHaveClass("whitespace-nowrap");
+    });
+  });
+
+  describe("collapsed strip", () => {
+    const stripGroups = [
+      {
+        label: "Today",
+        items: [
+          {
+            id: "d1",
+            title: "Delivery escalation",
+            time: "1",
+            active: true,
+            status: "running" as const,
+          },
+          { id: "d2", title: "@Release notes", time: "2" },
+        ],
+      },
+    ];
+
+    it("renders the strip and not the list", () => {
+      setup({ collapsed: true, groups: stripGroups });
+      expect(screen.getByTestId(T.Strip)).toBeInTheDocument();
+      expect(screen.queryByTestId(T.List)).not.toBeInTheDocument();
+    });
+
+    it("shows a monogram with the full title as accessible name and opens the conversation", async () => {
+      const user = userEvent.setup();
+      const fns = setup({ collapsed: true, groups: stripGroups });
+      const btn = screen.getByTestId(`${T.StripItem}-d1`);
+      expect(btn).toHaveTextContent("DE");
+      expect(btn).toHaveAccessibleName("Delivery escalation");
+      expect(btn).toHaveAttribute("aria-current", "true");
+      expect(screen.getByTestId(`${T.StripItem}-d2`)).toHaveTextContent("RN");
+      await user.click(btn);
+      expect(fns.onOpen).toHaveBeenCalledWith("d1");
+    });
+
+    it("expand and search buttons call onExpand, new calls onNew", async () => {
+      const user = userEvent.setup();
+      const onExpand = vi.fn();
+      const fns = setup({ collapsed: true, groups: stripGroups, onExpand });
+      await user.click(screen.getByTestId(T.StripExpand));
+      await user.click(screen.getByTestId(T.StripSearch));
+      expect(onExpand).toHaveBeenCalledTimes(2);
+      await user.click(screen.getByTestId(T.StripNew));
+      expect(fns.onNew).toHaveBeenCalled();
+    });
+    it("renders no expand / search buttons without onExpand", () => {
+      setup({ collapsed: true, groups: stripGroups, onExpand: undefined });
+      expect(screen.queryByTestId(T.StripExpand)).toBeNull();
+      expect(screen.queryByTestId(T.StripSearch)).toBeNull();
     });
   });
 });

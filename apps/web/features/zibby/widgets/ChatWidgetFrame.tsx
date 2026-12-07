@@ -13,7 +13,10 @@ import {
   Divider,
   type DotTone,
   Icon,
+  type IconName,
+  IconTile,
   Stack,
+  type StateTone,
   StatusDot,
   type SubNavLinkComponent,
   TextLink,
@@ -26,8 +29,11 @@ export const NEXT_LINK = Link as SubNavLinkComponent;
 export enum ChatWidgetFrameTestId {
   Root = "chat-widget",
   Header = "chat-widget-header",
+  HeaderBar = "chat-widget-header-bar",
+  Icon = "chat-widget-icon",
   Title = "chat-widget-title",
   Count = "chat-widget-count",
+  Footer = "chat-widget-footer",
   OpenAll = "chat-widget-open-all",
   Rows = "chat-widget-rows",
   Row = "chat-widget-row",
@@ -62,6 +68,12 @@ export interface ChatWidgetFrameProps {
   moreHref?: string;
   /** Overrides the root test id so each card keeps its own enum. */
   rootTestId?: string;
+  /** Drives the 2 px left stripe (card state at a glance); omitted = no stripe. */
+  tone?: StateTone;
+  /** Glyph in the header icon tile (`.wc-ic`); omitted = no tile. */
+  icon?: IconName;
+  /** Optional footer slot under the rows (meta / actions). */
+  footer?: ReactNode;
   /** The rows (`ChatWidgetRow`) — or free content for non-list cards. When the
    * children are rows they are separated by hairlines. */
   children?: ReactNode;
@@ -84,6 +96,9 @@ export function ChatWidgetFrame({
   hiddenCount = 0,
   moreHref,
   rootTestId = ChatWidgetFrameTestId.Root,
+  tone,
+  icon,
+  footer,
   children,
 }: ChatWidgetFrameProps) {
   const t = useTranslations("zibbyWidgets");
@@ -95,19 +110,36 @@ export function ChatWidgetFrame({
       clip
       aria-busy={status === "loading"}
       aria-label={title}
-      background="raised"
+      background="panel"
+      borderTone="line-2"
       data-testid={rootTestId}
-      radius="lg"
+      edge={tone}
+      edgeSize="sm"
+      radius="xl"
       role="region"
+      shadow="card"
     >
       <Stack direction="col">
-        <Container padding={["100", "150"]}>
+        <Container
+          data-testid={ChatWidgetFrameTestId.HeaderBar}
+          height="42px"
+          padding={["0", "150"]}
+        >
           <Stack
+            fill
             align="center"
             data-testid={ChatWidgetFrameTestId.Header}
             direction="row"
             gap="100"
           >
+            {icon && (
+              <IconTile
+                data-testid={ChatWidgetFrameTestId.Icon}
+                glyph={icon}
+                size="compact"
+                tone="neutral"
+              />
+            )}
             <Container grow minW0>
               <Stack align="baseline" direction="row" gap="75">
                 <Typography
@@ -239,6 +271,21 @@ export function ChatWidgetFrame({
             </Container>
           </>
         )}
+
+        {status === "ready" && footer && (
+          <>
+            <Divider />
+            <Container
+              data-testid={ChatWidgetFrameTestId.Footer}
+              padding={["100", "125", "100", "150"]}
+              tint="panel-2"
+            >
+              <Typography mono as="div" size="xs" type="note" variant="tertiary">
+                {footer}
+              </Typography>
+            </Container>
+          </>
+        )}
       </Stack>
     </Card>
   );
@@ -314,7 +361,11 @@ export function ChatWidgetRow({
     </Typography>
   );
   return (
-    <Container data-testid={`${ChatWidgetFrameTestId.Row}${suffix}`} padding={["100", "150"]}>
+    <Container
+      data-testid={`${ChatWidgetFrameTestId.Row}${suffix}`}
+      minHeight="44px"
+      padding={["100", "150"]}
+    >
       <Stack align="center" direction="row" gap="150">
         {leading ?? (
           <span aria-hidden data-testid={`${ChatWidgetFrameTestId.RowDot}${suffix}`}>

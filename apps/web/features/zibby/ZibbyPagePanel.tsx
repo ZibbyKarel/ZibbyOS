@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Container, Stack, Typography } from "@zibby/design-system";
+import { Button, Container, Stack, ZibbyPanelHeader } from "@zibby/design-system";
 import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
@@ -11,8 +11,6 @@ export enum ZibbyPagePanelTestId {
   Root = "zibby-page-panel",
   Frame = "zibby-page-panel-frame",
   OpenInApp = "zibby-page-panel-open-in-app",
-  Close = "zibby-page-panel-close",
-  Expand = "zibby-page-panel-expand",
 }
 
 export interface ZibbyPagePanelProps {
@@ -28,6 +26,7 @@ export interface ZibbyPagePanelProps {
  */
 export function ZibbyPagePanel({ page, full, onToggleFull, onClose }: ZibbyPagePanelProps) {
   const t = useTranslations("zibby.page.panel");
+  const tKind = useTranslations("zibby.panelKind");
   const router = useRouter();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const title = page.title ?? page.path;
@@ -50,13 +49,8 @@ export function ZibbyPagePanel({ page, full, onToggleFull, onClose }: ZibbyPageP
   return (
     <Container data-testid={ZibbyPagePanelTestId.Root} height="100%">
       <Stack fill direction="col" gap="0">
-        <Container padding={["75", "100"]}>
-          <Stack align="center" direction="row" gap="75">
-            <Container grow minW0>
-              <Typography truncate size="sm" type="note" weight="semibold">
-                {title}
-              </Typography>
-            </Container>
+        <ZibbyPanelHeader
+          actions={
             <Button
               data-testid={ZibbyPagePanelTestId.OpenInApp}
               intent="ghost"
@@ -65,26 +59,16 @@ export function ZibbyPagePanel({ page, full, onToggleFull, onClose }: ZibbyPageP
             >
               {t("openInApp")}
             </Button>
-            <Button
-              aria-label={full ? t("backToChat") : t("full")}
-              data-testid={ZibbyPagePanelTestId.Expand}
-              icon={full ? "arrow" : "expand"}
-              intent="ghost"
-              onClick={onToggleFull}
-              size="sm"
-              title={full ? t("backToChat") : t("full")}
-            />
-            <Button
-              aria-label={t("close")}
-              data-testid={ZibbyPagePanelTestId.Close}
-              icon="x"
-              intent="ghost"
-              onClick={onClose}
-              size="sm"
-              title={t("close")}
-            />
-          </Stack>
-        </Container>
+          }
+          closeLabel={t("close")}
+          full={full}
+          fullLabel={full ? t("backToChat") : t("full")}
+          icon="doc"
+          kind={tKind("page")}
+          onClose={onClose}
+          onToggleFull={onToggleFull}
+          title={title}
+        />
         <Container grow minHeight="0" position="relative">
           <iframe
             data-testid={ZibbyPagePanelTestId.Frame}

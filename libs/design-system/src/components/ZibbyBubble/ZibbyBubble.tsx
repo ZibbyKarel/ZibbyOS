@@ -12,6 +12,7 @@ export enum ZibbyBubbleTestId {
   Meta = "zibby-bubble-meta",
   Cards = "zibby-bubble-cards",
   Actions = "zibby-bubble-actions",
+  ToolAxis = "zibby-bubble-tool-axis",
 }
 
 export type ZibbyBubbleAuthor = "me" | "zibby";
@@ -82,11 +83,9 @@ export function ZibbyBubble({
       <div
         aria-label={onEdit ? editLabel : undefined}
         className={cn(
-          "zibby-me-bubble self-end max-w-[74%] px-[14px] py-[10px] rounded-[16px_16px_4px_16px]",
-          "bg-panel-2 border border-line-2 text-ink text-[15px] leading-[1.45]",
-          "whitespace-pre-wrap",
+          "zibby-me-bubble self-end max-w-[76%] flex flex-col items-end gap-1 text-ink",
           wrapText,
-          onEdit && `cursor-pointer hover:border-ink-3 ${focusRing}`,
+          onEdit && `cursor-pointer ${focusRing}`,
         )}
         data-author="me"
         data-testid={testId}
@@ -96,18 +95,27 @@ export function ZibbyBubble({
         role={onEdit ? "button" : undefined}
         tabIndex={onEdit ? 0 : undefined}
       >
-        {children}
-        {attachments ? (
-          <div
-            className="mt-[6px] flex flex-wrap justify-end gap-[6px] whitespace-normal"
-            data-testid={ZibbyBubbleTestId.Attachments}
-          >
-            {attachments}
-          </div>
-        ) : null}
+        <div
+          className={cn(
+            "px-[14px] py-[9px] rounded-[16px_16px_4px_16px] bg-panel-2 border border-line-2",
+            "text-[14.5px] leading-[1.5] whitespace-pre-wrap",
+            onEdit && "hover:border-ink-3",
+          )}
+          data-testid={ZibbyBubbleTestId.Content}
+        >
+          {children}
+          {attachments ? (
+            <div
+              className="mt-[6px] flex flex-wrap justify-end gap-[6px] whitespace-normal"
+              data-testid={ZibbyBubbleTestId.Attachments}
+            >
+              {attachments}
+            </div>
+          ) : null}
+        </div>
         {meta ? (
           <div
-            className="mt-1 flex items-center justify-end gap-[5px] text-[11px] text-ink-3 whitespace-normal"
+            className="flex items-center justify-end gap-1.5 text-[11px] text-ink-3"
             data-testid={ZibbyBubbleTestId.Meta}
           >
             {meta}
@@ -133,7 +141,7 @@ export function ZibbyBubble({
       </div>
       <div className="min-w-0">
         <div
-          className={cn("pt-[3px] text-[16px] leading-[1.55] text-ink text-pretty", wrapText)}
+          className={cn("pt-[3px] text-[15px] leading-[1.62] text-ink text-pretty", wrapText)}
           data-testid={ZibbyBubbleTestId.Content}
         >
           {children}
@@ -153,7 +161,7 @@ export function ZibbyBubble({
         {actions ? (
           <div
             className={cn(
-              "mt-1.5 flex flex-wrap items-center gap-1 transition-opacity",
+              "mt-1.5 -ml-1.5 flex flex-wrap items-center gap-0.5 transition-opacity",
               "opacity-0 group-hover/zm:opacity-100 group-focus-within/zm:opacity-100",
               "[@media(hover:none)]:opacity-100",
             )}
@@ -163,6 +171,63 @@ export function ZibbyBubble({
           </div>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+export interface ZibbyToolAxisProps {
+  /** The `ZibbyToolRow`s of one reply, in order. */
+  children?: ReactNode;
+  "data-testid"?: string;
+}
+
+/** The 1 px left axis the tool calls of one reply hang on (`.tools` of the chat-overlay v2 mock). */
+export function ZibbyToolAxis({
+  children,
+  "data-testid": testId = ZibbyBubbleTestId.ToolAxis,
+}: ZibbyToolAxisProps) {
+  return (
+    <div
+      className="ml-[3px] flex flex-col gap-0.5 border-l border-line-2 pl-[14px]"
+      data-testid={testId}
+    >
+      {children}
+    </div>
+  );
+}
+
+export interface ZibbyToolRowProps {
+  /** The status dot (pass a `StatusDot`). */
+  dot: ReactNode;
+  name: string;
+  /** Truncated one-liner after the name. */
+  summary?: string;
+  /** Right-aligned duration, e.g. "1.2s". */
+  duration?: string;
+  /** The call is still running: the name shimmers (motion-safe only). */
+  live?: boolean;
+  "data-testid"?: string;
+}
+
+/** One 24 px mono tool row (`.tl`): dot, name, summary, duration. */
+export function ZibbyToolRow({
+  dot,
+  name,
+  summary,
+  duration,
+  live = false,
+  "data-testid": testId,
+}: ZibbyToolRowProps) {
+  return (
+    <div
+      className="grid h-6 grid-cols-[8px_minmax(0,auto)_minmax(0,1fr)_auto] items-center gap-[10px] font-mono text-[12px] leading-none text-ink-3"
+      data-live={live ? "true" : undefined}
+      data-testid={testId}
+    >
+      <span className="flex items-center">{dot}</span>
+      <span className={cn("truncate text-ink-2", live && "motion-safe:animate-pulse")}>{name}</span>
+      <span className="truncate">{summary}</span>
+      {duration ? <span>{duration}</span> : null}
     </div>
   );
 }

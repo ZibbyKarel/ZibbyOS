@@ -8,6 +8,11 @@ describe("Container", () => {
     expect(screen.getByTestId(ContainerTestId.Root).nodeName).toBe("DIV");
   });
 
+  it("tint paints a soft panel-2 wash", () => {
+    render(<Container tint="panel-2" />);
+    expect(screen.getByTestId(ContainerTestId.Root).style.background).toContain("panel-2");
+  });
+
   it("renders as a custom tag via as prop", () => {
     render(<Container as="section">x</Container>);
     expect(screen.getByTestId(ContainerTestId.Root).nodeName).toBe("SECTION");

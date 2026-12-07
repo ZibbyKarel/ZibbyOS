@@ -1,6 +1,7 @@
+import { ZibbyPanelHeaderTestId } from "@zibby/design-system";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, renderWithProviders as render, screen } from "../../test/render";
-import { ZibbyComposePanel, ZibbyComposePanelTestId } from "./ZibbyComposePanel";
+import { ZibbyComposePanel } from "./ZibbyComposePanel";
 
 const openDetail = vi.fn();
 vi.mock("../chat/ChatContext", () => ({ useChat: () => ({ openDetail }) }));
@@ -67,7 +68,7 @@ describe("ZibbyComposePanel", () => {
   it("expand toggles full", () => {
     const p = props({ kind: "note" });
     render(<ZibbyComposePanel {...p} />);
-    fireEvent.click(screen.getByTestId(ZibbyComposePanelTestId.Expand));
+    fireEvent.click(screen.getByTestId(ZibbyPanelHeaderTestId.Full));
     expect(p.onToggleFull).toHaveBeenCalled();
   });
 

@@ -13,7 +13,11 @@ function base(over: Partial<ZibbyOverlayProps> = {}): ZibbyOverlayProps {
   return {
     open: true,
     onOpenChange: () => {},
-    orb: <div>orb</div>,
+    orb: (size) => (
+      <div data-size={size} data-testid={ORB_PROBE}>
+        orb
+      </div>
+    ),
     label: "Zibby",
     thread: <div>thread</div>,
     composer: <input aria-label="Message" />,
@@ -33,6 +37,9 @@ function setMatchMedia(reduce: boolean) {
     dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia;
 }
+
+const ORB_PROBE = "orb-probe";
+const orbSizes = () => screen.queryAllByTestId(ORB_PROBE).map((el) => el.dataset.size);
 
 const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 
@@ -55,7 +62,6 @@ describe("ZibbyOverlay", () => {
     expect(phases).toEqual(["summoning"]);
     advance(1);
     expect(phases).toEqual(["summoning", "open"]);
-    expect(screen.getByTestId(ZibbyOverlayTestId.Shock)).toBeInTheDocument();
     rerender(<ZibbyOverlay {...props} open={false} />);
     expect(phases.at(-1)).toBe("leaving");
     expect(screen.getByTestId(ZibbyOverlayTestId.Root)).toBeInTheDocument();
@@ -72,30 +78,35 @@ describe("ZibbyOverlay", () => {
     advance(100);
     rerender(<ZibbyOverlay {...props} open />);
     advance(850);
-    expect(screen.getByTestId(ZibbyOverlayTestId.Column)).toHaveClass("opacity-100");
+    expect(screen.getByTestId(ZibbyOverlayTestId.Live)).toHaveClass("opacity-100");
     rerender(<ZibbyOverlay {...props} open={false} />);
     advance(500);
     expect(screen.queryByTestId(ZibbyOverlayTestId.Root)).toBeNull();
   });
 
-  it("exposes dialog semantics and flight vars derived from origin", () => {
-    render(<ZibbyOverlay {...base({ origin: { x: 100, y: 50 } })} />);
-    const root = screen.getByTestId(ZibbyOverlayTestId.Root);
-    expect(root).toHaveRole("dialog");
-    expect(root).toHaveAccessibleName("Zibby");
-    expect(root).toHaveAttribute("aria-modal", "true");
-    const cy = Number.parseInt(root.style.getPropertyValue("--zo-cy"), 10);
-    expect(root.style.getPropertyValue("--zo-dx")).toBe(`${100 - window.innerWidth / 2}px`);
-    expect(root.style.getPropertyValue("--zo-dy")).toBe(`${50 - cy}px`);
-    expect(screen.getByTestId(ZibbyOverlayTestId.Flyer)).toBeInTheDocument();
+  it("exposes dialog semantics and flight vars from origin to the header orb slot", () => {
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(DOMRect.fromRect({ x: 280, y: 15, width: 30, height: 30 }));
+    try {
+      render(<ZibbyOverlay {...base({ origin: { x: 100, y: 50 } })} />);
+      const root = screen.getByTestId(ZibbyOverlayTestId.Root);
+      expect(root).toHaveRole("dialog");
+      expect(root).toHaveAccessibleName("Zibby");
+      expect(root).toHaveAttribute("aria-modal", "true");
+      expect(root.style.getPropertyValue("--zo-dx")).toBe(`${100 - 295}px`);
+      expect(root.style.getPropertyValue("--zo-dy")).toBe(`${50 - 30}px`);
+      expect(root.style.getPropertyValue("--zo-cy")).toBe("");
+      expect(screen.getByTestId(ZibbyOverlayTestId.Flyer)).toBeInTheDocument();
+    } finally {
+      rect.mockRestore();
+    }
   });
 
   it("Esc closes the overlay even with the history open; ignores handled Esc", () => {
     const onOpenChange = vi.fn();
-    const onHistoryOpenChange = vi.fn();
     const props = base({
       onOpenChange,
-      onHistoryOpenChange,
       history: <div>h</div>,
       historyOpen: true,
     });
@@ -106,21 +117,6 @@ describe("ZibbyOverlay", () => {
     document.dispatchEvent(handled);
     expect(onOpenChange).not.toHaveBeenCalled();
     fireEvent.keyDown(document.body, { key: "Escape" });
-    expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(onHistoryOpenChange).not.toHaveBeenCalled();
-  });
-
-  it("backdrop click closes the history first, then the overlay", () => {
-    const onOpenChange = vi.fn();
-    const onHistoryOpenChange = vi.fn();
-    const props = base({ onOpenChange, onHistoryOpenChange, history: "h", historyOpen: true });
-    const { rerender } = render(<ZibbyOverlay {...props} />);
-    advance(850);
-    fireEvent.click(screen.getByTestId(ZibbyOverlayTestId.Backdrop));
-    expect(onHistoryOpenChange).toHaveBeenCalledWith(false);
-    expect(onOpenChange).not.toHaveBeenCalled();
-    rerender(<ZibbyOverlay {...props} historyOpen={false} />);
-    fireEvent.click(screen.getByTestId(ZibbyOverlayTestId.Backdrop));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
@@ -170,8 +166,8 @@ describe("ZibbyOverlay", () => {
     render(
       <ZibbyOverlay
         {...base({
-          topBar: "tb",
-          status: "st",
+          headerActions: "ha",
+          presence: "st",
           live: "lv",
           hint: "hn",
           suggestions: "sg",
@@ -182,8 +178,8 @@ describe("ZibbyOverlay", () => {
       />,
     );
     const pairs: [ZibbyOverlayTestId, string][] = [
-      [ZibbyOverlayTestId.TopBar, "tb"],
-      [ZibbyOverlayTestId.Status, "st"],
+      [ZibbyOverlayTestId.Header, "ha"],
+      [ZibbyOverlayTestId.Presence, "st"],
       [ZibbyOverlayTestId.Live, "lv"],
       [ZibbyOverlayTestId.Hint, "hn"],
       [ZibbyOverlayTestId.Suggestions, "sg"],
@@ -191,10 +187,10 @@ describe("ZibbyOverlay", () => {
       [ZibbyOverlayTestId.Footer, "ft"],
       [ZibbyOverlayTestId.Toast, "ts"],
       [ZibbyOverlayTestId.Thread, "thread"],
-      [ZibbyOverlayTestId.Orb, "orb"],
+      [ZibbyOverlayTestId.HeaderOrb, "orb"],
     ];
     for (const [id, text] of pairs) expect(screen.getByTestId(id)).toHaveTextContent(text);
-    expect(screen.getByTestId(ZibbyOverlayTestId.Status)).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByTestId(ZibbyOverlayTestId.Presence)).toHaveAttribute("aria-live", "polite");
     expect(screen.getByTestId(ZibbyOverlayTestId.Live)).toHaveAttribute("aria-live", "polite");
     expect(screen.getByTestId(ZibbyOverlayTestId.Composer)).toContainElement(
       screen.getByLabelText("Message"),
@@ -230,14 +226,16 @@ describe("ZibbyOverlay", () => {
     opener.remove();
 
     const marked = base({
-      topBar: <button {...{ [ZIBBY_OVERLAY_AUTOFOCUS_ATTR]: "" }}>go</button>,
+      headerActions: <button {...{ [ZIBBY_OVERLAY_AUTOFOCUS_ATTR]: "" }}>go</button>,
     });
     render(<ZibbyOverlay {...marked} />);
     expect(screen.getByRole("button", { name: "go" })).toHaveFocus();
   });
 
   it("traps Tab inside the dialog and locks body scroll", () => {
-    const { unmount } = render(<ZibbyOverlay {...base({ topBar: <button>first</button> })} />);
+    const { unmount } = render(
+      <ZibbyOverlay {...base({ headerActions: <button>first</button> })} />,
+    );
     expect(document.body.style.overflow).toBe("hidden");
     const first = screen.getByRole("button", { name: "first" });
     const input = screen.getByLabelText("Message");
@@ -256,39 +254,52 @@ describe("ZibbyOverlay", () => {
     const props = base({ onPhaseChange: (p) => phases.push(p), origin: { x: 10, y: 10 } });
     const { rerender } = render(<ZibbyOverlay {...props} />);
     expect(phases).toEqual(["open"]);
-    expect(screen.queryByTestId(ZibbyOverlayTestId.Shock)).toBeNull();
-    expect(screen.getByTestId(ZibbyOverlayTestId.Flyer).innerHTML).not.toContain("animate-zo-fx");
+    expect(screen.getByTestId(ZibbyOverlayTestId.Flyer).innerHTML).not.toContain("animate-zo");
     rerender(<ZibbyOverlay {...props} open={false} />);
     advance(150);
     expect(screen.queryByTestId(ZibbyOverlayTestId.Root)).toBeNull();
   });
 
   it("compact is a full-screen opaque layer without backdrop or flight", () => {
-    render(<ZibbyOverlay {...base({ compact: true, origin: { x: 1, y: 1 }, topBar: "tb" })} />);
+    render(
+      <ZibbyOverlay {...base({ compact: true, origin: { x: 1, y: 1 }, headerActions: "ha" })} />,
+    );
     expect(screen.getByTestId(ZibbyOverlayTestId.Root)).toHaveClass("bg-background");
     expect(screen.queryByTestId(ZibbyOverlayTestId.Backdrop)).toBeNull();
-    expect(screen.getByTestId(ZibbyOverlayTestId.TopBar)).toHaveTextContent("tb");
+    expect(screen.getByTestId(ZibbyOverlayTestId.Header)).toHaveTextContent("ha");
+    expect(screen.getByTestId(ZibbyOverlayTestId.Flyer).innerHTML).not.toContain("animate-zo-fx");
   });
 
   describe("side panel", () => {
     const sideProps = (over: Partial<ZibbyOverlayProps> = {}) =>
       base({ side: <iframe title="canvas" />, ...over });
 
-    it("without side there is no panel and the column keeps its centred width", () => {
+    const grid = () => screen.getByTestId(ZibbyOverlayTestId.Grid).style;
+
+    it("without side there is no panel, the chat column takes the width", () => {
       render(<ZibbyOverlay {...base()} />);
       advance(450);
       expect(screen.queryByTestId(ZibbyOverlayTestId.Side)).toBeNull();
       expect(screen.queryByTestId(ZibbyOverlayTestId.Divider)).toBeNull();
-      expect(screen.getByTestId(ZibbyOverlayTestId.Column)).toHaveClass("w-[740px]");
+      expect(grid().gridTemplateColumns).toBe("minmax(0,1fr)");
     });
 
-    it("renders the panel and a separator, moving the column to the left part", () => {
+    it("grid columns: history 264 / strip 56, chat, divider + side, rail 52", () => {
+      const props = base({ history: "h", historyCollapsed: "s", rail: "r" });
+      const { rerender } = render(<ZibbyOverlay {...props} historyOpen />);
+      expect(grid().gridTemplateColumns).toBe("264px minmax(0,1fr) 52px");
+      rerender(<ZibbyOverlay {...props} historyOpen={false} />);
+      expect(grid().gridTemplateColumns).toBe("56px minmax(0,1fr) 52px");
+      rerender(<ZibbyOverlay {...props} historyOpen side={<b>p</b>} sideRatio={5 / 9} />);
+      expect(grid().gridTemplateColumns).toBe("56px minmax(0,1fr) 10px minmax(0,1.250fr) 52px");
+      rerender(<ZibbyOverlay {...props} side={<b>p</b>} sideMode="full" />);
+      expect(grid().gridTemplateColumns).toBe("56px minmax(0,1fr) 52px");
+    });
+
+    it("renders the panel and a separator beside the chat column", () => {
       render(<ZibbyOverlay {...sideProps({ sideRatio: 0.9 })} />);
       advance(450);
       expect(screen.getByTestId(ZibbyOverlayTestId.Side)).toBeInTheDocument();
-      expect(screen.getByTestId(ZibbyOverlayTestId.Column)).not.toHaveClass("w-[740px]");
-      const root = screen.getByTestId(ZibbyOverlayTestId.Root);
-      expect(root.style.getPropertyValue("--zo-side")).toBe("0.65");
       const divider = screen.getByTestId(ZibbyOverlayTestId.Divider);
       expect(divider).toHaveRole("separator");
       expect(divider).toHaveAttribute("aria-valuenow", "65");
@@ -328,11 +339,9 @@ describe("ZibbyOverlay", () => {
 
     it("Esc order: full, side, then the overlay (history is skipped)", () => {
       const onOpenChange = vi.fn();
-      const onHistoryOpenChange = vi.fn();
       const onSideDismiss = vi.fn();
       const props = sideProps({
         onOpenChange,
-        onHistoryOpenChange,
         onSideDismiss,
         history: "h",
         historyOpen: true,
@@ -350,7 +359,6 @@ describe("ZibbyOverlay", () => {
       rerender(<ZibbyOverlay {...props} side={undefined} />);
       esc();
       expect(onOpenChange).toHaveBeenCalledWith(false);
-      expect(onHistoryOpenChange).not.toHaveBeenCalled();
     });
 
     it("Tab trap treats an iframe as focusable (full mode: it is the only stop)", () => {
@@ -362,21 +370,22 @@ describe("ZibbyOverlay", () => {
       expect(document.activeElement).toBe(frame);
     });
 
-    it("Tab from the divider wraps to the composer", () => {
+    it("Tab from the side panel (last stop) wraps to the header close button", () => {
       render(<ZibbyOverlay {...sideProps()} />);
       advance(450);
-      screen.getByTestId(ZibbyOverlayTestId.Divider).focus();
-      fireEvent.keyDown(screen.getByTestId(ZibbyOverlayTestId.Divider), { key: "Tab" });
-      expect(document.activeElement).toBe(screen.getByLabelText("Message"));
+      const frame = screen.getByTitle("canvas");
+      frame.focus();
+      fireEvent.keyDown(frame, { key: "Tab" });
+      expect(document.activeElement).toBe(screen.getByTestId(ZibbyOverlayTestId.Close));
     });
 
-    it("shows the rail only while no side panel is open and not compact", () => {
+    it("shows the rail beside a side panel too, never in compact", () => {
       const props = sideProps({ side: undefined, rail: <i>rail</i> });
       const { rerender } = render(<ZibbyOverlay {...props} />);
       advance(450);
       expect(screen.getByTestId(ZibbyOverlayTestId.Rail)).toHaveTextContent("rail");
       rerender(<ZibbyOverlay {...props} side={<b>panel</b>} />);
-      expect(screen.queryByTestId(ZibbyOverlayTestId.Rail)).toBeNull();
+      expect(screen.getByTestId(ZibbyOverlayTestId.Rail)).toHaveTextContent("rail");
       rerender(<ZibbyOverlay {...props} compact />);
       expect(screen.queryByTestId(ZibbyOverlayTestId.Rail)).toBeNull();
     });
@@ -386,6 +395,197 @@ describe("ZibbyOverlay", () => {
       advance(450);
       expect(screen.queryByTestId(ZibbyOverlayTestId.Side)).toBeNull();
       expect(screen.getByTestId(ZibbyOverlayTestId.Pinned)).toHaveTextContent("pin");
+    });
+  });
+
+  describe("v2 frame", () => {
+    it("renders the orb once, at 30 px in the header", () => {
+      const orb = vi.fn((size: number) => <div data-size={size} data-testid={ORB_PROBE} />);
+      render(<ZibbyOverlay {...base({ orb })} />);
+      expect(orbSizes()).toEqual(["30"]);
+      expect(screen.getByTestId(ZibbyOverlayTestId.HeaderOrb)).toContainElement(
+        screen.getByTestId(ORB_PROBE),
+      );
+      expect(orb).not.toHaveBeenCalledWith(140);
+    });
+
+    it("voiceDock replaces the composer and takes the only orb (56 px)", () => {
+      render(<ZibbyOverlay {...base({ voiceDock: <span>listening</span> })} />);
+      expect(screen.getByTestId(ZibbyOverlayTestId.VoiceDock)).toHaveTextContent("listening");
+      expect(screen.queryByTestId(ZibbyOverlayTestId.Composer)).not.toBeVisible();
+      expect(orbSizes()).toEqual(["56"]);
+      expect(screen.getByTestId(ZibbyOverlayTestId.VoiceDock)).toContainElement(
+        screen.getByTestId(ORB_PROBE),
+      );
+      expect(screen.getByTestId(ZibbyOverlayTestId.HeaderOrb)).toHaveAttribute(
+        "data-placeholder",
+        "true",
+      );
+      expect(screen.getByTestId(ZibbyOverlayTestId.Thread)).toHaveClass("opacity-70");
+    });
+
+    it("holding talk with a side panel open swaps composer <-> voice dock, one orb at a time", () => {
+      const props = base({ side: <b>panel</b> });
+      const { rerender } = render(<ZibbyOverlay {...props} voiceDock={<span>vd</span>} />);
+      expect(screen.getByTestId(ZibbyOverlayTestId.VoiceDock)).toBeInTheDocument();
+      expect(screen.getByTestId(ZibbyOverlayTestId.Composer)).not.toBeVisible();
+      expect(orbSizes()).toEqual(["56"]);
+      rerender(<ZibbyOverlay {...props} />);
+      expect(screen.queryByTestId(ZibbyOverlayTestId.VoiceDock)).toBeNull();
+      expect(screen.getByTestId(ZibbyOverlayTestId.Composer)).toBeVisible();
+      expect(orbSizes()).toEqual(["30"]);
+    });
+
+    it("focus leaves the hidden composer while listening and comes back after", () => {
+      const props = base();
+      const { rerender } = render(<ZibbyOverlay {...props} />);
+      const input = screen.getByLabelText("Message");
+      expect(input).toHaveFocus();
+      rerender(<ZibbyOverlay {...props} voiceDock={<span>vd</span>} />);
+      expect(screen.getByTestId(ZibbyOverlayTestId.Root)).toHaveFocus();
+      rerender(<ZibbyOverlay {...props} />);
+      expect(input).toHaveFocus();
+    });
+
+    it("the orb flies into whichever slot holds it, outside any faded region", () => {
+      const { rerender } = render(
+        <ZibbyOverlay {...base({ empty: true, origin: { x: 5, y: 5 } })} />,
+      );
+      const inFaded = (el: HTMLElement) => el.closest(".opacity-0") != null;
+      let flyer = screen.getByTestId(ZibbyOverlayTestId.Flyer);
+      expect(screen.getByTestId(ZibbyOverlayTestId.EmptyOrb)).toContainElement(flyer);
+      expect(flyer.innerHTML).toContain("animate-zo-fx");
+      expect(inFaded(flyer)).toBe(false);
+      expect(screen.getByTestId(ZibbyOverlayTestId.Thread)).not.toHaveClass("overflow-y-auto");
+      rerender(<ZibbyOverlay {...base({ voiceDock: "vd", origin: { x: 5, y: 5 } })} />);
+      flyer = screen.getByTestId(ZibbyOverlayTestId.Flyer);
+      expect(screen.getByTestId(ZibbyOverlayTestId.VoiceDock)).toContainElement(flyer);
+      expect(inFaded(flyer)).toBe(false);
+      expect(screen.getByTestId(ZibbyOverlayTestId.Live)).toHaveClass("opacity-0");
+    });
+
+    it("empty shows the 120 px orb in the thread area and leaves the header slot empty", () => {
+      render(<ZibbyOverlay {...base({ empty: true, suggestions: "sg" })} />);
+      expect(orbSizes()).toEqual(["120"]);
+      expect(screen.getByTestId(ZibbyOverlayTestId.EmptyOrb)).toContainElement(
+        screen.getByTestId(ORB_PROBE),
+      );
+      expect(screen.getByTestId(ZibbyOverlayTestId.HeaderOrb)).toBeEmptyDOMElement();
+      expect(screen.getByTestId(ZibbyOverlayTestId.Thread)).toContainElement(
+        screen.getByTestId(ZibbyOverlayTestId.Suggestions),
+      );
+    });
+
+    it("tone=blocked marks the header as needing the operator", () => {
+      const { rerender } = render(<ZibbyOverlay {...base({ tone: "working" })} />);
+      expect(screen.getByTestId(ZibbyOverlayTestId.Header)).toHaveAttribute("data-needs", "false");
+      rerender(<ZibbyOverlay {...base({ tone: "blocked" })} />);
+      expect(screen.getByTestId(ZibbyOverlayTestId.Header)).toHaveAttribute("data-needs", "true");
+    });
+
+    it("renders the collapsed history strip when the history is closed", () => {
+      const props = base({ history: "h", historyCollapsed: <i>strip</i> });
+      const { rerender } = render(<ZibbyOverlay {...props} historyOpen={false} />);
+      expect(screen.getByTestId(ZibbyOverlayTestId.HistoryStrip)).toHaveTextContent("strip");
+      rerender(<ZibbyOverlay {...props} historyOpen />);
+      expect(screen.queryByTestId(ZibbyOverlayTestId.HistoryStrip)).toBeNull();
+      expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute(
+        "aria-hidden",
+        "false",
+      );
+    });
+
+    it("an open side panel forces the strip even when the history is open", () => {
+      render(
+        <ZibbyOverlay
+          {...base({ history: "h", historyCollapsed: <i>strip</i>, historyOpen: true })}
+          side={<b>panel</b>}
+        />,
+      );
+      expect(screen.getByTestId(ZibbyOverlayTestId.HistoryStrip)).toBeInTheDocument();
+      expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute("aria-hidden", "true");
+    });
+
+    it("compact: no strip, 26 px header orb", () => {
+      render(
+        <ZibbyOverlay {...base({ compact: true, history: "h", historyCollapsed: <i>strip</i> })} />,
+      );
+      expect(screen.queryByTestId(ZibbyOverlayTestId.HistoryStrip)).toBeNull();
+      expect(orbSizes()).toEqual(["26"]);
+    });
+
+    it("presence and header actions sit in the header; a long title keeps the close button", () => {
+      const onOpenChange = vi.fn();
+      render(
+        <ZibbyOverlay
+          {...base({
+            onOpenChange,
+            presence: "A very long conversation title ".repeat(20),
+            headerActions: <button>new</button>,
+          })}
+        />,
+      );
+      advance(850);
+      const presence = screen.getByTestId(ZibbyOverlayTestId.Presence);
+      expect(presence).toHaveClass("min-w-0");
+      expect(presence).toHaveAttribute("aria-live", "polite");
+      const header = screen.getByTestId(ZibbyOverlayTestId.Header);
+      expect(header).toContainElement(screen.getByRole("button", { name: "new" }));
+      const close = screen.getByTestId(ZibbyOverlayTestId.Close);
+      expect(close).toHaveAccessibleName("Close");
+      fireEvent.click(close);
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    it("with an origin the orb flies into the header slot", () => {
+      render(<ZibbyOverlay {...base({ origin: { x: 100, y: 50 } })} />);
+      expect(screen.getByTestId(ZibbyOverlayTestId.HeaderOrb)).toContainElement(
+        screen.getByTestId(ZibbyOverlayTestId.Flyer),
+      );
+      expect(screen.getByTestId(ZibbyOverlayTestId.Flyer).innerHTML).toContain("animate-zo-fx");
+    });
+  });
+
+  describe("visual parity with the mock", () => {
+    it("desktop layer is opaque: the backdrop paints the bg token, no see-through blur", () => {
+      render(<ZibbyOverlay {...base()} />);
+      const bd = screen.getByTestId(ZibbyOverlayTestId.Backdrop);
+      expect(bd.className).toContain("var(--color-bg)");
+      expect(bd.className).not.toContain("backdrop-blur");
+    });
+
+    it("the divider cell paints the bg token behind its hairline", () => {
+      render(<ZibbyOverlay {...base({ side: <b>p</b> })} />);
+      expect(screen.getByTestId(ZibbyOverlayTestId.Divider)).toHaveClass("bg-background");
+    });
+
+    it("the toast sits above the hint and suggestions rows, not just the dock", () => {
+      render(<ZibbyOverlay {...base({ hint: "hn", suggestions: "sg", toast: "ts" })} />);
+      const toast = screen.getByTestId(ZibbyOverlayTestId.Toast);
+      expect(screen.getByTestId(ZibbyOverlayTestId.Dock)).not.toContainElement(toast);
+      const anchor = toast.parentElement;
+      expect(anchor).toContainElement(screen.getByTestId(ZibbyOverlayTestId.Hint));
+      expect(anchor).toContainElement(screen.getByTestId(ZibbyOverlayTestId.Suggestions));
+      expect(anchor).toContainElement(screen.getByTestId(ZibbyOverlayTestId.Dock));
+    });
+
+    it("compact: the toast anchors above the bottom bar that holds the suggestions", () => {
+      render(<ZibbyOverlay {...base({ compact: true, suggestions: "sg", toast: "ts" })} />);
+      expect(screen.getByTestId(ZibbyOverlayTestId.Toast).parentElement).toContainElement(
+        screen.getByTestId(ZibbyOverlayTestId.Suggestions),
+      );
+    });
+
+    it("empty: the unused header orb slot takes no space", () => {
+      render(<ZibbyOverlay {...base({ empty: true })} />);
+      expect(screen.getByTestId(ZibbyOverlayTestId.HeaderOrb)).toHaveClass("hidden");
+    });
+
+    it("default split is the mock's 1fr : 1.25fr", () => {
+      render(<ZibbyOverlay {...base({ side: <b>p</b> })} />);
+      expect(screen.getByTestId(ZibbyOverlayTestId.Grid).style.gridTemplateColumns).toBe(
+        "minmax(0,1fr) 10px minmax(0,1.250fr)",
+      );
     });
   });
 });

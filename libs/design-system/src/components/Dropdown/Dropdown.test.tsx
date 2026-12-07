@@ -48,6 +48,13 @@ describe("Dropdown", () => {
     expect(screen.getByTestId(DropdownTestId.Trigger)).toHaveClass("border-transparent");
   });
 
+  it("plain mono sets the mono face", () => {
+    render(
+      <Dropdown mono plain onChange={() => {}} options={[{ value: "a", label: "A" }]} value="a" />,
+    );
+    expect(screen.getByTestId(DropdownTestId.Trigger)).toHaveClass("!font-mono");
+  });
+
   it("is collapsed by default", () => {
     render(<Dropdown onChange={vi.fn()} options={OPTIONS} value="cs" />);
     expect(screen.getByTestId(DropdownTestId.Trigger)).toHaveAttribute("aria-expanded", "false");

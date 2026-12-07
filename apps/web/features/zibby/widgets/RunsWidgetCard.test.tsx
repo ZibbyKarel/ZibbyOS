@@ -1,7 +1,7 @@
 import { renderWithProviders as render, screen } from "../../../test/render";
 import { describe, expect, it, vi } from "vitest";
 import type { RunView } from "../../runs/run";
-import { RunsWidgetCard, RunsWidgetCardTestId, mergeRuns } from "./RunsWidgetCard";
+import { RunsWidgetCard, RunsWidgetCardTestId, dominantTone, mergeRuns } from "./RunsWidgetCard";
 import { ChatWidgetFrameTestId } from "./ChatWidgetFrame";
 
 const run = (id: string, status: RunView["status"], projectId = "alpha"): RunView =>
@@ -51,5 +51,14 @@ describe("RunsWidgetCard", () => {
     );
     expect(screen.getByTestId(`${ChatWidgetFrameTestId.RowStatus}-r1`)).toHaveTextContent("běží");
     expect(screen.getByTestId(ChatWidgetFrameTestId.More)).toHaveTextContent("+1 dalších");
+  });
+});
+
+describe("dominantTone", () => {
+  it("ranks error > blocked > working, else none", () => {
+    expect(dominantTone(["working", "blocked", "error"])).toBe("error");
+    expect(dominantTone(["working", "blocked", "done"])).toBe("blocked");
+    expect(dominantTone(["done", "working"])).toBe("working");
+    expect(dominantTone(["done", "idle"])).toBeUndefined();
   });
 });

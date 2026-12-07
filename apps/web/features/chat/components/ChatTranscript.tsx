@@ -72,7 +72,7 @@ export function ChatTranscript({
   if (messages.length === 0 && !hasLive && !isThinking) return null;
 
   return (
-    <Stack data-testid={ChatTranscriptTestId.Root} direction="col" gap="125">
+    <Stack data-testid={ChatTranscriptTestId.Root} direction="col" gap="175">
       {messages.map((message) => (
         <ChatMessage
           attachments={message.attachments}

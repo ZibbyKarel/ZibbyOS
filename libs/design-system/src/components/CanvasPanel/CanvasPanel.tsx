@@ -8,6 +8,7 @@ import { Icon } from "../Icon/Icon";
 import { MenuButton } from "../MenuButton/MenuButton";
 import { SegmentedControl } from "../SegmentedControl/SegmentedControl";
 import { type DotTone, StatusDot } from "../StatusDot/StatusDot";
+import { ZibbyPanelHeader } from "../ZibbyPanelHeader/ZibbyPanelHeader";
 
 export type CanvasPanelStatus = "loading" | "ready" | "error" | "unresponsive";
 
@@ -41,15 +42,11 @@ const PREVIEW_MAX: Record<CanvasPanelPreviewWidth, string> = {
 
 export enum CanvasPanelTestId {
   Root = "canvas-panel-root",
-  Header = "canvas-panel-header",
-  Title = "canvas-panel-title",
   Version = "canvas-panel-version",
   Status = "canvas-panel-status",
   Errors = "canvas-panel-errors",
   Reload = "canvas-panel-reload",
   OpenExternal = "canvas-panel-open-external",
-  Expand = "canvas-panel-expand",
-  Close = "canvas-panel-close",
   Body = "canvas-panel-body",
   Frame = "canvas-panel-frame",
   Overlay = "canvas-panel-overlay",
@@ -125,6 +122,8 @@ export interface CanvasPanelProps {
   /** Renders an "Export HTML" header action. */
   onExport?: () => void;
   exportLabel?: string;
+  /** Mono caps eyebrow of the panel header. */
+  kindLabel?: string;
 }
 
 const STATUS_TONE: Record<CanvasPanelStatus, DotTone> = {
@@ -189,6 +188,7 @@ export function CanvasPanel({
   fixErrorsLabel = "Fix it",
   onExport,
   exportLabel = "Export HTML",
+  kindLabel = "Canvas",
 }: CanvasPanelProps) {
   const titleId = useId();
   const statusText = statusLabels?.[status] ?? STATUS_DEFAULT[status];
@@ -208,149 +208,134 @@ export function CanvasPanel({
       data-testid={CanvasPanelTestId.Root}
       role="region"
     >
-      <header
-        className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-line pr-2 pl-3.5"
-        data-testid={CanvasPanelTestId.Header}
-      >
-        <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden">
-          <h2
-            className="min-w-0 truncate font-sans text-[14px] font-semibold tracking-[-0.01em] text-ink"
-            data-testid={CanvasPanelTestId.Title}
-            id={titleId}
-          >
-            {title}
-          </h2>
-          {version != null && !(versions && versions.length > 0) && (
-            <span
-              className="rounded-md bg-[color-mix(in_srgb,var(--color-ink)_6%,transparent)] px-[7px] py-0.5 font-mono text-[11px] text-ink-2"
-              data-testid={CanvasPanelTestId.Version}
-            >
-              v{version}
-            </span>
-          )}
-          <span
-            aria-live="polite"
-            className="inline-flex items-center gap-[7px] font-sans text-[12px] whitespace-nowrap text-ink-3"
-            data-status={status}
-            data-testid={CanvasPanelTestId.Status}
-          >
-            <StatusDot pulse={status === "loading"} tone={STATUS_TONE[status]} />
-            {statusText}
-          </span>
-          {errorCount > 0 && (
-            <button
-              className={cn(
-                "cursor-pointer rounded-full border border-bad/40 bg-bad/12 px-2 py-0.5 font-sans text-[11px] font-medium text-bad",
-                focusRingInset,
-              )}
-              data-testid={CanvasPanelTestId.Errors}
-              onClick={onErrorsClick}
-              type="button"
-            >
-              {errorsLabel(errorCount)}
-            </button>
-          )}
-          {errorCount > 0 && onFixErrors && (
-            <Button
-              data-testid={CanvasPanelTestId.FixErrors}
-              intent="secondary"
-              onClick={onFixErrors}
-              size="sm"
-            >
-              {fixErrorsLabel}
-            </Button>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {versions && versions.length > 0 && (
-            <MenuButton
-              ariaLabel={versionsLabel}
-              items={versions.map((v) => ({
-                id: v.key,
-                label: v.current ? `${v.label} ✓` : v.label,
-                description: v.note ? `${v.at} · ${v.note}` : v.at,
-                onSelect: () => onViewVersion?.(v.key),
-              }))}
-              renderTrigger={(triggerProps) => (
-                <button
-                  {...triggerProps}
-                  aria-label={versionsLabel}
-                  className={cn(
-                    "inline-flex cursor-pointer items-center gap-1 rounded-md bg-[color-mix(in_srgb,var(--color-ink)_6%,transparent)] px-[7px] py-0.5 font-mono text-[11px] text-ink-2",
-                    focusRingInset,
-                  )}
-                  data-testid={CanvasPanelTestId.Versions}
-                  type="button"
-                >
-                  {shownVersion?.label ?? versionsLabel}
-                  <Icon name="chevron" size="xs" />
-                </button>
-              )}
-            />
-          )}
-          {onPreviewWidthChange && (
-            <div data-testid={CanvasPanelTestId.PreviewWidth}>
-              <SegmentedControl
-                ariaLabel={previewWidthAriaLabel}
-                items={(["phone", "tablet", "full"] as const).map((w) => ({
-                  value: w,
-                  label: previewWidthLabels[w],
+      <ZibbyPanelHeader
+        actions={
+          <>
+            {versions && versions.length > 0 && (
+              <MenuButton
+                ariaLabel={versionsLabel}
+                items={versions.map((v) => ({
+                  id: v.key,
+                  label: v.current ? `${v.label} ✓` : v.label,
+                  description: v.note ? `${v.at} · ${v.note}` : v.at,
+                  onSelect: () => onViewVersion?.(v.key),
                 }))}
-                onChange={(v) => onPreviewWidthChange(v as CanvasPanelPreviewWidth)}
-                size="sm"
-                value={previewWidth}
+                renderTrigger={(triggerProps) => (
+                  <button
+                    {...triggerProps}
+                    aria-label={versionsLabel}
+                    className={cn(
+                      "inline-flex cursor-pointer items-center gap-1 rounded-md bg-[color-mix(in_srgb,var(--color-ink)_6%,transparent)] px-[7px] py-0.5 font-mono text-[11px] text-ink-2",
+                      focusRingInset,
+                    )}
+                    data-testid={CanvasPanelTestId.Versions}
+                    type="button"
+                  >
+                    {shownVersion?.label ?? versionsLabel}
+                    <Icon name="chevron" size="xs" />
+                  </button>
+                )}
               />
-            </div>
-          )}
-          {onExport && (
+            )}
+            {onPreviewWidthChange && (
+              <div data-testid={CanvasPanelTestId.PreviewWidth}>
+                <SegmentedControl
+                  ariaLabel={previewWidthAriaLabel}
+                  items={(["phone", "tablet", "full"] as const).map((w) => ({
+                    value: w,
+                    label: previewWidthLabels[w],
+                  }))}
+                  onChange={(v) => onPreviewWidthChange(v as CanvasPanelPreviewWidth)}
+                  size="sm"
+                  value={previewWidth}
+                />
+              </div>
+            )}
+            {onExport && (
+              <Button
+                aria-label={exportLabel}
+                data-testid={CanvasPanelTestId.Export}
+                icon="file"
+                intent="ghost"
+                onClick={onExport}
+                size="sm"
+                title={exportLabel}
+              />
+            )}
             <Button
-              aria-label={exportLabel}
-              data-testid={CanvasPanelTestId.Export}
-              icon="file"
+              aria-label={reloadLabel}
+              data-testid={CanvasPanelTestId.Reload}
+              icon="retry"
               intent="ghost"
-              onClick={onExport}
+              onClick={onReload}
               size="sm"
-              title={exportLabel}
+              title={reloadLabel}
             />
-          )}
-          <Button
-            aria-label={reloadLabel}
-            data-testid={CanvasPanelTestId.Reload}
-            icon="retry"
-            intent="ghost"
-            onClick={onReload}
-            size="sm"
-            title={reloadLabel}
-          />
-          <Button
-            aria-label={openExternalLabel}
-            data-testid={CanvasPanelTestId.OpenExternal}
-            icon="link"
-            intent="ghost"
-            onClick={onOpenExternal}
-            size="sm"
-            title={openExternalLabel}
-          />
-          <Button
-            aria-label={full ? backLabel : fullLabel}
-            data-testid={CanvasPanelTestId.Expand}
-            icon={full ? "arrow" : "expand"}
-            intent="ghost"
-            onClick={onToggleFull}
-            size="sm"
-            title={full ? backLabel : fullLabel}
-          />
-          <Button
-            aria-label={closeLabel}
-            data-testid={CanvasPanelTestId.Close}
-            icon="x"
-            intent="ghost"
-            onClick={onClose}
-            size="sm"
-            title={closeLabel}
-          />
-        </div>
-      </header>
+            <Button
+              aria-label={openExternalLabel}
+              data-testid={CanvasPanelTestId.OpenExternal}
+              icon="link"
+              intent="ghost"
+              onClick={onOpenExternal}
+              size="sm"
+              title={openExternalLabel}
+            />
+          </>
+        }
+        closeLabel={closeLabel}
+        full={full}
+        fullLabel={full ? backLabel : fullLabel}
+        icon="layout"
+        kind={kindLabel}
+        meta={
+          <>
+            {version != null && !(versions && versions.length > 0) && (
+              <span
+                className="rounded-md bg-[color-mix(in_srgb,var(--color-ink)_6%,transparent)] px-[7px] py-0.5 font-mono text-[11px] text-ink-2"
+                data-testid={CanvasPanelTestId.Version}
+              >
+                v{version}
+              </span>
+            )}
+            <span
+              aria-live="polite"
+              className="inline-flex items-center gap-[7px] font-sans text-[12px] whitespace-nowrap text-ink-3"
+              data-status={status}
+              data-testid={CanvasPanelTestId.Status}
+            >
+              <StatusDot pulse={status === "loading"} tone={STATUS_TONE[status]} />
+              {statusText}
+            </span>
+            {errorCount > 0 && (
+              <button
+                className={cn(
+                  "cursor-pointer rounded-full border border-bad/40 bg-bad/12 px-2 py-0.5 font-sans text-[11px] font-medium text-bad",
+                  focusRingInset,
+                )}
+                data-testid={CanvasPanelTestId.Errors}
+                onClick={onErrorsClick}
+                type="button"
+              >
+                {errorsLabel(errorCount)}
+              </button>
+            )}
+            {errorCount > 0 && onFixErrors && (
+              <Button
+                data-testid={CanvasPanelTestId.FixErrors}
+                intent="secondary"
+                onClick={onFixErrors}
+                size="sm"
+              >
+                {fixErrorsLabel}
+              </Button>
+            )}
+          </>
+        }
+        onClose={onClose ?? (() => {})}
+        onToggleFull={onToggleFull}
+        title={title}
+        titleId={titleId}
+      />
       {viewingOld && (
         <div
           className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-[color-mix(in_srgb,var(--color-warn)_10%,transparent)] px-3.5 py-1.5 font-sans text-[12px] text-ink"
