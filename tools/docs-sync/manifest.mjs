@@ -37,6 +37,7 @@ export const API_MODULE_DOC_MAP = {
   goals: "docs/api/goals.md",
   loops: "docs/api/loops.md",
   health: "docs/api/health.md",
+  "instance-auth": "docs/api/instance-auth.md",
   comms: "docs/api/departments.md",
   hooks: "docs/api/extensibility.md",
   integrations: "docs/api/integrations.md",

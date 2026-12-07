@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from "@nestjs/common";
 import { OPERATOR_TOKEN_HEADER } from "@zibby/contracts";
-import { timingSafeEqual } from "node:crypto";
+import { tokensMatch } from "../shared/token-file";
 import { OperatorTokenService } from "./operator-token.service";
 
 /** Read-only methods pass; anything else needs the operator token. */
@@ -11,12 +11,8 @@ export function hasOperatorToken(
   tokens: OperatorTokenService,
   headers: Record<string, unknown>,
 ): boolean {
-  const expected = tokens.token();
   const got = headers[OPERATOR_TOKEN_HEADER];
-  if (!expected || typeof got !== "string") return false;
-  const a = Buffer.from(got);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
+  return tokensMatch(tokens.token(), typeof got === "string" ? got : undefined);
 }
 
 /**

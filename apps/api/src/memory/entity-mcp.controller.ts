@@ -14,6 +14,7 @@ import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { SkillsStorageService } from "../skills/skills.storage.service";
 import { recallMemory } from "./recall.helper";
 import { VaultService } from "./vault.service";
+import { SkipInstanceAuth } from "../instance-auth/instance-token.guard";
 
 /** The catalogs `list_entities` can enumerate — every non-agent/workflow entity
  * kind (agents/workflows are already baked into self-knowledge; see decision 2
@@ -98,6 +99,7 @@ function filterByQuery(summaries: EntitySummary[], query: string): EntitySummary
  * GET is a 405 (no server-initiated streaming needed; tools are request/response).
  */
 @Controller()
+@SkipInstanceAuth()
 export class EntityMcpController {
   private readonly logger = new Logger(EntityMcpController.name);
 

@@ -1,0 +1,50 @@
+# Instance auth (todo-39)
+
+Every `/api` route needs this machine's **instance token**. The exceptions are
+`GET /api/health` and the agent-callback MCP routes, which keep their own per-boot
+bearer guards. The operator token (`docs/api/approvals.md`) stays the inner,
+agent-proof layer; the instance token is the outer layer.
+
+> Status: the guard, the token and the session routes exist, but enforcement is not
+> switched on yet. `main.ts` starts calling `applyInstanceAuth(app)` once every client
+> sends the token (todo-39, Task 4).
+
+## Token
+
+`InstanceTokenService` (`apps/api/src/instance-auth/instance-token.service.ts`) resolves:
+
+1. env `ZIBBY_INSTANCE_TOKEN` (trimmed), else
+2. the file `ZIBBY_INSTANCE_TOKEN_FILE ?? ~/.config/zibby/instance-token`, created at boot
+   with mode 0600 and 32 random bytes as hex (`readOrCreateTokenFile`,
+   `apps/api/src/shared/token-file.ts`, shared with the operator token).
+
+No token resolved means fail closed: every guarded route 401s. Boot logs the file
+path, never the token. It is per OS user, so the packaged app and the dev API share
+one token. The token is not in `machine/config.json`, because that file is served by
+`GET /api/machine/config`.
+
+## Guard
+
+`InstanceTokenGuard` (`apps/api/src/instance-auth/instance-token.guard.ts`) is applied
+globally by `applyInstanceAuth(app)`, not as an `APP_GUARD`. It checks, in order:
+
+1. `@SkipInstanceAuth()` on the handler or controller → pass.
+2. Header `x-zibby-instance-token`, else cookie `zibby_instance` → timing-safe compare.
+3. Otherwise `401 { message: "This ZibbyOS instance requires its access token.", code: "instance-token-required" }`.
+
+There is no loopback bypass and no query-string token.
+
+Exempt controllers: `HealthController`, `ChatMcpController`, `ChatGateController`,
+`KbMcpController`, `RunMcpController`, `EntityMcpController`.
+`apps/api/test/instance-auth.e2e.test.ts` walks every registered route and pins the
+exact set that does not answer with the instance 401.
+
+## Routes (`instanceAuthContract`)
+
+All three are guarded. None is exempt.
+
+| Route                             | Result                                                                                                                                                                     |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/instance-auth/session`  | `200 {ok:true}`: the caller holds the token                                                                                                                                |
+| `POST /api/instance-auth/session` | Token in the header → `200 {ok:true}` + `Set-Cookie: zibby_instance=…; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`, plus `Secure` when `x-forwarded-proto: https` |
+| `GET /api/instance-auth/token`    | `200 {token}`, so a paired browser can copy the token to another device                                                                                                    |

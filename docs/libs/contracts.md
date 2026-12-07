@@ -52,6 +52,7 @@ excluding the composite `app.contract.ts` and the shared `common.schema.ts`):
 | `ai-providers/`       | `AiProvidersStatusSchema`, `SetOpenAiKeyInputSchema`                                                                              | Global AI provider keys, OpenAI for now (see `docs/api/ai-providers.md`)                                                  |
 | `autopilot/`          | `AutopilotStateSchema`, `AutopilotStatusSchema`, `SetAutopilotInputSchema`                                                        | Autopilot overlay switch (see `docs/api/autopilot.md`)                                                                    |
 | `health/`             | `HealthStatusSchema`                                                                                                              | System health status                                                                                                      |
+| `instance-auth/`      | `InstanceAuthErrorSchema`, `INSTANCE_TOKEN_HEADER`, `INSTANCE_TOKEN_COOKIE`                                                       | Instance token session routes (see `docs/api/instance-auth.md`)                                                           |
 | `departments/`        | `DepartmentSchema`, `DepartmentWithStatusSchema`                                                                                  | GAIA-style federation registry (8 named departments) + status                                                             |
 | `self/`               | `SelfStatusSchema`, `SelfUpdateResultSchema`                                                                                      | The ZIBBY install repo's own freshness + operator-triggered self-update                                                   |
 | `self-knowledge/`     | `SelfKnowledgeSchema`, `SelfKnowledgeSectionsSchema`                                                                              | The machine-generated self-knowledge snapshot (read-only; regeneration is a CLI concern)                                  |
@@ -245,6 +246,7 @@ export const appContract = c.router({
   channels: channelsContract,
   mandate: mandateContract,
   health: healthContract,
+  instanceAuth: instanceAuthContract,
   departments: departmentsContract,
   self: selfContract,
   selfKnowledge: selfKnowledgeContract,

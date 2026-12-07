@@ -119,6 +119,8 @@ process.env.AGENT_RUNNER_MODE ??= "demo";
 
 // Approvals mutations require the operator token; pin one so e2e suites can decide approvals.
 process.env.ZIBBY_OPERATOR_TOKEN ??= "test-operator-token";
+// todo-39: pin the instance token so no suite writes the real ~/.config/zibby/instance-token.
+process.env.ZIBBY_INSTANCE_TOKEN ??= "test-instance-token";
 
 // M8: keep the integration-poll retry/backoff effectively instant under test so a
 // failing-poll case exercises the retry path without burning real wall-clock.

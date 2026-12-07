@@ -1,9 +1,8 @@
 import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
-import { randomBytes } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { OPERATOR_TOKEN_ENV, OPERATOR_TOKEN_FILE_ENV } from "../shared/agent-env";
+import { readOrCreateTokenFile } from "../shared/token-file";
 
 export { OPERATOR_TOKEN_ENV, OPERATOR_TOKEN_FILE_ENV };
 
@@ -51,18 +50,6 @@ export class OperatorTokenService implements OnModuleInit {
   }
 
   private fromFile(): string | null {
-    const file = this.filePath();
-    try {
-      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-      try {
-        writeFileSync(file, randomBytes(32).toString("hex") + "\n", { flag: "wx", mode: 0o600 });
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-      }
-      chmodSync(file, 0o600);
-      return readFileSync(file, "utf8").trim() || null;
-    } catch {
-      return null; // fail closed: guard rejects every mutation
-    }
+    return readOrCreateTokenFile(this.filePath()); // null = fail closed: guard rejects every mutation
   }
 }

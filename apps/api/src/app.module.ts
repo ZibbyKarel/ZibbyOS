@@ -24,6 +24,7 @@ import { GoalEngineModule } from "./goals/goal-engine.module";
 import { GoalsModule } from "./goals/goals.module";
 import { LoopsModule } from "./loops/loops.module";
 import { HealthModule } from "./health/health.module";
+import { InstanceAuthModule } from "./instance-auth/instance-auth.module";
 import { WatcherHealthModule } from "./health/watcher-health.module";
 import { HooksModule } from "./hooks/hooks.module";
 import { IntegrationsModule } from "./integrations/integrations.module";
@@ -78,6 +79,8 @@ import { InstanceLockReleaser } from "./shared/instance-role";
     // Lets SIGTERM actually kill the process: an open SSE stream otherwise keeps
     // Node's `server.close()` pending forever. See the service doc.
     HttpConnectionReaperModule,
+    // todo-39: @Global InstanceTokenService; the guard itself is switched on by applyInstanceAuth.
+    InstanceAuthModule,
     // F6c: @Global — every TickingWatcherBase watcher self-registers its heartbeat
     // probe here; listed early (like LoggingModule) so it exists before any watcher.
     WatcherHealthModule,

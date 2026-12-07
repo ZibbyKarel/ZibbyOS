@@ -5,6 +5,7 @@ import { MachineConfigService } from "../machine/machine-config.service";
 import { ClaudePreflightService } from "../runner/claude-preflight.service";
 import { DepartmentHealthService } from "./department-health.service";
 import { WatcherHealthRegistry } from "./watcher-health.registry";
+import { SkipInstanceAuth } from "../instance-auth/instance-token.guard";
 
 /**
  * Implements `healthContract`. Process liveness needs no I/O — if the process
@@ -14,6 +15,7 @@ import { WatcherHealthRegistry } from "./watcher-health.registry";
  * never has to infer a fault from silence (M8).
  */
 @Controller()
+@SkipInstanceAuth()
 export class HealthController {
   constructor(
     private readonly preflight: ClaudePreflightService,

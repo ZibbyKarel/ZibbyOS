@@ -9,6 +9,7 @@ import { KbMcpAuthGuard } from "./kb-mcp-auth.guard";
 import type { KbRoot } from "./kb-scope.service";
 import { KbScopeService } from "./kb-scope.service";
 import { KbReaderService } from "./kb-reader.service";
+import { SkipInstanceAuth } from "../instance-auth/instance-token.guard";
 
 /** Hard cap on merged search hits across every reachable root — a search never
  * floods the model with more than this many citations, however many teams/roots
@@ -148,6 +149,7 @@ function interleaveRoundRobin<T>(lists: readonly T[][]): T[] {
  * empty-scope branch to begin with.
  */
 @Controller()
+@SkipInstanceAuth()
 export class KbMcpController {
   private readonly logger = new Logger(KbMcpController.name);
 

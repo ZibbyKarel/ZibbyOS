@@ -21,6 +21,7 @@ import { ChatSessionService } from "./chat-session.service";
 import { ChatToolResultRegistry } from "./chat-tool-result.registry";
 import { ChatToolsService } from "./chat-tools.service";
 import { SelfApiExecutor } from "./self-api/self-api.executor";
+import { SkipInstanceAuth } from "../instance-auth/instance-token.guard";
 
 /** Pull `conversationId` off the request URL's query string (see {@link mcpBaseUrl} in
  * `chat-session.service.ts`, which appends it when spawning the turn). Absent/malformed
@@ -125,6 +126,7 @@ function resolveMentionTarget(
  * carries no tool surface, so it stays unguarded (see `chat-mcp-auth.guard.ts`).
  */
 @Controller()
+@SkipInstanceAuth()
 export class ChatMcpController {
   private readonly logger = new Logger(ChatMcpController.name);
 

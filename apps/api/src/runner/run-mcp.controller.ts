@@ -9,6 +9,7 @@ import { ApprovalsService } from "../approvals/approvals.service";
 import type { KbAuthedRequest } from "../kb/kb-mcp-auth.guard";
 import { KbMcpAuthGuard } from "../kb/kb-mcp-auth.guard";
 import { RUN_MCP_SERVER_ID } from "../mcp/mcp.storage.service";
+import { SkipInstanceAuth } from "../instance-auth/instance-token.guard";
 
 const NO_RUN = "ask_operator only works inside a ZIBBY run.";
 const NO_RUN_ADVISOR = "ask_advisor only works inside a ZIBBY run.";
@@ -78,6 +79,7 @@ export function findAnswer(
  * own, and fails closed: only the RUN token with a run id gets an answer.
  */
 @Controller()
+@SkipInstanceAuth()
 export class RunMcpController {
   private readonly logger = new Logger(RunMcpController.name);
 

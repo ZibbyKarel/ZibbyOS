@@ -73,6 +73,7 @@ export * from "./mandate/mandate.schema";
 export * from "./mandate/mandate.contract";
 export * from "./health/health.schema";
 export * from "./health/health.contract";
+export * from "./instance-auth/instance-auth.contract";
 export * from "./departments/department.schema";
 export * from "./departments/departments.contract";
 export * from "./departments/department-findings.schema";

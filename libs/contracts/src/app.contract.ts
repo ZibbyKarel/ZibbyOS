@@ -31,6 +31,7 @@ import {
   skillCategoriesContract,
 } from "./categories/categories.contract";
 import { healthContract } from "./health/health.contract";
+import { instanceAuthContract } from "./instance-auth/instance-auth.contract";
 import { departmentsContract } from "./departments/departments.contract";
 import { notificationsContract } from "./notifications/notifications.contract";
 import { operatorChannelContract } from "./operator-channel/operator-channel.contract";
@@ -106,6 +107,7 @@ export const appContract = c.router({
   channels: channelsContract,
   mandate: mandateContract,
   health: healthContract,
+  instanceAuth: instanceAuthContract,
   departments: departmentsContract,
   notifications: notificationsContract,
   operatorChannel: operatorChannelContract,

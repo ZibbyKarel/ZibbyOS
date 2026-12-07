@@ -5,6 +5,7 @@ import { ApprovalNotFoundError, InvalidApprovalIdError } from "../approvals/appr
 import { makeErrorMapper } from "../shared/http/error-mapping";
 import { ChatGateService } from "./chat-gate.service";
 import { ChatMcpAuthGuard } from "./chat-mcp-auth.guard";
+import { SkipInstanceAuth } from "../instance-auth/instance-token.guard";
 
 const errors = makeErrorMapper("Approval", {
   missing: [ApprovalNotFoundError, InvalidApprovalIdError],
@@ -16,6 +17,7 @@ const errors = makeErrorMapper("Approval", {
  * but never approve: deciding stays on the operator-token approvals routes.
  */
 @Controller()
+@SkipInstanceAuth()
 @UseGuards(ChatMcpAuthGuard)
 export class ChatGateController {
   constructor(private readonly gate: ChatGateService) {}
