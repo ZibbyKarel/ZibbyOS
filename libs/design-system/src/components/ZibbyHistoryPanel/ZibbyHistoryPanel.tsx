@@ -10,8 +10,9 @@ import {
 } from "react";
 import { cn } from "../../utils/cn";
 import { focusRingInset } from "../../utils/focus";
-import { Button } from "../Button/Button";
+import type { StateTone } from "../../stateTone";
 import { Icon } from "../Icon/Icon";
+import { StatusDot } from "../StatusDot/StatusDot";
 import { ZibbyIconButton } from "../ZibbyIconButton/ZibbyIconButton";
 
 export enum ZibbyHistoryPanelTestId {
@@ -46,6 +47,13 @@ export enum ZibbyHistoryPanelTestId {
   Mark = "zibby-history-panel-mark",
   Empty = "zibby-history-panel-empty",
   Footer = "zibby-history-panel-footer",
+  /** The collapsed 56 px strip. */
+  Strip = "zibby-history-panel-strip",
+  StripExpand = "zibby-history-panel-strip-expand",
+  StripNew = "zibby-history-panel-strip-new",
+  StripSearch = "zibby-history-panel-strip-search",
+  /** Suffixed with the conversation id — the monogram button. */
+  StripItem = "zibby-history-panel-strip-item",
 }
 
 export type ZibbyHistoryItemStatus = "running" | "waiting" | "done" | "error";
@@ -81,6 +89,11 @@ export interface ZibbyHistoryPanelProps {
   /** Conversation count next to the title (mono). */
   count?: number | string;
   closeLabel?: string;
+  /** Render the collapsed 56 px strip (monograms) instead of the full list. */
+  collapsed?: boolean;
+  /** Expand the column back; also used by the strip's search button. */
+  onExpand?: () => void;
+  expandLabel?: string;
   onClose?: () => void;
   newLabel?: string;
   onNew?: () => void;
@@ -113,24 +126,34 @@ export interface ZibbyHistoryPanelProps {
 
 const markClass = "rounded-[3px] bg-accent/[0.18] px-px text-accent-fg dark:bg-accent/[0.12]";
 
-const statusTone: Record<ZibbyHistoryItemStatus, string> = {
+const statusText: Record<ZibbyHistoryItemStatus, string> = {
   running: "text-run",
   waiting: "text-warn",
   done: "text-ok",
   error: "text-bad",
 };
 
-function StatusIndicator({ status }: { status: ZibbyHistoryItemStatus }) {
-  if (status === "running") {
-    return (
-      <span
-        aria-hidden="true"
-        className="block h-3 w-3 shrink-0 rounded-full border-[1.5px] border-run/30 border-t-run animate-spinner motion-reduce:animate-none"
-      />
-    );
-  }
-  const icon = status === "waiting" ? "bell" : status === "done" ? "check" : "warn";
-  return <Icon name={icon} size="xs" stroke="medium" />;
+const statusEdge: Record<ZibbyHistoryItemStatus, string> = {
+  running: "before:bg-run",
+  waiting: "before:bg-warn",
+  done: "before:bg-ok",
+  error: "before:bg-bad",
+};
+
+const statusDotTone: Record<ZibbyHistoryItemStatus, StateTone> = {
+  running: "working",
+  waiting: "blocked",
+  done: "done",
+  error: "error",
+};
+
+/** Two-letter monogram: first letters of the first two words, letters only (no `@`, `#`, …). */
+function monogram(title: string): string {
+  const words = title.split(/\s+/).map((w) => w.replace(/[^\p{L}]/gu, ""));
+  const picked = words.filter(Boolean).slice(0, 2);
+  const out =
+    picked.length === 1 ? (picked[0] ?? "").slice(0, 2) : picked.map((w) => w[0]).join("");
+  return out.toUpperCase();
 }
 
 function Highlighted({ text, query }: { text: string; query: string }) {
@@ -188,13 +211,13 @@ function RenameRow({ item, label, onCommit, onCancel }: RenameRowProps) {
   };
   return (
     <div
-      className="mb-px rounded-[9px] bg-panel-2 shadow-[inset_0_0_0_1px_var(--color-line-2)]"
+      className="mb-px rounded-[10px] bg-panel-2 shadow-[inset_0_0_0_1px_var(--color-line-2)]"
       data-testid={`${ZibbyHistoryPanelTestId.Row}-${item.id}`}
     >
       <input
         aria-label={label}
         className={cn(
-          "h-[38px] w-full rounded-[9px] border border-ink-3 bg-bg px-[10px] font-sans text-[13.5px] text-ink",
+          "h-[38px] w-full rounded-[10px] border border-ink-3 bg-bg px-[10px] font-sans text-[13.5px] text-ink",
           "outline-none focus-visible:ring-2 focus-visible:ring-accent",
         )}
         data-testid={`${ZibbyHistoryPanelTestId.RenameInput}-${item.id}`}
@@ -217,6 +240,9 @@ export function ZibbyHistoryPanel({
   title = "Conversations",
   count,
   closeLabel = "Close history",
+  collapsed = false,
+  onExpand,
+  expandLabel = "Expand history",
   onClose,
   newLabel = "New conversation",
   onNew,
@@ -273,6 +299,66 @@ export function ZibbyHistoryPanel({
     next?.focus();
   };
 
+  if (collapsed) {
+    const stripBtn =
+      "grid h-[34px] w-[34px] cursor-pointer place-items-center rounded-[10px] border-none bg-transparent text-ink-2 hover:bg-panel-2";
+    return (
+      <div
+        className="flex h-full min-h-0 w-full flex-col items-center gap-[6px] overflow-y-auto bg-panel py-3 font-sans text-ink"
+        data-testid={ZibbyHistoryPanelTestId.Strip}
+        ref={ref}
+      >
+        <ZibbyIconButton
+          data-testid={ZibbyHistoryPanelTestId.StripExpand}
+          icon="chevron"
+          label={expandLabel}
+          onClick={onExpand}
+        />
+        {onNew && (
+          <ZibbyIconButton
+            data-testid={ZibbyHistoryPanelTestId.StripNew}
+            icon="plus"
+            label={newLabel}
+            onClick={onNew}
+          />
+        )}
+        <ZibbyIconButton
+          data-testid={ZibbyHistoryPanelTestId.StripSearch}
+          icon="search"
+          label={searchLabel}
+          onClick={onExpand}
+        />
+        <span aria-hidden="true" className="my-1 h-px w-6 bg-line-2" />
+        {visible
+          .flatMap((g) => g.items)
+          .map((item) => (
+            <button
+              aria-current={item.active ? "true" : undefined}
+              aria-label={item.title}
+              className={cn(
+                stripBtn,
+                "relative font-mono text-[11px] font-semibold",
+                focusRingInset,
+                item.active && "bg-panel-2 text-ink shadow-[inset_0_0_0_1px_var(--color-line-2)]",
+              )}
+              data-testid={`${ZibbyHistoryPanelTestId.StripItem}-${item.id}`}
+              key={item.id}
+              onClick={() => onOpen(item.id)}
+              title={item.title}
+              type="button"
+            >
+              {monogram(item.title)}
+              {item.status != null && (
+                <span className="absolute top-[5px] right-[5px] rounded-full shadow-[0_0_0_2px_var(--color-panel)]">
+                  <StatusDot size="75" tone={statusDotTone[item.status]} />
+                </span>
+              )}
+            </button>
+          ))}
+      </div>
+    );
+  }
+
   return (
     <div
       className="flex h-full min-h-0 w-full flex-col font-sans text-ink"
@@ -280,11 +366,11 @@ export function ZibbyHistoryPanel({
       ref={ref}
     >
       <div
-        className="flex items-center gap-2 pt-4 pr-3 pb-[10px] pl-[18px]"
+        className="flex items-center gap-2 pt-[14px] pr-[10px] pb-[10px] pl-4"
         data-testid={ZibbyHistoryPanelTestId.Header}
       >
         <h2
-          className="m-0 text-[15px] font-semibold tracking-[-0.01em]"
+          className="m-0 text-[14px] font-semibold tracking-[-0.01em]"
           data-testid={ZibbyHistoryPanelTestId.Title}
         >
           {title}
@@ -310,23 +396,24 @@ export function ZibbyHistoryPanel({
       </div>
 
       {onNew && (
-        <div className="px-[14px] pb-[10px]">
-          <Button
-            block
-            data-testid={ZibbyHistoryPanelTestId.NewButton}
-            icon="plus"
-            intent="secondary"
-            onClick={onNew}
-            size="md"
-          >
-            {newLabel}
-          </Button>
-        </div>
+        <button
+          className={cn(
+            "mx-3 mb-2 flex h-[34px] w-[calc(100%-24px)] cursor-pointer items-center gap-2 rounded-[10px] border border-line-2 bg-panel-2 px-[10px]",
+            "text-left font-sans text-[13px] font-medium text-ink hover:border-ink-3",
+            focusRingInset,
+          )}
+          data-testid={ZibbyHistoryPanelTestId.NewButton}
+          onClick={onNew}
+          type="button"
+        >
+          <Icon name="plus" size="sm" />
+          {newLabel}
+        </button>
       )}
 
       <label
         className={cn(
-          "mx-[14px] mb-[6px] flex h-[34px] items-center gap-2 rounded-[9px] border border-line-2 bg-bg",
+          "mx-3 mb-[6px] flex h-8 items-center gap-2 rounded-[10px] border border-line bg-transparent",
           "py-0 pr-1 pl-[10px] text-ink-3 focus-within:border-ink-3",
         )}
         data-testid={ZibbyHistoryPanelTestId.Search}
@@ -359,7 +446,7 @@ export function ZibbyHistoryPanel({
       </label>
 
       <div
-        className="min-h-0 flex-1 overflow-y-auto px-2 pt-[2px] pb-3"
+        className="flex min-h-0 flex-1 flex-col gap-[3px] overflow-y-auto px-2 py-1"
         data-testid={ZibbyHistoryPanelTestId.List}
         onKeyDown={onListKeyDown}
         ref={listRef}
@@ -380,7 +467,7 @@ export function ZibbyHistoryPanel({
               role="group"
             >
               <div
-                className="px-[10px] pt-3 pb-1 text-[11px] font-medium uppercase tracking-[0.06em] text-ink-3"
+                className="px-3 pt-[18px] pb-[6px] text-[10.5px] font-semibold uppercase tracking-[0.08em] text-ink-3"
                 id={`${idBase}-g${gi}`}
               >
                 {group.label}
@@ -400,8 +487,13 @@ export function ZibbyHistoryPanel({
                 ) : (
                   <div
                     className={cn(
-                      "group relative mb-px rounded-[9px] hover:bg-panel-2",
-                      item.active && "bg-panel-2 shadow-[inset_0_0_0_1px_var(--color-line-2)]",
+                      "group relative rounded-[10px] hover:bg-panel-2",
+                      item.active &&
+                        cn(
+                          "bg-panel-2 shadow-[inset_0_0_0_1px_var(--color-line-2)]",
+                          "before:absolute before:top-[11px] before:bottom-[11px] before:-left-2 before:w-[2px] before:rounded-[2px] before:content-['']",
+                          item.status ? statusEdge[item.status] : "before:bg-ink-3",
+                        ),
                     )}
                     data-testid={`${ZibbyHistoryPanelTestId.Row}-${item.id}`}
                     key={item.id}
@@ -409,8 +501,8 @@ export function ZibbyHistoryPanel({
                     <button
                       aria-current={item.active ? "true" : undefined}
                       className={cn(
-                        "grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] gap-x-[10px] gap-y-[2px]",
-                        "rounded-[9px] border-none bg-transparent px-[10px] py-2 text-left font-sans",
+                        "grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-[5px] leading-[1.35]",
+                        "rounded-[10px] border-none bg-transparent px-3 py-[10px] text-left font-sans",
                         focusRingInset,
                       )}
                       data-testid={`${ZibbyHistoryPanelTestId.RowButton}-${item.id}`}
@@ -420,7 +512,10 @@ export function ZibbyHistoryPanel({
                       type="button"
                     >
                       <span
-                        className="truncate text-[13.5px] font-medium text-ink"
+                        className={cn(
+                          "truncate whitespace-nowrap text-[13.5px]",
+                          item.status === "done" ? "text-ink-2" : "text-ink",
+                        )}
                         data-testid={`${ZibbyHistoryPanelTestId.RowTitle}-${item.id}`}
                       >
                         <Highlighted query={query} text={item.title} />
@@ -431,17 +526,17 @@ export function ZibbyHistoryPanel({
                       >
                         {item.time}
                       </span>
-                      {item.status != null && (
+                      {item.status != null && item.status !== "done" && (
                         <span
                           className={cn(
                             "col-span-full flex min-w-0 items-center gap-[6px] text-[11.5px]",
-                            statusTone[item.status],
+                            statusText[item.status],
                           )}
                           data-status={item.status}
                           data-testid={`${ZibbyHistoryPanelTestId.RowStatus}-${item.id}`}
                         >
-                          <StatusIndicator status={item.status} />
-                          <span className="truncate font-medium">{item.statusLabel}</span>
+                          <StatusDot size="75" tone={statusDotTone[item.status]} />
+                          <span className="truncate">{item.statusLabel}</span>
                           {item.meta != null && item.meta !== "" && (
                             <span className="truncate text-ink-3">· {item.meta}</span>
                           )}
@@ -519,7 +614,7 @@ export function ZibbyHistoryPanel({
 
       {footer != null && (
         <div
-          className="border-t border-line px-[18px] pt-[10px] pb-[14px] text-[11.5px] leading-[1.6] text-ink-3"
+          className="flex flex-wrap items-center gap-x-[10px] gap-y-[6px] border-t border-line px-4 pt-[10px] pb-3 text-[11.5px] text-ink-3"
           data-testid={ZibbyHistoryPanelTestId.Footer}
         >
           {footer}

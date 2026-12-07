@@ -1285,6 +1285,7 @@
     "history": {
       "label": "Historie chatů",
       "title": "Chaty",
+      "expand": "Rozbalit chaty",
       "close": "Zavřít historii (⌥ H)",
       "new": "Nový chat",
       "searchLabel": "Hledat v chatech",

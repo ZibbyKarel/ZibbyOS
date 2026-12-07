@@ -8,6 +8,9 @@ import type { ZibbyConversations } from "../conversations";
 export interface ZibbyHistoryProps {
   conversations: ZibbyConversations;
   onClose: () => void;
+  /** Render the collapsed 56 px strip; `onExpand` brings the full list back. */
+  collapsed?: boolean;
+  onExpand?: () => void;
 }
 
 /**
@@ -18,7 +21,7 @@ export interface ZibbyHistoryProps {
  * running. Sessions run in parallel, so opening another conversation is never blocked; only
  * deleting the active conversation is ignored while its turn is in flight.
  */
-export function ZibbyHistory({ conversations, onClose }: ZibbyHistoryProps) {
+export function ZibbyHistory({ conversations, onClose, collapsed, onExpand }: ZibbyHistoryProps) {
   const t = useTranslations("zibby");
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const { busy, activeId, query } = conversations;
@@ -40,10 +43,12 @@ export function ZibbyHistory({ conversations, onClose }: ZibbyHistoryProps) {
     <ZibbyHistoryPanel
       clearSearchLabel={t("history.clearSearch")}
       closeLabel={t("history.close")}
+      collapsed={collapsed}
       count={conversations.count}
       deleteBlockedLabel={(title) => t("history.deleteRunning", { title })}
       deleteLabel={(title) => t("history.delete", { title })}
       emptyLabel={query.trim() ? t("history.noMatch", { query: query.trim() }) : t("history.empty")}
+      expandLabel={t("history.expand")}
       footer={t("history.footer")}
       groups={groups}
       newLabel={t("history.new")}
@@ -54,6 +59,7 @@ export function ZibbyHistory({ conversations, onClose }: ZibbyHistoryProps) {
         if (groups.some((g) => g.items.some((i) => i.id === id && i.status === "running"))) return;
         conversations.remove(id);
       }}
+      onExpand={onExpand}
       onNew={conversations.startNew}
       onOpen={conversations.open}
       onQueryChange={conversations.setQuery}

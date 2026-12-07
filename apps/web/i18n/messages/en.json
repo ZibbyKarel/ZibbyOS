@@ -1285,6 +1285,7 @@
     "history": {
       "label": "Chat history",
       "title": "Chats",
+      "expand": "Expand chats",
       "close": "Close history (⌥ H)",
       "new": "New chat",
       "searchLabel": "Search chats",
