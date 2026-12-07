@@ -482,7 +482,7 @@ describe("SheetAction", () => {
 });
 
 describe("AnchoredSheet panel presentation", () => {
-  it("fills its parent: no overlay, no geometry, no stepping or expand, close stays", () => {
+  it("fills its parent: no overlay, no geometry, no stepping or expand, no close (the host header owns it)", () => {
     render(
       <AnchoredSheet
         expandable
@@ -504,6 +504,6 @@ describe("AnchoredSheet panel presentation", () => {
     expect(screen.queryByTestId(AnchoredSheetTestId.Overlay)).toBeNull();
     expect(screen.queryByTestId(AnchoredSheetTestId.Expand)).toBeNull();
     expect(screen.queryByTestId(AnchoredSheetTestId.StepNext)).toBeNull();
-    expect(screen.getByTestId(AnchoredSheetTestId.Close)).toBeInTheDocument();
+    expect(screen.queryByTestId(AnchoredSheetTestId.Close)).toBeNull();
   });
 });

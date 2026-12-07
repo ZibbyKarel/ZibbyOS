@@ -1437,7 +1437,21 @@
       "page": "Page",
       "file": "File",
       "web": "Web",
-      "browser": "Browser"
+      "browser": "Browser",
+      "canvas": "Canvas"
+    },
+    "detailKind": {
+      "issue": "Issue",
+      "task": "Task",
+      "pr": "Pull request",
+      "run": "Run",
+      "quickAction": "Quick action",
+      "note": "Note",
+      "automation": "Automation",
+      "project": "Project",
+      "vaultNote": "Vault note",
+      "approval": "Approval",
+      "goal": "Goal"
     }
   },
   "zibbyConversations": {

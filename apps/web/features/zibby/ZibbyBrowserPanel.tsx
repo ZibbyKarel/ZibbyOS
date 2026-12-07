@@ -38,7 +38,11 @@ export function ZibbyBrowserPanel({ full, onToggleFull, onClose, state }: ZibbyB
           fullLabel={full ? t("backToChat") : t("full")}
           icon="globe"
           kind={tKind("browser")}
-          meta={<span data-testid={ZibbyBrowserPanelTestId.Address}>{view.url}</span>}
+          meta={
+            view.url ? (
+              <span data-testid={ZibbyBrowserPanelTestId.Address}>{view.url}</span>
+            ) : undefined
+          }
           onClose={onClose}
           onToggleFull={onToggleFull}
           title={view.title || t("title")}

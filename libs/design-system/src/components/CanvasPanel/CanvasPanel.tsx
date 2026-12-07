@@ -122,6 +122,8 @@ export interface CanvasPanelProps {
   /** Renders an "Export HTML" header action. */
   onExport?: () => void;
   exportLabel?: string;
+  /** Mono caps eyebrow of the panel header. */
+  kindLabel?: string;
 }
 
 const STATUS_TONE: Record<CanvasPanelStatus, DotTone> = {
@@ -186,6 +188,7 @@ export function CanvasPanel({
   fixErrorsLabel = "Fix it",
   onExport,
   exportLabel = "Export HTML",
+  kindLabel = "Canvas",
 }: CanvasPanelProps) {
   const titleId = useId();
   const statusText = statusLabels?.[status] ?? STATUS_DEFAULT[status];
@@ -283,7 +286,7 @@ export function CanvasPanel({
         full={full}
         fullLabel={full ? backLabel : fullLabel}
         icon="layout"
-        kind="Canvas"
+        kind={kindLabel}
         meta={
           <>
             {version != null && !(versions && versions.length > 0) && (

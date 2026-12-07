@@ -21,6 +21,9 @@ export interface ZibbyDetailPanelProps {
   onOpen: (selection: BridgeSelection) => void;
 }
 
+/** A selection only carries an id; keep a long one (path, url) from filling the header. */
+const shortTitle = (label: string) => (label.length > 48 ? `${label.slice(0, 47)}…` : label);
+
 /** The `panel` presentation ignores geometry; the sheets just need an anchor value. */
 const NO_ANCHOR: SheetAnchor = {
   side: "r",
@@ -47,7 +50,7 @@ export function ZibbyDetailPanel({
   onOpen,
 }: ZibbyDetailPanelProps) {
   const t = useTranslations("zibby.detail");
-  const tKind = useTranslations("zibby.panelKind");
+  const tKind = useTranslations("zibby.detailKind");
   const tBridge = useTranslations("bridge.sheet");
   const tCommon = useTranslations("common");
   const history = useSheetHistory(selection, onOpen);
@@ -73,11 +76,10 @@ export function ZibbyDetailPanel({
           full={full}
           fullLabel={full ? t("backToChat") : t("full")}
           icon="stack"
-          id={selection.kind}
-          kind={tKind("detail")}
+          kind={tKind(selection.kind)}
           onClose={onClose}
           onToggleFull={onToggleFull}
-          title={selectionLabel(selection)}
+          title={shortTitle(selectionLabel(selection))}
         />
         <Container grow minHeight="0" position="relative">
           <SheetPresentationContext value="panel">

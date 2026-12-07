@@ -117,6 +117,13 @@ describe("chat detail in the overlay side slot", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it("has exactly one header close control and a translated kind", () => {
+    renderHost();
+    fireEvent.click(screen.getByTestId(`${ChatWidgetFrameTestId.RowLink}-r`));
+    expect(screen.getAllByTestId(ZibbyPanelHeaderTestId.Close)).toHaveLength(1);
+    expect(screen.getByTestId(ZibbyPanelHeaderTestId.Kind)).not.toHaveTextContent(/\bpr\b|\brun\b/);
+  });
+
   it("toggles split / full and closes back to the plain chat", () => {
     renderHost();
     fireEvent.click(screen.getByTestId(`${ChatWidgetFrameTestId.RowLink}-r`));

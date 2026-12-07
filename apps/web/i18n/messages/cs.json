@@ -1437,7 +1437,21 @@
       "page": "Stránka",
       "file": "Soubor",
       "web": "Web",
-      "browser": "Prohlížeč"
+      "browser": "Prohlížeč",
+      "canvas": "Canvas"
+    },
+    "detailKind": {
+      "issue": "Úkol",
+      "task": "Úloha",
+      "pr": "Pull request",
+      "run": "Běh",
+      "quickAction": "Rychlá akce",
+      "note": "Poznámka",
+      "automation": "Automatizace",
+      "project": "Projekt",
+      "vaultNote": "Poznámka z mozku",
+      "approval": "Schválení",
+      "goal": "Cíl"
     }
   },
   "zibbyConversations": {

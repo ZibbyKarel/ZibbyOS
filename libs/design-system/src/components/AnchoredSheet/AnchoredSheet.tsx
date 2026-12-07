@@ -524,7 +524,7 @@ export function AnchoredSheet({
                 <Icon name={expanded ? "collapse" : "expand"} size="sm" />
               </button>
             ) : null}
-            {!page || onBack ? (
+            {!panel && (!page || onBack) ? (
               <button
                 aria-label={closeLabel}
                 className={cn(iconBtn, page && "size-[40px]")}
