@@ -60,6 +60,10 @@ export class ChatRunWatchService implements OnModuleInit, OnModuleDestroy {
   }
 
   async watch(input: WatchInput): Promise<WatchResult> {
+    // Only the primary subscribes and sweeps; a watch stored here would be lost.
+    if (!isPrimaryInstance()) {
+      return { ok: false, error: "Čekání na běh jde nastavit jen na hlavní instanci ZibbyOS." };
+    }
     if (input.chain >= MAX_WATCH_CHAIN) {
       return { ok: false, error: "Příliš dlouhý řetěz čekání na běhy — počkej na operátora." };
     }

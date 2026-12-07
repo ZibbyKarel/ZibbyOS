@@ -1092,3 +1092,5 @@ ignores them):
 <!-- Last reviewed 2026-11-16: CreateTaskInput/ScheduledTask gained engine/engineModel (automation override, agent targets). -->
 
 PR output for a GitLab-linked project opens a merge request via `glab mr create` (see `workspace.md`).
+
+The `TERMINAL_AGENT` / `TERMINAL_WORKFLOW` / `TERMINAL_LOOP` terminal-status sets in `task-scheduler.service.ts` are exported for reuse by the chat run-watch service (`chat.md`, "Waiting for a run").

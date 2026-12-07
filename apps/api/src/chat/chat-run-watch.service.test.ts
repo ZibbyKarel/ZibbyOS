@@ -122,4 +122,18 @@ describe("ChatRunWatchService", () => {
       resetInstanceRoleForTest();
     }
   });
+
+  it("watch() on a secondary instance is refused and stores nothing", async () => {
+    process.env.ZIBBY_ROLE = "secondary";
+    try {
+      const { initInstanceRole } = await import("../shared/instance-role");
+      initInstanceRole({ port: 0 });
+      const { svc, store } = await setup();
+      expect((await svc.watch(input)).ok).toBe(false);
+      expect(await store.pending()).toEqual([]);
+    } finally {
+      delete process.env.ZIBBY_ROLE;
+      resetInstanceRoleForTest();
+    }
+  });
 });

@@ -44,34 +44,45 @@ export class ChatRunWatchStore {
     await writeFileAtomic(path.join(this.dir, WATCHES_FILE), `${JSON.stringify(list, null, 2)}\n`);
   }
 
-  async add(w: Omit<ChatRunWatch, "id" | "createdAt">): Promise<ChatRunWatch> {
-    const list = await this.load();
-    const watch: ChatRunWatch = {
-      ...w,
-      id: collisionResistantId("rw"),
-      createdAt: new Date().toISOString(),
-    };
-    list.push(watch);
-    await this.save(list);
-    return watch;
+  /** Every operation runs one at a time: no duplicate cold loads, no out-of-order saves. */
+  private tail: Promise<unknown> = Promise.resolve();
+  private exclusive<T>(fn: (list: ChatRunWatch[]) => Promise<T>): Promise<T> {
+    const run = this.tail.then(async () => fn(await this.load()));
+    this.tail = run.catch(() => undefined);
+    return run;
   }
 
-  /** Remove and return every watch on `runRef`. The in-memory removal is synchronous, so two concurrent takes never both get it. */
-  async take(runRef: string): Promise<ChatRunWatch[]> {
-    const list = await this.load();
-    const taken = list.filter((w) => w.runRef === runRef);
-    if (taken.length === 0) return [];
-    // In place: a concurrent take holds this same array and must see the removal.
-    for (const w of taken) list.splice(list.indexOf(w), 1);
-    await this.save(list);
-    return taken;
+  add(w: Omit<ChatRunWatch, "id" | "createdAt">): Promise<ChatRunWatch> {
+    return this.exclusive(async (list) => {
+      const watch: ChatRunWatch = {
+        ...w,
+        id: collisionResistantId("rw"),
+        createdAt: new Date().toISOString(),
+      };
+      list.push(watch);
+      await this.save(list);
+      return watch;
+    });
   }
 
-  async pending(): Promise<ChatRunWatch[]> {
-    return [...(await this.load())];
+  /** Remove and return every watch on `runRef` (at most one caller ever gets a given watch). */
+  take(runRef: string): Promise<ChatRunWatch[]> {
+    return this.exclusive(async (list) => {
+      const taken = list.filter((w) => w.runRef === runRef);
+      if (taken.length === 0) return [];
+      for (const w of taken) list.splice(list.indexOf(w), 1);
+      await this.save(list);
+      return taken;
+    });
   }
 
-  async countFor(conversationId: string): Promise<number> {
-    return (await this.load()).filter((w) => w.conversationId === conversationId).length;
+  pending(): Promise<ChatRunWatch[]> {
+    return this.exclusive(async (list) => [...list]);
+  }
+
+  countFor(conversationId: string): Promise<number> {
+    return this.exclusive(
+      async (list) => list.filter((w) => w.conversationId === conversationId).length,
+    );
   }
 }

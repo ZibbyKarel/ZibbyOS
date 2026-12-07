@@ -27,4 +27,25 @@ describe("ChatRunWatchStore", () => {
     expect(await store.take("run1")).toEqual([]);
     expect(await new ChatRunWatchStore(dir).pending()).toHaveLength(1);
   });
+
+  it("a cold pending() racing take() yields each watch once and keeps the file consistent", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "rw-"));
+    await new ChatRunWatchStore(dir).add(w("c1", "run1"));
+    const cold = new ChatRunWatchStore(dir);
+    const [pending, a, b] = await Promise.all([
+      cold.pending(),
+      cold.take("run1"),
+      cold.take("run1"),
+    ]);
+    expect(pending).toHaveLength(1);
+    expect(a.length + b.length).toBe(1);
+    expect(await new ChatRunWatchStore(dir).pending()).toEqual([]);
+  });
+
+  it("overlapping adds all land on disk", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "rw-"));
+    const store = new ChatRunWatchStore(dir);
+    await Promise.all([1, 2, 3, 4].map((i) => store.add(w("c1", `run${i}`))));
+    expect(await new ChatRunWatchStore(dir).pending()).toHaveLength(4);
+  });
 });
