@@ -57,9 +57,15 @@ describe("LaneMatrix", () => {
         LaneMatrixTestId.Rail,
       );
     // The parent gets a stub from its label down, so the line is continuous.
-    expect(rail("x")).toHaveClass("top-1/2", "bottom-0");
+    // Anchored to the label's icon centre, not the middle of the (possibly tall) cell.
+    expect(rail("x")).toHaveClass("top-[25px]", "bottom-0");
     expect(rail("y")).toHaveClass("bottom-0");
-    expect(rail("z")).toHaveClass("bottom-1/2");
+    expect(rail("z")).toHaveClass("h-[26px]");
+    expect(
+      within(screen.getByTestId(`${LaneMatrixTestId.RowHead}-z`)).getByTestId(
+        LaneMatrixTestId.Connector,
+      ),
+    ).toHaveClass("top-[25px]");
     expect(rail("z")).not.toHaveClass("bottom-0");
     // A row without nested rows under it has no rail.
     expect(
@@ -85,7 +91,7 @@ describe("LaneMatrix", () => {
     expect(control).toHaveTextContent("Show all");
     expect(control).toHaveAttribute("colspan", "3");
     expect(screen.queryByTestId(`${LaneMatrixTestId.Cell}-more-a`)).toBeNull();
-    expect(within(control).getByTestId(LaneMatrixTestId.Rail)).toHaveClass("bottom-1/2");
+    expect(within(control).getByTestId(LaneMatrixTestId.Rail)).toHaveClass("h-[26px]");
     expect(within(control).getByTestId(LaneMatrixTestId.Connector)).toBeInTheDocument();
     expect(
       within(screen.getByTestId(`${LaneMatrixTestId.RowHead}-y`)).getByTestId(

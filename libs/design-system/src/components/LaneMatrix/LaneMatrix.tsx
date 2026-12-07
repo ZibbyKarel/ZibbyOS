@@ -74,6 +74,17 @@ export interface LaneMatrixRow {
   tinted?: boolean;
 }
 
+/*
+ * Tree geometry, against the row-head cell (top-aligned, so the label's position is fixed):
+ * the label starts with a 30px IconTile inside `px-3 py-2.5`, so its centre is 12+15 = 27px
+ * from the left and 10+15 = 25px from the top. A control row's 26px `sm` Button under `py-3`
+ * centres at the same 25px. Change the padding, the tile or the button and these move too.
+ */
+const railX = "left-[27px]";
+const iconY = "top-[25px]";
+/** The last rail ends at the elbow: from the 1px over the previous border down to `iconY`. */
+const railStop = "h-[26px]";
+
 export interface LaneMatrixProps {
   /** Header of the first (row title) column. */
   rowHeader: ReactNode;
@@ -134,14 +145,15 @@ export function LaneMatrix({ rowHeader, caption, columns, rows, ref }: LaneMatri
                     <span
                       aria-hidden="true"
                       className={cn(
-                        "absolute -top-px left-[27px] border-l border-line-2",
-                        last ? "bottom-1/2" : "bottom-0",
+                        "absolute -top-px border-l border-line-2",
+                        railX,
+                        last ? railStop : "bottom-0",
                       )}
                       data-testid={LaneMatrixTestId.Rail}
                     />
                     <span
                       aria-hidden="true"
-                      className="absolute top-1/2 left-[27px] w-2.5 border-t border-line-2"
+                      className={cn("absolute w-2.5 border-t border-line-2", railX, iconY)}
                       data-testid={LaneMatrixTestId.Connector}
                     />
                   </>
@@ -149,7 +161,7 @@ export function LaneMatrix({ rowHeader, caption, columns, rows, ref }: LaneMatri
                 {parent && (
                   <span
                     aria-hidden="true"
-                    className="absolute top-1/2 bottom-0 left-[27px] border-l border-line-2"
+                    className={cn("absolute bottom-0 border-l border-line-2", railX, iconY)}
                     data-testid={LaneMatrixTestId.Rail}
                   />
                 )}
@@ -158,8 +170,8 @@ export function LaneMatrix({ rowHeader, caption, columns, rows, ref }: LaneMatri
               </>
             );
             const headClass = cn(
-              "relative border-b border-line px-3 text-left align-middle font-normal [tr:last-child>&]:border-b-0",
-              control ? "py-1.5" : "py-2.5",
+              "relative border-b border-line px-3 text-left align-top font-normal [tr:last-child>&]:border-b-0",
+              control ? "py-3" : "py-2.5",
               row.tinted && "bg-ink/[0.025]",
             );
             return (

@@ -130,6 +130,27 @@ export function GateRulesSection() {
     .map((p) => ({ project: p, extra: p.autonomy_policy?.always_ask ?? [] }))
     .filter(({ extra }) => open || extra.length > 0);
 
+  /** The show-all control: the last nested line under the global row. */
+  const expandControl: LaneMatrixRow = {
+    key: "global-expand",
+    kind: "control",
+    header: (
+      <Button
+        aria-expanded={open}
+        aria-label={`${open ? tk("autopilot.collapse") : tk("autopilot.expand")}: ${t("rowGlobal")}`}
+        data-testid={`${GateRulesSectionTestId.Expand}-global`}
+        icon="chevron"
+        intent="ghost"
+        onClick={() => setOpen((o) => !o)}
+        size="sm"
+      >
+        {open
+          ? tk("autopilot.collapse")
+          : `${tk("autopilot.expand")} (${tk("autopilot.placesCount", { count: projects.length })})`}
+      </Button>
+    ),
+  };
+
   const rows: LaneMatrixRow[] = [
     {
       key: "global",
@@ -190,29 +211,7 @@ export function GateRulesSection() {
         )),
       }),
     ),
-    ...(projects.length > 0
-      ? [
-          {
-            key: "global-expand",
-            kind: "control" as const,
-            header: (
-              <Button
-                aria-expanded={open}
-                aria-label={`${open ? tk("autopilot.collapse") : tk("autopilot.expand")}: ${t("rowGlobal")}`}
-                data-testid={`${GateRulesSectionTestId.Expand}-global`}
-                icon="chevron"
-                intent="ghost"
-                onClick={() => setOpen((o) => !o)}
-                size="sm"
-              >
-                {open
-                  ? tk("autopilot.collapse")
-                  : `${tk("autopilot.expand")} (${tk("autopilot.placesCount", { count: projects.length })})`}
-              </Button>
-            ),
-          },
-        ]
-      : []),
+    ...(projects.length > 0 ? [expandControl] : []),
   ];
 
   return (
