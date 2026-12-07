@@ -276,6 +276,19 @@ describe("RunDetailHeader", () => {
       expect(screen.queryByText(/PR otevřen/)).not.toBeInTheDocument();
     });
 
+    it("a done run without a PR keeps its summary text", () => {
+      renderDone({ taskOutcomeSummary: "Nothing to change" });
+      expect(screen.getByTestId(RunDetailHeaderTestId.Summary)).toHaveTextContent(
+        "Nothing to change",
+      );
+      expect(screen.queryByTestId(RunDetailHeaderTestId.OutputPrLink)).not.toBeInTheDocument();
+    });
+
+    it("a PR run shows no summary element", () => {
+      renderDone({ taskOutcomeSummary: summary });
+      expect(screen.queryByTestId(RunDetailHeaderTestId.Summary)).not.toBeInTheDocument();
+    });
+
     it("a run with only the summary URL still gets the result card", () => {
       renderDone({ taskOutcomeSummary: summary });
       expect(screen.getByTestId(RunDetailHeaderTestId.OutputPrLink)).toHaveTextContent("#9");

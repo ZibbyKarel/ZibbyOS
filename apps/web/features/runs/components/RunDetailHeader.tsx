@@ -51,6 +51,7 @@ export enum RunDetailHeaderTestId {
   SourceIssueLink = "run-detail-source-issue-link",
   OutputPrLink = "run-detail-output-pr-link",
   AssignProject = "run-detail-assign-project",
+  Summary = "run-detail-summary",
   Progress = "run-detail-progress",
   Metrics = "run-detail-metrics",
   About = "run-detail-about",
@@ -241,6 +242,8 @@ export function RunDetailHeader({
   const prUrl = useRunPrUrl(run, mode === "done");
   const outputPr =
     prUrl && prUrl !== sourcePr?.url ? { url: prUrl, stats: run.prOutput } : undefined;
+  // The outcome sentence of a finished run — except when a PR is shown, which it would duplicate.
+  const summary = mode === "done" && !prUrl ? run.taskOutcomeSummary : undefined;
   const outputPrRef = outputPr
     ? `#${outputPr.url.match(/\/(?:pull|merge_requests)\/(\d+)/)?.[1] ?? "PR"}`
     : "";
@@ -415,11 +418,24 @@ export function RunDetailHeader({
         </Stack>
       </Container>
       {banner && <Container padding={["0", "300", "150", "300"]}>{banner}</Container>}
-      {about.length > 0 && (
+      {(about.length > 0 || summary) && (
         <Container data-testid={RunDetailHeaderTestId.About} padding={["0", "300", "150", "300"]}>
-          <Grid cols={1} gap="100" md={about.length > 1 ? 2 : 1}>
-            {about}
-          </Grid>
+          <Stack gap="100">
+            {about.length > 0 && (
+              <Grid cols={1} gap="100" md={about.length > 1 ? 2 : 1}>
+                {about}
+              </Grid>
+            )}
+            {summary && (
+              <Typography
+                data-testid={RunDetailHeaderTestId.Summary}
+                type="bodySm"
+                variant="secondary"
+              >
+                {summary}
+              </Typography>
+            )}
+          </Stack>
         </Container>
       )}
       {artifactInfo && <Container padding={["0", "300", "150", "300"]}>{artifactInfo}</Container>}
