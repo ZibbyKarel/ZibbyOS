@@ -724,11 +724,21 @@ export function ZibbyHost() {
           collapsed
           conversations={conversations}
           onClose={() => setHistoryOpen(false)}
-          onExpand={() => {
-            // An open side panel forces the strip: expanding makes room for the list.
-            dismissCanvas("split");
-            setHistoryOpen(true);
-          }}
+          // An open side panel forces the strip: expanding closes a read-only one to make room.
+          // Never a compose form — its input would be lost; the strip stays while it is open.
+          onExpand={
+            compose
+              ? undefined
+              : () => {
+                  closeCanvas();
+                  closeWeb();
+                  closeBrowser();
+                  closeDetail();
+                  closeFile();
+                  closePage();
+                  setHistoryOpen(true);
+                }
+          }
         />
       }
       historyLabel={t("history.label")}

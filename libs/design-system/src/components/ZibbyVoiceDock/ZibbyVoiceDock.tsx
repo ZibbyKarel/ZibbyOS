@@ -43,7 +43,8 @@ export function ZibbyVoiceDock({ status, final, interim, level = 0, hints }: Zib
           className="mb-1 flex items-center gap-2 text-[12px] text-state-think"
           data-testid={ZibbyVoiceDockTestId.Status}
         >
-          <StatusDot size="75" tone="thinking" />
+          {/* Live (mock `.d live`); per the DS living rules a `thinking` dot stays matte. */}
+          <StatusDot pulse size="75" tone="thinking" />
           {status}
         </div>
         <div

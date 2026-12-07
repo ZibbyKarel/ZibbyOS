@@ -120,6 +120,10 @@ const approvalsState = vi.hoisted(() => ({ pending: [] as { id: string }[] }));
 vi.mock("../approvals", () => ({ useApprovalsQuery: () => ({ data: approvalsState.pending }) }));
 vi.mock("../system", () => ({ useSystemConfigQuery: () => ({ data: undefined }) }));
 vi.mock("../ai-providers", () => ({ useTierLabel: () => (tier: string) => `tier:${tier}` }));
+// The compose forms (task / goal / note) have their own suites; here only its presence matters.
+vi.mock("./ZibbyComposePanel", () => ({
+  ZibbyComposePanel: () => <div data-testid="compose-panel-stub" />,
+}));
 vi.mock("./widgets/ChatWidgetCard", () => ({
   ChatWidgetCard: (p: { widget: { kind: string }; onPrompt?: (text: string) => void }) => (
     <button data-testid="widget-card" onClick={() => p.onPrompt?.("fix it")} type="button">
@@ -311,6 +315,7 @@ beforeEach(() => {
   conversations = makeConversations();
   window.localStorage.clear();
   useConversationsOptions.length = 0;
+  approvalsState.pending = [];
 });
 
 // ---- tests ------------------------------------------------------------------------------------
@@ -466,7 +471,6 @@ describe("ZibbyHost — open / close", () => {
     });
     const rail = await screen.findByTestId(ZibbyArtifactRailTestId.Root);
     expect(within(rail).getAllByTestId(ZibbyArtifactRailTestId.Item)).toHaveLength(1);
-    approvalsState.pending = [];
   });
 
   it("an open page sits in the side slot", async () => {
@@ -1494,7 +1498,33 @@ describe("ZibbyHost — v2 frame", () => {
     const badges = within(rail).getAllByTestId(ZibbyArtifactRailTestId.Badge);
     expect(badges).toHaveLength(1);
     expect(badges[0]).toHaveTextContent("2");
-    approvalsState.pending = [];
+  });
+
+  it("expanding the strip never closes an open compose form (its input would be lost)", async () => {
+    const user = userEvent.setup();
+    renderHost();
+    await openOverlay();
+    act(() => chat.openCompose({ kind: "task" }));
+    await screen.findByTestId("compose-panel-stub");
+    await user.click(screen.getByTestId(ZibbyHistoryPanelTestId.StripExpand));
+    expect(chat.compose).not.toBeNull();
+    expect(screen.getByTestId("compose-panel-stub")).toBeInTheDocument();
+  });
+
+  it("expanding the strip closes a read-only side panel to make room for the list", async () => {
+    const user = userEvent.setup();
+    renderHost();
+    await openOverlay();
+    act(() => chat.openPage({ path: "/knowledge/brain" }));
+    await screen.findByTestId(ZibbyPagePanelTestId.Frame);
+    await user.click(screen.getByTestId(ZibbyHistoryPanelTestId.StripExpand));
+    expect(chat.page).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute(
+        "aria-hidden",
+        "false",
+      ),
+    );
   });
 
   it("a closed history leaves the collapsed strip, which expands it again", async () => {
