@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -17,6 +17,14 @@ describe("readOrCreateTokenFile", () => {
     expect(first).toMatch(/^[0-9a-f]{64}$/);
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(readOrCreateTokenFile(file)).toBe(first);
+  });
+
+  it("narrows an existing 0644 file to 0600 and keeps its token", () => {
+    const file = join(dir, "some-token");
+    writeFileSync(file, "existing-token\n");
+    chmodSync(file, 0o644);
+    expect(readOrCreateTokenFile(file)).toBe("existing-token");
+    expect(statSync(file).mode & 0o777).toBe(0o600);
   });
 
   it("returns null when the file cannot be created", () => {

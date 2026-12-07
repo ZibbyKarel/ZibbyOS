@@ -44,7 +44,9 @@ describe("Instance auth (e2e)", () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     applyInstanceAuth(app);
-    await app.init();
+    // Listen once: supertest otherwise binds a fresh ephemeral port per request, and with
+    // ~350 requests a port recycled by a parallel suite can answer (a stray 404).
+    await app.listen(0, "127.0.0.1");
   });
 
   afterAll(async () => {
@@ -98,6 +100,12 @@ describe("Instance auth (e2e)", () => {
     });
     await request(server).get("/api/agents").set("Cookie", `zibby_instance=${wrong}`).expect(401);
     await request(server).get(`/api/agents?token=${TOKEN}`).expect(401);
+    // A present header wins: a wrong one is not rescued by a valid cookie.
+    await request(server)
+      .get("/api/agents")
+      .set("x-zibby-instance-token", wrong)
+      .set("Cookie", `zibby_instance=${TOKEN}`)
+      .expect(401);
   });
 
   it("creates a session by setting the HttpOnly Strict cookie", async () => {
@@ -107,6 +115,7 @@ describe("Instance auth (e2e)", () => {
       .set("x-zibby-instance-token", TOKEN)
       .expect(200);
     expect(res.body).toEqual({ ok: true });
+    expect(res.headers["cache-control"]).toBe("no-store");
     const cookie = String(res.headers["set-cookie"]);
     expect(cookie).toContain(`zibby_instance=${TOKEN}`);
     expect(cookie).toContain("HttpOnly");
@@ -133,13 +142,50 @@ describe("Instance auth (e2e)", () => {
       .get("/api/instance-auth/session")
       .set("Cookie", `zibby_instance=${TOKEN}`)
       .expect(200, { ok: true });
-    await request(server)
+    const tokenRes = await request(server)
       .get("/api/instance-auth/token")
       .set("x-zibby-instance-token", TOKEN)
       .expect(200, { token: TOKEN });
+    expect(tokenRes.headers["cache-control"]).toBe("no-store");
   });
 
   it("keeps /api/health open", async () => {
     await request(app.getHttpServer()).get("/api/health").expect(200);
+  });
+});
+
+/** Defense in depth: the token-bearing routes stay closed even when the global guard is off. */
+describe("Instance auth (e2e) — global guard not applied", () => {
+  let app: INestApplication;
+  let dir: string;
+
+  beforeAll(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "instance-auth-noguard-e2e-"));
+    process.env.AGENTS_DIR = path.join(dir, "agents");
+    process.env.AGENT_RUNS_DIR = path.join(dir, "runs");
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    // Listen once: supertest otherwise binds a fresh ephemeral port per request, and with
+    // ~350 requests a port recycled by a parallel suite can answer (a stray 404).
+    await app.listen(0, "127.0.0.1");
+  });
+
+  afterAll(async () => {
+    await app.close();
+    await fs.rm(dir, { recursive: true, force: true });
+    delete process.env.AGENTS_DIR;
+    delete process.env.AGENT_RUNS_DIR;
+  });
+
+  it("GET /token and POST /session refuse a caller without the token", async () => {
+    const server = app.getHttpServer();
+    const token = await request(server).get("/api/instance-auth/token").expect(401);
+    expect(token.body.code).toBe("instance-token-required");
+    expect(token.body.token).toBeUndefined();
+    const session = await request(server)
+      .post("/api/instance-auth/session")
+      .set("x-zibby-instance-token", "anything")
+      .expect(401);
+    expect(session.headers["set-cookie"]).toBeUndefined();
   });
 });

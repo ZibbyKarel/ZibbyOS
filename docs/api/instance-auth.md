@@ -48,3 +48,18 @@ All three are guarded. None is exempt.
 | `GET /api/instance-auth/session`  | `200 {ok:true}`: the caller holds the token                                                                                                                                |
 | `POST /api/instance-auth/session` | Token in the header → `200 {ok:true}` + `Set-Cookie: zibby_instance=…; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`, plus `Secure` when `x-forwarded-proto: https` |
 | `GET /api/instance-auth/token`    | `200 {token}`, so a paired browser can copy the token to another device                                                                                                    |
+
+`POST /session` and `GET /token` re-check the credential inside the handler, so they
+stay closed even if the global guard is ever not applied. `POST /session` accepts only
+the header (a cookie alone cannot mint a session). Both send `Cache-Control: no-store`.
+When no token can be resolved they answer `503`, never an empty token or cookie.
+
+## Limitations
+
+- The cookie is HttpOnly, but `GET /api/instance-auth/token` returns the token to any
+  caller that already holds the cookie. Script running on an allowed web origin (an XSS
+  in the web app) can therefore `fetch` the token with `credentials: "include"` and read
+  it. HttpOnly protects the cookie, not the token. The window is narrowed by the CORS
+  allow-list and by `CSP: sandbox` on served chat files.
+- Like the operator token, the instance token is no boundary against the same OS user:
+  anything running as that user can read `~/.config/zibby/instance-token`.

@@ -1,5 +1,6 @@
 import { initContract } from "@ts-rest/core";
 import { z } from "zod";
+import { ErrorSchema } from "../common.schema";
 
 const c = initContract();
 
@@ -36,13 +37,18 @@ export const instanceAuthContract = c.router(
       path: "/instance-auth/session",
       headers: z.object({ [INSTANCE_TOKEN_HEADER]: z.string().min(1) }),
       body: c.noBody(),
-      responses: { 200: OkSchema, 401: InstanceAuthErrorSchema },
+      // 503: no token could be resolved on this machine (never an empty cookie).
+      responses: { 200: OkSchema, 401: InstanceAuthErrorSchema, 503: ErrorSchema },
       summary: "Pair this browser: sets the HttpOnly instance-token cookie",
     },
     getInstanceToken: {
       method: "GET",
       path: "/instance-auth/token",
-      responses: { 200: z.object({ token: z.string() }), 401: InstanceAuthErrorSchema },
+      responses: {
+        200: z.object({ token: z.string().min(1) }),
+        401: InstanceAuthErrorSchema,
+        503: ErrorSchema,
+      },
       summary: "The instance token, so a paired browser can copy it to another device",
     },
   },

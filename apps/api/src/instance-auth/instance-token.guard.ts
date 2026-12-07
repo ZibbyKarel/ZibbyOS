@@ -35,6 +35,31 @@ function cookieValue(raw: string | undefined): string | undefined {
   }
 }
 
+export type RequestHeaders = Record<string, string | string[] | undefined>;
+
+/**
+ * The token a request presents: the `x-zibby-instance-token` header, else (unless
+ * `headerOnly`) the `zibby_instance` cookie. A present header always wins, even a wrong one.
+ */
+export function presentedToken(
+  headers: RequestHeaders,
+  { headerOnly = false }: { headerOnly?: boolean } = {},
+): string | undefined {
+  const header = headers[INSTANCE_TOKEN_HEADER];
+  if (typeof header === "string") return header;
+  const cookie = headers.cookie;
+  if (headerOnly || typeof cookie !== "string") return undefined;
+  return cookieValue(COOKIE_RE.exec(cookie)?.[1]);
+}
+
+/** The instance 401 (the web tells it from an operator-token 401 by `code`). */
+export function instanceTokenRequired(): UnauthorizedException {
+  return new UnauthorizedException({
+    message: "This ZibbyOS instance requires its access token.",
+    code: INSTANCE_TOKEN_ERROR_CODE,
+  });
+}
+
 /**
  * The outer layer (todo-39): every route needs this machine's instance token, as the
  * `x-zibby-instance-token` header or the `zibby_instance` cookie. No loopback bypass
@@ -53,21 +78,8 @@ export class InstanceTokenGuard implements CanActivate {
       context.getClass(),
     ]);
     if (skip) return true;
-    const req = context
-      .switchToHttp()
-      .getRequest<{ headers: Record<string, string | string[] | undefined> }>();
-    const header = req.headers[INSTANCE_TOKEN_HEADER];
-    const cookie = req.headers.cookie;
-    const got =
-      typeof header === "string"
-        ? header
-        : typeof cookie === "string"
-          ? cookieValue(COOKIE_RE.exec(cookie)?.[1])
-          : undefined;
-    if (tokensMatch(this.tokens.token(), got)) return true;
-    throw new UnauthorizedException({
-      message: "This ZibbyOS instance requires its access token.",
-      code: INSTANCE_TOKEN_ERROR_CODE,
-    });
+    const req = context.switchToHttp().getRequest<{ headers: RequestHeaders }>();
+    if (tokensMatch(this.tokens.token(), presentedToken(req.headers))) return true;
+    throw instanceTokenRequired();
   }
 }
