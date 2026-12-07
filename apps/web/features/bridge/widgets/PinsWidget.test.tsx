@@ -40,10 +40,15 @@ describe("PinsWidget", () => {
   it("lists page, workflow and agent pins in pin order as launcher tiles, the kind in the tooltip", () => {
     renderWithProviders(<PinsWidget {...props} />);
     const rows = screen.getAllByTestId(LauncherTileTestId.Root);
-    expect(rows.map((r) => r.textContent)).toEqual([
+    expect(screen.getAllByTestId(LauncherTileTestId.Label).map((r) => r.textContent)).toEqual([
       "Pull Requests",
       "Coloring book",
       "gone-agent",
+    ]);
+    expect(screen.getAllByTestId(LauncherTileTestId.Order).map((r) => r.textContent)).toEqual([
+      "1",
+      "2",
+      "3",
     ]);
     expect(rows.map((r) => r.getAttribute("title"))).toEqual([
       "Pull Requests · Stránka",

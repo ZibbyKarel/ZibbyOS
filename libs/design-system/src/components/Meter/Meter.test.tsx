@@ -24,4 +24,10 @@ describe("Meter", () => {
     expect(screen.queryByTestId(MeterTestId.Bar)).toBeNull();
     expect(screen.getByTestId(MeterTestId.Note)).toHaveTextContent("runs out in 2 h");
   });
+
+  it("budget variant adds the 85 % mark", () => {
+    const { container } = render(<Meter budget label="x" pct={90} tone="hot" value="90 %" />);
+    expect(screen.getByTestId(MeterTestId.Bar)).toHaveClass("h-[6px]");
+    expect(container.querySelector("[aria-hidden]")).not.toBeNull();
+  });
 });

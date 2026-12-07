@@ -8,6 +8,7 @@ export enum ReadingItemTestId {
   Text = "reading-item-text",
   Sub = "reading-item-sub",
   Action = "reading-item-action",
+  Glyph = "reading-item-glyph",
 }
 
 export interface ReadingItemProps {
@@ -15,6 +16,10 @@ export interface ReadingItemProps {
   text: ReactNode;
   /** Quiet source line under the text. */
   sub?: ReactNode;
+  /** Hanging marker in an 18px mono column before the text (`?`, `✓`). */
+  glyph?: ReactNode;
+  /** Colours the glyph emerald (a decision). */
+  glyphDone?: boolean;
   /** Muted text (answered / agreed). */
   muted?: boolean;
   /** A quiet trailing control — a real link/button, a sibling of the open area. */
@@ -29,6 +34,8 @@ export interface ReadingItemProps {
 export function ReadingItem({
   text,
   sub,
+  glyph,
+  glyphDone = false,
   muted = false,
   action,
   rowKey,
@@ -59,6 +66,18 @@ export function ReadingItem({
       data-rk={rowKey}
       data-testid={ReadingItemTestId.Root}
     >
+      {glyph ? (
+        <span
+          aria-hidden
+          className={cn(
+            "w-[18px] flex-none pt-[calc(var(--rowpad)+4px)] text-center font-mono text-[12px] leading-[1.5]",
+            glyphDone ? "text-[color:var(--color-state-done)]" : "text-ink-3",
+          )}
+          data-testid={ReadingItemTestId.Glyph}
+        >
+          {glyph}
+        </span>
+      ) : null}
       {onClick ? (
         <button
           aria-pressed={selected}

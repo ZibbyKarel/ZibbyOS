@@ -752,6 +752,8 @@ export { Meter, MeterTestId } from "./components/Meter/Meter";
 export type { MeterProps, MeterTone } from "./components/Meter/Meter";
 export { FeedRow, FeedRowTestId } from "./components/FeedRow/FeedRow";
 export type { FeedRowProps } from "./components/FeedRow/FeedRow";
+export { HealthStrip, ServiceRow, ServiceRowTestId } from "./components/ServiceRow/ServiceRow";
+export type { HealthStripProps, ServiceRowProps } from "./components/ServiceRow/ServiceRow";
 export { ReadingItem, ReadingItemTestId } from "./components/ReadingItem/ReadingItem";
 export type { ReadingItemProps } from "./components/ReadingItem/ReadingItem";
 export {
@@ -799,8 +801,16 @@ export type {
 } from "./components/StatusRail/StatusRail";
 export { BoardSection, BoardSectionTestId } from "./components/BoardSection/BoardSection";
 export type { BoardSectionProps } from "./components/BoardSection/BoardSection";
-export { Tile, TileGrid, TileGridTestId } from "./components/TileGrid/TileGrid";
-export type { TileGridProps, TileProps } from "./components/TileGrid/TileGrid";
+export { Tile, TileDot, TileGrid, TileGridTestId } from "./components/TileGrid/TileGrid";
+export type {
+  TileDotProps,
+  TileDotShape,
+  TileDotTone,
+  TileGridProps,
+  TileProps,
+} from "./components/TileGrid/TileGrid";
+export { TimelineRow, TimelineRowTestId } from "./components/TimelineRow/TimelineRow";
+export type { TimelineRowProps } from "./components/TimelineRow/TimelineRow";
 export { TimelineAxis, TimelineAxisTestId } from "./components/TimelineAxis/TimelineAxis";
 export type { TimelineAxisProps, TimelinePoint } from "./components/TimelineAxis/TimelineAxis";
 export {
@@ -1235,3 +1245,21 @@ export { SettingsDuration, SettingsDurationTestId } from "./components/SettingsD
 export type { SettingsDurationProps } from "./components/SettingsDuration";
 export { SettingsTable, SettingsTableTestId } from "./components/SettingsTable";
 export type { SettingsTableProps, SettingsTableRow } from "./components/SettingsTable";
+export {
+  DecisionCardStack,
+  DecisionCardStackTestId,
+} from "./components/DecisionCardStack/DecisionCardStack";
+export type { DecisionCardStackProps } from "./components/DecisionCardStack/DecisionCardStack";
+export { WideSplit, WideSplitTestId } from "./components/WideSplit/WideSplit";
+export type { WideSplitProps } from "./components/WideSplit/WideSplit";
+export { StickyLabel, StickyLabelTestId } from "./components/StickyLabel/StickyLabel";
+export type { StickyLabelProps } from "./components/StickyLabel/StickyLabel";
+export {
+  UsageBox,
+  UsageGauge,
+  UsageGauges,
+  UsageTable,
+  UsageTableRow,
+  UsageBlockTestId,
+} from "./components/UsageBlock/UsageBlock";
+export type { UsageGaugeProps } from "./components/UsageBlock/UsageBlock";

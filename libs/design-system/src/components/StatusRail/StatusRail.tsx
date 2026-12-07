@@ -61,15 +61,32 @@ export interface StatusRailProps {
   children?: ReactNode;
 }
 
-/** The vertical axis: its `StatusRailItem`s are joined by a hairline between their dots (outside it, items stand alone). */
+/**
+ * The vertical axis: one hairline runs through every section it wraps (items, "now" line, park
+ * blocks, section labels); each item's node sits on it and cuts it with a ring of the frame's bg.
+ */
 export function StatusRail({ children }: StatusRailProps) {
   return (
     <div
-      className="flex flex-col px-[16px] py-[2px] [&>*:not(:last-child)_[data-rail-line]]:block"
+      className="relative pb-[6px] pl-[34px] pr-[10px] before:absolute before:bottom-[14px] before:left-[21px] before:top-[8px] before:w-px before:bg-line-2 before:content-['']"
       data-testid={StatusRailTestId.Root}
     >
       {children}
     </div>
+  );
+}
+
+/** A state dot placed on the rail axis (left of the content column), with a ring that cuts the axis. */
+function RailNode({ top, children }: { top: string; children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "absolute -left-[17px] z-[1] inline-flex rounded-full shadow-[0_0_0_4px_var(--color-t1-under)]",
+        top,
+      )}
+    >
+      {children}
+    </span>
   );
 }
 
@@ -84,6 +101,10 @@ export interface StatusRailItemProps {
   time?: ReactNode;
   /** Quieter title (finished rows). */
   dim?: boolean;
+  /** A live run as a bordered card (state chip, step line, `children` as the progress row). */
+  card?: boolean;
+  /** Rose word before the title of a failed row (colour is never the only signal). */
+  tag?: ReactNode;
   /** Extra content under the sub line (e.g. a progress bar). */
   children?: ReactNode;
   /** Unique row key (`data-rk`) — keyboard navigation and the sheet anchor use it. */
@@ -95,7 +116,7 @@ export interface StatusRailItemProps {
   actions?: ReactNode;
 }
 
-/** One rail entry: state dot on the axis, title + sub, mono time. A button when clickable. */
+/** One rail entry: node on the axis, title + sub, mono time. A button when clickable. */
 export function StatusRailItem({
   tone,
   toneLabel,
@@ -103,6 +124,8 @@ export function StatusRailItem({
   sub,
   time,
   dim = false,
+  card = false,
+  tag,
   children,
   rowKey,
   selected = false,
@@ -114,8 +137,12 @@ export function StatusRailItem({
     <Tag
       aria-pressed={onClick ? selected : undefined}
       className={cn(
-        "relative grid w-full grid-cols-[28px_minmax(0,1fr)_auto] items-start gap-[8px] rounded-[8px] py-[var(--rowpad)] pr-[4px] text-left",
-        onClick && cn("cursor-pointer appearance-none hover:bg-ink/[0.03]", focusRingInset),
+        "relative w-full text-left",
+        card
+          ? "mb-[8px] flex flex-col rounded-[9px] border border-solid border-line bg-ink/[0.025] px-[12px] pb-[12px] pt-[11px]"
+          : "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-[10px] rounded-[6px] py-[5px] text-[12.5px]",
+        onClick &&
+          cn("cursor-pointer appearance-none", !card && "hover:bg-ink/[0.03]", focusRingInset),
         selected && "ring-2 ring-inset ring-accent",
       )}
       data-rk={rowKey}
@@ -123,32 +150,52 @@ export function StatusRailItem({
       onClick={onClick}
       type={onClick ? "button" : undefined}
     >
-      <span className="flex justify-center pt-[6px]">
+      <RailNode top={card ? "top-[15px]" : "top-[11px]"}>
         <StateDot label={toneLabel} tone={tone} />
-      </span>
-      {/* Connector to the next item's dot — shown by `StatusRail`, never after its last item. */}
-      <span
-        aria-hidden
-        data-rail-line
-        className="absolute bottom-[calc(-1*var(--rowpad)-2px)] left-[13.5px] top-[calc(var(--rowpad)+18px)] hidden w-px bg-line-2"
-      />
+      </RailNode>
       <span className="flex min-w-0 flex-col">
         <span
-          className={cn("block min-w-0 truncate text-body", dim ? "text-ink-2" : "text-ink")}
+          className={cn(
+            "block min-w-0 truncate text-[13px]",
+            card && "pr-[60px] font-medium",
+            dim ? "text-ink-2" : "text-ink",
+          )}
           data-testid={StatusRailTestId.Title}
         >
+          {tag ? (
+            <span className="float-right ml-[8px] text-[11px] text-state-err">{tag}</span>
+          ) : null}
           {title}
         </span>
-        {sub ? (
-          <span className="block truncate text-meta text-ink-3" data-testid={StatusRailTestId.Sub}>
+        {card && toneLabel ? (
+          <span className="mt-[2px] flex min-w-0 items-center gap-[6px] text-[12px] text-ink-2">
+            <span className="inline-flex h-[18px] flex-none items-center rounded-full border border-solid border-line-2 px-[7px] text-[11px]">
+              {toneLabel}
+            </span>
+            {sub ? (
+              <span className="min-w-0 truncate" data-testid={StatusRailTestId.Sub}>
+                {sub}
+              </span>
+            ) : null}
+          </span>
+        ) : sub ? (
+          <span
+            className="block truncate text-[11.5px] text-ink-3"
+            data-testid={StatusRailTestId.Sub}
+          >
             {sub}
           </span>
         ) : null}
-        {children}
+        {children ? (
+          <span className="mt-[9px] grid grid-cols-[minmax(0,1fr)_auto] items-center gap-[10px] text-[11.5px] text-ink-3">
+            {children}
+          </span>
+        ) : null}
       </span>
       <span
         className={cn(
           "whitespace-nowrap pt-[2px] font-mono text-mono tabular-nums text-ink-3",
+          card && "absolute right-[12px] top-[11px]",
           actions && "group-focus-within/item:invisible group-hover/item:invisible",
         )}
         data-testid={StatusRailTestId.Time}
@@ -162,7 +209,10 @@ export function StatusRailItem({
     <div className="group/item relative">
       {row}
       <span
-        className="absolute right-[4px] top-[calc(var(--rowpad)-4px)] hidden items-center gap-[2px] group-focus-within/item:flex group-hover/item:flex"
+        className={cn(
+          "absolute flex items-center gap-[1px] opacity-0 transition-opacity duration-150 group-focus-within/item:opacity-100 group-hover/item:opacity-100",
+          card ? "right-[6px] top-[6px]" : "right-[4px] top-[1px]",
+        )}
         data-testid={StatusRailTestId.ItemActions}
       >
         {actions}
@@ -182,16 +232,15 @@ export interface StatusRailNowProps {
   children?: ReactNode;
 }
 
-/** The "Now" block at the top of a status rail: a softly tinted box with the running rows or one idle line. */
+/** The "Now" block at the top of a status rail: the running cards or one idle line on the axis. */
 export function StatusRailNow({ label, tone = "idle", aside, children }: StatusRailNowProps) {
   return (
-    <div
-      className="mx-[16px] mb-[4px] mt-[2px] flex flex-col rounded-[8px] bg-ink/[0.025] px-[6px] py-[2px]"
-      data-testid={StatusRailTestId.Now}
-    >
+    <div className="flex flex-col" data-testid={StatusRailTestId.Now}>
       {label ? (
-        <span className="flex items-center gap-[8px] px-[4px] py-[6px] text-meta text-ink-2">
-          <StateDot tone={tone} />
+        <span className="relative flex items-center gap-[8px] py-[5px] text-[12.5px] text-ink-2">
+          <RailNode top="top-[11px]">
+            <StateDot tone={tone} />
+          </RailNode>
           <span className="min-w-0 flex-1 truncate">{label}</span>
           {aside ? (
             <span
@@ -224,7 +273,7 @@ export interface StatusRailParkProps {
   onClick?: () => void;
 }
 
-/** A parked / waiting-for-you run: an amber action block (title, why, actions). */
+/** A parked / waiting-for-you run: an amber action block (title, why, actions) with its node on the axis. */
 export function StatusRailPark({
   title,
   sub,
@@ -240,7 +289,7 @@ export function StatusRailPark({
   return (
     <div
       className={cn(
-        "mx-[16px] my-[4px] rounded-[9px] border border-solid border-[color-mix(in_srgb,var(--color-accent)_16%,transparent)] bg-[color-mix(in_srgb,var(--color-accent)_6%,transparent)]",
+        "relative mb-[8px] rounded-[9px] border border-solid border-[color-mix(in_srgb,var(--color-accent)_22%,transparent)] bg-[color-mix(in_srgb,var(--color-accent)_7%,transparent)]",
         selected && "ring-2 ring-accent",
       )}
       data-testid={StatusRailTestId.Park}
@@ -248,7 +297,7 @@ export function StatusRailPark({
       <Tag
         aria-pressed={onClick ? selected : undefined}
         className={cn(
-          "flex w-full flex-col rounded-[9px] px-[12px] pb-[6px] pt-[10px] text-left",
+          "flex w-full flex-col rounded-[9px] px-[12px] pb-[2px] pt-[11px] text-left",
           onClick && cn("cursor-pointer appearance-none", focusRingInset),
         )}
         data-rk={rowKey}
@@ -256,8 +305,10 @@ export function StatusRailPark({
         onClick={onClick}
         type={onClick ? "button" : undefined}
       >
-        <span className="flex min-w-0 items-center gap-[8px] text-body font-medium text-ink">
+        <RailNode top="top-[15px]">
           <StateDot label={toneLabel} tone="blocked" />
+        </RailNode>
+        <span className="flex min-w-0 items-baseline gap-[8px] text-[13px] font-medium text-ink">
           <span className="min-w-0 flex-1 truncate" data-testid={StatusRailTestId.Title}>
             {title}
           </span>
@@ -272,7 +323,7 @@ export function StatusRailPark({
         </span>
         {sub ? (
           <span
-            className="block truncate pl-[16px] text-meta text-ink-3"
+            className="block truncate text-[11.5px] text-ink-3"
             data-testid={StatusRailTestId.Sub}
           >
             {sub}
@@ -280,7 +331,7 @@ export function StatusRailPark({
         ) : null}
         {why ? (
           <span
-            className="mt-[6px] block pl-[16px] text-meta text-ink-2 [text-wrap:pretty]"
+            className="mt-[5px] block text-[12.5px] text-ink-2 [text-wrap:pretty]"
             data-testid={StatusRailTestId.ParkWhy}
           >
             {why}
@@ -289,7 +340,7 @@ export function StatusRailPark({
       </Tag>
       {actions ? (
         <div
-          className="flex flex-wrap gap-[6px] px-[12px] pb-[10px] pl-[28px] pt-[4px]"
+          className="flex flex-wrap gap-[6px] px-[12px] pb-[11px] pt-[10px]"
           data-testid={StatusRailTestId.ParkActions}
         >
           {actions}

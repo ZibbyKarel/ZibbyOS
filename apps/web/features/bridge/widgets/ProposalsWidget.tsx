@@ -14,7 +14,10 @@ import {
   Button,
   Container,
   DecisionCard,
+  DecisionCardStack,
   HoldButton,
+  Icon,
+  Spacer,
   Stack,
   type SubNavLinkComponent,
   TextAreaField,
@@ -190,11 +193,11 @@ export function ProposalsWidget({ onEmptyChange, onCountChange }: BridgeWidgetPr
     );
   }
   return (
-    <>
+    <DecisionCardStack moreLabel={(n) => `+${n}`}>
       {proposals.map((p) => (
         <ProposalRow key={p.id} now={now} proposal={p} />
       ))}
-    </>
+    </DecisionCardStack>
   );
 }
 
@@ -339,6 +342,20 @@ function ProposalRow({ proposal, now }: ProposalRowProps) {
           {t("edit")}
         </Button>
       ) : null}
+      {provenance ? (
+        <>
+          <Spacer grow />
+          <TextLink
+            data-testid={ProposalsWidgetTestId.Provenance}
+            href={provenance.href}
+            linkComponent={Link as SubNavLinkComponent}
+          >
+            <BoardText underline kind="rowMeta" tone="ink2">
+              {t(`provenance.${provenance.kind}`)}
+            </BoardText>
+          </TextLink>
+        </>
+      ) : null}
     </>
   );
 
@@ -404,20 +421,10 @@ function ProposalRow({ proposal, now }: ProposalRowProps) {
           </BoardText>
         </BoardLine>
         <BoardLine wrap gap="6">
+          <Icon name="clock" size="xs" />
           <BoardText data-testid={ProposalsWidgetTestId.Expiry} kind="rowMeta">
             {t("expires", { days: proposalExpiryDays(proposal.expiresAt, now) })}
           </BoardText>
-          {provenance ? (
-            <TextLink
-              data-testid={ProposalsWidgetTestId.Provenance}
-              href={provenance.href}
-              linkComponent={Link as SubNavLinkComponent}
-            >
-              <BoardText underline kind="rowMeta" tone="ink2">
-                {t(`provenance.${provenance.kind}`)}
-              </BoardText>
-            </TextLink>
-          ) : null}
         </BoardLine>
         {decide.isError || createAutomation.isError || createGoal.isError ? (
           <span data-testid={ProposalsWidgetTestId.RowError} role="alert">

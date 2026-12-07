@@ -31,4 +31,27 @@ describe("TimelineAxis", () => {
     render(<TimelineAxis label="x" markers={[{ at: 2, label: "late" }]} />);
     expect(screen.getByTestId(TimelineAxisTestId.Marker)).toHaveStyle({ left: "100%" });
   });
+
+  it("draws the night band and now label; highlight dims the other markers", () => {
+    render(
+      <TimelineAxis
+        highlight="a"
+        label="x"
+        markers={[
+          { at: 0.2, label: "A", id: "a", kind: "system" },
+          { at: 0.4, label: "B", id: "b" },
+          { at: 0, label: "C", kind: "running", id: "c" },
+        ]}
+        night={{ from: 0.25, to: 0.5 }}
+        nowLabel="12:11"
+      />,
+    );
+    expect(screen.getByTestId(TimelineAxisTestId.Night)).toHaveStyle({ left: "25%", width: "25%" });
+    expect(screen.getByText("12:11")).toBeInTheDocument();
+    const [a, b, c] = screen.getAllByTestId(TimelineAxisTestId.Marker);
+    expect(a).toHaveAttribute("data-kind", "system");
+    expect(a).not.toHaveClass("opacity-30");
+    expect(b).toHaveClass("opacity-30");
+    expect(c).toHaveAttribute("data-kind", "running");
+  });
 });

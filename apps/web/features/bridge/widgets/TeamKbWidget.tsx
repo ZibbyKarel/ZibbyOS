@@ -3,6 +3,8 @@
 import type { TeamKbDigestItem } from "@zibby/contracts";
 import {
   Button,
+  Card,
+  CardContent,
   Container,
   ReadingItem,
   SectionLabel,
@@ -136,14 +138,19 @@ export function TeamKbWidgetSettings({ draft, onChange }: WidgetSettingsProps) {
   );
 }
 
+/** Empty state as a dashed hint card. */
 function Note({ testId, children }: { testId: string; children: string }) {
   return (
     <Container padding={["100", "150"]}>
-      <span data-testid={testId}>
-        <Typography size="sm" type="note" variant="tertiary">
-          {children}
-        </Typography>
-      </span>
+      <Card background="background" borderStyle="dashed" radius="default">
+        <CardContent padding="200">
+          <span data-testid={testId}>
+            <Typography size="sm" type="note" variant="secondary">
+              {children}
+            </Typography>
+          </span>
+        </CardContent>
+      </Card>
     </Container>
   );
 }
@@ -176,7 +183,7 @@ function Group({
   return (
     <div data-testid={testId}>
       <Container padding={["100", "150"]}>
-        <SectionLabel>{title}</SectionLabel>
+        <SectionLabel caps>{title}</SectionLabel>
       </Container>
       {items.map((item, i) => {
         // One note can source several items: the key is per item, the sheet per note.
@@ -196,6 +203,8 @@ function Group({
                 </Button>
               ) : undefined
             }
+            glyph={group === "questions" ? "?" : "✓"}
+            glyphDone={group === "decisions"}
             key={key}
             muted={group === "decisions"}
             onClick={() =>

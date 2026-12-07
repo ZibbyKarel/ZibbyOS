@@ -4437,9 +4437,11 @@
         "spend": "Výdaje za měsíc",
         "onYou": "Review na tebe",
         "failing": "CI selhává",
-        "conflict": "Konflikt"
+        "conflict": "Konflikt",
+        "spendOf": "z ${cap} · {pct} %"
       },
       "briefing": {
+        "colophon": "Napsáno {time}",
         "kicker": "{date} · {time}",
         "label": "Dnešek",
         "calm": "Klidný den.",
@@ -4455,6 +4457,7 @@
         "add": "Přidat",
         "implementLabel": "Implementovat „{name}“",
         "openInSlack": "Otevřít ve Slacku",
+        "emptyPaper": "Prázdný papír.",
         "doneLabel": "Hotovo: „{name}“",
         "deleteLabel": "Smazat „{name}“"
       },
@@ -4630,6 +4633,7 @@
       "notes": {
         "empty": "Zatím nic nepřipnuto. Přes + vyber poznámky z mozku.",
         "emptyVault": "V mozku nejsou žádné poznámky.",
+        "browseBanner": "Celý vault · klik na špendlík připne",
         "treeLabel": "Připnuté poznámky"
       },
       "connectedServices": {

@@ -7,17 +7,19 @@ export enum TileGridTestId {
   Tile = "tile-grid-tile",
   Title = "tile-grid-title",
   Sub = "tile-grid-sub",
+  Status = "tile-grid-status",
+  Dot = "tile-grid-dot",
 }
 
 export interface TileGridProps {
   children?: ReactNode;
 }
 
-/** Tile grid species: tiles keep their natural width (names are never cut) and wrap, each row growing to fill it. */
+/** Tile mosaic: auto-fill columns of at least 170px, each row growing to fill the width. */
 export function TileGrid({ children }: TileGridProps) {
   return (
     <div
-      className="flex flex-wrap gap-[8px] px-[6px] pb-[10px] pt-[4px]"
+      className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,170px),1fr))] gap-[14px] px-[12px] pb-[12px] pt-[4px]"
       data-testid={TileGridTestId.Root}
     >
       {children}
@@ -25,11 +27,63 @@ export function TileGrid({ children }: TileGridProps) {
   );
 }
 
+export type TileDotShape = "solid" | "hollow" | "dashed" | "faint";
+export type TileDotTone = "ok" | "bad" | "run" | "idle";
+
+const dotTone: Record<TileDotTone, string> = {
+  ok: "var(--color-state-done)",
+  bad: "var(--color-state-err)",
+  run: "var(--color-state-think)",
+  idle: "var(--color-state-idle)",
+};
+
+export interface TileDotProps {
+  tone: TileDotTone;
+  /** Differs by shape as well as colour: solid, hollow ring, dashed ring, or a faint fill. */
+  shape?: TileDotShape;
+  /** Sky pulse for a live state. */
+  pulse?: boolean;
+  /** Accessible name; without it the dot is decorative. */
+  label?: string;
+}
+
+/** The 9px status dot of a tile's bottom row. */
+export function TileDot({ tone, shape = "solid", pulse = false, label }: TileDotProps) {
+  const color = dotTone[tone];
+  return (
+    <span
+      aria-hidden={label ? undefined : true}
+      aria-label={label}
+      className={cn(
+        "box-border inline-block size-[9px] flex-none rounded-full",
+        pulse && "animate-pulse motion-reduce:animate-none",
+        shape === "hollow" && "border-[1.5px] border-solid",
+        shape === "dashed" && "border-[1.5px] border-dashed",
+      )}
+      data-shape={shape}
+      data-testid={TileGridTestId.Dot}
+      role={label ? "img" : undefined}
+      style={{
+        background:
+          shape === "hollow" || shape === "dashed"
+            ? "transparent"
+            : shape === "faint"
+              ? "color-mix(in srgb, var(--color-ink) 15%, transparent)"
+              : color,
+        borderColor: shape === "hollow" || shape === "dashed" ? color : undefined,
+      }}
+      title={label}
+    />
+  );
+}
+
 export interface TileProps {
   /** Project / entity mark (logo or monogram) shown before the title. */
   logo?: ReactNode;
-  /** Leading state glyph (a `StateDot`). */
+  /** Leading status glyph of the bottom row (a `TileDot`). */
   lead?: ReactNode;
+  /** Status word next to the dot in the bottom row. */
+  statusLabel?: string;
   title: string;
   /** Mono second line (branch). */
   sub?: ReactNode;
@@ -41,10 +95,11 @@ export interface TileProps {
   onClick?: () => void;
 }
 
-/** One tile: dot + title, mono sub line. A button when clickable. */
+/** One tile: mark + title over a mono branch, then a hairline-separated status row. A button when clickable. */
 export function Tile({
   logo,
   lead,
+  statusLabel,
   title,
   sub,
   alert = false,
@@ -57,10 +112,10 @@ export function Tile({
     <Tag
       aria-pressed={onClick ? selected : undefined}
       className={cn(
-        "flex min-w-[140px] flex-auto flex-col gap-[3px] whitespace-nowrap rounded-[9px] border border-solid px-[12px] py-[10px] text-left",
+        "flex w-full min-w-0 flex-col gap-[12px] rounded-[10px] border border-solid p-[14px] text-left",
         alert
-          ? "border-[color-mix(in_srgb,var(--color-state-err)_32%,transparent)] bg-[color-mix(in_srgb,var(--color-state-err)_7%,transparent)]"
-          : "border-line bg-ink/[0.025] hover:border-line-2",
+          ? "border-[color-mix(in_srgb,var(--color-state-err)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-state-err)_8%,transparent)]"
+          : "border-line-2 bg-panel-2",
         onClick && cn("cursor-pointer appearance-none", focusRingInset),
         selected && "ring-2 ring-inset ring-accent",
       )}
@@ -70,20 +125,34 @@ export function Tile({
       onClick={onClick}
       type={onClick ? "button" : undefined}
     >
-      <span className="flex items-center gap-[8px] text-body font-medium text-ink">
+      <span className="flex min-w-0 items-center gap-[9px]">
         {logo ? <span className="flex flex-none">{logo}</span> : null}
-        <span data-testid={TileGridTestId.Title}>{title}</span>
-        {lead ? <span className="ml-auto flex flex-none pl-[6px]">{lead}</span> : null}
+        <span className="min-w-0 text-[12.5px] leading-[1.25] font-medium text-ink">
+          <span className="block" data-testid={TileGridTestId.Title}>
+            {title}
+          </span>
+          {sub ? (
+            <span
+              className={cn(
+                "block font-mono text-[10.5px] font-normal",
+                alert ? "text-[var(--color-state-err)]" : "text-ink-3",
+              )}
+              data-testid={TileGridTestId.Sub}
+            >
+              {sub}
+            </span>
+          ) : null}
+        </span>
       </span>
-      {sub ? (
+      {lead || statusLabel ? (
         <span
           className={cn(
-            "block font-mono text-[11px] leading-[16px]",
-            alert ? "text-[var(--color-state-err)]" : "text-ink-3",
+            "flex items-center gap-[7px] border-t border-solid border-line pt-[10px] text-[11.5px]",
+            alert ? "text-[var(--color-state-err)]" : "text-ink-2",
           )}
-          data-testid={TileGridTestId.Sub}
         >
-          {sub}
+          {lead}
+          {statusLabel ? <span data-testid={TileGridTestId.Status}>{statusLabel}</span> : null}
         </span>
       ) : null}
     </Tag>

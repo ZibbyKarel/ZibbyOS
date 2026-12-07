@@ -5,10 +5,9 @@ import {
   BoardSection,
   Icon,
   Stack,
-  type StateTone,
-  StatusRailItem,
   TimelineAxis,
   type TimelinePoint,
+  TimelineRow,
 } from "@zibby/design-system";
 import { useLocale, useTranslations } from "next-intl";
 import { type ReactNode, useMemo, useState } from "react";
@@ -34,27 +33,25 @@ export enum AutomationRunsWidgetTestId {
 }
 
 /** todo-7: shield for a system automation, user for a user one — neutral ink (colour = state only). */
-function AutomationTitle({ rowKey, automation }: { rowKey: string; automation: AutomationView }) {
+function AutomationIcon({ rowKey, automation }: { rowKey: string; automation: AutomationView }) {
   const t = useTranslations("bridge.widgets.automationRuns.kind");
   const label = t(automation.system ? "system" : "user");
   return (
-    <>
-      {/* Inline: `Icon` is a block, so a plain span would wrap the title onto a second line. */}
-      <Stack
-        inline
-        aria-label={label}
-        as="span"
-        data-kind={automation.system ? "system" : "user"}
-        data-testid={`${AutomationRunsWidgetTestId.Kind}-${rowKey}`}
-        role="img"
-        title={label}
-      >
-        <Icon name={automation.system ? "shield" : "user"} size="xs" tone="faint" />
-      </Stack>{" "}
-      {automation.name ?? automation.id}
-    </>
+    <Stack
+      inline
+      aria-label={label}
+      as="span"
+      data-kind={automation.system ? "system" : "user"}
+      data-testid={`${AutomationRunsWidgetTestId.Kind}-${rowKey}`}
+      role="img"
+      title={label}
+    >
+      <Icon name={automation.system ? "shield" : "user"} size="xs" tone="faint" />
+    </Stack>
   );
 }
+
+const nameOf = (a: AutomationView) => a.name ?? a.id;
 
 /** Clock hours labelled under the 24 h axis. */
 const TICK_HOURS = [0, 6, 12, 18];
@@ -137,6 +134,7 @@ export function AutomationRunsWidget({
   const { runs: allRuns } = useRunsQuery();
   const { data: automations, isPending } = useAutomationsQuery();
   const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const [hovered, setHovered] = useState<string | null>(null);
 
   const hhmm = useMemo(
     () =>
@@ -227,17 +225,33 @@ export function AutomationRunsWidget({
       at: ((((h * 60 - cur) % 1440) + 1440) % 1440) / 1440,
       label: String(h).padStart(2, "0"),
     }));
+    const busyIds = new Set([
+      ...running.map((r) => r.automationId),
+      ...firing.map((f) => f.automation.id),
+    ]);
     const markers: TimelinePoint[] = (automations ?? []).flatMap((a) => {
       if (!a.enabled || a.trigger.type !== "cron") return [];
       const failed = automationRowState(a, undefined, latestRunOf.get(a.id), now).kind === "failed";
-      return cronSlots(a.trigger.expr, now).map((at) => ({
+      const slots = cronSlots(a.trigger.expr, now).map((at) => ({
         at: (at - now) / (HORIZON_MINUTES * 60_000),
-        label: `${hhmm.format(at)} · ${a.name ?? a.id}`,
+        label: `${hhmm.format(at)} · ${nameOf(a)}`,
         error: failed,
+        kind: a.system ? ("system" as const) : ("user" as const),
+        id: a.id,
       }));
+      // A running automation also shows a violet diamond at "now".
+      return busyIds.has(a.id)
+        ? [{ at: 0, label: nameOf(a), kind: "running" as const, id: a.id }, ...slots]
+        : slots;
     });
-    return { ticks, markers };
-  }, [automations, latestRunOf, now, hhmm]);
+    // Night band 00–06 on the axis (clipped to the window; already inside it → from now).
+    const toNight = ((((0 - cur) % 1440) + 1440) % 1440) / 1440;
+    const night =
+      cur < 360
+        ? { from: 0, to: (360 - cur) / 1440 }
+        : { from: toNight, to: Math.min(1, toNight + 360 / 1440) };
+    return { ticks, markers, night, nowLabel: hhmm.format(now) };
+  }, [automations, latestRunOf, now, hhmm, running, firing]);
 
   useWidgetReport(
     {
@@ -266,8 +280,8 @@ export function AutomationRunsWidget({
         onToggle={() => setClosed((c) => ({ ...c, [group]: !c[group] }))}
       />
     );
-  const time = (key: string, at: number) => (
-    <span data-testid={`${AutomationRunsWidgetTestId.Time}-${key}`}>{hhmm.format(at)}</span>
+  const time = (key: string, at: ReactNode) => (
+    <span data-testid={`${AutomationRunsWidgetTestId.Time}-${key}`}>{at}</span>
   );
   const failedNote = (key: string, at: number) => (
     <span data-testid={`${AutomationRunsWidgetTestId.Failed}-${key}`}>
@@ -276,29 +290,34 @@ export function AutomationRunsWidget({
   );
   const row = (
     key: string,
+    automation: AutomationView | undefined,
     automationId: string,
-    tone: StateTone,
     title: ReactNode,
-    sub: ReactNode,
-    at: number,
+    at: ReactNode,
+    extra: { schedule?: ReactNode; failed?: ReactNode } = {},
   ) => (
-    <StatusRailItem
+    <TimelineRow
+      countdown={time(key, at)}
+      failed={extra.failed}
+      icon={automation ? <AutomationIcon automation={automation} rowKey={key} /> : null}
       key={key}
+      onActive={(on) => setHovered(on ? automationId : null)}
       onClick={open(automationId, key)}
       rowKey={key}
+      schedule={extra.schedule}
       selected={selection?.key === key}
-      sub={sub}
-      time={time(key, at)}
       title={title}
-      tone={tone}
     />
   );
 
   return (
     <>
       <TimelineAxis
+        highlight={hovered}
         label={t("axis", { count: axis.markers.length })}
         markers={axis.markers}
+        night={axis.night}
+        nowLabel={axis.nowLabel}
         ticks={axis.ticks}
       />
       {header("running", running.length + firing.length + failed.length)}
@@ -307,54 +326,44 @@ export function AutomationRunsWidget({
           const a = byId.get(r.automationId);
           return row(
             r.key,
+            a,
             r.automationId,
-            r.tone,
-            a ? <AutomationTitle automation={a} rowKey={r.key} /> : r.title,
-            <>
-              {r.step} · <RunElapsed startedAt={r.startedAt} />
-            </>,
-            Date.parse(r.startedAt),
+            a ? nameOf(a) : r.title,
+            <RunElapsed startedAt={r.startedAt} />,
+            { schedule: r.step },
           );
         })}
       {!closed["running"] &&
         firing.map((f) =>
           row(
             f.key,
+            f.automation,
             f.automation.id,
-            "working",
-            <AutomationTitle automation={f.automation} rowKey={f.key} />,
-            <>
-              {f.automation.target.type} · <RunElapsed startedAt={f.startedAt} />
-            </>,
-            Date.parse(f.startedAt),
+            nameOf(f.automation),
+            <RunElapsed startedAt={f.startedAt} />,
+            { schedule: f.automation.target.type },
           ),
         )}
       {!closed["running"] &&
         failed.map((f) =>
-          row(
-            f.key,
-            f.automation.id,
-            "error",
-            <AutomationTitle automation={f.automation} rowKey={f.key} />,
-            <>
-              {f.automation.target.type} · {failedNote(f.key, f.at)}
-            </>,
-            f.at,
-          ),
+          row(f.key, f.automation, f.automation.id, nameOf(f.automation), hhmm.format(f.at), {
+            schedule: f.automation.target.type,
+            failed: failedNote(f.key, f.at),
+          }),
         )}
       {header("upcoming", upcoming.length)}
       {!closed["upcoming"] &&
         upcoming.map((u) =>
           row(
             u.key,
+            u.automation,
             u.automation.id,
-            u.failedAt === undefined ? "idle" : "error",
-            <AutomationTitle automation={u.automation} rowKey={u.key} />,
-            <>
-              {cronLabel(u.expr)} · {relativeLabel(u.at, now, locale)}
-              {u.failedAt !== undefined && <> · {failedNote(u.key, u.failedAt)}</>}
-            </>,
-            u.at,
+            nameOf(u.automation),
+            relativeLabel(u.at, now, locale),
+            {
+              schedule: cronLabel(u.expr),
+              failed: u.failedAt !== undefined ? failedNote(u.key, u.failedAt) : undefined,
+            },
           ),
         )}
     </>

@@ -2,7 +2,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "../../utils/testRender";
-import { Tile, TileGrid, TileGridTestId } from "./TileGrid";
+import { Tile, TileDot, TileGrid, TileGridTestId } from "./TileGrid";
 
 describe("TileGrid", () => {
   it("renders tiles with title, sub and row key", async () => {
@@ -32,6 +32,16 @@ describe("TileGrid", () => {
     );
     expect(screen.getByTestId("logo")).toBeInTheDocument();
     expect(screen.getByTestId(TileGridTestId.Title)).not.toHaveClass("truncate");
+  });
+
+  it("shows a hairline status row with the dot and word only when given", () => {
+    const { rerender } = render(<Tile title="x" />);
+    expect(screen.queryByTestId(TileGridTestId.Status)).toBeNull();
+    rerender(
+      <Tile lead={<TileDot shape="dashed" tone="idle" />} statusLabel="Skipped" title="x" />,
+    );
+    expect(screen.getByTestId(TileGridTestId.Status)).toHaveTextContent("Skipped");
+    expect(screen.getByTestId(TileGridTestId.Dot)).toHaveAttribute("data-shape", "dashed");
   });
 
   it("is static without onClick and has no alert by default", () => {

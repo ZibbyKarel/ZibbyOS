@@ -5,6 +5,7 @@ import {
   Container,
   Dropdown,
   Grid,
+  SectionLabel,
   Stack,
   type SubNavLinkComponent,
   TextLink,
@@ -27,7 +28,7 @@ export enum GoalsWidgetTestId {
   Select = "goals-widget-select",
 }
 
-/** needs-you first, then the busy ones, waiting and held (Manual), done, paused. */
+/** needs-you first, then the busy ones, waiting and held (Manual), done, paused. Equal numbers share a section; a section is labelled by its first status. */
 const STATUS_ORDER: Record<GoalRollupStatus, number> = {
   "needs-you": 0,
   acting: 1,
@@ -68,6 +69,7 @@ export function GoalsWidget({
   onOpen,
 }: BridgeWidgetProps) {
   const t = useTranslations("bridge.widgets.goals");
+  const tg = useTranslations("goals");
   const query = useGoalsQuery();
   const { data: machineConfig } = useMachineConfigQuery();
   const projects = useProjectsQuery().data ?? [];
@@ -107,26 +109,44 @@ export function GoalsWidget({
       </Container>
     );
   }
+  const sections = [...new Set(rows.map((g) => STATUS_ORDER[g.rollup.status]))].map((n) => {
+    const items = rows.filter((g) => STATUS_ORDER[g.rollup.status] === n);
+    return { n, status: items[0]!.rollup.status, items };
+  });
   return (
     <Container padding="100">
-      {/* 1 column while the widget is narrow, more as it widens. */}
-      <Grid data-testid={GoalsWidgetTestId.List} gap="100" minColWidth="260px">
-        {rows.map((g) => {
-          const key = `${widget.id}:${g.id}`;
-          return (
-            <GoalCard
-              goal={g}
-              key={g.id}
-              names={NAMES}
-              onOpen={() => onOpen({ kind: "goal", id: g.id, widgetId: widget.id, key })}
-              otherMachine={!isGoalScopeArmed(g.scope, projects, machineConfig)}
-              rowKey={key}
-              selected={selection?.key === key}
-              size="compact"
-            />
-          );
-        })}
-      </Grid>
+      <Stack data-testid={GoalsWidgetTestId.List} gap="100">
+        {sections.map(({ n, status, items }) => (
+          <Stack gap="75" key={n}>
+            <SectionLabel
+              caps
+              rule
+              count={items.length}
+              tone={status === "needs-you" ? "accent" : "default"}
+            >
+              {tg(`status.${status}`)}
+            </SectionLabel>
+            {/* 1 column while the widget is narrow, more as it widens. */}
+            <Grid gap="100" minColWidth="260px">
+              {items.map((g) => {
+                const key = `${widget.id}:${g.id}`;
+                return (
+                  <GoalCard
+                    goal={g}
+                    key={g.id}
+                    names={NAMES}
+                    onOpen={() => onOpen({ kind: "goal", id: g.id, widgetId: widget.id, key })}
+                    otherMachine={!isGoalScopeArmed(g.scope, projects, machineConfig)}
+                    rowKey={key}
+                    selected={selection?.key === key}
+                    size="compact"
+                  />
+                );
+              })}
+            </Grid>
+          </Stack>
+        ))}
+      </Stack>
     </Container>
   );
 }

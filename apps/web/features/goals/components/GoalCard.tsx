@@ -107,7 +107,9 @@ export function GoalCard({
   return (
     <GoalLoopCard
       actions={actions}
+      badge={size === "compact" && otherMachine ? t("otherMachine") : undefined}
       data-rk={rowKey}
+      dimmed={goal.rollup.status === "paused"}
       max={m.max}
       onOpen={onOpen}
       openLabel={t("card.openAria", name)}

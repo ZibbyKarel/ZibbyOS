@@ -17,6 +17,8 @@ export interface BoardSectionProps {
   /** With `onToggle` the divider is a disclosure button. */
   closed?: boolean;
   onToggle?: () => void;
+  /** Inside a `StatusRail`: no side padding (the rail supplies the gutter). */
+  rail?: boolean;
 }
 
 /** In-widget section divider (`overline` voice + hairline), e.g. "Parked 02". Optionally collapses its section. */
@@ -26,13 +28,15 @@ export function BoardSection({
   tone = "default",
   closed = false,
   onToggle,
+  rail = false,
 }: BoardSectionProps) {
   const Tag = onToggle ? "button" : "div";
   return (
     <Tag
       aria-expanded={onToggle ? !closed : undefined}
       className={cn(
-        "flex w-full items-center gap-[8px] px-[16px] pb-[4px] pt-[12px] text-left text-overline uppercase",
+        "flex w-full items-center gap-[8px] text-left text-overline uppercase",
+        rail ? "pb-[6px] pt-[12px]" : "px-[16px] pb-[4px] pt-[12px]",
         tone === "accent" ? "text-accent-fg" : "text-ink-3",
         onToggle && cn("cursor-pointer appearance-none", focusRingInset),
       )}

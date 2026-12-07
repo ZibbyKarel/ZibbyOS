@@ -26,7 +26,7 @@ describe("BriefingHero", () => {
     expect(screen.getByTestId(BriefingHeroTestId.Lead)).toHaveTextContent("Three things");
     expect(screen.getByTestId(BriefingHeroTestId.Eyebrow)).toHaveTextContent("Sat 14 Nov");
     expect(screen.getByTestId(`${BriefingHeroTestId.Value}-needs`)).toHaveTextContent("03");
-    expect(screen.getByTestId(`${BriefingHeroTestId.Value}-needs`)).toHaveClass("text-display");
+    expect(screen.getByTestId(`${BriefingHeroTestId.Value}-needs`)).toHaveClass("font-mono");
     expect(screen.getByTestId(`${BriefingHeroTestId.Value}-needs`)).toHaveClass("text-accent-fg");
     expect(screen.getByTestId(`${BriefingHeroTestId.Value}-failing`)).toHaveClass("text-state-err");
   });

@@ -2,7 +2,6 @@
 
 import { OPERATOR_QUESTION_ACTION } from "@zibby/contracts";
 import {
-  BoardLine,
   BoardSection,
   BoardText,
   Button,
@@ -225,6 +224,7 @@ export function RunsWidget({
     onOpen({ kind: "approval", id, widgetId: widget.id, key: rowKey });
   const section = (group: string, label: string, count: number, accent = false) => (
     <BoardSection
+      rail
       closed={!!closed[group]}
       count={String(count).padStart(2, "0")}
       label={label}
@@ -251,155 +251,160 @@ export function RunsWidget({
           title={tRuns("stopTitle")}
         />
       )}
-      {active.length === 0 ? (
-        <StatusRailNow
-          aside={
-            Number.isFinite(nextAt) ? t("next", { in: relativeLabel(nextAt, now, locale) }) : null
-          }
-          label={t("nowIdle")}
-        />
-      ) : (
-        <StatusRailNow>
-          {active.map((r) => (
-            <StatusRailItem
+      <StatusRail>
+        {active.length > 0 && section("now", t("group.active"), active.length)}
+        {active.length === 0 ? (
+          <StatusRailNow
+            aside={
+              Number.isFinite(nextAt) ? t("next", { in: relativeLabel(nextAt, now, locale) }) : null
+            }
+            label={t("nowIdle")}
+          />
+        ) : (
+          <StatusRailNow>
+            {active.map((r) => (
+              <StatusRailItem
+                card
+                actions={
+                  <RunHoverActions
+                    actions={runActions}
+                    onStop={setStopTarget}
+                    rowKey={r.key}
+                    run={live.find((x) => x.runId === r.runId)}
+                    title={r.title}
+                  />
+                }
+                key={r.key}
+                onClick={open(r)}
+                rowKey={r.key}
+                selected={selection?.key === r.key}
+                sub={r.step}
+                time={r.issue ? `${r.issue} ↗` : r.project}
+                title={r.title}
+                tone={r.tone}
+                toneLabel={stateLabel(r.tone)}
+              >
+                {r.status === "running" ? (
+                  <>
+                    <span data-testid={`${RunsWidgetTestId.Progress}-${r.key}`}>
+                      {r.pct === null ? (
+                        <Progress indeterminate height="25" label={t("progressLabel")} />
+                      ) : (
+                        <Progress
+                          height="25"
+                          label={t("progressLabel")}
+                          pulse={r.tone === "working"}
+                          tone={PROGRESS_TONE[r.tone] ?? "idle"}
+                          value={r.pct}
+                        />
+                      )}
+                    </span>
+                    <span data-testid={`${RunsWidgetTestId.Meta}-${r.key}`}>
+                      <BoardText tabular kind="rowMeta">
+                        {r.pct !== null && `${t("pct", { pct: r.pct })} · `}
+                        <RunElapsed startedAt={r.startedAt} />
+                      </BoardText>
+                    </span>
+                  </>
+                ) : (
+                  <BoardText tabular kind="rowMeta">
+                    {r.pct !== null ? t("pct", { pct: r.pct }) : "—"}
+                  </BoardText>
+                )}
+              </StatusRailItem>
+            ))}
+          </StatusRailNow>
+        )}
+        {parked.length > 0 && section("parked", t("group.parked"), parked.length, true)}
+        {!closed["parked"] &&
+          parked.map((r) => (
+            <StatusRailPark
               actions={
-                <RunHoverActions
-                  actions={runActions}
-                  onStop={setStopTarget}
+                <ParkActions
+                  approval={r.approval}
+                  onDetail={open(r)}
                   rowKey={r.key}
-                  run={live.find((x) => x.runId === r.runId)}
                   title={r.title}
                 />
               }
               key={r.key}
-              onClick={open(r)}
+              // A run waiting on an approval opens the approval; its run sheet is the Detail button.
+              onClick={r.approval ? openApproval(r.approval.id, r.key) : open(r)}
               rowKey={r.key}
               selected={selection?.key === r.key}
               sub={r.step}
-              time={r.issue ? `${r.issue} ↗` : r.project}
+              time={compactAgo(r.startedAt, now)}
               title={r.title}
-              tone={r.tone}
-              toneLabel={stateLabel(r.tone)}
-            >
-              {r.status === "running" ? (
-                <BoardLine direction="col" gap="5">
-                  <span data-testid={`${RunsWidgetTestId.Progress}-${r.key}`}>
-                    {r.pct === null ? (
-                      <Progress indeterminate height="25" label={t("progressLabel")} />
-                    ) : (
-                      <Progress
-                        height="25"
-                        label={t("progressLabel")}
-                        pulse={r.tone === "working"}
-                        tone={PROGRESS_TONE[r.tone] ?? "idle"}
-                        value={r.pct}
-                      />
-                    )}
-                  </span>
-                  <span data-testid={`${RunsWidgetTestId.Meta}-${r.key}`}>
-                    <BoardText tabular kind="rowMeta">
-                      {r.pct !== null && `${t("pct", { pct: r.pct })} · `}
-                      <RunElapsed startedAt={r.startedAt} />
-                    </BoardText>
-                  </span>
-                </BoardLine>
-              ) : (
-                <BoardText tabular kind="rowMeta">
-                  {r.pct !== null ? t("pct", { pct: r.pct }) : "—"}
-                </BoardText>
-              )}
-            </StatusRailItem>
-          ))}
-        </StatusRailNow>
-      )}
-      {parked.length > 0 && section("parked", t("group.parked"), parked.length, true)}
-      {!closed["parked"] &&
-        parked.map((r) => (
-          <StatusRailPark
-            actions={
-              <ParkActions
-                approval={r.approval}
-                onDetail={open(r)}
-                rowKey={r.key}
-                title={r.title}
-              />
-            }
-            key={r.key}
-            // A run waiting on an approval opens the approval; its run sheet is the Detail button.
-            onClick={r.approval ? openApproval(r.approval.id, r.key) : open(r)}
-            rowKey={r.key}
-            selected={selection?.key === r.key}
-            sub={r.step}
-            time={compactAgo(r.startedAt, now)}
-            title={r.title}
-            toneLabel={tRuns(`state.${r.status}`)}
-            why={
-              r.approval
-                ? (r.approval.summary ?? r.approval.consequence ?? r.approval.text)
-                : r.status === "parked"
-                  ? r.parkedDetail
-                    ? t("parkedWhy", {
-                        phase: r.parkedDetail.phaseId,
-                        attempts: r.parkedDetail.attempts,
-                      })
-                    : tRuns("detail.banner.parkedHint")
-                  : undefined
-            }
-          />
-        ))}
-      {queued.length > 0 && section("queued", t("group.queued"), queued.length)}
-      {!closed["queued"] && queued.length > 0 && (
-        <StatusRail>
-          {queued.map((r) => (
-            <StatusRailItem
-              key={r.key}
-              onClick={open(r)}
-              rowKey={r.key}
-              selected={selection?.key === r.key}
-              sub={
-                <>
-                  <span data-testid={`${RunsWidgetTestId.Queued}-${r.key}`}>
-                    {tRuns(`state.${r.status}`)}
-                  </span>
-                  {` · ${r.step}`}
-                </>
-              }
-              time={r.when}
-              title={r.title}
-              tone={r.tone}
               toneLabel={tRuns(`state.${r.status}`)}
-            />
-          ))}
-        </StatusRail>
-      )}
-      {finished.length > 0 && section("finished", t("group.finished"), finished.length)}
-      {!closed["finished"] && finished.length > 0 && (
-        <StatusRail>
-          {finished.map((r) => (
-            <StatusRailItem
-              dim
-              actions={
-                <RunHoverActions
-                  actions={runActions}
-                  onStop={setStopTarget}
-                  rowKey={r.key}
-                  run={archived.find((x) => x.runId === r.runId)}
-                  title={r.title}
-                />
+              why={
+                r.approval
+                  ? (r.approval.summary ?? r.approval.consequence ?? r.approval.text)
+                  : r.status === "parked"
+                    ? r.parkedDetail
+                      ? t("parkedWhy", {
+                          phase: r.parkedDetail.phaseId,
+                          attempts: r.parkedDetail.attempts,
+                        })
+                      : tRuns("detail.banner.parkedHint")
+                    : undefined
               }
-              key={r.key}
-              onClick={open(r)}
-              rowKey={r.key}
-              selected={selection?.key === r.key}
-              sub={r.issue ? `${r.step} · ${r.issue}` : r.step}
-              time={r.age}
-              title={r.title}
-              tone={r.tone}
-              toneLabel={stateLabel(r.tone)}
             />
           ))}
-        </StatusRail>
-      )}
+        {queued.length > 0 && section("queued", t("group.queued"), queued.length)}
+        {!closed["queued"] && queued.length > 0 && (
+          <>
+            {queued.map((r) => (
+              <StatusRailItem
+                key={r.key}
+                onClick={open(r)}
+                rowKey={r.key}
+                selected={selection?.key === r.key}
+                sub={
+                  <>
+                    <span data-testid={`${RunsWidgetTestId.Queued}-${r.key}`}>
+                      {tRuns(`state.${r.status}`)}
+                    </span>
+                    {` · ${r.step}`}
+                  </>
+                }
+                time={r.when}
+                title={r.title}
+                tone={r.tone}
+                toneLabel={tRuns(`state.${r.status}`)}
+              />
+            ))}
+          </>
+        )}
+        {finished.length > 0 && section("finished", t("group.finished"), finished.length)}
+        {!closed["finished"] && finished.length > 0 && (
+          <>
+            {finished.map((r) => (
+              <StatusRailItem
+                dim
+                actions={
+                  <RunHoverActions
+                    actions={runActions}
+                    onStop={setStopTarget}
+                    rowKey={r.key}
+                    run={archived.find((x) => x.runId === r.runId)}
+                    title={r.title}
+                  />
+                }
+                key={r.key}
+                onClick={open(r)}
+                rowKey={r.key}
+                selected={selection?.key === r.key}
+                sub={r.issue ? `${r.step} · ${r.issue}` : r.step}
+                tag={r.tone === "error" ? stateLabel("error") : undefined}
+                time={r.age}
+                title={r.title}
+                tone={r.tone}
+                toneLabel={stateLabel(r.tone)}
+              />
+            ))}
+          </>
+        )}
+      </StatusRail>
     </>
   );
 }

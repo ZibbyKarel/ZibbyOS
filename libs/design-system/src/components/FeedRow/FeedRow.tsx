@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "../../utils/cn";
 import { focusRingInset } from "../../utils/focus";
+import { Icon } from "../Icon/Icon";
 
 export enum FeedRowTestId {
   Root = "feed-row-root",
@@ -12,7 +13,7 @@ export enum FeedRowTestId {
 }
 
 export interface FeedRowProps {
-  /** Source glyph (GH, JI, #, @) in the 26px tile. */
+  /** Source glyph (GH, JI, #, @) in the 22px tile. */
   glyph: ReactNode;
   /** Source name for the tile (tooltip + accessible name). */
   glyphLabel?: string;
@@ -45,7 +46,7 @@ export function FeedRow({
     <Tag
       aria-pressed={onClick ? selected : undefined}
       className={cn(
-        "grid w-full grid-cols-[26px_minmax(0,1fr)_auto] items-start gap-[10px] rounded-[8px] px-[4px] py-[var(--rowpad)] text-left",
+        "group grid w-full grid-cols-[22px_minmax(0,1fr)_auto] items-start gap-[10px] rounded-[8px] px-[6px] py-[var(--rowpad)] text-left",
         onClick && cn("cursor-pointer appearance-none hover:bg-ink/[0.03]", focusRingInset),
         selected && "ring-2 ring-inset ring-accent",
       )}
@@ -56,7 +57,7 @@ export function FeedRow({
     >
       <span
         aria-label={glyphLabel}
-        className="grid size-[26px] place-items-center rounded-[8px] border border-line bg-panel-2 font-mono text-[10px] font-semibold text-ink-2"
+        className="grid size-[22px] place-items-center rounded-[6px] border border-line-2 bg-panel-2 font-mono text-[9.5px] font-semibold text-ink-2"
         data-testid={FeedRowTestId.Glyph}
         role={glyphLabel ? "img" : undefined}
         title={glyphLabel}
@@ -65,7 +66,10 @@ export function FeedRow({
       </span>
       <span className="min-w-0">
         {who ? (
-          <span className="block truncate text-meta text-ink-3" data-testid={FeedRowTestId.Who}>
+          <span
+            className="block truncate text-meta text-ink-3 [&_b]:font-medium [&_b]:text-ink-2"
+            data-testid={FeedRowTestId.Who}
+          >
             {who}
           </span>
         ) : null}
@@ -77,6 +81,11 @@ export function FeedRow({
         </span>
       </span>
       <span className="flex items-center gap-[6px] font-mono text-mono text-ink-3">
+        {onClick ? (
+          <span className="text-ink-3 opacity-0 group-hover:opacity-100">
+            <Icon name="external" size="xs" />
+          </span>
+        ) : null}
         {unread ? (
           <span
             className="inline-block size-[6px] rounded-full bg-ink"

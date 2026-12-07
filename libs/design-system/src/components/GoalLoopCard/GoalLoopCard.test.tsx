@@ -75,6 +75,7 @@ describe("GoalLoopCard", () => {
       <GoalLoopCard
         {...base}
         actions={<button type="button">Go</button>}
+        badge="Mac"
         parties={parties}
         size="compact"
         topMeta="daily"
@@ -85,7 +86,8 @@ describe("GoalLoopCard", () => {
     expect(screen.getByTestId(GoalLoopCardTestId.State)).toHaveTextContent("Parked");
     expect(screen.getByTestId(GoalLoopCardTestId.Title)).toHaveTextContent("Lighthouse ≥ 95");
     expect(screen.getByTestId(GoalLoopCardTestId.Verdict)).toHaveTextContent(/^Opened PR #4$/);
-    expect(screen.getByTestId(SegmentedRingTestId.Root)).toHaveStyle({ width: "56px" });
+    expect(screen.getByTestId(GoalLoopCardTestId.Badge)).toHaveTextContent("Mac");
+    expect(screen.queryByTestId(SegmentedRingTestId.Root)).not.toBeInTheDocument();
     expect(screen.queryByTestId(GoalLoopCardTestId.Parties)).not.toBeInTheDocument();
     expect(screen.queryByTestId(GoalLoopCardTestId.TopMeta)).not.toBeInTheDocument();
     expect(screen.queryByTestId(GoalLoopCardTestId.Actions)).not.toBeInTheDocument();

@@ -4,6 +4,7 @@ import type { TodoItem } from "@zibby/contracts";
 import {
   Button,
   Container,
+  Kbd,
   PaperAdd,
   PaperLine,
   PaperSheet,
@@ -61,27 +62,17 @@ export function TodoWidget({ widget, onEmptyChange, onCountChange }: BridgeWidge
 
   return (
     <PaperSheet>
+      {!loading && items.length === 0 ? (
+        <Container grow padding={["0", "0", "0", "700"]}>
+          <Typography type="note" variant="tertiary">
+            {t("emptyPaper")}
+          </Typography>
+        </Container>
+      ) : null}
       {items.map((item) => (
         <PaperLine
           action={
-            <Stack align="center" direction="row" gap="100">
-              <Typography mono type="micro">
-                {compactAgo(item.createdAt, now)}
-              </Typography>
-              {item.sourceUrl ? (
-                <Button
-                  aria-label={t("openInSlack")}
-                  data-testid={TodoWidgetTestId.OpenInSlack}
-                  icon="chat"
-                  intent="ghost"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    // DS Button has no link rendering; noopener keeps the new tab detached.
-                    window.open(item.sourceUrl, "_blank", "noopener,noreferrer");
-                  }}
-                  size="sm"
-                />
-              ) : null}
+            <>
               <Button
                 aria-label={t("implementLabel", { name: item.text })}
                 data-testid={TodoWidgetTestId.Implement}
@@ -101,10 +92,31 @@ export function TodoWidget({ widget, onEmptyChange, onCountChange }: BridgeWidge
                 }}
                 size="sm"
               />
-            </Stack>
+            </>
           }
           checkLabel={t("doneLabel", { name: item.text })}
           key={item.id}
+          meta={
+            <>
+              <Typography mono type="micro">
+                {compactAgo(item.createdAt, now)}
+              </Typography>
+              {item.sourceUrl ? (
+                <Button
+                  aria-label={t("openInSlack")}
+                  data-testid={TodoWidgetTestId.OpenInSlack}
+                  icon="chat"
+                  intent="ghost"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    // DS Button has no link rendering; noopener keeps the new tab detached.
+                    window.open(item.sourceUrl, "_blank", "noopener,noreferrer");
+                  }}
+                  size="sm"
+                />
+              ) : null}
+            </>
+          }
           onCheck={() => remove.mutate({ params: { id: item.id } })}
           rowKey={`${widget.id}:${item.id}`}
           text={item.text}
@@ -136,15 +148,20 @@ export function TodoWidget({ widget, onEmptyChange, onCountChange }: BridgeWidge
             }}
             placeholder={t("placeholder")}
             renderTrailing={({ canSubmit, submit }) => (
-              <Button
-                data-testid={TodoWidgetTestId.Add}
-                disabled={!canSubmit || create.isPending}
-                intent="secondary"
-                onClick={submit}
-                size="sm"
-              >
-                {t("add")}
-              </Button>
+              <Stack align="center" direction="row" gap="100">
+                {["@", "#", "/"].map((k) => (
+                  <Kbd key={k}>{k}</Kbd>
+                ))}
+                <Button
+                  aria-label={t("add")}
+                  data-testid={TodoWidgetTestId.Add}
+                  disabled={!canSubmit || create.isPending}
+                  icon="arrow"
+                  intent="secondary"
+                  onClick={submit}
+                  size="sm"
+                />
+              </Stack>
             )}
             resetOnSubmit={false}
             scopeKinds={TODO_SCOPE_KINDS}

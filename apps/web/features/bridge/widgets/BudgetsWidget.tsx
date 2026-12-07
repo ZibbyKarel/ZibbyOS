@@ -2,11 +2,13 @@
 
 import {
   Container,
+  Icon,
   Meter,
   type MeterTone,
   type SubNavLinkComponent,
   TextLink,
   Typography,
+  WideSplit,
 } from "@zibby/design-system";
 import type { Route } from "next";
 import { useLocale, useTranslations } from "next-intl";
@@ -135,15 +137,14 @@ export function BudgetsWidget({
     );
   }
   return (
-    <>
+    <WideSplit aside={<AiUsageSection />}>
       {rows.map((row) => (
         <BudgetRow key={`${row.kind}:${row.id}`} row={row} />
       ))}
       {openaiSpent === undefined ? null : (
         <ProviderSpendRow name={t("providerOpenai")} usd={openaiSpent} />
       )}
-      <AiUsageSection />
-    </>
+    </WideSplit>
   );
 }
 
@@ -212,6 +213,7 @@ function BudgetRow({ row }: BudgetRowProps) {
         linkComponent={Link as SubNavLinkComponent}
       >
         <Meter
+          budget
           barLabel={name}
           label={<span data-testid={BudgetsWidgetTestId.Name}>{name}</span>}
           note={
@@ -220,13 +222,17 @@ function BudgetRow({ row }: BudgetRowProps) {
               {row.status !== "ok" ? (
                 <>
                   {" · "}
-                  <span data-testid={BudgetsWidgetTestId.Badge}>{t(row.status)}</span>
+                  <span data-testid={BudgetsWidgetTestId.Badge}>
+                    <Icon name="warn" size="xs" /> {t(row.status)}
+                  </span>
                 </>
               ) : null}
               {row.held > 0 ? (
                 <>
                   {" · "}
-                  <span data-testid={BudgetsWidgetTestId.Held}>{t("held", { n: row.held })}</span>
+                  <span data-testid={BudgetsWidgetTestId.Held}>
+                    <Icon name="pause" size="xs" /> {t("held", { n: row.held })}
+                  </span>
                 </>
               ) : null}
             </>

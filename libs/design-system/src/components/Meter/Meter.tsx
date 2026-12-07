@@ -32,6 +32,8 @@ export interface MeterProps {
   note?: ReactNode;
   /** Quiet label: small and muted (the value stays mono) — for dense budget rows. */
   quiet?: boolean;
+  /** Budget look: 6px track with a hairline mark at 85 %, value tinted by tone. */
+  budget?: boolean;
 }
 
 /** Meters species row: label, mono value, thin bar. Phrasing-only, so it can sit inside a link. */
@@ -43,6 +45,7 @@ export function Meter({
   barLabel,
   note,
   quiet = false,
+  budget = false,
 }: MeterProps) {
   const p = pct === undefined ? undefined : Math.max(0, Math.min(100, pct));
   return (
@@ -56,7 +59,17 @@ export function Meter({
       >
         {label}
       </span>
-      <span className="font-mono text-mono text-ink-2" data-testid={MeterTestId.Value}>
+      <span
+        className={cn(
+          "font-mono text-mono",
+          budget && tone === "hot"
+            ? "text-accent-fg"
+            : budget && tone === "bad"
+              ? "text-[color:var(--color-state-err)]"
+              : "text-ink-2",
+        )}
+        data-testid={MeterTestId.Value}
+      >
         {value}
       </span>
       {p === undefined ? null : (
@@ -65,7 +78,10 @@ export function Meter({
           aria-valuemax={100}
           aria-valuemin={0}
           aria-valuenow={p}
-          className="relative col-span-2 block h-[5px] overflow-hidden rounded-full bg-ink/10"
+          className={cn(
+            "relative col-span-2 block rounded-full bg-ink/10",
+            budget ? "h-[6px]" : "h-[5px] overflow-hidden",
+          )}
           data-testid={MeterTestId.Bar}
           role="progressbar"
         >
@@ -74,6 +90,12 @@ export function Meter({
             data-testid={MeterTestId.Fill}
             style={{ width: `${p}%` }}
           />
+          {budget ? (
+            <span
+              aria-hidden
+              className="absolute -top-[3px] -bottom-[3px] left-[85%] w-px bg-line-2"
+            />
+          ) : null}
         </span>
       )}
       {note ? (

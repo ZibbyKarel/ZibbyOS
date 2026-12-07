@@ -1,8 +1,9 @@
 "use client";
 
-import { FeedRow, Icon, type IconName } from "@zibby/design-system";
+import { FeedRow, Icon, type IconName, StickyLabel } from "@zibby/design-system";
 import type { ChannelItem, IntegrationKind } from "@zibby/contracts";
-import { useMemo } from "react";
+import { useLocale } from "next-intl";
+import { Fragment, useMemo } from "react";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { useNow } from "../../../hooks/useNow";
 import { compactAgo } from "../../../utils/time";
@@ -29,7 +30,20 @@ const GLYPH: Partial<Record<IntegrationKind, IconName>> = {
 
 function mentionGlyph(kind: IntegrationKind) {
   const name = GLYPH[kind];
-  return name ? <Icon name={name} size="sm" /> : "@";
+  return name ? <Icon name={name} size="xs" /> : "@";
+}
+
+const DAY_MS = 86_400_000;
+const dayStart = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
+
+/** "Today" / "Yesterday" (locale-aware, no catalog key), else a short date. */
+function dayLabel(iso: string, now: number, locale: string): string {
+  const diff = Math.round((dayStart(now) - dayStart(Date.parse(iso))) / DAY_MS);
+  if (diff <= 1 && diff >= 0) {
+    const label = new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-diff, "day");
+    return label.charAt(0).toUpperCase() + label.slice(1);
+  }
+  return new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "numeric" });
 }
 
 /** Conversational channel items, dismissed ones dropped, newest first, capped. */
@@ -49,6 +63,7 @@ export function mentionItems(items: readonly ChannelItem[]): ChannelItem[] {
  */
 export function MentionsWidget({ widget, onEmptyChange, onCountChange }: BridgeWidgetProps) {
   const now = useNow(60_000);
+  const locale = useLocale();
   const query = useChannelItemsQuery();
   const rows = useMemo(() => mentionItems(query.data ?? []), [query.data]);
 
@@ -66,18 +81,27 @@ export function MentionsWidget({ widget, onEmptyChange, onCountChange }: BridgeW
 
   return (
     <>
-      {rows.map((i) => (
-        <FeedRow
-          age={compactAgo(i.receivedAt, now)}
-          glyph={mentionGlyph(i.kind)}
-          glyphLabel={i.kind}
-          key={i.id}
-          onClick={i.url ? () => window.open(i.url, "_blank", "noopener,noreferrer") : undefined}
-          rowKey={`${widget.id}:${i.id}`}
-          text={i.text}
-          who={i.from}
-        />
-      ))}
+      {rows.map((i, n) => {
+        const day = dayLabel(i.receivedAt, now, locale);
+        const prev = rows[n - 1];
+        const newDay = !prev || dayLabel(prev.receivedAt, now, locale) !== day;
+        return (
+          <Fragment key={i.id}>
+            {newDay ? <StickyLabel surface="bg">{day}</StickyLabel> : null}
+            <FeedRow
+              age={compactAgo(i.receivedAt, now)}
+              glyph={mentionGlyph(i.kind)}
+              glyphLabel={i.kind}
+              onClick={
+                i.url ? () => window.open(i.url, "_blank", "noopener,noreferrer") : undefined
+              }
+              rowKey={`${widget.id}:${i.id}`}
+              text={i.text}
+              who={i.from}
+            />
+          </Fragment>
+        );
+      })}
     </>
   );
 }

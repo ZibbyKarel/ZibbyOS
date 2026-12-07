@@ -1,6 +1,6 @@
 "use client";
 
-import { Container, Icon, TreeView, Typography } from "@zibby/design-system";
+import { Container, Icon, type TreeNode, TreeView, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { useSetNotePinsMutation } from "../../notes/mutations";
@@ -40,7 +40,7 @@ export function NotesWidget({
       adding
         ? buildNoteTree(treeQuery.data?.paths ?? [], (p) => ({
             rowKey: `${widget.id}:${p}`,
-            ...(pins.includes(p) ? { leading: <Icon name="pin" size="xs" /> } : {}),
+            trailing: <Icon name="pin" size="xs" tone={pins.includes(p) ? "accent" : "faint"} />,
           }))
         : pins.map((p) => ({
             id: p,
@@ -50,6 +50,7 @@ export function NotesWidget({
           })),
     [treeQuery.data, pins, labels, adding, widget.id],
   );
+  const nodesWithMeta = useMemo(() => (adding ? withFolderCount(nodes) : nodes), [adding, nodes]);
   const expandedIds = useMemo(
     () => new Set(branchIds(nodes).filter((id) => opened.has(id))),
     [nodes, opened],
@@ -94,14 +95,39 @@ export function NotesWidget({
 
   return (
     <Container padding={["50", "100"]}>
+      {adding ? (
+        <Container padding={["75", "100"]}>
+          <Typography size="sm" type="note" variant="secondary">
+            {t("browseBanner")}
+          </Typography>
+        </Container>
+      ) : null}
       <TreeView
+        guides
         expandedIds={expandedIds}
         label={t("treeLabel")}
-        nodes={nodes}
+        nodes={nodesWithMeta}
         onSelect={select}
         onToggle={toggleFolder}
         selectedId={!adding && selection?.kind === "vaultNote" ? selection.id : null}
       />
     </Container>
+  );
+}
+
+/** Folder rows carry their child count as mono meta on the right. */
+function withFolderCount(nodes: TreeNode[]): TreeNode[] {
+  return nodes.map((n) =>
+    n.children
+      ? {
+          ...n,
+          children: withFolderCount(n.children),
+          trailing: (
+            <Typography mono type="micro" variant="tertiary">
+              {n.children.length}
+            </Typography>
+          ),
+        }
+      : n,
   );
 }

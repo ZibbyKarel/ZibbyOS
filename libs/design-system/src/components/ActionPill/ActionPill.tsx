@@ -11,10 +11,24 @@ export enum ActionPillTestId {
   Add = "action-pill-add",
 }
 
+/** State carried by the sub-label: target (default), `auto` (mono), queued (sky + spinner), missing target (rose + alert). */
+export type ActionPillSubTone = "default" | "auto" | "queued" | "missing";
+
+const SUB_TONE: Record<ActionPillSubTone, string> = {
+  default: "text-ink-3",
+  auto: "font-mono text-ink-3",
+  queued: "text-[color:var(--color-state-think)]",
+  missing: "text-[color:var(--color-state-err)]",
+};
+
 export interface ActionPillProps {
   label: ReactNode;
   /** Small text after the label (target, "Queued"). */
   sub?: ReactNode;
+  /** Colours the sub-label by state. Default `default`. */
+  subTone?: ActionPillSubTone;
+  /** `danger` turns the lead into a rose delete button (edit mode). */
+  leadTone?: "default" | "danger";
   /** Glyph in the round lead button. Default `play`. */
   leadIcon?: IconName;
   /** Accessible name of the lead button (required: it is icon-only). */
@@ -34,6 +48,8 @@ export interface ActionPillProps {
 export function ActionPill({
   label,
   sub,
+  subTone = "default",
+  leadTone = "default",
   leadIcon = "play",
   leadLabel,
   onLead,
@@ -44,22 +60,30 @@ export function ActionPill({
   selected = false,
 }: ActionPillProps) {
   const text = (
-    <>
-      <span className="font-medium text-ink">{label}</span>
+    <span className="flex min-w-0 flex-col justify-center leading-[1.25]">
+      <b className="truncate text-[13px] font-medium text-ink">{label}</b>
       {sub ? (
-        <span
-          className="ml-[8px] text-[11px] font-normal text-ink-3"
+        <small
+          className={cn(
+            "inline-flex items-center gap-[4px] whitespace-nowrap text-[11px]",
+            SUB_TONE[subTone],
+          )}
           data-testid={ActionPillTestId.Sub}
         >
+          {subTone === "queued" ? (
+            <span className="block size-[10px] shrink-0 rounded-full border-[1.5px] border-current/30 border-t-current animate-spinner motion-reduce:animate-none" />
+          ) : null}
+          {subTone === "missing" ? <Icon name="warn" size="xs" /> : null}
           {sub}
-        </span>
+        </small>
       ) : null}
-    </>
+    </span>
   );
   return (
     <span
       className={cn(
-        "inline-flex h-[34px] max-w-full items-center gap-[8px] rounded-full border border-line-2 bg-panel pl-[7px] pr-[14px] text-body hover:border-ink-3 hover:bg-panel-2",
+        "inline-flex h-[44px] max-w-full items-center rounded-full border border-line-2 bg-panel text-body hover:border-ink-3",
+        leadTone === "danger" && "border-dashed",
         selected && "ring-2 ring-accent",
       )}
       data-rk={rowKey}
@@ -68,7 +92,10 @@ export function ActionPill({
       <button
         aria-label={leadLabel}
         className={cn(
-          "grid size-[22px] flex-none cursor-pointer appearance-none place-items-center rounded-full bg-panel-2 text-ink disabled:cursor-default disabled:opacity-50",
+          "ml-[5px] mr-[2px] grid size-[32px] flex-none cursor-pointer appearance-none place-items-center rounded-full disabled:cursor-default disabled:opacity-50",
+          leadTone === "danger"
+            ? "bg-[color-mix(in_srgb,var(--color-state-err)_14%,transparent)] text-[color:var(--color-state-err)]"
+            : "bg-ink text-on-ink hover:bg-accent hover:text-accent-contrast",
           focusRing,
         )}
         data-testid={leadTestId}
@@ -81,7 +108,10 @@ export function ActionPill({
       {onOpen ? (
         <button
           aria-pressed={selected}
-          className={cn("min-w-0 cursor-pointer appearance-none truncate text-left", focusRing)}
+          className={cn(
+            "h-full min-w-0 cursor-pointer appearance-none rounded-r-full pl-[6px] pr-[16px] text-left",
+            focusRing,
+          )}
           data-testid={ActionPillTestId.Open}
           onClick={onOpen}
           type="button"
@@ -89,7 +119,7 @@ export function ActionPill({
           {text}
         </button>
       ) : (
-        <span className="min-w-0 truncate">{text}</span>
+        <span className="flex h-full min-w-0 items-center pl-[6px] pr-[16px]">{text}</span>
       )}
     </span>
   );
@@ -107,7 +137,7 @@ export function ActionPillAdd({ children, onClick, "data-testid": testId }: Acti
   return (
     <button
       className={cn(
-        "inline-flex h-[34px] cursor-pointer appearance-none items-center gap-[6px] rounded-full border border-dashed border-line-2 bg-transparent px-[12px] text-body text-ink-3 hover:border-ink-3 hover:text-ink",
+        "inline-flex h-[44px] cursor-pointer appearance-none items-center gap-[8px] rounded-full border border-dashed border-line-2 bg-transparent pl-[14px] pr-[16px] text-body text-ink-3 hover:border-ink-3 hover:text-ink",
         focusRing,
       )}
       data-testid={testId ?? ActionPillTestId.Add}
@@ -126,5 +156,5 @@ export interface ActionPaletteProps {
 
 /** Wrapping row of pills. */
 export function ActionPalette({ children }: ActionPaletteProps) {
-  return <div className="flex flex-wrap gap-[8px]">{children}</div>;
+  return <div className="flex flex-wrap gap-[8px] px-[10px] pb-[8px] pt-[4px]">{children}</div>;
 }

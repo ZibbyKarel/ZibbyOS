@@ -3,6 +3,8 @@
 import type { QuickAction, QuickActionTarget } from "@zibby/contracts";
 import {
   Button,
+  Card,
+  CardContent,
   Checkbox,
   Container,
   Dropdown,
@@ -11,7 +13,7 @@ import {
   Typography,
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useMemo, useState } from "react";
+import { type FormEvent, type ReactNode, useMemo, useState } from "react";
 import { CommandLine } from "../../tasks/components/CommandLine/CommandLine";
 
 export enum QuickActionFormTestId {
@@ -44,6 +46,8 @@ interface QuickActionFormProps {
   submitLabel: string;
   disabled?: boolean;
   pending: boolean;
+  /** Wraps the form in a dashed box (the widget's edit-mode form); the sheet renders it bare. */
+  boxed?: boolean;
   onSubmit: (values: QuickActionFormValues, done: () => void) => void;
   onCancel?: () => void;
 }
@@ -58,6 +62,7 @@ export function QuickActionForm({
   submitLabel,
   disabled = false,
   pending,
+  boxed = false,
   onSubmit,
   onCancel,
 }: QuickActionFormProps) {
@@ -123,70 +128,82 @@ export function QuickActionForm({
       onSubmit={handleSubmit}
       padding={["100", "150"]}
     >
-      <Stack gap="100">
-        <TextInputField
-          hideLabel
-          data-testid={QuickActionFormTestId.Label}
-          label={t("label")}
-          maxLength={80}
-          onChange={(e) => setLabel(e.target.value)}
-          placeholder={t("labelPlaceholder")}
-          value={label}
-        />
-        <Container data-testid={QuickActionFormTestId.Text}>
-          <CommandLine
-            allowSkillMentions
-            chrome={false}
-            initialText={initial?.text}
-            key={textKey}
-            label={t("text")}
-            onSubmit={submit}
-            onTextChange={setText}
-            placeholder={t("textPlaceholder")}
-            renderTrailing={() => null}
-            resetOnSubmit={false}
-            showAttach={false}
+      <BoxIf boxed={boxed}>
+        <Stack gap="100">
+          <TextInputField
+            hideLabel
+            data-testid={QuickActionFormTestId.Label}
+            label={t("label")}
+            maxLength={80}
+            onChange={(e) => setLabel(e.target.value)}
+            placeholder={t("labelPlaceholder")}
+            value={label}
           />
-        </Container>
-        <Stack align="center" direction="row" gap="100">
-          <Stack data-testid={QuickActionFormTestId.Target}>
-            <Dropdown
-              aria-label={t("target")}
-              onChange={setChoice}
-              options={options}
-              value={choice}
+          <Container data-testid={QuickActionFormTestId.Text}>
+            <CommandLine
+              allowSkillMentions
+              chrome={false}
+              initialText={initial?.text}
+              key={textKey}
+              label={t("text")}
+              onSubmit={submit}
+              onTextChange={setText}
+              placeholder={t("textPlaceholder")}
+              renderTrailing={() => null}
+              resetOnSubmit={false}
+              showAttach={false}
             />
-          </Stack>
-          <Checkbox
-            checked={immediate}
-            data-testid={QuickActionFormTestId.Immediate}
-            label={t("immediate")}
-            onChange={setImmediate}
-          />
-          <Typography type="note" variant="secondary">
-            {t("immediate")}
-          </Typography>
-          <Button
-            data-testid={QuickActionFormTestId.Submit}
-            disabled={blank || pending}
-            intent="secondary"
-            loading={pending}
-            type="submit"
-          >
-            {submitLabel}
-          </Button>
-          {onCancel ? (
+          </Container>
+          <Stack align="center" direction="row" gap="100">
+            <Stack data-testid={QuickActionFormTestId.Target}>
+              <Dropdown
+                aria-label={t("target")}
+                onChange={setChoice}
+                options={options}
+                value={choice}
+              />
+            </Stack>
+            <Checkbox
+              checked={immediate}
+              data-testid={QuickActionFormTestId.Immediate}
+              label={t("immediate")}
+              onChange={setImmediate}
+            />
+            <Typography type="note" variant="secondary">
+              {t("immediate")}
+            </Typography>
             <Button
-              data-testid={QuickActionFormTestId.Cancel}
-              intent="ghost"
-              onClick={onCancel}
-              type="button"
+              data-testid={QuickActionFormTestId.Submit}
+              disabled={blank || pending}
+              intent="secondary"
+              loading={pending}
+              type="submit"
             >
-              {t("cancel")}
+              {submitLabel}
             </Button>
-          ) : null}
+            {onCancel ? (
+              <Button
+                data-testid={QuickActionFormTestId.Cancel}
+                intent="ghost"
+                onClick={onCancel}
+                type="button"
+              >
+                {t("cancel")}
+              </Button>
+            ) : null}
+          </Stack>
         </Stack>
-      </Stack>
+      </BoxIf>
     </Container>
+  );
+}
+
+/** Dashed box around the form's fields when `boxed`. */
+function BoxIf({ boxed, children }: { boxed: boolean; children: ReactNode }) {
+  if (!boxed) return children;
+  return (
+    <Card background="background" borderStyle="dashed" radius="default">
+      <CardContent padding="150">{children}</CardContent>
+    </Card>
   );
 }

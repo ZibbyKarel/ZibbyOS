@@ -9,9 +9,9 @@ import {
   type IconTone,
   Monogram,
   Stack,
-  StateDot,
-  type StateTone,
   Tile,
+  TileDot,
+  type TileDotProps,
   TileGrid,
   Typography,
 } from "@zibby/design-system";
@@ -40,15 +40,16 @@ export const CI_STATE_ICON: Record<CiState, { name: IconName; tone: IconTone }> 
   error: { name: "warn", tone: "warn" },
 };
 
-const DOT_TONE: Record<CiState, StateTone> = {
-  passing: "done",
-  failing: "error",
-  running: "working",
-  pending: "thinking",
-  cancelled: "idle",
-  skipped: "idle",
-  none: "idle",
-  error: "blocked",
+/** CI state → the tile dot: colour plus shape, so state never rides on colour alone. */
+const DOT: Record<CiState, Pick<TileDotProps, "tone" | "shape" | "pulse">> = {
+  passing: { tone: "ok" },
+  failing: { tone: "bad" },
+  running: { tone: "run", pulse: true },
+  pending: { tone: "idle", shape: "hollow" },
+  cancelled: { tone: "idle" },
+  skipped: { tone: "idle", shape: "dashed" },
+  none: { tone: "idle", shape: "faint" },
+  error: { tone: "bad", shape: "hollow" },
 };
 
 /** The status glyph with its meaning as accessible name + tooltip. */
@@ -77,7 +78,7 @@ function CiStateDot({ state, label }: { state: CiState; label: string }) {
       role="img"
       title={label}
     >
-      <StateDot size="sm" tone={DOT_TONE[state]} />
+      <TileDot {...DOT[state]} />
     </span>
   );
 }
@@ -109,12 +110,13 @@ function ProjectRow({
         project.logo ? (
           <IconTile alt="" glyph="code" size="sm" src={project.logo} />
         ) : (
-          <Monogram name={project.name} size={30} />
+          <Monogram name={project.name} size={26} />
         )
       }
       onClick={() => onOpen({ kind: "project", id: project.id, widgetId, key })}
       rowKey={key}
       selected={selection?.key === key}
+      statusLabel={t(`state.${state}`)}
       sub={ci?.branch}
       title={project.name}
     />

@@ -107,14 +107,14 @@ describe("AutomationRunsWidget", () => {
   it("lists running automation runs and the next fires within 24 h, soonest first", () => {
     renderWithProviders(<AutomationRunsWidget {...props} />);
     expect(screen.getByTestId(`${AutomationRunsWidgetTestId.Time}-${key("r1")}`)).toHaveTextContent(
-      "11:05",
+      "55m 0s",
     );
     expect(screen.queryByTestId(`${AutomationRunsWidgetTestId.Time}-${key("r2")}`)).toBeNull();
     const upcoming = screen.getAllByTestId(
       new RegExp(`^${AutomationRunsWidgetTestId.Time}-${widget.id}:next:`),
     );
     // `nightly` is running (live run r1), so it is not also listed as upcoming (todo-5).
-    expect(upcoming.map((n) => n.textContent)).toEqual(["18:30"]);
+    expect(upcoming.map((n) => n.textContent)).toEqual(["za 7 h"]);
     // The running row is titled by its automation's name.
     expect(screen.getAllByText(/Auto nightly/)).toHaveLength(1);
   });
@@ -169,7 +169,7 @@ describe("AutomationRunsWidget — running and failed fires (todo-5)", () => {
     renderWithProviders(<AutomationRunsWidget {...props} />);
     expect(
       screen.getByTestId(`${AutomationRunsWidgetTestId.Time}-${key("fire:evening")}`),
-    ).toHaveTextContent("11:30");
+    ).toHaveTextContent("30m 0s");
     expect(
       screen.queryByTestId(`${AutomationRunsWidgetTestId.Time}-${key("next:evening")}`),
     ).toBeNull();
@@ -189,7 +189,7 @@ describe("AutomationRunsWidget — running and failed fires (todo-5)", () => {
     ).toHaveTextContent("Selhalo");
     expect(
       screen.getByTestId(`${AutomationRunsWidgetTestId.Time}-${key("next:evening")}`),
-    ).toHaveTextContent("18:30");
+    ).toHaveTextContent("za 7 h");
   });
 
   it("surfaces a recent failure of an automation with no upcoming slot in the running group", () => {

@@ -1,7 +1,18 @@
 "use client";
 
 import type { ConnectedService } from "@zibby/contracts";
-import { Button, Grid, Icon, ReadingItem, Stack, Typography } from "@zibby/design-system";
+import {
+  Button,
+  Container,
+  Grid,
+  HealthStrip,
+  Icon,
+  ReadingItem,
+  ServiceRow,
+  Stack,
+  StatusDot,
+  Typography,
+} from "@zibby/design-system";
 import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { QueryError } from "../../../components/LoadError/QueryError";
@@ -24,6 +35,8 @@ export interface ConnectedServicesListProps {
   rowKeyPrefix: string;
   /** Shows a per-row edit button (Settings → Accounts); the bridge widget leaves it out. */
   onEdit?: (service: ConnectedService) => void;
+  /** `widget` = the bridge's health strip + compact service rows; `settings` (default) = reading rows. */
+  variant?: "settings" | "widget";
   /** Shows a per-row delete button (Settings → Accounts); the caller confirms. */
   onDelete?: (service: ConnectedService) => void;
 }
@@ -56,6 +69,7 @@ function ServiceIcon({ service }: { service: ConnectedService }) {
  */
 export function ConnectedServicesList({
   rowKeyPrefix,
+  variant = "settings",
   onEdit,
   onDelete,
 }: ConnectedServicesListProps) {
@@ -73,6 +87,72 @@ export function ConnectedServicesList({
   const services: ConnectedService[] = query.data ?? [];
 
   if (query.isError) return <QueryError onRetry={() => void query.refetch()} />;
+
+  if (variant === "widget") {
+    const connected = services.filter((s) => s.status === "connected").length;
+    return (
+      <Container padding="100">
+        <HealthStrip
+          label={`${connected} ${t("connected")}, ${services.length - connected} ${t("disconnected")}`.toLowerCase()}
+          segments={services.map((s) => s.status === "connected")}
+        />
+        <Grid gap="300" minColWidth="300px">
+          {services.map((s) => {
+            const isConnected = s.status === "connected";
+            const pending = connect.isPending && connect.variables?.params.id === s.id;
+            return (
+              <ServiceRow
+                action={
+                  isConnected ? null : (
+                    <Button
+                      aria-label={t("connectLabel", { name: s.name })}
+                      data-testid={ConnectedServicesListTestId.Connect}
+                      loading={pending}
+                      onClick={() => {
+                        clicked.current[s.id] = Date.now();
+                        setSigningIn((prev) => new Set(prev).add(s.id));
+                        connect.mutate({ params: { id: s.id } });
+                      }}
+                      size="sm"
+                    >
+                      {pending ? t("connecting") : t("connect")}
+                    </Button>
+                  )
+                }
+                attention={!isConnected}
+                key={s.id}
+                logo={<ServiceIcon service={s} />}
+                name={s.name}
+                onClick={
+                  isConnected
+                    ? () => window.open(s.landingUrl, "_blank", "noopener,noreferrer")
+                    : undefined
+                }
+                rowKey={`${rowKeyPrefix}:${s.id}`}
+                status={
+                  <Stack
+                    align="center"
+                    data-state={s.status}
+                    data-testid={ConnectedServicesListTestId.Status}
+                    direction="row"
+                    gap="75"
+                  >
+                    {isConnected ? (
+                      <StatusDot size="75" tone="done" />
+                    ) : (
+                      <Icon name="warn" size="sm" tone="warn" />
+                    )}
+                    {/* The agents can't open the profile while that Chrome window is open. */}
+                    {!isConnected && signingIn.has(s.id) ? t("signInHint") : t(s.status)}
+                  </Stack>
+                }
+              />
+            );
+          })}
+        </Grid>
+      </Container>
+    );
+  }
 
   return (
     <Grid cols={2}>

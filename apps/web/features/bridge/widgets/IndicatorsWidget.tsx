@@ -23,6 +23,15 @@ import { useBridgeInboxFilters } from "../state/useBridgeInboxFilters";
 import { BridgePresetContext, PRS_PAGE_HREF } from "./BriefingWidget";
 import type { BridgeWidgetProps } from "./registry";
 
+/** Month cap in dollars and the share of it spent — only when projects carry a monthly cap. */
+function spendCap(budget: Parameters<typeof spendMonthUsd>[0]) {
+  const capped = (budget?.projects ?? []).filter((p) => p.monthlyCost?.capUsd);
+  const cap = capped.reduce((n, p) => n + (p.monthlyCost?.capUsd ?? 0), 0);
+  if (cap <= 0) return undefined;
+  const spent = capped.reduce((n, p) => n + (p.monthlyCost?.spentUsd ?? 0), 0);
+  return { cap: Math.round(cap), pct: Math.round((spent / cap) * 100) };
+}
+
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
 /**
@@ -98,7 +107,9 @@ export function IndicatorsWidget({ onEmptyChange }: BridgeWidgetProps) {
       {
         id: "spend",
         label: t("spend"),
-        value: formatUsd(spendMonthUsd(budget)),
+        prefix: "$",
+        value: formatUsd(spendMonthUsd(budget)).slice(1),
+        sub: ((c) => (c ? t("spendOf", c) : undefined))(spendCap(budget)),
         href: "/governance/budgets",
       },
     ];

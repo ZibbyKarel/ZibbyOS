@@ -97,6 +97,7 @@ describe("RunsWidget", () => {
     it("lists running, then parked, then queued runs under overline sections", () => {
       renderWithProviders(<RunsWidget {...props} />);
       expect(screen.getAllByTestId(BoardSectionTestId.Label).map((h) => h.textContent)).toEqual([
+        "Aktivní",
         "Zaparkováno",
         "Ve frontě",
       ]);

@@ -37,7 +37,7 @@ export function DecisionCard({
 }: DecisionCardProps) {
   return (
     <article
-      className="mx-[10px] mt-[2px] mb-[6px] flex flex-col gap-[4px] rounded-[10px] border border-line-2 bg-panel-2 p-[14px]"
+      className="mx-[10px] mt-[2px] mb-[6px] flex flex-col gap-[4px] rounded-[11px] border border-line-2 bg-panel-2 px-[14px] pt-[14px] pb-[12px] shadow-[0_14px_30px_-18px_rgba(0,0,0,0.7)] [[data-theme=light]_&]:shadow-[0_14px_30px_-20px_rgba(20,22,26,0.25)]"
       data-testid={DecisionCardTestId.Root}
       ref={ref}
     >

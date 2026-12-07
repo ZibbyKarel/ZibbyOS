@@ -1,7 +1,7 @@
-import { IconTestId, ReadingItemTestId } from "@zibby/design-system";
+import { IconTestId, ServiceRowTestId } from "@zibby/design-system";
 import { fireEvent } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderWithProviders, screen, within } from "../../../test/render";
+import { renderWithProviders, screen } from "../../../test/render";
 import type { BridgeWidget } from "../grid/layout";
 import { ConnectedServicesListTestId as ConnectedServicesWidgetTestId } from "../../connected-services/components/ConnectedServicesList";
 import {
@@ -64,19 +64,22 @@ describe("ConnectedServicesWidget", () => {
 
   it("renders a row per service with its status and reports the disconnected count as you", () => {
     renderWithProviders(<ConnectedServicesWidget {...props} />);
-    expect(screen.getAllByTestId(ReadingItemTestId.Text).map((r) => r.textContent)).toEqual([
+    expect(screen.getAllByTestId(ServiceRowTestId.Name).map((r) => r.textContent)).toEqual([
       "Claude",
       "Figma",
     ]);
-    // status is a green check / red cross, named for assistive tech — no "connected" word
-    const marks = screen
-      .getAllByTestId(ConnectedServicesWidgetTestId.Status)
-      .map((r) => within(r).getByTestId(IconTestId.Root));
-    expect(marks.map((m) => m.getAttribute("data-icon"))).toEqual(["check", "x"]);
-    expect(marks.map((m) => m.getAttribute("aria-label"))).toEqual(["Připojeno", "Odpojeno"]);
+    // a health strip with one segment per service, named for assistive tech
+    expect(screen.getByTestId(ServiceRowTestId.Health)).toHaveAccessibleName(
+      "1 připojeno, 1 odpojeno",
+    );
+    expect(screen.getAllByTestId(ServiceRowTestId.HealthSegment).map((r) => r.dataset.ok)).toEqual([
+      "true",
+      "false",
+    ]);
+    // status line: a visible word, never colour alone
     expect(
       screen.getAllByTestId(ConnectedServicesWidgetTestId.Status).map((r) => r.textContent),
-    ).toEqual(["", ""]);
+    ).toEqual(["Připojeno", "Odpojeno"]);
     expect(onCountChange).toHaveBeenLastCalledWith(expect.objectContaining({ count: 2, you: 1 }));
   });
 
@@ -89,7 +92,7 @@ describe("ConnectedServicesWidget", () => {
   it("a connected row opens its landing url in a new tab", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     renderWithProviders(<ConnectedServicesWidget {...props} />);
-    fireEvent.click(screen.getByTestId(ReadingItemTestId.Open));
+    fireEvent.click(screen.getByTestId(ServiceRowTestId.Open));
     expect(open).toHaveBeenCalledWith("https://claude.ai", "_blank", "noopener,noreferrer");
   });
 

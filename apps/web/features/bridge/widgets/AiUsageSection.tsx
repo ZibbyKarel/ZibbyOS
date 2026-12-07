@@ -1,7 +1,16 @@
 "use client";
 
 import type { AiEngine, LimitWindow } from "@zibby/contracts";
-import { BoardTag, Container, Meter, Stack, Typography } from "@zibby/design-system";
+import {
+  BoardTag,
+  Stack,
+  Typography,
+  UsageBox,
+  UsageGauge,
+  UsageGauges,
+  UsageTable,
+  UsageTableRow,
+} from "@zibby/design-system";
 import { useLocale, useTranslations } from "next-intl";
 import { formatResetIn } from "../../../components/layout/LimitsRings/formatResetIn";
 import { useNow } from "../../../hooks/useNow";
@@ -58,18 +67,12 @@ function ClaudeLimitMeter({ label, window: w, lengthMs, now }: ClaudeLimitMeterP
   const runsOut = left === undefined ? null : formatResetIn(now + left, now);
   const resetIn = formatResetIn(w.resetsAt, now);
   return (
-    <Meter
+    <UsageGauge
+      forecast={runsOut ? t("runsOut", { time: runsOut }) : undefined}
       label={label}
-      note={
-        runsOut
-          ? t("runsOut", { time: runsOut })
-          : resetIn
-            ? t("resetsIn", { time: resetIn })
-            : undefined
-      }
       pct={w.usedPct}
+      reset={resetIn ? t("resetsIn", { time: resetIn }) : undefined}
       tone={w.usedPct >= 100 ? "bad" : hot ? "hot" : "ok"}
-      value={`${w.usedPct} %`}
     />
   );
 }
@@ -111,7 +114,7 @@ export function AiUsageSection({ claudeLimits = true }: AiUsageSectionProps) {
     ) : null;
 
   const claudeRow = (
-    <Container key="claude" padding={["100", "150"]}>
+    <div key="claude">
       <span data-testid={AiUsageSectionTestId.Claude}>
         <Stack gap="100">
           <Stack align="center" direction="row" gap="100" justify="between">
@@ -122,7 +125,7 @@ export function AiUsageSection({ claudeLimits = true }: AiUsageSectionProps) {
           </Stack>
           {claudeLimits &&
             (limits ? (
-              <>
+              <UsageGauges>
                 <ClaudeLimitMeter
                   label={tl("rollingLabel")}
                   lengthMs={ROLLING_MS}
@@ -135,7 +138,7 @@ export function AiUsageSection({ claudeLimits = true }: AiUsageSectionProps) {
                   now={now}
                   window={limits.weekly}
                 />
-              </>
+              </UsageGauges>
             ) : (
               <Typography size="sm" type="note" variant="tertiary">
                 {t("limitsUnknown")}
@@ -150,10 +153,10 @@ export function AiUsageSection({ claudeLimits = true }: AiUsageSectionProps) {
           )}
         </Stack>
       </span>
-    </Container>
+    </div>
   );
   const opencodeRow = (
-    <Container key="opencode" padding={["100", "150"]}>
+    <div key="opencode">
       <span data-testid={AiUsageSectionTestId.Opencode}>
         <Stack gap="100">
           <Stack align="center" direction="row" gap="100" justify="between">
@@ -165,11 +168,15 @@ export function AiUsageSection({ claudeLimits = true }: AiUsageSectionProps) {
           <OpencodeBody available={opencodeAvailable} model={config?.opencodeModel ?? ""} />
         </Stack>
       </span>
-    </Container>
+    </div>
   );
 
   // The globally selected engine's block comes first.
-  return <>{active === "opencode" ? [opencodeRow, claudeRow] : [claudeRow, opencodeRow]}</>;
+  return (
+    <UsageBox>
+      {active === "opencode" ? [opencodeRow, claudeRow] : [claudeRow, opencodeRow]}
+    </UsageBox>
+  );
 }
 
 interface OpencodeBodyProps {
@@ -219,41 +226,41 @@ function OpencodeBody({ available, model }: OpencodeBodyProps) {
           </Typography>
         </span>
       ) : (
-        <>
+        <UsageTable>
           {models.map((m) => (
-            <span
+            <UsageTableRow
               data-testid={AiUsageSectionTestId.ModelRow}
               key={`${m.providerId}/${m.modelId}/${m.variant ?? ""}`}
             >
-              <Stack gap="25">
-                <span title={modelName(m)}>
-                  <Typography mono truncate size="sm" type="note">
-                    {modelName(m)}
-                  </Typography>
-                </span>
-                <Typography size="sm" type="note" variant="tertiary">
-                  {`${line(m)} · `}
-                  <span data-testid={AiUsageSectionTestId.Cost}>
-                    {cost(m.costUsd, m.providerId)}
-                  </span>
+              <span title={modelName(m)}>
+                <Typography mono truncate size="sm" type="note">
+                  {modelName(m)}
                 </Typography>
-              </Stack>
-            </span>
+              </span>
+              <Typography size="sm" type="note" variant="tertiary">
+                {line(m)}
+              </Typography>
+              <span data-testid={AiUsageSectionTestId.Cost}>
+                <Typography mono size="sm" type="note" variant="tertiary">
+                  {cost(m.costUsd, m.providerId)}
+                </Typography>
+              </span>
+            </UsageTableRow>
           ))}
           {totals && (
-            <span data-testid={AiUsageSectionTestId.Totals}>
-              <Stack direction="row" gap="100" justify="between">
-                <Typography size="sm" type="note">
-                  {t("totals", { days: usage.days })}
-                </Typography>
-                <Typography
-                  size="sm"
-                  type="note"
-                >{`${line(totals)} · ${cost(totals.costUsd)}`}</Typography>
-              </Stack>
-            </span>
+            <UsageTableRow data-testid={AiUsageSectionTestId.Totals}>
+              <Typography size="sm" type="note">
+                {t("totals", { days: usage.days })}
+              </Typography>
+              <Typography size="sm" type="note" variant="tertiary">
+                {line(totals)}
+              </Typography>
+              <Typography mono size="sm" type="note" variant="tertiary">
+                {cost(totals.costUsd)}
+              </Typography>
+            </UsageTableRow>
           )}
-        </>
+        </UsageTable>
       )}
     </>
   );

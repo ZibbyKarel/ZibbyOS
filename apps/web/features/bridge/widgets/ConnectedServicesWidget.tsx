@@ -33,7 +33,7 @@ export function ConnectedServicesWidget({
 
   return (
     <>
-      <ConnectedServicesList rowKeyPrefix={widget.id} />
+      <ConnectedServicesList rowKeyPrefix={widget.id} variant="widget" />
       {adding && <ConnectedServiceDialog onClose={() => onAddingChange?.(false)} />}
     </>
   );

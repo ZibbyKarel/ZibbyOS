@@ -4437,9 +4437,11 @@
         "spend": "Spend this month",
         "onYou": "Review on you",
         "failing": "CI failing",
-        "conflict": "Conflict"
+        "conflict": "Conflict",
+        "spendOf": "of ${cap} · {pct} %"
       },
       "briefing": {
+        "colophon": "Written {time}",
         "kicker": "{date} · {time}",
         "label": "Today",
         "calm": "A quiet day.",
@@ -4455,6 +4457,7 @@
         "add": "Add",
         "implementLabel": "Implement “{name}”",
         "openInSlack": "Open in Slack",
+        "emptyPaper": "Empty paper.",
         "doneLabel": "Done: “{name}”",
         "deleteLabel": "Delete “{name}”"
       },
@@ -4630,6 +4633,7 @@
       "notes": {
         "empty": "Nothing pinned yet. Use + to pick notes from the brain.",
         "emptyVault": "The brain has no notes yet.",
+        "browseBanner": "Whole vault · click a pin to pin it",
         "treeLabel": "Pinned notes"
       },
       "connectedServices": {

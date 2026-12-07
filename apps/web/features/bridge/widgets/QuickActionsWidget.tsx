@@ -90,6 +90,7 @@ export function QuickActionsWidget({
       </ActionPalette>
       {showForm ? (
         <QuickActionForm
+          boxed
           agents={agents ?? []}
           disabled={actions.length >= MAX_ACTIONS}
           onCancel={adding ? undefined : () => setFormOpen(false)}
@@ -181,11 +182,13 @@ function QuickActionRow({
       leadIcon={adding ? "trash" : "play"}
       leadLabel={adding ? t("removeLabel", { label: a.label }) : t("runLabel", { label: a.label })}
       leadTestId={adding ? QuickActionsWidgetTestId.Remove : QuickActionsWidgetTestId.Run}
+      leadTone={adding ? "danger" : "default"}
       onLead={adding ? () => update((latest) => latest.filter((x) => x.id !== a.id)) : run}
       onOpen={adding ? undefined : onOpen}
       rowKey={rowKey}
       selected={selected}
       sub={queued ? t("queued") : missing ? t("targetMissing") : (target?.name ?? t("auto"))}
+      subTone={queued ? "queued" : missing ? "missing" : target ? "default" : "auto"}
     />
   );
 }

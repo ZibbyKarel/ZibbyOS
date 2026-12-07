@@ -53,17 +53,27 @@ export function BriefingWidget({ onEmptyChange, onCountChange }: BridgeWidgetPro
     headline
   );
   const hasLead = Boolean(day?.markdown || headline);
-  const at = new Date(briefing?.generatedAt ?? now);
-  const eyebrow = t("kicker", {
-    date: at.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" }),
-    time: at.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }),
+  const at = new Date(now);
+  const hhmm = { hour: "2-digit", minute: "2-digit" } as const;
+  const eyebrow = at.toLocaleDateString(locale, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
   });
+  const written = day?.markdown ? day.generatedAt : briefing?.generatedAt;
   return (
     <BriefingHero
       ariaLabel={t("label")}
-      eyebrow={hasLead ? eyebrow : undefined}
+      colophon={
+        hasLead && written
+          ? t("colophon", { time: new Date(written).toLocaleTimeString(locale, hhmm) })
+          : undefined
+      }
+      eyebrow={eyebrow}
+      eyebrowTime={at.toLocaleTimeString(locale, hhmm)}
       lead={lead}
       linkComponent={Link as SubNavLinkComponent}
+      quiet={!hasLead}
       title={hasLead ? t(`greeting.${greetingKey(now)}`) : t("calm")}
       variant={phone ? "phone" : "full"}
     />

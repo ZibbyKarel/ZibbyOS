@@ -35,6 +35,8 @@ export interface TreeViewProps {
   onSelect: (id: string) => void;
   /** When given, nodes outside the set are dimmed (a search result view). */
   matchIds?: ReadonlySet<string>;
+  /** Card-index look: 28px rows, vertical guide line + horizontal ticks for children (no depth padding). */
+  guides?: boolean;
   ref?: Ref<HTMLDivElement>;
 }
 
@@ -54,6 +56,7 @@ export function TreeView({
   onToggle,
   onSelect,
   matchIds,
+  guides = false,
   ref,
 }: TreeViewProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -106,7 +109,11 @@ export function TreeView({
           aria-level={depth + 1}
           aria-selected={selected}
           className={cn(
-            "flex h-[27px] w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md pr-1 text-left text-[12.5px]",
+            "relative flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md pr-1 text-left text-[12.5px]",
+            guides ? "h-[28px]" : "h-[27px]",
+            guides &&
+              depth > 0 &&
+              "before:absolute before:-left-[10px] before:top-[14px] before:h-px before:w-[8px] before:bg-line-2",
             "text-ink-2 hover:bg-hover hover:text-ink",
             selected && "bg-hover font-medium text-ink shadow-[inset_2px_0_0_var(--color-ink)]",
             branch && "font-medium text-ink",
@@ -117,7 +124,7 @@ export function TreeView({
           data-testid={`${TreeViewTestId.Row}-${node.id}`}
           onClick={() => (branch ? onToggle(node.id) : onSelect(node.id))}
           role="treeitem"
-          style={{ paddingLeft: `${4 + depth * INDENT}px` }}
+          style={{ paddingLeft: `${guides ? 8 : 4 + depth * INDENT}px` }}
           tabIndex={selected || (!selectedId && node.id === firstId) ? 0 : -1}
           type="button"
         >
@@ -133,7 +140,17 @@ export function TreeView({
           <span className="min-w-0 flex-1 truncate">{node.label}</span>
           {node.trailing}
         </button>
-        {open && <div role="group">{node.children?.map((c) => renderNode(c, depth + 1))}</div>}
+        {open && (
+          <div
+            className={cn(
+              guides &&
+                "relative ml-[15px] pl-[10px] before:absolute before:bottom-[12px] before:left-0 before:top-[2px] before:w-px before:bg-line-2",
+            )}
+            role="group"
+          >
+            {node.children?.map((c) => renderNode(c, depth + 1))}
+          </div>
+        )}
       </div>
     );
   };

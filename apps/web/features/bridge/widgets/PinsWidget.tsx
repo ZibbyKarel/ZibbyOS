@@ -45,7 +45,7 @@ export function PinsWidget({ widget, onEmptyChange, onCountChange }: BridgeWidge
 
   return (
     <LauncherGrid>
-      {pins.map((pin) => {
+      {pins.map((pin, i) => {
         const { href, label } = resolve(pin, workflows, agents);
         return (
           <LauncherTile
@@ -53,7 +53,9 @@ export function PinsWidget({ widget, onEmptyChange, onCountChange }: BridgeWidge
             key={`${pin.kind}:${pin.id}`}
             label={label}
             onClick={() => router.push(href as Route)}
+            order={i + 1}
             rowKey={`${widget.id}:${pin.kind}:${pin.id}`}
+            shape={pin.kind}
             title={`${label} · ${t(`kind.${pin.kind}`)}`}
           />
         );

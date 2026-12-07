@@ -14,6 +14,7 @@ export enum GoalLoopCardTestId {
   Party = "goal-loop-card-party",
   PartySeparator = "goal-loop-card-party-separator",
   Verdict = "goal-loop-card-verdict",
+  Badge = "goal-loop-card-badge",
   Actions = "goal-loop-card-actions",
 }
 
@@ -56,8 +57,12 @@ export interface GoalLoopCardProps extends Omit<
   actions?: ReactNode;
   /** Design `.ls-c.sel`: ink border + inset ring. */
   selected?: boolean;
-  /** `compact`: a narrow widget tile — 56px ring, pill + title + one verdict line. */
+  /** `compact`: a widget card — dot, title, state chip and one last-action line (no ring). */
   size?: "full" | "compact";
+  /** `compact`: small mono badge next to the title (e.g. the goal runs on another machine). */
+  badge?: string;
+  /** `compact`: faded card (a paused goal). */
+  dimmed?: boolean;
   /** Whole-card open target (accessible name `openLabel`). */
   onOpen?: () => void;
   openLabel?: string;
@@ -78,7 +83,15 @@ const verdictWord = {
 } as const;
 
 /** `.ls-pill`: a tinted capsule — the state colour at 13 % behind a dot and the label. */
-function StateCapsule({ state, label }: { state: StateTone; label: string }) {
+function StateCapsule({
+  state,
+  label,
+  dot = true,
+}: {
+  state: StateTone;
+  label: string;
+  dot?: boolean;
+}) {
   const color =
     state === "blocked"
       ? "var(--color-accent-fg)"
@@ -94,11 +107,13 @@ function StateCapsule({ state, label }: { state: StateTone; label: string }) {
         background: `color-mix(in srgb, ${tint} ${state === "idle" ? 6 : 13}%, transparent)`,
       }}
     >
-      <span
-        aria-hidden="true"
-        className={`size-[6px] rounded-full ${state === "working" ? "animate-pulse motion-reduce:animate-none" : ""}`}
-        style={{ background: stateToneVar[state] }}
-      />
+      {dot && (
+        <span
+          aria-hidden="true"
+          className={`size-[6px] rounded-full ${state === "working" ? "animate-pulse motion-reduce:animate-none" : ""}`}
+          style={{ background: stateToneVar[state] }}
+        />
+      )}
       {label}
     </span>
   );
@@ -140,18 +155,79 @@ export function GoalLoopCard({
   actions,
   selected = false,
   size = "full",
+  badge,
+  dimmed = false,
   onOpen,
   openLabel,
   ref,
   ...rest
 }: GoalLoopCardProps) {
   const compact = size === "compact";
+  if (compact) {
+    const you = state === "blocked";
+    return (
+      <div
+        className={`relative flex min-w-0 flex-col gap-[8px] rounded-[10px] border border-solid p-[14px] ${dimmed ? "opacity-[0.62]" : ""} ${
+          you
+            ? "border-warn/35 bg-[linear-gradient(0deg,color-mix(in_srgb,var(--color-warn)_5%,transparent),color-mix(in_srgb,var(--color-warn)_5%,transparent)),var(--color-panel-2)]"
+            : "border-line-2 bg-panel-2"
+        } ${selected ? "ring-2 ring-inset ring-accent" : ""}`}
+        data-selected={selected}
+        data-size={size}
+        data-testid={GoalLoopCardTestId.Root}
+        ref={ref}
+        {...rest}
+      >
+        {onOpen && (
+          <button
+            aria-current={selected ? "true" : undefined}
+            aria-label={openLabel ?? title}
+            className="absolute inset-0 z-[1] cursor-pointer rounded-[inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            data-testid={GoalLoopCardTestId.Open}
+            onClick={onOpen}
+            type="button"
+          />
+        )}
+        <div className="flex min-w-0 items-center gap-[8px]">
+          <span
+            aria-hidden="true"
+            className={`size-[7px] flex-none rounded-full ${state === "working" ? "animate-pulse motion-reduce:animate-none" : ""}`}
+            style={{ background: stateToneVar[state] }}
+          />
+          <h3
+            className="m-0 min-w-0 flex-1 truncate text-[12.5px] leading-[1.3] font-medium text-ink"
+            data-testid={GoalLoopCardTestId.Title}
+          >
+            {title}
+          </h3>
+          {badge && (
+            <span
+              className="inline-flex flex-none items-center rounded-[5px] border border-solid border-line-2 px-[5px] py-px font-mono text-[10.5px] text-ink-3"
+              data-testid={GoalLoopCardTestId.Badge}
+            >
+              {badge}
+            </span>
+          )}
+          <span className="flex-none" data-testid={GoalLoopCardTestId.State}>
+            <StateCapsule dot={false} label={stateLabel} state={state} />
+          </span>
+        </div>
+        {verdict && (
+          <span
+            className="truncate text-[12px] leading-[1.45] text-ink-2"
+            data-testid={GoalLoopCardTestId.Verdict}
+          >
+            {verdict.text}
+          </span>
+        )}
+      </div>
+    );
+  }
   const frame = selected
     ? "border-ink shadow-[inset_0_0_0_1px_var(--color-ink)]"
     : "border-line hover:border-line-2 hover:shadow-[var(--shadow-elevated)]";
-  const layout = compact
-    ? "grid-cols-[56px_minmax(0,1fr)] items-center gap-[12px] p-[12px]"
-    : "grid-cols-[86px_minmax(0,1fr)] gap-[18px] p-[18px] sm:grid-cols-[132px_minmax(0,1fr)] sm:gap-[20px]";
+  const layout =
+    "grid-cols-[86px_minmax(0,1fr)] gap-[18px] p-[18px] sm:grid-cols-[132px_minmax(0,1fr)] sm:gap-[20px]";
   return (
     <div
       className={`relative grid min-w-0 rounded-[12px] border bg-panel transition-[border-color,box-shadow] ${layout} ${frame}`}
@@ -173,19 +249,18 @@ export function GoalLoopCard({
       )}
       <SegmentedRing
         ariaLabel={ringAriaLabel}
-        caption={compact ? undefined : ringCaption}
+        caption={ringCaption}
         max={max}
-        size={compact ? 56 : undefined}
         tone={state}
         used={used}
         value={ringValue}
       />
-      <div className={`flex min-w-0 flex-col ${compact ? "gap-[4px]" : "gap-[10px]"}`}>
+      <div className="flex min-w-0 flex-col gap-[10px]">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span data-testid={GoalLoopCardTestId.State}>
             <StateCapsule label={stateLabel} state={state} />
           </span>
-          {!compact && topMeta && (
+          {topMeta && (
             <span
               className="ml-auto font-mono text-[11.5px] text-ink-3"
               data-testid={GoalLoopCardTestId.TopMeta}
@@ -195,12 +270,12 @@ export function GoalLoopCard({
           )}
         </div>
         <h3
-          className={`m-0 leading-[1.3] font-semibold tracking-[-0.015em] text-ink ${compact ? "truncate text-[13.5px]" : "text-[15px]"}`}
+          className="m-0 text-[15px] leading-[1.3] font-semibold tracking-[-0.015em] text-ink"
           data-testid={GoalLoopCardTestId.Title}
         >
           {title}
         </h3>
-        {!compact && parties && parties.length > 0 && (
+        {parties && parties.length > 0 && (
           <div className="flex items-center gap-[10px]" data-testid={GoalLoopCardTestId.Parties}>
             {parties.map((party, i) => (
               <span className="contents" key={`${party.role}-${i}`}>
@@ -218,29 +293,21 @@ export function GoalLoopCard({
             ))}
           </div>
         )}
-        {verdict &&
-          (compact ? (
-            <span
-              className="truncate text-[12px] leading-[1.45] text-ink-2"
-              data-testid={GoalLoopCardTestId.Verdict}
-            >
-              {verdict.text}
+        {verdict && (
+          <div
+            className={`rounded-[9px] border-l-2 bg-ink/[0.03] px-[11px] py-[9px] text-[12.5px] leading-[1.45] text-pretty text-ink-2 ${verdictBorder[verdictTone]}`}
+            data-testid={GoalLoopCardTestId.Verdict}
+          >
+            <span className="mb-[3px] flex items-center gap-2 text-[11px] text-ink-3">
+              {verdict.head}
+              {verdict.status && (
+                <b className={`font-medium ${verdictWord[verdictTone]}`}>{verdict.status}</b>
+              )}
             </span>
-          ) : (
-            <div
-              className={`rounded-[9px] border-l-2 bg-ink/[0.03] px-[11px] py-[9px] text-[12.5px] leading-[1.45] text-pretty text-ink-2 ${verdictBorder[verdictTone]}`}
-              data-testid={GoalLoopCardTestId.Verdict}
-            >
-              <span className="mb-[3px] flex items-center gap-2 text-[11px] text-ink-3">
-                {verdict.head}
-                {verdict.status && (
-                  <b className={`font-medium ${verdictWord[verdictTone]}`}>{verdict.status}</b>
-                )}
-              </span>
-              <span className="line-clamp-3">{verdict.text}</span>
-            </div>
-          ))}
-        {!compact && actions && (
+            <span className="line-clamp-3">{verdict.text}</span>
+          </div>
+        )}
+        {actions && (
           <div
             className="relative z-[2] mt-auto flex flex-wrap gap-[6px]"
             data-testid={GoalLoopCardTestId.Actions}
