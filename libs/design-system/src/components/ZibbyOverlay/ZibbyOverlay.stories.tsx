@@ -14,7 +14,6 @@ const meta: Meta<typeof ZibbyOverlay> = {
   title: "DesignSystem/ZibbyOverlay",
   component: ZibbyOverlay,
   parameters: { layout: "fullscreen" },
-  argTypes: { compact: { control: "boolean" }, dropActive: { control: "boolean" } },
 };
 export default meta;
 
@@ -284,31 +283,35 @@ function Demo({
   );
 }
 
-export const Active: Story = { render: () => <Demo startOpen /> };
+const scenes = {
+  active: {},
+  split: { withSide: true },
+  listening: { listening: true, startHistoryOpen: false, state: "listen" },
+  empty: { empty: true, startHistoryOpen: false, state: "ready" },
+  needs: { state: "needs", statusLine: "Waiting for you · push + PR", tone: "blocked" },
+  compact: { compact: true, startHistoryOpen: false },
+} satisfies Record<string, DemoProps>;
 
-export const Split: Story = {
-  render: () => <Demo startOpen withSide />,
-};
+/** A: active conversation, open, history docked, rail at the right. */
+export const Overview: Story = { render: () => <Demo startOpen /> };
 
-export const Listening: Story = {
-  render: () => <Demo listening startOpen startHistoryOpen={false} state="listen" />,
-};
+interface PlaygroundArgs {
+  /** Mock sections: A active, B split, D listening, E empty, needs header, compact. */
+  scene: keyof typeof scenes;
+  /** Off: starts closed — summon with the round button to see the flight into the header. */
+  startOpen: boolean;
+  dropActive: boolean;
+}
 
-export const Empty: Story = {
-  render: () => <Demo empty startOpen startHistoryOpen={false} state="ready" />,
-};
-
-export const NeedsYou: Story = {
-  render: () => (
-    <Demo startOpen state="needs" statusLine="Waiting for you · push + PR" tone="blocked" />
+export const Playground: StoryObj<PlaygroundArgs> = {
+  args: { scene: "active", startOpen: false, dropActive: false },
+  argTypes: { scene: { control: "select", options: Object.keys(scenes) } },
+  render: ({ scene, startOpen, dropActive }) => (
+    <Demo
+      key={`${scene}:${startOpen}`}
+      {...scenes[scene]}
+      dropActive={dropActive}
+      startOpen={startOpen}
+    />
   ),
-};
-
-export const Compact: Story = {
-  render: () => <Demo compact startOpen startHistoryOpen={false} />,
-};
-
-export const Playground: Story = {
-  args: { compact: false, dropActive: false },
-  render: (args) => <Demo compact={args.compact} dropActive={args.dropActive} />,
 };

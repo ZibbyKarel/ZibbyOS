@@ -243,7 +243,7 @@ export function ZibbyOverlay({
   const rootRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
-  const headerOrbRef = useRef<HTMLDivElement>(null);
+  const orbSlotRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const sideRef = useRef<HTMLDivElement>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
@@ -349,11 +349,11 @@ export function ZibbyOverlay({
     latest.current.onPhaseChange?.(phase);
   }, [phase]);
 
-  // Flight vector: origin minus the header slot's centre, measured before paint.
+  // Flight vector: origin minus the centre of the orb's current slot, measured before paint.
   useLayoutEffect(() => {
     if (phase !== "summoning" && phase !== "leaving") return;
     const o = modeInput.current.origin;
-    const r = headerOrbRef.current?.getBoundingClientRect();
+    const r = orbSlotRef.current?.getBoundingClientRect();
     if (!o || !r) return;
     setFly({ dx: o.x - (r.left + r.width / 2), dy: o.y - (r.top + r.height / 2) });
   }, [phase]);
@@ -421,6 +421,22 @@ export function ZibbyOverlay({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [phase === "closed", isTopmost]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Listening hides the composer: park focus on the dialog, then hand it back to the composer.
+  const listening = voiceDock != null;
+  const wasListening = useRef(listening);
+  useEffect(() => {
+    if (wasListening.current === listening) return;
+    wasListening.current = listening;
+    const root = rootRef.current;
+    const box = composerRef.current;
+    if (!root || !box) return;
+    const active = document.activeElement;
+    const lost = active == null || active === document.body || box.contains(active);
+    if (listening && lost) root.focus({ preventScroll: true });
+    else if (!listening && (lost || active === root))
+      focusables(box)[0]?.focus({ preventScroll: true });
+  }, [listening]);
 
   // Scroll the thread to the bottom on scrollKey change and when it first appears.
   useEffect(() => {
@@ -550,7 +566,8 @@ export function ZibbyOverlay({
     </div>
   );
 
-  // Fade-in for everything but the orb (which flies / pops on its own).
+  // Fade-in for everything but the orb (which flies / pops on its own), applied per region so
+  // no slot that can hold the orb sits inside a faded box.
   const fade = cn(
     "transition-[opacity,translate] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:duration-150",
     // `translate: none` once open, so fixed-position slot content is not trapped in a containing block.
@@ -564,8 +581,8 @@ export function ZibbyOverlay({
   );
 
   const headerOrbSize = compact ? 26 : 30;
-  const flyer = (
-    <div className="relative size-full" data-testid={ZibbyOverlayTestId.Flyer}>
+  const flyer = (size: number) => (
+    <div className="relative size-full" data-testid={ZibbyOverlayTestId.Flyer} ref={orbSlotRef}>
       <div
         className={cn(
           "absolute inset-0",
@@ -590,7 +607,7 @@ export function ZibbyOverlay({
               mode === "none" && leaving && "animate-zo-fade-out",
             )}
           >
-            {orb(headerOrbSize)}
+            {orb(size)}
           </div>
         </div>
       </div>
@@ -614,9 +631,8 @@ export function ZibbyOverlay({
         className={cn("mx-0.5 shrink-0", compact ? "size-[26px]" : "size-[30px]")}
         data-placeholder={orbSlot === "dock"}
         data-testid={ZibbyOverlayTestId.HeaderOrb}
-        ref={headerOrbRef}
       >
-        {orbSlot === "header" && flyer}
+        {orbSlot === "header" && flyer(headerOrbSize)}
         {orbSlot === "dock" && (
           <span className="block size-full rounded-full border border-dashed border-line-2" />
         )}
@@ -657,6 +673,7 @@ export function ZibbyOverlay({
       aria-live="polite"
       className={cn(
         "shrink-0 text-center text-ink text-balance empty:p-0",
+        fade,
         compact
           ? "px-[18px] pt-1 text-[19px] leading-snug"
           : "px-10 pt-1.5 text-[20px] leading-[1.35] tracking-[-0.015em]",
@@ -668,7 +685,7 @@ export function ZibbyOverlay({
   );
   const hintEl = (
     <div
-      className="shrink-0 text-center text-[12px] text-accent-fg empty:hidden"
+      className={cn("shrink-0 text-center text-[12px] text-accent-fg empty:hidden", fade)}
       data-testid={ZibbyOverlayTestId.Hint}
     >
       {hint}
@@ -678,7 +695,7 @@ export function ZibbyOverlay({
     <div
       className={cn(
         "flex flex-wrap items-center justify-center gap-2 text-[12px] text-ink-3",
-        !empty && "mt-1.5",
+        !empty && cn("mt-1.5", fade),
       )}
       data-testid={ZibbyOverlayTestId.Suggestions}
     >
@@ -688,8 +705,10 @@ export function ZibbyOverlay({
   const threadEl = (
     <div
       className={cn(
-        "flex min-h-0 flex-1 flex-col overflow-y-auto transition-opacity duration-200",
-        !compact && "[mask-image:linear-gradient(transparent,#000_22px)]",
+        "flex min-h-0 flex-1 flex-col transition-opacity duration-200",
+        // Empty: no scroller, so the orb flying into the centre is not clipped or masked.
+        !empty && "overflow-y-auto",
+        !empty && !compact && "[mask-image:linear-gradient(transparent,#000_22px)]",
         orbSlot === "dock" && "opacity-70",
       )}
       data-testid={ZibbyOverlayTestId.Thread}
@@ -699,16 +718,19 @@ export function ZibbyOverlay({
         <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 pb-5 text-center">
           {orbSlot === "empty" && (
             <div className="size-[120px] shrink-0" data-testid={ZibbyOverlayTestId.EmptyOrb}>
-              {orb(120)}
+              {flyer(120)}
             </div>
           )}
-          {thread}
-          {suggestionsEl}
+          <div className={cn("flex flex-col items-center gap-4", fade)}>
+            {thread}
+            {suggestionsEl}
+          </div>
         </div>
       ) : (
         <div
           className={cn(
             "flex w-full flex-col",
+            fade,
             compact
               ? "gap-3 px-3.5 py-1.5"
               : "mx-auto max-w-[720px] gap-3.5 px-8 pt-[22px] pb-[30px]",
@@ -729,7 +751,7 @@ export function ZibbyOverlay({
     >
       {toast != null && (
         <div
-          className="absolute bottom-full left-1/2 z-[6] mb-2 -translate-x-1/2"
+          className={cn("absolute bottom-full left-1/2 z-[6] mb-2 -translate-x-1/2", fade)}
           data-testid={ZibbyOverlayTestId.Toast}
         >
           {toast}
@@ -745,12 +767,12 @@ export function ZibbyOverlay({
           )}
           data-testid={ZibbyOverlayTestId.VoiceDock}
         >
-          <div className="size-14 shrink-0">{orb(56)}</div>
-          <div className="min-w-0">{voiceDock}</div>
+          <div className="size-14 shrink-0">{flyer(56)}</div>
+          <div className={cn("min-w-0", fade)}>{voiceDock}</div>
         </div>
       )}
       {/* Hidden, not unmounted, while listening: the draft and the composer state survive. */}
-      <div className="flex flex-col gap-2" hidden={voiceDock != null} inert={voiceDock != null}>
+      <div className={cn("flex flex-col gap-2", fade)} hidden={listening} inert={listening}>
         {attachments != null && (
           <div className="flex flex-wrap gap-1.5" data-testid={ZibbyOverlayTestId.Attachments}>
             {attachments}
@@ -764,7 +786,11 @@ export function ZibbyOverlay({
           {composer}
         </div>
       </div>
-      {footer != null && <div data-testid={ZibbyOverlayTestId.Footer}>{footer}</div>}
+      {footer != null && (
+        <div className={fade} data-testid={ZibbyOverlayTestId.Footer}>
+          {footer}
+        </div>
+      )}
     </div>
   );
 
@@ -817,7 +843,7 @@ export function ZibbyOverlay({
           {liveEl}
           {hintEl}
           <div
-            className={cn("relative flex min-h-0 flex-1 flex-col", fade)}
+            className="relative flex min-h-0 flex-1 flex-col"
             data-testid={ZibbyOverlayTestId.Column}
           >
             {threadEl}
@@ -867,7 +893,7 @@ export function ZibbyOverlay({
             >
               {header}
               <div
-                className={cn("relative flex min-h-0 flex-1 flex-col", fade)}
+                className="relative flex min-h-0 flex-1 flex-col"
                 data-testid={ZibbyOverlayTestId.Body}
               >
                 {threadEl}

@@ -78,7 +78,7 @@ describe("ZibbyOverlay", () => {
     advance(100);
     rerender(<ZibbyOverlay {...props} open />);
     advance(850);
-    expect(screen.getByTestId(ZibbyOverlayTestId.Body)).toHaveClass("opacity-100");
+    expect(screen.getByTestId(ZibbyOverlayTestId.Live)).toHaveClass("opacity-100");
     rerender(<ZibbyOverlay {...props} open={false} />);
     advance(500);
     expect(screen.queryByTestId(ZibbyOverlayTestId.Root)).toBeNull();
@@ -450,6 +450,34 @@ describe("ZibbyOverlay", () => {
       expect(screen.queryByTestId(ZibbyOverlayTestId.VoiceDock)).toBeNull();
       expect(screen.getByTestId(ZibbyOverlayTestId.Composer)).toBeVisible();
       expect(orbSizes()).toEqual(["30"]);
+    });
+
+    it("focus leaves the hidden composer while listening and comes back after", () => {
+      const props = base();
+      const { rerender } = render(<ZibbyOverlay {...props} />);
+      const input = screen.getByLabelText("Message");
+      expect(input).toHaveFocus();
+      rerender(<ZibbyOverlay {...props} voiceDock={<span>vd</span>} />);
+      expect(screen.getByTestId(ZibbyOverlayTestId.Root)).toHaveFocus();
+      rerender(<ZibbyOverlay {...props} />);
+      expect(input).toHaveFocus();
+    });
+
+    it("the orb flies into whichever slot holds it, outside any faded region", () => {
+      const { rerender } = render(
+        <ZibbyOverlay {...base({ empty: true, origin: { x: 5, y: 5 } })} />,
+      );
+      const inFaded = (el: HTMLElement) => el.closest(".opacity-0") != null;
+      let flyer = screen.getByTestId(ZibbyOverlayTestId.Flyer);
+      expect(screen.getByTestId(ZibbyOverlayTestId.EmptyOrb)).toContainElement(flyer);
+      expect(flyer.innerHTML).toContain("animate-zo-fx");
+      expect(inFaded(flyer)).toBe(false);
+      expect(screen.getByTestId(ZibbyOverlayTestId.Thread)).not.toHaveClass("overflow-y-auto");
+      rerender(<ZibbyOverlay {...base({ voiceDock: "vd", origin: { x: 5, y: 5 } })} />);
+      flyer = screen.getByTestId(ZibbyOverlayTestId.Flyer);
+      expect(screen.getByTestId(ZibbyOverlayTestId.VoiceDock)).toContainElement(flyer);
+      expect(inFaded(flyer)).toBe(false);
+      expect(screen.getByTestId(ZibbyOverlayTestId.Live)).toHaveClass("opacity-0");
     });
 
     it("empty shows the 120 px orb in the thread area and leaves the header slot empty", () => {
