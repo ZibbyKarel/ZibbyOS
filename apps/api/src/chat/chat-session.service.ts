@@ -1542,6 +1542,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       toolEvents,
       sessionId: capturedSession,
       compacted,
+      usage,
     } = pipeline.result();
     let errored = pipeline.result().error;
     if (capturedSession) {
@@ -1579,9 +1580,10 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       ...(model.success ? { model: model.data } : {}),
       ...(opencodeTurn ? { engine: "opencode" as AiEngine, engineModel: engine.model } : {}),
       ...(toolEvents.length > 0 ? { toolEvents } : {}),
+      ...(usage ? { usage } : {}),
     };
     await this.store.appendMessage(conversationId, assistant);
-    this.events.emit({ conversationId, turnId, type: "done", text: accumulated });
+    this.events.emit({ conversationId, turnId, type: "done", text: accumulated, usage });
     return "done";
   }
 
@@ -1870,12 +1872,13 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
           ? { engine: "opencode" as AiEngine, engineModel: record.engineModel }
           : {}),
         ...(result.toolEvents.length > 0 ? { toolEvents: result.toolEvents } : {}),
+        ...(result.usage ? { usage: result.usage } : {}),
       };
       await this.store.appendMessageOnce(conversationId, assistant);
     }
     if (this.durable.get(conversationId) === d) this.durable.delete(conversationId);
     if (terminal === "done") {
-      this.events.emit({ conversationId, turnId, type: "done", text });
+      this.events.emit({ conversationId, turnId, type: "done", text, usage: result.usage });
     } else {
       this.events.emit({ conversationId, turnId, type: "error", message: terminal.error });
     }

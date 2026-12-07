@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ChatToolEvent } from "@zibby/contracts";
+import type { ChatContextUsage, ChatToolEvent } from "@zibby/contracts";
 import type { ChatTurnEvent } from "./chat-events.service";
 import type { ChatStreamEvent } from "./chat-stream-parser";
 import { type ChatCreateTaskMeta } from "./chat-tool-result.registry";
@@ -62,6 +62,8 @@ export interface ChatTurnPipelineResult {
   sawResult: boolean;
   /** The CLI compacted the session during the turn (persist a `compact` divider). */
   compacted: boolean;
+  /** Context fill of the turn's last top-level call (claude); absent when unknown. */
+  usage?: ChatContextUsage;
 }
 
 /**
@@ -76,6 +78,8 @@ export class ChatTurnPipeline {
   private error: string | null = null;
   private sawResult = false;
   private compacted = false;
+  private lastUsage: { contextTokens: number; model?: string } | null = null;
+  private contextWindows: Record<string, number> = {};
   private emitting = true;
   private liveStreamed = false;
   /** FIFO of `create_task` callIds awaiting their structured result, in `started` order. */
@@ -113,7 +117,20 @@ export class ChatTurnPipeline {
       error: this.error,
       sawResult: this.sawResult,
       compacted: this.compacted,
+      ...this.usageField(),
     };
+  }
+
+  /** Window of the last call's model, else the largest reported; nothing if either half is missing. */
+  private usageField(): { usage?: ChatContextUsage } {
+    const windows = this.contextWindows;
+    const last = this.lastUsage;
+    if (!last) return {};
+    const window =
+      (last.model ? windows[last.model] : undefined) ?? Math.max(0, ...Object.values(windows));
+    return window > 0
+      ? { usage: { contextTokens: last.contextTokens, contextWindow: window } }
+      : {};
   }
 
   /** Pair a structured create_task result with the oldest pending callId and emit
@@ -194,12 +211,16 @@ export class ChatTurnPipeline {
         this.pushTool(tool);
         break;
       }
+      case "usage":
+        this.lastUsage = { contextTokens: event.contextTokens, model: event.model };
+        break;
       case "compact":
         this.compacted = true;
         break;
       case "done":
         this.sawResult = true;
         if (event.text) this.text = event.text;
+        if (event.contextWindows) this.contextWindows = event.contextWindows;
         break;
       case "error":
         this.sawResult = true;

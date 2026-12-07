@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { type Observable, Subject } from "rxjs";
-import type { ChatToolEvent } from "@zibby/contracts";
+import type { ChatContextUsage, ChatToolEvent } from "@zibby/contracts";
 
 /**
  * A live event for one assistant turn, pushed as it is produced. Unlike the
@@ -12,7 +12,7 @@ import type { ChatToolEvent } from "@zibby/contracts";
 export type ChatTurnEvent =
   | { conversationId: string; turnId: string; type: "delta"; text: string }
   | { conversationId: string; turnId: string; type: "tool"; tool: ChatToolEvent }
-  | { conversationId: string; turnId: string; type: "done"; text: string }
+  | { conversationId: string; turnId: string; type: "done"; text: string; usage?: ChatContextUsage }
   /** Replayed first to a (re)connecting stream: what the running turn has produced so far. */
   | {
       conversationId: string;

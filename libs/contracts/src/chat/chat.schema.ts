@@ -299,6 +299,13 @@ export type ChatAbout = z.infer<typeof ChatAboutSchema>;
 export const ChatAboutRefSchema = ChatAboutSchema.omit({ details: true });
 export type ChatAboutRef = z.infer<typeof ChatAboutRefSchema>;
 
+/** How full the session's context window is (see `ChatMessage.usage`). */
+export const ChatContextUsageSchema = z.object({
+  contextTokens: z.number().int().nonnegative(),
+  contextWindow: z.number().int().positive(),
+});
+export type ChatContextUsage = z.infer<typeof ChatContextUsageSchema>;
+
 export const ChatMessageSchema = z.object({
   id: z.string(),
   role: ChatRoleSchema,
@@ -347,6 +354,12 @@ export const ChatMessageSchema = z.object({
   engine: AiEngineSchema.optional(),
   /** A24 — opencode only: the `provider/model` the tier resolved to. */
   engineModel: z.string().optional(),
+  /**
+   * Context fill after this assistant turn (claude engine): the prompt size of the turn's LAST
+   * top-level model call (input + cache read + cache creation tokens) against the model's context
+   * window. Not a sum over the turn. Absent when the engine reports no usage. Optional/additive.
+   */
+  usage: ChatContextUsageSchema.optional(),
   /**
    * A transcript divider (engine switch, `/clear`, `/compact`) rather than a spoken turn:
    * `role` is "assistant" with empty `text`. Optional/additive — old lines omit it.

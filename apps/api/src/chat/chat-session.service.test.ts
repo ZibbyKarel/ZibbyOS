@@ -472,6 +472,51 @@ describe("ChatSessionService", () => {
     expect(messages.map((m) => m.divider?.kind)).toEqual(["compact"]);
   });
 
+  it("persists the last top-level call's context fill + window on the assistant message and the done event", async () => {
+    const asst = (usage: object, parent: string | null) =>
+      line({
+        type: "assistant",
+        parent_tool_use_id: parent,
+        message: { model: "claude-haiku-5-5", content: [{ type: "text", text: "x" }], usage },
+      });
+    const svc = new TestSession(store, events, [
+      asst(
+        { input_tokens: 1, cache_read_input_tokens: 10, cache_creation_input_tokens: 100 },
+        null,
+      ),
+      asst({ input_tokens: 999999 }, "toolu_sub"),
+      asst(
+        { input_tokens: 2, cache_read_input_tokens: 0, cache_creation_input_tokens: 47625 },
+        null,
+      ),
+      line({
+        type: "result",
+        is_error: false,
+        result: "ok",
+        usage: { input_tokens: 123456 },
+        modelUsage: { "claude-haiku-5-5": { contextWindow: 1000000 } },
+      }),
+    ]);
+    const id = await store.ensureConversation("c-usage");
+    await svc.runTurn(id, "turn-u", "ahoj", NOW);
+    const expected = { contextTokens: 47627, contextWindow: 1000000 };
+    const assistant = (await store.readTranscript(id)).messages.find((m) => m.role === "assistant");
+    expect(assistant?.usage).toEqual(expected);
+    const done = seen.find((e) => e.type === "done");
+    expect(done && done.type === "done" && done.usage).toEqual(expected);
+  });
+
+  it("omits usage when the result carries no modelUsage window", async () => {
+    const svc = new TestSession(store, events, [
+      line({ type: "assistant", message: { content: [], usage: { input_tokens: 5 } } }),
+      line({ type: "result", is_error: false, result: "ok" }),
+    ]);
+    const id = await store.ensureConversation("c-usage-none");
+    await svc.runTurn(id, "turn-un", "ahoj", NOW);
+    const assistant = (await store.readTranscript(id)).messages.find((m) => m.role === "assistant");
+    expect(assistant?.usage).toBeUndefined();
+  });
+
   it("announces a create_task dispatch as started immediately, carrying its callId", async () => {
     const svc = new TestSession(store, events, [
       line({ type: "system", subtype: "init", session_id: "s" }),

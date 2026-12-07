@@ -508,6 +508,16 @@ falls back to `ZIBBY_CHAT_MODEL ?? "sonnet"`. The persisted assistant `ChatMessa
 sticky in `localStorage` (`zibby.chat.model`); it applies from the next turn and
 the thread (`--resume`) is kept.
 
+### Context fill — `ChatMessage.usage`
+
+The persisted assistant `ChatMessage` carries `usage?: { contextTokens, contextWindow }`
+(claude engine). `contextTokens` is the prompt size of the turn's **last top-level** model call
+(`input_tokens + cache_read_input_tokens + cache_creation_input_tokens` of the last
+`assistant` stream line with no `parent_tool_use_id`; subagent lines are ignored) — not the
+turn total the `result` line sums. `contextWindow` comes from the `result` line's
+`modelUsage[<model>].contextWindow`. Either missing → no `usage`. The overlay's session panel
+shows it as the context footer.
+
 ### D-020 — attachments + several `@`-mentions
 
 The dock's composer reuses the existing task-attachment upload
