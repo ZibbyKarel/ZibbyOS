@@ -30,6 +30,8 @@ const h = vi.hoisted(() => ({
     h.messages = typeof next === "function" ? next(h.messages) : next;
   },
   openFile: vi.fn(),
+  openWeb: vi.fn(),
+  phone: false,
   sendMutate: vi.fn(),
   runMutate: vi.fn(),
   stopMutate: vi.fn(),
@@ -50,7 +52,10 @@ const h = vi.hoisted(() => ({
   dockOpen: true,
   markSeen: vi.fn(),
   streamHandlers: undefined as
-    | { onComplete?: (t: { turnId: string; text: string; toolEvents: [] }) => void }
+    | {
+        onComplete?: (t: { turnId: string; text: string; toolEvents: [] }) => void;
+        onWidget?: (w: { kind: "web"; url: string }) => void;
+      }
     | undefined,
   conversationId: "c1",
 }));
@@ -67,8 +72,13 @@ vi.mock("../ChatContext", () => ({
     model: "sonnet",
     setModel: h.setModel,
     openFile: h.openFile,
+    openFolder: vi.fn(),
+    openWeb: h.openWeb,
+    openPage: vi.fn(),
+    openCanvas: vi.fn(),
   }),
 }));
+vi.mock("../../../hooks/useIsPhone", () => ({ useIsPhone: () => h.phone }));
 // Reopen restore is covered by useChatSessionRestore.test.tsx.
 vi.mock("./useChatSessionRestore", () => ({ useChatSessionRestore: () => undefined }));
 vi.mock("./useChatStream", () => ({
@@ -155,6 +165,8 @@ beforeEach(() => {
   h.queue = { queue: [], held: false };
   h.runError = undefined;
   h.dockOpen = true;
+  h.phone = false;
+  h.openWeb.mockReset();
   h.conversationId = "c1";
   h.markSeen.mockReset();
   h.transcript = undefined;
@@ -383,5 +395,22 @@ describe("useChatDock — seen on completion", () => {
     done();
     expect(h.markSeen).toHaveBeenCalledWith({ params: { conversationId: "c2" } });
     expect(h.markSeen).not.toHaveBeenCalledWith({ params: { conversationId: "c1" } });
+  });
+});
+
+describe("useChatDock — live widget opens the panel", () => {
+  const widget = { kind: "web", url: "https://x.io" } as const;
+
+  it("a live widget frame opens it in the side panel", () => {
+    renderDock();
+    act(() => h.streamHandlers?.onWidget?.(widget));
+    expect(h.openWeb).toHaveBeenCalledWith({ url: "https://x.io", title: undefined });
+  });
+
+  it("phone: no auto-open", () => {
+    h.phone = true;
+    renderDock();
+    act(() => h.streamHandlers?.onWidget?.(widget));
+    expect(h.openWeb).not.toHaveBeenCalled();
   });
 });

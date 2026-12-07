@@ -279,3 +279,75 @@ describe("useChatStream — resume snapshot", () => {
     expect(result.current.text).toBe("B");
   });
 });
+
+describe("useChatStream — onWidget", () => {
+  let mock: ReturnType<typeof installEventSourceMock>;
+  beforeEach(() => {
+    mock = installEventSourceMock();
+  });
+  afterEach(() => {
+    mock.restore();
+  });
+
+  const widget = { kind: "web", url: "https://x.io" } as const;
+  const tool = (over: Record<string, unknown>) => ({
+    conversationId: "c1",
+    turnId: "t1",
+    type: "tool",
+    tool: { name: "show_web", status: "ok", summary: "s", callId: "k1", ...over },
+  });
+
+  it("fires for a live tool frame carrying a widget", () => {
+    const onWidget = vi.fn();
+    renderHook(() => useChatStream("c1", { onWidget }));
+    act(() => mock.last().emit(tool({ widget })));
+    expect(onWidget).toHaveBeenCalledTimes(1);
+    expect(onWidget).toHaveBeenCalledWith(widget);
+  });
+
+  it("started → ok pair (only ok has the widget) fires once; a repeat of the same callId does not", () => {
+    const onWidget = vi.fn();
+    renderHook(() => useChatStream("c1", { onWidget }));
+    act(() => {
+      mock.last().emit(tool({ status: "started" }));
+      mock.last().emit(tool({ widget }));
+      mock.last().emit(tool({ widget }));
+    });
+    expect(onWidget).toHaveBeenCalledTimes(1);
+  });
+
+  it("never fires for a snapshot, but a later new widget does", () => {
+    const onWidget = vi.fn();
+    renderHook(() => useChatStream("c1", { onWidget }));
+    act(() =>
+      mock.last().emit({
+        conversationId: "c1",
+        turnId: "t1",
+        type: "snapshot",
+        text: "",
+        toolEvents: [{ name: "show_web", status: "ok", summary: "s", callId: "k1", widget }],
+        startedAt: new Date().toISOString(),
+      }),
+    );
+    expect(onWidget).not.toHaveBeenCalled();
+    act(() => mock.last().emit(tool({ callId: "k2", widget })));
+    expect(onWidget).toHaveBeenCalledTimes(1);
+  });
+
+  it("a snapshot-seeded callId replayed live does not fire again", () => {
+    const onWidget = vi.fn();
+    renderHook(() => useChatStream("c1", { onWidget }));
+    act(() => {
+      mock.last().emit({
+        conversationId: "c1",
+        turnId: "t1",
+        type: "snapshot",
+        text: "",
+        toolEvents: [{ name: "show_web", status: "ok", summary: "s", callId: "k1", widget }],
+        startedAt: new Date().toISOString(),
+      });
+      mock.last().emit(tool({ widget }));
+    });
+    expect(onWidget).not.toHaveBeenCalled();
+  });
+});

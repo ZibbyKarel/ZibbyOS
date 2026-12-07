@@ -14,6 +14,8 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ScopeKind } from "../../tasks/components/CommandLine/CommandLine";
 import type { TaskAttachmentSet } from "../../tasks/components/TaskAttachments";
+import { useIsPhone } from "../../../hooks/useIsPhone";
+import { openWidget } from "../../zibby/widgets/openWidget";
 import { useChat } from "../ChatContext";
 import { apiErrorMessage } from "../../../state/apiErrorMessage";
 import { useMarkChatSeenMutation } from "../mutations/useMarkChatSeenMutation";
@@ -127,7 +129,12 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
     model,
     setModel,
     openFile,
+    openFolder,
+    openWeb,
+    openPage,
+    openCanvas,
   } = useChat();
+  const phone = useIsPhone();
   const t = useTranslations("chat.commands");
   const invalidateQueue = useInvalidateChatQueue();
   const queryClient = useQueryClient();
@@ -233,6 +240,10 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
   const stream = useChatStream(conversationId, {
     onComplete: appendAssistant,
     onError: appendError,
+    // A live "show" opens the right panel right away (no split on phone); the card stays as history.
+    onWidget: (widget) => {
+      if (!phone) openWidget({ openFile, openFolder, openWeb, openPage, openCanvas }, widget);
+    },
   });
 
   const sendMessage = useSendChatMessageMutation();

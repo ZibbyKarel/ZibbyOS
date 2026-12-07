@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ChatContextUsage, ChatToolEvent } from "@zibby/contracts";
+import type { ChatContextUsage, ChatToolEvent, ChatWidget } from "@zibby/contracts";
 import { API_URL } from "../../../state/api";
 
 /**
@@ -44,6 +44,8 @@ export interface CompletedTurn {
 export interface ChatStreamHandlers {
   onComplete?: (turn: CompletedTurn) => void;
   onError?: (message: string) => void;
+  /** A live `tool` frame brought a widget (first time for its `callId`). Never fired for a resume snapshot. */
+  onWidget?: (widget: ChatWidget) => void;
 }
 
 /**
@@ -192,6 +194,10 @@ export function useChatStream(
           const matchIndex = parsed.tool.callId
             ? buf.toolEvents.findIndex((event) => event.callId === parsed.tool.callId)
             : -1;
+          const replaced = matchIndex !== -1 ? buf.toolEvents[matchIndex] : undefined;
+          if (parsed.tool.widget && !replaced?.widget) {
+            handlersRef.current.onWidget?.(parsed.tool.widget);
+          }
           buf.toolEvents =
             matchIndex !== -1
               ? buf.toolEvents.map((event, i) => (i === matchIndex ? parsed.tool : event))
