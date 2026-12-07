@@ -6,30 +6,37 @@ import type {
   ReactNode,
   PointerEvent as ReactPointerEvent,
 } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useOverlayStack } from "../../hooks/useOverlayStack";
+import type { StateTone } from "../../stateTone";
 import { cn } from "../../utils/cn";
 import { Icon } from "../Icon/Icon";
+import { ZibbyIconButton } from "../ZibbyIconButton/ZibbyIconButton";
 
 export type ZibbyOverlayPhase = "closed" | "summoning" | "open" | "leaving";
 
 export enum ZibbyOverlayTestId {
   Root = "zibby-overlay-root",
   Backdrop = "zibby-overlay-backdrop",
+  Header = "zibby-overlay-header",
+  HeaderOrb = "zibby-overlay-header-orb",
   Flyer = "zibby-overlay-flyer",
-  Orb = "zibby-overlay-orb",
-  Shock = "zibby-overlay-shock",
+  Presence = "zibby-overlay-presence",
+  Close = "zibby-overlay-close",
   TopBar = "zibby-overlay-top-bar",
   History = "zibby-overlay-history",
+  HistoryStrip = "zibby-overlay-history-strip",
   Column = "zibby-overlay-column",
-  Status = "zibby-overlay-status",
+  Body = "zibby-overlay-body",
   Live = "zibby-overlay-live",
   Hint = "zibby-overlay-hint",
   Thread = "zibby-overlay-thread",
+  EmptyOrb = "zibby-overlay-empty-orb",
   Suggestions = "zibby-overlay-suggestions",
   Attachments = "zibby-overlay-attachments",
   Composer = "zibby-overlay-composer",
+  VoiceDock = "zibby-overlay-voice-dock",
   Footer = "zibby-overlay-footer",
   Dock = "zibby-overlay-dock",
   Toast = "zibby-overlay-toast",
@@ -47,26 +54,40 @@ export const ZIBBY_OVERLAY_AUTOFOCUS_ATTR = "data-zibby-autofocus";
 export interface ZibbyOverlayProps {
   /** Controlled open state. Flipping it drives the summon / leave phases. */
   open: boolean;
-  /** Called with `false` on Esc / backdrop click (history panel first, if open). */
+  /** Called with `false` on Esc / backdrop click / close (history panel first, if open). */
   onOpenChange: (open: boolean) => void;
   /** Fires on every phase change: `summoning` → `open` → `leaving` → `closed`. */
   onPhaseChange?: (phase: ZibbyOverlayPhase) => void;
-  /** Viewport px the orb flies out of / back into. `null` → centred scale/fade. */
+  /** Viewport px the orb flies out of / back into. `null` → scale/fade in place. */
   origin?: { x: number; y: number } | null;
-  /** The orb, rendered in a 140px box (scaled during the flight). */
-  orb: ReactNode;
+  /**
+   * Renders the orb at the given px size. The overlay calls it exactly once per render, for the
+   * one slot the orb sits in: 30 header (26 compact), 56 voice dock, 120 empty conversation.
+   */
+  orb: (size: number) => ReactNode;
   /** Accessible name of the dialog. */
   label: string;
-  /** Row content at the top of the layer (fades in once open). */
+  /** Accessible name of the overlay-owned close button. */
+  closeLabel?: string;
+  /** Title + state line next to the header orb (aria-live polite). */
+  presence?: ReactNode;
+  /** Header state; `blocked` paints the amber "needs you" gradient. */
+  tone?: StateTone;
+  /** Header actions left of the close button (new chat, menu). */
+  headerActions?: ReactNode;
+  /**
+   * Legacy header row content (history toggle, title, actions). When set it owns the row's
+   * actions, close included — the overlay then renders no close button of its own.
+   */
   topBar?: ReactNode;
-  /** Content of the left-hand history panel. Omit for no panel. */
+  /** Content of the history column (desktop) / drawer (compact). Omit for no history. */
   history?: ReactNode;
   historyOpen?: boolean;
   onHistoryOpenChange?: (open: boolean) => void;
   /** Accessible name of the history `aside`. */
   historyLabel?: string;
-  /** Status line under the orb (aria-live polite). */
-  status?: ReactNode;
+  /** Desktop: the 56 px strip shown while the history is closed or a side panel is open. */
+  historyCollapsed?: ReactNode;
   /** Live transcript (aria-live polite). */
   live?: ReactNode;
   /** Amber hint line. */
@@ -75,15 +96,23 @@ export interface ZibbyOverlayProps {
   thread: ReactNode;
   /** Any change scrolls the thread to the bottom. */
   scrollKey?: string | number;
-  /** "Try saying…" row above the composer. */
+  /** Empty conversation: the 120 px orb with `thread` and `suggestions` centred in the thread area. */
+  empty?: boolean;
+  /** "Try saying…" row (above the composer, or centred when `empty`). */
   suggestions?: ReactNode;
   /** Attachment chips row above the composer. */
   attachments?: ReactNode;
   /** The composer bar; the overlay only places it. */
   composer: ReactNode;
+  /**
+   * Listening: shown instead of attachments + composer (which stay mounted, hidden). The overlay
+   * draws the voice-dock card and puts the 56 px orb at its left; pass the rest (state line,
+   * transcript, wave, hints) as one node — it fills the remaining width.
+   */
+  voiceDock?: ReactNode;
   /** Row below the composer. */
   footer?: ReactNode;
-  /** Toast, positioned bottom-centre above the composer. */
+  /** Toast, positioned bottom-centre above the dock. */
   toast?: ReactNode;
   /** Shows the file drop zone. */
   dropActive?: boolean;
@@ -93,13 +122,13 @@ export interface ZibbyOverlayProps {
   onFilesDrop?: (files: File[]) => void;
   /** Called when a file drag enters (`true`) / leaves or drops (`false`) the layer. */
   onDragActiveChange?: (active: boolean) => void;
-  /** Phone: full-screen opaque layout, no flight arc. */
+  /** Phone: full-screen opaque layout, no flight arc, history as a drawer, no rail. */
   compact?: boolean;
-  /** Desktop: a panel beside the chat (e.g. `CanvasPanel`). The column moves to the left part. */
+  /** Desktop: a panel beside the chat (e.g. `CanvasPanel`). */
   side?: ReactNode;
-  /** `split` (default): chat left, panel right. `full`: panel spans the layer, column inert. */
+  /** `split` (default): chat left, panel right. `full`: panel spans the chat column, chat inert. */
   sideMode?: ZibbyOverlaySideMode;
-  /** Panel share of the width, clamped to 0.35-0.65 (default 0.5). Seeds the divider. */
+  /** Panel share of the chat + panel width, clamped to 0.35-0.65 (default 0.5). Seeds the divider. */
   sideRatio?: number;
   /** Fires while the divider is dragged / moved with the arrow keys (clamped). */
   onSideRatioChange?: (ratio: number) => void;
@@ -107,7 +136,7 @@ export interface ZibbyOverlayProps {
   onSideDismiss?: (mode: ZibbyOverlaySideMode) => void;
   /** Compact only: small element pinned at the right edge above the composer. */
   pinned?: ReactNode;
-  /** Desktop, while no `side` panel is open: a full-height column at the right edge (hidden on narrow windows). */
+  /** Desktop: the 52 px column at the right edge. */
   rail?: ReactNode;
 }
 
@@ -140,14 +169,8 @@ function prefersReducedMotion(): boolean {
   );
 }
 
-function readViewport() {
-  if (typeof window === "undefined") return { w: 1440, h: 900 };
-  return { w: window.innerWidth, h: window.innerHeight };
-}
-
-/** Resting centre of the orb from the top: 150px on a 900px viewport, shrinking on short ones. */
-function restCenterY(h: number): number {
-  return Math.min(150, Math.max(100, Math.round(h * 0.1667)));
+function viewportWidth(): number {
+  return typeof window === "undefined" ? 1440 : window.innerWidth;
 }
 
 function hasFiles(e: DragEvent): boolean {
@@ -162,10 +185,12 @@ function focusables(root: HTMLElement): HTMLElement[] {
 }
 
 /**
- * Full-screen assistant layer ("Zibby"): a controlled, slot-based dialog that the orb flies
- * into from `origin`. Presentational only — every region is a slot. Portal to `document.body`
- * at z-50 (same level as Dialog; sits above it by DOM order and below nothing the DS portals
- * later, so menus opened from slots stay visible).
+ * Full-screen assistant layer ("Zibby"): a controlled, slot-based dialog. Desktop is a grid
+ * `history | chat | [divider | side] | rail`; the orb sits in one slot at a time (header,
+ * voice dock or empty state) and flies into the header slot from `origin` on summon.
+ * Presentational only — every region is a slot. Portal to `document.body` at z-50 (same level
+ * as Dialog; sits above it by DOM order and below nothing the DS portals later, so menus
+ * opened from slots stay visible).
  */
 export function ZibbyOverlay({
   open,
@@ -174,19 +199,25 @@ export function ZibbyOverlay({
   origin = null,
   orb,
   label,
+  closeLabel = "Close",
+  presence,
+  tone,
+  headerActions,
   topBar,
   history,
   historyOpen = false,
   onHistoryOpenChange,
   historyLabel = "History",
-  status,
+  historyCollapsed,
   live,
   hint,
   thread,
   scrollKey,
+  empty = false,
   suggestions,
   attachments,
   composer,
+  voiceDock,
   footer,
   toast,
   dropActive = false,
@@ -205,14 +236,16 @@ export function ZibbyOverlay({
 }: ZibbyOverlayProps) {
   const [phase, setPhase] = useState<ZibbyOverlayPhase>("closed");
   const [mode, setMode] = useState<Mode>("flight");
-  const [shocked, setShocked] = useState(false);
-  const [vp, setVp] = useState(readViewport);
+  const [fly, setFly] = useState({ dx: 0, dy: 0 });
   const phaseRef = useRef<ZibbyOverlayPhase>("closed");
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reportedRef = useRef<ZibbyOverlayPhase>("closed");
   const rootRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
+  const headerOrbRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const sideRef = useRef<HTMLDivElement>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
   const engagedRef = useRef(false);
   const hasSide = side != null && !compact;
@@ -260,7 +293,12 @@ export function ZibbyOverlay({
 
   const { isTopmost } = useOverlayStack(phase !== "closed");
   const hasHistory = history != null;
-  const historyShown = hasHistory && historyOpen;
+  // Desktop: an open side panel forces the history down to its strip.
+  const historyShown = hasHistory && historyOpen && (compact || !hasSide);
+  const stripShown = !compact && !historyShown && historyCollapsed != null;
+  // The orb lives in exactly one slot.
+  const orbSlot: "dock" | "empty" | "header" =
+    voiceDock != null ? "dock" : empty ? "empty" : "header";
 
   // Phase machine. Rapid toggling just restarts from whatever phase is current.
   const modeInput = useRef({ compact, origin });
@@ -287,8 +325,6 @@ export function ZibbyOverlay({
           ? "flight"
           : "pop";
       setMode(nextMode);
-      setVp(readViewport());
-      setShocked(false);
       if (TIMING[nextMode].in === 0) {
         go("open");
         return;
@@ -313,13 +349,14 @@ export function ZibbyOverlay({
     latest.current.onPhaseChange?.(phase);
   }, [phase]);
 
-  // Track the viewport while mounted (the resting point depends on it).
-  useEffect(() => {
-    if (phase === "closed") return;
-    const onResize = () => setVp(readViewport());
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [phase === "closed"]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Flight vector: origin minus the header slot's centre, measured before paint.
+  useLayoutEffect(() => {
+    if (phase !== "summoning" && phase !== "leaving") return;
+    const o = modeInput.current.origin;
+    const r = headerOrbRef.current?.getBoundingClientRect();
+    if (!o || !r) return;
+    setFly({ dx: o.x - (r.left + r.width / 2), dy: o.y - (r.top + r.height / 2) });
+  }, [phase]);
 
   // Focus: move in on open, restore on leave / unmount.
   useEffect(() => {
@@ -396,15 +433,23 @@ export function ZibbyOverlay({
   const isOpen = phase === "open";
   const leaving = phase === "leaving";
   const flight = mode === "flight" && !compact;
-  const cy = restCenterY(vp.h);
-  const dx = origin ? origin.x - vp.w / 2 : 0;
-  const dy = origin ? origin.y - cy : 0;
   const rootStyle = {
-    "--zo-side": ratio,
-    "--zo-cy": `${cy}px`,
-    "--zo-dx": `${dx}px`,
-    "--zo-dy": `${dy}px`,
+    "--zo-dx": `${fly.dx}px`,
+    "--zo-dy": `${fly.dy}px`,
   } as CSSProperties;
+  // Panel vs chat as fr weights: ratio r of the split area → side r/(1-r) fr against chat 1 fr.
+  const sideFr = (ratio / (1 - ratio)).toFixed(3);
+  const gridStyle: CSSProperties = {
+    gridTemplateColumns: [
+      historyShown ? "264px" : stripShown ? "56px" : null,
+      full ? null : "minmax(0,1fr)",
+      hasSide && !full ? "10px" : null,
+      hasSide ? (full ? "minmax(0,1fr)" : `minmax(0,${sideFr}fr)`) : null,
+      rail != null ? "52px" : null,
+    ]
+      .filter(Boolean)
+      .join(" "),
+  };
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "Tab") return;
@@ -466,8 +511,11 @@ export function ZibbyOverlay({
   };
   const onDividerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-    const w = rootRef.current?.getBoundingClientRect().width || readViewport().w;
-    emitRatio(1 - e.clientX / w);
+    // The ratio is the panel's share of the chat + panel area, not of the whole layer.
+    const left = mainRef.current?.getBoundingClientRect().left ?? 0;
+    const right = sideRef.current?.getBoundingClientRect().right || viewportWidth();
+    const w = right - left;
+    if (w > 0) emitRatio((right - e.clientX) / w);
   };
   const onDividerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.currentTarget.hasPointerCapture(e.pointerId))
@@ -485,9 +533,8 @@ export function ZibbyOverlay({
     <div
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute z-[5] grid animate-fade-in place-items-center rounded-[26px] border-2 border-dashed border-accent/70 text-center text-accent-fg",
+        "pointer-events-none absolute inset-2 z-[5] grid animate-fade-in place-items-center rounded-[26px] border-2 border-dashed border-accent/70 text-center text-accent-fg",
         "bg-[color-mix(in_srgb,var(--color-bg)_82%,var(--color-accent)_6%)]",
-        compact ? "inset-2" : "-top-6 -right-7 -bottom-3.5 -left-7",
       )}
       data-testid={ZibbyOverlayTestId.Drop}
     >
@@ -503,32 +550,116 @@ export function ZibbyOverlay({
     </div>
   );
 
-  const toastEl = toast != null && (
-    <div
-      className="absolute bottom-full left-1/2 z-[6] mb-2 -translate-x-1/2"
-      data-testid={ZibbyOverlayTestId.Toast}
-    >
-      {toast}
+  // Fade-in for everything but the orb (which flies / pops on its own).
+  const fade = cn(
+    "transition-[opacity,translate] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:duration-150",
+    // `translate: none` once open, so fixed-position slot content is not trapped in a containing block.
+    isOpen
+      ? "pointer-events-auto [translate:none] opacity-100"
+      : "pointer-events-none [translate:0_16px] opacity-0",
+  );
+  const headerFade = cn(
+    "transition-opacity duration-[400ms] delay-[250ms] motion-reduce:duration-150 motion-reduce:delay-0",
+    isOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
+  );
+
+  const headerOrbSize = compact ? 26 : 30;
+  const flyer = (
+    <div className="relative size-full" data-testid={ZibbyOverlayTestId.Flyer}>
+      <div
+        className={cn(
+          "absolute inset-0",
+          flight && !leaving && "animate-zo-fx",
+          flight && leaving && "animate-zo-fx-out",
+        )}
+      >
+        <div
+          className={cn(
+            "absolute inset-0",
+            flight && !leaving && "animate-zo-fy",
+            flight && leaving && "animate-zo-fy-out",
+          )}
+        >
+          <div
+            className={cn(
+              "absolute inset-0",
+              flight && !leaving && "animate-zo-sc",
+              flight && leaving && "animate-zo-sc-out",
+              !flight && mode === "pop" && !leaving && "animate-zo-pop",
+              !flight && mode === "pop" && leaving && "animate-zo-pop-out",
+              mode === "none" && leaving && "animate-zo-fade-out",
+            )}
+          >
+            {orb(headerOrbSize)}
+          </div>
+        </div>
+      </div>
     </div>
   );
 
-  const statusEl = (
-    <div
-      aria-live="polite"
-      className="flex min-h-5 items-center justify-center gap-2 text-center font-sans text-[13px] text-ink-2"
-      data-testid={ZibbyOverlayTestId.Status}
+  const header = (
+    <header
+      className={cn(
+        "relative z-[2] flex shrink-0 items-center gap-2 border-b border-line",
+        compact
+          ? "min-h-[52px] px-3.5 pt-[max(env(safe-area-inset-top),2px)] pb-1.5"
+          : "h-[60px] pr-3.5 pl-3",
+        tone === "blocked" &&
+          "bg-[linear-gradient(90deg,var(--color-accent-soft),transparent_60%)] after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-px after:h-px after:bg-[linear-gradient(90deg,var(--color-state-block),transparent_70%)]",
+      )}
+      data-needs={tone === "blocked"}
+      data-testid={ZibbyOverlayTestId.Header}
     >
-      {status}
-    </div>
+      <div
+        className={cn("mx-0.5 shrink-0", compact ? "size-[26px]" : "size-[30px]")}
+        data-placeholder={orbSlot === "dock"}
+        data-testid={ZibbyOverlayTestId.HeaderOrb}
+        ref={headerOrbRef}
+      >
+        {orbSlot === "header" && flyer}
+        {orbSlot === "dock" && (
+          <span className="block size-full rounded-full border border-dashed border-line-2" />
+        )}
+      </div>
+      <div className={cn("flex min-w-0 flex-1 items-center gap-2", headerFade)}>
+        <div
+          aria-live="polite"
+          className="flex min-w-0 shrink flex-col gap-px font-sans text-[12px] text-ink-2"
+          data-testid={ZibbyOverlayTestId.Presence}
+        >
+          {presence}
+        </div>
+        {topBar != null ? (
+          <div
+            className="flex min-w-0 flex-1 items-center gap-2"
+            data-testid={ZibbyOverlayTestId.TopBar}
+          >
+            {topBar}
+          </div>
+        ) : (
+          <span className="flex-1" />
+        )}
+        {headerActions}
+        {topBar == null && (
+          <ZibbyIconButton
+            data-testid={ZibbyOverlayTestId.Close}
+            icon="x"
+            label={closeLabel}
+            onClick={() => latest.current.onOpenChange(false)}
+          />
+        )}
+      </div>
+    </header>
   );
+
   const liveEl = (
     <div
       aria-live="polite"
       className={cn(
-        "text-center text-ink text-balance",
+        "shrink-0 text-center text-ink text-balance empty:p-0",
         compact
-          ? "min-h-[30px] px-[18px] pt-1 text-[19px] leading-snug"
-          : "min-h-10 px-10 pt-1.5 text-[23px] leading-[1.35] tracking-[-0.015em]",
+          ? "px-[18px] pt-1 text-[19px] leading-snug"
+          : "px-10 pt-1.5 text-[20px] leading-[1.35] tracking-[-0.015em]",
       )}
       data-testid={ZibbyOverlayTestId.Live}
     >
@@ -537,43 +668,89 @@ export function ZibbyOverlay({
   );
   const hintEl = (
     <div
-      className="min-h-4 text-center text-[12px] text-accent-fg"
+      className="shrink-0 text-center text-[12px] text-accent-fg empty:hidden"
       data-testid={ZibbyOverlayTestId.Hint}
     >
       {hint}
     </div>
   );
+  const suggestionsEl = suggestions != null && (
+    <div
+      className={cn(
+        "flex flex-wrap items-center justify-center gap-2 text-[12px] text-ink-3",
+        !empty && "mt-1.5",
+      )}
+      data-testid={ZibbyOverlayTestId.Suggestions}
+    >
+      {suggestions}
+    </div>
+  );
   const threadEl = (
     <div
       className={cn(
-        "flex min-h-0 flex-1 flex-col overflow-y-auto",
-        compact
-          ? "gap-3 px-3.5 py-1.5"
-          : "gap-4 px-1.5 pt-6 pb-2.5 [mask-image:linear-gradient(transparent,#000_30px)]",
+        "flex min-h-0 flex-1 flex-col overflow-y-auto transition-opacity duration-200",
+        !compact && "[mask-image:linear-gradient(transparent,#000_22px)]",
+        orbSlot === "dock" && "opacity-70",
       )}
       data-testid={ZibbyOverlayTestId.Thread}
       ref={threadRef}
     >
-      {thread}
-    </div>
-  );
-  const lower = (
-    <>
-      {suggestions != null && (
+      {empty ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 pb-5 text-center">
+          {orbSlot === "empty" && (
+            <div className="size-[120px] shrink-0" data-testid={ZibbyOverlayTestId.EmptyOrb}>
+              {orb(120)}
+            </div>
+          )}
+          {thread}
+          {suggestionsEl}
+        </div>
+      ) : (
         <div
-          className="mt-1.5 flex flex-wrap items-center justify-center gap-2 text-[12px] text-ink-3"
-          data-testid={ZibbyOverlayTestId.Suggestions}
+          className={cn(
+            "flex w-full flex-col",
+            compact
+              ? "gap-3 px-3.5 py-1.5"
+              : "mx-auto max-w-[720px] gap-3.5 px-8 pt-[22px] pb-[30px]",
+          )}
         >
-          {suggestions}
+          {thread}
         </div>
       )}
-      <div
-        className={cn(
-          "mx-auto flex w-full max-w-[760px] flex-col gap-2",
-          compact ? "mt-2.5" : "mt-2.5 px-8 pb-3.5",
-        )}
-        data-testid={ZibbyOverlayTestId.Dock}
-      >
+    </div>
+  );
+  const dock = (
+    <div
+      className={cn(
+        "relative mx-auto flex w-full max-w-[760px] flex-col gap-2",
+        compact ? "mt-2.5" : "mt-2.5 px-8 pb-3.5",
+      )}
+      data-testid={ZibbyOverlayTestId.Dock}
+    >
+      {toast != null && (
+        <div
+          className="absolute bottom-full left-1/2 z-[6] mb-2 -translate-x-1/2"
+          data-testid={ZibbyOverlayTestId.Toast}
+        >
+          {toast}
+        </div>
+      )}
+      {voiceDock != null && (
+        <div
+          className={cn(
+            "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3.5 rounded-[22px] py-3.5 pr-3.5 pl-2.5",
+            "border border-[color-mix(in_srgb,var(--color-state-think)_40%,transparent)]",
+            "bg-[linear-gradient(180deg,color-mix(in_srgb,var(--color-state-think)_9%,var(--color-panel)),var(--color-panel))]",
+            "shadow-[0_0_0_6px_color-mix(in_srgb,var(--color-state-think)_7%,transparent),var(--shadow-pop)]",
+          )}
+          data-testid={ZibbyOverlayTestId.VoiceDock}
+        >
+          <div className="size-14 shrink-0">{orb(56)}</div>
+          <div className="min-w-0">{voiceDock}</div>
+        </div>
+      )}
+      {/* Hidden, not unmounted, while listening: the draft and the composer state survive. */}
+      <div className="flex flex-col gap-2" hidden={voiceDock != null} inert={voiceDock != null}>
         {attachments != null && (
           <div className="flex flex-wrap gap-1.5" data-testid={ZibbyOverlayTestId.Attachments}>
             {attachments}
@@ -585,19 +762,10 @@ export function ZibbyOverlay({
           ref={composerRef}
         >
           {composer}
-          {toastEl}
         </div>
-        {footer != null && <div data-testid={ZibbyOverlayTestId.Footer}>{footer}</div>}
       </div>
-    </>
-  );
-
-  const fade = cn(
-    "transition-[opacity,translate] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:duration-150",
-    // `translate: none` once open, so fixed-position slot content is not trapped in a containing block.
-    isOpen
-      ? "pointer-events-auto [translate:none] opacity-100"
-      : "pointer-events-none [translate:0_16px] opacity-0",
+      {footer != null && <div data-testid={ZibbyOverlayTestId.Footer}>{footer}</div>}
+    </div>
   );
 
   const historyEl = hasHistory && (
@@ -605,24 +773,22 @@ export function ZibbyOverlay({
       aria-hidden={!historyShown}
       aria-label={historyLabel}
       className={cn(
-        "absolute inset-y-0 left-0 z-[8] flex flex-col border-r border-line-2 bg-panel shadow-pop",
-        compact ? "w-full" : "w-[320px] max-w-full",
-        historyShown
-          ? "visible translate-x-0 transition-transform duration-[350ms] ease-[cubic-bezier(0.2,0.8,0.2,1)]"
-          : "invisible -translate-x-[104%] [transition:transform_0.35s_cubic-bezier(0.2,0.8,0.2,1),visibility_0s_0.35s]",
-        "motion-reduce:transition-none",
+        "flex min-h-0 flex-col border-r border-line bg-panel",
+        compact
+          ? cn(
+              "absolute inset-y-0 left-0 z-[8] w-full shadow-pop",
+              historyShown
+                ? "visible translate-x-0 transition-transform duration-[350ms] ease-[cubic-bezier(0.2,0.8,0.2,1)]"
+                : "invisible -translate-x-[104%] [transition:transform_0.35s_cubic-bezier(0.2,0.8,0.2,1),visibility_0s_0.35s]",
+              "motion-reduce:transition-none",
+            )
+          : cn(!historyShown && "hidden", headerFade),
       )}
       data-testid={ZibbyOverlayTestId.History}
       inert={!historyShown}
     >
       {history}
     </aside>
-  );
-
-  const orbBox = (
-    <div className="size-[140px] shrink-0" data-testid={ZibbyOverlayTestId.Orb}>
-      {orb}
-    </div>
   );
 
   const layer = (
@@ -647,24 +813,7 @@ export function ZibbyOverlay({
     >
       {compact ? (
         <>
-          <div
-            className="flex shrink-0 items-center gap-2.5 px-3.5 pt-[max(env(safe-area-inset-top),2px)] pb-1.5"
-            data-testid={ZibbyOverlayTestId.TopBar}
-          >
-            {topBar}
-          </div>
-          <div
-            className={cn(
-              "grid shrink-0 place-items-center py-1.5",
-              leaving ? "motion-safe:animate-zo-pop-out" : "motion-safe:animate-zo-pop",
-            )}
-            data-testid={ZibbyOverlayTestId.Flyer}
-          >
-            <div className="grid size-[120px] place-items-center">
-              <div className="origin-center scale-[0.857]">{orbBox}</div>
-            </div>
-          </div>
-          {statusEl}
+          {header}
           {liveEl}
           {hintEl}
           <div
@@ -681,7 +830,8 @@ export function ZibbyOverlay({
                   {pinned}
                 </div>
               )}
-              {lower}
+              {!empty && suggestionsEl}
+              {dock}
             </div>
             {drop}
           </div>
@@ -698,158 +848,92 @@ export function ZibbyOverlay({
             data-testid={ZibbyOverlayTestId.Backdrop}
             onClick={() => dismiss()}
           />
-          <div
-            className={cn(
-              "pointer-events-none absolute top-[var(--zo-cy)] z-[3] size-0",
-              hasSide
-                ? "left-[calc((100%-var(--zo-side)*100%)/2)] transition-[left,opacity] duration-[620ms] ease-[cubic-bezier(0.2,0.8,0.2,1)]"
-                : "left-1/2",
-              full && "opacity-0",
-            )}
-            data-testid={ZibbyOverlayTestId.Flyer}
-          >
-            <div
-              className={cn(
-                "absolute top-0 left-0 size-0",
-                flight && !leaving && "animate-zo-fx",
-                flight && leaving && "animate-zo-fx-out",
-              )}
-            >
+          {/* Not overflow-clipped per cell: the rail's tooltips pop out to its left. */}
+          <div className="absolute inset-0 z-[3] grid" style={gridStyle}>
+            {historyEl}
+            {stripShown && (
               <div
-                className={cn(
-                  "absolute top-0 left-0 size-0",
-                  flight && !leaving && "animate-zo-fy",
-                  flight && leaving && "animate-zo-fy-out",
-                )}
+                className={cn("min-h-0 border-r border-line bg-panel", headerFade)}
+                data-testid={ZibbyOverlayTestId.HistoryStrip}
               >
-                <div
-                  className={cn(
-                    "absolute top-0 left-0 size-0",
-                    flight && !leaving && "animate-zo-sc",
-                    flight && leaving && "animate-zo-sc-out",
-                    !flight && mode === "pop" && !leaving && "animate-zo-pop",
-                    !flight && mode === "pop" && leaving && "animate-zo-pop-out",
-                    mode === "none" && leaving && "animate-zo-fade-out",
-                  )}
-                >
-                  <div className="absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2">
-                    {orbBox}
-                  </div>
-                </div>
+                {historyCollapsed}
               </div>
-            </div>
-          </div>
-          {isOpen && !shocked && mode !== "none" && (
-            <span
-              className={cn(
-                "pointer-events-none absolute top-[var(--zo-cy)] -mt-[70px] -ml-[70px] size-[140px] animate-zo-shock rounded-full border-2 border-accent",
-                hasSide ? "left-[calc((100%-var(--zo-side)*100%)/2)]" : "left-1/2",
-              )}
-              data-testid={ZibbyOverlayTestId.Shock}
-              onAnimationEnd={() => setShocked(true)}
-            />
-          )}
-          <div
-            className={cn(
-              "absolute inset-x-0 top-0 z-[7] flex h-[60px] items-center gap-2 px-[18px]",
-              "transition-opacity duration-[400ms] delay-[250ms] motion-reduce:duration-150 motion-reduce:delay-0",
-              isOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
             )}
-            data-testid={ZibbyOverlayTestId.TopBar}
-          >
-            {topBar}
-          </div>
-          {historyEl}
-          <div
-            className={cn(
-              "absolute bottom-5 left-4 z-[4] mx-auto flex flex-col",
-              "top-[calc(var(--zo-cy)+86px)]",
-              hasSide
-                ? "max-w-[740px] right-[calc(var(--zo-side)*100%+8px)]"
-                : "right-4 w-[740px] max-w-[calc(100%-32px)]",
-              fade,
-              hasSide && "duration-[620ms]",
-              // Split opening: the column starts where the centred layout had it and slides left.
-              hasSide && isOpen && !sideIn && "[translate:calc(var(--zo-side)*50vw)_0]",
-              full &&
-                "pointer-events-none -translate-x-9 !opacity-0 blur-[8px] [translate:-36px_0] motion-reduce:blur-none",
-            )}
-            data-testid={ZibbyOverlayTestId.Column}
-            inert={full}
-          >
-            {statusEl}
-            {liveEl}
-            {hintEl}
-            {threadEl}
-            {lower}
-            {drop}
-          </div>
-          {rail != null && !hasSide && (
-            <div
-              className={cn(
-                "absolute top-[68px] right-4 bottom-4 z-[5] w-[220px] max-[1099px]:hidden",
-                "transition-opacity duration-[400ms] delay-[250ms] motion-reduce:duration-150 motion-reduce:delay-0",
-                isOpen ? "opacity-100" : "pointer-events-none opacity-0",
-              )}
-              data-testid={ZibbyOverlayTestId.Rail}
+            <section
+              className={cn("relative flex min-h-0 min-w-0 flex-col", full && "hidden")}
+              data-testid={ZibbyOverlayTestId.Column}
+              inert={full}
+              ref={mainRef}
             >
-              {rail}
-            </div>
-          )}
-          {hasSide && (
-            <>
+              {header}
+              <div
+                className={cn("relative flex min-h-0 flex-1 flex-col", fade)}
+                data-testid={ZibbyOverlayTestId.Body}
+              >
+                {threadEl}
+                {liveEl}
+                {hintEl}
+                {!empty && suggestionsEl}
+                {dock}
+                {drop}
+              </div>
+            </section>
+            {hasSide && !full && (
+              <div
+                aria-label="Resize panel"
+                aria-orientation="vertical"
+                aria-valuemax={Math.round(SIDE_RATIO_MAX * 100)}
+                aria-valuemin={Math.round(SIDE_RATIO_MIN * 100)}
+                aria-valuenow={Math.round(ratio * 100)}
+                className="group relative z-[4] flex cursor-col-resize touch-none justify-center outline-none"
+                data-testid={ZibbyOverlayTestId.Divider}
+                onKeyDown={onDividerKey}
+                onLostPointerCapture={() => setDragging(false)}
+                onPointerCancel={onDividerUp}
+                onPointerDown={onDividerDown}
+                onPointerMove={onDividerMove}
+                onPointerUp={onDividerUp}
+                role="separator"
+                tabIndex={0}
+              >
+                <span
+                  className={cn(
+                    "h-full w-px bg-line-2 transition-colors duration-150",
+                    "group-hover:bg-ink-3 group-focus-visible:bg-accent",
+                    dragging && "bg-ink-3",
+                  )}
+                />
+                <span className="absolute top-1/2 h-9 w-[5px] -translate-y-1/2 rounded-[3px] bg-line-2" />
+              </div>
+            )}
+            {hasSide && (
               <div
                 className={cn(
-                  "absolute top-[68px] right-4 bottom-4 z-[5] min-w-0",
-                  "transition-[left,opacity,translate,filter] duration-[620ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:duration-150",
+                  "relative min-h-0 min-w-0",
+                  "transition-[opacity,translate,filter] duration-[620ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:duration-150",
                   dragging && "!transition-none",
-                  full ? "left-4" : "left-[calc((1-var(--zo-side))*100%+8px)]",
                   isOpen && sideIn
-                    ? "[translate:none] opacity-100 delay-[400ms] motion-reduce:delay-0"
+                    ? "blur-0 [translate:none] opacity-100"
                     : "pointer-events-none [translate:0_14px] opacity-0 blur-[8px] motion-reduce:blur-none",
-                  isOpen && sideIn && "blur-0",
                 )}
                 data-testid={ZibbyOverlayTestId.Side}
+                ref={sideRef}
               >
                 {side}
                 {dragging && (
                   <div className="absolute inset-0 z-[2]" data-testid={ZibbyOverlayTestId.Shield} />
                 )}
               </div>
-              {!full && (
-                <div
-                  aria-label="Resize panel"
-                  aria-orientation="vertical"
-                  aria-valuemax={Math.round(SIDE_RATIO_MAX * 100)}
-                  aria-valuemin={Math.round(SIDE_RATIO_MIN * 100)}
-                  aria-valuenow={Math.round(ratio * 100)}
-                  className={cn(
-                    "group absolute top-[68px] bottom-4 z-[6] flex w-4 -translate-x-1/2 cursor-col-resize touch-none justify-center outline-none",
-                    "left-[calc((1-var(--zo-side))*100%+4px)]",
-                  )}
-                  data-testid={ZibbyOverlayTestId.Divider}
-                  onKeyDown={onDividerKey}
-                  onLostPointerCapture={() => setDragging(false)}
-                  onPointerCancel={onDividerUp}
-                  onPointerDown={onDividerDown}
-                  onPointerMove={onDividerMove}
-                  onPointerUp={onDividerUp}
-                  role="separator"
-                  tabIndex={0}
-                >
-                  <span
-                    className={cn(
-                      "h-full w-px origin-center bg-ink opacity-0 transition-opacity duration-150",
-                      "shadow-[0_0_22px_color-mix(in_srgb,var(--color-ink)_45%,transparent)]",
-                      "group-hover:opacity-70 group-focus-visible:opacity-70 group-focus-visible:bg-accent",
-                      dragging && "opacity-70",
-                      isOpen && sideIn && "animate-zo-divider motion-reduce:animate-none",
-                    )}
-                  />
-                </div>
-              )}
-            </>
-          )}
+            )}
+            {rail != null && (
+              <div
+                className={cn("relative z-[5] min-h-0 border-l border-line", headerFade)}
+                data-testid={ZibbyOverlayTestId.Rail}
+              >
+                {rail}
+              </div>
+            )}
+          </div>
         </>
       )}
     </div>

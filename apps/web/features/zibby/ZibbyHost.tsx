@@ -4,6 +4,7 @@ import type { CompletedTurn } from "../chat/hooks/useChatStream";
 import type { ChatMessage, TaskTarget } from "@zibby/contracts";
 import {
   CanvasCard,
+  Stack,
   StatusDot,
   ZibbyArtifactRail,
   type ZibbyArtifactRailItem,
@@ -694,9 +695,15 @@ export function ZibbyHost() {
       onSideDismiss={dismissCanvas}
       onSideRatioChange={onCanvasRatioChange}
       open={dockOpen}
-      orb={<ZibbyOrb level={voice.level} size={140} state={orbState} />}
+      orb={(size) => <ZibbyOrb level={voice.level} size={size} state={orbState} />}
       origin={origin}
       pinned={pinnedCanvas}
+      presence={
+        <Stack align="center" direction="row" gap="100">
+          <StatusDot tone={orbStateTone(orbState, voice.listening)} />
+          <span data-testid={ZibbyHostTestId.Status}>{statusText}</span>
+        </Stack>
+      }
       rail={
         !compact && railItems.length > 0 ? (
           <ZibbyArtifactRail items={railItems} label={tRail("label")} />
@@ -761,12 +768,6 @@ export function ZibbyHost() {
       }
       sideMode={canvasMode}
       sideRatio={canvasRatio}
-      status={
-        <>
-          <StatusDot tone={orbStateTone(orbState, voice.listening)} />
-          <span data-testid={ZibbyHostTestId.Status}>{statusText}</span>
-        </>
-      }
       suggestions={
         showSuggestions ? (
           <ZibbySuggestions

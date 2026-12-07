@@ -4,6 +4,9 @@ import { Button } from "../Button/Button";
 import { CanvasCard } from "../CanvasCard/CanvasCard";
 import { CanvasPanel } from "../CanvasPanel/CanvasPanel";
 import { Icon } from "../Icon/Icon";
+import { StatusDot } from "../StatusDot/StatusDot";
+import { ZibbyArtifactRail } from "../ZibbyArtifactRail/ZibbyArtifactRail";
+import { type ZibbyHistoryGroup, ZibbyHistoryPanel } from "../ZibbyHistoryPanel/ZibbyHistoryPanel";
 import { ZibbyOrb, type ZibbyOrbState } from "../ZibbyOrb/ZibbyOrb";
 import { ZibbyOverlay, type ZibbyOverlayPhase, type ZibbyOverlayProps } from "./ZibbyOverlay";
 
@@ -19,17 +22,52 @@ type Story = StoryObj<typeof ZibbyOverlay>;
 
 const bubble = "max-w-[80%] rounded-2xl px-3.5 py-2.5 text-[14px]";
 
+const groups: ZibbyHistoryGroup[] = [
+  {
+    label: "Today",
+    items: [
+      {
+        id: "a",
+        title: "@Delivery let's process this issue",
+        time: "09:10",
+        active: true,
+        status: "running",
+        statusLabel: "Working",
+      },
+      { id: "b", title: "Morning briefing", time: "08:02" },
+      { id: "c", title: "Why is CI red?", time: "07:40" },
+    ],
+  },
+];
+
+interface DemoProps extends Partial<ZibbyOverlayProps> {
+  startOpen?: boolean;
+  withSide?: boolean;
+  listening?: boolean;
+  startHistoryOpen?: boolean;
+  /** Orb state while open. */
+  state?: ZibbyOrbState;
+  statusLine?: string;
+}
+
 function Demo({
   compact,
   dropActive,
+  empty,
+  tone,
+  listening = false,
   startOpen = false,
+  startHistoryOpen = true,
   withSide = false,
-}: Partial<ZibbyOverlayProps> & { startOpen?: boolean; withSide?: boolean }) {
+  state = "work",
+  statusLine = "Working · Delivery phase 3/5",
+}: DemoProps) {
   const [sideOn, setSideOn] = useState(withSide);
   const [sideMode, setSideMode] = useState<"split" | "full">("split");
   const [open, setOpen] = useState(startOpen);
-  const [history, setHistory] = useState(false);
-  const [orbState, setOrbState] = useState<ZibbyOrbState>("sleep");
+  const [history, setHistory] = useState(startHistoryOpen);
+  const [query, setQuery] = useState("");
+  const [orbState, setOrbState] = useState<ZibbyOrbState>(startOpen ? state : "sleep");
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>({ x: 34, y: 26 });
   const knot = useRef<HTMLButtonElement>(null);
 
@@ -40,7 +78,7 @@ function Demo({
   };
   const onPhase = (p: ZibbyOverlayPhase) =>
     setOrbState(
-      p === "summoning" ? "wake" : p === "open" ? "ready" : p === "leaving" ? "wake" : "sleep",
+      p === "summoning" ? "wake" : p === "open" ? state : p === "leaving" ? "wake" : "sleep",
     );
 
   return (
@@ -87,6 +125,7 @@ function Demo({
         dropActive={dropActive}
         dropHint="Zibby reads them and attaches them to the conversation"
         dropTitle="Drop files here"
+        empty={empty}
         footer={
           <>
             <span>Hold Space</span>
@@ -94,13 +133,31 @@ function Demo({
             <span>Esc closes</span>
           </>
         }
+        headerActions={
+          <Button icon="plus" intent="ghost" size="sm">
+            New chat
+          </Button>
+        }
         hint="Release Space to send"
         history={
-          <div className="flex flex-col gap-2 p-4 text-[13px]">
-            <b>Conversations</b>
-            <span className="text-ink-2">Why is CI red?</span>
-            <span className="text-ink-2">Weekly briefing</span>
-          </div>
+          <ZibbyHistoryPanel
+            count={3}
+            groups={groups}
+            onClose={() => setHistory(false)}
+            onOpen={() => {}}
+            onQueryChange={setQuery}
+            query={query}
+          />
+        }
+        historyCollapsed={
+          <ZibbyHistoryPanel
+            collapsed
+            groups={groups}
+            onExpand={() => setHistory(true)}
+            onOpen={() => {}}
+            onQueryChange={setQuery}
+            query={query}
+          />
         }
         historyLabel="History"
         historyOpen={history}
@@ -115,7 +172,7 @@ function Demo({
         onPhaseChange={onPhase}
         onSideDismiss={(m) => (m === "full" ? setSideMode("split") : setSideOn(false))}
         open={open}
-        orb={<ZibbyOrb size={140} state={orbState} />}
+        orb={(size) => <ZibbyOrb size={size} state={listening ? "listen" : orbState} />}
         origin={origin}
         pinned={
           compact && sideOn ? (
@@ -127,6 +184,42 @@ function Demo({
               version={2}
             />
           ) : undefined
+        }
+        presence={
+          <>
+            <span className="truncate text-[14px] font-semibold text-ink">
+              {empty ? "New conversation" : "@Delivery let's process this issue"}
+            </span>
+            {!empty && (
+              <span className="flex items-center gap-[7px]">
+                <StatusDot tone={tone ?? "working"} /> {listening ? "Listening…" : statusLine}
+              </span>
+            )}
+          </>
+        }
+        rail={
+          <ZibbyArtifactRail
+            items={[
+              {
+                id: "run",
+                label: "Delivery run",
+                caption: "phase 3/5",
+                icon: "play",
+                onSelect: () => setSideOn(true),
+                active: sideOn,
+                tone: "working",
+              },
+              {
+                id: "approvals",
+                label: "Approvals",
+                caption: "2 waiting",
+                icon: "check",
+                onSelect: () => {},
+                badge: 2,
+              },
+            ]}
+            label="Artifacts"
+          />
         }
         scrollKey={1}
         side={
@@ -143,19 +236,29 @@ function Demo({
           ) : undefined
         }
         sideMode={sideMode}
-        status={<span>Listening</span>}
         suggestions={<span>Try saying: &ldquo;what needs me today?&rdquo;</span>}
         thread={
-          <>
-            <div className={`${bubble} self-end border border-line-2 bg-panel-2`}>
-              Why is the build red?
-            </div>
-            <div className={`${bubble} text-ink-2`}>
-              Pipeline 8815 failed on the lint step: two unused imports in the API module. I
-              prepared a fix on a branch.
-            </div>
-            <div className={`${bubble} self-end border border-line-2 bg-panel-2`}>Open the PR.</div>
-          </>
+          empty ? (
+            <>
+              <h3 className="m-0 mt-2.5 text-[28px] font-semibold tracking-[-0.035em]">
+                Good morning.
+              </h3>
+              <p className="m-0 text-[14.5px] text-ink-2">Hold Space and talk, or type.</p>
+            </>
+          ) : (
+            <>
+              <div className={`${bubble} self-end border border-line-2 bg-panel-2`}>
+                Why is the build red?
+              </div>
+              <div className={`${bubble} text-ink-2`}>
+                Pipeline 8815 failed on the lint step: two unused imports in the API module. I
+                prepared a fix on a branch.
+              </div>
+              <div className={`${bubble} self-end border border-line-2 bg-panel-2`}>
+                Open the PR.
+              </div>
+            </>
+          )
         }
         toast={
           history ? (
@@ -164,32 +267,45 @@ function Demo({
             </div>
           ) : undefined
         }
-        topBar={
-          <>
-            <Button icon="clock" intent="secondary" onClick={() => setHistory((h) => !h)} size="sm">
-              History
-            </Button>
-            <span className="flex-1" />
-            <Button
-              aria-label="Close"
-              icon="x"
-              intent="ghost"
-              onClick={() => setOpen(false)}
-              size="sm"
-            />
-          </>
+        tone={tone}
+        voiceDock={
+          listening ? (
+            <div className="flex flex-col gap-1">
+              <span className="text-[12px] text-state-think">Listening · English</span>
+              <span className="text-[20px] leading-[1.35] text-ink">
+                Hand the parked rebase to the agent,{" "}
+                <span className="text-ink-3">so I don&rsquo;t…</span>
+              </span>
+            </div>
+          ) : undefined
         }
       />
     </div>
   );
 }
 
-export const Overview: Story = {
+export const Active: Story = { render: () => <Demo startOpen /> };
+
+export const Split: Story = {
+  render: () => <Demo startOpen withSide />,
+};
+
+export const Listening: Story = {
+  render: () => <Demo listening startOpen startHistoryOpen={false} state="listen" />,
+};
+
+export const Empty: Story = {
+  render: () => <Demo empty startOpen startHistoryOpen={false} state="ready" />,
+};
+
+export const NeedsYou: Story = {
   render: () => (
-    <div className="flex flex-col gap-0">
-      <Demo startOpen />
-    </div>
+    <Demo startOpen state="needs" statusLine="Waiting for you · push + PR" tone="blocked" />
   ),
+};
+
+export const Compact: Story = {
+  render: () => <Demo compact startOpen startHistoryOpen={false} />,
 };
 
 export const Playground: Story = {
