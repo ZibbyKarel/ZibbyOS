@@ -38,8 +38,14 @@ export const gateRulesContract = c.router(
       path: "/gate-rules/:id",
       pathParams: z.object({ id: GateRuleIdSchema }),
       body: GlobalGateRuleInputSchema,
-      responses: { 200: GlobalGateRuleSchema, 404: ErrorSchema, 422: ErrorSchema },
-      summary: "Edit a catalog rule in place (keeps its id and position)",
+      responses: {
+        200: GlobalGateRuleSchema,
+        404: ErrorSchema,
+        409: ErrorSchema,
+        422: ErrorSchema,
+      },
+      summary:
+        "Edit a catalog rule in place (keeps its id and position); 409 for a system rule, set by its autonomy action",
     },
     deleteGateRule: {
       method: "DELETE",

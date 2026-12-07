@@ -1,22 +1,13 @@
 import { z } from "zod";
 import { IsoDateTimeSchema } from "../common.schema";
+import {
+  AUTOMATION_LEVEL_RANK,
+  type AutomationLevel,
+  AutomationLevelSchema,
+} from "./automation-level";
+import { AutonomyActionsSchema } from "./autonomy-actions";
 
-/**
- * Autonomy (redesign v2, replaces the Phase 4 `level off|full` switch). Every capability has one
- * level per company/team/project: `manual` (ZIBBY doesn't do it), `semi` (ZIBBY picks the work up and
- * prepares it, the outcome waits for the operator's approval) or `auto` (ZIBBY also approves its
- * own outcome and reports it: Tier 2). `paused` is the emergency brake over the whole table:
- * nothing new starts and nothing is sent. Never-rules and merge are not affected by any level.
- */
-export const AutomationLevelSchema = z.enum(["manual", "semi", "auto"]);
-export type AutomationLevel = z.infer<typeof AutomationLevelSchema>;
-
-/** manual < semi < auto: raising a cell needs the operator token, lowering never does. */
-export const AUTOMATION_LEVEL_RANK: Readonly<Record<AutomationLevel, number>> = {
-  manual: 0,
-  semi: 1,
-  auto: 2,
-};
+export { AUTOMATION_LEVEL_RANK, AutomationLevelSchema, type AutomationLevel };
 
 /** Who switched it: the dashboard with the operator token, or the operator chat (pause only). */
 export const AutopilotActorSchema = z.enum(["operator", "chat"]);
@@ -265,6 +256,8 @@ export const AutopilotStatusSchema = z.object({
   since: IsoDateTimeSchema.optional(),
   by: AutopilotActorSchema.optional(),
   automation: AutopilotAutomationSchema.optional(),
+  /** The action modes (`autonomy-actions.json`), compiled into the gate floor per place. */
+  actions: AutonomyActionsSchema.optional(),
   pendingApprovals: z.number().int().min(0),
 });
 export type AutopilotStatus = z.infer<typeof AutopilotStatusSchema>;
@@ -277,6 +270,8 @@ export const SetAutopilotInputSchema = z
     mode: AutopilotModeSchema.optional(),
     /** Omitted = keep the stored tree. Raising any cell needs the operator token. */
     automation: AutopilotAutomationSchema.optional(),
+    /** Omitted = keep. Raising any action (a removed push branch counts as `auto`) needs the token. */
+    actions: AutonomyActionsSchema.optional(),
   })
   .strict();
 export type SetAutopilotInput = z.infer<typeof SetAutopilotInputSchema>;

@@ -132,6 +132,7 @@ export * from "./operator-channel/operator-channel.contract";
 export * from "./web-push/web-push.schema";
 export * from "./web-push/web-push.contract";
 export * from "./autopilot/autopilot.schema";
+export * from "./autopilot/autonomy-actions";
 export * from "./autopilot/autopilot.contract";
 export * from "./ai-providers/ai-providers.schema";
 export * from "./ai-providers/ai-providers.contract";

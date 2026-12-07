@@ -1,0 +1,239 @@
+import { z } from "zod";
+import type { Decision, Resolve } from "../gates/gate.schema";
+import {
+  AUTOMATION_LEVEL_RANK,
+  type AutomationLevel,
+  AutomationLevelSchema,
+} from "./automation-level";
+import type { AutopilotLocation } from "./autopilot.schema";
+
+/**
+ * Autonomy actions (todo-32): the 22 built-in system gate rules folded into 19 actions, each set
+ * per company / team / project to `manual` (deny), `semi` (ask the operator) or `auto` (allow).
+ * The gate engine compiles them into the floor for the place where an intent happens. Stored in
+ * `autonomy-actions.json` next to `autopilot.json`, never inside it.
+ */
+export const AUTONOMY_ACTION_IDS = [
+  "payment",
+  "operatorQuestion",
+  "merge",
+  "push",
+  "forcePush",
+  "prOpen",
+  "deploy",
+  "githubWrite",
+  "mcpRead",
+  "mcpWrite",
+  "jiraIssue",
+  "email",
+  "channelReply",
+  "delete",
+  "overwrite",
+  "move",
+  "opaqueShell",
+  "delegate",
+  "newAgent",
+] as const;
+export type AutonomyActionId = (typeof AUTONOMY_ACTION_IDS)[number];
+
+export const AUTONOMY_ACTION_GROUPS = ["money", "git", "integrations", "files", "agents"] as const;
+export type AutonomyActionGroup = (typeof AUTONOMY_ACTION_GROUPS)[number];
+
+export interface AutonomyActionDef {
+  group: AutonomyActionGroup;
+  /** The `floor-*` system rules this action decides; the ids stay stable. */
+  ruleIds: string[];
+  /** The built-in level when nothing is set anywhere. */
+  default: AutomationLevel;
+  /** A structural cap no stored value can pass (a stored `auto` is inert). */
+  ceiling?: "semi";
+}
+
+export const AUTONOMY_ACTIONS: Readonly<Record<AutonomyActionId, AutonomyActionDef>> = {
+  payment: {
+    group: "money",
+    ruleIds: ["floor-payment", "floor-purchase", "floor-spend-past-cap"],
+    default: "semi",
+    ceiling: "semi",
+  },
+  operatorQuestion: {
+    group: "money",
+    ruleIds: ["floor-operator.question"],
+    default: "semi",
+    ceiling: "semi",
+  },
+  merge: { group: "git", ruleIds: ["floor-pr.merge"], default: "manual" },
+  push: { group: "git", ruleIds: ["floor-git.push"], default: "semi" },
+  forcePush: { group: "git", ruleIds: ["floor-git.force_push"], default: "semi" },
+  prOpen: { group: "git", ruleIds: ["floor-pr.open"], default: "auto" },
+  deploy: { group: "git", ruleIds: ["floor-deploy"], default: "semi" },
+  githubWrite: {
+    group: "integrations",
+    ruleIds: ["floor-gh.api_write", "floor-gh.pr_comment"],
+    default: "semi",
+  },
+  mcpRead: { group: "integrations", ruleIds: ["floor-mcp.read"], default: "auto" },
+  mcpWrite: { group: "integrations", ruleIds: ["floor-mcp.write"], default: "semi" },
+  jiraIssue: { group: "integrations", ruleIds: ["floor-jira.create_issue"], default: "semi" },
+  email: { group: "integrations", ruleIds: ["floor-send_email"], default: "semi" },
+  channelReply: { group: "integrations", ruleIds: ["floor-channel-reply"], default: "auto" },
+  delete: { group: "files", ruleIds: ["floor-delete"], default: "semi" },
+  overwrite: { group: "files", ruleIds: ["floor-overwrite"], default: "auto" },
+  move: { group: "files", ruleIds: ["floor-move"], default: "semi" },
+  opaqueShell: { group: "files", ruleIds: ["floor-shell.opaque"], default: "semi" },
+  delegate: { group: "agents", ruleIds: ["floor-agent.delegate"], default: "auto" },
+  newAgent: { group: "agents", ruleIds: ["floor-agent.propose_new"], default: "semi" },
+};
+
+/** System rule id → the action that decides it. */
+export const ACTION_OF_RULE: Readonly<Record<string, AutonomyActionId>> = Object.fromEntries(
+  AUTONOMY_ACTION_IDS.flatMap((id) => AUTONOMY_ACTIONS[id].ruleIds.map((r) => [r, id])),
+);
+
+/**
+ * Starter rules dropped on migration and filtered on every read: they never fired (`gr-merge`,
+ * `gr-feature-push`), duplicate a floor rule (`gr-deploy-work`), are covered by the payment
+ * ceiling (`gr-big-purchase`) or became `pushBranches.main` (`gr-push-main`).
+ */
+export const RETIRED_RULE_IDS: ReadonlySet<string> = new Set([
+  "gr-merge",
+  "gr-deploy-work",
+  "gr-big-purchase",
+  "gr-feature-push",
+  "gr-push-main",
+]);
+
+/** One node's explicit choices; an absent action inherits from the node above. */
+export const AutonomyActionOverrideSchema = z
+  .object(
+    Object.fromEntries(AUTONOMY_ACTION_IDS.map((id) => [id, AutomationLevelSchema])) as Record<
+      AutonomyActionId,
+      typeof AutomationLevelSchema
+    >,
+  )
+  .partial()
+  .strict();
+export type AutonomyActionOverride = z.infer<typeof AutonomyActionOverrideSchema>;
+
+/**
+ * `autonomy-actions.json`: the root row (`defaults`), the nodes keyed by company / team / project
+ * id, and `pushBranches` (root only), branch → level, each compiled to a floor rule that can only
+ * tighten `push` for that branch.
+ */
+export const AutonomyActionsSchema = z
+  .object({
+    defaults: AutonomyActionOverrideSchema.default({}),
+    companies: z.record(z.string(), AutonomyActionOverrideSchema).default({}),
+    teams: z.record(z.string(), AutonomyActionOverrideSchema).default({}),
+    projects: z.record(z.string(), AutonomyActionOverrideSchema).default({}),
+    pushBranches: z.record(z.string().min(1), AutomationLevelSchema).default({}),
+  })
+  .strict();
+export type AutonomyActions = z.infer<typeof AutonomyActionsSchema>;
+
+export const NO_ACTION_OVERRIDES: AutonomyActions = {
+  defaults: {},
+  companies: {},
+  teams: {},
+  projects: {},
+  pushBranches: {},
+};
+
+const lower = (a: AutomationLevel, b: AutomationLevel): AutomationLevel =>
+  AUTOMATION_LEVEL_RANK[b] < AUTOMATION_LEVEL_RANK[a] ? b : a;
+
+function levelAt(
+  actions: AutonomyActions | undefined,
+  id: AutonomyActionId,
+  at: AutopilotLocation,
+): AutomationLevel {
+  const def = AUTONOMY_ACTIONS[id];
+  // `teams`/`projects` may be missing on a tree built in code rather than parsed.
+  const { defaults, companies = {}, teams = {}, projects = {} } = actions ?? {};
+  const chain = [
+    defaults,
+    at.companyId ? companies[at.companyId] : undefined,
+    at.teamId ? teams[at.teamId] : undefined,
+    at.projectId ? projects[at.projectId] : undefined,
+  ];
+  let level = def.default;
+  for (const node of chain) level = node?.[id] ?? level;
+  return def.ceiling ? lower(level, def.ceiling) : level;
+}
+
+/**
+ * The effective level of an action at a place: the nearest explicit value on built-in default ←
+ * `defaults` ← company ← team ← project wins, then the ceiling caps it. An empty place is the
+ * root; several places give the strictest.
+ */
+export function resolveActionLevel(
+  actions: AutonomyActions | undefined,
+  id: AutonomyActionId,
+  at: AutopilotLocation | readonly AutopilotLocation[],
+): AutomationLevel {
+  const places: readonly AutopilotLocation[] = Array.isArray(at)
+    ? at.length
+      ? at
+      : [{}]
+    : [at as AutopilotLocation];
+  return places.map((p) => levelAt(actions, id, p)).reduce(lower);
+}
+
+/** The gate decision of a level: manual → deny, semi → ask a human, auto → allow. */
+export function actionDecision(level: AutomationLevel): { decision: Decision; resolve?: Resolve } {
+  if (level === "manual") return { decision: "deny" };
+  if (level === "semi") return { decision: "ask", resolve: { type: "human" } };
+  return { decision: "allow" };
+}
+
+const LEVEL_OF_DECISION: Readonly<Record<string, AutomationLevel>> = {
+  deny: "manual",
+  ask: "semi",
+  notify: "auto",
+  allow: "auto",
+};
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * One-shot migration from the raw `gate-rules.json` array: each action takes the strictest of its
+ * system rules (a missing one counts as the built-in default) and is kept in `defaults` only when
+ * it differs from the built-in; `gr-push-main` becomes `pushBranches[<its branch>]`. Anything else
+ * (retired starters, custom rules, garbage) is ignored here.
+ */
+export function actionsFromGateRules(raw: unknown): AutonomyActions {
+  const out: AutonomyActions = {
+    defaults: {},
+    companies: {},
+    teams: {},
+    projects: {},
+    pushBranches: {},
+  };
+  if (!Array.isArray(raw)) return out;
+  const levelOf = new Map<string, AutomationLevel>();
+  for (const item of raw) {
+    if (!isRecord(item) || typeof item.id !== "string" || typeof item.decision !== "string") {
+      continue;
+    }
+    const level = LEVEL_OF_DECISION[item.decision];
+    if (!level) continue;
+    levelOf.set(item.id, level);
+    if (item.id === "gr-push-main" && Array.isArray(item.match)) {
+      for (const m of item.match) {
+        if (isRecord(m) && m.action === "git.push" && typeof m.branch === "string" && m.branch) {
+          out.pushBranches[m.branch] = level;
+        }
+      }
+    }
+  }
+  for (const id of AUTONOMY_ACTION_IDS) {
+    const def = AUTONOMY_ACTIONS[id];
+    const seen = def.ruleIds.filter((r) => levelOf.has(r));
+    if (!seen.length) continue;
+    let level = def.ruleIds.map((r) => levelOf.get(r) ?? def.default).reduce(lower);
+    if (def.ceiling) level = lower(level, def.ceiling);
+    if (level !== def.default) out.defaults[id] = level;
+  }
+  return out;
+}
