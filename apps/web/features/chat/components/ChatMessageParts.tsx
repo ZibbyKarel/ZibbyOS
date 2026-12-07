@@ -6,10 +6,10 @@ import {
   Button,
   Container,
   HighlightText,
-  Icon,
   Stack,
   StatusDot,
-  Typography,
+  ZibbyToolAxis,
+  ZibbyToolRow,
 } from "@zibby/design-system";
 import type { DotTone } from "@zibby/design-system";
 import type { ChatToolEvent } from "@zibby/contracts";
@@ -79,17 +79,16 @@ function ToolEventRow({ event }: { event: ChatToolEvent }) {
     return <ChatRunCard runRef={event.runRef} target={event.target} />;
   }
 
-  const summary = event.summary ?? event.name;
   const body = (
     <Stack direction="col" gap="50">
       {event.target && <TargetIdentity targets={[event.target]} />}
-      <Stack align="center" data-testid={ChatMessageTestId.ToolEvent} direction="row" gap="75">
-        <StatusDot pulse={event.status === "started"} tone={toolTone(event.status)} />
-        <Typography mono size="xs" type="note" variant="secondary">
-          {summary}
-        </Typography>
-        {event.href && <Icon name="chevron" size="sm" tone="faint" />}
-      </Stack>
+      <ZibbyToolRow
+        data-testid={ChatMessageTestId.ToolEvent}
+        dot={<StatusDot pulse={event.status === "started"} tone={toolTone(event.status)} />}
+        live={event.status === "started"}
+        name={event.name}
+        summary={event.summary && event.summary !== event.name ? event.summary : undefined}
+      />
     </Stack>
   );
 
@@ -115,11 +114,11 @@ export function ChatToolEventRows({ events, streaming }: ChatToolEventRowsProps)
   const shown = visibleToolEvents(events, streaming);
   if (shown.length === 0) return null;
   return (
-    <Stack direction="col" gap="50">
+    <ZibbyToolAxis>
       {shown.map((event, i) => (
         <ToolEventRow event={event} key={`${event.name}-${i}`} />
       ))}
-    </Stack>
+    </ZibbyToolAxis>
   );
 }
 

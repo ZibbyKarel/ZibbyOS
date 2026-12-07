@@ -375,7 +375,7 @@ describe("ChatMessage", () => {
       />,
     );
     const rows = screen.getAllByTestId(ChatMessageTestId.ToolEvent);
-    expect(rows.map((r) => r.textContent)).toEqual(["Spouštím úkol…", "Bash"]);
+    expect(rows.map((r) => r.textContent)).toEqual(["create_taskSpouštím úkol…", "Bash"]);
   });
 
   it("todo-3: a settled turn drops its plain tool calls and keeps the dispatches", () => {
@@ -391,7 +391,52 @@ describe("ChatMessage", () => {
       />,
     );
     const rows = screen.getAllByTestId(ChatMessageTestId.ToolEvent);
-    expect(rows.map((r) => r.textContent)).toEqual(["Spustil jsem úkol."]);
+    expect(rows.map((r) => r.textContent)).toEqual(["create_taskSpustil jsem úkol."]);
+  });
+
+  it("thread v2: the tool rows of one reply sit in one ToolAxis, in order, the running one live", () => {
+    renderWithProviders(
+      <ChatMessage
+        role="assistant"
+        text="Hotovo."
+        toolEvents={[
+          { name: "create_task", status: "ok", summary: "První" },
+          { name: "create_task", status: "started", summary: "Druhý" },
+        ]}
+      />,
+    );
+    const axis = screen.getByTestId(ZibbyBubbleTestId.ToolAxis);
+    const rows = within(axis).getAllByTestId(ChatMessageTestId.ToolEvent);
+    expect(rows.map((r) => r.textContent)).toEqual(["create_taskPrvní", "create_taskDruhý"]);
+    expect(rows[0]).not.toHaveAttribute("data-live");
+    expect(rows[1]).toHaveAttribute("data-live", "true");
+  });
+
+  it("thread v2: the live shimmer is only a motion-safe variant", () => {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes("reduce"),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    renderWithProviders(
+      <ChatMessage
+        streaming
+        role="assistant"
+        text=""
+        toolEvents={[{ name: "search", status: "started" }]}
+      />,
+    );
+    const row = screen.getByTestId(ChatMessageTestId.ToolEvent);
+    expect(row).toHaveAttribute("data-live", "true");
+    expect(row.innerHTML).toContain("motion-safe:animate-pulse");
+    expect(row.innerHTML).not.toMatch(/(^|[\s"])animate-pulse/);
+  });
+
+  it("thread v2: a user turn is a right-aligned bubble with its meta line", () => {
+    renderWithProviders(<ChatMessage origin="voice" role="user" text="Ahoj" time="17:34" />);
+    expect(screen.getByTestId(ChatMessageTestId.UserBubble)).toHaveClass("self-end");
+    expect(screen.getByTestId(ChatMessageTestId.Meta)).toHaveTextContent("17:34");
   });
 
   describe("read aloud (Phase 120)", () => {

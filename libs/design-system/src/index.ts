@@ -801,6 +801,10 @@ export {
   ZibbyBubbleTestId,
   type ZibbyBubbleAuthor,
   type ZibbyBubbleProps,
+  ZibbyToolAxis,
+  type ZibbyToolAxisProps,
+  ZibbyToolRow,
+  type ZibbyToolRowProps,
 } from "./components/ZibbyBubble/ZibbyBubble";
 export {
   ZibbyThreadEmpty,
