@@ -17,9 +17,9 @@ export interface DeriveOrbStateInput {
   listening: boolean;
   /** A turn is in flight (sent, no terminal `done`/`error` yet). */
   thinking: boolean;
-  /** The latest live tool event of the in-flight turn, or `null`. */
-  lastToolEvent: OrbToolEvent | null;
-  /** Reply text is arriving (the assistant message is streaming). */
+  /** The tool events of the live turn (empty when no turn streams). */
+  tools: readonly OrbToolEvent[];
+  /** Answer text is streaming in the live turn. */
   streamingText: boolean;
   /** TTS of a reply is playing. */
   speaking: boolean;
@@ -80,31 +80,33 @@ export function classifyTool(name: string): "search" | "work" {
  *
  * Priority, highest first — the first matching rule wins:
  *
- * 1. `phase` closed → `sleep`; summoning / leaving → `wake` (the overlay's own animation
- *    owns the orb; nothing else can show through).
- * 2. `justErrored` → `error` (transient, always visible).
- * 3. `listening` or `dragging` → `listen` (the operator is addressing Zibby right now).
- * 4. `speaking`, or reply text streaming (text appearing = Zibby speaks, voice on or off)
- *    → `speak`.
- * 5. `paused` → `paused` (offline / limit: nothing in flight can progress, so a grey orb
- *    is the honest state; it still yields to the operator's own listening and to speech).
- * 6. In flight (`thinking`, no text yet): the latest tool event decides — read-type →
- *    `search`, action-type → `work`; no tool event → `think`.
- * 7. `needsDecision` → `needs` (a fresh turn in flight beats an older pending card).
- * 8. `justDone` → `done` (transient; a pending decision keeps `needs`).
- * 9. otherwise (overlay open, idle) → `listen`: an open chat is waiting for the operator.
+ * 1. `phase` closed → `sleep`; summoning / leaving → `wake`.
+ * 2. `justErrored` → `error` (transient).
+ * 3. `listening` (PTT held or hands-free active) or `dragging` → `listen`.
+ * 4. `needsDecision` → `needs` (WAITING persists until the operator answers, even in flight).
+ * 5. In flight (`thinking`): a running tool → `work` if any running tool is mutating, else
+ *    `search`; else streaming answer text → `speak`; else `think`.
+ * 6. `speaking` (TTS still playing after the turn) → `speak`.
+ * 7. `paused` → `paused`.
+ * 8. `justDone` → `done` (transient).
+ * 9. otherwise → `ready` (IDLE).
  */
 export function deriveOrbState(input: DeriveOrbStateInput): ZibbyOrbState {
   if (input.phase === "closed") return "sleep";
   if (input.phase === "summoning" || input.phase === "leaving") return "wake";
   if (input.justErrored) return "error";
   if (input.listening || input.dragging) return "listen";
-  if (input.speaking || input.streamingText) return "speak";
-  if (input.paused) return "paused";
-  if (input.thinking) return input.lastToolEvent ? classifyTool(input.lastToolEvent.name) : "think";
   if (input.needsDecision) return "needs";
+  if (input.thinking) {
+    const running = input.tools.filter((t) => t.status === "started");
+    if (running.length > 0)
+      return running.some((t) => classifyTool(t.name) === "work") ? "work" : "search";
+    return input.streamingText ? "speak" : "think";
+  }
+  if (input.speaking) return "speak";
+  if (input.paused) return "paused";
   if (input.justDone) return "done";
-  return "listen";
+  return "ready";
 }
 
 /** next-intl namespace holding every string of the voice layer. */

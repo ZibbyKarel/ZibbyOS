@@ -701,13 +701,13 @@ describe("ZibbyHost — open / close", () => {
 });
 
 describe("ZibbyHost — orb state & status line", () => {
-  it("is asleep when closed and listening when open", async () => {
+  it("is asleep when closed and ready when open", async () => {
     renderHost();
     expect(live.orbState).toBe("sleep");
     await openOverlay();
-    expect(status()).toBe("Poslouchám…");
-    expect(live.orbState).toBe("listen");
-    // Idle-open "listen" is not a live mic: the status dot stays the hollow idle ring.
+    expect(status()).toBe("Jsem tady");
+    expect(live.orbState).toBe("ready");
+    // Idle-open "ready" is not a live mic: the status dot stays the hollow idle ring.
     expect(statusDot()).toHaveClass("bg-transparent");
     expect(statusDot()).not.toHaveClass("bg-state-think");
   });
@@ -799,12 +799,12 @@ describe("ZibbyHost — orb state & status line", () => {
       );
       expect(live.orbState).toBe("done");
       act(() => vi.advanceTimersByTime(1600));
-      expect(live.orbState).toBe("listen");
+      expect(live.orbState).toBe("ready");
 
       act(() => engineOptions?.onTurnError?.("boom"));
       expect(live.orbState).toBe("error");
       act(() => vi.advanceTimersByTime(1600));
-      expect(live.orbState).toBe("listen");
+      expect(live.orbState).toBe("ready");
     } finally {
       vi.useRealTimers();
     }
@@ -822,7 +822,7 @@ describe("ZibbyHost — orb state & status line", () => {
       Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
       window.dispatchEvent(new Event("online"));
     });
-    await waitFor(() => expect(live.orbState).toBe("listen"));
+    await waitFor(() => expect(live.orbState).toBe("ready"));
   });
 
   it("shows the live transcript in the voice dock (interim muted) and the mic hint", async () => {
