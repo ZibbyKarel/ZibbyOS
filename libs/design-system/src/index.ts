@@ -891,8 +891,16 @@ export type {
   ZibbyPanelFooterProps,
   ZibbyPanelHeaderProps,
 } from "./components/ZibbyPanelHeader/ZibbyPanelHeader";
-export { ZibbyTopBar, ZibbyTopBarTestId } from "./components/ZibbyTopBar/ZibbyTopBar";
-export type { ZibbyTopBarProps } from "./components/ZibbyTopBar/ZibbyTopBar";
+export {
+  ZibbyPresence,
+  ZibbyPresenceTestId,
+  type ZibbyPresenceProps,
+} from "./components/ZibbyPresence/ZibbyPresence";
+export {
+  ZibbyVoiceDock,
+  ZibbyVoiceDockTestId,
+  type ZibbyVoiceDockProps,
+} from "./components/ZibbyVoiceDock/ZibbyVoiceDock";
 export {
   ZibbyTopBarMenu,
   ZibbyTopBarMenuTestId,

@@ -53,6 +53,31 @@ describe("ZibbyPttButton", () => {
     expect(end).toHaveBeenCalledTimes(2);
   });
 
+  it("hold: losing focus mid-hold (the button got hidden) keeps talking; the release still ends it", () => {
+    const end = vi.fn();
+    render(<ZibbyPttButton label="ptt" onTalkEnd={end} />);
+    fireEvent.pointerDown(root(), { button: 0, pointerId: 1 });
+    fireEvent.blur(root());
+    expect(end).not.toHaveBeenCalled();
+    // Released over whatever replaced the button: the window still hears it.
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    expect(end).toHaveBeenCalledOnce();
+
+    fireEvent.keyDown(root(), { key: "Enter" });
+    fireEvent.blur(root());
+    expect(end).toHaveBeenCalledOnce();
+    fireEvent.keyUp(window, { key: "Enter" });
+    expect(end).toHaveBeenCalledTimes(2);
+  });
+
+  it("hold: the window losing focus ends the talk", () => {
+    const end = vi.fn();
+    render(<ZibbyPttButton label="ptt" onTalkEnd={end} />);
+    fireEvent.keyDown(root(), { key: " " });
+    fireEvent.blur(window);
+    expect(end).toHaveBeenCalledOnce();
+  });
+
   it("hold: pointer down is default-prevented", () => {
     render(<ZibbyPttButton label="ptt" />);
     const notPrevented = fireEvent.pointerDown(root(), { button: 0, pointerId: 1 });

@@ -1,6 +1,6 @@
 "use client";
 import type { KeyboardEvent, PointerEvent, ReactNode, Ref } from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "../../utils/cn";
 import { focusRing } from "../../utils/focus";
 import { Icon } from "../Icon/Icon";
@@ -56,6 +56,7 @@ export function ZibbyPttButton({
   const talking = active ?? inner;
   // Guards against double start/end within one gesture (pointer + keyboard + leave).
   const heldRef = useRef(false);
+  const endRef = useRef<() => void>(() => undefined);
 
   const start = () => {
     if (heldRef.current) return;
@@ -69,6 +70,29 @@ export function ZibbyPttButton({
     setInner(false);
     onTalkEnd?.();
   };
+  useEffect(() => {
+    endRef.current = end;
+  });
+
+  // While held, the release is heard on the window: the button may get hidden (or lose focus)
+  // mid-hold, e.g. when a voice dock replaces the composer it sits in. Losing the window ends it.
+  useEffect(() => {
+    if (!inner || mode !== "hold") return;
+    const release = () => endRef.current();
+    const onKeyUp = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") release();
+    };
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", release);
+    };
+  }, [inner, mode]);
 
   const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
     if (disabled || e.button !== 0) return;
@@ -138,7 +162,6 @@ export function ZibbyPttButton({
       )}
       data-testid={testId}
       disabled={disabled}
-      onBlur={onRelease}
       onClick={onClick}
       onKeyDown={onKeyDown}
       onKeyUp={onKeyUp}

@@ -105,10 +105,8 @@ describe("ZibbyOverlay", () => {
 
   it("Esc closes the overlay even with the history open; ignores handled Esc", () => {
     const onOpenChange = vi.fn();
-    const onHistoryOpenChange = vi.fn();
     const props = base({
       onOpenChange,
-      onHistoryOpenChange,
       history: <div>h</div>,
       historyOpen: true,
     });
@@ -120,7 +118,6 @@ describe("ZibbyOverlay", () => {
     expect(onOpenChange).not.toHaveBeenCalled();
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(onHistoryOpenChange).not.toHaveBeenCalled();
   });
 
   it("history aside is hidden + inert when closed", () => {
@@ -169,7 +166,7 @@ describe("ZibbyOverlay", () => {
     render(
       <ZibbyOverlay
         {...base({
-          topBar: "tb",
+          headerActions: "ha",
           presence: "st",
           live: "lv",
           hint: "hn",
@@ -181,7 +178,7 @@ describe("ZibbyOverlay", () => {
       />,
     );
     const pairs: [ZibbyOverlayTestId, string][] = [
-      [ZibbyOverlayTestId.TopBar, "tb"],
+      [ZibbyOverlayTestId.Header, "ha"],
       [ZibbyOverlayTestId.Presence, "st"],
       [ZibbyOverlayTestId.Live, "lv"],
       [ZibbyOverlayTestId.Hint, "hn"],
@@ -229,14 +226,16 @@ describe("ZibbyOverlay", () => {
     opener.remove();
 
     const marked = base({
-      topBar: <button {...{ [ZIBBY_OVERLAY_AUTOFOCUS_ATTR]: "" }}>go</button>,
+      headerActions: <button {...{ [ZIBBY_OVERLAY_AUTOFOCUS_ATTR]: "" }}>go</button>,
     });
     render(<ZibbyOverlay {...marked} />);
     expect(screen.getByRole("button", { name: "go" })).toHaveFocus();
   });
 
   it("traps Tab inside the dialog and locks body scroll", () => {
-    const { unmount } = render(<ZibbyOverlay {...base({ topBar: <button>first</button> })} />);
+    const { unmount } = render(
+      <ZibbyOverlay {...base({ headerActions: <button>first</button> })} />,
+    );
     expect(document.body.style.overflow).toBe("hidden");
     const first = screen.getByRole("button", { name: "first" });
     const input = screen.getByLabelText("Message");
@@ -262,10 +261,12 @@ describe("ZibbyOverlay", () => {
   });
 
   it("compact is a full-screen opaque layer without backdrop or flight", () => {
-    render(<ZibbyOverlay {...base({ compact: true, origin: { x: 1, y: 1 }, topBar: "tb" })} />);
+    render(
+      <ZibbyOverlay {...base({ compact: true, origin: { x: 1, y: 1 }, headerActions: "ha" })} />,
+    );
     expect(screen.getByTestId(ZibbyOverlayTestId.Root)).toHaveClass("bg-background");
     expect(screen.queryByTestId(ZibbyOverlayTestId.Backdrop)).toBeNull();
-    expect(screen.getByTestId(ZibbyOverlayTestId.TopBar)).toHaveTextContent("tb");
+    expect(screen.getByTestId(ZibbyOverlayTestId.Header)).toHaveTextContent("ha");
     expect(screen.getByTestId(ZibbyOverlayTestId.Flyer).innerHTML).not.toContain("animate-zo-fx");
   });
 
@@ -338,11 +339,9 @@ describe("ZibbyOverlay", () => {
 
     it("Esc order: full, side, then the overlay (history is skipped)", () => {
       const onOpenChange = vi.fn();
-      const onHistoryOpenChange = vi.fn();
       const onSideDismiss = vi.fn();
       const props = sideProps({
         onOpenChange,
-        onHistoryOpenChange,
         onSideDismiss,
         history: "h",
         historyOpen: true,
@@ -360,7 +359,6 @@ describe("ZibbyOverlay", () => {
       rerender(<ZibbyOverlay {...props} side={undefined} />);
       esc();
       expect(onOpenChange).toHaveBeenCalledWith(false);
-      expect(onHistoryOpenChange).not.toHaveBeenCalled();
     });
 
     it("Tab trap treats an iframe as focusable (full mode: it is the only stop)", () => {

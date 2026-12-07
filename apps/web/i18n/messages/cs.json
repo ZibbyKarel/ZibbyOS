@@ -1266,6 +1266,11 @@
       "holdAria": "Drž a mluv",
       "tapAria": "Ťukni a mluv"
     },
+    "voiceDock": {
+      "listening": "Poslouchám · {language}",
+      "releaseToSend": "pusť <kbd>Space</kbd> = odeslat",
+      "cancel": "<kbd>Esc</kbd> zrušit"
+    },
     "topBar": {
       "history": "Historie",
       "historyKbd": "⌥ H",

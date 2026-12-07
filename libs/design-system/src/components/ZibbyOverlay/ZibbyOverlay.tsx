@@ -24,7 +24,6 @@ export enum ZibbyOverlayTestId {
   Flyer = "zibby-overlay-flyer",
   Presence = "zibby-overlay-presence",
   Close = "zibby-overlay-close",
-  TopBar = "zibby-overlay-top-bar",
   History = "zibby-overlay-history",
   HistoryStrip = "zibby-overlay-history-strip",
   Grid = "zibby-overlay-grid",
@@ -76,16 +75,9 @@ export interface ZibbyOverlayProps {
   tone?: StateTone;
   /** Header actions left of the close button (new chat, menu). */
   headerActions?: ReactNode;
-  /**
-   * Legacy header row content (history toggle, title, actions). When set it owns the row's
-   * actions, close included — the overlay then renders no close button of its own.
-   */
-  topBar?: ReactNode;
   /** Content of the history column (desktop) / drawer (compact). Omit for no history. */
   history?: ReactNode;
   historyOpen?: boolean;
-  /** Not called by the overlay (the history closes via its own toggle); kept for API stability. */
-  onHistoryOpenChange?: (open: boolean) => void;
   /** Accessible name of the history `aside`. */
   historyLabel?: string;
   /** Desktop: the 56 px strip shown while the history is closed or a side panel is open. */
@@ -205,7 +197,6 @@ export function ZibbyOverlay({
   presence,
   tone,
   headerActions,
-  topBar,
   history,
   historyOpen = false,
   historyLabel = "History",
@@ -640,25 +631,14 @@ export function ZibbyOverlay({
         >
           {presence}
         </div>
-        {topBar != null ? (
-          <div
-            className="flex min-w-0 flex-1 items-center gap-2"
-            data-testid={ZibbyOverlayTestId.TopBar}
-          >
-            {topBar}
-          </div>
-        ) : (
-          <span className="flex-1" />
-        )}
+        <span className="flex-1" />
         {headerActions}
-        {topBar == null && (
-          <ZibbyIconButton
-            data-testid={ZibbyOverlayTestId.Close}
-            icon="x"
-            label={closeLabel}
-            onClick={() => latest.current.onOpenChange(false)}
-          />
-        )}
+        <ZibbyIconButton
+          data-testid={ZibbyOverlayTestId.Close}
+          icon="x"
+          label={closeLabel}
+          onClick={() => latest.current.onOpenChange(false)}
+        />
       </div>
     </header>
   );

@@ -4,17 +4,17 @@ import type { CompletedTurn } from "../chat/hooks/useChatStream";
 import type { ChatMessage, TaskTarget } from "@zibby/contracts";
 import {
   CanvasCard,
-  Stack,
-  StatusDot,
+  Kbd,
   ZibbyArtifactRail,
   type ZibbyArtifactRailItem,
   ZibbyOrb,
   ZibbyOverlay,
   ZibbySuggestions,
   ZibbyToast,
+  ZibbyVoiceDock,
   useResolvedTheme,
 } from "@zibby/design-system";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useIsPhone } from "../../hooks/useIsPhone";
@@ -49,9 +49,8 @@ import { type NewTaskPreset, useNewTaskRedirect } from "../tasks";
 import { useZibbyCreateTask } from "./hooks/useZibbyCreateTask";
 import { useZibbySummon } from "./hooks/useZibbySummon";
 import { usePublishZibbyLive } from "./live/ZibbyLiveContext";
-import { ZibbyLiveTranscript } from "./live/ZibbyLiveTranscript";
 import { ZibbyThread } from "./thread/ZibbyThread";
-import { ZibbyOverlayTopBar } from "./topbar/ZibbyOverlayTopBar";
+import { ZibbyOverlayHeaderActions, ZibbyOverlayPresence } from "./topbar/ZibbyOverlayHeader";
 import {
   DROP_LABEL_KEY,
   ZIBBY_VOICE_MESSAGE_KEYS,
@@ -64,7 +63,7 @@ import { useSpaceToTalk } from "./voice/useSpaceToTalk";
 import { type ZibbyVoice, useZibbyVoice } from "./voice/useZibbyVoice";
 
 export enum ZibbyHostTestId {
-  /** The orb's status line sits in the overlay frame; this id marks its text. */
+  /** The state label in the header presence. */
   Status = "zibby-host-status",
 }
 
@@ -303,6 +302,11 @@ export function ZibbyHost() {
     onUp: voice.releaseTalk,
   });
 
+  // Full mode hides the chat column, voice dock included: talking brings the chat back beside it.
+  useEffect(() => {
+    if (voice.listening && canvasMode === "full") setCanvasMode("split");
+  }, [voice.listening, canvasMode, setCanvasMode]);
+
   // ---- summon / dismiss -------------------------------------------------------------------
   useZibbySummon({
     open: dockOpen,
@@ -370,6 +374,12 @@ export function ZibbyHost() {
   });
   const handleHostKey = useCallback(
     (k: HostKey): boolean => {
+      // Esc while talking drops the utterance; the overlay stays (it skips a handled Esc).
+      const talking = voiceRef.current;
+      if (k.key === "Escape" && talking?.listening) {
+        talking.cancelTalk();
+        return true;
+      }
       if (k.ctrlKey) return false;
       if (k.altKey && !k.metaKey && !k.shiftKey) {
         if (k.code === "KeyH") setHistoryOpen((prev) => !prev);
@@ -517,6 +527,21 @@ export function ZibbyHost() {
   }, [publish, phase, orbState]);
 
   const statusText = dragging ? tVoice(DROP_LABEL_KEY) : tVoice(orbStateLabelKey(orbState));
+  const tone = orbStateTone(orbState, voice.listening);
+  // The presence's elapsed time counts from when the current turn went in flight.
+  const [thinkingSince, setThinkingSince] = useState<string | null>(null);
+  if (thinking !== (thinkingSince !== null)) {
+    setThinkingSince(thinking ? new Date().toISOString() : null);
+  }
+  const [renaming, setRenaming] = useState(false);
+  const locale = useLocale();
+  const language = useMemo(() => {
+    try {
+      return new Intl.DisplayNames([locale], { type: "language" }).of(locale) ?? locale;
+    } catch {
+      return locale;
+    }
+  }, [locale]);
   const hint = voice.hint
     ? tVoice(ZIBBY_VOICE_MESSAGE_KEYS[voice.hint])
     : voice.error
@@ -527,85 +552,86 @@ export function ZibbyHost() {
   // The session's openable artifacts stay listed at the right edge once the panel is closed.
   const tRail = useTranslations("zibby.rail");
   const { data: pendingApprovals } = useApprovalsQuery();
-  const railItems = useMemo<ZibbyArtifactRailItem[]>(
-    () =>
-      sessionArtifacts(messages)
-        .filter((a) => a.kind !== "web" || desktopWeb)
-        // Decided approvals leave the rail; only those still in the pending queue stay.
-        .filter((a) => a.kind !== "approval" || pendingApprovals?.some((p) => p.id === a.id))
-        .map((a) => {
-          const base = {
-            id: a.key,
-            label: a.kind === "browser" ? tRail("kind.browser") : a.title,
-            caption: tRail(`kind.${a.kind}`),
+  const railItems = useMemo<ZibbyArtifactRailItem[]>(() => {
+    const artifacts = sessionArtifacts(messages)
+      .filter((a) => a.kind !== "web" || desktopWeb)
+      // Decided approvals leave the rail; only those still in the pending queue stay.
+      .filter((a) => a.kind !== "approval" || pendingApprovals?.some((p) => p.id === a.id));
+    // The queue's pending count, once: on the first approval item (the mock's "Approvals").
+    const firstApproval = artifacts.find((a) => a.kind === "approval");
+    return artifacts.map((a) => {
+      const base = {
+        id: a.key,
+        label: a.kind === "browser" ? tRail("kind.browser") : a.title,
+        caption: tRail(`kind.${a.kind}`),
+      };
+      switch (a.kind) {
+        case "canvas":
+          return {
+            ...base,
+            icon: "layout" as const,
+            active: canvas?.id === a.open.id,
+            onSelect: () => openCanvas(a.open),
           };
-          switch (a.kind) {
-            case "canvas":
-              return {
-                ...base,
-                icon: "layout" as const,
-                active: canvas?.id === a.open.id,
-                onSelect: () => openCanvas(a.open),
-              };
-            case "web":
-              return {
-                ...base,
-                icon: "globe" as const,
-                active: web?.url === a.open.url,
-                onSelect: () => openWeb(a.open),
-              };
-            case "browser":
-              return {
-                ...base,
-                icon: "globe" as const,
-                active: browser,
-                onSelect: openBrowser,
-              };
-            case "file":
-              return {
-                ...base,
-                icon: "file" as const,
-                active: file?.fileId === a.open.fileId,
-                onSelect: () => openFile(a.open),
-              };
-            case "page":
-              return {
-                ...base,
-                icon: "doc" as const,
-                active: page?.path === a.open.path,
-                onSelect: () => openPage(a.open),
-              };
-            case "run":
-            case "approval": {
-              const selection = chatSelection(a.kind, a.id);
-              return {
-                ...base,
-                icon: a.kind === "run" ? ("run" as const) : ("check" as const),
-                active: detail?.key === selection.key,
-                onSelect: () => openDetail(selection),
-              };
-            }
-          }
-        }),
-    [
-      messages,
-      desktopWeb,
-      pendingApprovals,
-      tRail,
-      canvas,
-      web,
-      browser,
-      file,
-      page,
-      detail,
-      openCanvas,
-      openWeb,
-      openBrowser,
-      openFile,
-      openPage,
-      openDetail,
-    ],
-  );
+        case "web":
+          return {
+            ...base,
+            icon: "globe" as const,
+            active: web?.url === a.open.url,
+            onSelect: () => openWeb(a.open),
+          };
+        case "browser":
+          return {
+            ...base,
+            icon: "globe" as const,
+            active: browser,
+            onSelect: openBrowser,
+          };
+        case "file":
+          return {
+            ...base,
+            icon: "file" as const,
+            active: file?.fileId === a.open.fileId,
+            onSelect: () => openFile(a.open),
+          };
+        case "page":
+          return {
+            ...base,
+            icon: "doc" as const,
+            active: page?.path === a.open.path,
+            onSelect: () => openPage(a.open),
+          };
+        case "run":
+        case "approval": {
+          const selection = chatSelection(a.kind, a.id);
+          return {
+            ...base,
+            icon: a.kind === "run" ? ("run" as const) : ("check" as const),
+            active: detail?.key === selection.key,
+            onSelect: () => openDetail(selection),
+            ...(a === firstApproval && { badge: pendingApprovals?.length ?? 0 }),
+          };
+        }
+      }
+    });
+  }, [
+    messages,
+    desktopWeb,
+    pendingApprovals,
+    tRail,
+    canvas,
+    web,
+    browser,
+    file,
+    page,
+    detail,
+    openCanvas,
+    openWeb,
+    openBrowser,
+    openFile,
+    openPage,
+    openDetail,
+  ]);
   // The first browser tool call of a turn opens the live view on its own; closing it mid-turn sticks.
   const browserAutoOpened = useRef(false);
   const browserCallLive = stream.toolEvents.some(isBrowserToolEvent);
@@ -617,12 +643,13 @@ export function ZibbyHost() {
     }
   }, [browserCallLive, compact, openBrowser]);
   const threadEmpty = messages.length === 0;
-  const showSuggestions = threadEmpty && !thinking && !stream.streaming;
+  const empty = threadEmpty && !thinking && !stream.streaming;
   const prompt = (text: string) => sendMessage(text, undefined, undefined, "typed");
   const toast = conversations.toast;
 
   return (
     <ZibbyOverlay
+      closeLabel={t("topBar.close")}
       compact={compact}
       composer={
         <ZibbyComposer
@@ -664,6 +691,7 @@ export function ZibbyHost() {
       dropActive={dragging}
       dropHint={t("drop.hint")}
       dropTitle={t("drop.title")}
+      empty={empty}
       footer={
         <ZibbyOverlayFooter
           compact={compact}
@@ -674,15 +702,36 @@ export function ZibbyHost() {
           voiceUnavailable={!voice.ttsAvailable}
         />
       }
+      headerActions={
+        <ZibbyOverlayHeaderActions
+          compact={compact}
+          conversations={conversations}
+          historyControls={historyId}
+          historyOpen={historyOpen}
+          onHistoryToggle={() => setHistoryOpen((prev) => !prev)}
+          onRename={() => setRenaming(true)}
+          threadEmpty={threadEmpty}
+        />
+      }
       hint={hint}
       history={<ZibbyHistory conversations={conversations} onClose={() => setHistoryOpen(false)} />}
+      historyCollapsed={
+        <ZibbyHistory
+          collapsed
+          conversations={conversations}
+          onClose={() => setHistoryOpen(false)}
+          onExpand={() => {
+            // An open side panel forces the strip: expanding makes room for the list.
+            dismissCanvas("split");
+            setHistoryOpen(true);
+          }}
+        />
+      }
       historyLabel={t("history.label")}
       historyOpen={historyOpen}
       label={t("label")}
-      live={<ZibbyLiveTranscript transcript={voice.transcript} />}
       onDragActiveChange={setDragging}
       onFilesDrop={onFilesDrop}
-      onHistoryOpenChange={setHistoryOpenState}
       onOpenChange={setDockOpen}
       onPhaseChange={(next) => {
         setPhase(next);
@@ -699,10 +748,14 @@ export function ZibbyHost() {
       origin={origin}
       pinned={pinnedCanvas}
       presence={
-        <Stack align="center" direction="row" gap="100">
-          <StatusDot tone={orbStateTone(orbState, voice.listening)} />
-          <span data-testid={ZibbyHostTestId.Status}>{statusText}</span>
-        </Stack>
+        <ZibbyOverlayPresence
+          conversations={conversations}
+          onRenamingChange={setRenaming}
+          renaming={renaming}
+          since={thinkingSince}
+          status={<span data-testid={ZibbyHostTestId.Status}>{statusText}</span>}
+          tone={tone}
+        />
       }
       rail={
         !compact && railItems.length > 0 ? (
@@ -769,7 +822,7 @@ export function ZibbyHost() {
       sideMode={canvasMode}
       sideRatio={canvasRatio}
       suggestions={
-        showSuggestions ? (
+        empty ? (
           <ZibbySuggestions
             items={[
               { label: t("suggestions.today"), onSelect: () => prompt(t("suggestions.today")) },
@@ -807,16 +860,22 @@ export function ZibbyHost() {
           />
         ) : undefined
       }
-      topBar={
-        <ZibbyOverlayTopBar
-          compact={compact}
-          conversations={conversations}
-          historyControls={historyId}
-          historyOpen={historyOpen}
-          onClose={() => setDockOpen(false)}
-          onHistoryToggle={() => setHistoryOpen((prev) => !prev)}
-          threadEmpty={threadEmpty}
-        />
+      tone={tone}
+      voiceDock={
+        voice.listening ? (
+          <ZibbyVoiceDock
+            final={voice.transcript.final}
+            hints={
+              <>
+                <span>{t.rich("voiceDock.releaseToSend", { kbd: (c) => <Kbd>{c}</Kbd> })}</span>
+                <span>{t.rich("voiceDock.cancel", { kbd: (c) => <Kbd>{c}</Kbd> })}</span>
+              </>
+            }
+            interim={voice.transcript.interim}
+            level={voice.level}
+            status={t("voiceDock.listening", { language })}
+          />
+        ) : undefined
       }
     />
   );

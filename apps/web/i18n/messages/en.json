@@ -1266,6 +1266,11 @@
       "holdAria": "Hold and talk",
       "tapAria": "Tap and talk"
     },
+    "voiceDock": {
+      "listening": "Listening · {language}",
+      "releaseToSend": "release <kbd>Space</kbd> = send",
+      "cancel": "<kbd>Esc</kbd> cancel"
+    },
     "topBar": {
       "history": "History",
       "historyKbd": "⌥ H",

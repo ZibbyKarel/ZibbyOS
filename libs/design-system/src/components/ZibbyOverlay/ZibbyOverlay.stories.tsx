@@ -4,10 +4,12 @@ import { Button } from "../Button/Button";
 import { CanvasCard } from "../CanvasCard/CanvasCard";
 import { CanvasPanel } from "../CanvasPanel/CanvasPanel";
 import { Icon } from "../Icon/Icon";
-import { StatusDot } from "../StatusDot/StatusDot";
+import { Kbd } from "../Kbd/Kbd";
 import { ZibbyArtifactRail } from "../ZibbyArtifactRail/ZibbyArtifactRail";
 import { type ZibbyHistoryGroup, ZibbyHistoryPanel } from "../ZibbyHistoryPanel/ZibbyHistoryPanel";
 import { ZibbyOrb, type ZibbyOrbState } from "../ZibbyOrb/ZibbyOrb";
+import { ZibbyPresence } from "../ZibbyPresence/ZibbyPresence";
+import { ZibbyVoiceDock } from "../ZibbyVoiceDock/ZibbyVoiceDock";
 import { ZibbyOverlay, type ZibbyOverlayPhase, type ZibbyOverlayProps } from "./ZibbyOverlay";
 
 const meta: Meta<typeof ZibbyOverlay> = {
@@ -161,12 +163,6 @@ function Demo({
         historyLabel="History"
         historyOpen={history}
         label="Zibby"
-        live={
-          <>
-            show me what failed in the last <span className="text-ink-3">pipeline</span>
-          </>
-        }
-        onHistoryOpenChange={setHistory}
         onOpenChange={setOpen}
         onPhaseChange={onPhase}
         onSideDismiss={(m) => (m === "full" ? setSideMode("split") : setSideOn(false))}
@@ -185,16 +181,14 @@ function Demo({
           ) : undefined
         }
         presence={
-          <>
-            <span className="truncate text-[14px] font-semibold text-ink">
-              {empty ? "New conversation" : "@Delivery let's process this issue"}
-            </span>
-            {!empty && (
-              <span className="flex items-center gap-[7px]">
-                <StatusDot tone={tone ?? "working"} /> {listening ? "Listening…" : statusLine}
-              </span>
-            )}
-          </>
+          <ZibbyPresence
+            elapsed={empty || listening ? undefined : "2:14"}
+            live={!empty && !listening}
+            onRename={() => undefined}
+            status={empty ? "Here for you" : listening ? "Listening…" : statusLine}
+            title={empty ? "New conversation" : "@Delivery let's process this issue"}
+            tone={empty ? "idle" : listening ? "thinking" : (tone ?? "working")}
+          />
         }
         rail={
           <ZibbyArtifactRail
@@ -269,13 +263,22 @@ function Demo({
         tone={tone}
         voiceDock={
           listening ? (
-            <div className="flex flex-col gap-1">
-              <span className="text-[12px] text-state-think">Listening · English</span>
-              <span className="text-[20px] leading-[1.35] text-ink">
-                Hand the parked rebase to the agent,{" "}
-                <span className="text-ink-3">so I don&rsquo;t…</span>
-              </span>
-            </div>
+            <ZibbyVoiceDock
+              final="Hand the parked rebase to the agent,"
+              hints={
+                <>
+                  <span>
+                    release <Kbd>Space</Kbd> = send
+                  </span>
+                  <span>
+                    <Kbd>Esc</Kbd> cancel
+                  </span>
+                </>
+              }
+              interim="so I don't…"
+              level={0.6}
+              status="Listening · English"
+            />
           ) : undefined
         }
       />
