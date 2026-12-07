@@ -351,7 +351,9 @@ function AppShellChrome({ children }: { children: ReactNode }) {
                 <ZibbyHost />
               </>
             }
-            fullBleed={pathname === "/dashboard"}
+            fullBleed={
+              pathname === "/dashboard" || (!phone && pathname.startsWith("/knowledge/brain"))
+            }
             fullWidth={FULL_WIDTH_PATHS.some((p) => pathname.startsWith(p))}
             header={
               phone ? (

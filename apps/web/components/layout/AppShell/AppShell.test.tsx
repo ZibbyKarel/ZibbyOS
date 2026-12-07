@@ -184,6 +184,28 @@ describe("AppShell", () => {
     expect(screen.getByTestId(PinPageDialogTestId.Name)).toBeInTheDocument();
   });
 
+  it("the brain page is full-bleed", () => {
+    try {
+      mockPath = "/knowledge/brain";
+      const { unmount } = renderWithProviders(
+        <AppShell>
+          <div />
+        </AppShell>,
+      );
+      expect(screen.getByTestId(AppFrameTestId.Main)).toHaveClass("overflow-hidden");
+      unmount();
+      mockPath = "/knowledge/maintenance";
+      renderWithProviders(
+        <AppShell>
+          <div />
+        </AppShell>,
+      );
+      expect(screen.getByTestId(AppFrameTestId.Main)).not.toHaveClass("overflow-hidden");
+    } finally {
+      mockPath = "/chat";
+    }
+  });
+
   it("offers no pin button on the Bridge (/dashboard)", () => {
     mockPath = "/dashboard";
     try {

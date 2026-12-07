@@ -328,6 +328,7 @@ export function BrainScreen() {
         <Container
           data-testid={BrainScreenTestId.NoteZone}
           overflowY="auto"
+          padding={["0", "0", "700", "0"]}
           shrink={false}
           width={`${noteW}px`}
         >
@@ -340,10 +341,10 @@ export function BrainScreen() {
   return (
     <Container
       data-testid={BrainScreenTestId.Root}
-      height={narrow ? undefined : "calc(100dvh - 8rem)"}
-      minHeight="560px"
+      height="100%"
+      overflowY={narrow ? "auto" : undefined}
     >
-      <Stack minH0 style={{ height: narrow ? undefined : "100%" }}>
+      <Stack minH0 fill={!narrow}>
         {header}
         {failedSources.length > 0 && (
           <Container

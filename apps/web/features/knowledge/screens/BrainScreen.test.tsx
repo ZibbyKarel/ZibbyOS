@@ -85,4 +85,10 @@ describe("BrainScreen", () => {
     for (const key of ["onSelect", "onDeselect", "graph", "matchIds", "sourceColor", "sourceName"])
       expect(last[key], key).toBe(prev[key]);
   });
+
+  it("fills the page height", () => {
+    current = brain;
+    renderScreen(<BrainScreen />);
+    expect(screen.getByTestId(BrainScreenTestId.Root)).toHaveStyle({ height: "100%" });
+  });
 });
