@@ -105,7 +105,20 @@ tailscale serve --bg --https=8443 http://localhost:3333   # API
 
 Then set `NEXT_PUBLIC_REMOTE_API_URL=https://<host>.<tailnet>.ts.net:8443` in
 `apps/web/.env` (used only when the page isn't opened from `localhost`), and add
-`https://<host>.<tailnet>.ts.net` to `CORS_ORIGIN` in `apps/api/.env`.
+`https://<host>.<tailnet>.ts.net` to `CORS_ORIGIN` in `apps/api/.env`. The API sends CORS
+with `credentials: true`, so that origin must be listed exactly; a reflected or `*` origin
+would not carry the cookie.
+
+The API needs the instance token on every route (`docs/api/instance-auth.md`), so the phone
+pairs once:
+
+1. Open the phone page.
+2. Unlock shows.
+3. On the Mac, Settings → Access & notifications → Copy token.
+4. Paste it on the phone and tap Unlock.
+
+The phone keeps the token as an HttpOnly cookie for a year. Pair only against the built web
+(`pnpm web:build && pnpm web:start`, or the packaged app), never against `next dev`.
 
 ## Events
 

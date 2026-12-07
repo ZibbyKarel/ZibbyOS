@@ -53,6 +53,9 @@ const apiEnv: Record<string, string> = {
   // Approval decisions require this header token; global-setup seeds the same value into the
   // browser's localStorage (`zibby.operatorToken`) and sends it on its own API calls.
   ZIBBY_OPERATOR_TOKEN: "e2e-operator-token",
+  // The instance token (todo-39): every /api route needs it. global-setup seeds the same
+  // value as the browser's `zibby_instance` cookie and sends it as a header on its own calls.
+  ZIBBY_INSTANCE_TOKEN: "e2e-instance-token",
   // Deterministic, token-free agent runner: point the `claude` seam at the same
   // fake-claude stub the api e2e uses, and give it a benign mid-run INTENT. The
   // seeded gated agent (`requires_approval: true`) desugars to a catch-all `ask`

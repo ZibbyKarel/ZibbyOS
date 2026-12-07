@@ -18,5 +18,7 @@ export function relockOnInstanceTokenError(
   // Unlock already shows. Re-fetching an error-only query resets it to pending, which would
   // unmount Unlock and drop the pasted token and its "doesn't match" message.
   if (isInstanceTokenError(client.getQueryState(sessionKey)?.error)) return;
-  void client.invalidateQueries({ queryKey: sessionKey });
+  // `cancelRefetch: false`: N parallel 401s join the probe already in flight instead of
+  // cancelling and restarting it N times.
+  void client.invalidateQueries({ queryKey: sessionKey }, { cancelRefetch: false });
 }

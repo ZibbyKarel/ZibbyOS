@@ -1,4 +1,5 @@
 import { expect, request, test } from "@playwright/test";
+import { INSTANCE_TOKEN } from "./global-setup";
 
 const API = "http://localhost:3333";
 
@@ -30,7 +31,10 @@ test("an approval is denied with a reason from the sheet, and the denial is reco
 }) => {
   const agentId = `flow-b-agent-${Date.now().toString(36)}`;
   const agentName = `Flow B Agent ${Date.now().toString(36)}`;
-  const ctx = await request.newContext({ baseURL: API });
+  const ctx = await request.newContext({
+    baseURL: API,
+    extraHTTPHeaders: { "x-zibby-instance-token": INSTANCE_TOKEN },
+  });
   await ctx.post("/api/agents", {
     data: {
       id: agentId,

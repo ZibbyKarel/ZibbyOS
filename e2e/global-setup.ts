@@ -4,6 +4,7 @@ import { request } from "@playwright/test";
 
 const API = "http://localhost:3333";
 const OPERATOR_TOKEN = "e2e-operator-token";
+export const INSTANCE_TOKEN = "e2e-instance-token";
 const E2E_DATA = path.resolve(".e2e-data");
 
 /**
@@ -29,6 +30,18 @@ export default async function globalSetup(): Promise<void> {
           secure: false,
           sameSite: "Lax",
         },
+        // The instance cookie, exactly as the API's session route sets it (Path=/api, so
+        // the browser holds one cookie, not two). Also rides on the `request` fixture.
+        {
+          name: "zibby_instance",
+          value: INSTANCE_TOKEN,
+          domain: "localhost",
+          path: "/api",
+          expires: -1,
+          httpOnly: true,
+          secure: false,
+          sameSite: "Strict",
+        },
       ],
       origins: [
         {
@@ -39,7 +52,10 @@ export default async function globalSetup(): Promise<void> {
     }),
   );
 
-  const ctx = await request.newContext({ baseURL: API });
+  const ctx = await request.newContext({
+    baseURL: API,
+    extraHTTPHeaders: { "x-zibby-instance-token": INSTANCE_TOKEN },
+  });
 
   // The tick heartbeats moved from start-only env vars into the file-backed
   // SystemConfig (Phase ~12.5). The store loads synchronously at boot — before this

@@ -215,6 +215,14 @@ POST /api/approvals/:id/answer   answer an agent's `operator.question` (or a `go
 
 ## Operator token
 
+Two tokens layer on the API. The **instance token** (`x-zibby-instance-token` header or the
+`zibby_instance` cookie, `docs/api/instance-auth.md`) is the outer layer: every `/api` route
+except `/api/health` and the agent-callback MCP routes needs it, reads included, so only the
+operator's own browsers, the desktop app and the self-API client get in at all. The
+**operator token** below is the inner, agent-proof layer on the decision routes. A paired
+browser holds both; an agent's self-API client gets the instance token, never the operator
+token.
+
 Every decision route (`approve` / `reject` / `revise` / `answer`) requires the header
 `x-zibby-operator-token` (`OPERATOR_TOKEN_HEADER` in `@zibby/contracts`); missing or wrong
 → `401 { message }`. So does every mutating inbox route (`POST /api/inbox/prs/review`,

@@ -5,9 +5,9 @@ Every `/api` route needs this machine's **instance token**. The exceptions are
 bearer guards. The operator token (`docs/api/approvals.md`) stays the inner,
 agent-proof layer; the instance token is the outer layer.
 
-> Status: the guard, the token and the session routes exist, but enforcement is not
-> switched on yet. `main.ts` starts calling `applyInstanceAuth(app)` once every client
-> sends the token (todo-39, Task 4).
+Enforcement is on: `main.ts` calls `applyInstanceAuth(app)` right after
+`NestFactory.create`. Every production entry point (desktop `apiEntry()`, `pnpm api:dev`,
+`pnpm api:start`) runs `main.ts`. No env switch turns it off.
 
 ## Token
 
@@ -53,6 +53,48 @@ All three are guarded. None is exempt.
 stay closed even if the global guard is ever not applied. `POST /session` accepts only
 the header (a cookie alone cannot mint a session). Both send `Cache-Control: no-store`.
 When no token can be resolved they answer `503`, never an empty token or cookie.
+
+## Clients
+
+- **Desktop app.** Electron main reads the token file once the API is healthy and sets
+  the `zibby_instance` cookie for the API URL before the window loads, with the same
+  name, `Path=/api`, HttpOnly and `SameSite=Strict`. No Unlock ever shows. The updater's
+  busy-run check sends the header.
+- **Web.** The ts-rest client and every raw `fetch` send `credentials: "include"`; every
+  `EventSource` gets `withCredentials: true`. `<img>`, `<iframe>` and `<a>` carry the
+  cookie because the web and the API are same-site. An instance 401 on any call shows
+  the Unlock screen.
+- **Non-browser callers** (scripts, the self-API client, the Playwright harness) send the
+  header: `curl -H "x-zibby-instance-token: $(cat ~/.config/zibby/instance-token)" …`.
+
+## Pairing a browser or phone
+
+1. Open the web. Unlock shows, with the computer's name from `/api/health`.
+2. On the Mac, Settings → Access & notifications → Copy token (Universal Clipboard
+   carries it to an iPhone). Or `cat ~/.config/zibby/instance-token`.
+3. Paste it and Unlock. The browser keeps the cookie for a year.
+
+The recovery path is always the token file. Phone setup over the tailnet is in
+`docs/api/operator-channel.md`.
+
+**Never pair a phone against `next dev`; only pair against the built web**
+(`pnpm web:build && pnpm web:start`, or the packaged app). Dev mode serializes request
+cookies into the page's inline RSC debug payload. `Path=/api` keeps the instance cookie
+away from the Next server today, but a dev server is not a surface to expose to another
+device.
+
+## Not covered
+
+- **`/docs` (swagger) stays open.** It is express middleware outside the Nest guards and
+  serves only the contract schema: no data, no actions.
+- **The bind is unchanged.** The API still listens on all interfaces. The LAN now gets
+  401 everywhere except `/api/health` and the MCP routes (bearer plus loopback guards).
+  Binding to loopback is a separate operator call, because direct `100.x:3333` tailnet
+  use would break.
+- **No loopback exemption.** `tailscale serve` proxies the phone to `localhost`, so
+  tailnet traffic arrives from loopback. `LoopbackOnlyGuard` (files) therefore does not
+  keep the phone out; the instance token does.
+- **The canvas listener** (`127.0.0.1:4334`, its own server) is out of scope.
 
 ## Limitations
 

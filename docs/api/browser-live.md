@@ -18,7 +18,7 @@ overlay's right side panel.
 ## Endpoint
 
 `GET /api/browser/live/stream?profile=<name>` (default `chat`; `[a-z0-9-]{1,64}`, else 400). SSE, raw `@Sse` like
-`/api/chat/stream`; no extra auth (the API is loopback-local like every other route). Events (`BrowserLiveEventSchema`
+`/api/chat/stream`; no extra auth beyond the instance token every `/api` route needs (`docs/api/instance-auth.md`; the browser's `EventSource` sends the cookie). Events (`BrowserLiveEventSchema`
 in `@zibby/contracts`):
 
 | `type`   | payload                                 | meaning                                                       |

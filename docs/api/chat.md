@@ -506,8 +506,10 @@ omitted, never listed. Dirs come first, then files, by name; at most `MAX_FOLDER
 `openable` = the extension has a real content type on `GET /api/files/:fileId`
 (`PANEL_CONTENT_TYPES`: images, markdown, html, text/code — PDFs are not openable, they open
 in the default app). Both routes sit behind `LoopbackOnlyGuard` (the `ChatMcpAuthGuard`
-loopback check): they read the operator's home directory, so only this machine (desktop app,
-local dev web) gets an answer — the phone over the tailnet gets 403.
+loopback check): they read the operator's home directory, so a caller on another machine (LAN,
+direct `100.x` tailnet address) gets 403. It does **not** keep the phone out: `tailscale serve`
+proxies the phone to `localhost`, so its requests arrive from loopback and pass. What keeps a
+stranger out is the instance token (`docs/api/instance-auth.md`), which every `/api` route needs.
 
 `ZibbyFolderPanel` keeps its own history of stops (folders and files opened from them): Back /
 Forward walk it, Up goes to `parent`, the breadcrumb segments (`crumbs`) navigate, Backspace / ⌘↑

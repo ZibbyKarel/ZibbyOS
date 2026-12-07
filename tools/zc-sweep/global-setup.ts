@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { request } from "@playwright/test";
-import rootGlobalSetup from "../../e2e/global-setup";
+import rootGlobalSetup, { INSTANCE_TOKEN } from "../../e2e/global-setup";
 
 const API = "http://localhost:3333";
 
@@ -21,7 +21,10 @@ const API = "http://localhost:3333";
 export default async function globalSetup(): Promise<void> {
   await rootGlobalSetup();
 
-  const ctx = await request.newContext({ baseURL: API });
+  const ctx = await request.newContext({
+    baseURL: API,
+    extraHTTPHeaders: { "x-zibby-instance-token": INSTANCE_TOKEN },
+  });
 
   // A position (agent) with no approval gate, so the task it drives dispatches a
   // run immediately (the shared `gated-agent` blocks on an approval instead).

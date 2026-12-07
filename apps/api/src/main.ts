@@ -27,6 +27,7 @@ import {
 } from "@zibby/contracts";
 import * as swaggerUi from "swagger-ui-express";
 import { AppModule } from "./app.module";
+import { applyInstanceAuth } from "./instance-auth/apply-instance-auth";
 import { createCanvasServer } from "./canvas/canvas-server";
 import { CanvasStore } from "./canvas/canvas.store";
 import { resolveDataRoot, resolveRecipesRoot, resolveVaultDir } from "./shared/data-dir";
@@ -102,6 +103,9 @@ async function bootstrap(): Promise<void> {
     Logger.warn(`iCloud hydrate: ${hydrated.failed.length} file(s) unreadable`, "Bootstrap");
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // todo-39: every /api route needs this machine's instance token (header or cookie),
+  // except the @SkipInstanceAuth() ones. See docs/api/instance-auth.md.
+  applyInstanceAuth(app);
 
   // Raise the JSON body limit above the Express default (100 kb): entity avatars /
   // project logos are sent inline as base64 `data:image/*` URIs on PATCH bodies, and a

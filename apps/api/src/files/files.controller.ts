@@ -109,7 +109,8 @@ const LOOPBACK_ADDRESSES = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 /**
  * The folder browser and the panel's file registration read the operator's home directory, so
  * they answer only callers on this machine (the desktop app and the local dev web) — same
- * request-level loopback check as `ChatMcpAuthGuard`. The phone (tailnet) gets 403.
+ * request-level loopback check as `ChatMcpAuthGuard`. It does not keep the phone out: `tailscale
+ * serve` proxies it from loopback. The instance token (todo-39) is what gates remote callers.
  */
 @Injectable()
 export class LoopbackOnlyGuard implements CanActivate {
