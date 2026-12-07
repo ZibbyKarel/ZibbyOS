@@ -73,6 +73,7 @@ export function RunsWidgetCard({ widget }: RunsWidgetCardProps) {
         count: rows.length,
       })}
       title={widget.title ?? t("runs.title")}
+      tone={shown.some((r) => r.tone === "error") ? "error" : undefined}
     >
       {shown.map((r) => {
         const run = byId.get(r.runId);

@@ -85,6 +85,7 @@ export function PrsWidgetCard({ widget }: PrsWidgetCardProps) {
         count: rows.length,
       })}
       title={widget.title ?? t("prs.title")}
+      tone={shown.some((r) => r.tone === "error") ? "error" : undefined}
     >
       {shown.map((r) => (
         <ChatWidgetRow

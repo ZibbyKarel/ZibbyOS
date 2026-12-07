@@ -87,7 +87,7 @@ export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, "classNa
   /** Clip content to the card radius (`overflow-hidden`) — for edge-to-edge bodies. */
   clip?: boolean;
   interactive?: boolean;
-  radius?: "none" | "sm" | "default" | "lg";
+  radius?: "none" | "sm" | "default" | "lg" | "xl";
   shadow?: "none" | "card" | "dropdown" | "modal";
   animate?: "none" | "fade" | "scale";
   corners?: boolean;
@@ -106,7 +106,7 @@ export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, "classNa
   /** Forces a solid `--ink` border, independent of `tone`/`elevated`/`selected` —
    *  the org map's focus panel, which a selected department's connector stub
    *  visually continues into (DS.md §8). */
-  borderTone?: "ink";
+  borderTone?: "ink" | "line-2";
   /**
    * A solid 3px accent bar on the left edge, tinted by state — the runs-feed task
    * card's "state at a glance" marker (Phase 29). Deliberately independent of
@@ -119,7 +119,7 @@ export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, "classNa
   /** Which side the edge bar sits on — `left` (default) or across the `top`. */
   edgeSide?: "left" | "top";
   /** Edge thickness — `md` 3px (default) or `lg` 4px. */
-  edgeSize?: "md" | "lg";
+  edgeSize?: "sm" | "md" | "lg";
   header?: ReactNode;
   footer?: ReactNode;
   ref?: Ref<HTMLDivElement>;
@@ -141,6 +141,7 @@ const radiusClasses: Record<NonNullable<CardProps["radius"]>, string> = {
   sm: "rounded-sm",
   default: "rounded",
   lg: "rounded-lg",
+  xl: "rounded-xl",
 };
 
 const shadowClasses: Record<NonNullable<CardProps["shadow"]>, string> = {
@@ -238,9 +239,11 @@ export function Card({
             ? toneBorder[resolvedTone]
             : borderTone === "ink"
               ? "border border-ink"
-              : elevated
+              : borderTone === "line-2"
                 ? "border border-line-2"
-                : "border border-line"),
+                : elevated
+                  ? "border border-line-2"
+                  : "border border-line"),
         bordered && resolvedTone && "border",
         resolvedTone && !living && toneGlow[resolvedTone],
         borderStyle === "dashed" && "border-dashed",
@@ -252,7 +255,9 @@ export function Card({
       ref={ref as Ref<HTMLDivElement & HTMLButtonElement>}
       type={Tag === "button" ? (type ?? "button") : undefined}
     >
-      {resolvedTone && living && <LivingGlow radius={radius} tone={resolvedTone} />}
+      {resolvedTone && living && (
+        <LivingGlow radius={radius === "xl" ? "lg" : radius} tone={resolvedTone} />
+      )}
       {corners && <Corners inset="100" tone={resolvedTone ?? "idle"} />}
       {resolvedEdge && (
         <span
@@ -260,10 +265,13 @@ export function Card({
           className={cn(
             "pointer-events-none absolute",
             edgeSide === "top"
-              ? cn("inset-x-0 top-0 rounded-t-[inherit]", edgeSize === "lg" ? "h-[4px]" : "h-[3px]")
+              ? cn(
+                  "inset-x-0 top-0 rounded-t-[inherit]",
+                  edgeSize === "lg" ? "h-[4px]" : edgeSize === "sm" ? "h-[2px]" : "h-[3px]",
+                )
               : cn(
                   "inset-y-0 left-0 rounded-l-[inherit]",
-                  edgeSize === "lg" ? "w-[4px]" : "w-[3px]",
+                  edgeSize === "lg" ? "w-[4px]" : edgeSize === "sm" ? "w-[2px]" : "w-[3px]",
                 ),
             edgeClass[resolvedEdge],
           )}

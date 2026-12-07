@@ -101,6 +101,7 @@ export function ApprovalsWidgetCard({ widget }: ApprovalsWidgetCardProps) {
         count: rows.length,
       })}
       title={widget.title ?? t("approvals.title")}
+      tone={pendingCount > 0 ? "blocked" : undefined}
     >
       {shown.map((a) => {
         const title = approvalTitle(a);
