@@ -1,39 +1,46 @@
 "use client";
 
-import type { AutopilotAutomation } from "@zibby/contracts";
+import { NO_ACTION_OVERRIDES } from "@zibby/contracts";
 import {
   Button,
   Container,
   Icon,
   Panel,
+  RailSplit,
   Row,
+  SearchInput,
+  SegmentedControl,
   Stack,
+  Tag,
   TextInputField,
+  type TreeNode,
+  TreeView,
   Typography,
   ZibbyToast,
 } from "@zibby/design-system";
-import type { Route } from "next";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { isOperatorTokenError } from "../../../state/operatorToken";
 import { useCompaniesQuery } from "../../companies";
 import { useProjectsQuery } from "../../projects";
 import { useTeamsQuery } from "../../teams";
-import { AlwaysAskList } from "../components/AlwaysAskList";
-import { AutonomyMatrix } from "../components/AutonomyMatrix";
-import { buildScopes } from "../autonomy";
+import { type GovNode, buildGovernanceTree, chainOf, matchIds, overrideCount } from "../governance";
 import { saveOperatorToken, useHasOperatorToken } from "../hooks/useHasOperatorToken";
 import { usePauseSwitch } from "../hooks/usePauseSwitch";
-import { useSaveAutomation } from "../hooks/useSaveAutomation";
+import { useSetAutopilotMutation } from "../mutations";
+import { useAutopilotQuery } from "../queries";
 
 export enum AutonomyScreenTestId {
   Root = "autonomy-screen",
   Unlock = "autonomy-unlock",
   UnlockInput = "autonomy-unlock-input",
   UnlockSave = "autonomy-unlock-save",
-  Never = "autonomy-never",
-  GatesLink = "autonomy-gates-link",
   Toast = "autonomy-toast",
+  Tree = "autonomy-tree",
+  Search = "autonomy-search",
+  PauseSwitch = "autonomy-pause-switch",
+  /** The selected node's settings pane. */
+  Node = "autonomy-node",
 }
 
 interface ToastState {
@@ -42,27 +49,64 @@ interface ToastState {
 }
 
 const TOAST_MS = 6000;
+const ROOT = "root";
+
+const branchIds = (nodes: GovNode[]): string[] =>
+  nodes.flatMap((n) => (n.children ? [n.id, ...branchIds(n.children)] : []));
+
+/** The nodes in `keep` only (a search result); a node left without children becomes a leaf. */
+const prune = (nodes: GovNode[], keep: ReadonlySet<string>): GovNode[] =>
+  nodes
+    .filter((n) => keep.has(n.id))
+    .map((n) => {
+      const children = n.children ? prune(n.children, keep) : [];
+      return { ...n, children: children.length ? children : undefined };
+    });
 
 /**
- * `/governance/autonomy` - what Zibby may do on its own. The table edits the automation tree
- * (instant save, toast + undo); lowering never needs the operator token, raising does (a 401
- * toasts and the field below stores a token).
+ * `/governance/autonomy` - what ZIBBY may do on its own, per company › team › project. The tree
+ * on the left picks a node, the right pane shows that node's settings. The header switch pauses
+ * (no token) or resumes (operator token; a 401 toasts and the unlock row stores one).
  */
 export function AutonomyScreen() {
   const t = useTranslations("autopilot");
-  const router = useRouter();
   const { data: companies = [] } = useCompaniesQuery();
   const { data: teams = [] } = useTeamsQuery();
   const { data: projects = [] } = useProjectsQuery();
+  const { data: status } = useAutopilotQuery();
   const hasToken = useHasOperatorToken();
-  const save = useSaveAutomation();
   const sw = usePauseSwitch();
-  const [saving, setSaving] = useState(false);
+  const set = useSetAutopilotMutation();
   const [toast, setToast] = useState<ToastState | null>(null);
   const [typed, setTyped] = useState("");
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState(ROOT);
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set([ROOT]));
 
-  const automation: AutopilotAutomation = sw.automation;
-  const scopes = buildScopes(companies, teams, projects);
+  const actions = status?.actions ?? NO_ACTION_OVERRIDES;
+  const automation = sw.automation;
+  const tree = useMemo(
+    () => buildGovernanceTree(companies, teams, projects),
+    [companies, teams, projects],
+  );
+  const matches = useMemo(() => (query.trim() ? matchIds(tree, query) : null), [tree, query]);
+  const shown = matches ? prune(tree, matches) : tree;
+  const expanded = matches ? new Set(branchIds(shown)) : open;
+  const chain = chainOf(tree, selected);
+  const label = (n: GovNode) => (n.kind === "root" ? t("gov.root") : n.label);
+
+  const toNodes = (nodes: GovNode[]): TreeNode[] =>
+    nodes.map((n) => {
+      const count = overrideCount(n, actions, automation);
+      return {
+        id: n.id,
+        label: label(n),
+        ...(count
+          ? { trailing: <Tag aria-label={t("gov.overrides", { count })}>{count}</Tag> }
+          : {}),
+        ...(n.children ? { children: toNodes(n.children) } : {}),
+      };
+    });
 
   useEffect(() => {
     if (!toast) return;
@@ -70,40 +114,39 @@ export function AutonomyScreen() {
     return () => window.clearTimeout(id);
   }, [toast]);
 
-  const persist = useCallback(
-    async (next: AutopilotAutomation, message: string, undo?: () => void) => {
-      setSaving(true);
-      const result = await save(next);
-      setSaving(false);
-      setToast(
-        result === "ok"
-          ? { message, ...(undo ? { undo } : {}) }
-          : { message: result === "locked" ? t("saveLocked") : t("failed") },
-      );
-    },
-    [save, t],
-  );
-  const commit = useCallback(
-    (next: AutopilotAutomation, message: string) => {
-      const before = automation;
-      return persist(next, message, () => void persist(before, t("undone")));
-    },
-    [automation, persist, t],
-  );
+  /** Pausing needs no token, resuming does; both send an explicit value, so a retry never flips back. */
+  const onPause = (value: string) =>
+    set.mutate(
+      { body: { paused: value === "paused" } },
+      {
+        onError: (e) =>
+          setToast({ message: isOperatorTokenError(e) ? t("saveLocked") : t("failed") }),
+      },
+    );
+
+  const node = chain.at(-1);
 
   return (
     <Container data-testid={AutonomyScreenTestId.Root} padding={["300", "350"]}>
       <Stack gap="200">
         <Row wrap align="end" gap="300" justify="between">
           <Stack gap="50">
-            <Typography type="h2">{t("pageTitle")}</Typography>
+            <Typography type="h2">{t("gov.title")}</Typography>
             <Typography type="text" variant="secondary">
-              {t("pageIntro")}
-            </Typography>
-            <Typography type="text" variant="secondary">
-              {t("pageIntroColumns")}
+              {t("gov.intro")}
             </Typography>
           </Stack>
+          <Container data-testid={AutonomyScreenTestId.PauseSwitch}>
+            <SegmentedControl
+              ariaLabel={t("gov.title")}
+              items={[
+                { value: "running", label: t("gov.running"), dot: "working" },
+                { value: "paused", label: t("gov.paused"), dot: "idle" },
+              ]}
+              onChange={onPause}
+              value={sw.paused ? "paused" : "running"}
+            />
+          </Container>
         </Row>
 
         {!hasToken ? (
@@ -141,30 +184,52 @@ export function AutonomyScreen() {
           </Panel>
         ) : null}
 
-        <AutonomyMatrix
-          automation={automation}
-          onChange={(next, message) => {
-            if (!saving) void commit(next, message);
-          }}
-          paused={sw.paused}
-          scopes={scopes}
-        />
-
-        <Panel padding="150">
-          <Row wrap align="center" data-testid={AutonomyScreenTestId.Never} gap="100">
-            <Icon name="lock" size="sm" />
-            <Typography type="label">{t("alwaysAsks")}</Typography>
-            <AlwaysAskList />
-            <Container grow />
-            <Button
-              data-testid={AutonomyScreenTestId.GatesLink}
-              intent="ghost"
-              onClick={() => router.push("/governance/gates" as Route)}
-              size="sm"
-            >
-              {t("gatesLink")}
-            </Button>
-          </Row>
+        <Panel padding="0">
+          <RailSplit
+            rail={
+              <Container padding="100">
+                <Stack gap="100">
+                  <SearchInput
+                    ariaLabel={t("gov.search")}
+                    data-testid={AutonomyScreenTestId.Search}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={t("gov.search")}
+                    value={query}
+                  />
+                  <Container data-testid={AutonomyScreenTestId.Tree}>
+                    <TreeView
+                      guides
+                      selectableBranches
+                      expandedIds={expanded}
+                      label={t("gov.title")}
+                      nodes={toNodes(shown)}
+                      onSelect={setSelected}
+                      onToggle={(id) =>
+                        setOpen((prev) => {
+                          const next = new Set(prev);
+                          if (!next.delete(id)) next.add(id);
+                          return next;
+                        })
+                      }
+                      selectedId={selected}
+                    />
+                  </Container>
+                </Stack>
+              </Container>
+            }
+          >
+            {node ? (
+              <Stack data-testid={AutonomyScreenTestId.Node} gap="50">
+                <Row align="center" gap="100">
+                  <Typography type="h3">{label(node)}</Typography>
+                  <Tag>{t(`gov.kind_${node.kind}`)}</Tag>
+                </Row>
+                <Typography size="sm" type="text" variant="secondary">
+                  {chain.map(label).join(" › ")}
+                </Typography>
+              </Stack>
+            ) : null}
+          </RailSplit>
         </Panel>
       </Stack>
 

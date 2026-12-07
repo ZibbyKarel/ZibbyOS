@@ -5196,7 +5196,20 @@
     "undo": "Zpět",
     "undone": "Vráceno.",
     "alwaysAsks": "Vždy se zeptá, i v Automatu:",
-    "gatesLink": "Pravidla v Gates →"
+    "gatesLink": "Pravidla v Gates →",
+    "gov": {
+      "title": "Úrovně autonomie",
+      "intro": "Co smí ZIBBY dělat sám, po firmách, týmech a projektech. Platí nejbližší nastavení směrem k projektu; zamčené akce nikdy nepřekročí Poloautomat.",
+      "root": "Výchozí",
+      "kind_root": "základ",
+      "kind_company": "firma",
+      "kind_team": "tým",
+      "kind_project": "projekt",
+      "search": "Hledat firmu, tým nebo projekt",
+      "overrides": "{count} přepsaných akcí",
+      "running": "Běží",
+      "paused": "Pozastaveno"
+    }
   },
   "prsPage": {
     "title": "Otevřená PR",

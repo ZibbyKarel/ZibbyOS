@@ -37,6 +37,10 @@ export interface TreeViewProps {
   matchIds?: ReadonlySet<string>;
   /** Card-index look: 28px rows, vertical guide line + horizontal ticks for children (no depth padding). */
   guides?: boolean;
+  /** A branch click selects it too: an unselected branch is selected (and expanded), the selected
+   * one toggles. The arrow keys still only expand and collapse. For trees whose branches carry
+   * their own detail (an org tree), not just children. */
+  selectableBranches?: boolean;
   ref?: Ref<HTMLDivElement>;
 }
 
@@ -57,6 +61,7 @@ export function TreeView({
   onSelect,
   matchIds,
   guides = false,
+  selectableBranches = false,
   ref,
 }: TreeViewProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -69,6 +74,10 @@ export function TreeView({
     if (i < 0) return;
     const cur = list[i];
     const expanded = cur?.getAttribute("aria-expanded");
+    const toggle = () => {
+      e.preventDefault();
+      if (cur?.dataset.nodeId) onToggle(cur.dataset.nodeId);
+    };
     const focus = (el: HTMLElement | undefined) => {
       if (!el) return;
       e.preventDefault();
@@ -78,15 +87,11 @@ export function TreeView({
     else if (e.key === "ArrowUp") focus(list[i - 1]);
     else if (e.key === "Home") focus(list[0]);
     else if (e.key === "End") focus(list[list.length - 1]);
-    else if (e.key === "ArrowRight" && expanded === "false") {
-      e.preventDefault();
-      cur?.click();
-    } else if (e.key === "ArrowRight" && expanded === "true") focus(list[i + 1]);
+    else if (e.key === "ArrowRight" && expanded === "false") toggle();
+    else if (e.key === "ArrowRight" && expanded === "true") focus(list[i + 1]);
     else if (e.key === "ArrowLeft") {
-      if (expanded === "true") {
-        e.preventDefault();
-        cur?.click();
-      } else {
+      if (expanded === "true") toggle();
+      else {
         const level = Number(cur?.getAttribute("aria-level"));
         focus(
           [...list.slice(0, i)].reverse().find((r) => Number(r.getAttribute("aria-level")) < level),
@@ -120,9 +125,17 @@ export function TreeView({
             dim && "opacity-40",
             focusRing,
           )}
+          data-node-id={node.id}
           data-rk={node.rowKey}
           data-testid={`${TreeViewTestId.Row}-${node.id}`}
-          onClick={() => (branch ? onToggle(node.id) : onSelect(node.id))}
+          onClick={() => {
+            if (!branch) onSelect(node.id);
+            else if (!selectableBranches || selected) onToggle(node.id);
+            else {
+              onSelect(node.id);
+              if (!open) onToggle(node.id);
+            }
+          }}
           role="treeitem"
           style={{ paddingLeft: `${guides ? 8 : 4 + depth * INDENT}px` }}
           tabIndex={selected || (!selectedId && node.id === firstId) ? 0 : -1}

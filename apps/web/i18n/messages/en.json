@@ -5196,7 +5196,20 @@
     "undo": "Undo",
     "undone": "Reverted.",
     "alwaysAsks": "Always asks, even in Auto:",
-    "gatesLink": "Rules in Gates →"
+    "gatesLink": "Rules in Gates →",
+    "gov": {
+      "title": "Autonomy levels",
+      "intro": "What ZIBBY may do on its own, per company, team and project. The setting nearest the project applies; locked actions never go past Poloautomat.",
+      "root": "Defaults",
+      "kind_root": "base",
+      "kind_company": "company",
+      "kind_team": "team",
+      "kind_project": "project",
+      "search": "Search a company, team or project",
+      "overrides": "{count} overridden actions",
+      "running": "Running",
+      "paused": "Paused"
+    }
   },
   "prsPage": {
     "title": "Open PRs",

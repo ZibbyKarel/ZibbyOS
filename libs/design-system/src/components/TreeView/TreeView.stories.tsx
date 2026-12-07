@@ -46,3 +46,30 @@ export const Overview: Story = {
     );
   },
 };
+
+/** Branches carry their own detail: a click selects the branch, a second click collapses it. */
+export const SelectableBranches: Story = {
+  render: () => {
+    const [open, setOpen] = useState<Set<string>>(new Set(["vault"]));
+    const [sel, setSel] = useState<string | null>("vault");
+    return (
+      <div className="w-64">
+        <TreeView
+          selectableBranches
+          expandedIds={open}
+          label="Notes"
+          nodes={nodes}
+          onSelect={setSel}
+          onToggle={(id) =>
+            setOpen((p) => {
+              const n = new Set(p);
+              if (!n.delete(id)) n.add(id);
+              return n;
+            })
+          }
+          selectedId={sel}
+        />
+      </div>
+    );
+  },
+};

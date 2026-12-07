@@ -22,18 +22,24 @@ const row = (id: string) => screen.getByTestId(`${TreeViewTestId.Row}-${id}`);
 function Harness({
   onSelect = vi.fn(),
   matchIds,
+  selectableBranches,
 }: {
   onSelect?: (id: string) => void;
   matchIds?: Set<string>;
+  selectableBranches?: boolean;
 }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [sel, setSel] = useState("a");
   return (
     <TreeView
       expandedIds={open}
       label="Notes"
       matchIds={matchIds}
       nodes={nodes}
-      onSelect={onSelect}
+      onSelect={(id) => {
+        onSelect(id);
+        setSel(id);
+      }}
       onToggle={(id) =>
         setOpen((p) => {
           const n = new Set(p);
@@ -42,7 +48,8 @@ function Harness({
           return n;
         })
       }
-      selectedId="a"
+      selectableBranches={selectableBranches}
+      selectedId={sel}
     />
   );
 }
@@ -64,7 +71,7 @@ describe("TreeView", () => {
     expect(onSelect).not.toHaveBeenCalled();
     await userEvent.click(row("b"));
     expect(onSelect).toHaveBeenCalledWith("b");
-    expect(row("a")).toHaveAttribute("aria-selected", "true");
+    expect(row("b")).toHaveAttribute("aria-selected", "true");
   });
 
   it("navigates with the keyboard", async () => {
@@ -80,6 +87,29 @@ describe("TreeView", () => {
     expect(row("src")).toHaveFocus();
     fireEvent.keyDown(row("src"), { key: "ArrowLeft" });
     expect(row("src")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("with selectableBranches a branch click selects and expands, a second click collapses", async () => {
+    const onSelect = vi.fn();
+    render(<Harness selectableBranches onSelect={onSelect} />);
+    await userEvent.click(row("src"));
+    expect(onSelect).toHaveBeenCalledWith("src");
+    expect(row("src")).toHaveAttribute("aria-selected", "true");
+    expect(row("src")).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(row("src"));
+    expect(row("src")).toHaveAttribute("aria-expanded", "false");
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it("with selectableBranches the arrow keys toggle without selecting", () => {
+    const onSelect = vi.fn();
+    render(<Harness selectableBranches onSelect={onSelect} />);
+    row("src").focus();
+    fireEvent.keyDown(row("src"), { key: "ArrowRight" });
+    expect(row("src")).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(row("src"), { key: "ArrowLeft" });
+    expect(row("src")).toHaveAttribute("aria-expanded", "false");
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   it("dims leaves outside matchIds", () => {
