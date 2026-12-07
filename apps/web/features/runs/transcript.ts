@@ -187,7 +187,8 @@ export function parseTranscript(rawText: string): TranscriptSegment[] {
  */
 export type TranscriptGroup =
   | TranscriptSegment // everything else, unchanged
-  | { kind: "toolCall"; tool: string; result?: string }; // ● + its immediate ⎿, folded
+  | { kind: "toolCall"; tool: string; result?: string } // ● + its immediate ⎿, folded
+  | { kind: "hidden"; count: number }; // focus mode: this many lines were dropped here
 
 /**
  * Fold `tool` + immediately-following `result` segments into one `toolCall` group.
@@ -219,4 +220,51 @@ export function groupTranscript(segments: TranscriptSegment[]): TranscriptGroup[
     i += 1;
   }
   return groups;
+}
+
+/** A log line that reports a failure — kept visible in focus mode. */
+export const ERROR_PATTERN = /\b(error|failed|exception|traceback|chyba|selhal)\b/i;
+/** A log line that says the run is waiting on the operator — kept visible in focus mode. */
+export const WAITING_PATTERN =
+  /(awaiting[- ]approval|čeká na (schválení|operátora|tebe)|waiting for (approval|operator))/i;
+
+const important = (text: string): boolean => ERROR_PATTERN.test(text) || WAITING_PATTERN.test(text);
+const lineCount = (text: string): number => text.split("\n").length;
+
+/**
+ * Focus mode: only what matters in a grouped transcript. Keeps system headers, the
+ * footer, every tool call as a one-line header, standalone results (a raw stage-CLI
+ * log), the LAST text block (the current summary / result) and anything matching
+ * {@link ERROR_PATTERN} / {@link WAITING_PATTERN}. Drops thinking and earlier text;
+ * each run of dropped lines becomes one `hidden` marker. A tool result that reports
+ * an error or a wait is split out as a visible `result` (a collapsed one would hide it).
+ */
+export function focusTranscript(groups: TranscriptGroup[]): TranscriptGroup[] {
+  let lastText = -1;
+  groups.forEach((g, i) => {
+    if (g.kind === "text") lastText = i;
+  });
+  const out: TranscriptGroup[] = [];
+  let hidden = 0;
+  const keep = (g: TranscriptGroup): void => {
+    if (hidden > 0) out.push({ kind: "hidden", count: hidden });
+    hidden = 0;
+    out.push(g);
+  };
+  groups.forEach((g, i) => {
+    if (g.kind === "toolCall") {
+      if (g.result !== undefined && important(g.result)) {
+        keep({ kind: "toolCall", tool: g.tool });
+        out.push({ kind: "result", text: g.result });
+      } else keep(g);
+    } else if (g.kind === "text") {
+      if (i === lastText || important(g.markdown)) keep(g);
+      else hidden += lineCount(g.markdown);
+    } else if (g.kind === "thinking") {
+      if (important(g.text)) keep(g);
+      else hidden += lineCount(g.text);
+    } else keep(g);
+  });
+  if (hidden > 0) out.push({ kind: "hidden", count: hidden });
+  return out;
 }

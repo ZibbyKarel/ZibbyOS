@@ -2072,6 +2072,11 @@
     "output": "run output",
     "liveLog": "live log",
     "log": "run log",
+    "logMode": {
+      "focus": "Focus",
+      "full": "Full log",
+      "hidden": "{count} hidden lines"
+    },
     "lines": "{n} lines",
     "toggleToolOutput": "toggle tool output",
     "metaTask": "task",

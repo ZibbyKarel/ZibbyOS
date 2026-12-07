@@ -17,12 +17,15 @@ import {
   Stack,
   Typography,
 } from "@zibby/design-system";
+import { useTranslations } from "next-intl";
 import {
   type TranscriptGroup,
   type TranscriptSegment,
+  focusTranscript,
   groupTranscript,
   parseTranscript,
 } from "../transcript";
+import { useLogMode } from "../useLogMode";
 
 export enum RunTranscriptTestId {
   Root = "run-transcript-root",
@@ -35,6 +38,7 @@ export enum RunTranscriptTestId {
   System = "run-transcript-system",
   Thinking = "run-transcript-thinking",
   Footer = "run-transcript-footer",
+  Hidden = "run-transcript-hidden",
 }
 
 /** DS string-prop convention (EN default) — {@link RunLogStream} supplies the cs/en copy. */
@@ -76,6 +80,10 @@ export interface RunTranscriptProps {
  * The log tail-polls — `text` grows every tick — so the parse is memoised on
  * `text` and each markdown segment is `React.memo`'d on its source, keeping
  * earlier (unchanged) segments from re-running remark/rehype as the tail grows.
+ *
+ * The shared {@link useLogMode} picks focus (only what matters, see
+ * {@link focusTranscript}) or the full log; the focus filter is memoised on the
+ * parsed groups too.
  */
 export function RunTranscript({
   text,
@@ -86,7 +94,21 @@ export function RunTranscript({
   toggleLabel = DEFAULT_TOGGLE_LABEL,
 }: RunTranscriptProps) {
   const scrollRef = useRef<HTMLElement>(null);
-  const groups = useMemo(() => groupTranscript(parseTranscript(text)), [text]);
+  const t = useTranslations("runs.logMode");
+  const [mode, setMode] = useLogMode();
+  const allGroups = useMemo(() => groupTranscript(parseTranscript(text)), [text]);
+  const groups = useMemo(
+    () => (mode === "focus" ? focusTranscript(allGroups) : allGroups),
+    [allGroups, mode],
+  );
+  // Key each row by its ordinal within its kind: tool calls are never dropped in
+  // focus mode, so an expanded one keeps its state as the tail grows / mode flips.
+  const seen: Partial<Record<TranscriptGroup["kind"], number>> = {};
+  const keyOf = (g: TranscriptGroup): string => {
+    const n = seen[g.kind] ?? 0;
+    seen[g.kind] = n + 1;
+    return `${g.kind}-${n}`;
+  };
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -113,16 +135,26 @@ export function RunTranscript({
         </Typography>
       ) : (
         <Stack gap="100">
-          {groups.map((group: TranscriptGroup, i) =>
+          {groups.map((group: TranscriptGroup) =>
             group.kind === "toolCall" ? (
               <ToolCallSegment
-                key={i}
+                key={keyOf(group)}
                 result={group.result}
                 toggleLabel={toggleLabel}
                 tool={group.tool}
               />
+            ) : group.kind === "hidden" ? (
+              <Pressable
+                data-testid={RunTranscriptTestId.Hidden}
+                key={keyOf(group)}
+                onClick={() => setMode("full")}
+              >
+                <Typography mono size="2xs" type="note" variant="tertiary">
+                  {t("hidden", { count: group.count })}
+                </Typography>
+              </Pressable>
             ) : (
-              <Segment key={i} seg={group} />
+              <Segment key={keyOf(group)} seg={group} />
             ),
           )}
           {live && (

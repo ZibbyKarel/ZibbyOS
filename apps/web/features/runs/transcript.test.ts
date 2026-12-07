@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupTranscript, parseTranscript, rawLogLines } from "./transcript";
+import { focusTranscript, groupTranscript, parseTranscript, rawLogLines } from "./transcript";
 
 /**
  * Golden fixtures lifted verbatim from real run logs under
@@ -234,5 +234,58 @@ describe("rawLogLines", () => {
         "\u001b[32mok\u001b[0m\n\r  0%|  | 0/4\r100%|██| 4/4\n\n# Produce report\n  - [high] x\n",
       ),
     ).toEqual(["ok", "100%|██| 4/4", "# Produce report", "  - [high] x"]);
+  });
+});
+
+describe("focusTranscript", () => {
+  const focus = (text: string) => focusTranscript(groupTranscript(parseTranscript(text)));
+
+  it("keeps system, tool headers, the last text and the footer; drops thinking and earlier text", () => {
+    expect(
+      focus(
+        [
+          "▶ claude-sonnet-4-6",
+          "💭 let me think",
+          "First I will look around.",
+          "● Bash(ls)",
+          "  ⎿ a.ts",
+          "Done — all good.",
+          "─── done in 1.0s",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      { kind: "system", text: "claude-sonnet-4-6" },
+      { kind: "hidden", count: 2 },
+      { kind: "toolCall", tool: "Bash(ls)", result: "  ⎿ a.ts" },
+      { kind: "text", markdown: "Done — all good." },
+      { kind: "footer", text: "done in 1.0s" },
+    ]);
+  });
+
+  it("keeps error and waiting lines, and splits an error out of a tool result", () => {
+    expect(
+      focus(
+        [
+          "💭 the build failed, retrying",
+          "Still awaiting approval from the operator.",
+          "● Bash(pnpm test)",
+          "  ⎿ Error: boom",
+          "Final answer.",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      { kind: "thinking", text: "the build failed, retrying" },
+      { kind: "text", markdown: "Still awaiting approval from the operator." },
+      { kind: "toolCall", tool: "Bash(pnpm test)" },
+      { kind: "result", text: "  ⎿ Error: boom" },
+      { kind: "text", markdown: "Final answer." },
+    ]);
+  });
+
+  it("still shows the tool headers of a log with no text", () => {
+    expect(focus("● Bash(ls)\n● Read(a.ts)")).toEqual([
+      { kind: "toolCall", tool: "Bash(ls)" },
+      { kind: "toolCall", tool: "Read(a.ts)" },
+    ]);
   });
 });

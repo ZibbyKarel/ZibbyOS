@@ -1,7 +1,8 @@
 import { renderWithProviders as render, screen } from "../../../test/render";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { MarkdownTestId } from "@zibby/design-system";
+import { LOG_MODE_STORAGE_KEY } from "../useLogMode";
 import { RunTranscript, RunTranscriptTestId } from "./RunTranscript";
 
 const TRANSCRIPT = [
@@ -13,6 +14,28 @@ const TRANSCRIPT = [
 ].join("\n");
 
 describe("RunTranscript", () => {
+  afterEach(() => localStorage.clear());
+
+  it("hides thinking in focus mode behind a marker that switches to the full log", async () => {
+    const user = userEvent.setup();
+    render(<RunTranscript live={false} text={"💭 pondering\nFinal answer."} />);
+
+    expect(screen.queryByTestId(RunTranscriptTestId.Thinking)).not.toBeInTheDocument();
+    const marker = screen.getByTestId(RunTranscriptTestId.Hidden);
+    expect(marker).toHaveTextContent("1 skrytých řádků");
+
+    await user.click(marker);
+
+    expect(screen.getByTestId(RunTranscriptTestId.Thinking)).toHaveTextContent("pondering");
+    expect(screen.queryByTestId(RunTranscriptTestId.Hidden)).not.toBeInTheDocument();
+    expect(localStorage.getItem(LOG_MODE_STORAGE_KEY)).toBe("full");
+  });
+
+  it("shows an error from a tool result in focus mode without a click", () => {
+    render(<RunTranscript live={false} text={"● Bash(pnpm test)\n  ⎿ Error: boom\nDone."} />);
+    expect(screen.getByTestId(RunTranscriptTestId.Result)).toHaveTextContent("Error: boom");
+  });
+
   it("renders agent text through the DS markdown view", () => {
     render(<RunTranscript live={false} text={TRANSCRIPT} />);
     expect(screen.getByTestId(MarkdownTestId.Root)).toBeInTheDocument();

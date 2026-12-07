@@ -2072,6 +2072,11 @@
     "output": "výstup běhu",
     "liveLog": "živý log",
     "log": "log běhu",
+    "logMode": {
+      "focus": "Podstatné",
+      "full": "Celý log",
+      "hidden": "{count} skrytých řádků"
+    },
     "lines": "{n} řádků",
     "toggleToolOutput": "rozbalit/sbalit výstup nástroje",
     "metaTask": "úkol",
