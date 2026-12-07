@@ -17,6 +17,11 @@ describe("ZibbyBubble", () => {
     expect(root).not.toHaveAttribute("role");
     expect(screen.getByTestId(ZibbyBubbleTestId.Attachments)).toHaveTextContent("chip");
     expect(screen.getByTestId(ZibbyBubbleTestId.Meta)).toHaveTextContent("přepis · 17:33");
+    // The meta line sits under the bubble body, not inside it.
+    const body = screen.getByTestId(ZibbyBubbleTestId.Content);
+    expect(body).toHaveClass("py-[9px]");
+    expect(body).not.toContainElement(screen.getByTestId(ZibbyBubbleTestId.Meta));
+    expect(root).toContainElement(screen.getByTestId(ZibbyBubbleTestId.Meta));
   });
 
   it("becomes an accessible button with onEdit (click, Enter, Space)", async () => {

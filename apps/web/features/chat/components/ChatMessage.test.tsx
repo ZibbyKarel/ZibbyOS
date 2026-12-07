@@ -119,7 +119,7 @@ describe("ChatMessage", () => {
     renderWithProviders(<ChatMessage role="user" text="Ahoj" />);
     const user = screen.getByTestId(ChatMessageTestId.UserBubble);
     expect(user).toHaveAttribute("data-author", "me");
-    expect(user.className).toContain("bg-panel-2");
+    expect(within(user).getByTestId(ZibbyBubbleTestId.Content).className).toContain("bg-panel-2");
   });
 
   it("shows the streaming caret only while streaming", () => {

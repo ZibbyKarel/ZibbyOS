@@ -118,7 +118,7 @@ export function ChatMessage({
         aria-label={label}
         data-testid={ChatMessageTestId.Divider}
         direction="row"
-        gap="100"
+        gap="150"
         role="separator"
       >
         <Divider />
@@ -213,7 +213,7 @@ export function ChatMessage({
                 <Button
                   data-testid={ChatMessageTestId.CreateTaskButton}
                   disabled={createTaskPending}
-                  intent="primary"
+                  intent="ghost"
                   loading={createTaskPending}
                   onClick={onCreateTask}
                   size="sm"

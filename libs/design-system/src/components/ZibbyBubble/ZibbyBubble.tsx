@@ -83,11 +83,9 @@ export function ZibbyBubble({
       <div
         aria-label={onEdit ? editLabel : undefined}
         className={cn(
-          "zibby-me-bubble self-end max-w-[76%] px-[14px] py-[10px] rounded-[16px_16px_4px_16px]",
-          "bg-panel-2 border border-line-2 text-ink text-[14.5px] leading-[1.5]",
-          "whitespace-pre-wrap",
+          "zibby-me-bubble self-end max-w-[76%] flex flex-col items-end gap-1 text-ink",
           wrapText,
-          onEdit && `cursor-pointer hover:border-ink-3 ${focusRing}`,
+          onEdit && `cursor-pointer ${focusRing}`,
         )}
         data-author="me"
         data-testid={testId}
@@ -97,18 +95,27 @@ export function ZibbyBubble({
         role={onEdit ? "button" : undefined}
         tabIndex={onEdit ? 0 : undefined}
       >
-        {children}
-        {attachments ? (
-          <div
-            className="mt-[6px] flex flex-wrap justify-end gap-[6px] whitespace-normal"
-            data-testid={ZibbyBubbleTestId.Attachments}
-          >
-            {attachments}
-          </div>
-        ) : null}
+        <div
+          className={cn(
+            "px-[14px] py-[9px] rounded-[16px_16px_4px_16px] bg-panel-2 border border-line-2",
+            "text-[14.5px] leading-[1.5] whitespace-pre-wrap",
+            onEdit && "hover:border-ink-3",
+          )}
+          data-testid={ZibbyBubbleTestId.Content}
+        >
+          {children}
+          {attachments ? (
+            <div
+              className="mt-[6px] flex flex-wrap justify-end gap-[6px] whitespace-normal"
+              data-testid={ZibbyBubbleTestId.Attachments}
+            >
+              {attachments}
+            </div>
+          ) : null}
+        </div>
         {meta ? (
           <div
-            className="mt-1 flex items-center justify-end gap-[5px] text-[11px] text-ink-3 whitespace-normal"
+            className="flex items-center justify-end gap-1.5 text-[11px] text-ink-3"
             data-testid={ZibbyBubbleTestId.Meta}
           >
             {meta}
