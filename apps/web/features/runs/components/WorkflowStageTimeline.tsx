@@ -33,6 +33,7 @@ import {
 } from "../stagePhases";
 import { useStageRunLogStream } from "../useRunLogStream";
 import { RunStateBadge } from "./RunStateBadge";
+import { LogModeToggle } from "./LogModeToggle";
 import { RunTranscript } from "./RunTranscript";
 
 export interface WorkflowStageTimelineProps {
@@ -92,6 +93,7 @@ function StageLog({
           </Typography>
         </>
       }
+      headerEnd={<LogModeToggle />}
     >
       {live ? (
         <LiveStageLog phaseId={phaseId} workflowRunId={workflowRunId} />

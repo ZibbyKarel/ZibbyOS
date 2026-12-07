@@ -1,5 +1,5 @@
+import { useTranslations } from "next-intl";
 import {
-  CodeBlock,
   Container,
   Divider,
   Icon,
@@ -11,6 +11,8 @@ import {
 } from "@zibby/design-system";
 import { useRunLog } from "../useRunLog";
 import { useStageRunLogStream } from "../useRunLogStream";
+import { LogModeToggle } from "./LogModeToggle";
+import { RunTranscript } from "./RunTranscript";
 
 export interface RunLogStreamProps {
   /** The run whose log to tail (an agent run id, or a loop child's runRef). */
@@ -41,11 +43,8 @@ export interface RunLogStreamProps {
  * or a folded loop-iteration child (Phase 27). The log is read from the unified
  * `/api/tasks/runs/:runId/logs` surface. Mount with `key={runId}`.
  *
- * Phase 54: the log body renders through the DS {@link CodeBlock} — the same framed
- * monospace treatment as the file-output block (Phase 41) — so the run log matches
- * the design. CodeBlock owns the live-tail natively: `followTail` + `scrollKey`
- * autoscroll as the stream grows, and `caret` shows the blinking accent caret while
- * the run is still producing output.
+ * The log body renders through {@link RunTranscript} — the one shared focus / full
+ * filter for every live log (todo-10) — with the {@link LogModeToggle} in the header.
  */
 export function RunLogStream({
   runId,
@@ -57,6 +56,7 @@ export function RunLogStream({
   pct,
   tone = "run",
 }: RunLogStreamProps) {
+  const t = useTranslations("runs");
   const runLog = useRunLog(phaseId ? null : runId);
   const stageLog = useStageRunLogStream(runId, phaseId ?? null);
   const { text, done } = phaseId ? stageLog : runLog;
@@ -74,19 +74,22 @@ export function RunLogStream({
         </>
       }
       headerEnd={
-        <Typography mono size="2xs" type="note" variant="tertiary">
-          {linesLabel(lineCount)}
-        </Typography>
+        <Stack align="center" direction="row" gap="150">
+          <LogModeToggle />
+          <Typography mono size="2xs" type="note" variant="tertiary">
+            {linesLabel(lineCount)}
+          </Typography>
+        </Stack>
       }
       live={live}
     >
-      <CodeBlock
-        followTail
-        caret={live && !done}
+      <RunTranscript
+        live={live && !done}
         maxHeight="viewport"
         placeholder={`${liveLabel}…`}
         scrollKey={text}
         text={body}
+        toggleLabel={t("toggleToolOutput")}
       />
       {pct != null && (
         <>

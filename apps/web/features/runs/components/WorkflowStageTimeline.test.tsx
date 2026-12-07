@@ -1,9 +1,10 @@
 import { renderWithProviders as render, screen } from "../../../test/render";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { IconTileTestId } from "@zibby/design-system";
+import { IconTileTestId, SegmentedControlTestId } from "@zibby/design-system";
 import type { WorkflowRun } from "@zibby/contracts";
 import type { RunView } from "../run";
+import { RunTranscriptTestId } from "./RunTranscript";
 import { WorkflowStageTimeline, WorkflowStageTimelineTestId } from "./WorkflowStageTimeline";
 
 // The stage log is read on demand from the per-phase endpoint; stub both surfaces
@@ -154,6 +155,18 @@ describe("WorkflowStageTimeline (36)", () => {
     await userEvent.keyboard("{Enter}");
     expect(screen.getByText("LOG for build")).toBeInTheDocument();
     expect(first).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("renders the log-mode toggle on a stage log and hides thinking in focus mode", async () => {
+    stageLogMock.mockReturnValueOnce({
+      data: { content: "💭 pondering\nLOG done" },
+      isPending: false,
+    });
+    render(timeline());
+    await userEvent.click(logToggles()[0]!);
+    expect(screen.getByTestId(`${SegmentedControlTestId.Item}-focus`)).toBeInTheDocument();
+    expect(screen.queryByTestId(RunTranscriptTestId.Thinking)).not.toBeInTheDocument();
+    expect(screen.getByText("LOG done")).toBeInTheDocument();
   });
 
   it("shows the running phase as a live row and tails it over SSE without a click", () => {

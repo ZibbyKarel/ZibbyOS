@@ -1,9 +1,11 @@
 "use client";
 
 import type { AutomationFire } from "@zibby/contracts";
-import { CodeBlock, type SubNavLinkComponent, TextLink, Typography } from "@zibby/design-system";
+import { Stack, type SubNavLinkComponent, TextLink, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
+import { LogModeToggle } from "../../runs/components/LogModeToggle";
+import { RunTranscript } from "../../runs/components/RunTranscript";
 import { useAutomationFireLogStream } from "../../runs/useRunLogStream";
 import { AutomationFiresTestId } from "./AutomationFiresTestId";
 
@@ -13,11 +15,12 @@ export interface AutomationFireLogProps {
 
 /**
  * One fire's log (todo-4/5). A run-backed fire (it carries `runRef`) links to its run,
- * which owns the real log; an in-process fire tails its own fire log live, in the same
- * DS `CodeBlock` the run log uses. Mount with `key={fire.id}`.
+ * which owns the real log; an in-process fire tails its own fire log live, through the
+ * same {@link RunTranscript} focus / full filter the run log uses. Mount with `key={fire.id}`.
  */
 export function AutomationFireLog({ fire }: AutomationFireLogProps) {
   const t = useTranslations("automations");
+  const tRuns = useTranslations("runs");
   const { text, done } = useAutomationFireLogStream(
     fire.automationId,
     fire.runRef ? null : fire.id,
@@ -36,15 +39,18 @@ export function AutomationFireLog({ fire }: AutomationFireLogProps) {
     );
   }
   return (
-    <div data-testid={AutomationFiresTestId.Log}>
-      <CodeBlock
-        followTail
-        caret={fire.status === "running" && !done}
+    <Stack data-testid={AutomationFiresTestId.Log} gap="100">
+      <Stack direction="row" justify="end">
+        <LogModeToggle />
+      </Stack>
+      <RunTranscript
+        live={fire.status === "running" && !done}
         maxHeight="md"
         placeholder="…"
         scrollKey={text}
         text={text.replace(/\n$/, "")}
+        toggleLabel={tRuns("toggleToolOutput")}
       />
-    </div>
+    </Stack>
   );
 }

@@ -1,6 +1,6 @@
 import { renderWithProviders as render, screen } from "../../../test/render";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CodeBlockTestId } from "@zibby/design-system";
+import { SegmentedControlTestId } from "@zibby/design-system";
 
 // RunLogStream tails a run via `useRunLog` (SSE-preferring, offset-poll fallback).
 // Stub it so the test drives the render off a fixed `{ text, done }` without a backend.
@@ -19,6 +19,7 @@ const { useStageMock } = vi.hoisted(() => ({
 vi.mock("../useRunLogStream", () => ({ useStageRunLogStream: useStageMock }));
 
 import { RunLogStream } from "./RunLogStream";
+import { RunTranscriptTestId } from "./RunTranscript";
 
 const baseProps = {
   runId: "run_1",
@@ -27,7 +28,7 @@ const baseProps = {
   linesLabel: (n: number) => `${n} řádků`,
 } as const;
 
-describe("RunLogStream (54) — log rendered in the DS CodeBlock", () => {
+describe("RunLogStream — log rendered through RunTranscript", () => {
   beforeEach(() => {
     useRunLogMock.mockReset();
     useRunLogMock.mockReturnValue({ text: "", done: false });
@@ -38,26 +39,33 @@ describe("RunLogStream (54) — log rendered in the DS CodeBlock", () => {
     render(<RunLogStream {...baseProps} live phaseId="kodér" />);
     expect(useStageMock).toHaveBeenCalledWith("run_1", "kodér");
     expect(useRunLogMock).toHaveBeenCalledWith(null);
-    expect(screen.getByTestId(CodeBlockTestId.Root)).toHaveTextContent("stage out");
+    expect(screen.getByTestId(RunTranscriptTestId.Root)).toHaveTextContent("stage out");
   });
 
-  it("renders the streamed log inside the CodeBlock framed monospace block", () => {
+  it("renders the streamed log through the transcript view", () => {
     useRunLogMock.mockReturnValue({ text: "line one\nline two\n", done: true });
     render(<RunLogStream {...baseProps} live={false} />);
 
-    const pre = screen.getByTestId(CodeBlockTestId.Pre);
-    expect(pre).toHaveTextContent("line one");
-    expect(pre).toHaveTextContent("line two");
+    const root = screen.getByTestId(RunTranscriptTestId.Root);
+    expect(root).toHaveTextContent("line one");
+    expect(root).toHaveTextContent("line two");
+  });
+
+  it("renders the log-mode toggle and hides thinking in focus mode", () => {
+    useRunLogMock.mockReturnValue({ text: "💭 pondering\nAnswer.\n", done: true });
+    render(<RunLogStream {...baseProps} live={false} />);
+    expect(screen.getByTestId(`${SegmentedControlTestId.Item}-focus`)).toBeInTheDocument();
+    expect(screen.queryByTestId(RunTranscriptTestId.Thinking)).not.toBeInTheDocument();
   });
 
   it("shows the live caret while streaming and drops it once the run is done", () => {
     useRunLogMock.mockReturnValue({ text: "working…", done: false });
     const { rerender } = render(<RunLogStream {...baseProps} live />);
-    expect(screen.getByTestId(CodeBlockTestId.Caret)).toBeInTheDocument();
+    expect(screen.getByTestId(RunTranscriptTestId.Caret)).toBeInTheDocument();
 
     useRunLogMock.mockReturnValue({ text: "working…", done: true });
     rerender(<RunLogStream {...baseProps} live />);
-    expect(screen.queryByTestId(CodeBlockTestId.Caret)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(RunTranscriptTestId.Caret)).not.toBeInTheDocument();
   });
 
   it("labels the streamed line count (trailing newline not counted)", () => {
@@ -66,10 +74,10 @@ describe("RunLogStream (54) — log rendered in the DS CodeBlock", () => {
     expect(screen.getByText("3 řádků")).toBeInTheDocument();
   });
 
-  it("shows the live label as the CodeBlock placeholder while the log is empty", () => {
+  it("shows the live label as the placeholder while the log is empty", () => {
     useRunLogMock.mockReturnValue({ text: "", done: false });
     render(<RunLogStream {...baseProps} live />);
-    expect(screen.getByTestId(CodeBlockTestId.Placeholder)).toHaveTextContent("ŽIVÝ LOG…");
+    expect(screen.getByTestId(RunTranscriptTestId.Placeholder)).toHaveTextContent("ŽIVÝ LOG…");
   });
 
   it("renders the progress footer only when a pct is supplied", () => {

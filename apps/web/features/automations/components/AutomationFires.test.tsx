@@ -2,6 +2,8 @@ import type { AutomationFire } from "@zibby/contracts";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders, screen } from "../../../test/render";
+import { SegmentedControlTestId } from "@zibby/design-system";
+import { RunTranscriptTestId } from "../../runs/components/RunTranscript";
 import { AutomationFires, AutomationFiresTestId } from "./AutomationFires";
 
 const d = vi.hoisted(() => ({
@@ -14,7 +16,7 @@ vi.mock("../queries", () => ({
 }));
 vi.mock("../../runs/useRunLogStream", () => ({
   useAutomationFireLogStream: (_a: string, fireId: string | null) => ({
-    text: fireId ? `log of ${fireId}\n` : "",
+    text: fireId ? `💭 pondering\nlog of ${fireId}\n` : "",
     done: true,
   }),
 }));
@@ -46,6 +48,12 @@ beforeEach(() => {
 });
 
 describe("AutomationFires", () => {
+  it("renders the fire log with the log-mode toggle, hiding thinking in focus mode", () => {
+    renderWithProviders(<AutomationFires automationId="nightly" />);
+    expect(screen.getByTestId(`${SegmentedControlTestId.Item}-focus`)).toBeInTheDocument();
+    expect(screen.queryByTestId(RunTranscriptTestId.Thinking)).not.toBeInTheDocument();
+  });
+
   it("lists fires newest first with status and duration, the first selected", () => {
     renderWithProviders(<AutomationFires automationId="nightly" />);
     const rows = screen.getAllByTestId(AutomationFiresTestId.Row);
