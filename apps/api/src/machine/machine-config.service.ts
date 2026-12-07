@@ -24,15 +24,13 @@ export class MachineConfigService {
 
   /** todo-38 — id (generated on first call), operator-given name, hostname, app version. */
   async getIdentity(): Promise<MachineIdentity> {
-    const [id, config, version] = await Promise.all([
-      this.store.ensureInstanceId(),
-      this.store.read(),
-      readAppVersion(),
-    ]);
+    // Id first, so the read below always sees the file the id landed in.
+    const id = await this.store.ensureInstanceId();
+    const [config, version] = await Promise.all([this.store.read(), readAppVersion()]);
     return {
       id,
       name: config.name ?? null,
-      hostname: os.hostname().replace(/\.local$/, ""),
+      hostname: os.hostname().replace(/\.local$/i, ""),
       ...(version ? { version } : {}),
     };
   }

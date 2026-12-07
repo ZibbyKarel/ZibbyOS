@@ -41,8 +41,12 @@ map of old→new (reversible by default).
   `MachineConfigStore.ensureInstanceId()` on the first identity read (`GET /machine/identity` or
   `/api/health`), never at boot. It reads the raw file and writes back only the keys already there
   plus `instanceId` (the computed `cloneRoot`/`generatedRoot` defaults are not materialised);
-  concurrent first calls share one memoised id. **Not patchable**: `PUT` with `instanceId` → 400
-  (strict schema); a `PUT` of other keys keeps it, since `write()` merges over `read()`.
+  concurrent first calls share one memoised id. A file that exists but is not a JSON object is
+  never overwritten: `ensureInstanceId()` logs and throws (health drops `instance`, the identity
+  route errors) until the operator fixes the file. **Not patchable**: `PUT` with `instanceId` →
+  400 (strict schema). Every `write()` first pins the id (`ensureInstanceId()`) and writes it back,
+  so neither a `PUT` racing the first generation nor `read()`'s fallback to defaults (an invalid
+  key on disk) can drop it.
 - `name` (optional, `MachineNameSchema`: trimmed, 1–64 chars, todo-38) — the operator-given name of
   this computer, set via `PUT /machine/config { name }` (first-open naming dialog, Settings →
   Machine) and shown in the header. It can be changed but never cleared back to unset.

@@ -6,6 +6,8 @@ import { defaultCloneRoot, resolveGeneratedDir } from "../shared/data-dir";
 import { MachineConfigStore } from "./machine-config.store";
 
 const DEFAULTS = { cloneRoot: defaultCloneRoot(), generatedRoot: resolveGeneratedDir() };
+/** Every write pins the instance id (todo-38), so a written config always carries one. */
+const WRITTEN = { ...DEFAULTS, instanceId: expect.any(String) as string };
 
 describe("MachineConfigStore (Phase 76 — per-machine, gitignored config)", () => {
   let dir: string;
@@ -41,8 +43,8 @@ describe("MachineConfigStore (Phase 76 — per-machine, gitignored config)", () 
 
   it("write→read round-trips a patched cloneRoot", async () => {
     const written = await store.write({ cloneRoot: "/Users/op/Projects" });
-    expect(written).toEqual({ ...DEFAULTS, cloneRoot: "/Users/op/Projects" });
-    expect(await store.read()).toEqual({ ...DEFAULTS, cloneRoot: "/Users/op/Projects" });
+    expect(written).toEqual({ ...WRITTEN, cloneRoot: "/Users/op/Projects" });
+    expect(await store.read()).toEqual({ ...WRITTEN, cloneRoot: "/Users/op/Projects" });
   });
 
   it("write creates the parent directory and persists atomically (no leftover .tmp file)", async () => {
@@ -50,14 +52,14 @@ describe("MachineConfigStore (Phase 76 — per-machine, gitignored config)", () 
     const entries = await fs.readdir(dir);
     expect(entries).toEqual(["config.json"]);
     const raw = await fs.readFile(file, "utf8");
-    expect(JSON.parse(raw)).toEqual({ ...DEFAULTS, cloneRoot: "/tmp/clones" });
+    expect(JSON.parse(raw)).toEqual({ ...WRITTEN, cloneRoot: "/tmp/clones" });
   });
 
   it("write merges a patch over the current config rather than replacing wholesale", async () => {
     await store.write({ cloneRoot: "/first" });
     // An empty patch is a no-op merge — the current value survives.
     const merged = await store.write({});
-    expect(merged).toEqual({ ...DEFAULTS, cloneRoot: "/first" });
+    expect(merged).toEqual({ ...WRITTEN, cloneRoot: "/first" });
   });
 
   it("keeps cloneRoot from a legacy file and defaults the newer generatedRoot", async () => {
@@ -74,7 +76,7 @@ describe("MachineConfigStore (Phase 76 — per-machine, gitignored config)", () 
     await store.write({ vaultPath: "~/Vault" });
     expect((await store.read()).vaultPath).toBe("~/Vault");
     const cleared = await store.write({ vaultPath: null });
-    expect(cleared).toEqual(DEFAULTS);
+    expect(cleared).toEqual(WRITTEN);
     expect(JSON.parse(await fs.readFile(file, "utf8"))).not.toHaveProperty("vaultPath");
   });
 
@@ -102,6 +104,26 @@ describe("MachineConfigStore (Phase 76 — per-machine, gitignored config)", () 
       expect(await onDisk()).toEqual({ cloneRoot: "/legacy", name: "Kancelář", instanceId: id });
       await store.write({ name: "Domů" });
       expect(await store.read()).toMatchObject({ instanceId: id, name: "Domů" });
+    });
+
+    it("write() keeps the id even when read() falls back to defaults (invalid key on disk)", async () => {
+      const id = "3f2b8c1e-4d5a-4b6c-8e9f-0a1b2c3d4e5f";
+      await fs.writeFile(file, JSON.stringify({ instanceId: id, name: "x".repeat(65) }), "utf8");
+      await store.write({ name: "Domů" });
+      expect(await onDisk()).toMatchObject({ instanceId: id, name: "Domů" });
+    });
+
+    it("a write() that read before the first id lands still keeps the id on disk", async () => {
+      // No ensureInstanceId has started yet; write and ensure race from a missing file.
+      const [, id] = await Promise.all([store.write({ name: "Domů" }), store.ensureInstanceId()]);
+      expect(await onDisk()).toMatchObject({ instanceId: id, name: "Domů" });
+    });
+
+    it("never overwrites a config file that is not valid JSON", async () => {
+      const garbage = '{ "vaultPath": "~/Vault", "companies": ["acme"], ';
+      await fs.writeFile(file, garbage, "utf8");
+      await expect(store.ensureInstanceId()).rejects.toThrow(/not valid JSON/);
+      expect(await fs.readFile(file, "utf8")).toBe(garbage);
     });
   });
 });

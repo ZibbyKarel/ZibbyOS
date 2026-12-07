@@ -63,12 +63,14 @@ describe("Phase 76 — GET/PUT /api/machine/config", () => {
     expect(put.body).toEqual({
       cloneRoot: "/Users/op/Projects",
       generatedRoot: resolveGeneratedDir(),
+      instanceId: expect.any(String),
     });
 
     const get = await request(app.getHttpServer()).get("/api/machine/config");
     expect(get.body).toEqual({
       cloneRoot: "/Users/op/Projects",
       generatedRoot: resolveGeneratedDir(),
+      instanceId: expect.any(String),
     });
   });
 
@@ -78,6 +80,7 @@ describe("Phase 76 — GET/PUT /api/machine/config", () => {
     expect(put.body).toEqual({
       cloneRoot: "/Users/op/Projects",
       generatedRoot: resolveGeneratedDir(),
+      instanceId: expect.any(String),
     });
   });
 

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
   type MachineConfig,
   MachineConfigSchema,
@@ -25,6 +25,7 @@ export const MACHINE_CONFIG_FILE = "MACHINE_CONFIG_FILE";
 @Injectable()
 export class MachineConfigStore {
   private readonly dir: string;
+  private readonly log = new Logger(MachineConfigStore.name);
   /** The in-flight/settled id, so concurrent first calls share one uuid. */
   private instanceId?: Promise<string>;
 
@@ -51,10 +52,11 @@ export class MachineConfigStore {
 
   /** Merge `patch` over the current config, re-validate, persist atomically. */
   async write(patch: UpdateMachineConfigInput): Promise<MachineConfig> {
-    // A write racing the first id generation must not read the file before the id lands.
-    await this.instanceId?.catch(() => undefined);
+    // Pin the id: every write runs after it exists and always carries it, so neither a
+    // write racing the first generation nor read()'s fallback to defaults can drop it.
+    const instanceId = await this.ensureInstanceId().catch(() => undefined);
     const current = await this.read();
-    const merged = { ...current, ...patch };
+    const merged = { ...current, ...patch, ...(instanceId ? { instanceId } : {}) };
     if (merged.vaultPath === null) delete merged.vaultPath; // null = unset → default vault
     const next = MachineConfigSchema.parse(merged);
     await ensureDir(this.dir);
@@ -65,11 +67,16 @@ export class MachineConfigStore {
   /**
    * todo-38 — this instance's persistent id. Reads the RAW file (never the computed
    * defaults), adds a fresh uuid when missing and writes back only the keys already
-   * there plus `instanceId`. Memoised; a failed write clears the memo so the next call retries.
+   * there plus `instanceId`. A file that exists but is not a JSON object is never
+   * overwritten (operator data, mid-edit): it throws instead. Memoised; a failure clears
+   * the memo so the next call retries.
    */
   ensureInstanceId(): Promise<string> {
     this.instanceId ??= this.loadOrCreateInstanceId().catch((err: unknown) => {
       this.instanceId = undefined;
+      this.log.error(
+        `instance id unavailable: ${err instanceof Error ? err.message : String(err)}`,
+      );
       throw err;
     });
     return this.instanceId;
@@ -77,11 +84,11 @@ export class MachineConfigStore {
 
   private async loadOrCreateInstanceId(): Promise<string> {
     const raw = await fs.readFile(this.file, "utf8").catch(() => null);
-    const json = raw === null ? null : safeJson(raw);
-    const keys =
-      json && typeof json === "object" && !Array.isArray(json)
-        ? (json as Record<string, unknown>)
-        : {};
+    const json = raw === null ? {} : safeJson(raw);
+    if (!json || typeof json !== "object" || Array.isArray(json)) {
+      throw new Error(`machine config is not valid JSON, left untouched: ${this.file}`);
+    }
+    const keys = json as Record<string, unknown>;
     const existing = MachineConfigSchema.shape.instanceId.safeParse(keys.instanceId);
     if (existing.success && existing.data) return existing.data;
     const instanceId = randomUUID();
