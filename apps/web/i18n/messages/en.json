@@ -1275,7 +1275,6 @@
     },
     "topBar": {
       "history": "History",
-      "historyKbd": "⌥ H",
       "newKbd": "⌥ N",
       "clearKbd": "⌥ C",
       "titleHint": "Rename",

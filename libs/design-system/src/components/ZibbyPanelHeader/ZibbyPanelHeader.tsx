@@ -111,16 +111,3 @@ export function ZibbyPanelHeader({
     </header>
   );
 }
-
-export interface ZibbyPanelFooterProps {
-  children: ReactNode;
-}
-
-/** The 36 px status line closing a side panel (`.pn-f`). */
-export function ZibbyPanelFooter({ children }: ZibbyPanelFooterProps) {
-  return (
-    <footer className="flex h-9 shrink-0 items-center gap-2 border-t border-line px-4 text-[12px] text-ink-3">
-      {children}
-    </footer>
-  );
-}

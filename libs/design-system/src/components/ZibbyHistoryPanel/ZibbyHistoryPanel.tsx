@@ -308,12 +308,14 @@ export function ZibbyHistoryPanel({
         data-testid={ZibbyHistoryPanelTestId.Strip}
         ref={ref}
       >
-        <ZibbyIconButton
-          data-testid={ZibbyHistoryPanelTestId.StripExpand}
-          icon="chevron"
-          label={expandLabel}
-          onClick={onExpand}
-        />
+        {onExpand && (
+          <ZibbyIconButton
+            data-testid={ZibbyHistoryPanelTestId.StripExpand}
+            icon="chevron"
+            label={expandLabel}
+            onClick={onExpand}
+          />
+        )}
         {onNew && (
           <ZibbyIconButton
             data-testid={ZibbyHistoryPanelTestId.StripNew}
@@ -322,12 +324,14 @@ export function ZibbyHistoryPanel({
             onClick={onNew}
           />
         )}
-        <ZibbyIconButton
-          data-testid={ZibbyHistoryPanelTestId.StripSearch}
-          icon="search"
-          label={searchLabel}
-          onClick={onExpand}
-        />
+        {onExpand && (
+          <ZibbyIconButton
+            data-testid={ZibbyHistoryPanelTestId.StripSearch}
+            icon="search"
+            label={searchLabel}
+            onClick={onExpand}
+          />
+        )}
         <span aria-hidden="true" className="my-1 h-px w-6 bg-line-2" />
         {visible
           .flatMap((g) => g.items)
@@ -525,7 +529,7 @@ export function ZibbyHistoryPanel({
                           "pt-[2px] font-mono text-[11px] text-ink-3",
                           // The hover actions sit over it; hide it so nothing peeks out.
                           (onRename || onDelete) &&
-                            "group-focus-within:invisible group-hover:invisible",
+                            "group-focus-within:opacity-0 group-hover:opacity-0",
                         )}
                         data-testid={`${ZibbyHistoryPanelTestId.RowTime}-${item.id}`}
                       >

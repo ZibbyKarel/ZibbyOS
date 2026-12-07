@@ -342,6 +342,15 @@ export function ZibbyHost() {
     }
   }, [phase]);
 
+  // Listening hides the composer; when it ends the caret goes back to the text input (the DS
+  // overlay's own restore lands on the composer's first focusable — a queue / chip button).
+  const wasListening = useRef(false);
+  useEffect(() => {
+    const was = wasListening.current;
+    wasListening.current = voice.listening;
+    if (was && !voice.listening && phase === "open") composerHandle.current?.focus();
+  }, [voice.listening, phase]);
+
   // A file dragged over the closed app summons Zibby with the drop zone showing.
   useWindowFileDrag(!dockOpen, () => {
     open();
@@ -745,6 +754,11 @@ export function ZibbyHost() {
       historyLabel={t("history.label")}
       historyOpen={historyOpen}
       label={t("label")}
+      live={
+        !voice.listening && voice.transcript.final ? (
+          <span>{voice.transcript.final}</span>
+        ) : undefined
+      }
       onDragActiveChange={setDragging}
       onFilesDrop={onFilesDrop}
       onOpenChange={setDockOpen}
@@ -772,11 +786,7 @@ export function ZibbyHost() {
           tone={tone}
         />
       }
-      rail={
-        !compact && railItems.length > 0 ? (
-          <ZibbyArtifactRail items={railItems} label={tRail("label")} />
-        ) : undefined
-      }
+      rail={!compact ? <ZibbyArtifactRail items={railItems} label={tRail("label")} /> : undefined}
       scrollKey={`${messages.length}:${stream.text.length}:${thinking}`}
       side={
         canvas && !compact ? (

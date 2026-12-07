@@ -115,12 +115,16 @@ describe("ZibbyHistoryPanel", () => {
 
   it("hides the row time while the hover actions cover it (only when the row has actions)", () => {
     setup();
-    expect(screen.getByTestId(`${T.RowTime}-b`)).toHaveClass("group-hover:invisible");
+    expect(screen.getByTestId(`${T.RowTime}-b`)).toHaveClass(
+      "group-hover:opacity-0",
+      "group-focus-within:opacity-0",
+    );
+    expect(screen.getByTestId(`${T.RowTime}-b`)).not.toHaveClass("invisible");
   });
 
   it("keeps the row time when the row has no actions", () => {
     setup({ onRename: undefined, onDelete: undefined });
-    expect(screen.getByTestId(`${T.RowTime}-b`)).not.toHaveClass("group-hover:invisible");
+    expect(screen.getByTestId(`${T.RowTime}-b`)).not.toHaveClass("group-hover:opacity-0");
   });
 
   it("labels row actions from templates and deletes", async () => {
@@ -380,6 +384,11 @@ describe("ZibbyHistoryPanel", () => {
       expect(onExpand).toHaveBeenCalledTimes(2);
       await user.click(screen.getByTestId(T.StripNew));
       expect(fns.onNew).toHaveBeenCalled();
+    });
+    it("renders no expand / search buttons without onExpand", () => {
+      setup({ collapsed: true, groups: stripGroups, onExpand: undefined });
+      expect(screen.queryByTestId(T.StripExpand)).toBeNull();
+      expect(screen.queryByTestId(T.StripSearch)).toBeNull();
     });
   });
 });

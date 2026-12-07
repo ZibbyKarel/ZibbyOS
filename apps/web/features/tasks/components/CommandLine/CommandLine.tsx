@@ -1333,6 +1333,26 @@ export function CommandLine({
     </Button>
   );
 
+  const inputField = (
+    <HighlightTextAreaField
+      data-testid={CommandLineTestId.Input}
+      disabled={disabled}
+      frameless={frameless}
+      hideLabel={hideLabel}
+      highlights={highlights}
+      label={label ?? t("commandLine.label")}
+      onBlur={closeMention}
+      onChange={handleChange}
+      onClick={handleMentionClick}
+      onKeyDown={handleKeyDown}
+      onKeyUp={handleMentionKeyUp}
+      placeholder={placeholder ?? t("commandLine.placeholder")}
+      ref={textareaRef}
+      rows={visibleRows}
+      value={text}
+    />
+  );
+
   const inputArea = (
     <Container
       data-testid={CommandLineTestId.Box}
@@ -1410,25 +1430,7 @@ export function CommandLine({
           )}
           {stacked ? (
             <Stack direction="col" gap="25">
-              <InputFrame bare>
-                <HighlightTextAreaField
-                  data-testid={CommandLineTestId.Input}
-                  disabled={disabled}
-                  frameless={frameless}
-                  hideLabel={hideLabel}
-                  highlights={highlights}
-                  label={label ?? t("commandLine.label")}
-                  onBlur={closeMention}
-                  onChange={handleChange}
-                  onClick={handleMentionClick}
-                  onKeyDown={handleKeyDown}
-                  onKeyUp={handleMentionKeyUp}
-                  placeholder={placeholder ?? t("commandLine.placeholder")}
-                  ref={textareaRef}
-                  rows={visibleRows}
-                  value={text}
-                />
-              </InputFrame>
+              <InputFrame bare>{inputField}</InputFrame>
               <Stack align="center" direction="row" gap="50">
                 {bottomStart}
                 {showAttach && (
@@ -1465,23 +1467,7 @@ export function CommandLine({
                   )
                 }
               >
-                <HighlightTextAreaField
-                  data-testid={CommandLineTestId.Input}
-                  disabled={disabled}
-                  frameless={frameless}
-                  hideLabel={hideLabel}
-                  highlights={highlights}
-                  label={label ?? t("commandLine.label")}
-                  onBlur={closeMention}
-                  onChange={handleChange}
-                  onClick={handleMentionClick}
-                  onKeyDown={handleKeyDown}
-                  onKeyUp={handleMentionKeyUp}
-                  placeholder={placeholder ?? t("commandLine.placeholder")}
-                  ref={textareaRef}
-                  rows={visibleRows}
-                  value={text}
-                />
+                {inputField}
               </InputFrame>
               {trailing}
             </Stack>

@@ -451,6 +451,12 @@ describe("ZibbyHost — open / close", () => {
     await waitFor(() => expect(chat.file?.fileId).toBe("0123456789abcdef"));
   });
 
+  it("renders the rail on desktop even for an empty session", async () => {
+    renderHost();
+    await openOverlay();
+    expect(screen.getByTestId(ZibbyArtifactRailTestId.Root)).toBeInTheDocument();
+  });
+
   it("keeps a pending approval in the rail and drops a decided one", async () => {
     approvalsState.pending = [{ id: "ap-pending" }];
     renderHost();
@@ -714,6 +720,36 @@ describe("ZibbyHost — orb state & status line", () => {
     expect(screen.getByTestId(ZibbyOverlayTestId.Hint)).toHaveTextContent(
       "Drž tlačítko po celou dobu, co mluvíš.",
     );
+  });
+
+  it("keeps the transcript in the live line while the utterance is finalizing", async () => {
+    voice = makeVoice({ listening: false, transcript: { final: "pošli to", interim: "" } });
+    renderHost();
+    await openOverlay();
+    expect(screen.getByTestId(ZibbyOverlayTestId.Live)).toHaveTextContent("pošli to");
+  });
+
+  it("returns focus to the composer input when listening ends, not to a queue button", async () => {
+    engine = makeEngine({
+      queued: [{ turnId: "q1", text: "later", at: "2026-11-15T17:34:00.000Z" }],
+    });
+    const view = renderHost();
+    await openOverlay();
+    const rerender = () =>
+      view.rerender(
+        <ChatProvider>
+          <ZibbyLiveProvider>
+            <Probe />
+            <ZibbyHost />
+          </ZibbyLiveProvider>
+        </ChatProvider>,
+      );
+    voice = makeVoice({ listening: true });
+    rerender();
+    focusInput.mockClear();
+    voice = makeVoice();
+    rerender();
+    await waitFor(() => expect(focusInput).toHaveBeenCalled());
   });
 
   it("shows the microphone error as the hint", async () => {
@@ -1501,12 +1537,12 @@ describe("ZibbyHost — v2 frame", () => {
   });
 
   it("expanding the strip never closes an open compose form (its input would be lost)", async () => {
-    const user = userEvent.setup();
     renderHost();
     await openOverlay();
     act(() => chat.openCompose({ kind: "task" }));
     await screen.findByTestId("compose-panel-stub");
-    await user.click(screen.getByTestId(ZibbyHistoryPanelTestId.StripExpand));
+    // The strip offers no expand while a compose form is open.
+    expect(screen.queryByTestId(ZibbyHistoryPanelTestId.StripExpand)).toBeNull();
     expect(chat.compose).not.toBeNull();
     expect(screen.getByTestId("compose-panel-stub")).toBeInTheDocument();
   });
