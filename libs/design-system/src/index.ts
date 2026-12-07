@@ -934,10 +934,12 @@ export {
 } from "./components/RadioCard/RadioCard";
 export {
   ZibbySection,
+  ZibbySectionCompanyButton,
   ZibbySectionOrbButton,
   ZibbySectionStatusButton,
   ZibbySectionTestId,
   type ZibbyStatus,
+  type ZibbySectionCompanyButtonProps,
   type ZibbySectionStatusButtonProps,
   type ZibbySectionOrbButtonProps,
   type ZibbySectionProps,

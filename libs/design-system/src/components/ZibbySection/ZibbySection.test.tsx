@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "../../utils/testRender";
 import {
   ZibbySection,
+  ZibbySectionCompanyButton,
   ZibbySectionOrbButton,
   ZibbySectionStatusButton,
   ZibbySectionTestId,
@@ -66,5 +67,48 @@ describe("ZibbySection", () => {
     const root = screen.getByTestId(ZibbySectionTestId.Root);
     expect(root).toHaveAttribute("data-status", "auto");
     expect(root).toHaveClass("border-accent");
+  });
+
+  it("the status button has no chevron", () => {
+    render(
+      <ZibbySection ariaLabel="Zibby" status="run">
+        <ZibbySectionStatusButton aria-label="Status" label="Running" />
+      </ZibbySection>,
+    );
+    expect(screen.getByTestId(ZibbySectionTestId.StatusButton).querySelector("svg")).toBeNull();
+  });
+
+  it("renders a company segment with logo and label and fires onClick", async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    render(
+      <ZibbySection ariaLabel="Zibby" status="run">
+        <ZibbySectionOrbButton aria-label="Ask Zibby" orb={<i>o</i>}>
+          Zibby
+        </ZibbySectionOrbButton>
+        <ZibbySectionStatusButton aria-label="Status" label="Running" />
+        <ZibbySectionCompanyButton
+          aria-label="Active company: Acme"
+          label="Acme"
+          logo={<i>L</i>}
+          onClick={onClick}
+        />
+      </ZibbySection>,
+    );
+    expect(screen.getByTestId(ZibbySectionTestId.CompanyLogo)).toHaveTextContent("L");
+    const button = screen.getByTestId(ZibbySectionTestId.CompanyButton);
+    expect(button).toHaveTextContent("Acme");
+    expect(button).toHaveAccessibleName("Active company: Acme");
+    await user.click(button);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("compact company segment shows only the logo", () => {
+    render(
+      <ZibbySection ariaLabel="Zibby" status="run">
+        <ZibbySectionCompanyButton aria-label="Active company: Acme" logo={<i>L</i>} />
+      </ZibbySection>,
+    );
+    expect(screen.getByTestId(ZibbySectionTestId.CompanyButton)).toHaveTextContent(/^L$/);
   });
 });

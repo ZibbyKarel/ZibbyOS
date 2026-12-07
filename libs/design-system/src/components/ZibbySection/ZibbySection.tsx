@@ -1,13 +1,14 @@
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { cn } from "../../utils/cn";
 import { focusRing } from "../../utils/focus";
-import { Icon } from "../Icon/Icon";
 
 export enum ZibbySectionTestId {
   Root = "zibby-section-root",
   OrbButton = "zibby-section-orb-button",
   OrbSlot = "zibby-section-orb-slot",
   StatusButton = "zibby-section-status-button",
+  CompanyButton = "zibby-section-company-button",
+  CompanyLogo = "zibby-section-company-logo",
 }
 
 /** Whether Zibby runs: `run` violet, `auto` amber (full Automat), `paused` muted. */
@@ -40,7 +41,7 @@ export function ZibbySection({ status, ariaLabel, children, ref }: ZibbySectionP
     <div
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex h-8 items-stretch rounded-full border transition-colors motion-reduce:transition-none [&>span]:flex",
+        "inline-flex h-8 items-stretch rounded-full border transition-colors motion-reduce:transition-none [&>span]:flex [&>button:last-child]:rounded-r-full [&>span:last-child>button]:rounded-r-full",
         sectionTone[status],
       )}
       data-status={status}
@@ -99,7 +100,7 @@ export function ZibbySectionStatusButton({ label, ref, ...rest }: ZibbySectionSt
   return (
     <button
       className={cn(
-        "inline-flex h-full cursor-pointer items-center gap-1.5 rounded-r-full border-l pr-2 pl-2.5 font-sans text-[12.5px] font-medium whitespace-nowrap text-inherit",
+        "inline-flex h-full cursor-pointer items-center gap-1.5 border-l pr-2.5 pl-2.5 font-sans text-[12.5px] font-medium whitespace-nowrap text-inherit",
         "border-[color-mix(in_srgb,currentColor_30%,transparent)]",
         "transition-colors hover:bg-current/10 aria-expanded:bg-current/10 motion-reduce:transition-none",
         focusRing,
@@ -110,7 +111,44 @@ export function ZibbySectionStatusButton({ label, ref, ...rest }: ZibbySectionSt
       {...rest}
     >
       {label}
-      <Icon name="chevron" size="xs" stroke="medium" />
+    </button>
+  );
+}
+
+export interface ZibbySectionCompanyButtonProps extends ButtonProps {
+  /** The company logo / avatar (about 20px). */
+  logo: ReactNode;
+  /** Company name; omit for the compact, logo-only segment. */
+  label?: string;
+  /** Accessible name (required), e.g. "Active company: Acme". */
+  "aria-label": string;
+  ref?: Ref<HTMLButtonElement>;
+}
+
+export function ZibbySectionCompanyButton({
+  logo,
+  label,
+  ref,
+  ...rest
+}: ZibbySectionCompanyButtonProps) {
+  return (
+    <button
+      className={cn(
+        "inline-flex h-full cursor-pointer items-center gap-1.5 border-l pl-2 font-sans text-[12.5px] font-medium whitespace-nowrap text-inherit",
+        "border-[color-mix(in_srgb,currentColor_30%,transparent)]",
+        label ? "pr-2.5" : "pr-2",
+        "transition-colors hover:bg-current/10 aria-expanded:bg-current/10 motion-reduce:transition-none",
+        focusRing,
+      )}
+      data-testid={ZibbySectionTestId.CompanyButton}
+      ref={ref}
+      type="button"
+      {...rest}
+    >
+      <span className="grid size-5 place-items-center" data-testid={ZibbySectionTestId.CompanyLogo}>
+        {logo}
+      </span>
+      {label && <span className="max-w-[14ch] truncate">{label}</span>}
     </button>
   );
 }
