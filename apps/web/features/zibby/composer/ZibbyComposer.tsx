@@ -218,6 +218,8 @@ export function ZibbyComposer({
           leadingActions={
             <Container data-testid={ZibbyComposerTestId.ModelPicker}>
               <Dropdown
+                mono
+                plain
                 aria-label={tChat("composer.model")}
                 onChange={onModelChange}
                 options={modelOptions}

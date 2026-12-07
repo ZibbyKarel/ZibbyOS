@@ -1264,11 +1264,7 @@
     },
     "ptt": {
       "holdAria": "Hold and talk",
-      "tapAria": "Tap and talk",
-      "holdIdle": "Talk",
-      "holdActive": "Release to transcribe",
-      "tapIdle": "Tap and talk",
-      "tapActive": "Tap to finish"
+      "tapAria": "Tap and talk"
     },
     "topBar": {
       "history": "History",

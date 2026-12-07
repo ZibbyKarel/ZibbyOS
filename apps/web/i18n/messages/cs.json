@@ -1264,11 +1264,7 @@
     },
     "ptt": {
       "holdAria": "Drž a mluv",
-      "tapAria": "Ťukni a mluv",
-      "holdIdle": "Mluv",
-      "holdActive": "Pusť a přepíše se",
-      "tapIdle": "Ťukni a mluv",
-      "tapActive": "Ťukni pro konec"
+      "tapAria": "Ťukni a mluv"
     },
     "topBar": {
       "history": "Historie",

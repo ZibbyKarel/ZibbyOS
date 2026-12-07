@@ -1,6 +1,7 @@
 import type { ChatAbout, ChatCommand, ChatMessage, TaskTarget } from "@zibby/contracts";
 import {
   CanvasPanelTestId,
+  DropdownTestId,
   StatusDotTestId,
   ZibbyArtifactRailTestId,
   ZibbyBubbleTestId,
@@ -1275,6 +1276,15 @@ describe("ZibbyHost — queue and stop", () => {
     expect(composerProps?.submitDisabled).toBeFalsy();
     act(() => composerProps?.onSubmit("next thing"));
     expect(engine.send).toHaveBeenCalledWith("next thing", undefined, undefined);
+  });
+
+  it("renders the model picker trigger as mono text", async () => {
+    renderHost();
+    await openOverlay();
+    const trigger = within(screen.getByTestId(ZibbyComposerTestId.ModelPicker)).getByTestId(
+      DropdownTestId.Trigger,
+    );
+    expect(trigger).toHaveClass("!font-mono", "!text-ink-2", "border-transparent");
   });
 
   it("shows Stop only while a turn runs, and it stops the turn", async () => {
