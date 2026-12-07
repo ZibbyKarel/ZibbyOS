@@ -843,3 +843,4 @@ The chat can wait for an agent, workflow or loop run and resume on its own. `Cha
 - Already-terminal run: fires immediately, nothing is stored. Unknown `runRef`: refused.
 - Caps: 5 pending watches per conversation, `then` max 2000 chars, `chain >= 3` refused (a watch made during a run-watch turn has `chain = ChatSessionService.currentChain(conversationId) + 1`).
 - API restart: a boot sweep fires watches whose run ended meanwhile. A failing send is logged and the watch is dropped.
+- Only the primary instance stores, subscribes and sweeps (`watch()` is refused on a secondary); the boot sweep runs on application bootstrap, fires watches whose run already ended, and drops watches whose run no longer exists. An empty `conversationId` is refused.
