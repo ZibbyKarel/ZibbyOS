@@ -10,30 +10,34 @@ function Stateful(props: InlineEditableTextProps) {
 const meta: Meta<typeof InlineEditableText> = {
   title: "DesignSystem/InlineEditableText",
   component: InlineEditableText,
-  render: (args) => <Stateful {...args} />,
   args: { ariaLabel: "Name", value: "Acme Freight", onSave: () => {} },
 };
 export default meta;
 type Story = StoryObj<typeof InlineEditableText>;
 
-export const Default: Story = {};
-
-/** Inherits the heading typography — the input keeps the 42px title look. */
-export const InHeading: Story = {
-  render: (args) => (
-    <h1 className="m-0 text-[42px] leading-[1.05] font-medium tracking-[-0.045em]">
-      <Stateful {...args} />
-    </h1>
+/** Inherits the surrounding typography: 42px / 26px headings, a lede, a mono cell. */
+export const Overview: Story = {
+  render: () => (
+    <div className="flex flex-col gap-6">
+      <h1 className="m-0 text-[42px] leading-[1.05] font-medium tracking-[-0.045em]">
+        <Stateful required ariaLabel="Name" onSave={() => {}} value="Acme Freight" />
+      </h1>
+      <h1 className="m-0 text-[26px] font-semibold tracking-[-0.03em]">
+        <Stateful required ariaLabel="Name" onSave={() => {}} value="Platform" />
+      </h1>
+      <p className="m-0 max-w-[620px] text-[14px] leading-[1.5] text-ink-2">
+        <Stateful
+          multiline
+          ariaLabel="Description"
+          onSave={() => {}}
+          placeholder="Add a description…"
+          value=""
+        />
+      </p>
+      <Stateful mono multiline ariaLabel="Checks" onSave={() => {}} value={"lint\ntypecheck"} />
+      <Stateful disabled ariaLabel="Cap" onSave={() => {}} placeholder="—" value="" />
+    </div>
   ),
-  args: { required: true },
 };
 
-export const EmptyWithPlaceholder: Story = {
-  args: { ariaLabel: "Description", value: "", placeholder: "Add a description…" },
-};
-
-export const Multiline: Story = {
-  args: { ariaLabel: "Checks", value: "lint\ntypecheck", multiline: true, mono: true },
-};
-
-export const Disabled: Story = { args: { disabled: true } };
+export const Playground: Story = { render: (args) => <Stateful {...args} /> };

@@ -91,7 +91,9 @@ export function LogoUpload({
           className={cn(
             "absolute inset-0 grid cursor-pointer place-items-center bg-bg/75",
             radiusClass[radius],
-            "px-2 text-center text-[12px] font-medium text-ink opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none",
+            // Children mode can wrap a 44px tile: tighter padding/size so the label fits.
+            children ? "px-[2px] text-[11px] leading-tight" : "px-2 text-[12px]",
+            "text-center font-medium text-ink opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none",
             focusRing,
           )}
           data-testid={LogoUploadTestId.Change}
@@ -110,7 +112,7 @@ export function LogoUpload({
           type="file"
         />
         {children && canRemove && (
-          <span className="absolute top-[2px] right-[2px] opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none">
+          <span className="absolute -top-[13px] -right-[13px] opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none">
             <Button
               aria-label={removeLabel}
               data-testid={LogoUploadTestId.Remove}

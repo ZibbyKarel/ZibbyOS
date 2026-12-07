@@ -29,7 +29,10 @@ export interface InlineEditableTextProps {
 }
 
 // Inherits the surrounding typography so a value edits "in place" (an <h1>, a <p>, a table cell).
-const inherit = "[font:inherit] [letter-spacing:inherit] text-inherit";
+// Family is set separately (inherit vs `font-mono`) so no two classes fight over one property.
+const inherit =
+  "[font-size:inherit] [font-weight:inherit] [line-height:inherit] [letter-spacing:inherit]";
+const family = (mono?: boolean) => (mono ? "font-mono" : "[font-family:inherit]");
 
 /**
  * A value that turns into an input on click. Saves on blur or Enter, Esc cancels.
@@ -91,7 +94,8 @@ export function InlineEditableText({
         "field-sizing-content max-w-full min-w-[4ch] rounded-sm border border-line-2 bg-panel-2 px-[2px] align-baseline",
         multiline && "w-full resize-none",
         inherit,
-        mono && "font-mono",
+        family(mono),
+        "text-inherit",
         focusRing,
       ),
       "data-testid": testId ? `${testId}-input` : InlineEditableTextTestId.Input,
@@ -111,8 +115,8 @@ export function InlineEditableText({
         "m-0 -mx-[2px] inline cursor-text rounded-sm border-0 bg-transparent px-[2px] text-left enabled:hover:bg-panel-2 disabled:cursor-default",
         multiline && "whitespace-pre-wrap",
         inherit,
-        mono && "font-mono",
-        !value && "text-ink-3",
+        family(mono),
+        value ? "text-inherit" : "text-ink-3",
         focusRing,
       )}
       data-testid={testId ?? InlineEditableTextTestId.Root}
