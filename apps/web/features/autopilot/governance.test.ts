@@ -76,6 +76,12 @@ describe("matchIds", () => {
     );
   });
 
+  it("includes the descendants of a matched branch", () => {
+    const m = matchIds(tree, "shoptet");
+    expect(["team:devrel", "project:cms4", "project:site"].every((id) => m.has(id))).toBe(true);
+    expect(m.has("company:acme")).toBe(false);
+  });
+
   it("ignores diacritics", () => {
     const t = buildGovernanceTree([{ id: "c", name: "Účetnictví" } as Company], [], []);
     expect(matchIds(t, "ucet").has("company:c")).toBe(true);

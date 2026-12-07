@@ -140,8 +140,13 @@ export function AutonomyScreen() {
             <SegmentedControl
               ariaLabel={t("gov.title")}
               items={[
-                { value: "running", label: t("gov.running"), dot: "working" },
-                { value: "paused", label: t("gov.paused"), dot: "idle" },
+                {
+                  value: "running",
+                  label: t("gov.running"),
+                  dot: "working",
+                  disabled: set.isPending,
+                },
+                { value: "paused", label: t("gov.paused"), dot: "idle", disabled: set.isPending },
               ]}
               onChange={onPause}
               value={sw.paused ? "paused" : "running"}

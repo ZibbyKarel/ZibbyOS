@@ -5206,7 +5206,7 @@
       "kind_team": "tým",
       "kind_project": "projekt",
       "search": "Hledat firmu, tým nebo projekt",
-      "overrides": "{count} přepsaných akcí",
+      "overrides": "{count, plural, one {# přepsaná akce} few {# přepsané akce} other {# přepsaných akcí}}",
       "running": "Běží",
       "paused": "Pozastaveno"
     }

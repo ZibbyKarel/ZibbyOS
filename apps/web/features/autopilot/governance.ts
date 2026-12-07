@@ -84,12 +84,16 @@ const fold = (s: string) =>
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
 
-/** Ids of the nodes whose label contains `query` (case and diacritics ignored), plus their ancestors. */
+/**
+ * Ids of the nodes whose label contains `query` (case and diacritics ignored), plus their
+ * ancestors (the path to them) and descendants (a matched company shows its teams and projects).
+ */
 export function matchIds(tree: GovNode[], query: string): Set<string> {
   const q = fold(query.trim());
   const out = new Set<string>();
+  const all = (n: GovNode): string[] => [n.id, ...(n.children ?? []).flatMap(all)];
   const walk = (n: GovNode, path: string[]) => {
-    if (q && fold(n.label).includes(q)) for (const id of [...path, n.id]) out.add(id);
+    if (q && fold(n.label).includes(q)) for (const id of [...path, ...all(n)]) out.add(id);
     for (const c of n.children ?? []) walk(c, [...path, n.id]);
   };
   for (const n of tree) walk(n, []);

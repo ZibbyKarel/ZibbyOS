@@ -112,6 +112,25 @@ describe("TreeView", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it("keeps one tab stop when the selection is hidden: its visible ancestor, else the first row", () => {
+    const tabStops = () =>
+      screen
+        .getAllByRole("treeitem")
+        .filter((r) => r.getAttribute("tabindex") === "0")
+        .map((r) => r.dataset.nodeId);
+    const tree = (props: { expandedIds: Set<string>; selectedId: string; nodes?: TreeNode[] }) => (
+      <TreeView label="Notes" nodes={nodes} onSelect={vi.fn()} onToggle={vi.fn()} {...props} />
+    );
+    // "a" sits in the collapsed "src": the ancestor takes the stop
+    const { rerender } = render(tree({ expandedIds: new Set(), selectedId: "a" }));
+    expect(tabStops()).toEqual(["src"]);
+    // the selection is not in the rendered nodes at all (a search pruned it): the first row
+    rerender(
+      tree({ expandedIds: new Set(), selectedId: "a", nodes: [{ id: "solo", label: "Solo" }] }),
+    );
+    expect(tabStops()).toEqual(["solo"]);
+  });
+
   it("dims leaves outside matchIds", () => {
     render(<Harness matchIds={new Set(["solo"])} />);
     expect(row("solo").className).not.toContain("opacity-40");

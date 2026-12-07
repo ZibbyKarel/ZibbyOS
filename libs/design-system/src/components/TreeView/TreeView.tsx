@@ -38,7 +38,8 @@ export interface TreeViewProps {
   /** Card-index look: 28px rows, vertical guide line + horizontal ticks for children (no depth padding). */
   guides?: boolean;
   /** A branch click selects it too: an unselected branch is selected (and expanded), the selected
-   * one toggles. The arrow keys still only expand and collapse. For trees whose branches carry
+   * one toggles. There is no separate chevron target, so a mouse cannot expand an unselected
+   * branch without selecting it. The arrow keys still only expand and collapse. For trees whose branches carry
    * their own detail (an org tree), not just children. */
   selectableBranches?: boolean;
   ref?: Ref<HTMLDivElement>;
@@ -100,7 +101,25 @@ export function TreeView({
     }
   };
 
-  const firstId = nodes[0]?.id;
+  // The roving tab stop: the selected row, else its nearest rendered ancestor (a collapsed
+  // parent), else the first row — so Tab can always reach the tree.
+  const tabStop = (() => {
+    const path = (list: TreeNode[], id: string): string[] => {
+      for (const n of list) {
+        if (n.id === id) return [n.id];
+        const rest = path(n.children ?? [], id);
+        if (rest.length) return [n.id, ...rest];
+      }
+      return [];
+    };
+    const ids = selectedId ? path(nodes, selectedId) : [];
+    let stop = nodes[0]?.id;
+    for (const [i, id] of ids.entries()) {
+      stop = id;
+      if (i < ids.length - 1 && !expandedIds.has(id)) break;
+    }
+    return stop;
+  })();
 
   const renderNode = (node: TreeNode, depth: number): ReactNode => {
     const branch = node.children !== undefined;
@@ -138,7 +157,7 @@ export function TreeView({
           }}
           role="treeitem"
           style={{ paddingLeft: `${guides ? 8 : 4 + depth * INDENT}px` }}
-          tabIndex={selected || (!selectedId && node.id === firstId) ? 0 : -1}
+          tabIndex={node.id === tabStop ? 0 : -1}
           type="button"
         >
           <span

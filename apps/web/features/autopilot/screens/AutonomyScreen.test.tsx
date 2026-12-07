@@ -67,7 +67,7 @@ describe("AutonomyScreen", () => {
     renderAutonomy(<AutonomyScreen />);
     const tag = within(row("company:shoptet")).getByTestId(TagTestId.Root);
     expect(tag).toHaveTextContent("2");
-    expect(tag).toHaveAccessibleName("2 přepsaných akcí");
+    expect(tag).toHaveAccessibleName("2 přepsané akce");
     expect(within(row("root")).queryByTestId(TagTestId.Root)).toBeNull();
   });
 
