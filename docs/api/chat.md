@@ -279,8 +279,9 @@ of every pid file whose API is gone and whose command line still reads `opencode
     `--json`, `-F`/`--form`, `-T`, `--post-data`, `--method`, also inside a short-flag bundle
     such as `-sX POST`, `-sXPOST` or `-sd`), and the raw network clients `http`/`https`
     (HTTPie), `xh`, `nc`, `ncat`, `socat`, `telnet` and `ssh`. A quoted `cat <<'EOF'` body is
-    data and is not judged. The system rule `floor-shell.opaque` (`ask`) shows it on the gates
-    page; moving it to `deny` refuses opaque forms outright, and `allow` still cards them.
+    data and is not judged. The system rule `floor-shell.opaque` (`ask`) decides it; its level is
+    the `opaqueShell` action in the autonomy levels (`/governance/autonomy`). Ručně (`deny`)
+    refuses opaque forms outright, and Automat (`allow`) still cards them (`CHAT_NEVER_ACTIONS`).
     `ChatGateService.check` answers:
   - **deny** (no card, no approval record, no Slack ping): no turn in flight for the
     `conversationId` (checked first, so a forged check creates nothing), hash mismatch,

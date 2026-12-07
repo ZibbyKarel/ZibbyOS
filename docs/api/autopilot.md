@@ -30,7 +30,15 @@ Code: `apps/api/src/autopilot/`. Contract: `libs/contracts/src/autopilot/`.
 Web: the header's Zibby pill shows what ZIBBY may do on its own (`Ručně` / `Poloautomat` /
 `Automat` / `Smíšené`, or `Autonomie pozastavena`) and opens a menu with the mode switch (it sets `mode` only) and,
 while paused, the "Obnovit autonomii" button (needs the operator token). The page at
-`/governance/autonomy` (tab „Úrovně autonomie“) only sets levels per company and team. `ApprovalNotifier`
+`/governance/autonomy` (tab „Úrovně autonomie“) is a company › team › project tree on the left
+(search, a badge with each node's own override count) and the selected node's settings on the
+right: the 19 actions in five groups plus, below the root, the six capabilities („Práce“), each
+Dědit / Ručně / Poloautomat / Automat (the root has no Dědit) with the inherited source shown,
+a „Jen přepsané“ filter, the push branches on the root's push row and the Běží / Pozastaveno
+switch in the header. Every change saves at once (toast with undo); a raise without the operator
+token is refused (401). A project nests under its team when that team is in its company; a
+project on another company's team still resolves its actions through that team, as the engine
+does. The Gates page is a read-only overview of the computed rules. `ApprovalNotifier`
 pops a system notification for every new approval (`approval-requested` activity event).
 
 ## State

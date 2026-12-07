@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GlobalGateRule } from "@zibby/contracts";
 import { TooltipTestId } from "@zibby/design-system";
 import { GateRulesSection, GateRulesSectionTestId } from "./GateRulesSection";
-import { RuleModalTestId } from "./RuleModal";
+
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 const rule: GlobalGateRule = {
   id: "push-main",
@@ -17,29 +19,10 @@ const { hooks } = vi.hoisted(() => ({
   hooks: {
     rules: { data: [] as GlobalGateRule[], isPending: false, isError: false, refetch: vi.fn() },
     projects: [] as { id: string; name: string; autonomy_policy?: { always_ask?: string[] } }[],
-    remove: vi.fn(),
-    create: vi.fn(),
-    update: vi.fn(),
-    updateError: null as unknown,
   },
 }));
 
 vi.mock("../queries", () => ({ useGateRulesQuery: () => hooks.rules }));
-vi.mock("../mutations", () => ({
-  useCreateGateRuleMutation: () => ({
-    mutate: hooks.create,
-    isPending: false,
-    error: null,
-    reset: vi.fn(),
-  }),
-  useUpdateGateRuleMutation: () => ({
-    mutate: hooks.update,
-    isPending: false,
-    error: hooks.updateError,
-    reset: vi.fn(),
-  }),
-  useDeleteGateRuleMutation: () => ({ mutate: hooks.remove, isPending: false }),
-}));
 vi.mock("../../projects", () => ({ useProjectsQuery: () => ({ data: hooks.projects }) }));
 
 const setRules = (data: GlobalGateRule[]) => {
@@ -51,20 +34,41 @@ const cell = (row: string, column: string) =>
 beforeEach(() => {
   setRules([rule]);
   hooks.projects = [];
-  hooks.remove.mockClear();
-  hooks.update.mockClear();
-  hooks.updateError = null;
+  push.mockClear();
 });
 
-describe("GateRulesSection — save errors", () => {
-  it("a 409 on a system rule shows why in the open editor", async () => {
-    hooks.updateError = { status: 409, body: { message: "system" } };
+describe("GateRulesSection — read-only overview", () => {
+  it("has no add button, and clicking a badge opens no editor", async () => {
+    setRules([rule, { ...rule, id: "floor-pr.merge", name: "Merge PR", system: true }]);
     render(<GateRulesSection />);
-    await userEvent.click(screen.getByTestId(`${GateRulesSectionTestId.Badge}-push-main`));
-    expect(screen.getByTestId(RuleModalTestId.Error)).toHaveTextContent(
-      "Systémová pravidla se nastavují v Úrovních autonomie.",
+    expect(screen.queryByTestId("gate-rules-add")).toBeNull();
+    for (const id of ["push-main", "floor-pr.merge"]) {
+      await userEvent.click(screen.getByTestId(`${GateRulesSectionTestId.Badge}-${id}`));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    }
+  });
+
+  it("says where rules are set and links to the autonomy levels", async () => {
+    render(<GateRulesSection />);
+    expect(screen.getByTestId(GateRulesSectionTestId.ReadOnly)).toHaveTextContent(
+      "Pravidla se nastavují v Úrovních autonomie. Tady je jen přehled.",
     );
-    expect(screen.getByTestId(RuleModalTestId.Error)).toHaveRole("alert");
+    const link = screen.getByTestId(GateRulesSectionTestId.AutonomyLink);
+    expect(link).toHaveTextContent("Nastavit v Úrovních autonomie");
+    await userEvent.click(link);
+    expect(push).toHaveBeenCalledWith("/governance/autonomy");
+  });
+
+  it("renders the system rules in the columns of their computed decisions", () => {
+    setRules([
+      { id: "floor-pr.merge", name: "Merge PR", system: true, decision: "deny", match: [] },
+      { id: "floor-git.push", name: "Push", system: true, decision: "allow", match: [] },
+      { id: "floor-deploy", name: "Deploy", system: true, decision: "ask", match: [] },
+    ]);
+    render(<GateRulesSection />);
+    expect(within(cell("global", "deny")).getByText("Merge PR")).toBeInTheDocument();
+    expect(within(cell("global", "allow")).getByText("Push")).toBeInTheDocument();
+    expect(within(cell("global", "ask")).getByText("Deploy")).toBeInTheDocument();
   });
 });
 
@@ -81,7 +85,7 @@ describe("GateRulesSection — matrix", () => {
       within(cell("global", "ask")).getByTestId("gate-rules-badge-push-main"),
     ).toHaveTextContent("Push do main");
     expect(within(cell("global", "deny")).getByText("Deny one")).toBeInTheDocument();
-    expect(within(cell("global", "notify")).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(cell("global", "notify")).queryByText(/./)).not.toBeInTheDocument();
   });
 
   it("project rows stay hidden until expanded, and then inherit the global badges", async () => {
@@ -135,53 +139,5 @@ describe("GateRulesSection — tooltips", () => {
     expect(screen.getByTestId(TooltipTestId.Content)).toHaveTextContent(
       "Zastaví se a počká na tvoje schválení.",
     );
-  });
-});
-
-describe("GateRulesSection — editing", () => {
-  it("saving a system rule from its editor never sends the system flag", async () => {
-    setRules([{ ...rule, id: "floor-push", system: true, resolve: { type: "human" } }]);
-    render(<GateRulesSection />);
-    await userEvent.click(screen.getByTestId("gate-rules-badge-floor-push"));
-    await userEvent.click(screen.getByRole("button", { name: "Uložit pravidlo" }));
-    const body = hooks.update.mock.calls[0]![0].body;
-    expect(body).toMatchObject({ decision: "ask" });
-    expect(body).not.toHaveProperty("system");
-  });
-
-  it("preserves an existing department tag on edit", async () => {
-    setRules([{ ...rule, decision: "allow", department: "dev" }]);
-    render(<GateRulesSection />);
-    await userEvent.click(screen.getByTestId("gate-rules-badge-push-main"));
-    await userEvent.click(screen.getByRole("button", { name: "Uložit pravidlo" }));
-    expect(hooks.update.mock.calls[0]![0].body.department).toBe("dev");
-  });
-});
-
-describe("GateRulesSection — delete (Law 1: never a system rule)", () => {
-  it("an operator rule is deleted from its editor after a confirm dialog", async () => {
-    render(<GateRulesSection />);
-    await userEvent.click(screen.getByTestId("gate-rules-badge-push-main"));
-    await userEvent.click(screen.getByTestId(RuleModalTestId.Delete));
-    expect(screen.getByText("Smazat pravidlo?")).toBeInTheDocument();
-    expect(hooks.remove).not.toHaveBeenCalled();
-    const confirm = screen.getAllByRole("button", { name: "Smazat" }).at(-1)!;
-    await userEvent.click(confirm);
-    expect(hooks.remove).toHaveBeenCalledWith({ params: { id: "push-main" } });
-  });
-
-  it("cancelling the confirm dialog never removes the rule", async () => {
-    render(<GateRulesSection />);
-    await userEvent.click(screen.getByTestId("gate-rules-badge-push-main"));
-    await userEvent.click(screen.getByTestId(RuleModalTestId.Delete));
-    await userEvent.click(screen.getByRole("button", { name: "Zrušit" }));
-    expect(hooks.remove).not.toHaveBeenCalled();
-  });
-
-  it("a system rule's editor offers no delete", async () => {
-    setRules([{ ...rule, id: "floor-push", system: true }]);
-    render(<GateRulesSection />);
-    await userEvent.click(screen.getByTestId("gate-rules-badge-floor-push"));
-    expect(screen.queryByTestId(RuleModalTestId.Delete)).not.toBeInTheDocument();
   });
 });

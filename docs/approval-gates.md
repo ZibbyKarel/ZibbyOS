@@ -61,6 +61,12 @@ Inside `rulesForAgent()` two things happen:
 [the global rules at the run's place — the locked floor: system rules computed from the autonomy actions, push-branch rules, operator rules]
 ```
 
+Where the floor's decisions come from: a system rule's decision is computed from its autonomy
+action at the run's place (`autonomy-actions.json`, set on `/governance/autonomy`; see
+`docs/api/autopilot.md`, _Autonomy actions_), a push-branch rule from `pushBranches`, and only the
+operator's custom and department rules are stored in `gate-rules.json`. The Gates page shows them
+read-only.
+
 The order is deliberate: an agent can harden the floor (add `ask` where the floor says `allow`), but can never weaken it — `validateHardenOnly()` enforces that.
 
 ### 3. Evaluation: `evaluate(rules, action)`

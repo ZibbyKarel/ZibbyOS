@@ -75,16 +75,17 @@ project, companyId?)` builds the place for the callers:
   an empty operator list, and the starter catalog is gone.
 - **Department-tagged rules** form the department bucket (see _Per-department bucket_
   below) and are not part of the global bucket. Order matters there (first match wins).
-- On `/governance/gates` every rule is a badge (name + glyph) in a decision column of a
-  matrix (deny / ask / notify / allow); the "Global rules" row holds them all, project rows
-  inherit them (plus the project's `autonomy_policy.always_ask` verbs in the ask column).
-  Clicking a badge opens the editor; changing its decision there is an
-  `updateGateRule` with the new `decision` (delete is offered for operator rules only): a move into `ask` defaults `resolve` to
-  `human` and a move out drops it. Moving a rule to **allow** is how it gets switched
-  off. It still matches, so the fail-closed `ask` never kicks in, but it decides `allow`,
-  and own or department rules can still harden it. This applies to operator rules only:
-  saving a system rule there is refused (409) and the editor says so; its decision is set
-  in the autonomy levels instead.
+- `/governance/gates` (tab „Přehled pravidel“) is a **read-only overview**. Every rule is a
+  badge (name + glyph) in a decision column of a matrix (deny / ask / notify / allow); the
+  "Global rules" row holds them all with the system rules at their computed root decisions,
+  and project rows inherit them (plus the project's `autonomy_policy.always_ask` verbs in the
+  ask column). Badges only explain (tooltip); there is no editor, add or delete on the page.
+  A line and a top-right link („Nastavit v Úrovních autonomie“) send the operator to
+  `/governance/autonomy`, where the action levels behind the system rules are set. The
+  `/api/gate-rules` CRUD for operator (custom and department) rules stays for API callers;
+  the web no longer has mutations for it. On an operator rule, a decision of **allow** is how
+  it is switched off: it still matches, so the fail-closed `ask` never kicks in, and own or
+  department rules can still harden it.
 - File effects from the approval hook: `floor-delete` (ask), `floor-overwrite` (**allow**
   by default, since agents mostly rewrite files they made themselves; this also covers a
   Write/Edit outside the free zone, which is classified as `overwrite`) and `floor-move`

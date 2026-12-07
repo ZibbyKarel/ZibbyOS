@@ -315,9 +315,9 @@ features/
 ├── companies/      Company portfolio (client/company records)
 ├── departments/    `/org/departments/[id]/[tab]` — department detail; "Chat with"
 │                   opens the COO dock with an explicit department target
-├── gates/          `/governance/gates` — the gate rules as a deny / ask / notify / allow matrix
-│                   (one global row + collapsible project rows; badge = name + glyph;
-│                   click edits, decision change = move; no per-agent/mandate pages)
+├── gates/          `/governance/gates` — read-only overview of the gate rules as a deny / ask /
+│                   notify / allow matrix (one global row + collapsible project rows; badge =
+│                   name + glyph; no editing, set in `/governance/autonomy`)
 ├── goals/          Goals (mandates) — `/work/goals` list + presets + create dialog,
 │                   `/work/goals/[id]` detail (plan, timeline, merge grant); the
 │                   Bridge "Cíle" widget and its `GoalSheet` live in `features/bridge`
