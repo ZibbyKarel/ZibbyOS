@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld("zibbyDesktop", {
   checkForUpdates: (): Promise<void> => ipcRenderer.invoke("zibby:check-for-updates"),
   /** Settings → Updates: download and install straight away, no Update/Later question. */
   installUpdate: (): Promise<void> => ipcRenderer.invoke("zibby:install-update"),
+  /** Chat folder panel: open a file in its default app. Resolves to an error text, "" on success. */
+  openPath: (path: string): Promise<string> => ipcRenderer.invoke("zibby:open-path", path),
   web: {
     open: (url: string): void => ipcRenderer.send("zibby:web-open", url),
     setBounds: (b: { x: number; y: number; width: number; height: number }): void =>

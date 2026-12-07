@@ -30,6 +30,7 @@ const ICON = {
   web: "globe",
   browser: "globe",
   file: "file",
+  folder: "folder",
   page: "doc",
 } as const;
 

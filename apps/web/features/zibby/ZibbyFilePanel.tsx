@@ -32,6 +32,8 @@ export enum ZibbyFilePanelTestId {
   Save = "zibby-file-panel-save",
   Cancel = "zibby-file-panel-cancel",
   SaveError = "zibby-file-panel-save-error",
+  Back = "zibby-file-panel-back",
+  ShowFolder = "zibby-file-panel-show-folder",
 }
 
 export interface ZibbyFilePanelProps {
@@ -39,6 +41,10 @@ export interface ZibbyFilePanelProps {
   full: boolean;
   onToggleFull: () => void;
   onClose: () => void;
+  /** Inside the folder panel: back to the folder the file was opened from. */
+  onBack?: () => void;
+  /** "Show in folder": browse the file's folder in the side panel. */
+  onShowFolder?: () => void;
 }
 
 /** Fetched text of a markdown / text file, rendered as prose or a code block. */
@@ -84,7 +90,14 @@ function FileText({
  * A file the agent showed (`show_file`), in the chat's side slot: typed by extension — an image,
  * markdown prose, a code/text block, HTML in a script-less sandboxed frame, or a plain file row.
  */
-export function ZibbyFilePanel({ file, full, onToggleFull, onClose }: ZibbyFilePanelProps) {
+export function ZibbyFilePanel({
+  file,
+  full,
+  onToggleFull,
+  onClose,
+  onBack,
+  onShowFolder,
+}: ZibbyFilePanelProps) {
   const t = useTranslations("zibby.file.panel");
   const tKind = useTranslations("zibby.panelKind");
   const url = chatFileUrl(file.fileId);
@@ -103,6 +116,27 @@ export function ZibbyFilePanel({ file, full, onToggleFull, onClose }: ZibbyFileP
         <ZibbyPanelHeader
           actions={
             <>
+              {onBack && (
+                <Button
+                  data-testid={ZibbyFilePanelTestId.Back}
+                  intent="ghost"
+                  onClick={onBack}
+                  size="sm"
+                >
+                  {t("backToFolder")}
+                </Button>
+              )}
+              {onShowFolder && !onBack && (
+                <Button
+                  aria-label={t("showFolder")}
+                  data-testid={ZibbyFilePanelTestId.ShowFolder}
+                  icon="folder"
+                  intent="ghost"
+                  onClick={onShowFolder}
+                  size="sm"
+                  title={t("showFolder")}
+                />
+              )}
               {draft !== null ? (
                 <>
                   <Button

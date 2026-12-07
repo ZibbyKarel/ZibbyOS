@@ -3,6 +3,7 @@ import type { Briefing } from "../briefing/briefing.schema";
 import { TaskTargetSchema } from "../tasks/task.schema";
 import {
   CHAT_MODELS,
+  CHAT_WIDGET_KINDS,
   ChatAboutRefSchema,
   ChatCommandResultSchema,
   ChatCommandSchema,
@@ -419,6 +420,14 @@ describe("file / page widgets", () => {
     const ok = { kind: "file", fileId: "0123456789abcdef", path: "/Users/x/a.md" };
     expect(ChatWidgetSchema.safeParse(ok).success).toBe(true);
     expect(ChatWidgetSchema.safeParse({ ...ok, fileId: "XYZ" }).success).toBe(false);
+  });
+
+  it("accepts a folder widget, never via show_widget's kind list", () => {
+    expect(ChatWidgetSchema.safeParse({ kind: "folder", path: "/Users/x/proj" }).success).toBe(
+      true,
+    );
+    expect(ChatWidgetSchema.safeParse({ kind: "folder", path: "" }).success).toBe(false);
+    expect((CHAT_WIDGET_KINDS as readonly string[]).includes("folder")).toBe(false);
   });
 
   it("accepts internal page paths", () => {

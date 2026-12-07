@@ -30,6 +30,7 @@ vi.mock("./PrRepliesWidgetCard", () => ({
 vi.mock("./TodoWidgetCard", () => ({ TodoWidgetCard: () => <div data-testid="todo" /> }));
 vi.mock("./WebWidgetCard", () => ({ WebWidgetCard: () => <div data-testid="web" /> }));
 vi.mock("./FileWidgetCard", () => ({ FileWidgetCard: () => <div data-testid="file" /> }));
+vi.mock("./FolderWidgetCard", () => ({ FolderWidgetCard: () => <div data-testid="folder" /> }));
 vi.mock("./PageWidgetCard", () => ({ PageWidgetCard: () => <div data-testid="page" /> }));
 vi.mock("./CanvasWidgetCard", () => ({ CanvasWidgetCard: () => <div data-testid="canvas" /> }));
 vi.mock("./CiWidgetCard", () => ({
@@ -57,8 +58,10 @@ describe("ChatWidgetCard", () => {
     expect(screen.getByTestId("approval")).toBeInTheDocument();
   });
 
-  // `file` / `page` are tool-emitted only, so they are not in CHAT_WIDGET_KINDS either.
-  it("dispatches the tool-emitted file and page kinds", () => {
+  // `file` / `folder` / `page` are tool-emitted only, so they are not in CHAT_WIDGET_KINDS either.
+  it("dispatches the tool-emitted file, folder and page kinds", () => {
+    render(<ChatWidgetCard widget={{ kind: "folder", path: "/a" }} />);
+    expect(screen.getByTestId("folder")).toBeInTheDocument();
     render(<ChatWidgetCard widget={{ kind: "file", fileId: "f1", path: "/a/b.md" }} />);
     expect(screen.getByTestId("file")).toBeInTheDocument();
     render(<ChatWidgetCard widget={{ kind: "page", path: "/overview" }} />);

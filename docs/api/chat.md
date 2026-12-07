@@ -377,7 +377,7 @@ Server id `zibby`:
 | `get_status`               | `BriefingService.assemble` / `DepartmentsService.get`       | A "what's happening" summary (read-only). NS2 F3c: an optional `department` argument (enum sourced from the `DEPARTMENTS` registry, never hard-coded) narrows the answer to one department — its state, tier counts, and recent owner-tagged activity ("co dělá Dev?"); without it the global briefing summary is unchanged.                                       |
 | `machine_rename`           | `MachineService` (via `ChatToolsService.proposeRename`)     | PROPOSEs a find/replace rename of files in a named folder — never renames itself; parks a Tier-3 machine approval (see `docs/api/machine.md`).                                                                                                                                                                                                                     |
 | `open_maps`                | `MachineService` (via `ChatToolsService.proposeOpenMaps`)   | PROPOSEs opening Apple Maps with a search query — still approval-gated even though it only opens a window.                                                                                                                                                                                                                                                         |
-| `open_folder`              | `MachineService` (via `ChatToolsService.proposeOpenFolder`) | PROPOSEs opening a named folder in the operator's file manager — still approval-gated.                                                                                                                                                                                                                                                                             |
+| `open_folder`              | `MachineService` (via `ChatToolsService.proposeOpenFolder`) | PROPOSEs opening a named folder in the operator's file manager — still approval-gated. To just show a folder inside ZibbyOS use `show_folder`.                                                                                                                                                                                                                     |
 
 ### Canvas — `publish_canvas`
 
@@ -476,7 +476,50 @@ tsx js mjs css csv log py sh toml xml`, first 1,048,576 characters only) or html
   embedded detection survives in-frame navigation). Real routes: Mozek `/knowledge/brain`,
   autonomy levels `/governance/autonomy`.
 
-Widget kinds `file` and `page` are emitted only by these tools, never by `show_widget` (same as
+### Folders in the side panel — `show_folder`, `GET /api/folders` (todo-28)
+
+`show_folder({path, title?})` — a third card-emitting tool next to `show_file`: it checks the
+folder with `ChatFilesService.checkFolder` (refusals come back as `Cannot show this folder:
+<reason>`) and pushes `{kind: "folder", path, title?}` with the canonical realpath. It is
+read-only and ungated; `open_folder` (Finder, Tier-3 machine approval) stays the only way to
+open a Finder window. The card / pinned item opens `ZibbyFolderPanel`, a small "Finder" in the
+side slot.
+
+`filesContract` (`libs/contracts/src/files/`, implemented by `FoldersController` in
+`apps/api/src/files/files.controller.ts`):
+
+- `GET /api/folders?path=` — the folder's visible entries `{path, parent, crumbs, entries,
+truncated}`; each entry `{name, path (realpath), kind: file|dir, size?, modified, openable}`.
+  Omitted `path` = the home dir.
+- `POST /api/files` `{path}` — registers a file for the file panel (exactly `register`, the
+  `show_file` policy) and returns `{fileId, path}`; the folder panel calls it when the operator
+  clicks an openable file.
+
+The policy is the file registry's, not a new allow-list: the folder's realpath must be the home
+dir itself (the browse root: `parent: null`, Up disabled) or pass `fileDenial` (inside home, no
+dot-segment, not a protected ZibbyOS dir, not `~/Library`, no secret-looking name — so a
+`tokens/` folder is refused like a `tokens.txt` file). Every entry is realpath-resolved and
+re-checked: hidden names, denied entries and links pointing out of home (or dangling) are simply
+omitted, never listed. Dirs come first, then files, by name; at most `MAX_FOLDER_ENTRIES` = 2000
+(`truncated`). A refused folder is 403, a missing path or a file passed as a folder 404.
+`openable` = the extension has a real content type on `GET /api/files/:fileId`
+(`PANEL_CONTENT_TYPES`: images, markdown, html, text/code — PDFs are not openable, they open
+in the default app). Both routes sit behind `LoopbackOnlyGuard` (the `ChatMcpAuthGuard`
+loopback check): they read the operator's home directory, so only this machine (desktop app,
+local dev web) gets an answer — the phone over the tailnet gets 403.
+
+`ZibbyFolderPanel` keeps its own history of stops (folders and files opened from them): Back /
+Forward walk it, Up goes to `parent`, the breadcrumb segments (`crumbs`) navigate, Backspace / ⌘↑
+inside the listing goes up, Enter / click opens. List or icons view (DS `FolderView`, choice in
+`localStorage` `zibby.folder.view`). An openable file opens inside the folder panel
+(`ZibbyFilePanel` with "Back to folder"); any other file opens in its default app through the
+desktop bridge `window.zibbyDesktop.openPath(path)` (IPC `zibby:open-path`, `apps/desktop/src/openPath.ts`:
+own-origin sender only, the same home / hidden / `~/Library` / secret-name rules re-checked on
+the main side on the realpath, plus regular files only, no exec bit, no launcher types such as
+`.command` / `.pkg` / `.workflow`). In a plain browser those entries are disabled. A file opened
+from `show_file` offers "Show in folder" (not for paths with a hidden segment, e.g. the memory file).
+
+Widget kinds `file`, `folder` and `page` are emitted only by these tools, never by `show_widget` (same as
 `web`). Both are references: the file card loads the bytes from the endpoint above, the page card
 loads the live screen.
 

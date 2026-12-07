@@ -32,6 +32,7 @@ import { ZibbyCanvasPanel } from "./ZibbyCanvasPanel";
 import { ZibbyComposePanel } from "./ZibbyComposePanel";
 import { ZibbyDetailPanel } from "./ZibbyDetailPanel";
 import { ZibbyFilePanel } from "./ZibbyFilePanel";
+import { ZibbyFolderPanel } from "./ZibbyFolderPanel";
 import { ZibbyPagePanel } from "./ZibbyPagePanel";
 import { ZibbyBrowserPanel } from "./ZibbyBrowserPanel";
 import { ZibbyWebPanel } from "./ZibbyWebPanel";
@@ -181,6 +182,9 @@ export function ZibbyHost() {
     file,
     openFile,
     closeFile,
+    folder,
+    openFolder,
+    closeFolder,
     page,
     openPage,
     closePage,
@@ -477,6 +481,7 @@ export function ZibbyHost() {
       closeBrowser();
       closeDetail();
       closeFile();
+      closeFolder();
       closePage();
       closeCompose();
     },
@@ -487,6 +492,7 @@ export function ZibbyHost() {
       closeBrowser,
       closeDetail,
       closeFile,
+      closeFolder,
       closePage,
       closeCompose,
     ],
@@ -612,6 +618,8 @@ export function ZibbyHost() {
           return openBrowser();
         case "file":
           return openFile(a.open);
+        case "folder":
+          return openFolder(a.open);
         case "page":
           return openPage(a.open);
         case "run":
@@ -619,7 +627,7 @@ export function ZibbyHost() {
           return openDetail(chatSelection(a.kind, a.id));
       }
     },
-    [openCanvas, openWeb, openBrowser, openFile, openPage, openDetail],
+    [openCanvas, openWeb, openBrowser, openFile, openFolder, openPage, openDetail],
   );
   useEffect(() => {
     pinnedRef.current = pinned;
@@ -636,6 +644,8 @@ export function ZibbyHost() {
         return browser;
       case "file":
         return file?.fileId === a.open.fileId;
+      case "folder":
+        return folder?.path === a.open.path;
       case "page":
         return page?.path === a.open.path;
       case "run":
@@ -842,6 +852,20 @@ export function ZibbyHost() {
             full={canvasMode === "full"}
             key={file.fileId}
             onClose={closeFile}
+            onShowFolder={
+              // The memory file sits in a hidden dir the folder policy refuses — no button there.
+              file.path.split("/").some((s) => s.startsWith("."))
+                ? undefined
+                : () => openFolder({ path: file.path.slice(0, file.path.lastIndexOf("/")) || "/" })
+            }
+            onToggleFull={() => setCanvasMode(canvasMode === "full" ? "split" : "full")}
+          />
+        ) : folder && !compact ? (
+          <ZibbyFolderPanel
+            folder={folder}
+            full={canvasMode === "full"}
+            key={folder.path}
+            onClose={closeFolder}
             onToggleFull={() => setCanvasMode(canvasMode === "full" ? "split" : "full")}
           />
         ) : page && !compact ? (

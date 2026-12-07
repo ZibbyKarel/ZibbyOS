@@ -6,6 +6,7 @@ import { agentRunsContract, agentsContract } from "./agents/agents.contract";
 import { briefingContract } from "./briefing/briefing.contract";
 import { budgetContract } from "./budget/budget.contract";
 import { chatContract } from "./chat/chat.contract";
+import { filesContract } from "./files/files.contract";
 import { registriesContract } from "./registries/registries.contract";
 import { approvalsContract } from "./approvals/approvals.contract";
 import { artifactsContract } from "./artifacts/artifacts.contract";
@@ -133,6 +134,7 @@ export const appContract = c.router({
   briefing: briefingContract,
   budget: budgetContract,
   chat: chatContract,
+  files: filesContract,
   speech: speechContract,
   registries: registriesContract,
   aiProviders: aiProvidersContract,

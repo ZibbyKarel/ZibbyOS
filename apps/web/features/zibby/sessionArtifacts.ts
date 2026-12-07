@@ -1,11 +1,12 @@
 import type { ChatMessage, ChatToolEvent, ChatWidget } from "@zibby/contracts";
-import type { OpenCanvas, OpenFile, OpenPage, OpenWeb } from "../chat/ChatContext";
+import type { OpenCanvas, OpenFile, OpenFolder, OpenPage, OpenWeb } from "../chat/ChatContext";
 
 /** One thing from the thread that opens in the overlay's side panel. */
 export type SessionArtifact =
   | { key: string; kind: "canvas"; title: string; open: OpenCanvas }
   | { key: string; kind: "web"; title: string; open: OpenWeb }
   | { key: string; kind: "file"; title: string; open: OpenFile }
+  | { key: string; kind: "folder"; title: string; open: OpenFolder }
   | { key: string; kind: "page"; title: string; open: OpenPage }
   | { key: string; kind: "run"; title: string; id: string }
   | {
@@ -65,6 +66,14 @@ export function sessionArtifacts(messages: ChatMessage[]): SessionArtifact[] {
             kind: "file",
             title: w.title ?? w.path.split("/").pop() ?? w.path,
             open: { fileId: w.fileId, path: w.path, title: w.title },
+          });
+          break;
+        case "folder":
+          add({
+            key: `folder:${w.path}`,
+            kind: "folder",
+            title: w.title ?? w.path.split("/").pop() ?? w.path,
+            open: { path: w.path, title: w.title },
           });
           break;
         case "page":

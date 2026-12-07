@@ -367,7 +367,8 @@ export class ChatMcpController {
           "PROPOSE opening a folder on the operator's machine in their file manager " +
           "(a Finder/Explorer window on the named path). Only opens a window and is " +
           "still approval-gated — nothing runs on the operator's machine silently. " +
-          "Use when the operator asks to open/show a named folder.",
+          "Use only when the operator explicitly wants it in Finder; to just show a folder, " +
+          "use `show_folder` (browsable in the chat side panel, no approval).",
         inputSchema: {
           path: z.string().describe("Absolute path to the folder the operator named."),
         },
@@ -544,6 +545,35 @@ export class ChatMcpController {
         const shown = this.toolResults.pushWidget(conversationId, parsed.data);
         if (!shown) return errorText("No chat turn is in flight — the file could not be shown.");
         return text(`The file ${reg.path} is now shown to the operator in the thread.`);
+      },
+    );
+
+    server.registerTool(
+      "show_folder",
+      {
+        description:
+          "Show a folder to the operator inside ZibbyOS: a card in the thread that opens a " +
+          "browsable folder view (list / icons, back / forward / up) in the chat side panel. " +
+          "Read-only, no approval. Use when the operator asks to see a folder's contents or " +
+          "after you produced several files in one folder. Absolute path under the home dir " +
+          "(hidden / ~/Library / ZibbyOS data paths are refused). Not Finder — that is `open_folder`.",
+        inputSchema: {
+          path: z.string().describe("Absolute path of the folder."),
+          title: z.string().optional().describe("Optional card heading."),
+        },
+      },
+      async (input) => {
+        const dir = await this.chatFiles.checkFolder(input.path);
+        if (!dir.ok) return errorText(`Cannot show this folder: ${dir.reason}`);
+        const parsed = ChatWidgetSchema.safeParse({
+          kind: "folder",
+          path: dir.path,
+          ...(input.title ? { title: input.title } : {}),
+        });
+        if (!parsed.success) return errorText("Cannot show this folder: invalid folder reference.");
+        const shown = this.toolResults.pushWidget(conversationId, parsed.data);
+        if (!shown) return errorText("No chat turn is in flight — the folder could not be shown.");
+        return text(`The folder ${dir.path} is now shown to the operator in the thread.`);
       },
     );
 

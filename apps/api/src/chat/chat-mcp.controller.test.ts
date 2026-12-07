@@ -32,6 +32,7 @@ const canvasSetParams = vi.fn();
 const canvasGet = vi.fn();
 const canvasEffective = vi.fn();
 const registerFile = vi.fn();
+const checkFolder = vi.fn();
 
 /**
  * HTTP e2e for the chat MCP endpoint's NEW auth guard (T9). Same real-listening-port
@@ -76,7 +77,10 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
             effective: canvasEffective,
           },
         },
-        { provide: ChatFilesService, useValue: { register: registerFile } },
+        {
+          provide: ChatFilesService,
+          useValue: { register: registerFile, checkFolder: checkFolder },
+        },
         ChatToolResultRegistry,
         ChatMcpAuthService,
         ChatMcpAuthGuard,
@@ -108,6 +112,7 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
     canvasGet.mockReset();
     canvasEffective.mockReset();
     registerFile.mockReset();
+    checkFolder.mockReset();
   });
 
   const listToolsBody = {
@@ -181,6 +186,7 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
       "search_knowledge_base",
       "set_canvas_params",
       "show_file",
+      "show_folder",
       "show_widget",
     ]);
 
@@ -415,6 +421,29 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
     await client.close();
   });
 
+  it("show_folder pushes a folder widget for an accepted path, errors on a refused one", async () => {
+    const shown: unknown[] = [];
+    const off = toolResults.onWidget("conv-folder", (w) => shown.push(w));
+    const client = new Client({ name: "chat-mcp-test-client", version: "1.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(
+        new URL(`${baseUrl}/api/chat/mcp?conversationId=conv-folder`),
+        { requestInit: { headers: { Authorization: `Bearer ${auth.bearerToken}` } } },
+      ),
+    );
+    checkFolder.mockResolvedValueOnce({ ok: true, path: "/real/proj", home: "/real" });
+    const ok = await client.callTool({ name: "show_folder", arguments: { path: "/tmp/proj" } });
+    expect(ok.isError).toBeFalsy();
+    expect(shown).toEqual([{ kind: "folder", path: "/real/proj" }]);
+    checkFolder.mockResolvedValueOnce({ ok: false, reason: "hidden path", status: 403 });
+    const bad = await client.callTool({ name: "show_folder", arguments: { path: "/x/.ssh" } });
+    expect(bad.isError).toBe(true);
+    expect(JSON.stringify(bad.content)).toContain("Cannot show this folder: hidden path");
+    expect(shown).toHaveLength(1);
+    off();
+    await client.close();
+  });
+
   it("open_page pushes a page widget and rejects non-internal paths", async () => {
     const shown: unknown[] = [];
     const off = toolResults.onWidget("conv-page", (w) => shown.push(w));
@@ -452,6 +481,7 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
     for (const args of [
       { kind: "file", fileId: "0123456789abcdef", path: "/etc/hosts" },
       { kind: "page", path: "/knowledge/brain" },
+      { kind: "folder", path: "/Users/x" },
     ]) {
       const res = await client.callTool({ name: "show_widget", arguments: args });
       expect(res.isError).toBe(true);

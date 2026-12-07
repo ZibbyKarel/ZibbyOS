@@ -3,12 +3,14 @@ import os from "node:os";
 import path from "node:path";
 import {
   BadRequestException,
+  type ExecutionContext,
+  ForbiddenException,
   NotFoundException,
   UnsupportedMediaTypeException,
 } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ChatFilesService } from "./chat-files.service";
-import { FilesController } from "./files.controller";
+import { FilesController, LoopbackOnlyGuard } from "./files.controller";
 
 describe("FilesController", () => {
   let dir: string;
@@ -130,5 +132,21 @@ describe("FilesController", () => {
       await expect(put("dddddddddddddddd", "x")).rejects.toBeInstanceOf(NotFoundException);
       await expect(stat(files["dddddddddddddddd"] ?? "")).rejects.toThrow();
     });
+  });
+});
+
+describe("LoopbackOnlyGuard", () => {
+  const ctx = (remoteAddress: string | undefined) =>
+    ({
+      switchToHttp: () => ({ getRequest: () => ({ socket: { remoteAddress } }) }),
+    }) as unknown as ExecutionContext;
+
+  it("lets loopback callers through and refuses everyone else", () => {
+    const guard = new LoopbackOnlyGuard();
+    for (const a of ["127.0.0.1", "::1", "::ffff:127.0.0.1"])
+      expect(guard.canActivate(ctx(a))).toBe(true);
+    for (const a of ["100.64.0.7", "192.168.1.10", undefined]) {
+      expect(() => guard.canActivate(ctx(a))).toThrow(ForbiddenException);
+    }
   });
 });

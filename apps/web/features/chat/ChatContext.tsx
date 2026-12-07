@@ -119,6 +119,10 @@ interface ChatStore {
   file: OpenFile | null;
   openFile: (file: OpenFile) => void;
   closeFile: () => void;
+  /** A local folder browsed beside the chat (todo-28); shares the side slot too. */
+  folder: OpenFolder | null;
+  openFolder: (folder: OpenFolder) => void;
+  closeFolder: () => void;
   /** An internal ZibbyOS page open beside the chat; shares the side slot too. */
   page: OpenPage | null;
   openPage: (page: OpenPage) => void;
@@ -155,6 +159,10 @@ export interface OpenWeb {
 }
 export interface OpenFile {
   fileId: string;
+  path: string;
+  title?: string;
+}
+export interface OpenFolder {
   path: string;
   title?: string;
 }
@@ -208,6 +216,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     conversationId: string | null;
   } | null>(null);
   const file = openedFile?.conversationId === conversationId ? openedFile.file : null;
+  const [openedFolder, setOpenedFolder] = useState<{
+    folder: OpenFolder;
+    conversationId: string | null;
+  } | null>(null);
+  const folder = openedFolder?.conversationId === conversationId ? openedFolder.folder : null;
   const [openedPage, setOpenedPage] = useState<{
     page: OpenPage;
     conversationId: string | null;
@@ -219,12 +232,13 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   } | null>(null);
   const composeSeq = useRef(0);
   const compose = openedCompose?.conversationId === conversationId ? openedCompose.compose : null;
-  // Canvas, web, file, page, detail and compose share the one side slot: opening one replaces the others.
+  // Canvas, web, file, folder, page, detail and compose share the one side slot: opening one replaces the others.
   const clearSide = useCallback(() => {
     setOpenedCanvas(null);
     setOpenedWeb(null);
     setBrowserConversation(null);
     setOpenedFile(null);
+    setOpenedFolder(null);
     setOpenedPage(null);
     setOpenedDetail(null);
     setOpenedCompose(null);
@@ -262,6 +276,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [conversationId, clearSide],
   );
   const closeFile = useCallback(() => setOpenedFile(null), []);
+  const openFolder = useCallback(
+    (next: OpenFolder) => {
+      clearSide();
+      setOpenedFolder({ folder: next, conversationId });
+      setCanvasMode("split");
+    },
+    [conversationId, clearSide],
+  );
+  const closeFolder = useCallback(() => setOpenedFolder(null), []);
   const openPage = useCallback(
     (next: OpenPage) => {
       clearSide();
@@ -396,6 +419,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       file,
       openFile,
       closeFile,
+      folder,
+      openFolder,
+      closeFolder,
       page,
       openPage,
       closePage,
@@ -433,6 +459,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       file,
       openFile,
       closeFile,
+      folder,
+      openFolder,
+      closeFolder,
       page,
       openPage,
       closePage,

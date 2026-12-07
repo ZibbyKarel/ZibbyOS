@@ -418,6 +418,24 @@ describe("ChatProvider — model (todo-30)", () => {
     act(() => result.current.openDetail({ kind: "run", id: "r1" } as never));
     expect(result.current.page).toBeNull();
   });
+  it("folder shares the side slot, hides on a conversation switch and closes", () => {
+    const { result } = renderStore();
+    act(() => result.current.ensureConversation());
+    act(() => result.current.openFile({ fileId: "0123456789abcdef", path: "/u/a.md" }));
+    act(() => result.current.setCanvasMode("full"));
+    act(() => result.current.openFolder({ path: "/u" }));
+    expect(result.current.folder).toEqual({ path: "/u" });
+    expect(result.current.file).toBeNull();
+    expect(result.current.canvasMode).toBe("split");
+    act(() => result.current.openPage({ path: "/x" }));
+    expect(result.current.folder).toBeNull();
+    act(() => result.current.openFolder({ path: "/u" }));
+    act(() => result.current.newChat());
+    expect(result.current.folder).toBeNull();
+    act(() => result.current.openFolder({ path: "/u" }));
+    act(() => result.current.closeFolder());
+    expect(result.current.folder).toBeNull();
+  });
   it("openPage resets mode to split; slices hide on a conversation switch; close works", () => {
     const { result } = renderStore();
     act(() => result.current.ensureConversation());

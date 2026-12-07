@@ -22,6 +22,7 @@ describe("sessionArtifacts", () => {
         { widget: { kind: "run", runRef: "r1" } },
         { widget: { kind: "canvas", id: "abc1234567", version: 2, title: "Plan" } },
         { widget: { kind: "web", url: "https://x.test/a" } },
+        { widget: { kind: "folder", path: "/u/proj" } },
       ),
     ]);
     expect(list.map((a) => a.key)).toEqual([
@@ -29,7 +30,10 @@ describe("sessionArtifacts", () => {
       "canvas:abc1234567",
       "run:r1",
       "web:https://x.test/a",
+      "folder:/u/proj",
     ]);
+    const folder = list[4];
+    expect(folder?.kind === "folder" && folder.title).toBe("proj");
     const canvas = list[1];
     expect(canvas?.kind === "canvas" && canvas.open.version).toBe(2);
   });

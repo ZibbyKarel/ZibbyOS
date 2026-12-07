@@ -15,6 +15,7 @@ import { routeExternalLinks } from "./externalLinks";
 import { attachFindBar } from "./findBar";
 import { findForeignOwner, isPidAlive, readLockFile } from "./instanceLock";
 import { type FindCommand, buildMenuTemplate } from "./menu";
+import { openLocalPath } from "./openPath";
 import { installPermissionHandlers } from "./permissions";
 import { apiEntry, instanceLockFile, logDir, readBuildInfo, webServerEntry } from "./paths";
 import {
@@ -253,6 +254,13 @@ ipcMain.handle("zibby:check-for-updates", (event) => {
 ipcMain.handle("zibby:install-update", (event) => {
   if (!event.senderFrame?.url.startsWith(`${WEB_ORIGIN}/`)) return;
   return checkForUpdates({ manual: true, install: true });
+});
+
+// The chat folder panel: open a file in its default app — only our web origin may ask, and the
+// path passes the same home-only policy as the API's file registry (openPath.ts).
+ipcMain.handle("zibby:open-path", (event, p: unknown) => {
+  if (!event.senderFrame?.url.startsWith(`${WEB_ORIGIN}/`)) return "not allowed";
+  return openLocalPath(p, app.getPath("home"));
 });
 
 // Standard macOS behaviour: closing the window keeps the app (and its

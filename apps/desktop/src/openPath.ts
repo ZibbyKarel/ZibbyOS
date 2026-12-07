@@ -1,0 +1,66 @@
+import { realpath, stat } from "node:fs/promises";
+import path from "node:path";
+import { shell } from "electron";
+
+// Mirrors `fileDenial` in apps/api/src/files/chat-files.service.ts (the desktop app has no
+// dependency on the API code) — keep the two in step.
+const SECRET_NAME = /\.(pem|key|p12|pfx)$|^id_|credential|secret|token/;
+/** Types macOS opens by RUNNING them (Terminal scripts, installers, automations). */
+const LAUNCHER_EXT = new Set([
+  ".command",
+  ".tool",
+  ".terminal",
+  ".scpt",
+  ".applescript",
+  ".workflow",
+  ".action",
+  ".pkg",
+  ".mpkg",
+  ".jar",
+  ".webloc",
+  ".inetloc",
+  ".fileloc",
+]);
+
+function within(p: string, root: string): boolean {
+  return p === root || p.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
+}
+
+/**
+ * Why the chat folder panel may NOT open `real` (a realpath) in its default app, or null. Same
+ * policy as the API's file registry (home only, no hidden segment, not `~/Library`, no
+ * secret-looking name), plus: a regular file only (so no `.app` bundle), never executable and
+ * never a launcher type — a model-written script must stay one approval away from running.
+ */
+export function openPathDenial(
+  real: string,
+  home: string,
+  st: { isFile: boolean; mode: number },
+): string | null {
+  if (!path.isAbsolute(real)) return "path is not absolute";
+  if (real === home || !within(real, home)) return "path is outside the home directory";
+  if (real.split(path.sep).some((s) => s.startsWith("."))) return "hidden path";
+  if (within(real.toLowerCase(), path.join(home, "Library").toLowerCase())) return "Library path";
+  const name = path.basename(real).toLowerCase();
+  if (SECRET_NAME.test(name)) return "secret-looking file name";
+  if (!st.isFile) return "not a regular file";
+  if (st.mode & 0o111) return "executable file";
+  if (LAUNCHER_EXT.has(path.extname(name))) return "launcher file";
+  return null;
+}
+
+/** Open a file in its default macOS app after {@link openPathDenial}; resolves to an error text or "". */
+export async function openLocalPath(p: unknown, home: string): Promise<string> {
+  if (typeof p !== "string") return "invalid path";
+  const real = await realpath(p).catch(() => null);
+  if (!real) return "file not found";
+  const st = await stat(real).catch(() => null);
+  if (!st) return "file not found";
+  const denial = openPathDenial(real, await realpath(home).catch(() => home), {
+    isFile: st.isFile(),
+    mode: st.mode,
+  });
+  if (denial) return denial;
+  // `shell.openPath` resolves to an error message, "" on success.
+  return shell.openPath(real);
+}

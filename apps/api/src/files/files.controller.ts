@@ -1,41 +1,28 @@
 import { constants, createReadStream } from "node:fs";
+import type { IncomingMessage } from "node:http";
 import { open } from "node:fs/promises";
 import path from "node:path";
 import {
   BadRequestException,
   Body,
+  type CanActivate,
   Controller,
+  type ExecutionContext,
+  ForbiddenException,
   Get,
+  Injectable,
   NotFoundException,
   Param,
   Put,
   Res,
   StreamableFile,
   UnsupportedMediaTypeException,
+  UseGuards,
 } from "@nestjs/common";
-import { ChatFileIdSchema, ChatFileWriteBodySchema } from "@zibby/contracts";
+import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
+import { ChatFileIdSchema, ChatFileWriteBodySchema, filesContract } from "@zibby/contracts";
 import type { Response } from "express";
-import { ChatFilesService } from "./chat-files.service";
-
-const TEXT = "text/plain; charset=utf-8";
-const CONTENT_TYPES: Record<string, string> = {
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-  ".svg": "image/svg+xml",
-  ".avif": "image/avif",
-  ".md": "text/markdown; charset=utf-8",
-  ".markdown": "text/markdown; charset=utf-8",
-  ".html": "text/html; charset=utf-8",
-  ".htm": "text/html; charset=utf-8",
-  ...Object.fromEntries(
-    "txt json yaml yml ts tsx js mjs css csv log py sh toml xml"
-      .split(" ")
-      .map((ext) => [`.${ext}`, TEXT]),
-  ),
-};
+import { ChatFilesService, PANEL_CONTENT_TYPES } from "./chat-files.service";
 
 /** Only markdown / plain-text files can be written back (never html, svg or binaries). */
 const WRITABLE = new Set(
@@ -77,7 +64,7 @@ export class FilesController {
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Cache-Control", "no-store");
       return new StreamableFile(createReadStream(filePath, { fd: handle }), {
-        type: CONTENT_TYPES[path.extname(name).toLowerCase()] ?? "application/octet-stream",
+        type: PANEL_CONTENT_TYPES[path.extname(name).toLowerCase()] ?? "application/octet-stream",
         disposition,
       });
     } catch (err) {
@@ -114,5 +101,46 @@ export class FilesController {
       await handle.close().catch(() => undefined);
     }
     return { ok: true };
+  }
+}
+
+const LOOPBACK_ADDRESSES = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+
+/**
+ * The folder browser and the panel's file registration read the operator's home directory, so
+ * they answer only callers on this machine (the desktop app and the local dev web) — same
+ * request-level loopback check as `ChatMcpAuthGuard`. The phone (tailnet) gets 403.
+ */
+@Injectable()
+export class LoopbackOnlyGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const req = context.switchToHttp().getRequest<IncomingMessage>();
+    if (LOOPBACK_ADDRESSES.has(req.socket.remoteAddress ?? "")) return true;
+    throw new ForbiddenException("Only available on this machine.");
+  }
+}
+
+/** `filesContract` (todo-28): list a folder, register a file the operator clicked. */
+@Controller()
+@UseGuards(LoopbackOnlyGuard)
+export class FoldersController {
+  constructor(private readonly files: ChatFilesService) {}
+
+  @TsRestHandler(filesContract)
+  handler() {
+    return tsRestHandler(filesContract, {
+      listFolder: async ({ query }) => {
+        const res = await this.files.listFolder(query.path);
+        return res.ok
+          ? { status: 200 as const, body: res.listing }
+          : { status: res.status, body: { message: `Cannot list this folder: ${res.reason}` } };
+      },
+      registerFile: async ({ body }) => {
+        const res = await this.files.register(body.path);
+        return res.ok
+          ? { status: 200 as const, body: { fileId: res.fileId, path: res.path } }
+          : { status: 403 as const, body: { message: `Cannot show this file: ${res.reason}` } };
+      },
+    });
   }
 }

@@ -481,6 +481,12 @@ export type { DiffstatListFile, DiffstatListProps } from "./components/DiffstatL
 
 export { FileTreeList, FileTreeListTestId } from "./components/FileTreeList/FileTreeList";
 export type { FileTreeListEntry, FileTreeListProps } from "./components/FileTreeList/FileTreeList";
+export { FolderView, FolderViewTestId } from "./components/FolderView/FolderView";
+export type {
+  FolderViewEntry,
+  FolderViewMode,
+  FolderViewProps,
+} from "./components/FolderView/FolderView";
 
 export { DataTable, DataTableTestId } from "./components/DataTable/DataTable";
 export type {

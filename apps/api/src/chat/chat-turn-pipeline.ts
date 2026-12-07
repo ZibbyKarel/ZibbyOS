@@ -202,6 +202,7 @@ export class ChatTurnPipeline {
           name === "publish_canvas" ||
           name === "open_url" ||
           name === "show_file" ||
+          name === "show_folder" ||
           name === "open_page" ||
           name === "set_canvas_params"
         )

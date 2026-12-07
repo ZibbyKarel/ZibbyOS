@@ -120,4 +120,21 @@ describe("ZibbyFilePanel", () => {
     render(<ZibbyFilePanel {...props("/tmp/shot.png")} />);
     expect(screen.queryByTestId(ZibbyFilePanelTestId.Edit)).toBeNull();
   });
+  it("back to folder (inside the folder panel) wins over show-in-folder", () => {
+    const onBack = vi.fn();
+    const onShowFolder = vi.fn();
+    const { unmount } = render(
+      <ZibbyFilePanel {...props("/tmp/shot.png")} onShowFolder={onShowFolder} />,
+    );
+    fireEvent.click(screen.getByTestId(ZibbyFilePanelTestId.ShowFolder));
+    expect(onShowFolder).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId(ZibbyFilePanelTestId.Back)).toBeNull();
+    unmount();
+    render(
+      <ZibbyFilePanel {...props("/tmp/shot.png")} onBack={onBack} onShowFolder={onShowFolder} />,
+    );
+    fireEvent.click(screen.getByTestId(ZibbyFilePanelTestId.Back));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId(ZibbyFilePanelTestId.ShowFolder)).toBeNull();
+  });
 });

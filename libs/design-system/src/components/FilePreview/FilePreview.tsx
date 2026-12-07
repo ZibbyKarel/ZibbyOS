@@ -36,12 +36,25 @@ const CODE_EXT = new Set([
   "yaml",
 ]);
 const VIDEO_EXT = new Set(["mp4", "mov", "webm", "mkv", "avi"]);
+const IMAGE_EXT = new Set([
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "webp",
+  "svg",
+  "avif",
+  "heic",
+  "bmp",
+  "tiff",
+]);
 const DOC_EXT = new Set(["md", "txt", "pdf", "doc", "docx", "rtf", "csv", "tsv", "xls", "xlsx"]);
 
 /** Coarse extension/MIME → existing IconName. Default `file`. (Icon union is abstract.) */
 export function iconForFile(name: string, mediaType?: string): IconName {
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
   if (mediaType?.startsWith("video/") || VIDEO_EXT.has(ext)) return "film";
+  if (mediaType?.startsWith("image/") || IMAGE_EXT.has(ext)) return "image";
   if (CODE_EXT.has(ext)) return "code";
   if (DOC_EXT.has(ext) || mediaType?.startsWith("text/")) return "doc";
   return "file";

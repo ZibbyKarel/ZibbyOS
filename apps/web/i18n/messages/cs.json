@@ -1386,7 +1386,9 @@
         "backToChat": "Zpět do chatu",
         "close": "Zavřít",
         "loadFailed": "Soubor nelze načíst",
-        "truncated": "Zobrazen jen začátek souboru"
+        "truncated": "Zobrazen jen začátek souboru",
+        "backToFolder": "Zpět do složky",
+        "showFolder": "Zobrazit ve složce"
       }
     },
     "page": {
@@ -1458,7 +1460,8 @@
         "page": "Stránka",
         "run": "Běh",
         "approval": "Schválení",
-        "browser": "Prohlížeč"
+        "browser": "Prohlížeč",
+        "folder": "Složka"
       }
     },
     "panelKind": {
@@ -1468,7 +1471,8 @@
       "file": "Soubor",
       "web": "Web",
       "browser": "Prohlížeč",
-      "canvas": "Canvas"
+      "canvas": "Canvas",
+      "folder": "Složka"
     },
     "detailKind": {
       "issue": "Úkol",
@@ -1482,6 +1486,33 @@
       "vaultNote": "Poznámka z mozku",
       "approval": "Schválení",
       "goal": "Cíl"
+    },
+    "folder": {
+      "card": {
+        "open": "Procházet"
+      },
+      "panel": {
+        "back": "Zpět",
+        "forward": "Vpřed",
+        "up": "Nahoru",
+        "view": "Zobrazení",
+        "viewList": "Seznam",
+        "viewIcons": "Ikony",
+        "name": "Název",
+        "size": "Velikost",
+        "modified": "Změněno",
+        "empty": "Složka je prázdná",
+        "count": "{count, plural, one {# položka} few {# položky} other {# položek}}",
+        "loadFailed": "Složku nelze načíst",
+        "truncated": "Zobrazena jen část položek",
+        "openFailed": "Soubor nelze otevřít v panelu",
+        "openInAppFailed": "Soubor se nepodařilo otevřít v aplikaci {reason}",
+        "opensInApp": "Otevře se ve výchozí aplikaci",
+        "desktopOnly": "Otevřít v aplikaci jde jen v desktopové aplikaci",
+        "full": "Na celou obrazovku",
+        "backToChat": "Zpět do chatu",
+        "close": "Zavřít"
+      }
     }
   },
   "zibbyConversations": {

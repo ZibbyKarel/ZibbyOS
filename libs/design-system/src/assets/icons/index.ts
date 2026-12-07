@@ -86,6 +86,8 @@ import { knowledge } from "./knowledge";
 import { portfolio } from "./portfolio";
 import { tasks } from "./tasks";
 import { dashboard } from "./dashboard";
+import { folder } from "./folder";
+import { image } from "./image";
 
 /** Every glyph available in the dashboard icon set. */
 export const iconNames = [
@@ -175,6 +177,8 @@ export const iconNames = [
   "portfolio",
   "tasks",
   "dashboard",
+  "folder",
+  "image",
 ] as const;
 
 export type IconName = (typeof iconNames)[number];
@@ -260,6 +264,8 @@ export const paths: Record<IconName, ReactNode> = {
   building,
   users,
   dashboard,
+  folder,
+  image,
   tasks,
   portfolio,
   knowledge,

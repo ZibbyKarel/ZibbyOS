@@ -26,3 +26,14 @@ export function getDesktopWeb(): DesktopWebBridge | null {
   const bridge = (window as unknown as { zibbyDesktop?: { web?: DesktopWebBridge } }).zibbyDesktop;
   return bridge?.web ?? null;
 }
+
+/** `window.zibbyDesktop.openPath` — opens a local file in its default app; resolves to an error text, "" on success. */
+export type DesktopOpenPath = (path: string) => Promise<string>;
+
+/** The default-app opener inside ZibbyOS.app; null in a plain browser or on the phone. */
+export function getDesktopOpenPath(): DesktopOpenPath | null {
+  if (typeof window === "undefined") return null;
+  const bridge = (window as unknown as { zibbyDesktop?: { openPath?: DesktopOpenPath } })
+    .zibbyDesktop;
+  return bridge?.openPath ?? null;
+}

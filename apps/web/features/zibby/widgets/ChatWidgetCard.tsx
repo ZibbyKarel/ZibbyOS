@@ -7,6 +7,7 @@ import { BriefingWidgetCard } from "./BriefingWidgetCard";
 import { CanvasWidgetCard } from "./CanvasWidgetCard";
 import { CiWidgetCard } from "./CiWidgetCard";
 import { FileWidgetCard } from "./FileWidgetCard";
+import { FolderWidgetCard } from "./FolderWidgetCard";
 import { IssuesWidgetCard } from "./IssuesWidgetCard";
 import { MentionsWidgetCard } from "./MentionsWidgetCard";
 import { PageWidgetCard } from "./PageWidgetCard";
@@ -57,6 +58,8 @@ export function ChatWidgetCard({ widget, onPrompt }: ChatWidgetCardProps) {
       return <ChatApprovalWidgetCard widget={widget} />;
     case "file":
       return <FileWidgetCard widget={widget} />;
+    case "folder":
+      return <FolderWidgetCard widget={widget} />;
     case "page":
       return <PageWidgetCard widget={widget} />;
     default: {

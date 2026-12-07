@@ -180,3 +180,88 @@ describe("ChatFilesService", () => {
     });
   });
 });
+
+describe("ChatFilesService.listFolder (todo-28 confinement)", () => {
+  let root: string;
+  let home: string;
+  let svc: ChatFilesService;
+  const prevGateDir = process.env.GATE_RULES_DIR;
+
+  beforeEach(async () => {
+    root = await realpath(await mkdtemp(path.join(os.tmpdir(), "chat-folders-")));
+    home = path.join(root, "home");
+    for (const d of ["proj/src", ".ssh", "Library/Cookies", "gates", "tokens"]) {
+      await mkdir(path.join(home, d), { recursive: true });
+    }
+    await mkdir(path.join(root, "home2"), { recursive: true });
+    await mkdir(path.join(root, "outside"), { recursive: true });
+    await writeFile(path.join(home, "proj", "report.md"), "# hi");
+    await writeFile(path.join(home, "proj", "build.bin"), "x");
+    await writeFile(path.join(home, "proj", ".env"), "SECRET=1");
+    await writeFile(path.join(home, "proj", "api-token.txt"), "t");
+    await writeFile(path.join(root, "outside", "loot.md"), "loot");
+    await symlink(path.join(root, "outside"), path.join(home, "proj", "out-dir"));
+    await symlink(path.join(root, "outside", "loot.md"), path.join(home, "proj", "loot.md"));
+    await symlink(path.join(home, "proj", "report.md"), path.join(home, "proj", "alias.md"));
+    await symlink(path.join(root, "outside"), path.join(home, "escape"));
+    process.env.GATE_RULES_DIR = path.join(home, "gates");
+    svc = new TestChatFilesService(path.join(root, "store.json"), home);
+  });
+  afterEach(async () => {
+    if (prevGateDir === undefined) delete process.env.GATE_RULES_DIR;
+    else process.env.GATE_RULES_DIR = prevGateDir;
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it("lists a folder: dirs first, hidden / secret / out-of-home links omitted, openable flagged", async () => {
+    const res = await svc.listFolder(path.join(home, "proj"));
+    if (!res.ok) throw new Error(res.reason);
+    expect(res.listing.path).toBe(path.join(home, "proj"));
+    expect(res.listing.parent).toBe(home);
+    expect(res.listing.crumbs).toEqual([
+      { name: "home", path: home },
+      { name: "proj", path: path.join(home, "proj") },
+    ]);
+    expect(res.listing.entries.map((e) => [e.name, e.kind, e.openable])).toEqual([
+      ["src", "dir", false],
+      // A link inside home resolves to its target's realpath.
+      ["alias.md", "file", true],
+      ["build.bin", "file", false],
+      ["report.md", "file", true],
+    ]);
+    expect(res.listing.entries[1]?.path).toBe(path.join(home, "proj", "report.md"));
+    expect(res.listing.entries[2]?.size).toBe(1);
+  });
+
+  it("the home dir is the browse root: no parent, Library / protected / secret dirs hidden", async () => {
+    const res = await svc.listFolder();
+    if (!res.ok) throw new Error(res.reason);
+    expect(res.listing.path).toBe(home);
+    expect(res.listing.parent).toBeNull();
+    expect(res.listing.entries.map((e) => e.name)).toEqual(["proj"]);
+  });
+
+  it.each([
+    ["a .. escape out of home", () => path.join(home, "proj", "..", "..", "outside")],
+    ["an absolute path outside home", () => path.join(root, "outside")],
+    ["a sibling-prefix dir", () => path.join(root, "home2")],
+    ["a symlinked dir pointing out", () => path.join(home, "escape")],
+    ["a hidden dir", () => path.join(home, ".ssh")],
+    ["~/Library", () => path.join(home, "Library")],
+    ["a protected (gate rules) dir", () => path.join(home, "gates")],
+    ["a secret-looking dir", () => path.join(home, "tokens")],
+    ["the filesystem root", () => "/"],
+    ["a relative path", () => "proj"],
+  ])("refuses %s with 403", async (_label, target) => {
+    const res = await svc.listFolder(target());
+    expect(res).toMatchObject({ ok: false, status: 403 });
+  });
+
+  it("404s a missing path and a file passed as a folder", async () => {
+    expect(await svc.listFolder(path.join(home, "nope"))).toMatchObject({ ok: false, status: 404 });
+    expect(await svc.listFolder(path.join(home, "proj", "report.md"))).toMatchObject({
+      ok: false,
+      status: 404,
+    });
+  });
+});

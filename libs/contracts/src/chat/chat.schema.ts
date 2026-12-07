@@ -204,6 +204,11 @@ export const ChatWidgetSchema = z.discriminatedUnion("kind", [
     ...widgetBase,
   }),
   /**
+   * A local folder browsed in the side panel. Emitted only by `show_folder`, never `show_widget`;
+   * the panel lists it live through `GET /api/folders`.
+   */
+  z.object({ kind: z.literal("folder"), path: z.string().min(1).max(1024), ...widgetBase }),
+  /**
    * An internal ZibbyOS page shown in the side panel. Emitted only by `open_page`, never `show_widget`.
    */
   z.object({ kind: z.literal("page"), path: InternalPathSchema, ...widgetBase }),

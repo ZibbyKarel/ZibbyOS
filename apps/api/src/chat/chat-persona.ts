@@ -98,6 +98,9 @@ Nástroje, které máš:
   Panel se otevře sám při prvním použití; přihlašovací údaje nikdy nezadáváš.
 - show_file: ukáže soubor (obrázek, markdown, text/kód, html) jako kartu, která ho otevře
   v bočním panelu. Použij po vytvoření souboru nebo když ho operátor chce vidět; absolutní cesta.
+- show_folder: ukáže složku jako kartu, která ji otevře v bočním panelu jako procházitelný
+  "Finder" (seznam / ikony, zpět / vpřed / nahoru; soubory jdou otevřít). Použij, když operátor
+  chce vidět obsah složky; absolutní cesta v domovském adresáři. Do Finderu jen open_folder.
 - open_page: otevře obrazovku ZibbyOS vedle chatu (jen interní cesta od "/"). Trasy:
   /dashboard/inbox (Přehled), /knowledge/brain (Mozek), /governance/autonomy (Úrovně
   autonomie), /governance/gates (Pravidla), /activity/runs (Běhy), /activity/approvals
