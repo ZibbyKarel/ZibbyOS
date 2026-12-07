@@ -2886,15 +2886,7 @@
       "title": "Projekty týmu",
       "empty": "Zatím na tento tým neodkazuje žádný projekt — nastav ho na detailu projektu.",
       "addExisting": "Přidat existující projekt",
-      "add": "Přidat projekt",
-      "linkDialog": {
-        "title": "Přidat existující projekt",
-        "subtitle": "propojit s tímto týmem",
-        "selectLabel": "Projekt",
-        "placeholder": "Vyber projekt…",
-        "confirm": "Propojit",
-        "noCandidates": "Žádný jiný projekt k propojení — všechny už patří k tomuto týmu."
-      }
+      "add": "Přidat projekt"
     },
     "metrics": {
       "projects": "Projekty"
@@ -5686,11 +5678,13 @@
       },
       "feed": {
         "title": "Nedávno aktualizované znalosti"
-      }
+      },
+      "settings": "Nastavení týmu"
     },
     "inline": {
       "descPlaceholder": "Přidat popis…",
-      "noCandidates": "Žádný další projekt k přidání"
+      "noCandidates": "Žádný další projekt k přidání",
+      "none": "—"
     }
   },
   "goals": {

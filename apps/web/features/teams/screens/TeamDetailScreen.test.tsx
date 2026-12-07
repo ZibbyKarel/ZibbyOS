@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { ConfirmDeleteButtonTestId } from "@zibby/design-system";
+import { ConfirmDeleteButtonTestId, MenuButtonTestId } from "@zibby/design-system";
 import type { Team } from "@zibby/contracts";
 import { renderWithProviders as render, screen } from "../../../test/render";
 import { TeamDetailScreen } from "./TeamDetailScreen";
@@ -24,6 +24,11 @@ const push = vi.fn();
 vi.mock("../queries", () => ({
   useTeamQuery: () => ({ data: team, isPending: false, isError: false }),
   useTeamKbDigestQuery: () => ({ data: undefined }),
+  useTeamsQuery: () => ({ data: [team, { id: "growth", name: "Growth" }] }),
+}));
+
+vi.mock("../../integrations/queries", () => ({
+  useCompanyIntegrationsQuery: () => ({ data: [] }),
 }));
 
 vi.mock("../../knowledge/queries", () => ({ useTeamKbNotesQuery: () => ({ data: [] }) }));
@@ -69,16 +74,31 @@ describe("TeamDetailScreen (ZB-06)", () => {
     expect(screen.getAllByText("Platform").length).toBeGreaterThan(0);
   });
 
-  it("saves the core record via the update mutation", async () => {
+  it("renames the team in place (no edit button, no edit form)", async () => {
     render(<TeamDetailScreen teamId="platform" />);
-    await userEvent.click(screen.getByTestId("entity-edit"));
-    await userEvent.click(screen.getByTestId("save-basics"));
-    expect(updateMutate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: { id: "platform" },
-        body: expect.objectContaining({ name: "Platform", desc: "Core infra" }),
-      }),
-    );
+    expect(screen.queryByTestId("entity-edit")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("save-basics")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("team-name"));
+    const input = screen.getByTestId("team-name-input");
+    await userEvent.clear(input);
+    await userEvent.type(input, "Core{Enter}");
+    expect(updateMutate).toHaveBeenCalledTimes(1);
+    expect(updateMutate).toHaveBeenCalledWith({
+      params: { id: "platform" },
+      body: { name: "Core" },
+    });
+  });
+
+  it("links an existing project from the + menu with its teamId", async () => {
+    projects = [{ id: "other", name: "Other Project", path: "~/p/other", teamId: "growth" }];
+    render(<TeamDetailScreen teamId="platform" />);
+    await userEvent.click(screen.getByTestId(MenuButtonTestId.Trigger));
+    expect(screen.getByTestId(`${MenuButtonTestId.Description}-other`)).toHaveTextContent("Growth");
+    await userEvent.click(screen.getByText("Other Project"));
+    expect(updateProjectMutate).toHaveBeenCalledWith({
+      params: { id: "other" },
+      body: { teamId: "platform" },
+    });
   });
 
   it("saves the KB with readOnly always true", async () => {

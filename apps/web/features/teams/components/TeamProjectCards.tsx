@@ -2,8 +2,18 @@
 
 import Link from "next/link";
 import type { Route } from "next";
-import { Button, Chip, Grid, IconTile, Panel, Row, Stack, Typography } from "@zibby/design-system";
+import {
+  Chip,
+  Grid,
+  IconTile,
+  MenuButton,
+  Panel,
+  Row,
+  Stack,
+  Typography,
+} from "@zibby/design-system";
 import type { Integration, Project } from "@zibby/contracts";
+import { linkMenuItems } from "../../entity/linkMenuItems";
 import type { EntityT } from "../../entity/useEntityT";
 import { projectMarks } from "../../integrations/connectionsModel";
 import { sourceIcon } from "../../integrations/kindIcon";
@@ -12,7 +22,6 @@ import { ProjectCiStatusChip } from "../../projects/components/ProjectCiStatusCh
 export enum TeamProjectCardsTestId {
   Root = "team-project-cards",
   Card = "team-project-card",
-  Add = "team-project-add",
 }
 
 export interface TeamProjectCardsProps {
@@ -21,7 +30,11 @@ export interface TeamProjectCardsProps {
   integrations: Integration[];
   t: EntityT;
   onOpen: (projectId: string) => void;
-  onAddExisting: () => void;
+  /** Projects not in this team yet — the "+" menu. */
+  candidates: Project[];
+  /** Team names by id: a candidate shows its current team (one click moves it). */
+  teamNames: Record<string, string>;
+  onLink: (projectId: string) => void;
 }
 
 /** Member projects as entity cards: name, repo, the company's account marks and CI. */
@@ -31,7 +44,9 @@ export function TeamProjectCards({
   integrations,
   t,
   onOpen,
-  onAddExisting,
+  candidates,
+  teamNames,
+  onLink,
 }: TeamProjectCardsProps) {
   return (
     <Panel
@@ -44,15 +59,16 @@ export function TeamProjectCards({
         </Row>
       }
       headerEnd={
-        <Button
-          data-testid={TeamProjectCardsTestId.Add}
+        <MenuButton
+          ariaLabel={t("company.projects.addExisting")}
           icon="plus"
-          intent="ghost"
-          onClick={onAddExisting}
-          size="sm"
-        >
-          {t("company.projects.addExisting")}
-        </Button>
+          items={linkMenuItems(
+            candidates,
+            (p) => (p.teamId ? teamNames[p.teamId] : undefined),
+            onLink,
+            t,
+          )}
+        />
       }
       padding="200"
     >

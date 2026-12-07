@@ -2886,15 +2886,7 @@
       "title": "Team projects",
       "empty": "No projects link to this team yet — set it on a project's detail page.",
       "addExisting": "Add existing project",
-      "add": "Add project",
-      "linkDialog": {
-        "title": "Add existing project",
-        "subtitle": "link to this team",
-        "selectLabel": "Project",
-        "placeholder": "Pick a project…",
-        "confirm": "Link",
-        "noCandidates": "No other project to link — every project already belongs to this team."
-      }
+      "add": "Add project"
     },
     "metrics": {
       "projects": "Projects"
@@ -5686,11 +5678,13 @@
       },
       "feed": {
         "title": "Recently updated knowledge"
-      }
+      },
+      "settings": "Team settings"
     },
     "inline": {
       "descPlaceholder": "Add a description…",
-      "noCandidates": "No other project to add"
+      "noCandidates": "No other project to add",
+      "none": "—"
     }
   },
   "goals": {

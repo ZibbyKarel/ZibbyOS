@@ -5,14 +5,14 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Route } from "next";
-import type { KnowledgeBaseSource } from "@zibby/contracts";
+import type { KnowledgeBaseSource, UpdateTeamInput } from "@zibby/contracts";
 import {
-  Button,
   Chip,
   ConfirmDeleteButton,
   Container,
   EntityHeader,
   IconTile,
+  InlineEditableText,
   Panel,
   Row,
   Stack,
@@ -31,13 +31,15 @@ import { buildConnections } from "../../integrations/connectionsModel";
 import { accountHref } from "../../integrations/accountHref";
 import { useTeamKbNotesQuery } from "../../knowledge/queries";
 import { useProjectsQuery } from "../../projects";
+import { useUpdateProjectMutation } from "../../projects/mutations";
+import { EditableEntityLogo } from "../../../components/EntityLogoField/EditableEntityLogo";
 import { TeamKbFeed } from "../components/TeamKbFeed";
 import { TeamProjectCards } from "../components/TeamProjectCards";
 import { type TeamBasicsBody, TeamBasicsPanel } from "../components/TeamBasicsPanel";
 import { TeamKnowledgeBasePanel } from "../components/TeamKnowledgeBasePanel";
-import { LinkProjectDialog } from "../components/LinkProjectDialog";
+import { TeamSettingsPanel } from "../components/TeamSettingsPanel";
 import { useCreateTeamMutation, useDeleteTeamMutation, useUpdateTeamMutation } from "../mutations";
-import { useTeamKbDigestQuery, useTeamQuery } from "../queries";
+import { useTeamKbDigestQuery, useTeamQuery, useTeamsQuery } from "../queries";
 
 export interface TeamDetailScreenProps {
   /** The team to edit; omitted when creating a new one (the `/teams/new` route). */
@@ -64,9 +66,9 @@ export function TeamDetailScreen({ teamId }: TeamDetailScreenProps) {
   const createTeam = useCreateTeamMutation();
   const updateTeam = useUpdateTeamMutation();
   const deleteTeam = useDeleteTeamMutation();
+  const updateProject = useUpdateProjectMutation();
+  const teamsQ = useTeamsQuery();
 
-  const [linkingProject, setLinkingProject] = useState(false);
-  const [editing, setEditing] = useState(false);
   const [now] = useState(() => Date.now());
   const integrationsQ = useIntegrationsQuery();
   const { data: companies = [] } = useCompaniesQuery();
@@ -96,12 +98,16 @@ export function TeamDetailScreen({ teamId }: TeamDetailScreenProps) {
         { onSuccess: () => router.replace(`/teams/${newId}` as Route) },
       );
     } else {
-      updateTeam.mutate({ params: { id }, body });
+      update(body);
     }
   }
 
+  function update(body: UpdateTeamInput) {
+    updateTeam.mutate({ params: { id }, body });
+  }
+
   function saveKnowledgeBase(knowledgeBase: KnowledgeBaseSource | null) {
-    updateTeam.mutate({ params: { id }, body: { knowledgeBase } });
+    update({ knowledgeBase });
   }
 
   const memberProjects = (projectsQ.data ?? []).filter((p) => p.teamId === id);
@@ -133,15 +139,6 @@ export function TeamDetailScreen({ teamId }: TeamDetailScreenProps) {
           <EntityHeader
             actions={
               <Row gap="100">
-                <Button
-                  data-testid="entity-edit"
-                  icon="edit"
-                  intent="ghost"
-                  onClick={() => setEditing((v) => !v)}
-                  size="sm"
-                >
-                  {te("company.edit")}
-                </Button>
                 <ConfirmDeleteButton
                   confirmLabel={t("deleteTitle")}
                   label={t("delete")}
@@ -197,8 +194,25 @@ export function TeamDetailScreen({ teamId }: TeamDetailScreenProps) {
                 )}
               </>
             }
-            lede={team.desc}
-            mark={<IconTile glyph="users" shape="circle" size="lg" src={team?.logo} />}
+            lede={
+              <InlineEditableText
+                multiline
+                ariaLabel={t("fields.desc")}
+                data-testid="team-desc"
+                onSave={(desc) => update({ desc })}
+                placeholder={te("inline.descPlaceholder")}
+                value={team.desc ?? ""}
+              />
+            }
+            mark={
+              <EditableEntityLogo
+                onChange={(logo) => update({ logo })}
+                radius="full"
+                src={team.logo}
+              >
+                <IconTile glyph="users" shape="circle" size="lg" src={team.logo} />
+              </EditableEntityLogo>
+            }
             summary={
               <Typography size="sm" type="note" variant="secondary">
                 {te("connections.summary", { connected: model.connected })}
@@ -212,7 +226,15 @@ export function TeamDetailScreen({ teamId }: TeamDetailScreenProps) {
                 )}
               </Typography>
             }
-            title={team.name}
+            title={
+              <InlineEditableText
+                required
+                ariaLabel={t("fields.name")}
+                data-testid="team-name"
+                onSave={(name) => update({ name })}
+                value={team.name}
+              />
+            }
             variant="team"
           />
         )}
@@ -245,7 +267,7 @@ export function TeamDetailScreen({ teamId }: TeamDetailScreenProps) {
           />
         )}
 
-        {(isNew || editing) && (
+        {isNew && (
           <TeamBasicsPanel
             isNew={isNew}
             key={team?.id ?? "new"}
@@ -258,15 +280,19 @@ export function TeamDetailScreen({ teamId }: TeamDetailScreenProps) {
         {!isNew && team && (
           <>
             <TeamProjectCards
+              candidates={(projectsQ.data ?? []).filter((p) => p.teamId !== id)}
               integrations={integrationsQ.data ?? []}
-              onAddExisting={() => setLinkingProject(true)}
+              onLink={(pid) => updateProject.mutate({ params: { id: pid }, body: { teamId: id } })}
               onOpen={(pid) => router.push(`/projects/${pid}` as Route)}
               projects={memberProjects}
               t={te}
+              teamNames={Object.fromEntries((teamsQ.data ?? []).map((tm) => [tm.id, tm.name]))}
               title={t("memberProjects.title")}
             />
 
             <TeamKbFeed items={feed} t={te} />
+
+            <TeamSettingsPanel onSave={update} team={team} />
 
             <TeamKnowledgeBasePanel
               key={`kb-${team.id}-${team.knowledgeBase ? "set" : "none"}`}
@@ -277,8 +303,6 @@ export function TeamDetailScreen({ teamId }: TeamDetailScreenProps) {
           </>
         )}
       </Stack>
-
-      {linkingProject && <LinkProjectDialog onClose={() => setLinkingProject(false)} teamId={id} />}
     </Container>
   );
 }
