@@ -40,4 +40,23 @@ describe("GoalRunsPanel", () => {
     renderWithProviders(<GoalRunsPanel goalId="g1" onOpen={() => {}} />);
     expect(screen.getByTestId(GoalRunsPanelTestId.Empty)).toBeInTheDocument();
   });
+
+  it("shows only runs of the current cycle plus still-live carried ones", () => {
+    feed.runs = [
+      run("new", "g1", "2026-01-03T00:00:00Z"),
+      {
+        ...run("carried", "g1", "2026-01-01T00:00:00Z"),
+        status: "running",
+      },
+      run("old", "g1", "2026-01-01T00:00:00Z"),
+    ];
+    renderWithProviders(
+      <GoalRunsPanel goalId="g1" onOpen={() => {}} since="2026-01-02T00:00:00Z" />,
+    );
+    const rows = screen.getAllByTestId(EntityRunListTestId.Row);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("T-new");
+    expect(rows[1]).toHaveTextContent("T-carried");
+    expect(screen.queryByText(/T-old/)).toBeNull();
+  });
 });

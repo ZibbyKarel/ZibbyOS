@@ -183,6 +183,7 @@ function GoalDetail({ goal }: { goal: Goal }) {
       <GoalRunsPanel
         goalId={goal.id}
         onOpen={(runId) => router.push(`/activity/runs/${runId}` as Route)}
+        since={state?.cycle.startedAt}
       />
       <GoalCycleTimeline
         goalId={goal.id}

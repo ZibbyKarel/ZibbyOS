@@ -195,6 +195,7 @@ export function GoalSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
               ? onOpen(selectionFor("run", runId))
               : router.push(`/activity/runs/${runId}` as Route)
           }
+          since={state?.cycle.startedAt}
         />
         <div data-testid={GoalSheetTestId.Log}>
           <GoalCycleTimeline

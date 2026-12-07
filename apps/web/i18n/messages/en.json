@@ -5810,7 +5810,7 @@
       }
     },
     "runs": {
-      "title": "Tasks from this goal",
+      "title": "Tasks from the current cycle",
       "emptyTitle": "No tasks yet",
       "emptyBody": "Tasks and runs the goal starts will be listed here."
     },

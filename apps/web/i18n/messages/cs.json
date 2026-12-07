@@ -5810,7 +5810,7 @@
       }
     },
     "runs": {
-      "title": "Úlohy z tohoto cíle",
+      "title": "Úlohy z aktuálního cyklu",
       "emptyTitle": "Zatím žádné úlohy",
       "emptyBody": "Úlohy a běhy, které cíl spustí, se zobrazí tady."
     },
