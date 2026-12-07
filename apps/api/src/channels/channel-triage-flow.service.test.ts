@@ -87,7 +87,11 @@ describe("ChannelTriageFlowService", () => {
     /** Phase 4 — autopilot on: parked approvals are approved through resume(). */
     autopilot?: boolean;
     /** Real gate services instead of the decision stub (todo-32: the place-aware floor). */
-    realGates?: { gates: GateEvaluatorService; gateRules: GateRulesStorageService };
+    realGates?: {
+      gates: GateEvaluatorService;
+      gateRules: GateRulesStorageService;
+      autopilot?: AutopilotService;
+    };
   }) {
     createTask = vi.fn(async () => ({
       outcome: "dispatched",
@@ -172,19 +176,21 @@ describe("ChannelTriageFlowService", () => {
       jiraFlow as never,
       opts.comms as never,
       undefined,
-      (opts.autopilot
-        ? {
-            isOn: () => true,
-            allActionPlaces: () => [{}],
-            coversApproval: (
-              approval: Parameters<typeof autopilotCoversApproval>[0],
-              head?: string,
-              own?: boolean,
-              at: { companyId?: string; projectId?: string } = {},
-            ) =>
-              (opts.autopilotCovers?.(at) ?? true) && autopilotCoversApproval(approval, head, own),
-          }
-        : undefined) as never,
+      (opts.realGates?.autopilot ??
+        (opts.autopilot
+          ? {
+              isOn: () => true,
+              allActionPlaces: () => [{}],
+              coversApproval: (
+                approval: Parameters<typeof autopilotCoversApproval>[0],
+                head?: string,
+                own?: boolean,
+                at: { companyId?: string; projectId?: string } = {},
+              ) =>
+                (opts.autopilotCovers?.(at) ?? true) &&
+                autopilotCoversApproval(approval, head, own),
+            }
+          : undefined)) as never,
     );
     return flow;
   }
@@ -531,6 +537,68 @@ describe("ChannelTriageFlowService", () => {
       await researched(flow, item({ id: "C1-101", text: "Acme: again?", projectId: "acme" }), "ok");
       expect(send).not.toHaveBeenCalled();
       await fs.rm(rulesDir, { recursive: true, force: true });
+    });
+
+    describe("todo-32: an unresolved or unserved place never lifts a reply", () => {
+      const acme: Project = { id: "acme", name: "Acme", path: "/work/acme", companyId: "co" };
+      let rulesDir: string;
+      let actions: AutonomyActions;
+      const real = () => {
+        const autopilot = {
+          actions: () => actions,
+          allActionPlaces: () => [{}, { companyId: "co" }, { projectId: "acme" }],
+          isOn: () => false,
+        } as unknown as AutopilotService;
+        const gateRules = new GateRulesStorageService(rulesDir, autopilot);
+        return {
+          gates: new GateEvaluatorService(new PolicyStorageService(gateRules)),
+          gateRules,
+          autopilot,
+        };
+      };
+      beforeEach(async () => {
+        rulesDir = await fs.mkdtemp(path.join(os.tmpdir(), "flow-gates-"));
+      });
+      afterEach(async () => {
+        await fs.rm(rulesDir, { recursive: true, force: true });
+      });
+
+      it("an unreadable account takes the strictest of every node", async () => {
+        actions = {
+          defaults: { channelReply: "auto" },
+          companies: { co: { channelReply: "manual" } },
+          teams: {},
+          projects: {},
+          pushBranches: {},
+        };
+        const flow = makeFlow({
+          verdict: question,
+          integrationUnreadable: true,
+          projects: [acme],
+          realGates: real(),
+        });
+        await researched(flow, item({ text: "Acme: hi?", projectId: "acme" }), "ok");
+        expect(send).not.toHaveBeenCalled();
+      });
+
+      it("a personal account's unserved project takes the stricter of the root and that project", async () => {
+        actions = {
+          defaults: { channelReply: "semi" },
+          companies: {},
+          teams: {},
+          projects: { acme: { channelReply: "auto" } },
+          pushBranches: {},
+        };
+        const flow = makeFlow({
+          verdict: question,
+          integration: { ...integration, companyId: undefined },
+          projects: [acme],
+          serving: [],
+          realGates: real(),
+        });
+        await researched(flow, item({ text: "Acme: hi?", projectId: "acme" }), "ok");
+        expect(send).not.toHaveBeenCalled();
+      });
     });
 
     it("files the bug into the Jira account serving the item's project, on the team board", async () => {

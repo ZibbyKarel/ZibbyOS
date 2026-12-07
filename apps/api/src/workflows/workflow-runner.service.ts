@@ -3591,7 +3591,12 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
           requires_approval: agent.requires_approval,
         },
         workflow.department,
-        this.autopilot?.actionAt(run.projectPath, await this.projectForRun(run)),
+        // The run keeps only the resolved path: without one, the workflow's own binding is the
+        // ref, so a binding that failed to resolve at start is the strictest place, not the root.
+        this.autopilot?.actionAt(
+          run.projectPath ?? workflow.project,
+          run.projectPath ? await this.projectForRun(run) : null,
+        ),
       );
       const evaluation = this.gates.evaluate(rules, action);
       this.log.info("evaluating mid-run stage intent", {
