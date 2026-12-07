@@ -1031,15 +1031,19 @@ describe("Workflow stage gates (claude mode, e2e)", () => {
 
   beforeAll(async () => {
     const make = (label: string) => fs.mkdtemp(path.join(os.tmpdir(), `pipe-gate-${label}-`));
-    const [workflowsDir, runsDir, agentsDir, agentRunsDir, approvalsDir, policyDir] =
-      await Promise.all([make("p"), make("r"), make("a"), make("ar"), make("appr"), make("pol")]);
-    dirs = [workflowsDir, runsDir, agentsDir, agentRunsDir, approvalsDir, policyDir];
+    const [workflowsDir, runsDir, agentsDir, agentRunsDir, approvalsDir] = await Promise.all([
+      make("p"),
+      make("r"),
+      make("a"),
+      make("ar"),
+      make("appr"),
+    ]);
+    dirs = [workflowsDir, runsDir, agentsDir, agentRunsDir, approvalsDir];
     process.env.WORKFLOWS_DIR = workflowsDir;
     process.env.WORKFLOW_RUNS_DIR = runsDir;
     process.env.AGENTS_DIR = agentsDir;
     process.env.AGENT_RUNS_DIR = agentRunsDir;
     process.env.APPROVALS_DIR = approvalsDir;
-    process.env.POLICY_DIR = policyDir;
     // Exercise the production claude stage branch with the token-free stub; its
     // intent-request.json is the real Variant B trigger the core watches for.
     process.env.AGENT_RUNNER_MODE = "claude";
@@ -1098,7 +1102,6 @@ describe("Workflow stage gates (claude mode, e2e)", () => {
       "AGENTS_DIR",
       "AGENT_RUNS_DIR",
       "APPROVALS_DIR",
-      "POLICY_DIR",
       "AGENT_RUNNER_MODE",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",
@@ -1213,16 +1216,15 @@ describe("PR gate on a git project (claude mode, e2e)", () => {
 
   beforeAll(async () => {
     const make = (l: string) => fs.mkdtemp(path.join(os.tmpdir(), `prgate-${l}-`));
-    const [p, r, a, ar, appr, pol, proj] = await Promise.all([
+    const [p, r, a, ar, appr, proj] = await Promise.all([
       make("p"),
       make("r"),
       make("a"),
       make("ar"),
       make("appr"),
-      make("pol"),
       make("proj"),
     ]);
-    dirs = [p, r, a, ar, appr, pol, proj];
+    dirs = [p, r, a, ar, appr, proj];
     repo = await make("repo");
     bare = await make("bare");
     ghLog = path.join(await make("gh"), "gh-invocations.json");
@@ -1249,7 +1251,6 @@ describe("PR gate on a git project (claude mode, e2e)", () => {
     process.env.AGENTS_DIR = a;
     process.env.AGENT_RUNS_DIR = ar;
     process.env.APPROVALS_DIR = appr;
-    process.env.POLICY_DIR = pol;
     process.env.PROJECTS_DIR = proj;
     process.env.AGENT_RUNNER_MODE = "claude";
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
@@ -1314,7 +1315,6 @@ describe("PR gate on a git project (claude mode, e2e)", () => {
       "AGENTS_DIR",
       "AGENT_RUNS_DIR",
       "APPROVALS_DIR",
-      "POLICY_DIR",
       "PROJECTS_DIR",
       "AGENT_RUNNER_MODE",
       "CLAUDE_BIN",

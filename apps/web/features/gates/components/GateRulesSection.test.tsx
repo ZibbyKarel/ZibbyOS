@@ -88,35 +88,22 @@ describe("GateRulesSection — matrix", () => {
     expect(within(cell("global", "notify")).queryByText(/./)).not.toBeInTheDocument();
   });
 
-  it("project rows stay hidden until expanded, and then inherit the global badges", async () => {
-    hooks.projects = [{ id: "p1", name: "Alpha" }];
-    render(<GateRulesSection />);
-    expect(screen.queryByTestId("lane-matrix-row-project-p1")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByTestId(`${GateRulesSectionTestId.Expand}-global`));
-    expect(within(cell("project-p1", "ask")).getByText("Push do main")).toBeInTheDocument();
-  });
-
-  it("the show-all control sits under the last project row, not in the global header", async () => {
-    hooks.projects = [
-      { id: "p1", name: "Alpha" },
-      { id: "p2", name: "Beta" },
-    ];
-    render(<GateRulesSection />);
-    const expand = () => screen.getByTestId(`${GateRulesSectionTestId.Expand}-global`);
-    const header = screen.getByTestId("lane-matrix-row-head-global");
-    expect(within(header).queryByTestId(`${GateRulesSectionTestId.Expand}-global`)).toBeNull();
-    expect(header.closest("tr")?.nextElementSibling).toContainElement(expand());
-    await userEvent.click(expand());
-    expect(screen.getByTestId("lane-matrix-row-project-p1")).toBeInTheDocument();
-    expect(screen.getByTestId("lane-matrix-row-project-p2").nextElementSibling).toContainElement(
-      expand(),
-    );
-  });
-
-  it("a project whose policy adds always-ask verbs shows even while collapsed", () => {
+  it("shows the defaults only: one Výchozí row and no project rows (per-node values live in autonomy)", () => {
     hooks.projects = [{ id: "p1", name: "Alpha", autonomy_policy: { always_ask: ["reply"] } }];
     render(<GateRulesSection />);
-    expect(within(cell("project-p1", "ask")).getByText("reply")).toBeInTheDocument();
+    expect(screen.getByTestId("lane-matrix-row-head-global")).toHaveTextContent("Výchozí");
+    expect(screen.queryByTestId("lane-matrix-row-project-p1")).toBeNull();
+    expect(screen.queryByText("reply")).toBeNull();
+  });
+
+  it("puts department-tagged rules in their own row, not in Výchozí", () => {
+    setRules([rule, { ...rule, id: "dev-push", name: "Dev push", department: "dev" }]);
+    render(<GateRulesSection />);
+    expect(screen.getByTestId("lane-matrix-row-head-department-dev")).toHaveTextContent(
+      "Oddělení dev",
+    );
+    expect(within(cell("department-dev", "ask")).getByText("Dev push")).toBeInTheDocument();
+    expect(within(cell("global", "ask")).queryByText("Dev push")).toBeNull();
   });
 });
 
@@ -130,14 +117,5 @@ describe("GateRulesSection — tooltips", () => {
     expect(tip).toHaveTextContent("Never push straight to main.");
     expect(tip).toHaveTextContent("git.push");
     expect(tip).toHaveTextContent("Zastaví se a počká na tvoje schválení.");
-  });
-
-  it("an always-ask verb on a project row gets the ask explainer", async () => {
-    hooks.projects = [{ id: "p1", name: "Alpha", autonomy_policy: { always_ask: ["reply"] } }];
-    render(<GateRulesSection />);
-    await userEvent.hover(screen.getByTestId("gate-rules-project-badge-p1-ask-reply"));
-    expect(screen.getByTestId(TooltipTestId.Content)).toHaveTextContent(
-      "Zastaví se a počká na tvoje schválení.",
-    );
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import type { Decision } from "@zibby/contracts";
+import type { Decision, GlobalGateRule } from "@zibby/contracts";
 import {
   Button,
   Icon,
@@ -18,12 +18,10 @@ import {
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useState } from "react";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
-import { useProjectsQuery } from "../../projects";
 import { useGateRulesQuery } from "../queries";
-import { DECISION_META, ruleGlyph, ruleLabel, verbGlyph } from "../gate";
+import { DECISION_META, ruleGlyph, ruleLabel } from "../gate";
 import { RuleTooltipContent } from "./RuleTooltipContent";
 
 /** The matrix columns, in reading order (strictest first). */
@@ -31,12 +29,8 @@ const COLUMNS: Decision[] = ["deny", "ask", "notify", "allow"];
 
 export enum GateRulesSectionTestId {
   Root = "gate-rules-section",
-  /** Suffixed with the rule id: the badge of a global rule. */
+  /** Suffixed with the rule id. */
   Badge = "gate-rules-badge",
-  /** Suffixed with `-<projectId>-<decision>-<index>`: a read-only badge on a project row. */
-  ProjectBadge = "gate-rules-project-badge",
-  /** Suffixed with `-global`. */
-  Expand = "gate-rules-expand",
   /** „Pravidla se nastavují v Úrovních autonomie…“ */
   ReadOnly = "gate-rules-read-only",
   /** Top-right: to `/governance/autonomy`, where the rules are set. */
@@ -44,141 +38,73 @@ export enum GateRulesSectionTestId {
 }
 
 /**
- * `/governance/gates` — the gate rules as a matrix like the autonomy levels: columns deny / ask /
- * notify / allow, one "Global rules" row and (collapsible) project rows beneath it. A badge is just
- * the rule's name and a glyph for what it concerns. Read-only: the system rules' decisions are
- * computed from the autonomy actions (`/governance/autonomy`, linked top-right), and custom or
- * department rules are listed as stored (the API still serves their CRUD).
- * Gate rules are not project-scoped, so a project row inherits the global rules and differs only
- * where the project's own `autonomy_policy.always_ask` adds verbs to the ask column; rows that
- * don't differ stay hidden until expanded.
+ * `/governance/gates` — a read-only overview of the gate rules as a matrix: columns deny / ask /
+ * notify / allow, one „Výchozí“ row (the untagged rules at the root, the system rules at their
+ * computed default decisions) and one row per department with tagged rules. A badge is the
+ * rule's name and a glyph for what it concerns. Per-node values are set and shown in the autonomy
+ * tree (`/governance/autonomy`, linked top-right); custom and department rules come from the API.
  */
 export function GateRulesSection() {
   const t = useTranslations("gates");
   const tk = useTranslations();
   const rulesQuery = useGateRulesQuery();
   const rules = rulesQuery.data ?? [];
-  const { data: projects = [] } = useProjectsQuery();
-
   const router = useRouter();
-  const [open, setOpen] = useState(false);
 
   if (rulesQuery.isPending) return <QueryLoading />;
   if (rulesQuery.isError) return <QueryError onRetry={() => void rulesQuery.refetch()} />;
 
-  const readOnlyBadge = (
-    key: string,
-    glyph: ReturnType<typeof verbGlyph>,
-    label: string,
-    tip: ReactNode,
-    testId = `${GateRulesSectionTestId.ProjectBadge}-${key}`,
-  ) => (
-    <Tooltip content={tip} key={key} size="lg">
-      <Tag data-testid={testId} tabIndex={0} tone="neutral">
+  const badge = (r: GlobalGateRule) => (
+    <Tooltip content={<RuleTooltipContent decision={r.decision} rule={r} />} key={r.id} size="lg">
+      <Tag data-testid={`${GateRulesSectionTestId.Badge}-${r.id}`} tabIndex={0} tone="neutral">
         <Stack inline align="center" as="span" direction="row" gap="50">
-          <Icon name={glyph} size="xs" />
-          {label}
+          <Icon name={ruleGlyph(r.match)} size="xs" />
+          {ruleLabel(r)}
         </Stack>
       </Tag>
     </Tooltip>
   );
 
-  const projectRows = projects
-    .map((p) => ({ project: p, extra: p.autonomy_policy?.always_ask ?? [] }))
-    .filter(({ extra }) => open || extra.length > 0);
-
-  /** The show-all control: the last nested line under the global row. */
-  const expandControl: LaneMatrixRow = {
-    key: "global-expand",
-    kind: "control",
+  const row = (
+    key: string,
+    label: string,
+    list: GlobalGateRule[],
+    nested = false,
+  ): LaneMatrixRow => ({
+    key,
+    ...(nested ? { nested: true } : { tinted: true }),
     header: (
-      <Button
-        aria-expanded={open}
-        aria-label={`${open ? tk("autopilot.collapse") : tk("autopilot.expand")}: ${t("rowGlobal")}`}
-        data-testid={`${GateRulesSectionTestId.Expand}-global`}
-        icon="chevron"
-        intent="ghost"
-        onClick={() => setOpen((o) => !o)}
-        size="sm"
-      >
-        {open
-          ? tk("autopilot.collapse")
-          : `${tk("autopilot.expand")} (${tk("autopilot.placesCount", { count: projects.length })})`}
-      </Button>
+      <Row align="start" gap="100">
+        <IconTile glyph={nested ? "users" : "shield"} size="sm" tone="neutral" />
+        <Typography type="label" variant="primary">
+          {label}
+        </Typography>
+      </Row>
     ),
-  };
+    cells: COLUMNS.map((d) => (
+      <LaneCell aria-label={t(`decision_.${d}`)} key={d} role="group">
+        {list.filter((r) => r.decision === d).map(badge)}
+      </LaneCell>
+    )),
+  });
 
+  // The API lists the rules at the root (no place), so this is the defaults only; per-node
+  // values live in the autonomy tree. A department's tagged rules apply only to its runs.
+  const departments = [...new Set(rules.flatMap((r) => (r.department ? [r.department] : [])))];
   const rows: LaneMatrixRow[] = [
-    {
-      key: "global",
-      tinted: true,
-      header: (
-        <Row align="start" gap="100">
-          <IconTile glyph="shield" size="sm" tone="neutral" />
-          <Typography type="label" variant="primary">
-            {t("rowGlobal")}
-          </Typography>
-        </Row>
-      ),
-      cells: COLUMNS.map((d) => (
-        <LaneCell aria-label={t(`decision_.${d}`)} key={d} role="group">
-          {rules
-            .filter((r) => r.decision === d)
-            .map((r) =>
-              readOnlyBadge(
-                r.id,
-                ruleGlyph(r.match),
-                ruleLabel(r),
-                <RuleTooltipContent decision={r.decision} rule={r} />,
-                `${GateRulesSectionTestId.Badge}-${r.id}`,
-              ),
-            )}
-        </LaneCell>
-      )),
-    },
-    ...projectRows.map(
-      ({ project, extra }): LaneMatrixRow => ({
-        key: `project-${project.id}`,
-        nested: true,
-        header: (
-          <Row align="start" gap="100">
-            <IconTile glyph="portfolio" size="sm" tone="neutral" />
-            <Stack gap="25">
-              <Typography type="label" variant="primary">
-                {project.name}
-              </Typography>
-              <Typography size="xs" type="note" variant="tertiary">
-                {t(extra.length > 0 ? "rowProjectOwn" : "rowProjectInherits")}
-              </Typography>
-            </Stack>
-          </Row>
-        ),
-        cells: COLUMNS.map((d) => (
-          <LaneCell aria-label={t(`decision_.${d}`)} key={d} role="group">
-            {rules
-              .filter((r) => r.decision === d)
-              .map((r) =>
-                readOnlyBadge(
-                  `${project.id}-${r.id}`,
-                  ruleGlyph(r.match),
-                  ruleLabel(r),
-                  <RuleTooltipContent decision={r.decision} rule={r} />,
-                ),
-              )}
-            {d === "ask" &&
-              extra.map((verb) =>
-                readOnlyBadge(
-                  `${project.id}-ask-${verb}`,
-                  verbGlyph(verb),
-                  verb,
-                  <RuleTooltipContent decision="ask" verb={verb} />,
-                ),
-              )}
-          </LaneCell>
-        )),
-      }),
+    row(
+      "global",
+      t("rowGlobal"),
+      rules.filter((r) => !r.department),
     ),
-    ...(projects.length > 0 ? [expandControl] : []),
+    ...departments.map((dep) =>
+      row(
+        `department-${dep}`,
+        t("rowDepartment", { department: dep }),
+        rules.filter((r) => r.department === dep),
+        true,
+      ),
+    ),
   ];
 
   return (

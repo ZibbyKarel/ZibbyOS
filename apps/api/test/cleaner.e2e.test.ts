@@ -56,13 +56,11 @@ describe("Cleaner agent (Variant B, e2e)", () => {
   let agentsDir: string;
   let runsDir: string;
   let approvalsDir: string;
-  let policyDir: string;
 
   async function boot(): Promise<INestApplication> {
     process.env.AGENTS_DIR = agentsDir;
     process.env.AGENT_RUNS_DIR = runsDir;
     process.env.APPROVALS_DIR = approvalsDir;
-    process.env.POLICY_DIR = policyDir;
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_DELETE = JUNK.join(",");
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -94,7 +92,6 @@ describe("Cleaner agent (Variant B, e2e)", () => {
     agentsDir = await fs.mkdtemp(path.join(os.tmpdir(), "clean-agents-"));
     runsDir = await fs.mkdtemp(path.join(os.tmpdir(), "clean-runs-"));
     approvalsDir = await fs.mkdtemp(path.join(os.tmpdir(), "clean-store-"));
-    policyDir = await fs.mkdtemp(path.join(os.tmpdir(), "clean-policy-"));
     app = await boot();
 
     // No gates: the `delete` floor rule (ask:human) does the gating on its own.
@@ -112,10 +109,10 @@ describe("Cleaner agent (Variant B, e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    for (const d of [agentsDir, runsDir, approvalsDir, policyDir]) {
+    for (const d of [agentsDir, runsDir, approvalsDir]) {
       await fs.rm(d, { recursive: true, force: true });
     }
-    for (const k of ["AGENTS_DIR", "AGENT_RUNS_DIR", "APPROVALS_DIR", "POLICY_DIR"]) {
+    for (const k of ["AGENTS_DIR", "AGENT_RUNS_DIR", "APPROVALS_DIR"]) {
       delete process.env[k];
     }
     delete process.env.CLAUDE_BIN;

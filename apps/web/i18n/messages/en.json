@@ -2437,12 +2437,8 @@
     }
   },
   "gates": {
-    "title": "Approval rules",
-    "subtitle": "Global rule catalog = matcher → decision (→ resolution for ask). Evaluated top-down; first match wins.",
     "edit": "Edit",
     "delete": "Delete",
-    "deleteTitle": "Delete the rule?",
-    "deleteBody": "Really delete this approval rule? This cannot be undone.",
     "and": "AND",
     "editRule": "Edit rule",
     "ruleName": "Name (optional)",
@@ -2456,15 +2452,11 @@
     "noInherited": "No system rules — the floor is empty.",
     "noLinked": "No global rules linked.",
     "unlink": "Unlink",
-    "ownTitle": "Rules · {agent}",
     "addRule": "Add rule",
     "noOwnRules": "No own rules — this agent runs on the system floor only.",
-    "you": "You",
-    "notifyHint": "→ activity feed",
     "newRule": "New rule",
     "cancel": "Cancel",
     "saveRule": "Save rule",
-    "saveFailed": "Saving failed.",
     "matchType": "Matcher",
     "matcher": {
       "tool": "Tool",
@@ -2516,11 +2508,10 @@
     },
     "resolveAgent": "Agent",
     "resolveCheck": "Check",
-    "rowGlobal": "Global rules",
-    "rowProjectOwn": "The project's own extra rules",
-    "rowProjectInherits": "Inherits the global rules",
+    "rowGlobal": "Default",
     "tableName": "Rules",
-    "tableCaption": "Approval rules by decision: deny, ask, notify, allow"
+    "tableCaption": "Approval rules by decision: deny, ask, notify, allow",
+    "rowDepartment": "Department {department}"
   },
   "projects": {
     "title": "Projects",

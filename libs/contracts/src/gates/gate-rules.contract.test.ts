@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { GlobalGateRuleInputSchema, GlobalGateRuleSchema, gateRulesContract } from "../index";
 
 describe("gateRulesContract", () => {
-  it("exposes the catalog CRUD + reorder routes", () => {
+  it("exposes the catalog CRUD routes", () => {
     expect(gateRulesContract.listGateRules.path).toBe("/api/gate-rules");
     expect(gateRulesContract.createGateRule.method).toBe("POST");
-    expect(gateRulesContract.reorderGateRules.path).toBe("/api/gate-rules/reorder");
     expect(gateRulesContract.updateGateRule.path).toBe("/api/gate-rules/:id");
     expect(gateRulesContract.deleteGateRule.method).toBe("DELETE");
+    expect(gateRulesContract).not.toHaveProperty("reorderGateRules");
     expect(gateRulesContract.updateGateRule.responses).toHaveProperty("404");
   });
 });

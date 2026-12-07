@@ -2437,12 +2437,8 @@
     }
   },
   "gates": {
-    "title": "Pravidla schvalování",
-    "subtitle": "Globální katalog pravidel = matcher → rozhodnutí (→ vyřešení u ask). Vyhodnocuje se shora; první shoda vyhrává.",
     "edit": "Upravit",
     "delete": "Smazat",
-    "deleteTitle": "Smazat pravidlo?",
-    "deleteBody": "Opravdu smazat toto pravidlo schvalování? Tuto akci nelze vrátit.",
     "and": "AND",
     "editRule": "Upravit pravidlo",
     "ruleName": "Název (volitelně)",
@@ -2456,15 +2452,11 @@
     "noInherited": "Žádná systémová pravidla — floor je prázdný.",
     "noLinked": "Žádná globální pravidla přilinkována.",
     "unlink": "Odlinkovat",
-    "ownTitle": "Pravidla · {agent}",
     "addRule": "Přidat pravidlo",
     "noOwnRules": "Žádná vlastní pravidla — agent jede jen na systémovém flooru.",
-    "you": "Ty",
-    "notifyHint": "→ activity feed",
     "newRule": "Nové pravidlo",
     "cancel": "Zrušit",
     "saveRule": "Uložit pravidlo",
-    "saveFailed": "Uložení se nepodařilo.",
     "matchType": "Matcher",
     "matcher": {
       "tool": "Nástroj",
@@ -2516,11 +2508,10 @@
     },
     "resolveAgent": "Agent",
     "resolveCheck": "Kontrola",
-    "rowGlobal": "Globální pravidla",
-    "rowProjectOwn": "Vlastní pravidla projektu navíc",
-    "rowProjectInherits": "Dědí globální pravidla",
+    "rowGlobal": "Výchozí",
     "tableName": "Pravidla",
-    "tableCaption": "Pravidla schvalování podle rozhodnutí: deny, ask, notify, allow"
+    "tableCaption": "Pravidla schvalování podle rozhodnutí: deny, ask, notify, allow",
+    "rowDepartment": "Oddělení {department}"
   },
   "projects": {
     "title": "Projekty",

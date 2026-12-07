@@ -10,13 +10,10 @@ import { AppModule } from "../src/app.module";
 describe("Gates API (e2e)", () => {
   let app: INestApplication;
   let agentsDir: string;
-  let policyDir: string;
 
   beforeAll(async () => {
     agentsDir = await fs.mkdtemp(path.join(os.tmpdir(), "gates-agents-"));
-    policyDir = await fs.mkdtemp(path.join(os.tmpdir(), "gates-policy-"));
     process.env.AGENTS_DIR = agentsDir;
-    process.env.POLICY_DIR = policyDir;
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -36,9 +33,7 @@ describe("Gates API (e2e)", () => {
   afterAll(async () => {
     await app.close();
     await fs.rm(agentsDir, { recursive: true, force: true });
-    await fs.rm(policyDir, { recursive: true, force: true });
     delete process.env.AGENTS_DIR;
-    delete process.env.POLICY_DIR;
   });
 
   it("exposes the seeded system floor", async () => {

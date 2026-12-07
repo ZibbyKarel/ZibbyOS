@@ -45,7 +45,10 @@ is operator-owned and untouched by a merge. Block order = render order:
    Reviewed 2026-09-29 (D-021): `Department` gained a required `division`
    field; the composer does not render it, so the block is unchanged.
 5. **GATES** — the global gate rules (`gate-rules.json`), split into built-in system
-   rules and operator rules, each rule rendered as `match → decision`.
+   rules and operator rules, each rule rendered as `match → decision`. The heading
+   reads `## Gate rules — defaults (n)`: the block lists the root defaults
+   (`gateRules.list()` with no place); a company, team or project may set its own
+   autonomy actions on `/governance/autonomy`, which the note does not render.
 6. **CHANNELS** — the set of channel adapter _kinds_ ZIBBY knows how to speak
    (`IntegrationKindSchema.options` — reused rather than duplicated, since the
    live `AdapterRegistry` is an unenumerable `switch`, not a list — see the

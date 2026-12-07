@@ -7,9 +7,9 @@ import {
   type GlobalGateRule,
   type GlobalGateRuleInput,
   GlobalGateRuleSchema,
-  RETIRED_RULE_IDS,
   SYSTEM_RULES,
   actionDecision,
+  isRetiredRule,
   isSystemGateRule,
   resolveActionLevel,
 } from "@zibby/contracts";
@@ -108,7 +108,7 @@ export class GateRulesStorageService implements OnModuleInit {
     return [...system, ...branches];
   }
 
-  /** The stored operator rules; a stored computed or retired id is ignored. */
+  /** The stored operator rules; a stored computed id or an unedited retired starter rule is ignored. */
   private async readFile(): Promise<GlobalGateRule[]> {
     const raw = await fs.readFile(this.file, "utf8").catch(() => null);
     const parsed = raw === null ? null : safeJson(raw);
@@ -116,7 +116,7 @@ export class GateRulesStorageService implements OnModuleInit {
     const rules: GlobalGateRule[] = [];
     for (const item of parsed) {
       const rule = GlobalGateRuleSchema.safeParse(item);
-      if (rule.success && !isComputedGateRule(rule.data.id) && !RETIRED_RULE_IDS.has(rule.data.id))
+      if (rule.success && !isComputedGateRule(rule.data.id) && !isRetiredRule(rule.data))
         rules.push(rule.data);
     }
     return rules;
@@ -153,25 +153,6 @@ export class GateRulesStorageService implements OnModuleInit {
     await this.persist(rules.filter((r) => r.id !== id));
   }
 
-  /**
-   * Reorder the catalog by a full list of ids. `ids` must be a permutation of the
-   * current ids — a mismatch (missing/extra/unknown id) is rejected so a stale
-   * client can never silently drop or duplicate a rule.
-   */
-  async reorder(ids: string[]): Promise<GlobalGateRule[] | null> {
-    const rules = await this.list();
-    if (ids.length !== rules.length) return null;
-    const byId = new Map(rules.map((r) => [r.id, r]));
-    const next: GlobalGateRule[] = [];
-    for (const id of ids) {
-      const rule = byId.get(id);
-      if (!rule || next.includes(rule)) return null;
-      next.push(rule);
-    }
-    await this.persist(next);
-    return next;
-  }
-
   private get file(): string {
     return path.join(this.dir, FILE);
   }
@@ -184,7 +165,7 @@ export class GateRulesStorageService implements OnModuleInit {
     await ensureDir(this.dir);
     // Computed and retired rules are never stored; `system` is derived, never stored.
     const stored = rules
-      .filter((rule) => !isComputedGateRule(rule.id) && !RETIRED_RULE_IDS.has(rule.id))
+      .filter((rule) => !isComputedGateRule(rule.id) && !isRetiredRule(rule))
       .map((rule) => {
         const copy = { ...rule };
         delete copy.system;

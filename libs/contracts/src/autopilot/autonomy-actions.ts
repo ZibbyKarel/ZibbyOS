@@ -108,6 +108,38 @@ export const RETIRED_RULE_IDS: ReadonlySet<string> = new Set([
   "gr-push-main",
 ]);
 
+/** The shipped decision and match of each starter rule that is retired only while unedited. */
+const RETIRED_STOCK: Readonly<Record<string, { decision: string; match: unknown[] }>> = {
+  "gr-merge": { decision: "ask", match: [{ type: "action", action: "merge" }] },
+  "gr-deploy-work": { decision: "ask", match: [{ type: "action", action: "deploy" }] },
+  "gr-feature-push": { decision: "notify", match: [{ type: "scope", scope: "feature/*" }] },
+  "gr-big-purchase": {
+    decision: "ask",
+    match: [{ type: "threshold", metric: "purchase.amount", op: "gt", value: 500 }],
+  },
+};
+
+/** JSON with sorted object keys, so a parsed match compares equal to the stock one. */
+const canonical = (v: unknown): string =>
+  JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === "object" && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b)))
+      : x,
+  );
+
+/**
+ * Whether a stored rule is a retired starter rule to drop. `gr-push-main` always is (it became
+ * `pushBranches`, at its own decision when it was stricter). The others only while their decision
+ * and match are still the shipped ones: an operator's edit stays as an operator rule, so a
+ * retirement can never loosen it.
+ */
+export function isRetiredRule(rule: { id: string; decision: string; match: unknown[] }): boolean {
+  if (!RETIRED_RULE_IDS.has(rule.id)) return false;
+  const stock = RETIRED_STOCK[rule.id];
+  if (!stock) return true;
+  return rule.decision === stock.decision && canonical(rule.match) === canonical(stock.match);
+}
+
 /** One node's explicit choices; an absent action inherits from the node above. */
 export const AutonomyActionOverrideSchema = z
   .object(

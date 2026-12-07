@@ -67,23 +67,6 @@ describe("Gate rules catalog API (e2e)", () => {
       .expect(404);
   });
 
-  it("reorders by a full id permutation; rejects a partial list (422)", async () => {
-    const before = await request(server()).get("/api/gate-rules").expect(200);
-    const ids = before.body.rules.map((r: { id: string }) => r.id) as string[];
-    const reversed = [...ids].reverse();
-
-    const res = await request(server())
-      .post("/api/gate-rules/reorder")
-      .send({ ids: reversed })
-      .expect(200);
-    expect(res.body.rules.map((r: { id: string }) => r.id)).toEqual(reversed);
-
-    await request(server())
-      .post("/api/gate-rules/reorder")
-      .send({ ids: [ids[0]] })
-      .expect(422);
-  });
-
   it("rejects an 'ask' rule with no resolve at the contract boundary (400)", async () => {
     await request(server())
       .post("/api/gate-rules")

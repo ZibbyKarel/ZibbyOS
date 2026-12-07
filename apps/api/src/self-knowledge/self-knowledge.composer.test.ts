@@ -371,7 +371,7 @@ describe("AUTO-boundary-marker defanging (MD injection)", () => {
       /<!-- AUTO:GATES:START -->\n?([\s\S]*?)\n?<!-- AUTO:GATES:END -->/,
     );
     expect(gatesBlockMatch).not.toBeNull();
-    expect(gatesBlockMatch?.[1]).toContain("## Gate rules");
+    expect(gatesBlockMatch?.[1]).toContain("## Gate rules — defaults");
 
     // Operator prose outside AUTO blocks survives untouched.
     expect(merged).toContain("Operator prose that must survive.");

@@ -60,16 +60,6 @@ describe("GateRulesStorageService", () => {
     await expect(store.remove("missing")).rejects.toBeInstanceOf(GateRuleNotFoundError);
   });
 
-  it("reorders by a full id permutation and rejects a partial list", async () => {
-    const rules = await store.list();
-    const reversed = [...rules].reverse().map((r) => r.id);
-    const result = await store.reorder(reversed);
-    expect(result?.map((r) => r.id)).toEqual(reversed);
-    // a list that is not a permutation of the catalog is rejected
-    expect(await store.reorder([reversed[0]!])).toBeNull();
-    expect(await store.reorder([...reversed, "extra"])).toBeNull();
-  });
-
   it("persists across instances pointed at the same dir", async () => {
     const created = await store.create(allowRule);
     const reopened = new GateRulesStorageService(dir);
@@ -116,7 +106,12 @@ describe("GateRulesStorageService", () => {
         match: [{ type: "action", action: "git.push", branch: "main" }],
         decision: "allow",
       },
-      { id: "gr-merge", match: [{ type: "action", action: "merge" }], decision: "allow" },
+      {
+        id: "gr-merge",
+        match: [{ type: "action", action: "merge" }],
+        decision: "ask",
+        resolve: { type: "human" },
+      },
       {
         id: "gr-own",
         match: [{ type: "tool", tool: "read" }],
@@ -132,6 +127,47 @@ describe("GateRulesStorageService", () => {
     const written = JSON.parse(await fs.readFile(file, "utf8")) as { id: string }[];
     expect(written.map((r) => r.id)).toEqual(["gr-own", expect.stringMatching(/^gr_/)]);
     expect(written.some((r) => "system" in r)).toBe(false);
+  });
+
+  it("keeps an operator-edited retired starter rule as an operator rule (retiring never loosens)", async () => {
+    const file = path.join(dir, "gate-rules.json");
+    const stored = [
+      // stock: retired
+      {
+        id: "gr-big-purchase",
+        match: [{ type: "threshold", metric: "purchase.amount", op: "gt", value: 500 }],
+        decision: "ask",
+        resolve: { type: "human" },
+      },
+      { id: "gr-feature-push", match: [{ type: "scope", scope: "feature/*" }], decision: "notify" },
+      // edited: the operator moved deploy review to deny, and tightened the purchase threshold
+      { id: "gr-deploy-work", match: [{ type: "action", action: "deploy" }], decision: "deny" },
+      {
+        id: "gr-merge",
+        match: [{ type: "action", action: "pr.merge" }],
+        decision: "ask",
+        resolve: { type: "human" },
+      },
+      // gr-push-main always retires: it became pushBranches.main
+      {
+        id: "gr-push-main",
+        match: [{ type: "action", action: "git.push", branch: "main" }],
+        decision: "deny",
+      },
+    ];
+    await fs.writeFile(file, JSON.stringify(stored));
+    const kept = (await store.list()).filter((r) => !r.system);
+    expect(kept.map((r) => [r.id, r.decision])).toEqual([
+      ["gr-deploy-work", "deny"],
+      ["gr-merge", "ask"],
+    ]);
+    await store.create(allowRule);
+    const written = JSON.parse(await fs.readFile(file, "utf8")) as { id: string }[];
+    expect(written.map((r) => r.id)).toEqual([
+      "gr-deploy-work",
+      "gr-merge",
+      expect.stringMatching(/^gr_/),
+    ]);
   });
 
   describe("computed from the autonomy actions", () => {

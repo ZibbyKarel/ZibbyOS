@@ -540,7 +540,10 @@ Before every dispatch (immediate or from the scheduler):
 2. `BudgetService.check(projectId, now)` — checks the project's daily/weekly budget
    (see [budget.md](./budget.md) for the enforcement details; not duplicated here)
 3. Over the cap → the task moves to the **held** state:
-   - A `task`-kind `Approval` is created with `action: "spend-past-cap"`
+   - A `task`-kind `Approval` is created with `action: "spend-past-cap"`. The hold is
+     recorded against the gate floor at the task's project, resolved through
+     `AutopilotService.actionAt` (company › team › project, including a team's company),
+     so the record carries the same decision the autonomy page shows for that project
    - The operator approves it via the generic approvals surface
      (`POST /api/approvals/:id/approve` — see [approvals.md](./approvals.md)), which
      triggers the scheduler's `releaseHeld` for this task

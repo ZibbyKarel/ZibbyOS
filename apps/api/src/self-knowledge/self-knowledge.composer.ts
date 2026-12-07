@@ -184,7 +184,10 @@ function renderDepartments(departments: Department[]): string {
 }
 
 function renderGates(rules: GlobalGateRule[]): string {
-  const lines = [`## Gate rules (${rules.length})`];
+  const lines = [
+    `## Gate rules — defaults (${rules.length})`,
+    "_The root defaults; a company, team or project may set its own autonomy actions on `/governance/autonomy`._",
+  ];
   const groups: [string, GlobalGateRule[]][] = [
     ["System rules", rules.filter((r) => r.system)],
     ["Operator rules", rules.filter((r) => !r.system)],

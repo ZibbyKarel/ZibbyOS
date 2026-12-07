@@ -21,10 +21,9 @@ const systemRule409 = (error: unknown) =>
     : undefined;
 
 /**
- * Implements `gateRulesContract` — CRUD + reorder over the global gate-rule catalog
+ * Implements `gateRulesContract` — CRUD over the global gate-rule catalog
  * (the "Pravidla schvalování" page). A thin HTTP wrapper over the storage service;
- * a missing id is a 404 and a reorder that is not a permutation of the catalog is a
- * 422 (the storage layer is the single arbiter of both).
+ * a missing id is a 404 (the storage layer is the arbiter).
  *
  * NS2 F3a — no write-time harden-only 422 for department-tagged rules HERE, by
  * decision: the evaluator now lives downstream of this module (`GatesModule`
@@ -53,13 +52,6 @@ export class GateRulesController {
         const missing = await this.departments.firstMissing([body.department]);
         if (missing) return unknownDepartment422(missing);
         return { status: 201, body: await this.store.create(body) } as const;
-      },
-
-      reorderGateRules: async ({ body: { ids } }) => {
-        const rules = await this.store.reorder(ids);
-        if (!rules)
-          return { status: 422, body: { message: "ids must be a permutation of the catalog" } };
-        return { status: 200, body: { rules } };
       },
 
       updateGateRule: async ({ params: { id }, body }) => {

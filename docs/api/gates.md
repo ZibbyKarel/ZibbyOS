@@ -10,7 +10,6 @@ before it executes. It is not config, and it cannot be turned off by conversatio
 ```
 GET    /api/gate-rules           list every rule (computed rules flagged `system: true`)
 POST   /api/gate-rules           add a rule
-POST   /api/gate-rules/reorder   reorder by a full list of rule ids
 PUT    /api/gate-rules/:id       edit a rule in place (409 for a computed rule)
 DELETE /api/gate-rules/:id       remove a rule (409 for a computed rule)
 ```
@@ -59,7 +58,8 @@ project, companyId?)` builds the place for the callers:
     project's raise. An unreadable account or project gives the strictest. A personal
     account's item attributed to a project it does not serve gets the stricter of the root
     and that project;
-  - the budget guard (`spend-past-cap`, record-only), from the task's project.
+  - the budget guard (`spend-past-cap`, record-only), at the task's project via
+    `AutopilotService.actionAt`, so a team's company counts too.
 
 - **Untagged rules apply to every run.** `PolicyStorageService.floor(at)` serves them as
   the locked `source: "system"` bucket the evaluator has always called "the floor".
@@ -300,9 +300,10 @@ Delegace (subagent přes `Task`/Agent tool) probíhá uvnitř jednoho spawnutéh
 Hook klasifikuje `Task` volání na intent `{ action: "agent.delegate", scope:
 <subagent_type>, context: <zkrácený prompt> }` a pošle ho stejným
 `intent-request.json` protokolem jako Bash. Systémové pravidlo
-`floor-agent.delegate` je ve výchozím stavu `notify` (Tier 1, jen zalogováno);
-operátor ho může přesunout do jiného sloupce nebo přidat přísnější globální
-pravidlo (`gate-rules.json`, `action: agent.delegate`), které se okamžitě uplatní.
+`floor-agent.delegate` se počítá z autonomní akce `delegate` (výchozí Automat =
+`allow`); operátor ji nastavuje na stránce `/governance/autonomy` (na kořeni, firmě,
+týmu nebo projektu), nebo přidá přísnější globální pravidlo (`gate-rules.json`,
+`action: agent.delegate`), které se okamžitě uplatní.
 
 Protože delegovaný subagent běží pod identitou orchestrátoru (`AgentRunnerService.
 evaluateIntent` resolvuje pravidla podle `rec.agentId`, což je `ORCHESTRATOR_ID`),

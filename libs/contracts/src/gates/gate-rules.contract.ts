@@ -9,7 +9,7 @@ const c = initContract();
  * The global gate rules — the gates board. One list holding the built-in system
  * rules (`system: true`, not deletable) and the operator's own; untagged rules apply
  * to every run (strictest match wins), an agent's own rules can only tighten them.
- * CRUD plus `reorder` (order only matters within a department's bucket).
+ * CRUD only.
  */
 export const gateRulesContract = c.router(
   {
@@ -25,13 +25,6 @@ export const gateRulesContract = c.router(
       body: GlobalGateRuleInputSchema,
       responses: { 201: GlobalGateRuleSchema, 422: ErrorSchema },
       summary: "Add a rule to the catalog (appended to the end)",
-    },
-    reorderGateRules: {
-      method: "POST",
-      path: "/gate-rules/reorder",
-      body: z.object({ ids: z.array(GateRuleIdSchema) }),
-      responses: { 200: z.object({ rules: z.array(GlobalGateRuleSchema) }), 422: ErrorSchema },
-      summary: "Reorder the catalog by a full list of rule ids",
     },
     updateGateRule: {
       method: "PUT",

@@ -8,7 +8,8 @@ cell**; the table has no default row, and a place without a cell is `manual`.
 - `semi` (Poloautomat) — ZIBBY picks the work up and prepares it; the outcome waits for the
   operator's approval.
 - `auto` (Automat) — ZIBBY also approves its own outcome and reports it (Tier 2). A short
-  allowlist of gate `ask` classes is lifted for it; never-rules and merge are not affected.
+  allowlist of gate `ask` classes is lifted for it; never-rules and merge are not affected by
+  capability levels (merge is its own action, see _Autonomy actions_).
 
 **UI naming.** The web UI never shows "Tier 1/2/3": it shows the autonomy level name in that level's colour
 (`AutonomyLevelLabel`, `TierLevelLabel`; colours match the levels table headers, Ručně grey). Display only, tiers
