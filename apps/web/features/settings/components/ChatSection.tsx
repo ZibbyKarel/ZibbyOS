@@ -105,6 +105,7 @@ function ChatEditor({ config }: { config: SystemConfig }) {
                 />
                 <Stack direction="row" gap="50">
                   <Button
+                    aria-label={`${t("chat.persona.edit")} ${p.name}`}
                     data-testid={ChatSectionTestId.Edit}
                     disabled={readOnly}
                     icon="edit"
@@ -115,6 +116,7 @@ function ChatEditor({ config }: { config: SystemConfig }) {
                     {t("chat.persona.edit")}
                   </Button>
                   <Button
+                    aria-label={`${t("chat.persona.delete")} ${p.name}`}
                     data-testid={ChatSectionTestId.Delete}
                     disabled={readOnly}
                     icon="trash"

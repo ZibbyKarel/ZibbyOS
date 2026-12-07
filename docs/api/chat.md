@@ -658,8 +658,8 @@ change does not apply mid-way through a running `--resume` thread.
 
 **Custom personalities (todo-23):** the operator can add, edit and delete their own
 personas in `/settings`; they are stored as `SystemConfig.customPersonas`
-(`{ id, name, prompt }[]`, max 20, name ≤ 60, prompt ≤ 4000 chars, ids
-`custom-<base36 timestamp>`) and saved through the normal `PUT` of the system config — no
+(`{ id, name, prompt }[]`, max 20, trimmed name 1–60 and prompt 1–4000 chars, ids
+`custom-<base36 timestamp>`, unique and never a built-in id; `chatPersona` ≤ 80 chars) and saved through the normal `PUT` of the system config — no
 extra endpoint. A custom `prompt` replaces only the tone block; the governor stays the same.
 `resolvePersonaPrompt(config)` picks the tone: a custom persona by id → a built-in
 `CHAT_PERSONAS[id]` → `jarvis` for an unknown id (never throws). The day overview

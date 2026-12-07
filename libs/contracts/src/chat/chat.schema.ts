@@ -63,8 +63,8 @@ export type ChatPersona = z.infer<typeof ChatPersonaSchema>;
  */
 export const CustomPersonaSchema = z.object({
   id: z.string().min(1),
-  name: z.string().min(1).max(60),
-  prompt: z.string().min(1).max(4000),
+  name: z.string().trim().min(1).max(60),
+  prompt: z.string().trim().min(1).max(4000),
 });
 export type CustomPersona = z.infer<typeof CustomPersonaSchema>;
 

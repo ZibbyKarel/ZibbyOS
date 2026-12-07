@@ -173,6 +173,37 @@ describe("SystemConfigSchema custom personas (todo-23)", () => {
     expect(c.customPersonas).toEqual(customPersonas);
   });
 
+  const persona = (over: object = {}) => ({ id: "custom-abc", name: "P", prompt: "x", ...over });
+  const ok = (customPersonas: unknown[]) =>
+    SystemConfigSchema.safeParse({ customPersonas }).success;
+
+  it("rejects a custom id that collides with a built-in persona", () => {
+    expect(ok([persona({ id: "jarvis" })])).toBe(false);
+    expect(ok([persona({ id: "formal" })])).toBe(false);
+  });
+
+  it("rejects duplicate custom ids", () => {
+    expect(ok([persona(), persona({ name: "Q" })])).toBe(false);
+    expect(ok([persona(), persona({ id: "custom-def" })])).toBe(true);
+  });
+
+  it("rejects a whitespace-only name or prompt", () => {
+    expect(ok([persona({ prompt: "   " })])).toBe(false);
+    expect(ok([persona({ name: " " })])).toBe(false);
+  });
+
+  it("caps customs at 20 and the prompt at 4000 characters", () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => persona({ id: `custom-${i}` }));
+    expect(ok(many(20))).toBe(true);
+    expect(ok(many(21))).toBe(false);
+    expect(ok([persona({ prompt: "x".repeat(4000) })])).toBe(true);
+    expect(ok([persona({ prompt: "x".repeat(4001) })])).toBe(false);
+  });
+
+  it("caps chatPersona at 80 characters", () => {
+    expect(SystemConfigSchema.safeParse({ chatPersona: "x".repeat(81) }).success).toBe(false);
+  });
+
   it("rejects a custom persona with an empty name", () => {
     const customPersonas = [{ id: "custom-abc", name: "", prompt: "x" }];
     expect(SystemConfigSchema.safeParse({ customPersonas }).success).toBe(false);

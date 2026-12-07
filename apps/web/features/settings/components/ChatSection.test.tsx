@@ -58,6 +58,17 @@ describe("ChatSection", () => {
       expect(setConfig).toHaveBeenCalledWith({ body: { ...config, chatPersona: "custom-abc" } });
     });
 
+    it("names the edit and delete buttons after the persona", () => {
+      config = SystemConfigSchema.parse({ customPersonas: [pirate] });
+      render(<ChatSection />);
+      expect(screen.getByTestId(ChatSectionTestId.Edit)).toHaveAccessibleName(
+        `${cs.settings.chat.persona.edit} Pirát`,
+      );
+      expect(screen.getByTestId(ChatSectionTestId.Delete)).toHaveAccessibleName(
+        `${cs.settings.chat.persona.delete} Pirát`,
+      );
+    });
+
     it("editing a personality changes its prompt", async () => {
       config = SystemConfigSchema.parse({ customPersonas: [pirate] });
       render(<ChatSection />);

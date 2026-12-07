@@ -6,7 +6,7 @@ import {
   OpencodeTierModelsSchema,
 } from "../ai-providers/ai-providers.schema";
 import { AgentIdSchema } from "../agents/agent.schema";
-import { CustomPersonaSchema } from "../chat/chat.schema";
+import { ChatPersonaSchema, CustomPersonaSchema } from "../chat/chat.schema";
 import { ProjectIdSchema } from "../projects/project.schema";
 import { TeamIdSchema } from "../teams/team.schema";
 
@@ -229,9 +229,27 @@ export const SystemConfigSchema = z
      * restart); applies to the next conversation. Default `"jarvis"`. A built-in id
      * (`ChatPersonaSchema`) or a `customPersonas` id; an unknown id falls back to jarvis.
      */
-    chatPersona: z.string().min(1).default("jarvis"),
-    /** Operator-authored personalities (todo-23), selectable as `chatPersona`. */
-    customPersonas: z.array(CustomPersonaSchema).max(20).optional(),
+    chatPersona: z.string().min(1).max(80).default("jarvis"),
+    /**
+     * Operator-authored personalities (todo-23), selectable as `chatPersona`. Ids are
+     * unique and never shadow a built-in id.
+     */
+    customPersonas: z
+      .array(CustomPersonaSchema)
+      .max(20)
+      .superRefine((personas, ctx) => {
+        const seen = new Set<string>();
+        personas.forEach(({ id }, i) => {
+          if (ChatPersonaSchema.safeParse(id).success || seen.has(id))
+            ctx.addIssue({
+              code: "custom",
+              message: `Persona id "${id}" is a built-in or duplicate id`,
+              path: [i, "id"],
+            });
+          seen.add(id);
+        });
+      })
+      .optional(),
     /**
      * Caps the chat 3D scene for lower GPU/fan load (30 fps, no antialiasing,
      * freezes after the intro animation). Instant-apply from `/settings`. Default
