@@ -37,6 +37,25 @@ map of old→new (reversible by default).
   across machines and never filtered. Unarmed units stay visible with an "Other machine" badge
   (projects, automations, goals, dashboard goals widget), read-only and idle here. Set in
   Settings → Machine (company checkboxes; none ticked = all). Manual triggers are not filtered.
+- `instanceId` (optional uuid, todo-38) — this instance's persistent identity. Generated lazily by
+  `MachineConfigStore.ensureInstanceId()` on the first identity read (`GET /machine/identity` or
+  `/api/health`), never at boot. It reads the raw file and writes back only the keys already there
+  plus `instanceId` (the computed `cloneRoot`/`generatedRoot` defaults are not materialised);
+  concurrent first calls share one memoised id. **Not patchable**: `PUT` with `instanceId` → 400
+  (strict schema); a `PUT` of other keys keeps it, since `write()` merges over `read()`.
+- `name` (optional, `MachineNameSchema`: trimmed, 1–64 chars, todo-38) — the operator-given name of
+  this computer, set via `PUT /machine/config { name }` (first-open naming dialog, Settings →
+  Machine) and shown in the header. It can be changed but never cleared back to unset.
+
+## Instance identity (`/machine/identity`, todo-38)
+
+`GET /api/machine/identity` → `{ id, name, hostname, version? }` (`MachineIdentitySchema`): `id` is
+the `instanceId` (generated on first call), `name` is `null` until the operator names the computer
+(the web app then shows a non-dismissable naming dialog prefilled with `hostname`), `hostname` is
+`os.hostname()` without a trailing `.local`, and `version` is the running app version
+(`readAppVersion()` in `apps/api/src/shared/app-version.ts`: `ZIBBY_APP_VERSION`, else
+`apps/desktop/package.json` in the install). There is no separate write route — the name goes
+through `PUT /machine/config`. `/api/health` carries `{ id, name }` as `instance`.
 
 ## Action vocabulary (closed, grows explicitly)
 
@@ -81,6 +100,7 @@ A second resume, or resuming a lost record, is an idempotent no-op.
 POST /api/machine/actions        propose {action} → 201 record with preview (422 on guard failure)
 GET  /api/machine/actions        list records (newest-first)
 GET  /api/machine/actions/:id    a single record
+GET  /api/machine/identity       this instance's {id, name, hostname, version?} (todo-38)
 ```
 
 ## Operator input: chat tools (N5b)

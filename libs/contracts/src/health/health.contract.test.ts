@@ -125,3 +125,24 @@ describe("health schema", () => {
     ).toBe(false);
   });
 });
+
+describe("health instance identity (todo-38)", () => {
+  const payload = {
+    status: "ok",
+    uptime: 1,
+    timestamp: new Date().toISOString(),
+    claude: { ok: true },
+    departments: [],
+    watchers: [],
+  };
+
+  it("parses with and without the optional instance", () => {
+    expect(HealthSchema.safeParse(payload).success).toBe(true);
+    const instance = { id: "3f2b8c1e-4d5a-4b6c-8e9f-0a1b2c3d4e5f", name: null };
+    const parsed = HealthSchema.parse({ ...payload, instance });
+    expect(parsed.instance).toEqual(instance);
+    expect(HealthSchema.safeParse({ ...payload, instance: { id: "x", name: null } }).success).toBe(
+      false,
+    );
+  });
+});

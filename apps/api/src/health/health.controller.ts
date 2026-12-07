@@ -1,6 +1,7 @@
 import { Controller } from "@nestjs/common";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
 import { healthContract } from "@zibby/contracts";
+import { MachineConfigService } from "../machine/machine-config.service";
 import { ClaudePreflightService } from "../runner/claude-preflight.service";
 import { DepartmentHealthService } from "./department-health.service";
 import { WatcherHealthRegistry } from "./watcher-health.registry";
@@ -18,15 +19,18 @@ export class HealthController {
     private readonly preflight: ClaudePreflightService,
     private readonly departments: DepartmentHealthService,
     private readonly watchers: WatcherHealthRegistry,
+    private readonly machine: MachineConfigService,
   ) {}
 
   @TsRestHandler(healthContract)
   handler() {
     return tsRestHandler(healthContract, {
       getHealth: async () => {
-        const [claude, departments] = await Promise.all([
+        const [claude, departments, identity] = await Promise.all([
           this.preflight.probe(),
           this.departments.probeAll(),
+          // Health never fails on fs — a broken config file only drops `instance`.
+          this.machine.getIdentity().catch(() => undefined),
         ]);
         // F6c: `watchers[]` is informational — a stale watcher deliberately does
         // NOT flip the overall status to degraded in v1 (fail-open; it surfaces
@@ -41,6 +45,7 @@ export class HealthController {
             claude,
             departments,
             watchers: this.watchers.all(),
+            ...(identity ? { instance: { id: identity.id, name: identity.name } } : {}),
           },
         };
       },

@@ -6,6 +6,7 @@ import {
   MachineActionRecordSchema,
   MachineActionSchema,
   MachineConfigSchema,
+  MachineIdentitySchema,
   UpdateMachineConfigSchema,
 } from "./machine.schema";
 import { machineContract } from "./machine.contract";
@@ -82,6 +83,7 @@ describe("machineContract", () => {
       "getMachineAction",
       "getMachineConfig",
       "updateMachineConfig",
+      "getMachineIdentity",
     ]);
     expect(machineContract.proposeMachineAction.method).toBe("POST");
     expect(machineContract.proposeMachineAction.path).toBe("/api/machine/actions");
@@ -94,6 +96,11 @@ describe("machineContract", () => {
     expect(machineContract.getMachineConfig.path).toBe("/api/machine/config");
     expect(machineContract.updateMachineConfig.method).toBe("PUT");
     expect(machineContract.updateMachineConfig.path).toBe("/api/machine/config");
+  });
+
+  it("exposes GET /api/machine/identity (todo-38)", () => {
+    expect(machineContract.getMachineIdentity.method).toBe("GET");
+    expect(machineContract.getMachineIdentity.path).toBe("/api/machine/identity");
   });
 });
 
@@ -120,5 +127,31 @@ describe("MachineConfigSchema (Phase 76)", () => {
     expect(MachineConfigSchema.safeParse({ ...base, vaultPath: null }).success).toBe(false);
     expect(UpdateMachineConfigSchema.parse({ vaultPath: null })).toEqual({ vaultPath: null });
     expect(UpdateMachineConfigSchema.safeParse({ vaultPath: "" }).success).toBe(false);
+  });
+});
+
+describe("instance identity (todo-38)", () => {
+  const UUID = "3f2b8c1e-4d5a-4b6c-8e9f-0a1b2c3d4e5f";
+  const base = { cloneRoot: "/x", generatedRoot: "/y" };
+
+  it("MachineConfigSchema carries an optional uuid instanceId and a trimmed non-empty name", () => {
+    const config = { ...base, instanceId: UUID, name: "Kancelář" };
+    expect(MachineConfigSchema.parse(config)).toEqual(config);
+    expect(MachineConfigSchema.safeParse({ ...base, name: "  " }).success).toBe(false);
+    expect(MachineConfigSchema.safeParse({ ...base, instanceId: "not-a-uuid" }).success).toBe(
+      false,
+    );
+  });
+
+  it("UpdateMachineConfigSchema never accepts instanceId but accepts a name", () => {
+    expect(UpdateMachineConfigSchema.safeParse({ instanceId: UUID }).success).toBe(false);
+    expect(UpdateMachineConfigSchema.parse({ name: "Domů" })).toEqual({ name: "Domů" });
+  });
+
+  it("MachineIdentitySchema: id uuid, name nullable, hostname, optional version", () => {
+    const identity = { id: UUID, name: null, hostname: "Karels-MacBook-Pro" };
+    expect(MachineIdentitySchema.parse(identity)).toEqual(identity);
+    expect(MachineIdentitySchema.parse({ ...identity, version: "1.2.3" }).version).toBe("1.2.3");
+    expect(MachineIdentitySchema.safeParse({ ...identity, id: "x" }).success).toBe(false);
   });
 });

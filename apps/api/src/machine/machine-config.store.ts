@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { Inject, Injectable } from "@nestjs/common";
@@ -24,6 +25,8 @@ export const MACHINE_CONFIG_FILE = "MACHINE_CONFIG_FILE";
 @Injectable()
 export class MachineConfigStore {
   private readonly dir: string;
+  /** The in-flight/settled id, so concurrent first calls share one uuid. */
+  private instanceId?: Promise<string>;
 
   constructor(@Inject(MACHINE_CONFIG_FILE) private readonly file: string) {
     this.dir = path.dirname(file);
@@ -48,6 +51,8 @@ export class MachineConfigStore {
 
   /** Merge `patch` over the current config, re-validate, persist atomically. */
   async write(patch: UpdateMachineConfigInput): Promise<MachineConfig> {
+    // A write racing the first id generation must not read the file before the id lands.
+    await this.instanceId?.catch(() => undefined);
     const current = await this.read();
     const merged = { ...current, ...patch };
     if (merged.vaultPath === null) delete merged.vaultPath; // null = unset → default vault
@@ -55,5 +60,33 @@ export class MachineConfigStore {
     await ensureDir(this.dir);
     await writeFileAtomic(this.file, `${JSON.stringify(next, null, 2)}\n`);
     return next;
+  }
+
+  /**
+   * todo-38 — this instance's persistent id. Reads the RAW file (never the computed
+   * defaults), adds a fresh uuid when missing and writes back only the keys already
+   * there plus `instanceId`. Memoised; a failed write clears the memo so the next call retries.
+   */
+  ensureInstanceId(): Promise<string> {
+    this.instanceId ??= this.loadOrCreateInstanceId().catch((err: unknown) => {
+      this.instanceId = undefined;
+      throw err;
+    });
+    return this.instanceId;
+  }
+
+  private async loadOrCreateInstanceId(): Promise<string> {
+    const raw = await fs.readFile(this.file, "utf8").catch(() => null);
+    const json = raw === null ? null : safeJson(raw);
+    const keys =
+      json && typeof json === "object" && !Array.isArray(json)
+        ? (json as Record<string, unknown>)
+        : {};
+    const existing = MachineConfigSchema.shape.instanceId.safeParse(keys.instanceId);
+    if (existing.success && existing.data) return existing.data;
+    const instanceId = randomUUID();
+    await ensureDir(this.dir);
+    await writeFileAtomic(this.file, `${JSON.stringify({ ...keys, instanceId }, null, 2)}\n`);
+    return instanceId;
   }
 }

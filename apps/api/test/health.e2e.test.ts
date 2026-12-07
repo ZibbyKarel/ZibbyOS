@@ -61,6 +61,12 @@ describe("Health API (e2e) — claude available", () => {
     expect(res.body.claude.version).toContain("fake-claude");
   });
 
+  it("carries this instance's id and name (todo-38)", async () => {
+    const res = await request(app.getHttpServer()).get("/api/health").expect(200);
+    expect(res.body.instance.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(res.body.instance).toHaveProperty("name");
+  });
+
   it("carries watchers[] with every heartbeat id self-registered (F6c)", async () => {
     const res = await request(app.getHttpServer()).get("/api/health").expect(200);
     const watchers = res.body.watchers as Array<{ id: string; status: string }>;

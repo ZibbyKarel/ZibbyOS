@@ -80,4 +80,32 @@ describe("Phase 76 — GET/PUT /api/machine/config", () => {
       generatedRoot: resolveGeneratedDir(),
     });
   });
+
+  describe("GET /api/machine/identity (todo-38)", () => {
+    it("returns a uuid, null name and the hostname without .local", async () => {
+      const res = await request(app.getHttpServer()).get("/api/machine/identity");
+      expect(res.status).toBe(200);
+      expect(res.body.id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(res.body.name).toBeNull();
+      expect(res.body.hostname).toBeTruthy();
+      expect(res.body.hostname).not.toMatch(/\.local$/);
+    });
+
+    it("PUT name shows up in the identity with the same id", async () => {
+      const before = await request(app.getHttpServer()).get("/api/machine/identity");
+      const put = await request(app.getHttpServer())
+        .put("/api/machine/config")
+        .send({ name: "Kancelář" });
+      expect(put.status).toBe(200);
+      const after = await request(app.getHttpServer()).get("/api/machine/identity");
+      expect(after.body).toMatchObject({ id: before.body.id, name: "Kancelář" });
+    });
+
+    it("PUT with instanceId is rejected", async () => {
+      const put = await request(app.getHttpServer())
+        .put("/api/machine/config")
+        .send({ instanceId: "3f2b8c1e-4d5a-4b6c-8e9f-0a1b2c3d4e5f" });
+      expect(put.status).toBe(400);
+    });
+  });
 });

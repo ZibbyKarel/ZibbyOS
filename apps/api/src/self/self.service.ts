@@ -12,6 +12,7 @@ import {
 import { MachineConfigStore } from "../machine/machine-config.store";
 import { ProjectConflictError } from "../projects/projects.errors";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
+import { readAppVersion } from "../shared/app-version";
 import { installRoot, resolveDataRoot } from "../shared/data-dir";
 import {
   GIT_NETWORK_TIMEOUT_MS,
@@ -118,7 +119,6 @@ interface SelfProjectMatch {
 export class SelfService {
   private readonly log?: ScopedLogger;
   private readonly latestRelease: LatestDesktopReleaseCache;
-  private appVersionCache?: Promise<string | undefined>;
 
   constructor(
     @Optional() logger?: LoggerService,
@@ -130,21 +130,6 @@ export class SelfService {
     this.latestRelease = new LatestDesktopReleaseCache(fetchImpl ?? fetch);
   }
 
-  /** The running ZibbyOS.app version: `ZIBBY_APP_VERSION` (set by the desktop app
-   * when it spawns the API), else `apps/desktop/package.json` in the install. */
-  private appVersion(): Promise<string | undefined> {
-    const fromEnv = process.env.ZIBBY_APP_VERSION?.trim();
-    if (fromEnv) return Promise.resolve(fromEnv);
-    this.appVersionCache ??= fs
-      .readFile(path.join(this.cwd(), "apps", "desktop", "package.json"), "utf8")
-      .then((raw) => {
-        const version: unknown = (JSON.parse(raw) as { version?: unknown }).version;
-        return typeof version === "string" && version ? version : undefined;
-      })
-      .catch(() => undefined);
-    return this.appVersionCache;
-  }
-
   /** App version vs. the newest `desktop-v*` release. Never throws — a failed
    * GitHub lookup just means no update is offered. */
   private async appReleaseFields(): Promise<
@@ -153,7 +138,7 @@ export class SelfService {
       "appVersion" | "latestAppVersion" | "latestAppReleaseUrl" | "appUpdateAvailable"
     >
   > {
-    const [appVersion, latest] = await Promise.all([this.appVersion(), this.latestRelease.get()]);
+    const [appVersion, latest] = await Promise.all([readAppVersion(), this.latestRelease.get()]);
     return {
       ...(appVersion ? { appVersion } : {}),
       ...(latest ? { latestAppVersion: latest.version } : {}),

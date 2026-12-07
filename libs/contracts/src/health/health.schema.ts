@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IsoDateTimeSchema } from "../common.schema";
+import { MachineIdentitySchema } from "../machine/machine.schema";
 
 /**
  * The Claude CLI preflight verdict the health payload carries: whether a
@@ -78,5 +79,7 @@ export const HealthSchema = z.object({
   claude: ClaudeHealthSchema,
   departments: z.array(DepartmentHealthSchema),
   watchers: z.array(WatcherHealthSchema),
+  /** todo-38 — this instance's id and name; optional so older instances still parse. */
+  instance: MachineIdentitySchema.pick({ id: true, name: true }).optional(),
 });
 export type Health = z.infer<typeof HealthSchema>;

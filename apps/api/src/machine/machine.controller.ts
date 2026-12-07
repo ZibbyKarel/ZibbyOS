@@ -48,6 +48,8 @@ export class MachineController {
 
       getMachineConfig: async () => ({ status: 200, body: await this.config.getConfig() }),
 
+      getMachineIdentity: async () => ({ status: 200, body: await this.config.getIdentity() }),
+
       updateMachineConfig: async ({ body }) => {
         const updated = await this.config.updateConfig(body);
         if (body.generatedRoot && this.vault) {

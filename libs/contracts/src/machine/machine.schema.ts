@@ -107,6 +107,9 @@ export type MachineActionRecord = z.infer<typeof MachineActionRecordSchema>;
 export const ProposeMachineActionSchema = z.object({ action: MachineActionSchema });
 export type ProposeMachineActionInput = z.infer<typeof ProposeMachineActionSchema>;
 
+/** The operator-given name of this computer (todo-38) — shown in the header. */
+export const MachineNameSchema = z.string().trim().min(1).max(64);
+
 /**
  * Phase 76 — per-machine, never-synced settings (`.zibby/data/machine/config.json`,
  * gitignored). `.strict()` so an unknown key can never smuggle a fifth knob in
@@ -136,6 +139,13 @@ export const MachineConfigSchema = z
      * Missing or empty = every company belongs to this machine (backwards compatible).
      */
     companies: z.array(z.string().min(1)).optional(),
+    /**
+     * todo-38 — this instance's persistent identity, generated lazily on the first
+     * identity read and never patchable (omitted from {@link UpdateMachineConfigSchema}).
+     */
+    instanceId: z.string().uuid().optional(),
+    /** todo-38 — the operator-given name of this computer; unset until first named. */
+    name: MachineNameSchema.optional(),
   })
   .strict();
 export type MachineConfig = z.infer<typeof MachineConfigSchema>;
@@ -153,8 +163,23 @@ export function isCompanyArmed(
 }
 
 /** Body accepted by `updateMachineConfig` — partial patch merged over the current config. */
-export const UpdateMachineConfigSchema = MachineConfigSchema.partial().extend({
-  /** `null` removes the key (back to the default vault). */
-  vaultPath: z.string().min(1).nullable().optional(),
-});
+export const UpdateMachineConfigSchema = MachineConfigSchema.omit({ instanceId: true })
+  .partial()
+  .extend({
+    /** `null` removes the key (back to the default vault). */
+    vaultPath: z.string().min(1).nullable().optional(),
+  });
 export type UpdateMachineConfigInput = z.infer<typeof UpdateMachineConfigSchema>;
+
+/**
+ * `GET /machine/identity` (todo-38) — who this ZibbyOS instance is. `name` is `null`
+ * until the operator names the computer; `hostname` (without `.local`) prefills that
+ * prompt; `version` is the running app version when known.
+ */
+export const MachineIdentitySchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().nullable(),
+  hostname: z.string(),
+  version: z.string().optional(),
+});
+export type MachineIdentity = z.infer<typeof MachineIdentitySchema>;

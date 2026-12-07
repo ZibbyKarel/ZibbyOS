@@ -4,6 +4,7 @@ import { ErrorSchema } from "../common.schema";
 import {
   MachineActionRecordSchema,
   MachineConfigSchema,
+  MachineIdentitySchema,
   ProposeMachineActionSchema,
   UpdateMachineConfigSchema,
 } from "./machine.schema";
@@ -52,6 +53,12 @@ export const machineContract = c.router(
       body: UpdateMachineConfigSchema,
       responses: { 200: MachineConfigSchema },
       summary: "Patch THIS machine's per-machine config (Phase 76)",
+    },
+    getMachineIdentity: {
+      method: "GET",
+      path: "/machine/identity",
+      responses: { 200: MachineIdentitySchema },
+      summary: "THIS instance's identity: persistent id, operator-given name, hostname (todo-38)",
     },
   },
   { pathPrefix: "/api", strictStatusCodes: true },

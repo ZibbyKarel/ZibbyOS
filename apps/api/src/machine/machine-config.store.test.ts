@@ -77,4 +77,31 @@ describe("MachineConfigStore (Phase 76 — per-machine, gitignored config)", () 
     expect(cleared).toEqual(DEFAULTS);
     expect(JSON.parse(await fs.readFile(file, "utf8"))).not.toHaveProperty("vaultPath");
   });
+
+  describe("ensureInstanceId (todo-38)", () => {
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+    const onDisk = async (): Promise<unknown> => JSON.parse(await fs.readFile(file, "utf8"));
+
+    it("generates a uuid once on a missing file and writes only that key (no computed defaults)", async () => {
+      const id = await store.ensureInstanceId();
+      expect(id).toMatch(UUID_RE);
+      expect(await store.ensureInstanceId()).toBe(id);
+      expect(await new MachineConfigStore(file).ensureInstanceId()).toBe(id);
+      expect(await onDisk()).toEqual({ instanceId: id });
+    });
+
+    it("concurrent first calls share one id", async () => {
+      const [a, b] = await Promise.all([store.ensureInstanceId(), store.ensureInstanceId()]);
+      expect(a).toBe(b);
+      expect(await onDisk()).toEqual({ instanceId: a });
+    });
+
+    it("keeps an existing file's keys and a name patch keeps the id", async () => {
+      await fs.writeFile(file, JSON.stringify({ cloneRoot: "/legacy", name: "Kancelář" }), "utf8");
+      const id = await store.ensureInstanceId();
+      expect(await onDisk()).toEqual({ cloneRoot: "/legacy", name: "Kancelář", instanceId: id });
+      await store.write({ name: "Domů" });
+      expect(await store.read()).toMatchObject({ instanceId: id, name: "Domů" });
+    });
+  });
 });

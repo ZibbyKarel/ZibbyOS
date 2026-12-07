@@ -1,5 +1,7 @@
+import * as os from "node:os";
 import { Injectable } from "@nestjs/common";
-import type { MachineConfig, UpdateMachineConfigInput } from "@zibby/contracts";
+import type { MachineConfig, MachineIdentity, UpdateMachineConfigInput } from "@zibby/contracts";
+import { readAppVersion } from "../shared/app-version";
 import { MachineConfigStore } from "./machine-config.store";
 
 /**
@@ -18,5 +20,20 @@ export class MachineConfigService {
 
   async updateConfig(patch: UpdateMachineConfigInput): Promise<MachineConfig> {
     return this.store.write(patch);
+  }
+
+  /** todo-38 — id (generated on first call), operator-given name, hostname, app version. */
+  async getIdentity(): Promise<MachineIdentity> {
+    const [id, config, version] = await Promise.all([
+      this.store.ensureInstanceId(),
+      this.store.read(),
+      readAppVersion(),
+    ]);
+    return {
+      id,
+      name: config.name ?? null,
+      hostname: os.hostname().replace(/\.local$/, ""),
+      ...(version ? { version } : {}),
+    };
   }
 }

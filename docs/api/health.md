@@ -8,13 +8,13 @@ Claude CLI preflight into one readiness payload.
 
 ## Pieces
 
-| Piece      | File                                               | Role                                                                                                                                      |
-| ---------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Contract   | `libs/contracts/src/health/health.schema.ts`       | `HealthSchema`, `DepartmentHealthSchema` (`name`/`status`/`detail`), `ClaudeHealthSchema`                                                 |
-| Contract   | `libs/contracts/src/health/health.contract.ts`     | `healthContract` — `getHealth` under `/api/health`, kept separate from the agents resource since it's a cross-cutting operational concern |
-| Service    | `apps/api/src/health/department-health.service.ts` | `DepartmentHealthService.probeAll()` — probes vault, integrations, scheduler concurrently                                                 |
-| Controller | `apps/api/src/health/health.controller.ts`         | implements `healthContract`; also calls the Claude CLI preflight probe                                                                    |
-| Module     | `apps/api/src/health/health.module.ts`             | imports `ClaudeRunModule`, `MemoryModule`, `IntegrationsModule`, `AutomationsModule` for their exported probe targets                     |
+| Piece      | File                                               | Role                                                                                                                                                                     |
+| ---------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Contract   | `libs/contracts/src/health/health.schema.ts`       | `HealthSchema`, `DepartmentHealthSchema` (`name`/`status`/`detail`), `ClaudeHealthSchema`                                                                                |
+| Contract   | `libs/contracts/src/health/health.contract.ts`     | `healthContract` — `getHealth` under `/api/health`, kept separate from the agents resource since it's a cross-cutting operational concern                                |
+| Service    | `apps/api/src/health/department-health.service.ts` | `DepartmentHealthService.probeAll()` — probes vault, integrations, scheduler concurrently                                                                                |
+| Controller | `apps/api/src/health/health.controller.ts`         | implements `healthContract`; also calls the Claude CLI preflight probe                                                                                                   |
+| Module     | `apps/api/src/health/health.module.ts`             | imports `ClaudeRunModule`, `MemoryModule`, `IntegrationsModule`, `AutomationsModule` for their exported probe targets, and the leaf `MachineConfigModule` for `instance` |
 
 ## Flow
 
@@ -50,3 +50,7 @@ from an absence of data — a broken department shows up as its own named, `down
   `claude` is `{ ok, version?, reason? }` from the CLI preflight and `departments`
   is the array of `{ name, status, detail? }` rows from `probeAll()` (currently
   `backend`, `vault`, `integrations`, `scheduler`).
+  Optional `instance: { id, name }` (todo-38) — this ZibbyOS instance's persistent id and
+  operator-given name (`null` until named), from `MachineConfigService.getIdentity()`. The first
+  health read may generate the id; a failing config file only drops the field, never the health
+  response. Optional so older instances' payloads still parse.

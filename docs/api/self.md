@@ -40,7 +40,8 @@ Reads local git state in `installRoot()`:
   throws.
 - App release (also for a non-git install): `appVersion` is `ZIBBY_APP_VERSION`
   (the desktop app passes `app.getVersion()` when it spawns the API), else the
-  `version` of `apps/desktop/package.json` under `installRoot()`.
+  `version` of `apps/desktop/package.json` under `installRoot()` (`readAppVersion()`,
+  `apps/api/src/shared/app-version.ts`, shared with `GET /machine/identity`).
   `latestAppVersion` / `latestAppReleaseUrl` are the highest non-draft,
   non-prerelease `desktop-v*` release from
   `api.github.com/repos/ZibbyKarel/ZibbyOS/releases?per_page=30`, cached in
