@@ -54,11 +54,11 @@ import { ZibbyOverlayTopBar } from "./topbar/ZibbyOverlayTopBar";
 import {
   DROP_LABEL_KEY,
   ZIBBY_VOICE_MESSAGE_KEYS,
-  type ZibbyOrbState,
   type ZibbyOverlayPhase,
   deriveOrbState,
   orbStateLabelKey,
 } from "./voice/orbState";
+import { orbStateTone } from "./voice/orbTone";
 import { useSpaceToTalk } from "./voice/useSpaceToTalk";
 import { type ZibbyVoice, useZibbyVoice } from "./voice/useZibbyVoice";
 
@@ -111,22 +111,6 @@ function latestCanvasWidget(messages: ChatMessage[], id?: string) {
 
 /** How long the orb shows `done` / `error` after a turn ends. */
 const TRANSIENT_MS = 1500;
-
-/** Orb state → the status dot of the status line (the design's `.zstl .dot`). */
-const STATUS_DOT_TONE = {
-  needs: "blocked",
-  error: "error",
-  done: "done",
-  work: "working",
-  think: "working",
-  search: "thinking",
-} as const satisfies Partial<Record<ZibbyOrbState, string>>;
-
-/** `listen` is also the idle-open state, so its dot only lights while the mic is live. */
-function statusDotTone(state: ZibbyOrbState, micLive: boolean) {
-  if (state === "listen") return micLive ? "thinking" : "idle";
-  return state in STATUS_DOT_TONE ? STATUS_DOT_TONE[state as keyof typeof STATUS_DOT_TONE] : "idle";
-}
 
 /**
  * The Zibby overlay, mounted once in `AppShell` inside `ChatProvider` — it replaces the old chat
@@ -779,7 +763,7 @@ export function ZibbyHost() {
       sideRatio={canvasRatio}
       status={
         <>
-          <StatusDot tone={statusDotTone(orbState, voice.listening)} />
+          <StatusDot tone={orbStateTone(orbState, voice.listening)} />
           <span data-testid={ZibbyHostTestId.Status}>{statusText}</span>
         </>
       }
