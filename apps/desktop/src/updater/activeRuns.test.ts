@@ -1,3 +1,4 @@
+import { createServer } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { countBusyRuns, fetchBusyRunCount } from "./activeRuns";
 
@@ -46,8 +47,21 @@ describe("fetchBusyRunCount", () => {
     await expect(fetchBusyRunCount("http://api")).rejects.toThrow(/500/);
   });
 
-  it("counts an unreachable API as zero", async () => {
+  it("counts a refused connection (API not running) as zero", async () => {
+    const server = createServer();
+    const port = await new Promise<number>((resolve) =>
+      server.listen(0, "127.0.0.1", () => resolve((server.address() as { port: number }).port)),
+    );
+    await new Promise((r) => server.close(r));
+    // Real fetch: localhost resolves to both families, so the cause is an AggregateError.
+    expect(await fetchBusyRunCount(`http://localhost:${port}`, "tok")).toBe(0);
+    expect(await fetchBusyRunCount(`http://127.0.0.1:${port}`, "tok")).toBe(0);
+  });
+
+  it("treats a timeout or any other network failure as unknown, not zero", async () => {
+    stubFetch(new DOMException("The operation timed out.", "TimeoutError"));
+    await expect(fetchBusyRunCount("http://api", "tok")).rejects.toThrow(/timed out/);
     stubFetch(new TypeError("fetch failed"));
-    expect(await fetchBusyRunCount("http://api", "tok")).toBe(0);
+    await expect(fetchBusyRunCount("http://api", "tok")).rejects.toThrow(/fetch failed/);
   });
 });

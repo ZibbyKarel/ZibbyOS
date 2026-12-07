@@ -239,7 +239,7 @@ function createWindow(): void {
     else if (direction === "right") navigate("forward");
   });
   findInWindow = attachFindBar(mainWindow);
-  routeExternalLinks(mainWindow, WEB_ORIGIN);
+  routeExternalLinks(mainWindow, WEB_ORIGIN, new URL(API_BASE_URL).origin);
   guardCanvasFrames(mainWindow, CANVAS_PORT);
   attachWebView(mainWindow);
   void mainWindow.loadURL(`${WEB_ORIGIN}/`);

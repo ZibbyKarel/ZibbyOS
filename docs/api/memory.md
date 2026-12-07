@@ -354,8 +354,11 @@ granted the seeded `zibby-entities` MCP server row:
   storage hiccup logs and returns `[]`.
 - `recall_memory {query}` — the same vault search as the chat MCP's tool (see below).
 
-Unlike the chat MCP, this endpoint is not scoped to a chat conversation and carries
-no `ChatMcpAuthGuard`-style auth of its own.
+Unlike the chat MCP, this endpoint is not scoped to a chat conversation. `POST` sits
+behind `KbMcpAuthGuard` (run bearer + loopback peer, todo-39): `seedEntitiesServer`
+writes the current run bearer into the `zibby-entities` credential on every boot, so a
+run's `--mcp-config` carries `Authorization: Bearer …`. The route is exempt from the
+instance token (`docs/api/instance-auth.md`) but never open.
 
 ### Shared recall helper
 

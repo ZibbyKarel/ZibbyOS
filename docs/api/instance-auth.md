@@ -63,3 +63,19 @@ When no token can be resolved they answer `503`, never an empty token or cookie.
   allow-list and by `CSP: sandbox` on served chat files.
 - Like the operator token, the instance token is no boundary against the same OS user:
   anything running as that user can read `~/.config/zibby/instance-token`.
+- The cookie is host-only on `localhost`, and cookies ignore ports. With
+  `SameSite=Strict` it is still sent to **every** `http://localhost:*` server the app
+  window requests, because those are same-site. Agent-authored content rendered in the
+  window (a chat markdown image, a page-panel iframe) that points at an agent-run
+  localhost listener hands that listener the token. This is inside the same-OS-user
+  ceiling above: such an agent can read the token file anyway, and the token only
+  restores pre-#39 access; the operator token still gates the inner layer.
+- One token per `localhost`. Because cookies ignore ports, the packaged app (4333) and
+  the dev API (3333) must resolve the same token, which they do by default (the
+  per-user file). Setting `ZIBBY_INSTANCE_TOKEN` for only one of them (for example in
+  `apps/api/.env`) makes the two `zibby_instance` cookies overwrite each other in one
+  browser, and each side keeps re-locking the other.
+- `POST /api/memory/mcp` uses `KbMcpAuthGuard`, which accepts the chat bearer as well
+  as the run bearer, and the controller ignores which one matched. That is wider than
+  needed but harmless: chat MCP configs never mount `zibby-entities`, and run-facing
+  recall is global-only.

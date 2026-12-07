@@ -194,7 +194,8 @@ async function offerUpdate(update: AvailableUpdate, confirmed: boolean): Promise
   await installWhenSafe(update, bundle, nextBundle);
 }
 
-async function installWhenSafe(
+/** Exported for tests. */
+export async function installWhenSafe(
   update: AvailableUpdate,
   bundle: string,
   nextBundle: string,
@@ -205,14 +206,21 @@ async function installWhenSafe(
   try {
     busy = await fetchBusyRunCount(apiBaseUrl, token);
   } catch (err) {
-    // The API answered but refused: running runs are unknown, so never install blind.
-    phase = "idle";
-    log(`not installing ${update.version}: ${String(err)}`);
-    await showBox({
-      type: "error",
-      message: `Couldn't check for running runs, so ZibbyOS ${update.version} was not installed`,
-      detail: err instanceof Error ? err.message : String(err),
+    // Running runs are unknown, so never install blind; the operator may still choose to.
+    log(`run check failed before installing ${update.version}: ${String(err)}`);
+    const choice = await showBox({
+      type: "warning",
+      buttons: ["Install Anyway", "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+      message: `Couldn't check for running runs`,
+      detail: `Installing ZibbyOS ${update.version} now may interrupt runs in progress.\n\n${err instanceof Error ? err.message : String(err)}`,
     });
+    if (choice === 0) {
+      await install(update, bundle, nextBundle);
+      return;
+    }
+    phase = "idle";
     return;
   }
   if (busy === 0) {
@@ -239,15 +247,21 @@ async function installWhenSafe(
 
   phase = "waiting-for-runs";
   log(`waiting for ${busy} run(s) before installing ${update.version}`);
+  // Log a failing check once per state change, not every poll.
+  let lastFailure: string | undefined;
   const timer = setInterval(() => {
     void fetchBusyRunCount(apiBaseUrl, token).then(
       async (count) => {
+        lastFailure = undefined;
         if (count > 0 || phase !== "waiting-for-runs") return;
         clearInterval(timer);
         await install(update, bundle, nextBundle);
       },
       // Unknown is not zero: keep waiting for the next poll.
-      (err: unknown) => log(`run check refused while waiting: ${String(err)}`),
+      (err: unknown) => {
+        if (String(err) !== lastFailure) log(`run check refused while waiting: ${String(err)}`);
+        lastFailure = String(err);
+      },
     );
   }, RUN_POLL_INTERVAL_MS);
 }
