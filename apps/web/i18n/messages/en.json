@@ -2810,15 +2810,7 @@
       "title": "Company projects",
       "empty": "No projects link to this company yet — set it on a project's detail page.",
       "addExisting": "Add existing project",
-      "add": "Add project",
-      "linkDialog": {
-        "title": "Add existing project",
-        "subtitle": "link to this company",
-        "selectLabel": "Project",
-        "placeholder": "Pick a project…",
-        "confirm": "Link",
-        "noCandidates": "No other project to link — every project already belongs to this company."
-      }
+      "add": "Add project"
     },
     "allTasksLink": "All tasks for this company →",
     "contactsTitle": "Contacts",
@@ -5650,7 +5642,6 @@
       },
       "caps": {
         "title": "Budget caps",
-        "edit": "Edit caps",
         "runs": "Runs",
         "spend": "Spend (USD)",
         "daily": "Daily",
@@ -5696,6 +5687,10 @@
       "feed": {
         "title": "Recently updated knowledge"
       }
+    },
+    "inline": {
+      "descPlaceholder": "Add a description…",
+      "noCandidates": "No other project to add"
     }
   },
   "goals": {

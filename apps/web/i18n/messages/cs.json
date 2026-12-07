@@ -2810,15 +2810,7 @@
       "title": "Projekty firmy",
       "empty": "Zatím na tuto firmu neodkazuje žádný projekt — nastav ji na detailu projektu.",
       "addExisting": "Přidat existující projekt",
-      "add": "Přidat projekt",
-      "linkDialog": {
-        "title": "Přidat existující projekt",
-        "subtitle": "propojit s touto firmou",
-        "selectLabel": "Projekt",
-        "placeholder": "Vyber projekt…",
-        "confirm": "Propojit",
-        "noCandidates": "Žádný jiný projekt k propojení — všechny už patří k této firmě."
-      }
+      "add": "Přidat projekt"
     },
     "allTasksLink": "Všechny úkoly této firmy →",
     "contactsTitle": "Kontakty",
@@ -5650,7 +5642,6 @@
       },
       "caps": {
         "title": "Limity rozpočtu",
-        "edit": "Upravit limity",
         "runs": "Běhy",
         "spend": "Útrata (USD)",
         "daily": "Denně",
@@ -5696,6 +5687,10 @@
       "feed": {
         "title": "Nedávno aktualizované znalosti"
       }
+    },
+    "inline": {
+      "descPlaceholder": "Přidat popis…",
+      "noCandidates": "Žádný další projekt k přidání"
     }
   },
   "goals": {

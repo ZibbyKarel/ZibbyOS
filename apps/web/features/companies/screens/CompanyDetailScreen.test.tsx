@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { ConfirmDeleteButtonTestId, ContactRowTestId } from "@zibby/design-system";
+import {
+  ConfirmDeleteButtonTestId,
+  ContactRowTestId,
+  MenuButtonTestId,
+} from "@zibby/design-system";
 import type { Company } from "@zibby/contracts";
-import { renderWithProviders as render, screen } from "../../../test/render";
+import { fireEvent, renderWithProviders as render, screen } from "../../../test/render";
+import { CompanyCapsPanelTestId } from "../components/CompanyCapsPanel";
 import { CompanyDetailScreen } from "./CompanyDetailScreen";
 
 const company: Company = {
@@ -18,14 +23,16 @@ const deleteMutate = vi.fn();
 const updateProjectMutate = vi.fn();
 const replace = vi.fn();
 const push = vi.fn();
+let updatePending = false;
 
 vi.mock("../queries", () => ({
   useCompanyQuery: () => ({ data: company, isPending: false, isError: false }),
+  useCompaniesQuery: () => ({ data: [company, { id: "globex", name: "Globex" }] }),
 }));
 
 vi.mock("../mutations", () => ({
   useCreateCompanyMutation: () => ({ mutate: createMutate, isPending: false }),
-  useUpdateCompanyMutation: () => ({ mutate: updateMutate, isPending: false }),
+  useUpdateCompanyMutation: () => ({ mutate: updateMutate, isPending: updatePending }),
   useDeleteCompanyMutation: () => ({ mutate: deleteMutate, isPending: false }),
 }));
 
@@ -56,6 +63,7 @@ beforeEach(() => {
   replace.mockReset();
   push.mockReset();
   projects = [];
+  updatePending = false;
 });
 
 describe("CompanyDetailScreen (ZB-06)", () => {
@@ -65,16 +73,47 @@ describe("CompanyDetailScreen (ZB-06)", () => {
     expect(screen.getByTestId(ContactRowTestId.Name)).toHaveTextContent("Jana");
   });
 
-  it("saves the core record via the update mutation", async () => {
+  it("renames the company in place (no edit button, no edit form)", async () => {
     render(<CompanyDetailScreen companyId="acme" />);
-    await userEvent.click(screen.getByTestId("entity-edit"));
-    await userEvent.click(screen.getByTestId("save-basics"));
-    expect(updateMutate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: { id: "acme" },
-        body: expect.objectContaining({ name: "Acme", desc: "Klient" }),
-      }),
-    );
+    expect(screen.queryByTestId("entity-edit")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("save-basics")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("company-name"));
+    const input = screen.getByTestId("company-name-input");
+    await userEvent.clear(input);
+    await userEvent.type(input, "New{Enter}");
+    expect(updateMutate).toHaveBeenCalledTimes(1);
+    expect(updateMutate).toHaveBeenCalledWith({ params: { id: "acme" }, body: { name: "New" } });
+  });
+
+  it("saves the description on blur", async () => {
+    render(<CompanyDetailScreen companyId="acme" />);
+    await userEvent.click(screen.getByTestId("company-desc"));
+    const input = screen.getByTestId("company-desc-input");
+    await userEvent.clear(input);
+    await userEvent.type(input, "Freight");
+    fireEvent.blur(input);
+    expect(updateMutate).toHaveBeenCalledWith({
+      params: { id: "acme" },
+      body: { desc: "Freight" },
+    });
+  });
+
+  it("links an existing project from the + menu, showing its current owner", async () => {
+    projects = [{ id: "other", name: "Other Project", path: "~/p/other", companyId: "globex" }];
+    render(<CompanyDetailScreen companyId="acme" />);
+    await userEvent.click(screen.getByTestId(MenuButtonTestId.Trigger));
+    expect(screen.getByTestId(`${MenuButtonTestId.Description}-other`)).toHaveTextContent("Globex");
+    await userEvent.click(screen.getByText("Other Project"));
+    expect(updateProjectMutate).toHaveBeenCalledWith({
+      params: { id: "other" },
+      body: { companyId: "acme" },
+    });
+  });
+
+  it("locks the cap cells while a company update is pending", () => {
+    updatePending = true;
+    render(<CompanyDetailScreen companyId="acme" />);
+    expect(screen.getByTestId(`${CompanyCapsPanelTestId.Cap}-daily-runs`)).toBeDisabled();
   });
 
   it("lists projects whose companyId matches this company, navigating on row click", async () => {

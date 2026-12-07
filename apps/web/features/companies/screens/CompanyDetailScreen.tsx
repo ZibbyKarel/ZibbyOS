@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import type { Route } from "next";
-import type { ProjectPerson } from "@zibby/contracts";
+import type { ProjectPerson, UpdateCompanyInput } from "@zibby/contracts";
 import {
   BudgetGauge,
   Button,
@@ -16,6 +16,7 @@ import {
   EntityHeader,
   EntityLogo,
   Grid,
+  InlineEditableText,
   Panel,
   Row,
   Stack,
@@ -41,19 +42,20 @@ import { accountHref } from "../../integrations/accountHref";
 import { useEntityT } from "../../entity/useEntityT";
 import { projectRunStats } from "../../projects/projectRunStats";
 import { useBudgetQuery, useProjectsQuery } from "../../projects";
+import { useUpdateProjectMutation } from "../../projects/mutations";
+import { EditableEntityLogo } from "../../../components/EntityLogoField/EditableEntityLogo";
 import { CompanyAboutPanel } from "../components/CompanyAboutPanel";
 import { CompanyCapsPanel, formatUsd } from "../components/CompanyCapsPanel";
 import { CompanyProjectsPanel } from "../components/CompanyProjectsPanel";
 import { companyUsage, pctOf } from "../companyUsage";
 import { type CompanyBasicsBody, CompanyBasicsPanel } from "../components/CompanyBasicsPanel";
 import { CompanyIntegrationsPanel } from "../components/CompanyIntegrationsPanel";
-import { LinkProjectDialog } from "../components/LinkProjectDialog";
 import {
   useCreateCompanyMutation,
   useDeleteCompanyMutation,
   useUpdateCompanyMutation,
 } from "../mutations";
-import { useCompanyQuery } from "../queries";
+import { useCompaniesQuery, useCompanyQuery } from "../queries";
 
 const COMPANY_TABS = ["overview", "integrations"] as const;
 type CompanyTab = (typeof COMPANY_TABS)[number];
@@ -78,22 +80,22 @@ export function CompanyDetailScreen({ companyId }: CompanyDetailScreenProps) {
   const id = companyId ?? "";
 
   const companyQ = useCompanyQuery(id, { enabled: !isNew });
+  const companiesQ = useCompaniesQuery();
   const projectsQ = useProjectsQuery();
   const teamsQ = useTeamsQuery();
   const integrationsQ = useIntegrationsQuery();
   const budgetQ = useBudgetQuery();
   const { runs } = useRunsQuery();
   const [now] = useState(() => Date.now());
-  const [editing, setEditing] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const createCompany = useCreateCompanyMutation();
   const updateCompany = useUpdateCompanyMutation();
   const deleteCompany = useDeleteCompanyMutation();
+  const updateProject = useUpdateProjectMutation();
 
   const [people, setPeople] = useState<ProjectPerson[] | null>(null);
   const [newContactName, setNewContactName] = useState("");
   const [newContactRole, setNewContactRole] = useState("");
-  const [linkingProject, setLinkingProject] = useState(false);
   // `?tab=integrations` deep-links the tab (the integration detail page's back link).
   const searchParams = useSearchParams();
   const [tab, setTab] = useState<CompanyTab>(
@@ -114,8 +116,12 @@ export function CompanyDetailScreen({ companyId }: CompanyDetailScreenProps) {
         { onSuccess: () => router.replace(`/companies/${newId}` as Route) },
       );
     } else {
-      updateCompany.mutate({ params: { id }, body });
+      update(body);
     }
+  }
+
+  function update(body: UpdateCompanyInput) {
+    updateCompany.mutate({ params: { id }, body });
   }
 
   function persistPeople(next: ProjectPerson[]) {
@@ -200,15 +206,6 @@ export function CompanyDetailScreen({ companyId }: CompanyDetailScreenProps) {
           <EntityHeader
             actions={
               <Row gap="100">
-                <Button
-                  data-testid="entity-edit"
-                  icon="edit"
-                  intent="ghost"
-                  onClick={() => setEditing((v) => !v)}
-                  size="sm"
-                >
-                  {te("company.edit")}
-                </Button>
                 <ConfirmDeleteButton
                   confirmLabel={t("deleteTitle")}
                   label={t("delete")}
@@ -250,10 +247,35 @@ export function CompanyDetailScreen({ companyId }: CompanyDetailScreenProps) {
                 </Typography>
               </>
             }
-            lede={company.desc}
-            mark={<EntityLogo initials={initials} src={company.logo} />}
+            lede={
+              <InlineEditableText
+                multiline
+                ariaLabel={t("fields.desc")}
+                data-testid="company-desc"
+                onSave={(desc) => update({ desc })}
+                placeholder={te("inline.descPlaceholder")}
+                value={company.desc ?? ""}
+              />
+            }
+            mark={
+              <EditableEntityLogo
+                onChange={(logo) => update({ logo })}
+                radius="logo"
+                src={company.logo}
+              >
+                <EntityLogo initials={initials} src={company.logo} />
+              </EditableEntityLogo>
+            }
             summary={summary}
-            title={company.name}
+            title={
+              <InlineEditableText
+                required
+                ariaLabel={t("fields.name")}
+                data-testid="company-name"
+                onSave={(name) => update({ name })}
+                value={company.name}
+              />
+            }
             variant="company"
           />
         )}
@@ -280,7 +302,7 @@ export function CompanyDetailScreen({ companyId }: CompanyDetailScreenProps) {
           </Stack>
         )}
 
-        {(isNew || (tab === "overview" && editing)) && (
+        {isNew && (
           <CompanyBasicsPanel
             company={company}
             isNew={isNew}
@@ -314,9 +336,15 @@ export function CompanyDetailScreen({ companyId }: CompanyDetailScreenProps) {
             <Grid gap="250" sidebar="right">
               <Stack gap="250">
                 <CompanyProjectsPanel
+                  candidates={(projectsQ.data ?? []).filter((p) => p.companyId !== id)}
                   companyId={id}
+                  companyNames={Object.fromEntries(
+                    (companiesQ.data ?? []).map((c) => [c.id, c.name]),
+                  )}
                   integrations={allIntegrations}
-                  onAddExisting={() => setLinkingProject(true)}
+                  onLink={(pid) =>
+                    updateProject.mutate({ params: { id: pid }, body: { companyId: id } })
+                  }
                   onOpen={(pid) => router.push(`/projects/${pid}` as Route)}
                   projects={memberProjects}
                   runs30d={runs30d}
@@ -378,7 +406,13 @@ export function CompanyDetailScreen({ companyId }: CompanyDetailScreenProps) {
               </Stack>
 
               <Stack gap="250">
-                <CompanyCapsPanel onEdit={() => setEditing(true)} t={te} usage={usage} />
+                <CompanyCapsPanel
+                  budget={company.budget}
+                  onSaveBudget={(budget) => update({ budget })}
+                  saving={updateCompany.isPending}
+                  t={te}
+                  usage={usage}
+                />
                 <CompanyAboutPanel
                   onOpenTasks={() => router.push(runsListHref({ company: id }) as Route)}
                   slug={id}
@@ -392,9 +426,6 @@ export function CompanyDetailScreen({ companyId }: CompanyDetailScreenProps) {
         )}
       </Stack>
 
-      {linkingProject && (
-        <LinkProjectDialog companyId={id} onClose={() => setLinkingProject(false)} />
-      )}
       {connecting && company && (
         <ConnectWizardSheet
           inheritingCount={memberProjects.length}

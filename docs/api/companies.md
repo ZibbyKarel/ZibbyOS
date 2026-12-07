@@ -80,10 +80,12 @@ effect, then deletes.
   injects `CompaniesStorageService` to resolve a project's `companyId` into
   its effective people/budget/integrations at read time. See `docs/api/projects.md`.
 - **Web** — `apps/web/features/companies/` is the data layer (`queries/`,
-  `mutations/`), consumed by `DetailScreen.tsx` (company profile: basics panel,
-  people roster editor, and a "member projects" reverse lookup — every project
-  whose `companyId` points at this company, filtered client-side over the
-  already-fetched project list) and `Screen.tsx` (the company list). The web
+  `mutations/`), consumed by `DetailScreen.tsx` (company profile: in-place editing
+  (header name/description/logo + the budget caps, each a one-key PATCH; a cap edit
+  sends the whole merged `budget`), basics panel only on `/companies/new`, people
+  roster editor, and a "member projects" reverse lookup — every project whose
+  `companyId` points at this company, filtered client-side over the already-fetched
+  project list; the "+" menu links another project to it) and `Screen.tsx` (the company list). The web
   index (`apps/web/features/companies/index.ts`) deliberately never re-exports
   the screens — only the query/mutation hooks — mirroring `features/projects`,
   so importing the data layer never drags in the view graph.

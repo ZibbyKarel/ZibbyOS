@@ -1,23 +1,23 @@
 "use client";
 
 import {
-  Button,
   Chip,
   DataTable,
   type DataTableColumn,
   IconTile,
+  MenuButton,
   Panel,
   Row,
   Typography,
 } from "@zibby/design-system";
 import type { Integration, Project } from "@zibby/contracts";
+import { linkMenuItems } from "../../entity/linkMenuItems";
 import { type EntityT } from "../../entity/useEntityT";
 import { projectMarks } from "../../integrations/connectionsModel";
 import { sourceIcon } from "../../integrations/kindIcon";
 
 export enum CompanyProjectsPanelTestId {
   Root = "company-projects-panel",
-  Add = "company-projects-add",
 }
 
 interface Row_ {
@@ -38,7 +38,11 @@ export interface CompanyProjectsPanelProps {
   runs30d: Record<string, number>;
   t: EntityT;
   onOpen: (projectId: string) => void;
-  onAddExisting: () => void;
+  /** Projects not linked to this company yet — the "+" menu. */
+  candidates: Project[];
+  /** Company names by id: a candidate shows its current owner (one click moves it). */
+  companyNames: Record<string, string>;
+  onLink: (projectId: string) => void;
 }
 
 /** The "Projects" table of the company page: team, repo, the company's account marks, 30-day runs. */
@@ -50,7 +54,9 @@ export function CompanyProjectsPanel({
   runs30d,
   t,
   onOpen,
-  onAddExisting,
+  candidates,
+  companyNames,
+  onLink,
 }: CompanyProjectsPanelProps) {
   const rows: Row_[] = projects.map((p) => ({
     id: p.id,
@@ -116,15 +122,16 @@ export function CompanyProjectsPanel({
         </Row>
       }
       headerEnd={
-        <Button
-          data-testid={CompanyProjectsPanelTestId.Add}
+        <MenuButton
+          ariaLabel={t("company.projects.addExisting")}
           icon="plus"
-          intent="ghost"
-          onClick={onAddExisting}
-          size="sm"
-        >
-          {t("company.projects.addExisting")}
-        </Button>
+          items={linkMenuItems(
+            candidates,
+            (p) => (p.companyId ? companyNames[p.companyId] : undefined),
+            onLink,
+            t,
+          )}
+        />
       }
       padding="0"
     >
