@@ -86,6 +86,7 @@ export function ChatTranscript({
           onPrompt={onPrompt}
           origin={origins?.[message.id]}
           role={message.role}
+          runWatch={message.origin === "run-watch"}
           text={message.text}
           time={message.role === "user" ? clockTime(message.at, locale) : undefined}
           toolEvents={message.toolEvents}

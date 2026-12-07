@@ -3206,6 +3206,7 @@
     }
   },
   "chat": {
+    "runWatchNotice": "Automatic follow-up after a run finished",
     "createTask": "Create task",
     "divider": {
       "engineSwitch": "Switched to {engine} — new context",

@@ -3206,6 +3206,7 @@
     }
   },
   "chat": {
+    "runWatchNotice": "Automatické pokračování po doběhnutí běhu",
     "createTask": "Vytvořit úkol",
     "divider": {
       "engineSwitch": "Přepnuto na {engine} — nový kontext",

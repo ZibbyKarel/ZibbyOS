@@ -73,6 +73,8 @@ export interface ChatMessageProps {
   interrupted?: boolean;
   /** A transcript divider (engine switch, `/clear`, `/compact`): rendered as a labelled separator, no bubble. */
   divider?: ChatMessageType["divider"];
+  /** User turn the server injected when a watched run ended: a muted system notice, not an operator bubble. */
+  runWatch?: boolean;
 }
 
 /**
@@ -98,6 +100,7 @@ export function ChatMessage({
   origin,
   interrupted,
   divider,
+  runWatch,
 }: ChatMessageProps) {
   const t = useTranslations("chat");
   const tz = useTranslations("zibby");
@@ -124,6 +127,22 @@ export function ChatMessage({
           {label}
         </Typography>
         <Divider />
+      </Stack>
+    );
+  }
+  if (runWatch) {
+    return (
+      <Stack
+        align="center"
+        aria-label={t("runWatchNotice")}
+        data-testid={ChatMessageTestId.RunWatchNotice}
+        direction="row"
+        gap="75"
+      >
+        <Icon name="clock" size="sm" />
+        <Typography as="span" size="xs" type="note" variant="tertiary">
+          {text}
+        </Typography>
       </Stack>
     );
   }

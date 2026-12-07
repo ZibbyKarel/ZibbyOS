@@ -74,6 +74,16 @@ vi.mock("../../tasks/hooks/useMentionHighlighter", async () => {
 });
 
 describe("ChatMessage", () => {
+  it("renders a run-watch follow-up as a system notice, not an operator bubble", () => {
+    renderWithProviders(
+      <ChatMessage runWatch role="user" text="Běh r1 doběhl se stavem completed. Pokračuj: x" />,
+    );
+    const notice = screen.getByTestId(ChatMessageTestId.RunWatchNotice);
+    expect(notice).toHaveTextContent("Běh r1 doběhl se stavem completed. Pokračuj: x");
+    expect(notice).toHaveAttribute("aria-label");
+    expect(screen.queryByTestId(ChatMessageTestId.UserBubble)).not.toBeInTheDocument();
+  });
+
   beforeEach(() => {
     // Idle defaults — every test that renders an assistant, non-streaming
     // message with text mounts `ReadAloudButton`, which calls both hooks

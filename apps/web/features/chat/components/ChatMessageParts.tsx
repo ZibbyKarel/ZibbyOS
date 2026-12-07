@@ -46,6 +46,8 @@ export enum ChatMessageTestId {
   Interrupted = "chat-message-interrupted",
   /** The user bubble's origin line ("přepis · 17:34" / "napsáno · 17:34"). */
   Meta = "chat-message-meta",
+  /** The muted system notice for a server-started run-watch follow-up. */
+  RunWatchNotice = "chat-message-run-watch-notice",
 }
 
 /** Map a tool event status onto the DS StatusDot tone. */
