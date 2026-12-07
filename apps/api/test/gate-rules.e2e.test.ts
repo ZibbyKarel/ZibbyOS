@@ -89,4 +89,16 @@ describe("Gate rules catalog API (e2e)", () => {
       .send({ match: [{ type: "action", action: "merge" }], decision: "ask" })
       .expect(400);
   });
+
+  it("a system rule cannot be edited over HTTP (409): actions decide it", async () => {
+    const res = await request(server())
+      .put("/api/gate-rules/floor-pr.merge")
+      .send({ match: [{ type: "action", action: "pr.merge" }], decision: "allow" })
+      .expect(409);
+    expect(res.body.message).toBeTruthy();
+    const merge = (await request(server()).get("/api/gate-rules")).body.rules.find(
+      (r: { id: string }) => r.id === "floor-pr.merge",
+    );
+    expect(merge.decision).toBe("deny");
+  });
 });

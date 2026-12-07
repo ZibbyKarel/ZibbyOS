@@ -2,7 +2,7 @@ import { Global, Module } from "@nestjs/common";
 import { ApprovalsModule } from "../approvals/approvals.module";
 import { dataDir } from "../shared/data-dir";
 import { AutopilotController } from "./autopilot.controller";
-import { AUTOPILOT_DIR, AutopilotService } from "./autopilot.service";
+import { AUTOPILOT_DIR, AUTOPILOT_GATE_RULES_DIR, AutopilotService } from "./autopilot.service";
 
 /** Default dir: the data root itself (`<data>/autopilot.json`). */
 export function resolveAutopilotDir(): string {
@@ -19,7 +19,15 @@ export function resolveAutopilotDir(): string {
 @Module({
   imports: [ApprovalsModule],
   controllers: [AutopilotController],
-  providers: [{ provide: AUTOPILOT_DIR, useFactory: resolveAutopilotDir }, AutopilotService],
+  providers: [
+    { provide: AUTOPILOT_DIR, useFactory: resolveAutopilotDir },
+    // The one-shot actions migration reads `gate-rules.json` here; same env as GateRulesModule.
+    {
+      provide: AUTOPILOT_GATE_RULES_DIR,
+      useFactory: () => process.env.GATE_RULES_DIR ?? dataDir(),
+    },
+    AutopilotService,
+  ],
   exports: [AutopilotService],
 })
 export class AutopilotModule {}

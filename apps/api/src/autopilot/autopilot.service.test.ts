@@ -1,12 +1,21 @@
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { Approval, AutopilotAutomation, AutopilotMode } from "@zibby/contracts";
+import {
+  type Approval,
+  type AutonomyActions,
+  type AutopilotAutomation,
+  type AutopilotMode,
+  NO_ACTION_OVERRIDES,
+  resolveActionLevel,
+} from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApprovalsService } from "../approvals/approvals.service";
 import {
   AUTOMATION_RAISE_MAX_PLACES,
   AutopilotService,
+  actionPlace,
+  actionsRaise,
   automationRaises,
   autopilotCoversApproval,
 } from "./autopilot.service";
@@ -535,5 +544,209 @@ describe("AutopilotService", () => {
         treeOf({}, {}, { p: { autoDecideGoals: "semi" } }),
       ),
     ).toBe(false);
+  });
+});
+
+const acts = (patch: Partial<AutonomyActions> = {}): AutonomyActions => ({
+  ...NO_ACTION_OVERRIDES,
+  ...patch,
+});
+
+describe("actionsRaise", () => {
+  it("a project raise under a company that raises nothing is a raise", () => {
+    const prev = acts({ companies: { co: { push: "manual" } } });
+    const next = acts({
+      companies: { co: { push: "manual" } },
+      projects: { p: { merge: "auto" } },
+    });
+    expect(actionsRaise(prev, next)).toBe(true);
+    expect(actionsRaise(next, prev)).toBe(false);
+  });
+
+  it("raising defaults is a raise; lowering one is not", () => {
+    expect(actionsRaise(acts(), acts({ defaults: { push: "auto" } }))).toBe(true);
+    expect(actionsRaise(acts(), acts({ defaults: { push: "manual" } }))).toBe(false);
+    expect(actionsRaise(acts(), acts())).toBe(false);
+  });
+
+  it("removing a node's tightening re-exposes the looser parent: a raise", () => {
+    const prev = acts({ defaults: { push: "auto" }, teams: { t: { push: "manual" } } });
+    expect(actionsRaise(prev, acts({ defaults: { push: "auto" } }))).toBe(true);
+  });
+
+  it("auto on a ceiling action is inert, not a raise", () => {
+    expect(actionsRaise(acts(), acts({ projects: { p: { payment: "auto" } } }))).toBe(false);
+  });
+
+  it("adding or tightening a branch entry is open; removing or raising one is a raise", () => {
+    const main = acts({ pushBranches: { main: "semi" } });
+    expect(actionsRaise(acts(), main)).toBe(false);
+    expect(actionsRaise(main, acts({ pushBranches: { main: "manual" } }))).toBe(false);
+    expect(actionsRaise(main, acts())).toBe(true);
+    expect(actionsRaise(main, acts({ pushBranches: { main: "auto" } }))).toBe(true);
+  });
+
+  it("a tree too big to enumerate fails closed", () => {
+    const many = (n: number, p: string) =>
+      Object.fromEntries(Array.from({ length: n }, (_, i) => [`${p}${i}`, {}]));
+    const huge = acts({ companies: many(30, "c"), teams: many(30, "t"), projects: many(30, "p") });
+    expect(actionsRaise(huge, huge)).toBe(true);
+  });
+});
+
+describe("actionPlace", () => {
+  it("is the project's company, team and id; unregistered or none is the root", () => {
+    expect(actionPlace({ id: "p", companyId: "co", teamId: "t" })).toEqual({
+      companyId: "co",
+      teamId: "t",
+      projectId: "p",
+    });
+    expect(actionPlace({ id: "p", companyId: "co" }, "resolved")).toEqual({
+      companyId: "resolved",
+      projectId: "p",
+    });
+    expect(actionPlace({ id: "unregistered" }, "co")).toEqual({});
+    expect(actionPlace(null, "co")).toEqual({});
+  });
+});
+
+describe("AutopilotService — autonomy actions", () => {
+  let dir: string;
+  let gates: string;
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "autopilot-act-"));
+    gates = await fs.mkdtemp(path.join(os.tmpdir(), "autopilot-gates-"));
+  });
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(gates, { recursive: true, force: true });
+  });
+
+  const recorded: string[] = [];
+  const activity = {
+    record: async (e: { summary: string }) => void recorded.push(e.summary),
+  } as never;
+  const boot = async () => {
+    const svc = new AutopilotService(dir, undefined, activity, gates);
+    await svc.onModuleInit();
+    return svc;
+  };
+  const actionsFile = () => path.join(dir, "autonomy-actions.json");
+  const exists = (f: string) =>
+    fs.access(f).then(
+      () => true,
+      () => false,
+    );
+  const stock = (action: string, decision: string) => ({
+    id: `floor-${action}`,
+    name: action,
+    match: [{ type: "action", action }],
+    decision,
+    ...(decision === "ask" ? { resolve: { type: "human" } } : {}),
+  });
+  const writeGateRules = (rules: unknown[]) =>
+    fs.writeFile(path.join(gates, "gate-rules.json"), JSON.stringify(rules));
+
+  it("migrates gate-rules.json once into autonomy-actions.json, never touching autopilot.json", async () => {
+    await writeGateRules([
+      stock("git.push", "allow"),
+      {
+        id: "gr-push-main",
+        name: "main",
+        match: [{ type: "action", action: "git.push", branch: "main" }],
+        decision: "ask",
+        resolve: { type: "human" },
+      },
+    ]);
+    const svc = await boot();
+    expect(svc.actions()).toMatchObject({
+      defaults: { push: "auto" },
+      pushBranches: { main: "semi" },
+    });
+    expect(JSON.parse(await fs.readFile(actionsFile(), "utf8"))).toEqual(svc.actions());
+    expect(await exists(path.join(dir, "autopilot.json"))).toBe(false);
+
+    // A second boot reads the file: an edited gate-rules.json is not migrated again.
+    await writeGateRules([stock("git.push", "deny")]);
+    expect((await boot()).actions()).toEqual(svc.actions());
+  });
+
+  it("no gate-rules.json: empty actions and no file written", async () => {
+    const svc = await boot();
+    expect(svc.actions()).toEqual(NO_ACTION_OVERRIDES);
+    expect(await exists(actionsFile())).toBe(false);
+  });
+
+  it("an unknown action id in the file is dropped, a node's tightening kept", async () => {
+    await fs.writeFile(
+      actionsFile(),
+      JSON.stringify({
+        defaults: { push: "auto" },
+        companies: { co: { push: "manual", fly: "auto" } },
+      }),
+    );
+    const svc = await boot();
+    expect(resolveActionLevel(svc.actions(), "push", { companyId: "co" })).toBe("manual");
+    expect(resolveActionLevel(svc.actions(), "push", {})).toBe("auto");
+  });
+
+  it("an invalid level on a known action reads as manual", async () => {
+    await fs.writeFile(actionsFile(), JSON.stringify({ projects: { p: { prOpen: "maybe" } } }));
+    const svc = await boot();
+    expect(resolveActionLevel(svc.actions(), "prOpen", { projectId: "p" })).toBe("manual");
+  });
+
+  it("a garbage file fails closed (every action manual) and is neither rewritten nor re-migrated", async () => {
+    await writeGateRules([stock("git.push", "allow")]);
+    await fs.writeFile(actionsFile(), "{ nope");
+    const svc = await boot();
+    expect(resolveActionLevel(svc.actions(), "push", {})).toBe("manual");
+    expect(resolveActionLevel(svc.actions(), "prOpen", { projectId: "p" })).toBe("manual");
+    expect(await fs.readFile(actionsFile(), "utf8")).toBe("{ nope");
+  });
+
+  it("set({ actions }) writes only the actions file and records each change", async () => {
+    const svc = await boot();
+    recorded.length = 0;
+    await svc.set(
+      { actions: acts({ projects: { "sit-and-park": { merge: "auto" } } }) },
+      "operator",
+    );
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toContain("merge");
+    expect(recorded[0]).toContain("sit-and-park");
+    expect(recorded[0]).toContain("auto");
+    expect(await exists(path.join(dir, "autopilot.json"))).toBe(false);
+    expect(JSON.parse(await fs.readFile(actionsFile(), "utf8")).projects).toEqual({
+      "sit-and-park": { merge: "auto" },
+    });
+    expect((await svc.status()).actions?.projects).toEqual({ "sit-and-park": { merge: "auto" } });
+
+    // The same tree again is a no-op: nothing recorded.
+    await svc.set(
+      { actions: acts({ projects: { "sit-and-park": { merge: "auto" } } }) },
+      "operator",
+    );
+    expect(recorded).toHaveLength(1);
+  });
+
+  it("allActionPlaces is the root plus every stored company, team and project", async () => {
+    const svc = await boot();
+    await svc.set(
+      {
+        actions: acts({
+          companies: { co: { push: "manual" } },
+          teams: { t: {} },
+          projects: { p: { merge: "auto" } },
+        }),
+      },
+      "operator",
+    );
+    expect(svc.allActionPlaces()).toEqual([
+      {},
+      { companyId: "co" },
+      { teamId: "t" },
+      { projectId: "p" },
+    ]);
   });
 });

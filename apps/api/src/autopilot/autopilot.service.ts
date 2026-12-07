@@ -1,13 +1,19 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
-import { Inject, Injectable, type OnModuleInit, Optional } from "@nestjs/common";
+import { Inject, Injectable, Logger, type OnModuleInit, Optional } from "@nestjs/common";
 import {
   AUTOMATION_KEYS,
   AUTOMATION_LEVEL_RANK,
+  AUTONOMY_ACTION_IDS,
   AUTOPILOT_SCOPE_TOGGLE,
   type Agent,
   type Approval,
+  type AutomationLevel,
+  AutomationLevelSchema,
   type AutomationToggles,
+  type AutonomyActionOverride,
+  type AutonomyActions,
+  AutonomyActionsSchema,
   type AutopilotActor,
   type AutopilotAutomation,
   type AutopilotLocation,
@@ -19,7 +25,11 @@ import {
   type AutopilotStatus,
   type DepartmentId,
   type IntendedAction,
+  NO_ACTION_OVERRIDES,
+  type Project,
   type Workflow,
+  actionsFromGateRules,
+  resolveActionLevel,
   resolveAutopilotAutomation,
   resolveAutopilotCells,
   resolveAutopilotLevels,
@@ -39,6 +49,78 @@ const OVERLAY_KEYS = AUTOMATION_KEYS.filter((k) => k !== "autoDecideGoals");
 export const AUTOPILOT_DIR = "AUTOPILOT_DIR";
 
 const FILE = "autopilot.json";
+
+/**
+ * DI token for the directory holding `gate-rules.json`, the one-shot migration's input. Provided
+ * by `AutopilotModule` (same env as the gate-rules module) so autopilot never imports gate-rules.
+ */
+export const AUTOPILOT_GATE_RULES_DIR = "AUTOPILOT_GATE_RULES_DIR";
+
+/**
+ * The action modes live in their own file, never in `autopilot.json`: an older desktop build
+ * sharing the data dir parses that one `.strict()` and would overwrite it.
+ */
+const ACTIONS_FILE = "autonomy-actions.json";
+
+const emptyActions = (): AutonomyActions => structuredClone(NO_ACTION_OVERRIDES);
+
+/** Fail-closed actions: every action `manual` at the root, which nearest-wins applies everywhere. */
+const allManual = (): AutonomyActions => ({
+  ...emptyActions(),
+  defaults: Object.fromEntries(AUTONOMY_ACTION_IDS.map((id) => [id, "manual"])),
+});
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** A stored level, or `manual` when it is not one (an unreadable value never loosens). */
+const levelOr = (v: unknown): AutomationLevel => {
+  const parsed = AutomationLevelSchema.safeParse(v);
+  return parsed.success ? parsed.data : "manual";
+};
+
+/** A stored node: unknown action ids dropped (a newer build's), bad levels `manual`. */
+function salvageNode(v: unknown): AutonomyActionOverride {
+  const node: AutonomyActionOverride = {};
+  for (const id of AUTONOMY_ACTION_IDS) {
+    if (!isRecord(v)) node[id] = "manual";
+    else if (id in v) node[id] = levelOr(v[id]);
+  }
+  return node;
+}
+
+/**
+ * Read a stored `autonomy-actions.json` without ever loosening it: the strict schema first, then a
+ * lenient salvage (unknown keys dropped, bad levels `manual`, a non-object node all `manual`), and
+ * `null` when the root is not even an object (the caller then fails closed).
+ */
+export function readActions(raw: unknown): AutonomyActions | null {
+  const strict = AutonomyActionsSchema.safeParse(raw);
+  if (strict.success) return strict.data;
+  if (!isRecord(raw)) return null;
+  const nodes = (v: unknown): Record<string, AutonomyActionOverride> | null =>
+    v === undefined
+      ? {}
+      : isRecord(v)
+        ? Object.fromEntries(Object.entries(v).map(([k, n]) => [k, salvageNode(n)]))
+        : null;
+  const companies = nodes(raw.companies);
+  const teams = nodes(raw.teams);
+  const projects = nodes(raw.projects);
+  const branches = raw.pushBranches ?? {};
+  if (!companies || !teams || !projects || !isRecord(branches)) return null;
+  return {
+    defaults: raw.defaults === undefined ? {} : salvageNode(raw.defaults),
+    companies,
+    teams,
+    projects,
+    pushBranches: Object.fromEntries(
+      Object.entries(branches)
+        .filter(([b]) => b)
+        .map(([b, l]) => [b, levelOr(l)]),
+    ),
+  };
+}
 
 /** ZIBBY's own run branches (`WorkspaceService`: `zibby/<runId>-<slug>`). */
 export function isZibbyBranch(branch: string | undefined): boolean {
@@ -214,8 +296,15 @@ export async function autopilotActors(
   throw new Error(`autopilot: no gate actors for a ${target?.kind ?? "missing"} target`);
 }
 
+/** A company › team › project tree: the capability table or the action modes. */
+interface PlaceTree {
+  companies?: Record<string, unknown>;
+  teams?: Record<string, unknown>;
+  projects?: Record<string, unknown>;
+}
+
 /** Every node of a tree (each company, each team, each project) plus the empty place. */
-function nodesOf(automation: AutopilotAutomation | undefined): AutopilotLocation[] {
+function nodesOf(automation: PlaceTree | undefined): AutopilotLocation[] {
   const { companies = {}, teams = {}, projects = {} } = automation ?? {};
   return [
     {},
@@ -227,8 +316,8 @@ function nodesOf(automation: AutopilotAutomation | undefined): AutopilotLocation
 
 /** The ids of one tree level across both trees, plus `undefined` for "no node at this level". */
 function idsOf(
-  prev: AutopilotAutomation | undefined,
-  next: AutopilotAutomation,
+  prev: PlaceTree | undefined,
+  next: PlaceTree,
   level: "companies" | "teams" | "projects",
 ): (string | undefined)[] {
   return [
@@ -239,6 +328,27 @@ function idsOf(
 
 /** Above this many places {@link automationRaises} stops enumerating and asks for the token. */
 export const AUTOMATION_RAISE_MAX_PLACES = 20_000;
+
+/**
+ * Every combination of company, team and project the two trees know (each also absent, so the
+ * root is included), or `null` past {@link AUTOMATION_RAISE_MAX_PLACES} (the caller fails closed).
+ */
+function placesOf(prev: PlaceTree | undefined, next: PlaceTree): AutopilotLocation[] | null {
+  const companies = idsOf(prev, next, "companies");
+  const teams = idsOf(prev, next, "teams");
+  const projects = idsOf(prev, next, "projects");
+  if (companies.length * teams.length * projects.length > AUTOMATION_RAISE_MAX_PLACES) return null;
+  const places: AutopilotLocation[] = [];
+  for (const companyId of companies)
+    for (const teamId of teams)
+      for (const projectId of projects)
+        places.push({
+          ...(companyId ? { companyId } : {}),
+          ...(teamId ? { teamId } : {}),
+          ...(projectId ? { projectId } : {}),
+        });
+  return places;
+}
 
 /**
  * Whether `next` raises any cell over `prev` anywhere in the tree (manual < semi < auto). Raising
@@ -253,19 +363,8 @@ export function automationRaises(
   prev: AutopilotAutomation | undefined,
   next: AutopilotAutomation,
 ): boolean {
-  const companies = idsOf(prev, next, "companies");
-  const teams = idsOf(prev, next, "teams");
-  const projects = idsOf(prev, next, "projects");
-  if (companies.length * teams.length * projects.length > AUTOMATION_RAISE_MAX_PLACES) return true;
-  const places: AutopilotLocation[] = [];
-  for (const companyId of companies)
-    for (const teamId of teams)
-      for (const projectId of projects)
-        places.push({
-          ...(companyId ? { companyId } : {}),
-          ...(teamId ? { teamId } : {}),
-          ...(projectId ? { projectId } : {}),
-        });
+  const places = placesOf(prev, next);
+  if (!places) return true;
   return places.some((at) => {
     // Cells, not effective levels: the mode cap must not hide a raise of the stored table.
     const before = resolveAutopilotCells({ automation: prev }, at);
@@ -274,6 +373,69 @@ export function automationRaises(
       (k) => AUTOMATION_LEVEL_RANK[after[k]] > AUTOMATION_LEVEL_RANK[before[k]],
     );
   });
+}
+
+const rank = (l: AutomationLevel) => AUTOMATION_LEVEL_RANK[l];
+
+/**
+ * Whether `next` raises any action's effective level over `prev` at any place (root, any node or
+ * combination of them), or any `pushBranches` entry (an absent entry counts as `auto`: removing
+ * one loosens). Effective levels are ceiling-capped, so a stored `auto` on a locked action is
+ * inert, not a raise. Past {@link AUTOMATION_RAISE_MAX_PLACES} places it fails closed.
+ */
+export function actionsRaise(prev: AutonomyActions, next: AutonomyActions): boolean {
+  const places = placesOf(prev, next);
+  if (!places) return true;
+  const raisedAt = (at: AutopilotLocation) =>
+    AUTONOMY_ACTION_IDS.some(
+      (id) => rank(resolveActionLevel(next, id, at)) > rank(resolveActionLevel(prev, id, at)),
+    );
+  const branches = new Set([...Object.keys(prev.pushBranches), ...Object.keys(next.pushBranches)]);
+  return (
+    places.some(raisedAt) ||
+    [...branches].some(
+      (b) => rank(next.pushBranches[b] ?? "auto") > rank(prev.pushBranches[b] ?? "auto"),
+    )
+  );
+}
+
+/** Every explicit change between two action trees, as `<action> @ <node> → <level>`. */
+function actionChanges(prev: AutonomyActions, next: AutonomyActions): string[] {
+  const out: string[] = [];
+  const node = (label: string, a: AutonomyActionOverride = {}, b: AutonomyActionOverride = {}) => {
+    for (const id of AUTONOMY_ACTION_IDS)
+      if (a[id] !== b[id]) out.push(`${id} @ ${label} → ${b[id] ?? "inherit"}`);
+  };
+  node("root", prev.defaults, next.defaults);
+  for (const [level, kind] of [
+    ["companies", "company"],
+    ["teams", "team"],
+    ["projects", "project"],
+  ] as const) {
+    for (const key of new Set([...Object.keys(prev[level]), ...Object.keys(next[level])]))
+      node(`${kind}:${key}`, prev[level][key], next[level][key]);
+  }
+  for (const b of new Set([...Object.keys(prev.pushBranches), ...Object.keys(next.pushBranches)]))
+    if (prev.pushBranches[b] !== next.pushBranches[b])
+      out.push(`push @ branch:${b} → ${next.pushBranches[b] ?? "removed"}`);
+  return out;
+}
+
+/**
+ * The place an action happens for a project: its company (the resolved one when given), its own
+ * team and itself. No project, or the runners' `"unregistered"` stand-in, is the root.
+ */
+export function actionPlace(
+  project: Pick<Project, "id" | "companyId" | "teamId"> | null,
+  companyId?: string,
+): AutopilotLocation {
+  if (!project || project.id === "unregistered") return {};
+  const company = companyId ?? project.companyId;
+  return {
+    ...(company ? { companyId: company } : {}),
+    ...(project.teamId ? { teamId: project.teamId } : {}),
+    projectId: project.id,
+  };
 }
 
 /**
@@ -288,11 +450,15 @@ export function automationRaises(
 @Injectable()
 export class AutopilotService implements OnModuleInit {
   private state: AutopilotState = { paused: false, mode: "manual" };
+  /** `autonomy-actions.json`, kept apart from {@link state} so `autopilot.json` keeps its shape. */
+  private actionTree: AutonomyActions = emptyActions();
+  private readonly log = new Logger(AutopilotService.name);
 
   constructor(
     @Inject(AUTOPILOT_DIR) private readonly dir: string,
     @Optional() private readonly approvals?: ApprovalsService,
     @Optional() private readonly activity?: ActivityLogService,
+    @Optional() @Inject(AUTOPILOT_GATE_RULES_DIR) private readonly gateRulesDir?: string,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -300,6 +466,52 @@ export class AutopilotService implements OnModuleInit {
     const parsed = AutopilotStateSchema.safeParse(raw === null ? null : safeJson(raw));
     // A legacy (pre-redesign) file is migrated on read and rewritten on the next switch.
     this.state = parsed.success ? parsed.data : { paused: false, mode: "manual" };
+    this.actionTree = await this.loadActions();
+  }
+
+  /**
+   * The stored actions; when the file is missing (and only then), the one-shot migration from
+   * `gate-rules.json`, written so it never runs again. An unreadable file fails closed (every
+   * action `manual`), is logged and left as is for the operator to fix.
+   */
+  private async loadActions(): Promise<AutonomyActions> {
+    const file = path.join(this.dir, ACTIONS_FILE);
+    const raw = await fs
+      .readFile(file, "utf8")
+      .catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? null : e));
+    if (raw instanceof Error) {
+      this.log.error(`${ACTIONS_FILE} unreadable (${raw.message}): every action is manual`);
+      return allManual();
+    }
+    if (raw !== null) {
+      const actions = readActions(safeJson(raw));
+      if (actions) return actions;
+      this.log.error(`${ACTIONS_FILE} is not an action tree: every action is manual until fixed`);
+      return allManual();
+    }
+    if (!this.gateRulesDir) return emptyActions();
+    const rules = await fs
+      .readFile(path.join(this.gateRulesDir, "gate-rules.json"), "utf8")
+      .catch(() => null);
+    if (rules === null) return emptyActions();
+    const migrated = actionsFromGateRules(safeJson(rules));
+    await ensureDir(this.dir);
+    await writeFileAtomic(file, `${JSON.stringify(migrated, null, 2)}\n`);
+    this.log.log(`migrated gate-rules.json into ${ACTIONS_FILE}`);
+    return migrated;
+  }
+
+  /** The stored action modes, for the gate floor and the controller's raise check. */
+  actions(): AutonomyActions {
+    return this.actionTree;
+  }
+
+  /**
+   * The root plus every company, team and project the action tree names, each on its own: an
+   * intent whose project ref fails to resolve takes the strictest of these.
+   */
+  allActionPlaces(): AutopilotLocation[] {
+    return nodesOf(this.actionTree);
   }
 
   /** Whether the mode is `auto`, nothing is paused and some cell is `auto`: the overlay can act at all. */
@@ -398,7 +610,7 @@ export class AutopilotService implements OnModuleInit {
 
   async status(): Promise<AutopilotStatus> {
     const pending = (await this.approvals?.list("pending").catch(() => [])) ?? [];
-    return { ...this.state, pendingApprovals: pending.length };
+    return { ...this.state, actions: this.actionTree, pendingApprovals: pending.length };
   }
 
   /**
@@ -412,39 +624,56 @@ export class AutopilotService implements OnModuleInit {
   }
 
   async set(
-    change: { paused?: boolean; mode?: AutopilotMode; automation?: AutopilotAutomation },
+    change: {
+      paused?: boolean;
+      mode?: AutopilotMode;
+      automation?: AutopilotAutomation;
+      actions?: AutonomyActions;
+    },
     by: AutopilotActor,
   ): Promise<AutopilotStatus> {
-    // Omitted keeps the stored value.
+    // Omitted keeps the stored value; a present `actions` replaces the whole tree.
     const paused = change.paused ?? this.state.paused;
     const mode = change.mode ?? this.state.mode;
     const nextAutomation = change.automation ?? this.state.automation;
-    if (
-      paused === this.state.paused &&
-      mode === this.state.mode &&
-      JSON.stringify(nextAutomation) === JSON.stringify(this.state.automation)
-    ) {
-      return this.status();
-    }
-    const next: AutopilotState = {
-      paused,
-      mode,
-      since: new Date().toISOString(),
-      by,
-      ...(nextAutomation ? { automation: nextAutomation } : {}),
-    };
+    const stateChanged =
+      paused !== this.state.paused ||
+      mode !== this.state.mode ||
+      JSON.stringify(nextAutomation) !== JSON.stringify(this.state.automation);
+    const actionDiff = change.actions ? actionChanges(this.actionTree, change.actions) : [];
+    if (!stateChanged && !actionDiff.length) return this.status();
     await ensureDir(this.dir);
-    await writeFileAtomic(path.join(this.dir, FILE), `${JSON.stringify(next, null, 2)}\n`);
-    this.state = next;
+    if (stateChanged) {
+      const next: AutopilotState = {
+        paused,
+        mode,
+        since: new Date().toISOString(),
+        by,
+        ...(nextAutomation ? { automation: nextAutomation } : {}),
+      };
+      await writeFileAtomic(path.join(this.dir, FILE), `${JSON.stringify(next, null, 2)}\n`);
+      this.state = next;
+    }
+    if (change.actions && actionDiff.length) {
+      await writeFileAtomic(
+        path.join(this.dir, ACTIONS_FILE),
+        `${JSON.stringify(change.actions, null, 2)}\n`,
+      );
+      this.actionTree = change.actions;
+    }
     const status = await this.status();
     const auto = (Object.keys(AUTOPILOT_SCOPE_TOGGLE) as AutopilotScopeKey[]).filter(
       (k) => this.scopeAnywhere()[k],
     );
+    // Every action change is named (Law 5): a merge raise always leaves a trace.
+    const actionsNote = actionDiff.length ? `; actions: ${actionDiff.join(", ")}` : "";
     void this.activity?.record({
       kind: "autopilot-changed",
-      summary: paused
-        ? `ZIBBY paused (${by}) — nothing new starts or is sent`
-        : `autonomy changed (${by}; mode: ${mode}; auto: ${auto.length ? auto.join(", ") : "none"}) — ${status.pendingApprovals} approvals still pending, not auto-decided`,
+      summary: !stateChanged
+        ? `autonomy actions changed (${by})${actionsNote}`
+        : paused
+          ? `ZIBBY paused (${by}) — nothing new starts or is sent${actionsNote}`
+          : `autonomy changed (${by}; mode: ${mode}; auto: ${auto.length ? auto.join(", ") : "none"}${actionsNote}) — ${status.pendingApprovals} approvals still pending, not auto-decided`,
       refs: { status: paused ? "paused" : "running", decision: by },
     });
     return status;

@@ -26,10 +26,14 @@ const AUTO_TREE = {
 describe("Autopilot API (e2e)", () => {
   let app: INestApplication;
   let dir: string;
+  let gatesDir: string;
 
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "autopilot-e2e-"));
+    // Its own gate-rules dir: the migration's input must not depend on module init order.
+    gatesDir = await fs.mkdtemp(path.join(os.tmpdir(), "autopilot-e2e-gates-"));
     process.env.AUTOPILOT_DIR = dir;
+    process.env.GATE_RULES_DIR = gatesDir;
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -38,7 +42,9 @@ describe("Autopilot API (e2e)", () => {
   afterAll(async () => {
     await app.close();
     await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(gatesDir, { recursive: true, force: true });
     delete process.env.AUTOPILOT_DIR;
+    delete process.env.GATE_RULES_DIR;
   });
 
   const server = () => app.getHttpServer();
@@ -155,5 +161,37 @@ describe("Autopilot API (e2e)", () => {
       })
       .expect(401);
     expect((await request(server()).get("/api/autopilot")).body.automation).toEqual(stored);
+  });
+
+  it("raising an action at a project needs the token; GET shows it", async () => {
+    const raise = { actions: { projects: { p: { merge: "auto" } } } };
+    await request(server()).put("/api/autopilot").send(raise).expect(401);
+    expect((await request(server()).get("/api/autopilot")).body.actions.projects).toEqual({});
+    await withOperator(request(server()).put("/api/autopilot")).send(raise).expect(200);
+    expect((await request(server()).get("/api/autopilot")).body.actions.projects).toEqual({
+      p: { merge: "auto" },
+    });
+  });
+
+  it("lowering an action is open", async () => {
+    await request(server())
+      .put("/api/autopilot")
+      .send({ actions: { defaults: { push: "manual" } } })
+      .expect(200);
+    expect((await request(server()).get("/api/autopilot")).body.actions.defaults).toEqual({
+      push: "manual",
+    });
+  });
+
+  it("removing a push branch entry without the token is 401", async () => {
+    const withMain = { actions: { defaults: { push: "manual" }, pushBranches: { main: "semi" } } };
+    await withOperator(request(server()).put("/api/autopilot")).send(withMain).expect(200);
+    await request(server())
+      .put("/api/autopilot")
+      .send({ actions: { defaults: { push: "manual" } } })
+      .expect(401);
+    expect((await request(server()).get("/api/autopilot")).body.actions.pushBranches).toEqual({
+      main: "semi",
+    });
   });
 });

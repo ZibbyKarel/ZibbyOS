@@ -9,7 +9,7 @@ import {
   InvalidGateRuleIdError,
   SystemGateRuleError,
 } from "./gate-rules.errors";
-import { GateRulesStorageService } from "./gate-rules.storage.service";
+import { GateRulesStorageService, isSystemGateRule } from "./gate-rules.storage.service";
 
 const errors = makeErrorMapper("Gate rule", {
   missing: [GateRuleNotFoundError, InvalidGateRuleIdError],
@@ -58,6 +58,13 @@ export class GateRulesController {
       },
 
       updateGateRule: async ({ params: { id }, body }) => {
+        // A system rule's decision comes from the autonomy actions, whose raise needs the
+        // operator token: a tokenless PUT here (e.g. `floor-pr.merge` → allow) is refused.
+        if (isSystemGateRule(id))
+          return {
+            status: 409,
+            body: { message: `Gate rule "${id}" is a system rule: set it in the autonomy levels` },
+          } as const;
         const missing = await this.departments.firstMissing([body.department]);
         if (missing) return unknownDepartment422(missing);
         return errors.or404(id, () => this.store.update(id, body));

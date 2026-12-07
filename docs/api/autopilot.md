@@ -127,12 +127,44 @@ mode `auto` and some cell of a capability other than `autoDecideGoals` is `auto`
 included). The file is read once at boot and cached, because the gate
 evaluator is synchronous. Use the API to change it: a hand edit only takes effect after a restart.
 
+## Autonomy actions
+
+`autonomy-actions.json` (next to `autopilot.json`, never inside it: an older desktop build sharing
+the data dir parses `autopilot.json` strictly and would overwrite it) holds the mode of the 19
+autonomy actions (`AUTONOMY_ACTIONS` in `libs/contracts/src/autopilot/autonomy-actions.ts`, built
+from the 22 system gate rules): `{ defaults, companies, teams, projects, pushBranches }`, each node a
+partial action → level map, `pushBranches` (root only) a branch → level map.
+
+- **Resolution:** `resolveActionLevel(actions, id, at)`: the nearest explicit value on built-in
+  default ← `defaults` ← company ← team ← project wins, then the action's ceiling caps it
+  (`payment` and `operatorQuestion` never pass `semi`). Several places give the strictest.
+- **Place:** `actionPlace(project, companyId?)` is `{ companyId, teamId: project.teamId, projectId }`;
+  no project (or the runners' `"unregistered"` stand-in) is the root `{}`.
+  `AutopilotService.allActionPlaces()` is the root plus every company, team and project the tree
+  names, for a project ref that fails to resolve (the strictest anywhere).
+- **Migration:** at boot, when the file is missing (and only then), `actionsFromGateRules` turns the
+  raw `<GATE_RULES_DIR>/gate-rules.json` into actions and writes the file, so it runs once. No
+  `gate-rules.json` means empty actions and no file. `autopilot.json` is never rewritten by it.
+- **Read:** the strict schema first; otherwise a salvage that drops unknown action ids, reads a bad
+  level as `manual` and a non-object node as all `manual`. A file that is not an action tree at all
+  fails closed (every action `manual`), is logged and left on disk for the operator to fix.
+- **Raise:** `actionsRaise(prev, next)` compares the effective (ceiling-capped) level of every action
+  at every combination of the two trees' nodes, root included, plus every `pushBranches` entry (an
+  absent entry counts as `auto`, so removing one is a raise). Any rise needs the operator token; a
+  stored `auto` on a locked action is inert, not a raise. Past `AUTOMATION_RAISE_MAX_PLACES` it
+  fails closed.
+- **Write:** `set({ actions })` replaces the whole tree, writes only `autonomy-actions.json` (an
+  actions-only change leaves `autopilot.json` and its `since`/`by` alone), and is a no-op when
+  nothing changed. Its `autopilot-changed` activity names each change as
+  `<action> @ <node> → <level>` (e.g. `merge @ project:sit-and-park → auto`; `inherit` when an
+  override is cleared, `push @ branch:main → removed` for a dropped branch).
+
 ## Endpoints
 
-| Route                | Auth                                     | Notes                                                            |
-| -------------------- | ---------------------------------------- | ---------------------------------------------------------------- |
-| `GET /api/autopilot` | none                                     | The state plus `pendingApprovals` (the count waiting now)        |
-| `PUT /api/autopilot` | operator token to resume or raise a cell | `{ paused?, automation? }`; omitted fields keep the stored value |
+| Route                | Auth                                                  | Notes                                                                             |
+| -------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `GET /api/autopilot` | none                                                  | The state, `actions` and `pendingApprovals` (the count waiting now)               |
+| `PUT /api/autopilot` | operator token to resume or raise a cell or an action | `{ paused?, mode?, automation?, actions? }`; omitted fields keep the stored value |
 
 `automationRaises(prev, next)` compares every cell at every combination of company, team and
 project the two trees know (each also absent), so an override that only shows under another node

@@ -11,7 +11,7 @@ before it executes. It is not config, and it cannot be turned off by conversatio
 GET    /api/gate-rules           list every rule (system rules flagged `system: true`)
 POST   /api/gate-rules           add a rule
 POST   /api/gate-rules/reorder   reorder by a full list of rule ids
-PUT    /api/gate-rules/:id       edit a rule in place
+PUT    /api/gate-rules/:id       edit a rule in place (409 for a system rule)
 DELETE /api/gate-rules/:id       remove a rule (409 for a system rule)
 ```
 
@@ -24,8 +24,10 @@ optional `name`/`desc`, an optional `department` and the derived `system` flag.
 - **Untagged rules apply to every run.** `PolicyStorageService.floor()` serves them as
   the locked `source: "system"` bucket the evaluator has always called "the floor".
   Within that bucket the **strictest** matching rule wins, so their order doesn't matter.
-- **System rules** can be edited and moved to another decision, but never deleted
-  (`SystemGateRuleError` → 409). A system rule missing from the file is put back on
+- **System rules** are never deleted (`SystemGateRuleError` → 409) and can no longer be
+  edited over HTTP either: `PUT /api/gate-rules/floor-*` is a 409, because their decisions
+  move to the autonomy actions (`docs/api/autopilot.md`), whose raise needs the operator
+  token. That closes the tokenless `PUT /api/gate-rules/floor-pr.merge` loosening. A system rule missing from the file is put back on
   read and written back at startup. `system` is derived from the id and never stored.
 - **Department-tagged rules** form the department bucket (see _Per-department bucket_
   below) and are not part of the global bucket. Order matters there (first match wins).
