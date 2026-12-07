@@ -13,6 +13,7 @@ import { PanelActions } from "./PanelActions";
 export enum MachineSectionTestId {
   CloneRoot = "machine-clone-root",
   GeneratedRoot = "machine-generated-root",
+  VaultPath = "machine-vault-path",
 }
 
 /**
@@ -24,7 +25,12 @@ export function MachineSection() {
   const { data: config } = useMachineConfigQuery();
   if (!config) return null;
   // Remount the editor when the persisted config changes so local state reseeds.
-  return <MachineEditor config={config} key={`${config.cloneRoot}|${config.generatedRoot}`} />;
+  return (
+    <MachineEditor
+      config={config}
+      key={`${config.cloneRoot}|${config.generatedRoot}|${config.vaultPath ?? ""}`}
+    />
+  );
 }
 
 function MachineEditor({ config }: { config: MachineConfig }) {
@@ -34,23 +40,30 @@ function MachineEditor({ config }: { config: MachineConfig }) {
   const [cloneRoot, setCloneRoot] = useState(config.cloneRoot);
   const [generatedRoot, setGeneratedRoot] = useState(config.generatedRoot);
 
+  const [vaultPath, setVaultPath] = useState(config.vaultPath ?? "");
+
   const trimmed = cloneRoot.trim();
   const trimmedGenerated = generatedRoot.trim();
   const cloneDirty = trimmed !== config.cloneRoot;
   const generatedDirty = trimmedGenerated !== config.generatedRoot;
-  const dirty = cloneDirty || generatedDirty;
+  const trimmedVault = vaultPath.trim();
+  const vaultDirty = trimmedVault !== (config.vaultPath ?? "");
+  const dirty = cloneDirty || generatedDirty || vaultDirty;
   const save = async () => {
     if (!trimmed || !trimmedGenerated) return;
     await setConfig.mutateAsync({
       body: {
         ...(cloneDirty ? { cloneRoot: trimmed } : {}),
         ...(generatedDirty ? { generatedRoot: trimmedGenerated } : {}),
+        // Empty = unset: null makes the store drop the key (default vault).
+        ...(vaultDirty ? { vaultPath: trimmedVault || null } : {}),
       },
     });
   };
   const discard = () => {
     setCloneRoot(config.cloneRoot);
     setGeneratedRoot(config.generatedRoot);
+    setVaultPath(config.vaultPath ?? "");
   };
   useDraftPanel({ id: "machine", label: t("machine.title"), dirty, save, discard });
 
@@ -105,6 +118,22 @@ function MachineEditor({ config }: { config: MachineConfig }) {
           onChange={(e) => setGeneratedRoot(e.target.value)}
           placeholder={config.generatedRoot}
           value={generatedRoot}
+        />
+      </SettingsRow>
+      <SettingsRow
+        changed={vaultDirty}
+        hint={t("machine.vaultPathHint")}
+        label={t("machine.vaultPathLabel")}
+        was={vaultDirty ? (config.vaultPath ?? "") : undefined}
+      >
+        <TextInputField
+          hideLabel
+          data-testid={MachineSectionTestId.VaultPath}
+          disabled={readOnly}
+          label={t("machine.vaultPathLabel")}
+          onChange={(e) => setVaultPath(e.target.value)}
+          placeholder="~/Documents/AI/Vault"
+          value={vaultPath}
         />
       </SettingsRow>
     </SettingsPanel>

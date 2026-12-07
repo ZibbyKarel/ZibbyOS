@@ -65,6 +65,31 @@ describe("MachineSection", () => {
     expect(setConfig).toHaveBeenCalledWith({ body: { generatedRoot: "/Volumes/data/generated" } });
   });
 
+  it("seeds the vault field from config.vaultPath and saves an edit", async () => {
+    config = { ...DEFAULTS, vaultPath: "~/Vault" };
+    render(<MachineSection />);
+    const input = screen.getByTestId(MachineSectionTestId.VaultPath);
+    expect(input).toHaveValue("~/Vault");
+    await userEvent.clear(input);
+    await userEvent.type(input, "/Volumes/brain");
+    await userEvent.click(screen.getByTestId(PanelActionsTestId.Save));
+    expect(setConfig).toHaveBeenCalledWith({ body: { vaultPath: "/Volumes/brain" } });
+  });
+
+  it("clearing the vault field sends vaultPath: null (unset)", async () => {
+    config = { ...DEFAULTS, vaultPath: "~/Vault" };
+    render(<MachineSection />);
+    await userEvent.clear(screen.getByTestId(MachineSectionTestId.VaultPath));
+    await userEvent.click(screen.getByTestId(PanelActionsTestId.Save));
+    expect(setConfig).toHaveBeenCalledWith({ body: { vaultPath: null } });
+  });
+
+  it("starts empty and is not dirty when vaultPath is unset", async () => {
+    render(<MachineSection />);
+    expect(screen.getByTestId(MachineSectionTestId.VaultPath)).toHaveValue("");
+    expect(screen.queryByTestId(PanelActionsTestId.Save)).not.toBeInTheDocument();
+  });
+
   it("no longer edits companies", () => {
     render(<MachineSection />);
     expect(screen.queryAllByTestId(/^machine-company/)).toHaveLength(0);

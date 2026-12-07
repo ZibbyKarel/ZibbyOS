@@ -2,6 +2,7 @@
 
 import { Button, Chip, Progress, Sheet, Stack, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
+import { useMachineConfigQuery } from "../../machine";
 import type { BrainSourceInfo } from "../hooks/useBrainData";
 import type { SourceSync } from "../hooks/useSyncAllSources";
 import { SourceShape } from "./SourceShape";
@@ -13,6 +14,7 @@ export enum SourceDrawerTestId {
   Pending = "source-drawer-pending",
   State = "source-drawer-state",
   Retry = "source-drawer-retry",
+  VaultPath = "source-drawer-vault-path",
 }
 
 export interface SourceDrawerProps {
@@ -50,6 +52,8 @@ export function SourceDrawer({
 }: SourceDrawerProps) {
   const t = useTranslations("knowledge.brain.sources");
   const tk = useTranslations();
+  const tb = useTranslations("knowledge.brain");
+  const vaultPath = useMachineConfigQuery().data?.vaultPath;
 
   return (
     <Sheet
@@ -93,7 +97,7 @@ export function SourceDrawer({
                     shape={s.kind === "vault" ? "vault" : "kb"}
                   />
                   <Typography type="label" weight="semibold">
-                    {s.name}
+                    {s.kind === "vault" ? tb("mainBrain") : s.name}
                   </Typography>
                   <Typography mono size="2xs" type="note" variant="tertiary">
                     {t("notes", { count: s.notes })}
@@ -118,6 +122,9 @@ export function SourceDrawer({
               </Stack>
               <Typography mono size="2xs" type="note" variant="tertiary">
                 {s.kind === "vault" ? t("kindVault") : t("kindKb")}
+                {s.kind === "vault" && vaultPath && (
+                  <span data-testid={SourceDrawerTestId.VaultPath}> · {vaultPath}</span>
+                )}
                 {phase === "done" &&
                   s.kind === "kb" &&
                   ` · ${run?.updated ? t("pulled") : t("current")}`}

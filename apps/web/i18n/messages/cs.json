@@ -181,6 +181,7 @@
       "syncCurrent": "Aktuální ({sha})"
     },
     "brain": {
+      "mainBrain": "Hlavní mozek",
       "header": {
         "title": "Znalosti",
         "count": "{notes} poznámek · {sources} zdroje",
@@ -1680,6 +1681,8 @@
       "generatedRootLabel": "Kořen generovaných souborů",
       "generatedRootHint": "Kam ZIBBY doručuje vše, co běhy vyrobí jako soubory (knihy, modely, zprávy). Workflow jmenuje jen podsložku, kořen určuješ ty. Per-stroj, nikdy se nesynchronizuje.",
       "generatedRootWarning": "Změna kořene nepřesune existující soubory — dřívější běhy zůstanou v {old}. Nové běhy se doručí na nové místo.",
+      "vaultPathLabel": "Mozek (vault)",
+      "vaultPathHint": "Složka Obsidian vaultu, kterou ZibbyOS používá jako hlavní mozek. Změna se projeví po restartu ZibbyOS.",
       "cloneRootLabel": "Kořen klonů",
       "cloneRootHint": "Kam ZIBBY na tomto stroji klonuje projekty, které tu ještě nemají lokální kopii (kořen/id projektu). Toto nastavení je per-stroj a nikdy se nesynchronizuje mezi stroji.",
       "save": "Uložit",
