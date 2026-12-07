@@ -197,6 +197,21 @@ describe("AutonomyScreen", () => {
     expect(screen.queryByTestId(`${LaneMatrixTestId.Row}-team:web`)).toBeNull();
   });
 
+  it("the show-all control sits under the last nested row, not in the company header", async () => {
+    renderAutonomy(<AutonomyScreen />);
+    const expand = () => screen.getByTestId(`${AutonomyMatrixTestId.Expand}-company:acme`);
+    const header = screen.getByTestId(`${LaneMatrixTestId.RowHead}-company:acme`);
+    expect(within(header).queryByTestId(`${AutonomyMatrixTestId.Expand}-company:acme`)).toBeNull();
+    // Collapsed: the control hangs directly under the company.
+    expect(header.closest("tr")?.nextElementSibling).toContainElement(expand());
+    expect(expand()).toHaveAttribute("aria-expanded", "false");
+    await expandAcme();
+    expect(expand()).toHaveAttribute("aria-expanded", "true");
+    const last = screen.getByTestId(`${LaneMatrixTestId.Row}-project:shop`);
+    expect(screen.getByTestId(`${LaneMatrixTestId.Row}-team:web`)).toBeInTheDocument();
+    expect(last.nextElementSibling).toContainElement(expand());
+  });
+
   it("a team that differs from its company stays visible while collapsed, with its path", () => {
     status = {
       ...status,

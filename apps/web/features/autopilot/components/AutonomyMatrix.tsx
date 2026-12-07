@@ -156,7 +156,26 @@ export function AutonomyMatrix({ scopes, automation, paused, onChange }: Autonom
     );
   };
 
-  const rowHeader = ({ scope, childCount, open, via }: MatrixRow) => {
+  /** The show-all control: the last nested line under a company. */
+  const expandControl = ({ scope, childCount, open }: MatrixRow): LaneMatrixRow => ({
+    key: `${scope.node}-expand`,
+    kind: "control",
+    header: (
+      <Button
+        aria-expanded={open}
+        aria-label={`${open ? t("collapse") : t("expand")}: ${scope.label}`}
+        data-testid={`${AutonomyMatrixTestId.Expand}-${scope.node}`}
+        icon="chevron"
+        intent="ghost"
+        onClick={() => setOpen((o) => ({ ...o, [scope.node]: !open }))}
+        size="sm"
+      >
+        {open ? t("collapse") : `${t("expand")} (${t("placesCount", { count: childCount })})`}
+      </Button>
+    ),
+  });
+
+  const rowHeader = ({ scope, via }: MatrixRow) => {
     const parent = parentOf(scope);
     const own = hasOverride(overrideOf(automation, scope));
     const manual = manualKeys(eff[scope.node] ?? NO_AUTOMATION);
@@ -204,50 +223,50 @@ export function AutonomyMatrix({ scopes, automation, paused, onChange }: Autonom
                 : t("manualList", { list: manual.map((k) => t(k)).join(", ") })}
             </Typography>
           ) : null}
-          {childCount > 0 || own ? (
+          {own ? (
             <Row wrap gap="50">
-              {childCount > 0 ? (
-                <Button
-                  aria-expanded={open}
-                  aria-label={`${open ? t("collapse") : t("expand")}: ${scope.label}`}
-                  data-testid={`${AutonomyMatrixTestId.Expand}-${scope.node}`}
-                  icon="chevron"
-                  intent="ghost"
-                  onClick={() => setOpen((o) => ({ ...o, [scope.node]: !open }))}
-                  size="sm"
-                >
-                  {t("placesCount", { count: childCount })}
-                </Button>
-              ) : null}
-              {own ? (
-                <Button
-                  data-testid={`${AutonomyMatrixTestId.InheritAll}-${scope.node}`}
-                  icon="retry"
-                  intent="ghost"
-                  onClick={() =>
-                    onChange(
-                      inheritAll(automation, scope),
-                      parent
-                        ? t("toastInheritAll", { scope: name(scope), parent: name(parent) })
-                        : t("toastInheritAllRoot", { scope: name(scope) }),
-                    )
-                  }
-                  size="sm"
-                  title={
+              <Button
+                data-testid={`${AutonomyMatrixTestId.InheritAll}-${scope.node}`}
+                icon="retry"
+                intent="ghost"
+                onClick={() =>
+                  onChange(
+                    inheritAll(automation, scope),
                     parent
-                      ? t("inheritAllTitle", { parent: name(parent) })
-                      : t("inheritAllRootTitle")
-                  }
-                >
-                  {t("inheritAll")}
-                </Button>
-              ) : null}
+                      ? t("toastInheritAll", { scope: name(scope), parent: name(parent) })
+                      : t("toastInheritAllRoot", { scope: name(scope) }),
+                  )
+                }
+                size="sm"
+                title={
+                  parent ? t("inheritAllTitle", { parent: name(parent) }) : t("inheritAllRootTitle")
+                }
+              >
+                {t("inheritAll")}
+              </Button>
             </Row>
           ) : null}
         </Stack>
       </Row>
     );
   };
+
+  // Each company's nested rows end with its show-all control; without one the last row ends the rail.
+  const matrixRows = rows.flatMap((r, i): LaneMatrixRow[] => {
+    const group = rows
+      .slice(0, i + 1)
+      .reverse()
+      .find((p) => !p.nested);
+    const control = group && group.childCount > 0 && !rows[i + 1]?.nested ? group : undefined;
+    const row: LaneMatrixRow = {
+      key: r.scope.node,
+      header: rowHeader(r),
+      cells: COLUMNS.map((column) => cell(r.scope, column)),
+      nested: r.nested,
+      nestedLast: r.nested && !control && !rows[i + 1]?.nested,
+    };
+    return control ? [row, expandControl(control)] : [row];
+  });
 
   return (
     <div data-testid={AutonomyMatrixTestId.Root}>
@@ -265,14 +284,7 @@ export function AutonomyMatrix({ scopes, automation, paused, onChange }: Autonom
           ),
         }))}
         rowHeader={t("tableName")}
-        rows={rows.map(
-          (r): LaneMatrixRow => ({
-            key: r.scope.node,
-            header: rowHeader(r),
-            cells: COLUMNS.map((column) => cell(r.scope, column)),
-            nested: r.nested,
-          }),
-        )}
+        rows={matrixRows}
       />
     </div>
   );

@@ -137,24 +137,9 @@ export function GateRulesSection() {
       header: (
         <Row align="start" gap="100">
           <IconTile glyph="shield" size="sm" tone="neutral" />
-          <Stack gap="25">
-            <Typography type="label" variant="primary">
-              {t("rowGlobal")}
-            </Typography>
-            {projects.length > 0 && (
-              <Button
-                aria-expanded={open}
-                aria-label={`${open ? tk("autopilot.collapse") : tk("autopilot.expand")}: ${t("rowGlobal")}`}
-                data-testid={`${GateRulesSectionTestId.Expand}-global`}
-                icon="chevron"
-                intent="ghost"
-                onClick={() => setOpen((o) => !o)}
-                size="sm"
-              >
-                {tk("autopilot.placesCount", { count: projects.length })}
-              </Button>
-            )}
-          </Stack>
+          <Typography type="label" variant="primary">
+            {t("rowGlobal")}
+          </Typography>
         </Row>
       ),
       cells: COLUMNS.map((d) => (
@@ -205,6 +190,29 @@ export function GateRulesSection() {
         )),
       }),
     ),
+    ...(projects.length > 0
+      ? [
+          {
+            key: "global-expand",
+            kind: "control" as const,
+            header: (
+              <Button
+                aria-expanded={open}
+                aria-label={`${open ? tk("autopilot.collapse") : tk("autopilot.expand")}: ${t("rowGlobal")}`}
+                data-testid={`${GateRulesSectionTestId.Expand}-global`}
+                icon="chevron"
+                intent="ghost"
+                onClick={() => setOpen((o) => !o)}
+                size="sm"
+              >
+                {open
+                  ? tk("autopilot.collapse")
+                  : `${tk("autopilot.expand")} (${tk("autopilot.placesCount", { count: projects.length })})`}
+              </Button>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (

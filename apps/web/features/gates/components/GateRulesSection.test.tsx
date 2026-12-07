@@ -68,6 +68,23 @@ describe("GateRulesSection — matrix", () => {
     expect(within(cell("project-p1", "ask")).getByText("Push do main")).toBeInTheDocument();
   });
 
+  it("the show-all control sits under the last project row, not in the global header", async () => {
+    hooks.projects = [
+      { id: "p1", name: "Alpha" },
+      { id: "p2", name: "Beta" },
+    ];
+    render(<GateRulesSection />);
+    const expand = () => screen.getByTestId(`${GateRulesSectionTestId.Expand}-global`);
+    const header = screen.getByTestId("lane-matrix-row-head-global");
+    expect(within(header).queryByTestId(`${GateRulesSectionTestId.Expand}-global`)).toBeNull();
+    expect(header.closest("tr")?.nextElementSibling).toContainElement(expand());
+    await userEvent.click(expand());
+    expect(screen.getByTestId("lane-matrix-row-project-p1")).toBeInTheDocument();
+    expect(screen.getByTestId("lane-matrix-row-project-p2").nextElementSibling).toContainElement(
+      expand(),
+    );
+  });
+
   it("a project whose policy adds always-ask verbs shows even while collapsed", () => {
     hooks.projects = [{ id: "p1", name: "Alpha", autonomy_policy: { always_ask: ["reply"] } }];
     render(<GateRulesSection />);
