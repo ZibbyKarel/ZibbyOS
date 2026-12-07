@@ -5666,7 +5666,9 @@
       "down": "{count} nefunguje",
       "tabs": {
         "secrets": "Prostředí"
-      }
+      },
+      "settings": "Nastavení projektu",
+      "env": "Proměnné prostředí (KLÍČ=hodnota, jedna na řádek)"
     },
     "team": {
       "kind": "tým",

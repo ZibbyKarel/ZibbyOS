@@ -1,6 +1,6 @@
 "use client";
 
-import type { ProjectAutonomyPolicy, ProjectPerson } from "@zibby/contracts";
+import type { ProjectAutonomyPolicy, ProjectPerson, UpdateProjectInput } from "@zibby/contracts";
 import {
   Alert,
   Button,
@@ -9,6 +9,7 @@ import {
   Tabs as DsTabs,
   EntityHeader,
   IconTile,
+  InlineEditableText,
   Panel,
   Pressable,
   SelectField,
@@ -29,6 +30,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import type { Route } from "next";
 import { useState } from "react";
 import { ConfirmDeleteDialog } from "../../../components/ConfirmDeleteDialog/ConfirmDeleteDialog";
+import { EditableEntityLogo } from "../../../components/EntityLogoField/EditableEntityLogo";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
 import { PageContainer } from "../../../components/PageContainer/PageContainer";
@@ -54,6 +56,7 @@ import {
 } from "../components/ProjectPullRequestsPanel";
 import { ProjectRunSummary } from "../components/ProjectRunSummary";
 import { ProjectSecretsPanel } from "../components/ProjectSecretsPanel";
+import { ProjectSettingsPanel } from "../components/ProjectSettingsPanel";
 import { ProjectTeamPanel } from "../components/ProjectTeamPanel";
 import { PROJECT_TABS, type ProjectTab } from "../projectTabs";
 import {
@@ -285,8 +288,12 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
         { onSuccess: () => router.replace(`/projects/${newId}` as Route) },
       );
     } else {
-      updateProject.mutate({ params: { id }, body });
+      update(body);
     }
+  }
+
+  function update(body: UpdateProjectInput) {
+    updateProject.mutate({ params: { id }, body });
   }
 
   function saveTeam() {
@@ -327,7 +334,6 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
       categories={categories}
       isNew={isNew}
       key={project?.id ?? "new"}
-      onDelete={isNew ? undefined : () => setConfirmDelete(true)}
       onSave={saveBasics}
       project={project}
       saving={createProject.isPending || updateProject.isPending}
@@ -517,9 +523,14 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
           {!isNew && project && (
             <EntityHeader
               actions={
-                <Button icon="edit" intent="ghost" onClick={() => setTab("overview")} size="sm">
-                  {te("company.edit")}
-                </Button>
+                <Button
+                  aria-label={tp("delete")}
+                  data-testid="project-delete"
+                  icon="trash"
+                  intent="ghost"
+                  onClick={() => setConfirmDelete(true)}
+                  size="sm"
+                />
               }
               aside={<ProjectRunPulse projectId={id} />}
               chips={
@@ -534,7 +545,26 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
                   {showMissingCloneBanner && <Tag tone="warn">{te("project.noLocalClone")}</Tag>}
                 </>
               }
-              mark={<IconTile glyph="grid" size="lg" src={project?.logo} />}
+              lede={
+                <InlineEditableText
+                  multiline
+                  ariaLabel={tp("fields.desc")}
+                  data-testid="project-desc"
+                  onSave={(desc) => update({ desc })}
+                  placeholder={te("inline.descPlaceholder")}
+                  value={project.desc ?? ""}
+                />
+              }
+              // The lg IconTile uses the `sm` radius, so the overlay does too.
+              mark={
+                <EditableEntityLogo
+                  onChange={(logo) => update({ logo })}
+                  radius="sm"
+                  src={project.logo}
+                >
+                  <IconTile glyph="grid" size="lg" src={project.logo} />
+                </EditableEntityLogo>
+              }
               summary={
                 <Typography size="sm" type="note" variant="secondary">
                   {te("project.summary", { total: connections.tiles.length })}
@@ -548,7 +578,15 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
                   )}
                 </Typography>
               }
-              title={project.name}
+              title={
+                <InlineEditableText
+                  required
+                  ariaLabel={tp("fields.name")}
+                  data-testid="project-name"
+                  onSave={(name) => update({ name })}
+                  value={project.name}
+                />
+              }
               titleMeta={project.gitRemote
                 ?.replace(/^(https?:\/\/|git@)/, "")
                 .replace(/:(?!\d)/, "/")
@@ -664,7 +702,12 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
                   />
                   <ProjectPullRequestsPanel projectId={id} />
                   <ProjectRunSummary projectId={id} />
-                  {basicsPanel}
+                  <ProjectSettingsPanel
+                    categories={categories}
+                    onSave={update}
+                    project={project}
+                    saving={updateProject.isPending}
+                  />
                   <ProjectCompanyPanel companyId={project.companyId} projectId={id} />
                   <ProjectTeamPanel projectId={id} teamId={project.teamId} />
                   <ProjectHealthPanel healthCheck={project.healthCheck} projectId={id} />

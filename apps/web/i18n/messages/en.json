@@ -5666,7 +5666,9 @@
       "down": "{count} down",
       "tabs": {
         "secrets": "Environment"
-      }
+      },
+      "settings": "Project settings",
+      "env": "Environment variables (KEY=value, one per line)"
     },
     "team": {
       "kind": "team",

@@ -158,17 +158,25 @@ describe("ProjectDetailScreen (ZB-06)", () => {
     expect(screen.getByDisplayValue("Jana")).toBeInTheDocument();
   });
 
-  it("saves the core record via the update mutation (no path in the body)", async () => {
+  it("renames the project in place; overview has no edit form", async () => {
     render(<ProjectDetailScreen projectId="media-vault" tab="overview" />);
-    await userEvent.click(screen.getByTestId("save-basics"));
-    expect(updateProjectMutate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: { id: "media-vault" },
-        body: expect.objectContaining({ name: "media-vault" }),
-      }),
-    );
-    const call = updateProjectMutate.mock.calls[0]?.[0] as { body: Record<string, unknown> };
-    expect(call.body).not.toHaveProperty("path");
+    expect(screen.queryByTestId("save-basics")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("project-name"));
+    const input = screen.getByTestId("project-name-input");
+    await userEvent.clear(input);
+    await userEvent.type(input, "New{Enter}");
+    expect(updateProjectMutate).toHaveBeenCalledTimes(1);
+    expect(updateProjectMutate).toHaveBeenCalledWith({
+      params: { id: "media-vault" },
+      body: { name: "New" },
+    });
+  });
+
+  it("the header trash button opens the delete confirmation", async () => {
+    render(<ProjectDetailScreen projectId="media-vault" tab="overview" />);
+    expect(screen.queryByText("Smazat projekt?")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("project-delete"));
+    expect(screen.getByText("Smazat projekt?")).toBeInTheDocument();
   });
 
   it("saves team on button click", async () => {
