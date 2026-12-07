@@ -109,10 +109,49 @@ describe("InlineEditableText", () => {
     expect(screen.getByTestId("company-name-input")).toBeInTheDocument();
   });
 
-  it("disabled: the display does not open the editor", async () => {
+  it("disabled: aria-disabled keeps focus but the display does not open the editor", async () => {
     const { user } = setup({ disabled: true });
-    expect(screen.getByTestId(T.Root)).toBeDisabled();
-    await user.click(screen.getByTestId(T.Root));
+    const root = screen.getByTestId(T.Root);
+    expect(root).toHaveAttribute("aria-disabled", "true");
+    expect(root).not.toBeDisabled();
+    await user.click(root);
     expect(screen.queryByTestId(T.Input)).toBeNull();
+  });
+
+  it("onSave returning false reopens the editor with the typed text", async () => {
+    const { user } = setup({ onSave: vi.fn(() => false) });
+    await user.click(screen.getByTestId(T.Root));
+    await user.clear(screen.getByTestId(T.Input));
+    await user.type(screen.getByTestId(T.Input), "0{Enter}");
+    expect(screen.getByTestId(T.Input)).toHaveValue("0");
+  });
+
+  it("a rejected onSave keeps the draft open; a resolved one closes", async () => {
+    const onSave = vi.fn<(next: string) => Promise<unknown>>(() =>
+      Promise.reject(new Error("400")),
+    );
+    const user = userEvent.setup();
+    render(<InlineEditableText ariaLabel="Name" onSave={onSave} value="Acme" />);
+    await user.click(screen.getByTestId(T.Root));
+    await user.clear(screen.getByTestId(T.Input));
+    await user.type(screen.getByTestId(T.Input), "Bad{Enter}");
+    expect(await screen.findByTestId(T.Input)).toHaveValue("Bad");
+    onSave.mockImplementation(() => Promise.resolve());
+    await user.type(screen.getByTestId(T.Input), "!{Enter}");
+    expect(onSave).toHaveBeenLastCalledWith("Bad!");
+    expect(screen.queryByTestId(T.Input)).toBeNull();
+  });
+
+  it("Esc does not bubble to outer handlers", async () => {
+    const outer = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <div onKeyDown={(e) => e.key === "Escape" && outer()}>
+        <InlineEditableText ariaLabel="Name" onSave={vi.fn()} value="Acme" />
+      </div>,
+    );
+    await user.click(screen.getByTestId(T.Root));
+    await user.keyboard("{Escape}");
+    expect(outer).not.toHaveBeenCalled();
   });
 });

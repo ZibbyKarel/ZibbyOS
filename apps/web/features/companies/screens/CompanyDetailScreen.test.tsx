@@ -32,7 +32,11 @@ vi.mock("../queries", () => ({
 
 vi.mock("../mutations", () => ({
   useCreateCompanyMutation: () => ({ mutate: createMutate, isPending: false }),
-  useUpdateCompanyMutation: () => ({ mutate: updateMutate, isPending: updatePending }),
+  useUpdateCompanyMutation: () => ({
+    mutate: updateMutate,
+    mutateAsync: updateMutate,
+    isPending: updatePending,
+  }),
   useDeleteCompanyMutation: () => ({ mutate: deleteMutate, isPending: false }),
 }));
 
@@ -98,12 +102,25 @@ describe("CompanyDetailScreen (ZB-06)", () => {
     });
   });
 
-  it("links an existing project from the + menu, showing its current owner", async () => {
+  it("links an unowned project from the + menu in one click", async () => {
+    projects = [{ id: "free", name: "Free Project", path: "~/p/free" }];
+    render(<CompanyDetailScreen companyId="acme" />);
+    await userEvent.click(screen.getByTestId(MenuButtonTestId.Trigger));
+    await userEvent.click(screen.getByText("Free Project"));
+    expect(updateProjectMutate).toHaveBeenCalledWith({
+      params: { id: "free" },
+      body: { companyId: "acme" },
+    });
+  });
+
+  it("moving a project owned by another company asks first", async () => {
     projects = [{ id: "other", name: "Other Project", path: "~/p/other", companyId: "globex" }];
     render(<CompanyDetailScreen companyId="acme" />);
     await userEvent.click(screen.getByTestId(MenuButtonTestId.Trigger));
     expect(screen.getByTestId(`${MenuButtonTestId.Description}-other`)).toHaveTextContent("Globex");
     await userEvent.click(screen.getByText("Other Project"));
+    expect(updateProjectMutate).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Přesunout" }));
     expect(updateProjectMutate).toHaveBeenCalledWith({
       params: { id: "other" },
       body: { companyId: "acme" },
@@ -113,7 +130,10 @@ describe("CompanyDetailScreen (ZB-06)", () => {
   it("locks the cap cells while a company update is pending", () => {
     updatePending = true;
     render(<CompanyDetailScreen companyId="acme" />);
-    expect(screen.getByTestId(`${CompanyCapsPanelTestId.Cap}-daily-runs`)).toBeDisabled();
+    expect(screen.getByTestId(`${CompanyCapsPanelTestId.Cap}-daily-runs`)).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
   it("lists projects whose companyId matches this company, navigating on row click", async () => {

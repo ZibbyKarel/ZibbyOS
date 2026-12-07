@@ -6,14 +6,18 @@ import {
   type DetailTableRow,
   Dropdown,
   InlineEditableText,
+  type InlineEditableTextProps,
   Panel,
 } from "@zibby/design-system";
 import type { Category, Project, ProjectBudget, UpdateProjectInput } from "@zibby/contracts";
 import { toastBus } from "../../../components/Toaster/toastBus";
 import { withCap } from "../../entity/budgetPatch";
 import { useEntityT } from "../../entity/useEntityT";
-
-const HEALTH_INTERVAL_DEFAULT_SEC = 300;
+import {
+  HEALTH_INTERVAL_DEFAULT_SEC,
+  HEALTH_INTERVAL_MAX_SEC,
+  HEALTH_INTERVAL_MIN_SEC,
+} from "./ProjectBasicsPanel";
 
 const BUDGET_CAPS = [
   ["dailyRuns", "int", "budgetDailyRuns"],
@@ -42,7 +46,7 @@ export interface ProjectSettingsPanelProps {
   /** True while a project update is in flight — whole-object cells (budget, health) lock. */
   saving: boolean;
   /** One-key PATCH of the edited field (`budget` / `healthCheck` sent whole). */
-  onSave: (body: UpdateProjectInput) => void;
+  onSave: (body: UpdateProjectInput) => void | Promise<unknown>;
 }
 
 /** The project fields with no home in the header, each edited in place (was the edit form). */
@@ -62,8 +66,14 @@ export function ProjectSettingsPanel({
     field: string,
     label: string,
     value: string,
-    save: (v: string) => void,
-    opts: { mono?: boolean; multiline?: boolean; disabled?: boolean; numeric?: "int" | "usd" } = {},
+    save: InlineEditableTextProps["onSave"],
+    opts: {
+      mono?: boolean;
+      multiline?: boolean;
+      required?: boolean;
+      disabled?: boolean;
+      numeric?: "int" | "usd";
+    } = {},
   ): DetailTableRow {
     return {
       cells: [
@@ -78,6 +88,7 @@ export function ProjectSettingsPanel({
           multiline={opts.multiline}
           onSave={save}
           placeholder={none}
+          required={opts.required}
           value={value}
         />,
       ],
@@ -89,7 +100,7 @@ export function ProjectSettingsPanel({
     label: string,
     value: T,
     options: { value: T; label: string }[],
-    save: (v: T) => void,
+    save: (v: T) => unknown,
     placeholder?: string,
   ): DetailTableRow {
     return {
@@ -98,7 +109,8 @@ export function ProjectSettingsPanel({
         <Dropdown<T>
           aria-label={label}
           key={field}
-          onChange={(v) => v !== value && save(v)}
+          // A failed save already toasts via the MutationCache; just don't leave it unhandled.
+          onChange={(v) => v !== value && void Promise.resolve(save(v)).catch(() => undefined)}
           options={options}
           placeholder={placeholder}
           size="xs"
@@ -110,15 +122,13 @@ export function ProjectSettingsPanel({
   }
 
   const rows: DetailTableRow[] = [
-    // Required by the schema: a cleared remote reverts (InlineEditableText `required` semantics).
     text(
       "gitRemote",
       t("gitRemote"),
       project.gitRemote ?? "",
-      (v) => v && onSave({ gitRemote: v }),
-      {
-        mono: true,
-      },
+      // Required by the schema: a cleared remote reverts.
+      (v) => onSave({ gitRemote: v }),
+      { mono: true, required: true },
     ),
     text(
       "baseBranch",
@@ -170,11 +180,11 @@ export function ProjectSettingsPanel({
       health ? String(health.intervalSec) : "",
       (v) => {
         const n = /^\d+$/.test(v) ? Number.parseInt(v, 10) : Number.NaN;
-        if (!health || !(n >= 30 && n <= 3600)) {
+        if (!health || !(n >= HEALTH_INTERVAL_MIN_SEC && n <= HEALTH_INTERVAL_MAX_SEC)) {
           toastBus.emit({ message: th("intervalInvalid") });
-          return;
+          return false;
         }
-        onSave({ healthCheck: { url: health.url, intervalSec: n } });
+        return onSave({ healthCheck: { url: health.url, intervalSec: n } });
       },
       { disabled: saving || !health, numeric: "int" },
     ),
@@ -203,7 +213,9 @@ export function ProjectSettingsPanel({
         cap === undefined ? "" : String(cap),
         (raw) => {
           const budget = withCap(project.budget, key, raw, kind);
-          if (budget) onSave({ budget });
+          if (budget) return onSave({ budget });
+          toastBus.emit({ message: te("inline.capInvalid") });
+          return false;
         },
         { disabled: saving, numeric: kind },
       ),

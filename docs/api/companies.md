@@ -85,7 +85,8 @@ effect, then deletes.
   sends the whole merged `budget`), basics panel only on `/companies/new`, people
   roster editor, and a "member projects" reverse lookup — every project whose
   `companyId` points at this company, filtered client-side over the already-fetched
-  project list; the "+" menu links another project to it) and `Screen.tsx` (the company list). The web
+  project list; the "+" menu links another project to it, confirming first when the
+  project already belongs to another company) and `Screen.tsx` (the company list). The web
   index (`apps/web/features/companies/index.ts`) deliberately never re-exports
   the screens — only the query/mutation hooks — mirroring `features/projects`,
   so importing the data layer never drags in the view graph.

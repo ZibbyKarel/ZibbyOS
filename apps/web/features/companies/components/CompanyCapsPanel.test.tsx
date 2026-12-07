@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import type { Company } from "@zibby/contracts";
 import { renderWithProviders as render, screen } from "../../../test/render";
+import { toastBus } from "../../../components/Toaster/toastBus";
 import { companyUsage } from "../companyUsage";
 import { CompanyCapsPanel, CompanyCapsPanelTestId } from "./CompanyCapsPanel";
 
@@ -33,18 +34,26 @@ describe("CompanyCapsPanel", () => {
     expect(onSaveBudget).toHaveBeenCalledWith({ ...budget, monthlyCostCapUsd: 50 });
   });
 
-  it("an invalid cap reverts without saving", async () => {
+  it("an invalid cap toasts, does not save and keeps the typed text", async () => {
+    const toasts: unknown[] = [];
+    const unsubscribe = toastBus.subscribe((t) => toasts.push(t));
     const onSaveBudget = renderPanel();
     const cell = `${CompanyCapsPanelTestId.Cap}-daily-runs`;
     await userEvent.click(screen.getByTestId(cell));
     const input = screen.getByTestId(`${cell}-input`);
     await userEvent.clear(input);
-    await userEvent.type(input, "abc{Enter}");
+    await userEvent.type(input, "0{Enter}");
     expect(onSaveBudget).not.toHaveBeenCalled();
+    expect(toasts).toEqual([expect.objectContaining({ message: "inline.capInvalid" })]);
+    expect(screen.getByTestId(`${cell}-input`)).toHaveValue("0");
+    unsubscribe();
   });
 
   it("cap cells are disabled while a save is pending", () => {
     renderPanel(true);
-    expect(screen.getByTestId(`${CompanyCapsPanelTestId.Cap}-weekly-runs`)).toBeDisabled();
+    expect(screen.getByTestId(`${CompanyCapsPanelTestId.Cap}-weekly-runs`)).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 });

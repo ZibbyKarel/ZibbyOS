@@ -5686,7 +5686,11 @@
     "inline": {
       "descPlaceholder": "Přidat popis…",
       "noCandidates": "Žádný další projekt k přidání",
-      "none": "—"
+      "none": "—",
+      "capInvalid": "Limit musí být kladné číslo (prázdné = bez limitu)",
+      "moveTitle": "Přesunout projekt?",
+      "moveBody": "Projekt {project} teď patří pod {owner}. Přesunutím změníš, které limity, lidi a účty jeho běhy dědí.",
+      "moveConfirm": "Přesunout"
     }
   },
   "goals": {
@@ -5994,6 +5998,7 @@
   "logo": {
     "change": "Změnit logo",
     "remove": "Odebrat logo",
-    "invalid": "Logo se nepodařilo použít — musí to být PNG, JPEG, WebP nebo SVG do 512 KB."
+    "invalid": "Logo se nepodařilo použít — musí to být PNG, JPEG, WebP nebo SVG do 512 KB.",
+    "edit": "Upravit logo"
   }
 }

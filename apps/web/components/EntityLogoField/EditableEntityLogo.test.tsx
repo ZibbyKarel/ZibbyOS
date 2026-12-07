@@ -26,6 +26,8 @@ describe("EditableEntityLogo", () => {
       </EditableEntityLogo>,
     );
     expect(screen.getByTestId("mark")).toBeInTheDocument();
+    expect(screen.getByTestId(LogoUploadTestId.Change)).toHaveAccessibleName("Upravit logo");
+    expect(screen.getByTestId(LogoUploadTestId.Change)).toHaveTextContent("Upravit");
     pick(new File(["x"], "logo.png", { type: "image/png" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
     expect(onChange.mock.calls[0]?.[0]).toMatch(/^data:image\/png/);

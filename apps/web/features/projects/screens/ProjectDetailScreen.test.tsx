@@ -86,7 +86,11 @@ let cloneIsPending = false;
 vi.mock("../mutations", () => ({
   useUpdateProjectProfileMutation: () => ({ mutate: updateMutate, isPending: false }),
   useCreateProjectMutation: () => ({ mutate: createProjectMutate, isPending: false }),
-  useUpdateProjectMutation: () => ({ mutate: updateProjectMutate, isPending: false }),
+  useUpdateProjectMutation: () => ({
+    mutate: updateProjectMutate,
+    mutateAsync: updateProjectMutate,
+    isPending: false,
+  }),
   useDeleteProjectMutation: () => ({ mutate: deleteProjectMutate, isPending: false }),
   useSetProjectSecretsMutation: () => ({ mutate: setSecretsMutate, isPending: false }),
   useDeleteProjectSecretsMutation: () => ({ mutate: deleteSecretsMutate, isPending: false }),

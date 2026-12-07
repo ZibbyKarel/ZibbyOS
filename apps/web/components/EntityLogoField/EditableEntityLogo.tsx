@@ -20,6 +20,7 @@ export function EditableEntityLogo({ children, src, radius, onChange }: Editable
   const t = useTranslations();
   return (
     <LogoUpload
+      changeAriaLabel={t("logo.edit")}
       changeLabel={t("entity.company.edit")}
       onRemove={() => onChange(null)}
       onSelect={(file) =>

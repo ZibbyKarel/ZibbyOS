@@ -38,6 +38,8 @@ export interface LogoUploadProps {
   radius?: LogoUploadRadius;
   /** Label of the hover overlay button, e.g. "Change logo". */
   changeLabel: string;
+  /** Accessible name of the overlay when the visible label is too short alone (e.g. "Edit" → "Edit logo"). */
+  changeAriaLabel?: string;
   /** Label of the remove action; the action only renders when `onRemove` is given and a logo exists. */
   removeLabel?: string;
   /** Comma-separated `accept` list of the file picker. */
@@ -60,6 +62,7 @@ export function LogoUpload({
   children,
   radius = "sm",
   changeLabel,
+  changeAriaLabel,
   removeLabel,
   accept = "image/png,image/jpeg,image/webp,image/svg+xml",
   onSelect,
@@ -87,7 +90,7 @@ export function LogoUpload({
           </IconTile>
         )}
         <button
-          aria-label={changeLabel}
+          aria-label={changeAriaLabel ?? changeLabel}
           className={cn(
             "absolute inset-0 grid cursor-pointer place-items-center bg-bg/75",
             radiusClass[radius],

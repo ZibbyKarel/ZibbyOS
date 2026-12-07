@@ -29,8 +29,11 @@ function setup(overrides: Partial<Project> = {}, saving = false) {
   return onSave;
 }
 
+// Opens the cell (unless a rejected value left its editor open) and submits `value`.
 async function edit(field: string, value: string) {
-  await userEvent.click(screen.getByTestId(`project-setting-${field}`));
+  if (!screen.queryByTestId(`project-setting-${field}-input`)) {
+    await userEvent.click(screen.getByTestId(`project-setting-${field}`));
+  }
   const input = screen.getByTestId(`project-setting-${field}-input`);
   fireEvent.change(input, { target: { value } });
   fireEvent.keyDown(input, { key: "Enter" });
@@ -85,6 +88,13 @@ describe("ProjectSettingsPanel", () => {
     });
   });
 
+  it("an invalid budget cap toasts and does not save", async () => {
+    const onSave = setup();
+    for (const raw of ["0", "-1", "abc", "1.5"]) await edit("dailyRuns", raw);
+    expect(onSave).not.toHaveBeenCalled();
+    expect(toasts).toHaveLength(4);
+  });
+
   it("clearing the health url saves null", async () => {
     const onSave = setup();
     await edit("healthUrl", "");
@@ -93,14 +103,26 @@ describe("ProjectSettingsPanel", () => {
 
   it("budget and health cells lock while saving; interval locks without a url", () => {
     setup({}, true);
-    expect(screen.getByTestId("project-setting-weeklyRuns")).toBeDisabled();
-    expect(screen.getByTestId("project-setting-healthUrl")).toBeDisabled();
-    expect(screen.getByTestId("project-setting-healthInterval")).toBeDisabled();
+    expect(screen.getByTestId("project-setting-weeklyRuns")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(screen.getByTestId("project-setting-healthUrl")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(screen.getByTestId("project-setting-healthInterval")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
   it("the interval is disabled without a health url", () => {
     setup({ healthCheck: undefined });
-    expect(screen.getByTestId("project-setting-healthInterval")).toBeDisabled();
+    expect(screen.getByTestId("project-setting-healthInterval")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
   it("picking draft saves the PR mode", async () => {

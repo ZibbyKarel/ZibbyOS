@@ -45,9 +45,9 @@ export interface ProjectBasicsBody {
   healthCheck?: { url: string; intervalSec: number } | null;
 }
 
-const HEALTH_INTERVAL_DEFAULT_SEC = 300;
-const HEALTH_INTERVAL_MIN_SEC = 30;
-const HEALTH_INTERVAL_MAX_SEC = 3600;
+export const HEALTH_INTERVAL_DEFAULT_SEC = 300;
+export const HEALTH_INTERVAL_MIN_SEC = 30;
+export const HEALTH_INTERVAL_MAX_SEC = 3600;
 
 /** Parse the interval field: blank → default; an integer in range → itself; else `null` (invalid). */
 function toHealthInterval(raw: string): number | null {

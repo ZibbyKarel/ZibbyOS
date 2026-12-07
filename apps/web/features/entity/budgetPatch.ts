@@ -15,8 +15,10 @@ export function withCap<B extends Record<string, number | undefined>>(
     delete next[key];
     return next;
   }
-  // Same parsing as the create forms (`CompanyBasicsPanel` toPositiveInt / toPositiveFloat).
-  const n = kind === "int" ? Number.parseInt(raw.trim(), 10) : Number.parseFloat(raw.trim());
-  if (!Number.isFinite(n) || n <= 0) return null;
+  // Strict: the whole value must be a number ("12abc" / "1.9" runs are rejected, not truncated).
+  const trimmed = raw.trim();
+  if (!(kind === "int" ? /^\d+$/ : /^\d+(\.\d+)?$/).test(trimmed)) return null;
+  const n = Number(trimmed);
+  if (n <= 0) return null;
   return { ...next, [key]: n };
 }

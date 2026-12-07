@@ -24,6 +24,16 @@ describe("withCap", () => {
     }
   });
 
+  it("parses strictly: no trailing garbage, ints take no decimals", () => {
+    expect(withCap(budget, "dailyRuns", "12abc", "int")).toBeNull();
+    expect(withCap(budget, "dailyRuns", "1.9", "int")).toBeNull();
+    expect(withCap(budget, "monthlyCostCapUsd", "5$", "usd")).toBeNull();
+    expect(withCap(budget, "dailyRuns", " 7 ", "int")).toEqual({
+      dailyRuns: 7,
+      monthlyCostCapUsd: 40,
+    });
+  });
+
   it("a usd cap keeps decimals", () => {
     expect(withCap<B>(undefined, "monthlyCostCapUsd", "12.5", "usd")).toEqual({
       monthlyCostCapUsd: 12.5,

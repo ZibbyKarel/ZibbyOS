@@ -269,31 +269,29 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
   const linkCompanyId = isNew ? searchParams.get("companyId") || undefined : undefined;
   const linkCompanyName = companies.find((c) => c.id === linkCompanyId)?.name ?? linkCompanyId;
 
+  // Create only: the basics form renders solely on `/new`; existing records edit in place.
   function saveBasics(body: ProjectBasicsBody) {
-    if (isNew) {
-      const newId = slug(body.name) || `project-${Date.now()}`;
-      // A brand-new project has nothing to clear — `null` is update-only.
-      const { healthCheck, logo, baseBranch, ...rest } = body;
-      createProject.mutate(
-        {
-          body: {
-            ...rest,
-            ...(logo ? { logo } : {}),
-            ...(healthCheck ? { healthCheck } : {}),
-            ...(baseBranch ? { baseBranch } : {}),
-            id: newId,
-            ...(linkCompanyId ? { companyId: linkCompanyId } : {}),
-          },
+    const newId = slug(body.name) || `project-${Date.now()}`;
+    // A brand-new project has nothing to clear — `null` is update-only.
+    const { healthCheck, logo, baseBranch, ...rest } = body;
+    createProject.mutate(
+      {
+        body: {
+          ...rest,
+          ...(logo ? { logo } : {}),
+          ...(healthCheck ? { healthCheck } : {}),
+          ...(baseBranch ? { baseBranch } : {}),
+          id: newId,
+          ...(linkCompanyId ? { companyId: linkCompanyId } : {}),
         },
-        { onSuccess: () => router.replace(`/projects/${newId}` as Route) },
-      );
-    } else {
-      update(body);
-    }
+      },
+      { onSuccess: () => router.replace(`/projects/${newId}` as Route) },
+    );
   }
 
+  /** In-place edits: the Promise lets `InlineEditableText` keep the draft when the PATCH fails. */
   function update(body: UpdateProjectInput) {
-    updateProject.mutate({ params: { id }, body });
+    return updateProject.mutateAsync({ params: { id }, body });
   }
 
   function saveTeam() {
@@ -336,7 +334,7 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
       key={project?.id ?? "new"}
       onSave={saveBasics}
       project={project}
-      saving={createProject.isPending || updateProject.isPending}
+      saving={createProject.isPending}
     />
   );
 
@@ -558,7 +556,7 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
               // The lg IconTile uses the `sm` radius, so the overlay does too.
               mark={
                 <EditableEntityLogo
-                  onChange={(logo) => update({ logo })}
+                  onChange={(logo) => updateProject.mutate({ params: { id }, body: { logo } })}
                   radius="sm"
                   src={project.logo}
                 >

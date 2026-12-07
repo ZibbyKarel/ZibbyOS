@@ -39,6 +39,7 @@ describe("LogoUpload children mode", () => {
       </LogoUpload>,
     );
     expect(screen.getByTestId("mark")).toBeInTheDocument();
+    expect(screen.getByTestId(LogoUploadTestId.Change)).toHaveAccessibleName("Edit");
     const input = screen.getByTestId(LogoUploadTestId.Input) as HTMLInputElement;
     const click = vi.spyOn(input, "click");
     fireEvent.click(screen.getByTestId(LogoUploadTestId.Change));
@@ -50,6 +51,18 @@ describe("LogoUpload children mode", () => {
       </LogoUpload>,
     );
     expect(screen.queryByTestId(LogoUploadTestId.Remove)).toBeNull();
+    rerender(
+      <LogoUpload {...props} onRemove={onRemove} radius="full" src="/a.png">
+        <i data-testid="mark" />
+      </LogoUpload>,
+    );
+    rerender(
+      <LogoUpload {...props} changeAriaLabel="Edit logo" radius="full">
+        <i data-testid="mark" />
+      </LogoUpload>,
+    );
+    expect(screen.getByTestId(LogoUploadTestId.Change)).toHaveAccessibleName("Edit logo");
+    expect(screen.getByTestId(LogoUploadTestId.Change)).toHaveTextContent("Edit");
     rerender(
       <LogoUpload {...props} onRemove={onRemove} radius="full" src="/a.png">
         <i data-testid="mark" />

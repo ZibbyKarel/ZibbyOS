@@ -6,6 +6,7 @@ import { Grid, InlineEditableText, Meter, Panel, Stack, Typography } from "@zibb
 import { type CompanyUsage, pctOf } from "../companyUsage";
 import type { EntityT } from "../../entity/useEntityT";
 import { withCap } from "../../entity/budgetPatch";
+import { toastBus } from "../../../components/Toaster/toastBus";
 
 export enum CompanyCapsPanelTestId {
   Root = "company-caps-panel",
@@ -22,7 +23,7 @@ export interface CompanyCapsPanelProps {
   saving: boolean;
   t: EntityT;
   /** The whole merged budget (never a one-key object: storage merges shallowly). */
-  onSaveBudget: (next: Budget) => void;
+  onSaveBudget: (next: Budget) => void | Promise<unknown>;
 }
 
 const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US").replace(/,/g, " ")}`;
@@ -45,7 +46,9 @@ export function CompanyCapsPanel({
         inputMode={axis === "runs" ? "numeric" : "decimal"}
         onSave={(raw) => {
           const next = withCap(budget, key, raw, axis === "runs" ? "int" : "usd");
-          if (next) onSaveBudget(next);
+          if (next) return onSaveBudget(next);
+          toastBus.emit({ message: t("inline.capInvalid") });
+          return false;
         }}
         placeholder="—"
         value={current === undefined ? "" : String(current)}

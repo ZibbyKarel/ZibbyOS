@@ -108,20 +108,18 @@ export function CompanyDetailScreen({ companyId }: CompanyDetailScreenProps) {
   const company = isNew ? undefined : companyQ.data;
   const effectivePeople: ProjectPerson[] = people ?? company?.people ?? [];
 
+  // Create only: the basics form renders solely on `/new`; existing records edit in place.
   function saveBasics(body: CompanyBasicsBody) {
-    if (isNew) {
-      const newId = slug(body.name) || `company-${Date.now()}`;
-      createCompany.mutate(
-        { body: { ...body, logo: body.logo ?? undefined, id: newId } },
-        { onSuccess: () => router.replace(`/companies/${newId}` as Route) },
-      );
-    } else {
-      update(body);
-    }
+    const newId = slug(body.name) || `company-${Date.now()}`;
+    createCompany.mutate(
+      { body: { ...body, logo: body.logo ?? undefined, id: newId } },
+      { onSuccess: () => router.replace(`/companies/${newId}` as Route) },
+    );
   }
 
+  /** In-place edits: the Promise lets `InlineEditableText` keep the draft when the PATCH fails. */
   function update(body: UpdateCompanyInput) {
-    updateCompany.mutate({ params: { id }, body });
+    return updateCompany.mutateAsync({ params: { id }, body });
   }
 
   function persistPeople(next: ProjectPerson[]) {
@@ -259,7 +257,7 @@ export function CompanyDetailScreen({ companyId }: CompanyDetailScreenProps) {
             }
             mark={
               <EditableEntityLogo
-                onChange={(logo) => update({ logo })}
+                onChange={(logo) => updateCompany.mutate({ params: { id }, body: { logo } })}
                 radius="logo"
                 src={company.logo}
               >
@@ -308,7 +306,7 @@ export function CompanyDetailScreen({ companyId }: CompanyDetailScreenProps) {
             isNew={isNew}
             key={company?.id ?? "new"}
             onSave={saveBasics}
-            saving={createCompany.isPending || updateCompany.isPending}
+            saving={createCompany.isPending}
           />
         )}
 

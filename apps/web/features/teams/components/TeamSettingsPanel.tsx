@@ -19,7 +19,7 @@ const NO_COMPANY = "";
 export interface TeamSettingsPanelProps {
   team: Team;
   /** One-key PATCH of the edited field. */
-  onSave: (body: UpdateTeamInput) => void;
+  onSave: (body: UpdateTeamInput) => void | Promise<unknown>;
 }
 
 /** The team fields with no home in the header, each edited in place: company, code owner, board. */
@@ -38,7 +38,11 @@ export function TeamSettingsPanel({ team, onSave }: TeamSettingsPanelProps) {
         <Dropdown
           aria-label={t("company")}
           key="company"
-          onChange={(v) => v !== companyId && onSave({ companyId: v || null })}
+          // A failed save already toasts via the MutationCache; just don't leave it unhandled.
+          onChange={(v) =>
+            v !== companyId &&
+            void Promise.resolve(onSave({ companyId: v || null })).catch(() => undefined)
+          }
           options={[
             { value: NO_COMPANY, label: t("companyNone") },
             ...companies.map((c) => ({ value: c.id, label: c.name })),

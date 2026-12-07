@@ -81,33 +81,31 @@ export function TeamDetailScreen({ teamId }: TeamDetailScreenProps) {
 
   const team = isNew ? undefined : teamQ.data;
 
+  // Create only: the basics form renders solely on `/new`; existing records edit in place.
   function saveBasics(body: TeamBasicsBody) {
-    if (isNew) {
-      const newId = slug(body.name) || `team-${Date.now()}`;
-      createTeam.mutate(
-        {
-          body: {
-            ...body,
-            logo: body.logo ?? undefined,
-            companyId: body.companyId ?? undefined,
-            slug: body.slug ?? undefined,
-            board: body.board ?? undefined,
-            id: newId,
-          },
+    const newId = slug(body.name) || `team-${Date.now()}`;
+    createTeam.mutate(
+      {
+        body: {
+          ...body,
+          logo: body.logo ?? undefined,
+          companyId: body.companyId ?? undefined,
+          slug: body.slug ?? undefined,
+          board: body.board ?? undefined,
+          id: newId,
         },
-        { onSuccess: () => router.replace(`/teams/${newId}` as Route) },
-      );
-    } else {
-      update(body);
-    }
+      },
+      { onSuccess: () => router.replace(`/teams/${newId}` as Route) },
+    );
   }
 
+  /** In-place edits: the Promise lets `InlineEditableText` keep the draft when the PATCH fails. */
   function update(body: UpdateTeamInput) {
-    updateTeam.mutate({ params: { id }, body });
+    return updateTeam.mutateAsync({ params: { id }, body });
   }
 
   function saveKnowledgeBase(knowledgeBase: KnowledgeBaseSource | null) {
-    update({ knowledgeBase });
+    updateTeam.mutate({ params: { id }, body: { knowledgeBase } });
   }
 
   const memberProjects = (projectsQ.data ?? []).filter((p) => p.teamId === id);
@@ -206,7 +204,7 @@ export function TeamDetailScreen({ teamId }: TeamDetailScreenProps) {
             }
             mark={
               <EditableEntityLogo
-                onChange={(logo) => update({ logo })}
+                onChange={(logo) => updateTeam.mutate({ params: { id }, body: { logo } })}
                 radius="full"
                 src={team.logo}
               >
@@ -272,7 +270,7 @@ export function TeamDetailScreen({ teamId }: TeamDetailScreenProps) {
             isNew={isNew}
             key={team?.id ?? "new"}
             onSave={saveBasics}
-            saving={createTeam.isPending || updateTeam.isPending}
+            saving={createTeam.isPending}
             team={team}
           />
         )}

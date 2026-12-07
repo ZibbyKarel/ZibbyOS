@@ -36,7 +36,11 @@ vi.mock("../../integrations", () => ({ useIntegrationsQuery: () => ({ data: [] }
 
 vi.mock("../mutations", () => ({
   useCreateTeamMutation: () => ({ mutate: createMutate, isPending: false }),
-  useUpdateTeamMutation: () => ({ mutate: updateMutate, isPending: false }),
+  useUpdateTeamMutation: () => ({
+    mutate: updateMutate,
+    mutateAsync: updateMutate,
+    isPending: false,
+  }),
   useDeleteTeamMutation: () => ({ mutate: deleteMutate, isPending: false }),
 }));
 
@@ -89,12 +93,14 @@ describe("TeamDetailScreen (ZB-06)", () => {
     });
   });
 
-  it("links an existing project from the + menu with its teamId", async () => {
+  it("moving a project from another team asks first, then links it with its teamId", async () => {
     projects = [{ id: "other", name: "Other Project", path: "~/p/other", teamId: "growth" }];
     render(<TeamDetailScreen teamId="platform" />);
     await userEvent.click(screen.getByTestId(MenuButtonTestId.Trigger));
     expect(screen.getByTestId(`${MenuButtonTestId.Description}-other`)).toHaveTextContent("Growth");
     await userEvent.click(screen.getByText("Other Project"));
+    expect(updateProjectMutate).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Přesunout" }));
     expect(updateProjectMutate).toHaveBeenCalledWith({
       params: { id: "other" },
       body: { teamId: "platform" },

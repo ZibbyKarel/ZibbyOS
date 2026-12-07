@@ -12,8 +12,12 @@ export enum InlineEditableTextTestId {
 
 export interface InlineEditableTextProps {
   value: string;
-  /** Called with the trimmed value, only when it differs from `value.trim()`. */
-  onSave: (next: string) => void;
+  /**
+   * Called with the trimmed value, only when it differs from `value.trim()`. Return
+   * `false` (invalid input) or a Promise that rejects (failed save) to reopen the
+   * editor with the typed text kept.
+   */
+  onSave: (next: string) => void | boolean | Promise<unknown>;
   ariaLabel: string;
   /** Muted text shown while `value` is empty (keeps the display clickable). */
   placeholder?: string;
@@ -22,6 +26,7 @@ export interface InlineEditableTextProps {
   mono?: boolean;
   /** An empty value reverts instead of saving. */
   required?: boolean;
+  /** Locks editing via `aria-disabled` — the display stays focusable, so focus isn't lost. */
   disabled?: boolean;
   inputMode?: "text" | "numeric" | "decimal";
   /** Replaces the root test id; the input then gets `${testid}-input`. */
@@ -69,16 +74,26 @@ export function InlineEditableText({
     if (doneRef.current || draft === null) return;
     doneRef.current = true;
     refocusRef.current = refocus;
-    const next = draft.trim();
+    const typed = draft;
+    const next = typed.trim();
     setDraft(null);
     if (!commit || (required && !next) || next === value.trim()) return;
-    onSave(next);
+    const reopen = () => {
+      doneRef.current = false;
+      refocusRef.current = false;
+      setDraft(typed);
+    };
+    const result = onSave(next);
+    if (result === false) reopen();
+    else if (result instanceof Promise) result.catch(reopen);
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
     if (e.nativeEvent.isComposing) return;
     if (e.key === "Escape") {
       e.preventDefault();
+      // Esc belongs to this editor, not to an outer overlay / panel handler.
+      e.stopPropagation();
       finish(false, true);
     } else if (e.key === "Enter" && !(multiline && e.shiftKey)) {
       e.preventDefault();
@@ -110,9 +125,10 @@ export function InlineEditableText({
 
   return (
     <button
+      aria-disabled={disabled || undefined}
       aria-label={value ? `${ariaLabel}: ${value}` : ariaLabel}
       className={cn(
-        "m-0 -mx-[2px] inline cursor-text rounded-sm border-0 bg-transparent px-[2px] text-left enabled:hover:bg-panel-2 disabled:cursor-default",
+        "m-0 -mx-[2px] inline cursor-text rounded-sm border-0 bg-transparent px-[2px] text-left hover:bg-panel-2 aria-disabled:cursor-default aria-disabled:hover:bg-transparent",
         multiline && "whitespace-pre-wrap",
         inherit,
         family(mono),
@@ -120,8 +136,8 @@ export function InlineEditableText({
         focusRing,
       )}
       data-testid={testId ?? InlineEditableTextTestId.Root}
-      disabled={disabled}
       onClick={() => {
+        if (disabled) return;
         doneRef.current = false;
         setDraft(value);
       }}

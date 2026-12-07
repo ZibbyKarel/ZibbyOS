@@ -2,18 +2,9 @@
 
 import Link from "next/link";
 import type { Route } from "next";
-import {
-  Chip,
-  Grid,
-  IconTile,
-  MenuButton,
-  Panel,
-  Row,
-  Stack,
-  Typography,
-} from "@zibby/design-system";
+import { Chip, Grid, IconTile, Panel, Row, Stack, Typography } from "@zibby/design-system";
 import type { Integration, Project } from "@zibby/contracts";
-import { linkMenuItems } from "../../entity/linkMenuItems";
+import { LinkProjectMenu } from "../../entity/components/LinkProjectMenu";
 import type { EntityT } from "../../entity/useEntityT";
 import { projectMarks } from "../../integrations/connectionsModel";
 import { sourceIcon } from "../../integrations/kindIcon";
@@ -59,15 +50,11 @@ export function TeamProjectCards({
         </Row>
       }
       headerEnd={
-        <MenuButton
-          ariaLabel={t("company.projects.addExisting")}
-          icon="plus"
-          items={linkMenuItems(
-            candidates,
-            (p) => (p.teamId ? teamNames[p.teamId] : undefined),
-            onLink,
-            t,
-          )}
+        <LinkProjectMenu
+          candidates={candidates}
+          onLink={onLink}
+          ownerOf={(p) => (p.teamId ? teamNames[p.teamId] : undefined)}
+          t={t}
         />
       }
       padding="200"
