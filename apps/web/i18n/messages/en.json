@@ -1430,6 +1430,14 @@
         "approval": "Approval",
         "browser": "Browser"
       }
+    },
+    "panelKind": {
+      "detail": "Detail",
+      "compose": "New",
+      "page": "Page",
+      "file": "File",
+      "web": "Web",
+      "browser": "Browser"
     }
   },
   "zibbyConversations": {

@@ -1430,6 +1430,14 @@
         "approval": "Schválení",
         "browser": "Prohlížeč"
       }
+    },
+    "panelKind": {
+      "detail": "Detail",
+      "compose": "Nový",
+      "page": "Stránka",
+      "file": "Soubor",
+      "web": "Web",
+      "browser": "Prohlížeč"
     }
   },
   "zibbyConversations": {

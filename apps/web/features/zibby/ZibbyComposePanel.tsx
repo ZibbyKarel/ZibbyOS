@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Button, Container, Stack, Typography } from "@zibby/design-system";
+import { Container, Stack, ZibbyPanelHeader } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { chatSelection } from "../chat/chatDetail";
 import { type OpenCompose, useChat } from "../chat/ChatContext";
@@ -11,7 +11,6 @@ import { type NewTaskPreset, NewTaskSheetBody, TaskRunOpenerContext } from "../t
 
 export enum ZibbyComposePanelTestId {
   Root = "zibby-compose-panel",
-  Expand = "zibby-compose-panel-expand",
 }
 
 // The task brief survives a panel close (X / Esc); only a submit or the form's own Cancel drops it.
@@ -45,6 +44,7 @@ export function ZibbyComposePanel({
   const t = useTranslations("zibby.detail");
   const tTasks = useTranslations("tasks");
   const tShell = useTranslations("shell");
+  const tKind = useTranslations("zibby.panelKind");
   const { openDetail } = useChat();
   const root = useRef<HTMLDivElement>(null);
   // Focus moves into the first field on open and returns to where it was on close.
@@ -71,32 +71,16 @@ export function ZibbyComposePanel({
       role="region"
     >
       <Stack fill direction="col" gap="0">
-        <Container padding={["75", "100"]}>
-          <Stack align="center" direction="row" justify="between">
-            <Typography mono size="md" type="note" weight="bold">
-              {title}
-            </Typography>
-            <Stack align="center" direction="row" gap="50">
-              <Button
-                aria-label={full ? t("backToChat") : t("full")}
-                data-testid={ZibbyComposePanelTestId.Expand}
-                icon={full ? "arrow" : "expand"}
-                intent="ghost"
-                onClick={onToggleFull}
-                size="sm"
-                title={full ? t("backToChat") : t("full")}
-              />
-              <Button
-                aria-label={tTasks("cancel")}
-                icon="x"
-                intent="ghost"
-                onClick={onClose}
-                size="sm"
-                title={tTasks("cancel")}
-              />
-            </Stack>
-          </Stack>
-        </Container>
+        <ZibbyPanelHeader
+          closeLabel={tTasks("cancel")}
+          full={full}
+          fullLabel={full ? t("backToChat") : t("full")}
+          icon="plus"
+          kind={tKind("compose")}
+          onClose={onClose}
+          onToggleFull={onToggleFull}
+          title={title}
+        />
         <Container grow minHeight="0" overflow="auto" padding={["100", "150"]}>
           {compose.kind === "note" ? (
             <NotePanel onClose={onClose} />

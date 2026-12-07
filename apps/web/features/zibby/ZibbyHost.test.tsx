@@ -9,6 +9,7 @@ import {
   ZibbyContextChipTestId,
   ZibbyHistoryPanelTestId,
   ZibbyOverlayTestId,
+  ZibbyPanelHeaderTestId,
   ZibbyQueueTestId,
   ZibbyToastTestId,
   ZibbyTopBarMenuTestId,
@@ -409,7 +410,7 @@ describe("ZibbyHost — open / close", () => {
     await openOverlay();
     act(() => chat.openFile({ fileId: "f1", path: "/tmp/shot.png" }));
     expect(await screen.findByTestId(ZibbyFilePanelTestId.Root)).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId(ZibbyFilePanelTestId.Close));
+    fireEvent.click(screen.getByTestId(ZibbyPanelHeaderTestId.Close));
     await waitFor(() => expect(chat.file).toBeNull());
   });
 
@@ -436,7 +437,7 @@ describe("ZibbyHost — open / close", () => {
     const rail = await screen.findByTestId(ZibbyArtifactRailTestId.Root);
     expect(within(rail).getByTestId(ZibbyArtifactRailTestId.Item)).toHaveAccessibleName("shot.png");
     act(() => chat.openFile({ fileId: "0123456789abcdef", path: "/tmp/shot.png" }));
-    fireEvent.click(await screen.findByTestId(ZibbyFilePanelTestId.Close));
+    fireEvent.click(await screen.findByTestId(ZibbyPanelHeaderTestId.Close));
     await waitFor(() => expect(chat.file).toBeNull());
     fireEvent.click(
       within(await screen.findByTestId(ZibbyArtifactRailTestId.Root)).getByTestId(
@@ -477,7 +478,7 @@ describe("ZibbyHost — open / close", () => {
       "src",
       "/knowledge/brain",
     );
-    fireEvent.click(screen.getByTestId(ZibbyPagePanelTestId.Close));
+    fireEvent.click(screen.getByTestId(ZibbyPanelHeaderTestId.Close));
     await waitFor(() => expect(chat.page).toBeNull());
   });
 

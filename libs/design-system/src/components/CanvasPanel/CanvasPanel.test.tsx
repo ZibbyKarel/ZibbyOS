@@ -2,6 +2,7 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "../../utils/testRender";
+import { ZibbyPanelHeaderTestId } from "../ZibbyPanelHeader/ZibbyPanelHeader";
 import { CanvasPanel, CanvasPanelTestId, type CanvasPanelVersion } from "./CanvasPanel";
 import { MenuButtonTestId } from "../MenuButton/MenuButton";
 
@@ -63,9 +64,9 @@ describe("CanvasPanel", () => {
     const open = screen.getByTestId(CanvasPanelTestId.OpenExternal);
     expect(open).toHaveAccessibleName("Open in browser");
     fireEvent.click(open);
-    expect(screen.getByTestId(CanvasPanelTestId.Expand)).toHaveAccessibleName("Full screen");
-    fireEvent.click(screen.getByTestId(CanvasPanelTestId.Expand));
-    const close = screen.getByTestId(CanvasPanelTestId.Close);
+    expect(screen.getByTestId(ZibbyPanelHeaderTestId.Full)).toHaveAccessibleName("Full screen");
+    fireEvent.click(screen.getByTestId(ZibbyPanelHeaderTestId.Full));
+    const close = screen.getByTestId(ZibbyPanelHeaderTestId.Close);
     expect(close).toHaveAccessibleName("Close");
     fireEvent.click(close);
     expect(h.r).toHaveBeenCalledTimes(1);
@@ -73,8 +74,8 @@ describe("CanvasPanel", () => {
     expect(h.f).toHaveBeenCalledTimes(1);
     expect(h.c).toHaveBeenCalledTimes(1);
     expect(h.e).toHaveBeenCalledTimes(1);
-    rerender(<CanvasPanel full backLabel="Zpět" src="x" title="T" />);
-    expect(screen.getByTestId(CanvasPanelTestId.Expand)).toHaveAccessibleName("Zpět");
+    rerender(<CanvasPanel full backLabel="Zpět" onToggleFull={h.f} src="x" title="T" />);
+    expect(screen.getByTestId(ZibbyPanelHeaderTestId.Full)).toHaveAccessibleName("Zpět");
   });
 
   it("shows an overlay with message and actions on error and unresponsive", () => {

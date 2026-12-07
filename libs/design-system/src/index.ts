@@ -882,6 +882,15 @@ export type {
   ZibbyIconButtonProps,
   ZibbyIconButtonSize,
 } from "./components/ZibbyIconButton/ZibbyIconButton";
+export {
+  ZibbyPanelFooter,
+  ZibbyPanelHeader,
+  ZibbyPanelHeaderTestId,
+} from "./components/ZibbyPanelHeader/ZibbyPanelHeader";
+export type {
+  ZibbyPanelFooterProps,
+  ZibbyPanelHeaderProps,
+} from "./components/ZibbyPanelHeader/ZibbyPanelHeader";
 export { ZibbyTopBar, ZibbyTopBarTestId } from "./components/ZibbyTopBar/ZibbyTopBar";
 export type { ZibbyTopBarProps } from "./components/ZibbyTopBar/ZibbyTopBar";
 export {

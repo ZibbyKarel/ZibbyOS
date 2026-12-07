@@ -1,3 +1,4 @@
+import { ZibbyPanelHeaderTestId } from "@zibby/design-system";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, renderWithProviders as render, screen } from "../../test/render";
 import { ZibbyPagePanel, ZibbyPagePanelTestId } from "./ZibbyPagePanel";
@@ -23,8 +24,8 @@ describe("ZibbyPagePanel", () => {
   it("close and expand call their handlers", () => {
     const p = props();
     render(<ZibbyPagePanel {...p} />);
-    fireEvent.click(screen.getByTestId(ZibbyPagePanelTestId.Close));
-    fireEvent.click(screen.getByTestId(ZibbyPagePanelTestId.Expand));
+    fireEvent.click(screen.getByTestId(ZibbyPanelHeaderTestId.Close));
+    fireEvent.click(screen.getByTestId(ZibbyPanelHeaderTestId.Full));
     expect(p.onClose).toHaveBeenCalled();
     expect(p.onToggleFull).toHaveBeenCalled();
   });

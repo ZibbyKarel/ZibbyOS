@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Container, SheetPresentationContext, Stack } from "@zibby/design-system";
+import { Container, SheetPresentationContext, Stack, ZibbyPanelHeader } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import type { SheetAnchor } from "../bridge/state/measure";
 import { selectionLabel, useSheetHistory } from "../bridge/state/sheetHistory";
@@ -10,7 +10,6 @@ import type { BridgeSelection } from "../bridge/widgets/registry";
 
 export enum ZibbyDetailPanelTestId {
   Root = "zibby-detail-panel",
-  Expand = "zibby-detail-panel-expand",
 }
 
 export interface ZibbyDetailPanelProps {
@@ -48,6 +47,7 @@ export function ZibbyDetailPanel({
   onOpen,
 }: ZibbyDetailPanelProps) {
   const t = useTranslations("zibby.detail");
+  const tKind = useTranslations("zibby.panelKind");
   const tBridge = useTranslations("bridge.sheet");
   const tCommon = useTranslations("common");
   const history = useSheetHistory(selection, onOpen);
@@ -69,19 +69,16 @@ export function ZibbyDetailPanel({
   return (
     <Container data-testid={ZibbyDetailPanelTestId.Root} height="100%">
       <Stack fill direction="col" gap="0">
-        <Container padding={["75", "100"]}>
-          <Stack align="center" direction="row" justify="end">
-            <Button
-              aria-label={full ? t("backToChat") : t("full")}
-              data-testid={ZibbyDetailPanelTestId.Expand}
-              icon={full ? "arrow" : "expand"}
-              intent="ghost"
-              onClick={onToggleFull}
-              size="sm"
-              title={full ? t("backToChat") : t("full")}
-            />
-          </Stack>
-        </Container>
+        <ZibbyPanelHeader
+          full={full}
+          fullLabel={full ? t("backToChat") : t("full")}
+          icon="stack"
+          id={selection.kind}
+          kind={tKind("detail")}
+          onClose={onClose}
+          onToggleFull={onToggleFull}
+          title={selectionLabel(selection)}
+        />
         <Container grow minHeight="0" position="relative">
           <SheetPresentationContext value="panel">
             <SheetForSelection

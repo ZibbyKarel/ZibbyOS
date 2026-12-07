@@ -1,3 +1,4 @@
+import { ZibbyPanelHeaderTestId } from "@zibby/design-system";
 import { fireEvent, renderWithProviders as render, screen } from "../../test/render";
 import { describe, expect, it, vi } from "vitest";
 import { ZibbyBrowserPanel, ZibbyBrowserPanelTestId } from "./ZibbyBrowserPanel";
@@ -24,7 +25,7 @@ describe("ZibbyBrowserPanel", () => {
     expect(screen.getByTestId(ZibbyBrowserPanelTestId.Address)).toHaveTextContent(
       "https://a.test/",
     );
-    expect(screen.getByTestId(ZibbyBrowserPanelTestId.Title)).toHaveTextContent("A page");
+    expect(screen.getByTestId(ZibbyPanelHeaderTestId.Title)).toHaveTextContent("A page");
   });
 
   it("says it is waiting, then offline, while there is no frame", () => {
@@ -48,8 +49,8 @@ describe("ZibbyBrowserPanel", () => {
     render(
       <ZibbyBrowserPanel {...props} state={{ status: "live", url: "", title: "", frame: null }} />,
     );
-    fireEvent.click(screen.getByTestId(ZibbyBrowserPanelTestId.Close));
-    fireEvent.click(screen.getByTestId(ZibbyBrowserPanelTestId.Expand));
+    fireEvent.click(screen.getByTestId(ZibbyPanelHeaderTestId.Close));
+    fireEvent.click(screen.getByTestId(ZibbyPanelHeaderTestId.Full));
     expect(props.onClose).toHaveBeenCalled();
     expect(props.onToggleFull).toHaveBeenCalled();
   });
