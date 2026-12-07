@@ -390,6 +390,8 @@ export function actionsRaise(prev: AutonomyActions, next: AutonomyActions): bool
     AUTONOMY_ACTION_IDS.some(
       (id) => rank(resolveActionLevel(next, id, at)) > rank(resolveActionLevel(prev, id, at)),
     );
+  // Raw entries, not min(push row, entry): conservative on purpose (a non-effective rise still asks
+  // for the token), never "optimise" it into an effective-only compare.
   const branches = new Set([...Object.keys(prev.pushBranches), ...Object.keys(next.pushBranches)]);
   return (
     places.some(raisedAt) ||
@@ -436,6 +438,14 @@ export function actionPlace(
     ...(project.teamId ? { teamId: project.teamId } : {}),
     projectId: project.id,
   };
+}
+
+/** A `set` change; omitted keeps the stored value, a present `actions` replaces the whole tree. */
+export interface AutopilotChange {
+  paused?: boolean;
+  mode?: AutopilotMode;
+  automation?: AutopilotAutomation;
+  actions?: AutonomyActions;
 }
 
 /**
@@ -492,9 +502,18 @@ export class AutopilotService implements OnModuleInit {
     if (!this.gateRulesDir) return emptyActions();
     const rules = await fs
       .readFile(path.join(this.gateRulesDir, "gate-rules.json"), "utf8")
-      .catch(() => null);
+      .catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? null : e));
     if (rules === null) return emptyActions();
-    const migrated = actionsFromGateRules(safeJson(rules));
+    // A corrupt input would migrate to empty (the looser built-ins) for good: fail closed instead
+    // and write nothing, so the next boot migrates once the file is fixed.
+    const input = rules instanceof Error ? undefined : safeJson(rules);
+    if (!Array.isArray(input)) {
+      this.log.error(
+        `gate-rules.json unreadable or not a rule list${rules instanceof Error ? ` (${rules.message})` : ""}: every action is manual, migration retried at the next boot`,
+      );
+      return allManual();
+    }
+    const migrated = actionsFromGateRules(input);
     await ensureDir(this.dir);
     await writeFileAtomic(file, `${JSON.stringify(migrated, null, 2)}\n`);
     this.log.log(`migrated gate-rules.json into ${ACTIONS_FILE}`);
@@ -623,15 +642,31 @@ export class AutopilotService implements OnModuleInit {
     return this.state.automation;
   }
 
-  async set(
-    change: {
-      paused?: boolean;
-      mode?: AutopilotMode;
-      automation?: AutopilotAutomation;
-      actions?: AutonomyActions;
-    },
+  /** Serializes {@link set}, so its `allowed` check and its write see the same stored state. */
+  private writes: Promise<unknown> = Promise.resolve();
+
+  /**
+   * `allowed` (the route's token check) runs under the write lock against the stored state right
+   * before the write; `false` → nothing is written and `null` is returned. Without it a tokenless
+   * change checked against an older tree could land after an operator's lowering.
+   */
+  set(change: AutopilotChange, by: AutopilotActor): Promise<AutopilotStatus>;
+  set(
+    change: AutopilotChange,
     by: AutopilotActor,
-  ): Promise<AutopilotStatus> {
+    allowed: () => boolean,
+  ): Promise<AutopilotStatus | null>;
+  set(
+    change: AutopilotChange,
+    by: AutopilotActor,
+    allowed?: () => boolean,
+  ): Promise<AutopilotStatus | null> {
+    const run = this.writes.then(() => (allowed && !allowed() ? null : this.apply(change, by)));
+    this.writes = run.catch(() => undefined);
+    return run;
+  }
+
+  private async apply(change: AutopilotChange, by: AutopilotActor): Promise<AutopilotStatus> {
     // Omitted keeps the stored value; a present `actions` replaces the whole tree.
     const paused = change.paused ?? this.state.paused;
     const mode = change.mode ?? this.state.mode;
@@ -643,6 +678,14 @@ export class AutopilotService implements OnModuleInit {
     const actionDiff = change.actions ? actionChanges(this.actionTree, change.actions) : [];
     if (!stateChanged && !actionDiff.length) return this.status();
     await ensureDir(this.dir);
+    // Actions first: they carry the raises, so a failed second write never leaves them behind.
+    if (change.actions && actionDiff.length) {
+      await writeFileAtomic(
+        path.join(this.dir, ACTIONS_FILE),
+        `${JSON.stringify(change.actions, null, 2)}\n`,
+      );
+      this.actionTree = change.actions;
+    }
     if (stateChanged) {
       const next: AutopilotState = {
         paused,
@@ -653,13 +696,6 @@ export class AutopilotService implements OnModuleInit {
       };
       await writeFileAtomic(path.join(this.dir, FILE), `${JSON.stringify(next, null, 2)}\n`);
       this.state = next;
-    }
-    if (change.actions && actionDiff.length) {
-      await writeFileAtomic(
-        path.join(this.dir, ACTIONS_FILE),
-        `${JSON.stringify(change.actions, null, 2)}\n`,
-      );
-      this.actionTree = change.actions;
     }
     const status = await this.status();
     const auto = (Object.keys(AUTOPILOT_SCOPE_TOGGLE) as AutopilotScopeKey[]).filter(

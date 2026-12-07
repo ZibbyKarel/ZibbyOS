@@ -2464,6 +2464,8 @@
     "newRule": "Nové pravidlo",
     "cancel": "Zrušit",
     "saveRule": "Uložit pravidlo",
+    "systemRuleLocked": "Systémová pravidla se nastavují v Úrovních autonomie.",
+    "saveFailed": "Uložení se nepodařilo.",
     "matchType": "Matcher",
     "matcher": {
       "tool": "Nástroj",

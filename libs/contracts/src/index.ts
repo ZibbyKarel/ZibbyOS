@@ -50,6 +50,7 @@ export * from "./canvas/canvas.contract";
 export * from "./gates/gate.schema";
 export * from "./gates/gate.contract";
 export * from "./gates/gate-rules.contract";
+export * from "./gates/system-rules";
 export * from "./memory/memory.schema";
 export * from "./memory/memory.contract";
 export * from "./machine/machine.schema";

@@ -12,14 +12,7 @@ import {
   actionsFromGateRules,
   resolveActionLevel,
 } from "./autonomy-actions";
-import type { GlobalGateRule } from "../gates/gate.schema";
-
-// Test-only reach into the API's real catalog. A non-literal specifier keeps the API out of the
-// contracts tsc program (its rootDir is src); contracts never depend on the API at runtime.
-const API_GATE_RULES = "../../../../apps/api/src/gate-rules/gate-rules.storage.service";
-const { SYSTEM_RULES } = (await import(/* @vite-ignore */ API_GATE_RULES)) as {
-  SYSTEM_RULES: GlobalGateRule[];
-};
+import { SYSTEM_RULES } from "../gates/system-rules";
 
 // The real catalog, so a stock rule here is exactly what today's engine seeds and reads.
 const SYSTEM_RULE_IDS = SYSTEM_RULES.map((r) => r.id);

@@ -163,7 +163,12 @@ describe("Autopilot API (e2e)", () => {
     expect((await request(server()).get("/api/autopilot")).body.automation).toEqual(stored);
   });
 
+  // Each action test starts from an empty tree, so their order does not matter.
+  const resetActions = () =>
+    withOperator(request(server()).put("/api/autopilot")).send({ actions: {} }).expect(200);
+
   it("raising an action at a project needs the token; GET shows it", async () => {
+    await resetActions();
     const raise = { actions: { projects: { p: { merge: "auto" } } } };
     await request(server()).put("/api/autopilot").send(raise).expect(401);
     expect((await request(server()).get("/api/autopilot")).body.actions.projects).toEqual({});
@@ -174,6 +179,7 @@ describe("Autopilot API (e2e)", () => {
   });
 
   it("lowering an action is open", async () => {
+    await resetActions();
     await request(server())
       .put("/api/autopilot")
       .send({ actions: { defaults: { push: "manual" } } })
@@ -184,6 +190,7 @@ describe("Autopilot API (e2e)", () => {
   });
 
   it("removing a push branch entry without the token is 401", async () => {
+    await resetActions();
     const withMain = { actions: { defaults: { push: "manual" }, pushBranches: { main: "semi" } } };
     await withOperator(request(server()).put("/api/autopilot")).send(withMain).expect(200);
     await request(server())

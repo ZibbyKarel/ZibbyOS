@@ -6,6 +6,8 @@ import {
   type GlobalGateRule,
   type GlobalGateRuleInput,
   GlobalGateRuleSchema,
+  SYSTEM_RULES,
+  isSystemGateRule,
 } from "@zibby/contracts";
 import {
   collisionResistantId,
@@ -145,104 +147,6 @@ export class GateRulesStorageService implements OnModuleInit {
     });
     await writeFileAtomic(this.file, JSON.stringify(stored, null, 2));
   }
-}
-
-const ask = (action: string, name: string, desc: string): GlobalGateRule => ({
-  id: `floor-${action}`,
-  name,
-  desc,
-  match: [{ type: "action", action }],
-  decision: "ask",
-  resolve: { type: "human" },
-});
-
-const notify = (action: string, name: string, desc: string): GlobalGateRule => ({
-  id: `floor-${action}`,
-  name,
-  desc,
-  match: [{ type: "action", action }],
-  decision: "notify",
-});
-
-/**
- * The built-in system rules — the former locked `POLICY.md` floor, now ordinary
- * global rules the operator can edit or move to another decision (`allow` switches
- * one off), but never delete. Defaults: money / destructive / outbound / git-publish
- * actions ask a human; `pr.merge` is a deny (merging is "Never" in the autonomy
- * contract). `agent.delegate`, `channel-reply` and `pr.open` are explicit `notify`
- * entries (Tier-1/Tier-2, logged) so they don't fall through to the fail-closed
- * `ask` an unmatched action gets. The `floor-` ids are kept stable: approvals and the
- * activity feed reference them.
- */
-export const SYSTEM_RULES: GlobalGateRule[] = [
-  ask("purchase", "Nákup", "Jakýkoli nákup čeká na tvé potvrzení."),
-  ask("payment", "Platba", "Platba odchází až po tvém schválení."),
-  ask("git.force_push", "Force push", "Force push přepisuje historii — vždy se zeptá."),
-  ask("git.push", "Push", "Push do vzdálené větve se nejdřív zeptá."),
-  ask(
-    "gh.api_write",
-    "Zápis přes GitHub API",
-    "Zápis přes GitHub API (labely, nastavení…) potřebuje souhlas.",
-  ),
-  // Phase 4 — the narrow comment/review class split out of gh.api_write (same default),
-  // so autopilot can cover PR comments without touching the rest of the GitHub API.
-  ask(
-    "gh.pr_comment",
-    "Komentář na GitHubu",
-    "Komentář, odpověď nebo review na PR čeká na tvůj souhlas.",
-  ),
-  ask("send_email", "Odeslání e-mailu", "Odeslání e-mailu jde přes tebe."),
-  ask("delete", "Mazání", "Mazání se neprovede bez tvého potvrzení."),
-  // Off by default (operator call, 2026-10-22): agents mostly rewrite their own files.
-  {
-    id: "floor-overwrite",
-    name: "Přepis souboru",
-    desc: "Přepis existujícího souboru proběhne bez ptaní.",
-    match: [{ type: "action", action: "overwrite" }],
-    decision: "allow",
-  },
-  ask("move", "Přesun souboru", "Přesun nebo přejmenování souboru čeká na tvé potvrzení."),
-  ask(
-    "jira.create_issue",
-    "Založení Jira issue",
-    "Založení Jira issue je zápis ven — čeká na schválení.",
-  ),
-  ask("spend-past-cap", "Útrata nad rozpočet", "Útrata nad rozpočet projektu se musí schválit."),
-  ask("agent.propose_new", "Nový agent", "Aktivace nově navrženého agenta čeká na tebe."),
-  ask("deploy", "Deploy", "Nasazení se nikdy nespustí samo."),
-  ask("operator.question", "Otázka na tebe", "Otázka agenta na tebe — odpovědět můžeš jen ty."),
-  {
-    id: "floor-pr.merge",
-    name: "Merge PR",
-    desc: "Merge PR ZIBBY nikdy neprovede sám.",
-    match: [{ type: "action", action: "pr.merge" }],
-    decision: "deny",
-  },
-  notify("channel-reply", "Odpověď do kanálu", "Odpověď do kanálu se pošle a zaloguje."),
-  notify("agent.delegate", "Předání subagentovi", "Předání práce subagentovi se jen zaloguje."),
-  notify("pr.open", "Otevření PR", "Otevření PR proběhne samo a objeví se v briefingu."),
-  // A28 — MCP / connector calls in runs (classified by the approval hook by tool name).
-  notify("mcp.read", "Čtení přes MCP", "Čtení přes MCP server nebo konektor se jen zaloguje."),
-  ask(
-    "mcp.write",
-    "Zápis přes MCP",
-    "Zápis, odeslání nebo jiná akce přes MCP server či konektor čeká na tvůj souhlas.",
-  ),
-  // Inline chat approvals: a shell command the gate can't see into (nested shell, eval, `$(…)`,
-  // a wrapper prefix, inline interpreter code, a mutating curl). Only the chat emits it, and the
-  // chat cards it even under `allow`; `deny` here refuses it outright.
-  ask(
-    "shell.opaque",
-    "Neprůhledný příkaz v chatu",
-    "Příkaz, do kterého gate nevidí (vnořený shell, eval, $(…), curl -X POST…), čeká na tvé schválení.",
-  ),
-];
-
-const SYSTEM_RULE_IDS = new Set(SYSTEM_RULES.map((r) => r.id));
-
-/** Whether `id` names a built-in system rule (not deletable). */
-export function isSystemGateRule(id: string): boolean {
-  return SYSTEM_RULE_IDS.has(id);
 }
 
 /**

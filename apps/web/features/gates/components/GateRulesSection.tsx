@@ -70,6 +70,19 @@ export function GateRulesSection() {
   // Deleting a rule can silently un-harden every agent/skill linked to it — confirm first.
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
+  // A fresh editor never shows the previous save's error.
+  const edit = (rule: GlobalGateRule | "new" | null) => {
+    create.reset();
+    update.reset();
+    setEditing(rule);
+  };
+  const failed = update.error ?? create.error;
+  const saveError = failed
+    ? typeof failed === "object" && "status" in failed && failed.status === 409
+      ? t("systemRuleLocked")
+      : t("saveFailed")
+    : undefined;
+
   const save = (input: GlobalGateRuleInput) => {
     const done = { onSuccess: () => setEditing(null) };
     if (editing && editing !== "new") {
@@ -98,7 +111,7 @@ export function GateRulesSection() {
         data-testid={`${GateRulesSectionTestId.Badge}-${rule.id}`}
         icon={ruleGlyph(rule.match)}
         intent="ghost"
-        onClick={() => setEditing(rule)}
+        onClick={() => edit(rule)}
         size="sm"
       >
         {ruleLabel(rule)}
@@ -237,13 +250,14 @@ export function GateRulesSection() {
         data-testid={GateRulesSectionTestId.Add}
         icon="plus"
         intent="ghost"
-        onClick={() => setEditing("new")}
+        onClick={() => edit("new")}
       >
         {t("addRule")}
       </Button>
 
       {editing && (
         <RuleModal
+          error={saveError}
           initial={editing === "new" ? undefined : editing}
           onClose={() => setEditing(null)}
           onDelete={

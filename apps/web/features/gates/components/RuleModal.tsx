@@ -23,6 +23,7 @@ import { MATCH_TYPE_ORDER, type MatchType, flattenResolve } from "../gate";
 
 export enum RuleModalTestId {
   Delete = "rule-modal-delete",
+  Error = "rule-modal-error",
 }
 
 export interface RuleModalProps {
@@ -34,6 +35,8 @@ export interface RuleModalProps {
   onDelete?: () => void;
   /** True while the save mutation is in flight. */
   pending?: boolean;
+  /** Why the last save failed, shown above the form. */
+  error?: string;
 }
 
 const DECISIONS: Decision[] = ["allow", "notify", "ask", "deny"];
@@ -123,7 +126,14 @@ function buildResolve(
  * resolution made of human/check/agent leaves combined by AND/OR. Editing prefills
  * from the stored rule; any trailing match conditions are preserved on save.
  */
-export function RuleModal({ initial, onClose, onSave, onDelete, pending = false }: RuleModalProps) {
+export function RuleModal({
+  initial,
+  onClose,
+  onSave,
+  onDelete,
+  pending = false,
+  error,
+}: RuleModalProps) {
   const t = useTranslations("gates");
   const seeded = flattenResolve(initial?.resolve);
 
@@ -199,6 +209,17 @@ export function RuleModal({ initial, onClose, onSave, onDelete, pending = false 
       width="md"
     >
       <Stack gap="200">
+        {error && (
+          <Typography
+            data-testid={RuleModalTestId.Error}
+            role="alert"
+            size="sm"
+            tone="bad"
+            type="text"
+          >
+            {error}
+          </Typography>
+        )}
         <FormTextInput<RuleFormValues>
           label={t("ruleName")}
           name="name"

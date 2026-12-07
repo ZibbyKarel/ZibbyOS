@@ -25,16 +25,27 @@ export class AutopilotController {
       setAutopilot: async ({ body: { paused, mode, automation, actions }, headers }) => {
         const operator = hasOperatorToken(this.tokens, headers);
         // Pausing and lowering only tighten, so they are open (the chat's `autopilot_off` too).
-        // Resuming and raising any cell (manual < semi < auto) need the operator token (Law 3).
-        const resumes = paused === false && this.autopilot.isPaused();
-        const raisesMode =
-          mode !== undefined &&
-          AUTOMATION_LEVEL_RANK[mode] > AUTOMATION_LEVEL_RANK[this.autopilot.mode()];
-        const raises =
-          raisesMode ||
-          (!!automation && automationRaises(this.autopilot.automation(), automation)) ||
-          (!!actions && actionsRaise(this.autopilot.actions(), actions));
-        if ((resumes || raises) && !operator) {
+        // Resuming and raising any cell or action (manual < semi < auto) need the operator token
+        // (Law 3). Checked under the service's write lock, against the state it then writes over.
+        const allowed = () => {
+          if (operator) return true;
+          const resumes = paused === false && this.autopilot.isPaused();
+          const raisesMode =
+            mode !== undefined &&
+            AUTOMATION_LEVEL_RANK[mode] > AUTOMATION_LEVEL_RANK[this.autopilot.mode()];
+          return !(
+            resumes ||
+            raisesMode ||
+            (!!automation && automationRaises(this.autopilot.automation(), automation)) ||
+            (!!actions && actionsRaise(this.autopilot.actions(), actions))
+          );
+        };
+        const status = await this.autopilot.set(
+          { paused, mode, automation, actions },
+          "operator",
+          allowed,
+        );
+        if (!status) {
           return {
             status: 401,
             body: {
@@ -42,10 +53,7 @@ export class AutopilotController {
             },
           };
         }
-        return {
-          status: 200,
-          body: await this.autopilot.set({ paused, mode, automation, actions }, "operator"),
-        };
+        return { status: 200, body: status };
       },
     });
   }

@@ -38,8 +38,9 @@ optional `name`/`desc`, an optional `department` and the derived `system` flag.
   `updateGateRule` with the new `decision` (delete is offered for operator rules only): a move into `ask` defaults `resolve` to
   `human` and a move out drops it. Moving a rule to **allow** is how it gets switched
   off. It still matches, so the fail-closed `ask` never kicks in, but it decides `allow`,
-  and own or department rules can still harden it. Every system rule can be moved,
-  `pr.merge` included; this was the operator's explicit choice.
+  and own or department rules can still harden it. This applies to operator rules only:
+  saving a system rule there is refused (409) and the editor says so; its decision is set
+  in the autonomy levels instead.
 - File effects from the approval hook: `floor-delete` (ask), `floor-overwrite` (**allow**
   by default, since agents mostly rewrite files they made themselves; this also covers a
   Write/Edit outside the free zone, which is classified as `overwrite`) and `floor-move`

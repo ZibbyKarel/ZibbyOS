@@ -1,6 +1,6 @@
 import { Controller } from "@nestjs/common";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
-import { gateRulesContract } from "@zibby/contracts";
+import { gateRulesContract, isSystemGateRule } from "@zibby/contracts";
 import { unknownDepartment422 } from "../departments/departments.errors";
 import { DepartmentsStorageService } from "../departments/departments.storage.service";
 import { makeErrorMapper } from "../shared/http/error-mapping";
@@ -9,7 +9,7 @@ import {
   InvalidGateRuleIdError,
   SystemGateRuleError,
 } from "./gate-rules.errors";
-import { GateRulesStorageService, isSystemGateRule } from "./gate-rules.storage.service";
+import { GateRulesStorageService } from "./gate-rules.storage.service";
 
 const errors = makeErrorMapper("Gate rule", {
   missing: [GateRuleNotFoundError, InvalidGateRuleIdError],

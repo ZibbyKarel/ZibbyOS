@@ -2464,6 +2464,8 @@
     "newRule": "New rule",
     "cancel": "Cancel",
     "saveRule": "Save rule",
+    "systemRuleLocked": "System rules are set in Autonomy levels.",
+    "saveFailed": "Saving failed.",
     "matchType": "Matcher",
     "matcher": {
       "tool": "Tool",

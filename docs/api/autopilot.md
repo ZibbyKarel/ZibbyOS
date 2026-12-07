@@ -144,7 +144,9 @@ partial action → level map, `pushBranches` (root only) a branch → level map.
   names, for a project ref that fails to resolve (the strictest anywhere).
 - **Migration:** at boot, when the file is missing (and only then), `actionsFromGateRules` turns the
   raw `<GATE_RULES_DIR>/gate-rules.json` into actions and writes the file, so it runs once. No
-  `gate-rules.json` means empty actions and no file. `autopilot.json` is never rewritten by it.
+  `gate-rules.json` (ENOENT) means empty actions and no file. A `gate-rules.json` that cannot be
+  read or is not a rule list fails closed (every action `manual`), writes nothing and is logged,
+  so the next boot migrates once it is fixed. `autopilot.json` is never rewritten by it.
 - **Read:** the strict schema first; otherwise a salvage that drops unknown action ids, reads a bad
   level as `manual` and a non-object node as all `manual`. A file that is not an action tree at all
   fails closed (every action `manual`), is logged and left on disk for the operator to fix.
@@ -153,7 +155,9 @@ partial action → level map, `pushBranches` (root only) a branch → level map.
   absent entry counts as `auto`, so removing one is a raise). Any rise needs the operator token; a
   stored `auto` on a locked action is inert, not a raise. Past `AUTOMATION_RAISE_MAX_PLACES` it
   fails closed.
-- **Write:** `set({ actions })` replaces the whole tree, writes only `autonomy-actions.json` (an
+- **Write:** `set` is serialized; the route's token check runs inside it, against the state it
+  then writes over, so a tokenless change never lands on top of a concurrent lowering.
+  `set({ actions })` replaces the whole tree (the actions file is written first), writes only `autonomy-actions.json` (an
   actions-only change leaves `autopilot.json` and its `since`/`by` alone), and is a no-op when
   nothing changed. Its `autopilot-changed` activity names each change as
   `<action> @ <node> → <level>` (e.g. `merge @ project:sit-and-park → auto`; `inherit` when an

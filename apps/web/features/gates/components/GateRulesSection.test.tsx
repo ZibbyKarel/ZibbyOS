@@ -20,13 +20,24 @@ const { hooks } = vi.hoisted(() => ({
     remove: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    updateError: null as unknown,
   },
 }));
 
 vi.mock("../queries", () => ({ useGateRulesQuery: () => hooks.rules }));
 vi.mock("../mutations", () => ({
-  useCreateGateRuleMutation: () => ({ mutate: hooks.create, isPending: false }),
-  useUpdateGateRuleMutation: () => ({ mutate: hooks.update, isPending: false }),
+  useCreateGateRuleMutation: () => ({
+    mutate: hooks.create,
+    isPending: false,
+    error: null,
+    reset: vi.fn(),
+  }),
+  useUpdateGateRuleMutation: () => ({
+    mutate: hooks.update,
+    isPending: false,
+    error: hooks.updateError,
+    reset: vi.fn(),
+  }),
   useDeleteGateRuleMutation: () => ({ mutate: hooks.remove, isPending: false }),
 }));
 vi.mock("../../projects", () => ({ useProjectsQuery: () => ({ data: hooks.projects }) }));
@@ -42,6 +53,19 @@ beforeEach(() => {
   hooks.projects = [];
   hooks.remove.mockClear();
   hooks.update.mockClear();
+  hooks.updateError = null;
+});
+
+describe("GateRulesSection — save errors", () => {
+  it("a 409 on a system rule shows why in the open editor", async () => {
+    hooks.updateError = { status: 409, body: { message: "system" } };
+    render(<GateRulesSection />);
+    await userEvent.click(screen.getByTestId(`${GateRulesSectionTestId.Badge}-push-main`));
+    expect(screen.getByTestId(RuleModalTestId.Error)).toHaveTextContent(
+      "Systémová pravidla se nastavují v Úrovních autonomie.",
+    );
+    expect(screen.getByTestId(RuleModalTestId.Error)).toHaveRole("alert");
+  });
 });
 
 describe("GateRulesSection — matrix", () => {

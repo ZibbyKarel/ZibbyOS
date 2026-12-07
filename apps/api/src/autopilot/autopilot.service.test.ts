@@ -671,6 +671,29 @@ describe("AutopilotService — autonomy actions", () => {
     expect((await boot()).actions()).toEqual(svc.actions());
   });
 
+  it.each([
+    ["bad JSON", "{ nope"],
+    ["not an array", JSON.stringify({ rules: [] })],
+  ])(
+    "a corrupt gate-rules.json (%s) fails closed, writes nothing and migrates once fixed",
+    async (_, body) => {
+      await fs.writeFile(path.join(gates, "gate-rules.json"), body);
+      const svc = await boot();
+      expect(resolveActionLevel(svc.actions(), "push", {})).toBe("manual");
+      expect(resolveActionLevel(svc.actions(), "prOpen", { projectId: "p" })).toBe("manual");
+      expect(await exists(actionsFile())).toBe(false);
+      await writeGateRules([stock("git.push", "allow")]);
+      expect((await boot()).actions().defaults).toEqual({ push: "auto" });
+    },
+  );
+
+  it("an unreadable gate-rules.json (not ENOENT) fails closed", async () => {
+    await fs.mkdir(path.join(gates, "gate-rules.json"));
+    const svc = await boot();
+    expect(resolveActionLevel(svc.actions(), "push", {})).toBe("manual");
+    expect(await exists(actionsFile())).toBe(false);
+  });
+
   it("no gate-rules.json: empty actions and no file written", async () => {
     const svc = await boot();
     expect(svc.actions()).toEqual(NO_ACTION_OVERRIDES);
@@ -728,6 +751,20 @@ describe("AutopilotService — autonomy actions", () => {
       "operator",
     );
     expect(recorded).toHaveLength(1);
+  });
+
+  it("set's allowed check runs under the write lock, after the writes queued before it", async () => {
+    const svc = await boot();
+    const lowered = svc.set({ actions: acts({ defaults: { push: "manual" } }) }, "operator");
+    // Checked against the empty tree this would pass; under the lock it sees the lowering.
+    const raced = svc.set(
+      { actions: acts() },
+      "operator",
+      () => !actionsRaise(svc.actions(), acts()),
+    );
+    await lowered;
+    expect(await raced).toBeNull();
+    expect(svc.actions().defaults).toEqual({ push: "manual" });
   });
 
   it("allActionPlaces is the root plus every stored company, team and project", async () => {

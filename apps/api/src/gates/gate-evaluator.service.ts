@@ -9,13 +9,11 @@ import type {
   MatchCondition,
   PolicyViolation,
 } from "@zibby/contracts";
+import { isSystemGateRule } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { type AutopilotContext, AutopilotService } from "../autopilot/autopilot.service";
 import { DepartmentsStorageService } from "../departments/departments.storage.service";
-import {
-  GateRulesStorageService,
-  isSystemGateRule,
-} from "../gate-rules/gate-rules.storage.service";
+import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import { DECISION_RANK } from "./decision-rank";
 import { PolicyStorageService } from "./policy.storage.service";
