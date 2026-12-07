@@ -1448,7 +1448,7 @@
       "openInPanel": "Otevřít v panelu",
       "context": "Kontext",
       "contextLabel": "Kontext relace",
-      "contextDetail": "/ {window} · {percent} %",
+      "contextDetail": "/{window} · {percent} %",
       "compact": "Kompaktovat",
       "back": "Relace",
       "prev": "Předchozí připnutá (↑)",

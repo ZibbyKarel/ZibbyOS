@@ -395,13 +395,13 @@ export function ZibbySessionContext({
       data-warn={warn}
       role="group"
     >
-      <div className="flex items-center gap-2 text-[12px] text-ink-2">
+      <div className="flex items-center gap-1.5 whitespace-nowrap text-[12px] text-ink-2">
         <ZibbyContextRing large fill={fill} warn={warn} />
         {caption}
         <b className="font-mono text-[12.5px] font-semibold text-ink">{value}</b>
-        {detail != null && <span className="font-mono text-ink-3">{detail}</span>}
+        {detail != null && <span className="min-w-0 truncate font-mono text-ink-3">{detail}</span>}
         <span className="flex-1" />
-        {action}
+        <span className="shrink-0">{action}</span>
       </div>
       <div
         aria-valuemax={100}

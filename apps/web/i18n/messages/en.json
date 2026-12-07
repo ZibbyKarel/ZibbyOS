@@ -1448,7 +1448,7 @@
       "openInPanel": "Open in panel",
       "context": "Context",
       "contextLabel": "Session context",
-      "contextDetail": "/ {window} · {percent}%",
+      "contextDetail": "/{window} · {percent}%",
       "compact": "Compact",
       "back": "Session",
       "prev": "Previous pinned (↑)",
