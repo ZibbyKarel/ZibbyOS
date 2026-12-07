@@ -34,6 +34,7 @@ import { useTeamsQuery } from "../../teams";
 import { ExternalAnchor, NavLink } from "../components/links";
 import { PR_BLOCKER_TONE, ZibbyStatusLabel } from "../components/zibbyStatus";
 import {
+  canProcessIssue,
   differsFromSource,
   findPr,
   isSourceStatusShown,
@@ -284,9 +285,10 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
                 {it.hidden ? t("row.unhide") : t("row.hide")}
               </Button>
             )}
-            {status === "new" && it.runs.length === 0 && (
+            {canProcessIssue(it) && (
               <Button
                 data-testid={InboxItemScreenTestId.Process}
+                {...(status !== "new" && { intent: "secondary" as const })}
                 onClick={() => openNewTask({ issue: it })}
                 size="sm"
               >

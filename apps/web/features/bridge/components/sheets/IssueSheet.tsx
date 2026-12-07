@@ -26,6 +26,7 @@ import { ChatAboutButton } from "../../../chat/components/ChatAboutButton";
 import { issueChatAbout } from "../../../chat/chatAbout";
 import { useInboxItemsQuery, useInboxPrsQuery } from "../../../inbox/queries";
 import {
+  canProcessIssue,
   chainKey,
   isSourceStatusShown,
   itemKey,
@@ -132,19 +133,20 @@ export function IssueSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
   ];
 
   const href = issueHref(item);
+  // Processing is offered in any status until the issue has a run or PR; primary only while new.
+  const process = canProcessIssue(item) ? (
+    <SheetAction
+      intent={status === "new" ? "primary" : "ghost"}
+      onClick={() => {
+        onClose();
+        openNewTask({ issue: item });
+      }}
+    >
+      {t("bridge.sheet.issue.process")}
+    </SheetAction>
+  ) : null;
   const primary =
-    // Processing is offered only before the first run; after that the runs list carries the issue.
-    status === "new" && item.runs.length === 0 ? (
-      <SheetAction
-        intent="primary"
-        onClick={() => {
-          onClose();
-          openNewTask({ issue: item });
-        }}
-      >
-        {t("bridge.sheet.issue.process")}
-      </SheetAction>
-    ) : status === "waiting" ? (
+    status === "waiting" ? (
       <SheetAction intent="primary" onClick={() => router.push(href as Route)}>
         {t("bridge.sheet.issue.respond")}
       </SheetAction>
@@ -160,6 +162,7 @@ export function IssueSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
       actions={
         <>
           <ChatAboutButton about={issueChatAbout(item, itemKey(item))} />
+          {process}
           {primary}
         </>
       }

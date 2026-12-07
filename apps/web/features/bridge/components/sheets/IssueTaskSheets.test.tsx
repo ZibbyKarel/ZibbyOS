@@ -171,10 +171,11 @@ describe("IssueSheet", () => {
     expect(screen.queryByText("Zpracovat do úkolu")).toBeNull();
   });
 
-  it("has no process action once the item is running", () => {
+  it("still offers process for a running item without a run or PR (todo-14)", () => {
     hooks.items = [item("running")];
     renderWithProviders(<IssueSheet anchor={anchor} id="p/i1" onClose={() => {}} />);
-    expect(screen.queryByText("Zpracovat do úkolu")).toBeNull();
+    fireEvent.click(screen.getByText("Zpracovat do úkolu"));
+    expect(openNewTask).toHaveBeenCalledWith({ issue: expect.objectContaining({ id: "i1" }) });
   });
 
   const withRuns = () => ({

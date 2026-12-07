@@ -21,6 +21,7 @@ import { useRouter } from "next/navigation";
 import type { MouseEvent } from "react";
 import {
   type IssueChain,
+  canProcessIssue,
   differsFromSource,
   isSourceStatusShown,
   itemKey,
@@ -100,6 +101,7 @@ export function IssueRow({
   const href = issueHref(item);
   const taskId = latestTaskId(item);
   const prRef = linkedPrOf(item);
+  const canProcess = canProcessIssue(item);
   const sourceName = t(`source.${item.source.kind}`);
   const canHide = !!item.source.integrationId && !!item.source.externalId;
   const chainMessages: ChainLinksMessages = {
@@ -127,6 +129,9 @@ export function IssueRow({
             trailing: "↗",
           },
         ]
+      : []),
+    ...(status !== "new" && canProcess
+      ? [{ id: "process", label: t("row.process"), onSelect: onProcess }]
       : []),
     ...(item.source.url && canHide ? [{ id: "divider", divider: true as const }] : []),
     ...(canHide
@@ -170,7 +175,7 @@ export function IssueRow({
                 </TextLink>
               </Container>
               <Row gap="75">
-                {status === "new" && (
+                {status === "new" && canProcess && (
                   <Button
                     data-testid={IssueRowTestId.Process}
                     intent="primary"

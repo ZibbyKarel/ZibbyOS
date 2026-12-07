@@ -277,6 +277,11 @@ export function linkedPrOf(item: InboxRoadmapItem): ItemPrRef | null {
     : null;
 }
 
+/** "Zpracovat" is offered for an issue in any status as long as it has no run and no PR. */
+export function canProcessIssue(item: InboxRoadmapItem): boolean {
+  return item.runs.length === 0 && !linkedPrOf(item);
+}
+
 /** Pull requests page focused on one PR. Keyed by url: PR numbers repeat across repos. */
 export function prListHref(url: string): string {
   return `/dashboard/inbox/pull-requests?pr=${encodeURIComponent(url)}`;

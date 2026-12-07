@@ -185,6 +185,13 @@ describe("InboxItemScreen process", () => {
     expect(process).not.toHaveBeenCalled();
   });
 
+  it("offers process for any status while there is no run or PR (todo-14)", () => {
+    setData([item({ lifecycle: "running" })]);
+    renderWithProviders(<InboxItemScreen itemId="i1" projectId="api" />);
+    fireEvent.click(screen.getByTestId(InboxItemScreenTestId.Process));
+    expect(openNewTask).toHaveBeenCalled();
+  });
+
   it("hides process once the issue has a run, even when it is back to todo (todo-20)", () => {
     setData([
       item({ runs: [{ taskId: "t1", startedAt: "2026-01-01T00:00:00.000Z", outcome: "failed" }] }),

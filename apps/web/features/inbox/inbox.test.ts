@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_INBOX_FILTERS,
   NONE_OPTION,
+  canProcessIssue,
   chainKey,
   counterSuffix,
   differsFromSource,
@@ -266,6 +267,22 @@ describe("pull requests", () => {
         }),
       )?.number,
     ).toBe(9);
+  });
+});
+
+describe("canProcessIssue", () => {
+  it("is true only without a run and without a PR", () => {
+    expect(canProcessIssue(makeItem())).toBe(true);
+    expect(
+      canProcessIssue(
+        makeItem({
+          runs: [{ taskId: "t", startedAt: "2026-01-01T00:00:00.000Z", outcome: "failed" }],
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      canProcessIssue(makeItem({ linkedPr: { number: 9, url: "https://x/pull/9", title: "x" } })),
+    ).toBe(false);
   });
 });
 
