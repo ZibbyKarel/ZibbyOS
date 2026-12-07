@@ -12,6 +12,8 @@ import { ChatFilesService } from "../files/chat-files.service";
 import { ChatMcpAuthGuard } from "./chat-mcp-auth.guard";
 import { ChatMcpAuthService } from "./chat-mcp-auth.service";
 import { ChatMcpController } from "./chat-mcp.controller";
+import { ChatRunWatchService } from "./chat-run-watch.service";
+import { ChatSessionService } from "./chat-session.service";
 import { ChatToolResultRegistry } from "./chat-tool-result.registry";
 import { ChatToolsService } from "./chat-tools.service";
 import { SelfApiExecutor } from "./self-api/self-api.executor";
@@ -33,6 +35,8 @@ const canvasGet = vi.fn();
 const canvasEffective = vi.fn();
 const registerFile = vi.fn();
 const checkFolder = vi.fn();
+const watchRun = vi.fn();
+const currentChain = vi.fn<(id: string) => number>();
 
 /**
  * HTTP e2e for the chat MCP endpoint's NEW auth guard (T9). Same real-listening-port
@@ -81,6 +85,8 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
           provide: ChatFilesService,
           useValue: { register: registerFile, checkFolder: checkFolder },
         },
+        { provide: ChatRunWatchService, useValue: { watch: watchRun } },
+        { provide: ChatSessionService, useValue: { currentChain } },
         ChatToolResultRegistry,
         ChatMcpAuthService,
         ChatMcpAuthGuard,
@@ -113,6 +119,8 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
     canvasEffective.mockReset();
     registerFile.mockReset();
     checkFolder.mockReset();
+    watchRun.mockReset();
+    currentChain.mockReset();
   });
 
   const listToolsBody = {
@@ -188,6 +196,7 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
       "show_file",
       "show_folder",
       "show_widget",
+      "wait_for_run",
     ]);
 
     const result = await client.callTool({ name: "get_status", arguments: {} });
@@ -239,6 +248,50 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
     expect(content[0]?.text).toContain("2");
     expect(autopilotSet).toHaveBeenCalledWith({ paused: true }, "chat");
     await client.close();
+  });
+
+  describe("todo-4 — wait_for_run", () => {
+    async function connectFor(conversationId: string) {
+      const transport = new StreamableHTTPClientTransport(
+        new URL(`${baseUrl}/api/chat/mcp?conversationId=${conversationId}`),
+        { requestInit: { headers: { Authorization: `Bearer ${auth.bearerToken}` } } },
+      );
+      const client = new Client({ name: "chat-mcp-test-client", version: "1.0.0" });
+      await client.connect(transport);
+      return client;
+    }
+    const call = async (client: Client) =>
+      (
+        (await client.callTool({
+          name: "wait_for_run",
+          arguments: { runRef: "run1", then: "shrň to" },
+        })) as { content: Array<{ text: string }> }
+      ).content[0]?.text;
+
+    it("forwards to the watch service with the turn's chain + 1 and confirms", async () => {
+      currentChain.mockReturnValue(0);
+      watchRun.mockResolvedValue({ ok: true, firedNow: false });
+      const client = await connectFor("conv-w");
+      expect(await call(client)).toBe("Počkám, až běh run1 doběhne, a pak se ozvu.");
+      expect(watchRun).toHaveBeenCalledWith({
+        conversationId: "conv-w",
+        runRef: "run1",
+        then: "shrň to",
+        chain: 1,
+      });
+      await client.close();
+    });
+
+    it("chain grows inside a run-watch turn; firedNow and error texts are returned", async () => {
+      currentChain.mockReturnValue(2);
+      watchRun.mockResolvedValueOnce({ ok: true, firedNow: true });
+      watchRun.mockResolvedValueOnce({ ok: false, error: "nelze" });
+      const client = await connectFor("conv-w");
+      expect(await call(client)).toBe("Běh run1 už doběhl — pokračuji hned.");
+      expect(watchRun.mock.calls.at(-1)?.[0]).toMatchObject({ chain: 3 });
+      expect(await call(client)).toBe("nelze");
+      await client.close();
+    });
   });
 
   describe("D-020 — create_task's `mention` rule", () => {

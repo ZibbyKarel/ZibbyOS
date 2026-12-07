@@ -16,6 +16,8 @@ import { CanvasStore, CanvasStoreError, codeVersionOf } from "../canvas/canvas.s
 import { ChatFilesService } from "../files/chat-files.service";
 import { parsePrUrl } from "../git-host/git-host-url";
 import { ChatMcpAuthGuard } from "./chat-mcp-auth.guard";
+import { ChatRunWatchService } from "./chat-run-watch.service";
+import { ChatSessionService } from "./chat-session.service";
 import { ChatToolResultRegistry } from "./chat-tool-result.registry";
 import { ChatToolsService } from "./chat-tools.service";
 import { SelfApiExecutor } from "./self-api/self-api.executor";
@@ -132,6 +134,8 @@ export class ChatMcpController {
     private readonly selfApi: SelfApiExecutor,
     private readonly canvases: CanvasStore,
     private readonly chatFiles: ChatFilesService,
+    private readonly runWatches: ChatRunWatchService,
+    private readonly chatSession: ChatSessionService,
     @Optional() private readonly autopilot?: AutopilotService,
   ) {}
 
@@ -234,6 +238,36 @@ export class ChatMcpController {
         // when it emits the inline `ChatToolEvent` — never round-tripped through the CLI.
         if (result.meta) this.toolResults.pushCreateTaskResult(conversationId, result.meta);
         return text(result.text);
+      },
+    );
+
+    server.registerTool(
+      "wait_for_run",
+      {
+        description:
+          "Wait for a run started by create_task to finish, then continue this conversation " +
+          "on your own. Use when the operator wants a follow-up step only AFTER the run ends. " +
+          "Register the wait and end your turn; when the run ends you get a message and " +
+          "carry out `then`.",
+        inputSchema: {
+          runRef: z.string().describe("The run id returned by create_task."),
+          then: z.string().min(1).max(2000).describe("What to do once the run has ended."),
+        },
+      },
+      async ({ runRef, then }) => {
+        // +1: an operator turn (chain 0) makes a chain-1 watch; each continuation adds one.
+        const result = await this.runWatches.watch({
+          conversationId,
+          runRef,
+          then,
+          chain: this.chatSession.currentChain(conversationId) + 1,
+        });
+        if (!result.ok) return errorText(result.error);
+        return text(
+          result.firedNow
+            ? `Běh ${runRef} už doběhl — pokračuji hned.`
+            : `Počkám, až běh ${runRef} doběhne, a pak se ozvu.`,
+        );
       },
     );
 
