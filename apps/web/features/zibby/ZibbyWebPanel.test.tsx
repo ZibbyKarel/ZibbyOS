@@ -10,6 +10,7 @@ function makeBridge() {
     setBounds: vi.fn(),
     hide: vi.fn(),
     back: vi.fn(),
+    forward: vi.fn(),
     reload: vi.fn(),
     go: vi.fn(),
     openExternal: vi.fn(),
@@ -54,7 +55,13 @@ describe("ZibbyWebPanel", () => {
     const { bridge, push } = makeBridge();
     render(<ZibbyWebPanel {...props(bridge)} />);
     expect(screen.getByTestId(ZibbyWebPanelTestId.Back)).toBeDisabled();
-    push({ url: "https://example.com/b", title: "B", canGoBack: true, loading: false });
+    push({
+      url: "https://example.com/b",
+      title: "B",
+      canGoBack: true,
+      canGoForward: true,
+      loading: false,
+    });
     // state arrives outside act in this helper; flush through a click-free re-query
     return vi.waitFor(() => {
       const back = screen.getByTestId(ZibbyWebPanelTestId.Back);
@@ -65,6 +72,25 @@ describe("ZibbyWebPanel", () => {
       expect(bridge.back).toHaveBeenCalled();
       expect(bridge.reload).toHaveBeenCalled();
       expect(bridge.openExternal).toHaveBeenCalled();
+    });
+  });
+
+  it("forward is disabled until history allows it, then calls the bridge", () => {
+    const { bridge, push } = makeBridge();
+    render(<ZibbyWebPanel {...props(bridge)} />);
+    expect(screen.getByTestId(ZibbyWebPanelTestId.Forward)).toBeDisabled();
+    push({
+      url: "https://example.com/a",
+      title: "A",
+      canGoBack: true,
+      canGoForward: true,
+      loading: false,
+    });
+    return vi.waitFor(() => {
+      const fwd = screen.getByTestId(ZibbyWebPanelTestId.Forward);
+      expect(fwd).toBeEnabled();
+      fireEvent.click(fwd);
+      expect(bridge.forward).toHaveBeenCalled();
     });
   });
 });

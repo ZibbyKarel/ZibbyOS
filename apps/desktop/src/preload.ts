@@ -5,6 +5,7 @@ export interface DesktopWebNavState {
   url: string;
   title: string;
   canGoBack: boolean;
+  canGoForward: boolean;
   loading: boolean;
 }
 
@@ -23,6 +24,7 @@ contextBridge.exposeInMainWorld("zibbyDesktop", {
       ipcRenderer.send("zibby:web-bounds", b),
     hide: (): void => ipcRenderer.send("zibby:web-hide"),
     back: (): void => ipcRenderer.send("zibby:web-nav", { type: "back" }),
+    forward: (): void => ipcRenderer.send("zibby:web-nav", { type: "forward" }),
     reload: (): void => ipcRenderer.send("zibby:web-nav", { type: "reload" }),
     go: (url: string): void => ipcRenderer.send("zibby:web-nav", { type: "go", url }),
     openExternal: (): void => ipcRenderer.send("zibby:web-external"),

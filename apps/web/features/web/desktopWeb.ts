@@ -3,6 +3,7 @@ export interface DesktopWebState {
   url: string;
   title: string;
   canGoBack: boolean;
+  canGoForward: boolean;
   loading: boolean;
 }
 
@@ -12,6 +13,7 @@ export interface DesktopWebBridge {
   setBounds: (b: { x: number; y: number; width: number; height: number }) => void;
   hide: () => void;
   back: () => void;
+  forward: () => void;
   reload: () => void;
   go: (url: string) => void;
   openExternal: () => void;

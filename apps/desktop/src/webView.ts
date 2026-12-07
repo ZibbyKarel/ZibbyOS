@@ -13,10 +13,15 @@ export interface WebNavState {
   url: string;
   title: string;
   canGoBack: boolean;
+  canGoForward: boolean;
   loading: boolean;
 }
 
-export type WebNavCommand = { type: "back" } | { type: "reload" } | { type: "go"; url: string };
+export type WebNavCommand =
+  | { type: "back" }
+  | { type: "forward" }
+  | { type: "reload" }
+  | { type: "go"; url: string };
 
 /** The URL when it is an absolute http(s) one — the only schemes the panel may load. */
 export function parseWebUrl(raw: unknown): string | null {
@@ -67,6 +72,7 @@ export function attachWebView(win: BrowserWindow): void {
       url: wc.getURL(),
       title: wc.getTitle(),
       canGoBack: wc.navigationHistory.canGoBack(),
+      canGoForward: wc.navigationHistory.canGoForward(),
       loading: wc.isLoading(),
     };
     ui.send("zibby:web-state", state);
@@ -140,6 +146,8 @@ export function attachWebView(win: BrowserWindow): void {
     if (!fromUi(event) || !wc || typeof raw !== "object" || raw === null) return;
     const cmd = raw as { type?: unknown; url?: unknown };
     if (cmd.type === "back" && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+    else if (cmd.type === "forward" && wc.navigationHistory.canGoForward())
+      wc.navigationHistory.goForward();
     else if (cmd.type === "reload") wc.reload();
     else if (cmd.type === "go") {
       const url = parseWebUrl(cmd.url);

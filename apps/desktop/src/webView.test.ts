@@ -18,7 +18,7 @@ vi.mock("electron", () => ({
       getTitle: () => "",
       isLoading: () => false,
       isDestroyed: () => false,
-      navigationHistory: { canGoBack: () => false },
+      navigationHistory: { canGoBack: () => false, canGoForward: () => false },
     };
     setBounds = vi.fn();
   },

@@ -10,6 +10,7 @@ import type { OpenWeb } from "../chat/ChatContext";
 export enum ZibbyWebPanelTestId {
   Root = "zibby-web-panel",
   Back = "zibby-web-panel-back",
+  Forward = "zibby-web-panel-forward",
   Reload = "zibby-web-panel-reload",
   Address = "zibby-web-panel-address",
   OpenExternal = "zibby-web-panel-open-external",
@@ -36,6 +37,7 @@ export function ZibbyWebPanel({ page, desktop, full, onToggleFull, onClose }: Zi
     url: page.url,
     title: page.title ?? "",
     canGoBack: false,
+    canGoForward: false,
     loading: true,
   });
   /** What the operator is typing; null = the field shows the page's own url. */
@@ -100,6 +102,15 @@ export function ZibbyWebPanel({ page, desktop, full, onToggleFull, onClose }: Zi
               size="sm"
             >
               {t("back")}
+            </Button>
+            <Button
+              data-testid={ZibbyWebPanelTestId.Forward}
+              disabled={!state.canGoForward}
+              intent="ghost"
+              onClick={desktop.forward}
+              size="sm"
+            >
+              {t("forward")}
             </Button>
             <Button
               aria-label={t("reload")}
