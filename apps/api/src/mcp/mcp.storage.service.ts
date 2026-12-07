@@ -60,7 +60,9 @@ export class McpServersStorageService extends EntityFileStore<McpServer> {
    * is never actually reachable from a run's `--mcp-config`. Idempotent (mirrors
    * `AutomationsStorageService.seedSystem`): only creates the row when absent —
    * an operator who disables or edits it afterwards keeps their change across
-   * restarts, this never re-asserts fields on an existing row.
+   * restarts, this never re-asserts fields on an existing row. The run bearer
+   * credential (todo-39: `KbMcpAuthGuard` on the route) is refreshed on every
+   * boot, exactly like {@link seedRunServer}.
    */
   private async seedEntitiesServer(): Promise<void> {
     let existing: McpServer | null = null;
@@ -69,20 +71,22 @@ export class McpServersStorageService extends EntityFileStore<McpServer> {
     } catch (error) {
       if (!(error instanceof McpServerNotFoundError)) throw error;
     }
-    if (existing) return;
-    const port = Number(process.env.PORT ?? 3333);
-    const server = McpServerSchema.parse({
-      id: ENTITY_MCP_SERVER_ID,
-      name: "ZIBBY entities",
-      desc:
-        "Internal entity directory: list_entities over ZIBBY's own catalogs " +
-        "(skills/mcp/commands/hooks/projects/companies/integrations/loops/" +
-        "automations) plus recall_memory over the mozek (the operator's brain / Obsidian vault).",
-      type: "http",
-      url: `http://localhost:${port}/api/memory/mcp`,
-      enabled: true,
-    });
-    await this.writeEntity(server);
+    if (!existing) {
+      const port = Number(process.env.PORT ?? 3333);
+      const server = McpServerSchema.parse({
+        id: ENTITY_MCP_SERVER_ID,
+        name: "ZIBBY entities",
+        desc:
+          "Internal entity directory: list_entities over ZIBBY's own catalogs " +
+          "(skills/mcp/commands/hooks/projects/companies/integrations/loops/" +
+          "automations) plus recall_memory over the mozek (the operator's brain / Obsidian vault).",
+        type: "http",
+        url: `http://localhost:${port}/api/memory/mcp`,
+        enabled: true,
+      });
+      await this.writeEntity(server);
+    }
+    await this.credentials.write(ENTITY_MCP_SERVER_ID, { authToken: this.kbAuth.runBearerToken });
   }
 
   /**

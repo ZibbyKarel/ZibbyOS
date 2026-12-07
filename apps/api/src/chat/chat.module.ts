@@ -37,6 +37,7 @@ import {
   SelfApiExecutor,
   createLoopbackSelfApiClient,
 } from "./self-api/self-api.executor";
+import { InstanceTokenService } from "../instance-auth/instance-token.service";
 import { CHAT_DIR, ChatTranscriptStore } from "./chat-transcript.store";
 import { ChatTurnStore } from "./chat-turn.store";
 
@@ -110,7 +111,12 @@ export function resolveChatDir(): string {
     ChatMcpAuthService,
     ChatMcpAuthGuard,
     SelfApiExecutor,
-    { provide: SELF_API_CLIENT, useFactory: () => createLoopbackSelfApiClient() },
+    {
+      provide: SELF_API_CLIENT,
+      inject: [InstanceTokenService],
+      useFactory: (instance: InstanceTokenService) =>
+        createLoopbackSelfApiClient(undefined, () => instance.token() ?? ""),
+    },
   ],
   // ChatEventsService: the operator channel (Slack DM) follows its turns' events.
   exports: [ChatSessionService, ChatTranscriptStore, ChatEventsService, ChatRunWatchService],

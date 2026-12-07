@@ -118,6 +118,10 @@ describe("buildSelfApiCatalog", () => {
     expect(() => buildSelfApiCatalog(undefined, { gateRules: { listGateRules: "read" } })).toThrow(
       /denied/,
     );
+    // The instance token is a secret: the chat must never read or mint it (todo-39).
+    expect(() =>
+      buildSelfApiCatalog(undefined, { instanceAuth: { getInstanceToken: "read" } }),
+    ).toThrow(/denied/);
     // The merge grant is operator-token only: never allowlistable for the chat.
     expect(() => buildSelfApiCatalog(undefined, { goals: { setGoalMergeGrant: "write" } })).toThrow(
       /denied/,

@@ -14,6 +14,7 @@ import { guardCanvasFrames } from "./canvasFrames";
 import { routeExternalLinks } from "./externalLinks";
 import { attachFindBar } from "./findBar";
 import { findForeignOwner, isPidAlive, readLockFile } from "./instanceLock";
+import { INSTANCE_COOKIE, readInstanceToken } from "./instanceToken";
 import { type FindCommand, buildMenuTemplate } from "./menu";
 import { openLocalPath } from "./openPath";
 import { installPermissionHandlers } from "./permissions";
@@ -164,9 +165,29 @@ async function bootstrap(): Promise<void> {
     return;
   }
 
+  // The API created the token file before it listened. The cookie must match the one
+  // POST /api/instance-auth/session sets (name, path, HttpOnly, Strict, no domain), or
+  // the browser keeps two. The raw hex token needs no encoding.
+  const token = readInstanceToken();
+  if (token) {
+    await session.defaultSession.cookies
+      .set({
+        url: API_BASE_URL,
+        name: INSTANCE_COOKIE,
+        value: token,
+        httpOnly: true,
+        sameSite: "strict",
+        path: "/",
+        expirationDate: Date.now() / 1000 + 31536000,
+      })
+      .catch((err: unknown) => console.warn(`[desktop] instance cookie not set: ${String(err)}`));
+  } else {
+    console.warn("[desktop] no instance token found; the web app will show the Unlock screen");
+  }
+
   closeSplash();
   createWindow();
-  startUpdateChecks({ apiBaseUrl: API_BASE_URL });
+  startUpdateChecks({ apiBaseUrl: API_BASE_URL, instanceToken: token ?? undefined });
 }
 
 function pipeChildLogs(child: ChildProcess, label: "api" | "web"): void {

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { initClient } from "@ts-rest/core";
-import { appContract } from "@zibby/contracts";
+import { INSTANCE_TOKEN_HEADER, appContract } from "@zibby/contracts";
 import { z } from "zod";
 import { ActivityLogService } from "../../activity/activity-log.service";
 import { type SelfApiOperation, buildSelfApiCatalog } from "./self-api.catalog";
@@ -35,13 +35,17 @@ export interface SelfApiCallArgs {
  * The api calling itself over loopback HTTP via the ts-rest client, so every self-API
  * call passes the exact controller validation the UI's calls do. Base URL mirrors
  * `ChatSessionService.mcpBaseUrl` (host only — the contract carries the `/api` prefix).
+ * `token` supplies the instance token (todo-39), read per call; the operator token never
+ * goes here.
  */
 export function createLoopbackSelfApiClient(
   baseUrl = process.env.ZIBBY_API_BASE ?? `http://localhost:${process.env.PORT ?? 3333}`,
+  token?: () => string,
 ): SelfApiClient {
+  const baseHeaders: Record<string, () => string> = token ? { [INSTANCE_TOKEN_HEADER]: token } : {};
   // The one typed→dynamic seam: the client is indexed by catalog strings, which
   // buildSelfApiCatalog has already resolved against this same contract.
-  const client = initClient(appContract, { baseUrl, baseHeaders: {} }) as unknown as Record<
+  const client = initClient(appContract, { baseUrl, baseHeaders }) as unknown as Record<
     string,
     Record<string, SelfApiRouteCall> | undefined
   >;

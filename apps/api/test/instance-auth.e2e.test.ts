@@ -149,6 +149,12 @@ describe("Instance auth (e2e)", () => {
     expect(tokenRes.headers["cache-control"]).toBe("no-store");
   });
 
+  it("puts the run bearer on /api/memory/mcp, so it is exempt but not open", async () => {
+    const res = await request(app.getHttpServer()).post("/api/memory/mcp").send({});
+    expect(res.status).toBe(401);
+    expect(res.body.message).toBe("Missing or malformed Authorization header.");
+  });
+
   it("keeps /api/health open", async () => {
     await request(app.getHttpServer()).get("/api/health").expect(200);
   });

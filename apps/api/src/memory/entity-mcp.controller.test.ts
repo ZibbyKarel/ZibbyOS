@@ -11,6 +11,8 @@ import { CommandsStorageService } from "../commands/commands.storage.service";
 import { CompaniesStorageService } from "../companies/companies.storage.service";
 import { LoopsStorageService } from "../loops/loops.storage.service";
 import { HooksStorageService } from "../hooks/hooks.storage.service";
+import { KbMcpAuthGuard } from "../kb/kb-mcp-auth.guard";
+import { KbMcpAuthService } from "../kb/kb-mcp-auth.service";
 import { IntegrationsStorageService } from "../integrations/integrations.storage.service";
 import { McpServersStorageService } from "../mcp/mcp.storage.service";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
@@ -36,11 +38,14 @@ const emptyList = () => vi.fn().mockResolvedValue([]);
 describe("POST /api/memory/mcp", () => {
   let app: INestApplication;
   let baseUrl: string;
+  const auth = new KbMcpAuthService();
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [EntityMcpController],
       providers: [
+        { provide: KbMcpAuthService, useValue: auth },
+        KbMcpAuthGuard,
         { provide: VaultService, useValue: { search } },
         { provide: SkillsStorageService, useValue: { list: skillsList } },
         { provide: McpServersStorageService, useValue: { list: emptyList() } },
@@ -72,7 +77,9 @@ describe("POST /api/memory/mcp", () => {
   /** Fresh MCP client + transport per call — the server is stateless, so each
    *  request starts its own session-less round trip (mirrors a real run). */
   async function connectClient(): Promise<Client> {
-    const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/api/memory/mcp`));
+    const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/api/memory/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${auth.runBearerToken}` } },
+    });
     const client = new Client({ name: "entity-mcp-test-client", version: "1.0.0" });
     await client.connect(transport);
     return client;
@@ -84,6 +91,18 @@ describe("POST /api/memory/mcp", () => {
     if (!first) throw new Error("expected at least one text content block");
     return first.text;
   }
+
+  it("401s a POST without the run bearer, and one with a wrong bearer", async () => {
+    const none = await request(app.getHttpServer()).post("/api/memory/mcp").send({});
+    expect(none.status).toBe(401);
+    expect(none.body.message).toBe("Missing or malformed Authorization header.");
+    const wrong = await request(app.getHttpServer())
+      .post("/api/memory/mcp")
+      .set("Authorization", "Bearer nope")
+      .send({});
+    expect(wrong.status).toBe(401);
+    expect(wrong.body.message).toBe("Invalid token.");
+  });
 
   it("rejects GET with a 405, Allow: POST, and a JSON-RPC -32000 body", async () => {
     const res = await request(app.getHttpServer()).get("/api/memory/mcp");

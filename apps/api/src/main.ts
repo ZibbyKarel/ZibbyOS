@@ -114,9 +114,11 @@ async function bootstrap(): Promise<void> {
   // The web app (Next.js, default :3000) is a different origin than this API
   // (:3333), so the browser needs CORS to read any response — plain fetch and a
   // future EventSource alike. Origins come from CORS_ORIGIN (comma-separated);
-  // default to the local Next dev server.
+  // default to the local Next dev server. `credentials` lets the browser send the
+  // instance cookie (todo-39); the origin list stays explicit, never reflective.
   app.enableCors({
     origin: (process.env.CORS_ORIGIN ?? "http://localhost:3000").split(","),
+    credentials: true,
   });
 
   // Human-facing OpenAPI doc derived from the contracts — a generated artifact,

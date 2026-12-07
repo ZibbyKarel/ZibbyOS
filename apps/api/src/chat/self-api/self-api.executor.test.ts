@@ -453,4 +453,28 @@ describe("SelfApiExecutor", () => {
       expect(record).not.toHaveBeenCalled();
     });
   });
+
+  describe("createLoopbackSelfApiClient", () => {
+    it("sends the instance token header, read fresh on every call", async () => {
+      const seen: Array<string | undefined> = [];
+      const server = createServer((req, res) => {
+        const header = req.headers["x-zibby-instance-token"];
+        seen.push(typeof header === "string" ? header : undefined);
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end("[]");
+      });
+      await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+      try {
+        const { port } = server.address() as AddressInfo;
+        let token = "tok";
+        const call = createLoopbackSelfApiClient(`http://127.0.0.1:${port}`, () => token);
+        await call("projects", "listProjects")?.({});
+        token = "tok2";
+        await call("projects", "listProjects")?.({});
+        expect(seen).toEqual(["tok", "tok2"]);
+      } finally {
+        await new Promise((r) => server.close(r));
+      }
+    });
+  });
 });

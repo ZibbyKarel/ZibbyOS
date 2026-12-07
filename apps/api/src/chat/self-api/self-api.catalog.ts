@@ -215,6 +215,8 @@ const DENIED_ROUTERS = new Set([
   "mcpServers",
   "chat",
   "security",
+  // The instance token itself (todo-39): the chat must never read or mint it.
+  "instanceAuth",
 ]);
 const DENIED_ROUTES = new Set([
   "integrations.setCredentials",

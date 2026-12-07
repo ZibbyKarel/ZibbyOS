@@ -16,6 +16,8 @@ type Phase = "idle" | "checking" | "downloading" | "waiting-for-runs" | "install
 export interface UpdaterOptions {
   /** Base URL of the app's own API, used to see whether a restart would kill runs. */
   apiBaseUrl: string;
+  /** This machine's instance token: without it `/api/tasks/runs` 401s (todo-39). */
+  instanceToken?: string;
 }
 
 let phase: Phase = "idle";
@@ -198,7 +200,21 @@ async function installWhenSafe(
   nextBundle: string,
 ): Promise<void> {
   const apiBaseUrl = options?.apiBaseUrl ?? "";
-  const busy = await fetchBusyRunCount(apiBaseUrl);
+  const token = options?.instanceToken;
+  let busy: number;
+  try {
+    busy = await fetchBusyRunCount(apiBaseUrl, token);
+  } catch (err) {
+    // The API answered but refused: running runs are unknown, so never install blind.
+    phase = "idle";
+    log(`not installing ${update.version}: ${String(err)}`);
+    await showBox({
+      type: "error",
+      message: `Couldn't check for running runs, so ZibbyOS ${update.version} was not installed`,
+      detail: err instanceof Error ? err.message : String(err),
+    });
+    return;
+  }
   if (busy === 0) {
     await install(update, bundle, nextBundle);
     return;
@@ -224,11 +240,15 @@ async function installWhenSafe(
   phase = "waiting-for-runs";
   log(`waiting for ${busy} run(s) before installing ${update.version}`);
   const timer = setInterval(() => {
-    void fetchBusyRunCount(apiBaseUrl).then(async (count) => {
-      if (count > 0 || phase !== "waiting-for-runs") return;
-      clearInterval(timer);
-      await install(update, bundle, nextBundle);
-    });
+    void fetchBusyRunCount(apiBaseUrl, token).then(
+      async (count) => {
+        if (count > 0 || phase !== "waiting-for-runs") return;
+        clearInterval(timer);
+        await install(update, bundle, nextBundle);
+      },
+      // Unknown is not zero: keep waiting for the next poll.
+      (err: unknown) => log(`run check refused while waiting: ${String(err)}`),
+    );
   }, RUN_POLL_INTERVAL_MS);
 }
 

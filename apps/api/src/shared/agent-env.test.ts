@@ -10,6 +10,19 @@ describe("agent env", () => {
     delete process.env.ZIBBY_OPERATOR_TOKEN;
     delete process.env.ZIBBY_OPERATOR_TOKEN_FILE;
     delete process.env.CLAUDE_BIN;
+    delete process.env.ZIBBY_INSTANCE_TOKEN_FILE;
+  });
+
+  it("agentBaseEnv strips the instance token keys even from extra", () => {
+    const pinned = process.env.ZIBBY_INSTANCE_TOKEN;
+    expect(pinned).toBeTruthy(); // vitest.setup pins it, so the env path is exercised
+    process.env.ZIBBY_INSTANCE_TOKEN_FILE = "/p";
+    expect("ZIBBY_INSTANCE_TOKEN" in agentBaseEnv()).toBe(false);
+    expect("ZIBBY_INSTANCE_TOKEN_FILE" in agentBaseEnv()).toBe(false);
+    const env = agentBaseEnv({ ZIBBY_INSTANCE_TOKEN: "x", ZIBBY_INSTANCE_TOKEN_FILE: "/q" });
+    expect("ZIBBY_INSTANCE_TOKEN" in env).toBe(false);
+    expect("ZIBBY_INSTANCE_TOKEN_FILE" in env).toBe(false);
+    expect(process.env.ZIBBY_INSTANCE_TOKEN).toBe(pinned);
   });
 
   it("agentBaseEnv strips the token keys even from extra", () => {

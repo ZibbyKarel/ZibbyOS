@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { Controller, Get, Logger, Post, Req, Res } from "@nestjs/common";
+import { Controller, Get, Logger, Post, Req, Res, UseGuards } from "@nestjs/common";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
@@ -9,6 +9,7 @@ import { CompaniesStorageService } from "../companies/companies.storage.service"
 import { LoopsStorageService } from "../loops/loops.storage.service";
 import { HooksStorageService } from "../hooks/hooks.storage.service";
 import { IntegrationsStorageService } from "../integrations/integrations.storage.service";
+import { KbMcpAuthGuard } from "../kb/kb-mcp-auth.guard";
 import { McpServersStorageService } from "../mcp/mcp.storage.service";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { SkillsStorageService } from "../skills/skills.storage.service";
@@ -97,6 +98,9 @@ function filterByQuery(summaries: EntitySummary[], query: string): EntitySummary
  * one fresh {@link McpServer} + {@link StreamableHTTPServerTransport} per POST,
  * closed when the response ends — no session table, safe under concurrent runs.
  * GET is a 405 (no server-initiated streaming needed; tools are request/response).
+ *
+ * POST sits behind {@link KbMcpAuthGuard} (todo-39): the seeded row carries the run
+ * bearer, so the route is exempt from the instance token but never open.
  */
 @Controller()
 @SkipInstanceAuth()
@@ -117,6 +121,7 @@ export class EntityMcpController {
   ) {}
 
   @Post("api/memory/mcp")
+  @UseGuards(KbMcpAuthGuard)
   async handle(@Req() req: IncomingMessage, @Res() res: ServerResponse): Promise<void> {
     const server = this.buildServer();
     // Stateless: no session id, single JSON response per request (simplest round-trip).

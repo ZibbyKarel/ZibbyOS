@@ -93,6 +93,18 @@ describe("McpServersStorageService", () => {
       expect(reread.enabled).toBe(false);
     });
 
+    it("writes the RUN token credential (todo-39: /api/memory/mcp needs a bearer), never into the row", async () => {
+      expect((await credentials.read(ENTITY_MCP_SERVER_ID))?.authToken).toBe(kbAuth.runBearerToken);
+      const onDisk = await fs.readFile(fileFor(dir, ENTITY_MCP_SERVER_ID), "utf8");
+      expect(onDisk).not.toContain(kbAuth.runBearerToken);
+    });
+
+    it("refreshes a stale credential on boot even when the row already exists", async () => {
+      await credentials.write(ENTITY_MCP_SERVER_ID, { authToken: "stale-token-from-a-prior-boot" });
+      await service.onModuleInit();
+      expect((await credentials.read(ENTITY_MCP_SERVER_ID))?.authToken).toBe(kbAuth.runBearerToken);
+    });
+
     it("resolves the url's port from PORT, defaulting to 3333", async () => {
       const previousPort = process.env.PORT;
       try {

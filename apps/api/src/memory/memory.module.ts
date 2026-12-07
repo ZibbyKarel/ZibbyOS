@@ -7,6 +7,8 @@ import { CommandsModule } from "../commands/commands.module";
 import { CompaniesModule } from "../companies/companies.module";
 import { LOOPS_DIR, LoopsStorageService } from "../loops/loops.storage.service";
 import { HooksModule } from "../hooks/hooks.module";
+import { KbAuthModule } from "../kb/kb-auth.module";
+import { KbMcpAuthGuard } from "../kb/kb-mcp-auth.guard";
 import {
   INTEGRATIONS_DIR,
   INTEGRATION_STATE_DIR,
@@ -52,9 +54,19 @@ export { resolveVaultDir };
  * cache across instances, so two instances never diverge.
  */
 @Module({
-  imports: [SkillsModule, McpModule, CommandsModule, HooksModule, CompaniesModule, TodoModule],
+  imports: [
+    SkillsModule,
+    McpModule,
+    CommandsModule,
+    HooksModule,
+    CompaniesModule,
+    TodoModule,
+    // The leaf auth module for EntityMcpController's run bearer — never re-provide the service.
+    KbAuthModule,
+  ],
   controllers: [MemoryController, EntityMcpController],
   providers: [
+    KbMcpAuthGuard,
     { provide: VAULT_DIR, useFactory: resolveVaultDir },
     VaultService,
     VaultLintService,
