@@ -18,6 +18,15 @@ vi.mock("../../machine", () => ({
   useUpdateMachineConfigMutation: () => ({ mutateAsync: setConfig, isPending: false }),
 }));
 
+vi.mock("../../companies", () => ({
+  useCompaniesQuery: () => ({
+    data: [
+      { id: "acme", name: "Acme" },
+      { id: "beta", name: "Beta" },
+    ],
+  }),
+}));
+
 beforeEach(() => {
   setConfig.mockReset();
   setConfig.mockResolvedValue(undefined);

@@ -47,7 +47,7 @@ export const WithCompany: StoryObj<typeof ZibbySection> = {
           <ZibbySectionCompanyButton
             aria-label="Active company: Acme"
             label={withLabel ? "Acme" : undefined}
-            logo={<Avatar name="Acme" size="xs" />}
+            logo={<Avatar name="Acme" size="sm" />}
           />
         </ZibbySection>
       ))}

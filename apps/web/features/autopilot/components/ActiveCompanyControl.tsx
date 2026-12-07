@@ -11,6 +11,7 @@ import {
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useCompaniesQuery } from "../../companies";
 import { useMachineConfigQuery, useUpdateMachineConfigMutation } from "../../machine";
 import { activeCompanyView } from "../activeCompany";
@@ -117,15 +118,20 @@ export function ActiveCompanyControl({ compact = false }: ActiveCompanyControlPr
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       />
-      <Sheet
-        ariaLabel={t("companyMenuLabel")}
-        closeLabel={tc("close")}
-        onClose={() => setOpen(false)}
-        open={open}
-        side="bottom"
-      >
-        {picker}
-      </Sheet>
+      {/* Portalled so the sheet does not inherit the ZibbySection tint. */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <Sheet
+            ariaLabel={t("companyMenuLabel")}
+            closeLabel={tc("close")}
+            onClose={() => setOpen(false)}
+            open={open}
+            side="bottom"
+          >
+            {picker}
+          </Sheet>,
+          document.body,
+        )}
     </span>
   );
 }

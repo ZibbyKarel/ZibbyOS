@@ -5015,7 +5015,7 @@
   },
   "autopilot": {
     "companyAll": "Všechny firmy",
-    "companyMany": "{count} firem",
+    "companyMany": "{count, plural, one {# firma} few {# firmy} other {# firem}}",
     "companyUnknown": "Neznámá firma",
     "companyAria": "Aktivní firma: {name}",
     "companyMenuLabel": "Aktivní firma na tomto počítači",

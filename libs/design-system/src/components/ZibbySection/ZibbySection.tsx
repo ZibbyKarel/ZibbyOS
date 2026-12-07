@@ -30,8 +30,8 @@ export interface ZibbySectionProps {
 }
 
 /**
- * The header's Zibby section: a 32px pill split into the orb button and the status button, tinted
- * by the status (violet running / amber full Automat / muted paused). The two buttons inherit its colour.
+ * The header's Zibby section: a 32px pill split into segments (orb | status | optional company), tinted
+ * by the status (violet running / amber full Automat / muted paused). The segments inherit its colour.
  * Prominence grows with autonomy: calm when paused/manual, a solid violet border and halo in
  * Poloautomat, a softly breathing amber glow in Automat (`animate-zb-glow` only exists under
  * `prefers-reduced-motion: no-preference`, so reduced-motion users get the static border).

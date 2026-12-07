@@ -5015,7 +5015,7 @@
   },
   "autopilot": {
     "companyAll": "All companies",
-    "companyMany": "{count} companies",
+    "companyMany": "{count, plural, one {# company} other {# companies}}",
     "companyUnknown": "Unknown company",
     "companyAria": "Active company: {name}",
     "companyMenuLabel": "Active company on this computer",
