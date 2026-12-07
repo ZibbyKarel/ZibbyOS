@@ -144,6 +144,12 @@ describe("RunDetailHeader", () => {
     expect(push).toHaveBeenLastCalledWith("/workforce/agents/coder");
   });
 
+  it("the workflow name links to the workflow", async () => {
+    renderHeader();
+    await userEvent.click(screen.getByTestId(RunDetailHeaderTestId.WorkflowLink));
+    expect(push).toHaveBeenLastCalledWith("/work/workflows/delivery");
+  });
+
   it("a run with a project links to it", async () => {
     renderHeader({ projectId: "p1", project: "z.i.b.b.y" });
     await userEvent.click(screen.getByTestId(RunDetailHeaderTestId.ProjectLink));

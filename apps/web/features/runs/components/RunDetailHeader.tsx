@@ -41,6 +41,7 @@ export enum RunDetailHeaderTestId {
   Root = "run-detail-header",
   Back = "run-detail-back",
   TaskLink = "run-detail-task-link",
+  WorkflowLink = "run-detail-workflow-link",
   Title = "run-detail-title",
   Engine = "run-detail-engine",
   State = "run-detail-state",
@@ -407,9 +408,17 @@ export function RunDetailHeader({
               {run.kind === "workflow" && !compact && (
                 <>
                   <Sep />
-                  <Typography as="span" type="label" variant="secondary">
-                    {t("detail.workflow", { name: run.owner })}
-                  </Typography>
+                  <Pressable
+                    data-testid={RunDetailHeaderTestId.WorkflowLink}
+                    onClick={() =>
+                      router.push(`/work/workflows/${encodeURIComponent(run.owner)}` as Route)
+                    }
+                    underline="hover"
+                  >
+                    <Typography as="span" type="label" variant="secondary">
+                      {t("detail.workflow", { name: run.owner })}
+                    </Typography>
+                  </Pressable>
                 </>
               )}
             </Stack>
