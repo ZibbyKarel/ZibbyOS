@@ -43,11 +43,11 @@ exact set that does not answer with the instance 401.
 
 All three are guarded. None is exempt.
 
-| Route                             | Result                                                                                                                                                                     |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/instance-auth/session`  | `200 {ok:true}`: the caller holds the token                                                                                                                                |
-| `POST /api/instance-auth/session` | Token in the header → `200 {ok:true}` + `Set-Cookie: zibby_instance=…; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`, plus `Secure` when `x-forwarded-proto: https` |
-| `GET /api/instance-auth/token`    | `200 {token}`, so a paired browser can copy the token to another device                                                                                                    |
+| Route                             | Result                                                                                                                                                                        |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/instance-auth/session`  | `200 {ok:true}`: the caller holds the token                                                                                                                                   |
+| `POST /api/instance-auth/session` | Token in the header → `200 {ok:true}` + `Set-Cookie: zibby_instance=…; HttpOnly; SameSite=Strict; Path=/api; Max-Age=31536000`, plus `Secure` when `x-forwarded-proto: https` |
+| `GET /api/instance-auth/token`    | `200 {token}`, so a paired browser can copy the token to another device                                                                                                       |
 
 `POST /session` and `GET /token` re-check the credential inside the handler, so they
 stay closed even if the global guard is ever not applied. `POST /session` accepts only

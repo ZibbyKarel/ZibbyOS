@@ -166,7 +166,7 @@ async function bootstrap(): Promise<void> {
   }
 
   // The API created the token file before it listened. The cookie must match the one
-  // POST /api/instance-auth/session sets (name, path, HttpOnly, Strict, no domain), or
+  // POST /api/instance-auth/session sets (name, Path=/api, HttpOnly, Strict, no domain), or
   // the browser keeps two. The raw hex token needs no encoding.
   const token = readInstanceToken();
   if (token) {
@@ -177,7 +177,7 @@ async function bootstrap(): Promise<void> {
         value: token,
         httpOnly: true,
         sameSite: "strict",
-        path: "/",
+        path: "/api",
         expirationDate: Date.now() / 1000 + 31536000,
       })
       .catch((err: unknown) => console.warn(`[desktop] instance cookie not set: ${String(err)}`));

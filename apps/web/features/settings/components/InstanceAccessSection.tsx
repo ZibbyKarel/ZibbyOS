@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -9,29 +10,39 @@ import {
   SettingsRow,
   StatusBadge,
 } from "@zibby/design-system";
-import { useInstanceTokenQuery } from "../../instance-auth";
+import { getInstanceTokenQueryKey, useInstanceTokenQuery } from "../../instance-auth";
 
 export enum InstanceAccessSectionTestId {
   Copy = "instance-token-copy",
   Copied = "instance-token-copied",
+  Failed = "instance-token-copy-failed",
 }
 
 /**
  * Access → Access to this computer (todo-39). Copies the instance token so a phone can paste it
- * on its Unlock screen (Universal Clipboard). The token is fetched on click and never rendered.
+ * on its Unlock screen (Universal Clipboard). The token is fetched on click, never rendered, and
+ * removed from the query cache right after the clipboard write.
  */
 export function InstanceAccessSection() {
   const t = useTranslations("settings.instanceAccess");
   const ta = useTranslations("instanceAuth");
+  const queryClient = useQueryClient();
   const { refetch } = useInstanceTokenQuery();
-  const [copied, setCopied] = useState(false);
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
 
   const copy = async () => {
-    setCopied(false);
-    const { data } = await refetch();
-    if (!data) return;
-    await navigator.clipboard.writeText(data.token);
-    setCopied(true);
+    setStatus("idle");
+    try {
+      // A 401/503 leaves `data` empty; `navigator.clipboard` is missing on non-secure origins.
+      const { data } = await refetch();
+      if (!data) throw new Error("instance token unavailable");
+      await navigator.clipboard.writeText(data.token);
+      setStatus("copied");
+    } catch {
+      setStatus("failed");
+    } finally {
+      queryClient.removeQueries({ queryKey: getInstanceTokenQueryKey() });
+    }
   };
 
   return (
@@ -45,9 +56,14 @@ export function InstanceAccessSection() {
         >
           {t("copy")}
         </Button>
-        {copied && (
+        {status === "copied" && (
           <StatusBadge data-testid={InstanceAccessSectionTestId.Copied} tone="ok">
             {t("copied")}
+          </StatusBadge>
+        )}
+        {status === "failed" && (
+          <StatusBadge data-testid={InstanceAccessSectionTestId.Failed} tone="err">
+            {t("copyFailed")}
           </StatusBadge>
         )}
       </SettingsRow>

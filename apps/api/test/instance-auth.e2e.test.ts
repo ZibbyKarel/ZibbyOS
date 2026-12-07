@@ -120,7 +120,8 @@ describe("Instance auth (e2e)", () => {
     expect(cookie).toContain(`zibby_instance=${TOKEN}`);
     expect(cookie).toContain("HttpOnly");
     expect(cookie).toContain("SameSite=Strict");
-    expect(cookie).toContain("Path=/");
+    // Path=/api: the Next server (same host, other port) never receives the token.
+    expect(cookie).toMatch(/Path=\/api(;|$)/);
     expect(cookie).toContain("Max-Age=31536000");
     expect(cookie).not.toContain("Secure");
     expect(cookie).not.toContain("Domain");

@@ -8,7 +8,8 @@ export function getInstanceTokenQueryKey() {
 
 /**
  * `GET /api/instance-auth/token`, fetched only on demand (`refetch()` from the Copy button) and
- * dropped from the cache at once, so the secret never lingers in memory.
+ * removed from the cache by the caller right after use (`gcTime: 0` alone would keep it while
+ * the section stays mounted).
  */
 export function useInstanceTokenQuery() {
   return apiClient.instanceAuth.getInstanceToken.useQuery({

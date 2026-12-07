@@ -2051,7 +2051,8 @@
       "description": "Every browser and phone needs the access token. The Mac app has it automatically. On a phone, paste it once on the Unlock screen.",
       "copy": "Copy token",
       "copied": "Copied",
-      "note": "The token is in ~/.config/zibby/instance-token. Don't send it to anyone."
+      "note": "The token is in ~/.config/zibby/instance-token. Don't send it to anyone.",
+      "copyFailed": "Couldn't copy the token."
     }
   },
   "runs": {
@@ -6034,6 +6035,7 @@
     "machine": "Computer: {name}",
     "label": "Access token",
     "submit": "Unlock",
-    "invalid": "That token doesn't match. Copy it again on the Mac in Settings → Access & notifications."
+    "invalid": "That token doesn't match. Copy it again on the Mac in Settings → Access & notifications.",
+    "failed": "Unlocking failed. Check that ZibbyOS is running on the Mac and try again."
   }
 }

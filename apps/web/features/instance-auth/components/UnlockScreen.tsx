@@ -4,6 +4,7 @@ import { type FormEvent, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Container, Panel, Stack, TextInputField, Typography } from "@zibby/design-system";
 import { INSTANCE_TOKEN_HEADER } from "@zibby/contracts";
+import { isInstanceTokenError } from "../../../state/instanceAuth";
 import { useHealthQuery } from "../../health";
 import { useCreateInstanceSessionMutation } from "../mutations";
 
@@ -62,7 +63,7 @@ export function UnlockScreen() {
                   tone="bad"
                   type="note"
                 >
-                  {t("invalid")}
+                  {isInstanceTokenError(unlock.error) ? t("invalid") : t("failed")}
                 </Typography>
               )}
               <Button

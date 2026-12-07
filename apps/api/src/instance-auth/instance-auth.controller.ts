@@ -44,7 +44,9 @@ export class InstanceAuthController {
       res.cookie(INSTANCE_TOKEN_COOKIE, token, {
         httpOnly: true,
         sameSite: "strict",
-        path: "/",
+        // Only the API needs it: the Next server on the same host (cookies ignore ports)
+        // never receives the token, so no SSR/dev payload can echo it.
+        path: "/api",
         maxAge: ONE_YEAR_MS,
         secure: req.headers["x-forwarded-proto"] === "https",
       });

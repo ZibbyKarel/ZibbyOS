@@ -2051,7 +2051,8 @@
       "description": "Každý prohlížeč a telefon potřebuje přístupový token. Aplikace na Macu ho má automaticky. Na telefonu ho jednou vlož na obrazovce Odemknout.",
       "copy": "Zkopírovat token",
       "copied": "Zkopírováno",
-      "note": "Token je v souboru ~/.config/zibby/instance-token. Neposílej ho nikomu."
+      "note": "Token je v souboru ~/.config/zibby/instance-token. Neposílej ho nikomu.",
+      "copyFailed": "Token se nepodařilo zkopírovat."
     }
   },
   "runs": {
@@ -6034,6 +6035,7 @@
     "machine": "Počítač: {name}",
     "label": "Přístupový token",
     "submit": "Odemknout",
-    "invalid": "Token nesedí. Zkopíruj ho znovu na Macu v Nastavení → Přístup a oznámení."
+    "invalid": "Token nesedí. Zkopíruj ho znovu na Macu v Nastavení → Přístup a oznámení.",
+    "failed": "Odemknutí se nepovedlo. Zkontroluj, že ZibbyOS na Macu běží, a zkus to znovu."
   }
 }

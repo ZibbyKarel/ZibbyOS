@@ -1,13 +1,13 @@
 "use client";
 
-import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useDesktopSwipeNavigation } from "../features/desktop/useDesktopSwipeNavigation";
 import { useSystemConfigQuery } from "../features/system";
 import { apiClient } from "../state/api";
 import { AppearanceProvider } from "../state/appearance";
 import { RunEventsProvider } from "../features/runs/runEvents";
-import { InstanceAuthGate } from "../features/instance-auth";
+import { InstanceAuthGate, relockOnInstanceTokenError } from "../features/instance-auth";
 import { BootSplash } from "../components/layout/BootSplash/BootSplash";
 import { BrandFavicon } from "../features/brand/BrandFavicon";
 import { Toaster } from "../components/Toaster/Toaster";
@@ -22,25 +22,31 @@ function DensityAppearance({ children }: { children: ReactNode }) {
 
 export function Providers({ children }: { children: ReactNode }) {
   useDesktopSwipeNavigation();
-  const [client] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: { staleTime: 30_000, refetchOnWindowFocus: false },
-        },
-        // Always-answerable for writes: one wiring point surfaces every mutation error
-        // (network / server / schema-drift — the cases ts-rest throws on) as a toast, so a
-        // failed delete / create / toggle is never silent. The copy is localized in Toaster.
-        // A mutation that renders its own inline error opts out with
-        // `meta: { inlineError: true }` (no duplicate generic toast).
-        mutationCache: new MutationCache({
-          onError: (error, _variables, _context, mutation) => {
-            if (isInlineErrorMutation(mutation)) return;
-            emitMutationError(error);
-          },
-        }),
+  const [client] = useState(() => {
+    const queryClient: QueryClient = new QueryClient({
+      defaultOptions: {
+        queries: { staleTime: 30_000, refetchOnWindowFocus: false },
+      },
+      // Always-answerable for writes: one wiring point surfaces every mutation error
+      // (network / server / schema-drift — the cases ts-rest throws on) as a toast, so a
+      // failed delete / create / toggle is never silent. The copy is localized in Toaster.
+      // A mutation that renders its own inline error opts out with
+      // `meta: { inlineError: true }` (no duplicate generic toast).
+      // todo-39: an instance 401 anywhere re-checks the session, so the gate shows Unlock
+      // instead of the app 401-ing silently (e.g. it loaded while the API was down).
+      queryCache: new QueryCache({
+        onError: (error, query) => relockOnInstanceTokenError(queryClient, error, query.queryKey),
       }),
-  );
+      mutationCache: new MutationCache({
+        onError: (error, _variables, _context, mutation) => {
+          relockOnInstanceTokenError(queryClient, error);
+          if (isInlineErrorMutation(mutation)) return;
+          emitMutationError(error);
+        },
+      }),
+    });
+    return queryClient;
+  });
   return (
     <QueryClientProvider client={client}>
       <apiClient.ReactQueryProvider>

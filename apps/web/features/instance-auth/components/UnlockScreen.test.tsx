@@ -8,10 +8,11 @@ import { UnlockScreen, UnlockScreenTestId } from "./UnlockScreen";
 
 const mutate = vi.fn();
 let health: { data?: { instance?: { name: string | null } } } = {};
-let mutation: { mutate: typeof mutate; isPending: boolean; isError: boolean } = {
+let mutation: { mutate: typeof mutate; isPending: boolean; isError: boolean; error: unknown } = {
   mutate,
   isPending: false,
   isError: false,
+  error: null,
 };
 let session: { isPending: boolean; error: unknown } = { isPending: false, error: null };
 
@@ -22,7 +23,7 @@ vi.mock("../queries", () => ({ useInstanceSessionQuery: () => session }));
 beforeEach(() => {
   mutate.mockReset();
   health = {};
-  mutation = { mutate, isPending: false, isError: false };
+  mutation = { mutate, isPending: false, isError: false, error: null };
   session = { isPending: false, error: null };
 });
 
@@ -53,10 +54,24 @@ describe("UnlockScreen", () => {
     expect(mutate).toHaveBeenCalledWith({ headers: { "x-zibby-instance-token": "tok" } });
   });
 
-  it("shows the invalid message on a mutation error", () => {
-    mutation = { mutate, isPending: false, isError: true };
+  it("shows the mismatch message only for an instance 401", () => {
+    mutation = {
+      mutate,
+      isPending: false,
+      isError: true,
+      error: { status: 401, body: { message: "x", code: INSTANCE_TOKEN_ERROR_CODE } },
+    };
     render(<UnlockScreen />);
     expect(screen.getByTestId(UnlockScreenTestId.Error)).toHaveTextContent(cs.instanceAuth.invalid);
+  });
+
+  it.each([
+    ["a network error", new TypeError("Failed to fetch")],
+    ["a 503 (no token on the machine)", { status: 503, body: { message: "x" } }],
+  ])("shows the generic failure, not the mismatch, on %s", (_label, error) => {
+    mutation = { mutate, isPending: false, isError: true, error };
+    render(<UnlockScreen />);
+    expect(screen.getByTestId(UnlockScreenTestId.Error)).toHaveTextContent(cs.instanceAuth.failed);
   });
 });
 
