@@ -2,6 +2,7 @@ import { renderWithProviders as render, screen, within } from "../../../test/ren
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GlobalGateRule } from "@zibby/contracts";
+import { TooltipTestId } from "@zibby/design-system";
 import { GateRulesSection, GateRulesSectionTestId } from "./GateRulesSection";
 import { RuleModalTestId } from "./RuleModal";
 
@@ -71,6 +72,28 @@ describe("GateRulesSection — matrix", () => {
     hooks.projects = [{ id: "p1", name: "Alpha", autonomy_policy: { always_ask: ["reply"] } }];
     render(<GateRulesSection />);
     expect(within(cell("project-p1", "ask")).getByText("reply")).toBeInTheDocument();
+  });
+});
+
+describe("GateRulesSection — tooltips", () => {
+  it("focusing a global badge explains the decision, and the description when set", async () => {
+    setRules([{ ...rule, desc: "Never push straight to main." }]);
+    render(<GateRulesSection />);
+    expect(screen.queryByTestId(TooltipTestId.Content)).not.toBeInTheDocument();
+    await userEvent.hover(screen.getByTestId("gate-rules-badge-push-main"));
+    const tip = screen.getByTestId(TooltipTestId.Content);
+    expect(tip).toHaveTextContent("Never push straight to main.");
+    expect(tip).toHaveTextContent("git.push");
+    expect(tip).toHaveTextContent("Zastaví se a počká na tvoje schválení.");
+  });
+
+  it("an always-ask verb on a project row gets the ask explainer", async () => {
+    hooks.projects = [{ id: "p1", name: "Alpha", autonomy_policy: { always_ask: ["reply"] } }];
+    render(<GateRulesSection />);
+    await userEvent.hover(screen.getByTestId("gate-rules-project-badge-p1-ask-reply"));
+    expect(screen.getByTestId(TooltipTestId.Content)).toHaveTextContent(
+      "Zastaví se a počká na tvoje schválení.",
+    );
   });
 });
 

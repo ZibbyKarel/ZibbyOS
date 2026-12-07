@@ -2483,6 +2483,12 @@
       "ask": "ask",
       "deny": "deny"
     },
+    "decisionHelp": {
+      "allow": "Allowed: runs without asking.",
+      "notify": "Runs and lets you know.",
+      "ask": "Pauses until you approve.",
+      "deny": "Blocked: never runs."
+    },
     "decisionHint": {
       "allow": "runs silently",
       "notify": "runs + logs",

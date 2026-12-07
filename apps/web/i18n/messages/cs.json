@@ -2483,6 +2483,12 @@
       "ask": "ask",
       "deny": "deny"
     },
+    "decisionHelp": {
+      "allow": "Povoleno: proběhne bez ptaní.",
+      "notify": "Proběhne a dá ti vědět.",
+      "ask": "Zastaví se a počká na tvoje schválení.",
+      "deny": "Zakázáno: nikdy neproběhne."
+    },
     "decisionHint": {
       "allow": "tiše provede",
       "notify": "provede + zaloguje",

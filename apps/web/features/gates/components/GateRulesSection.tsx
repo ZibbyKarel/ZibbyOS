@@ -12,10 +12,11 @@ import {
   Row,
   Stack,
   Tag,
+  Tooltip,
   Typography,
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ConfirmDeleteDialog } from "../../../components/ConfirmDeleteDialog/ConfirmDeleteDialog";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
@@ -28,6 +29,7 @@ import {
 import { useGateRulesQuery } from "../queries";
 import { DECISION_META, ruleGlyph, ruleLabel, verbGlyph } from "../gate";
 import { RuleModal } from "./RuleModal";
+import { RuleTooltipContent } from "./RuleTooltipContent";
 
 /** The matrix columns, in reading order (strictest first). */
 const COLUMNS: Decision[] = ["deny", "ask", "notify", "allow"];
@@ -87,25 +89,41 @@ export function GateRulesSection() {
   if (rulesQuery.isError) return <QueryError onRetry={() => void rulesQuery.refetch()} />;
 
   const globalBadge = (rule: GlobalGateRule) => (
-    <Button
-      data-testid={`${GateRulesSectionTestId.Badge}-${rule.id}`}
-      icon={ruleGlyph(rule.match)}
-      intent="ghost"
+    <Tooltip
+      content={<RuleTooltipContent decision={rule.decision} rule={rule} />}
       key={rule.id}
-      onClick={() => setEditing(rule)}
-      size="sm"
+      size="lg"
     >
-      {ruleLabel(rule)}
-    </Button>
+      <Button
+        data-testid={`${GateRulesSectionTestId.Badge}-${rule.id}`}
+        icon={ruleGlyph(rule.match)}
+        intent="ghost"
+        onClick={() => setEditing(rule)}
+        size="sm"
+      >
+        {ruleLabel(rule)}
+      </Button>
+    </Tooltip>
   );
 
-  const readOnlyBadge = (key: string, glyph: ReturnType<typeof verbGlyph>, label: string) => (
-    <Tag data-testid={`${GateRulesSectionTestId.ProjectBadge}-${key}`} key={key} tone="neutral">
-      <Stack inline align="center" as="span" direction="row" gap="50">
-        <Icon name={glyph} size="xs" />
-        {label}
-      </Stack>
-    </Tag>
+  const readOnlyBadge = (
+    key: string,
+    glyph: ReturnType<typeof verbGlyph>,
+    label: string,
+    tip: ReactNode,
+  ) => (
+    <Tooltip content={tip} key={key} size="lg">
+      <Tag
+        data-testid={`${GateRulesSectionTestId.ProjectBadge}-${key}`}
+        tabIndex={0}
+        tone="neutral"
+      >
+        <Stack inline align="center" as="span" direction="row" gap="50">
+          <Icon name={glyph} size="xs" />
+          {label}
+        </Stack>
+      </Tag>
+    </Tooltip>
   );
 
   const projectRows = projects
@@ -166,10 +184,22 @@ export function GateRulesSection() {
           <LaneCell aria-label={t(`decision_.${d}`)} key={d} role="group">
             {rules
               .filter((r) => r.decision === d)
-              .map((r) => readOnlyBadge(`${project.id}-${r.id}`, ruleGlyph(r.match), ruleLabel(r)))}
+              .map((r) =>
+                readOnlyBadge(
+                  `${project.id}-${r.id}`,
+                  ruleGlyph(r.match),
+                  ruleLabel(r),
+                  <RuleTooltipContent decision={r.decision} rule={r} />,
+                ),
+              )}
             {d === "ask" &&
               extra.map((verb) =>
-                readOnlyBadge(`${project.id}-ask-${verb}`, verbGlyph(verb), verb),
+                readOnlyBadge(
+                  `${project.id}-ask-${verb}`,
+                  verbGlyph(verb),
+                  verb,
+                  <RuleTooltipContent decision="ask" verb={verb} />,
+                ),
               )}
           </LaneCell>
         )),
