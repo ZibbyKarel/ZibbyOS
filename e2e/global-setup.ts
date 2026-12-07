@@ -57,7 +57,8 @@ export default async function globalSetup(): Promise<void> {
   // Name this instance (todo-38): an unnamed one opens every page under the
   // non-dismissable "Name this computer" dialog. Through the API, so the store keeps
   // its instance id and any other keys of `.e2e-data/machine/config.json`.
-  await ctx.put("/api/machine/config", { data: { name: "e2e" } }).catch(() => {});
+  const named = await ctx.put("/api/machine/config", { data: { name: "e2e" } });
+  if (!named.ok()) throw new Error(`e2e setup: naming the instance failed (${named.status()})`);
 
   // Drain any pending approvals BEFORE seeding. `.e2e-data` (agent-runs, approvals)
   // persists across runs and isn't reset here, so without this a repeated `pnpm e2e`
