@@ -934,7 +934,7 @@ describe("ZibbyHost — composer & voice", () => {
     await openOverlay();
     const ptt = screen.getByTestId(ZibbyComposerTestId.Ptt);
     expect(ptt).toHaveAccessibleName("Drž a mluv");
-    expect(ptt).toHaveTextContent("Mluv");
+    expect(ptt).toHaveAttribute("aria-pressed", "false");
     const user = userEvent.setup();
     await user.pointer({ keys: "[MouseLeft>]", target: ptt });
     expect(voice.pressTalk).toHaveBeenCalledTimes(1);
