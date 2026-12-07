@@ -112,8 +112,9 @@ export type ProposeMachineActionInput = z.infer<typeof ProposeMachineActionSchem
  * gitignored). `.strict()` so an unknown key can never smuggle a fifth knob in
  * unnoticed; `cloneRoot` is the local directory new project clones land in
  * (`<cloneRoot>/<project.id>`) when a project isn't already present at its
- * canonical `path` on this machine; `generatedRoot` is where run artifacts land. Extensible later — this is deliberately the
- * two-field set (`cloneRoot`, `generatedRoot`), not a place to accrete unrelated machine settings.
+ * canonical `path` on this machine; `generatedRoot` is where run artifacts land. Extensible later — `vaultPath` is the optional
+ * Obsidian vault ("mozek") folder. Deliberately a small set (`cloneRoot`, `generatedRoot`, `vaultPath`,
+ * `companies`), not a place to accrete unrelated machine settings.
  */
 export const MachineConfigSchema = z
   .object({
@@ -125,6 +126,11 @@ export const MachineConfigSchema = z
      * never moves existing artifacts — they stay where they were delivered.
      */
     generatedRoot: z.string().min(1),
+    /**
+     * The Obsidian vault ("mozek") folder, absolute or `~/…`. Unset = `~/Documents/AI/Vault`
+     * (`VAULT_DIR` still wins). Read once at boot — a change applies after a restart.
+     */
+    vaultPath: z.string().min(1).optional(),
     /**
      * Multi-company instances (phase 1) — the company ids this machine arms work for.
      * Missing or empty = every company belongs to this machine (backwards compatible).
@@ -147,5 +153,8 @@ export function isCompanyArmed(
 }
 
 /** Body accepted by `updateMachineConfig` — partial patch merged over the current config. */
-export const UpdateMachineConfigSchema = MachineConfigSchema.partial();
+export const UpdateMachineConfigSchema = MachineConfigSchema.partial().extend({
+  /** `null` removes the key (back to the default vault). */
+  vaultPath: z.string().min(1).nullable().optional(),
+});
 export type UpdateMachineConfigInput = z.infer<typeof UpdateMachineConfigSchema>;

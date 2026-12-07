@@ -21,6 +21,12 @@ map of old→new (reversible by default).
   phases get it as `ZIBBY_GENERATED_DIR`. Changing it never moves existing files; the UI
   warns, and the brain's `generated-artifacts` note is updated to the new root (see
   `memory.md`). A config file from before a key existed keeps its keys and defaults the rest.
+- `vaultPath` (optional) — the Obsidian vault ("mozek") folder, absolute or `~/…` (Settings →
+  Stroj). Precedence in `resolveVaultDir()`: `VAULT_DIR` env, then an isolated root
+  (`ZIBBY_DATA_DIR`/tests: `<root>/vault`, config never read), then `vaultPath`, then
+  `~/Documents/AI/Vault`. A missing/garbage file or empty value falls through to the default. The
+  vault dir is injected once at boot, so a change applies after restarting ZibbyOS. `PUT` accepts
+  `vaultPath: null` to remove the key (back to the default); an empty string is rejected.
 - `companies` (optional `string[]`) — multi-company instances, phase 1: the company ids this
   machine arms work for. Missing or empty = every company (today's behaviour). One shared
   predicate, `isCompanyArmed(companyId, config)` (`libs/contracts`, `machine.schema.ts`), gates:

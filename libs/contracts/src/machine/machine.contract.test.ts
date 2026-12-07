@@ -112,4 +112,13 @@ describe("MachineConfigSchema (Phase 76)", () => {
     expect(UpdateMachineConfigSchema.parse({})).toEqual({});
     expect(UpdateMachineConfigSchema.parse({ cloneRoot: "/x" })).toEqual({ cloneRoot: "/x" });
   });
+
+  it("vaultPath is optional, non-empty; the update patch also accepts null (= remove)", () => {
+    const base = { cloneRoot: "/x", generatedRoot: "/y" };
+    expect(MachineConfigSchema.parse({ ...base, vaultPath: "~/Vault" }).vaultPath).toBe("~/Vault");
+    expect(MachineConfigSchema.safeParse({ ...base, vaultPath: "" }).success).toBe(false);
+    expect(MachineConfigSchema.safeParse({ ...base, vaultPath: null }).success).toBe(false);
+    expect(UpdateMachineConfigSchema.parse({ vaultPath: null })).toEqual({ vaultPath: null });
+    expect(UpdateMachineConfigSchema.safeParse({ vaultPath: "" }).success).toBe(false);
+  });
 });

@@ -69,4 +69,12 @@ describe("MachineConfigStore (Phase 76 — per-machine, gitignored config)", () 
     await store.write({ generatedRoot: "/Volumes/out" });
     expect((await store.read()).generatedRoot).toBe("/Volumes/out");
   });
+
+  it("persists vaultPath and removes it when the patch sets null", async () => {
+    await store.write({ vaultPath: "~/Vault" });
+    expect((await store.read()).vaultPath).toBe("~/Vault");
+    const cleared = await store.write({ vaultPath: null });
+    expect(cleared).toEqual(DEFAULTS);
+    expect(JSON.parse(await fs.readFile(file, "utf8"))).not.toHaveProperty("vaultPath");
+  });
 });

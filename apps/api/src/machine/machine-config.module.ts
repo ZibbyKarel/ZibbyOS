@@ -1,5 +1,5 @@
 import { Module } from "@nestjs/common";
-import { dataDir } from "../shared/data-dir";
+import { machineConfigFile } from "../shared/data-dir";
 import { MACHINE_CONFIG_FILE, MachineConfigStore } from "./machine-config.store";
 import { MachineConfigService } from "./machine-config.service";
 
@@ -10,7 +10,7 @@ import { MachineConfigService } from "./machine-config.service";
  * gitignored (see `.gitignore`): this file is per-machine and must never sync.
  */
 export function resolveMachineConfigFile(): string {
-  return process.env.MACHINE_CONFIG_FILE ?? dataDir("machine", "config.json");
+  return machineConfigFile();
 }
 
 /**

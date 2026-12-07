@@ -1,7 +1,11 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { Inject, Injectable } from "@nestjs/common";
-import { type MachineConfig, MachineConfigSchema } from "@zibby/contracts";
+import {
+  type MachineConfig,
+  MachineConfigSchema,
+  type UpdateMachineConfigInput,
+} from "@zibby/contracts";
 import { defaultCloneRoot, resolveGeneratedDir } from "../shared/data-dir";
 import { ensureDir, safeJson, writeFileAtomic } from "../shared/file-storage";
 
@@ -43,9 +47,11 @@ export class MachineConfigStore {
   }
 
   /** Merge `patch` over the current config, re-validate, persist atomically. */
-  async write(patch: Partial<MachineConfig>): Promise<MachineConfig> {
+  async write(patch: UpdateMachineConfigInput): Promise<MachineConfig> {
     const current = await this.read();
-    const next = MachineConfigSchema.parse({ ...current, ...patch });
+    const merged = { ...current, ...patch };
+    if (merged.vaultPath === null) delete merged.vaultPath; // null = unset → default vault
+    const next = MachineConfigSchema.parse(merged);
     await ensureDir(this.dir);
     await writeFileAtomic(this.file, `${JSON.stringify(next, null, 2)}\n`);
     return next;

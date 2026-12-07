@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ICLOUD_RECIPES_DIR,
   dataDir,
@@ -107,6 +108,63 @@ describe("resolveVaultDir", () => {
     delete process.env.VAULT_DIR;
     process.env.ZIBBY_DATA_DIR = "/tmp/zibby-root";
     expect(resolveVaultDir()).toBe("/tmp/zibby-root/vault");
+  });
+
+  describe("machine config vaultPath", () => {
+    const saved = {
+      vitest: process.env.VITEST,
+      vault: process.env.VAULT_DIR,
+      data: process.env.ZIBBY_DATA_DIR,
+    };
+    let dir: string;
+    const writeConfig = (raw: string) => {
+      const file = path.join(dir, "config.json");
+      fs.writeFileSync(file, raw);
+      return file;
+    };
+    beforeEach(() => {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), "vault-cfg-"));
+      delete process.env.VAULT_DIR;
+      delete process.env.ZIBBY_DATA_DIR;
+      delete process.env.VITEST;
+    });
+    afterEach(() => {
+      for (const [k, v] of [
+        ["VITEST", saved.vitest],
+        ["VAULT_DIR", saved.vault],
+        ["ZIBBY_DATA_DIR", saved.data],
+      ] as const) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    it("uses vaultPath from the config, resolved", () => {
+      const file = writeConfig(JSON.stringify({ vaultPath: "/tmp/cfg-vault/../my-vault" }));
+      expect(resolveVaultDir(file)).toBe("/tmp/my-vault");
+    });
+    it("expands ~/ in vaultPath", () => {
+      const file = writeConfig(JSON.stringify({ vaultPath: "~/Vault" }));
+      expect(resolveVaultDir(file)).toBe(path.join(os.homedir(), "Vault"));
+    });
+    it("VAULT_DIR wins over the config", () => {
+      process.env.VAULT_DIR = "/tmp/env-vault";
+      const file = writeConfig(JSON.stringify({ vaultPath: "/tmp/cfg-vault" }));
+      expect(resolveVaultDir(file)).toBe("/tmp/env-vault");
+    });
+    it("an isolated run (VITEST) never reads the config", () => {
+      process.env.VITEST = "true";
+      process.env.ZIBBY_DATA_DIR = "/tmp/zibby-root";
+      const file = writeConfig(JSON.stringify({ vaultPath: "/tmp/cfg-vault" }));
+      expect(resolveVaultDir(file)).toBe("/tmp/zibby-root/vault");
+    });
+    it("garbage, missing or empty config falls through to the default", () => {
+      const def = path.join(os.homedir(), "Documents", "AI", "Vault");
+      expect(resolveVaultDir(writeConfig("{not json"))).toBe(def);
+      expect(resolveVaultDir(path.join(dir, "missing.json"))).toBe(def);
+      expect(resolveVaultDir(writeConfig(JSON.stringify({ vaultPath: "" })))).toBe(def);
+    });
   });
 });
 
