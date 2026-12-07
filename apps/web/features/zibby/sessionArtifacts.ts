@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatToolEvent } from "@zibby/contracts";
+import type { ChatMessage, ChatToolEvent, ChatWidget } from "@zibby/contracts";
 import type { OpenCanvas, OpenFile, OpenPage, OpenWeb } from "../chat/ChatContext";
 
 /** One thing from the thread that opens in the overlay's side panel. */
@@ -8,7 +8,14 @@ export type SessionArtifact =
   | { key: string; kind: "file"; title: string; open: OpenFile }
   | { key: string; kind: "page"; title: string; open: OpenPage }
   | { key: string; kind: "run"; title: string; id: string }
-  | { key: string; kind: "approval"; title: string; id: string }
+  | {
+      key: string;
+      kind: "approval";
+      title: string;
+      id: string;
+      /** The thread's widget, so the pinned card renders the same live body. */
+      widget: Extract<ChatWidget, { kind: "approval" }>;
+    }
   | { key: string; kind: "browser"; title: string };
 
 /**
@@ -77,6 +84,7 @@ export function sessionArtifacts(messages: ChatMessage[]): SessionArtifact[] {
             kind: "approval",
             title: w.title ?? w.approvalId,
             id: w.approvalId,
+            widget: w,
           });
           break;
         default:
@@ -84,5 +92,32 @@ export function sessionArtifacts(messages: ChatMessage[]): SessionArtifact[] {
       }
     }
   }
+  return [...found.values()];
+}
+
+/** A Claude subagent call (`Agent` / `Task` tool) seen in the thread. */
+export interface SessionSubagent {
+  key: string;
+  /** The event's summary (its description), else the tool name. */
+  label: string;
+  status: ChatToolEvent["status"];
+}
+
+/**
+ * `Agent` / `Task` tool calls in `messages` (+ the live turn), once per call (the latest status
+ * wins). The events carry no input, so the label is the summary. Exact names only — not
+ * `create_task`. (Chat turns currently disallow both tools, so this is usually empty.)
+ */
+export function sessionSubagents(
+  messages: ChatMessage[],
+  live: ChatToolEvent[] = [],
+): SessionSubagent[] {
+  const found = new Map<string, SessionSubagent>();
+  const events = [...messages.flatMap((m) => m.toolEvents ?? []), ...live];
+  events.forEach((e, i) => {
+    if (e.name !== "Agent" && e.name !== "Task") return;
+    const key = e.callId ?? `${e.name}:${i}`;
+    found.set(key, { key, label: e.summary ?? found.get(key)?.label ?? e.name, status: e.status });
+  });
   return [...found.values()];
 }

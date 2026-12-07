@@ -350,6 +350,19 @@ describe("useChatDock — seen on completion", () => {
   const done = (turnId = "t1") =>
     act(() => h.streamHandlers?.onComplete?.({ turnId, text: "hotovo", toolEvents: [] }));
 
+  it("keeps the turn's context usage on the appended assistant message", () => {
+    renderDock();
+    const usage = { contextTokens: 1000, contextWindow: 200000 };
+    act(() =>
+      (
+        h.streamHandlers?.onComplete as
+          | ((t: { turnId: string; text: string; toolEvents: []; usage: typeof usage }) => void)
+          | undefined
+      )?.({ turnId: "t9", text: "hotovo", toolEvents: [], usage }),
+    );
+    expect(h.messages.find((m) => m.id === "t9")?.usage).toEqual(usage);
+  });
+
   it("marks the open conversation seen when its turn finishes while the overlay is visible", () => {
     renderDock();
     done();

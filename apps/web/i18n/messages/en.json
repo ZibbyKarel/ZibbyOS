@@ -1311,6 +1311,8 @@
       "footer": "Saved automatically · ⌥ H opens and closes · double-click renames"
     },
     "footer": {
+      "pause": "Send after pause",
+      "pauseValue": "{seconds, number} s",
       "mode": "Talk mode",
       "voiceOn": "Voice on",
       "voiceOff": "Voice off · text only",
@@ -1406,6 +1408,7 @@
       },
       "panel": {
         "back": "Back",
+        "forward": "Forward",
         "reload": "Reload",
         "address": "Address",
         "invalidUrl": "Not a web address",
@@ -1425,8 +1428,29 @@
         "close": "Close"
       }
     },
-    "rail": {
-      "label": "Pinned",
+    "session": {
+      "label": "Session panel",
+      "title": "Session",
+      "agents": "{count, plural, one {# agent} other {# agents}}",
+      "pinnedCount": "{count} pinned",
+      "hide": "Hide panel (⌘.)",
+      "show": "Show session panel (⌘.)",
+      "agentsSection": "Subagents",
+      "running": "{count} running",
+      "done": "{count} done",
+      "phase": "phase {index}/{total}",
+      "finished": "{count} done",
+      "openRun": "Open run {title}",
+      "pinnedSection": "Pinned",
+      "queued": "queued",
+      "openInPanel": "Open in panel",
+      "context": "Context",
+      "contextLabel": "Session context",
+      "contextDetail": "/ {window} · {percent}%",
+      "compact": "Compact",
+      "back": "Session",
+      "prev": "Previous pinned (↑)",
+      "next": "Next pinned (↓)",
       "kind": {
         "canvas": "Canvas",
         "web": "Web",

@@ -155,6 +155,16 @@ describe("useChatStream", () => {
     expect(result.current.text).toBe("");
   });
 
+  it("passes the done frame's context usage on with the finished turn", () => {
+    const onComplete = vi.fn();
+    renderHook(() => useChatStream("c1", { onComplete }));
+    const usage = { contextTokens: 128000, contextWindow: 200000 };
+    act(() => {
+      mock.last().emit({ conversationId: "c1", turnId: "t1", type: "done", text: "a", usage });
+    });
+    expect(onComplete).toHaveBeenCalledWith({ turnId: "t1", text: "a", toolEvents: [], usage });
+  });
+
   it("hands a terminal error to onError and stops streaming", () => {
     const onError = vi.fn();
     const { result } = renderHook(() => useChatStream("c1", { onError }));

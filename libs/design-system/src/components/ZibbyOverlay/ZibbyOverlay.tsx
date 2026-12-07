@@ -45,7 +45,10 @@ export enum ZibbyOverlayTestId {
   Divider = "zibby-overlay-divider",
   Shield = "zibby-overlay-shield",
   Pinned = "zibby-overlay-pinned",
-  Rail = "zibby-overlay-rail",
+  /** The right session column (shown while no side panel is open). */
+  Session = "zibby-overlay-session",
+  /** The bar above the side panel (breadcrumb back to the session). */
+  SideHeader = "zibby-overlay-side-header",
 }
 
 /** Mark an element inside a slot with this attribute to receive focus when the overlay opens. */
@@ -80,7 +83,7 @@ export interface ZibbyOverlayProps {
   historyOpen?: boolean;
   /** Accessible name of the history `aside`. */
   historyLabel?: string;
-  /** Desktop: the 56 px strip shown while the history is closed or a side panel is open. */
+  /** Desktop: the 56 px strip shown while the history is closed. */
   historyCollapsed?: ReactNode;
   /** Live transcript (aria-live polite). */
   live?: ReactNode;
@@ -116,13 +119,15 @@ export interface ZibbyOverlayProps {
   onFilesDrop?: (files: File[]) => void;
   /** Called when a file drag enters (`true`) / leaves or drops (`false`) the layer. */
   onDragActiveChange?: (active: boolean) => void;
-  /** Phone: full-screen opaque layout, no flight arc, history as a drawer, no rail. */
+  /** Phone: full-screen opaque layout, no flight arc, history as a drawer, no session panel. */
   compact?: boolean;
-  /** Desktop: a panel beside the chat (e.g. `CanvasPanel`). */
+  /** Desktop: a detail panel (e.g. `CanvasPanel`); it opens in place of `session`, widened, behind the divider. */
   side?: ReactNode;
+  /** Desktop: a bar above `side` (e.g. a breadcrumb back to the session panel). */
+  sideHeader?: ReactNode;
   /** `split` (default): chat left, panel right. `full`: panel spans the chat column, chat inert. */
   sideMode?: ZibbyOverlaySideMode;
-  /** Panel share of the chat + panel width, clamped to 0.35-0.65 (default 5/9 = 1fr : 1.25fr). Seeds the divider. */
+  /** Panel share of the chat + panel width, clamped to 0.35-0.65 (default 0.49 ≈ 580 px at 1440 with the history open). Seeds the divider. */
   sideRatio?: number;
   /** Fires while the divider is dragged / moved with the arrow keys (clamped). */
   onSideRatioChange?: (ratio: number) => void;
@@ -130,8 +135,8 @@ export interface ZibbyOverlayProps {
   onSideDismiss?: (mode: ZibbyOverlaySideMode) => void;
   /** Compact only: small element pinned at the right edge above the composer. */
   pinned?: ReactNode;
-  /** Desktop: the 52 px column at the right edge. */
-  rail?: ReactNode;
+  /** Desktop: the 336 px session column at the right edge, while no `side` is open. Omit to hide it. */
+  session?: ReactNode;
 }
 
 export type ZibbyOverlaySideMode = "split" | "full";
@@ -139,8 +144,14 @@ export type ZibbyOverlaySideMode = "split" | "full";
 export const SIDE_RATIO_MIN = 0.35;
 export const SIDE_RATIO_MAX = 0.65;
 const SIDE_RATIO_STEP = 0.02;
-/** The mock's split: chat 1fr, panel 1.25fr. */
-export const SIDE_RATIO_DEFAULT = 5 / 9;
+/**
+ * The mock's split (`.shell.det`): a 580 px detail at 1440 px with the 248 px history open —
+ * 580 / (1440 − 248 − 10 divider) ≈ 0.49 of the chat + panel area.
+ */
+export const SIDE_RATIO_DEFAULT = 0.49;
+/** Desktop column widths (`.shell.ses`). */
+const HISTORY_PX = 248;
+const SESSION_PX = 336;
 
 function clampRatio(r: number): number {
   return Math.min(
@@ -185,7 +196,8 @@ function focusables(root: HTMLElement): HTMLElement[] {
 
 /**
  * Full-screen assistant layer ("Zibby"): a controlled, slot-based dialog. Desktop is a grid
- * `history | chat | [divider | side] | rail`; the orb sits in one slot at a time (header,
+ * `history | chat | session` — or `history | chat | divider | side` while a detail is open (it
+ * replaces the session column, widened; the history stays as it is); the orb sits in one slot at a time (header,
  * voice dock or empty state) and flies into the header slot from `origin` on summon.
  * Presentational only — every region is a slot. Portal to `document.body` at z-50 (same level
  * as Dialog; sits above it by DOM order and below nothing the DS portals later, so menus
@@ -224,12 +236,13 @@ export function ZibbyOverlay({
   onDragActiveChange,
   compact = false,
   side,
+  sideHeader,
   sideMode = "split",
   sideRatio = SIDE_RATIO_DEFAULT,
   onSideRatioChange,
   onSideDismiss,
   pinned,
-  rail,
+  session,
 }: ZibbyOverlayProps) {
   const [phase, setPhase] = useState<ZibbyOverlayPhase>("closed");
   const [mode, setMode] = useState<Mode>("flight");
@@ -286,8 +299,9 @@ export function ZibbyOverlay({
 
   const { isTopmost } = useOverlayStack(phase !== "closed");
   const hasHistory = history != null;
-  // Desktop: an open side panel forces the history down to its strip.
-  const historyShown = hasHistory && historyOpen && (compact || !hasSide);
+  // The history keeps its state when a side panel opens (it no longer collapses to the strip).
+  const historyShown = hasHistory && historyOpen;
+  const sessionShown = !compact && !hasSide && session != null;
   const stripShown = !compact && !historyShown && historyCollapsed != null;
   // The orb lives in exactly one slot.
   const orbSlot: "dock" | "empty" | "header" =
@@ -448,11 +462,11 @@ export function ZibbyOverlay({
   const sideFr = (ratio / (1 - ratio)).toFixed(3);
   const gridStyle: CSSProperties = {
     gridTemplateColumns: [
-      historyShown ? "264px" : stripShown ? "56px" : null,
+      historyShown ? `${HISTORY_PX}px` : stripShown ? "56px" : null,
       full ? null : "minmax(0,1fr)",
       hasSide && !full ? "10px" : null,
       hasSide ? (full ? "minmax(0,1fr)" : `minmax(0,${sideFr}fr)`) : null,
-      rail != null ? "52px" : null,
+      sessionShown ? `${SESSION_PX}px` : null,
     ]
       .filter(Boolean)
       .join(" "),
@@ -718,7 +732,7 @@ export function ZibbyOverlay({
             fade,
             compact
               ? "gap-3 px-3.5 py-1.5"
-              : "mx-auto max-w-[720px] gap-3.5 px-8 pt-[22px] pb-[30px]",
+              : "mx-auto max-w-[820px] gap-3.5 px-8 pt-[22px] pb-[30px]",
           )}
         >
           {thread}
@@ -729,7 +743,7 @@ export function ZibbyOverlay({
   const dock = (
     <div
       className={cn(
-        "relative mx-auto flex w-full max-w-[760px] flex-col gap-2",
+        "relative mx-auto flex w-full max-w-[860px] flex-col gap-2",
         compact ? "mt-2.5" : "mt-2.5 px-8 pb-3.5",
       )}
       data-testid={ZibbyOverlayTestId.Dock}
@@ -862,7 +876,6 @@ export function ZibbyOverlay({
             )}
             data-testid={ZibbyOverlayTestId.Backdrop}
           />
-          {/* Not overflow-clipped per cell: the rail's tooltips pop out to its left. */}
           <div
             className="absolute inset-0 z-[3] grid"
             data-testid={ZibbyOverlayTestId.Grid}
@@ -930,7 +943,7 @@ export function ZibbyOverlay({
             {hasSide && (
               <div
                 className={cn(
-                  "relative min-h-0 min-w-0",
+                  "relative grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)]",
                   "transition-[opacity,translate,filter] duration-[620ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:duration-150",
                   dragging && "!transition-none",
                   isOpen && sideIn
@@ -940,18 +953,23 @@ export function ZibbyOverlay({
                 data-testid={ZibbyOverlayTestId.Side}
                 ref={sideRef}
               >
-                {side}
+                {sideHeader != null ? (
+                  <div data-testid={ZibbyOverlayTestId.SideHeader}>{sideHeader}</div>
+                ) : (
+                  <span />
+                )}
+                <div className="relative min-h-0 min-w-0">{side}</div>
                 {dragging && (
                   <div className="absolute inset-0 z-[2]" data-testid={ZibbyOverlayTestId.Shield} />
                 )}
               </div>
             )}
-            {rail != null && (
+            {sessionShown && (
               <div
-                className={cn("relative z-[5] min-h-0", headerFade)}
-                data-testid={ZibbyOverlayTestId.Rail}
+                className={cn("relative min-h-0 min-w-0", headerFade)}
+                data-testid={ZibbyOverlayTestId.Session}
               >
-                {rail}
+                {session}
               </div>
             )}
           </div>

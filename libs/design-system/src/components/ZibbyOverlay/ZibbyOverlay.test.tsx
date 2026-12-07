@@ -2,6 +2,7 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "../../utils/testRender";
 import {
+  SIDE_RATIO_DEFAULT,
   ZIBBY_OVERLAY_AUTOFOCUS_ATTR,
   ZibbyOverlay,
   type ZibbyOverlayPhase,
@@ -284,16 +285,26 @@ describe("ZibbyOverlay", () => {
       expect(grid().gridTemplateColumns).toBe("minmax(0,1fr)");
     });
 
-    it("grid columns: history 264 / strip 56, chat, divider + side, rail 52", () => {
-      const props = base({ history: "h", historyCollapsed: "s", rail: "r" });
+    it("grid columns: history 248 / strip 56, chat, session 336 or divider + side in its place", () => {
+      const props = base({ history: "h", historyCollapsed: "s", session: "r" });
       const { rerender } = render(<ZibbyOverlay {...props} historyOpen />);
-      expect(grid().gridTemplateColumns).toBe("264px minmax(0,1fr) 52px");
+      expect(grid().gridTemplateColumns).toBe("248px minmax(0,1fr) 336px");
       rerender(<ZibbyOverlay {...props} historyOpen={false} />);
-      expect(grid().gridTemplateColumns).toBe("56px minmax(0,1fr) 52px");
+      expect(grid().gridTemplateColumns).toBe("56px minmax(0,1fr) 336px");
+      // The history stays expanded with a detail open; the detail replaces the session column.
       rerender(<ZibbyOverlay {...props} historyOpen side={<b>p</b>} sideRatio={5 / 9} />);
-      expect(grid().gridTemplateColumns).toBe("56px minmax(0,1fr) 10px minmax(0,1.250fr) 52px");
-      rerender(<ZibbyOverlay {...props} side={<b>p</b>} sideMode="full" />);
-      expect(grid().gridTemplateColumns).toBe("56px minmax(0,1fr) 52px");
+      expect(grid().gridTemplateColumns).toBe("248px minmax(0,1fr) 10px minmax(0,1.250fr)");
+      rerender(<ZibbyOverlay {...props} historyOpen side={<b>p</b>} sideMode="full" />);
+      expect(grid().gridTemplateColumns).toBe("248px minmax(0,1fr)");
+      rerender(<ZibbyOverlay {...props} historyOpen session={undefined} />);
+      expect(grid().gridTemplateColumns).toBe("248px minmax(0,1fr)");
+    });
+
+    it("the default ratio makes a ~580 px detail at 1440 px with the history open", () => {
+      // chat 1fr : side r/(1-r) fr over 1440 − 248 − 10.
+      const area = 1440 - 248 - 10;
+      expect(Math.round(area * SIDE_RATIO_DEFAULT)).toBeGreaterThanOrEqual(575);
+      expect(Math.round(area * SIDE_RATIO_DEFAULT)).toBeLessThanOrEqual(585);
     });
 
     it("renders the panel and a separator beside the chat column", () => {
@@ -379,15 +390,16 @@ describe("ZibbyOverlay", () => {
       expect(document.activeElement).toBe(screen.getByTestId(ZibbyOverlayTestId.Close));
     });
 
-    it("shows the rail beside a side panel too, never in compact", () => {
-      const props = sideProps({ side: undefined, rail: <i>rail</i> });
+    it("shows the session column until a side panel opens in its place, never in compact", () => {
+      const props = sideProps({ side: undefined, session: <i>session</i> });
       const { rerender } = render(<ZibbyOverlay {...props} />);
       advance(450);
-      expect(screen.getByTestId(ZibbyOverlayTestId.Rail)).toHaveTextContent("rail");
-      rerender(<ZibbyOverlay {...props} side={<b>panel</b>} />);
-      expect(screen.getByTestId(ZibbyOverlayTestId.Rail)).toHaveTextContent("rail");
+      expect(screen.getByTestId(ZibbyOverlayTestId.Session)).toHaveTextContent("session");
+      rerender(<ZibbyOverlay {...props} side={<b>panel</b>} sideHeader={<i>crumbs</i>} />);
+      expect(screen.queryByTestId(ZibbyOverlayTestId.Session)).toBeNull();
+      expect(screen.getByTestId(ZibbyOverlayTestId.SideHeader)).toHaveTextContent("crumbs");
       rerender(<ZibbyOverlay {...props} compact />);
-      expect(screen.queryByTestId(ZibbyOverlayTestId.Rail)).toBeNull();
+      expect(screen.queryByTestId(ZibbyOverlayTestId.Session)).toBeNull();
     });
 
     it("compact ignores side and shows the pinned slot", () => {
@@ -495,15 +507,18 @@ describe("ZibbyOverlay", () => {
       );
     });
 
-    it("an open side panel forces the strip even when the history is open", () => {
+    it("an open side panel keeps the history expanded", () => {
       render(
         <ZibbyOverlay
           {...base({ history: "h", historyCollapsed: <i>strip</i>, historyOpen: true })}
           side={<b>panel</b>}
         />,
       );
-      expect(screen.getByTestId(ZibbyOverlayTestId.HistoryStrip)).toBeInTheDocument();
-      expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute("aria-hidden", "true");
+      expect(screen.queryByTestId(ZibbyOverlayTestId.HistoryStrip)).toBeNull();
+      expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute(
+        "aria-hidden",
+        "false",
+      );
     });
 
     it("compact: no strip, 26 px header orb", () => {
@@ -581,10 +596,10 @@ describe("ZibbyOverlay", () => {
       expect(screen.getByTestId(ZibbyOverlayTestId.HeaderOrb)).toHaveClass("hidden");
     });
 
-    it("default split is the mock's 1fr : 1.25fr", () => {
+    it("default split is the mock's 580 px detail (0.49 → 1fr : 0.961fr)", () => {
       render(<ZibbyOverlay {...base({ side: <b>p</b> })} />);
       expect(screen.getByTestId(ZibbyOverlayTestId.Grid).style.gridTemplateColumns).toBe(
-        "minmax(0,1fr) 10px minmax(0,1.250fr)",
+        "minmax(0,1fr) 10px minmax(0,0.961fr)",
       );
     });
   });

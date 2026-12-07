@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, type ReactNode } from "react";
+import { Children, type ReactNode, createContext, useContext } from "react";
 import type { Route } from "next";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -15,12 +15,14 @@ import {
   Icon,
   type IconName,
   IconTile,
+  Pressable,
   Stack,
   type StateTone,
   StatusDot,
   type SubNavLinkComponent,
   TextLink,
   Typography,
+  ZibbyIconButton,
 } from "@zibby/design-system";
 
 /** Next's `Link` as the DS `linkComponent` (client-side navigation, no DS router import). */
@@ -46,7 +48,13 @@ export enum ChatWidgetFrameTestId {
   Error = "chat-widget-error",
   Retry = "chat-widget-retry",
   More = "chat-widget-more",
+  /** Narrow variant: the header chevron that opens the item in the side panel. */
+  Open = "chat-widget-open",
+  Chip = "chat-widget-chip",
 }
+
+/** Narrow variant (session panel): rows stack their trailing actions under the text. */
+const NarrowContext = createContext(false);
 
 export type ChatWidgetStatus = "loading" | "error" | "empty" | "ready";
 
@@ -74,6 +82,14 @@ export interface ChatWidgetFrameProps {
   icon?: IconName;
   /** Optional footer slot under the rows (meta / actions). */
   footer?: ReactNode;
+  /** Narrow card (`.wc.nar`, the session panel's pinned list): 38 px header, 22 px glyph. */
+  narrow?: boolean;
+  /** Header chevron "open in panel"; omitted = no chevron. */
+  onOpen?: () => void;
+  /** Accessible name of the chevron. */
+  openLabel?: string;
+  /** Small state chip after the title / count. */
+  chip?: ReactNode;
   /** The rows (`ChatWidgetRow`) — or free content for non-list cards. When the
    * children are rows they are separated by hairlines. */
   children?: ReactNode;
@@ -99,6 +115,10 @@ export function ChatWidgetFrame({
   tone,
   icon,
   footer,
+  narrow = false,
+  onOpen,
+  openLabel,
+  chip,
   children,
 }: ChatWidgetFrameProps) {
   const t = useTranslations("zibbyWidgets");
@@ -106,188 +126,215 @@ export function ChatWidgetFrame({
   const moreLink = moreHref ?? openHref;
 
   return (
-    <Card
-      clip
-      aria-busy={status === "loading"}
-      aria-label={title}
-      background="panel"
-      borderTone="line-2"
-      data-testid={rootTestId}
-      edge={tone}
-      edgeSize="sm"
-      radius="xl"
-      role="region"
-      shadow="card"
-    >
-      <Stack direction="col">
-        <Container
-          data-testid={ChatWidgetFrameTestId.HeaderBar}
-          height="42px"
-          padding={["0", "150"]}
-        >
-          <Stack
-            fill
-            align="center"
-            data-testid={ChatWidgetFrameTestId.Header}
-            direction="row"
-            gap="100"
+    <NarrowContext value={narrow}>
+      <Card
+        clip
+        aria-busy={status === "loading"}
+        aria-label={title}
+        background="panel"
+        borderTone="line-2"
+        data-testid={rootTestId}
+        edge={tone}
+        edgeSize="sm"
+        radius="xl"
+        role="region"
+        shadow="card"
+      >
+        <Stack direction="col">
+          <Container
+            data-testid={ChatWidgetFrameTestId.HeaderBar}
+            height={narrow ? "38px" : "42px"}
+            padding={narrow ? ["0", "75", "0", "125"] : ["0", "150"]}
           >
-            {icon && (
-              <IconTile
-                data-testid={ChatWidgetFrameTestId.Icon}
-                glyph={icon}
-                size="compact"
-                tone="neutral"
-              />
-            )}
-            <Container grow minW0>
-              <Stack align="baseline" direction="row" gap="75">
-                <Typography
-                  truncate
-                  data-testid={ChatWidgetFrameTestId.Title}
-                  size="sm"
-                  type="note"
-                  weight="semibold"
-                >
-                  {title}
-                </Typography>
-                {count !== undefined && count > 0 && (
-                  <Typography
-                    mono
-                    data-testid={ChatWidgetFrameTestId.Count}
-                    size="xs"
-                    type="note"
-                    variant="tertiary"
-                  >
-                    {count}
-                  </Typography>
-                )}
-              </Stack>
-            </Container>
-            {openHref && (
-              <TextLink
-                aria-label={t("openAllAria", { title })}
-                data-testid={ChatWidgetFrameTestId.OpenAll}
-                href={openHref}
-                linkComponent={NEXT_LINK}
-              >
-                <Stack align="center" direction="row" gap="50">
-                  <Typography as="span" size="xs" type="note" variant="secondary">
-                    {t("openAll")}
-                  </Typography>
-                  <Icon name="chevron" size="xs" tone="faint" />
+            <Stack
+              fill
+              align="center"
+              data-testid={ChatWidgetFrameTestId.Header}
+              direction="row"
+              gap="100"
+            >
+              {icon && (
+                <IconTile
+                  data-testid={ChatWidgetFrameTestId.Icon}
+                  glyph={icon}
+                  size={narrow ? "mini" : "compact"}
+                  tone="neutral"
+                />
+              )}
+              <Container grow minW0>
+                <Stack align="baseline" direction="row" gap="75">
+                  {narrow && onOpen ? (
+                    // Narrow: the title opens the item too (a bigger target than the chevron).
+                    <Pressable onClick={onOpen} tabIndex={-1}>
+                      <Typography
+                        truncate
+                        data-testid={ChatWidgetFrameTestId.Title}
+                        size="sm"
+                        type="note"
+                        weight="semibold"
+                      >
+                        {title}
+                      </Typography>
+                    </Pressable>
+                  ) : (
+                    <Typography
+                      truncate
+                      data-testid={ChatWidgetFrameTestId.Title}
+                      size="sm"
+                      type="note"
+                      weight="semibold"
+                    >
+                      {title}
+                    </Typography>
+                  )}
+                  {count !== undefined && count > 0 && (
+                    <Typography
+                      mono
+                      data-testid={ChatWidgetFrameTestId.Count}
+                      size="xs"
+                      type="note"
+                      variant="tertiary"
+                    >
+                      {count}
+                    </Typography>
+                  )}
+                  {chip != null && <span data-testid={ChatWidgetFrameTestId.Chip}>{chip}</span>}
                 </Stack>
-              </TextLink>
-            )}
-          </Stack>
-        </Container>
-
-        {status === "loading" && (
-          <>
-            <Divider />
-            <Container
-              aria-live="polite"
-              data-testid={ChatWidgetFrameTestId.Loading}
-              padding={["100", "150"]}
-              role="status"
-            >
-              <Typography size="sm" type="note" variant="tertiary">
-                {t("loading")}
-              </Typography>
-            </Container>
-          </>
-        )}
-
-        {status === "error" && (
-          <>
-            <Divider />
-            <Container padding={["100", "150"]}>
-              <Stack align="center" direction="row" gap="100" justify="between">
-                <Typography
-                  data-testid={ChatWidgetFrameTestId.Error}
-                  role="alert"
+              </Container>
+              {onOpen && (
+                <ZibbyIconButton
+                  data-testid={ChatWidgetFrameTestId.Open}
+                  icon="chevron"
+                  label={openLabel ?? title}
+                  onClick={onOpen}
                   size="sm"
-                  tone="bad"
-                  type="note"
+                />
+              )}
+              {openHref && (
+                <TextLink
+                  aria-label={t("openAllAria", { title })}
+                  data-testid={ChatWidgetFrameTestId.OpenAll}
+                  href={openHref}
+                  linkComponent={NEXT_LINK}
                 >
-                  {t("error")}
+                  <Stack align="center" direction="row" gap="50">
+                    <Typography as="span" size="xs" type="note" variant="secondary">
+                      {t("openAll")}
+                    </Typography>
+                    <Icon name="chevron" size="xs" tone="faint" />
+                  </Stack>
+                </TextLink>
+              )}
+            </Stack>
+          </Container>
+
+          {status === "loading" && (
+            <>
+              <Divider />
+              <Container
+                aria-live="polite"
+                data-testid={ChatWidgetFrameTestId.Loading}
+                padding={["100", "150"]}
+                role="status"
+              >
+                <Typography size="sm" type="note" variant="tertiary">
+                  {t("loading")}
                 </Typography>
-                {onRetry && (
-                  <Button
-                    data-testid={ChatWidgetFrameTestId.Retry}
-                    intent="ghost"
-                    onClick={onRetry}
+              </Container>
+            </>
+          )}
+
+          {status === "error" && (
+            <>
+              <Divider />
+              <Container padding={["100", "150"]}>
+                <Stack align="center" direction="row" gap="100" justify="between">
+                  <Typography
+                    data-testid={ChatWidgetFrameTestId.Error}
+                    role="alert"
                     size="sm"
+                    tone="bad"
+                    type="note"
                   >
-                    {t("retry")}
-                  </Button>
-                )}
-              </Stack>
-            </Container>
-          </>
-        )}
+                    {t("error")}
+                  </Typography>
+                  {onRetry && (
+                    <Button
+                      data-testid={ChatWidgetFrameTestId.Retry}
+                      intent="ghost"
+                      onClick={onRetry}
+                      size="sm"
+                    >
+                      {t("retry")}
+                    </Button>
+                  )}
+                </Stack>
+              </Container>
+            </>
+          )}
 
-        {status === "empty" && (
-          <>
-            <Divider />
-            <Container padding={["100", "150"]}>
-              <Typography
-                data-testid={ChatWidgetFrameTestId.Empty}
-                size="sm"
-                type="note"
-                variant="tertiary"
-              >
-                {emptyText}
-              </Typography>
-            </Container>
-          </>
-        )}
-
-        {status === "ready" && rows.length > 0 && (
-          <Stack as="ul" data-testid={ChatWidgetFrameTestId.Rows} direction="col">
-            {rows.map((row, i) => (
-              <Stack as="li" direction="col" key={rowKey(row, i)}>
-                <Divider />
-                {row}
-              </Stack>
-            ))}
-          </Stack>
-        )}
-
-        {status === "ready" && hiddenCount > 0 && moreLink && (
-          <>
-            <Divider />
-            <Container padding={["100", "150"]}>
-              <TextLink
-                aria-label={t("moreAria", { count: hiddenCount, title })}
-                data-testid={ChatWidgetFrameTestId.More}
-                href={moreLink}
-                linkComponent={NEXT_LINK}
-              >
-                <Typography as="span" size="xs" type="note" variant="secondary">
-                  {t("more", { count: hiddenCount })}
+          {status === "empty" && (
+            <>
+              <Divider />
+              <Container padding={["100", "150"]}>
+                <Typography
+                  data-testid={ChatWidgetFrameTestId.Empty}
+                  size="sm"
+                  type="note"
+                  variant="tertiary"
+                >
+                  {emptyText}
                 </Typography>
-              </TextLink>
-            </Container>
-          </>
-        )}
+              </Container>
+            </>
+          )}
 
-        {status === "ready" && footer && (
-          <>
-            <Divider />
-            <Container
-              data-testid={ChatWidgetFrameTestId.Footer}
-              padding={["100", "125", "100", "150"]}
-              tint="panel-2"
-            >
-              <Typography mono as="div" size="xs" type="note" variant="tertiary">
-                {footer}
-              </Typography>
-            </Container>
-          </>
-        )}
-      </Stack>
-    </Card>
+          {status === "ready" && rows.length > 0 && (
+            <Stack as="ul" data-testid={ChatWidgetFrameTestId.Rows} direction="col">
+              {rows.map((row, i) => (
+                <Stack as="li" direction="col" key={rowKey(row, i)}>
+                  <Divider />
+                  {row}
+                </Stack>
+              ))}
+            </Stack>
+          )}
+
+          {status === "ready" && hiddenCount > 0 && moreLink && (
+            <>
+              <Divider />
+              <Container padding={["100", "150"]}>
+                <TextLink
+                  aria-label={t("moreAria", { count: hiddenCount, title })}
+                  data-testid={ChatWidgetFrameTestId.More}
+                  href={moreLink}
+                  linkComponent={NEXT_LINK}
+                >
+                  <Typography as="span" size="xs" type="note" variant="secondary">
+                    {t("more", { count: hiddenCount })}
+                  </Typography>
+                </TextLink>
+              </Container>
+            </>
+          )}
+
+          {status === "ready" && footer && (
+            <>
+              <Divider />
+              <Container
+                data-testid={ChatWidgetFrameTestId.Footer}
+                padding={["100", "125", "100", "150"]}
+                tint="panel-2"
+              >
+                <Typography mono as="div" size="xs" type="note" variant="tertiary">
+                  {footer}
+                </Typography>
+              </Container>
+            </>
+          )}
+        </Stack>
+      </Card>
+    </NarrowContext>
   );
 }
 
@@ -348,6 +395,7 @@ export function ChatWidgetRow({
 }: ChatWidgetRowProps) {
   const suffix = itemKey ? `-${itemKey}` : "";
   const openDetail = useOpenDetail(detail);
+  const narrow = useContext(NarrowContext);
   const titleText = (
     <Typography
       truncate
@@ -363,10 +411,10 @@ export function ChatWidgetRow({
   return (
     <Container
       data-testid={`${ChatWidgetFrameTestId.Row}${suffix}`}
-      minHeight="44px"
-      padding={["100", "150"]}
+      minHeight={narrow ? undefined : "44px"}
+      padding={narrow ? ["100", "125"] : ["100", "150"]}
     >
-      <Stack align="center" direction="row" gap="150">
+      <Stack align={narrow ? "start" : "center"} direction="row" gap={narrow ? "125" : "150"}>
         {leading ?? (
           <span aria-hidden data-testid={`${ChatWidgetFrameTestId.RowDot}${suffix}`}>
             <StatusDot pulse={pulse} size="75" tone={tone} />
@@ -397,9 +445,20 @@ export function ChatWidgetRow({
             >
               {meta ? `${statusLabel} · ${meta}` : statusLabel}
             </Typography>
+            {narrow && trailing && (
+              <Stack
+                wrap
+                align="center"
+                data-testid={`${ChatWidgetFrameTestId.RowTrailing}${suffix}`}
+                direction="row"
+                gap="75"
+              >
+                {trailing}
+              </Stack>
+            )}
           </Stack>
         </Container>
-        {trailing && (
+        {!narrow && trailing && (
           <Stack
             align="center"
             data-testid={`${ChatWidgetFrameTestId.RowTrailing}${suffix}`}

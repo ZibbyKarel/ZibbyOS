@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ChatToolEvent } from "@zibby/contracts";
+import type { ChatContextUsage, ChatToolEvent } from "@zibby/contracts";
 import { API_URL } from "../../../state/api";
 
 /**
@@ -29,6 +29,8 @@ export interface CompletedTurn {
   turnId: string;
   text: string;
   toolEvents: ChatToolEvent[];
+  /** Context fill after the turn (the `done` frame's `usage`), when the engine reports it. */
+  usage?: ChatContextUsage;
 }
 
 /**
@@ -51,7 +53,13 @@ export interface ChatStreamHandlers {
 type ChatTurnEvent =
   | { conversationId: string; turnId: string; type: "delta"; text: string }
   | { conversationId: string; turnId: string; type: "tool"; tool: ChatToolEvent }
-  | { conversationId: string; turnId: string; type: "done"; text: string }
+  | {
+      conversationId: string;
+      turnId: string;
+      type: "done";
+      text: string;
+      usage?: ChatContextUsage;
+    }
   | {
       conversationId: string;
       turnId: string;
@@ -206,6 +214,7 @@ export function useChatStream(
             turnId: parsed.turnId,
             text: finalText,
             toolEvents: buf.toolEvents,
+            ...(parsed.usage && { usage: parsed.usage }),
           });
           bufferRef.current = { turnId: "", text: "", toolEvents: [] };
           setState({ forConversation: conversationId, ...EMPTY });

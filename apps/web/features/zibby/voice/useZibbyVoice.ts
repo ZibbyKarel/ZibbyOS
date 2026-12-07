@@ -19,9 +19,11 @@ import { useSystemConfigQuery } from "../../system";
 import { chunkForSpeech, toSpeakableText } from "./speakableText";
 import { useMicLevel } from "./useMicLevel";
 import {
+  DEFAULT_HANDSFREE_PAUSE_MS,
   type ZibbyVoiceMode,
   readStoredMode,
   readStoredMuted,
+  readStoredPauseMs,
   writeStoredMode,
   writeStoredMuted,
 } from "./voicePrefs";
@@ -120,8 +122,8 @@ function speakWithBrowser(chunks: string[], lang: string, isCurrent: () => boole
 
 /** A PTT hold shorter than this is not speech. */
 export const MIN_HOLD_MS = 300;
-/** Hands-free: silence after speech that ends the utterance. */
-export const HANDSFREE_SILENCE_MS = 800;
+/** Hands-free: default silence after speech that ends the utterance (operator-tunable, see voicePrefs). */
+export const HANDSFREE_SILENCE_MS = DEFAULT_HANDSFREE_PAUSE_MS;
 /** Level above which the mic counts as "hearing speech". */
 export const SPEECH_LEVEL = 0.12;
 /** Web Speech: wait this long after stop for the recogniser to flush its final result. */
@@ -397,7 +399,7 @@ export function useZibbyVoice({ enabled, onUtterance }: ZibbyVoiceOptions): Zibb
           if (lvl > SPEECH_LEVEL || interim) s.hasSpeech = true;
         }
         s.lastInterim = interim;
-        if (s.hasSpeech && now - s.lastActivity >= HANDSFREE_SILENCE_MS) endTalkRef.current(true);
+        if (s.hasSpeech && now - s.lastActivity >= readStoredPauseMs()) endTalkRef.current(true);
       }, SILENCE_TICK_MS);
     }
   }, []);

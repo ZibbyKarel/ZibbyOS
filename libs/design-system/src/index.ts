@@ -829,11 +829,21 @@ export {
   type ZibbyThreadEmptyProps,
 } from "./components/ZibbyThreadEmpty/ZibbyThreadEmpty";
 export {
-  ZibbyArtifactRail,
-  ZibbyArtifactRailTestId,
-  type ZibbyArtifactRailItem,
-  type ZibbyArtifactRailProps,
-} from "./components/ZibbyArtifactRail/ZibbyArtifactRail";
+  ZibbySessionPanel,
+  ZibbySessionSection,
+  ZibbySubagentGroup,
+  ZibbySubagentRow,
+  ZibbySessionContext,
+  ZibbyContextRing,
+  ZibbySessionBreadcrumb,
+  ZibbySessionPanelTestId,
+  type ZibbySessionPanelProps,
+  type ZibbySessionSectionProps,
+  type ZibbySubagentGroupProps,
+  type ZibbySubagentRowProps,
+  type ZibbySessionContextProps,
+  type ZibbySessionBreadcrumbProps,
+} from "./components/ZibbySessionPanel/ZibbySessionPanel";
 export {
   ZibbySuggestions,
   ZibbySuggestionsTestId,

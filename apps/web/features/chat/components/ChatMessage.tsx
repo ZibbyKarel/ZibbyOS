@@ -9,7 +9,6 @@ import {
   Stack,
   Typography,
   ZibbyBubble,
-  ZibbyOrb,
 } from "@zibby/design-system";
 import type {
   Attachment,
@@ -79,11 +78,10 @@ export interface ChatMessageProps {
 /**
  * One transcript message in the Zibby overlay's look ({@link ZibbyBubble}). User
  * turns sit to the right in a filled bubble (text, mentions, attachments and a
- * "přepis/napsáno · HH:mm" line); assistant turns are free text beside a 28 px orb
- * avatar — GitHub-flavoured markdown, tool-dispatch rows, the living run card,
+ * "přepis/napsáno · HH:mm" line); assistant turns are free text with no avatar
+ * (the overlay header orb is the only one) — GitHub-flavoured markdown, tool-dispatch rows, the living run card,
  * inline widget cards and (settled turns only) the CREATE TASK / read-aloud
- * actions. While `streaming`, the bubble shows its live caret and the avatar orb
- * speaks.
+ * actions. While `streaming`, the bubble shows its live caret.
  */
 export function ChatMessage({
   role,
@@ -226,7 +224,6 @@ export function ChatMessage({
           ) : undefined
         }
         author="zibby"
-        avatar={<ZibbyOrb size={28} state={streaming ? "speak" : "ready"} />}
         cards={
           hasCards ? (
             <>

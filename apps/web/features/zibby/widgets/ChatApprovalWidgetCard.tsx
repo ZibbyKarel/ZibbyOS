@@ -21,6 +21,10 @@ export enum ChatApprovalWidgetCardTestId {
 
 export interface ChatApprovalWidgetCardProps {
   widget: Extract<ChatWidget, { kind: "approval" }>;
+  /** Session-panel pinned card: narrow frame, no command block, a chevron that opens the detail. */
+  narrow?: boolean;
+  onOpen?: () => void;
+  openLabel?: string;
 }
 
 /** Same hold as the other approval surfaces. */
@@ -31,7 +35,12 @@ const APPROVAL_HOLD_MS = 1200;
  * (the server overwrites `preview.cmd` with it), Approve / Reject through the shared
  * approval mutations, and the decided state afterwards (also after a reload).
  */
-export function ChatApprovalWidgetCard({ widget }: ChatApprovalWidgetCardProps) {
+export function ChatApprovalWidgetCard({
+  widget,
+  narrow = false,
+  onOpen,
+  openLabel,
+}: ChatApprovalWidgetCardProps) {
   const t = useTranslations("zibbyWidgets");
   const qc = useQueryClient();
   const id = widget.approvalId;
@@ -79,7 +88,11 @@ export function ChatApprovalWidgetCard({ widget }: ChatApprovalWidgetCardProps) 
   return (
     <ChatWidgetFrame
       emptyText={t("approval.empty")}
+      icon={narrow ? "shield" : undefined}
+      narrow={narrow}
+      onOpen={onOpen}
       onRetry={() => void query.refetch()}
+      openLabel={openLabel}
       rootTestId={ChatApprovalWidgetCardTestId.Root}
       status={widgetStatus({
         isPending: query.isPending,
@@ -87,6 +100,7 @@ export function ChatApprovalWidgetCard({ widget }: ChatApprovalWidgetCardProps) 
         count: a ? 1 : 0,
       })}
       title={title}
+      tone={narrow ? "blocked" : undefined}
     >
       {a ? (
         <>
@@ -169,9 +183,11 @@ export function ChatApprovalWidgetCard({ widget }: ChatApprovalWidgetCardProps) 
               </Typography>
             </Container>
           ) : null}
-          <Container padding={["0", "150", "100", "150"]}>
-            <CodeBlock maxHeight="lg" text={command} />
-          </Container>
+          {narrow ? null : (
+            <Container padding={["0", "150", "100", "150"]}>
+              <CodeBlock maxHeight="lg" text={command} />
+            </Container>
+          )}
         </>
       ) : null}
     </ChatWidgetFrame>

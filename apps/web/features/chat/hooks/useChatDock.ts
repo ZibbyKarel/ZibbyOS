@@ -187,7 +187,7 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
 
   const appendAssistant = useCallback(
     (turn: CompletedTurn) => {
-      const { turnId, text, toolEvents } = turn;
+      const { turnId, text, toolEvents, usage } = turn;
       onTurnCompleteRef.current?.(turn);
       if (conversationId && dockOpenRef.current) {
         markSeenRef.current({ params: { conversationId } });
@@ -205,6 +205,7 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
           text,
           at: new Date().toISOString(),
           ...(toolEvents.length > 0 ? { toolEvents } : {}),
+          ...(usage && { usage }),
         },
       ]);
     },

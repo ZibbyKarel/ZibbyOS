@@ -7,7 +7,7 @@ import {
   type ZibbyVoiceOptions,
   useZibbyVoice,
 } from "./useZibbyVoice";
-import { ZIBBY_VOICE_MODE_KEY, ZIBBY_VOICE_MUTED_KEY } from "./voicePrefs";
+import { ZIBBY_VOICE_MODE_KEY, ZIBBY_VOICE_MUTED_KEY, writeStoredPauseMs } from "./voicePrefs";
 
 interface EngineOpts {
   onFinal: (text: string) => void;
@@ -245,6 +245,26 @@ describe("useZibbyVoice — hands-free", () => {
     await tick(FLUSH_GRACE_MS);
     expect(onUtterance).toHaveBeenCalledTimes(1);
     expect(onUtterance).toHaveBeenCalledWith("ahoj zibby");
+  });
+
+  it("honours the operator's pause setting live (no remount)", async () => {
+    const { result, onUtterance, rerender } = setup();
+    act(() => result.current.setMode("handsfree"));
+    act(() => result.current.startTalk());
+    writeStoredPauseMs(3000);
+    speech.interim = "ahoj";
+    rerender({ enabled: true });
+    await tick(200);
+    act(() => opts.speech?.onFinal("ahoj"));
+    speech.interim = "";
+    rerender({ enabled: true });
+    await tick(HANDSFREE_SILENCE_MS + 500); // past the 1.5 s default, still inside 3 s
+    expect(result.current.listening).toBe(true);
+    await tick(1200);
+    expect(result.current.listening).toBe(false);
+    await tick(FLUSH_GRACE_MS);
+    expect(onUtterance).toHaveBeenCalledWith("ahoj");
+    window.localStorage.clear();
   });
 
   it("uses the mic level as speech activity", async () => {

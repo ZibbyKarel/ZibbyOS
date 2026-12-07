@@ -3,7 +3,6 @@ import {
   CanvasPanelTestId,
   DropdownTestId,
   StatusDotTestId,
-  ZibbyArtifactRailTestId,
   ZibbyBubbleTestId,
   ZibbyComposerBarTestId,
   ZibbyContextChipTestId,
@@ -12,6 +11,7 @@ import {
   ZibbyPanelHeaderTestId,
   ZibbyPresenceTestId,
   ZibbyQueueTestId,
+  ZibbySessionPanelTestId,
   ZibbyToastTestId,
   ZibbyTopBarMenuTestId,
   ZibbyVoiceDockTestId,
@@ -117,7 +117,18 @@ vi.mock("../chat/hooks/useAudioPlayback", () => ({
   useAudioPlayback: () => ({ isPlaying: false, play: vi.fn(), stop: vi.fn() }),
 }));
 const approvalsState = vi.hoisted(() => ({ pending: [] as { id: string }[] }));
-vi.mock("../approvals", () => ({ useApprovalsQuery: () => ({ data: approvalsState.pending }) }));
+vi.mock("../approvals", () => ({
+  useApprovalsQuery: () => ({ data: approvalsState.pending }),
+  // The pinned approval card (narrow ChatApprovalWidgetCard) reads its approval live.
+  useApprovalQuery: (id: string) => ({
+    data: { id, status: "pending", summary: `summary ${id}`, detail: "" },
+    isPending: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+  useApproveMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useRejectMutation: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 vi.mock("../system", () => ({ useSystemConfigQuery: () => ({ data: undefined }) }));
 vi.mock("../ai-providers", () => ({ useTierLabel: () => (tier: string) => `tier:${tier}` }));
 // The compose forms (task / goal / note) have their own suites; here only its presence matters.
@@ -418,7 +429,7 @@ describe("ZibbyHost — open / close", () => {
     await waitFor(() => expect(chat.file).toBeNull());
   });
 
-  it("lists the session's artifacts in the rail; an entry re-opens the panel after it was closed", async () => {
+  it("pins the session's artifacts in the session panel; a card re-opens the panel in its place", async () => {
     renderHost();
     await openOverlay();
     act(() => {
@@ -438,26 +449,38 @@ describe("ZibbyHost — open / close", () => {
         }),
       ]);
     });
-    const rail = await screen.findByTestId(ZibbyArtifactRailTestId.Root);
-    expect(within(rail).getByTestId(ZibbyArtifactRailTestId.Item)).toHaveAccessibleName("shot.png");
-    act(() => chat.openFile({ fileId: "0123456789abcdef", path: "/tmp/shot.png" }));
-    fireEvent.click(await screen.findByTestId(ZibbyPanelHeaderTestId.Close));
-    await waitFor(() => expect(chat.file).toBeNull());
-    fireEvent.click(
-      within(await screen.findByTestId(ZibbyArtifactRailTestId.Root)).getByTestId(
-        ZibbyArtifactRailTestId.Item,
-      ),
-    );
+    const pinned = await screen.findByTestId(`${ZibbySessionPanelTestId.Section}-pinned`);
+    expect(within(pinned).getByTestId("chat-widget-title")).toHaveTextContent("shot.png");
+    fireEvent.click(within(pinned).getByTestId("chat-widget-open"));
     await waitFor(() => expect(chat.file?.fileId).toBe("0123456789abcdef"));
+    // The detail opens in place of the session panel, with a breadcrumb back.
+    expect(screen.queryByTestId(ZibbyOverlayTestId.Session)).toBeNull();
+    expect(screen.getByTestId(ZibbySessionPanelTestId.BreadcrumbPosition)).toHaveTextContent(
+      "1 / 1",
+    );
+    fireEvent.click(screen.getByTestId(ZibbySessionPanelTestId.BreadcrumbBack));
+    await waitFor(() => expect(chat.file).toBeNull());
+    expect(await screen.findByTestId(ZibbyOverlayTestId.Session)).toBeInTheDocument();
   });
 
-  it("renders the rail on desktop even for an empty session", async () => {
+  it("renders the session panel on desktop even for an empty session; ⌘. hides and shows it", async () => {
     renderHost();
     await openOverlay();
-    expect(screen.getByTestId(ZibbyArtifactRailTestId.Root)).toBeInTheDocument();
+    expect(screen.getByTestId(ZibbySessionPanelTestId.Root)).toBeInTheDocument();
+    // Nothing pinned, no subagents: no sections.
+    expect(screen.queryByTestId(`${ZibbySessionPanelTestId.Section}-pinned`)).toBeNull();
+    expect(screen.queryByTestId(`${ZibbySessionPanelTestId.Section}-agents`)).toBeNull();
+    fireEvent.keyDown(window, { key: ".", code: "Period", metaKey: true });
+    await waitFor(() => expect(screen.queryByTestId(ZibbyOverlayTestId.Session)).toBeNull());
+    fireEvent.click(screen.getByTestId(ZibbyHostTestId.SessionShow));
+    expect(await screen.findByTestId(ZibbySessionPanelTestId.Root)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId(ZibbySessionPanelTestId.Hide));
+    await waitFor(() => expect(screen.queryByTestId(ZibbyOverlayTestId.Session)).toBeNull());
+    fireEvent.keyDown(window, { key: ".", code: "Period", metaKey: true });
+    expect(await screen.findByTestId(ZibbyOverlayTestId.Session)).toBeInTheDocument();
   });
 
-  it("keeps a pending approval in the rail and drops a decided one", async () => {
+  it("keeps a pending approval pinned (with its live actions) and drops a decided one", async () => {
     approvalsState.pending = [{ id: "ap-pending" }];
     renderHost();
     await openOverlay();
@@ -475,8 +498,107 @@ describe("ZibbyHost — open / close", () => {
         }),
       ]);
     });
-    const rail = await screen.findByTestId(ZibbyArtifactRailTestId.Root);
-    expect(within(rail).getAllByTestId(ZibbyArtifactRailTestId.Item)).toHaveLength(1);
+    const pinned = await screen.findByTestId(`${ZibbySessionPanelTestId.Section}-pinned`);
+    const cards = within(pinned).getAllByTestId("chat-approval-widget-card");
+    expect(cards).toHaveLength(1);
+    expect(within(cards[0]!).getByTestId("chat-approval-widget-approve")).toBeInTheDocument();
+  });
+
+  it("⌘1–9 opens pinned item N; ↑↓ in the breadcrumb step through the pinned list", async () => {
+    renderHost();
+    await openOverlay();
+    act(() => {
+      chat.ensureConversation();
+      chat.setMessages([
+        msg({
+          id: "a1",
+          role: "assistant",
+          text: "x",
+          toolEvents: [
+            { name: "w", status: "ok", widget: { kind: "page", path: "/knowledge/brain" } },
+            {
+              name: "w",
+              status: "ok",
+              widget: { kind: "file", fileId: "0123456789abcdef", path: "/tmp/shot.png" },
+            },
+          ],
+        }),
+      ]);
+    });
+    await screen.findByTestId(`${ZibbySessionPanelTestId.Section}-pinned`);
+    fireEvent.keyDown(window, { key: "2", code: "Digit2", metaKey: true });
+    await waitFor(() => expect(chat.file?.fileId).toBe("0123456789abcdef"));
+    expect(screen.getByTestId(ZibbySessionPanelTestId.BreadcrumbPosition)).toHaveTextContent(
+      "2 / 2",
+    );
+    fireEvent.click(screen.getByTestId(ZibbySessionPanelTestId.BreadcrumbPrev));
+    await waitFor(() => expect(chat.page?.path).toBe("/knowledge/brain"));
+    expect(chat.file).toBeNull();
+    expect(screen.getByTestId(ZibbySessionPanelTestId.BreadcrumbNext)).toBeEnabled();
+  });
+
+  it("shows the latest context usage; over 80 % it offers Compact, which sends /compact", async () => {
+    engine = makeEngine({
+      commands: [
+        {
+          name: "compact",
+          description: "",
+          source: "builtin",
+          execution: "passthrough",
+          available: true,
+        },
+      ],
+    });
+    renderHost();
+    await openOverlay();
+    act(() => {
+      chat.ensureConversation();
+      chat.setMessages([
+        msg({
+          id: "a1",
+          role: "assistant",
+          text: "x",
+          usage: { contextTokens: 128000, contextWindow: 200000 },
+        }),
+      ]);
+    });
+    const ctx = await screen.findByTestId(ZibbySessionPanelTestId.Context);
+    expect(ctx).toHaveTextContent("128k");
+    expect(ctx).toHaveAttribute("data-warn", "false");
+    expect(screen.queryByTestId("zibby-session-compact")).toBeNull();
+    act(() =>
+      chat.setMessages([
+        msg({
+          id: "a2",
+          role: "assistant",
+          text: "y",
+          usage: { contextTokens: 172000, contextWindow: 200000 },
+        }),
+      ]),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId(ZibbySessionPanelTestId.Context)).toHaveAttribute(
+        "data-warn",
+        "true",
+      ),
+    );
+    fireEvent.click(screen.getByTestId("zibby-session-compact"));
+    expect(engine.send).toHaveBeenCalledWith("/compact", undefined, undefined);
+    // The fill it showed is stale now: hidden until the next turn reports.
+    await waitFor(() => expect(screen.queryByTestId(ZibbySessionPanelTestId.Context)).toBeNull());
+    // A compact divider after the last usage makes it stale: the footer goes away.
+    act(() =>
+      chat.setMessages([
+        msg({
+          id: "a2",
+          role: "assistant",
+          text: "y",
+          usage: { contextTokens: 172000, contextWindow: 200000 },
+        }),
+        msg({ id: "d1", role: "assistant", text: "", divider: { kind: "compact" } }),
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByTestId(ZibbySessionPanelTestId.Context)).toBeNull());
   });
 
   it("an open page sits in the side slot", async () => {
@@ -806,7 +928,7 @@ describe("ZibbyHost — thread", () => {
     );
     const assistant = screen.getByTestId(ChatMessageTestId.AssistantBubble);
     expect(within(assistant).getByText("tři").tagName).toBe("STRONG");
-    expect(within(assistant).getByTestId(ZibbyBubbleTestId.Avatar)).toBeInTheDocument();
+    expect(within(assistant).queryByTestId(ZibbyBubbleTestId.Avatar)).not.toBeInTheDocument();
     // Widget cards send follow-ups through the same path as typed messages.
     await user.click(screen.getByTestId("widget-card"));
     expect(engine.send).toHaveBeenCalledWith("fix it", undefined, undefined);
@@ -1512,49 +1634,24 @@ describe("ZibbyHost — v2 frame", () => {
     );
   });
 
-  it("the approvals rail item shows the pending count", async () => {
-    approvalsState.pending = [{ id: "ap-1" }, { id: "ap-2" }];
-    renderHost();
-    await openOverlay();
-    act(() =>
-      chat.setMessages([
-        msg({
-          id: "a1",
-          role: "assistant",
-          text: "x",
-          toolEvents: [
-            { name: "w", status: "ok", widget: { kind: "approval", approvalId: "ap-1" } },
-            { name: "w", status: "ok", widget: { kind: "approval", approvalId: "ap-2" } },
-          ],
-        }),
-      ]),
-    );
-    const rail = await screen.findByTestId(ZibbyArtifactRailTestId.Root);
-    // One count for the queue, on its first item — not repeated per approval.
-    const badges = within(rail).getAllByTestId(ZibbyArtifactRailTestId.Badge);
-    expect(badges).toHaveLength(1);
-    expect(badges[0]).toHaveTextContent("2");
-  });
-
-  it("expanding the strip never closes an open compose form (its input would be lost)", async () => {
-    renderHost();
-    await openOverlay();
-    act(() => chat.openCompose({ kind: "task" }));
-    await screen.findByTestId("compose-panel-stub");
-    // The strip offers no expand while a compose form is open.
-    expect(screen.queryByTestId(ZibbyHistoryPanelTestId.StripExpand)).toBeNull();
-    expect(chat.compose).not.toBeNull();
-    expect(screen.getByTestId("compose-panel-stub")).toBeInTheDocument();
-  });
-
-  it("expanding the strip closes a read-only side panel to make room for the list", async () => {
-    const user = userEvent.setup();
+  it("the history stays expanded with a side panel open (it is not forced to the strip)", async () => {
     renderHost();
     await openOverlay();
     act(() => chat.openPage({ path: "/knowledge/brain" }));
     await screen.findByTestId(ZibbyPagePanelTestId.Frame);
-    await user.click(screen.getByTestId(ZibbyHistoryPanelTestId.StripExpand));
-    expect(chat.page).toBeNull();
+    expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute("aria-hidden", "false");
+    expect(screen.queryByTestId(ZibbyHistoryPanelTestId.Strip)).toBeNull();
+  });
+
+  it("expanding the strip with a side panel open keeps the panel", async () => {
+    const user = userEvent.setup();
+    renderHost();
+    await openOverlay();
+    await user.click(screen.getByTestId(ZibbyHistoryPanelTestId.CloseButton));
+    act(() => chat.openPage({ path: "/knowledge/brain" }));
+    await screen.findByTestId(ZibbyPagePanelTestId.Frame);
+    await user.click(await screen.findByTestId(ZibbyHistoryPanelTestId.StripExpand));
+    expect(chat.page?.path).toBe("/knowledge/brain");
     await waitFor(() =>
       expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute(
         "aria-hidden",

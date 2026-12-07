@@ -1,14 +1,31 @@
 "use client";
 
-import { OptionToggle, ZibbyFooter, ZibbyFooterToggle } from "@zibby/design-system";
+import {
+  Container,
+  OptionToggle,
+  Slider,
+  ZibbyFooter,
+  ZibbyFooterToggle,
+} from "@zibby/design-system";
 import { useTranslations } from "next-intl";
+import { useSyncExternalStore } from "react";
 import { formatShortcut } from "../shortcut/shortcut";
 import { useShortcutPlatform, useZibbyShortcut } from "../shortcut/useZibbyShortcut";
 import type { ZibbyVoiceMode } from "../voice/useZibbyVoice";
+import {
+  DEFAULT_HANDSFREE_PAUSE_MS,
+  HANDSFREE_PAUSE_STEP_MS,
+  MAX_HANDSFREE_PAUSE_MS,
+  MIN_HANDSFREE_PAUSE_MS,
+  readStoredPauseMs,
+  subscribePauseMs,
+  writeStoredPauseMs,
+} from "../voice/voicePrefs";
 
 export enum ZibbyOverlayFooterTestId {
   Mode = "zibby-overlay-footer-mode",
   Mute = "zibby-overlay-footer-mute",
+  Pause = "zibby-overlay-footer-pause",
 }
 
 export interface ZibbyOverlayFooterProps {
@@ -38,6 +55,11 @@ export function ZibbyOverlayFooter({
   const tVoice = useTranslations("zibbyVoice");
   const { shortcut } = useZibbyShortcut();
   const platform = useShortcutPlatform();
+  const pauseMs = useSyncExternalStore(
+    subscribePauseMs,
+    readStoredPauseMs,
+    () => DEFAULT_HANDSFREE_PAUSE_MS,
+  );
   const shortcutText = formatShortcut(shortcut, platform).join(" ");
 
   return (
@@ -68,6 +90,19 @@ export function ZibbyOverlayFooter({
                 ? t("footer.voiceOff")
                 : t("footer.voiceOn")}
           </ZibbyFooterToggle>
+          {mode === "handsfree" && (
+            <Container data-testid={ZibbyOverlayFooterTestId.Pause} width="220px">
+              <Slider
+                format={(ms) => t("footer.pauseValue", { seconds: ms / 1000 })}
+                label={t("footer.pause")}
+                max={MAX_HANDSFREE_PAUSE_MS}
+                min={MIN_HANDSFREE_PAUSE_MS}
+                onChange={writeStoredPauseMs}
+                step={HANDSFREE_PAUSE_STEP_MS}
+                value={pauseMs}
+              />
+            </Container>
+          )}
         </>
       }
     />

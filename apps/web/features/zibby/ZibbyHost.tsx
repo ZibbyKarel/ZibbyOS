@@ -7,10 +7,10 @@ import {
   CanvasCard,
   Kbd,
   ZIBBY_OVERLAY_SIDE_RATIO_DEFAULT,
-  ZibbyArtifactRail,
-  type ZibbyArtifactRailItem,
+  ZibbyIconButton,
   ZibbyOrb,
   ZibbyOverlay,
+  ZibbySessionBreadcrumb,
   ZibbySuggestions,
   ZibbyToast,
   ZibbyVoiceDock,
@@ -36,7 +36,8 @@ import { ZibbyPagePanel } from "./ZibbyPagePanel";
 import { ZibbyBrowserPanel } from "./ZibbyBrowserPanel";
 import { ZibbyWebPanel } from "./ZibbyWebPanel";
 import { useApprovalsQuery } from "../approvals";
-import { isBrowserToolEvent, sessionArtifacts } from "./sessionArtifacts";
+import { type SessionArtifact, isBrowserToolEvent, sessionArtifacts } from "./sessionArtifacts";
+import { ZibbySession, latestContextUsage } from "./session/ZibbySession";
 import { getDesktopWeb } from "../web/desktopWeb";
 import { ZibbyContextChips } from "./composer/ZibbyContextChips";
 import { ZibbyComposer } from "./composer/ZibbyComposer";
@@ -70,12 +71,18 @@ export enum ZibbyHostTestId {
   /** Voice dock: send the utterance now (when there is no key to release). */
   VoiceSend = "zibby-host-voice-send",
   VoiceCancel = "zibby-host-voice-cancel",
+  /** Header button that brings a hidden session panel back. */
+  SessionShow = "zibby-host-session-show",
 }
 
 /** Attachments per message (the server's upload limit). */
 export const MAX_ATTACHED_FILES = 10;
-/** localStorage key of the canvas panel's share of the overlay width. */
-const CANVAS_RATIO_KEY = "zibby.canvas.ratio";
+/**
+ * localStorage key of the side panel's share of the overlay width. `.v2`: the detail now opens
+ * in place of the session panel with the history expanded, so ratios stored for the old layout
+ * (history forced to its strip) would open it too wide.
+ */
+const CANVAS_RATIO_KEY = "zibby.side.ratio.v2";
 
 /** localStorage key of the history panel's open state (desktop only; default open). */
 const HISTORY_OPEN_KEY = "zibby.history.open";
@@ -112,6 +119,11 @@ function latestCanvasWidget(messages: ChatMessage[], id?: string) {
     }
   }
   return null;
+}
+
+/** A pinned item's breadcrumb title. */
+function pinnedTitle(a: SessionArtifact, browserLabel: string): string {
+  return a.kind === "browser" ? browserLabel : a.title;
 }
 
 /** How long the orb shows `done` / `error` after a turn ends. */
@@ -383,6 +395,10 @@ export function ZibbyHost() {
   // Also fed by the canvas bridge (`z:key`), so the same keys work with focus inside the iframe.
   const { startNew, clearActive } = conversations;
   const lastCanvas = useRef<OpenCanvas | null>(null);
+  const [sessionHidden, setSessionHidden] = useState(false);
+  // Read by the key handler (declared below, after the pinned list it needs).
+  const pinnedRef = useRef<SessionArtifact[]>([]);
+  const openArtifactRef = useRef<(a: SessionArtifact) => void>(() => undefined);
   useEffect(() => {
     if (canvas) lastCanvas.current = canvas;
   });
@@ -403,6 +419,17 @@ export function ZibbyHost() {
         return true;
       }
       if (compact || k.altKey || !k.metaKey) return false;
+      // ⌘. hides / shows the session panel; ⌘1–9 opens pinned item N.
+      if (!k.shiftKey && (k.key === "." || k.code === "Period")) {
+        setSessionHidden((prev) => !prev);
+        return true;
+      }
+      if (!k.shiftKey && /^Digit[1-9]$/.test(k.code)) {
+        const item = pinnedRef.current[Number(k.code.slice(5)) - 1];
+        if (!item) return false;
+        openArtifactRef.current(item);
+        return true;
+      }
       if (k.shiftKey && k.key === "Enter" && canvas) {
         setCanvasMode(canvasMode === "full" ? "split" : "full");
         return true;
@@ -563,89 +590,67 @@ export function ZibbyHost() {
       : null;
 
   const desktopWeb = getDesktopWeb();
-  // The session's openable artifacts stay listed at the right edge once the panel is closed.
-  const tRail = useTranslations("zibby.rail");
+  // The session's openable artifacts: the session panel's pinned cards (⌘1–9, ↑↓ in a detail).
+  const tSession = useTranslations("zibby.session");
   const { data: pendingApprovals } = useApprovalsQuery();
-  const railItems = useMemo<ZibbyArtifactRailItem[]>(() => {
-    const artifacts = sessionArtifacts(messages)
-      .filter((a) => a.kind !== "web" || desktopWeb)
-      // Decided approvals leave the rail; only those still in the pending queue stay.
-      .filter((a) => a.kind !== "approval" || pendingApprovals?.some((p) => p.id === a.id));
-    // The queue's pending count, once: on the first approval item (the mock's "Approvals").
-    const firstApproval = artifacts.find((a) => a.kind === "approval");
-    return artifacts.map((a) => {
-      const base = {
-        id: a.key,
-        label: a.kind === "browser" ? tRail("kind.browser") : a.title,
-        caption: tRail(`kind.${a.kind}`),
-      };
+  const pinned = useMemo(
+    () =>
+      sessionArtifacts(messages)
+        .filter((a) => a.kind !== "web" || desktopWeb)
+        // Decided approvals drop out; only those still in the pending queue stay.
+        .filter((a) => a.kind !== "approval" || pendingApprovals?.some((p) => p.id === a.id)),
+    [messages, desktopWeb, pendingApprovals],
+  );
+  const openArtifact = useCallback(
+    (a: SessionArtifact) => {
       switch (a.kind) {
         case "canvas":
-          return {
-            ...base,
-            icon: "layout" as const,
-            active: canvas?.id === a.open.id,
-            onSelect: () => openCanvas(a.open),
-          };
+          return openCanvas(a.open);
         case "web":
-          return {
-            ...base,
-            icon: "globe" as const,
-            active: web?.url === a.open.url,
-            onSelect: () => openWeb(a.open),
-          };
+          return openWeb(a.open);
         case "browser":
-          return {
-            ...base,
-            icon: "globe" as const,
-            active: browser,
-            onSelect: openBrowser,
-          };
+          return openBrowser();
         case "file":
-          return {
-            ...base,
-            icon: "file" as const,
-            active: file?.fileId === a.open.fileId,
-            onSelect: () => openFile(a.open),
-          };
+          return openFile(a.open);
         case "page":
-          return {
-            ...base,
-            icon: "doc" as const,
-            active: page?.path === a.open.path,
-            onSelect: () => openPage(a.open),
-          };
+          return openPage(a.open);
         case "run":
-        case "approval": {
-          const selection = chatSelection(a.kind, a.id);
-          return {
-            ...base,
-            icon: a.kind === "run" ? ("run" as const) : ("check" as const),
-            active: detail?.key === selection.key,
-            onSelect: () => openDetail(selection),
-            ...(a === firstApproval && { badge: pendingApprovals?.length ?? 0 }),
-          };
-        }
+        case "approval":
+          return openDetail(chatSelection(a.kind, a.id));
       }
-    });
-  }, [
-    messages,
-    desktopWeb,
-    pendingApprovals,
-    tRail,
-    canvas,
-    web,
-    browser,
-    file,
-    page,
-    detail,
-    openCanvas,
-    openWeb,
-    openBrowser,
-    openFile,
-    openPage,
-    openDetail,
-  ]);
+    },
+    [openCanvas, openWeb, openBrowser, openFile, openPage, openDetail],
+  );
+  useEffect(() => {
+    pinnedRef.current = pinned;
+    openArtifactRef.current = openArtifact;
+  });
+  // Which pinned item the side panel shows (the side chain's priority order).
+  const openIndex = pinned.findIndex((a) => {
+    switch (a.kind) {
+      case "canvas":
+        return canvas?.id === a.open.id;
+      case "web":
+        return !canvas && web?.url === a.open.url;
+      case "browser":
+        return browser;
+      case "file":
+        return file?.fileId === a.open.fileId;
+      case "page":
+        return page?.path === a.open.path;
+      case "run":
+      case "approval":
+        return detail?.key === chatSelection(a.kind, a.id).key;
+    }
+  });
+  const openPinned = openIndex >= 0 ? pinned[openIndex] : undefined;
+  const activeRunRef = openPinned?.kind === "run" ? openPinned.id : null;
+  // `/compact` sent from the panel: the last reported fill is stale until the next turn reports
+  // (the compact divider only reaches the client with a reloaded transcript).
+  const latestUsage = latestContextUsage(messages);
+  const [compactedUsage, setCompactedUsage] = useState<typeof latestUsage>(null);
+  const usage = latestUsage === compactedUsage ? null : latestUsage;
+  const compactCommand = commands.find((c) => c.name === "compact" && c.available);
   // The first browser tool call of a turn opens the live view on its own; closing it mid-turn sticks.
   const browserAutoOpened = useRef(false);
   const browserCallLive = stream.toolEvents.some(isBrowserToolEvent);
@@ -717,15 +722,25 @@ export function ZibbyHost() {
         />
       }
       headerActions={
-        <ZibbyOverlayHeaderActions
-          compact={compact}
-          conversations={conversations}
-          historyControls={historyId}
-          historyOpen={historyOpen}
-          onHistoryToggle={() => setHistoryOpen((prev) => !prev)}
-          onRename={() => setRenaming(true)}
-          threadEmpty={threadEmpty}
-        />
+        <>
+          {sessionHidden && !compact ? (
+            <ZibbyIconButton
+              data-testid={ZibbyHostTestId.SessionShow}
+              icon="layout"
+              label={tSession("show")}
+              onClick={() => setSessionHidden(false)}
+            />
+          ) : null}
+          <ZibbyOverlayHeaderActions
+            compact={compact}
+            conversations={conversations}
+            historyControls={historyId}
+            historyOpen={historyOpen}
+            onHistoryToggle={() => setHistoryOpen((prev) => !prev)}
+            onRename={() => setRenaming(true)}
+            threadEmpty={threadEmpty}
+          />
+        </>
       }
       hint={hint}
       history={<ZibbyHistory conversations={conversations} onClose={() => setHistoryOpen(false)} />}
@@ -734,21 +749,7 @@ export function ZibbyHost() {
           collapsed
           conversations={conversations}
           onClose={() => setHistoryOpen(false)}
-          // An open side panel forces the strip: expanding closes a read-only one to make room.
-          // Never a compose form — its input would be lost; the strip stays while it is open.
-          onExpand={
-            compose
-              ? undefined
-              : () => {
-                  closeCanvas();
-                  closeWeb();
-                  closeBrowser();
-                  closeDetail();
-                  closeFile();
-                  closePage();
-                  setHistoryOpen(true);
-                }
-          }
+          onExpand={() => setHistoryOpen(true)}
         />
       }
       historyLabel={t("history.label")}
@@ -786,8 +787,30 @@ export function ZibbyHost() {
           tone={tone}
         />
       }
-      rail={!compact ? <ZibbyArtifactRail items={railItems} label={tRail("label")} /> : undefined}
       scrollKey={`${messages.length}:${stream.text.length}:${thinking}`}
+      session={
+        !compact && !sessionHidden ? (
+          <ZibbySession
+            activeRunRef={activeRunRef}
+            artifacts={pinned}
+            compactDisabled={thinking}
+            liveToolEvents={stream.toolEvents}
+            messages={messages}
+            onCompact={
+              compactCommand
+                ? () => {
+                    setCompactedUsage(latestUsage);
+                    prompt("/compact");
+                  }
+                : undefined
+            }
+            onHide={() => setSessionHidden(true)}
+            onOpenArtifact={openArtifact}
+            onOpenRun={(runRef) => openDetail(chatSelection("run", runRef))}
+            usage={usage}
+          />
+        ) : undefined
+      }
       side={
         canvas && !compact ? (
           <ZibbyCanvasPanel
@@ -843,6 +866,26 @@ export function ZibbyHost() {
             page={web}
           />
         ) : undefined
+      }
+      sideHeader={
+        // A compose form has its own header and unsaved input — no breadcrumb back over it.
+        compose && !canvas ? undefined : (
+          <ZibbySessionBreadcrumb
+            backLabel={tSession("back")}
+            current={openPinned ? pinnedTitle(openPinned, tSession("kind.browser")) : undefined}
+            nextLabel={tSession("next")}
+            onBack={() => dismissCanvas("split")}
+            onNext={
+              openIndex >= 0 && openIndex < pinned.length - 1
+                ? () => openArtifact(pinned[openIndex + 1]!)
+                : undefined
+            }
+            onPrev={openIndex > 0 ? () => openArtifact(pinned[openIndex - 1]!) : undefined}
+            position={openIndex >= 0 ? { index: openIndex + 1, total: pinned.length } : undefined}
+            prevLabel={tSession("prev")}
+            trail={openPinned ? [tSession("pinnedSection")] : []}
+          />
+        )
       }
       sideMode={canvasMode}
       sideRatio={canvasRatio}

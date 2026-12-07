@@ -30,7 +30,7 @@ export interface ZibbyBubbleProps {
   onEdit?: () => void;
   /** Accessible name of the edit button. Default `"Edit and resend"`. */
   editLabel?: string;
-  /** `zibby` only: 28 px avatar slot (pass a 28 px `ZibbyOrb`). */
+  /** `zibby` only: optional 28 px avatar slot; omitted = no avatar column (text starts at the left edge). */
   avatar?: ReactNode;
   /** `zibby` only: show the blinking amber caret after the content. */
   streaming?: boolean;
@@ -129,16 +129,19 @@ export function ZibbyBubble({
     <div
       aria-busy={streaming || undefined}
       className={cn(
-        "group/zm self-start grid grid-cols-[28px_minmax(0,1fr)] gap-3 max-w-[90%]",
+        "group/zm self-start grid gap-3 max-w-[90%]",
+        avatar ? "grid-cols-[28px_minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)]",
         cards ? "w-[90%]" : undefined,
       )}
       data-author="zibby"
       data-testid={testId}
       ref={ref}
     >
-      <div className="h-7 w-7" data-testid={ZibbyBubbleTestId.Avatar}>
-        {avatar}
-      </div>
+      {avatar ? (
+        <div className="h-7 w-7" data-testid={ZibbyBubbleTestId.Avatar}>
+          {avatar}
+        </div>
+      ) : null}
       <div className="min-w-0">
         <div
           className={cn("pt-[3px] text-[15px] leading-[1.62] text-ink text-pretty", wrapText)}

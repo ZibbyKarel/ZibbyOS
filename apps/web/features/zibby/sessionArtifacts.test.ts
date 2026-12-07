@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage, ChatToolEvent } from "@zibby/contracts";
-import { isBrowserToolEvent, sessionArtifacts } from "./sessionArtifacts";
+import { isBrowserToolEvent, sessionArtifacts, sessionSubagents } from "./sessionArtifacts";
 
 const msg = (...toolEvents: Partial<ChatToolEvent>[]): ChatMessage =>
   ({
@@ -46,5 +46,28 @@ describe("sessionArtifacts", () => {
 
   it("is empty for a thread without artifacts", () => {
     expect(sessionArtifacts([msg({ name: "x" })])).toEqual([]);
+  });
+
+  it("keeps the approval widget for the pinned card", () => {
+    const widget = { kind: "approval", approvalId: "a1", title: "Push" } as const;
+    const [a] = sessionArtifacts([msg({ widget })]);
+    expect(a?.kind === "approval" && a.widget).toEqual(widget);
+  });
+});
+
+describe("sessionSubagents", () => {
+  it("lists Agent / Task calls once per call id, latest status wins, never create_task", () => {
+    const list = sessionSubagents(
+      [msg({ name: "Agent", callId: "c1", status: "started", summary: "research" })],
+      [
+        { name: "Agent", callId: "c1", status: "ok" },
+        { name: "create_task", status: "ok" },
+        { name: "Task", callId: "c2", status: "started" },
+      ],
+    );
+    expect(list).toEqual([
+      { key: "c1", label: "research", status: "ok" },
+      { key: "c2", label: "Task", status: "started" },
+    ]);
   });
 });

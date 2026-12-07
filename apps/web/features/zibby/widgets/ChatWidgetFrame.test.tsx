@@ -83,4 +83,36 @@ describe("ChatWidgetFrame", () => {
     expect(widgetStatus({ isPending: true, isError: true, count: 0 })).toBe("error");
     expect(widgetStatus({ isPending: false, isError: false, count: 0 })).toBe("empty");
   });
+
+  it("narrow: header chevron opens the item, chip shows, row actions sit under the text", async () => {
+    const onOpen = vi.fn();
+    render(
+      <ChatWidgetFrame
+        narrow
+        chip={<span>In progress</span>}
+        emptyText=""
+        icon="shield"
+        onOpen={onOpen}
+        openLabel="Open in panel"
+        status="ready"
+        title="Approval"
+      >
+        <ChatWidgetRow
+          itemKey="a"
+          statusLabel="waiting"
+          title="Push"
+          tone="wait"
+          trailing={<button type="button">Approve</button>}
+        />
+      </ChatWidgetFrame>,
+    );
+    expect(screen.getByTestId(ChatWidgetFrameTestId.Chip)).toHaveTextContent("In progress");
+    const open = screen.getByTestId(ChatWidgetFrameTestId.Open);
+    expect(open).toHaveAccessibleName("Open in panel");
+    await userEvent.click(open);
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(screen.getByTestId(`${ChatWidgetFrameTestId.RowTrailing}-a`)).toHaveTextContent(
+      "Approve",
+    );
+  });
 });

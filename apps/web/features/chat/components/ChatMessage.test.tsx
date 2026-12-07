@@ -107,13 +107,13 @@ describe("ChatMessage", () => {
     expect(screen.getByTestId(ChatMessageTestId.AssistantBubble)).toBeInTheDocument();
   });
 
-  it("distinguishes assistant vs user turns: free text with an orb avatar vs a filled bubble", () => {
+  it("distinguishes assistant vs user turns: free text with no avatar vs a filled bubble", () => {
     renderWithProviders(<ChatMessage role="assistant" text="Ahoj!" />);
-    // ZIBBY's reply is free text beside a 28 px orb avatar — no filled bubble, no author header.
+    // ZIBBY's reply is free text, no per-message orb avatar — no filled bubble, no author header.
     const assistant = screen.getByTestId(ChatMessageTestId.AssistantBubble);
     expect(assistant).toHaveAttribute("data-author", "zibby");
     expect(assistant.className).not.toContain("bg-panel-2");
-    expect(within(assistant).getByTestId(ZibbyBubbleTestId.Avatar)).toBeInTheDocument();
+    expect(within(assistant).queryByTestId(ZibbyBubbleTestId.Avatar)).not.toBeInTheDocument();
     expect(screen.queryByText("ZIBBY")).not.toBeInTheDocument();
 
     renderWithProviders(<ChatMessage role="user" text="Ahoj" />);

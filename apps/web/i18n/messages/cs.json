@@ -1311,6 +1311,8 @@
       "footer": "Ukládá se automaticky · ⌥ H otevře a zavře · dvojklik přejmenuje"
     },
     "footer": {
+      "pause": "Odeslat po pauze",
+      "pauseValue": "{seconds, number} s",
       "mode": "Režim mluvení",
       "voiceOn": "Hlas zapnutý",
       "voiceOff": "Hlas vypnutý · jen text",
@@ -1406,6 +1408,7 @@
       },
       "panel": {
         "back": "Zpět",
+        "forward": "Vpřed",
         "reload": "Obnovit",
         "address": "Adresa",
         "invalidUrl": "Není to webová adresa",
@@ -1425,8 +1428,29 @@
         "close": "Zavřít"
       }
     },
-    "rail": {
-      "label": "Připnuté",
+    "session": {
+      "label": "Panel relace",
+      "title": "Relace",
+      "agents": "{count, plural, one {# agent} few {# agenti} other {# agentů}}",
+      "pinnedCount": "{count, plural, one {# připnutá} few {# připnuté} other {# připnutých}}",
+      "hide": "Skrýt panel (⌘.)",
+      "show": "Zobrazit panel relace (⌘.)",
+      "agentsSection": "Subagenti",
+      "running": "{count} běží",
+      "done": "{count} hotovo",
+      "phase": "fáze {index}/{total}",
+      "finished": "{count, plural, one {# hotový} few {# hotoví} other {# hotových}}",
+      "openRun": "Otevřít běh {title}",
+      "pinnedSection": "Připnuto",
+      "queued": "ve frontě",
+      "openInPanel": "Otevřít v panelu",
+      "context": "Kontext",
+      "contextLabel": "Kontext relace",
+      "contextDetail": "/ {window} · {percent} %",
+      "compact": "Kompaktovat",
+      "back": "Relace",
+      "prev": "Předchozí připnutá (↑)",
+      "next": "Další připnutá (↓)",
       "kind": {
         "canvas": "Canvas",
         "web": "Web",

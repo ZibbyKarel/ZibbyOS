@@ -6,7 +6,13 @@ import { CanvasCard } from "../CanvasCard/CanvasCard";
 import { CanvasPanel } from "../CanvasPanel/CanvasPanel";
 import { Icon } from "../Icon/Icon";
 import { Kbd } from "../Kbd/Kbd";
-import { ZibbyArtifactRail } from "../ZibbyArtifactRail/ZibbyArtifactRail";
+import {
+  ZibbySessionBreadcrumb,
+  ZibbySessionPanel,
+  ZibbySessionSection,
+  ZibbySubagentGroup,
+  ZibbySubagentRow,
+} from "../ZibbySessionPanel/ZibbySessionPanel";
 import { type ZibbyHistoryGroup, ZibbyHistoryPanel } from "../ZibbyHistoryPanel/ZibbyHistoryPanel";
 import { ZibbyOrb, type ZibbyOrbState } from "../ZibbyOrb/ZibbyOrb";
 import { ZibbyPresence } from "../ZibbyPresence/ZibbyPresence";
@@ -191,31 +197,40 @@ function Demo({
             tone={empty ? "idle" : listening ? "thinking" : (tone ?? "working")}
           />
         }
-        rail={
-          <ZibbyArtifactRail
-            items={[
-              {
-                id: "run",
-                label: "Delivery run",
-                caption: "phase 3/5",
-                icon: "play",
-                onSelect: () => setSideOn(true),
-                active: sideOn,
-                tone: "working",
-              },
-              {
-                id: "approvals",
-                label: "Approvals",
-                caption: "2 waiting",
-                icon: "check",
-                onSelect: () => {},
-                badge: 2,
-              },
-            ]}
-            label="Artifacts"
-          />
-        }
         scrollKey={1}
+        session={
+          <ZibbySessionPanel onHide={() => undefined} summary="1 agent · 1 pinned" title="Session">
+            <ZibbySessionSection count="1 running" id="agents" label="Subagents">
+              <ZibbySubagentGroup
+                live
+                elapsed="2:14"
+                icon="run"
+                meta="phase 3/5"
+                title="Delivery"
+                tone="working"
+              >
+                <ZibbySubagentRow
+                  dim
+                  elapsed="1:29"
+                  meta="2 done"
+                  name="✓ architect, plan"
+                  tone="done"
+                />
+                <ZibbySubagentRow
+                  live
+                  elapsed="0:45"
+                  meta="sonnet"
+                  name="coder"
+                  onSelect={() => setSideOn(true)}
+                  tone="working"
+                />
+              </ZibbySubagentGroup>
+            </ZibbySessionSection>
+            <ZibbySessionSection count="1" hint="⌘1" id="pinned" label="Pinned">
+              <Button onClick={() => setSideOn(true)}>Demo canvas</Button>
+            </ZibbySessionSection>
+          </ZibbySessionPanel>
+        }
         side={
           sideOn ? (
             <CanvasPanel
@@ -228,6 +243,14 @@ function Demo({
               version={2}
             />
           ) : undefined
+        }
+        sideHeader={
+          <ZibbySessionBreadcrumb
+            current="Demo canvas"
+            onBack={() => setSideOn(false)}
+            position={{ index: 1, total: 1 }}
+            trail={["Pinned"]}
+          />
         }
         sideMode={sideMode}
         suggestions={<span>Try saying: &ldquo;what needs me today?&rdquo;</span>}

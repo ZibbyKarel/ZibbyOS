@@ -24,6 +24,12 @@ describe("ZibbyBubble", () => {
     expect(root).toContainElement(screen.getByTestId(ZibbyBubbleTestId.Meta));
   });
 
+  it("renders no avatar column when avatar is omitted", () => {
+    render(<ZibbyBubble author="zibby">Ahoj</ZibbyBubble>);
+    expect(screen.queryByTestId(ZibbyBubbleTestId.Avatar)).not.toBeInTheDocument();
+    expect(screen.getByTestId(ZibbyBubbleTestId.Root)).toHaveClass("grid-cols-[minmax(0,1fr)]");
+  });
+
   it("becomes an accessible button with onEdit (click, Enter, Space)", async () => {
     const user = userEvent.setup();
     const onEdit = vi.fn();
