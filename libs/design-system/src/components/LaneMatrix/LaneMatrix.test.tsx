@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { render } from "../../utils/testRender";
 import { LaneHead, LaneMatrix, LaneMatrixTestId } from "./LaneMatrix";
@@ -37,5 +37,60 @@ describe("LaneMatrix", () => {
       />,
     );
     expect(screen.getAllByTestId(LaneMatrixTestId.Connector)).toHaveLength(1);
+  });
+
+  it("runs a rail from the parent down the nested rows and stops it at the last elbow", () => {
+    render(
+      <LaneMatrix
+        columns={columns}
+        rowHeader="Company"
+        rows={[
+          { key: "x", header: "Acme", cells: ["", ""] },
+          { key: "y", header: "Team", nested: true, cells: ["", ""] },
+          { key: "z", header: "Ops", nested: true, nestedLast: true, cells: ["", ""] },
+          { key: "w", header: "Solo", cells: ["", ""] },
+        ]}
+      />,
+    );
+    const rail = (key: string) =>
+      within(screen.getByTestId(`${LaneMatrixTestId.RowHead}-${key}`)).getByTestId(
+        LaneMatrixTestId.Rail,
+      );
+    // The parent gets a stub from its label down, so the line is continuous.
+    expect(rail("x")).toHaveClass("top-1/2", "bottom-0");
+    expect(rail("y")).toHaveClass("bottom-0");
+    expect(rail("z")).toHaveClass("bottom-1/2");
+    expect(rail("z")).not.toHaveClass("bottom-0");
+    // A row without nested rows under it has no rail.
+    expect(
+      within(screen.getByTestId(`${LaneMatrixTestId.RowHead}-w`)).queryByTestId(
+        LaneMatrixTestId.Rail,
+      ),
+    ).toBeNull();
+  });
+
+  it("renders a control row as one spanning nested cell that ends the rail", () => {
+    render(
+      <LaneMatrix
+        columns={columns}
+        rowHeader="Company"
+        rows={[
+          { key: "x", header: "Acme", cells: ["", ""] },
+          { key: "y", header: "Team", nested: true, cells: ["", ""] },
+          { key: "more", kind: "control", header: <button type="button">Show all</button> },
+        ]}
+      />,
+    );
+    const control = screen.getByTestId(`${LaneMatrixTestId.ControlRow}-more`);
+    expect(control).toHaveTextContent("Show all");
+    expect(control).toHaveAttribute("colspan", "3");
+    expect(screen.queryByTestId(`${LaneMatrixTestId.Cell}-more-a`)).toBeNull();
+    expect(within(control).getByTestId(LaneMatrixTestId.Rail)).toHaveClass("bottom-1/2");
+    expect(within(control).getByTestId(LaneMatrixTestId.Connector)).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId(`${LaneMatrixTestId.RowHead}-y`)).getByTestId(
+        LaneMatrixTestId.Rail,
+      ),
+    ).toHaveClass("bottom-0");
   });
 });
