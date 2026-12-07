@@ -59,6 +59,7 @@ import { useUpdateMarketplaceMutation } from "../../marketplaces/mutations";
 import { useMarketplaceSkillsQuery, useMarketplacesQuery } from "../../marketplaces/queries";
 import { useRegistryBindingsQuery } from "../queries";
 import { type RegistryKindParam, registryHref } from "../registryKinds";
+import { useUrlSearch } from "../../useUrlParam";
 
 export enum RegistriesScreenTestId {
   SyncAllSkills = "registries-sync-all-skills",
@@ -157,7 +158,7 @@ export function RegistriesScreen({ kind, openCreateOnMount }: RegistriesScreenPr
   const tl = useTranslations("registries.list");
   const router = useRouter();
   const [creating, setCreating] = useState(Boolean(openCreateOnMount));
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useUrlSearch();
 
   const closeCreate = () => {
     setCreating(false);

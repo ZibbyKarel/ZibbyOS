@@ -21,6 +21,7 @@ import { useCompaniesQuery } from "../../companies/queries";
 import { TeamCard } from "../components/TeamCard";
 import { useTeamsQuery } from "../queries";
 import { ALL_TEAMS, NO_COMPANY, filterTeams } from "../teamFilter";
+import { useUrlSearch } from "../../useUrlParam";
 
 /**
  * `/teams` — the team catalog (design Seznamy "Týmy"): shared list header with a live count
@@ -32,7 +33,7 @@ export function TeamsListScreen() {
   const teamsQuery = useTeamsQuery();
   const { data: companies = [] } = useCompaniesQuery();
   const teams = teamsQuery.data ?? [];
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useUrlSearch();
   const [chip, setChip] = useState(ALL_TEAMS);
 
   const openTeam = (team: Team) => router.push(`/teams/${team.id}` as Route);

@@ -1,6 +1,7 @@
-import { renderWithProviders as render, screen } from "../../test/render";
+import { renderWithProviders as render, screen, within } from "../../test/render";
+import { ListToolbarTestId } from "@zibby/design-system";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Agent, UpdateWorkflowInput } from "@zibby/contracts";
 import type { Workflow } from "../../domain";
 import { OperatorTokenNoticeTestId } from "../ai-providers/components/OperatorTokenNotice";
@@ -11,7 +12,17 @@ import { WorkflowBarTestId } from "./components/WorkflowEditor/WorkflowBar";
 import { Screen, ScreenTestId } from "./Screen";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const replace = vi.fn();
+let search = "";
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace }),
+  usePathname: () => "/x",
+  useSearchParams: () => new URLSearchParams(search),
+}));
+beforeEach(() => {
+  search = "";
+  replace.mockClear();
+});
 
 const AGENTS: Agent[] = [
   { id: "writer", name: "Writer", glyph: "edit", instructions: "write" },
@@ -271,5 +282,15 @@ describe("workflows Screen — duplicate", () => {
   it("shows no notice on a non-401 error", () => {
     open({ status: 500, body: {} });
     expect(screen.queryByTestId(OperatorTokenNoticeTestId.Root)).toBeNull();
+  });
+});
+
+describe("URL-persisted filters (todo-20)", () => {
+  it("pre-fills the search box from ?q=", () => {
+    search = "q=zzz";
+    render(<Screen />);
+    expect(within(screen.getByTestId(ListToolbarTestId.Search)).getByRole("textbox")).toHaveValue(
+      "zzz",
+    );
   });
 });

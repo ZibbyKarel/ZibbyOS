@@ -26,6 +26,7 @@ import { useBrainData } from "../hooks/useBrainData";
 import { SourceShape } from "../components/SourceShape";
 import { brainId } from "../brainModel";
 import { SelfKnowledgeSection } from "../components/SelfKnowledgeSection";
+import { useUrlParam } from "../../useUrlParam";
 
 /** The two department-owned (KNW) distillation automation targets this screen covers. */
 const DISTILL_TARGET_TYPES = ["memory-distill", "gap-detect"] as const;
@@ -65,7 +66,7 @@ export function MaintenanceScreen() {
   const cronLabel = useCronLabel();
   const automationsQuery = useAutomationsQuery();
   const trigger = useTriggerAutomationMutation();
-  const [scope, setScope] = useState<string>("all");
+  const [scope, setScope] = useUrlParam("scope", "all");
   const [log, setLog] = useState<RunLogLine[]>([]);
   // Captured once at mount — coarse (minute/hour) relative labels on a
   // short-lived screen, same posture as `SystemAutomationRow`'s own `now`.

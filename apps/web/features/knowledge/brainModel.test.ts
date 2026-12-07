@@ -8,6 +8,8 @@ import {
   branchPathTo,
   buildBrainGraph,
   buildBrainTree,
+  decodeBrainFilter,
+  encodeBrainFilter,
   filterBrain,
   isFiltering,
   legacyBrainNote,
@@ -206,5 +208,15 @@ describe("resolveWikilink", () => {
     expect(resolveWikilink("meetings/kickoff", ids)).toBe("meetings/kickoff.md");
     expect(resolveWikilink("kickoff", ids)).toBe("meetings/kickoff.md");
     expect(resolveWikilink("missing", ids)).toBeUndefined();
+  });
+});
+
+describe("brain filter in the URL (todo-20)", () => {
+  it("round-trips a filter and treats no filter / garbage as NO_FILTER", () => {
+    const f = { ...NO_FILTER, sources: new Set(["vault"]), orphansOnly: true };
+    expect(decodeBrainFilter(encodeBrainFilter(f))).toEqual(f);
+    expect(encodeBrainFilter(NO_FILTER)).toBe("");
+    expect(decodeBrainFilter("")).toBe(NO_FILTER);
+    expect(decodeBrainFilter("{not json")).toBe(NO_FILTER);
   });
 });

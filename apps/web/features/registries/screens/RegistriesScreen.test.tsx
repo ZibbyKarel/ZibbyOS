@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ListToolbarTestId } from "@zibby/design-system";
 import {
   DataTableTestId,
   EntityCardTestId,
@@ -12,10 +13,16 @@ import { RegistriesScreen, RegistriesScreenTestId } from "./RegistriesScreen";
 
 const push = vi.fn();
 const replace = vi.fn();
+let search = "";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, replace }),
+  usePathname: () => "/x",
+  useSearchParams: () => new URLSearchParams(search),
 }));
+beforeEach(() => {
+  search = "";
+});
 
 vi.mock("../queries", () => ({
   useRegistryBindingsQuery: () => ({
@@ -221,5 +228,15 @@ describe("RegistriesScreen — /system/registries/[kind]", () => {
     expect(installButton).toHaveAccessibleName("Přidat z repozitáře");
     await userEvent.click(installButton);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+});
+
+describe("URL-persisted filters (todo-20)", () => {
+  it("pre-fills the search box from ?q=", () => {
+    search = "q=zzz";
+    render(<RegistriesScreen kind="skills" />);
+    expect(within(screen.getByTestId(ListToolbarTestId.Search)).getByRole("textbox")).toHaveValue(
+      "zzz",
+    );
   });
 });

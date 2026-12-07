@@ -1,6 +1,7 @@
 import { fireEvent } from "@testing-library/react";
 import { DEFAULT_ACTIVITY_VIEW } from "@zibby/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { FilterBarTestId } from "@zibby/design-system";
 import { renderWithProviders, screen } from "../../../test/render";
 import { ActivityLogScreen } from "./ActivityLogScreen";
 
@@ -122,6 +123,14 @@ describe("ActivityLogScreen (ZB-07)", () => {
     });
     renderWithProviders(<ActivityLogScreen />);
     expect(screen.getByText(/at handler/)).toBeInTheDocument();
+    searchParams.current = new URLSearchParams();
+  });
+
+  it("pre-fills a filter from the URL, so the clear action is offered", () => {
+    searchParams.current = new URLSearchParams("agent=zibby");
+    seed([ERROR_ENTRY]);
+    renderWithProviders(<ActivityLogScreen />);
+    expect(screen.getByTestId(FilterBarTestId.Clear)).toBeInTheDocument();
     searchParams.current = new URLSearchParams();
   });
 });

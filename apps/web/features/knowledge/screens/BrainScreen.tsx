@@ -28,12 +28,21 @@ import { NotePane } from "../components/NotePane";
 import { QuickCapture } from "../components/QuickCapture";
 import { SourceDrawer } from "../components/SourceDrawer";
 import { sourceColorFor } from "../components/SourceShape";
-import { NO_FILTER, VAULT_SOURCE_ID, brainId, filterBrain, matchTitles } from "../brainModel";
+import {
+  type BrainFilter,
+  VAULT_SOURCE_ID,
+  brainId,
+  decodeBrainFilter,
+  encodeBrainFilter,
+  filterBrain,
+  matchTitles,
+} from "../brainModel";
 import { useOpenNoteDock } from "../noteDockContext";
 import { useBrainData } from "../hooks/useBrainData";
 import { useNarrowViewport } from "../hooks/useNarrowViewport";
 import { useSyncAllSources } from "../hooks/useSyncAllSources";
 import { useMemorySearchQuery } from "../queries";
+import { useUrlParam, useUrlSearch } from "../../useUrlParam";
 
 export enum BrainScreenTestId {
   Root = "brain-screen",
@@ -71,11 +80,14 @@ export function BrainScreen() {
   );
   const sync = useSyncAllSources(teamIds);
 
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState(NO_FILTER);
+  const [search, setSearch] = useUrlSearch();
+  const [filterParam, setFilterParam] = useUrlParam("filter", "");
+  const filter = useMemo(() => decodeBrainFilter(filterParam), [filterParam]);
+  const setFilter = (f: BrainFilter) => setFilterParam(encodeBrainFilter(f));
   const [treeOpen, setTreeOpen] = useState(false);
   const [noteW, setNoteW] = useState(NOTE_W.init);
-  const [tab, setTab] = useState<NarrowTab>("brain");
+  const [tabParam, setTab] = useUrlParam("tab", "brain");
+  const tab = tabParam as NarrowTab;
   const [drawer, setDrawer] = useState(false);
   const openNoteDock = useOpenNoteDock();
   const [quickCapturing, setQuickCapturing] = useState(false);
@@ -89,15 +101,22 @@ export function BrainScreen() {
 
   const select = useCallback(
     (id: string) => {
-      router.replace(`/knowledge/brain?note=${encodeURIComponent(id)}` as Route, { scroll: false });
-      setTab("note");
+      const next = new URLSearchParams(searchParams);
+      next.set("note", id);
+      next.set("tab", "note");
+      router.replace(`/knowledge/brain?${next}` as Route, { scroll: false });
     },
-    [router],
+    [router, searchParams],
   );
 
   const deselect = useCallback(() => {
-    router.replace("/knowledge/brain" as Route, { scroll: false });
-  }, [router]);
+    const next = new URLSearchParams(searchParams);
+    next.delete("note");
+    const qs = next.toString();
+    router.replace((qs ? `/knowledge/brain?${qs}` : "/knowledge/brain") as Route, {
+      scroll: false,
+    });
+  }, [router, searchParams]);
   const unsortedCount = useMemo(
     () => brain.graph.nodes.filter((n) => n.raw).length,
     [brain.graph.nodes],

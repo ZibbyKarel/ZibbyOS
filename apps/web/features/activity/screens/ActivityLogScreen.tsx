@@ -26,6 +26,7 @@ import { useAgentsQuery } from "../../agents";
 import { useActivityViewQuery } from "../../settings/queries";
 import { buildActivityLog } from "../activityLog";
 import { useActivityFeedInfiniteQuery } from "../queries";
+import { useClearUrlParams, useUrlParam } from "../../useUrlParam";
 
 const ALL = "";
 
@@ -65,10 +66,11 @@ export function ActivityLogScreen() {
   const { data: view } = useActivityViewQuery();
   const { data: agents = [] } = useAgentsQuery();
 
-  const [department, setDepartment] = useState(ALL);
-  const [agent, setAgent] = useState(ALL);
-  const [task, setTask] = useState(ALL);
-  const [group, setGroup] = useState<ActivityGroup | typeof ALL>(ALL);
+  const [department, setDepartment] = useUrlParam("department", ALL);
+  const [agent, setAgent] = useUrlParam("agent", ALL);
+  const [task, setTask] = useUrlParam("task", ALL);
+  const [groupParam, setGroup] = useUrlParam("group", ALL);
+  const group = groupParam as ActivityGroup | typeof ALL;
   const [paused, setPaused] = useState(false);
   const [clearedAt, setClearedAt] = useState(0);
   // `?error=<traceId>` — the failure toast's deep link to one `api-error` entry.
@@ -141,12 +143,10 @@ export function ActivityLogScreen() {
     ? entries.find((e) => e.id === openErrorId && e.kind === "api-error")
     : undefined;
 
+  const clearUrlParams = useClearUrlParams();
   const hasFilters = Boolean(department || agent || task || group);
   const clearFilters = () => {
-    setDepartment(ALL);
-    setAgent(ALL);
-    setTask(ALL);
-    setGroup(ALL);
+    clearUrlParams(["department", "agent", "task", "group"]);
   };
 
   return (

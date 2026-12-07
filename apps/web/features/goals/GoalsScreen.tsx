@@ -29,6 +29,7 @@ import { GoalPresets } from "./components/GoalPresets";
 import { GOAL_FILTERS, type GoalFilter, goalMatchesFilter, presetToCreateBody } from "./goalView";
 import { useCreateGoalMutation } from "./mutations";
 import { getGoalsQueryKey, useGoalsQuery } from "./queries";
+import { useUrlParam } from "../useUrlParam";
 
 export enum GoalsScreenTestId {
   Skeletons = "goals-skeletons",
@@ -53,7 +54,8 @@ export function GoalsScreen() {
   const companies = useCompaniesQuery().data ?? [];
   const { data: machineConfig } = useMachineConfigQuery();
   const create = useCreateGoalMutation();
-  const [filter, setFilter] = useState<GoalFilter>("all");
+  const [filterParam, setFilter] = useUrlParam("filter", "all");
+  const filter = filterParam as GoalFilter;
   const [creating, setCreating] = useState(false);
   const [presetPending, setPresetPending] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);

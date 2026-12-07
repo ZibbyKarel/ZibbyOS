@@ -24,7 +24,17 @@ const { query, timeline } = vi.hoisted(() => ({
   timeline: { data: [] as GoalTimelineEvent[] | undefined, isError: false },
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const replace = vi.fn();
+let search = "";
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace }),
+  usePathname: () => "/x",
+  useSearchParams: () => new URLSearchParams(search),
+}));
+beforeEach(() => {
+  search = "";
+  replace.mockClear();
+});
 vi.mock("./queries", () => ({
   getGoalsQueryKey: () => ["goals"],
   useGoalsQuery: () => ({
@@ -292,11 +302,13 @@ describe("GoalsScreen", () => {
     expect(screen.queryByTestId(`${GoalPresetsTestId.Add}-${preset.id}`)).not.toBeInTheDocument();
   });
 
-  it("filters by roll-up status", async () => {
+  it("pre-fills the roll-up filter from ?filter= and writes a chip click to the URL", async () => {
+    search = "filter=paused";
     render(<GoalsScreen />);
-    const paused = screen.getAllByTestId(ListToolbarTestId.Chip)[3]!;
-    expect(paused).toHaveTextContent(/^Pozastavené/);
-    await userEvent.click(within(paused).getByRole("button"));
     expect(screen.getByTestId(GoalsScreenTestId.NoMatch)).toBeInTheDocument();
+    search = "";
+    const paused = screen.getAllByTestId(ListToolbarTestId.Chip)[3]!;
+    await userEvent.click(within(paused).getByRole("button"));
+    expect(replace).toHaveBeenCalledWith("/x?filter=paused", { scroll: false });
   });
 });

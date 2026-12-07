@@ -1,10 +1,11 @@
 import type { ReactElement } from "react";
+import { ListToolbarTestId } from "@zibby/design-system";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Automation } from "@zibby/contracts";
 import userEvent from "@testing-library/user-event";
 import { AutomationRunFormTestId } from "./components/AutomationRunForm";
 import { NewTaskProvider } from "../tasks";
-import { fireEvent, renderWithProviders, screen } from "../../test/render";
+import { fireEvent, renderWithProviders, screen, within } from "../../test/render";
 import { GridTestId } from "@zibby/design-system";
 import { Screen, ScreenTestId } from "./Screen";
 import { AutomationCardTestId } from "./components/AutomationCard";
@@ -44,7 +45,17 @@ const { query } = vi.hoisted(() => ({
   query: { automations: [] as Automation[], isPending: false, isError: false },
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const replace = vi.fn();
+let search = "";
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace }),
+  usePathname: () => "/x",
+  useSearchParams: () => new URLSearchParams(search),
+}));
+beforeEach(() => {
+  search = "";
+  replace.mockClear();
+});
 vi.mock("./queries", () => ({
   useAutomationsQuery: () => ({
     data: query.automations,
@@ -247,5 +258,15 @@ describe("Automations Screen — user + system automations in one list", () => {
       expect(grid).toHaveClass("grid-cols-1", "lg:grid-cols-2");
     }
     expect(screen.getByTestId(SystemAutomationRowTestId.Root)).toBeInTheDocument();
+  });
+});
+
+describe("URL-persisted filters (todo-20)", () => {
+  it("pre-fills the search box from ?q=", () => {
+    search = "q=zzz";
+    render(<Screen />);
+    expect(within(screen.getByTestId(ListToolbarTestId.Search)).getByRole("textbox")).toHaveValue(
+      "zzz",
+    );
   });
 });

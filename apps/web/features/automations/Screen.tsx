@@ -40,6 +40,7 @@ import {
 } from "./mutations";
 import { useAutomationsQuery } from "./queries";
 import { relativeLabel } from "./schedule";
+import { useUrlParam, useUrlSearch } from "../useUrlParam";
 
 export enum ScreenTestId {
   Skeletons = "automations-skeletons",
@@ -64,8 +65,9 @@ export function Screen() {
   const locale = useLocale();
   const { data: agents = [] } = useAgentsQuery();
   const approvals = useApprovalsQuery().data;
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<AutomationFilter>("all");
+  const [search, setSearch] = useUrlSearch();
+  const [filterParam, setFilter] = useUrlParam("filter", "all");
+  const filter = filterParam as AutomationFilter;
   const [now] = useState(() => Date.now());
   const { data: workflows = [] } = useWorkflowsQuery();
   const create = useCreateAutomationMutation();

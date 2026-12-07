@@ -141,6 +141,41 @@ export const NO_FILTER: BrainFilter = {
   unsortedOnly: false,
 };
 
+/** todo-20: the filter as a `?filter=` value (JSON; `""` = no filter). */
+export function encodeBrainFilter(f: BrainFilter): string {
+  if (!isFiltering(f)) return "";
+  return JSON.stringify({
+    s: f.sources && [...f.sources],
+    t: f.tiers && [...f.tiers],
+    d: f.department,
+    o: f.orphansOnly || undefined,
+    u: f.unsortedOnly || undefined,
+  });
+}
+
+/** Inverse of `encodeBrainFilter`; anything unparsable is "no filter". */
+export function decodeBrainFilter(value: string): BrainFilter {
+  if (!value) return NO_FILTER;
+  try {
+    const j = JSON.parse(value) as {
+      s?: string[] | null;
+      t?: MemoryTier[] | null;
+      d?: DepartmentId | null;
+      o?: boolean;
+      u?: boolean;
+    };
+    return {
+      sources: j.s ? new Set(j.s) : null,
+      tiers: j.t ? new Set(j.t) : null,
+      department: j.d ?? null,
+      orphansOnly: Boolean(j.o),
+      unsortedOnly: Boolean(j.u),
+    };
+  } catch {
+    return NO_FILTER;
+  }
+}
+
 export const isFiltering = (f: BrainFilter) =>
   f.sources !== null ||
   f.tiers !== null ||

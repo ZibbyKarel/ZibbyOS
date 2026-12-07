@@ -29,6 +29,7 @@ import { latestWorkflowRun, workflowMatches } from "./workflowListModel";
 import { useCreateWorkflowMutation } from "./mutations";
 import { groupWorkflowsByDepartment } from "./groupWorkflowsByDepartment";
 import { useWorkflowsQuery } from "./queries";
+import { useUrlParam, useUrlSearch } from "../useUrlParam";
 
 export enum ScreenTestId {
   Group = "workflows-group",
@@ -69,8 +70,8 @@ export function Screen({ selectedId: routeId, basePath = "/work/workflows" }: Sc
   const selected = routeId ? list.find((p) => p.id === routeId) : undefined;
   const { runs } = useRunsQuery();
   const [now] = useState(() => Date.now());
-  const [search, setSearch] = useState("");
-  const [dept, setDept] = useState("all");
+  const [search, setSearch] = useUrlSearch();
+  const [dept, setDept] = useUrlParam("dept", "all");
   const latest = useMemo(
     () => new Map(list.map((w) => [w.id, latestWorkflowRun(runs, w.id)] as const)),
     [list, runs],

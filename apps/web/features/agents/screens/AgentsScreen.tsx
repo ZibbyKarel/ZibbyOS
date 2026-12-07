@@ -30,6 +30,7 @@ import { workflowsUsingAgent } from "../components/agentWorkflows";
 import { AgentPortraitCard } from "../components/AgentPortraitCard";
 import { groupAgentsByDepartment } from "../components/groupAgentsByDepartment";
 import { useAgentsQuery } from "../queries";
+import { useUrlSearch } from "../../useUrlParam";
 
 export enum AgentsScreenTestId {
   /** Suffixed with the department id, or `none` for the trailing section. */
@@ -53,7 +54,7 @@ export function AgentsScreen() {
   const query = useAgentsQuery();
   const { runs, isPending: runsPending } = useRunsQuery();
   const { data: workflows = [] } = useWorkflowsQuery();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useUrlSearch();
   const [engine, setEngine] = useState("all");
   const [now] = useState(() => Date.now());
 

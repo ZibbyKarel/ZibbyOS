@@ -58,3 +58,16 @@ export function useUrlSearch(key = "q"): [string, (v: string) => void] {
   }, [debounced, key, params, pathname, router]);
   return [text, setText];
 }
+
+/** Drops several filter keys in ONE replace (separate setters in a row would clobber each other). */
+export function useClearUrlParams(): (keys: string[]) => void {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  return (keys) => {
+    const next = new URLSearchParams(params);
+    for (const key of keys) next.delete(key);
+    const qs = next.toString();
+    router.replace((qs ? `${pathname}?${qs}` : pathname) as Route, { scroll: false });
+  };
+}

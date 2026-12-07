@@ -1,4 +1,4 @@
-import { renderWithProviders as render, screen } from "../../../test/render";
+import { renderWithProviders as render, screen, within } from "../../../test/render";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Team } from "@zibby/contracts";
@@ -6,7 +6,17 @@ import { ListToolbarTestId } from "@zibby/design-system";
 import { TeamsListScreen } from "./TeamsListScreen";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const replace = vi.fn();
+let search = "";
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace }),
+  usePathname: () => "/x",
+  useSearchParams: () => new URLSearchParams(search),
+}));
+beforeEach(() => {
+  search = "";
+  replace.mockClear();
+});
 
 const TEAMS: Team[] = [{ id: "platform", name: "Platform", desc: "Core infra" }];
 
@@ -55,5 +65,16 @@ describe("TeamsListScreen (ZB-06)", () => {
     hooks.teams = { data: [], isPending: false, isError: false, refetch: vi.fn() };
     render(<TeamsListScreen />);
     expect(screen.getByText("Zatím žádné týmy")).toBeInTheDocument();
+  });
+});
+
+describe("URL-persisted filters (todo-20)", () => {
+  it("pre-fills the search box from ?q=", () => {
+    search = "q=zzz";
+    hooks.teams = { data: TEAMS, isPending: false, isError: false, refetch: vi.fn() };
+    render(<TeamsListScreen />);
+    expect(within(screen.getByTestId(ListToolbarTestId.Search)).getByRole("textbox")).toHaveValue(
+      "zzz",
+    );
   });
 });
