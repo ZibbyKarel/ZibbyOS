@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Container,
   Panel,
@@ -99,24 +99,29 @@ export function BrainScreen() {
     [brain.sources],
   );
 
-  const select = useCallback(
-    (id: string) => {
-      const next = new URLSearchParams(searchParams);
-      next.set("note", id);
-      next.set("tab", "note");
-      router.replace(`/knowledge/brain?${next}` as Route, { scroll: false });
-    },
-    [router, searchParams],
-  );
+  // Stable select/deselect so screen re-renders (splitter drags, drawer, tree) skip the memoized
+  // graph and tree; they read the latest router and params through a ref.
+  const navRef = useRef({ router, searchParams });
+  useEffect(() => {
+    navRef.current = { router, searchParams };
+  });
+  const select = useCallback((id: string) => {
+    const { router, searchParams } = navRef.current;
+    const next = new URLSearchParams(searchParams);
+    next.set("note", id);
+    next.set("tab", "note");
+    router.replace(`/knowledge/brain?${next}` as Route, { scroll: false });
+  }, []);
 
   const deselect = useCallback(() => {
+    const { router, searchParams } = navRef.current;
     const next = new URLSearchParams(searchParams);
     next.delete("note");
     const qs = next.toString();
     router.replace((qs ? `/knowledge/brain?${qs}` : "/knowledge/brain") as Route, {
       scroll: false,
     });
-  }, [router, searchParams]);
+  }, []);
   const unsortedCount = useMemo(
     () => brain.graph.nodes.filter((n) => n.raw).length,
     [brain.graph.nodes],

@@ -35,7 +35,8 @@ vi.mock("../hooks/useSyncAllSources", () => ({
   useSyncAllSources: () => ({ state: {}, running: false, runAll: vi.fn(), retry: vi.fn() }),
 }));
 vi.mock("../queries", () => ({ useMemorySearchQuery: () => ({ data: undefined }) }));
-vi.mock("../components/BrainGraph", () => ({ BrainGraph: () => <div /> }));
+const graphMock = vi.hoisted(() => vi.fn<(props: Record<string, unknown>) => null>(() => null));
+vi.mock("../components/BrainGraph", () => ({ BrainGraph: graphMock }));
 vi.mock("../components/NotePane", () => ({ NotePane: () => <div /> }));
 
 function renderScreen(ui: ReactElement) {
@@ -70,5 +71,18 @@ describe("BrainScreen", () => {
     current = { ...brain, isEmpty: true } as BrainData;
     renderScreen(<BrainScreen />);
     expect(screen.getByTestId(BrainScreenTestId.Empty)).toBeInTheDocument();
+  });
+
+  it("graph props keep identity across an unrelated re-render", async () => {
+    current = brain;
+    graphMock.mockClear();
+    renderScreen(<BrainScreen />);
+    await userEvent.click(screen.getByTestId(TreeDockTestId.Rail));
+    const calls = graphMock.mock.calls;
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    const prev = calls[calls.length - 2]![0];
+    const last = calls[calls.length - 1]![0];
+    for (const key of ["onSelect", "onDeselect", "graph", "matchIds", "sourceColor", "sourceName"])
+      expect(last[key], key).toBe(prev[key]);
   });
 });

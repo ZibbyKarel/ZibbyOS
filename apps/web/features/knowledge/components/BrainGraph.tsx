@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Button,
   Chip,
@@ -108,7 +108,7 @@ const truncate = (s: string) => (s.length > 34 ? `${s.slice(0, 32)}…` : s);
  * toolbar, "Popisky" picks the label density, the minimap shows where the view sits. The tree
  * beside it is the keyboard twin, so nodes are only tab stops in small graphs.
  */
-export function BrainGraph({
+export const BrainGraph = memo(function BrainGraph({
   graph,
   sourceColor,
   sourceName,
@@ -849,4 +849,4 @@ export function BrainGraph({
       </Container>
     </Container>
   );
-}
+});

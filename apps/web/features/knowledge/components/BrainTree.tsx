@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { type TreeNode, TreeView, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import type { MemoryTier } from "@zibby/contracts";
@@ -33,7 +33,7 @@ const ROOT_ID = treeBranchId("index");
  * each team KB (folder → note). Selecting a row selects the same note as clicking its node, and a
  * selection made on the canvas expands the tree down to its row.
  */
-export function BrainTree({
+export const BrainTree = memo(function BrainTree({
   graph,
   sourceColor,
   sourceName,
@@ -130,4 +130,4 @@ export function BrainTree({
       selectedId={selectedId}
     />
   );
-}
+});
