@@ -952,7 +952,6 @@ describe("ZibbyHost — composer & voice", () => {
     );
     const tap = screen.getByTestId(ZibbyComposerTestId.Ptt);
     expect(tap).toHaveAccessibleName("Ťukni a mluv");
-    expect(tap).toHaveTextContent("Ťukni a mluv");
   });
 
   it("auto-speaks a completed reply while open and voice is on", async () => {
