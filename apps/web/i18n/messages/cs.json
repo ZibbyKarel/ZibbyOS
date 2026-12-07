@@ -5248,7 +5248,9 @@
       "branchHint": "Push do uvedené větve nikdy nepřekročí zvolený režim.",
       "saved": "Uloženo.",
       "gatesReadOnly": "Pravidla se nastavují v Úrovních autonomie. Tady je jen přehled.",
-      "gatesLink": "Nastavit v Úrovních autonomie"
+      "gatesLink": "Nastavit v Úrovních autonomie",
+      "workModeHint": "Nikdy nad režim ZIBBY v horní liště.",
+      "workPrHint": "Práce na PR, které vlastní tým, se řídí nastavením toho týmu, dokud ho projekt nepřepíše."
     }
   },
   "prsPage": {

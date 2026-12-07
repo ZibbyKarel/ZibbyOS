@@ -5248,7 +5248,9 @@
       "branchHint": "A push to a listed branch never goes past the chosen mode.",
       "saved": "Saved.",
       "gatesReadOnly": "Rules are set in Autonomy levels. This is an overview only.",
-      "gatesLink": "Set in Autonomy levels"
+      "gatesLink": "Set in Autonomy levels",
+      "workModeHint": "Never past ZIBBY's mode in the top bar.",
+      "workPrHint": "Work on a PR owned by a team follows that team's setting unless the project overrides it."
     }
   },
   "prsPage": {

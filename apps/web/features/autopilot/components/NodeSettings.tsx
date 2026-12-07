@@ -46,6 +46,8 @@ export enum NodeSettingsTestId {
   /** Suffixed with the action id: the locked ceiling in place of the options. */
   Ceiling = "node-settings-ceiling",
   OnlyOverridden = "node-settings-only-overridden",
+  /** Under „Práce“: the mode caps it, and a team-owned PR follows its team. */
+  WorkHint = "node-settings-work-hint",
   Branches = "node-settings-branches",
   BranchAdd = "node-settings-branch-add",
   /** Suffixed with the branch name. */
@@ -84,8 +86,11 @@ export function NodeSettings({
   const [branch, setBranch] = useState("");
   const isRoot = node.kind === "root";
   const labelOf = (n: GovNode) => (n.kind === "root" ? t("gov.root") : n.label);
+  // `from` is a chain node, the project's out-of-tree team, or `builtin`/`root` (= Výchozí).
   const sourceName = (from: string) =>
-    labelOf(chain.find((n) => n.id === from) ?? node.team ?? chain[0] ?? node);
+    labelOf(
+      (from === node.team?.id ? node.team : chain.find((n) => n.id === from)) ?? chain[0] ?? node,
+    );
   const message = (what: string, level: AutomationLevel | undefined) =>
     `${what} · ${labelOf(node)} → ${level ? tl(level) : t("gov.inherit")}`;
 
@@ -120,7 +125,8 @@ export function NodeSettings({
         {opts.ceiling ? (
           <Stack align="end" gap="0">
             <Tag data-testid={`${NodeSettingsTestId.Ceiling}-${id}`} icon="lock">
-              {t("gov.ceiling")}
+              {/* A stored value below the cap (e.g. `manual`) is what the engine applies. */}
+              {eff.level === "semi" ? t("gov.ceiling") : tl(eff.level)}
             </Tag>
             <Typography size="sm" type="text" variant="secondary">
               {t("gov.ceilingHint")}
@@ -146,6 +152,8 @@ export function NodeSettings({
   const setBranches = (next: Record<string, AutomationLevel>) =>
     onActions({ ...actions, pushBranches: next }, t("gov.saved"));
   const branchName = branch.trim();
+  // A git branch name never contains whitespace.
+  const branchValid = branchName !== "" && !/\s/.test(branchName);
   const branches = isRoot ? (
     <Stack data-testid={NodeSettingsTestId.Branches} gap="50">
       <Typography type="label">{t("gov.branches")}</Typography>
@@ -192,7 +200,7 @@ export function NodeSettings({
         </Container>
         <Button
           data-testid={NodeSettingsTestId.BranchAdd}
-          disabled={!branchName || branchName in actions.pushBranches}
+          disabled={!branchValid || branchName in actions.pushBranches}
           onClick={() => {
             setBranches({ ...actions.pushBranches, [branchName]: "semi" });
             setBranch("");
@@ -253,6 +261,16 @@ export function NodeSettings({
         groups.map((g) => (
           <Stack data-group={g.id} data-testid={NodeSettingsTestId.Group} gap="100" key={g.id}>
             <Typography type="subtitle">{t(`gov.group_${g.id}`)}</Typography>
+            {g.id === "work" ? (
+              <Typography
+                data-testid={NodeSettingsTestId.WorkHint}
+                size="sm"
+                type="text"
+                variant="secondary"
+              >
+                {`${t("gov.workModeHint")} ${t("gov.workPrHint")}`}
+              </Typography>
+            ) : null}
             {g.rows}
           </Stack>
         ))

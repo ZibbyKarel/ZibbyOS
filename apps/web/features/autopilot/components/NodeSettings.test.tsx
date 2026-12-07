@@ -16,9 +16,16 @@ import { renderAutonomy } from "../test/renderAutonomy";
 import { NodeSettings, NodeSettingsTestId } from "./NodeSettings";
 
 const tree = buildGovernanceTree(
-  [{ id: "shoptet", name: "Shoptet" }] as Company[],
+  [
+    { id: "shoptet", name: "Shoptet" },
+    { id: "acme", name: "Acme" },
+  ] as Company[],
   [{ id: "devrel", name: "DevRel", companyId: "shoptet" }] as Team[],
-  [{ id: "cms4", name: "cms4", companyId: "shoptet", teamId: "devrel" }] as Project[],
+  [
+    { id: "cms4", name: "cms4", companyId: "shoptet", teamId: "devrel" },
+    // acme's project on shoptet's team: actions still resolve through DevRel
+    { id: "cross", name: "Cross", companyId: "acme", teamId: "devrel" },
+  ] as Project[],
 );
 
 const onActions = vi.fn();
@@ -84,6 +91,17 @@ describe("NodeSettings", () => {
     );
     expect(screen.getByTestId(`${NodeSettingsTestId.Source}-merge`)).toHaveTextContent(
       "z: Výchozí · Ručně",
+    );
+  });
+
+  it("a project on another company's team names the real source of each inherited value", () => {
+    actions = { ...NO_ACTION_OVERRIDES, teams: { devrel: { deploy: "auto" } } };
+    show("project:cross");
+    expect(screen.getByTestId(`${NodeSettingsTestId.Source}-merge`)).toHaveTextContent(
+      "z: Výchozí · Ručně",
+    );
+    expect(screen.getByTestId(`${NodeSettingsTestId.Source}-deploy`)).toHaveTextContent(
+      "z: DevRel · Automat",
     );
   });
 
@@ -155,6 +173,29 @@ describe("NodeSettings", () => {
   it("has no branches outside the root", () => {
     show("company:shoptet");
     expect(screen.queryByTestId(NodeSettingsTestId.Branches)).toBeNull();
+  });
+
+  it("the Práce group says the mode caps it and a team-owned PR follows its team", () => {
+    show("project:cms4");
+    expect(screen.getByTestId(NodeSettingsTestId.WorkHint)).toHaveTextContent(
+      "Práce na PR, které vlastní tým, se řídí nastavením toho týmu",
+    );
+  });
+
+  it("a ceiling row shows a stored level below the cap", () => {
+    actions = { ...NO_ACTION_OVERRIDES, defaults: { payment: "manual" } };
+    show("project:cms4");
+    expect(screen.getByTestId(`${NodeSettingsTestId.Ceiling}-payment`)).toHaveTextContent("Ručně");
+    expect(screen.getByTestId(`${NodeSettingsTestId.Ceiling}-operatorQuestion`)).toHaveTextContent(
+      "Poloautomat (strop)",
+    );
+  });
+
+  it("a branch name with whitespace cannot be added", async () => {
+    show("root");
+    const branches = screen.getByTestId(NodeSettingsTestId.Branches);
+    await userEvent.type(within(branches).getByRole("textbox"), "feat x");
+    expect(screen.getByTestId(NodeSettingsTestId.BranchAdd)).toBeDisabled();
   });
 
   it("a capability row on a team writes automation.teams", async () => {

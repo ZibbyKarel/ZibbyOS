@@ -44,6 +44,10 @@ const node = (kind: GovKind, refId: string, label: string, children: GovNode[] =
  * its team's (as `AutopilotService.actionAt`). A project sits under its team when the team is in
  * that same company, else directly under the company. Teams and projects without a known company
  * hang under the root.
+ *
+ * The engine is stricter in two rare cases the tree cannot show: a project with a dangling `teamId`
+ * and no `companyId` resolves at the strictest place anywhere (`allActionPlaces`), and a dangling
+ * `companyId` still keys any stale overrides stored under it.
  */
 export function buildGovernanceTree(
   companies: Company[],
