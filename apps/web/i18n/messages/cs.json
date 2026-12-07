@@ -6012,5 +6012,11 @@
     "remove": "Odebrat logo",
     "invalid": "Logo se nepodařilo použít — musí to být PNG, JPEG, WebP nebo SVG do 512 KB.",
     "edit": "Upravit logo"
+  },
+  "machineName": {
+    "title": "Pojmenuj tenhle počítač",
+    "description": "Podle názvu poznáš, na který počítač se díváš. Později ho změníš v Nastavení → Stroj.",
+    "label": "Název počítače",
+    "save": "Uložit"
   }
 }

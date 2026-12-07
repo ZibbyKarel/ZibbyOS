@@ -6012,5 +6012,11 @@
     "remove": "Remove logo",
     "invalid": "Couldn't use that logo — it must be a PNG, JPEG, WebP or SVG up to 512 KB.",
     "edit": "Edit logo"
+  },
+  "machineName": {
+    "title": "Name this computer",
+    "description": "The name tells you which computer you are looking at. You can change it later in Settings → Machine.",
+    "label": "Computer name",
+    "save": "Save"
   }
 }

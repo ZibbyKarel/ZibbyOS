@@ -33,6 +33,7 @@ import { useRunsQuery } from "../../../features/runs/queries";
 import { useIsPhone } from "../../../hooks/useIsPhone";
 import { useIsEmbedded } from "../../../hooks/useIsEmbedded";
 import { NotificationBell } from "../../../features/notifications";
+import { MachineNameDialog, useMachineIdentityQuery } from "../../../features/machine";
 import {
   ApprovalNotifier,
   ZibbyModeChange,
@@ -294,6 +295,7 @@ function AppShellChrome({ children }: { children: ReactNode }) {
   const tNav = useTranslations("nav");
   const pathname = usePathname();
   const { data: autopilot } = useAutopilotQuery();
+  const { data: identity } = useMachineIdentityQuery();
   const paused = autopilot?.paused === true;
   const phone = useIsPhone();
   const searchParams = useSearchParams();
@@ -408,6 +410,7 @@ function AppShellChrome({ children }: { children: ReactNode }) {
                   ref={headerRef}
                   searchCompact={lv >= 1}
                   searchLabel={tShell("search")}
+                  version={identity?.name ?? undefined}
                   zibby={<ZibbyModeControl />}
                 />
               )
@@ -468,6 +471,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ) : (
               <>
                 <ApprovalNotifier />
+                <MachineNameDialog />
                 <Suspense>
                   <AppShellChrome>{children}</AppShellChrome>
                 </Suspense>

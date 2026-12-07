@@ -12,6 +12,7 @@ import {
   MobileToolbarTestId,
   SectionTrackTestId,
   SubNavTestId,
+  WordmarkTestId,
   ZibbyOverlayTestId,
   ZibbySectionTestId,
 } from "@zibby/design-system";
@@ -33,6 +34,13 @@ vi.mock("../../../features/autopilot", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../features/autopilot")>()),
   useAutopilotQuery: () => ({
     data: mockPaused === undefined ? undefined : { paused: mockPaused, pendingApprovals: 0 },
+  }),
+}));
+// todo-38: a named instance, so the first-open naming dialog stays closed in every shell test.
+vi.mock("../../../features/machine", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../features/machine")>()),
+  useMachineIdentityQuery: () => ({
+    data: { id: "3f2b8c1e-4d5a-4b6c-8e9f-0a1b2c3d4e5f", name: "Kancelář", hostname: "mac" },
   }),
 }));
 let mockPhone = false;
@@ -74,6 +82,15 @@ describe("AppShell", () => {
     );
     expect(screen.getByTestId(AppFrameTestId.Root)).toBeInTheDocument();
     expect(screen.getByText("obsah stránky")).toBeInTheDocument();
+  });
+
+  it("shows this computer's name under the wordmark (todo-38)", () => {
+    renderWithProviders(
+      <AppShell>
+        <div />
+      </AppShell>,
+    );
+    expect(screen.getByTestId(WordmarkTestId.Version)).toHaveTextContent("Kancelář");
   });
 
   it("mounts the skip link once, pointed at the AppFrame main-content id", () => {
