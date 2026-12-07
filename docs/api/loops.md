@@ -61,7 +61,8 @@ Loop-run children get their env from `agentBaseEnv()`, which strips the operator
 reads the loop definition, resolves the target project, and creates a run root under
 `LOOP_RUNS_DIR/<loopId>_<startedAtMs>` holding a forensic `objective.md`. If the
 project is a git repo, the run gets **one worktree for its whole lifetime** (Phase
-3.1) — every iteration's maker spawns there so its commits land on the same branch;
+3.1), cut from the freshly fetched `origin/<project.baseBranch>`
+(fallback: the remote default branch) — every iteration's maker spawns there so its commits land on the same branch;
 the worktree itself lives _outside_ the repo/data tree (`prepareWorktreeDir`, Phase
 12.7), only the forensic artifacts (`objective.md`, `run.json`, per-iteration verdict
 files) stay under the run root. A worktree-setup failure on a git project fails the

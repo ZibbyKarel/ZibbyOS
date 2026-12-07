@@ -270,13 +270,14 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
     if (isNew) {
       const newId = slug(body.name) || `project-${Date.now()}`;
       // A brand-new project has nothing to clear — `null` is update-only.
-      const { healthCheck, logo, ...rest } = body;
+      const { healthCheck, logo, baseBranch, ...rest } = body;
       createProject.mutate(
         {
           body: {
             ...rest,
             ...(logo ? { logo } : {}),
             ...(healthCheck ? { healthCheck } : {}),
+            ...(baseBranch ? { baseBranch } : {}),
             id: newId,
             ...(linkCompanyId ? { companyId: linkCompanyId } : {}),
           },

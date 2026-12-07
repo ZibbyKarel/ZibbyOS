@@ -34,6 +34,8 @@ export interface ProjectBasicsBody {
   env?: Record<string, string>;
   /** NS2 F0b — draft-PR mode; omitted when `"ready"` (today's default behavior). */
   prOpenMode?: PrOpenMode;
+  /** Integration branch; `null` clears a stored one (back to the remote default), absent leaves unchanged. */
+  baseBranch?: string | null;
   /** Check-run names the PR inbox ignores for CI state; `[]` clears, absent leaves unchanged. */
   ciIgnoredChecks?: string[];
   /**
@@ -88,6 +90,8 @@ type ProjectEditValues = {
   gitRemote: string;
   /** NS2 F0b — draft-PR mode; `"ready"` (default) or `"draft"`. */
   prOpenMode: PrOpenMode;
+  /** Integration branch; empty = the remote's default branch. */
+  baseBranch: string;
   /** One ignored CI check per line. */
   ciIgnoredChecks: string;
   healthUrl: string;
@@ -139,6 +143,7 @@ export function ProjectBasicsPanel({
       category: project?.category ?? categories[0]?.name ?? "",
       gitRemote: project?.gitRemote ?? "",
       prOpenMode: project?.prOpenMode ?? "ready",
+      baseBranch: project?.baseBranch ?? "",
       ciIgnoredChecks: (project?.ciIgnoredChecks ?? []).join("\n"),
       healthUrl: project?.healthCheck?.url ?? "",
       healthIntervalSec: String(project?.healthCheck?.intervalSec ?? HEALTH_INTERVAL_DEFAULT_SEC),
@@ -206,6 +211,8 @@ export function ProjectBasicsPanel({
         budget,
         env: fromRows(envRows),
         prOpenMode: values.prOpenMode === "draft" ? "draft" : undefined,
+        // `null` only when clearing a stored branch — absent keys are dropped on the wire
+        baseBranch: values.baseBranch.trim() || (project?.baseBranch ? null : undefined),
         // `[]` only when clearing a stored list — absent keys are dropped on the wire
         ciIgnoredChecks:
           ciIgnoredChecks.length > 0
@@ -274,6 +281,13 @@ export function ProjectBasicsPanel({
               value={field.value}
             />
           )}
+        />
+
+        <FormTextInput<ProjectEditValues>
+          hint={t("fields.baseBranchHint")}
+          label={t("fields.baseBranch")}
+          name="baseBranch"
+          placeholder="develop"
         />
 
         <FormTextArea<ProjectEditValues>

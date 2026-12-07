@@ -122,12 +122,15 @@ export class ProjectsStorageService {
     // `healthCheck: null` (TODO 11) is the explicit "stop monitoring" signal —
     // same absent-vs-null distinction as the three above.
     const hasHealthCheck = "healthCheck" in patch;
-    const { companyId, teamId, logo, healthCheck, ...rest } = patch;
+    // `baseBranch: null` clears it (back to the remote default), same absent-vs-null rule.
+    const hasBaseBranch = "baseBranch" in patch;
+    const { companyId, teamId, logo, healthCheck, baseBranch, ...rest } = patch;
     const merged = ProjectSchema.parse({
       ...existing,
       ...rest,
       ...(hasCompanyId ? { companyId: companyId === null ? undefined : companyId } : {}),
       ...(hasTeamId ? { teamId: teamId === null ? undefined : teamId } : {}),
+      ...(hasBaseBranch ? { baseBranch: baseBranch === null ? undefined : baseBranch } : {}),
       ...(hasLogo ? { logo: logo === null ? undefined : logo } : {}),
       ...(hasHealthCheck ? { healthCheck: healthCheck === null ? undefined : healthCheck } : {}),
       id: existing.id,

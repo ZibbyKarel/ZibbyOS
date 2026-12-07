@@ -182,6 +182,26 @@ export const ProjectBudgetSchema = z
 export type ProjectBudget = z.infer<typeof ProjectBudgetSchema>;
 
 /**
+ * A git-ref-safe branch name: non-empty, no leading `-`, no whitespace/control chars, no `..`,
+ * none of `~^:?*[\\`, not ending in `/`, `.` or `.lock`. It lands in git/gh/glab argv.
+ */
+export const BaseBranchSchema = z
+  .string()
+  .min(1)
+  .max(200)
+  .refine(
+    (b) =>
+      !b.startsWith("-") &&
+      !/[\s\x00-\x1f\x7f~^:?*[\\]/.test(b) &&
+      !b.includes("..") &&
+      !b.includes("@{") &&
+      !b.endsWith("/") &&
+      !b.endsWith(".") &&
+      !b.endsWith(".lock"),
+    { message: "baseBranch must be a valid git branch name" },
+  );
+
+/**
  * NS2 F0b — per-project PR-opening mode. `WorkspaceService.openPr` already opens
  * the PR immediately on every `pr` output sink (Tier-2, no gate); this only
  * controls whether that PR is opened as a GitHub draft (`gh pr create --draft`)
@@ -246,6 +266,12 @@ export const ProjectSchema = z.object({
    * the merge gate.
    */
   prOpenMode: PrOpenModeSchema.optional(),
+  /**
+   * The branch this project integrates on (e.g. `develop`). Every new run branch is cut from
+   * the freshly fetched `origin/<baseBranch>` and every PR/MR ZIBBY opens targets it. Absent
+   * → the remote's default branch. A set but missing remote branch falls back to the default.
+   */
+  baseBranch: BaseBranchSchema.optional(),
   /**
    * Check-run names the PR inbox ignores when computing a PR's CI state (e.g. a review-approval
    * check that fails until the PR is approved). An entry matches a check-run name
@@ -389,6 +415,8 @@ export const UpdateProjectSchema = ProjectSchema.omit({ id: true, hasSecrets: tr
   .extend({
     companyId: z.string().optional().nullable(),
     teamId: z.string().optional().nullable(),
+    /** `null` clears the base branch (back to the remote default). */
+    baseBranch: BaseBranchSchema.optional().nullable(),
     logo: LogoInputSchema.optional().nullable(),
     healthCheck: ProjectHealthCheckSchema.optional().nullable(),
   });

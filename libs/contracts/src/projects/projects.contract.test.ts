@@ -447,6 +447,43 @@ describe("PrOpenModeSchema / Project.prOpenMode (NS2 F0b)", () => {
   });
 });
 
+describe("Project.baseBranch", () => {
+  const base = { id: "alpha", name: "Alpha", path: "~/x" };
+
+  it.each(["develop", "release/2.x", "feature/a-b_c.d"])("accepts %s", (baseBranch) => {
+    expect(ProjectSchema.parse({ ...base, baseBranch }).baseBranch).toBe(baseBranch);
+  });
+
+  it("is optional", () => {
+    expect(ProjectSchema.parse(base).baseBranch).toBeUndefined();
+  });
+
+  it.each([
+    "",
+    "-rf",
+    "has space",
+    "a..b",
+    "a~1",
+    "a^",
+    "a:b",
+    "a?",
+    "a*",
+    "a[b",
+    "a\\b",
+    "trail/",
+    "x.lock",
+    "tab\tx",
+  ])("rejects %j", (baseBranch) => {
+    expect(ProjectSchema.safeParse({ ...base, baseBranch }).success).toBe(false);
+  });
+
+  it("flows through Create and Update; Update accepts null to clear", () => {
+    expect(CreateProjectSchema.safeParse({ ...base, baseBranch: "develop" }).success).toBe(true);
+    expect(UpdateProjectSchema.safeParse({ baseBranch: "develop" }).success).toBe(true);
+    expect(UpdateProjectSchema.safeParse({ baseBranch: null }).success).toBe(true);
+  });
+});
+
 describe("ProjectPersonSchema (Phase 68 id migration)", () => {
   it("accepts a person without an id (existing on-disk shape keeps validating)", () => {
     const parsed = ProjectPersonSchema.parse({ name: "Jane Doe", role: "CTO" });

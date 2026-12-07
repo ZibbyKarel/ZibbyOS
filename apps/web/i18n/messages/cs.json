@@ -2511,6 +2511,8 @@
       "namePlaceholder": "media-vault",
       "gitRemote": "Git remote",
       "gitRemoteHint": "Git remote URL — odkud ZIBBY projekt naklonuje na dalším stroji.",
+      "baseBranch": "Základní větev",
+      "baseBranchHint": "Větev, ze které ZIBBY větví a do které otevírá PR/MR. Prázdné = výchozí větev remote.",
       "prOpenMode": "Režim otevírání PR",
       "prOpenModeHint": "PR se otevírá vždy hned (Poloautomat, bez schvalování) — tady jen volíš jeho stav při otevření. Nikdy nemění merge gate.",
       "prOpenModeReady": "Připravené",

@@ -449,6 +449,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
             runId,
             slug: title || agentId,
             ...(baseBranch ? { baseBranch } : {}),
+            ...(resolved.baseBranch ? { projectBaseBranch: resolved.baseBranch } : {}),
             // Phase 12.7: worktree OUTSIDE the repo/data tree (only the sandbox stays under cwd).
             dir: await prepareWorktreeDir(runId),
           });

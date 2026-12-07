@@ -120,6 +120,11 @@ export class WorkspaceService {
      * so the original work is continued. Missing → logged, cut from origin as usual.
      */
     baseBranch?: string;
+    /**
+     * The project's `baseBranch`: cut from the freshly fetched `origin/<it>` instead of the
+     * remote default. Missing on the remote → warned, falls back to the default.
+     */
+    projectBaseBranch?: string;
   }): Promise<Workspace> {
     const jira = jiraBranchName(opts.taskText);
     let branch = jira ?? `zibby/${opts.runId}-${sanitizeBranchSlug(opts.slug)}`;
@@ -130,7 +135,7 @@ export class WorkspaceService {
       }
       const base =
         (opts.baseBranch && (await this.resolveBranchBase(opts.projectPath, opts.baseBranch))) ||
-        (await this.resolveWorktreeBase(opts.projectPath));
+        (await this.resolveWorktreeBase(opts.projectPath, opts.projectBaseBranch));
       await exec("git", ["worktree", "add", "-b", branch, opts.dir, base.ref], {
         cwd: opts.projectPath,
         // The checkout of a large monorepo (cms4: ~65k files) takes well over the
@@ -180,7 +185,10 @@ export class WorkspaceService {
    * offline machine, still gets a working run). This is the ONLY network git call
    * `createWorktree` makes; every other call here is local and read-only.
    */
-  private async resolveWorktreeBase(projectPath: string): Promise<{ ref: string; sha: string }> {
+  private async resolveWorktreeBase(
+    projectPath: string,
+    projectBaseBranch?: string,
+  ): Promise<{ ref: string; sha: string }> {
     const fetched = await exec("git", ["fetch", "origin"], {
       cwd: projectPath,
       timeout: GIT_NETWORK_TIMEOUT_MS,
@@ -201,7 +209,24 @@ export class WorkspaceService {
       });
       return { ref: "HEAD", sha: head.stdout.trim() };
     }
-    const ref = `origin/${await this.originDefaultBranch(projectPath)}`;
+    let ref = `origin/${await this.originDefaultBranch(projectPath)}`;
+    if (projectBaseBranch) {
+      const wanted = `origin/${projectBaseBranch}`;
+      const exists = await exec("git", ["rev-parse", "--verify", "--quiet", `${wanted}^{commit}`], {
+        cwd: projectPath,
+        timeout: GIT_TIMEOUT_MS,
+      }).then(
+        () => true,
+        () => false,
+      );
+      if (exists) ref = wanted;
+      else {
+        this.log?.warn("project base branch not on origin; cutting from the default branch", {
+          projectPath,
+          baseBranch: projectBaseBranch,
+        });
+      }
+    }
     const sha = await exec("git", ["rev-parse", ref], {
       cwd: projectPath,
       timeout: GIT_TIMEOUT_MS,
@@ -404,6 +429,8 @@ export class WorkspaceService {
     bodyFile?: string;
     body?: string;
     draft?: boolean;
+    /** The project's `baseBranch`: the PR/MR target (`--base` / `--target-branch`); absent → remote default. */
+    baseBranch?: string;
     /** The project's GitLab link: open a merge request with `glab mr create` instead of `gh pr create`. */
     gitlab?: { host: string; repo: string };
   }): Promise<{ url: string } | null> {
@@ -435,6 +462,7 @@ export class WorkspaceService {
           "pr",
           "create",
           ...(opts.draft ? ["--draft"] : []),
+          ...(opts.baseBranch ? ["--base", opts.baseBranch] : []),
           "--title",
           opts.title,
           ...bodyArgs,
@@ -457,11 +485,18 @@ export class WorkspaceService {
 
   /**
    * GitLab twin of the `gh pr create` step: `glab mr create` in the worktree. Title and body go
-   * through argv (never a shell); no auto-merge / remove-source-branch / squash flags. No
-   * `--target-branch`: GitLab picks the project's default branch (as `gh pr create` lets GitHub). Throws (caught by `openPr` → soft null) when stdout has no MR URL.
+   * through argv (never a shell); no auto-merge / remove-source-branch / squash flags. `--target-branch`
+   * is passed only when the project has a `baseBranch`; otherwise GitLab picks the project's default branch. Throws (caught by `openPr` → soft null) when stdout has no MR URL.
    */
   private async openMr(
-    opts: { cwd: string; title: string; bodyFile?: string; body?: string; draft?: boolean },
+    opts: {
+      cwd: string;
+      title: string;
+      bodyFile?: string;
+      body?: string;
+      draft?: boolean;
+      baseBranch?: string;
+    },
     gitlab: { host: string; repo: string },
     branch: string,
   ): Promise<{ url: string }> {
@@ -480,6 +515,7 @@ export class WorkspaceService {
         branch,
         "--yes",
         ...(opts.draft ? ["--draft"] : []),
+        ...(opts.baseBranch ? ["--target-branch", opts.baseBranch] : []),
         "-R",
         `${gitlab.host}/${gitlab.repo}`,
       ],

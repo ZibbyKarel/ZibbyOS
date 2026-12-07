@@ -669,6 +669,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
             slug: workflowId,
             ...(input ? { taskText: input } : {}),
             ...(baseBranch ? { baseBranch } : {}),
+            ...(project.baseBranch ? { projectBaseBranch: project.baseBranch } : {}),
             // Phase 12.7: worktree OUTSIDE the repo/data tree (only artifacts stay under root).
             dir: await prepareWorktreeDir(workflowRunId),
           });
@@ -3109,6 +3110,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       title: title || run.workflowId,
       bodyFile,
       draft: project?.prOpenMode === "draft",
+      ...(project?.baseBranch ? { baseBranch: project.baseBranch } : {}),
       ...(await this.gitlabOpt(project)),
     });
     if (result) {

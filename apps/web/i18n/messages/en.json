@@ -2511,6 +2511,8 @@
       "namePlaceholder": "media-vault",
       "gitRemote": "Git remote",
       "gitRemoteHint": "Git remote URL — where ZIBBY clones the project from on another machine.",
+      "baseBranch": "Base branch",
+      "baseBranchHint": "The branch ZIBBY cuts run branches from and opens PRs/MRs into. Empty = the remote's default branch.",
       "prOpenMode": "PR open mode",
       "prOpenModeHint": "The PR always opens immediately (Semi-auto, no gate) — this only chooses its state on open. Never changes the merge gate.",
       "prOpenModeReady": "Ready",

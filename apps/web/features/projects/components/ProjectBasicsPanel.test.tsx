@@ -288,6 +288,40 @@ describe("ProjectBasicsPanel ciIgnoredChecks field", () => {
   });
 });
 
+describe("ProjectBasicsPanel baseBranch field", () => {
+  it("saves the trimmed branch, undefined when empty, and null when clearing a stored one", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    const { unmount } = render(<ProjectBasicsPanel isNew categories={[]} onSave={onSave} />);
+    await user.type(screen.getByPlaceholderText("media-vault"), "A");
+    await user.type(screen.getByLabelText("Základní větev"), " develop ");
+    await user.click(screen.getByTestId("save-basics"));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ baseBranch: "develop" }));
+    unmount();
+
+    const onSave2 = vi.fn();
+    const { unmount: unmount2 } = render(
+      <ProjectBasicsPanel
+        categories={[]}
+        isNew={false}
+        onSave={onSave2}
+        project={{ id: "alpha", name: "Alpha", path: "~/a", baseBranch: "develop" }}
+      />,
+    );
+    expect(screen.getByLabelText("Základní větev")).toHaveValue("develop");
+    await user.clear(screen.getByLabelText("Základní větev"));
+    await user.click(screen.getByTestId("save-basics"));
+    expect(onSave2).toHaveBeenCalledWith(expect.objectContaining({ baseBranch: null }));
+    unmount2();
+
+    const onSave3 = vi.fn();
+    render(<ProjectBasicsPanel isNew categories={[]} onSave={onSave3} />);
+    await user.type(screen.getByPlaceholderText("media-vault"), "B");
+    await user.click(screen.getByTestId("save-basics"));
+    expect(onSave3).toHaveBeenCalledWith(expect.objectContaining({ baseBranch: undefined }));
+  });
+});
+
 describe("ProjectBasicsPanel gitRemote field (Phase 77)", () => {
   it("seeds the field from the existing project", () => {
     render(

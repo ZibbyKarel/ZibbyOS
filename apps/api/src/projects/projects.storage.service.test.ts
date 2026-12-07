@@ -86,6 +86,17 @@ describe("ProjectsStorageService", () => {
       expect(updated.teamId).toBeUndefined();
     });
 
+    it("sets, clears (null) and preserves baseBranch", async () => {
+      await service.create(base);
+      expect((await service.update("media-vault", { baseBranch: "develop" })).baseBranch).toBe(
+        "develop",
+      );
+      expect((await service.update("media-vault", { name: "x" })).baseBranch).toBe("develop");
+      expect(
+        (await service.update("media-vault", { baseBranch: null })).baseBranch,
+      ).toBeUndefined();
+    });
+
     it("leaves teamId untouched when the patch omits the key entirely", async () => {
       await service.create({ ...base, teamId: "devrel" });
       const updated = await service.update("media-vault", { name: "x" });

@@ -424,6 +424,48 @@ describe("WorkspaceService — fetch-origin base (Phase 76)", () => {
     expect(await git(repo, "status", "--porcelain")).toBe("");
   });
 
+  it("cuts from origin/<projectBaseBranch> when it exists on origin", async () => {
+    await cloneAndCommit(origin, repo, "initial");
+    await git(repo, "checkout", "-b", "develop");
+    await fs.writeFile(path.join(repo, "dev.txt"), "dev", "utf8");
+    await git(repo, "add", "-A");
+    await git(repo, "commit", "-m", "dev");
+    await git(repo, "push", "origin", "develop");
+    const developHead = await git(repo, "rev-parse", "HEAD");
+    await git(repo, "checkout", "main");
+
+    const svc = new WorkspaceService(fakeLogger as never);
+    const dir = path.join(runDir, "worktree");
+    const ws = await svc.createWorktree({
+      projectPath: repo,
+      runId: "r-base",
+      slug: "s",
+      dir,
+      projectBaseBranch: "develop",
+    });
+    expect(ws.baseRef).toBe(developHead);
+    expect(await git(dir, "rev-parse", "HEAD")).toBe(developHead);
+  });
+
+  it("warns and cuts from the default branch when projectBaseBranch is not on origin", async () => {
+    const mainHead = await cloneAndCommit(origin, repo, "initial");
+    const child = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
+    const svc = new WorkspaceService({ child: () => child } as never);
+    const dir = path.join(runDir, "worktree");
+    const ws = await svc.createWorktree({
+      projectPath: repo,
+      runId: "r-base-missing",
+      slug: "s",
+      dir,
+      projectBaseBranch: "nope",
+    });
+    expect(ws.baseRef).toBe(mainHead);
+    expect(child.warn).toHaveBeenCalledWith(
+      expect.stringMatching(/base branch not on origin/),
+      expect.anything(),
+    );
+  });
+
   it("degrades gracefully when the project has no origin remote configured at all", async () => {
     // No `origin` remote at all (a bare local-only repo, e.g. a freshly `git init`ed
     // project never pushed anywhere) — `git fetch origin` fails immediately.
@@ -511,6 +553,14 @@ describe("WorkspaceService.openPr — draft mode (NS2 F0b)", () => {
     expect(ghArgs).toContain("--draft");
   });
 
+  it("passes --base to gh pr create only when baseBranch is set", async () => {
+    const svc = new WorkspaceService(fakeLogger as never);
+    await svc.openPr({ cwd: repo, branch: "main", title: "t", body: "b", baseBranch: "develop" });
+    expect(ghArgs).toEqual(expect.arrayContaining(["--base", "develop"]));
+    await svc.openPr({ cwd: repo, branch: "main", title: "t", body: "b" });
+    expect(ghArgs).not.toContain("--base");
+  });
+
   it("omits --draft when draft is false/absent (today's ready-for-review default)", async () => {
     const svc = new WorkspaceService(fakeLogger as never);
     await svc.openPr({ cwd: repo, branch: "main", title: "t", body: "b" });
@@ -586,6 +636,19 @@ describe("WorkspaceService.openPr — GitLab merge request", () => {
     await svc.openPr({ cwd: repo, branch: "main", title: "t", body: "b", draft: true, gitlab });
     expect(glabArgs).toContain("--draft");
     expect(glabArgs?.join(" ")).not.toMatch(/auto-merge|remove-source-branch|squash|target-branch/);
+  });
+
+  it("passes --target-branch only when baseBranch is set", async () => {
+    const svc = new WorkspaceService(fakeLogger as never);
+    await svc.openPr({
+      cwd: repo,
+      branch: "main",
+      title: "t",
+      body: "b",
+      gitlab,
+      baseBranch: "develop",
+    });
+    expect(glabArgs).toEqual(expect.arrayContaining(["--target-branch", "develop"]));
   });
 
   it("soft-fails to null when glab prints no MR url", async () => {

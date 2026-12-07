@@ -59,6 +59,7 @@ company-merged "effective" context.
   autonomy_policy?: ProjectAutonomyPolicy;  // can only HARDEN the gate floor
   companyId?: string;           // Phase 68 link — see resolved-project.service.ts
   gitRemote?: string;           // Phase 76 clone source, validated (see below)
+  baseBranch?: string;           // integration branch: runs are cut from origin/<it>, PRs/MRs target it; absent = remote default; PATCH `null` clears
   web?: { url: string };        // TODO 13 web-project marker; http(s) only — gates `requires: ["web"]` workflows
   healthCheck?: { url: string; intervalSec: number }; // TODO 11 — polled health URL, http(s) only, 30–3600 s (default 300); see project-health.md
   ciIgnoredChecks?: string[];    // check-run names the PR inbox ignores for CI state (max 50 × 1–200 chars); exact case-insensitive match, `/regex/` = case-insensitive regex (invalid → matches nothing)

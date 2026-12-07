@@ -1034,7 +1034,8 @@ is the one outbound git step ZIBBY takes autonomously.
   - `file` is delivered immediately (Tier-1), the outcome is written normally.
   - `pr` **commits** the branch (`checkpoint` — `git add -A && commit`, owned by the
     system, independent of the agent; commit ≠ push), then **pushes from `repoPath` and
-    runs `gh pr create` immediately** (the branch ref survives worktree cleanup). The
+    runs `gh pr create` immediately** (the branch ref survives worktree cleanup), with
+    `--base` / `--target-branch` set to the project's `baseBranch` when it has one. The
     outcome carries `pr: { url, additions, deletions }` (line totals from
     `git diff --numstat`); the run detail's "Výstup úkolu" surface shows just the PR
     link and the coloured `+/−` totals. A failed push is a soft no-op (the work stays

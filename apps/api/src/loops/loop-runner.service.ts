@@ -218,6 +218,7 @@ export class LoopRunnerService implements OnModuleInit {
             projectPath: local.path,
             runId: loopRunId,
             slug: title || loopId,
+            ...(resolved.baseBranch ? { projectBaseBranch: resolved.baseBranch } : {}),
             // Phase 12.7: the worktree lives OUTSIDE the repo/data tree; only forensic
             // artifacts stay under `root` (= LOOP_RUNS_DIR/<id>).
             dir: await prepareWorktreeDir(loopRunId),

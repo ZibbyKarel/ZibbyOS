@@ -960,6 +960,7 @@ export class TaskOutputService implements OnModuleInit {
       body: summary.trim(),
       // NS2 F0b — per-project draft PR mode; absent/`"ready"` keeps today's behavior.
       draft: project?.prOpenMode === "draft",
+      ...(project?.baseBranch ? { baseBranch: project.baseBranch } : {}),
       ...(await this.gitlabOpt(project)),
     });
     if (!result) {
@@ -1004,15 +1005,19 @@ export class TaskOutputService implements OnModuleInit {
 
       let note: string;
       if (decision === "approved") {
-        // Legacy gated-resolve path (pre-Tier-2-unify parked approval) — no
-        // project available here (only `pendingOutput`'s repoPath/branch survive
-        // the park), so `prOpenMode` can't be resolved; stays `"ready"` (NS2 F0b
-        // out of scope for this path).
+        // Legacy gated-resolve path (pre-Tier-2-unify parked approval) — only
+        // `pendingOutput`'s repoPath/branch survive the park, so `prOpenMode` can't be
+        // resolved; stays `"ready"` (NS2 F0b out of scope). The task's project is still
+        // looked up for its `baseBranch` so the PR targets the right branch.
+        const project = task.projectId
+          ? await this.projects.get(task.projectId).catch(() => null)
+          : null;
         const result = await this.workspace.openPr({
           cwd: po.repoPath,
           branch: po.branch,
           title: po.title,
           body: po.body,
+          ...(project?.baseBranch ? { baseBranch: project.baseBranch } : {}),
         });
         note = result
           ? `PR otevřen: ${result.url}`

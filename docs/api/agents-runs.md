@@ -174,6 +174,7 @@ Details: [runner.md](./runner.md#restart-survival-init).
 For project-targeted runs, a git worktree is created:
 
 - Branch: `zibby/<runId>-<slug>`
+- Cut from the freshly fetched `origin/<project.baseBranch>` (fallback: the remote default branch); a PR/MR opened from the run targets `project.baseBranch` too.
 - Namespace `apps/api/src/workspace/` manages the lifecycle (create / cleanup) — see `docs/api/workspace.md`.
 
 ## AgentRunnerService
