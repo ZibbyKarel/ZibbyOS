@@ -6031,11 +6031,11 @@
   },
   "instanceAuth": {
     "title": "Odemkni ZibbyOS",
-    "description": "Tenhle prohlížeč ještě nemá přístupový token. Na Macu otevři Nastavení → Přístup a oznámení, zkopíruj token a vlož ho sem.",
+    "description": "Tenhle prohlížeč ještě nemá přístupový token. Na Macu otevři Nastavení → Přístup a oznámení, zkopíruj token a vlož ho sem. Pokud je zamčená i aplikace na Macu, spusť na Macu v Terminálu cat ~/.config/zibby/instance-token a vlož výsledek.",
     "machine": "Počítač: {name}",
     "label": "Přístupový token",
     "submit": "Odemknout",
-    "invalid": "Token nesedí. Zkopíruj ho znovu na Macu v Nastavení → Přístup a oznámení.",
+    "invalid": "Token nesedí. Zkopíruj ho znovu na Macu v Nastavení → Přístup a oznámení, nebo spusť na Macu v Terminálu cat ~/.config/zibby/instance-token a vlož výsledek.",
     "failed": "Odemknutí se nepovedlo. Zkontroluj, že ZibbyOS na Macu běží, a zkus to znovu."
   }
 }

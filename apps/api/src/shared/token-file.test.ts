@@ -1,4 +1,12 @@
-import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -25,6 +33,21 @@ describe("readOrCreateTokenFile", () => {
     chmodSync(file, 0o644);
     expect(readOrCreateTokenFile(file)).toBe("existing-token");
     expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  it.each([
+    ["0-byte", ""],
+    ["whitespace-only", "  \n\t\n"],
+  ])("regenerates a %s file (0600) instead of failing closed forever", (_label, content) => {
+    const file = join(dir, "some-token");
+    writeFileSync(file, content);
+    chmodSync(file, 0o644);
+    const token = readOrCreateTokenFile(file);
+    expect(token).toMatch(/^[0-9a-f]{64}$/);
+    expect(readFileSync(file, "utf8").trim()).toBe(token);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(readOrCreateTokenFile(file)).toBe(token);
+    expect(readdirSync(dir)).toEqual(["some-token"]); // no temp file left behind
   });
 
   it("returns null when the file cannot be created", () => {

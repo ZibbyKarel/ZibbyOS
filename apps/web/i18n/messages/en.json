@@ -6031,11 +6031,11 @@
   },
   "instanceAuth": {
     "title": "Unlock ZibbyOS",
-    "description": "This browser has no access token yet. On the Mac, open Settings → Access & notifications, copy the token and paste it here.",
+    "description": "This browser has no access token yet. On the Mac, open Settings → Access & notifications, copy the token and paste it here. If the Mac app is locked too, run cat ~/.config/zibby/instance-token in Terminal on the Mac and paste the result.",
     "machine": "Computer: {name}",
     "label": "Access token",
     "submit": "Unlock",
-    "invalid": "That token doesn't match. Copy it again on the Mac in Settings → Access & notifications.",
+    "invalid": "That token doesn't match. Copy it again on the Mac in Settings → Access & notifications, or run cat ~/.config/zibby/instance-token in Terminal on the Mac and paste the result.",
     "failed": "Unlocking failed. Check that ZibbyOS is running on the Mac and try again."
   }
 }

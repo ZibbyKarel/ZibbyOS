@@ -83,6 +83,19 @@ cookies into the page's inline RSC debug payload. `Path=/api` keeps the instance
 away from the Next server today, but a dev server is not a surface to expose to another
 device.
 
+## Recovery
+
+- **Locked out, the app included.** Run `cat ~/.config/zibby/instance-token` in Terminal on
+  the Mac and paste the result into Unlock. The Unlock copy says this too, because Settings
+  sits behind the same gate.
+- **Bad or unwanted token file.** Delete the file (`rm ~/.config/zibby/instance-token`) or
+  replace its contents, then restart the API (quit and reopen the app, or restart
+  `pnpm api:dev`). A missing file is created at boot; an empty or whitespace-only file is
+  replaced at boot with a fresh token. Every browser and phone then shows Unlock once and
+  needs the new token; the desktop app picks it up on its own after the restart.
+- **`ZIBBY_INSTANCE_TOKEN` set.** The env value wins over the file. Change or unset it for
+  both the packaged and the dev API, then restart.
+
 ## Not covered
 
 - **`/docs` (swagger) stays open.** It is express middleware outside the Nest guards and
@@ -112,6 +125,15 @@ device.
   localhost listener hands that listener the token. This is inside the same-OS-user
   ceiling above: such an agent can read the token file anyway, and the token only
   restores pre-#39 access; the operator token still gates the inner layer.
+- **Cross-port form CSRF on `localhost`.** `SameSite=Strict` stops cross-site requests,
+  but every `http://localhost:*` page is same-site. Any page the operator's browser opens on
+  another localhost port (a local dev server, an agent-run listener) can submit a plain
+  urlencoded `<form method="post">` to the API, for example `POST /api/tasks` with only
+  `text`. The cookie rides along and the urlencoded body parser accepts it. CORS does not
+  help, because a simple form POST needs no preflight and the attacker does not need to read
+  the response. This sits inside the same-OS-user ceiling and is strictly narrower than
+  before #39 (fully open). A possible hardening is to reject non-GET requests whose `Origin`
+  is present and not in `CORS_ORIGIN`, or to refuse non-JSON bodies on contract routes.
 - One token per `localhost`. Because cookies ignore ports, the packaged app (4333) and
   the dev API (3333) must resolve the same token, which they do by default (the
   per-user file). Setting `ZIBBY_INSTANCE_TOKEN` for only one of them (for example in

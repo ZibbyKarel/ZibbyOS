@@ -6,6 +6,8 @@ import { renderWithProviders as render, screen } from "../../../test/render";
 import { InstanceAuthGate } from "./InstanceAuthGate";
 import { UnlockScreen, UnlockScreenTestId } from "./UnlockScreen";
 
+const RECOVERY = "cat ~/.config/zibby/instance-token";
+
 const mutate = vi.fn();
 let health: { data?: { instance?: { name: string | null } } } = {};
 let mutation: { mutate: typeof mutate; isPending: boolean; isError: boolean; error: unknown } = {
@@ -33,6 +35,8 @@ describe("UnlockScreen", () => {
     render(<UnlockScreen />);
     expect(screen.getByText(cs.instanceAuth.title)).toBeInTheDocument();
     expect(screen.getByText(cs.instanceAuth.description)).toBeInTheDocument();
+    // The recovery path must not sit behind the gate (Settings is locked too).
+    expect(screen.getByText(cs.instanceAuth.description)).toHaveTextContent(RECOVERY);
     expect(screen.getByTestId(UnlockScreenTestId.Machine)).toHaveTextContent("Počítač: Kancelář");
   });
 
@@ -63,6 +67,7 @@ describe("UnlockScreen", () => {
     };
     render(<UnlockScreen />);
     expect(screen.getByTestId(UnlockScreenTestId.Error)).toHaveTextContent(cs.instanceAuth.invalid);
+    expect(screen.getByTestId(UnlockScreenTestId.Error)).toHaveTextContent(RECOVERY);
   });
 
   it.each([
