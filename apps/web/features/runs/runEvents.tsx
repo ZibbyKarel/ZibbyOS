@@ -115,7 +115,7 @@ export function RunEventsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!API_URL || typeof EventSource === "undefined") return;
-    const source = new EventSource(`${API_URL}/api/events`);
+    const source = new EventSource(`${API_URL}/api/events`, { withCredentials: true });
 
     // todo-17: events emitted while the stream was down are lost (no replay), and polling
     // stops again the moment it reopens — so a reopen refetches the event-driven state. Not

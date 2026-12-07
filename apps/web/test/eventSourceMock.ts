@@ -14,13 +14,16 @@ export class MockEventSource {
   static instances: MockEventSource[] = [];
 
   readonly url: string;
+  /** `init.withCredentials` — must be true so the HttpOnly instance cookie rides along. */
+  readonly withCredentials: boolean;
   onmessage: ((event: { data: string }) => void) | null = null;
   onerror: ((event: unknown) => void) | null = null;
   onopen: ((event: unknown) => void) | null = null;
   closed = false;
 
-  constructor(url: string) {
+  constructor(url: string, init?: { withCredentials?: boolean }) {
     this.url = url;
+    this.withCredentials = init?.withCredentials ?? false;
     MockEventSource.instances.push(this);
   }
 

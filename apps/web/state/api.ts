@@ -34,5 +34,7 @@ export const apiClient = initTsrReactQuery(appContract, {
     // Function-valued so the token pasted in Settings applies without a reload.
     [OPERATOR_TOKEN_HEADER]: () => readOperatorToken(),
   },
+  // Sends the HttpOnly instance-token cookie (todo-39); the API's CORS allows credentials.
+  credentials: "include",
   validateResponse: true,
 });

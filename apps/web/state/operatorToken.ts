@@ -1,3 +1,5 @@
+import { isInstanceTokenError } from "./instanceAuth";
+
 export const OPERATOR_TOKEN_STORAGE_KEY = "zibby.operatorToken";
 
 /** The operator-only credential that lets this browser decide approvals; empty when unset. */
@@ -21,7 +23,14 @@ export function writeOperatorToken(value: string): void {
   }
 }
 
-/** True for the API's 401 on a guarded write (ts-rest throws `{ status, body }`). */
+/** True for the API's 401 on a guarded write (ts-rest throws `{ status, body }`); never the
+ *  instance-token 401, which the Unlock screen owns. */
 export function isOperatorTokenError(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "status" in error && error.status === 401;
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    error.status === 401 &&
+    !isInstanceTokenError(error)
+  );
 }

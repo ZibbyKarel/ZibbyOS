@@ -37,7 +37,11 @@ describe("useUploadTaskAttachmentsMutation", () => {
     await waitFor(() => expect(result.current.data).toEqual(body));
     expect(global.fetch).toHaveBeenCalledWith(
       "http://api.test/api/tasks/attachments",
-      expect.objectContaining({ method: "POST", body: expect.any(FormData) }),
+      expect.objectContaining({
+        method: "POST",
+        body: expect.any(FormData),
+        credentials: "include",
+      }),
     );
   });
 

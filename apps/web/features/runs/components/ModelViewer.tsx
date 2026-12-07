@@ -54,14 +54,15 @@ export function ModelViewer({ url, format }: ModelViewerProps) {
         let object: import("three").Object3D;
         if (format === "stl") {
           const { STLLoader } = await import("three/examples/jsm/loaders/STLLoader.js");
-          const geometry = await new STLLoader().loadAsync(url);
+          // The model URL is an API route: send the instance cookie.
+          const geometry = await new STLLoader().setWithCredentials(true).loadAsync(url);
           object = new THREE.Mesh(
             geometry,
             new THREE.MeshStandardMaterial({ color: 0xb8c4d6, roughness: 0.6 }),
           );
         } else {
           const { ThreeMFLoader } = await import("three/examples/jsm/loaders/3MFLoader.js");
-          object = await new ThreeMFLoader().loadAsync(url);
+          object = await new ThreeMFLoader().setWithCredentials(true).loadAsync(url);
         }
         scene.add(object);
         const box = new THREE.Box3().setFromObject(object);

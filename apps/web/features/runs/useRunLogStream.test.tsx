@@ -34,6 +34,7 @@ describe("useStageRunLogStream (N1 — a live stage log is a stream, not a poll)
     expect(mock.last().url).toBe(
       "http://localhost:3333/api/tasks/runs/delivery_1/stages/build/logs/stream",
     );
+    expect(mock.last().withCredentials).toBe(true);
     act(() => {
       mock.last().emitOpen();
       mock.last().emit({ content: "line 1\n", nextOffset: 7, done: false });
@@ -66,7 +67,7 @@ describe("useStageRunLogStream (N1 — a live stage log is a stream, not a poll)
     await waitFor(() => expect(result.current.text).toBe("polled\n"));
     expect(fetchMock).toHaveBeenCalledWith(
       "http://localhost:3333/api/tasks/runs/delivery_1/stages/build/logs?offset=0",
-      expect.anything(),
+      expect.objectContaining({ credentials: "include" }),
     );
     expect(result.current.done).toBe(true);
   });

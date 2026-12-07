@@ -97,6 +97,7 @@ interface DictationStreamDeps {
 async function uploadChunk(id: string, chunk: Blob): Promise<void> {
   const res = await fetch(`${API_URL}/api/speech/dictation/${id}/audio`, {
     method: "POST",
+    credentials: "include",
     headers: {
       "content-type": "application/octet-stream",
       [OPERATOR_TOKEN_HEADER]: readOperatorToken(),
@@ -123,7 +124,9 @@ function openDictationStream(deps: DictationStreamDeps): DictationStream {
   const idPromise = deps.startSession({ mimeType: deps.mimeType, language: deps.language });
   let queue: Promise<void> = idPromise.then((id) => {
     if (closed || typeof EventSource === "undefined") return;
-    source = new EventSource(`${API_URL}/api/speech/dictation/${id}/events`);
+    source = new EventSource(`${API_URL}/api/speech/dictation/${id}/events`, {
+      withCredentials: true,
+    });
     source.onmessage = (event) => {
       try {
         const update = JSON.parse(event.data) as { text: string; final: boolean };

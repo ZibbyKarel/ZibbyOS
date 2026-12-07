@@ -2045,6 +2045,13 @@
         "body": "Odstraní službu a její vygenerovaný Playwright MCP server. Profil prohlížeče „{profile}“ a přihlášení zůstanou na disku.",
         "failed": "Smazání se nezdařilo."
       }
+    },
+    "instanceAccess": {
+      "title": "Přístup k tomuhle počítači",
+      "description": "Každý prohlížeč a telefon potřebuje přístupový token. Aplikace na Macu ho má automaticky. Na telefonu ho jednou vlož na obrazovce Odemknout.",
+      "copy": "Zkopírovat token",
+      "copied": "Zkopírováno",
+      "note": "Token je v souboru ~/.config/zibby/instance-token. Neposílej ho nikomu."
     }
   },
   "runs": {
@@ -6020,5 +6027,13 @@
     "description": "Podle názvu poznáš, na který počítač se díváš. Později ho změníš v Nastavení → Stroj.",
     "label": "Název počítače",
     "save": "Uložit"
+  },
+  "instanceAuth": {
+    "title": "Odemkni ZibbyOS",
+    "description": "Tenhle prohlížeč ještě nemá přístupový token. Na Macu otevři Nastavení → Přístup a oznámení, zkopíruj token a vlož ho sem.",
+    "machine": "Počítač: {name}",
+    "label": "Přístupový token",
+    "submit": "Odemknout",
+    "invalid": "Token nesedí. Zkopíruj ho znovu na Macu v Nastavení → Přístup a oznámení."
   }
 }

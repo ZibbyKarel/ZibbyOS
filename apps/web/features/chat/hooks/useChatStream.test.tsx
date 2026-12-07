@@ -30,6 +30,7 @@ describe("useChatStream", () => {
     renderHook(() => useChatStream("c1"));
     expect(mock.instances()).toHaveLength(1);
     expect(mock.last().url).toContain("/api/chat/stream?conversationId=c1");
+    expect(mock.last().withCredentials).toBe(true);
   });
 
   it("accumulates deltas into the in-progress assistant text", () => {

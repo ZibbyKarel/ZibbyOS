@@ -22,7 +22,7 @@ export function useChatFileTextQuery(fileId: string, enabled = true) {
     // The file can be edited between views: always refetch when it is shown again.
     staleTime: 0,
     queryFn: async () => {
-      const res = await fetch(chatFileUrl(fileId));
+      const res = await fetch(chatFileUrl(fileId), { credentials: "include" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       // ponytail: reads the whole body before cutting it; stream with a reader if huge files show up.
       const text = await res.text();

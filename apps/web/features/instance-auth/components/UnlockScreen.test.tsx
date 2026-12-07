@@ -1,0 +1,94 @@
+import userEvent from "@testing-library/user-event";
+import { INSTANCE_TOKEN_ERROR_CODE } from "@zibby/contracts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import cs from "../../../i18n/messages/cs.json";
+import { renderWithProviders as render, screen } from "../../../test/render";
+import { InstanceAuthGate } from "./InstanceAuthGate";
+import { UnlockScreen, UnlockScreenTestId } from "./UnlockScreen";
+
+const mutate = vi.fn();
+let health: { data?: { instance?: { name: string | null } } } = {};
+let mutation: { mutate: typeof mutate; isPending: boolean; isError: boolean } = {
+  mutate,
+  isPending: false,
+  isError: false,
+};
+let session: { isPending: boolean; error: unknown } = { isPending: false, error: null };
+
+vi.mock("../../health", () => ({ useHealthQuery: () => health }));
+vi.mock("../mutations", () => ({ useCreateInstanceSessionMutation: () => mutation }));
+vi.mock("../queries", () => ({ useInstanceSessionQuery: () => session }));
+
+beforeEach(() => {
+  mutate.mockReset();
+  health = {};
+  mutation = { mutate, isPending: false, isError: false };
+  session = { isPending: false, error: null };
+});
+
+describe("UnlockScreen", () => {
+  it("renders title, description and the machine name from health", () => {
+    health = { data: { instance: { name: "Kancelář" } } };
+    render(<UnlockScreen />);
+    expect(screen.getByText(cs.instanceAuth.title)).toBeInTheDocument();
+    expect(screen.getByText(cs.instanceAuth.description)).toBeInTheDocument();
+    expect(screen.getByTestId(UnlockScreenTestId.Machine)).toHaveTextContent("Počítač: Kancelář");
+  });
+
+  it("has no machine line without an instance name", () => {
+    health = { data: { instance: { name: null } } };
+    render(<UnlockScreen />);
+    expect(screen.queryByTestId(UnlockScreenTestId.Machine)).toBeNull();
+  });
+
+  it("keeps submit disabled while the input is empty", () => {
+    render(<UnlockScreen />);
+    expect(screen.getByTestId(UnlockScreenTestId.Submit)).toBeDisabled();
+  });
+
+  it("submits the trimmed token in the header", async () => {
+    render(<UnlockScreen />);
+    await userEvent.type(screen.getByTestId(UnlockScreenTestId.Input), " tok ");
+    await userEvent.click(screen.getByTestId(UnlockScreenTestId.Submit));
+    expect(mutate).toHaveBeenCalledWith({ headers: { "x-zibby-instance-token": "tok" } });
+  });
+
+  it("shows the invalid message on a mutation error", () => {
+    mutation = { mutate, isPending: false, isError: true };
+    render(<UnlockScreen />);
+    expect(screen.getByTestId(UnlockScreenTestId.Error)).toHaveTextContent(cs.instanceAuth.invalid);
+  });
+});
+
+describe("InstanceAuthGate", () => {
+  const app = <span data-testid="app">app</span>;
+
+  it("renders the unlock screen, not the app, on an instance 401", () => {
+    session = {
+      isPending: false,
+      error: { status: 401, body: { message: "x", code: INSTANCE_TOKEN_ERROR_CODE } },
+    };
+    render(<InstanceAuthGate>{app}</InstanceAuthGate>);
+    expect(screen.getByTestId(UnlockScreenTestId.Root)).toBeInTheDocument();
+    expect(screen.queryByTestId("app")).toBeNull();
+  });
+
+  it("renders the app when the session check succeeds", () => {
+    render(<InstanceAuthGate>{app}</InstanceAuthGate>);
+    expect(screen.getByTestId("app")).toBeInTheDocument();
+    expect(screen.queryByTestId(UnlockScreenTestId.Root)).toBeNull();
+  });
+
+  it("renders the app on a network error (the offline UI applies)", () => {
+    session = { isPending: false, error: new TypeError("Failed to fetch") };
+    render(<InstanceAuthGate>{app}</InstanceAuthGate>);
+    expect(screen.getByTestId("app")).toBeInTheDocument();
+  });
+
+  it("renders nothing while the session check is pending", () => {
+    session = { isPending: true, error: null };
+    render(<InstanceAuthGate>{app}</InstanceAuthGate>);
+    expect(screen.queryByTestId("app")).toBeNull();
+    expect(screen.queryByTestId(UnlockScreenTestId.Root)).toBeNull();
+  });
+});

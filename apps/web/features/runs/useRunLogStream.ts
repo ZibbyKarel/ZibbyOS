@@ -92,6 +92,7 @@ function useLogTail(logsBase: string | null): { text: string; done: boolean } {
       const poll = async () => {
         try {
           const res = await fetch(`${logsBase}?offset=${offset}`, {
+            credentials: "include",
             headers: { accept: "application/json" },
           });
           if (!active || !res.ok) return;
@@ -109,7 +110,7 @@ function useLogTail(logsBase: string | null): { text: string; done: boolean } {
         startPolling();
         return;
       }
-      source = new EventSource(`${logsBase}/stream`);
+      source = new EventSource(`${logsBase}/stream`, { withCredentials: true });
       source.onopen = () => {
         opened = true;
       };

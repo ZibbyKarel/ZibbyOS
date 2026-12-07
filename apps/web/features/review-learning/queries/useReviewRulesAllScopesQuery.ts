@@ -4,7 +4,9 @@ import { API_URL } from "../../../state/api";
 import { getReviewRulesQueryKey } from "./useReviewRulesQuery";
 
 async function fetchScope(scope: string): Promise<ReviewRule[]> {
-  const res = await fetch(`${API_URL}/api/review-rules?scope=${encodeURIComponent(scope)}`);
+  const res = await fetch(`${API_URL}/api/review-rules?scope=${encodeURIComponent(scope)}`, {
+    credentials: "include",
+  });
   if (!res.ok) return [];
   return (await res.json()) as ReviewRule[];
 }

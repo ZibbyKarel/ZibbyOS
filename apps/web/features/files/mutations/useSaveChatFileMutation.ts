@@ -12,6 +12,7 @@ export function useSaveChatFileMutation(fileId: string) {
     mutationFn: async (text: string) => {
       const res = await fetch(chatFileUrl(fileId), {
         method: "PUT",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
       });

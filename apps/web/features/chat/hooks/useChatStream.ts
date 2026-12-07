@@ -144,6 +144,7 @@ export function useChatStream(
 
     const source = new EventSource(
       `${API_URL}/api/chat/stream?conversationId=${encodeURIComponent(conversationId)}`,
+      { withCredentials: true },
     );
 
     source.onmessage = (event) => {

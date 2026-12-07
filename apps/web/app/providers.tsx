@@ -7,6 +7,7 @@ import { useSystemConfigQuery } from "../features/system";
 import { apiClient } from "../state/api";
 import { AppearanceProvider } from "../state/appearance";
 import { RunEventsProvider } from "../features/runs/runEvents";
+import { InstanceAuthGate } from "../features/instance-auth";
 import { BootSplash } from "../components/layout/BootSplash/BootSplash";
 import { BrandFavicon } from "../features/brand/BrandFavicon";
 import { Toaster } from "../components/Toaster/Toaster";
@@ -43,20 +44,23 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={client}>
       <apiClient.ReactQueryProvider>
-        <RunEventsProvider>
-          {/* ZB-01/O-01/D-014: light is the default theme (was dark-only); a
+        {/* todo-39: an unpaired browser sees Unlock; nothing else (incl. /api/events) mounts. */}
+        <InstanceAuthGate>
+          <RunEventsProvider>
+            {/* ZB-01/O-01/D-014: light is the default theme (was dark-only); a
               first-run browser with no stored choice and no matchMedia read
               falls back to light via `ThemeScript`'s `fallback` (root layout).
               ZB-11: `AppearanceProvider` owns the live `ThemeChoice` +
               reduced-motion state (`/system/settings/appearance` reads and
               writes both via `useAppearance()`) and wraps `DesignSystemProvider`
               itself so the resolved choice always drives the token swap. */}
-          <DensityAppearance>
-            <BootSplash>{children}</BootSplash>
-            <BrandFavicon />
-            <Toaster />
-          </DensityAppearance>
-        </RunEventsProvider>
+            <DensityAppearance>
+              <BootSplash>{children}</BootSplash>
+              <BrandFavicon />
+              <Toaster />
+            </DensityAppearance>
+          </RunEventsProvider>
+        </InstanceAuthGate>
       </apiClient.ReactQueryProvider>
     </QueryClientProvider>
   );

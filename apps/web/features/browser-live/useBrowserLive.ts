@@ -38,6 +38,7 @@ export function useBrowserLive(profile = "chat"): BrowserLiveState {
     if (!API_URL || typeof EventSource === "undefined") return;
     const source = new EventSource(
       `${API_URL}/api/browser/live/stream?profile=${encodeURIComponent(profile)}`,
+      { withCredentials: true },
     );
     source.onmessage = (message) => {
       try {

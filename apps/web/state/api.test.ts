@@ -41,3 +41,9 @@ it("sends an empty header (server answers 401) when no token is stored", async (
   await apiClient.approvals.approveApproval.mutate({ params: { id: "a1" }, body: {} });
   expect(sentHeaders().get(OPERATOR_TOKEN_HEADER) ?? "").toBe("");
 });
+
+it("sends credentials so the HttpOnly instance cookie rides along", async () => {
+  const apiClient = await loadClient();
+  await apiClient.approvals.approveApproval.mutate({ params: { id: "a1" }, body: {} });
+  expect((fetchMock.mock.calls[0]?.[1] as RequestInit).credentials).toBe("include");
+});

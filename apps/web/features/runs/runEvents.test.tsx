@@ -48,6 +48,11 @@ describe("RunEventsProvider — SSE-driven invalidation (N1)", () => {
     mock.restore();
   });
 
+  it("opens /api/events with credentials (the instance cookie)", () => {
+    expect(mock.last().url).toMatch(/\/api\/events$/);
+    expect(mock.last().withCredentials).toBe(true);
+  });
+
   it("an automation-fires event refreshes the automations list and that automation's fires (todo-4)", () => {
     act(() => {
       mock

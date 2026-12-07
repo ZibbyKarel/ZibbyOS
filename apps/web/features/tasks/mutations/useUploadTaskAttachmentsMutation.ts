@@ -23,6 +23,7 @@ export function useUploadTaskAttachmentsMutation() {
       for (const file of files) form.append("files", file, file.name);
       const res = await fetch(`${API_URL}/api/tasks/attachments`, {
         method: "POST",
+        credentials: "include",
         body: form,
       });
       if (!res.ok) throw new Error(`Upload failed (${res.status})`);

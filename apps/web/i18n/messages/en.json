@@ -2045,6 +2045,13 @@
         "body": "Removes the service and its generated Playwright MCP server. The browser profile “{profile}” and its sign-in stay on disk.",
         "failed": "Deleting failed."
       }
+    },
+    "instanceAccess": {
+      "title": "Access to this computer",
+      "description": "Every browser and phone needs the access token. The Mac app has it automatically. On a phone, paste it once on the Unlock screen.",
+      "copy": "Copy token",
+      "copied": "Copied",
+      "note": "The token is in ~/.config/zibby/instance-token. Don't send it to anyone."
     }
   },
   "runs": {
@@ -6020,5 +6027,13 @@
     "description": "The name tells you which computer you are looking at. You can change it later in Settings → Machine.",
     "label": "Computer name",
     "save": "Save"
+  },
+  "instanceAuth": {
+    "title": "Unlock ZibbyOS",
+    "description": "This browser has no access token yet. On the Mac, open Settings → Access & notifications, copy the token and paste it here.",
+    "machine": "Computer: {name}",
+    "label": "Access token",
+    "submit": "Unlock",
+    "invalid": "That token doesn't match. Copy it again on the Mac in Settings → Access & notifications."
   }
 }

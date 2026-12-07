@@ -217,6 +217,7 @@ describe("useDictationRecorder", () => {
       const [url, init] = fetchMock.mock.calls[0]!;
       expect(url).toMatch(/\/api\/speech\/dictation\/s1\/audio$/);
       expect(init.method).toBe("POST");
+      expect(init.credentials).toBe("include");
       expect(init.headers["content-type"]).toBe("application/octet-stream");
       await act(async () => gates[0]!.resolve({ ok: true }));
       await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
@@ -243,6 +244,7 @@ describe("useDictationRecorder", () => {
       expect(await uploadedSizes()).toEqual([1, 2]);
       expect(fetchMock.mock.calls[0]?.[0]).toMatch(/dictation\/late\/audio$/);
       expect(sse.last().url).toMatch(/dictation\/late\/events$/);
+      expect(sse.last().withCredentials).toBe(true);
     });
 
     it("SSE updates drive interim", async () => {
