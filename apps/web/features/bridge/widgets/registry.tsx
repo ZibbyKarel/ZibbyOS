@@ -1,5 +1,5 @@
 import type { WidgetFilters } from "@zibby/contracts";
-import type { IconName, WidgetSpecies } from "@zibby/design-system";
+import type { IconName, WidgetSkeletonKind, WidgetSpecies } from "@zibby/design-system";
 import type { ReactNode } from "react";
 import type { BridgeWidget, WidgetType } from "../grid/layout";
 import { AutomationRunsWidget } from "./AutomationRunsWidget";
@@ -119,6 +119,8 @@ export interface WidgetDefinition {
   icon: IconName;
   /** Body shape (spec §4) — the frame's `data-species`. */
   species: WidgetSpecies;
+  /** Silhouette shown in the frame while the widget's first fetch is in flight. */
+  skeleton: WidgetSkeletonKind;
   Component: (props: BridgeWidgetProps) => ReactNode;
   /** Has a header `+` toggle that drives `BridgeWidgetProps.adding`. */
   addable?: true;
@@ -138,6 +140,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     descKey: "bridge.widget.briefing.desc",
     icon: "coffee",
     species: "hero",
+    skeleton: "hero",
     Component: BriefingWidget,
   },
   indicators: {
@@ -145,6 +148,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     descKey: "bridge.widget.indicators.desc",
     icon: "pulse",
     species: "meters",
+    skeleton: "num",
     Component: IndicatorsWidget,
   },
   issues: {
@@ -152,6 +156,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     descKey: "bridge.widget.issues.desc",
     icon: "bug",
     species: "groupedList",
+    skeleton: "lines",
     Component: IssuesWidget,
     Filters: IssuesFilterControls,
     Settings: WidgetSortSettings,
@@ -161,6 +166,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     descKey: "bridge.widget.prs.desc",
     icon: "branch",
     species: "stackList",
+    skeleton: "lines",
     Component: PrsWidget,
     Filters: PrFilterControls,
     Settings: PrsWidgetSettings,
@@ -170,6 +176,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     descKey: "bridge.widget.runs.desc",
     icon: "play",
     species: "statusRail",
+    skeleton: "rail",
     Component: RunsWidget,
   },
   automationRuns: {
@@ -177,6 +184,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     descKey: "bridge.widget.automationRuns.desc",
     icon: "clock",
     species: "timeline",
+    skeleton: "axis",
     Component: AutomationRunsWidget,
   },
   pins: {
@@ -184,6 +192,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     descKey: "bridge.widget.pins.desc",
     icon: "pin",
     species: "launcher",
+    skeleton: "tiles",
     Component: PinsWidget,
   },
   todo: {
@@ -191,6 +200,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     descKey: "bridge.widget.todo.desc",
     icon: "pen",
     species: "paper",
+    skeleton: "paper",
     Component: TodoWidget,
     addable: true,
   },
@@ -199,6 +209,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     descKey: "bridge.widget.quickActions.desc",
     icon: "bolt",
     species: "chipPalette",
+    skeleton: "chips",
     Component: QuickActionsWidget,
     addable: true,
   },
@@ -207,6 +218,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     descKey: "bridge.widget.teamKb.desc",
     icon: "book",
     species: "readingList",
+    skeleton: "lines",
     Component: TeamKbWidget,
     Settings: TeamKbWidgetSettings,
   },
@@ -215,6 +227,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     descKey: "bridge.widget.proposals.desc",
     icon: "spark",
     species: "decisionCards",
+    skeleton: "cards",
     Component: ProposalsWidget,
   },
   budgets: {
@@ -222,6 +235,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     descKey: "bridge.widget.budgets.desc",
     icon: "dollar",
     species: "meters",
+    skeleton: "meters",
     Component: BudgetsWidget,
   },
   mentions: {
@@ -229,6 +243,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     descKey: "bridge.widget.mentions.desc",
     icon: "chat",
     species: "feed",
+    skeleton: "lines",
     Component: MentionsWidget,
   },
   projectStatus: {
@@ -236,6 +251,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     descKey: "bridge.widget.projectStatus.desc",
     icon: "branch",
     species: "tileGrid",
+    skeleton: "tiles",
     Component: ProjectStatusWidget,
     Settings: ProjectStatusWidgetSettings,
   },
@@ -244,6 +260,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     descKey: "bridge.widget.notes.desc",
     icon: "book",
     species: "readingList",
+    skeleton: "tree",
     Component: NotesWidget,
     addable: true,
   },
@@ -252,6 +269,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     descKey: "bridge.widget.connectedServices.desc",
     icon: "plug",
     species: "readingList",
+    skeleton: "lines",
     Component: ConnectedServicesWidget,
     addable: true,
   },
@@ -260,6 +278,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     descKey: "bridge.widget.goals.desc",
     icon: "compass",
     species: "stackList",
+    skeleton: "cards",
     Component: GoalsWidget,
     Settings: GoalsWidgetSettings,
   },

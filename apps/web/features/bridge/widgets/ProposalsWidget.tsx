@@ -176,7 +176,7 @@ export function ProposalsWidget({ onEmptyChange, onCountChange }: BridgeWidgetPr
     { onEmptyChange, onCountChange },
   );
 
-  if (failed) return <QueryError onRetry={() => void query.refetch()} />;
+  if (failed) return <QueryError onRetry={() => void query.refetch()} variant="block" />;
   if (!loading && proposals.length === 0) {
     return (
       <>

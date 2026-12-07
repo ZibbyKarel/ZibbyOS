@@ -641,6 +641,12 @@ export {
   WidgetPlaceholderTestId,
   type WidgetPlaceholderProps,
 } from "./components/WidgetPlaceholder/WidgetPlaceholder";
+export {
+  WidgetSkeleton,
+  WidgetSkeletonTestId,
+  type WidgetSkeletonKind,
+  type WidgetSkeletonProps,
+} from "./components/WidgetSkeleton/WidgetSkeleton";
 export { WidgetFrame, WidgetFrameTestId } from "./components/WidgetFrame/WidgetFrame";
 export type {
   ResizeCorner,

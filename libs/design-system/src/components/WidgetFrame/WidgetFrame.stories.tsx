@@ -29,6 +29,9 @@ export const TierHero: Story = {
 export const TierPrimary: Story = { args: { tier: "primary" } };
 export const TierStandard: Story = { args: { tier: "standard" } };
 export const TierAmbient: Story = { args: { tier: "ambient", count: "7", you: undefined } };
+export const TierPaper: Story = { args: { tier: "paper", species: "paper", you: undefined } };
+export const Alert: Story = { args: { alert: true } };
+export const LoadingSkeleton: Story = { args: { loading: true, skeleton: "lines" } };
 export const TierCollapsed: Story = {
   args: { tier: "collapsed", empty: true, you: undefined, count: undefined, aside: "All clear" },
 };

@@ -189,6 +189,7 @@ const TIER_RANK: Record<WidgetTier, number> = {
   hero: 0,
   primary: 1,
   standard: 2,
+  paper: 2,
   ambient: 3,
   collapsed: 3,
 };

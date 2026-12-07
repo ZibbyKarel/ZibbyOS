@@ -403,8 +403,38 @@ describe("WidgetFrame", () => {
     render(<WidgetFrame alert label="X" />);
     const root = screen.getByTestId(WidgetFrameTestId.Root);
     expect(root).toHaveAttribute("data-alert", "true");
-    expect(root.className).toContain("border-state-err/30");
+    expect(root.className).toContain("border-state-err/45");
     expect(root.className).toContain("bg-linear-to-b");
     expect(root.querySelector(".via-state-err\\/75")).not.toBeNull();
+  });
+
+  it("paper tier draws the ruled paper with the margin line", () => {
+    render(<WidgetFrame label="X" tier="paper" />);
+    const root = screen.getByTestId(WidgetFrameTestId.Root);
+    expect(root).toHaveAttribute("data-tier", "paper");
+    expect(root.className).toContain("bg-paper");
+    expect(root.className).toContain("transparent_41px");
+    expect(root.className).toContain("35px_36px");
+  });
+
+  it("hero tier hides the title visually but keeps it for assistive tech", () => {
+    render(<WidgetFrame label="Today" tier="hero" />);
+    expect(screen.getByTestId(WidgetFrameTestId.Label)).toHaveClass("sr-only");
+  });
+
+  it("collapsed tier shows the type icon and a check before the aside", () => {
+    render(<WidgetFrame aside="Nothing running" emptyIcon="play" label="Runs" tier="collapsed" />);
+    expect(screen.getByTestId(WidgetFrameTestId.Aside).querySelector("svg")).not.toBeNull();
+    expect(
+      screen.getByTestId(WidgetFrameTestId.Header).querySelectorAll("svg").length,
+    ).toBeGreaterThan(1);
+  });
+
+  it("loading with a skeleton kind renders the kind-shaped skeleton instead of the spinner", () => {
+    render(<WidgetFrame loading label="X" loadingLabel="Loading" skeleton="rail" />);
+    const loading = screen.getByTestId(WidgetFrameTestId.Loading);
+    const sk = loading.querySelector('[data-kind="rail"]');
+    expect(sk).not.toBeNull();
+    expect(sk).toHaveAccessibleName("Loading");
   });
 });

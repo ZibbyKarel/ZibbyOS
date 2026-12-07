@@ -62,7 +62,7 @@ export function MentionsWidget({ widget, onEmptyChange, onCountChange }: BridgeW
     { onEmptyChange, onCountChange },
   );
 
-  if (query.isError) return <QueryError onRetry={() => void query.refetch()} />;
+  if (query.isError) return <QueryError onRetry={() => void query.refetch()} variant="block" />;
 
   return (
     <>

@@ -84,7 +84,7 @@ export function GoalsWidget({
     { onEmptyChange, onCountChange },
   );
 
-  if (query.isError) return <QueryError onRetry={() => void query.refetch()} />;
+  if (query.isError) return <QueryError onRetry={() => void query.refetch()} variant="block" />;
   if (query.isPending) return null;
   if (rows.length === 0) {
     // Picks exist but none matches (deleted goals) vs. no goals at all.

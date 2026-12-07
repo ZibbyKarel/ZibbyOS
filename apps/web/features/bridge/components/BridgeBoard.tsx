@@ -161,9 +161,10 @@ function BridgeWidgetHost({
       resizeLabel={t("bridge.resize")}
       settingsLabel={t("bridge.settings.open")}
       sizeLabel={`${widget.w} × ${widget.h}`}
+      skeleton={def.skeleton}
       species={def.species}
       style={style}
-      tier={tier}
+      tier={def.species === "paper" && tier !== "collapsed" && tier !== "hero" ? "paper" : tier}
       you={info?.you ? t("bridge.you", { n: info.you }) : undefined}
     >
       <def.Component

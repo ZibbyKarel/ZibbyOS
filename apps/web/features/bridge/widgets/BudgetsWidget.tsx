@@ -116,6 +116,7 @@ export function BudgetsWidget({
           void projectsQuery.refetch();
           void companiesQuery.refetch();
         }}
+        variant="block"
       />
     );
   if (loading || !built) return null;

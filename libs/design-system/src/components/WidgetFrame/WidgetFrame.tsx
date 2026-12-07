@@ -6,6 +6,7 @@ import type { IconName } from "../../assets/icons";
 import { cn } from "../../utils/cn";
 import { Icon } from "../Icon/Icon";
 import { MenuButton, type MenuButtonItem } from "../MenuButton/MenuButton";
+import { WidgetSkeleton, type WidgetSkeletonKind } from "../WidgetSkeleton/WidgetSkeleton";
 
 export enum WidgetFrameTestId {
   Root = "widget-frame-root",
@@ -82,6 +83,8 @@ export interface WidgetFrameProps {
   loading?: boolean;
   /** Accessible name of the loader. */
   loadingLabel?: string;
+  /** While `loading`, show a body-shaped skeleton of this kind instead of the spinner. */
+  skeleton?: WidgetSkeletonKind;
   /** `W × H` label shown bottom-left while `dragging`. */
   sizeLabel?: string;
   /** Shows a header filters toggle (funnel, `aria-pressed={filtersOpen}`) right after refresh. */
@@ -129,7 +132,7 @@ const CORNER_NAMES: Record<ResizeCorner, string> = {
 };
 
 /** Container level of a board widget (Bridge redesign spec §2 / §6). */
-export type WidgetTier = "hero" | "primary" | "standard" | "ambient" | "collapsed";
+export type WidgetTier = "hero" | "primary" | "standard" | "ambient" | "collapsed" | "paper";
 
 /** Body shape of a board widget (spec §4 / §9) — emitted as `data-species`. */
 export type WidgetSpecies =
@@ -158,6 +161,9 @@ const frame = cva(
         standard: "border-line bg-panel",
         ambient: "border-transparent bg-transparent hover:border-line focus-within:border-line",
         collapsed: "border-dashed border-line-2 bg-transparent",
+        // Ruled paper: rose margin line at 41px, 36px rules (design `.w.paper2`).
+        paper:
+          "border-line bg-paper bg-[image:linear-gradient(90deg,transparent_41px,color-mix(in_srgb,var(--color-state-err)_22%,transparent)_41px_42px,transparent_42px),repeating-linear-gradient(180deg,transparent_0_35px,color-mix(in_srgb,var(--color-ink)_5%,transparent)_35px_36px)] bg-[position:0_0,0_10px]",
       },
     },
   },
@@ -166,11 +172,12 @@ const frame = cva(
 /** Title type per tier. Plain strings, not `cn`: tailwind-merge would read the custom
  *  `text-widget-*` size as a colour and drop it next to `text-ink`. */
 const TITLE: Record<WidgetTier, string> = {
-  hero: "text-widget-t2 text-ink",
+  hero: "sr-only",
   primary: "text-widget-t1 text-ink",
   standard: "text-widget-t2 text-ink",
   ambient: "text-widget-t3 text-ink-2",
   collapsed: "text-widget-t3 text-ink-2",
+  paper: "text-widget-t2 text-ink",
 };
 
 /** Hidden until the frame is hovered / holds focus — never `display:none`, so it stays focusable. */
@@ -217,6 +224,7 @@ export function WidgetFrame({
   emptyIcon = "check",
   loading = false,
   loadingLabel,
+  skeleton,
   sizeLabel,
   onToggleFilters,
   filtersOpen = false,
@@ -361,7 +369,7 @@ export function WidgetFrame({
         anchored && "z-[31]",
         // The primary tier's look (amber for "needs you"), in the error colour.
         alert &&
-          "border-state-err/30 bg-linear-to-b from-tier1-from to-tier1-to shadow-[var(--shadow-t1)]",
+          "border-state-err/45 bg-linear-to-b from-tier1-from to-tier1-to shadow-[var(--shadow-t1)]",
         dragging && "z-[5] border-ink transition-none",
       )}
       data-alert={alert || undefined}
@@ -403,6 +411,11 @@ export function WidgetFrame({
             ⋮⋮
           </span>
         ) : null}
+        {tier === "collapsed" ? (
+          <span aria-hidden="true" className="flex text-ink-3">
+            <Icon name={emptyIcon} size="sm" />
+          </span>
+        ) : null}
         <span className={TITLE[tier]} data-testid={WidgetFrameTestId.Label}>
           {label}
         </span>
@@ -428,7 +441,11 @@ export function WidgetFrame({
         ) : null}
         <span className="flex-1" />
         {aside ? (
-          <span className="text-[12px] text-ink-3" data-testid={WidgetFrameTestId.Aside}>
+          <span
+            className="inline-flex items-center gap-[6px] text-[12px] text-ink-3"
+            data-testid={WidgetFrameTestId.Aside}
+          >
+            {tier === "collapsed" ? <Icon name="check" size="xs" /> : null}
             {aside}
           </span>
         ) : null}
@@ -466,7 +483,11 @@ export function WidgetFrame({
           </div>
         ) : null}
         <div className="flow-root" data-testid={WidgetFrameTestId.Content} hidden={showEmpty}>
-          {loading ? (
+          {loading && skeleton ? (
+            <div data-testid={WidgetFrameTestId.Loading}>
+              <WidgetSkeleton kind={skeleton} label={loadingLabel} />
+            </div>
+          ) : loading ? (
             <div
               aria-label={loadingLabel}
               className="px-[var(--bridge-head-px)] py-[10px]"

@@ -81,7 +81,7 @@ export function TeamKbWidget({
       ) : noKb ? (
         <Note testId={TeamKbWidgetTestId.NoKb}>{t("noKb")}</Note>
       ) : failed ? (
-        <QueryError onRetry={() => void digestQuery.refetch()} />
+        <QueryError onRetry={() => void digestQuery.refetch()} variant="block" />
       ) : digest ? (
         <>
           <Group
