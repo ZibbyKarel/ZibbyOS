@@ -51,7 +51,7 @@ function readStoredModel(): ChatModel {
   }
 }
 
-interface ChatStore {
+export interface ChatStore {
   /**
    * Open the shell-global Zibby overlay (ZB-12), minting a conversation if this thread
    * doesn't have one yet. `target` scopes the dock to an **explicit** destination

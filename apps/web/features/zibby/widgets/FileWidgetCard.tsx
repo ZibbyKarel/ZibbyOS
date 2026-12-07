@@ -14,6 +14,7 @@ import {
 import { useTranslations } from "next-intl";
 import { useIsPhone } from "../../../hooks/useIsPhone";
 import { useOptionalChat } from "../../chat/ChatContext";
+import { openWidget } from "./openWidget";
 import { chatFileUrl, fileName } from "../../files/fileUrl";
 
 export enum FileWidgetCardTestId {
@@ -50,9 +51,7 @@ export function FileWidgetCard({ widget }: FileWidgetCardProps) {
             <Button
               data-testid={FileWidgetCardTestId.Open}
               intent="secondary"
-              onClick={() =>
-                chat.openFile({ fileId: widget.fileId, path: widget.path, title: widget.title })
-              }
+              onClick={() => openWidget(chat, widget)}
               size="sm"
             >
               {t("open")}

@@ -5,6 +5,7 @@ import { Button, Card, Container, Icon, Stack, Typography } from "@zibby/design-
 import { useTranslations } from "next-intl";
 import { useIsPhone } from "../../../hooks/useIsPhone";
 import { useOptionalChat } from "../../chat/ChatContext";
+import { openWidget } from "./openWidget";
 import { fileName } from "../../files/fileUrl";
 
 export enum FolderWidgetCardTestId {
@@ -38,7 +39,7 @@ export function FolderWidgetCard({ widget }: FolderWidgetCardProps) {
             <Button
               data-testid={FolderWidgetCardTestId.Open}
               intent="secondary"
-              onClick={() => chat.openFolder({ path: widget.path, title: widget.title })}
+              onClick={() => openWidget(chat, widget)}
               size="sm"
             >
               {t("open")}

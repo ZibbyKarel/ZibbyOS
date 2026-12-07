@@ -5,6 +5,7 @@ import { Button, Card, Container, Icon, Stack, TextLink, Typography } from "@zib
 import { useTranslations } from "next-intl";
 import { useIsPhone } from "../../../hooks/useIsPhone";
 import { useOptionalChat } from "../../chat/ChatContext";
+import { openWidget } from "./openWidget";
 import { getDesktopWeb } from "../../web/desktopWeb";
 
 export enum WebWidgetCardTestId {
@@ -45,7 +46,7 @@ export function WebWidgetCard({ widget }: WebWidgetCardProps) {
             <Button
               data-testid={WebWidgetCardTestId.Open}
               intent="secondary"
-              onClick={() => chat.openWeb({ url: widget.url, title: widget.title })}
+              onClick={() => openWidget(chat, widget)}
               size="sm"
             >
               {t("open")}

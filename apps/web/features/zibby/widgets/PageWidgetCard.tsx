@@ -5,6 +5,7 @@ import { Button, Card, Container, Icon, Stack, TextLink, Typography } from "@zib
 import { useTranslations } from "next-intl";
 import { useIsPhone } from "../../../hooks/useIsPhone";
 import { useOptionalChat } from "../../chat/ChatContext";
+import { openWidget } from "./openWidget";
 
 export enum PageWidgetCardTestId {
   Root = "page-widget-card",
@@ -39,7 +40,7 @@ export function PageWidgetCard({ widget }: PageWidgetCardProps) {
             <Button
               data-testid={PageWidgetCardTestId.Open}
               intent="secondary"
-              onClick={() => chat.openPage({ path: widget.path, title: widget.title })}
+              onClick={() => openWidget(chat, widget)}
               size="sm"
             >
               {t("open")}

@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useIsPhone } from "../../../hooks/useIsPhone";
 import { canvasUrls } from "../../canvas/canvasUrl";
 import { useOptionalChat } from "../../chat/ChatContext";
+import { openWidget } from "./openWidget";
 
 export interface CanvasWidgetCardProps {
   widget: Extract<ChatWidget, { kind: "canvas" }>;
@@ -23,7 +24,7 @@ export function CanvasWidgetCard({ widget }: CanvasWidgetCardProps) {
   const { id, version, title } = widget;
   const urls = canvasUrls(id, version, theme);
   const thumb = urls.frame ?? urls.external;
-  const open = chat ? () => chat.openCanvas({ id, version, title }) : undefined;
+  const open = chat ? () => openWidget(chat, widget) : undefined;
   return (
     <CanvasCard
       colorScheme={theme}
