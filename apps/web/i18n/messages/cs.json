@@ -5016,6 +5016,12 @@
     }
   },
   "autopilot": {
+    "companyAll": "Všechny firmy",
+    "companyMany": "{count} firem",
+    "companyUnknown": "Neznámá firma",
+    "companyAria": "Aktivní firma: {name}",
+    "companyMenuLabel": "Aktivní firma na tomto počítači",
+    "companyMenuHint": "Pro aktivní firmu tento počítač spouští automatizace, hlídače a cíle; ostatní se zobrazí jako „Jiný počítač“.",
     "approvalNotificationTitle": "ZIBBY čeká na tvé schválení",
     "pill_manual": "Ručně",
     "pill_semi": "Poloautomat",

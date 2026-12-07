@@ -22,6 +22,7 @@ import { PILL_ORB, buildScopes, exceptionsOf, pillKey, pillTone } from "../auton
 import { usePauseSwitch } from "../hooks/usePauseSwitch";
 import type { SaveResult } from "../hooks/useSaveAutomation";
 import { useSaveMode } from "../hooks/useSaveMode";
+import { ActiveCompanyControl } from "./ActiveCompanyControl";
 import { ModePopover } from "./ModePopover";
 import { ZibbyModePanel } from "./ZibbyModePanel";
 
@@ -67,7 +68,7 @@ export interface ZibbyModeControlProps {
 
 /**
  * The header's Zibby section: the orb button (opens Zibby) and the status button that opens the
- * status popover, or on the phone a bottom sheet. Zibby is always on: the pill never says it runs,
+ * status popover, or on the phone a bottom sheet, then the active-company segment. Zibby is always on: the pill never says it runs,
  * it names what Zibby may do on its own (Ručně / Poloautomat / Automat) or that autonomy
  * is paused. Tone: violet, amber with a speaking orb in full Automat (re-introduced by the operator
  * on 2026-11-19), grey with a sleeping orb while paused (pause wins over amber).
@@ -124,6 +125,7 @@ export function ZibbyModeControl({ variant = "section" }: ZibbyModeControlProps)
             {panel(false, () => setPopoverOpen(false))}
           </ModePopover>
         )}
+        <ActiveCompanyControl compact={compact} />
       </ZibbySection>
       {compact ? (
         <Sheet

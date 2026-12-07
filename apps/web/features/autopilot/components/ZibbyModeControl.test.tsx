@@ -20,6 +20,12 @@ const openChat = vi.fn();
 vi.mock("../../companies", () => ({
   useCompaniesQuery: () => ({ data: [{ id: "acme", name: "Acme" }] }),
 }));
+vi.mock("../../machine", () => ({
+  useMachineConfigQuery: () => ({
+    data: { cloneRoot: "/c", generatedRoot: "/g", companies: ["acme"] },
+  }),
+  useUpdateMachineConfigMutation: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 vi.mock("../../teams", () => ({ useTeamsQuery: () => ({ data: [] }) }));
 vi.mock("../../projects", () => ({ useProjectsQuery: () => ({ data: [] }) }));
 vi.mock("../queries", () => ({ useAutopilotQuery: () => ({ data: status }) }));
@@ -66,6 +72,7 @@ describe("ZibbyModeControl", () => {
     expect(screen.getByTestId(ZibbySectionTestId.StatusButton)).toHaveTextContent("Ručně");
     await userEvent.click(screen.getByTestId(ZibbyModeControlTestId.Root));
     expect(openChat).toHaveBeenCalled();
+    expect(screen.getByTestId(ZibbySectionTestId.CompanyButton)).toHaveTextContent("Acme");
     await openPanel();
     expect(screen.getByTestId(ZibbyStatusMenuTestId.Head)).toHaveTextContent("Ručně");
     expect(screen.queryByText(/schválení/)).toBeNull();

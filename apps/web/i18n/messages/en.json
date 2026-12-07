@@ -5016,6 +5016,12 @@
     }
   },
   "autopilot": {
+    "companyAll": "All companies",
+    "companyMany": "{count} companies",
+    "companyUnknown": "Unknown company",
+    "companyAria": "Active company: {name}",
+    "companyMenuLabel": "Active company on this computer",
+    "companyMenuHint": "This computer runs automations, watchers and goals for the active company; others show as \"Other machine\".",
     "approvalNotificationTitle": "ZIBBY needs your approval",
     "pill_manual": "Manual",
     "pill_semi": "Semi-auto",
