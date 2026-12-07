@@ -1,4 +1,10 @@
-import type { Cam } from "./components/BrainGraph";
+/** The brain graph camera. */
+export interface Cam {
+  /** World point at the centre of the canvas. */
+  x: number;
+  y: number;
+  k: number;
+}
 
 /** Selecting a note never leaves the view zoomed out further than this. */
 export const MIN_READABLE_K = 0.8;

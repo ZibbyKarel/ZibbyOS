@@ -1,9 +1,10 @@
 import { Profiler } from "react";
-import { act } from "@testing-library/react";
+import { act, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders as render, screen } from "../../../test/render";
 import type { BrainGraphData } from "../brainModel";
 import { BrainGraph, BrainGraphTestId } from "./BrainGraph";
+import { engineOf } from "./brainEngine";
 
 /** A vault-sized brain: 400 notes, ~3 links each, plus the index hub. */
 function bigGraph(n = 400): BrainGraphData {
@@ -35,14 +36,25 @@ beforeEach(() => {
     removeEventListener() {},
   }));
   vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
-/** Runs `frames` display frames (16 ms apart) and returns how many React commits they caused. */
-function idleCommits(frames: number): { commits: number; elements: number } {
-  let commits = 0;
+/** Runs one display frame 16 ms after the last. */
+const tick = () => {
+  now += 16;
+  const f = frame;
+  frame = null;
+  act(() => f?.(now));
+};
+
+function mount() {
+  const counter = { commits: 0 };
   render(
-    <Profiler id="g" onRender={() => commits++}>
+    <Profiler id="g" onRender={() => counter.commits++}>
       <BrainGraph
         graph={bigGraph()}
         matchIds={null}
@@ -53,22 +65,37 @@ function idleCommits(frames: number): { commits: number; elements: number } {
       />
     </Profiler>,
   );
-  const mounted = commits;
-  for (let i = 0; i < frames; i++) {
-    now += 16;
-    act(() => frame?.(now));
-  }
-  const svg = screen.getByTestId(BrainGraphTestId.Svg);
-  return {
-    commits: commits - mounted,
-    elements: svg.querySelectorAll("*").length,
-  };
+  const c = screen.getByTestId(BrainGraphTestId.Canvas) as HTMLCanvasElement;
+  return { counter, mounted: counter.commits, c, e: engineOf(c)! };
 }
 
 describe("BrainGraph idle cost", () => {
   it("an untouched graph does not re-render on every frame", () => {
-    const { commits, elements } = idleCommits(120); // ~2 s
-    console.info(`[perf] 400 notes: ${elements} SVG elements, ${commits} commits in 120 frames`);
-    expect(commits).toBeLessThanOrEqual(2);
+    const { counter, mounted, c } = mount();
+    for (let i = 0; i < 120; i++) tick(); // ~2 s
+    const commits = counter.commits - mounted;
+    const elements = c.parentElement!.querySelectorAll("*").length;
+    console.info(
+      `[perf] 400 notes: ${elements} canvas-zone elements, ${commits} commits in 120 frames`,
+    );
+    expect(elements).toBeLessThan(50);
+    expect(commits).toBe(0);
+  });
+
+  it("panning costs no React commits", () => {
+    const { counter, mounted, c, e } = mount();
+    const x0 = e.cam().x;
+    const fire = (type: string, x: number) =>
+      fireEvent(c, new MouseEvent(type, { bubbles: true, clientX: x, clientY: 200 }));
+    fire("pointerdown", 100);
+    tick();
+    for (let i = 1; i <= 30; i++) {
+      fire("pointermove", 100 + i * 5);
+      tick();
+    }
+    fire("pointerup", 250);
+    tick();
+    expect(counter.commits - mounted).toBe(0);
+    expect(e.cam().x).not.toBe(x0);
   });
 });
