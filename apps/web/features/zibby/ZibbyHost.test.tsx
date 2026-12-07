@@ -426,7 +426,7 @@ describe("ZibbyHost — open / close", () => {
       ]);
     });
     const rail = await screen.findByTestId(ZibbyArtifactRailTestId.Root);
-    expect(within(rail).getByTestId(ZibbyArtifactRailTestId.Item)).toHaveTextContent("shot.png");
+    expect(within(rail).getByTestId(ZibbyArtifactRailTestId.Item)).toHaveAccessibleName("shot.png");
     act(() => chat.openFile({ fileId: "0123456789abcdef", path: "/tmp/shot.png" }));
     fireEvent.click(await screen.findByTestId(ZibbyFilePanelTestId.Close));
     await waitFor(() => expect(chat.file).toBeNull());
