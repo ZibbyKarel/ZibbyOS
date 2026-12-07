@@ -1595,8 +1595,6 @@
     },
     "machine": {
       "title": "Stroj",
-      "companiesLabel": "Firmy aktivní na tomto stroji",
-      "companiesHint": "Vyber firmy, pro které tento stroj spouští automatizace, hlídače a cíle; ostatní se zobrazí jako \"Jiný počítač\" a tady nic nedělají. Nic nevybráno = všechny firmy. Osobní účty a integrace jsou sdílené napříč stroji.",
       "generatedRootLabel": "Kořen generovaných souborů",
       "generatedRootHint": "Kam ZIBBY doručuje vše, co běhy vyrobí jako soubory (knihy, modely, zprávy). Workflow jmenuje jen podsložku, kořen určuješ ty. Per-stroj, nikdy se nesynchronizuje.",
       "generatedRootWarning": "Změna kořene nepřesune existující soubory — dřívější běhy zůstanou v {old}. Nové běhy se doručí na nové místo.",

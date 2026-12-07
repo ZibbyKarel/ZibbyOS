@@ -1595,8 +1595,6 @@
     },
     "machine": {
       "title": "Machine",
-      "companiesLabel": "Companies armed on this machine",
-      "companiesHint": "Pick the companies this machine runs automations, watchers and goals for; others show as \"Other machine\" and stay idle here. Nothing picked = all companies. Personal accounts and integrations are shared across machines.",
       "generatedRootLabel": "Generated files root",
       "generatedRootHint": "Where ZIBBY delivers everything a run produces as files (books, models, reports). Workflows name a subfolder; the root is yours. Per-machine, never synced.",
       "generatedRootWarning": "Changing the root does not move existing files — earlier runs stay in {old}. New runs deliver to the new location.",

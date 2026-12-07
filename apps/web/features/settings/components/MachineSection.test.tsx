@@ -13,14 +13,6 @@ const DEFAULTS: MachineConfig = {
 let config: MachineConfig = { ...DEFAULTS };
 const setConfig = vi.fn();
 
-vi.mock("../../companies", () => ({
-  useCompaniesQuery: () => ({
-    data: [
-      { id: "acme", name: "Acme" },
-      { id: "beta", name: "Beta" },
-    ],
-  }),
-}));
 vi.mock("../../machine", () => ({
   useMachineConfigQuery: () => ({ data: config }),
   useUpdateMachineConfigMutation: () => ({ mutateAsync: setConfig, isPending: false }),
@@ -64,10 +56,8 @@ describe("MachineSection", () => {
     expect(setConfig).toHaveBeenCalledWith({ body: { generatedRoot: "/Volumes/data/generated" } });
   });
 
-  it("saves the picked companies; unticking all saves an empty list (= all companies)", async () => {
+  it("no longer edits companies", () => {
     render(<MachineSection />);
-    await userEvent.click(screen.getByTestId(`${MachineSectionTestId.Company}-acme`));
-    await userEvent.click(screen.getByTestId(PanelActionsTestId.Save));
-    expect(setConfig).toHaveBeenCalledWith({ body: { companies: ["acme"] } });
+    expect(screen.queryAllByTestId(/^machine-company/)).toHaveLength(0);
   });
 });
