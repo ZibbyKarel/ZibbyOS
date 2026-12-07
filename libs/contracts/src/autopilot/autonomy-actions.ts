@@ -201,10 +201,14 @@ const LEVEL_OF_DECISION: Readonly<Record<string, AutomationLevel>> = {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** A system rule's stock matcher: `[{ action: <id without floor-> }]`, any branch. */
+/**
+ * A system rule's stock matcher: `[{ action: <id without floor-> }]`, any branch, untagged. A
+ * department-tagged copy only loads for that department's runs, so it never sets the global level.
+ */
 function isStockMatch(rule: GlobalGateRule): boolean {
   const [m, ...rest] = rule.match;
   return (
+    rule.department === undefined &&
     !rest.length &&
     m?.type === "action" &&
     `floor-${m.action}` === rule.id &&
@@ -239,13 +243,12 @@ export function actionsFromGateRules(raw: unknown): AutonomyActions {
   for (const item of raw) {
     if (!isRecord(item) || typeof item.id !== "string") continue;
     if (item.id === "gr-push-main") {
-      // A branch entry can only tighten push, so a malformed one still maps to `main`.
-      const level =
-        (typeof item.decision === "string" && LEVEL_OF_DECISION[item.decision]) || "semi";
-      const branches = (Array.isArray(item.match) ? item.match : [])
-        .filter(isRecord)
-        .filter((m) => m.action === "git.push" && typeof m.branch === "string" && m.branch)
-        .map((m) => m.branch as string);
+      // A branch entry can only tighten push, so a schema-invalid one still maps to `main` at semi.
+      const parsed = GlobalGateRuleSchema.safeParse(item);
+      const level = (parsed.success && LEVEL_OF_DECISION[parsed.data.decision]) || "semi";
+      const branches = (parsed.success ? parsed.data.match : []).flatMap((m) =>
+        m.type === "action" && m.action === "git.push" && m.branch ? [m.branch] : [],
+      );
       for (const b of branches.length ? branches : ["main"]) {
         out.pushBranches[b] = out.pushBranches[b] ? lower(out.pushBranches[b], level) : level;
       }

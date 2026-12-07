@@ -12,43 +12,31 @@ import {
   actionsFromGateRules,
   resolveActionLevel,
 } from "./autonomy-actions";
+import type { GlobalGateRule } from "../gates/gate.schema";
 
-// Copied from SYSTEM_RULES (apps/api gate-rules.storage.service.ts): contracts can't import api.
-const SYSTEM_RULE_IDS = [
-  "floor-purchase",
-  "floor-payment",
-  "floor-git.force_push",
-  "floor-git.push",
-  "floor-gh.api_write",
-  "floor-gh.pr_comment",
-  "floor-send_email",
-  "floor-delete",
-  "floor-overwrite",
-  "floor-move",
-  "floor-jira.create_issue",
-  "floor-spend-past-cap",
-  "floor-agent.propose_new",
-  "floor-deploy",
-  "floor-operator.question",
-  "floor-pr.merge",
-  "floor-channel-reply",
-  "floor-agent.delegate",
-  "floor-pr.open",
-  "floor-mcp.read",
-  "floor-mcp.write",
-  "floor-shell.opaque",
-];
+// Test-only reach into the API's real catalog. A non-literal specifier keeps the API out of the
+// contracts tsc program (its rootDir is src); contracts never depend on the API at runtime.
+const API_GATE_RULES = "../../../../apps/api/src/gate-rules/gate-rules.storage.service";
+const { SYSTEM_RULES } = (await import(/* @vite-ignore */ API_GATE_RULES)) as {
+  SYSTEM_RULES: GlobalGateRule[];
+};
 
-// A stored rule as today's reader accepts it: a floor rule gets its stock matcher, `ask` a human.
-const rule = (id: string, decision: string, extra: Record<string, unknown> = {}) => ({
-  id,
-  ...(id.startsWith("floor-")
-    ? { match: [{ type: "action", action: id.slice("floor-".length) }] }
-    : {}),
-  decision,
-  ...(decision === "ask" ? { resolve: { type: "human" } } : {}),
-  ...extra,
-});
+// The real catalog, so a stock rule here is exactly what today's engine seeds and reads.
+const SYSTEM_RULE_IDS = SYSTEM_RULES.map((r) => r.id);
+
+// A stored rule as today's reader accepts it: a floor rule is its SYSTEM_RULES entry with the
+// given decision (`ask` keeps a human resolve), any other id a bare rule built from `extra`.
+const rule = (id: string, decision: string, extra: Record<string, unknown> = {}) => {
+  const sys = SYSTEM_RULES.find((r) => r.id === id);
+  if (id.startsWith("floor-") && !sys) throw new Error(`no system rule ${id}`);
+  const { resolve, ...base } = sys ?? { id, resolve: undefined };
+  return {
+    ...base,
+    decision,
+    ...(decision === "ask" ? { resolve: resolve ?? { type: "human" } } : {}),
+    ...extra,
+  };
+};
 
 // The operator's live gate-rules.json (2026-12-07): 22 floor-* + 5 starter gr-* rules.
 const LIVE = [
@@ -261,6 +249,20 @@ describe("actionsFromGateRules", () => {
       }),
     ]);
     expect(resolveActionLevel(anyBranch, "push", {})).toBe("auto");
+  });
+
+  it("a department-tagged system rule never loosens the global level", () => {
+    const tagged = actionsFromGateRules([rule("floor-git.push", "allow", { department: "eng" })]);
+    expect(resolveActionLevel(tagged, "push", {})).toBe("semi");
+    const stricter = actionsFromGateRules([rule("floor-overwrite", "ask", { department: "eng" })]);
+    expect(resolveActionLevel(stricter, "overwrite", {})).toBe("semi");
+  });
+
+  it("a schema-invalid gr-push-main tightens main, never loosens it", () => {
+    const broken = actionsFromGateRules([
+      { id: "gr-push-main", decision: "allow", match: [{ action: "git.push", branch: "main" }] },
+    ]);
+    expect(broken.pushBranches).toEqual({ main: "semi" });
   });
 
   it("gr-push-main without a usable match still tightens main", () => {
