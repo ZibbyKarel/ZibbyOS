@@ -34,9 +34,9 @@ function ChatEditor({ config }: { config: SystemConfig }) {
   const t = useTranslations("settings");
   const setConfig = useSetSystemConfigMutation();
   const readOnly = useSettingsReadOnly();
-  const [persona, setPersona] = useState<ChatPersona>(config.chatPersona);
+  const [persona, setPersona] = useState(config.chatPersona);
 
-  const choose = (next: ChatPersona) => {
+  const choose = (next: string) => {
     setPersona(next);
     setConfig.mutate({ body: { ...config, chatPersona: next } });
   };

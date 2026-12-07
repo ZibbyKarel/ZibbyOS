@@ -1,4 +1,4 @@
-import type { ChatPersona } from "@zibby/contracts";
+import { type ChatPersona, ChatPersonaSchema, type SystemConfig } from "@zibby/contracts";
 
 /**
  * ZIBBY's chat system prompt, passed via `--append-system-prompt`. It is built from
@@ -134,9 +134,20 @@ operátora.
 Když si nejsi jistý, jestli jednat — NEJEDNEJ. Zeptej se. Kvalita konverzace je
 přednější než horlivost.`;
 
+/** The persona config slice the prompt depends on. */
+export type PersonaConfig = Pick<SystemConfig, "chatPersona" | "customPersonas">;
+
+/** The tone block for the selected persona: custom by id → built-in → jarvis. Never throws. */
+export function resolvePersonaPrompt(config: PersonaConfig): string {
+  const custom = config.customPersonas?.find((p) => p.id === config.chatPersona);
+  if (custom) return custom.prompt;
+  const builtIn = ChatPersonaSchema.safeParse(config.chatPersona);
+  return CHAT_PERSONAS[builtIn.success ? builtIn.data : "jarvis"];
+}
+
 /** Compose the full system prompt for a persona: tone block + the constant governor. */
-export function buildChatPrompt(persona: ChatPersona): string {
-  return `${CHAT_PERSONAS[persona]}\n\n${CHAT_GOVERNOR_PROMPT}`;
+export function buildChatPrompt(config: PersonaConfig): string {
+  return `${resolvePersonaPrompt(config)}\n\n${CHAT_GOVERNOR_PROMPT}`;
 }
 
 /**
@@ -144,4 +155,4 @@ export function buildChatPrompt(persona: ChatPersona): string {
  * and for `chat-dispatch.eval.test`, which asserts the dispatch discipline against the
  * real, fully-composed prompt.
  */
-export const CHAT_PERSONA_PROMPT = buildChatPrompt("jarvis");
+export const CHAT_PERSONA_PROMPT = buildChatPrompt({ chatPersona: "jarvis" });

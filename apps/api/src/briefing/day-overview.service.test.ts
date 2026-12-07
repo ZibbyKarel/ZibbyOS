@@ -1,6 +1,7 @@
 import { mkdtemp, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
+import type { CustomPersona } from "@zibby/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { localDate } from "../memory/vault.service";
 import { CHAT_PERSONAS } from "../chat/chat-persona";
@@ -26,7 +27,7 @@ describe("prAppUrl", () => {
 });
 
 describe("DayOverviewService personality", () => {
-  const make = async (persona: { value: string }) => {
+  const make = async (persona: { value: string }, customPersonas?: CustomPersona[]) => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "day-overview-"));
     const prompts: string[] = [];
     class Svc extends DayOverviewService {
@@ -40,7 +41,7 @@ describe("DayOverviewService personality", () => {
       { list: vi.fn().mockResolvedValue([]) } as never,
       { note: vi.fn().mockResolvedValue(null) } as never,
       dir,
-      { current: () => ({ chatPersona: persona.value }) } as never,
+      { current: () => ({ chatPersona: persona.value, customPersonas }) } as never,
     );
     return { svc, prompts, dir };
   };
@@ -57,6 +58,15 @@ describe("DayOverviewService personality", () => {
     expect(prompts).toHaveLength(2);
     expect(prompts[1]).toContain("Mluv co nejstručněji");
     expect(next.markdown).toBe("text 2");
+  });
+
+  it("speaks in a custom personality's prompt (todo-23)", async () => {
+    const persona = { value: "custom-abc" };
+    const { svc, prompts } = await make(persona, [
+      { id: "custom-abc", name: "Pirát", prompt: "Mluv jako pirát." },
+    ]);
+    await svc.current();
+    expect(prompts[0]).toContain("Mluv jako pirát.");
   });
 
   it("addresses the operator as pane in jarvis and formal, not in concise", () => {

@@ -977,7 +977,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     const mentions = this.toolResults.getMentions(conversationId);
     const persona = agent
       ? buildAgentChatPrompt(agent)
-      : buildChatPrompt(this.systemConfig.current().chatPersona);
+      : buildChatPrompt(this.systemConfig.current());
     // D-020: when the operator @mentioned one or more units, tell the model plainly —
     // it still decides WHETHER to call `create_task` (rule 3 of the governor), but if
     // it does, routing is already decided (mentions skip the classifier server-side).

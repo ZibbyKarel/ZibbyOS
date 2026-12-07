@@ -158,3 +158,23 @@ describe("UiSettingsSchema density", () => {
     expect(UiSettingsSchema.safeParse({ density: "huge" }).success).toBe(false);
   });
 });
+
+describe("SystemConfigSchema custom personas (todo-23)", () => {
+  it("parses an old config unchanged (built-in persona, no customs)", () => {
+    const c = SystemConfigSchema.parse({ chatPersona: "formal" });
+    expect(c.chatPersona).toBe("formal");
+    expect(c.customPersonas).toBeUndefined();
+  });
+
+  it("accepts custom personas and a custom id as the active persona", () => {
+    const customPersonas = [{ id: "custom-abc", name: "Pirát", prompt: "Mluv jako pirát." }];
+    const c = SystemConfigSchema.parse({ chatPersona: "custom-abc", customPersonas });
+    expect(c.chatPersona).toBe("custom-abc");
+    expect(c.customPersonas).toEqual(customPersonas);
+  });
+
+  it("rejects a custom persona with an empty name", () => {
+    const customPersonas = [{ id: "custom-abc", name: "", prompt: "x" }];
+    expect(SystemConfigSchema.safeParse({ customPersonas }).success).toBe(false);
+  });
+});

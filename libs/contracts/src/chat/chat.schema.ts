@@ -56,6 +56,18 @@ export type ChatRole = z.infer<typeof ChatRoleSchema>;
 export const ChatPersonaSchema = z.enum(["jarvis", "concise", "formal"]);
 export type ChatPersona = z.infer<typeof ChatPersonaSchema>;
 
+/**
+ * An operator-authored personality (todo-23), stored on `SystemConfig.customPersonas`.
+ * Its `prompt` replaces the built-in tone block only; the governor stays constant.
+ * Ids are `custom-<base36 timestamp>`, minted by the web client.
+ */
+export const CustomPersonaSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1).max(60),
+  prompt: z.string().min(1).max(4000),
+});
+export type CustomPersona = z.infer<typeof CustomPersonaSchema>;
+
 /** Kinds of inline card ("chat widget") ZIBBY can drop into the thread. */
 export const CHAT_WIDGET_KINDS = [
   "run",

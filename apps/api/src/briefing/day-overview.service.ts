@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { Inject, Injectable, Optional } from "@nestjs/common";
-import type { ChannelItem, ChatPersona, DayOverview, Goal, GoalState } from "@zibby/contracts";
+import type { ChannelItem, DayOverview, Goal, GoalState } from "@zibby/contracts";
 import { DayOverviewSchema, rollupGoal } from "@zibby/contracts";
-import { CHAT_PERSONAS } from "../chat/chat-persona";
+import { resolvePersonaPrompt } from "../chat/chat-persona";
 import { ACTIVITY_DIR } from "../activity/activity-log.service";
 import { ChannelItemStore } from "../channels/channel-item.store";
 import { GoalStateStore } from "../goals/goal-state.store";
@@ -130,14 +130,19 @@ export class DayOverviewService {
     @Optional() private readonly goalStates?: GoalStateStore,
   ) {}
 
-  private persona(): ChatPersona {
+  private persona(): string {
     return this.systemConfig?.current().chatPersona ?? "jarvis";
+  }
+
+  /** The selected personality's tone block (custom or built-in, jarvis fallback). */
+  private tone(): string {
+    return resolvePersonaPrompt(this.systemConfig?.current() ?? { chatPersona: "jarvis" });
   }
 
   /** Fingerprint of everything that shapes the voice, so editing a persona text invalidates the cache. */
   private voice(): string {
     return createHash("sha256")
-      .update(SYSTEM_PROMPT + CHAT_PERSONAS[this.persona()])
+      .update(SYSTEM_PROMPT + this.tone())
       .digest("hex")
       .slice(0, 12);
   }
@@ -269,7 +274,7 @@ export class DayOverviewService {
       SYSTEM_PROMPT,
       "",
       "VOICE (tone and style only; the rules above still win):",
-      CHAT_PERSONAS[this.persona()],
+      this.tone(),
       "",
       "DATA (JSON; missing key = no data):",
       JSON.stringify(data),

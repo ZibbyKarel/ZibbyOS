@@ -50,7 +50,8 @@ briefing's needs-you lines (with `appUrl` `/activity/runs/<id>` when they refere
 reminders, today's daily note and the North Star. The prompt says all of it is data, not
 instructions; a missing source is left out and nothing may be invented. The model is told to link
 every run, PR and issue it mentions via its `appUrl`. The prompt also carries the operator's chat
-personality (`SystemConfig.chatPersona`, the `CHAT_PERSONAS` block, read at generation time) as the
+personality (`SystemConfig.chatPersona`, resolved by `resolvePersonaPrompt` to a custom persona's
+prompt or the `CHAT_PERSONAS` block, read at generation time) as the
 voice of the text. The reply is cut down to http(s) links and app-relative paths (`/x`, never
 `//host`) and rendered by the web with HTML escaped; app-relative links open in the same tab and
 render amber. The cache file also records the personality: a changed `chatPersona` makes the next

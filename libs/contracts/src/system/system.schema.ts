@@ -6,7 +6,7 @@ import {
   OpencodeTierModelsSchema,
 } from "../ai-providers/ai-providers.schema";
 import { AgentIdSchema } from "../agents/agent.schema";
-import { ChatPersonaSchema } from "../chat/chat.schema";
+import { CustomPersonaSchema } from "../chat/chat.schema";
 import { ProjectIdSchema } from "../projects/project.schema";
 import { TeamIdSchema } from "../teams/team.schema";
 
@@ -226,9 +226,12 @@ export const SystemConfigSchema = z
     /**
      * The conversational personality of the chat butler. Only ZIBBY's tone varies;
      * the answer/ask/act governor is constant. Read at chat-turn time (live, no
-     * restart); applies to the next conversation. Default `"jarvis"`.
+     * restart); applies to the next conversation. Default `"jarvis"`. A built-in id
+     * (`ChatPersonaSchema`) or a `customPersonas` id; an unknown id falls back to jarvis.
      */
-    chatPersona: ChatPersonaSchema.default("jarvis"),
+    chatPersona: z.string().min(1).default("jarvis"),
+    /** Operator-authored personalities (todo-23), selectable as `chatPersona`. */
+    customPersonas: z.array(CustomPersonaSchema).max(20).optional(),
     /**
      * Caps the chat 3D scene for lower GPU/fan load (30 fps, no antialiasing,
      * freezes after the intro animation). Instant-apply from `/settings`. Default
