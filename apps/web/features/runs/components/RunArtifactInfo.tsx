@@ -3,13 +3,11 @@
 import { Alert, Button, Container, CopyableText, Stack, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import type { RunView } from "../run";
-import { useRunPrUrl } from "../useRunPrUrl";
 import { runOutputKind } from "./RunOutputView";
 import { RunFilePreviews } from "./RunFilePreviews";
 
 export enum RunArtifactInfoTestId {
   Root = "run-artifact-info",
-  Pr = "run-artifact-pr",
   Path = "run-artifact-path",
   Open = "run-artifact-open",
 }
@@ -22,43 +20,20 @@ export interface RunArtifactInfoProps {
   onOpenFolder?: () => void;
   /** Opens the delivered file in its default app. */
   onOpenFile?: () => void;
-  /** Opens the PR in place (a sheet), else in a new tab. */
-  onOpenPr?: (url: string) => void;
 }
 
 /**
- * The info message under the Summary: what the run left behind — the PR (link), the delivered
- * file (path + open) or its folder (path + open). A PR the coder opened itself with `gh pr create`
- * has no `prOutput`, so {@link useRunPrUrl} digs it out of the output. Below it, inline previews
+ * The info message under the Summary: what the run left behind — the delivered file (path +
+ * open) or its folder (path + open); the PR is the header's result card. Below it, inline previews
  * of the run folder's images / PDFs / 3D models ({@link RunFilePreviews}).
  */
-export function RunArtifactInfo({
-  run,
-  done,
-  onOpenFolder,
-  onOpenFile,
-  onOpenPr,
-}: RunArtifactInfoProps) {
+export function RunArtifactInfo({ run, done, onOpenFolder, onOpenFile }: RunArtifactInfoProps) {
   const t = useTranslations("runs.detail.artifact");
-  const prUrl = useRunPrUrl(run, done);
   if (!done) return null;
 
   let body: { label: string; text: string; copy?: boolean; action?: [string, () => void] } | null =
     null;
-  if (prUrl) {
-    body = {
-      label: t("pr"),
-      text: prUrl.replace(/^https?:\/\//, ""),
-      action: [
-        t("openPr"),
-        () => (onOpenPr ? onOpenPr(prUrl) : window.open(prUrl, "_blank", "noopener,noreferrer")),
-      ],
-    };
-  } else if (
-    run.kind === "workflow" &&
-    runOutputKind(run) === "markdown" &&
-    run.outputArtifactName
-  ) {
+  if (run.kind === "workflow" && runOutputKind(run) === "markdown" && run.outputArtifactName) {
     body = {
       label: t("file"),
       text: run.outputFilePath ?? run.outputArtifactName,

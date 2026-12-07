@@ -31,6 +31,7 @@ import { GOAL_CARD_STATE, goalProgress } from "../../goals/goalView";
 import { useGoalsQuery } from "../../goals/queries";
 import { useProjectsQuery } from "../../projects";
 import { useAssignRunProjectMutation } from "../mutations";
+import { useRunPrUrl } from "../useRunPrUrl";
 import { formatEngine } from "../../../utils/engine";
 import { type RunView, runTitle } from "../run";
 import { MODE_TONE, type RunMetric, type RunMode } from "../runDetailModel";
@@ -53,12 +54,11 @@ export enum RunDetailHeaderTestId {
   Progress = "run-detail-progress",
   Metrics = "run-detail-metrics",
   About = "run-detail-about",
-  Summary = "run-detail-summary",
 }
 
 export interface RunDetailHeaderProps {
   run: RunView;
-  /** The info message under the Summary (what the run left behind). */
+  /** The info message under the about cards (what the run left behind). */
   artifactInfo?: ReactNode;
   mode: RunMode;
   metrics: RunMetric[];
@@ -237,7 +237,10 @@ export function RunDetailHeader({
   const openPr = (url: string) =>
     onOpenPr ? onOpenPr(url) : router.push(prListHref(url) as Route);
   // An implementation run's own PR (the source PR is the one a review-type run acts on).
-  const outputPr = run.prOutput && run.prOutput.url !== sourcePr?.url ? run.prOutput : undefined;
+  // The only place the PR shows: structured `prOutput`, else a URL from the summary / phase logs.
+  const prUrl = useRunPrUrl(run, mode === "done");
+  const outputPr =
+    prUrl && prUrl !== sourcePr?.url ? { url: prUrl, stats: run.prOutput } : undefined;
   const outputPrRef = outputPr
     ? `#${outputPr.url.match(/\/(?:pull|merge_requests)\/(\d+)/)?.[1] ?? "PR"}`
     : "";
@@ -247,8 +250,6 @@ export function RunDetailHeader({
     2,
     Math.min(metrics.length, isPhone ? 2 : compact ? 5 : 6),
   ) as MetricStripColumns;
-  // A finished run's outcome is the one sentence of what it did; while it works there is none (G: summary).
-  const summary = mode === "done" ? run.taskOutcomeSummary : undefined;
   const about = [
     run.goalId ? <GoalAbout goalId={run.goalId} key="goal" /> : null,
     projectId && run.roadmapItemId ? (
@@ -280,7 +281,7 @@ export function RunDetailHeader({
     outputPr ? (
       <AboutCard
         aria-label={t("detail.outputPr", { ref: outputPrRef })}
-        aside={`+${outputPr.additions} −${outputPr.deletions}`}
+        aside={outputPr.stats && `+${outputPr.stats.additions} −${outputPr.stats.deletions}`}
         data-testid={RunDetailHeaderTestId.OutputPrLink}
         icon={prIcon(outputPr.url)}
         key="output-pr"
@@ -414,24 +415,11 @@ export function RunDetailHeader({
         </Stack>
       </Container>
       {banner && <Container padding={["0", "300", "150", "300"]}>{banner}</Container>}
-      {(about.length > 0 || summary) && (
+      {about.length > 0 && (
         <Container data-testid={RunDetailHeaderTestId.About} padding={["0", "300", "150", "300"]}>
-          <Stack gap="100">
-            {about.length > 0 && (
-              <Grid cols={1} gap="100" md={about.length > 1 ? 2 : 1}>
-                {about}
-              </Grid>
-            )}
-            {summary && (
-              <Typography
-                data-testid={RunDetailHeaderTestId.Summary}
-                type="bodySm"
-                variant="secondary"
-              >
-                {summary}
-              </Typography>
-            )}
-          </Stack>
+          <Grid cols={1} gap="100" md={about.length > 1 ? 2 : 1}>
+            {about}
+          </Grid>
         </Container>
       )}
       {artifactInfo && <Container padding={["0", "300", "150", "300"]}>{artifactInfo}</Container>}

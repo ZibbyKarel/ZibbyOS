@@ -2360,8 +2360,6 @@
         "result": "Result"
       },
       "artifact": {
-        "pr": "Pull request",
-        "openPr": "Open PR",
         "folder": "Output folder",
         "file": "Output file",
         "openFolder": "Open folder",

@@ -68,7 +68,7 @@ export interface RunApprovalBannerProps {
   /** Opens the full approval detail sheet — given, the whole card is its click target. */
   onOpenDetail?: () => void;
   /** What the gated work produced (PR, phase file, run folder) — the card's "open output" button. */
-  output?: RunArtifact;
+  output?: Exclude<RunArtifact, { kind: "pr" }>;
 }
 
 /** NEEDS YOU — hold to approve, revise (stage approvals only) or reject; the run's pending diffstat underneath. */
@@ -177,18 +177,12 @@ export function RunApprovalBanner({
                     block
                     data-testid={RunFeedBannersTestId.Output}
                     intent="ghost"
-                    onClick={() =>
-                      output.kind === "pr"
-                        ? window.open(output.href, "_blank", "noopener,noreferrer")
-                        : output.open()
-                    }
+                    onClick={output.open}
                     size="sm"
                   >
-                    {output.kind === "pr"
-                      ? tArtifacts("openPr")
-                      : output.kind === "folder"
-                        ? tArtifacts("openFolder")
-                        : tArtifacts("openFile", { name: output.label })}
+                    {output.kind === "folder"
+                      ? tArtifacts("openFolder")
+                      : tArtifacts("openFile", { name: output.label })}
                   </Button>
                 )}
                 {approval.action === "stage-approval" && (

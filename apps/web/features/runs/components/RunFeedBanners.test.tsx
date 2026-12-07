@@ -59,7 +59,7 @@ function renderApproval(
   over: Partial<DashboardApproval> = {},
   diffstat?: RunView["diffstat"],
   reviseOpen = false,
-  extra: { onOpenDetail?: () => void; output?: RunArtifact } = {},
+  extra: { onOpenDetail?: () => void; output?: Exclude<RunArtifact, { kind: "pr" }> } = {},
 ) {
   render(
     <RunApprovalBanner
@@ -146,24 +146,6 @@ describe("RunApprovalBanner", () => {
     await userEvent.click(screen.getByTestId(RunFeedBannersTestId.Reject));
     await userEvent.click(
       within(screen.getByRole("dialog")).getByRole("button", { name: "Zrušit" }),
-    );
-    expect(onOpenDetail).not.toHaveBeenCalled();
-  });
-
-  it("a PR output opens in a new tab without opening the detail", async () => {
-    const onOpenDetail = vi.fn();
-    const open = vi.spyOn(window, "open").mockReturnValue(null);
-    renderApproval({}, undefined, false, {
-      onOpenDetail,
-      output: { kind: "pr", label: "github.com/o/r/pull/7", href: "https://github.com/o/r/pull/7" },
-    });
-    const button = screen.getByTestId(RunFeedBannersTestId.Output);
-    expect(button).toHaveAccessibleName("Otevřít PR");
-    await userEvent.click(button);
-    expect(open).toHaveBeenCalledWith(
-      "https://github.com/o/r/pull/7",
-      "_blank",
-      "noopener,noreferrer",
     );
     expect(onOpenDetail).not.toHaveBeenCalled();
   });

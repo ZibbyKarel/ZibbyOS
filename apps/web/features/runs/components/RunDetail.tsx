@@ -168,7 +168,8 @@ export function RunDetail({
   const mode = deriveRunMode(run, approval);
   const terminal = mode === "done" || mode === "stopped" || mode === "error";
   const view: View = picked ?? (terminal ? "output" : "live");
-  const [output] = useRunArtifacts(run);
+  // The PR is shown once, in the header's result card — not as a banner action.
+  const output = useRunArtifacts(run).find((a) => a.kind !== "pr");
 
   const actions = useRunActions(
     (id) => router.push(`/activity/runs/${id}`),
@@ -347,7 +348,6 @@ export function RunDetail({
             done={mode === "done"}
             onOpenFile={openFile}
             onOpenFolder={openFolder}
-            onOpenPr={onOpenPr}
             run={run}
           />
         }

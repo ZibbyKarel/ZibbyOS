@@ -253,6 +253,36 @@ describe("RunDetailHeader", () => {
     expect(link.className).toContain("hover:underline");
   });
 
+  describe("the PR is shown once, in the result card", () => {
+    const summary = "PR otevřen: https://github.com/a/b/pull/9";
+    const renderDone = (over: Partial<RunView>) =>
+      render(
+        <RunDetailHeader
+          actions={null}
+          metrics={metrics}
+          mode="done"
+          progressPct={100}
+          run={{ ...run, ...over }}
+        />,
+      );
+
+    it("a PR output renders one result card and no summary text", () => {
+      renderDone({
+        taskOutcomeSummary: summary,
+        prOutput: { url: "https://github.com/a/b/pull/9", additions: 1, deletions: 0 },
+      });
+      expect(screen.getAllByTestId(RunDetailHeaderTestId.OutputPrLink)).toHaveLength(1);
+      expect(screen.getByTestId(RunDetailHeaderTestId.OutputPrLink)).toHaveTextContent("#9");
+      expect(screen.queryByText(/PR otevřen/)).not.toBeInTheDocument();
+    });
+
+    it("a run with only the summary URL still gets the result card", () => {
+      renderDone({ taskOutcomeSummary: summary });
+      expect(screen.getByTestId(RunDetailHeaderTestId.OutputPrLink)).toHaveTextContent("#9");
+      expect(screen.queryByText(/PR otevřen/)).not.toBeInTheDocument();
+    });
+  });
+
   it("opens the source PR / issue / output PR in place via the callbacks", async () => {
     const onOpenPr = vi.fn();
     const onOpenIssue = vi.fn();
