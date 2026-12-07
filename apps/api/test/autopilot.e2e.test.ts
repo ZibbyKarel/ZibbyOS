@@ -201,4 +201,25 @@ describe("Autopilot API (e2e)", () => {
       main: "semi",
     });
   });
+
+  it("the gate rules read the stored actions: system decisions and push branches follow them", async () => {
+    await resetActions();
+    const rules = async () =>
+      (await request(server()).get("/api/gate-rules").expect(200)).body.rules as {
+        id: string;
+        decision: string;
+      }[];
+    expect((await rules()).find((r) => r.id === "floor-git.push")?.decision).toBe("ask");
+    await request(server())
+      .put("/api/autopilot")
+      .send({ actions: { defaults: { push: "manual" }, pushBranches: { main: "manual" } } })
+      .expect(200);
+    const after = await rules();
+    expect(after.find((r) => r.id === "floor-git.push")?.decision).toBe("deny");
+    expect(after.find((r) => r.id === "floor-git.push.branch-main")?.decision).toBe("deny");
+    await request(server())
+      .put("/api/gate-rules/floor-git.push.branch-main")
+      .send({ match: [{ type: "action", action: "git.push", branch: "main" }], decision: "allow" })
+      .expect(409);
+  });
 });

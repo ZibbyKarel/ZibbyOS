@@ -18,14 +18,14 @@ const notify = (action: string, name: string, desc: string): GlobalGateRule => (
 });
 
 /**
- * The built-in system rules — the former locked `POLICY.md` floor, now ordinary
- * global rules the operator can edit or move to another decision (`allow` switches
- * one off), but never delete. Defaults: money / destructive / outbound / git-publish
- * actions ask a human; `pr.merge` is a deny (merging is "Never" in the autonomy
- * contract). `agent.delegate`, `channel-reply` and `pr.open` are explicit `notify`
- * entries (Tier-1/Tier-2, logged) so they don't fall through to the fail-closed
- * `ask` an unmatched action gets. The `floor-` ids are kept stable: approvals and the
- * activity feed reference them.
+ * The built-in system rules — the former locked `POLICY.md` floor. Their decisions now come
+ * from the autonomy actions (`AUTONOMY_ACTIONS`, `ACTION_OF_RULE`): the gate-rules storage
+ * computes each one's decision from its action's level at the intent's place on every read,
+ * and they are never stored, edited or deleted as rules. The `decision` below is only the
+ * fallback when no autopilot is injected (bare unit tests); it matches the built-in action
+ * defaults except `pr.merge` (deny here, Manual there: the same decision) and the `notify`
+ * entries (`allow` at Auto: both proceed and record). The `floor-` ids are kept stable:
+ * approvals and the activity feed reference them.
  */
 export const SYSTEM_RULES: GlobalGateRule[] = [
   ask("purchase", "Nákup", "Jakýkoli nákup čeká na tvé potvrzení."),

@@ -2,11 +2,18 @@ import { randomUUID } from "node:crypto";
 import { intentApprovalDetail } from "../gates/intent-approval-detail";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
-import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import {
+  Inject,
+  Injectable,
+  type OnModuleDestroy,
+  type OnModuleInit,
+  Optional,
+} from "@nestjs/common";
 import type { Agent, AgentRun, Project, Workspace } from "@zibby/contracts";
 import type { IntendedAction } from "@zibby/contracts";
 import { AgentsStorageService } from "./agents.storage.service";
 import { ApprovalsService } from "../approvals/approvals.service";
+import { AutopilotService } from "../autopilot/autopilot.service";
 import type { SlotGate } from "../run-slots/run-slots.service";
 import { type AgentPolicyInput, GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { LimitsService } from "../limits/limits.service";
@@ -108,6 +115,8 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
     private readonly logger: LoggerService,
     private readonly trace: TraceContextService,
     private readonly projectLocal: ProjectLocalService,
+    // Optional so bare test instances work: absence = the `SYSTEM_RULES` fallback decisions.
+    @Optional() private readonly autopilot?: AutopilotService,
   ) {
     this.dir = path.resolve(dir);
     this.log = logger.child(AgentRunnerService.name);
@@ -619,14 +628,17 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       // orchestrator path stays two-bucket: it is synthetic/unowned, and its
       // strictest-union already probes every catalog agent — a documented F3a
       // scope boundary, not an oversight.
+      // The run's place: its project's company › team › project (see AutopilotService.actionAt).
+      const at = this.autopilot?.actionAt(rec.project, await this.resolveProject(rec.project));
       const evaluation = isOrchestrator
         ? await this.gates.evaluateForOrchestrator(
             agentInput,
             await this.catalogAgentInputs(rec.catalogAgentIds),
             action,
+            at,
           )
         : this.gates.evaluate(
-            await this.gates.rulesForAgentInDepartment(agentInput, agent.department),
+            await this.gates.rulesForAgentInDepartment(agentInput, agent.department, at),
             action,
           );
       const decision = evaluation.decision;

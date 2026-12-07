@@ -104,7 +104,7 @@ describe("Gates API (e2e)", () => {
     expect(res.body.inherited.length).toBeGreaterThan(0);
   });
 
-  it("exposes the git-publish floor (git.push ask, pr.merge deny, pr.open notify — Tier-2, never blocks)", async () => {
+  it("exposes the git-publish floor (git.push ask, pr.merge deny, pr.open allow — Tier-2, never blocks)", async () => {
     const res = await request(app.getHttpServer()).get("/api/gates/policy").expect(200);
     const byAction = new Map<string, string>(
       res.body.rules.map((r: { match: { action?: string }[]; decision: string }) => [
@@ -118,17 +118,18 @@ describe("Gates API (e2e)", () => {
     // 2's required claim-3 grep found it relying on the implicit "nothing matched"
     // fallback, which this task flips from allow to ask — an implicit ask on every
     // autonomous PR-open would have been a severe regression, so it now has
-    // explicit (logged) floor coverage at `notify` instead, same pattern as
-    // `agent.delegate`/`channel-reply`: on the record, but non-blocking.
-    expect(byAction.get("pr.open")).toBe("notify");
+    // explicit (logged) floor coverage instead, same pattern as `agent.delegate`/
+    // `channel-reply`: on the record, but non-blocking. todo-32: its action defaults to
+    // `auto`, which compiles to `allow` (a fired allow records a gate-decision like notify).
+    expect(byAction.get("pr.open")).toBe("allow");
   });
 
-  it("exposes the Phase 5.3 channel-reply floor at notify", async () => {
+  it("exposes the Phase 5.3 channel-reply floor at allow (its action's auto default)", async () => {
     const res = await request(app.getHttpServer()).get("/api/gates/policy").expect(200);
     const rule = res.body.rules.find(
       (r: { match: { action?: string }[] }) => r.match[0]?.action === "channel-reply",
     );
-    expect(rule?.decision).toBe("notify");
+    expect(rule?.decision).toBe("allow");
   });
 
   it("honors an agent rule hardening channel-reply to ask", async () => {
@@ -151,11 +152,11 @@ describe("Gates API (e2e)", () => {
     expect(evalRes.body.decision).toBe("ask");
   });
 
-  it("rejects an agent rule weakening channel-reply to allow (422)", async () => {
+  it("rejects an agent rule weakening send_email to allow (422)", async () => {
     const res = await request(app.getHttpServer())
       .put("/api/agents/shopper/gates")
       .send({
-        gates: [{ match: [{ type: "action", action: "channel-reply" }], decision: "allow" }],
+        gates: [{ match: [{ type: "action", action: "send_email" }], decision: "allow" }],
       })
       .expect(422);
     expect(res.body.ruleIndex).toBe(0);

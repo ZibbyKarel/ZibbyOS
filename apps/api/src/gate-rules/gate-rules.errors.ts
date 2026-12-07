@@ -14,10 +14,10 @@ export class InvalidGateRuleIdError extends Error {
   }
 }
 
-/** A built-in system rule can't be deleted — only edited or moved (e.g. to `allow`). */
+/** A rule computed from the autonomy actions can't be edited or deleted here. */
 export class SystemGateRuleError extends Error {
   constructor(id: string) {
-    super(`Gate rule "${id}" is a built-in system rule and can't be deleted`);
+    super(`Gate rule "${id}" is computed from the autonomy levels: set it there`);
     this.name = "SystemGateRuleError";
   }
 }

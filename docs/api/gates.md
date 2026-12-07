@@ -8,27 +8,67 @@ before it executes. It is not config, and it cannot be turned off by conversatio
 ### 1. Global rules (`gate-rules.json`)
 
 ```
-GET    /api/gate-rules           list every rule (system rules flagged `system: true`)
+GET    /api/gate-rules           list every rule (computed rules flagged `system: true`)
 POST   /api/gate-rules           add a rule
 POST   /api/gate-rules/reorder   reorder by a full list of rule ids
-PUT    /api/gate-rules/:id       edit a rule in place (409 for a system rule)
-DELETE /api/gate-rules/:id       remove a rule (409 for a system rule)
+PUT    /api/gate-rules/:id       edit a rule in place (409 for a computed rule)
+DELETE /api/gate-rules/:id       remove a rule (409 for a computed rule)
 ```
 
-File: `gate-rules.json` at the API data root (`GATE_RULES_DIR` overrides it). One list
-holds both the **built-in system rules** (`SYSTEM_RULES` in
-`gate-rules.storage.service.ts`, ids `floor-*`, the former `POLICY.md` floor) and the
-operator's own rules. A rule (`GlobalGateRule`) is a `GateRuleInput` plus `id`, an
-optional `name`/`desc`, an optional `department` and the derived `system` flag.
+File: `gate-rules.json` at the API data root (`GATE_RULES_DIR` overrides it). It holds
+only the **operator's own rules** (custom and department-tagged). `list(at?)` puts the
+**computed rules** in front of them. A rule (`GlobalGateRule`) is a `GateRuleInput` plus
+`id`, an optional `name`/`desc`, an optional `department` and the derived `system` flag.
 
-- **Untagged rules apply to every run.** `PolicyStorageService.floor()` serves them as
+- **System rules are computed from the autonomy actions** (todo-32). `SYSTEM_RULES`
+  (`libs/contracts/src/gates/system-rules.ts`, ids `floor-*`, kept stable because approvals
+  and activity reference them) supplies id, name, desc and match. The decision is that of
+  the rule's action (`ACTION_OF_RULE`) at the place, `actionDecision(resolveActionLevel(…))`:
+  `manual` → `deny`, `semi` → `ask` (human), `auto` → `allow`. `notify` is no longer
+  produced. In runs, `allow` and `notify` behave the same: both proceed, and both record a
+  `gate-decision` when a rule fired. The stored `SYSTEM_RULES.decision` is only the fallback
+  when no `AutopilotService` is injected (bare unit tests). See `docs/api/autopilot.md`
+  (_Autonomy actions_) for the actions, the resolution and the raise check.
+- **Push branches.** Each `pushBranches` entry compiles to one more floor rule,
+  `floor-git.push.branch-<branch>` with every character outside `[a-zA-Z0-9._-]` turned
+  into `_` (cut to 120 characters). When two branches sanitize alike (`a/b`, `a_b`), the
+  later one gets a `-2`, `-3`, … suffix, so neither entry is lost. Its match is
+  `{ action: git.push, branch }` and its decision is the entry's level. It sits in the floor
+  next to `floor-git.push`, where the strictest match wins, so a branch entry can only
+  tighten a push. `push: manual` with `main: auto` still denies a push to main.
+- **Place.** `list(at)`, `PolicyStorageService.floor(at)` and the evaluator's
+  `floor` / `rulesForAgent` / `rulesForAgentInDepartment` / `evaluateForOrchestrator` take an
+  optional `at` (one place or several). No place is the root, and several places take the
+  strictest. `autopilotDecides` reads the floor at `context.at`. `AutopilotService.actionAt(ref,
+project, companyId?)` builds the place for the callers:
+  - No project ref (the chat, an agent proposal, a projectless run) is the root, by design.
+  - A ref that does not resolve (or the runners' `"unregistered"` stand-in) is the strictest
+    of the root and every node (`allActionPlaces()`), so a lookup error never lifts a node
+    that sits below the root.
+  - Otherwise it is the project's `{ companyId, teamId, projectId }`.
+
+  The callers:
+  - the agent runner, from `rec.project`;
+  - the workflow stage gate, from `run.projectPath` via `projectForRun`;
+  - channel triage, whose `evaluateReply` passes the same place to `gateRules.list(at)`
+    and `floor(at)`. Otherwise the root copy in its non-floor bucket would beat a
+    project's raise. An unreadable account or project gives the strictest. A personal
+    account's item attributed to a project it does not serve gets the stricter of the root
+    and that project;
+  - the budget guard (`spend-past-cap`, record-only), from the task's project.
+
+- **Untagged rules apply to every run.** `PolicyStorageService.floor(at)` serves them as
   the locked `source: "system"` bucket the evaluator has always called "the floor".
   Within that bucket the **strictest** matching rule wins, so their order doesn't matter.
-- **System rules** are never deleted (`SystemGateRuleError` → 409) and can no longer be
-  edited over HTTP either: `PUT /api/gate-rules/floor-*` is a 409, because their decisions
-  move to the autonomy actions (`docs/api/autopilot.md`), whose raise needs the operator
-  token. That closes the tokenless `PUT /api/gate-rules/floor-pr.merge` loosening. A system rule missing from the file is put back on
-  read and written back at startup. `system` is derived from the id and never stored.
+- **Computed rules are read-only here.** `update`/`remove` of a system id or a
+  `floor-git.push.branch-*` id throws `SystemGateRuleError`, which is a 409 over HTTP. That
+  closes the tokenless `PUT /api/gate-rules/floor-pr.merge` loosening: the decision is
+  set in the autonomy levels, whose raise needs the operator token. A stored copy of a
+  computed id, or of a retired starter id (`RETIRED_RULE_IDS`: `gr-merge`, `gr-deploy-work`,
+  `gr-big-purchase`, `gr-feature-push`, `gr-push-main`), is ignored on every read and dropped
+  on the next write. An older build that re-adds them changes nothing, and
+  `autonomy-actions.json` stays the truth. Nothing is seeded: a fresh install starts with
+  an empty operator list, and the starter catalog is gone.
 - **Department-tagged rules** form the department bucket (see _Per-department bucket_
   below) and are not part of the global bucket. Order matters there (first match wins).
 - On `/governance/gates` every rule is a badge (name + glyph) in a decision column of a
@@ -91,7 +131,7 @@ optional `name`/`desc`, an optional `department` and the derived `system` flag.
   opencode chat gate emits (a nested shell, `eval`, `$(…)`, a wrapper prefix, inline interpreter
   code, a mutating `curl`/`wget`). The chat always cards it, even under `allow`; `deny` refuses it.
   Runs never raise it. See `docs/api/chat.md`.
-- MCP / connector calls in runs (A28): `floor-mcp.read` (**notify**) covers the hook's
+- MCP / connector calls in runs (A28): `floor-mcp.read` (**allow**, its action's `auto` default) covers the hook's
   `mcp.read` (a read-only tool name) and `floor-mcp.write` (**ask**) its `mcp.write` (every
   other MCP tool outside ZibbyOS's own servers and the run's registry servers, and any MCP
   call the hook can't classify). Servers the operator registered and enabled in the ZibbyOS
@@ -116,9 +156,9 @@ optional `name`/`desc`, an optional `department` and the derived `system` flag.
 - Agents and skills can carry `gateRuleIds: [...]` naming rules by id. This is
   **composed on the client** only, and the evaluator never reads `gateRuleIds`.
 
-**Migration.** On startup, a legacy `POLICY.md` in `POLICY_DIR` has its operator
-`decisions` overrides applied to the matching system rules and is then renamed to
-`POLICY.md.migrated`. Hand-added `policy` entries are not carried over.
+**Migration.** The legacy `POLICY.md` migration and `POLICY_DIR` are gone. The decisions it
+carried over long ago already sit in `gate-rules.json`, which the one-shot autonomy-actions
+migration reads (`docs/api/autopilot.md`).
 
 ### 2. An agent's own rules
 
@@ -196,8 +236,8 @@ has no dependency on the agents store.
 ### Rule priority
 
 ```
-rulesForAgent(input)                        = [...ownRules(input), ...floor()]
-rulesForAgentInDepartment(input, department?) = [...ownRules(input), ...departmentRules(department), ...floor()]
+rulesForAgent(input, at?)                        = [...ownRules(input), ...floor(at)]
+rulesForAgentInDepartment(input, department?, at?) = [...ownRules(input), ...departmentRules(department), ...floor(at)]
 ```
 
 Matching buckets the list into own / department / floor. Own and department take the

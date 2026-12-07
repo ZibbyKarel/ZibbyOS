@@ -1,9 +1,19 @@
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { ChannelItem, Integration, Mandate, Project, TriageVerdict } from "@zibby/contracts";
+import type {
+  AutonomyActions,
+  ChannelItem,
+  Integration,
+  Mandate,
+  Project,
+  TriageVerdict,
+} from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { autopilotCoversApproval } from "../autopilot/autopilot.service";
+import { type AutopilotService, autopilotCoversApproval } from "../autopilot/autopilot.service";
+import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
+import { GateEvaluatorService } from "../gates/gate-evaluator.service";
+import { PolicyStorageService } from "../gates/policy.storage.service";
 import { ChannelItemStore } from "./channel-item.store";
 import { ChannelTriageFlowService } from "./channel-triage-flow.service";
 
@@ -76,6 +86,8 @@ describe("ChannelTriageFlowService", () => {
     };
     /** Phase 4 — autopilot on: parked approvals are approved through resume(). */
     autopilot?: boolean;
+    /** Real gate services instead of the decision stub (todo-32: the place-aware floor). */
+    realGates?: { gates: GateEvaluatorService; gateRules: GateRulesStorageService };
   }) {
     createTask = vi.fn(async () => ({
       outcome: "dispatched",
@@ -94,11 +106,11 @@ describe("ChannelTriageFlowService", () => {
     const mandate = { read: async () => opts.mandate ?? MANDATE_ALL };
     const tasks = { createTask };
     const scheduledTasks = { get: async () => ({ outcome: opts.taskOutcome }) };
-    const gates = {
+    const gates = opts.realGates?.gates ?? {
       floor: async () => [],
       evaluate: () => ({ decision: opts.decision ?? "notify" }),
     };
-    const gateRules = { list: async () => [] };
+    const gateRules = opts.realGates?.gateRules ?? { list: async () => [] };
     const integrations = {
       get: async () => {
         if (opts.integrationUnreadable) throw new Error("unreadable");
@@ -163,6 +175,7 @@ describe("ChannelTriageFlowService", () => {
       (opts.autopilot
         ? {
             isOn: () => true,
+            allActionPlaces: () => [{}],
             coversApproval: (
               approval: Parameters<typeof autopilotCoversApproval>[0],
               head?: string,
@@ -482,6 +495,42 @@ describe("ChannelTriageFlowService", () => {
       });
       await researched(flow, item({ text: "Acme: can you check this?" }), "an answer");
       expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it("todo-32: a project's channelReply raise over a root semi reaches both the list and the floor", async () => {
+      const acme: Project = {
+        id: "acme",
+        name: "Acme",
+        path: "/work/acme",
+        companyId: "co",
+        teamId: "devrel",
+      };
+      const rulesDir = await fs.mkdtemp(path.join(os.tmpdir(), "flow-gates-"));
+      const actions: AutonomyActions = {
+        defaults: { channelReply: "semi" },
+        companies: {},
+        teams: {},
+        projects: { acme: { channelReply: "auto" } },
+        pushBranches: {},
+      };
+      const gateRules = new GateRulesStorageService(rulesDir, {
+        actions: () => actions,
+      } as unknown as AutopilotService);
+      const gates = new GateEvaluatorService(new PolicyStorageService(gateRules));
+      const flow = makeFlow({
+        verdict: question,
+        projects: [acme],
+        projectCompanyId: "co",
+        realGates: { gates, gateRules },
+      });
+      await researched(flow, item({ text: "Acme: can you check this?", projectId: "acme" }), "ok");
+      expect(send).toHaveBeenCalledTimes(1);
+      // The same item without the project raise parks: the root semi still asks.
+      actions.projects = {};
+      send.mockClear();
+      await researched(flow, item({ id: "C1-101", text: "Acme: again?", projectId: "acme" }), "ok");
+      expect(send).not.toHaveBeenCalled();
+      await fs.rm(rulesDir, { recursive: true, force: true });
     });
 
     it("files the bug into the Jira account serving the item's project, on the team board", async () => {

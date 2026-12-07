@@ -191,8 +191,8 @@ export type GlobalGateRuleInput = z.infer<typeof GlobalGateRuleInputSchema>;
 /** A stored catalog rule: the input plus its stable `id` (referenced by `gateRuleIds`). */
 export const GlobalGateRuleSchema = GlobalGateRuleBaseSchema.extend({
   id: GateRuleIdSchema,
-  /** A built-in system rule: it can be edited and moved to another column (`allow` =
-   *  switched off), never deleted. Derived from the id by the server, never stored. */
+  /** A rule computed from the autonomy actions (a built-in system rule or a `pushBranches`
+   *  entry): read-only here, set in the autonomy levels. Derived by the server, never stored. */
   system: z.boolean().optional(),
 }).superRefine(refineResolve);
 export type GlobalGateRule = z.infer<typeof GlobalGateRuleSchema>;

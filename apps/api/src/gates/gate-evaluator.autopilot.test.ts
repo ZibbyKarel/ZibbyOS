@@ -1,7 +1,12 @@
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { type ActivityEntry, type IntendedAction, IntendedActionSchema } from "@zibby/contracts";
+import {
+  type ActivityEntry,
+  type IntendedAction,
+  IntendedActionSchema,
+  NO_ACTION_OVERRIDES,
+} from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ActivityLogService } from "../activity/activity-log.service";
 import { AutopilotService } from "../autopilot/autopilot.service";
@@ -41,9 +46,6 @@ describe("GateEvaluatorService — autopilot overlay", () => {
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "autopilot-gate-"));
-    catalog = new GateRulesStorageService(dir);
-    policy = new PolicyStorageService(catalog);
-    await catalog.onModuleInit();
     recorded = [];
     const activity = {
       record: async (e: Pick<ActivityEntry, "kind" | "summary" | "refs">) => {
@@ -52,6 +54,10 @@ describe("GateEvaluatorService — autopilot overlay", () => {
     } as unknown as ActivityLogService;
     autopilot = new AutopilotService(dir, undefined, activity);
     await autopilot.onModuleInit();
+    // The system rules' decisions come from the autopilot's (empty → built-in) actions.
+    catalog = new GateRulesStorageService(dir, autopilot);
+    policy = new PolicyStorageService(catalog);
+    await catalog.onModuleInit();
     evaluator = new GateEvaluatorService(
       policy,
       undefined,
@@ -243,11 +249,14 @@ describe("GateEvaluatorService — autopilot overlay", () => {
     expect((await evalFloor({ action: "gh.pr_comment" }, own)).decision).toBe("ask");
   });
 
-  it("the system gh.api_write rule moved to deny also denies comments under autopilot", async () => {
-    const sys = (await catalog.list()).find((r) => r.id === "floor-gh.api_write");
-    if (!sys) throw new Error("floor-gh.api_write missing");
-    await catalog.update(sys.id, { name: sys.name, match: sys.match, decision: "deny" });
-    await autopilot.set(ON, "operator");
+  it("the GitHub write action set to manual (deny) also denies comments under autopilot", async () => {
+    await autopilot.set(
+      {
+        ...ON,
+        actions: { ...structuredClone(NO_ACTION_OVERRIDES), defaults: { githubWrite: "manual" } },
+      },
+      "operator",
+    );
     expect((await evalFloor({ action: "gh.pr_comment" })).decision).toBe("deny");
   });
 
@@ -264,30 +273,38 @@ describe("GateEvaluatorService — autopilot overlay", () => {
     expect(evaluator.evaluate(rules, { action: "gh.pr_comment" }).decision).toBe("ask");
   });
 
-  it("never rewrites the stored rules; turning off restores the exact previous evaluation", async () => {
-    const file = path.join(dir, "gate-rules.json");
-    const storedBefore = await fs.readFile(file, "utf8");
+  it("never rewrites the rules; turning off restores the exact previous evaluation", async () => {
+    const listBefore = await catalog.list();
     const all = [...covered, ...untouched];
     const before = await Promise.all(all.map((a) => evalFloor(a)));
     await autopilot.set(ON, "operator");
     await Promise.all(all.map((a) => evalFloor(a)));
     await autopilot.set(OFF, "chat");
     expect(await Promise.all(all.map((a) => evalFloor(a)))).toEqual(before);
-    expect(await fs.readFile(file, "utf8")).toBe(storedBefore);
+    expect(await catalog.list()).toEqual(listBefore);
+    await expect(fs.access(path.join(dir, "gate-rules.json"))).rejects.toThrow();
   });
 
-  it("an edited system rule match never widens the overlay", async () => {
-    const rules = await catalog.list();
-    const pr = rules.find((r) => r.id === "floor-gh.pr_comment");
-    if (!pr) throw new Error("floor-gh.pr_comment missing");
-    await catalog.update(pr.id, {
-      name: pr.name,
-      match: [{ type: "action", action: "deploy" }],
+  it("todo-32: a push branch entry is never lifted, and push semi at the place still lifts zibby/*", async () => {
+    await autopilot.set(
+      {
+        ...ON,
+        actions: {
+          ...structuredClone(NO_ACTION_OVERRIDES),
+          pushBranches: { "zibby/run-1-fix": "semi" },
+        },
+      },
+      "operator",
+    );
+    // The branch entry asks and is not on the overlay's allowlist: the strictest floor wins.
+    expect(await evalFloor({ action: "git.push", branch: "zibby/run-1-fix" })).toMatchObject({
       decision: "ask",
-      resolve: { type: "human" },
+      ruleId: "floor-git.push.branch-zibby_run-1-fix",
     });
-    await autopilot.set(ON, "operator");
-    expect((await evalFloor({ action: "deploy" })).decision).toBe("ask");
+    expect(await evalFloor({ action: "git.push", branch: "zibby/run-2-fix" })).toMatchObject({
+      decision: "notify",
+      via: "autopilot",
+    });
   });
 
   it("a push onto the operator's own PR head is lifted only with that context", async () => {

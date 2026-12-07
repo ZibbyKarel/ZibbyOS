@@ -18,7 +18,12 @@ import {
 } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService, type ResumableRunner } from "../approvals/approvals.service";
-import { type AutopilotLocation, AutopilotService } from "../autopilot/autopilot.service";
+import {
+  type AutopilotAt,
+  type AutopilotLocation,
+  AutopilotService,
+  actionPlace,
+} from "../autopilot/autopilot.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
 import { CommsService } from "../comms/comms.service";
@@ -549,7 +554,7 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
     // Tier 2, or a graduated Tier-3 pair, may auto-send — still through the gate.
     let decision: Decision | undefined;
     if ((verdict.tier === 2 || graduated) && verdict.actionable && replyAllowed) {
-      decision = await this.evaluateReply(item.integrationId, item.kind);
+      decision = await this.evaluateReply(item);
       if (decision === "deny") {
         const ignored: ChannelItem = { ...withDraft, state: "ignored" };
         await this.store.update(ignored);
@@ -577,9 +582,7 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
       verdict.confidence >= TRIAGE_CONFIDENCE_FLOOR &&
       replyAllowed &&
       !(await this.forcedTier3(item)) &&
-      ["allow", "notify"].includes(
-        decision ?? (await this.evaluateReply(item.integrationId, item.kind)),
-      );
+      ["allow", "notify"].includes(decision ?? (await this.evaluateReply(item)));
 
     return this.parkForApproval(withDraft, verdict, draft, autopilotEligible);
   }
@@ -650,6 +653,24 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
     // Only past the personal-account check: inbound text never borrows a project's autonomy either.
     const company = await this.resolved.resolveCompany(project).catch(() => undefined);
     return { companyId: company?.id, projectId: project.id };
+  }
+
+  /**
+   * Where a reply's actions resolve: the {@link autopilotLocation} plus the project's own team.
+   * An unresolved account or project is the strictest of every node; a personal account's item
+   * attributed to a project it does not serve takes the stricter of the root and that project,
+   * so inbound text can neither borrow nor shed a project's autonomy.
+   */
+  private async actionAt(item: ChannelItem): Promise<AutopilotAt> {
+    const all = this.autopilot?.allActionPlaces() ?? {};
+    const integration = await this.integrations.get(item.integrationId).catch(() => null);
+    if (!integration) return all;
+    const loc = await this.autopilotLocation(item, integration);
+    if (!item.projectId) return loc;
+    const project = await this.projects.get(item.projectId).catch(() => null);
+    if (!project) return all;
+    const place = actionPlace(project, loc.companyId);
+    return loc.projectId ? place : [{}, place];
   }
 
   // ---- Tier 3 / fallback: park a kind-"channel" approval ----------------------
@@ -863,9 +884,13 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
    * validateHardenOnly forbidding softening it), email replies are *structurally*
    * approval-gated: Law 3 applied to outbound mail.
    */
-  private async evaluateReply(integrationId: string, kind: ChannelItem["kind"]): Promise<Decision> {
-    const floor = await this.gates.floor();
-    const rules = [...(await this.gateRules.list()).map(toGateRule), ...floor];
+  private async evaluateReply(item: ChannelItem): Promise<Decision> {
+    const { integrationId, kind } = item;
+    // One place for both lists: a root copy of a system rule in the non-floor bucket would
+    // otherwise beat a project's raise.
+    const at = await this.actionAt(item);
+    const floor = await this.gates.floor(at);
+    const rules = [...(await this.gateRules.list(at)).map(toGateRule), ...floor];
     const actions =
       kind === "email" ? [CHANNEL_REPLY_ACTION, "send_email"] : [CHANNEL_REPLY_ACTION];
     const decisions = actions.map(

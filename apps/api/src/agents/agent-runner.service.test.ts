@@ -1,11 +1,17 @@
 import { promises as fs, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ORCHESTRATOR_ID } from "@zibby/contracts";
+import {
+  type AutonomyActions,
+  NO_ACTION_OVERRIDES,
+  ORCHESTRATOR_ID,
+  type Project,
+} from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Agent, IntendedAction } from "@zibby/contracts";
 import type { AgentsStorageService } from "./agents.storage.service";
 import type { HooksStorageService } from "../hooks/hooks.storage.service";
+import { AutopilotService } from "../autopilot/autopilot.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { PolicyStorageService } from "../gates/policy.storage.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
@@ -285,7 +291,7 @@ describe("AgentRunnerService.evaluateIntent (Fáze 2b — orchestrator strictest
   beforeEach(async () => {
     policyDir = mkdtempSync(join(tmpdir(), "zibby-policy-"));
     const policy = new PolicyStorageService(new GateRulesStorageService(policyDir));
-    await policy.onModuleInit();
+
     gates = new GateEvaluatorService(policy);
   });
   afterEach(async () => {
@@ -385,7 +391,7 @@ describe("AgentRunnerService.evaluateIntent — classifier-fallback orchestrator
   it("gates a run whose agentId is the reserved ORCHESTRATOR_ID exactly like a named-agent run", async () => {
     const policyDir = mkdtempSync(join(tmpdir(), "zibby-policy-"));
     const policy = new PolicyStorageService(new GateRulesStorageService(policyDir));
-    await policy.onModuleInit();
+
     const gates = new GateEvaluatorService(policy);
     try {
       const rec = baseRec({ agentId: ORCHESTRATOR_ID, catalogAgentIds: [] });
@@ -400,6 +406,73 @@ describe("AgentRunnerService.evaluateIntent — classifier-fallback orchestrator
     } finally {
       await fs.rm(policyDir, { recursive: true, force: true });
     }
+  });
+});
+
+/** todo-32 — a run's intent is evaluated at its project's place in the autonomy tree. */
+describe("AgentRunnerService.evaluateIntent — the run's place (todo-32)", () => {
+  let dir: string;
+  let gates: GateEvaluatorService;
+  let autopilot: AutopilotService;
+
+  const setup = async (actions: Partial<AutonomyActions>) => {
+    dir = mkdtempSync(join(tmpdir(), "zibby-place-"));
+    await fs.writeFile(
+      join(dir, "autonomy-actions.json"),
+      JSON.stringify({ ...NO_ACTION_OVERRIDES, ...actions }),
+    );
+    autopilot = new AutopilotService(dir);
+    await autopilot.onModuleInit();
+    gates = new GateEvaluatorService(
+      new PolicyStorageService(new GateRulesStorageService(dir, autopilot)),
+    );
+  };
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  const run = async (project: string, found: Project | null, action: IntendedAction) => {
+    const rec = baseRec({ agentId: "coder", project });
+    const { runner, core } = makeIntentHarness(rec, [{ id: "coder", instructions: "x" }]);
+    const projects = {
+      get: async (id: string) => {
+        if (found && id === found.id) return found;
+        throw new Error(`no project ${id}`);
+      },
+      list: async () => (found ? [found] : []),
+    };
+    Object.assign(runner as unknown as Record<string, unknown>, { gates, autopilot, projects });
+    await (runner as unknown as { evaluateIntent: EvaluateIntent }).evaluateIntent(
+      rec.runId,
+      action,
+    );
+    return core;
+  };
+
+  it("a project ref that doesn't resolve takes the strictest of every node, never the root", async () => {
+    await setup({ companies: { c: { push: "manual" } } });
+    const core = await run("gone", null, { action: "git.push", branch: "x" });
+    expect(core.denyIntent).toHaveBeenCalledWith("run-1");
+  });
+
+  it("no project ref is the root", async () => {
+    await setup({ companies: { c: { push: "manual" } } });
+    const core = await run("", null, { action: "git.push", branch: "x" });
+    expect(core.holdForApproval).toHaveBeenCalledWith("run-1");
+    expect(core.denyIntent).not.toHaveBeenCalled();
+  });
+
+  it("a run whose project has a merge override is evaluated at that place", async () => {
+    await setup({ projects: { p: { merge: "auto" } } });
+    const spy = vi.spyOn(gates, "rulesForAgentInDepartment");
+    const project: Project = { id: "p", name: "P", path: "/p", companyId: "c", teamId: "t" };
+    const core = await run("p", project, { action: "pr.merge" });
+    expect(spy).toHaveBeenCalledWith(expect.anything(), undefined, {
+      companyId: "c",
+      teamId: "t",
+      projectId: "p",
+    });
+    expect(core.allowIntent).toHaveBeenCalledWith("run-1");
   });
 });
 

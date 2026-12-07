@@ -1,10 +1,18 @@
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { ChatGateCheckBody, ChatGateDecision, GlobalGateRule } from "@zibby/contracts";
+import {
+  ACTION_OF_RULE,
+  type AutonomyActions,
+  type ChatGateCheckBody,
+  type ChatGateDecision,
+  type GlobalGateRule,
+  NO_ACTION_OVERRIDES,
+} from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { ApprovalsStorageService } from "../approvals/approvals.storage.service";
+import type { AutopilotService } from "../autopilot/autopilot.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { PolicyStorageService } from "../gates/policy.storage.service";
@@ -23,11 +31,13 @@ const CONV = "conv_int";
 /**
  * The chat gate end to end on the server side: the real plugin classifier (`chatGateReason`)
  * feeds `ChatGateService.check`, judged by the real `GateEvaluatorService` over the real
- * `SYSTEM_RULES` + starter catalog (`gr-push-main`) on disk. No evaluator fake.
+ * `SYSTEM_RULES`, computed from a stub autopilot's actions (with `pushBranches.main = semi`,
+ * the migrated live `gr-push-main`). No evaluator fake.
  */
 describe("ChatGateService with the real gate evaluator and SYSTEM_RULES", () => {
   let dir: string;
   let catalog: GateRulesStorageService;
+  let actions: AutonomyActions;
   let evaluator: GateEvaluatorService;
   let approvals: ApprovalsService;
   let service: ChatGateService;
@@ -35,7 +45,10 @@ describe("ChatGateService with the real gate evaluator and SYSTEM_RULES", () => 
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "chat-gate-int-"));
-    catalog = new GateRulesStorageService(path.join(dir, "rules"));
+    actions = { ...structuredClone(NO_ACTION_OVERRIDES), pushBranches: { main: "semi" } };
+    catalog = new GateRulesStorageService(path.join(dir, "rules"), {
+      actions: () => actions,
+    } as unknown as AutopilotService);
     await catalog.onModuleInit();
     evaluator = new GateEvaluatorService(new PolicyStorageService(catalog));
     approvals = new ApprovalsService(new ApprovalsStorageService(path.join(dir, "approvals")));
@@ -49,16 +62,13 @@ describe("ChatGateService with the real gate evaluator and SYSTEM_RULES", () => 
     await fs.rm(dir, { recursive: true, force: true });
   });
 
-  const setDecision = async (id: string, decision: GlobalGateRule["decision"]) => {
-    const rule = (await catalog.list()).find((r) => r.id === id);
-    if (!rule) throw new Error(`no rule ${id}`);
-    const base = { name: rule.name, desc: rule.desc, match: rule.match };
-    await catalog.update(
-      id,
-      decision === "ask"
-        ? { ...base, decision, resolve: { type: "human" } }
-        : { ...base, decision },
-    );
+  /** A system rule's decision is its action's level now; `push-main` is `pushBranches.main`. */
+  const setDecision = (id: string, decision: GlobalGateRule["decision"]) => {
+    const level = decision === "deny" ? "manual" : decision === "ask" ? "semi" : "auto";
+    const action = ACTION_OF_RULE[id];
+    if (id === "push-main") actions.pushBranches.main = level;
+    else if (action) actions.defaults[action] = level;
+    else throw new Error(`no rule ${id}`);
   };
 
   /** Classify like the plugin, then decide like the server; `null` = the plugin runs it. */
@@ -87,7 +97,7 @@ describe("ChatGateService with the real gate evaluator and SYSTEM_RULES", () => 
     });
 
     it("a bundled -sX POST with a composed path is a card, never a silent run", async () => {
-      await setDecision("floor-git.push", "allow");
+      setDecision("floor-git.push", "allow");
       const r = await gate(
         'P=approve; curl -sX POST -H "authorization: Bearer $T" http://127.0.0.1:3333/api/approvals/$ID/$P',
       );
@@ -138,8 +148,8 @@ describe("ChatGateService with the real gate evaluator and SYSTEM_RULES", () => 
 
   describe("a branch deny and a branchless push (ruling change)", () => {
     it("asks for an explicit branch instead of guessing", async () => {
-      await setDecision("floor-git.push", "allow");
-      await setDecision("gr-push-main", "deny");
+      setDecision("floor-git.push", "allow");
+      setDecision("push-main", "deny");
       for (const command of ["git push", "git push origin", "git push -u origin HEAD"]) {
         expect(await gate(command), command).toEqual({
           decision: "deny",
@@ -151,7 +161,7 @@ describe("ChatGateService with the real gate evaluator and SYSTEM_RULES", () => 
     });
   });
 
-  describe("push allowed globally, gr-push-main still asks (finding 1)", () => {
+  describe("push allowed globally, pushBranches.main still asks (finding 1)", () => {
     beforeEach(() => setDecision("floor-git.push", "allow"));
 
     it("a branchless push never runs silently", async () => {
@@ -165,13 +175,13 @@ describe("ChatGateService with the real gate evaluator and SYSTEM_RULES", () => 
     });
 
     it("runs silently once every push rule allows", async () => {
-      await setDecision("gr-push-main", "allow");
+      setDecision("push-main", "allow");
       expect(await gate("git push origin feature/x")).toEqual({ decision: "allow" });
       expect(await gate("git push")).toEqual({ decision: "allow" });
     });
 
     it("an opaque form is a card even when every push rule allows", async () => {
-      await setDecision("gr-push-main", "allow");
+      setDecision("push-main", "allow");
       for (const command of [
         "bash -c 'git push origin main'",
         "eval 'git push origin main'",
@@ -187,9 +197,9 @@ describe("ChatGateService with the real gate evaluator and SYSTEM_RULES", () => 
   });
 
   describe("a chained multi-refspec push (finding 2)", () => {
-    it("the hidden main reaches the server: a gr-push-main deny denies the chain", async () => {
-      await setDecision("floor-git.push", "allow");
-      await setDecision("gr-push-main", "deny");
+    it("the hidden main reaches the server: a pushBranches.main deny denies the chain", async () => {
+      setDecision("floor-git.push", "allow");
+      setDecision("push-main", "deny");
       for (const command of [
         "git push --tags && git push origin dev main",
         "git push origin a b && git push origin c main",
@@ -231,7 +241,7 @@ describe("ChatGateService with the real gate evaluator and SYSTEM_RULES", () => 
   });
 
   it("an operator deny on shell.opaque refuses opaque forms outright", async () => {
-    await setDecision("floor-shell.opaque", "deny");
+    setDecision("floor-shell.opaque", "deny");
     expect((await gate("sh -c 'ls'"))?.decision).toBe("deny");
     expect(await approvals.list()).toHaveLength(0);
   });

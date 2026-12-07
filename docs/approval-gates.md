@@ -58,7 +58,7 @@ Inside `rulesForAgent()` two things happen:
 ```
 [agent's own rules, agent-0, agent-1, ...]
 +
-[system rules from POLICY.md — the locked floor]
+[the global rules at the run's place — the locked floor: system rules computed from the autonomy actions, push-branch rules, operator rules]
 ```
 
 The order is deliberate: an agent can harden the floor (add `ask` where the floor says `allow`), but can never weaken it — `validateHardenOnly()` enforces that.
@@ -151,7 +151,7 @@ AgentRunnerService.onIntent(runId, action)
   │
   ├─ gates.rulesForAgent({ gates, requires_approval })
   │    ├─ ownRules()  →  legacy desugar + wrap agent-{i} ids
-  │    ├─ floor()     →  read POLICY.md
+  │    ├─ floor(at)   →  gate-rules list at the run's place (system decisions from autonomy-actions.json)
   │    └─ return [...own, ...floor]         own rules FIRST
   │
   ├─ gates.evaluate(rules, action)
@@ -216,7 +216,7 @@ spec) survives as before. See [api/runner.md](./api/runner.md).
 | File                                                       | What it does                                                                                                                                |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `apps/api/src/gates/gate-evaluator.service.ts`             | The whole evaluation engine — `rulesForAgent`, `evaluate`, `matches`, `validateHardenOnly`                                                  |
-| `apps/api/src/gates/policy.storage.service.ts`             | Reads the locked floor from `POLICY.md`                                                                                                     |
+| `apps/api/src/gates/policy.storage.service.ts`             | Serves the floor: the untagged gate rules at a place (system decisions computed from the autonomy actions)                                  |
 | `apps/api/src/agents/agent-runner.service.ts`              | `onIntent()` — calls the evaluator mid-run, branches to ask/deny/allow                                                                      |
 | `apps/api/src/runner/claude-approval-hook.mjs`             | `PreToolUse` hook for real `claude -p` runs: classifies gated Bash commands, writes `intent-request.json`, blocks on `intent-decision.json` |
 | `apps/api/src/runner/runner-core.ts`                       | `watchIntentRequest()` (real runs) / `wire()` (demo, test) intent parsing; `allowIntent`/`denyIntent`/`holdForApproval`; `resume`/`cancel`  |

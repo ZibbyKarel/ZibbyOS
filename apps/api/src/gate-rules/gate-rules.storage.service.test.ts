@@ -1,7 +1,14 @@
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { GlobalGateRuleInput } from "@zibby/contracts";
+import {
+  type AutonomyActions,
+  type GlobalGateRuleInput,
+  GlobalGateRuleSchema,
+  NO_ACTION_OVERRIDES,
+  SYSTEM_RULES,
+} from "@zibby/contracts";
+import type { AutopilotService } from "../autopilot/autopilot.service";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GateRuleNotFoundError, SystemGateRuleError } from "./gate-rules.errors";
 import { GateRulesStorageService } from "./gate-rules.storage.service";
@@ -25,10 +32,11 @@ describe("GateRulesStorageService", () => {
     decision: "allow",
   };
 
-  it("seeds a non-empty default catalog on first run", async () => {
+  it("starts with the system rules only: nothing is seeded, no starter rule", async () => {
     const rules = await store.list();
-    expect(rules.length).toBeGreaterThan(0);
-    expect(rules.some((r) => r.id === "gr-merge")).toBe(true);
+    expect(rules.map((r) => r.id)).toEqual(SYSTEM_RULES.map((r) => r.id));
+    expect(rules.every((r) => r.system)).toBe(true);
+    await expect(fs.access(path.join(dir, "gate-rules.json"))).rejects.toThrow();
   });
 
   it("appends a created rule with a fresh id, in order", async () => {
@@ -89,24 +97,122 @@ describe("GateRulesStorageService", () => {
     expect(listed.find((r) => r.id === created.id)?.department).toBeUndefined();
   });
 
-  it("flags the built-in system rules and refuses to delete one", async () => {
+  it("refuses to update or delete a system rule", async () => {
     const merge = (await store.list()).find((r) => r.id === "floor-pr.merge");
     expect(merge).toMatchObject({ system: true, decision: "deny" });
     await expect(store.remove("floor-pr.merge")).rejects.toBeInstanceOf(SystemGateRuleError);
-    // ...but it can be edited (moved to another column).
-    const moved = await store.update("floor-pr.merge", { match: merge!.match, decision: "allow" });
-    expect(moved).toMatchObject({ system: true, decision: "allow" });
+    await expect(
+      store.update("floor-pr.merge", { match: merge!.match, decision: "allow" }),
+    ).rejects.toBeInstanceOf(SystemGateRuleError);
+    expect((await store.list()).find((r) => r.id === "floor-pr.merge")?.decision).toBe("deny");
   });
 
-  it("puts a system rule missing from the file back, without storing the flag", async () => {
+  it("ignores stored system, branch and retired rules (an older build re-adds them) and drops them on write", async () => {
     const file = path.join(dir, "gate-rules.json");
-    const stored = JSON.parse(await fs.readFile(file, "utf8")) as { id: string }[];
-    expect(stored.some((r) => "system" in r)).toBe(false);
-    await fs.writeFile(file, JSON.stringify(stored.filter((r) => r.id !== "floor-git.push")));
+    const stored = [
+      { id: "floor-pr.merge", match: [{ type: "action", action: "pr.merge" }], decision: "allow" },
+      {
+        id: "floor-git.push.branch-main",
+        match: [{ type: "action", action: "git.push", branch: "main" }],
+        decision: "allow",
+      },
+      { id: "gr-merge", match: [{ type: "action", action: "merge" }], decision: "allow" },
+      {
+        id: "gr-own",
+        match: [{ type: "tool", tool: "read" }],
+        decision: "ask",
+        resolve: { type: "human" },
+      },
+    ];
+    await fs.writeFile(file, JSON.stringify(stored));
+    const rules = await store.list();
+    expect(rules.find((r) => r.id === "floor-pr.merge")?.decision).toBe("deny");
+    expect(rules.filter((r) => !r.system).map((r) => r.id)).toEqual(["gr-own"]);
+    await store.create(allowRule);
+    const written = JSON.parse(await fs.readFile(file, "utf8")) as { id: string }[];
+    expect(written.map((r) => r.id)).toEqual(["gr-own", expect.stringMatching(/^gr_/)]);
+    expect(written.some((r) => "system" in r)).toBe(false);
+  });
 
-    expect((await store.list()).some((r) => r.id === "floor-git.push")).toBe(true);
-    await new GateRulesStorageService(dir).onModuleInit();
-    const healed = JSON.parse(await fs.readFile(file, "utf8")) as { id: string }[];
-    expect(healed.some((r) => r.id === "floor-git.push")).toBe(true);
+  describe("computed from the autonomy actions", () => {
+    let actions: AutonomyActions;
+    const withActions = () =>
+      new GateRulesStorageService(dir, { actions: () => actions } as unknown as AutopilotService);
+    beforeEach(() => {
+      actions = structuredClone(NO_ACTION_OVERRIDES);
+    });
+    const decisionAt = async (id: string, at?: Parameters<GateRulesStorageService["list"]>[0]) =>
+      (await withActions().list(at)).find((r) => r.id === id);
+
+    it("maps manual → deny, semi → ask (human), auto → allow, at the root by default", async () => {
+      actions.defaults = { push: "manual", deploy: "semi", delete: "auto" };
+      expect(await decisionAt("floor-git.push")).toMatchObject({ decision: "deny" });
+      expect(await decisionAt("floor-deploy")).toMatchObject({
+        decision: "ask",
+        resolve: { type: "human" },
+      });
+      const del = await decisionAt("floor-delete");
+      expect(del).toMatchObject({ decision: "allow", system: true });
+      expect(del?.resolve).toBeUndefined();
+    });
+
+    it("merge with no actions at all is manual: a deny", async () => {
+      expect(await decisionAt("floor-pr.merge")).toMatchObject({ decision: "deny" });
+    });
+
+    it("resolves at the place: nearest wins, several places take the strictest", async () => {
+      actions.projects = { p: { merge: "auto" } };
+      expect((await decisionAt("floor-pr.merge", { projectId: "p" }))?.decision).toBe("allow");
+      expect((await decisionAt("floor-pr.merge"))?.decision).toBe("deny");
+      expect(
+        (await decisionAt("floor-pr.merge", [{ projectId: "p" }, { projectId: "q" }]))?.decision,
+      ).toBe("deny");
+    });
+
+    it("the ceiling holds at every node: payment and operator questions stored auto still ask", async () => {
+      const auto = { payment: "auto", operatorQuestion: "auto" } as const;
+      actions = {
+        defaults: auto,
+        companies: { c: auto },
+        teams: { t: auto },
+        projects: { p: auto },
+        pushBranches: {},
+      };
+      for (const at of [{}, { companyId: "c" }, { teamId: "t" }, { projectId: "p" }]) {
+        for (const id of [
+          "floor-payment",
+          "floor-purchase",
+          "floor-spend-past-cap",
+          "floor-operator.question",
+        ])
+          expect((await decisionAt(id, at))?.decision, `${id} @ ${JSON.stringify(at)}`).toBe("ask");
+      }
+    });
+
+    it("compiles each push branch to a schema-valid floor rule, suffixing sanitized collisions", async () => {
+      actions.pushBranches = { "release/1.x": "semi", "a/b": "manual", a_b: "auto" };
+      const rules = (await withActions().list()).filter((r) =>
+        r.id.startsWith("floor-git.push.branch-"),
+      );
+      expect(rules.map((r) => [r.id, r.decision])).toEqual([
+        ["floor-git.push.branch-release_1.x", "ask"],
+        ["floor-git.push.branch-a_b", "deny"],
+        ["floor-git.push.branch-a_b-2", "allow"],
+      ]);
+      expect(rules.find((r) => r.id === "floor-git.push.branch-a_b")?.match).toEqual([
+        { type: "action", action: "git.push", branch: "a/b" },
+      ]);
+      for (const rule of rules) expect(GlobalGateRuleSchema.safeParse(rule).success).toBe(true);
+      const store2 = withActions();
+      await expect(
+        store2.update("floor-git.push.branch-release_1.x", {
+          match: rules[0]!.match,
+          decision: "allow",
+        }),
+      ).rejects.toBeInstanceOf(SystemGateRuleError);
+      await expect(store2.remove("floor-git.push.branch-a_b")).rejects.toBeInstanceOf(
+        SystemGateRuleError,
+      );
+    });
   });
 });

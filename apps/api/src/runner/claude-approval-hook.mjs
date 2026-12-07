@@ -307,7 +307,7 @@ function classifyGit(tokens) {
   if (pushOptions.length) return { action: isForce ? "git.force_push" : "git.push" };
   // Positional args after `push` are `[remote?, refspec…]` (`--repo=` names the remote,
   // so then every positional is a refspec). `branches` is every destination ref (the part
-  // after `:`, `+` and `refs/heads/` stripped) so a branch rule (`gr-push-main`) sees all
+  // after `:`, `+` and `refs/heads/` stripped) so a branch rule (a `pushBranches` entry) sees all
   // of them. `branch` — the one autopilot may cover — is set only for exactly one plain
   // refspec and no flag that changes what gets pushed (`--all`/`--mirror`/`--tags`/
   // `--delete`, a `:dst` delete); anything else leaves it unset (fails closed).

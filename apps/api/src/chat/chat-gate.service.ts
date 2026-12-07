@@ -115,7 +115,7 @@ export function normalizePathText(text: string): string {
  * of a SILENT allow: every global rule that can match `action` by its action class — branch- or
  * scope-qualified ones included — is `allow`, and no non-`allow` catch-all (a `tool` / `context`
  * rule with no action) exists. So a branchless `git push` never runs silently while any push
- * rule (e.g. `gr-push-main`) asks; it gets a card instead.
+ * rule (e.g. a `pushBranches.main` entry) asks; it gets a card instead.
  */
 export function everyMatchingRuleAllows(floor: readonly GateRule[], action: string): boolean {
   for (const rule of floor) {
@@ -184,13 +184,14 @@ function denyNeedsBranch(
   );
 }
 
-/** The ZibbyOS data dir and the dirs holding the gate rules / policy / approvals. */
+/** The ZibbyOS data dir and the dirs holding the gate rules / autonomy actions / approvals. */
 export function protectedDirs(): string[] {
   const dirs = new Set<string>();
   for (const d of [
     dataDir(),
     process.env.GATE_RULES_DIR,
-    process.env.POLICY_DIR,
+    // `autonomy-actions.json`, the truth behind the system rules' decisions.
+    process.env.AUTOPILOT_DIR,
     process.env.APPROVALS_DIR,
   ]) {
     if (!d) continue;

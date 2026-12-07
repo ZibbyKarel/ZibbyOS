@@ -27,6 +27,7 @@ import type {
 import { WORKFLOW_COMPLEXITY_ORDER, isCompanyArmed } from "@zibby/contracts";
 import { ORCHESTRATOR_TARGET } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
+import { actionPlace } from "../autopilot/autopilot.service";
 import type { AttachmentSetRefProvider } from "./attachment-set-ref-provider";
 import { ATTACHMENT_SET_REF_PROVIDER } from "./attachment-set-ref-provider";
 import { AgentsStorageService } from "../agents/agents.storage.service";
@@ -1309,7 +1310,8 @@ export class TaskSchedulerService
     // Evaluate the floor so a `gate-decision` is recorded (the approval IS the gate).
     // Phase 12: a dollar-cap hold rides its costUsd/capUsd as metrics so a `threshold`
     // floor rule can read them (IntendedActionSchema.metrics already supported this).
-    this.gates.evaluate(await this.gates.floor(), {
+    // Record-only (the approval below is raised whatever the decision), so the project's place is enough.
+    this.gates.evaluate(await this.gates.floor(actionPlace(project)), {
       action: SPEND_PAST_CAP,
       ...(metrics ? { metrics } : {}),
     });

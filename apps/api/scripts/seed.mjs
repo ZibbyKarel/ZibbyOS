@@ -78,7 +78,6 @@ const SKILLS = [
     tools: ["web", "read"],
     approval: true,
     risk: "high",
-    gateRuleIds: ["gr-big-purchase"],
     when: "Před nákupem — když máš seznam a chceš hotový košík ke schválení.",
   },
   {
@@ -189,7 +188,6 @@ const SKILLS = [
     tools: ["read", "git"],
     approval: true,
     risk: "medium",
-    gateRuleIds: ["gr-feature-push"],
     when: "Ráno před standupem.",
   },
   {
@@ -370,7 +368,6 @@ const AGENTS = [
     tools: ["read", "git"],
     category: "Kvalita",
     owner: "dev",
-    gateRuleIds: ["gr-push-main", "gr-merge"],
     gates: [
       {
         match: [{ type: "action", action: "git.push" }],
@@ -422,7 +419,6 @@ const AGENTS = [
     tools: ["read", "write", "web"],
     category: "Domácnost",
     owner: "per",
-    gateRuleIds: ["gr-big-purchase"],
   },
   {
     id: "chronicler",

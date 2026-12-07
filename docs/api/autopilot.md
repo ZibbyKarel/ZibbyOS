@@ -142,6 +142,14 @@ partial action → level map, `pushBranches` (root only) a branch → level map.
   no project (or the runners' `"unregistered"` stand-in) is the root `{}`.
   `AutopilotService.allActionPlaces()` is the root plus every company, team and project the tree
   names, for a project ref that fails to resolve (the strictest anywhere).
+  `AutopilotService.actionAt(ref, project, companyId?)` is what the gate callers use: no ref is
+  the root, a ref that did not resolve (or `"unregistered"`) is `allActionPlaces()`, otherwise
+  `actionPlace`.
+- **Gate:** the engine compiles the actions into the floor at the intent's place. Each system
+  rule's decision is its action's level mapped (`manual` → `deny`, `semi` → `ask`, `auto` →
+  `allow`), and each `pushBranches` entry adds a `floor-git.push.branch-*` rule that can only
+  tighten a push. See `docs/api/gates.md` (_Global rules_). The mode and the pause do not cap
+  action levels.
 - **Migration:** at boot, when the file is missing (and only then), `actionsFromGateRules` turns the
   raw `<GATE_RULES_DIR>/gate-rules.json` into actions and writes the file, so it runs once. No
   `gate-rules.json` (ENOENT) means empty actions and no file. A `gate-rules.json` that cannot be
@@ -210,7 +218,7 @@ the overlay:
   push options (`-o`/`--push-option`), `--repo`, any flag other than `-u`/`-q`/`-v`, no
   refspec at all, and every force push (`-f`, `--force*`, a `+` refspec, which is
   `git.force_push`). For those pushes the hook lists every destination in `branches`
-  instead, and a branch rule (`gr-push-main`) matches if any of them is its branch.
+  instead, and a branch rule (a `pushBranches` entry) matches if any of them is its branch.
 
 A covered hit resolves as `notify` and carries `via: "autopilot"`. It is folded into the
 floor bucket only when it is strictly stricter than what is already there. The evaluator

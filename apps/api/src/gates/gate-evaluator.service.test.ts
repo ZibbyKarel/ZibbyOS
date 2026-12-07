@@ -1,8 +1,15 @@
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { GateRule, GateRuleInput, IntendedAction } from "@zibby/contracts";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  type AutonomyActions,
+  type GateRule,
+  type GateRuleInput,
+  type IntendedAction,
+  NO_ACTION_OVERRIDES,
+} from "@zibby/contracts";
+import type { AutopilotService } from "../autopilot/autopilot.service";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DepartmentsStorageService } from "../departments/departments.storage.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
 import { type AgentPolicyInput, GateEvaluatorService } from "./gate-evaluator.service";
@@ -15,7 +22,7 @@ describe("GateEvaluatorService", () => {
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "policy-"));
     const policy = new PolicyStorageService(new GateRulesStorageService(dir));
-    await policy.onModuleInit(); // seeds the default floor
+
     evaluator = new GateEvaluatorService(policy);
   });
   afterEach(async () => {
@@ -50,10 +57,12 @@ describe("GateEvaluatorService", () => {
       expect(evaluator.evaluate(rules, mcpCall("pr.merge", "github")).decision).toBe("deny");
     });
 
-    it("per-server exemption: floor-mcp.write moved to allow + a scoped global ask", async () => {
-      const catalog = new GateRulesStorageService(dir);
-      const floorRule = (await catalog.list()).find((r) => r.id === "floor-mcp.write")!;
-      await catalog.update(floorRule.id, { match: floorRule.match, decision: "allow" });
+    it("per-server exemption: MCP write at auto + a scoped global ask", async () => {
+      const actions = { ...structuredClone(NO_ACTION_OVERRIDES), defaults: { mcpWrite: "auto" } };
+      const catalog = new GateRulesStorageService(dir, {
+        actions: () => actions,
+      } as unknown as AutopilotService);
+      const evaluator = new GateEvaluatorService(new PolicyStorageService(catalog));
       await catalog.create({
         match: [
           { type: "action", action: "mcp.write" },
@@ -74,6 +83,111 @@ describe("GateEvaluatorService", () => {
         gates: [{ match: [{ type: "action", action: "mcp.write" }], decision: "allow" }],
       });
       expect(evaluator.evaluate(rules, mcpCall("mcp.write", "playwright")).decision).toBe("ask");
+    });
+  });
+
+  describe("todo-32 — the floor compiled from autonomy actions at the place", () => {
+    let actions: AutonomyActions;
+    let catalog: GateRulesStorageService;
+    let placed: GateEvaluatorService;
+    beforeEach(() => {
+      actions = structuredClone(NO_ACTION_OVERRIDES);
+      catalog = new GateRulesStorageService(dir, {
+        actions: () => actions,
+      } as unknown as AutopilotService);
+      placed = new GateEvaluatorService(
+        new PolicyStorageService(catalog),
+        undefined,
+        undefined,
+        catalog,
+      );
+    });
+    const decide = async (
+      action: IntendedAction,
+      at?: Parameters<GateEvaluatorService["floor"]>[0],
+      own: Parameters<GateEvaluatorService["ownRules"]>[0] = {},
+    ) => placed.evaluate(await placed.rulesForAgent(own, at), action).decision;
+
+    it("a project's merge override applies at that project only; several places take the strictest", async () => {
+      actions.projects = { p: { merge: "auto" } };
+      expect(await decide({ action: "pr.merge" }, { projectId: "p" })).toBe("allow");
+      expect(await decide({ action: "pr.merge" })).toBe("deny");
+      expect(await decide({ action: "pr.merge" }, [{ projectId: "p" }, { projectId: "q" }])).toBe(
+        "deny",
+      );
+    });
+
+    it("merge defaults to manual: a deny with no actions stored", async () => {
+      expect(await decide({ action: "pr.merge" })).toBe("deny");
+    });
+
+    it("pushBranches.main semi over push auto: main asks, a feature branch is allowed", async () => {
+      actions.defaults = { push: "auto" };
+      actions.pushBranches = { main: "semi" };
+      expect(await decide({ action: "git.push", branch: "main" })).toBe("ask");
+      expect(await decide({ action: "git.push", branch: "feat/x" })).toBe("allow");
+    });
+
+    it("a branch entry never beats a stricter push: push manual + main auto still denies main", async () => {
+      actions.defaults = { push: "manual" };
+      actions.pushBranches = { main: "auto" };
+      expect(await decide({ action: "git.push", branch: "main" })).toBe("deny");
+    });
+
+    it("payment stored auto at every node still asks (the ceiling)", async () => {
+      actions = {
+        defaults: { payment: "auto" },
+        companies: { c: { payment: "auto" } },
+        teams: { t: { payment: "auto" } },
+        projects: { p: { payment: "auto" } },
+        pushBranches: {},
+      };
+      for (const at of [{}, { companyId: "c", teamId: "t", projectId: "p" }])
+        for (const action of ["payment", "purchase", "spend-past-cap"])
+          expect(await decide({ action }, at), action).toBe("ask");
+    });
+
+    it("never-rules stay out of reach: an agent's and a department's allow can't loosen merge or payment", async () => {
+      await catalog.create({
+        match: [{ type: "action", action: "pr.merge" }],
+        decision: "allow",
+        department: "dev",
+      });
+      const own = {
+        gates: [
+          { match: [{ type: "action", action: "pr.merge" }], decision: "allow" },
+          { match: [{ type: "action", action: "payment" }], decision: "allow" },
+        ] satisfies GateRuleInput[],
+      };
+      const rules = await placed.rulesForAgentInDepartment(own, "dev");
+      expect(placed.evaluate(rules, { action: "pr.merge" }).decision).toBe("deny");
+      expect(placed.evaluate(rules, { action: "payment" }).decision).toBe("ask");
+    });
+
+    it("validateHardenOnly still rejects an agent allow on pr.merge", async () => {
+      const violation = placed.validateHardenOnly(await placed.floor(), [
+        { match: [{ type: "action", action: "pr.merge" }], decision: "allow" },
+      ]);
+      expect(violation?.reason).toMatch(/deny/);
+    });
+
+    it("a department-tagged rule still hardens a place's raise", async () => {
+      actions.projects = { p: { push: "auto" } };
+      await catalog.create({
+        match: [{ type: "action", action: "git.push" }],
+        decision: "ask",
+        resolve: { type: "human" },
+        department: "dev",
+      });
+      const rules = await placed.rulesForAgentInDepartment({}, "dev", { projectId: "p" });
+      expect(placed.evaluate(rules, { action: "git.push", branch: "x" }).decision).toBe("ask");
+      expect(await decide({ action: "git.push", branch: "x" }, { projectId: "p" })).toBe("allow");
+    });
+
+    it("autopilotDecides reads the floor at context.at", async () => {
+      const spy = vi.spyOn(placed, "rulesForAgentInDepartment");
+      await placed.autopilotDecides({ action: "git.push" }, [], "dev", { at: { projectId: "p" } });
+      expect(spy).toHaveBeenCalledWith({}, "dev", { projectId: "p" });
     });
   });
 

@@ -3591,6 +3591,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
           requires_approval: agent.requires_approval,
         },
         workflow.department,
+        this.autopilot?.actionAt(run.projectPath, await this.projectForRun(run)),
       );
       const evaluation = this.gates.evaluate(rules, action);
       this.log.info("evaluating mid-run stage intent", {

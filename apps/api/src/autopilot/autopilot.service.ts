@@ -533,6 +533,21 @@ export class AutopilotService implements OnModuleInit {
     return nodesOf(this.actionTree);
   }
 
+  /**
+   * Where an intent's actions resolve: no project ref (chat, a projectless run) is the root by
+   * design; a ref that did not resolve (or the runners' `"unregistered"` stand-in) is the strictest
+   * of every node, so a lookup error never lifts a node set below the root; else the project's place.
+   */
+  actionAt(
+    ref: string | undefined,
+    project: Pick<Project, "id" | "companyId" | "teamId"> | null,
+    companyId?: string,
+  ): AutopilotAt {
+    if (!ref) return {};
+    if (!project || project.id === "unregistered") return this.allActionPlaces();
+    return actionPlace(project, companyId);
+  }
+
   /** Whether the mode is `auto`, nothing is paused and some cell is `auto`: the overlay can act at all. */
   isOn(): boolean {
     const a = this.state.automation;

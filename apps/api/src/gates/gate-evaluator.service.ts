@@ -11,7 +11,11 @@ import type {
 } from "@zibby/contracts";
 import { isSystemGateRule } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
-import { type AutopilotContext, AutopilotService } from "../autopilot/autopilot.service";
+import {
+  type AutopilotAt,
+  type AutopilotContext,
+  AutopilotService,
+} from "../autopilot/autopilot.service";
 import { DepartmentsStorageService } from "../departments/departments.storage.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
@@ -79,16 +83,17 @@ export class GateEvaluatorService {
     this.log = logger?.child(GateEvaluatorService.name);
   }
 
-  floor(): Promise<GateRule[]> {
-    return this.policy.floor();
+  /** The floor at the place an intent happens (none = the root, several = the strictest). */
+  floor(at?: AutopilotAt): Promise<GateRule[]> {
+    return this.policy.floor(at);
   }
 
   /** The effective rule list for an agent: own rules then the floor. {@link matchOnce}
    * no longer relies on this order for own-vs-floor precedence (it buckets by
    * `rule.locked`) — the concatenation order only matters for first-match-wins
    * WITHIN a bucket. */
-  async rulesForAgent(input: AgentPolicyInput): Promise<GateRule[]> {
-    const floor = await this.floor();
+  async rulesForAgent(input: AgentPolicyInput, at?: AutopilotAt): Promise<GateRule[]> {
+    const floor = await this.floor(at);
     const own = this.ownRules(input);
     return [...own, ...floor];
   }
@@ -104,10 +109,11 @@ export class GateEvaluatorService {
   async rulesForAgentInDepartment(
     input: AgentPolicyInput,
     departmentId?: DepartmentId,
+    at?: AutopilotAt,
   ): Promise<GateRule[]> {
-    if (!departmentId) return this.rulesForAgent(input);
+    if (!departmentId) return this.rulesForAgent(input, at);
     const [floor, department] = await Promise.all([
-      this.floor(),
+      this.floor(at),
       this.departmentRules(departmentId),
     ]);
     return [...this.ownRules(input), ...department, ...floor];
@@ -191,7 +197,7 @@ export class GateEvaluatorService {
     context?: AutopilotContext,
   ): Promise<boolean> {
     for (const input of agents.length ? agents : [{}]) {
-      const rules = await this.rulesForAgentInDepartment(input, departmentId);
+      const rules = await this.rulesForAgentInDepartment(input, departmentId, context?.at);
       if (this.matchOnce(rules, action, context).via !== "autopilot") return false;
     }
     return true;
@@ -212,8 +218,9 @@ export class GateEvaluatorService {
     orchestrator: AgentPolicyInput,
     catalogAgents: readonly AgentPolicyInput[],
     action: IntendedAction,
+    at?: AutopilotAt,
   ): Promise<GateEvaluation> {
-    const floor = await this.floor();
+    const floor = await this.floor(at);
     let best: GateEvaluation = { decision: "allow" };
     for (const input of [orchestrator, ...catalogAgents]) {
       const rules = [...this.ownRules(input), ...floor];
@@ -246,9 +253,9 @@ export class GateEvaluatorService {
    * When NO bucket has a match at all, the action is genuinely unknown to every
    * rule set — fail closed to `ask`, not `allow` (claim 3): an unrecognized
    * action must surface for a human, not silently proceed. `agent.delegate` (and
-   * any other action that should stay Tier-1 logged-not-asked) gets there via an
-   * explicit `notify` floor rule, not via this fallback — see `DEFAULT_FLOOR` in
-   * `policy.storage.service.ts`.
+   * any other action that should stay Tier-1 logged-not-asked) gets there via its
+   * system rule at `auto` (an `allow`), not via this fallback — see `SYSTEM_RULES`
+   * and the autonomy actions in `@zibby/contracts`.
    */
   private matchOnce(
     rules: GateRule[],

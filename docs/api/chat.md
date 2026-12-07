@@ -293,7 +293,7 @@ of every pid file whose API is gone and whose command line still reads `opencode
     `pushd` targets are also resolved in sequence from `cwd`: one that lands in a protected dir,
     or in an ancestor of one while the command names the rest of the path
     (`cd ~/Library && touch "Application Support/ZibbyOS/…"`), denies. Finally, a deny rule
-    scoped to a concrete branch (e.g. `gr-push-main` moved to `deny`) whose action class matches
+    scoped to a concrete branch (e.g. `pushBranches.main` set to `manual`, a `deny`) whose action class matches
     an intent that names no concrete branch (a bare `git push`, `git push origin`, `HEAD`)
     denies with "Name the target branch explicitly (git push origin <branch>).", since the
     gate cannot tell whether the rule applies;
@@ -301,7 +301,7 @@ of every pid file whose API is gone and whose command line still reads `opencode
     file effect, `mcp.*` or `shell.opaque`, it is not an `@agent` turn, AND every global rule
     that can match the action class is `allow` (branch- or scope-qualified ones included,
     and no non-`allow` tool/context catch-all exists). So with `floor-git.push` on `allow`
-    and `gr-push-main` on `ask`, a branchless `git push` (or any push) still gets a card;
+    and `pushBranches.main` on `semi` (an `ask`), a branchless `git push` (or any push) still gets a card;
   - **pending**: everything else (ask, notify, default allow). It creates a `kind:"chat"`
     approval (runId `<conversationId>/<hash16>`; `action` = the most severe action of the
     chain, high-risk ones first; `risk` = `high` when any action is delete / overwrite /

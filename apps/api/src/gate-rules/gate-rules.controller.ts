@@ -1,6 +1,6 @@
 import { Controller } from "@nestjs/common";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
-import { gateRulesContract, isSystemGateRule } from "@zibby/contracts";
+import { gateRulesContract } from "@zibby/contracts";
 import { unknownDepartment422 } from "../departments/departments.errors";
 import { DepartmentsStorageService } from "../departments/departments.storage.service";
 import { makeErrorMapper } from "../shared/http/error-mapping";
@@ -14,6 +14,11 @@ import { GateRulesStorageService } from "./gate-rules.storage.service";
 const errors = makeErrorMapper("Gate rule", {
   missing: [GateRuleNotFoundError, InvalidGateRuleIdError],
 });
+
+const systemRule409 = (error: unknown) =>
+  error instanceof SystemGateRuleError
+    ? ({ status: 409, body: { message: error.message } } as const)
+    : undefined;
 
 /**
  * Implements `gateRulesContract` — CRUD + reorder over the global gate-rule catalog
@@ -58,16 +63,11 @@ export class GateRulesController {
       },
 
       updateGateRule: async ({ params: { id }, body }) => {
-        // A system rule's decision comes from the autonomy actions, whose raise needs the
-        // operator token: a tokenless PUT here (e.g. `floor-pr.merge` → allow) is refused.
-        if (isSystemGateRule(id))
-          return {
-            status: 409,
-            body: { message: `Gate rule "${id}" is a system rule: set it in the autonomy levels` },
-          } as const;
         const missing = await this.departments.firstMissing([body.department]);
         if (missing) return unknownDepartment422(missing);
-        return errors.or404(id, () => this.store.update(id, body));
+        // A computed rule's decision comes from the autonomy actions, whose raise needs the
+        // operator token: a tokenless PUT here (e.g. `floor-pr.merge` → allow) is a 409.
+        return errors.or404(id, () => this.store.update(id, body), systemRule409);
       },
 
       deleteGateRule: ({ params: { id } }) =>
@@ -77,10 +77,7 @@ export class GateRulesController {
             await this.store.remove(id);
             return { id };
           },
-          (error) =>
-            error instanceof SystemGateRuleError
-              ? ({ status: 409, body: { message: error.message } } as const)
-              : undefined,
+          systemRule409,
         ),
     });
   }

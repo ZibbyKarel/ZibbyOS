@@ -1,13 +1,7 @@
 import { Module } from "@nestjs/common";
 import { GateRulesModule } from "../gate-rules/gate-rules.module";
-import { dataDir } from "../shared/data-dir";
 import { GateEvaluatorService } from "./gate-evaluator.service";
-import { POLICY_DIR, PolicyStorageService } from "./policy.storage.service";
-
-/** Default policy dir, anchored to `apps/api/data` (holds the locked POLICY.md). */
-export function resolvePolicyDir(): string {
-  return process.env.POLICY_DIR ?? dataDir();
-}
+import { PolicyStorageService } from "./policy.storage.service";
 
 /**
  * The gate policy engine. Deliberately has NO dependency on the agents module: the
@@ -20,11 +14,7 @@ export function resolvePolicyDir(): string {
  */
 @Module({
   imports: [GateRulesModule],
-  providers: [
-    { provide: POLICY_DIR, useFactory: resolvePolicyDir },
-    PolicyStorageService,
-    GateEvaluatorService,
-  ],
+  providers: [PolicyStorageService, GateEvaluatorService],
   exports: [PolicyStorageService, GateEvaluatorService],
 })
 export class GatesModule {}

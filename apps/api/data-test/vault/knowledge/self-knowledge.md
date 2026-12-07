@@ -47,13 +47,13 @@ _Generated: 2026-11-27T14:22:54.346Z_
 
 <!-- AUTO:GATES:START -->
 
-## Gate rules (27)
+## Gate rules (22)
 
 ### System rules (22)
 
-- Předání subagentovi (`floor-agent.delegate`): action=agent.delegate → **notify**
+- Předání subagentovi (`floor-agent.delegate`): action=agent.delegate → **allow**
 - Nový agent (`floor-agent.propose_new`): action=agent.propose_new → **ask**
-- Odpověď do kanálu (`floor-channel-reply`): action=channel-reply → **notify**
+- Odpověď do kanálu (`floor-channel-reply`): action=channel-reply → **allow**
 - Mazání (`floor-delete`): action=delete → **ask**
 - Deploy (`floor-deploy`): action=deploy → **ask**
 - Zápis přes GitHub API (`floor-gh.api_write`): action=gh.api_write → **ask**
@@ -61,26 +61,23 @@ _Generated: 2026-11-27T14:22:54.346Z_
 - Force push (`floor-git.force_push`): action=git.force_push → **ask**
 - Push (`floor-git.push`): action=git.push → **ask**
 - Založení Jira issue (`floor-jira.create_issue`): action=jira.create_issue → **ask**
-- Čtení přes MCP (`floor-mcp.read`): action=mcp.read → **notify**
+- Čtení přes MCP (`floor-mcp.read`): action=mcp.read → **allow**
 - Zápis přes MCP (`floor-mcp.write`): action=mcp.write → **ask**
 - Přesun souboru (`floor-move`): action=move → **ask**
 - Otázka na tebe (`floor-operator.question`): action=operator.question → **ask**
 - Přepis souboru (`floor-overwrite`): action=overwrite → **allow**
 - Platba (`floor-payment`): action=payment → **ask**
 - Merge PR (`floor-pr.merge`): action=pr.merge → **deny**
-- Otevření PR (`floor-pr.open`): action=pr.open → **notify**
+- Otevření PR (`floor-pr.open`): action=pr.open → **allow**
 - Nákup (`floor-purchase`): action=purchase → **ask**
 - Odeslání e-mailu (`floor-send_email`): action=send_email → **ask**
 - Neprůhledný příkaz v chatu (`floor-shell.opaque`): action=shell.opaque → **ask**
 - Útrata nad rozpočet (`floor-spend-past-cap`): action=spend-past-cap → **ask**
 
-### Operator rules (5)
+### Operator rules (0)
 
-- Velký nákup (`gr-big-purchase`): purchase.amount gt 500 → **ask**
-- Deploy nechá zrevidovat (`gr-deploy-work`): action=deploy → **ask**
-- Push do feature větve (`gr-feature-push`): scope=feature/\* → **notify**
-- Merge PR (`gr-merge`): action=merge → **ask**
-- Push do main (`gr-push-main`): action=git.push@main → **ask**
+_None._
+
 <!-- AUTO:GATES:END -->
 
 <!-- AUTO:CHANNELS:START -->

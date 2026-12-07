@@ -28,11 +28,12 @@ describe("Gate rules catalog API (e2e)", () => {
 
   const server = () => app.getHttpServer();
 
-  it("lists the seeded default catalog", async () => {
+  it("lists the computed system rules and no retired starter rule", async () => {
     const res = await request(server()).get("/api/gate-rules").expect(200);
-    expect(Array.isArray(res.body.rules)).toBe(true);
-    expect(res.body.rules.length).toBeGreaterThan(0);
-    expect(res.body.rules.map((r: { id: string }) => r.id)).toContain("gr-merge");
+    const ids = res.body.rules.map((r: { id: string }) => r.id) as string[];
+    expect(ids).toContain("floor-pr.merge");
+    expect(ids).not.toContain("gr-merge");
+    expect(ids.filter((id) => id.startsWith("gr-"))).toEqual([]);
   });
 
   it("creates, edits and deletes a rule", async () => {
