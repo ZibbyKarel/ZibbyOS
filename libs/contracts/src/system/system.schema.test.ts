@@ -31,6 +31,16 @@ describe("BridgeWidgetSchema scope", () => {
     expect(BridgeWidgetSchema.safeParse({ ...base, type: "goals" }).success).toBe(true);
   });
 
+  it("accepts an automations widget scoped to automations", () => {
+    const w = BridgeWidgetSchema.parse({
+      ...base,
+      type: "automations",
+      scope: { automationIds: ["a1"] },
+    });
+    expect(w.scope).toEqual({ automationIds: ["a1"] });
+    expect(BridgeWidgetSchema.safeParse({ ...base, type: "automations" }).success).toBe(true);
+  });
+
   it("accepts an old widget without scope", () => {
     expect(BridgeWidgetSchema.parse({ ...base, type: "todo" }).scope).toBeUndefined();
   });

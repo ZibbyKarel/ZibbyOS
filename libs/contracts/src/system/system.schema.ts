@@ -84,6 +84,7 @@ export const BridgeWidgetSchema = z.preprocess(
       "notes",
       "connectedServices",
       "goals",
+      "automations",
     ]),
     x: z.number().int().min(0).max(11),
     y: z.number().int().min(0),
@@ -92,13 +93,15 @@ export const BridgeWidgetSchema = z.preprocess(
     /**
      * Optional scope: `teamId` = the team a `teamKb` widget shows; `projectIds` = the projects a
      * `projectStatus` widget shows (absent / empty = every project); `goalIds` = the goals a
-     * `goals` widget shows (absent / empty = every enabled goal).
+     * `goals` widget shows (absent / empty = every enabled goal); `automationIds` = the automations an
+     * `automations` widget lists (absent / empty = all).
      */
     scope: z
       .object({
         teamId: TeamIdSchema.optional(),
         projectIds: z.array(ProjectIdSchema).optional(),
         goalIds: z.array(AgentIdSchema).optional(),
+        automationIds: z.array(AgentIdSchema).optional(),
       })
       .strict()
       .optional(),

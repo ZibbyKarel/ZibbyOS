@@ -35,6 +35,7 @@ export const SIZE_LIMITS: Record<WidgetType, readonly [number, number, number, n
   notes: [1, 1, 6, 20],
   connectedServices: [1, 1, 6, 10],
   goals: [1, 1, 8, 16],
+  automations: [1, 1, 6, 16],
 };
 
 export function fromArr(a: readonly WidgetTuple[]): BridgeWidget[] {

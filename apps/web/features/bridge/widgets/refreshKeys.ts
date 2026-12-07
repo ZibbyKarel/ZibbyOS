@@ -48,4 +48,5 @@ export const WIDGET_REFRESH_KEYS: Partial<Record<WidgetType, readonly QueryKey[]
   notes: [getNotePinsQueryKey(), getNoteTreeQueryKey()],
   connectedServices: [getConnectedServicesQueryKey()],
   goals: [getGoalsQueryKey()],
+  automations: [getAutomationsQueryKey()],
 };

@@ -3,6 +3,7 @@ import type { IconName, WidgetSkeletonKind, WidgetSpecies } from "@zibby/design-
 import type { ReactNode } from "react";
 import type { BridgeWidget, WidgetType } from "../grid/layout";
 import { AutomationRunsWidget } from "./AutomationRunsWidget";
+import { AutomationsWidget, AutomationsWidgetSettings } from "./AutomationsWidget";
 import { BriefingWidget } from "./BriefingWidget";
 import { BudgetsWidget } from "./BudgetsWidget";
 import { ConnectedServicesWidget } from "./ConnectedServicesWidget";
@@ -281,6 +282,15 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     skeleton: "cards",
     Component: GoalsWidget,
     Settings: GoalsWidgetSettings,
+  },
+  automations: {
+    labelKey: "bridge.widget.automations.label",
+    descKey: "bridge.widget.automations.desc",
+    icon: "clock",
+    species: "readingList",
+    skeleton: "lines",
+    Component: AutomationsWidget,
+    Settings: AutomationsWidgetSettings,
   },
 };
 

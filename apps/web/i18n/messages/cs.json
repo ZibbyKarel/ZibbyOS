@@ -4807,6 +4807,12 @@
       "goals": {
         "label": "Cíle",
         "desc": "Aktuální stav vybraných cílů, s logem toho, co se dělo a co bude."
+      },
+      "automations": {
+        "label": "Automatizace",
+        "desc": "Automatizace s možností je zapnout nebo vypnout.",
+        "pick": "Které automatizace zobrazit (prázdné = všechny)",
+        "empty": "Žádné automatizace"
       }
     },
     "sheet": {

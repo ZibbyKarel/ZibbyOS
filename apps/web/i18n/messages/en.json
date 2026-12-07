@@ -4807,6 +4807,12 @@
       "goals": {
         "label": "Goals",
         "desc": "Current state of the picked goals, with the log of what was done and what comes next."
+      },
+      "automations": {
+        "label": "Automations",
+        "desc": "Automations you can switch on or off.",
+        "pick": "Which automations to show (empty = all)",
+        "empty": "No automations"
       }
     },
     "sheet": {
