@@ -39,7 +39,7 @@ export interface ZibbyArtifactRailProps {
   ref?: Ref<HTMLElement>;
 }
 
-/** 52 px icon strip of pinned artifacts that fills the height it is given; each entry re-opens its artifact. */
+/** 52 px icon strip (ponytail: no scroll — overflow would clip the tooltips and active edge; portal them if the pinned count ever outgrows the height) of pinned artifacts that fills the height it is given; each entry re-opens its artifact. */
 export function ZibbyArtifactRail({
   items,
   label,
@@ -53,7 +53,7 @@ export function ZibbyArtifactRail({
       data-testid={testId}
       ref={ref}
     >
-      <ul className="m-0 flex min-h-0 w-full flex-1 list-none flex-col items-center gap-1 overflow-y-auto p-0">
+      <ul className="m-0 flex min-h-0 w-full flex-1 list-none flex-col items-center gap-1 p-0">
         {items.map((item) => (
           <li className="group relative" key={item.id}>
             <button
@@ -72,7 +72,7 @@ export function ZibbyArtifactRail({
               <Icon name={item.icon} size="sm" tone="faint" />
               {item.badge ? (
                 <span
-                  className="absolute top-0.5 right-0.5 h-[15px] min-w-[15px] rounded-lg bg-accent px-1 text-center font-mono text-[9.5px] leading-[15px] font-bold text-on-status shadow-[0_0_0_2px_var(--color-panel)]"
+                  className="absolute top-0.5 right-0.5 h-[15px] min-w-[15px] rounded-lg bg-accent px-1 text-center font-mono text-[9.5px] leading-[15px] font-bold text-accent-contrast shadow-[0_0_0_2px_var(--color-panel)]"
                   data-testid={ZibbyArtifactRailTestId.Badge}
                 >
                   {item.badge}

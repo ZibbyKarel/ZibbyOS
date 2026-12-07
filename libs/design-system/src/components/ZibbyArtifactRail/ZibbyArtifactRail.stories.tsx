@@ -40,7 +40,7 @@ export const Playground: Story = {
     ],
   },
   render: (args) => (
-    <div className="h-[320px] w-[52px]">
+    <div className="ml-[240px] h-[320px] w-[52px]">
       <ZibbyArtifactRail {...args} />
     </div>
   ),
