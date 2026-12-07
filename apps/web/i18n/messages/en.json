@@ -2075,7 +2075,7 @@
     "logMode": {
       "focus": "Focus",
       "full": "Full log",
-      "hidden": "{count} hidden lines"
+      "hidden": "{count, plural, one {# hidden line} other {# hidden lines}}"
     },
     "lines": "{n} lines",
     "toggleToolOutput": "toggle tool output",

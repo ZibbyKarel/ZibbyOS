@@ -2075,7 +2075,7 @@
     "logMode": {
       "focus": "Podstatné",
       "full": "Celý log",
-      "hidden": "{count} skrytých řádků"
+      "hidden": "{count, plural, one {# skrytý řádek} few {# skryté řádky} other {# skrytých řádků}}"
     },
     "lines": "{n} řádků",
     "toggleToolOutput": "rozbalit/sbalit výstup nástroje",

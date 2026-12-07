@@ -22,13 +22,18 @@ describe("RunTranscript", () => {
 
     expect(screen.queryByTestId(RunTranscriptTestId.Thinking)).not.toBeInTheDocument();
     const marker = screen.getByTestId(RunTranscriptTestId.Hidden);
-    expect(marker).toHaveTextContent("1 skrytých řádků");
+    expect(marker).toHaveTextContent("1 skrytý řádek");
 
     await user.click(marker);
 
     expect(screen.getByTestId(RunTranscriptTestId.Thinking)).toHaveTextContent("pondering");
     expect(screen.queryByTestId(RunTranscriptTestId.Hidden)).not.toBeInTheDocument();
     expect(localStorage.getItem(LOG_MODE_STORAGE_KEY)).toBe("full");
+  });
+
+  it("pluralises the hidden-line count", () => {
+    render(<RunTranscript live={false} text={"💭 a\n💭 b\n💭 c\nFinal answer."} />);
+    expect(screen.getByTestId(RunTranscriptTestId.Hidden)).toHaveTextContent("3 skryté řádky");
   });
 
   it("shows an error from a tool result in focus mode without a click", () => {
