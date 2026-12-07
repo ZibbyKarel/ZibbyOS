@@ -16,7 +16,7 @@ export interface EntityHeaderProps {
   mark: ReactNode;
   /** Small line above the title (type chip, parent, code owner...). */
   eyebrow?: ReactNode;
-  title: string;
+  title: ReactNode;
   /** Mono caption beside the title (the repo remote). */
   titleMeta?: string;
   lede?: ReactNode;

@@ -33,3 +33,12 @@ describe("EntityLogo", () => {
     expect(screen.getByTestId(EntityLogoTestId.Root)).toHaveTextContent("AC");
   });
 });
+
+describe("EntityHeader node title", () => {
+  it("renders a node title inside the title slot", () => {
+    render(<EntityHeader mark={<i />} title={<b data-testid="node">Acme</b>} variant="team" />);
+    expect(screen.getByTestId(EntityHeaderTestId.Title)).toContainElement(
+      screen.getByTestId("node"),
+    );
+  });
+});

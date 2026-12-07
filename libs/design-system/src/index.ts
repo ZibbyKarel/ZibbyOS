@@ -1129,7 +1129,13 @@ export {
   LogoUpload,
   LogoUploadTestId,
   type LogoUploadProps,
+  type LogoUploadRadius,
 } from "./components/LogoUpload/LogoUpload";
+export {
+  InlineEditableText,
+  InlineEditableTextTestId,
+  type InlineEditableTextProps,
+} from "./components/InlineEditableText/InlineEditableText";
 export type { AvatarStackItem } from "./components/AvatarStack/AvatarStack";
 export type { MiniTreeRow } from "./components/MiniTree/MiniTree";
 export type { SegmentedBarSegment, SegmentedBarTone } from "./components/SegmentedBar/SegmentedBar";

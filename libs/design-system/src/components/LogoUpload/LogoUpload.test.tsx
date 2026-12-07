@@ -28,3 +28,36 @@ describe("LogoUpload", () => {
     expect(onRemove).toHaveBeenCalled();
   });
 });
+
+describe("LogoUpload children mode", () => {
+  it("wraps the passed mark; change opens the picker; remove needs src and onRemove", () => {
+    const onRemove = vi.fn();
+    const props = { changeLabel: "Edit", removeLabel: "Remove", onSelect: vi.fn() };
+    const { rerender } = render(
+      <LogoUpload {...props} onRemove={onRemove} radius="full">
+        <i data-testid="mark" />
+      </LogoUpload>,
+    );
+    expect(screen.getByTestId("mark")).toBeInTheDocument();
+    const input = screen.getByTestId(LogoUploadTestId.Input) as HTMLInputElement;
+    const click = vi.spyOn(input, "click");
+    fireEvent.click(screen.getByTestId(LogoUploadTestId.Change));
+    expect(click).toHaveBeenCalled();
+    expect(screen.queryByTestId(LogoUploadTestId.Remove)).toBeNull();
+    rerender(
+      <LogoUpload {...props} radius="full" src="/a.png">
+        <i data-testid="mark" />
+      </LogoUpload>,
+    );
+    expect(screen.queryByTestId(LogoUploadTestId.Remove)).toBeNull();
+    rerender(
+      <LogoUpload {...props} onRemove={onRemove} radius="full" src="/a.png">
+        <i data-testid="mark" />
+      </LogoUpload>,
+    );
+    const remove = screen.getByTestId(LogoUploadTestId.Remove);
+    expect(remove).toHaveAccessibleName("Remove");
+    fireEvent.click(remove);
+    expect(onRemove).toHaveBeenCalled();
+  });
+});

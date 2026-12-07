@@ -7,6 +7,27 @@ import { toastBus } from "../Toaster/toastBus";
 
 const ALLOWED_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/svg+xml"]);
 
+/**
+ * Checks a picked logo's type/size client-side (for a friendly message; the API
+ * re-validates by content via `LogoInputSchema`) and reads it as a data URI.
+ */
+export function readLogoFile(
+  file: File,
+  onOk: (dataUri: string) => void,
+  onInvalid: () => void,
+): void {
+  if (!ALLOWED_TYPES.has(file.type) || file.size > LOGO_MAX_BYTES) {
+    onInvalid();
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (typeof reader.result === "string") onOk(reader.result);
+    else onInvalid();
+  };
+  reader.readAsDataURL(file);
+}
+
 export interface EntityLogoFieldProps {
   /** Current logo data URI / path. */
   value?: string;
@@ -27,16 +48,7 @@ export function EntityLogoField({ value, name, fallback, onChange }: EntityLogoF
   const t = useTranslations("logo");
 
   function handleSelect(file: File) {
-    if (!ALLOWED_TYPES.has(file.type) || file.size > LOGO_MAX_BYTES) {
-      toastBus.emit({ message: t("invalid") });
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") onChange(reader.result);
-      else toastBus.emit({ message: t("invalid") });
-    };
-    reader.readAsDataURL(file);
+    readLogoFile(file, onChange, () => toastBus.emit({ message: t("invalid") }));
   }
 
   return (
