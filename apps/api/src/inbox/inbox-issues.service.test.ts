@@ -71,6 +71,9 @@ interface Opts {
   jiraIssues?: unknown[];
   children?: unknown[];
   ghIssues?: unknown[];
+  ghMerged?: unknown[];
+  glabIssues?: unknown[];
+  glabMrs?: unknown[];
   jiraStatus?: number;
   local?: RoadmapItem[];
   hidden?: { integrationId: string; externalId: string }[];
@@ -87,7 +90,16 @@ function build(opts: Opts = {}) {
   const glabPaths: string[] = [];
   const gitlab = new GitlabClient(async (_file, args) => {
     glabPaths.push(args[1] ?? "");
-    return { stdout: args[1] === "user" ? '{"id":1,"username":"me"}' : "[]", stderr: "" };
+    const path = args[1] ?? "";
+    const out =
+      path === "user"
+        ? { id: 1, username: "me" }
+        : path.includes("/merge_requests?state=merged")
+          ? (opts.glabMrs ?? [])
+          : path.includes("/issues?")
+            ? (opts.glabIssues ?? [])
+            : [];
+    return { stdout: JSON.stringify(out), stderr: "" };
   });
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   const fetchImpl = (async (url: string | URL) => {
@@ -100,7 +112,12 @@ function build(opts: Opts = {}) {
         issues: jql.startsWith("parent in") ? (opts.children ?? []) : opts.jiraIssues,
       });
     }
-    if (u.pathname === "/search/issues") return json({ items: opts.ghIssues ?? [] });
+    if (u.pathname === "/search/issues")
+      return json({
+        items: u.searchParams.get("q")?.includes("is:merged")
+          ? (opts.ghMerged ?? [])
+          : (opts.ghIssues ?? []),
+      });
     throw new Error(`unhandled ${u.pathname}`);
   }) as unknown as typeof fetch;
   const store = new Map((opts.local ?? []).map((i) => [i.id, i]));
@@ -312,7 +329,7 @@ describe("InboxIssuesService.list", () => {
     expect(res.items.map((i) => i.hidden)).toEqual([false, true]);
   });
 
-  it("links an open PR naming the key (word boundary, title or branch, same project)", async () => {
+  it("links an open PR naming the key (word boundary, title or branch; own project first, else any)", async () => {
     const pr = (number: number, title: string, headRef?: string, projectId = "acme") =>
       ({
         number,
@@ -333,7 +350,117 @@ describe("InboxIssuesService.list", () => {
       title: "Fix ACME-5 login",
     });
     expect(byKey["ACME-12"]).toMatchObject({ number: 1 });
-    expect(byKey["ACME-7"]).toBeUndefined(); // the PR lives in another project
+    expect(byKey["ACME-7"]).toMatchObject({ number: 3 }); // another project: fallback
+  });
+
+  const pr = (number: number, title: string, extra: Record<string, unknown> = {}) =>
+    ({
+      number,
+      title,
+      url: `https://github.com/acme/app/pull/${number}`,
+      source: "github",
+      repo: "acme/app",
+      projectId: "acme",
+      ...extra,
+    }) as never;
+  const merged = (number: number, title: string, body?: string) => ({
+    number,
+    title,
+    ...(body ? { body } : {}),
+    html_url: `https://github.com/acme/app/pull/${number}`,
+    pull_request: {},
+  });
+  const linked = async (opts: Opts) => {
+    const { service, getPrs } = build(opts);
+    const res = await service.list(false, getPrs);
+    return Object.fromEntries(res.items.map((i) => [i.source.externalKey, i.linkedPr]));
+  };
+
+  it("pairs a Jira key with a merged PR outside the project filter, flagged merged", async () => {
+    const byKey = await linked({
+      jiraIssues: [issue("ACME-574")],
+      ghMerged: [merged(9, "Ship it", "Delivers ACME-574")],
+    });
+    expect(byKey["ACME-574"]).toEqual({
+      number: 9,
+      url: "https://github.com/acme/app/pull/9",
+      title: "Ship it",
+      merged: true,
+    });
+  });
+
+  it("never pairs a key that is a prefix of another (ACME-57 vs ACME-574)", async () => {
+    const byKey = await linked({
+      jiraIssues: [issue("ACME-57")],
+      prs: [pr(1, "ACME-574 fix")],
+      ghMerged: [merged(2, "other", "ACME-5741")],
+    });
+    expect(byKey["ACME-57"]).toBeUndefined();
+  });
+
+  it("an open PR wins over a merged one", async () => {
+    const byKey = await linked({
+      jiraIssues: [issue("ACME-5")],
+      prs: [pr(4, "ACME-5 retry")],
+      ghMerged: [merged(2, "ACME-5 first try")],
+    });
+    expect(byKey["ACME-5"]).toMatchObject({ number: 4 });
+    expect(byKey["ACME-5"]?.merged).toBeUndefined();
+  });
+
+  it("pairs a GitHub issue by #N in the PR body, never #N inside #NNN", async () => {
+    const byKey = await linked({
+      integrations: [github],
+      ghIssues: [
+        { number: 12, title: "a", html_url: "https://github.com/acme/app/issues/12" },
+        { number: 13, title: "b", html_url: "https://github.com/acme/app/issues/13" },
+      ],
+      prs: [{ ...(pr(5, "Fix") as object), body: "fixes #12" }, pr(6, "Touches #123")] as never,
+    });
+    expect(byKey["#12"]).toMatchObject({ number: 5 });
+    expect(byKey["#13"]).toBeUndefined();
+  });
+
+  it("pairs a GitHub issue by branch 12-foo and with a merged PR", async () => {
+    const byKey = await linked({
+      integrations: [github],
+      ghIssues: [
+        { number: 12, title: "a", html_url: "https://github.com/acme/app/issues/12" },
+        { number: 20, title: "b", html_url: "https://github.com/acme/app/issues/20" },
+      ],
+      prs: [pr(5, "Fix", { headRef: "12-foo" })],
+      ghMerged: [merged(8, "Done", "Closes #20")],
+    });
+    expect(byKey["#12"]).toMatchObject({ number: 5 });
+    expect(byKey["#20"]).toMatchObject({ number: 8, merged: true });
+  });
+
+  it("pairs a GitLab issue with an open MR and a merged one", async () => {
+    const gl = {
+      id: "g1",
+      config: { kind: "gitlab", host: "gitlab.example.com", username: "me", streams: ["issues"] },
+    } as unknown as Integration;
+    const mr = (iid: number) => ({
+      iid,
+      title: `i${iid}`,
+      web_url: `https://gitlab.example.com/g/p/-/issues/${iid}`,
+    });
+    const byKey = await linked({
+      integrations: [gl],
+      acmeRemote: "git@gitlab.example.com:g/p.git",
+      glabIssues: [mr(3), mr(4)],
+      glabMrs: [
+        {
+          iid: 9,
+          title: "done",
+          description: "Closes #4",
+          web_url: "https://gitlab.example.com/g/p/-/merge_requests/9",
+        },
+      ],
+      prs: [pr(7, "Fix", { source: "gitlab", repo: "g/p", body: "Closes #3" })],
+    });
+    expect(byKey["#3"]).toMatchObject({ number: 7 });
+    expect(byKey["#4"]).toMatchObject({ number: 9, merged: true });
   });
 
   it("a failing PR list only drops the links", async () => {

@@ -147,13 +147,15 @@ export type RoadmapItemRun = z.infer<typeof RoadmapItemRunSchema>;
 
 /**
  * An already-existing PR the sync found for an item being worked on outside
- * ZIBBY (its title or head branch names the item's source key). Sync-owned,
- * recomputed on every sync; absent when no open PR matches.
+ * ZIBBY (its title, description or head branch names the item's source key or number). Sync-owned,
+ * recomputed on every sync; absent when no PR matches.
  */
 export const RoadmapLinkedPrSchema = z.object({
   number: z.number().int().positive(),
   url: z.string().url(),
   title: z.string(),
+  /** The PR is already merged (an open PR always wins over a merged one). */
+  merged: z.literal(true).optional(),
 });
 export type RoadmapLinkedPr = z.infer<typeof RoadmapLinkedPrSchema>;
 

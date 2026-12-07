@@ -436,7 +436,7 @@ describe("InboxIssuesService with a GitLab project", () => {
       },
     );
     const res = await build(client).list(true, noPrs);
-    expect(exec.mock.calls[0]?.[1][1]).toContain("scope=assigned_to_me");
+    expect(exec.mock.calls.some((c) => c[1][1]?.includes("scope=assigned_to_me"))).toBe(true);
     expect(res.syncProjectIds).toEqual(["app"]);
     expect(res.errors).toEqual([]);
     expect(res.items).toHaveLength(1);

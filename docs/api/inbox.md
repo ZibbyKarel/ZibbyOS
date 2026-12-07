@@ -62,7 +62,16 @@ whose team `board` or routing rule names its Jira project) and GitHub
 `roadmapItemIdForSource(integrationId, key)`. A roadmap-store item with the same id is ZIBBY's
 work record and overlays `runs`, `lastFailureReason`, `dependsOn` and a ZIBBY lifecycle
 (`enqueued`/`running`/`awaiting-merge`/`failed`); on-disk items missing from the live list are
-ignored. `linkedPr` is matched from the cached PR list by issue key.
+ignored. `linkedPr` pairs the issue with an existing PR, whichever way it was made (ZIBBY task,
+chat delivery, by hand), matched in memory from the cached open-PR list plus one search per repo per
+refresh for the operator's PRs merged in the last 30 days (GitHub `is:pr is:merged author:@me`,
+GitLab `merge_requests?state=merged&scope=created_by_me`, max 50; a failed read only drops those
+links). Jira: the key as a whole token, case-insensitive, in a PR title, description or head branch
+(`PROJ-1` never matches `PROJ-12`); the item's project's PRs are tried first, then any other
+project's. GitHub/GitLab issues: `#N` in a PR title or description (`#12` never matches `#123`) or a
+head branch `N-...` / `issue-N`, in the same repo only. An open PR always wins over a merged one; a
+merged match carries `merged: true`. Merged PRs have no head branch (search results omit it on
+GitHub), so they match on title/description only.
 
 - Cached 5 min (dropped on `INBOX_REFRESH_ACTIVITY_KINDS`); `?refresh=true` bypasses it, and
   the PR cache too. The web's Sync buttons call both list routes with `refresh=true`

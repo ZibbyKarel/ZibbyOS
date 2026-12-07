@@ -2,7 +2,6 @@ import { Injectable, Optional } from "@nestjs/common";
 import {
   type InboxEpic,
   type InboxItemsResponse,
-  type InboxPr,
   type InboxPrsResponse,
   type InboxRoadmapItem,
   type InboxSourceError,
@@ -27,7 +26,7 @@ import { RoadmapGateService } from "../roadmap/roadmap-gate.service";
 import { RoadmapItemConflictError } from "../roadmap/roadmap.errors";
 import { RoadmapStore } from "../roadmap/roadmap.store";
 import { InboxStateStore } from "./inbox-state.store";
-import { listGitlabAssignedIssues } from "./inbox.gitlab";
+import { type GitlabMr, listGitlabAssignedIssues } from "./inbox.gitlab";
 
 const GITHUB_API = "https://api.github.com";
 const ISSUES_TTL_MS = 5 * 60_000;
@@ -69,13 +68,43 @@ type RemoteIssue = Pick<
 const hiddenKey = (integrationId: string, externalId: string) =>
   `${integrationId}\u0000${externalId}`;
 
-/** Whole-token, case-insensitive match of an issue key in a PR title or head branch (`PROJ-1` never matches `PROJ-12`). */
-function findLinkedPr(key: string, pulls: readonly InboxPr[]): RoadmapLinkedPr | undefined {
-  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const re = new RegExp(`(^|[^A-Za-z0-9])${escaped}(?![0-9])`, "i");
-  const pr = pulls.find((p) => re.test(p.title) || re.test(p.headRef ?? ""));
-  return pr ? { number: pr.number, url: pr.url, title: pr.title } : undefined;
+/** A PR candidate for pairing: an open inbox PR, or a recently merged one (no head branch). */
+interface PairPr {
+  number: number;
+  title: string;
+  url: string;
+  headRef?: string;
+  body?: string;
+  repo?: string;
+  merged?: true;
 }
+
+const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The first PR mentioning the issue: open ones before merged ones, so an open PR wins. A Jira key
+ * is a whole token, case-insensitive, in the title, body or head branch (`PROJ-1` never matches
+ * `PROJ-12`); a GitHub/GitLab issue number is `#N` in the title or body (`#12` never matches
+ * `#123`) or a branch starting `N-` / `issue-N`.
+ */
+function findLinkedPr(
+  ref: { key: string } | { number: number },
+  pulls: readonly PairPr[],
+): RoadmapLinkedPr | undefined {
+  const text =
+    "key" in ref
+      ? new RegExp(`(^|[^A-Za-z0-9])${escapeRe(ref.key)}(?![0-9])`, "i")
+      : new RegExp(`(^|[^A-Za-z0-9&])#${ref.number}(?![0-9])`);
+  const branch = "key" in ref ? text : new RegExp(`(^|/)(issue[-_]?)?${ref.number}([-_/]|$)`, "i");
+  const hit = (p: PairPr) =>
+    text.test(p.title) || text.test(p.body ?? "") || branch.test(p.headRef ?? "");
+  const pr = pulls.find((p) => !p.merged && hit(p)) ?? pulls.find((p) => p.merged && hit(p));
+  return pr
+    ? { number: pr.number, url: pr.url, title: pr.title, ...(pr.merged ? { merged: true } : {}) }
+    : undefined;
+}
+
+const sameRepo = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
 
 const isEpic = (type: { name?: string; hierarchyLevel?: number } | undefined) =>
   type?.hierarchyLevel === 1 || /^epic$/i.test(type?.name ?? "");
@@ -277,6 +306,68 @@ export class InboxIssuesService {
       (r) => r.prs,
       () => [],
     );
+    // Recently merged PRs of the operator (one search per repo per refresh) so an already-merged
+    // fix still pairs; a failed read only drops those links.
+    const since = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+    const mergedGithub: PairPr[] = [];
+    for (const [repo, { token }] of repos) {
+      try {
+        const params = new URLSearchParams({
+          q: `is:pr is:merged author:@me repo:${repo} merged:>=${since}`,
+          per_page: "50",
+        });
+        const res = await this.fetchImpl(`${GITHUB_API}/search/issues?${params}`, {
+          headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" },
+        });
+        if (!res.ok) continue;
+        const body = (await res.json()) as {
+          items?: {
+            number?: number;
+            title?: string;
+            body?: string | null;
+            html_url?: string;
+            pull_request?: unknown;
+          }[];
+        };
+        for (const pr of body.items ?? []) {
+          if (pr.number === undefined || !pr.html_url || pr.pull_request === undefined) continue;
+          mergedGithub.push({
+            number: pr.number,
+            title: pr.title ?? "",
+            url: pr.html_url,
+            ...(pr.body ? { body: pr.body } : {}),
+            repo,
+            merged: true,
+          });
+        }
+      } catch {
+        // links only
+      }
+    }
+    const mergedGitlab: PairPr[] = [];
+    for (const link of gitlabRepos.values()) {
+      try {
+        const mrs =
+          (await this.gitlab.api<GitlabMr[] | undefined>(
+            link.host,
+            `${this.gitlab.projectPath(link.repo)}/merge_requests?state=merged&scope=created_by_me&updated_after=${since}T00:00:00Z&per_page=50`,
+          )) ?? [];
+        for (const mr of mrs) {
+          if (mr.iid === undefined || !mr.web_url) continue;
+          mergedGitlab.push({
+            number: mr.iid,
+            title: mr.title ?? "",
+            url: mr.web_url,
+            ...(mr.description ? { body: mr.description } : {}),
+            ...(mr.source_branch ? { headRef: mr.source_branch } : {}),
+            repo: link.repo,
+            merged: true,
+          });
+        }
+      } catch {
+        // links only
+      }
+    }
     const overlays = new Map<string, Map<string, RoadmapItem>>();
     const overlayOf = async (projectId: string) => {
       let byId = overlays.get(projectId);
@@ -349,10 +440,13 @@ export class InboxIssuesService {
           }
           const id = roadmapItemIdForSource(integration.id, key);
           const status = fields?.status;
-          const linkedPr = findLinkedPr(
-            key,
-            prs.filter((p) => p.projectId === project.id),
-          );
+          // This project's open PRs first, then any other open PR, then the merged ones.
+          const linkedPr = findLinkedPr({ key }, [
+            ...prs.filter((p) => p.projectId === project.id),
+            ...prs.filter((p) => p.projectId !== project.id),
+            ...mergedGithub,
+            ...mergedGitlab,
+          ]);
           await push(project, {
             id,
             projectId: project.id,
@@ -406,6 +500,10 @@ export class InboxIssuesService {
         for (const issue of body.items ?? []) {
           if (issue.number === undefined || issue.pull_request !== undefined) continue;
           const externalId = `issue:${issue.number}`;
+          const linkedPr = findLinkedPr({ number: issue.number }, [
+            ...prs.filter((p) => p.source === "github" && sameRepo(p.repo, repo)),
+            ...mergedGithub.filter((p) => sameRepo(p.repo, repo)),
+          ]);
           await push(project, {
             id: roadmapItemIdForSource(integrationId, externalId),
             projectId: project.id,
@@ -421,6 +519,7 @@ export class InboxIssuesService {
             },
             lifecycle: "todo",
             sourceStatus: { name: "open", done: false },
+            ...(linkedPr ? { linkedPr } : {}),
             scopeReasons: ["assigned"],
             ...(issue.updated_at ? { updatedAt: new Date(issue.updated_at).toISOString() } : {}),
           });
@@ -439,6 +538,10 @@ export class InboxIssuesService {
         for (const issue of await listGitlabAssignedIssues(this.gitlab, link)) {
           if (issue.iid === undefined) continue;
           const externalId = `issue:${issue.iid}`;
+          const linkedPr = findLinkedPr({ number: issue.iid }, [
+            ...prs.filter((p) => p.source === "gitlab" && sameRepo(p.repo, link.repo)),
+            ...mergedGitlab.filter((p) => sameRepo(p.repo, link.repo)),
+          ]);
           await push(project, {
             id: roadmapItemIdForSource(integrationId, externalId),
             projectId: project.id,
@@ -454,6 +557,7 @@ export class InboxIssuesService {
             },
             lifecycle: "todo",
             sourceStatus: { name: "open", done: false },
+            ...(linkedPr ? { linkedPr } : {}),
             scopeReasons: ["assigned"],
             ...(issue.updated_at ? { updatedAt: new Date(issue.updated_at).toISOString() } : {}),
           });
