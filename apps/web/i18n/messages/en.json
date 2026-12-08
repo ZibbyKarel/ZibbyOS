@@ -6039,7 +6039,10 @@
     "submit": "Unlock",
     "invalid": "That token doesn't match. Copy it again on the Mac in Settings → Access & notifications, or run cat ~/.config/zibby/instance-token in Terminal on the Mac and paste the result.",
     "failed": "Unlocking failed. Check that ZibbyOS is running on the Mac and try again.",
-    "remoteDescription": "{name} no longer accepts the saved token. Paste its current token."
+    "remoteDescription": "{name} no longer accepts the saved token. Paste its current token.",
+    "noAnswerTitle": "No answer",
+    "noAnswer": "ZibbyOS didn't answer in time. Check that it is running.",
+    "remoteNoAnswer": "{name} didn't answer in time. It may be asleep or off the tailnet."
   },
   "remote": {
     "thisComputer": "This computer",

@@ -1,9 +1,11 @@
 import userEvent from "@testing-library/user-event";
 import { INSTANCE_TOKEN_ERROR_CODE } from "@zibby/contracts";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import cs from "../../../i18n/messages/cs.json";
 import { renderWithProviders as render, screen } from "../../../test/render";
-import { InstanceAuthGate } from "./InstanceAuthGate";
+import { act } from "@testing-library/react";
+import { INSTANCE_PROBE_TIMEOUT_MS, InstanceAuthGate } from "./InstanceAuthGate";
+import { InstanceNoAnswerScreenTestId } from "./InstanceNoAnswerScreen";
 import { UnlockScreen, UnlockScreenTestId } from "./UnlockScreen";
 
 const RECOVERY = "cat ~/.config/zibby/instance-token";
@@ -177,5 +179,41 @@ describe("InstanceAuthGate", () => {
     render(<InstanceAuthGate>{app}</InstanceAuthGate>);
     expect(screen.queryByTestId("app")).toBeNull();
     expect(screen.queryByTestId(UnlockScreenTestId.Root)).toBeNull();
+    expect(screen.queryByTestId(InstanceNoAnswerScreenTestId.Root)).toBeNull();
+  });
+
+  describe("when the probe gets no answer (todo-40)", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+    it("shows the no-answer screen with Back to this computer in remote mode", () => {
+      session = { isPending: true, error: null };
+      bridge = {
+        target: { mode: "remote", apiUrl: "https://home.ts.net:8443", name: "Home Mac" },
+        instances: {},
+      };
+      render(<InstanceAuthGate>{app}</InstanceAuthGate>);
+      wait(INSTANCE_PROBE_TIMEOUT_MS - 1);
+      expect(screen.queryByTestId(InstanceNoAnswerScreenTestId.Root)).toBeNull();
+      wait(1);
+      expect(screen.getByTestId(InstanceNoAnswerScreenTestId.Root)).toHaveTextContent(
+        "Home Mac neodpověděl včas.",
+      );
+      expect(screen.queryByTestId("app")).toBeNull();
+      act(() => screen.getByTestId(InstanceNoAnswerScreenTestId.Back).click());
+      expect(switchMutate).toHaveBeenCalledWith(null);
+    });
+
+    it("has no Back in local mode", () => {
+      session = { isPending: true, error: null };
+      render(<InstanceAuthGate>{app}</InstanceAuthGate>);
+      wait(INSTANCE_PROBE_TIMEOUT_MS);
+      expect(screen.getByTestId(InstanceNoAnswerScreenTestId.Root)).toHaveTextContent(
+        cs.instanceAuth.noAnswer,
+      );
+      expect(screen.queryByTestId(InstanceNoAnswerScreenTestId.Back)).toBeNull();
+    });
   });
 });

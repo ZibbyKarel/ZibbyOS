@@ -6039,7 +6039,10 @@
     "submit": "Odemknout",
     "invalid": "Token nesedí. Zkopíruj ho znovu na Macu v Nastavení → Přístup a oznámení, nebo spusť na Macu v Terminálu cat ~/.config/zibby/instance-token a vlož výsledek.",
     "failed": "Odemknutí se nepovedlo. Zkontroluj, že ZibbyOS na Macu běží, a zkus to znovu.",
-    "remoteDescription": "{name} už uložený token nepřijímá. Vlož jeho aktuální token."
+    "remoteDescription": "{name} už uložený token nepřijímá. Vlož jeho aktuální token.",
+    "noAnswerTitle": "Bez odpovědi",
+    "noAnswer": "ZibbyOS neodpověděl včas. Zkontroluj, že běží.",
+    "remoteNoAnswer": "{name} neodpověděl včas. Možná spí nebo není na tailnetu."
   },
   "remote": {
     "thisComputer": "Tento počítač",

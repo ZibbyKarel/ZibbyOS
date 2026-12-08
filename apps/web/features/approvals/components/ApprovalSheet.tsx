@@ -70,6 +70,11 @@ import { useApprovalMachineName } from "../useApprovalMachineName";
 import { useIsRemoteMode } from "../../remote/useDesktopBridge";
 import { type SheetFrame, geometry } from "../../bridge/components/sheets/sheetTypes";
 
+export enum ApprovalSheetTestId {
+  /** "On <machine>": which instance the decision lands on (todo-40). */
+  Machine = "approval-machine",
+}
+
 /** Maps this feature's `DiffHunk` (approval.ts) into the DS `DiffView`'s own shape. */
 function toDsHunks(hunks: { h: string; lines: [kind: "add" | "del" | "ctx", text: string][] }[]) {
   const kindMap = { add: "add", del: "remove", ctx: "context" } as const;
@@ -584,7 +589,7 @@ export function ApprovalSheet({
         )}
         {machineName && (
           <Typography
-            data-testid="approval-machine"
+            data-testid={ApprovalSheetTestId.Machine}
             tone={remote ? "accent" : undefined}
             type="note"
             variant="secondary"

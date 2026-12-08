@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { ApprovalsWidgetCard, ApprovalsWidgetCardTestId } from "./ApprovalsWidgetCard";
 import { ChatWidgetFrameTestId } from "./ChatWidgetFrame";
+import { HoldButtonTestId } from "@zibby/design-system";
 
 const { list, approveMutate, rejectMutate } = vi.hoisted(() => ({
   list: vi.fn(),
@@ -13,6 +14,10 @@ vi.mock("../../approvals", () => ({
   useApprovalsQuery: list,
   useApproveMutation: () => ({ mutate: approveMutate, isPending: false }),
   useRejectMutation: () => ({ mutate: rejectMutate, isPending: false }),
+}));
+const machine = vi.hoisted(() => ({ name: null as string | null }));
+vi.mock("../../approvals/useApprovalMachineName", () => ({
+  useApprovalMachineName: () => machine.name,
 }));
 vi.mock("../../runs/queries/useRunsQuery", () => ({
   useRunsQuery: () => ({ runs: [], isPending: false, isError: false, refetch: vi.fn() }),
@@ -35,6 +40,23 @@ describe("ApprovalsWidgetCard", () => {
   beforeEach(() => {
     approveMutate.mockReset();
     rejectMutate.mockReset();
+    machine.name = null;
+  });
+
+  it.each([
+    ["Home Mac", "Stiskni znovu pro potvrzení na stroji Home Mac"],
+    [null, "Stiskni znovu pro potvrzení"],
+  ])("a high-risk hold confirm names the machine (%s)", async (name, armed) => {
+    machine.name = name;
+    list.mockReturnValue({
+      data: [{ ...approval("h1"), riskType: "platba" }],
+      isPending: false,
+      isError: false,
+    });
+    render(<ApprovalsWidgetCard widget={{ kind: "approvals" }} />);
+    await userEvent.click(screen.getByTestId(`${ApprovalsWidgetCardTestId.Approve}-h1`));
+    expect(screen.getByTestId(HoldButtonTestId.ArmedLabel)).toHaveTextContent(armed);
+    expect(approveMutate).not.toHaveBeenCalled();
   });
 
   it("approve calls the shared mutation, then the row settles in place", async () => {

@@ -103,7 +103,8 @@ over the tailnet. Main lives in `apps/desktop/src/main.ts`, the pure logic in
 `apps/desktop/src/remote.ts`.
 
 - **Header injection, not a cookie.** Electron main adds `x-zibby-instance-token` in
-  `session.defaultSession.webRequest.onBeforeSendHeaders` (filter `<origin>/*`). The token
+  `session.defaultSession.webRequest.onBeforeSendHeaders` (filter `<all_urls>`, see
+  Redirects). The token
   never reaches renderer JS or localStorage. A `SameSite=None` cookie would need `Secure`
   (it fails on plain `http://100.x:3333`) and would ride on foreign frames' requests. The
   side-panel browser runs on the `zibby-web` partition and never gets the header.
@@ -124,24 +125,34 @@ over the tailnet. Main lives in `apps/desktop/src/main.ts`, the pure logic in
   refuses (`will-redirect`) any server redirect off the API origin. A remote-served page
   in that window (same origin, any method) is trusted like the Strict cookie is locally;
   the API serves files with `CSP: sandbox`, which gives them an opaque origin.
-- **Escape hatch.** Deleting `remote-instances.json` (or a token that no longer decrypts)
-  boots the app in local mode.
+- **Always a way back.** ZibbyOS → **Back to This Computer** in the app menu (remote mode
+  only) writes `active: null` and relaunches; it needs neither the web nor the remote. The
+  chip and the Unlock screen offer the same, and so does the screen the web shows when the
+  instance-session probe gets no answer within 8 s (a remote Mac asleep). Deleting
+  `remote-instances.json` also boots local.
 - **Store.** `userData/remote-instances.json`, mode 0600:
   `{ active, local: { instanceId, name }, instances: [{ instanceId, name, apiUrl, token }] }`.
   `token` is `safeStorage` (Keychain) ciphertext as base64. When encryption is not
-  available, adding an instance fails with `"storage"`; plaintext is never written. A token
-  that no longer decrypts boots the app in local mode.
+  available, adding an instance fails with `"storage"`; plaintext is never written. An
+  `active` id that cannot be used (unknown, or its token no longer decrypts) boots local and
+  is cleared, so a later boot does not drop back into remote. Entries whose `apiUrl` does not
+  parse are dropped when the store loads.
 - **Adding.** The URL is reduced to its origin (http/https only, no userinfo). Main checks
   `GET <origin>/api/machine/identity` with the header, `redirect: "error"` and a 5 s
   timeout: 401 means a wrong token, anything else that is not an identity body means
   unreachable, and this machine's own id is refused as `"self"`. Re-adding the same
   instance overwrites it by `instanceId`.
+- **Prefer the tailnet or https.** An `http://` remote sends the token unencrypted; that is
+  fine over a tailnet address (`100.x`, `*.ts.net`), where WireGuard encrypts the link, and
+  plaintext on any other network. Use `tailscale serve` (below) or another https endpoint.
 - **Switching relaunches the app.** `active` is written, then `app.relaunch()`. In remote
   mode the app takes no lock and starts no API or canvas server, only the web. Leaving
   local mode asks first when runs are busy or the count is unknown, because the relaunch
   stops this machine's API. `active` persists, so the app reopens in the mode it quit in.
   The updater keeps checking the local `http://localhost:4333` in both modes.
-- **Remote mode turns off host-bound features.** `zibby:open-path` is refused in main.
+- **Remote mode turns off host-bound features.** `zibby:open-path` is refused in main, and
+  the web disables path actions (open folder, open file), turns canvases off and notes on
+  Settings → Machine that the paths are on the remote.
 - **CORS.** The packaged API already allows `http://localhost:4000` with credentials. A
   remote that is a dev API (`pnpm api:dev`) needs `http://localhost:4000` added to
   `CORS_ORIGIN` in `apps/api/.env`.

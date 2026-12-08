@@ -6,6 +6,8 @@ export interface MenuActions {
   onCheckForUpdates(): void;
   onFind(command: FindCommand): void;
   onNavigate(direction: "back" | "forward"): void;
+  /** Remote mode only (todo-40): relaunch into this computer. Omitted in local mode. */
+  onBackToLocal?: () => void;
 }
 
 /**
@@ -19,6 +21,9 @@ export function buildMenuTemplate(actions: MenuActions): Electron.MenuItemConstr
       submenu: [
         { role: "about" },
         { label: "Check for Updates…", click: () => actions.onCheckForUpdates() },
+        ...(actions.onBackToLocal
+          ? [{ label: "Back to This Computer", click: () => actions.onBackToLocal?.() }]
+          : []),
         { type: "separator" },
         { role: "services" },
         { type: "separator" },

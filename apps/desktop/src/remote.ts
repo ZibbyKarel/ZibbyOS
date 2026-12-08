@@ -43,11 +43,14 @@ export function loadRemoteStore(file: string): RemoteStore {
       local && isStr(local.instanceId) && isStr(local.name)
         ? { instanceId: local.instanceId, name: local.name }
         : null,
-    instances: (s.instances as Array<Record<string, unknown> | null>).flatMap((r) =>
-      r && isStr(r.instanceId) && isStr(r.name) && isStr(r.apiUrl) && isStr(r.token)
-        ? [{ instanceId: r.instanceId, name: r.name, apiUrl: r.apiUrl, token: r.token }]
-        : [],
-    ),
+    instances: (s.instances as Array<Record<string, unknown> | null>).flatMap((r) => {
+      if (!r || !isStr(r.instanceId) || !isStr(r.name) || !isStr(r.apiUrl) || !isStr(r.token)) {
+        return [];
+      }
+      // A hand-edited apiUrl that doesn't parse would crash every remote boot; drop the entry.
+      const apiUrl = normalizeApiUrl(r.apiUrl);
+      return apiUrl ? [{ instanceId: r.instanceId, name: r.name, apiUrl, token: r.token }] : [];
+    }),
   };
 }
 

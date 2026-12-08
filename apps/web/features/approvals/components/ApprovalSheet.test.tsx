@@ -4,7 +4,7 @@ import { SegmentedControlTestId } from "@zibby/design-system";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardApproval } from "../approval";
 import cs from "../../../i18n/messages/cs.json";
-import { ApprovalSheet } from "./ApprovalSheet";
+import { ApprovalSheet, ApprovalSheetTestId } from "./ApprovalSheet";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -74,7 +74,7 @@ describe("ApprovalSheet (ZB-08 / D-014)", () => {
 
   it("names the machine the decision lands on (todo-40)", () => {
     render(<ApprovalSheet approvalId="appr-1" onClose={onClose} />);
-    expect(screen.getByTestId("approval-machine")).toHaveTextContent("Na stroji Home Mac");
+    expect(screen.getByTestId(ApprovalSheetTestId.Machine)).toHaveTextContent("Na stroji Home Mac");
   });
 
   it("approves with a single click — no HoldButton confirmation step", async () => {

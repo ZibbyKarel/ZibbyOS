@@ -8,6 +8,7 @@ import { useNow } from "../../../hooks/useNow";
 import { compactAgo } from "../../../utils/time";
 import { useApprovalsQuery, useApproveMutation, useRejectMutation } from "../../approvals";
 import { type DashboardApproval, HIGH_RISK_TYPES } from "../../approvals/approval";
+import { useApprovalMachineName } from "../../approvals/useApprovalMachineName";
 import { useRunsQuery } from "../../runs/queries/useRunsQuery";
 import { chatSelection } from "../../chat/chatDetail";
 import { ChatWidgetFrame, ChatWidgetRow, takeRows, widgetStatus } from "./ChatWidgetFrame";
@@ -49,6 +50,12 @@ export function ApprovalsWidgetCard({ widget }: ApprovalsWidgetCardProps) {
   const query = useApprovalsQuery();
   const runs = useRunsQuery();
   const approve = useApproveMutation();
+  const tApprovals = useTranslations("approvals");
+  // The hold confirm names the machine the decision lands on (todo-40 remote mode).
+  const machineName = useApprovalMachineName();
+  const holdArmed = machineName
+    ? tApprovals("holdArmedOn", { name: machineName })
+    : tApprovals("holdArmed");
   const reject = useRejectMutation();
   const [settled, setSettled] = useState<Record<string, { a: DashboardApproval; o: Outcome }>>({});
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
@@ -132,7 +139,7 @@ export function ApprovalsWidgetCard({ widget }: ApprovalsWidgetCardProps) {
               {highRisk ? (
                 <HoldButton
                   aria-label={t("approvals.approveAria", { title })}
-                  armedLabel={t("approvals.approve")}
+                  armedLabel={holdArmed}
                   data-testid={`${ApprovalsWidgetCardTestId.Approve}-${a.id}`}
                   disabled={deciding}
                   doneLabel={t("approvals.approved")}

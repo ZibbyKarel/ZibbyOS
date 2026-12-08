@@ -7,6 +7,7 @@ import type { ChatWidget } from "@zibby/contracts";
 import { Button, CodeBlock, Container, HoldButton, Typography } from "@zibby/design-system";
 import { useApprovalQuery, useApproveMutation, useRejectMutation } from "../../approvals";
 import { HIGH_RISK_TYPES } from "../../approvals/approval";
+import { useApprovalMachineName } from "../../approvals/useApprovalMachineName";
 import { getApprovalQueryKey } from "../../approvals/queries/useApprovalQuery";
 import { ChatWidgetFrame, ChatWidgetRow, widgetStatus } from "./ChatWidgetFrame";
 
@@ -46,6 +47,12 @@ export function ChatApprovalWidgetCard({
   const id = widget.approvalId;
   const query = useApprovalQuery(id);
   const approve = useApproveMutation();
+  const tApprovals = useTranslations("approvals");
+  // The hold confirm names the machine the decision lands on (todo-40 remote mode).
+  const machineName = useApprovalMachineName();
+  const holdArmed = machineName
+    ? tApprovals("holdArmedOn", { name: machineName })
+    : tApprovals("holdArmed");
   const reject = useRejectMutation();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -134,7 +141,7 @@ export function ChatApprovalWidgetCard({
                   {highRisk ? (
                     <HoldButton
                       aria-label={t("approval.approveAria", { title: summary })}
-                      armedLabel={t("approval.approve")}
+                      armedLabel={holdArmed}
                       data-testid={ChatApprovalWidgetCardTestId.Approve}
                       disabled={busy}
                       doneLabel={t("approval.approved")}

@@ -132,19 +132,31 @@ function serversUp(): boolean {
 }
 
 async function bootstrap(): Promise<void> {
+  remoteStore = loadRemoteStore(remoteStoreFile());
+  const remote = activeInstance(remoteStore, tokenCodec);
+  const localName = remoteStore.local?.name ?? null;
+  // An active id that can't be used (unknown, token won't decrypt) boots local. Clear it, so a
+  // later boot where the Keychain answers doesn't silently drop back into remote.
+  if (!remote && remoteStore.active !== null) {
+    remoteStore = { ...remoteStore, active: null };
+    try {
+      saveRemoteStore(remoteStoreFile(), remoteStore);
+    } catch (err) {
+      console.warn(`[desktop] remote store not saved: ${String(err)}`);
+    }
+  }
+
   Menu.setApplicationMenu(
     Menu.buildFromTemplate(
       buildMenuTemplate({
         onCheckForUpdates: () => void checkForUpdates({ manual: true }),
         onFind: (command) => findInWindow?.(command),
         onNavigate: navigate,
+        // Needs neither the renderer nor the remote: the way back when the remote is asleep.
+        onBackToLocal: remote ? () => relaunchInto(null) : undefined,
       }),
     ),
   );
-
-  remoteStore = loadRemoteStore(remoteStoreFile());
-  const remote = activeInstance(remoteStore, tokenCodec);
-  const localName = remoteStore.local?.name ?? null;
   if (remote) {
     target = {
       mode: "remote",
@@ -491,18 +503,23 @@ ipcMain.handle(
       return "cancelled";
     }
     if (target.mode === "local" && !(await confirmLeavingLocal())) return "cancelled";
-    try {
-      remoteStore = { ...remoteStore, active: id };
-      saveRemoteStore(remoteStoreFile(), remoteStore);
-    } catch (err) {
-      console.warn(`[desktop] remote switch not saved: ${String(err)}`);
-      return "cancelled";
-    }
-    app.relaunch();
-    app.quit(); // before-quit stops the children
-    return "switching";
+    return relaunchInto(id) ? "switching" : "cancelled";
   },
 );
+
+/** Persists the active instance (null is this computer) and relaunches into it. */
+function relaunchInto(id: string | null): boolean {
+  try {
+    remoteStore = { ...remoteStore, active: id };
+    saveRemoteStore(remoteStoreFile(), remoteStore);
+  } catch (err) {
+    console.warn(`[desktop] remote switch not saved: ${String(err)}`);
+    return false;
+  }
+  app.relaunch();
+  app.quit(); // before-quit stops the children
+  return true;
+}
 
 /** The relaunch stops this machine's API, so busy (or unknown) runs need a yes. */
 async function confirmLeavingLocal(): Promise<boolean> {

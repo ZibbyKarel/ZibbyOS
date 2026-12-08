@@ -1,7 +1,7 @@
 import { renderWithProviders as render, screen } from "../../../test/render";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { CodeBlockTestId } from "@zibby/design-system";
+import { CodeBlockTestId, HoldButtonTestId } from "@zibby/design-system";
 import { ChatApprovalWidgetCard, ChatApprovalWidgetCardTestId } from "./ChatApprovalWidgetCard";
 
 const { one, approveMutate, rejectMutate } = vi.hoisted(() => ({
@@ -13,6 +13,11 @@ vi.mock("../../approvals", () => ({
   useApprovalQuery: one,
   useApproveMutation: () => ({ mutate: approveMutate, isPending: false }),
   useRejectMutation: () => ({ mutate: rejectMutate, isPending: false }),
+}));
+
+const machine = vi.hoisted(() => ({ name: null as string | null }));
+vi.mock("../../approvals/useApprovalMachineName", () => ({
+  useApprovalMachineName: () => machine.name,
 }));
 
 const LONG = `cat > /tmp/zibby-check.md <<'EOF'\n${"line\n".repeat(200)}EOF`;
@@ -115,5 +120,17 @@ describe("ChatApprovalWidgetCard", () => {
     expect(screen.getByTestId(ChatApprovalWidgetCardTestId.HoldHint)).toHaveTextContent(
       "Podrž pro schválení",
     );
+  });
+
+  it.each([
+    ["Home Mac", "Stiskni znovu pro potvrzení na stroji Home Mac"],
+    [null, "Stiskni znovu pro potvrzení"],
+  ])("the hold confirm names the machine (%s)", async (name, armed) => {
+    machine.name = name;
+    one.mockReturnValue({ data: approval({ risk: "high" }), isPending: false, isError: false });
+    render(<ChatApprovalWidgetCard widget={widget} />);
+    await userEvent.click(screen.getByTestId(ChatApprovalWidgetCardTestId.Approve));
+    expect(screen.getByTestId(HoldButtonTestId.ArmedLabel)).toHaveTextContent(armed);
+    expect(approveMutate).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { getDesktopTarget, isRemoteMode } from "./desktopTarget";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { getDesktopInstances, getDesktopTarget, isRemoteMode } from "./desktopTarget";
 
 const remote = {
   mode: "remote",
@@ -15,6 +15,7 @@ function setBridge(target: unknown) {
 
 afterEach(() => {
   delete (window as unknown as { zibbyDesktop?: unknown }).zibbyDesktop;
+  vi.restoreAllMocks();
 });
 
 describe("desktopTarget", () => {
@@ -32,6 +33,23 @@ describe("desktopTarget", () => {
   it("reads a local target as not remote", () => {
     setBridge({ ...remote, mode: "local", instanceId: null, name: null });
     expect(isRemoteMode()).toBe(false);
+  });
+
+  it("falls back to the same-origin top window's bridge (the chat page panel's iframe)", () => {
+    const instances = { list: vi.fn(), add: vi.fn(), switchTo: vi.fn() };
+    vi.spyOn(window, "top", "get").mockReturnValue({
+      zibbyDesktop: { target: remote, instances },
+    } as unknown as Window);
+    expect(getDesktopTarget()).toEqual(remote);
+    expect(getDesktopInstances()).toBe(instances);
+  });
+
+  it("treats a cross-origin top (access throws) as no bridge", () => {
+    vi.spyOn(window, "top", "get").mockImplementation(() => {
+      throw new DOMException("Blocked a frame", "SecurityError");
+    });
+    expect(getDesktopTarget()).toBeNull();
+    expect(getDesktopInstances()).toBeNull();
   });
 
   it.each([

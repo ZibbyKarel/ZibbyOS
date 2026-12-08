@@ -135,6 +135,13 @@ describe("remote store", () => {
     }
   });
 
+  it("drops an entry whose apiUrl doesn't parse and keeps the rest", () => {
+    const good = { instanceId: ID, name: "Home", apiUrl: "https://home.ts.net:8443", token: "c" };
+    const bad = { ...good, instanceId: "x", apiUrl: "not a url" };
+    writeFileSync(file, JSON.stringify({ active: ID, local: null, instances: [bad, good] }));
+    expect(loadRemoteStore(file).instances).toEqual([good]);
+  });
+
   it("upserts by instanceId without duplicating", () => {
     let store = upsertInstance(
       emptyRemoteStore(),

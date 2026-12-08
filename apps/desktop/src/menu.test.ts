@@ -46,4 +46,22 @@ describe("buildMenuTemplate (todo-15)", () => {
       template.findIndex((m) => m.label === "Edit") + 1,
     );
   });
+
+  const appItems = (t: Electron.MenuItemConstructorOptions[]) =>
+    Array.isArray(t[0]?.submenu) ? t[0].submenu : [];
+
+  it("offers Back to This Computer only in remote mode (todo-40)", () => {
+    expect(appItems(template).some((i) => i.label === "Back to This Computer")).toBe(false);
+    const back = vi.fn();
+    const remote = buildMenuTemplate({
+      onCheckForUpdates: vi.fn(),
+      onFind: vi.fn(),
+      onNavigate: vi.fn(),
+      onBackToLocal: back,
+    });
+    appItems(remote)
+      .find((i) => i.label === "Back to This Computer")
+      ?.click?.({} as never, undefined, {} as never);
+    expect(back).toHaveBeenCalledTimes(1);
+  });
 });
