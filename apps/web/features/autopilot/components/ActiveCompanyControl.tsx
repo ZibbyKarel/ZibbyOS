@@ -2,6 +2,7 @@
 
 import {
   Avatar,
+  Container,
   Icon,
   Sheet,
   Stack,
@@ -62,32 +63,34 @@ export function ActiveCompanyControl({ compact = false }: ActiveCompanyControlPr
   };
 
   const picker = (
-    <Stack gap="25">
-      <Typography size="xs" type="note">
-        {t("companyMenuHint")}
-      </Typography>
-      <ZibbyStatusLink
-        aria-current={current === "all" ? "true" : undefined}
-        data-testid={`${ActiveCompanyControlTestId.Option}-all`}
-        highlight={current === "all"}
-        icon="building"
-        label={t("companyAll")}
-        onClick={() => pick(null)}
-        trailing="none"
-      />
-      {companies.map((c) => (
+    <Container padding="150">
+      <Stack gap="25">
+        <Typography size="xs" type="note">
+          {t("companyMenuHint")}
+        </Typography>
         <ZibbyStatusLink
-          aria-current={current === c.id ? "true" : undefined}
-          data-testid={`${ActiveCompanyControlTestId.Option}-${c.id}`}
-          highlight={current === c.id}
-          icon={<Avatar name={c.name} size="sm" src={c.logo} />}
-          key={c.id}
-          label={c.name}
-          onClick={() => pick(c.id)}
+          aria-current={current === "all" ? "true" : undefined}
+          data-testid={`${ActiveCompanyControlTestId.Option}-all`}
+          highlight={current === "all"}
+          icon="building"
+          label={t("companyAll")}
+          onClick={() => pick(null)}
           trailing="none"
         />
-      ))}
-    </Stack>
+        {companies.map((c) => (
+          <ZibbyStatusLink
+            aria-current={current === c.id ? "true" : undefined}
+            data-testid={`${ActiveCompanyControlTestId.Option}-${c.id}`}
+            highlight={current === c.id}
+            icon={<Avatar name={c.name} size="sm" src={c.logo} />}
+            key={c.id}
+            label={c.name}
+            onClick={() => pick(c.id)}
+            trailing="none"
+          />
+        ))}
+      </Stack>
+    </Container>
   );
   const segment = {
     "aria-label": t("companyAria", { name }),
