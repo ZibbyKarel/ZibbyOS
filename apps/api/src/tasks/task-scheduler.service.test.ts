@@ -70,6 +70,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     onRunStatus: ReturnType<typeof vi.fn>;
     get: ReturnType<typeof vi.fn>;
     readLog: ReturnType<typeof vi.fn>;
+    ensureSummary?: ReturnType<typeof vi.fn>;
   };
   let workflowRunner: {
     start: ReturnType<typeof vi.fn>;
@@ -890,6 +891,32 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       const task = await storage.get(result.task.id);
       expect(task.outcome?.summary.length).toBeLessThanOrEqual(200);
       expect(task.outcome?.summary.endsWith("…")).toBe(true);
+    });
+  });
+
+  it("uses a one-line excerpt of the engine's summary.md as the outcome summary", async () => {
+    agentRunner.ensureSummary = vi.fn(
+      async () => "---\nstatus: done\n---\n\n## Summary\n\n- **Fixed** the DNS record.\n- More.\n",
+    );
+    const result = await service.createTask({ text: "do" });
+    if (result.outcome !== "dispatched") throw new Error("expected dispatched");
+    agentListener?.(agentRun({ status: "done", taskId: result.task.id }));
+    await vi.waitFor(async () => {
+      const task = await storage.get(result.task.id);
+      expect(task.outcome?.summary).toBe("Fixed the DNS record.");
+    });
+  });
+
+  it("falls back to the last log line when summary.md only holds the placeholder", async () => {
+    agentRunner.ensureSummary = vi.fn(
+      async () => "---\nstatus: done\n---\n\n## Summary\n\n_No run summary was written._\n",
+    );
+    const result = await service.createTask({ text: "do" });
+    if (result.outcome !== "dispatched") throw new Error("expected dispatched");
+    agentListener?.(agentRun({ status: "done", taskId: result.task.id }));
+    await vi.waitFor(async () => {
+      const task = await storage.get(result.task.id);
+      expect(task.outcome?.summary).toBe("All checks passed.");
     });
   });
 

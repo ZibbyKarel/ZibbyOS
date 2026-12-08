@@ -481,6 +481,17 @@ claude.ai connectors (Slack, Atlassian, Figma, Gmail, …) do **not** load in ru
 server at all, without it the connectors load (`source: "claudeai"`). Runs keep the
 isolation; there is no connector path on opencode either (they belong to the Claude login).
 
+### Run summary (`run-summary.md`)
+
+Every top-level agent run (`AgentRunnerService`, not workflow stages) gets an instruction appended to its
+system prompt: as its last step, also when blocked, write prose to `<run sandbox>/run-summary.md`. The text is the
+shared `run-summary` skill (`runSummaryInstruction` in `workflows/run-summary.ts`, built-in fallback when the skill is
+unreadable); a workflow's final phase gets the same text. When the run reaches a terminal state
+`AgentRunnerService.ensureSummary` composes `<run sandbox>/output/summary.md` (frontmatter + `## Summary`, same shape
+as a workflow run's, served by `GET /api/tasks/runs/:id/artifacts/summary.md` for agent runs). `outcome:` is set only
+when it is a fact: `needs-decision` for a blocked run, `failed` for error/interrupted, otherwise omitted. A missing prose
+file falls back to the blocked/failure reason plus the final assistant message from the log (tool, gate and status lines dropped).
+
 ## The approval hook (`claude-approval-hook.mjs`)
 
 A standalone Node script — **not run by the API process**; Claude Code itself

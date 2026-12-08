@@ -97,3 +97,26 @@ export function buildRunSummary(f: RunSummaryFacts, prose: string | null): strin
     "",
   ].join("\n");
 }
+
+/** Built-in instruction used when the `run-summary` skill is missing or unreadable. */
+const RUN_SUMMARY_FALLBACK =
+  "Write 3-8 sentences or short bullets in the language of the task: what was asked, what you found or did " +
+  "(files, URLs, commands, decisions), the result, what waits for the operator (blockers, decisions, missing " +
+  "access - secret NAMES only, never values) and what you did not verify. Plain markdown, no frontmatter, no title.";
+
+/**
+ * The instruction that makes an agent write its run summary: where to write it, when (last, also
+ * when blocked), plus the body of the shared `run-summary` skill (built-in fallback if unreadable).
+ * One loader for both agent runs and a workflow's final phase.
+ */
+export async function runSummaryInstruction(
+  skills: { get(id: string): Promise<{ instructions: string }> } | undefined,
+  targetPath: string,
+): Promise<string> {
+  const body =
+    (await skills?.get("run-summary").then(
+      (s) => s.instructions.trim(),
+      () => "",
+    )) || RUN_SUMMARY_FALLBACK;
+  return `As your FINAL step - also when you are blocked or failing - write the run summary to "${targetPath}".\n\n${body}`;
+}

@@ -17,6 +17,19 @@ describe("buildStageTask", () => {
     expect(task).not.toContain("<verdict>");
   });
 
+  it("uses the full summary instruction for the final phase, else the short built-in line", () => {
+    const base = {
+      phaseId: "z",
+      consumesAbs: null,
+      producesAbs: null,
+      summaryAbs: "/r/run-summary.md",
+    };
+    expect(buildStageTask({ ...base, summaryInstruction: "FULL SKILL TEXT" })).toContain(
+      "FULL SKILL TEXT",
+    );
+    expect(buildStageTask(base)).toContain('"/r/run-summary.md"');
+  });
+
   it("omits the consume/produce lines when those paths are absent", () => {
     const task = buildStageTask({ phaseId: "x", consumesAbs: null, producesAbs: null });
     expect(task).toBe('Proveď fázi workflow "x".');

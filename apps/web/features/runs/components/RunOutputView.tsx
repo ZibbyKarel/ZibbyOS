@@ -107,11 +107,12 @@ export function RunOutputView({ run, mode, onOpenFolder, onContinueTask }: RunOu
     run.outputArtifactName ?? "",
     kind === "markdown" && workflow && !!run.outputArtifactName,
   );
-  // The engine's summary.md (finished workflow runs); older runs 404 → no data → the view is unchanged.
+  // The engine's summary.md (finished workflow and agent runs); older runs 404 → no data → the view is unchanged.
   const { data: summaryFile } = useRunArtifactQuery(
     run.runId,
     "summary.md",
-    workflow && (mode === "done" || mode === "stopped" || mode === "error"),
+    (workflow || run.kind === "agent") &&
+      (mode === "done" || mode === "stopped" || mode === "error"),
   );
   const summary = summaryFile?.content ? parseRunSummary(summaryFile.content) : undefined;
   const outcome = summary?.outcome ?? run.runOutcome;
@@ -151,7 +152,12 @@ export function RunOutputView({ run, mode, onOpenFolder, onContinueTask }: RunOu
     if (onOpenFolder) action = { label: t("output.openFolder"), onClick: onOpenFolder };
   }
 
-  const markdownSource = workflow ? artifact?.content : run.taskOutcomeSummary;
+  // An agent's file output is its summary — already shown in the summary panel above, once.
+  const markdownSource = workflow
+    ? artifact?.content
+    : summary
+      ? undefined
+      : run.taskOutcomeSummary;
   const pendingKey =
     mode === "running" || mode === "pausing"
       ? "running"

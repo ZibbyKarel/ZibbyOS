@@ -373,6 +373,11 @@ export class TaskRunsService {
     const kind = await this.kindOf(runId);
     if (kind === "workflow") return this.workflowRunner.readArtifact(runId, name);
     if (kind === "loop") return this.loopRunner.readArtifact(runId, name);
+    // An agent run has one artifact: the engine-written summary.
+    if (kind === "agent" && name === "summary.md") {
+      const content = await this.agentRunner.readSummary(runId);
+      return content === null ? null : { name, content };
+    }
     return null;
   }
 

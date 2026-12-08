@@ -51,6 +51,8 @@ export function buildStageTask(opts: {
   reviewPacksDirAbs?: string;
   /** Final phase of the chain only: where the agent writes `run-summary.md` (read by the engine). */
   summaryAbs?: string;
+  /** The full summary instruction (shared `run-summary` skill) for {@link summaryAbs}; omitted = the short built-in line. */
+  summaryInstruction?: string;
 }): string {
   const {
     phaseId,
@@ -63,6 +65,7 @@ export function buildStageTask(opts: {
     skill,
     reviewPacksDirAbs,
     summaryAbs,
+    summaryInstruction,
   } = opts;
   const base = [
     `Proveď fázi workflow "${phaseId}".`,
@@ -76,9 +79,11 @@ export function buildStageTask(opts: {
         "najdeš v jejích podsložkách."
       : "",
     webUrl ? `Testovaný web (base URL): "${webUrl}" — testuj jen tuto adresu.` : "",
-    summaryAbs
-      ? `Nakonec zapiš krátké shrnutí celého běhu do "${summaryAbs}" (několik vět, česky nebo anglicky): proč běh dopadl tak, jak dopadl, co čeká na operátora a co nebylo ověřeno.`
-      : "",
+    summaryAbs && summaryInstruction
+      ? summaryInstruction
+      : summaryAbs
+        ? `Nakonec zapiš krátké shrnutí celého běhu do "${summaryAbs}" (několik vět, česky nebo anglicky): proč běh dopadl tak, jak dopadl, co čeká na operátora a co nebylo ověřeno.`
+        : "",
     qualify ? QUALIFY_VERDICT_RIDER : "",
   ]
     .filter(Boolean)

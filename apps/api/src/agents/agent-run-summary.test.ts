@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import {
+  blockedReasonOf,
+  buildAgentRunSummary,
+  lastAgentText,
+  summaryBody,
+  summaryLine,
+} from "./agent-run-summary";
+
+const BLOCKED_LOG = [
+  "▶ claude-opus",
+  "● Bash$ ssh host",
+  "  ⎿ permission denied",
+  "     second line of output",
+  "Chybí heslo k certifikátu.",
+  "Až bude, pokračuju.",
+  "",
+  "ZIBBY_STATUS: blocked chybí heslo",
+  "✖ blocked: chybí heslo",
+  "⛨ gate shell ssh host → allowed",
+  "─── done in 3.0s",
+].join("\n");
+
+describe("lastAgentText", () => {
+  it("keeps the final message and drops status / gate / footer lines", () => {
+    expect(lastAgentText(BLOCKED_LOG)).toBe("Chybí heslo k certifikátu.\nAž bude, pokračuju.");
+  });
+  it("is empty when the log ends in a tool call", () => {
+    expect(lastAgentText("text\n● Bash$ ls\n  ⎿ out")).toBe("");
+  });
+});
+
+describe("lastAgentText with indented blocks", () => {
+  it("keeps 5-space code lines of the final message; gate block before it is a boundary", () => {
+    const log = [
+      "● Bash$ ls",
+      "  ⎿ a",
+      "     b",
+      "⛨ gate shell ls → allowed",
+      "⛨ gate shell pwd → allowed",
+      "Final report:",
+      "     indented code",
+      "     more code",
+      "After code.",
+      "─── done in 1.0s",
+    ].join("\n");
+    expect(lastAgentText(log)).toBe(
+      "Final report:\n     indented code\n     more code\nAfter code.",
+    );
+  });
+});
+
+describe("placeholder body", () => {
+  it("is reported as empty so sinks fall back", () => {
+    const md = buildAgentRunSummary({ agentId: "a", status: "done" }, null, "");
+    expect(md).toContain("_No run summary was written._");
+    expect(summaryBody(md)).toBe("");
+    expect(summaryLine(md, 200)).toBe("");
+  });
+});
+
+describe("buildAgentRunSummary", () => {
+  it("uses the agent's prose and omits outcome for a clean done run", () => {
+    const md = buildAgentRunSummary({ agentId: "a", status: "done" }, "I did X.", "log");
+    expect(md).not.toContain("outcome:");
+    expect(summaryBody(md)).toBe("I did X.");
+  });
+  it("blocked run without prose: needs-decision, reason, final message (not the gate line)", () => {
+    expect(blockedReasonOf(BLOCKED_LOG)).toBe("chybí heslo");
+    const md = buildAgentRunSummary({ agentId: "a", status: "error" }, null, BLOCKED_LOG);
+    expect(md).toContain("outcome: needs-decision");
+    expect(summaryBody(md)).toContain("**Blocked:** chybí heslo");
+    expect(summaryBody(md)).toContain("Chybí heslo k certifikátu.");
+    expect(summaryLine(md, 200)).toBe("Blocked: chybí heslo");
+    expect(md).not.toContain("⛨");
+  });
+  it("error and interrupted runs are failed", () => {
+    expect(buildAgentRunSummary({ agentId: "a", status: "error" }, null, "x")).toContain(
+      "outcome: failed",
+    );
+    expect(buildAgentRunSummary({ agentId: "a", status: "interrupted" }, null, "")).toContain(
+      "**Interrupted:**",
+    );
+  });
+  it("caps untrusted prose", () => {
+    const md = buildAgentRunSummary({ agentId: "a", status: "done" }, "x".repeat(20_000), "");
+    expect(md.length).toBeLessThan(9_000);
+  });
+});
+
+describe("summaryLine", () => {
+  it("keeps identifiers with underscores intact", () => {
+    const md = buildAgentRunSummary(
+      { agentId: "a", status: "done" },
+      "Edited `task_output.service.ts`, needs __AUTH_SECRET__ and AUTH_SECRET",
+      "",
+    );
+    expect(summaryLine(md, 200)).toBe(
+      "Edited task_output.service.ts, needs AUTH_SECRET and AUTH_SECRET",
+    );
+  });
+  it("takes the first meaningful line, stripped and capped", () => {
+    const md = buildAgentRunSummary({ agentId: "a", status: "done" }, "- **Done** it\nmore", "");
+    expect(summaryLine(md, 200)).toBe("Done it");
+    expect(summaryLine(md, 3)).toBe("Do…");
+  });
+});

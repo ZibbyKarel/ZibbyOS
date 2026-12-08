@@ -107,6 +107,11 @@ running → done
        → awaiting-approval  (a gate stopped the run, waiting on approval)
 ```
 
+On every terminal state (`done`, `error`, `interrupted`) the run gets `output/summary.md` in its sandbox:
+the agent's own `run-summary.md` prose (shared `run-summary` skill), or an engine fallback built from the
+blocked or failure reason and the final assistant message. The task outcome and the Output tab read it. See
+[runner.md](./runner.md#run-summary-run-summarymd).
+
 ### Log polling and streaming (unified surface)
 
 ```

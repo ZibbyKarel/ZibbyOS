@@ -17,6 +17,10 @@ import { AutopilotService } from "../autopilot/autopilot.service";
 import type { SlotGate } from "../run-slots/run-slots.service";
 import { type AgentPolicyInput, GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { LimitsService } from "../limits/limits.service";
+import { SkillsStorageService } from "../skills/skills.storage.service";
+import { SUMMARY_PROSE_FILE, runSummaryInstruction } from "../workflows/run-summary";
+import { buildAgentRunSummary } from "./agent-run-summary";
+import { writeFileAtomic } from "../shared/file-storage/file-utils";
 import { GroundingService } from "../memory/grounding.service";
 import { ProjectLocalService } from "../projects/project-local.service";
 import { ProjectSecretsStore } from "../projects/project-secrets.store";
@@ -117,6 +121,8 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
     private readonly projectLocal: ProjectLocalService,
     // Optional so bare test instances work: absence = the `SYSTEM_RULES` fallback decisions.
     @Optional() private readonly autopilot?: AutopilotService,
+    // Optional: absent = the built-in run-summary instruction (see runSummaryInstruction).
+    @Optional() private readonly skills?: SkillsStorageService,
   ) {
     this.dir = path.resolve(dir);
     this.log = logger.child(AgentRunnerService.name);
@@ -157,7 +163,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       resume: async (runId) => {
         // The run gave its run slot back while it waited; it continues once it has one.
         const resume = async () => {
-          await this.core.resume(runId);
+          await this.resumeCore(runId);
         };
         if (this.slotGate) await this.slotGate("agent", runId, resume);
         else await resume();
@@ -185,10 +191,63 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
         rec.status === "done" || rec.status === "error" || rec.status === "interrupted";
       // `paused-limit` is deliberately NOT terminal: its approvals (none in practice)
       // stay, and the run is owed an auto-resume.
-      if (terminal) void this.approvals.cancelPendingForRun(rec.runId);
+      if (terminal) {
+        void this.approvals.cancelPendingForRun(rec.runId);
+        void this.ensureSummary(rec.runId).catch(() => undefined);
+      }
     });
     await this.core.init();
     this.log.debug("agent runner initialized");
+  }
+
+  /**
+   * Compose `<run cwd>/output/summary.md` for a terminal run: the agent's own `run-summary.md`
+   * prose, or a fallback from the log (blocked reason / failure / final message). Idempotent,
+   * never throws on I/O; null while the run is still live or unknown.
+   */
+  async ensureSummary(runId: string): Promise<string | null> {
+    let run: AgentRun;
+    try {
+      run = this.get(runId);
+    } catch {
+      return null;
+    }
+    if (run.status !== "done" && run.status !== "error" && run.status !== "interrupted") {
+      return null;
+    }
+    const log = await this.core.readLog(runId, 0).then(
+      (c) => c.content,
+      () => "",
+    );
+    const prose = await this.readProse(path.join(run.cwd, SUMMARY_PROSE_FILE), run.cwd);
+    const md = buildAgentRunSummary({ agentId: run.agentId, status: run.status }, prose, log);
+    const outDir = path.join(run.cwd, "output");
+    await fs.mkdir(outDir, { recursive: true });
+    const target = path.join(outDir, "summary.md");
+    await fs.rm(target, { force: true }); // never follow a link the agent may have left here
+    await writeFileAtomic(target, md);
+    return md;
+  }
+
+  /** The engine-written summary of a finished run, null when absent (older runs, live runs). */
+  async readSummary(runId: string): Promise<string | null> {
+    try {
+      const file = path.join(this.get(runId).cwd, "output", "summary.md");
+      if (!(await fs.lstat(file)).isFile()) return null; // never serve a symlink
+      return await fs.readFile(file, "utf8");
+    } catch {
+      return null;
+    }
+  }
+
+  /** The agent's prose file: a regular file (no symlink), ≤ 1 MiB, inside the run sandbox. */
+  private async readProse(file: string, root: string): Promise<string | null> {
+    const st = await fs.lstat(file).catch(() => null);
+    if (!st?.isFile() || st.size > 1024 * 1024) return null;
+    const real = await fs.realpath(file).catch(() => null);
+    const base = await fs.realpath(root).catch(() => null);
+    if (!real || !base || !real.startsWith(base + path.sep)) return null;
+    return fs.readFile(real, "utf8").catch(() => null);
   }
 
   /** Kill any still-live children on shutdown so we don't leak zombies (Phase 12.9: await reaping). */
@@ -733,7 +792,18 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
    */
   async resumeLimitPaused(runId: string): Promise<AgentRun> {
     await this.core.markResumeCycle(runId);
-    return toAgentRun(await this.core.resume(runId));
+    return toAgentRun(await this.resumeCore(runId));
+  }
+
+  /** The one resume entry point: drops the previous leg's summary files first (they would be stale). */
+  private async resumeCore(runId: string): Promise<AgentRunRecord> {
+    const cwd = this.core.get(runId).cwd;
+    await Promise.all(
+      [path.join(cwd, SUMMARY_PROSE_FILE), path.join(cwd, "output", "summary.md")].map((f) =>
+        fs.rm(f, { force: true }).catch(() => undefined),
+      ),
+    );
+    return this.core.resume(runId);
   }
 
   /**
@@ -894,10 +964,20 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
     const task = manifest.trim();
     const grants = attachDir ? [...grantDirs, attachDir] : grantDirs;
     const pluginDirs = [...(agent.plugins ?? []), ...extraPluginDirs];
+    const readOnly = READ_ONLY_AGENTS.has(agent);
+    // Every top-level agent run ends by writing its prose summary (workflow stages never come
+    // through here — their final phase carries its own instruction). Appended = last, highest recency.
+    const instructions =
+      readOnly || !sandboxCwd
+        ? agent.instructions
+        : `${agent.instructions}\n\n---\n\n${await runSummaryInstruction(
+            this.skills,
+            path.join(sandboxCwd, SUMMARY_PROSE_FILE),
+          )}`;
     const opts: ClaudeRunOptions = {
-      instructions: agent.instructions,
+      instructions,
       task,
-      ...(READ_ONLY_AGENTS.has(agent) ? { readOnly: true } : {}),
+      ...(readOnly ? { readOnly: true } : {}),
       tools: agent.tools,
       model: agent.model,
       thinking: agent.thinking,

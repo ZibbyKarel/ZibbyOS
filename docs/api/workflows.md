@@ -281,7 +281,8 @@ workflow definitions declare nothing. The YAML frontmatter (`outcome`, `pr`,
 also persisted as `runOutcome` on the aggregate. It differs from `status`: a `done`
 run with a `pr` output and 0 commits ahead of base is `no-change-needed`. The body
 carries a stage table and the prose the last agent phase wrote to `run-summary.md` in
-its stage folder (capped). Without that file the engine falls back to facts plus the
+its stage folder (capped). That phase is told how to write it by the shared `run-summary` recipe skill
+(`runSummaryInstruction`, the same text top-level agent runs get). Without that file the engine falls back to facts plus the
 last handoff, so there is never a gap. It is written once per terminal landing; a resume clears
 `runOutcome`, so the next landing rewrites it. `needs-decision` comes from a run that parked after exhausting its retries
 (`parked` + `parkedReason: "retries"`, which also gets a summary), or from a `pr`

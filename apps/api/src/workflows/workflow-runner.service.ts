@@ -94,7 +94,12 @@ import { stageReviewPacks } from "./review-packs";
 import { WorkflowsStorageService } from "./workflows.storage.service";
 import { type WorkflowStageRecord, workflowStageStrategy } from "./workflow-stage.record";
 import { renderProgress } from "./progress";
-import { SUMMARY_PROSE_FILE, buildRunSummary, deriveRunOutcome } from "./run-summary";
+import {
+  SUMMARY_PROSE_FILE,
+  buildRunSummary,
+  deriveRunOutcome,
+  runSummaryInstruction,
+} from "./run-summary";
 import { extractOperatorTodos } from "./operator-todos";
 import { buildOperatorMessagesBlock, buildResumeContext } from "./resume-context";
 import { parseStageVerdict } from "./stage-verdict";
@@ -4289,7 +4294,9 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         qualify: phase.qualify,
         runDirAbs: path.dirname(cwd),
         ...(webUrl ? { webUrl } : {}),
-        ...(summaryAbs ? { summaryAbs } : {}),
+        ...(summaryAbs
+          ? { summaryAbs, summaryInstruction: await runSummaryInstruction(this.skills, summaryAbs) }
+          : {}),
         ...(phase.prompt ? { prompt: phase.prompt } : {}),
         ...(skill ? { skill } : {}),
       };

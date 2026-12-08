@@ -325,6 +325,8 @@ export class TaskOutputService implements OnModuleInit {
     task: ScheduledTask,
     run: AgentRun,
     summary: string,
+    /** The full prose for sinks that carry a body (file content, PR body); `summary` is its one-line excerpt. */
+    body?: string,
   ): Promise<TaskTerminalDelivery | null> {
     // Phase 129 P2 — a PR-inbox code review parks its artifact behind a Tier-3 approval.
     if (task.prReview) {
@@ -344,10 +346,10 @@ export class TaskOutputService implements OnModuleInit {
     if (!output || output.type === "void") return null;
     try {
       if (output.type === "file") {
-        await this.deliverFile(task, run, output, summary);
+        await this.deliverFile(task, run, output, body ?? summary);
         return null; // Tier-1, delivered inline; the normal outcome still follows
       }
-      return await this.openPrNow(task, run, summary);
+      return await this.openPrNow(task, run, summary, body);
     } catch (error) {
       this.log.warn("task output sink failed (soft) — writing outcome as usual", {
         taskId: task.id,
@@ -926,6 +928,7 @@ export class TaskOutputService implements OnModuleInit {
     task: ScheduledTask,
     run: AgentRun,
     summary: string,
+    body = summary,
   ): Promise<TaskTerminalDelivery | null> {
     const ws = run.workspace;
     if (!ws) {
@@ -957,7 +960,7 @@ export class TaskOutputService implements OnModuleInit {
       cwd: repoPath,
       branch: ws.branch,
       title,
-      body: summary.trim(),
+      body: body.trim(),
       // NS2 F0b — per-project draft PR mode; absent/`"ready"` keeps today's behavior.
       draft: project?.prOpenMode === "draft",
       ...(project?.baseBranch ? { baseBranch: project.baseBranch } : {}),

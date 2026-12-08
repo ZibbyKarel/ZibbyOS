@@ -692,6 +692,10 @@ The daemon watches the run's terminal state:
 - `WorkflowRun.status: done | failed` → the same
   (a failed run's `summary` is its `failedReason` when set, else `<n> stages, failed`)
 - `summary` is truncated to `SUMMARY_MAX_CHARS = 200` characters
+- An agent run's `summary` is a one-line excerpt (first meaningful line) of the `## Summary` of its
+  engine-written `<run cwd>/output/summary.md` (see [runner.md](./runner.md#run-summary-run-summarymd));
+  only when that file cannot be produced does it fall back to the last log line. An `interrupted` run
+  keeps its "why it stopped" text. `file`/`pr` sinks receive the full summary prose, not the excerpt.
 
 A workflow run's row also carries `runOutcome` (`pr-opened | no-change-needed |
 needs-decision | failed`), the engine-derived result from `output/summary.md` (see

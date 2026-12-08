@@ -170,6 +170,17 @@ describe("RunOutputView summary", () => {
     expect(screen.getByTestId(RunOutcomeBadgeTestId.Root)).toHaveTextContent("Čeká na rozhodnutí");
   });
 
+  it("renders an agent run's summary.md, not the one-line outcome", () => {
+    artifacts.byName["summary.md"] =
+      "---\nstatus: done\n---\n\n## Summary\n\nFixed the **DNS** record";
+    const agent: RunView = { ...base, kind: "agent", taskOutcomeSummary: "Fixed the DNS record" };
+    render(<RunOutputView mode="done" onContinueTask={() => {}} run={agent} />);
+    expect(screen.getByTestId(RunOutputViewTestId.Summary)).toHaveTextContent(
+      "Fixed the DNS record",
+    );
+    expect(screen.queryByTestId(RunOutcomeBadgeTestId.Root)).not.toBeInTheDocument();
+  });
+
   it("falls back to the plain output view when there is no summary (old run)", () => {
     render(<RunOutputView mode="done" onContinueTask={() => {}} run={base} />);
     expect(screen.queryByTestId(RunOutputViewTestId.Summary)).not.toBeInTheDocument();

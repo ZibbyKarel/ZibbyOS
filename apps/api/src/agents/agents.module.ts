@@ -6,6 +6,7 @@ import { GatesController } from "../gates/gates.controller";
 import { GatesModule } from "../gates/gates.module";
 import { LimitsModule } from "../limits/limits.module";
 import { MemoryModule } from "../memory/memory.module";
+import { SkillsModule } from "../skills/skills.module";
 import { ProjectsModule } from "../projects/projects.module";
 import { ClaudeRunModule } from "../runner/claude-run.module";
 import { WorkspaceModule } from "../workspace/workspace.module";
@@ -40,6 +41,7 @@ export function resolveRunsDir(): string {
     LimitsModule,
     MemoryModule,
     ProjectsModule,
+    SkillsModule,
     WorkspaceModule,
   ],
   // CategoriesController, AgentRunsController and GatesController are declared

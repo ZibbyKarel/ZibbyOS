@@ -4,6 +4,7 @@ import {
   SUMMARY_TEXT_CAP,
   buildRunSummary,
   deriveRunOutcome,
+  runSummaryInstruction,
 } from "./run-summary";
 
 const facts = (over: Partial<RunSummaryFacts> = {}): RunSummaryFacts => ({
@@ -75,5 +76,26 @@ describe("buildRunSummary", () => {
     expect(md).toContain("## Waiting on you\n\n- share to story by hand\n");
     expect(md.indexOf("## Waiting on you")).toBeLessThan(md.indexOf("## Facts"));
     expect(buildRunSummary(facts(), null)).not.toContain("Waiting on you");
+  });
+});
+
+describe("runSummaryInstruction", () => {
+  it("embeds the skill body and the target path", async () => {
+    const text = await runSummaryInstruction(
+      { get: async () => ({ instructions: " SKILL BODY " }) },
+      "/r/run-summary.md",
+    );
+    expect(text).toContain('"/r/run-summary.md"');
+    expect(text).toContain("SKILL BODY");
+  });
+  it("falls back to the built-in text when the skill is missing", async () => {
+    const text = await runSummaryInstruction(
+      { get: async () => Promise.reject(new Error("nope")) },
+      "/r/x.md",
+    );
+    expect(text).toContain("what waits for the operator");
+    expect(await runSummaryInstruction(undefined, "/r/x.md")).toContain(
+      "what waits for the operator",
+    );
   });
 });

@@ -30,6 +30,7 @@ import { ActivityLogService } from "../activity/activity-log.service";
 import { AutopilotService, actionPlace } from "../autopilot/autopilot.service";
 import type { AttachmentSetRefProvider } from "./attachment-set-ref-provider";
 import { ATTACHMENT_SET_REF_PROVIDER } from "./attachment-set-ref-provider";
+import { summaryBody, summaryLine } from "../agents/agent-run-summary";
 import { AgentsStorageService } from "../agents/agents.storage.service";
 import { AgentRunnerService, type RunAttachments } from "../agents/agent-runner.service";
 import { ApprovalsService, type ResumableRunner } from "../approvals/approvals.service";
@@ -2224,17 +2225,23 @@ export class TaskSchedulerService
         if (existing.outcome || existing.status === "awaiting-output") return;
         // An interrupted run's last log line is just whatever it was doing when killed —
         // say why it stopped instead.
+        const agentSummary = await this.agentRunSummary(run.runId);
         const summary =
           run.status === "interrupted"
             ? await this.interruptedRunSummary(run.runId)
-            : await this.agentRunSummary(run.runId);
+            : agentSummary.line;
         // A successful run with a chosen `pr`/`file` output runs its terminal sink first.
         // A `pr` sink opens the PR immediately (Tier-2, no gate) and hands back the PR
         // note + structured result to fold into the outcome we write here.
         let outcomeSummary = summary;
         let pr: TaskOutcome["pr"];
         if (run.status === "done") {
-          const delivery = await this.taskOutput.handleTerminal(existing, run, summary);
+          const delivery = await this.taskOutput.handleTerminal(
+            existing,
+            run,
+            summary,
+            agentSummary.full || undefined,
+          );
           if (delivery?.summary) outcomeSummary = delivery.summary;
           if (delivery?.pr) pr = delivery.pr;
         }
@@ -2633,8 +2640,23 @@ export class TaskSchedulerService
     return text.length > SUMMARY_MAX_CHARS ? `${text.slice(0, SUMMARY_MAX_CHARS - 1)}…` : text;
   }
 
+  /**
+   * The agent's run summary: a one-line excerpt (task outcome) plus the full prose (file/PR
+   * sinks) from the engine's `output/summary.md`. Falls back to the last log line only when
+   * that file can't be produced.
+   */
+  private async agentRunSummary(runId: string): Promise<{ line: string; full: string }> {
+    const md = await Promise.resolve()
+      .then(() => this.agentRunner.ensureSummary(runId))
+      .catch(() => null);
+    const full = md ? summaryBody(md) : "";
+    // The placeholder body ("no run summary") counts as nothing: fall back to the last log line.
+    if (full) return { line: summaryLine(md ?? "", SUMMARY_MAX_CHARS), full };
+    return { line: await this.lastLogLine(runId), full: "" };
+  }
+
   /** Last non-empty log line of an agent run, truncated to one readable line. */
-  private async agentRunSummary(runId: string): Promise<string> {
+  private async lastLogLine(runId: string): Promise<string> {
     const log = await this.agentRunner.readLog(runId, 0).catch(() => null);
     if (!log) return "";
     const lines = log.content.split(/\r?\n/).filter((l) => l.trim().length > 0);

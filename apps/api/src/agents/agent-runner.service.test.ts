@@ -93,6 +93,58 @@ describe("AgentRunnerService.buildCommand plugins", () => {
   });
 });
 
+describe("AgentRunnerService run summary", () => {
+  it("appends the run-summary instruction (sandbox path) to every writable agent run", async () => {
+    const runner = makeRunner();
+    const sandbox = mkdtempSync(join(tmpdir(), "zibby-agent-runner-"));
+    const built = await (runner as unknown as { buildCommand: BuildCommand }).buildCommand(
+      agentFixture,
+      "do it",
+      [],
+      "",
+      sandbox,
+    );
+    const file = built.args[built.args.indexOf("--append-system-prompt-file") + 1] ?? "";
+    const prompt = await fs.readFile(file, "utf8");
+    expect(prompt).toContain(`write the run summary to "${join(sandbox, "run-summary.md")}"`);
+    expect(prompt.indexOf("sys")).toBeLessThan(prompt.indexOf("run summary"));
+  });
+
+  it("ensureSummary composes output/summary.md from the agent's prose, with a log fallback", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "zibby-agent-summary-"));
+    const rec = {
+      runId: "a_1",
+      agentId: "a",
+      status: "error",
+      cwd,
+      pct: 0,
+      prompt: "",
+      project: "",
+      startedAt: "2026-12-08T10:00:00.000Z",
+      pid: 1,
+      logFile: "a_1.log",
+    };
+    const runner = Object.create(AgentRunnerService.prototype) as AgentRunnerService;
+    const log = "Nothing worked.\nZIBBY_STATUS: blocked no access\n⛨ gate shell ls → allowed";
+    (runner as unknown as { core: unknown }).core = {
+      get: () => rec,
+      readLog: async () => ({ content: log }),
+    };
+    const md = await runner.ensureSummary("a_1");
+    expect(md).toContain("outcome: needs-decision");
+    expect(md).toContain("**Blocked:** no access");
+    await fs.writeFile(join(cwd, "run-summary.md"), "Own prose.");
+    await runner.ensureSummary("a_1");
+    const written = await fs.readFile(join(cwd, "output", "summary.md"), "utf8");
+    expect(written).toContain("## Summary\n\nOwn prose.");
+    expect(await runner.readSummary("a_1")).toBe(written);
+    // a symlinked summary is refused
+    await fs.rm(join(cwd, "output", "summary.md"));
+    await fs.symlink(join(cwd, "run-summary.md"), join(cwd, "output", "summary.md"));
+    expect(await runner.readSummary("a_1")).toBeNull();
+  });
+});
+
 describe("AgentRunnerService.buildCommand attachments", () => {
   it("grants the attachments dir and lists filenames without making it the operate target", async () => {
     const runner = makeRunner();

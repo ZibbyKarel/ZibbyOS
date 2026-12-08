@@ -198,6 +198,27 @@ describe("TaskOutputService", () => {
     expect(stored.status).toBe("dispatched"); // never parks at awaiting-output
   });
 
+  it("pr: title and checkpoint get the one-line excerpt, the body and file sink get the full prose", async () => {
+    const task = await seed({ type: "pr" });
+    await service.handleTerminal(
+      task,
+      run("/wt"),
+      "Fixed the DNS record.",
+      "Fixed it.\n\n- detail",
+    );
+    expect(workspace.checkpoint).toHaveBeenCalledWith(
+      expect.objectContaining({ summary: "Fixed the DNS record." }),
+    );
+    expect(workspace.openPr).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Fixed the DNS record.", body: "Fixed it.\n\n- detail" }),
+    );
+    const wt = path.join(dir, "wt2");
+    await fs.mkdir(wt, { recursive: true });
+    const file = await seed({ type: "file", dest: "project", to: "r.md" });
+    await service.handleTerminal(file, run(wt), "one line", "FULL PROSE");
+    expect(await fs.readFile(path.join(wt, "r.md"), "utf8")).toContain("FULL PROSE");
+  });
+
   it("pr threads the project's prOpenMode: draft into openPr (NS2 F0b)", async () => {
     projects.get.mockResolvedValueOnce({
       id: "p1",
