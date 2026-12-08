@@ -88,13 +88,37 @@ describe("AppShell", () => {
     expect(screen.getByText("obsah stránky")).toBeInTheDocument();
   });
 
-  it("shows this computer's name under the wordmark (todo-38)", () => {
+  it("shows this computer's name in the machine chip, not under the wordmark (todo-38/40)", () => {
     renderWithProviders(
       <AppShell>
         <div />
       </AppShell>,
     );
-    expect(screen.getByTestId(WordmarkTestId.Version)).toHaveTextContent("Kancelář");
+    expect(screen.getByTestId(AppHeaderTestId.Machine)).toHaveTextContent("Kancelář");
+    expect(screen.queryByTestId(WordmarkTestId.Version)).toBeNull();
+    expect(screen.queryByTestId(AppFrameTestId.Stripe)).toBeNull();
+  });
+
+  it("marks remote mode with the top stripe (todo-40)", () => {
+    (window as unknown as { zibbyDesktop: unknown }).zibbyDesktop = {
+      target: {
+        mode: "remote",
+        apiUrl: "https://home.ts.net:8443",
+        instanceId: "home-1",
+        name: "Home Mac",
+        localName: "Kancelář",
+      },
+    };
+    try {
+      renderWithProviders(
+        <AppShell>
+          <div />
+        </AppShell>,
+      );
+      expect(screen.getByTestId(AppFrameTestId.Stripe)).toBeInTheDocument();
+    } finally {
+      delete (window as unknown as { zibbyDesktop?: unknown }).zibbyDesktop;
+    }
   });
 
   it("mounts the skip link once, pointed at the AppFrame main-content id", () => {

@@ -105,3 +105,16 @@ export const FullBleed: Story = {
     </div>
   ),
 };
+
+/** Remote mode (todo-40): a thin top stripe marks that this UI drives another machine. */
+export const RemoteStripe: Story = {
+  render: () => (
+    <div className="h-[720px] w-full">
+      <AppFrame stripe header={header} rail={rail} subnav={subnav}>
+        <div className="p-6">
+          <Typography type="h2">Department: Dev</Typography>
+        </div>
+      </AppFrame>
+    </div>
+  ),
+};

@@ -33,7 +33,8 @@ import { useRunsQuery } from "../../../features/runs/queries";
 import { useIsPhone } from "../../../hooks/useIsPhone";
 import { useIsEmbedded } from "../../../hooks/useIsEmbedded";
 import { NotificationBell } from "../../../features/notifications";
-import { MachineNameDialog, useMachineIdentityQuery } from "../../../features/machine";
+import { MachineNameDialog } from "../../../features/machine";
+import { MachineSwitcher, useIsRemoteMode } from "../../../features/remote";
 import {
   ApprovalNotifier,
   ZibbyModeChange,
@@ -295,7 +296,7 @@ function AppShellChrome({ children }: { children: ReactNode }) {
   const tNav = useTranslations("nav");
   const pathname = usePathname();
   const { data: autopilot } = useAutopilotQuery();
-  const { data: identity } = useMachineIdentityQuery();
+  const remote = useIsRemoteMode();
   const paused = autopilot?.paused === true;
   const phone = useIsPhone();
   const searchParams = useSearchParams();
@@ -397,6 +398,7 @@ function AppShellChrome({ children }: { children: ReactNode }) {
                   hideWordmark={lv >= 1}
                   homeHref="/dashboard"
                   linkComponent={NavLink}
+                  machine={<MachineSwitcher />}
                   nav={
                     <SectionNav
                       active={active}
@@ -410,12 +412,12 @@ function AppShellChrome({ children }: { children: ReactNode }) {
                   ref={headerRef}
                   searchCompact={lv >= 1}
                   searchLabel={tShell("search")}
-                  version={identity?.name ?? undefined}
                   zibby={<ZibbyModeControl />}
                 />
               )
             }
             skipLinkLabel={t("skipToContent")}
+            stripe={remote}
             subnav={
               pathname.startsWith("/system/settings") ? (
                 <SettingsCrumbBar />

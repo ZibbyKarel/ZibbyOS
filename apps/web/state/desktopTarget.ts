@@ -40,3 +40,41 @@ export function getDesktopTarget(): DesktopTarget | null {
 export function isRemoteMode(): boolean {
   return getDesktopTarget()?.mode === "remote";
 }
+
+/** Mirrors `DesktopInstance` in apps/desktop/src/preload.ts. */
+export interface DesktopInstance {
+  instanceId: string;
+  name: string;
+  apiUrl: string;
+  online: boolean;
+  active: boolean;
+}
+
+export type DesktopAddInstanceError = "url" | "token" | "unreachable" | "storage" | "self";
+
+export type DesktopAddInstanceResult =
+  | { ok: true; instanceId: string; name: string }
+  | { ok: false; error: DesktopAddInstanceError };
+
+/** `window.zibbyDesktop.instances` — the known remote instances, kept by Electron main. The
+ *  token passed to `add` goes straight to main (verified there, stored encrypted); the web never
+ *  keeps it. */
+export interface DesktopInstancesBridge {
+  list(): Promise<DesktopInstance[]>;
+  add(apiUrl: string, token: string): Promise<DesktopAddInstanceResult>;
+  /** Relaunches the app into that instance; `null` is this computer. */
+  switchTo(instanceId: string | null): Promise<"cancelled" | "switching">;
+}
+
+/** The instances bridge, or `null` on the server, in a plain browser or an older app. */
+export function getDesktopInstances(): DesktopInstancesBridge | null {
+  if (typeof window === "undefined") return null;
+  const raw = (
+    window as unknown as { zibbyDesktop?: { instances?: Partial<DesktopInstancesBridge> } }
+  ).zibbyDesktop?.instances;
+  return typeof raw?.list === "function" &&
+    typeof raw.add === "function" &&
+    typeof raw.switchTo === "function"
+    ? (raw as DesktopInstancesBridge)
+    : null;
+}

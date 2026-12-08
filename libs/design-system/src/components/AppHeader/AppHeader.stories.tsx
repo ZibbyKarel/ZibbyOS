@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { AppHeader } from "./AppHeader";
+import { Chip } from "../Chip/Chip";
 import { Icon } from "../Icon/Icon";
 import { HeaderIconButton, HeaderNewButton } from "../HeaderChrome/HeaderChrome";
 import { SectionTrack } from "../SectionTrack/SectionTrack";
@@ -53,4 +54,19 @@ export const Overview: Story = {
 
 export const Playground: Story = {
   args: { homeHref: "/overview", nav, onSearchClick: () => {}, ...zoneC },
+};
+
+/** The machine slot (todo-40) leads zone A, before the brand mark. */
+export const WithMachine: Story = {
+  args: {
+    homeHref: "/overview",
+    machine: (
+      <Chip dot tone="done">
+        Home Mac
+      </Chip>
+    ),
+    nav,
+    onSearchClick: () => {},
+    ...zoneC,
+  },
 };

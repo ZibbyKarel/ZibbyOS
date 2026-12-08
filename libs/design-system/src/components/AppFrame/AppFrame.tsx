@@ -7,6 +7,8 @@ export enum AppFrameTestId {
   Root = "app-frame-root",
   SkipLink = "app-frame-skip-link",
   Header = "app-frame-header",
+  /** The coloured top bar marking remote mode (todo-40). */
+  Stripe = "app-frame-stripe",
   Body = "app-frame-body",
   Rail = "app-frame-rail",
   SubNav = "app-frame-subnav",
@@ -41,6 +43,9 @@ export interface AppFrameProps {
   fullBleed?: boolean;
   /** Opt out of the default max-width cap on page content. Default `false`. */
   fullWidth?: boolean;
+  /** A thin coloured bar along the top edge (remote mode: this UI drives another machine).
+   *  Overlays the header; its height does not change. */
+  stripe?: boolean;
   skipLinkLabel?: string;
   ref?: Ref<HTMLDivElement>;
 }
@@ -62,6 +67,7 @@ export function AppFrame({
   children,
   fullBleed = false,
   fullWidth = false,
+  stripe = false,
   skipLinkLabel = "Skip to main content",
   ref,
 }: AppFrameProps) {
@@ -93,8 +99,15 @@ export function AppFrame({
 
       {/* The header measures its own overflow and collapses (app-level); clipping, never a
           scrollbar, is the last resort. */}
-      <div className="min-w-0 overflow-x-hidden" data-testid={AppFrameTestId.Header}>
+      <div className="relative min-w-0 overflow-x-hidden" data-testid={AppFrameTestId.Header}>
         {header}
+        {stripe && (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 top-0 z-50 h-[3px] bg-state-think"
+            data-testid={AppFrameTestId.Stripe}
+          />
+        )}
       </div>
 
       <div

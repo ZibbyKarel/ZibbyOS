@@ -3,20 +3,19 @@ import { isInstanceTokenError } from "./instanceAuth";
 
 export const OPERATOR_TOKEN_STORAGE_KEY = "zibby.operatorToken";
 
-/** Local keeps the plain key; a remote instance gets its own so tokens never cross machines. */
-export function operatorTokenStorageKey(): string {
+/** Local keeps the plain key; a remote instance gets its own so tokens never cross machines.
+ *  A remote without an instanceId gets no key at all (fail closed), never the local one. */
+export function operatorTokenStorageKey(): string | null {
   const t = getDesktopTarget();
-  return t?.mode === "remote" && t.instanceId
-    ? `${OPERATOR_TOKEN_STORAGE_KEY}.${t.instanceId}`
-    : OPERATOR_TOKEN_STORAGE_KEY;
+  if (t?.mode !== "remote") return OPERATOR_TOKEN_STORAGE_KEY;
+  return t.instanceId ? `${OPERATOR_TOKEN_STORAGE_KEY}.${t.instanceId}` : null;
 }
 
 /** The operator-only credential that lets this browser decide approvals; empty when unset. */
 export function readOperatorToken(): string {
   try {
-    return typeof window === "undefined"
-      ? ""
-      : (localStorage.getItem(operatorTokenStorageKey()) ?? "");
+    const key = operatorTokenStorageKey();
+    return typeof window === "undefined" || !key ? "" : (localStorage.getItem(key) ?? "");
   } catch {
     return "";
   }
@@ -24,9 +23,11 @@ export function readOperatorToken(): string {
 
 export function writeOperatorToken(value: string): void {
   try {
+    const key = operatorTokenStorageKey();
+    if (!key) return;
     const v = value.trim();
-    if (v) localStorage.setItem(operatorTokenStorageKey(), v);
-    else localStorage.removeItem(operatorTokenStorageKey());
+    if (v) localStorage.setItem(key, v);
+    else localStorage.removeItem(key);
   } catch {
     /* storage blocked — the next decision gets a 401 and the UI says so */
   }

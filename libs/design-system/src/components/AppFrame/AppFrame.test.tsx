@@ -121,4 +121,17 @@ describe("AppFrame", () => {
       gridTemplateRows: "minmax(0,1fr)",
     });
   });
+
+  it("draws the top stripe over the header only when `stripe` is set", () => {
+    const { rerender } = render(<AppFrame header={<div>Header</div>}>Content</AppFrame>);
+    expect(screen.queryByTestId(AppFrameTestId.Stripe)).toBeNull();
+    rerender(
+      <AppFrame stripe header={<div>Header</div>}>
+        Content
+      </AppFrame>,
+    );
+    const stripe = screen.getByTestId(AppFrameTestId.Stripe);
+    expect(stripe).toHaveAttribute("aria-hidden", "true");
+    expect(stripe.parentElement).toBe(screen.getByTestId(AppFrameTestId.Header));
+  });
 });

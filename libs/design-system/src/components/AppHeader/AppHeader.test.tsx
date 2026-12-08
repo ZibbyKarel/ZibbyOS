@@ -188,4 +188,13 @@ describe("AppHeader", () => {
     render(<AppHeader />);
     expect(screen.getByTestId(AppHeaderTestId.Root)).toHaveRole("banner");
   });
+
+  it("renders the machine slot first in zone A, before the wordmark, and omits it when absent", () => {
+    const { rerender } = render(<AppHeader machine={<span>Home Mac</span>} />);
+    const machine = screen.getByTestId(AppHeaderTestId.Machine);
+    expect(machine).toHaveTextContent("Home Mac");
+    expect(screen.getByTestId(AppHeaderTestId.ZoneA).firstElementChild).toBe(machine);
+    rerender(<AppHeader />);
+    expect(screen.queryByTestId(AppHeaderTestId.Machine)).toBeNull();
+  });
 });

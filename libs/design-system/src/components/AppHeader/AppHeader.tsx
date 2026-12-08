@@ -11,6 +11,8 @@ import { Wordmark } from "../Wordmark/Wordmark";
 export enum AppHeaderTestId {
   Root = "app-header-root",
   Wordmark = "app-header-wordmark",
+  /** Zone A, first - the machine switcher (todo-40). */
+  Machine = "app-header-machine",
   HomeLink = "app-header-home-link",
   /** Zone A - brand + section nav. */
   ZoneA = "app-header-zone-a",
@@ -32,6 +34,8 @@ export enum AppHeaderTestId {
 }
 
 export interface AppHeaderProps {
+  /** Zone A, first, before the brand - which machine this UI drives (a machine switcher). */
+  machine?: ReactNode;
   /** Brand mark, leading the header. Defaults to the `BrandMark` + `<Wordmark />` lockup. */
   wordmark?: ReactNode;
   /** Live knot state of the default mark (idle / agents working / something waits on the
@@ -79,6 +83,7 @@ export interface AppHeaderProps {
  * `AppHeader` renders itself so every screen gets the identical `⌘K` affordance.
  */
 export function AppHeader({
+  machine,
   wordmark,
   markState,
   version,
@@ -115,6 +120,11 @@ export function AppHeader({
       style={{ height: LAYOUT.headerHeight }}
     >
       <div className="flex items-center gap-2.5" data-testid={AppHeaderTestId.ZoneA}>
+        {machine && (
+          <div className="flex flex-none items-center" data-testid={AppHeaderTestId.Machine}>
+            {machine}
+          </div>
+        )}
         <div className="rounded-lg py-1 pr-1 pl-0.5" data-testid={AppHeaderTestId.Wordmark}>
           {homeHref ? (
             <HomeLink
