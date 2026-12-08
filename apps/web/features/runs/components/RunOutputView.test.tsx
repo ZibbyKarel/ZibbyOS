@@ -181,6 +181,18 @@ describe("RunOutputView summary", () => {
     expect(screen.queryByTestId(RunOutcomeBadgeTestId.Root)).not.toBeInTheDocument();
   });
 
+  it("renders the summary panel for a finished agent run with goal-planner id and summary.md", () => {
+    artifacts.byName["summary.md"] = "---\nstatus: done\n---\n\nPlanned **3** steps";
+    const planner: RunView = {
+      ...base,
+      runId: "goal-planner_1796713405695_1892",
+      kind: "agent",
+      owner: "goal-planner",
+    };
+    render(<RunOutputView mode="done" onContinueTask={() => {}} run={planner} />);
+    expect(screen.getByTestId(RunOutputViewTestId.Summary)).toHaveTextContent("Planned 3 steps");
+  });
+
   it("falls back to the plain output view when there is no summary (old run)", () => {
     render(<RunOutputView mode="done" onContinueTask={() => {}} run={base} />);
     expect(screen.queryByTestId(RunOutputViewTestId.Summary)).not.toBeInTheDocument();

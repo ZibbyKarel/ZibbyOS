@@ -20,7 +20,7 @@ export function attachmentOpenHref(attachmentSetId: string, name: string): strin
   return `${API_URL}/api/tasks/attachments/${attachmentSetId}/${encodeURIComponent(name)}`;
 }
 
-/** The INPUT view: the task text as escaped markdown (mentions highlighted as typed), then its attachments (openable when the run has a set id). */
+/** The INPUT view: the task text, else the run prompt (not for workflows), as escaped markdown (mentions highlighted as typed), then its attachments (openable when the run has a set id). */
 export function RunInputView({ run }: RunInputViewProps) {
   const t = useTranslations("tasks.attachments");
   const attachments = run.attachments ?? [];
