@@ -3,6 +3,7 @@ import { ListToolbarTestId } from "@zibby/design-system";
 import {
   DataTableTestId,
   EntityCardTestId,
+  ListHeaderTestId,
   SkillTileTestId,
   SubNavTestId,
 } from "@zibby/design-system";
@@ -181,9 +182,18 @@ describe("RegistriesScreen — /system/registries/[kind]", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("renders the in-page kind sub-nav", () => {
-    render(<RegistriesScreen kind="skills" />);
-    expect(screen.getByTestId(SubNavTestId.Root)).toBeInTheDocument();
+  it.each([
+    ["skills", "Skilly", "Hledat skilly"],
+    ["commands", "Příkazy", "Hledat příkazy"],
+    ["hooks", "Hooky", "Hledat hooky"],
+    ["mcp", "MCP servery", "Hledat MCP servery"],
+  ] as const)("%s has its own header and no in-page kind tabs", (kind, title, placeholder) => {
+    render(<RegistriesScreen kind={kind} />);
+    expect(screen.queryByTestId(SubNavTestId.Root)).toBeNull();
+    expect(screen.getByTestId(ListHeaderTestId.Title)).toHaveTextContent(title);
+    expect(
+      within(screen.getByTestId(ListToolbarTestId.Search)).getByRole("textbox"),
+    ).toHaveAttribute("placeholder", placeholder);
   });
 
   it("openCreateOnMount pre-opens the create dialog", () => {

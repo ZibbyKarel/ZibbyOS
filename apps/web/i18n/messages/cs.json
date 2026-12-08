@@ -3942,8 +3942,6 @@
     "openAria": "Otevřít {name}",
     "list": {
       "section": "Pracovníci",
-      "title": "Registry",
-      "searchPlaceholder": "Hledat v registrech",
       "count": {
         "skills": "{count, plural, one {# skill} few {# skilly} other {# skillů}}",
         "external": "{count, plural, one {# externí} few {# externí} other {# externích}}",
@@ -3959,7 +3957,14 @@
       "nowhere": "nikam",
       "updateAvailable": "Aktualizace",
       "toggleMcp": "Zapnout {name}",
-      "terminalTitle": "~/.zibby/commands"
+      "terminalTitle": "~/.zibby/commands",
+      "search": {
+        "skills": "Hledat skilly",
+        "commands": "Hledat příkazy",
+        "hooks": "Hledat hooky",
+        "mcp": "Hledat MCP servery",
+        "agents": "Hledat agenty"
+      }
     }
   },
   "notifications": {
