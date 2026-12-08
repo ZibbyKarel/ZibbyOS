@@ -42,7 +42,9 @@ describe("ZibbyFilePanel", () => {
     const root = await screen.findByTestId(ZibbyFilePanelTestId.Markdown);
     expect(await screen.findByTestId(MarkdownTestId.Heading)).toHaveTextContent("Hello there");
     expect(root).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/files\/f1$/));
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/files\/f1$/), {
+      credentials: "include",
+    });
   });
 
   it("escapes raw HTML in a markdown file instead of rendering it", async () => {
