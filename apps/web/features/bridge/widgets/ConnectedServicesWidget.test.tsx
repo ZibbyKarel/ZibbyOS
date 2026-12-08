@@ -83,16 +83,18 @@ describe("ConnectedServicesWidget", () => {
     expect(onCountChange).toHaveBeenLastCalledWith(expect.objectContaining({ count: 2, you: 1 }));
   });
 
-  it("Connect on a disconnected row calls the mutation with its id", () => {
+  it("has no Connect button; clicking a disconnected row calls the mutation with its id", () => {
     renderWithProviders(<ConnectedServicesWidget {...props} />);
-    fireEvent.click(screen.getByTestId(ConnectedServicesWidgetTestId.Connect));
+    expect(screen.queryByTestId(ConnectedServicesWidgetTestId.Connect)).toBeNull();
+    fireEvent.click(screen.getAllByTestId(ServiceRowTestId.Open)[1]!);
     expect(connect).toHaveBeenCalledWith({ params: { id: "figma" } });
   });
 
   it("a connected row opens its landing url in a new tab", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     renderWithProviders(<ConnectedServicesWidget {...props} />);
-    fireEvent.click(screen.getByTestId(ServiceRowTestId.Open));
+    fireEvent.click(screen.getAllByTestId(ServiceRowTestId.Open)[0]!);
+    expect(connect).not.toHaveBeenCalled();
     expect(open).toHaveBeenCalledWith("https://claude.ai", "_blank", "noopener,noreferrer");
   });
 

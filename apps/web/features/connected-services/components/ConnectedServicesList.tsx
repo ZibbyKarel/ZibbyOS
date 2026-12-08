@@ -96,38 +96,25 @@ export function ConnectedServicesList({
           label={`${connected} ${t("connected")}, ${services.length - connected} ${t("disconnected")}`.toLowerCase()}
           segments={services.map((s) => s.status === "connected")}
         />
-        <Grid gap="300" minColWidth="300px">
+        <Grid gap="300" minColWidth="200px">
           {services.map((s) => {
             const isConnected = s.status === "connected";
             const pending = connect.isPending && connect.variables?.params.id === s.id;
             return (
               <ServiceRow
-                action={
-                  isConnected ? null : (
-                    <Button
-                      aria-label={t("connectLabel", { name: s.name })}
-                      data-testid={ConnectedServicesListTestId.Connect}
-                      loading={pending}
-                      onClick={() => {
-                        clicked.current[s.id] = Date.now();
-                        setSigningIn((prev) => new Set(prev).add(s.id));
-                        connect.mutate({ params: { id: s.id } });
-                      }}
-                      size="sm"
-                    >
-                      {pending ? t("connecting") : t("connect")}
-                    </Button>
-                  )
-                }
                 attention={!isConnected}
                 key={s.id}
                 logo={<ServiceIcon service={s} />}
                 name={s.name}
-                onClick={
-                  isConnected
-                    ? () => window.open(s.landingUrl, "_blank", "noopener,noreferrer")
-                    : undefined
-                }
+                onClick={() => {
+                  if (isConnected) {
+                    window.open(s.landingUrl, "_blank", "noopener,noreferrer");
+                    return;
+                  }
+                  clicked.current[s.id] = Date.now();
+                  setSigningIn((prev) => new Set(prev).add(s.id));
+                  connect.mutate({ params: { id: s.id } });
+                }}
                 rowKey={`${rowKeyPrefix}:${s.id}`}
                 status={
                   <Stack
@@ -143,7 +130,11 @@ export function ConnectedServicesList({
                       <Icon name="warn" size="sm" tone="warn" />
                     )}
                     {/* The agents can't open the profile while that Chrome window is open. */}
-                    {!isConnected && signingIn.has(s.id) ? t("signInHint") : t(s.status)}
+                    {pending
+                      ? t("connecting")
+                      : !isConnected && signingIn.has(s.id)
+                        ? t("signInHint")
+                        : t(s.status)}
                   </Stack>
                 }
               />
