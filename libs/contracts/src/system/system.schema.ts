@@ -88,7 +88,7 @@ export const BridgeWidgetSchema = z.preprocess(
     ]),
     x: z.number().int().min(0).max(11),
     y: z.number().int().min(0),
-    w: z.number().int().min(2).max(12),
+    w: z.number().int().min(1).max(12),
     h: z.number().int().min(1),
     /**
      * Optional scope: `teamId` = the team a `teamKb` widget shows; `projectIds` = the projects a

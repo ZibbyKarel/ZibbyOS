@@ -15,28 +15,8 @@ export interface DragOrigin {
 
 export const COLS = 12;
 
-/** Species size range per widget type (spec §4): `[minW, minH, maxW, maxH]` in columns × rows.
- *  Applied only to NEW resizes / adds — a stored layout is never clamped at render. */
-export const SIZE_LIMITS: Record<WidgetType, readonly [number, number, number, number]> = {
-  briefing: [1, 1, 12, 8],
-  indicators: [1, 1, 12, 4],
-  prs: [1, 1, 12, 24],
-  issues: [1, 1, 12, 24],
-  runs: [1, 1, 6, 24],
-  automationRuns: [1, 1, 12, 6],
-  projectStatus: [1, 1, 6, 8],
-  budgets: [1, 1, 6, 10],
-  proposals: [1, 1, 8, 16],
-  mentions: [1, 1, 8, 24],
-  teamKb: [1, 1, 8, 20],
-  todo: [1, 1, 6, 16],
-  quickActions: [1, 1, 12, 4],
-  pins: [1, 1, 6, 8],
-  notes: [1, 1, 6, 20],
-  connectedServices: [1, 1, 6, 10],
-  goals: [1, 1, 8, 16],
-  automations: [1, 1, 6, 16],
-};
+/** Smallest widget: 1 column × 1 row. There is no maximum beyond the board's `COLS`. */
+const MIN = 1;
 
 export function fromArr(a: readonly WidgetTuple[]): BridgeWidget[] {
   return a.map(([type, x, y, w, h]) => ({ id: type, type, x, y, w, h }));
@@ -103,8 +83,7 @@ export function dragMove(
   });
 }
 
-/** Resize from `corner`; the opposite edge stays anchored. Size stays inside the type's
- *  `SIZE_LIMITS` and the board (the board edge wins when both can't hold). */
+/** Resize from `corner`; the opposite edge stays anchored. Min 1×1, max the board width. */
 export function dragResize(
   layout: readonly BridgeWidget[],
   id: string,
@@ -114,20 +93,19 @@ export function dragResize(
   corner: ResizeCorner = "se",
 ): BridgeWidget[] {
   return withTarget(layout, id, (t) => {
-    const [minW, minH, maxW, maxH] = SIZE_LIMITS[t.type];
     if (corner.endsWith("w")) {
       const right = origin.x + origin.w;
-      t.x = Math.max(0, right - maxW, Math.min(right - minW, origin.x + dx));
+      t.x = Math.max(0, Math.min(right - MIN, origin.x + dx));
       t.w = right - t.x;
     } else {
-      t.w = Math.min(maxW, COLS - origin.x, Math.max(minW, origin.w + dx));
+      t.w = Math.min(COLS - origin.x, Math.max(MIN, origin.w + dx));
     }
     if (corner.startsWith("n")) {
       const bottom = origin.y + origin.h;
-      t.y = Math.max(0, bottom - maxH, Math.min(bottom - minH, origin.y + dy));
+      t.y = Math.max(0, Math.min(bottom - MIN, origin.y + dy));
       t.h = bottom - t.y;
     } else {
-      t.h = Math.min(maxH, Math.max(minH, origin.h + dy));
+      t.h = Math.max(MIN, origin.h + dy);
     }
   });
 }
@@ -141,16 +119,14 @@ export function nextWidgetId(layout: readonly BridgeWidget[], type: WidgetType):
   return `${type}-${n}`;
 }
 
-/** A new widget: 4×6 brought inside its type's `SIZE_LIMITS`, at the first free spot — or at
+/** A new widget: 4×6, at the first free spot — or at
  *  `at` (a hovered empty cell; the new widget keeps that spot, the rest compact around it). */
 export function addWidget(
   layout: readonly BridgeWidget[],
   type: WidgetType,
   at?: { x: number; y: number },
 ): BridgeWidget[] {
-  const [minW, minH, maxW, maxH] = SIZE_LIMITS[type];
-  const w = Math.min(maxW, Math.max(minW, 4));
-  const h = Math.min(maxH, Math.max(minH, 6));
+  const [w, h] = [4, 6];
   const id = nextWidgetId(layout, type);
   const x = at ? Math.max(0, Math.min(COLS - w, at.x)) : 0;
   return compact([...layout, { id, type, x, y: at?.y ?? 999, w, h }], at ? id : undefined);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLS, SIZE_LIMITS, compact } from "./layout";
+import { COLS, compact } from "./layout";
 import {
   DEFAULT_LAYOUT,
   REVIEW_LAYOUT,
@@ -14,18 +14,15 @@ describe("presets", () => {
   it.each([
     ["DEFAULT", DEFAULT_LAYOUT],
     ["REVIEW", REVIEW_LAYOUT],
-  ] as const)("built-in %s: hero row on top, compact, inside the species limits", (_, layout) => {
+  ] as const)("built-in %s: hero row on top, compact, inside the board", (_, layout) => {
     expect(compact(layout)).toEqual(layout);
     // Today + Indicators share the top row and span the whole board.
     expect(layout[0]).toMatchObject({ type: "briefing", x: 0, y: 0 });
     expect(layout[1]).toMatchObject({ type: "indicators", y: 0 });
     expect((layout[0]?.w ?? 0) + (layout[1]?.w ?? 0)).toBe(COLS);
     for (const w of layout) {
-      const [minW, minH, maxW, maxH] = SIZE_LIMITS[w.type];
-      expect(w.w, w.id).toBeGreaterThanOrEqual(minW);
-      expect(w.w, w.id).toBeLessThanOrEqual(maxW);
-      expect(w.h, w.id).toBeGreaterThanOrEqual(minH);
-      expect(w.h, w.id).toBeLessThanOrEqual(maxH);
+      expect(w.w, w.id).toBeGreaterThanOrEqual(1);
+      expect(w.h, w.id).toBeGreaterThanOrEqual(1);
       expect(w.x + w.w, w.id).toBeLessThanOrEqual(COLS);
     }
   });

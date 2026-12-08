@@ -3,6 +3,15 @@ import { BridgeWidgetSchema, SystemConfigSchema, UiSettingsSchema } from "./syst
 
 const base = { id: "w1", x: 0, y: 0, w: 4, h: 6 };
 
+describe("BridgeWidgetSchema size", () => {
+  it("accepts 1x1 and very tall widgets of every type", () => {
+    for (const type of ["notes", "automationRuns", "runs", "pins"] as const) {
+      expect(BridgeWidgetSchema.safeParse({ ...base, type, w: 1, h: 1 }).success).toBe(true);
+      expect(BridgeWidgetSchema.safeParse({ ...base, type, h: 40 }).success).toBe(true);
+    }
+  });
+});
+
 describe("BridgeWidgetSchema scope", () => {
   it("accepts a proposals widget", () => {
     expect(BridgeWidgetSchema.safeParse({ ...base, type: "proposals" }).success).toBe(true);

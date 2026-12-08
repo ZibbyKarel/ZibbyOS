@@ -87,16 +87,23 @@ describe("drag", () => {
     const big = dragResize(board, "prs", origin, 99, 1);
     expect(get(big, "prs")).toMatchObject({ w: 8, h: 19 });
   });
-  it("resize clamps to the species maximum", () => {
+  it("resize has no species maximum, only the board edge", () => {
     const runs = fromArr([["runs", 0, 0, 4, 10]]);
     const o = { x: 0, y: 0, w: 4, h: 10 };
-    expect(get(dragResize(runs, "runs", o, 99, 99), "runs")).toMatchObject({ w: 6, h: 24 });
-    const brief = fromArr([["briefing", 0, 0, 12, 3]]);
-    const b = { x: 0, y: 0, w: 12, h: 3 };
-    expect(get(dragResize(brief, "briefing", b, -99, 99), "briefing")).toMatchObject({
-      w: 1,
-      h: 8,
-    });
+    expect(get(dragResize(runs, "runs", o, 99, 99), "runs")).toMatchObject({ w: 12, h: 109 });
+    const ar = fromArr([["automationRuns", 0, 0, 4, 3]]);
+    expect(
+      get(dragResize(ar, "automationRuns", { x: 0, y: 0, w: 4, h: 3 }, 0, 17), "automationRuns").h,
+    ).toBe(20);
+  });
+  it("enlarging downward over a neighbour pushes it below", () => {
+    const l = fromArr([
+      ["prs", 0, 0, 4, 2],
+      ["issues", 0, 2, 4, 2],
+    ]);
+    const m = dragResize(l, "prs", { x: 0, y: 0, w: 4, h: 2 }, 0, 3, "se");
+    expect(get(m, "prs")).toMatchObject({ y: 0, h: 5 });
+    expect(get(m, "issues").y).toBe(5);
   });
   it("never clamps a stored widget that is not resized", () => {
     const l = fromArr([
@@ -119,8 +126,9 @@ describe("dragResize corners", () => {
     ["ne", 1, -2, { x: 4, y: 2, w: 5, h: 6 }],
     ["nw", -1, -1, { x: 3, y: 3, w: 5, h: 5 }],
     ["nw", 5, 5, { x: 7, y: 7, w: 1, h: 1 }],
-    ["sw", -10, 0, { x: 2, w: 6 }],
+    ["sw", -10, 0, { x: 0, w: 8 }],
     ["nw", 0, -10, { y: 0, h: 8 }],
+    ["se", 0, 40, { y: 4, h: 44 }],
   ] as const)("%s (%i,%i)", (c, dx, dy, want) => {
     expect(run(dx, dy, c)).toMatchObject(want);
   });
@@ -146,9 +154,9 @@ describe("add/remove/view", () => {
     expect(freeSlot(base, 0, 5)).toEqual({ x: 0, y: 5, w: 4, h: 6 });
     expect(freeSlot(base, 11, 0)).toEqual({ x: 11, y: 0, w: 1, h: 6 });
   });
-  it("addWidget brings the new widget inside its species limits", () => {
+  it("addWidget gives every type the same 4x6 default", () => {
     expect(get(addWidget([], "briefing"), "briefing")).toMatchObject({ w: 4, h: 6 });
-    expect(get(addWidget([], "quickActions"), "quickActions")).toMatchObject({ w: 4, h: 4 });
+    expect(get(addWidget([], "quickActions"), "quickActions")).toMatchObject({ w: 4, h: 6 });
   });
   it("addWidget gives a second instance of a type the smallest free -N id", () => {
     const one = addWidget([], "prs");

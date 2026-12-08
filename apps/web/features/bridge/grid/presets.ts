@@ -5,8 +5,7 @@ export const REVIEW_PRESET = "REVIEW";
 
 /** Direction A (design `aDefault`): Today (7) + Indicators (5) over 12 columns; PRs 5 + Runs 4 + a span-3 column
  *  (Proposals / Project status / Automation runs); Issues 5 + a span-4 column (Mentions / Team
- *  knowledge) + a span-3 column (Budgets / TODO / Quick actions / Pinned). Heights sit inside the
- *  species min–max (spec §4, `SIZE_LIMITS`). */
+ *  knowledge) + a span-3 column (Budgets / TODO / Quick actions / Pinned). */
 const DEFAULT_TUPLES: readonly WidgetTuple[] = [
   ["briefing", 0, 0, 7, 3],
   ["indicators", 7, 0, 5, 3],
