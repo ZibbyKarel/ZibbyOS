@@ -294,12 +294,19 @@ export function ZibbyHost() {
     [sendMessage],
   );
 
-  // A finished dictation lands in the composer (focused, caret at the end) so the operator can
-  // fix it before Enter sends it.
-  const onUtterance = useCallback((text: string) => {
-    dictatedRef.current = true;
-    setInjectedText((prev) => (prev ? `${prev} ${text}` : text));
-  }, []);
+  // A finished dictation: hands-free sends it straight away; push-to-talk lands in the composer
+  // (focused, caret at the end) so the operator can fix it before Enter sends it.
+  const onUtterance = useCallback(
+    (text: string) => {
+      if (voiceRef.current?.mode === "handsfree") {
+        sendMessage(text, undefined, undefined, "voice");
+        return;
+      }
+      dictatedRef.current = true;
+      setInjectedText((prev) => (prev ? `${prev} ${text}` : text));
+    },
+    [sendMessage],
+  );
 
   /** `ask` / "Fix it" from the canvas: into the composer, never sent. */
   const onCanvasPrefill = useCallback((text: string) => {

@@ -488,7 +488,7 @@ delivery report. `file` carries `loop: { to: fail, maxRetries: 0, escalate: fals
 `deliver`. A refused push → `failed`, nothing posted, `ok: false`. A run that ends while still `approved` (deliver never ran) is marked
 `failed` (`run ended before delivery`) by the scheduler's terminal hook. Without `gateRunId` (a recipe without the gate) the legacy post-run park + `push()` path is unchanged.
 The third phase
-`describe` (`documentation-engineer`) may write `zibby-pr-description.md` (`# title` + body, parsed by
+`describe` (`documentation-engineer`, skill `pr-description` — the repo's own PR skill/template sets the title style and body format) may write `zibby-pr-description.md` (`# title` + body, parsed by
 `parsePrDescription`) with the PR description refreshed for the fixes; it is stored as
 `prAddressComments.description`, shown in the approval `detail`, and applied with
 `PATCH /repos/{repo}/pulls/{n}` right after the push (a failure lands in `descriptionNote`, the push stays `pushed`). The Tier-2

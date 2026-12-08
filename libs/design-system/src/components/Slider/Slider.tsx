@@ -22,6 +22,8 @@ export interface SliderProps {
   format?: (value: number) => string;
   caption?: string;
   disabled?: boolean;
+  /** `sm`: one muted inline row (label · track · readout) for footers; default is the stacked form control. */
+  size?: "md" | "sm";
   ref?: Ref<HTMLInputElement>;
 }
 
@@ -38,10 +40,39 @@ export function Slider({
   format,
   caption,
   disabled,
+  size = "md",
   ref,
 }: SliderProps) {
   const labelId = useId();
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => onChange(Number(e.target.value));
+  if (size === "sm") {
+    return (
+      <Row align="center" data-testid={SliderTestId.Root} gap="200">
+        <span className="text-[11.5px] text-ink-3" data-testid={SliderTestId.Label} id={labelId}>
+          {label}
+        </span>
+        <input
+          aria-labelledby={labelId}
+          className="h-1 w-24 cursor-pointer accent-[var(--color-ink-3)] disabled:cursor-not-allowed"
+          data-testid={SliderTestId.Input}
+          disabled={disabled}
+          max={max}
+          min={min}
+          onChange={handleChange}
+          ref={ref}
+          step={step}
+          type="range"
+          value={value}
+        />
+        <span
+          className="min-w-[2.5ch] text-right font-mono text-[11.5px] text-ink-3"
+          data-testid={SliderTestId.Readout}
+        >
+          {format ? format(value) : value}
+        </span>
+      </Row>
+    );
+  }
   return (
     <Stack data-testid={SliderTestId.Root} gap="100">
       <Row justify="between">

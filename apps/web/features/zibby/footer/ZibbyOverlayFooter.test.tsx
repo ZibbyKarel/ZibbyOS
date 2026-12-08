@@ -23,7 +23,7 @@ describe("ZibbyOverlayFooter pause slider", () => {
     renderFooter("handsfree");
     const input = screen.getByTestId(SliderTestId.Input) as HTMLInputElement;
     expect(input).toHaveAttribute("min", "500");
-    expect(input).toHaveAttribute("max", "5000");
+    expect(input).toHaveAttribute("max", "10000");
     expect(input).toHaveAttribute("step", "500");
     expect(input.value).toBe("1500");
     fireEvent.change(input, { target: { value: "3000" } });

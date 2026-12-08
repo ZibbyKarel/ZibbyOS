@@ -7,7 +7,7 @@ export const ZIBBY_VOICE_PAUSE_KEY = "zibby.voice.pauseMs";
 /** Hands-free: silence after speech that sends the utterance (default, slider range below). */
 export const DEFAULT_HANDSFREE_PAUSE_MS = 1500;
 export const MIN_HANDSFREE_PAUSE_MS = 500;
-export const MAX_HANDSFREE_PAUSE_MS = 5000;
+export const MAX_HANDSFREE_PAUSE_MS = 10_000;
 export const HANDSFREE_PAUSE_STEP_MS = 500;
 const PAUSE_EVENT = "zibby:voice-pause";
 

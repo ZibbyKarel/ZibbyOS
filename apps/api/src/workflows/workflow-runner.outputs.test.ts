@@ -372,6 +372,34 @@ describe("WorkflowRunnerService — output sinks", () => {
       expect(run.status).toBe("done");
     });
 
+    it("folder sink names the folder `<date>-<title-slug>`; another run's folder is not reused", async () => {
+      const root = path.join(dir, "generated-root");
+      process.env.GENERATED_DIR = root;
+      const workflow: Workflow = {
+        id: "book",
+        phases: [docPhase],
+        outputs: [{ type: "folder", from: "book", to: "coloring-books" }],
+        instructions: "x",
+        complexity: "standard",
+      };
+      const { service } = await makeService(dir, workflow);
+      const run = await seedRun(service, dir, workflow, {});
+      await fs.mkdir(path.join(run.cwd, "book"), { recursive: true });
+      await fs.writeFile(
+        path.join(run.cwd, "book", "publish.json"),
+        JSON.stringify({ title: "Zuzu's První Den!" }),
+        "utf8",
+      );
+      const name = `${run.startedAt.slice(0, 10)}-zuzu-s-prvni-den`;
+      // a folder of some other run already owns the name → suffix with the run id ms
+      await fs.mkdir(path.join(root, "coloring-books", name), { recursive: true });
+
+      await runOutputs(service, run, workflow);
+
+      const ms = RUN_ID.split("_").pop();
+      await fs.access(path.join(root, "coloring-books", `${name}-${ms}`, "publish.json"));
+    });
+
     it("folder sink with an absolute `to` is an explicit override of the root", async () => {
       process.env.GENERATED_DIR = path.join(dir, "generated-root");
       const explicit = path.join(dir, "elsewhere");

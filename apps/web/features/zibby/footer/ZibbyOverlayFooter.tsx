@@ -64,7 +64,24 @@ export function ZibbyOverlayFooter({
 
   return (
     <ZibbyFooter
-      end={compact ? undefined : <span>{t("footer.hint", { shortcut: shortcutText })}</span>}
+      end={
+        mode === "handsfree" ? (
+          <Container data-testid={ZibbyOverlayFooterTestId.Pause}>
+            <Slider
+              format={(ms) => t("footer.pauseValue", { seconds: ms / 1000 })}
+              label={t("footer.pause")}
+              max={MAX_HANDSFREE_PAUSE_MS}
+              min={MIN_HANDSFREE_PAUSE_MS}
+              onChange={writeStoredPauseMs}
+              size="sm"
+              step={HANDSFREE_PAUSE_STEP_MS}
+              value={pauseMs}
+            />
+          </Container>
+        ) : compact ? undefined : (
+          <span>{t("footer.hint", { shortcut: shortcutText })}</span>
+        )
+      }
       start={
         <>
           <OptionToggle<ZibbyVoiceMode>
@@ -90,19 +107,6 @@ export function ZibbyOverlayFooter({
                 ? t("footer.voiceOff")
                 : t("footer.voiceOn")}
           </ZibbyFooterToggle>
-          {mode === "handsfree" && (
-            <Container data-testid={ZibbyOverlayFooterTestId.Pause} width="220px">
-              <Slider
-                format={(ms) => t("footer.pauseValue", { seconds: ms / 1000 })}
-                label={t("footer.pause")}
-                max={MAX_HANDSFREE_PAUSE_MS}
-                min={MIN_HANDSFREE_PAUSE_MS}
-                onChange={writeStoredPauseMs}
-                step={HANDSFREE_PAUSE_STEP_MS}
-                value={pauseMs}
-              />
-            </Container>
-          )}
         </>
       }
     />

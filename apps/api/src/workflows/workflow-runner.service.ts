@@ -142,6 +142,8 @@ const REPO_BIN_DIR = path.join(
   ".bin",
 );
 const MAX_LISTED = 50;
+/** Dropped into a delivered output folder so a re-delivery recognises its own folder. */
+const RUN_MARKER = ".zibby-run-id";
 const AGGREGATE_FILE = "run.json";
 
 /** How deep `workflow` phases may nest sub-runs (parent → child → grandchild …). */
@@ -2640,8 +2642,45 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * Folder name for a delivered output: `YYYY-MM-DD-<title-slug>` from the item's own
+   * `publish.json` title (else the README `# ` heading), so the folder says what it is.
+   * No title → the run id. A name already taken by another run gets `-<runId ms>`.
+   */
+  private async deliveredFolderName(base: string, src: string, run: WorkflowRun): Promise<string> {
+    const read = (f: string) => fs.readFile(path.join(src, f), "utf8").catch(() => "");
+    let title: unknown;
+    for (const f of ["publish.json", "model/publish.json"]) {
+      try {
+        title = (JSON.parse(await read(f)) as { title?: unknown }).title;
+      } catch {
+        // missing / invalid — try the next candidate, then the README heading
+      }
+      if (typeof title === "string") break;
+    }
+    if (typeof title !== "string") title = /^# (.+)$/m.exec(await read("README.md"))?.[1];
+    const slug = String(title ?? "")
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60)
+      .replace(/-+$/, "");
+    if (!slug) return run.workflowRunId;
+    const name = `${run.startedAt.slice(0, 10)}-${slug}`;
+    const owner = await fs.readFile(path.join(base, name, RUN_MARKER), "utf8").catch(() => null);
+    const taken =
+      owner !== run.workflowRunId &&
+      (await fs.stat(path.join(base, name)).then(
+        () => true,
+        () => false,
+      ));
+    return taken ? `${name}-${run.workflowRunId.split("_").pop()}` : name;
+  }
+
+  /**
    * Deliver a `folder` output: copy `<run.cwd>/<from>` recursively into
-   * `<to>/<workflowRunId>/` (`~` expands to the home dir). Soft like every sink.
+   * `<to>/<date>-<title-slug>/` (`~` expands to the home dir). Soft like every sink.
    */
   private async deliverFolderOutput(
     run: WorkflowRun,
@@ -2674,10 +2713,11 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       });
       return;
     }
-    const dest = path.join(base, run.workflowRunId);
+    const dest = path.join(base, await this.deliveredFolderName(base, src, run));
     try {
       await fs.mkdir(dest, { recursive: true });
       await fs.cp(src, dest, { recursive: true });
+      await fs.writeFile(path.join(dest, RUN_MARKER), run.workflowRunId, "utf8");
     } catch (error) {
       this.log.warn("folder output failed (soft)", {
         workflowRunId: run.workflowRunId,

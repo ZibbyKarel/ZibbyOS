@@ -1,0 +1,235 @@
+<!-- Page CSS + template of "Autonomy Levels.dc.html" (verbatim, board furniture removed).
+     Template syntax: {{ x }} interpolation, <sc-for list as>, <sc-if value>. Tokens: see README. -->
+<style>
+.l-m{--lv:var(--idle)}
+.l-s{--lv:var(--violet)}
+.l-a{--lv:var(--amber)}
+.p-m{--ll:var(--idle)} .p-s{--ll:var(--violet)} .p-a{--ll:var(--amber)}
+.r-m{--lr:var(--idle)} .r-s{--lr:var(--violet)} .r-a{--lr:var(--amber)}
+.lgx{width:9px;height:9px;border-radius:50%;border:1.5px solid currentColor;flex:none;display:inline-block;box-sizing:border-box}
+.l-s .lgx,.lgx.s{background:linear-gradient(90deg,currentColor 50%,transparent 50%)}
+.l-a .lgx,.lgx.a{background:currentColor}
+
+.av-stage{width:1440px;height:920px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column;position:relative}
+.av-h{display:flex;align-items:center;gap:10px;height:56px;padding:0 20px 0 22px;border-bottom:1px solid var(--line);background:var(--p1);flex:none}
+.av-h h2{font-size:17px;font-weight:600;letter-spacing:-.02em;margin:0}
+.av-tabs{display:flex;gap:2px;margin-left:18px;align-self:stretch}
+.av-tabs a{position:relative;display:inline-flex;align-items:center;padding:0 10px;color:var(--ink3);font-size:13px;text-decoration:none}
+.av-tabs a:hover{color:var(--ink)}
+.av-tabs a[aria-current=page]{color:var(--ink);font-weight:500}
+.av-tabs a[aria-current=page]::after{content:'';position:absolute;left:10px;right:10px;bottom:-1px;height:2px;border-radius:2px 2px 0 0;background:var(--ink)}
+.av-sp{flex:1}
+.av-ib{width:28px;height:28px;display:inline-grid;place-items:center;border-radius:7px;color:var(--ink3);flex:none}
+.av-ib:hover{background:var(--p3);color:var(--ink)}
+.av-lockb{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px 0 8px;border-radius:8px;border:1px solid var(--line2);color:var(--ink2);font-size:12.5px;font-weight:500}
+.av-lockb:hover{background:var(--p2);color:var(--ink)}
+.av-lockb.locked{color:var(--amber-fg);border-color:color-mix(in srgb,var(--amber) 50%,transparent);background:var(--amb-s)}
+.av-run{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 12px 0 10px;border-radius:99px;border:1px solid var(--line2);font-size:12.5px;font-weight:500;color:var(--ink3);background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.av-run i{width:8px;height:8px;border-radius:50%;background:var(--idle)}
+.av-run.on{color:var(--violet);border-color:color-mix(in srgb,var(--violet) 55%,transparent);background:color-mix(in srgb,var(--violet) 12%,transparent)}
+.av-run.on i{background:var(--violet);animation:pulse 1.6s ease-in-out infinite}
+.av-pop{position:absolute;top:50px;right:110px;z-index:20;width:300px;padding:12px;border-radius:12px;background:var(--sheet);border:1px solid var(--line2);box-shadow:var(--shadow-pop);display:flex;flex-direction:column;gap:8px}
+.av-pop label{font-size:12px;color:var(--ink2)}
+.av-pop .avr{display:flex;gap:6px}
+.av-in{flex:1;min-width:0;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--line2);background:var(--bg);color:var(--ink);font:inherit;font-family:'Geist Mono',monospace;font-size:12px;outline:none}
+.av-in:focus{border-color:var(--ink3)}
+[data-tip]:hover::after{content:attr(data-tip);position:absolute;z-index:30;top:calc(100% + 8px);right:-4px;width:max-content;max-width:300px;padding:7px 10px;border-radius:8px;background:var(--ink);color:var(--on-ink);font-size:12px;line-height:1.45}
+
+.av-body{flex:1;min-height:0;display:grid;grid-template-columns:270px minmax(0,1fr)}
+.av-rail{border-right:1px solid var(--line);background:var(--p1);display:flex;flex-direction:column;min-height:0}
+.av-search{display:flex;align-items:center;gap:8px;margin:14px 12px 8px;height:34px;padding:0 10px;border-radius:9px;background:var(--bg);border:1px solid var(--line2);color:var(--ink3)}
+.av-search:focus-within{border-color:var(--ink3)}
+.av-search input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--ink);font:inherit;font-size:13px}
+.av-tree{flex:1;min-height:0;overflow-y:auto;padding:4px 8px 12px;display:flex;flex-direction:column;gap:1px}
+.av-tn{display:flex;align-items:center;gap:8px;height:32px;padding-right:8px;border-radius:8px;color:var(--ink2);font-size:13px;width:100%}
+.av-tn:hover{background:var(--p2);color:var(--ink)}
+.av-tn[aria-current=true]{background:var(--p3);color:var(--ink);font-weight:500;box-shadow:inset 0 0 0 1px var(--line2)}
+.av-tn .anm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.av-tn .ty{font-size:11px;color:var(--ink3);font-weight:400}
+.av-tn .acnt{min-width:20px;height:19px;padding:0 6px;border-radius:99px;background:var(--p3);color:var(--ink);font-family:'Geist Mono',monospace;font-size:11px;font-weight:600;display:inline-grid;place-items:center;box-shadow:inset 0 0 0 1px var(--line2)}
+.av-legend{border-top:1px solid var(--line);padding:12px 14px 14px;display:grid;grid-template-columns:1fr 1fr;gap:7px 10px;font-size:11.5px;color:var(--ink2)}
+.av-legend>span{display:inline-flex;align-items:center;gap:7px}
+.av-legend .l-m .lgx,.av-legend .l-s .lgx,.av-legend .l-a .lgx{color:var(--lv)}
+.lg-line{width:22px;height:2px;border-radius:2px;background:var(--violet);opacity:.6}
+.lg-strike{text-decoration:line-through;color:var(--ink3)}
+
+.av-pane{min-height:0;overflow-y:auto;padding:0 24px 40px}
+.av-top{display:flex;align-items:center;gap:12px;padding-top:18px;margin-bottom:14px;flex-wrap:wrap}
+.av-top h3{font-size:20px;font-weight:600;letter-spacing:-.02em;margin:0}
+.av-type{font-size:11px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;color:var(--ink3);border:1px solid var(--line2);border-radius:5px;padding:1px 6px}
+.av-own{font-size:13px;color:var(--ink2)}
+.av-own b{color:var(--ink);font-weight:600}
+.seg2{display:flex;padding:3px;border-radius:9px;background:var(--p1);border:1px solid var(--line)}
+.seg2 button{height:24px;padding:0 10px;border-radius:6px;font-size:12px;color:var(--ink3)}
+.seg2 button[aria-pressed=true]{background:var(--p3);color:var(--ink)}
+.av-banner{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;border:1px dashed var(--line2);margin-bottom:12px;font-size:13px;color:var(--ink2)}
+.av-banner b{color:var(--ink);font-weight:600}
+
+.mx{border:1px solid var(--line);border-radius:12px;background:var(--p1)}
+.mx-row{display:grid;align-items:stretch;border-top:1px solid var(--line)}
+.mx-row:hover{background:color-mix(in srgb,var(--ink) 2.5%,transparent)}
+.mx-head{position:sticky;top:0;z-index:15;display:grid;align-items:stretch;background:var(--bg);border-radius:12px 12px 0 0;border-bottom:1px solid var(--line2);box-shadow:0 8px 16px -12px rgba(0,0,0,.45)}
+.mx-hc{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;padding:9px 6px;text-align:center;min-width:0}
+.mx-hc small{font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--ink3)}
+.mx-hc span{font-size:13px;font-weight:500;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.mx-hc.first{align-items:flex-start;padding-left:16px}
+.mx-hc:not(.first),.cc,.gcc{border-left:1px solid var(--line)}
+.ar{position:absolute;z-index:4;right:-14px;top:50%;transform:translateY(-50%);width:28px;height:28px;display:grid;place-items:center;padding:0;border-radius:50%;background:var(--p3);border:1px solid var(--ink3);color:var(--ink);box-shadow:0 0 0 3px var(--bg)}
+button.ar:hover,button.ar[aria-expanded=true]{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.ar-menu{position:absolute;z-index:26;top:calc(50% + 20px);right:-120px;width:240px;padding:5px;border-radius:12px;background:var(--sheet);border:1px solid var(--line2);box-shadow:var(--shadow-pop);display:flex;flex-direction:column;gap:1px;text-align:left}
+.ar-menu .mh{padding:6px 10px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.ar-menu button{display:flex;align-items:center;gap:9px;height:32px;padding:0 10px;border-radius:8px;font-size:13px;color:var(--ink)}
+.ar-menu button:hover{background:var(--p2)}
+.ar-menu button[aria-current=true]{background:var(--p3);font-weight:600}
+.ar-menu button .k{margin-left:auto;font-size:11px;color:var(--ink3);font-weight:400}
+.mx-hc.cur{background:color-mix(in srgb,var(--ink) 6%,transparent);box-shadow:inset 0 2px 0 var(--ink)}
+.mx-hc.cur span{color:var(--ink);font-weight:600}
+.mx-hc.lnk{padding:0}
+.mx-hc .hl{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;width:100%;height:100%;padding:9px 6px;text-align:center;border-radius:0}
+.mx-hc .hl:hover{background:var(--p2)}
+.mx-hc .hl:hover span{color:var(--ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--ink3)}
+.mx-hc.res small{color:var(--ink2)}
+.mx-gh{display:grid;align-items:stretch;border-top:1px solid var(--line);background:var(--bg)}
+.mx-gh .gl{padding:14px 16px 6px;font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink2)}
+.gcc.cur{background:color-mix(in srgb,var(--ink) 3.5%,transparent)}
+.mx-head+.mx-gh{border-top:0}
+.mx-lb{display:flex;align-items:center;gap:6px;padding:0 8px 0 16px;min-width:0;height:38px}
+.mx-lb .anm{font-size:13.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mx-lb .av-ib{width:22px;height:22px}
+
+.cc{position:relative;display:flex;align-items:center;justify-content:center;height:38px;min-width:0}
+.cc::before,.cc::after{content:'';position:absolute;top:50%;height:2px;margin-top:-1px;opacity:.6;pointer-events:none}
+.cc::before{left:0;right:50%;background:var(--ll)}
+.cc::after{left:50%;right:0;background:var(--lr)}
+.cc.nol::before,.cc.nor::after{display:none}
+.cc.cur{background:color-mix(in srgb,var(--ink) 3.5%,transparent)}
+.cc.res,.gcc.res,.mx-hc.res{border-left-color:var(--line2)}
+
+.ach{position:relative;z-index:1;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px 0 8px;border-radius:99px;font-size:12px;font-weight:500;white-space:nowrap;border:1px solid var(--line2);background:var(--p1);color:var(--ink2)}
+.ach .lgx{color:var(--lv)}
+.ach.fill.l-m{background:var(--p3);border-color:var(--ink3);color:var(--ink)}
+.ach.fill.l-m .lgx{color:var(--ink2)}
+.ach.fill.l-s{background:var(--violet);border-color:var(--violet);color:var(--on-status)}
+.ach.fill.l-a{background:var(--amber);border-color:var(--amber);color:var(--on-amber)}
+.ach.fill.l-s .lgx,.ach.fill.l-a .lgx{color:inherit}
+.ach.struck{opacity:.6}
+.ach.struck .atx{text-decoration:line-through}
+
+.acb{position:absolute;inset:3px 6px;z-index:2;display:flex;align-items:center;justify-content:center;border-radius:8px}
+.acb:hover{box-shadow:inset 0 0 0 1px var(--line2)}
+.acb .aadd{position:relative;z-index:1;display:none;align-items:center;gap:4px;height:22px;padding:0 9px;border-radius:99px;background:var(--p1);border:1px dashed var(--ink3);font-size:11.5px;font-weight:500;color:var(--ink)}
+.acb:hover .aadd,.acb:focus-visible .aadd,.acb[aria-expanded=true] .aadd{display:inline-flex}
+
+.eff{position:relative;z-index:1;display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 11px 0 9px;border-radius:7px;font-size:12.5px;font-weight:600;white-space:nowrap;border:1px solid transparent}
+.eff.l-m{background:var(--p3);border-color:var(--ink3);color:var(--ink)}
+.eff.l-s{background:var(--violet);color:var(--on-status)}
+.eff.l-a{background:var(--amber);color:var(--on-amber)}
+.eff .lgx{color:currentColor}
+
+.mx-menu{position:absolute;z-index:25;top:calc(100% - 2px);left:50%;transform:translateX(-50%);width:228px;padding:5px;border-radius:12px;background:var(--sheet);border:1px solid var(--line2);box-shadow:var(--shadow-pop);display:flex;flex-direction:column;gap:1px}
+.mx-menu button{display:flex;align-items:center;gap:9px;height:32px;padding:0 10px;border-radius:8px;font-size:13px;color:var(--ink)}
+.mx-menu button:hover{background:var(--p2)}
+.mx-menu button .lgx{color:var(--lv)}
+.mx-menu button[aria-pressed=true]{background:var(--p3);font-weight:600}
+.mx-menu button[aria-pressed=true]::after{content:'✓';margin-left:auto;color:var(--ink2)}
+.mx-menu .mh{padding:6px 10px 6px;font-size:11.5px;color:var(--ink3);border-bottom:1px solid var(--line);margin-bottom:3px}
+.mx-menu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
+.mx-menu .inh{color:var(--ink2);font-size:12.5px}
+
+.av-br{margin-top:18px}
+.av-br .amono{font-family:'Geist Mono',monospace;font-size:12.5px}
+.av-add{display:flex;gap:6px;padding:10px 16px;border-top:1px solid var(--line)}
+.av-add .av-in{max-width:240px}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--violet) 55%,transparent)}50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--violet) 0%,transparent)}}
+</style>
+
+<main class="av-stage">
+  <header class="av-h">
+    <h2>Úrovně autonomie</h2>
+    <button class="av-ib" aria-label="Jak to funguje" data-tip="Nastavení teče zleva doprava: Všude → firma → tým → projekt. Platí to poslední, které je nastavené. Zamčené akce nikdy nepřekročí Poloautomat.">ⓘ-icon 15px</button>
+    <nav class="av-tabs" aria-label="Pravidla">
+      <a href="#" aria-current="page">Úrovně</a>
+      <a href="#">Přehled pravidel</a>
+    </nav>
+    <span class="av-sp"></span>
+    <button class="av-lockb [locked]" aria-expanded="{{ tokOpen }}">lock-icon 14px {{ Odemčeno | Odemknout }}</button>
+    <button class="av-run [on]" role="switch" aria-checked="{{ running }}"><i></i>{{ Běží | Pozastaveno }}</button>
+  </header>
+
+  <!-- if tokOpen -->
+  <div class="av-pop">
+    <label for="av-tok">Operátorský token pro úpravy</label>
+    <div class="avr"><input id="av-tok" class="av-in" placeholder="zby_op_…"><button class="btn sm pri">Odemknout</button></div>
+  </div>
+
+  <div class="av-body">
+    <aside class="av-rail" aria-label="Firmy, týmy a projekty">
+      <label class="av-search">magnifier-14 <input placeholder="Hledat firmu, tým nebo projekt"></label>
+      <div class="av-tree">
+        <!-- per node, flat, pre-order -->
+        <button class="av-tn" style="padding-left: {{ 10 + depth*16 }}px" aria-current="{{ current }}">
+          <span class="anm">{{ name }}</span><span class="ty">{{ základ|firma|tým|projekt }}</span>
+          <!-- if overrides --><span class="acnt">{{ n }}</span>
+        </button>
+      </div>
+      <div class="av-legend">
+        <span class="l-m"><span class="lgx"></span>Ručně</span>
+        <span class="l-s"><span class="lgx"></span>Poloautomat</span>
+        <span class="l-a"><span class="lgx"></span>Automat</span>
+        <span><span class="lg-line"></span>dědí se</span>
+        <span><span class="lg-strike">Automat</span>přebito</span>
+        <span><span class="acnt">3</span>vlastní</span>
+      </div>
+    </aside>
+
+    <section class="av-pane">
+      <div class="av-top">
+        <h3>{{ selName }}</h3><span class="av-type">{{ selType }}</span><span class="av-sp"></span>
+        <!-- if own > 0 -->
+        <span class="av-own"><b>{{ ownCount }}</b> vlastní nastavení</span>
+        <div class="seg2"><button aria-pressed>Vše</button><button>Jen vlastní</button></div>
+        <button class="btn sm">Vrátit vše</button>
+        <!-- if root -->
+        <span class="av-own">Platí pro všechno, co pod tím nic nenastaví · <b>{{ n }}</b> nastavení níž</span>
+      </div>
+      <!-- if !root && own == 0 -->
+      <div class="av-banner">arrow-18 <span><b>Vše se dědí.</b> Sloupec {{ selName }} je prázdný. Klikněte do něj u akce, kterou chcete nastavit jinak.</span></div>
+
+      <div class="mx" role="table">
+        <div class="mx-head" role="row" style="grid-template-columns: 240px repeat(N, minmax(0,1fr)) 150px">
+          <div class="mx-hc first"><small>Akce</small><span>{{ n }} akcí</span></div>
+          <!-- per path node; ancestors: class "lnk step" + inner <button class=hl>; current: "cur" -->
+          <div class="mx-hc lnk step"><button class="hl"><small>Všude</small><span>základ</span></button>
+            <button class="ar" aria-haspopup="true" aria-expanded>→</button>
+            <!-- if open --><div class="ar-menu"><div class="mh">Vybrat firmu</div><button aria-current>ZibbyCorp<span class="k">2 vlastní</span></button></div>
+          </div>
+          <div class="mx-hc cur step"><small>tým</small><span>Frontend</span><span class="ar">→ (static when no children)</span></div>
+          <div class="mx-hc res"><small>Platí</small><span>výsledek</span></div>
+        </div>
+        <!-- per group -->
+        <div class="mx-gh" role="row"><span class="gl">Git a kód</span><span class="gcc"></span><span class="gcc cur"></span><span class="gcc res"></span></div>
+        <!-- per action -->
+        <div class="mx-row" role="row">
+          <div class="mx-lb"><span class="anm">Push do větve</span><!-- if locked --><button class="av-ib">lock-12</button></div>
+          <!-- cell classes: r-<out level> + (first ? nol : p-<in level>) + (root ? nor) + (cur) -->
+          <div class="cc r-s nol"><button class="acb"><span class="ach l-s struck"><span class="lgx"></span><span class="atx">Poloautomat</span></span></button></div>
+          <div class="cc r-a p-s"><button class="acb"><span class="ach l-a struck">…Automat</span></button></div>
+          <div class="cc r-s p-a cur"><button class="acb"><span class="ach l-s fill">…Poloautomat</span></button></div>
+          <!-- empty editable cell --><div class="cc r-s p-s"><button class="acb"><span class="aadd">+ Nastavit</span></button></div>
+          <div class="cc res nor p-s"><span class="eff l-s"><span class="lgx"></span>Poloautomat</span></div>
+        </div>
+      </div>
+
+      <!-- if root: branches -->
+      <div class="mx av-br">
+        <div class="mx-gh" style="border-top:0;border-radius:12px 12px 0 0"><span class="gl">Push do větví</span></div>
+        <div class="mx-row" style="grid-template-columns: 260px minmax(0,1fr) 60px">
+          <div class="mx-lb"><span class="anm amono">main</span></div>
+          <div class="cc cur nol nor"><button class="acb"><span class="ach fill l-m"><span class="lgx"></span><span class="atx">Ručně</span></span></button></div>
+          <div class="cc nol nor"><button class="av-ib" aria-label="Odebrat větev main">×</button></div>
+        </div>
+        <div class="av-add"><input class="av-in" placeholder="release/*"><button class="btn sm">Přidat větev</button></div>
+      </div>
+    </section>
+  </div>
+</main>
