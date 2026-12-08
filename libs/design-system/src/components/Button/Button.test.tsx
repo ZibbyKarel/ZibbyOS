@@ -22,6 +22,15 @@ describe("Button", () => {
     expect(screen.getByTestId(ButtonTestId.Root)).toHaveClass("border-ink", "text-ink");
   });
 
+  it("amber is the engaged state: amber text, 50% border, soft fill", () => {
+    render(<Button intent="amber">Zamčeno</Button>);
+    expect(screen.getByTestId(ButtonTestId.Root)).toHaveClass(
+      "text-accent-fg",
+      "border-accent-fg/50",
+      "bg-accent-soft",
+    );
+  });
+
   it("fires onClick", async () => {
     const onClick = vi.fn();
     render(<Button onClick={onClick}>Spustit</Button>);

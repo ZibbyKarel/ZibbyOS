@@ -34,6 +34,8 @@ const button = cva(
         ghost: "border-transparent bg-transparent text-ink-2 hover:bg-panel-2 hover:text-ink",
         ink: "border-ink bg-ink text-bg hover:opacity-85",
         danger: "border-line-2 bg-transparent text-ink hover:bg-panel-2",
+        // Amber state chip-button (a lock that is engaged).
+        amber: "border-accent-fg/50 bg-accent-soft text-accent-fg hover:bg-accent-soft",
       },
       // Bridge `.btn` (30px, 12.5px) / `.btn.sm` (26px, 12px).
       size: {
@@ -65,9 +67,17 @@ const spinnerClass: Record<ButtonIntent, string> = {
   ghost: "border-ink-2/30 border-t-ink-2",
   ink: "border-bg/30 border-t-bg",
   danger: "border-ink/30 border-t-ink",
+  amber: "border-accent-fg/30 border-t-accent-fg",
 };
 
-export type ButtonIntent = "primary" | "secondary" | "outline" | "ghost" | "danger" | "ink";
+export type ButtonIntent =
+  | "primary"
+  | "secondary"
+  | "outline"
+  | "ghost"
+  | "danger"
+  | "ink"
+  | "amber";
 export type ButtonSize = "sm" | "md";
 
 export enum ButtonTestId {

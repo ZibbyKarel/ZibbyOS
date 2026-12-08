@@ -1039,6 +1039,37 @@ export {
   type AutonomyLevelLabelProps,
 } from "./components/AutonomyLevelLabel/AutonomyLevelLabel";
 export {
+  LevelChip,
+  LevelGlyph,
+  LevelChipTestId,
+  type LevelChipProps,
+  type LevelChipVariant,
+  type LevelGlyphProps,
+} from "./components/LevelChip/LevelChip";
+export { CountPill, CountPillTestId, type CountPillProps } from "./components/CountPill/CountPill";
+export {
+  CascadeLegend,
+  CascadeLegendTestId,
+  type CascadeLegendProps,
+  type CascadeLegendLabels,
+} from "./components/CascadeLegend/CascadeLegend";
+export {
+  ScopeList,
+  ScopeListTestId,
+  type ScopeListProps,
+  type ScopeListItem,
+} from "./components/ScopeList/ScopeList";
+export {
+  CascadeMatrix,
+  CascadeMatrixTestId,
+  type CascadeMatrixProps,
+  type CascadeColumn,
+  type CascadeCell,
+  type CascadeRow,
+  type CascadeGroup,
+  type CascadePickerItem,
+} from "./components/CascadeMatrix/CascadeMatrix";
+export {
   LaneMatrix,
   LaneHead,
   LaneMatrixTestId,
@@ -1285,3 +1316,8 @@ export {
   UsageBlockTestId,
 } from "./components/UsageBlock/UsageBlock";
 export type { UsageGaugeProps } from "./components/UsageBlock/UsageBlock";
+export {
+  DashedBanner,
+  DashedBannerTestId,
+  type DashedBannerProps,
+} from "./components/DashedBanner/DashedBanner";

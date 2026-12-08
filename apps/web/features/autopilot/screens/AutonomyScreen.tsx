@@ -1,40 +1,49 @@
 "use client";
 
 import {
+  AUTOMATION_KEYS,
+  AUTONOMY_ACTION_IDS,
   type AutonomyActions,
   type AutopilotAutomation,
   NO_ACTION_OVERRIDES,
 } from "@zibby/contracts";
 import {
   Button,
+  CascadeLegend,
   Container,
-  Icon,
+  Divider,
+  MenuSurface,
   Panel,
-  RailSplit,
   Row,
+  ScopeList,
   SearchInput,
-  SegmentedControl,
   Stack,
-  Tag,
   TextInputField,
-  type TreeNode,
-  TreeView,
+  Tooltip,
   Typography,
+  ZibbyIconButton,
   ZibbyToast,
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { isOperatorTokenError } from "../../../state/operatorToken";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCompaniesQuery } from "../../companies";
 import { useProjectsQuery } from "../../projects";
 import { useTeamsQuery } from "../../teams";
-import { type GovNode, buildGovernanceTree, chainOf, matchIds, overrideCount } from "../governance";
-import { NodeSettings } from "../components/NodeSettings";
+import { EMPTY_AUTOMATION } from "../autonomy";
+import { NodeCascade } from "../components/NodeCascade";
+import {
+  type GovNode,
+  buildGovernanceTree,
+  chainOf,
+  matchIds,
+  overrideCount,
+  setAction,
+  setCapability,
+} from "../governance";
 import { saveOperatorToken, useHasOperatorToken } from "../hooks/useHasOperatorToken";
 import { useSaveActions } from "../hooks/useSaveActions";
 import { type SaveResult, useSaveAutomation } from "../hooks/useSaveAutomation";
-import { usePauseSwitch } from "../hooks/usePauseSwitch";
-import { useSetAutopilotMutation } from "../mutations";
+import { useSaveGovernance } from "../hooks/useSaveGovernance";
 import { useAutopilotQuery } from "../queries";
 
 export enum AutonomyScreenTestId {
@@ -44,8 +53,10 @@ export enum AutonomyScreenTestId {
   UnlockSave = "autonomy-unlock-save",
   Toast = "autonomy-toast",
   Tree = "autonomy-tree",
+  Legend = "autonomy-legend",
   Search = "autonomy-search",
-  PauseSwitch = "autonomy-pause-switch",
+  Lock = "autonomy-lock",
+  Relock = "autonomy-relock",
   /** The selected node's settings pane. */
   Node = "autonomy-node",
 }
@@ -58,9 +69,6 @@ interface ToastState {
 const TOAST_MS = 6000;
 const ROOT = "root";
 
-const branchIds = (nodes: GovNode[]): string[] =>
-  nodes.flatMap((n) => (n.children ? [n.id, ...branchIds(n.children)] : []));
-
 /** The nodes in `keep` only (a search result); a node left without children becomes a leaf. */
 const prune = (nodes: GovNode[], keep: ReadonlySet<string>): GovNode[] =>
   nodes
@@ -70,53 +78,59 @@ const prune = (nodes: GovNode[], keep: ReadonlySet<string>): GovNode[] =>
       return { ...n, children: children.length ? children : undefined };
     });
 
+const flatten = (nodes: GovNode[], depth = 0): { node: GovNode; depth: number }[] =>
+  nodes.flatMap((n) => [{ node: n, depth }, ...flatten(n.children ?? [], depth + 1)]);
+
 /**
- * `/governance/autonomy` - what ZIBBY may do on its own, per company › team › project. The tree
- * on the left picks a node, the right pane shows that node's settings. The header switch pauses
- * (no token) or resumes (operator token; a 401 toasts and the unlock row stores one).
+ * `/governance/autonomy` - what ZIBBY may do on its own, per company › team › project, as a
+ * cascade: the rail picks a node, the pane shows its chain Všude → … → node as columns. Running
+ * or pausing ZIBBY is the top bar's job, not this page's.
  */
 export function AutonomyScreen() {
   const t = useTranslations("autopilot");
+  const tl = useTranslations("autonomyLevel");
   const { data: companies = [] } = useCompaniesQuery();
   const { data: teams = [] } = useTeamsQuery();
   const { data: projects = [] } = useProjectsQuery();
   const { data: status } = useAutopilotQuery();
   const hasToken = useHasOperatorToken();
-  const sw = usePauseSwitch();
-  const set = useSetAutopilotMutation();
   const [toast, setToast] = useState<ToastState | null>(null);
   const [typed, setTyped] = useState("");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(ROOT);
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set([ROOT]));
+  const [lockOpen, setLockOpen] = useState(false);
+  const lockRef = useRef<HTMLElement>(null);
   const [saving, setSaving] = useState(false);
   const saveActions = useSaveActions();
   const saveAutomation = useSaveAutomation();
+  const saveGovernance = useSaveGovernance();
 
   const actions = status?.actions ?? NO_ACTION_OVERRIDES;
-  const automation = sw.automation;
+  const automation = status?.automation ?? EMPTY_AUTOMATION;
+  const mode = status?.mode ?? "manual";
   const tree = useMemo(
     () => buildGovernanceTree(companies, teams, projects),
     [companies, teams, projects],
   );
   const matches = useMemo(() => (query.trim() ? matchIds(tree, query) : null), [tree, query]);
   const shown = matches ? prune(tree, matches) : tree;
-  const expanded = matches ? new Set(branchIds(shown)) : open;
   const chain = chainOf(tree, selected);
+  const node = chain.at(-1);
   const label = (n: GovNode) => (n.kind === "root" ? t("gov.root") : n.label);
-
-  const toNodes = (nodes: GovNode[]): TreeNode[] =>
-    nodes.map((n) => {
-      const count = overrideCount(n, actions, automation);
-      return {
-        id: n.id,
-        label: label(n),
-        ...(count
-          ? { trailing: <Tag aria-label={t("gov.overrides", { count })}>{count}</Tag> }
-          : {}),
-        ...(n.children ? { children: toNodes(n.children) } : {}),
-      };
-    });
+  const belowCount = flatten(tree).reduce(
+    (sum, { node: n }) => (n.kind === "root" ? sum : sum + overrideCount(n, actions, automation)),
+    0,
+  );
+  const scopes = flatten(shown).map(({ node: n, depth }) => {
+    const count = overrideCount(n, actions, automation);
+    return {
+      id: n.id,
+      label: label(n),
+      type: t(`gov.kind_${n.kind}`),
+      depth,
+      ...(count ? { count, countAriaLabel: t("gov.overrides", { count }) } : {}),
+    };
+  });
 
   useEffect(() => {
     if (!toast) return;
@@ -124,15 +138,20 @@ export function AutonomyScreen() {
     return () => window.clearTimeout(id);
   }, [toast]);
 
-  /** Pausing needs no token, resuming does; both send an explicit value, so a retry never flips back. */
-  const onPause = (value: string) =>
-    set.mutate(
-      { body: { paused: value === "paused" } },
-      {
-        onError: (e) =>
-          setToast({ message: isOperatorTokenError(e) ? t("saveLocked") : t("failed") }),
-      },
-    );
+  // The lock popover closes on an outside click and on Escape.
+  useEffect(() => {
+    if (!lockOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!lockRef.current?.contains(e.target as Node)) setLockOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setLockOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [lockOpen]);
 
   // A save toasts its message with an undo that writes the previous value back; a 401 means the
   // change raised something without the operator token.
@@ -141,6 +160,7 @@ export function AutonomyScreen() {
       setSaving(true);
       const result = await save();
       setSaving(false);
+      if (result === "locked") setLockOpen(true);
       setToast(
         result === "ok"
           ? { message, ...(undo ? { undo } : {}) }
@@ -167,77 +187,111 @@ export function AutonomyScreen() {
       () => void persist(() => saveAutomation(before), t("undone")),
     );
   };
-
-  const node = chain.at(-1);
+  // Both trees go in one request: a second save would hit the `saving` guard and be dropped.
+  const onResetAll = (n: GovNode) => {
+    if (saving) return;
+    const beforeActions = actions;
+    const beforeAutomation = automation;
+    const nextActions = AUTONOMY_ACTION_IDS.reduce(
+      (a, id) => setAction(a, n, id, undefined),
+      actions,
+    );
+    const nextAutomation = AUTOMATION_KEYS.reduce(
+      (a, key) => setCapability(a, n, key, undefined),
+      automation,
+    );
+    void persist(
+      () => saveGovernance(nextActions, nextAutomation),
+      t("gov.resetDone", { name: label(n) }),
+      () => void persist(() => saveGovernance(beforeActions, beforeAutomation), t("undone")),
+    );
+  };
 
   return (
     <Container data-testid={AutonomyScreenTestId.Root} padding={["300", "350"]}>
-      <Stack gap="200">
-        <Row wrap align="end" gap="300" justify="between">
-          <Stack gap="50">
-            <Typography type="h2">{t("gov.title")}</Typography>
-            <Typography type="text" variant="secondary">
-              {t("gov.intro")}
-            </Typography>
-          </Stack>
-          <Container data-testid={AutonomyScreenTestId.PauseSwitch}>
-            <SegmentedControl
-              ariaLabel={t("gov.title")}
-              items={[
-                {
-                  value: "running",
-                  label: t("gov.running"),
-                  dot: "working",
-                  disabled: set.isPending,
-                },
-                { value: "paused", label: t("gov.paused"), dot: "idle", disabled: set.isPending },
-              ]}
-              onChange={onPause}
-              value={sw.paused ? "paused" : "running"}
-            />
+      <Panel padding="0">
+        <Row align="center" gap="150">
+          <Container height="56px" padding={["0", "300"]}>
+            <Row fill align="center" gap="100">
+              <Typography style={{ letterSpacing: "-0.02em" }} type="subtitle">
+                {t("gov.title")}
+              </Typography>
+              <Tooltip content={`${t("gov.how")} ${t("gov.howWork")}`} side="bottom" size="lg">
+                <ZibbyIconButton icon="help" label={t("gov.howLabel")} />
+              </Tooltip>
+            </Row>
+          </Container>
+          <Container grow />
+          <Container padding={["0", "250", "0", "0"]} position="relative" ref={lockRef}>
+            <Button
+              aria-expanded={lockOpen}
+              data-testid={AutonomyScreenTestId.Lock}
+              icon="lock"
+              intent={hasToken ? "secondary" : "amber"}
+              onClick={() => setLockOpen((o) => !o)}
+            >
+              {hasToken ? t("gov.unlocked") : t("unlock")}
+            </Button>
+            {lockOpen ? (
+              <MenuSurface align="end">
+                <Container padding="150" width="300px">
+                  {hasToken ? (
+                    <Button
+                      data-testid={AutonomyScreenTestId.Relock}
+                      intent="secondary"
+                      onClick={() => {
+                        saveOperatorToken("");
+                        setLockOpen(false);
+                      }}
+                      size="sm"
+                    >
+                      {t("gov.relock")}
+                    </Button>
+                  ) : (
+                    <Stack data-testid={AutonomyScreenTestId.Unlock} gap="100">
+                      <Typography size="sm" type="text" variant="secondary">
+                        {t("operatorToken")}
+                      </Typography>
+                      <Row align="center" gap="100">
+                        <Container grow>
+                          <TextInputField
+                            hideLabel
+                            autoComplete="off"
+                            data-testid={AutonomyScreenTestId.UnlockInput}
+                            label={t("operatorToken")}
+                            onChange={(e) => setTyped(e.target.value)}
+                            placeholder="zby_op_…"
+                            type="password"
+                            value={typed}
+                          />
+                        </Container>
+                        <Button
+                          data-testid={AutonomyScreenTestId.UnlockSave}
+                          disabled={typed.trim() === ""}
+                          intent="primary"
+                          onClick={() => {
+                            saveOperatorToken(typed);
+                            setTyped("");
+                            setLockOpen(false);
+                          }}
+                          size="sm"
+                        >
+                          {t("unlock")}
+                        </Button>
+                      </Row>
+                    </Stack>
+                  )}
+                </Container>
+              </MenuSurface>
+            ) : null}
           </Container>
         </Row>
-
-        {!hasToken ? (
-          <Panel padding="100">
-            <Row wrap align="center" data-testid={AutonomyScreenTestId.Unlock} gap="100">
-              <Icon name="lock" size="sm" />
-              <Typography size="sm" type="text" variant="secondary">
-                {t("unlockLine")}
-              </Typography>
-              <Container width="220px">
-                <TextInputField
-                  hideLabel
-                  autoComplete="off"
-                  data-testid={AutonomyScreenTestId.UnlockInput}
-                  label={t("operatorToken")}
-                  onChange={(e) => setTyped(e.target.value)}
-                  placeholder="zby_op_…"
-                  type="password"
-                  value={typed}
-                />
-              </Container>
-              <Button
-                data-testid={AutonomyScreenTestId.UnlockSave}
-                disabled={typed.trim() === ""}
-                intent="primary"
-                onClick={() => {
-                  saveOperatorToken(typed);
-                  setTyped("");
-                }}
-                size="sm"
-              >
-                {t("unlock")}
-              </Button>
-            </Row>
-          </Panel>
-        ) : null}
-
-        <Panel padding="0">
-          <RailSplit
-            rail={
-              <Container padding="100">
-                <Stack gap="100">
+        <Divider />
+        <Container height="calc(100vh - 230px)" minHeight="520px">
+          <Row fill align="stretch" gap="0">
+            <Container shrink={false} width="270px">
+              <Stack fill gap="0">
+                <Container padding={["150", "150", "100", "150"]}>
                   <SearchInput
                     ariaLabel={t("gov.search")}
                     data-testid={AutonomyScreenTestId.Search}
@@ -245,52 +299,47 @@ export function AutonomyScreen() {
                     placeholder={t("gov.search")}
                     value={query}
                   />
-                  <Container data-testid={AutonomyScreenTestId.Tree}>
-                    <TreeView
-                      guides
-                      selectableBranches
-                      expandedIds={expanded}
-                      label={t("gov.title")}
-                      nodes={toNodes(shown)}
-                      onSelect={setSelected}
-                      onToggle={(id) =>
-                        setOpen((prev) => {
-                          const next = new Set(prev);
-                          if (!next.delete(id)) next.add(id);
-                          return next;
-                        })
-                      }
-                      selectedId={selected}
-                    />
-                  </Container>
+                </Container>
+                <Stack grow minH0 data-testid={AutonomyScreenTestId.Tree}>
+                  <ScopeList
+                    ariaLabel={t("gov.title")}
+                    items={scopes}
+                    onSelect={setSelected}
+                    selectedId={selected}
+                  />
                 </Stack>
-              </Container>
-            }
-          >
-            {node ? (
-              <Stack data-testid={AutonomyScreenTestId.Node} gap="200">
-                <Stack gap="50">
-                  <Row align="center" gap="100">
-                    <Typography type="h3">{label(node)}</Typography>
-                    <Tag>{t(`gov.kind_${node.kind}`)}</Tag>
-                  </Row>
-                  <Typography size="sm" type="text" variant="secondary">
-                    {chain.map(label).join(" › ")}
-                  </Typography>
-                </Stack>
-                <NodeSettings
-                  actions={actions}
-                  automation={automation}
-                  chain={chain}
-                  node={node}
-                  onActions={onActions}
-                  onAutomation={onAutomation}
-                />
+                <Container data-testid={AutonomyScreenTestId.Legend}>
+                  <CascadeLegend
+                    inherit={t("gov.legendInherit")}
+                    levels={{ manual: tl("manual"), semi: tl("semi"), auto: tl("auto") }}
+                    overridden={t("gov.legendOverridden")}
+                    own={t("gov.legendOwn")}
+                  />
+                </Container>
               </Stack>
-            ) : null}
-          </RailSplit>
-        </Panel>
-      </Stack>
+            </Container>
+            <Divider orientation="vertical" />
+            <Container grow minW0 overflowY="auto" padding={["0", "300", "500", "300"]}>
+              {node ? (
+                <Container data-testid={AutonomyScreenTestId.Node} padding={["250", "0", "0", "0"]}>
+                  <NodeCascade
+                    actions={actions}
+                    automation={automation}
+                    belowCount={belowCount}
+                    chain={chain}
+                    key={node.id}
+                    mode={mode}
+                    onActions={onActions}
+                    onAutomation={onAutomation}
+                    onResetAll={onResetAll}
+                    onSelect={setSelected}
+                  />
+                </Container>
+              ) : null}
+            </Container>
+          </Row>
+        </Container>
+      </Panel>
 
       {toast ? (
         <Container
