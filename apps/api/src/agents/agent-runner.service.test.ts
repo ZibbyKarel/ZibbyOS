@@ -145,6 +145,35 @@ describe("AgentRunnerService run summary", () => {
   });
 });
 
+describe("AgentRunnerService.readSummary lazy fallback", () => {
+  it("composes summary.md for a finished run that predates summaries, even when evicted from memory", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "zibby-agent-lazy-"));
+    const rec = {
+      runId: "p_1",
+      agentId: "goal-planner",
+      status: "done",
+      cwd,
+      pct: 100,
+      prompt: "",
+      project: "",
+      startedAt: "2026-12-08T10:00:00.000Z",
+      pid: 1,
+      logFile: "p_1.log",
+    };
+    const runner = Object.create(AgentRunnerService.prototype) as AgentRunnerService;
+    (runner as unknown as { core: unknown }).core = {
+      get: () => {
+        throw new Error("not in memory");
+      },
+      listAll: async () => [rec],
+      readLog: async () => ({ content: "Plan text\n<goal-plan>\n{}\n</goal-plan>" }),
+    };
+    const md = await runner.readSummary("p_1");
+    expect(md).toContain("<goal-plan>");
+    expect(await fs.readFile(join(cwd, "output", "summary.md"), "utf8")).toBe(md);
+  });
+});
+
 describe("AgentRunnerService.buildCommand attachments", () => {
   it("grants the attachments dir and lists filenames without making it the operate target", async () => {
     const runner = makeRunner();

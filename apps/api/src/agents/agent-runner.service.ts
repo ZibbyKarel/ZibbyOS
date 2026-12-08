@@ -206,12 +206,8 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
    * never throws on I/O; null while the run is still live or unknown.
    */
   async ensureSummary(runId: string): Promise<string | null> {
-    let run: AgentRun;
-    try {
-      run = this.get(runId);
-    } catch {
-      return null;
-    }
+    const run = await this.findRun(runId);
+    if (!run) return null;
     if (run.status !== "done" && run.status !== "error" && run.status !== "interrupted") {
       return null;
     }
@@ -229,11 +225,27 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
     return md;
   }
 
-  /** The engine-written summary of a finished run, null when absent (older runs, live runs). */
+  /** The run from memory, else from the on-disk history (runs past retention / an API restart). */
+  private async findRun(runId: string): Promise<AgentRun | null> {
+    try {
+      return this.get(runId);
+    } catch {
+      return (await this.listAll().catch(() => [])).find((r) => r.runId === runId) ?? null;
+    }
+  }
+
+  /**
+   * The engine-written summary of a finished run. Runs that finished before summaries existed
+   * (or under an older build) have no file: compose it lazily; null only for live/unknown runs.
+   */
   async readSummary(runId: string): Promise<string | null> {
     try {
-      const file = path.join(this.get(runId).cwd, "output", "summary.md");
-      if (!(await fs.lstat(file)).isFile()) return null; // never serve a symlink
+      const run = await this.findRun(runId);
+      if (!run) return null;
+      const file = path.join(run.cwd, "output", "summary.md");
+      const st = await fs.lstat(file).catch(() => null);
+      if (!st) return await this.ensureSummary(runId);
+      if (!st.isFile()) return null; // never serve a symlink
       return await fs.readFile(file, "utf8");
     } catch {
       return null;
