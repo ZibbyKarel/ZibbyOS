@@ -6,21 +6,16 @@ import { WordmarkTestId } from "../Wordmark/Wordmark";
 import { AppHeader, AppHeaderTestId } from "./AppHeader";
 
 describe("AppHeader", () => {
-  it("renders the default Wordmark when no wordmark slot is given", () => {
+  it("renders only the butterfly by default, no wordmark text", () => {
     render(<AppHeader />);
-    expect(screen.getByTestId(AppHeaderTestId.Wordmark)).toHaveTextContent("zibby.");
-  });
-
-  it("passes the version to the default Wordmark, inside its small-screen-hidden wrapper", () => {
-    render(<AppHeader version="v0.2.1" />);
-    const version = screen.getByTestId(WordmarkTestId.Version);
-    expect(version).toHaveTextContent("v0.2.1");
-    expect(version.closest(".hidden.md\\:inline-flex")).not.toBeNull();
-  });
-
-  it("renders the brand mark beside the default wordmark", () => {
-    render(<AppHeader />);
+    expect(screen.getByTestId(AppHeaderTestId.Wordmark)).not.toHaveTextContent("zibby.");
+    expect(screen.queryByTestId(WordmarkTestId.Root)).toBeNull();
     expect(screen.getByTestId(BrandMarkTestId.Root)).toBeInTheDocument();
+  });
+
+  it("makes the butterfly bigger (32px)", () => {
+    render(<AppHeader />);
+    expect(screen.getByTestId(BrandMarkTestId.Root)).toHaveAttribute("width", "32");
   });
 
   it("shows the system state live in the mark's knot", () => {
@@ -30,10 +25,10 @@ describe("AppHeader", () => {
     expect(mark).toHaveAttribute("data-live", "true");
   });
 
-  it("shows a static emerald mark when no state is given", () => {
+  it("shows a static amber knot when no state is given", () => {
     render(<AppHeader />);
     const mark = screen.getByTestId(BrandMarkTestId.Root);
-    expect(mark).toHaveAttribute("data-state", "done");
+    expect(mark).toHaveAttribute("data-state", "blocked");
     expect(mark).not.toHaveAttribute("data-live");
   });
 
