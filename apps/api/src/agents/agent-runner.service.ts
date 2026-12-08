@@ -19,7 +19,7 @@ import { type AgentPolicyInput, GateEvaluatorService } from "../gates/gate-evalu
 import { LimitsService } from "../limits/limits.service";
 import { SkillsStorageService } from "../skills/skills.storage.service";
 import { SUMMARY_PROSE_FILE, runSummaryInstruction } from "../workflows/run-summary";
-import { buildAgentRunSummary } from "./agent-run-summary";
+import { buildAgentRunSummary, summaryBody } from "./agent-run-summary";
 import { writeFileAtomic } from "../shared/file-storage/file-utils";
 import { GroundingService } from "../memory/grounding.service";
 import { ProjectLocalService } from "../projects/project-local.service";
@@ -205,8 +205,11 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
    * prose, or a fallback from the log (blocked reason / failure / final message). Idempotent,
    * never throws on I/O; null while the run is still live or unknown.
    */
-  async ensureSummary(runId: string): Promise<string | null> {
-    const run = await this.findRun(runId);
+  async ensureSummary(
+    runId: string,
+    opts: { run?: AgentRun; skipEmpty?: boolean } = {},
+  ): Promise<string | null> {
+    const run = opts.run ?? (await this.findRun(runId));
     if (!run) return null;
     if (run.status !== "done" && run.status !== "error" && run.status !== "interrupted") {
       return null;
@@ -217,12 +220,26 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
     );
     const prose = await this.readProse(path.join(run.cwd, SUMMARY_PROSE_FILE), run.cwd);
     const md = buildAgentRunSummary({ agentId: run.agentId, status: run.status }, prose, log);
-    const outDir = path.join(run.cwd, "output");
-    await fs.mkdir(outDir, { recursive: true });
+    // A lazy read never persists the "no summary" placeholder (the terminal hook still does).
+    if (opts.skipEmpty && summaryBody(md) === "") return null;
+    const outDir = await this.sandboxOutDir(run, true);
+    if (!outDir) return null;
     const target = path.join(outDir, "summary.md");
     await fs.rm(target, { force: true }); // never follow a link the agent may have left here
     await writeFileAtomic(target, md);
     return md;
+  }
+
+  /** `<run cwd>/output`, only when the cwd is a real dir inside the runs dir and `output` is no symlink/file. */
+  private async sandboxOutDir(run: AgentRun, create: boolean): Promise<string | null> {
+    const cwd = path.resolve(run.cwd);
+    if (!cwd.startsWith(this.dir + path.sep)) return null;
+    if (!(await fs.lstat(cwd).catch(() => null))?.isDirectory()) return null;
+    const out = path.join(cwd, "output");
+    const st = await fs.lstat(out).catch(() => null);
+    if (st) return st.isDirectory() ? out : null;
+    if (create) await fs.mkdir(out);
+    return out;
   }
 
   /** The run from memory, else from the on-disk history (runs past retention / an API restart). */
@@ -242,9 +259,11 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
     try {
       const run = await this.findRun(runId);
       if (!run) return null;
-      const file = path.join(run.cwd, "output", "summary.md");
+      const outDir = await this.sandboxOutDir(run, false);
+      if (!outDir) return null;
+      const file = path.join(outDir, "summary.md");
       const st = await fs.lstat(file).catch(() => null);
-      if (!st) return await this.ensureSummary(runId);
+      if (!st) return await this.ensureSummary(runId, { run, skipEmpty: true });
       if (!st.isFile()) return null; // never serve a symlink
       return await fs.readFile(file, "utf8");
     } catch {

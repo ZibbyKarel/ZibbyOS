@@ -111,7 +111,9 @@ describe("AgentRunnerService run summary", () => {
   });
 
   it("ensureSummary composes output/summary.md from the agent's prose, with a log fallback", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "zibby-agent-summary-"));
+    const root = mkdtempSync(join(tmpdir(), "zibby-agent-summary-"));
+    const cwd = join(root, "a_1");
+    await fs.mkdir(cwd);
     const rec = {
       runId: "a_1",
       agentId: "a",
@@ -125,6 +127,7 @@ describe("AgentRunnerService run summary", () => {
       logFile: "a_1.log",
     };
     const runner = Object.create(AgentRunnerService.prototype) as AgentRunnerService;
+    (runner as unknown as { dir: string }).dir = root;
     const log = "Nothing worked.\nZIBBY_STATUS: blocked no access\n⛨ gate shell ls → allowed";
     (runner as unknown as { core: unknown }).core = {
       get: () => rec,
@@ -145,9 +148,39 @@ describe("AgentRunnerService run summary", () => {
   });
 });
 
+function lazyRec(cwd: string, status: string) {
+  return {
+    runId: "p_1",
+    agentId: "goal-planner",
+    status,
+    cwd,
+    pct: 100,
+    prompt: "",
+    project: "",
+    startedAt: "2026-12-08T10:00:00.000Z",
+    pid: 1,
+    logFile: "p_1.log",
+  };
+}
+
+function lazyRunner(root: string, recs: unknown[], log: string): AgentRunnerService {
+  const runner = Object.create(AgentRunnerService.prototype) as AgentRunnerService;
+  (runner as unknown as { dir: string }).dir = root;
+  (runner as unknown as { core: unknown }).core = {
+    get: () => {
+      throw new Error("not in memory");
+    },
+    listAll: async () => recs,
+    readLog: async () => ({ content: log }),
+  };
+  return runner;
+}
+
 describe("AgentRunnerService.readSummary lazy fallback", () => {
   it("composes summary.md for a finished run that predates summaries, even when evicted from memory", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "zibby-agent-lazy-"));
+    const root = mkdtempSync(join(tmpdir(), "zibby-agent-lazy-"));
+    const cwd = join(root, "p_1");
+    await fs.mkdir(cwd);
     const rec = {
       runId: "p_1",
       agentId: "goal-planner",
@@ -160,17 +193,51 @@ describe("AgentRunnerService.readSummary lazy fallback", () => {
       pid: 1,
       logFile: "p_1.log",
     };
-    const runner = Object.create(AgentRunnerService.prototype) as AgentRunnerService;
-    (runner as unknown as { core: unknown }).core = {
-      get: () => {
-        throw new Error("not in memory");
-      },
-      listAll: async () => [rec],
-      readLog: async () => ({ content: "Plan text\n<goal-plan>\n{}\n</goal-plan>" }),
-    };
+    const runner = lazyRunner(root, [rec], "Plan text\n<goal-plan>\n{}\n</goal-plan>");
     const md = await runner.readSummary("p_1");
     expect(md).toContain("<goal-plan>");
     expect(await fs.readFile(join(cwd, "output", "summary.md"), "utf8")).toBe(md);
+  });
+
+  it("refuses a symlinked output dir and writes nothing outside", async () => {
+    const root = mkdtempSync(join(tmpdir(), "zibby-agent-lazy-"));
+    const outside = mkdtempSync(join(tmpdir(), "zibby-agent-outside-"));
+    const cwd = join(root, "p_1");
+    await fs.mkdir(cwd);
+    await fs.symlink(outside, join(cwd, "output"));
+    const runner = lazyRunner(root, [lazyRec(cwd, "done")], "Plan text");
+    expect(await runner.readSummary("p_1")).toBeNull();
+    expect(await runner.ensureSummary("p_1")).toBeNull();
+    expect(await fs.readdir(outside)).toEqual([]);
+  });
+
+  it("returns null and writes nothing for a live or unknown run", async () => {
+    const root = mkdtempSync(join(tmpdir(), "zibby-agent-lazy-"));
+    const cwd = join(root, "p_1");
+    await fs.mkdir(cwd);
+    const runner = lazyRunner(root, [lazyRec(cwd, "running")], "Plan text");
+    expect(await runner.readSummary("p_1")).toBeNull();
+    expect(await runner.readSummary("nope")).toBeNull();
+    expect(await fs.readdir(cwd)).toEqual([]);
+  });
+
+  it("serves an existing summary.md without rewriting it", async () => {
+    const root = mkdtempSync(join(tmpdir(), "zibby-agent-lazy-"));
+    const cwd = join(root, "p_1");
+    await fs.mkdir(join(cwd, "output"), { recursive: true });
+    await fs.writeFile(join(cwd, "output", "summary.md"), "KEEP");
+    const runner = lazyRunner(root, [lazyRec(cwd, "done")], "Plan text");
+    expect(await runner.readSummary("p_1")).toBe("KEEP");
+    expect(await fs.readFile(join(cwd, "output", "summary.md"), "utf8")).toBe("KEEP");
+  });
+
+  it("does not persist the placeholder on a lazy read of a run without output", async () => {
+    const root = mkdtempSync(join(tmpdir(), "zibby-agent-lazy-"));
+    const cwd = join(root, "p_1");
+    await fs.mkdir(cwd);
+    const runner = lazyRunner(root, [lazyRec(cwd, "done")], "");
+    expect(await runner.readSummary("p_1")).toBeNull();
+    expect(await fs.readdir(cwd)).toEqual([]);
   });
 });
 
