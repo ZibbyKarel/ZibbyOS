@@ -3942,8 +3942,6 @@
     "openAria": "Open {name}",
     "list": {
       "section": "Workforce",
-      "title": "Registry",
-      "searchPlaceholder": "Search registries",
       "count": {
         "skills": "{count, plural, one {# skill} other {# skills}}",
         "external": "{count} external",
@@ -3959,7 +3957,14 @@
       "nowhere": "nowhere",
       "updateAvailable": "Update",
       "toggleMcp": "Enable {name}",
-      "terminalTitle": "~/.zibby/commands"
+      "terminalTitle": "~/.zibby/commands",
+      "search": {
+        "skills": "Search skills",
+        "commands": "Search commands",
+        "hooks": "Search hooks",
+        "mcp": "Search MCP servers",
+        "agents": "Search agents"
+      }
     }
   },
   "notifications": {

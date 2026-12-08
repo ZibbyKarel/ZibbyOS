@@ -18,8 +18,6 @@ import {
   SkillTile,
   Stack,
   StatusDot,
-  SubNav,
-  type SubNavLinkComponent,
   Tag,
   Toggle,
   Typography,
@@ -72,9 +70,6 @@ export enum RegistriesScreenTestId {
   /** Suffixed with `external`, `marketplaces` or `local`. */
   SkillSection = "registries-skill-section",
 }
-
-/** The in-page kind switcher order (the design's), not the route registry's. */
-const TAB_ORDER = ["skills", "commands", "hooks", "mcp"] as const;
 
 export interface RegistriesScreenProps {
   kind: RegistryKindParam;
@@ -146,9 +141,9 @@ function BoundIn({
 
 /**
  * `/system/registries/[kind]` — Seznamy "Registry": one header (breadcrumb, live count line,
- * sync / install / add actions), a search toolbar, an in-page kind switcher with counts and a
+ * sync / install / add actions), a search toolbar and a
  * density list per kind — grouped skill tiles, terminal-style command rows, "event → command"
- * hook rows, MCP status rows with an enabled switch. Kind switching also stays in the shell's
+ * hook rows, MCP status rows with an enabled switch. Kind switching lives only in the shell's
  * sub-nav row (`AppShell`). "Bound in" derives from `GET /api/registries/bindings` (O-09 —
  * read-only). A row/tile click opens the unchanged `/system/registries/<kind>/[id]` detail; creation
  * reuses each domain's existing create-only dialog.
@@ -217,12 +212,6 @@ export function RegistriesScreen({ kind, openCreateOnMount }: RegistriesScreenPr
     return [];
   };
 
-  const tabs = TAB_ORDER.map((k) => ({
-    href: registryHref(k),
-    label: t(`kinds.${k}`),
-    count: counts[k],
-    active: k === kind,
-  }));
   const q = search.trim().toLowerCase();
   const match = (...fields: (string | undefined)[]) =>
     q === "" || fields.some((f) => f?.toLowerCase().includes(q));
@@ -241,7 +230,7 @@ export function RegistriesScreen({ kind, openCreateOnMount }: RegistriesScreenPr
             count={countFragments()}
             route={registryHref(kind)}
             section={tl("section")}
-            title={tl("title")}
+            title={t(`kinds.${kind}`)}
           />
 
           {kind === "agents" ? (
@@ -252,10 +241,9 @@ export function RegistriesScreen({ kind, openCreateOnMount }: RegistriesScreenPr
                 search={{
                   value: search,
                   onChange: setSearch,
-                  placeholder: tl("searchPlaceholder"),
+                  placeholder: tl(`search.${kind}`),
                 }}
               />
-              <SubNav items={tabs} linkComponent={Link as SubNavLinkComponent} />
               {kind === "skills" && (
                 <SkillsList
                   add={addButton}
