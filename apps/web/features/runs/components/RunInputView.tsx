@@ -26,10 +26,17 @@ export function RunInputView({ run }: RunInputViewProps) {
   const attachments = run.attachments ?? [];
   const setId = run.attachmentSetId;
   const highlight = useMentionHighlighter();
+  // Planner runs are synthetic agent runs with no task record: fall back to their prompt.
+  // A workflow's `prompt` is a "fáze: X" progress string, never input.
+  const text = run.taskText || (run.kind === "workflow" ? "" : run.prompt);
   return (
     <Container data-testid={RunInputViewTestId.Root} maxWidth="760px">
       <Stack gap="150">
-        {run.taskText && <Markdown escapeHtml highlight={highlight} source={run.taskText} />}
+        {text && (
+          <Container maxHeight="480px" overflow="auto">
+            <Markdown escapeHtml highlight={highlight} source={text} />
+          </Container>
+        )}
         {attachments.length > 0 && (
           <Stack gap="75">
             <Divider />
