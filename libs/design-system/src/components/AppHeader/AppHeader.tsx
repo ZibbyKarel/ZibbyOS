@@ -4,9 +4,7 @@ import { cn } from "../../utils/cn";
 import { focusRingInset } from "../../utils/focus";
 import { Icon } from "../Icon/Icon";
 import { BrandMark, type BrandMarkState } from "../BrandMark/BrandMark";
-import { Row } from "../Stack/Stack";
 import type { SubNavLinkComponent } from "../SubNav/SubNav";
-import { Wordmark } from "../Wordmark/Wordmark";
 
 export enum AppHeaderTestId {
   Root = "app-header-root",
@@ -36,16 +34,13 @@ export enum AppHeaderTestId {
 export interface AppHeaderProps {
   /** Zone A, first, before the brand - which machine this UI drives (a machine switcher). */
   machine?: ReactNode;
-  /** Brand mark, leading the header. Defaults to the `BrandMark` + `<Wordmark />` lockup. */
+  /** Brand mark, leading the header. Defaults to the butterfly `BrandMark` alone (no wordmark text). */
   wordmark?: ReactNode;
   /** Live knot state of the default mark (idle / agents working / something waits on the
-   *  operator). Omit for the static emerald (`done`) brand mark.
+   *  operator). Omit for the static amber (`blocked`) brand mark.
    *  Ignored when a custom `wordmark` is passed. */
   markState?: BrandMarkState;
-  /** Running release shown small under the default wordmark, e.g. `v0.2.1`.
-   *  Ignored when a custom `wordmark` is passed. */
-  version?: string;
-  /** Href the brand mark (glyph + wordmark) links to. Omit to render it inert. */
+  /** Href the brand mark (the butterfly) links to. Omit to render it inert. */
   homeHref?: string;
   /** Accessible name for the brand mark link (only used when `homeHref` is set). */
   homeLabel?: string;
@@ -59,8 +54,6 @@ export interface AppHeaderProps {
   notifications?: ReactNode;
   /** Zone C, last - preferences & settings (a `HeaderIconButton`). */
   preferences?: ReactNode;
-  /** Narrow header: hide the wordmark text (the knot still links home). */
-  hideWordmark?: boolean;
   /** Narrow header: the search trigger shrinks to the icon and `⌘K`. */
   searchCompact?: boolean;
   /** Search trigger label - the control itself is built in and always shows
@@ -86,7 +79,6 @@ export function AppHeader({
   machine,
   wordmark,
   markState,
-  version,
   homeHref,
   homeLabel = "ZibbyOS",
   nav,
@@ -94,7 +86,6 @@ export function AppHeader({
   zibby,
   notifications,
   preferences,
-  hideWordmark = false,
   searchCompact = false,
   searchLabel = "Search",
   onSearchClick,
@@ -103,14 +94,7 @@ export function AppHeader({
 }: AppHeaderProps) {
   const HomeLink = linkComponent ?? "a";
   const mark = wordmark ?? (
-    <Row align="center" style={{ gap: 8 }}>
-      <BrandMark live={markState !== undefined} size={24} state={markState ?? "done"} />
-      {!hideWordmark && (
-        <span className="hidden md:inline-flex">
-          <Wordmark size="sm" version={version} />
-        </span>
-      )}
-    </Row>
+    <BrandMark live={markState !== undefined} size={32} state={markState ?? "blocked"} />
   );
   return (
     <header

@@ -4,6 +4,7 @@ import type { MachineConfig } from "@zibby/contracts";
 import { ZibbySectionTestId } from "@zibby/design-system";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderAutonomy } from "../test/renderAutonomy";
+import { ContainerTestId } from "@zibby/design-system";
 import { ModePopoverTestId } from "./ModePopover";
 import { ActiveCompanyControl, ActiveCompanyControlTestId } from "./ActiveCompanyControl";
 
@@ -72,5 +73,25 @@ describe("ActiveCompanyControl", () => {
     await userEvent.click(option("all"));
     expect(mutate.mock.calls[0]?.[0]).toEqual({ body: { companies: [] } });
     expect(screen.queryByTestId(`${ActiveCompanyControlTestId.Option}-all`)).toBeNull();
+  });
+
+  it("centres the picker on the company segment and pads its content", async () => {
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      left: 500,
+      right: 600,
+      top: 10,
+      bottom: 42,
+      width: 100,
+      height: 32,
+    } as DOMRect);
+    renderAutonomy(<ActiveCompanyControl />);
+    await userEvent.click(screen.getByTestId(ZibbySectionTestId.CompanyButton));
+    const panel = screen.getByTestId(ModePopoverTestId.Panel);
+    // segment centre 550, panel width 320 -> left 390
+    expect(panel.style.left).toBe("390px");
+    expect(panel.querySelector(`[data-testid="${ContainerTestId.Root}"]`)).toHaveStyle({
+      padding: "var(--sp-150) var(--sp-150) var(--sp-150) var(--sp-150)",
+    });
+    rect.mockRestore();
   });
 });

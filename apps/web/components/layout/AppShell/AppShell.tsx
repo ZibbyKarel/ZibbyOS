@@ -395,7 +395,6 @@ function AppShellChrome({ children }: { children: ReactNode }) {
               ) : (
                 <AppHeader
                   create={<NewMenu iconOnly={lv >= 2} onNewNote={openNote} />}
-                  hideWordmark={lv >= 1}
                   homeHref="/dashboard"
                   linkComponent={NavLink}
                   machine={<MachineSwitcher />}

@@ -26,7 +26,7 @@ const GAP = 10;
 const MARGIN = 8;
 
 /**
- * A controlled click popover under its trigger (portaled `fixed`, right-aligned, closed by an
+ * A controlled click popover under its trigger (portaled `fixed`, centred on its trigger, closed by an
  * outside press or Escape). Same behaviour as the app's `HeaderPopover`, which cannot be closed
  * from inside; here picking a mode closes it.
  */
@@ -90,7 +90,10 @@ export function ModePopover({
             role="dialog"
             style={{
               top: rect.bottom + GAP,
-              left: Math.max(MARGIN, Math.min(rect.right - w, window.innerWidth - w - MARGIN)),
+              left: Math.max(
+                MARGIN,
+                Math.min(rect.left + rect.width / 2 - w / 2, window.innerWidth - w - MARGIN),
+              ),
               width: w,
               zIndex: 60,
             }}
