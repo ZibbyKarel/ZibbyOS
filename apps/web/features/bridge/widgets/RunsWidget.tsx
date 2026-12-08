@@ -21,6 +21,7 @@ import { useNow } from "../../../hooks/useNow";
 import { clockTime, compactAgo, formatDuration } from "../../../utils/time";
 import { useApprovalsQuery, useApproveMutation, useRejectMutation } from "../../approvals";
 import type { DashboardApproval } from "../../approvals/approval";
+import { useApprovalMachineName } from "../../approvals/useApprovalMachineName";
 import { relativeLabel } from "../../automations/schedule";
 import {
   useInvalidateOnTerminalRun,
@@ -506,6 +507,7 @@ function ParkActions({
 }) {
   const t = useTranslations("runs.detail");
   const tApprovals = useTranslations("approvals");
+  const machineName = useApprovalMachineName();
   const tk = useTranslations();
   const approve = useApproveMutation();
   const reject = useRejectMutation();
@@ -515,7 +517,9 @@ function ParkActions({
     <>
       {gate && (
         <HoldButton
-          armedLabel={tApprovals("holdArmed")}
+          armedLabel={
+            machineName ? tApprovals("holdArmedOn", { name: machineName }) : tApprovals("holdArmed")
+          }
           data-testid={`${RunsWidgetTestId.Approve}-${rowKey}`}
           disabled={approve.isPending}
           doneLabel={tApprovals("holdDone")}

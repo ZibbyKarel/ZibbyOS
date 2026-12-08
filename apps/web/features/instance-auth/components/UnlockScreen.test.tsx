@@ -20,10 +20,28 @@ let session: { isPending: boolean; error: unknown } = { isPending: false, error:
 
 vi.mock("../../health", () => ({ useHealthQuery: () => health }));
 vi.mock("../mutations", () => ({ useCreateInstanceSessionMutation: () => mutation }));
+const addMutate = vi.fn();
+const addReset = vi.fn();
+const switchMutate = vi.fn();
+let bridge: {
+  target: { mode: string; apiUrl: string; name: string | null } | null;
+  instances: object | null;
+} = {
+  target: null,
+  instances: null,
+};
+vi.mock("../../remote", () => ({
+  useDesktopBridge: () => bridge,
+  useAddInstanceMutation: () => ({ mutate: addMutate, reset: addReset, isPending: false }),
+  useSwitchInstanceMutation: () => ({ mutate: switchMutate, isPending: false }),
+}));
 vi.mock("../queries", () => ({ useInstanceSessionQuery: () => session }));
 
 beforeEach(() => {
   mutate.mockReset();
+  addMutate.mockReset();
+  switchMutate.mockReset();
+  bridge = { target: null, instances: null };
   health = {};
   mutation = { mutate, isPending: false, isError: false, error: null };
   session = { isPending: false, error: null };
@@ -77,6 +95,55 @@ describe("UnlockScreen", () => {
     mutation = { mutate, isPending: false, isError: true, error };
     render(<UnlockScreen />);
     expect(screen.getByTestId(UnlockScreenTestId.Error)).toHaveTextContent(cs.instanceAuth.failed);
+  });
+});
+
+describe("UnlockScreen in remote mode (todo-40)", () => {
+  beforeEach(() => {
+    bridge = {
+      target: { mode: "remote", apiUrl: "https://home.ts.net:8443", name: "Home Mac" },
+      instances: {},
+    };
+  });
+
+  it("names the remote and hands the token to the bridge, never the session mutation", async () => {
+    render(<UnlockScreen />);
+    expect(
+      screen.getByText("Home Mac už uložený token nepřijímá. Vlož jeho aktuální token."),
+    ).toBeInTheDocument();
+    const input = screen.getByTestId(UnlockScreenTestId.Input);
+    await userEvent.type(input, " tok ");
+    await userEvent.click(screen.getByTestId(UnlockScreenTestId.Submit));
+    expect(addMutate).toHaveBeenCalledWith(
+      { apiUrl: "https://home.ts.net:8443", token: "tok" },
+      expect.anything(),
+    );
+    expect(mutate).not.toHaveBeenCalled();
+    expect(input).toHaveValue("");
+  });
+
+  it("Back switches to this computer", async () => {
+    render(<UnlockScreen />);
+    await userEvent.click(screen.getByTestId(UnlockScreenTestId.Back));
+    expect(switchMutate).toHaveBeenCalledWith(null);
+  });
+
+  it("shows the bridge error and clears the mutation (the token) afterwards", async () => {
+    addMutate.mockImplementation((_v, o) => {
+      o.onSuccess({ ok: false, error: "token" });
+      o.onSettled();
+    });
+    render(<UnlockScreen />);
+    await userEvent.type(screen.getByTestId(UnlockScreenTestId.Input), "tok");
+    await userEvent.click(screen.getByTestId(UnlockScreenTestId.Submit));
+    expect(screen.getByTestId(UnlockScreenTestId.Error)).toHaveTextContent(cs.remote.error.token);
+    expect(addReset).toHaveBeenCalled();
+  });
+
+  it("local mode has no Back button", () => {
+    bridge = { target: null, instances: null };
+    render(<UnlockScreen />);
+    expect(screen.queryByTestId(UnlockScreenTestId.Back)).toBeNull();
   });
 });
 

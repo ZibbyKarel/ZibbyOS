@@ -27,6 +27,7 @@ import {
   useRejectMutation,
   useReviseMutation,
 } from "../../approvals";
+import { useApprovalMachineName } from "../../approvals/useApprovalMachineName";
 import { type DashboardApproval, RISK_META } from "../../approvals/approval";
 import type { RunView } from "../run";
 import type { StageRailRow } from "../runDetailModel";
@@ -83,6 +84,7 @@ export function RunApprovalBanner({
 }: RunApprovalBannerProps) {
   const t = useTranslations("runs.detail");
   const tApprovals = useTranslations("approvals");
+  const machineName = useApprovalMachineName();
   const tk = useTranslations();
   const tArtifacts = useTranslations("runs.artifacts");
   const locale = useLocale();
@@ -158,7 +160,11 @@ export function RunApprovalBanner({
             <Stack gap="75" justify="center">
               <HoldButton
                 block
-                armedLabel={tApprovals("holdArmed")}
+                armedLabel={
+                  machineName
+                    ? tApprovals("holdArmedOn", { name: machineName })
+                    : tApprovals("holdArmed")
+                }
                 data-testid={RunFeedBannersTestId.Hold}
                 disabled={approve.isPending}
                 doneLabel={tApprovals("holdDone")}

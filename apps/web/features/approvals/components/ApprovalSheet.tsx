@@ -66,6 +66,8 @@ import { parseReviewDoc, serializeReviewDoc } from "../prReviewDoc";
 import { isOperatorTokenError } from "../../../state/operatorToken";
 import { useApproveMutation, useRejectMutation, useReviseMutation } from "../mutations";
 import { useApprovalQuery } from "../queries";
+import { useApprovalMachineName } from "../useApprovalMachineName";
+import { useIsRemoteMode } from "../../remote/useDesktopBridge";
 import { type SheetFrame, geometry } from "../../bridge/components/sheets/sheetTypes";
 
 /** Maps this feature's `DiffHunk` (approval.ts) into the DS `DiffView`'s own shape. */
@@ -158,6 +160,8 @@ export function ApprovalSheet({
 }) {
   const t = useTranslations("policy.approvals.sheet");
   const tApprovals = useTranslations("approvals");
+  const machineName = useApprovalMachineName();
+  const remote = useIsRemoteMode();
   const departments = useDepartmentLookup();
   const router = useRouter();
   const { data: approval, isPending, isError, refetch } = useApprovalQuery(approvalId);
@@ -577,6 +581,16 @@ export function ApprovalSheet({
               value={reviewEvent}
             />
           </Stack>
+        )}
+        {machineName && (
+          <Typography
+            data-testid="approval-machine"
+            tone={remote ? "accent" : undefined}
+            type="note"
+            variant="secondary"
+          >
+            {tApprovals("onMachine", { name: machineName })}
+          </Typography>
         )}
         <Row wrap gap="100">
           <Button

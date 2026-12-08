@@ -26,6 +26,10 @@ vi.mock("../../approvals", () => ({
   useAnswerApprovalMutation: () => ({ mutate: answerMutate, isPending: false }),
 }));
 
+vi.mock("../../approvals/useApprovalMachineName", () => ({
+  useApprovalMachineName: () => "Home Mac",
+}));
+
 const approval: DashboardApproval = {
   id: "ap-1",
   runId: "delivery_42.coder",
@@ -112,6 +116,12 @@ describe("RunApprovalBanner", () => {
     fireEvent.pointerDown(screen.getByTestId(RunFeedBannersTestId.Hold));
     expect(approveMutate).toHaveBeenCalledOnce();
     expect(approveMutate.mock.calls[0]?.[0]).toEqual({ params: { id: "ap-1" }, body: {} });
+  });
+
+  it("the armed hold button names the machine (todo-40)", async () => {
+    renderApproval();
+    await userEvent.click(screen.getByTestId(RunFeedBannersTestId.Hold));
+    expect(screen.getByText("Stiskni znovu pro potvrzení na stroji Home Mac")).toBeInTheDocument();
   });
 
   it("reject confirms, then fires the reject mutation with the approval id", async () => {

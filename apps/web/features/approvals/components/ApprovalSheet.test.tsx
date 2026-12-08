@@ -39,6 +39,7 @@ const { hooks } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("../useApprovalMachineName", () => ({ useApprovalMachineName: () => "Home Mac" }));
 vi.mock("../queries", () => ({ useApprovalQuery: () => hooks.approval }));
 vi.mock("../mutations", () => ({
   useApproveMutation: () => ({ mutate: hooks.approve, isPending: false, ...hooks.approveState }),
@@ -69,6 +70,11 @@ describe("ApprovalSheet (ZB-08 / D-014)", () => {
   it("renders nothing when no approval id is set", () => {
     render(<ApprovalSheet approvalId={null} onClose={onClose} />);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("names the machine the decision lands on (todo-40)", () => {
+    render(<ApprovalSheet approvalId="appr-1" onClose={onClose} />);
+    expect(screen.getByTestId("approval-machine")).toHaveTextContent("Na stroji Home Mac");
   });
 
   it("approves with a single click — no HoldButton confirmation step", async () => {

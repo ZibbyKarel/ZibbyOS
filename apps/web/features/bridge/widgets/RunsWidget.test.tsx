@@ -36,6 +36,9 @@ vi.mock("../../runs/queries/useRecentArchivedRunsQuery", () => ({
   }),
 }));
 vi.mock("../../workflows", () => ({ useWorkflowsQuery: () => ({ data: [] }) }));
+vi.mock("../../approvals/useApprovalMachineName", () => ({
+  useApprovalMachineName: () => "Home Mac",
+}));
 vi.mock("../../approvals", () => ({
   useApprovalsQuery: () => ({ data: d.approvals }),
   useApproveMutation: () => ({ mutate: d.approve, isPending: false }),
@@ -188,6 +191,13 @@ describe("RunsWidget", () => {
     expect(screen.getByTestId(`${RunsWidgetTestId.Approve}-${key("b")}`)).toBeInTheDocument();
     expect(screen.getByTestId(`${RunsWidgetTestId.Reject}-${key("b")}`)).toBeInTheDocument();
     expect(props.onCountChange).toHaveBeenLastCalledWith(expect.objectContaining({ you: 1 }));
+  });
+
+  it("the armed approve button names the machine (todo-40)", async () => {
+    d.approvals = [{ id: "ap1", runId: "b", action: "pr.merge", summary: "Merge the fix" }];
+    renderWithProviders(<RunsWidget {...props} />);
+    await userEvent.click(screen.getByTestId(`${RunsWidgetTestId.Approve}-${key("b")}`));
+    expect(screen.getByText("Stiskni znovu pro potvrzení na stroji Home Mac")).toBeInTheDocument();
   });
 
   it("clicking a parked run with an approval opens the approval sheet; Detail opens the run sheet", async () => {
