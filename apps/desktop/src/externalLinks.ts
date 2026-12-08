@@ -20,6 +20,11 @@ function openApiWindow(url: string, apiOrigin: string): void {
   child.webContents.on("will-navigate", (event, target) => {
     if (classifyUrl(target, apiOrigin) !== "internal") event.preventDefault();
   });
+  // will-navigate misses server redirects; a 30x off the API origin must not load here
+  // (in remote mode the default session would otherwise be on a foreign page).
+  child.webContents.on("will-redirect", (event, target) => {
+    if (classifyUrl(target, apiOrigin) !== "internal") event.preventDefault();
+  });
   void child.loadURL(url);
 }
 

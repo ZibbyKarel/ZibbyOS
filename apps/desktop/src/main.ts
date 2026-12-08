@@ -376,7 +376,9 @@ function createWindow(): void {
 }
 
 function windowTitle(): string {
-  if (target.mode === "remote") return `ZibbyOS — Remote: ${target.name ?? ""}`;
+  if (target.mode === "remote") {
+    return `ZibbyOS — Remote: ${target.name || new URL(target.apiUrl).host}`;
+  }
   return target.name ? `ZibbyOS — ${target.name}` : "ZibbyOS";
 }
 

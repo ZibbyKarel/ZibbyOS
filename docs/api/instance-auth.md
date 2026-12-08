@@ -108,13 +108,24 @@ over the tailnet. Main lives in `apps/desktop/src/main.ts`, the pure logic in
   (it fails on plain `http://100.x:3333`) and would ride on foreign frames' requests. The
   side-panel browser runs on the `zibby-web` partition and never gets the header.
 - **Injection rule** (`shouldInjectToken`). Only when the request origin equals the remote
-  origin exactly (no prefix match, so another port or `host.evil.com` never matches; a
-  redirect elsewhere changes the origin), and then only for:
+  origin exactly (no prefix match, so another port or `host.evil.com` never matches), and
+  then only for:
   - a top-level `GET` navigation (these only happen in the guarded API window, because
-    the main window reroutes them there), or
-  - a request whose frame origin is `http://localhost:4000` or the remote origin. A
-    `subFrame` load additionally has to be a `GET`, so a foreign frame's form POST into a
-    remote iframe goes out without the token.
+    the main window reroutes them there);
+  - a `subFrame` `GET` whose **parent** frame is on `http://localhost:4000` or the remote
+    origin. Electron reports the navigating child as `details.frame` (its origin is
+    `"null"` for a `sandbox=""` file preview), so the parent decides. `top` never counts,
+    because a foreign frame's nested iframe has the web as its top;
+  - any other request (fetch, EventSource, img) whose frame is on `http://localhost:4000`
+    or the remote origin.
+- **Redirects.** The listener runs on every request (`<all_urls>`), redirect hops
+  included, and strips `x-zibby-instance-token` from every request it does not inject, so
+  a 30x from the remote to another origin goes out without it. The guarded API window also
+  refuses (`will-redirect`) any server redirect off the API origin. A remote-served page
+  in that window (same origin, any method) is trusted like the Strict cookie is locally;
+  the API serves files with `CSP: sandbox`, which gives them an opaque origin.
+- **Escape hatch.** Deleting `remote-instances.json` (or a token that no longer decrypts)
+  boots the app in local mode.
 - **Store.** `userData/remote-instances.json`, mode 0600:
   `{ active, local: { instanceId, name }, instances: [{ instanceId, name, apiUrl, token }] }`.
   `token` is `safeStorage` (Keychain) ciphertext as base64. When encryption is not

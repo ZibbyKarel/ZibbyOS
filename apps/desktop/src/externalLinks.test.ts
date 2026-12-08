@@ -8,13 +8,15 @@ class FakeWindow {
   static created: FakeWindow[] = [];
   openHandler?: OpenHandler;
   navHandler?: NavHandler;
+  redirectHandler?: NavHandler;
   loadURL = vi.fn(async () => undefined);
   webContents = {
     setWindowOpenHandler: (h: OpenHandler) => {
       this.openHandler = h;
     },
-    on: (_event: "will-navigate", h: NavHandler) => {
-      this.navHandler = h;
+    on: (event: "will-navigate" | "will-redirect", h: NavHandler) => {
+      if (event === "will-redirect") this.redirectHandler = h;
+      else this.navHandler = h;
     },
   };
   constructor(public options?: { webPreferences?: Record<string, unknown> }) {
@@ -101,5 +103,19 @@ describe("routeExternalLinks: API windows", () => {
     expect(nav(child!, "http://localhost:4000/")).toBe(true);
     expect(nav(child!, "https://evil.example/")).toBe(true);
     expect(FakeWindow.created).toHaveLength(2);
+  });
+
+  it("refuses a server redirect off the API origin, so the remote token never follows it", () => {
+    const main = setup();
+    main.openHandler?.({ url: FILE });
+    const child = FakeWindow.created[1]!;
+    const redirect = (url: string) => {
+      let prevented = false;
+      child.redirectHandler?.({ preventDefault: () => (prevented = true) }, url);
+      return prevented;
+    };
+    expect(redirect("http://localhost:4333/api/chat/files/c1/b.pdf")).toBe(false);
+    expect(redirect("https://evil.example/landing")).toBe(true);
+    expect(redirect("http://localhost:4334/")).toBe(true);
   });
 });

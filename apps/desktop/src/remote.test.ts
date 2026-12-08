@@ -8,6 +8,7 @@ vi.mock("electron", () => ({}));
 const {
   activeInstance,
   emptyRemoteStore,
+  installRemoteAuth,
   loadRemoteStore,
   normalizeApiUrl,
   saveRemoteStore,
@@ -219,18 +220,20 @@ describe("shouldInjectToken", () => {
     }
   });
 
-  it("lets a subFrame load only GET, even from a trusted frame", () => {
-    expect(
-      inject({
-        url: at("/api/files/a"),
-        method: "GET",
-        resourceType: "subFrame",
-        frameOrigin: WEB,
-      }),
-    ).toBe(true);
-    expect(
-      inject({ url: at("/api/tasks"), method: "POST", resourceType: "subFrame", frameOrigin: WEB }),
-    ).toBe(false);
+  it("judges a subFrame by its embedder, GET only", () => {
+    const evil = "https://evil.example";
+    // Electron reports the navigating child as the frame: "null" for a sandbox="" preview.
+    const preview = { url: at("/api/files/a"), resourceType: "subFrame", frameOrigin: "null" };
+    expect(inject({ ...preview, method: "GET", parentOrigin: WEB })).toBe(true);
+    expect(inject({ ...preview, method: "GET", parentOrigin: REMOTE })).toBe(true);
+    expect(inject({ ...preview, method: "POST", parentOrigin: WEB })).toBe(false);
+    // A foreign frame's nested remote iframe: the child inherits evil's origin, its top is the web.
+    expect(inject({ ...preview, method: "GET", frameOrigin: evil, parentOrigin: evil })).toBe(
+      false,
+    );
+    // The child's own (inherited) origin never counts.
+    expect(inject({ ...preview, method: "GET", frameOrigin: WEB })).toBe(false);
+    expect(inject({ ...preview, method: "GET", parentOrigin: "null" })).toBe(false);
   });
 
   it("never injects for another origin", () => {
@@ -242,5 +245,89 @@ describe("shouldInjectToken", () => {
     ]) {
       expect(inject({ url, method: "GET", resourceType: "xhr", frameOrigin: WEB })).toBe(false);
     }
+  });
+});
+
+describe("installRemoteAuth", () => {
+  const REMOTE = "https://home.ts.net:8443";
+  const WEB = "http://localhost:4000";
+  type Details = {
+    url: string;
+    method: string;
+    resourceType: string;
+    requestHeaders: Record<string, string>;
+    frame?: { origin: string; parent?: { origin: string } | null } | null;
+  };
+  type Listener = (
+    d: Details,
+    cb: (r: { requestHeaders?: Record<string, string> }) => void,
+  ) => void;
+
+  function install() {
+    let filter: unknown;
+    let listener: Listener | undefined;
+    const ses = {
+      webRequest: {
+        onBeforeSendHeaders: (f: unknown, l: Listener) => {
+          filter = f;
+          listener = l;
+        },
+      },
+    };
+    installRemoteAuth(ses as never, `${REMOTE}/ignored/path`, "tok", WEB);
+    const send = (d: Details) => {
+      const cb = vi.fn();
+      listener!(d, cb);
+      expect(cb).toHaveBeenCalledTimes(1);
+      return (cb.mock.calls[0]![0] as { requestHeaders: Record<string, string> }).requestHeaders;
+    };
+    return { filter, send };
+  }
+
+  it("sees every request, so redirect hops reach the listener too", () => {
+    expect(install().filter).toEqual({ urls: ["<all_urls>"] });
+  });
+
+  it("adds the header for the exact origin from a trusted frame, keeping other headers", () => {
+    const { send } = install();
+    const headers = send({
+      url: `${REMOTE}/api/tasks`,
+      method: "POST",
+      resourceType: "xhr",
+      requestHeaders: { Accept: "application/json" },
+      frame: { origin: WEB },
+    });
+    expect(headers).toEqual({ Accept: "application/json", "x-zibby-instance-token": "tok" });
+  });
+
+  it("strips the header (any case) from a foreign origin and a redirect hop off the remote", () => {
+    const { send } = install();
+    for (const url of ["https://evil.example/x", "https://home.ts.net:8444/landing"]) {
+      const headers = send({
+        url,
+        method: "GET",
+        resourceType: "xhr",
+        requestHeaders: { "X-Zibby-Instance-Token": "tok", Accept: "*/*" },
+        frame: { origin: WEB },
+      });
+      expect(headers).toEqual({ Accept: "*/*" });
+    }
+  });
+
+  it("strips it from a disallowed remote request and survives a disposed frame", () => {
+    const { send } = install();
+    const disposed = {
+      get origin(): string {
+        throw new Error("Render frame was disposed");
+      },
+    };
+    const headers = send({
+      url: `${REMOTE}/api/tasks`,
+      method: "GET",
+      resourceType: "xhr",
+      requestHeaders: { "x-zibby-instance-token": "stale" },
+      frame: disposed,
+    });
+    expect(headers).toEqual({});
   });
 });

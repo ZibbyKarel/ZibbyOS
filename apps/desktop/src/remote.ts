@@ -144,13 +144,21 @@ export function activeInstance(
  * Whether a request on the default session gets the remote token header. Only requests to
  * exactly the remote origin, and then only:
  * - top-level GET navigations (they only happen in the guarded API window), or
- * - requests whose frame is on the web or the remote origin. For a `subFrame` load also
- *   GET only: which frame Electron reports for it (embedder or the navigating child, whose
- *   current origin a foreign frame can target by name) was not verified, and GET-only keeps
- *   a cross-frame form POST tokenless under either answer.
+ * - a `subFrame` GET whose embedder (`parentOrigin`) is the web or the remote origin. For a
+ *   subFrame Electron reports the navigating child as `details.frame` (smoke, Electron 34):
+ *   its origin is `"null"` for a `sandbox=""` preview and whatever a foreign frame left in it
+ *   for a named target, so only the parent counts. Never `top`: a foreign frame's nested
+ *   iframe has the web as its top.
+ * - any other request (fetch, EventSource, img) whose frame is on the web or remote origin.
  */
 export function shouldInjectToken(
-  d: { url: string; method: string; resourceType: string; frameOrigin?: string },
+  d: {
+    url: string;
+    method: string;
+    resourceType: string;
+    frameOrigin?: string;
+    parentOrigin?: string;
+  },
   remoteOrigin: string,
   webOrigin: string,
 ): boolean {
@@ -161,30 +169,34 @@ export function shouldInjectToken(
     return false;
   }
   if (origin !== remoteOrigin) return false;
+  const trusted = (o: string | undefined) => o === webOrigin || o === remoteOrigin;
   if (d.resourceType === "mainFrame") return d.method === "GET";
-  const trustedFrame = d.frameOrigin === webOrigin || d.frameOrigin === remoteOrigin;
-  if (d.resourceType === "subFrame") return trustedFrame && d.method === "GET";
-  return trustedFrame;
+  if (d.resourceType === "subFrame") return d.method === "GET" && trusted(d.parentOrigin);
+  return trusted(d.frameOrigin);
 }
 
 /**
  * Injects the remote instance token as the `x-zibby-instance-token` header on `ses`
  * (the default session only; the side-panel browser's `zibby-web` partition never gets it).
+ * The listener sees every request, redirect hops included, and strips the header from any
+ * request that may not carry it, so a redirect off the remote origin never forwards it.
  * Re-running replaces the listener, so a new token takes effect at once.
  */
 export function installRemoteAuth(
-  ses: Electron.Session,
+  ses: Pick<Electron.Session, "webRequest">,
   apiUrl: string,
   token: string,
   webOrigin: string,
 ): void {
   const remoteOrigin = new URL(apiUrl).origin;
-  ses.webRequest.onBeforeSendHeaders({ urls: [`${remoteOrigin}/*`] }, (details, callback) => {
+  ses.webRequest.onBeforeSendHeaders({ urls: ["<all_urls>"] }, (details, callback) => {
     let frameOrigin: string | undefined;
+    let parentOrigin: string | undefined;
     try {
       frameOrigin = details.frame?.origin;
+      parentOrigin = details.frame?.parent?.origin;
     } catch {
-      frameOrigin = undefined; // a disposed frame throws; treat it as unknown
+      // a disposed frame throws; treat it as unknown
     }
     const inject = shouldInjectToken(
       {
@@ -192,14 +204,15 @@ export function installRemoteAuth(
         method: details.method,
         resourceType: details.resourceType,
         frameOrigin,
+        parentOrigin,
       },
       remoteOrigin,
       webOrigin,
     );
-    callback(
-      inject
-        ? { requestHeaders: { ...details.requestHeaders, [INSTANCE_HEADER]: token } }
-        : { requestHeaders: details.requestHeaders },
+    const requestHeaders = Object.fromEntries(
+      Object.entries(details.requestHeaders).filter(([k]) => k.toLowerCase() !== INSTANCE_HEADER),
     );
+    if (inject) requestHeaders[INSTANCE_HEADER] = token;
+    callback({ requestHeaders });
   });
 }
