@@ -1227,7 +1227,9 @@
     "confirmRevise": "Odeslat",
     "rewriteAllShorter": "Vše stručněji",
     "rewriteAllLonger": "Vše podrobněji",
-    "rewriteFailed": "Přepsání se nepodařilo, odpověď zůstala beze změny."
+    "rewriteFailed": "Přepsání se nepodařilo, odpověď zůstala beze změny.",
+    "onMachine": "Na stroji {name}",
+    "holdArmedOn": "Stiskni znovu pro potvrzení na stroji {name}"
   },
   "zibby": {
     "label": "Zibby",
@@ -6036,6 +6038,31 @@
     "label": "Přístupový token",
     "submit": "Odemknout",
     "invalid": "Token nesedí. Zkopíruj ho znovu na Macu v Nastavení → Přístup a oznámení, nebo spusť na Macu v Terminálu cat ~/.config/zibby/instance-token a vlož výsledek.",
-    "failed": "Odemknutí se nepovedlo. Zkontroluj, že ZibbyOS na Macu běží, a zkus to znovu."
+    "failed": "Odemknutí se nepovedlo. Zkontroluj, že ZibbyOS na Macu běží, a zkus to znovu.",
+    "remoteDescription": "{name} už uložený token nepřijímá. Vlož jeho aktuální token."
+  },
+  "remote": {
+    "thisComputer": "Tento počítač",
+    "chip": "Remote: {name}",
+    "back": "Zpět na tento počítač",
+    "online": "online",
+    "offline": "offline",
+    "menuAria": "Přepnout počítač",
+    "add": "Přidat instanci…",
+    "addTitle": "Přidat instanci ZibbyOS",
+    "urlLabel": "URL API",
+    "urlHint": "API druhého počítače přes tailnet, např. https://home-mac.tailnet.ts.net:8443",
+    "tokenLabel": "Token instance",
+    "tokenHint": "Na druhém počítači: Nastavení → Přístup a oznámení → zkopíruj token.",
+    "submit": "Přidat",
+    "error": {
+      "url": "Zadej URL začínající http:// nebo https://.",
+      "token": "Token k té instanci nesedí.",
+      "unreachable": "Instance neodpověděla. Zkontroluj URL a tailnet.",
+      "storage": "Tento Mac nemůže token bezpečně uložit (Klíčenka není dostupná).",
+      "self": "To je tento počítač."
+    },
+    "canvasOff": "Canvasy nejsou v remote režimu dostupné.",
+    "machinePaths": "Tyto cesty jsou na stroji {name}, ne na tomto počítači."
   }
 }

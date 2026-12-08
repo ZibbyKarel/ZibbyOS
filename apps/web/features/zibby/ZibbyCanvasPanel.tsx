@@ -7,6 +7,7 @@ import {
   type CanvasPanelBanner,
   type CanvasPanelPreviewWidth,
   type CanvasPanelStatus,
+  Typography,
   useResolvedTheme,
 } from "@zibby/design-system";
 import { useLocale, useTranslations } from "next-intl";
@@ -21,6 +22,7 @@ import {
   useSetCanvasParamsMutation,
 } from "../canvas/mutations";
 import { getCanvasQueryKey, useCanvasQuery } from "../canvas/queries";
+import { isRemoteMode } from "../../state/desktopTarget";
 import { canvasUrls } from "../canvas/canvasUrl";
 import {
   type CanvasFetchResult,
@@ -86,6 +88,7 @@ interface GrantPrompt {
 export function ZibbyCanvasPanel({ canvas, onKey, onPrefill, onSend }: ZibbyCanvasPanelProps) {
   const t = useTranslations("zibby.canvas.panel");
   const tKind = useTranslations("zibby.panelKind");
+  const tRemote = useTranslations("remote");
   const locale = useLocale();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -296,7 +299,12 @@ export function ZibbyCanvasPanel({ canvas, onKey, onPrefill, onSend }: ZibbyCanv
     void queryClient.invalidateQueries({ queryKey: getCanvasQueryKey(canvas.id) });
   }, [canvas.id, canvas.version, queryClient]);
 
-  if (!frame) return null;
+  if (!frame)
+    return isRemoteMode() ? (
+      <Typography size="xs" type="note" variant="tertiary">
+        {tRemote("canvasOff")}
+      </Typography>
+    ) : null;
 
   const banner: CanvasPanelBanner | undefined = grantPrompt
     ? {

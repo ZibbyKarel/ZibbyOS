@@ -2,9 +2,14 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { SettingsPanel, SettingsRow, TextInputField } from "@zibby/design-system";
+import { SettingsPanel, SettingsRow, TextInputField, Typography } from "@zibby/design-system";
 import type { MachineConfig } from "@zibby/contracts";
-import { useMachineConfigQuery, useUpdateMachineConfigMutation } from "../../machine";
+import { getDesktopTarget } from "../../../state/desktopTarget";
+import {
+  useMachineConfigQuery,
+  useMachineIdentityQuery,
+  useUpdateMachineConfigMutation,
+} from "../../machine";
 import { useDraftPanel, useSettingsReadOnly } from "../draft/SettingsDraftProvider";
 import { KeepAwakeRow } from "./KeepAwakeRow";
 import { PanelActions } from "./PanelActions";
@@ -15,6 +20,7 @@ export enum MachineSectionTestId {
   GeneratedRoot = "machine-generated-root",
   VaultPath = "machine-vault-path",
   Name = "machine-name",
+  RemoteNote = "machine-remote-note",
 }
 
 /**
@@ -36,7 +42,12 @@ export function MachineSection() {
 
 function MachineEditor({ config }: { config: MachineConfig }) {
   const t = useTranslations("settings");
+  const tRemote = useTranslations("remote");
   const readOnly = useSettingsReadOnly();
+  // Remote mode: the paths below belong to the other computer (todo-40).
+  const remoteTarget = getDesktopTarget()?.mode === "remote";
+  const { data: identity } = useMachineIdentityQuery();
+  const remoteName = identity?.name ?? identity?.hostname ?? getDesktopTarget()?.name ?? "";
   const setConfig = useUpdateMachineConfigMutation();
   const [cloneRoot, setCloneRoot] = useState(config.cloneRoot);
   const [generatedRoot, setGeneratedRoot] = useState(config.generatedRoot);
@@ -93,6 +104,16 @@ function MachineEditor({ config }: { config: MachineConfig }) {
       title={t("machine.title")}
       tone={dirty ? "dirty" : "default"}
     >
+      {remoteTarget ? (
+        <Typography
+          data-testid={MachineSectionTestId.RemoteNote}
+          size="xs"
+          type="note"
+          variant="tertiary"
+        >
+          {tRemote("machinePaths", { name: remoteName })}
+        </Typography>
+      ) : null}
       <KeepAwakeRow />
       <SettingsRow
         changed={nameDirty}

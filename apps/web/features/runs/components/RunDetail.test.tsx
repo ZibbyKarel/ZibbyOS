@@ -1,7 +1,7 @@
 import { renderWithProviders as render, screen } from "../../../test/render";
 import userEvent from "@testing-library/user-event";
 import { OPERATOR_QUESTION_ACTION } from "@zibby/contracts";
-import { TabsTestId } from "@zibby/design-system";
+import { MenuButtonTestId, TabsTestId } from "@zibby/design-system";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardApproval } from "../../approvals/approval";
 import type { RunView } from "../run";
@@ -13,6 +13,12 @@ import { RunFeedBannersTestId } from "./RunFeedBanners";
 import { RunLiveFeedTestId } from "./RunLiveFeed";
 import { RunOutputViewTestId } from "./RunOutputView";
 import { RunStageRailTestId } from "./RunStageRail";
+
+const { remoteRef } = vi.hoisted(() => ({ remoteRef: { current: false } }));
+vi.mock("../../../state/desktopTarget", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../state/desktopTarget")>()),
+  isRemoteMode: () => remoteRef.current,
+}));
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -108,6 +114,7 @@ const approval = {
 
 beforeEach(() => {
   queueRef.current = [];
+  remoteRef.current = false;
 });
 
 describe("RunDetail", () => {
@@ -142,6 +149,18 @@ describe("RunDetail", () => {
     );
     expect(screen.getAllByTestId(RunDetailHeaderTestId.OutputPrLink)).toHaveLength(1);
     expect(screen.queryByTestId(RunOutputViewTestId.Open)).not.toBeInTheDocument();
+  });
+
+  it("the ··· menu offers the run folder locally but not in remote mode", async () => {
+    const done = { ...workflowRun, status: "done" } as const;
+    const { unmount } = render(<RunDetail run={done} />);
+    await userEvent.click(screen.getAllByTestId(MenuButtonTestId.Trigger)[0]!);
+    expect(screen.getByTestId(`${MenuButtonTestId.Item}-openFolder`)).toBeInTheDocument();
+    unmount();
+    remoteRef.current = true;
+    render(<RunDetail run={done} />);
+    await userEvent.click(screen.getAllByTestId(MenuButtonTestId.Trigger)[0]!);
+    expect(screen.queryByTestId(`${MenuButtonTestId.Item}-openFolder`)).not.toBeInTheDocument();
   });
 
   it("a running run defaults to LIVE", () => {

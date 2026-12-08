@@ -1,3 +1,5 @@
+import { isRemoteMode } from "../../state/desktopTarget";
+
 /** Navigation state of the desktop side-panel browser (mirrors `WebNavState` in apps/desktop). */
 export interface DesktopWebState {
   url: string;
@@ -30,9 +32,9 @@ export function getDesktopWeb(): DesktopWebBridge | null {
 /** `window.zibbyDesktop.openPath` — opens a local file in its default app; resolves to an error text, "" on success. */
 export type DesktopOpenPath = (path: string) => Promise<string>;
 
-/** The default-app opener inside ZibbyOS.app; null in a plain browser or on the phone. */
+/** The default-app opener inside ZibbyOS.app; null in a plain browser, on the phone or in remote mode (the path is on the other computer). */
 export function getDesktopOpenPath(): DesktopOpenPath | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined" || isRemoteMode()) return null;
   const bridge = (window as unknown as { zibbyDesktop?: { openPath?: DesktopOpenPath } })
     .zibbyDesktop;
   return bridge?.openPath ?? null;

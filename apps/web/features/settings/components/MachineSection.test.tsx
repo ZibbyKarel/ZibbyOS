@@ -10,11 +10,17 @@ const DEFAULTS: MachineConfig = {
   generatedRoot: "/Users/karel/Documents/AI/Generated",
 };
 
+const { targetRef } = vi.hoisted(() => ({ targetRef: { current: null as unknown } }));
+vi.mock("../../../state/desktopTarget", () => ({
+  getDesktopTarget: () => targetRef.current,
+}));
+
 let config: MachineConfig = { ...DEFAULTS };
 const setConfig = vi.fn();
 
 vi.mock("../../machine", () => ({
   useMachineConfigQuery: () => ({ data: config }),
+  useMachineIdentityQuery: () => ({ data: { id: "i1", name: "Home Mac", hostname: "home" } }),
   useUpdateMachineConfigMutation: () => ({ mutateAsync: setConfig, isPending: false }),
 }));
 
@@ -31,9 +37,19 @@ beforeEach(() => {
   setConfig.mockReset();
   setConfig.mockResolvedValue(undefined);
   config = { ...DEFAULTS };
+  targetRef.current = null;
 });
 
 describe("MachineSection", () => {
+  it("shows no remote note locally and names the remote machine in remote mode", () => {
+    const { unmount } = render(<MachineSection />);
+    expect(screen.queryByTestId(MachineSectionTestId.RemoteNote)).not.toBeInTheDocument();
+    unmount();
+    targetRef.current = { mode: "remote", apiUrl: "http://x", instanceId: "i1", name: "Home Mac" };
+    render(<MachineSection />);
+    expect(screen.getByTestId(MachineSectionTestId.RemoteNote)).toHaveTextContent("Home Mac");
+  });
+
   it("seeds the clone-root field from the loaded config", () => {
     render(<MachineSection />);
     expect(screen.getByTestId(MachineSectionTestId.CloneRoot)).toHaveValue("/Users/karel/Projects");

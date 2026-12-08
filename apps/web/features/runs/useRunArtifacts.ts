@@ -1,3 +1,4 @@
+import { isRemoteMode } from "../../state/desktopTarget";
 import { useWorkflowsQuery } from "../workflows";
 import { useOpenTaskRunFolderMutation } from "./mutations";
 import type { RunView } from "./run";
@@ -22,7 +23,7 @@ export type RunArtifact =
 /**
  * What the operator can open to inspect a run: the PR it opened, the latest phase's artifact
  * and the delivered file output (opened in the default app), and the run folder (Finder).
- * Files and folders exist only for workflow runs.
+ * Files and folders exist only for workflow runs, and not in remote mode (they live on the other computer).
  */
 export function useRunArtifacts(run: RunView | undefined): RunArtifact[] {
   const { data: workflows } = useWorkflowsQuery();
@@ -31,7 +32,7 @@ export function useRunArtifacts(run: RunView | undefined): RunArtifact[] {
   const out: RunArtifact[] = [];
   const pr = run.prOutput?.url;
   if (pr) out.push({ kind: "pr", label: pr.replace(/^https?:\/\//, ""), href: pr });
-  if (run.kind !== "workflow") return out;
+  if (run.kind !== "workflow" || isRemoteMode()) return out;
   const open = (artifact?: string) => () =>
     openMutation.mutate({ params: { runId: run.runId }, body: artifact ? { artifact } : {} });
   const names = new Set(

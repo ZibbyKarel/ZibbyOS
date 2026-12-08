@@ -14,6 +14,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useIsPhone } from "../../../hooks/useIsPhone";
+import { isRemoteMode } from "../../../state/desktopTarget";
 import { useApprovalsQuery } from "../../approvals";
 import { runChatAbout } from "../../chat/chatAbout";
 import { ChatAboutButton } from "../../chat/components/ChatAboutButton";
@@ -115,7 +116,7 @@ export function RunHeaderActions({
         onDelete={() => actions.remove(run.runId, run.kind)}
         onHandover={() => setHandoverOpen(true)}
         onOpenFolder={
-          run.kind === "workflow"
+          run.kind === "workflow" && !isRemoteMode()
             ? () => openFolderMutation.mutate({ params: { runId: run.runId }, body: {} })
             : undefined
         }
@@ -176,12 +177,14 @@ export function RunDetail({
     () => router.push("/activity/runs"),
   );
   const openFolderMutation = useOpenTaskRunFolderMutation();
+  // The run folder lives on the other computer in remote mode.
+  const remote = isRemoteMode();
   const openFolder =
-    run.kind === "workflow"
+    run.kind === "workflow" && !remote
       ? () => openFolderMutation.mutate({ params: { runId: run.runId }, body: {} })
       : undefined;
   const openFile =
-    run.kind === "workflow" && run.outputArtifactName
+    run.kind === "workflow" && !remote && run.outputArtifactName
       ? () =>
           openFolderMutation.mutate({
             params: { runId: run.runId },

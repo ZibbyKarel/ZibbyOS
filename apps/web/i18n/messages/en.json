@@ -1227,7 +1227,9 @@
     "confirmRevise": "Send",
     "rewriteAllShorter": "All shorter",
     "rewriteAllLonger": "All more detailed",
-    "rewriteFailed": "The rewrite failed; the reply is unchanged."
+    "rewriteFailed": "The rewrite failed; the reply is unchanged.",
+    "onMachine": "On {name}",
+    "holdArmedOn": "Press again to confirm on {name}"
   },
   "zibby": {
     "label": "Zibby",
@@ -6036,6 +6038,31 @@
     "label": "Access token",
     "submit": "Unlock",
     "invalid": "That token doesn't match. Copy it again on the Mac in Settings → Access & notifications, or run cat ~/.config/zibby/instance-token in Terminal on the Mac and paste the result.",
-    "failed": "Unlocking failed. Check that ZibbyOS is running on the Mac and try again."
+    "failed": "Unlocking failed. Check that ZibbyOS is running on the Mac and try again.",
+    "remoteDescription": "{name} no longer accepts the saved token. Paste its current token."
+  },
+  "remote": {
+    "thisComputer": "This computer",
+    "chip": "Remote: {name}",
+    "back": "Back to this computer",
+    "online": "online",
+    "offline": "offline",
+    "menuAria": "Switch computer",
+    "add": "Add instance…",
+    "addTitle": "Add a ZibbyOS instance",
+    "urlLabel": "API URL",
+    "urlHint": "The other computer's API over the tailnet, e.g. https://home-mac.tailnet.ts.net:8443",
+    "tokenLabel": "Instance token",
+    "tokenHint": "On the other computer: Settings → Access & notifications → Copy token.",
+    "submit": "Add",
+    "error": {
+      "url": "Enter an http:// or https:// URL.",
+      "token": "The token doesn't match that instance.",
+      "unreachable": "The instance didn't answer. Check the URL and the tailnet.",
+      "storage": "This Mac can't store the token securely (Keychain unavailable).",
+      "self": "That's this computer."
+    },
+    "canvasOff": "Canvases aren't available in remote mode.",
+    "machinePaths": "These paths are on {name}, not on this computer."
   }
 }

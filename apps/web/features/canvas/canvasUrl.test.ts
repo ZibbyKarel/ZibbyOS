@@ -22,6 +22,18 @@ describe("resolveCanvasBase", () => {
   });
 });
 
+describe("resolveCanvasBase in remote mode", () => {
+  it("has no canvas origin", () => {
+    expect(
+      resolveCanvasBase({
+        pageHostname: "localhost",
+        canvasUrl: "http://localhost:4334/",
+        remote: true,
+      }),
+    ).toBeNull();
+  });
+});
+
 describe("buildCanvasUrls", () => {
   it("localhost base is host-based and isolated", () => {
     expect(buildCanvasUrls("http://localhost:3334", "abc1234567", 2)).toEqual({

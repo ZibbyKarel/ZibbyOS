@@ -1,3 +1,5 @@
+import { isRemoteMode } from "../../state/desktopTarget";
+
 export interface CanvasUrls {
   /** URL the iframe loads: host-based (own origin) on localhost, else path-based. `null` = no canvas origin. */
   frame: string | null;
@@ -14,6 +16,8 @@ export interface CanvasBaseInput {
   remoteUrl?: string;
   canvasUrl?: string;
   apiUrl?: string;
+  /** Desktop remote mode: no canvas origin (todo-40). */
+  remote?: boolean;
 }
 
 /** `API_URL` with its port + 1 (the canvas listener sits next to the API). */
@@ -30,6 +34,7 @@ function portPlusOne(apiUrl: string | undefined): string | null {
 
 /** Mirrors `API_URL`: a page on another host uses the remote origin (or none), localhost the local one. */
 export function resolveCanvasBase(input: CanvasBaseInput): string | null {
+  if (input.remote) return null;
   const base =
     input.pageHostname !== "localhost"
       ? input.remoteUrl
@@ -67,6 +72,7 @@ export function canvasUrls(
     remoteUrl: process.env.NEXT_PUBLIC_REMOTE_CANVAS_URL,
     canvasUrl: process.env.NEXT_PUBLIC_CANVAS_URL,
     apiUrl: process.env.NEXT_PUBLIC_API_URL,
+    remote: isRemoteMode(),
   });
   const urls = buildCanvasUrls(base, id, version);
   const q = `?theme=${theme}`;

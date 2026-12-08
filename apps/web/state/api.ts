@@ -1,5 +1,6 @@
 import { OPERATOR_TOKEN_HEADER, appContract } from "@zibby/contracts";
 import { initTsrReactQuery } from "@ts-rest/react-query/v5";
+import { getDesktopTarget } from "./desktopTarget";
 import { readOperatorToken } from "./operatorToken";
 
 /**
@@ -9,12 +10,16 @@ import { readOperatorToken } from "./operatorToken";
  *
  * A page opened from another host (the phone over the tailnet) can't reach the
  * Mac's `localhost`, so it uses NEXT_PUBLIC_REMOTE_API_URL when that is set.
+ *
+ * Inside the desktop app the shell's target wins (todo-40): in remote mode that is the other
+ * instance's API. The preload reads it synchronously, so this stays a module constant.
  */
 const remoteApiUrl = process.env.NEXT_PUBLIC_REMOTE_API_URL;
 export const API_URL =
-  remoteApiUrl && typeof window !== "undefined" && window.location.hostname !== "localhost"
+  getDesktopTarget()?.apiUrl ??
+  (remoteApiUrl && typeof window !== "undefined" && window.location.hostname !== "localhost"
     ? remoteApiUrl
-    : process.env.NEXT_PUBLIC_API_URL!;
+    : process.env.NEXT_PUBLIC_API_URL!);
 
 /**
  * App-wide ts-rest ↔ TanStack Query binding, derived from the `libs/contracts`
