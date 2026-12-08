@@ -7,12 +7,13 @@ export function getDesktopInstancesQueryKey() {
 }
 
 /** The remote instances the desktop app knows, with a fresh online probe each (main does the
- *  probing). Disabled without the bridge (plain browser). */
+ *  probing). Never fetches on its own: the switcher refetches when its menu opens, so the
+ *  header mount doesn't probe every instance. */
 export function useDesktopInstancesQuery() {
   const bridge = getDesktopInstances();
   return useQuery({
     queryKey: getDesktopInstancesQueryKey(),
     queryFn: () => bridge?.list() ?? Promise.resolve([]),
-    enabled: bridge !== null,
+    enabled: false,
   });
 }

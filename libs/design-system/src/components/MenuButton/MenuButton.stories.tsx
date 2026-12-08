@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import { Button } from "../Button/Button";
 import { Typography } from "../Typography/Typography";
 import { MenuButton, type MenuButtonEntry, type MenuButtonItem } from "./MenuButton";
 
@@ -109,6 +110,23 @@ export const WithDescriptions: Story = {
         onSelect: () => {},
       },
     ],
+  },
+};
+
+/** A custom trigger (`renderTrigger`): the explicit `ariaLabel` arrives in the trigger props and
+ *  also names the menu surface. */
+export const CustomTrigger: Story = {
+  args: {
+    ariaLabel: "Switch computer",
+    items: [
+      { id: "local", label: "This computer", trailing: "Office" },
+      { id: "home", label: "Home Mac", trailing: "online" },
+    ],
+    renderTrigger: (props) => (
+      <Button {...props} intent="ghost" size="sm">
+        Office
+      </Button>
+    ),
   },
 };
 

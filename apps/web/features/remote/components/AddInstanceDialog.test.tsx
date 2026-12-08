@@ -1,6 +1,6 @@
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderWithProviders, screen } from "../../../test/render";
+import { fireEvent, renderWithProviders, screen } from "../../../test/render";
 import type { DesktopAddInstanceResult } from "../../../state/desktopTarget";
 import { AddInstanceDialog, AddInstanceDialogTestId } from "./AddInstanceDialog";
 
@@ -52,5 +52,25 @@ describe("AddInstanceDialog (todo-40)", () => {
     renderWithProviders(<AddInstanceDialog open onClose={onClose} />);
     await submit();
     expect(await screen.findByText(/Akce se nepovedla/)).toBeInTheDocument();
+  });
+
+  it("submits as a form (Enter), with the footer button bound to it", async () => {
+    add.mockResolvedValue({ ok: true, instanceId: "home-1", name: "Home Mac" });
+    renderWithProviders(<AddInstanceDialog open onClose={onClose} />);
+    await userEvent.type(
+      screen.getByTestId(AddInstanceDialogTestId.Url),
+      "https://home.ts.net:8443",
+    );
+    await userEvent.type(screen.getByTestId(AddInstanceDialogTestId.Token), "zby_inst_secret");
+    const form = screen.getByTestId(AddInstanceDialogTestId.Form);
+    const button = screen.getByTestId(AddInstanceDialogTestId.Submit);
+    // user-event's Enter only looks for submit buttons inside <form>; browsers honour `form=`
+    // (checked in the Playwright run), so assert the binding and submit the form directly.
+    expect(button).toHaveAttribute("type", "submit");
+    expect(button).toHaveAttribute("form", form.id);
+    fireEvent.submit(form);
+    await vi.waitFor(() =>
+      expect(add).toHaveBeenCalledWith("https://home.ts.net:8443", "zby_inst_secret"),
+    );
   });
 });

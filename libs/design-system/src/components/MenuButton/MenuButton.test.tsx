@@ -280,6 +280,42 @@ describe("MenuButton outside dismiss (todo-12)", () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
+  it("passes an explicit ariaLabel to a custom trigger and names the menu with it", async () => {
+    render(
+      <MenuButton
+        ariaLabel="Switch computer"
+        items={[{ id: "go", label: "Go" }]}
+        renderTrigger={(props) => (
+          <button data-testid="custom-trigger" {...props} type="button">
+            Home Mac
+          </button>
+        )}
+      />,
+    );
+    const trigger = screen.getByTestId("custom-trigger");
+    expect(trigger).toHaveAccessibleName("Switch computer");
+    await userEvent.click(trigger);
+    expect(screen.getByTestId(MenuButtonTestId.Menu)).toHaveAccessibleName("Switch computer");
+  });
+
+  it("leaves a custom trigger's own name alone without an ariaLabel; the menu still gets a name", async () => {
+    render(
+      <MenuButton
+        items={[{ id: "go", label: "Go" }]}
+        renderTrigger={(props) => (
+          <button data-testid="custom-trigger" {...props} type="button">
+            Home Mac
+          </button>
+        )}
+      />,
+    );
+    const trigger = screen.getByTestId("custom-trigger");
+    expect(trigger).not.toHaveAttribute("aria-label");
+    expect(trigger).toHaveAccessibleName("Home Mac");
+    await userEvent.click(trigger);
+    expect(screen.getByTestId(MenuButtonTestId.Menu)).toHaveAccessibleName("Actions");
+  });
+
   it("renders a non-selectable heading, indents rows, and arrows skip it", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();

@@ -6048,6 +6048,8 @@
     "online": "online",
     "offline": "offline",
     "menuAria": "Přepnout počítač",
+    "stateAria": "{label} ({state})",
+    "switchFailed": "Přepnutí se nepovedlo.",
     "add": "Přidat instanci…",
     "addTitle": "Přidat instanci ZibbyOS",
     "urlLabel": "URL API",

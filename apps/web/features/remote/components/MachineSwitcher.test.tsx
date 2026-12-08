@@ -1,6 +1,6 @@
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ChipTestId, DialogTestId, MenuButtonTestId } from "@zibby/design-system";
+import { ChipTestId, DialogTestId, MenuButtonTestId, StatusDotTestId } from "@zibby/design-system";
 import { renderWithProviders, screen, waitFor, within } from "../../../test/render";
 import type { DesktopInstance, DesktopTarget } from "../../../state/desktopTarget";
 import { MachineSwitcher, MachineSwitcherTestId } from "./MachineSwitcher";
@@ -61,10 +61,9 @@ describe("MachineSwitcher (todo-40)", () => {
     renderWithProviders(<MachineSwitcher />);
     const trigger = screen.getByTestId(MachineSwitcherTestId.Trigger);
     expect(trigger).toHaveTextContent("Kancelář");
-    expect(within(trigger).getByTestId(MachineSwitcherTestId.Dot)).toHaveAttribute(
-      "data-tone",
-      "done",
-    );
+    expect(within(trigger).getByTestId(StatusDotTestId.Dot)).toHaveClass("bg-ok");
+    // The dot's state is in the accessible name, not only its colour; the menu is named.
+    expect(trigger).toHaveAccessibleName("Kancelář (online)");
     expect(screen.queryByTestId(MachineSwitcherTestId.Back)).toBeNull();
 
     await userEvent.click(trigger);
@@ -73,6 +72,7 @@ describe("MachineSwitcher (todo-40)", () => {
     await waitFor(() => expect(item("instance-home-1")).toHaveTextContent("Home Mac"));
     expect(item("instance-home-1")).toHaveTextContent("online");
     expect(item("add")).toHaveTextContent("Přidat instanci…");
+    expect(screen.getByTestId(MenuButtonTestId.Menu)).toHaveAccessibleName("Přepnout počítač");
 
     await userEvent.click(item("instance-home-1"));
     expect(switchTo).toHaveBeenCalledWith("home-1");
@@ -83,10 +83,7 @@ describe("MachineSwitcher (todo-40)", () => {
     setBridge(LOCAL);
     renderWithProviders(<MachineSwitcher />);
     const trigger = screen.getByTestId(MachineSwitcherTestId.Trigger);
-    expect(within(trigger).getByTestId(MachineSwitcherTestId.Dot)).toHaveAttribute(
-      "data-tone",
-      "error",
-    );
+    expect(within(trigger).getByTestId(StatusDotTestId.Dot)).toHaveClass("bg-bad");
   });
 
   it("opens the add dialog from the menu", async () => {
@@ -100,9 +97,12 @@ describe("MachineSwitcher (todo-40)", () => {
   it("remote: labels the chip 'Remote: <name>' and Back switches to this computer", async () => {
     // Offline remote: no identity, the name falls back to the target's.
     mockIdentity = undefined;
+    mockHealthy = false;
     setBridge(REMOTE);
     renderWithProviders(<MachineSwitcher />);
-    expect(screen.getByTestId(MachineSwitcherTestId.Trigger)).toHaveTextContent("Remote: Home Mac");
+    const trigger = screen.getByTestId(MachineSwitcherTestId.Trigger);
+    expect(trigger).toHaveTextContent("Remote: Home Mac");
+    expect(trigger).toHaveAccessibleName("Remote: Home Mac (offline)");
     await userEvent.click(screen.getByTestId(MachineSwitcherTestId.Back));
     expect(switchTo).toHaveBeenCalledWith(null);
   });
@@ -111,8 +111,47 @@ describe("MachineSwitcher (todo-40)", () => {
     renderWithProviders(<MachineSwitcher />);
     const chip = screen.getByTestId(MachineSwitcherTestId.Root);
     expect(chip).toHaveTextContent("Kancelář");
+    expect(chip).toHaveAccessibleName("Kancelář (online)");
     expect(within(chip).getByTestId(ChipTestId.Dot)).toBeInTheDocument();
     expect(screen.queryByTestId(MachineSwitcherTestId.Trigger)).toBeNull();
     expect(list).not.toHaveBeenCalled();
+  });
+
+  it("probes the instances only when the menu opens, not on mount or on the closing click", async () => {
+    setBridge(LOCAL);
+    renderWithProviders(<MachineSwitcher />);
+    const trigger = screen.getByTestId(MachineSwitcherTestId.Trigger);
+    expect(list).not.toHaveBeenCalled();
+    await userEvent.click(trigger);
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+    await userEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables switching while a switch is pending", async () => {
+    switchTo.mockReturnValue(new Promise(() => {}));
+    setBridge(REMOTE);
+    renderWithProviders(<MachineSwitcher />);
+    await userEvent.click(screen.getByTestId(MachineSwitcherTestId.Back));
+    expect(screen.getByTestId(MachineSwitcherTestId.Back)).toBeDisabled();
+    await userEvent.click(screen.getByTestId(MachineSwitcherTestId.Trigger));
+    await waitFor(() => expect(item("instance-home-1")).toHaveAttribute("aria-disabled", "true"));
+    expect(item("local")).toHaveAttribute("aria-disabled", "true");
+    expect(switchTo).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a failed switch, but stays silent when the operator cancels", async () => {
+    setBridge(REMOTE);
+    switchTo.mockResolvedValueOnce("cancelled");
+    renderWithProviders(<MachineSwitcher />);
+    await userEvent.click(screen.getByTestId(MachineSwitcherTestId.Back));
+    await waitFor(() => expect(switchTo).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId(MachineSwitcherTestId.Error)).toBeNull();
+    switchTo.mockRejectedValueOnce(new Error("ipc"));
+    await userEvent.click(screen.getByTestId(MachineSwitcherTestId.Back));
+    expect(await screen.findByTestId(MachineSwitcherTestId.Error)).toHaveTextContent(
+      "Přepnutí se nepovedlo.",
+    );
   });
 });

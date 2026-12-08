@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Dialog, Stack, TextInputField } from "@zibby/design-system";
 import type { DesktopAddInstanceError } from "../../../state/desktopTarget";
@@ -10,6 +10,7 @@ export enum AddInstanceDialogTestId {
   Url = "add-instance-url",
   Token = "add-instance-token",
   Submit = "add-instance-submit",
+  Form = "add-instance-form",
 }
 
 export interface AddInstanceDialogProps {
@@ -29,6 +30,8 @@ export function AddInstanceDialog({ open, onClose }: AddInstanceDialogProps): Re
   const [apiUrl, setApiUrl] = useState("");
   const [token, setToken] = useState("");
   const [error, setError] = useState<DesktopAddInstanceError | "failed" | null>(null);
+  const formId = useId();
+  const canSubmit = Boolean(apiUrl.trim() && token.trim()) && !add.isPending;
 
   const submit = () => {
     const vars = { apiUrl: apiUrl.trim(), token: token.trim() };
@@ -49,10 +52,11 @@ export function AddInstanceDialog({ open, onClose }: AddInstanceDialogProps): Re
       actions={
         <Button
           data-testid={AddInstanceDialogTestId.Submit}
-          disabled={!apiUrl.trim() || !token.trim() || add.isPending}
+          disabled={!canSubmit}
+          form={formId}
           intent="primary"
           loading={add.isPending}
-          onClick={submit}
+          type="submit"
         >
           {t("submit")}
         </Button>
@@ -62,28 +66,37 @@ export function AddInstanceDialog({ open, onClose }: AddInstanceDialogProps): Re
       title={t("addTitle")}
       width="sm"
     >
-      <Stack direction="col" gap="200">
-        <TextInputField
-          autoFocus
-          data-testid={AddInstanceDialogTestId.Url}
-          error={error === "token" || error === "storage" ? undefined : message}
-          hint={t("urlHint")}
-          label={t("urlLabel")}
-          onChange={(e) => setApiUrl(e.target.value)}
-          type="url"
-          value={apiUrl}
-        />
-        <TextInputField
-          autoComplete="off"
-          data-testid={AddInstanceDialogTestId.Token}
-          error={error === "token" || error === "storage" ? message : undefined}
-          hint={t("tokenHint")}
-          label={t("tokenLabel")}
-          onChange={(e) => setToken(e.target.value)}
-          type="password"
-          value={token}
-        />
-      </Stack>
+      <form
+        data-testid={AddInstanceDialogTestId.Form}
+        id={formId}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (canSubmit) submit();
+        }}
+      >
+        <Stack direction="col" gap="200">
+          <TextInputField
+            autoFocus
+            data-testid={AddInstanceDialogTestId.Url}
+            error={error === "token" || error === "storage" ? undefined : message}
+            hint={t("urlHint")}
+            label={t("urlLabel")}
+            onChange={(e) => setApiUrl(e.target.value)}
+            type="url"
+            value={apiUrl}
+          />
+          <TextInputField
+            autoComplete="off"
+            data-testid={AddInstanceDialogTestId.Token}
+            error={error === "token" || error === "storage" ? message : undefined}
+            hint={t("tokenHint")}
+            label={t("tokenLabel")}
+            onChange={(e) => setToken(e.target.value)}
+            type="password"
+            value={token}
+          />
+        </Stack>
+      </form>
     </Dialog>
   );
 }

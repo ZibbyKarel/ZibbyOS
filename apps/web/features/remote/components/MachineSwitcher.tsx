@@ -5,10 +5,12 @@ import { useTranslations } from "next-intl";
 import {
   Button,
   Chip,
+  Container,
   MenuButton,
   type MenuButtonEntry,
   Row,
   StatusDot,
+  Typography,
 } from "@zibby/design-system";
 import { useHealthQuery } from "../../health";
 import { useMachineIdentityQuery } from "../../machine";
@@ -20,15 +22,19 @@ import { AddInstanceDialog } from "./AddInstanceDialog";
 export enum MachineSwitcherTestId {
   Root = "machine-switcher",
   Trigger = "machine-switcher-trigger",
-  Dot = "machine-switcher-dot",
   Back = "machine-switcher-back",
+  Error = "machine-switcher-error",
 }
+
+/** Long machine names are cut with an ellipsis so the header keeps its zones. */
+const NAME_MAX_WIDTH = "200px";
 
 /**
  * Top-bar machine switcher (todo-40): which machine this UI drives, with a live dot for its
- * API. In the desktop app a menu switches between this computer and the known remote
- * instances (main relaunches the app) and adds one; in remote mode it reads "Remote: <name>"
- * with a "Back to this computer" button beside it. A plain browser gets a static chip.
+ * API (also spoken in the accessible name, never colour alone). In the desktop app a menu
+ * switches between this computer and the known remote instances (main relaunches the app) and
+ * adds one; in remote mode it reads "Remote: <name>" with a "Back to this computer" button
+ * beside it. A plain browser gets a static chip.
  */
 export function MachineSwitcher(): ReactNode {
   const t = useTranslations("remote");
@@ -41,28 +47,41 @@ export function MachineSwitcher(): ReactNode {
 
   // An offline remote has no identity, so the target's name keeps the chip labelled.
   const name = identity?.name ?? identity?.hostname ?? target?.name ?? "";
-  const tone = health.isSuccess ? "done" : "error";
+  const online = health.isSuccess;
+  const tone = online ? "done" : "error";
+  const remote = target?.mode === "remote";
+  const label = remote ? t("chip", { name }) : name;
+  const stateAria = t("stateAria", { label, state: t(online ? "online" : "offline") });
 
   if (!bridge) {
     return (
-      <Chip dot data-testid={MachineSwitcherTestId.Root} tone={tone}>
+      <Chip
+        dot
+        aria-label={stateAria}
+        data-testid={MachineSwitcherTestId.Root}
+        role="img"
+        tone={tone}
+      >
         {name}
       </Chip>
     );
   }
 
-  const remote = target?.mode === "remote";
+  // `"cancelled"` (the operator kept busy runs) stays silent; only a rejection is shown.
+  const pending = switchTo.isPending;
   const items: MenuButtonEntry[] = [
     {
       id: "local",
       label: t("thisComputer"),
       trailing: target?.localName ?? undefined,
+      disabled: pending,
       onSelect: () => switchTo.mutate(null),
     },
     ...(instances.data ?? []).map((instance) => ({
       id: `instance-${instance.instanceId}`,
       label: instance.name,
       trailing: t(instance.online ? "online" : "offline"),
+      disabled: pending,
       onSelect: () => switchTo.mutate(instance.instanceId),
     })),
     { id: "divider", divider: true },
@@ -74,37 +93,48 @@ export function MachineSwitcher(): ReactNode {
       <MenuButton
         ariaLabel={t("menuAria")}
         items={items}
-        renderTrigger={(props) => (
+        renderTrigger={(props, open) => (
           <Button
             {...props}
+            aria-label={stateAria}
             data-testid={MachineSwitcherTestId.Trigger}
             intent="ghost"
             onClick={() => {
+              // Probe the instances on open only, never on the closing click.
+              if (!open) void instances.refetch();
               props.onClick();
-              void instances.refetch();
             }}
             size="sm"
             title={t("menuAria")}
           >
-            <StatusDot
-              data-testid={MachineSwitcherTestId.Dot}
-              data-tone={tone}
-              size="75"
-              tone={tone}
-            />
-            {remote ? t("chip", { name }) : name}
+            <StatusDot size="75" tone={tone} />
+            {/* Capped width; the inner flex row makes the label a block so it gets the ellipsis. */}
+            <Container as="span" maxWidth={NAME_MAX_WIDTH} minWidth="0">
+              <Row as="span">
+                <Typography truncate as="span" type="body">
+                  {label}
+                </Typography>
+              </Row>
+            </Container>
           </Button>
         )}
       />
       {remote && (
         <Button
           data-testid={MachineSwitcherTestId.Back}
+          disabled={pending}
           intent="secondary"
+          loading={pending}
           onClick={() => switchTo.mutate(null)}
           size="sm"
         >
           {t("back")}
         </Button>
+      )}
+      {switchTo.isError && (
+        <Chip data-testid={MachineSwitcherTestId.Error} role="alert" tone="error">
+          {t("switchFailed")}
+        </Chip>
       )}
       {addOpen && <AddInstanceDialog open onClose={() => setAddOpen(false)} />}
     </Row>

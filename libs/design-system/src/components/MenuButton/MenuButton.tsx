@@ -83,6 +83,8 @@ export interface MenuButtonTriggerProps {
   "aria-controls": string;
   "aria-expanded": boolean;
   "aria-haspopup": "menu";
+  /** The explicit `ariaLabel`, when one was given; spread it to name the trigger. */
+  "aria-label": string | undefined;
   onClick: () => void;
   onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => void;
 }
@@ -94,7 +96,8 @@ export interface MenuButtonProps {
   size?: ButtonSize;
   /** Disables the trigger (and, transitively, the menu it would open). */
   disabled?: boolean;
-  /** Accessible name for the trigger. Defaults to "Actions". */
+  /** Accessible name for the trigger and the menu. Defaults to "Actions". A custom trigger
+   *  (`renderTrigger`) receives it only when set explicitly. */
   ariaLabel?: string;
   /** Glyph of the `"kebab"` trigger. Defaults to `dots`. */
   icon?: IconName;
@@ -137,7 +140,7 @@ export function MenuButton({
   intent = "ghost",
   size = "sm",
   disabled = false,
-  ariaLabel = "Actions",
+  ariaLabel,
   icon = "dots",
   linkComponent,
   variant = "kebab",
@@ -154,6 +157,7 @@ export function MenuButton({
   const baseId = useId();
   const Link = linkComponent ?? "a";
   const bordered = variant === "bordered";
+  const label = ariaLabel ?? "Actions";
 
   // Arrow-key navigation walks real rows only — dividers aren't selectable.
   const navigableIndices = items.reduce<number[]>((acc, entry, i) => {
@@ -276,6 +280,7 @@ export function MenuButton({
       "aria-controls": `${baseId}-menu`,
       "aria-expanded": open,
       "aria-haspopup": "menu",
+      "aria-label": ariaLabel,
       onClick: () => (open ? close() : openMenu()),
       onKeyDown: handleKeyDown,
     },
@@ -292,7 +297,7 @@ export function MenuButton({
           aria-controls={`${baseId}-menu`}
           aria-expanded={open}
           aria-haspopup="menu"
-          aria-label={ariaLabel}
+          aria-label={label}
           className={cn(
             // Secondary icon button at the md footprint, so it sits flush beside
             // md header actions (run-detail ··· in the design); filled while open.
@@ -314,7 +319,7 @@ export function MenuButton({
           aria-controls={`${baseId}-menu`}
           aria-expanded={open}
           aria-haspopup="menu"
-          aria-label={ariaLabel}
+          aria-label={label}
           data-testid={MenuButtonTestId.Trigger}
           disabled={disabled}
           icon={icon}
@@ -332,6 +337,7 @@ export function MenuButton({
           <MenuSurface
             scroll
             align="end"
+            aria-label={label}
             data-testid={MenuButtonTestId.Menu}
             id={`${baseId}-menu`}
             placement="fixed"

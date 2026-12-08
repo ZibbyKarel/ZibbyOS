@@ -6048,6 +6048,8 @@
     "online": "online",
     "offline": "offline",
     "menuAria": "Switch computer",
+    "stateAria": "{label} ({state})",
+    "switchFailed": "Couldn't switch.",
     "add": "Add instance…",
     "addTitle": "Add a ZibbyOS instance",
     "urlLabel": "API URL",
