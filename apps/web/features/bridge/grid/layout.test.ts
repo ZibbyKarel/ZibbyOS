@@ -105,6 +105,19 @@ describe("drag", () => {
     expect(get(m, "prs")).toMatchObject({ y: 0, h: 5 });
     expect(get(m, "issues").y).toBe(5);
   });
+  it("a downward drag frame by frame, then the final compact, never blocks or overlaps", () => {
+    const o = { x: 0, y: 0, w: 4, h: 2 };
+    let l = fromArr([
+      ["prs", 0, 0, 4, 2],
+      ["issues", 0, 2, 4, 2],
+      ["runs", 4, 0, 4, 3],
+    ]);
+    for (const dy of [1, 2, 3, 4, 3]) l = dragResize(l, "prs", o, 0, dy, "se");
+    const settled = compact(l);
+    expect(get(settled, "prs").h).toBe(5);
+    expect(get(settled, "issues").y).toBe(5);
+    expect(compact(settled)).toEqual(settled);
+  });
   it("never clamps a stored widget that is not resized", () => {
     const l = fromArr([
       ["prs", 0, 0, 2, 2],
