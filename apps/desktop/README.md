@@ -60,3 +60,7 @@ CI builds bake `~/Workspace/ZibbyOS` as the source checkout (expanded at runtime
 The app always starts its own API on **4333** and web on **4000**. The dev servers (`pnpm api:dev` on 3333, `pnpm web:dev` on 3000) can run at the same time. If 4333 or 4000 is taken, the app shows an error and quits. Only one instance owns background work: if a live instance on another port holds `data/.instance.lock`, the app refuses to start until that one is stopped. Start order matters: start ZibbyOS first, then the dev server, which then joins as secondary (a dev server started first takes the lock itself).
 
 Closing the window keeps ZibbyOS running in the Dock; Cmd+Q quits it and stops its servers.
+
+### Remote mode
+
+The app can drive another ZibbyOS instance over the tailnet instead of this Mac. Add the other instance's API URL and its instance token from the top-bar machine switcher; the token is checked against `GET /api/machine/identity` and stored encrypted with Keychain (`safeStorage`) in `~/Library/Application Support/ZibbyOS/remote-instances.json`. Switching relaunches the app. In remote mode it starts only the web on 4000 (no API, no instance lock, no canvas server) and Electron main adds the remote token as the `x-zibby-instance-token` header to requests for that exact origin. "Back to this computer" relaunches into local mode. Details: `docs/api/instance-auth.md`, section _Remote mode_.

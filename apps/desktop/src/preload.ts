@@ -9,12 +9,44 @@ export interface DesktopWebNavState {
   loading: boolean;
 }
 
+/** Mirrors `DesktopTarget` in main.ts and apps/web/state/desktopTarget.ts. Never holds a token. */
+export interface DesktopTarget {
+  mode: "local" | "remote";
+  apiUrl: string;
+  instanceId: string | null;
+  name: string | null;
+  localName: string | null;
+}
+
+export interface DesktopInstance {
+  instanceId: string;
+  name: string;
+  apiUrl: string;
+  online: boolean;
+  active: boolean;
+}
+
+export type DesktopAddInstanceResult =
+  | { ok: true; instanceId: string; name: string }
+  | { ok: false; error: "url" | "token" | "unreachable" | "storage" | "self" };
+
 /**
  * The one bridge the web UI gets into the app: the top-bar Upgrade button runs the
  * same updater as the app menu's "Check for Updates…", and `web` drives the chat side-panel
  * browser. Read in apps/web as `window.zibbyDesktop` (absent in a plain browser).
  */
 contextBridge.exposeInMainWorld("zibbyDesktop", {
+  /** Read once, synchronously, so the web's API_URL can stay a module constant. */
+  target: ipcRenderer.sendSync("zibby:target") as DesktopTarget | null,
+  /** Remote mode (todo-40). The token passes to main once, on add, and never comes back. */
+  instances: {
+    list: (): Promise<DesktopInstance[]> => ipcRenderer.invoke("zibby:instances-list"),
+    add: (apiUrl: string, token: string): Promise<DesktopAddInstanceResult> =>
+      ipcRenderer.invoke("zibby:instances-add", apiUrl, token),
+    /** Relaunches the app into that instance; null is this computer. */
+    switchTo: (instanceId: string | null): Promise<"cancelled" | "switching"> =>
+      ipcRenderer.invoke("zibby:instances-switch", instanceId),
+  },
   checkForUpdates: (): Promise<void> => ipcRenderer.invoke("zibby:check-for-updates"),
   /** Settings → Updates: download and install straight away, no Update/Later question. */
   installUpdate: (): Promise<void> => ipcRenderer.invoke("zibby:install-update"),

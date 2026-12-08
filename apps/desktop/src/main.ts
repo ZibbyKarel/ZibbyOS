@@ -1,7 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { createWriteStream, mkdirSync } from "node:fs";
 import path from "node:path";
-import { BrowserWindow, Menu, app, dialog, ipcMain, session } from "electron";
+import { BrowserWindow, Menu, app, dialog, ipcMain, safeStorage, session } from "electron";
 import {
   API_BASE_URL,
   API_HEALTH_URL,
@@ -20,6 +20,18 @@ import { openLocalPath } from "./openPath";
 import { installPermissionHandlers } from "./permissions";
 import { apiEntry, instanceLockFile, logDir, readBuildInfo, webServerEntry } from "./paths";
 import {
+  type RemoteStore,
+  type TokenCodec,
+  activeInstance,
+  installRemoteAuth,
+  loadRemoteStore,
+  normalizeApiUrl,
+  saveRemoteStore,
+  upsertInstance,
+  verifyInstance,
+} from "./remote";
+import {
+  isHealthy,
   isPortTaken,
   killChild,
   resolveLoginShellPath,
@@ -27,6 +39,7 @@ import {
   waitForHealthy,
 } from "./processes";
 import { checkForUpdates, startUpdateChecks } from "./updater";
+import { fetchBusyRunCount } from "./updater/activeRuns";
 import { attachWebView } from "./webView";
 
 // app.getPath('userData') otherwise derives from package.json's "name"
@@ -42,6 +55,37 @@ let findInWindow: ((command: FindCommand) => void) | undefined;
 let quitting = false;
 
 const WEB_ORIGIN = `http://localhost:${WEB_PORT}`;
+
+/** What the web points at, read synchronously by the preload. Never carries a token. */
+interface DesktopTarget {
+  mode: "local" | "remote";
+  apiUrl: string;
+  instanceId: string | null;
+  name: string | null;
+  localName: string | null;
+}
+
+let target: DesktopTarget = {
+  mode: "local",
+  apiUrl: API_BASE_URL,
+  instanceId: null,
+  name: null,
+  localName: null,
+};
+let remoteStore: RemoteStore = { active: null, local: null, instances: [] };
+/** This machine's instance token (local mode only), for the busy-run check before a switch. */
+let localToken: string | null = null;
+
+const remoteStoreFile = (): string => path.join(app.getPath("userData"), "remote-instances.json");
+
+/** safeStorage (Keychain) ciphertext as base64. Throws when encryption is unavailable. */
+const tokenCodec: TokenCodec = {
+  encrypt: (s) => safeStorage.encryptString(s).toString("base64"),
+  decrypt: (s) => safeStorage.decryptString(Buffer.from(s, "base64")),
+};
+
+const fromWeb = (event: { senderFrame?: { url: string } | null }): boolean =>
+  Boolean(event.senderFrame?.url.startsWith(`${WEB_ORIGIN}/`));
 
 /** The API may wait on iCloud to re-download evicted recipes/vault files before it listens. */
 const API_STARTUP_TIMEOUT_MS = 600_000;
@@ -72,7 +116,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("second-instance", () => {
     if (!mainWindow) {
       // Window closed but the app (and its servers) still running in the Dock.
-      if (apiChild && webChild) createWindow();
+      if (serversUp()) createWindow();
       return;
     }
     if (mainWindow.isMinimized()) mainWindow.restore();
@@ -80,6 +124,11 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(bootstrap).catch(onFatalStartupError);
+}
+
+/** Local mode needs both children; remote mode runs only the web. */
+function serversUp(): boolean {
+  return Boolean(webChild && (apiChild || target.mode === "remote"));
 }
 
 async function bootstrap(): Promise<void> {
@@ -92,6 +141,21 @@ async function bootstrap(): Promise<void> {
       }),
     ),
   );
+
+  remoteStore = loadRemoteStore(remoteStoreFile());
+  const remote = activeInstance(remoteStore, tokenCodec);
+  const localName = remoteStore.local?.name ?? null;
+  if (remote) {
+    target = {
+      mode: "remote",
+      apiUrl: remote.apiUrl,
+      instanceId: remote.instanceId,
+      name: remote.name,
+      localName,
+    };
+    await bootstrapRemote(remote);
+    return;
+  }
 
   const owner = findForeignOwner(readLockFile(instanceLockFile()), API_PORT, isPidAlive);
   if (owner) {
@@ -169,6 +233,7 @@ async function bootstrap(): Promise<void> {
   // POST /api/instance-auth/session sets (name, Path=/api, HttpOnly, Strict, no domain), or
   // the browser keeps two. The raw hex token needs no encoding.
   const token = readInstanceToken();
+  localToken = token;
   if (token) {
     await session.defaultSession.cookies
       .set({
@@ -185,9 +250,69 @@ async function bootstrap(): Promise<void> {
     console.warn("[desktop] no instance token found; the web app will show the Unlock screen");
   }
 
+  // Remember who this machine is, so remote mode can name it and refuse adding itself.
+  if (token) {
+    const me = await verifyInstance(API_BASE_URL, token);
+    if (me.ok) {
+      remoteStore = { ...remoteStore, local: { instanceId: me.instanceId, name: me.name } };
+      try {
+        saveRemoteStore(remoteStoreFile(), remoteStore);
+      } catch (err) {
+        console.warn(`[desktop] remote store not saved: ${String(err)}`);
+      }
+    }
+  }
+  target = {
+    mode: "local",
+    apiUrl: API_BASE_URL,
+    instanceId: remoteStore.local?.instanceId ?? null,
+    name: remoteStore.local?.name ?? null,
+    localName: remoteStore.local?.name ?? null,
+  };
+
   closeSplash();
   createWindow();
   startUpdateChecks({ apiBaseUrl: API_BASE_URL, instanceToken: token ?? undefined });
+}
+
+/**
+ * Remote mode: no lock, no API, no canvas server. Only the local web runs, pointed at the
+ * remote API, and main injects the remote token as a header (installRemoteAuth).
+ */
+async function bootstrapRemote(remote: { apiUrl: string; token: string }): Promise<void> {
+  if (await isPortTaken(WEB_PORT)) {
+    fatal(
+      "ZibbyOS can't start",
+      `Port ${WEB_PORT} is already in use. Probably a second copy of ZibbyOS is running or a stale process was left behind. Quit it and try again.`,
+    );
+    return;
+  }
+
+  showSplash();
+  const loginShellPath = await resolveLoginShellPath();
+  webChild = spawnNodeChild(webServerEntry(), {
+    ...process.env,
+    PATH: loginShellPath,
+    PORT: String(WEB_PORT),
+    HOSTNAME: "localhost",
+  });
+  pipeChildLogs(webChild, "web");
+
+  const webReady = await waitForHealthy(WEB_HEALTH_URL, {
+    timeoutMs: WEB_STARTUP_TIMEOUT_MS,
+    intervalMs: 500,
+  });
+  if (!webReady) {
+    onStartupTimeout("web app", WEB_PORT);
+    return;
+  }
+
+  installRemoteAuth(session.defaultSession, remote.apiUrl, remote.token, WEB_ORIGIN);
+  closeSplash();
+  createWindow();
+  // Unchanged on purpose: nothing listens on the local API, so an update installs at once.
+  // It must never get the remote URL or token.
+  startUpdateChecks({ apiBaseUrl: API_BASE_URL });
 }
 
 function pipeChildLogs(child: ChildProcess, label: "api" | "web"): void {
@@ -221,13 +346,18 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
-    title: "ZibbyOS",
+    title: windowTitle(),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
       // Compiled next to main.js (dist/preload.js) — exposes window.zibbyDesktop.
       preload: path.join(__dirname, "preload.js"),
     },
+  });
+  // The page <title> is a static "ZibbyOS"; main names the machine instead.
+  mainWindow.on("page-title-updated", (event) => {
+    event.preventDefault();
+    mainWindow?.setTitle(windowTitle());
   });
   mainWindow.on("closed", () => {
     mainWindow = undefined;
@@ -239,10 +369,15 @@ function createWindow(): void {
     else if (direction === "right") navigate("forward");
   });
   findInWindow = attachFindBar(mainWindow);
-  routeExternalLinks(mainWindow, WEB_ORIGIN, new URL(API_BASE_URL).origin);
+  routeExternalLinks(mainWindow, WEB_ORIGIN, new URL(target.apiUrl).origin);
   guardCanvasFrames(mainWindow, CANVAS_PORT);
   attachWebView(mainWindow);
   void mainWindow.loadURL(`${WEB_ORIGIN}/`);
+}
+
+function windowTitle(): string {
+  if (target.mode === "remote") return `ZibbyOS — Remote: ${target.name ?? ""}`;
+  return target.name ? `ZibbyOS — ${target.name}` : "ZibbyOS";
 }
 
 function fatal(title: string, message: string): void {
@@ -281,8 +416,117 @@ ipcMain.handle("zibby:install-update", (event) => {
 // path passes the same home-only policy as the API's file registry (openPath.ts).
 ipcMain.handle("zibby:open-path", (event, p: unknown) => {
   if (!event.senderFrame?.url.startsWith(`${WEB_ORIGIN}/`)) return "not allowed";
+  // Remote paths are on the other machine; opening them here would hit the wrong file.
+  if (target.mode === "remote") return "not allowed";
   return openLocalPath(p, app.getPath("home"));
 });
+
+// Remote mode (todo-40). The preload reads the target synchronously at load, so every path
+// must set returnValue or the renderer freezes.
+ipcMain.on("zibby:target", (event) => {
+  event.returnValue = fromWeb(event) ? { ...target } : null;
+});
+
+ipcMain.handle("zibby:instances-list", async (event) => {
+  if (!fromWeb(event)) return [];
+  return Promise.all(
+    remoteStore.instances.map(async (i) => ({
+      instanceId: i.instanceId,
+      name: i.name,
+      apiUrl: i.apiUrl,
+      online: await isHealthy(`${i.apiUrl}/api/health`, 1500),
+      active: target.mode === "remote" && target.instanceId === i.instanceId,
+    })),
+  );
+});
+
+type AddResult =
+  | { ok: true; instanceId: string; name: string }
+  | { ok: false; error: "url" | "token" | "unreachable" | "storage" | "self" };
+
+ipcMain.handle(
+  "zibby:instances-add",
+  async (event, rawUrl: unknown, rawToken: unknown): Promise<AddResult> => {
+    if (!fromWeb(event)) return { ok: false, error: "url" };
+    const apiUrl = typeof rawUrl === "string" ? normalizeApiUrl(rawUrl) : null;
+    if (!apiUrl) return { ok: false, error: "url" };
+    const token = typeof rawToken === "string" ? rawToken.trim() : "";
+    if (!token) return { ok: false, error: "token" };
+    // Never store plaintext, and never send the token anywhere we can't keep it.
+    if (!safeStorage.isEncryptionAvailable()) return { ok: false, error: "storage" };
+    const verified = await verifyInstance(apiUrl, token);
+    if (!verified.ok) return verified;
+    if (verified.instanceId === remoteStore.local?.instanceId) return { ok: false, error: "self" };
+    try {
+      const next = upsertInstance(
+        remoteStore,
+        { instanceId: verified.instanceId, name: verified.name, apiUrl, token },
+        tokenCodec,
+      );
+      saveRemoteStore(remoteStoreFile(), next);
+      remoteStore = next;
+    } catch (err) {
+      console.warn(`[desktop] remote instance not stored: ${String(err)}`);
+      return { ok: false, error: "storage" };
+    }
+    if (target.mode === "remote" && target.instanceId === verified.instanceId) {
+      installRemoteAuth(session.defaultSession, apiUrl, token, WEB_ORIGIN);
+    }
+    return { ok: true, instanceId: verified.instanceId, name: verified.name };
+  },
+);
+
+ipcMain.handle(
+  "zibby:instances-switch",
+  async (event, rawId: unknown): Promise<"cancelled" | "switching"> => {
+    if (!fromWeb(event)) return "cancelled";
+    const id = typeof rawId === "string" ? rawId : null;
+    if (rawId !== null && id === null) return "cancelled";
+    const current = target.mode === "remote" ? target.instanceId : null;
+    if (id === current) return "cancelled";
+    // Only switch to an instance whose token still decrypts; otherwise boot would fall back.
+    if (id !== null && !activeInstance({ ...remoteStore, active: id }, tokenCodec)) {
+      return "cancelled";
+    }
+    if (target.mode === "local" && !(await confirmLeavingLocal())) return "cancelled";
+    try {
+      remoteStore = { ...remoteStore, active: id };
+      saveRemoteStore(remoteStoreFile(), remoteStore);
+    } catch (err) {
+      console.warn(`[desktop] remote switch not saved: ${String(err)}`);
+      return "cancelled";
+    }
+    app.relaunch();
+    app.quit(); // before-quit stops the children
+    return "switching";
+  },
+);
+
+/** The relaunch stops this machine's API, so busy (or unknown) runs need a yes. */
+async function confirmLeavingLocal(): Promise<boolean> {
+  let busy: number | null;
+  try {
+    busy = await fetchBusyRunCount(API_BASE_URL, localToken ?? undefined);
+  } catch {
+    busy = null;
+  }
+  if (busy === 0) return true;
+  const opts = {
+    type: "warning" as const,
+    buttons: ["Switch Anyway", "Cancel"],
+    defaultId: 1,
+    cancelId: 1,
+    message: busy === null ? "Runs may be active" : `${busy} run(s) active`,
+    detail:
+      busy === null
+        ? "ZibbyOS couldn't check for active runs. Switching restarts the app and stops this computer's API, which interrupts any run in progress."
+        : "Switching restarts the app and stops this computer's API, which interrupts these runs.",
+  };
+  const { response } = mainWindow
+    ? await dialog.showMessageBox(mainWindow, opts)
+    : await dialog.showMessageBox(opts);
+  return response === 0;
+}
 
 // Standard macOS behaviour: closing the window keeps the app (and its
 // servers) running in the Dock. Cmd+Q quits.
@@ -291,7 +535,7 @@ app.on("window-all-closed", () => {
 });
 
 app.on("activate", () => {
-  if (!mainWindow && apiChild && webChild) createWindow();
+  if (!mainWindow && serversUp()) createWindow();
 });
 
 app.on("before-quit", (event) => {

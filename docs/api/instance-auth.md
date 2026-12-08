@@ -96,6 +96,49 @@ device.
 - **`ZIBBY_INSTANCE_TOKEN` set.** The env value wins over the file. Change or unset it for
   both the packaged and the dev API, then restart.
 
+## Remote mode (todo-40)
+
+The desktop app can point its local web (`localhost:4000`) at another instance's API
+over the tailnet. Main lives in `apps/desktop/src/main.ts`, the pure logic in
+`apps/desktop/src/remote.ts`.
+
+- **Header injection, not a cookie.** Electron main adds `x-zibby-instance-token` in
+  `session.defaultSession.webRequest.onBeforeSendHeaders` (filter `<origin>/*`). The token
+  never reaches renderer JS or localStorage. A `SameSite=None` cookie would need `Secure`
+  (it fails on plain `http://100.x:3333`) and would ride on foreign frames' requests. The
+  side-panel browser runs on the `zibby-web` partition and never gets the header.
+- **Injection rule** (`shouldInjectToken`). Only when the request origin equals the remote
+  origin exactly (no prefix match, so another port or `host.evil.com` never matches; a
+  redirect elsewhere changes the origin), and then only for:
+  - a top-level `GET` navigation (these only happen in the guarded API window, because
+    the main window reroutes them there), or
+  - a request whose frame origin is `http://localhost:4000` or the remote origin. A
+    `subFrame` load additionally has to be a `GET`, so a foreign frame's form POST into a
+    remote iframe goes out without the token.
+- **Store.** `userData/remote-instances.json`, mode 0600:
+  `{ active, local: { instanceId, name }, instances: [{ instanceId, name, apiUrl, token }] }`.
+  `token` is `safeStorage` (Keychain) ciphertext as base64. When encryption is not
+  available, adding an instance fails with `"storage"`; plaintext is never written. A token
+  that no longer decrypts boots the app in local mode.
+- **Adding.** The URL is reduced to its origin (http/https only, no userinfo). Main checks
+  `GET <origin>/api/machine/identity` with the header, `redirect: "error"` and a 5 s
+  timeout: 401 means a wrong token, anything else that is not an identity body means
+  unreachable, and this machine's own id is refused as `"self"`. Re-adding the same
+  instance overwrites it by `instanceId`.
+- **Switching relaunches the app.** `active` is written, then `app.relaunch()`. In remote
+  mode the app takes no lock and starts no API or canvas server, only the web. Leaving
+  local mode asks first when runs are busy or the count is unknown, because the relaunch
+  stops this machine's API. `active` persists, so the app reopens in the mode it quit in.
+  The updater keeps checking the local `http://localhost:4333` in both modes.
+- **Remote mode turns off host-bound features.** `zibby:open-path` is refused in main.
+- **CORS.** The packaged API already allows `http://localhost:4000` with credentials. A
+  remote that is a dev API (`pnpm api:dev`) needs `http://localhost:4000` added to
+  `CORS_ORIGIN` in `apps/api/.env`.
+- **Exposing an instance on the tailnet.** On the remote Mac:
+  `tailscale serve --bg --https=8443 http://localhost:4333`, then add
+  `https://<host>.<tailnet>.ts.net:8443` with that Mac's token (Settings → Access &
+  notifications → Copy token).
+
 ## Not covered
 
 - **`/docs` (swagger) stays open.** It is express middleware outside the Nest guards and
