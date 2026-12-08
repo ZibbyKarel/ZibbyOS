@@ -129,7 +129,8 @@ describe("SystemConfigStore", () => {
       expect(parse({ type: "incidents" }).success).toBe(false);
       expect(parse({ x: 12 }).success).toBe(false);
       expect(parse({ x: -1 }).success).toBe(false);
-      expect(parse({ w: 1 }).success).toBe(false);
+      expect(parse({ w: 0 }).success).toBe(false);
+      expect(parse({ w: 1, h: 1 }).success).toBe(true);
       expect(parse({ w: 13 }).success).toBe(false);
     });
   });
