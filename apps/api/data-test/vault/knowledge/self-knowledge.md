@@ -47,7 +47,9 @@ _Generated: 2026-11-27T14:22:54.346Z_
 
 <!-- AUTO:GATES:START -->
 
-## Gate rules (22)
+## Gate rules — defaults (22)
+
+_The root defaults; a company, team or project may set its own autonomy actions on `/governance/autonomy`._
 
 ### System rules (22)
 
