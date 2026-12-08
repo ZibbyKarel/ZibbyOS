@@ -105,3 +105,25 @@ describe("summaryLine", () => {
     expect(summaryLine(md, 3)).toBe("Do…");
   });
 });
+
+describe("planner run (plain text + <goal-plan> block, no tools)", () => {
+  const PLAN_LOG = [
+    "Ověření selhalo, zkouším znovu.",
+    "",
+    "<goal-plan>",
+    '{"plan":"## Plán\n1. Nasadit","reasoning":"krok selhal"}',
+    "</goal-plan>",
+  ].join("\n");
+  it("keeps the plan block in the summary body", () => {
+    const body = summaryBody(
+      buildAgentRunSummary({ agentId: "goal-planner", status: "done" }, null, PLAN_LOG),
+    );
+    expect(body).toContain("<goal-plan>");
+    expect(body).toContain("Nasadit");
+  });
+  it("an empty done log stays the unwritten placeholder", () => {
+    expect(
+      summaryBody(buildAgentRunSummary({ agentId: "goal-planner", status: "done" }, null, "")),
+    ).toBe("");
+  });
+});

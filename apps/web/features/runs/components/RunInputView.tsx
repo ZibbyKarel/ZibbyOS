@@ -20,16 +20,23 @@ export function attachmentOpenHref(attachmentSetId: string, name: string): strin
   return `${API_URL}/api/tasks/attachments/${attachmentSetId}/${encodeURIComponent(name)}`;
 }
 
-/** The INPUT view: the task text as escaped markdown (mentions highlighted as typed), then its attachments (openable when the run has a set id). */
+/** The INPUT view: the task text, else the agent run prompt, as escaped markdown (mentions highlighted as typed), then its attachments (openable when the run has a set id). */
 export function RunInputView({ run }: RunInputViewProps) {
   const t = useTranslations("tasks.attachments");
   const attachments = run.attachments ?? [];
   const setId = run.attachmentSetId;
   const highlight = useMentionHighlighter();
+  // Planner runs are synthetic agent runs with no task record: fall back to their prompt.
+  // Workflow/loop prompts are progress strings ("fáze: X", "iterace N"), never input.
+  const text = run.taskText || (run.kind === "agent" ? run.prompt : "");
   return (
     <Container data-testid={RunInputViewTestId.Root} maxWidth="760px">
       <Stack gap="150">
-        {run.taskText && <Markdown escapeHtml highlight={highlight} source={run.taskText} />}
+        {text && (
+          <Container maxHeight="480px" overflow="auto">
+            <Markdown escapeHtml highlight={highlight} source={text} />
+          </Container>
+        )}
         {attachments.length > 0 && (
           <Stack gap="75">
             <Divider />

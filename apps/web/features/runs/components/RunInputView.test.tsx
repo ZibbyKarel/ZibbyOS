@@ -65,4 +65,37 @@ describe("RunInputView", () => {
     const marks = screen.getAllByTestId(MarkdownTestId.Mark);
     expect(marks.map((m) => m.textContent)).toEqual(["@Builder", "#zibby"]);
   });
+
+  it("shows nothing for a loop run whose prompt is just 'iterace N'", () => {
+    render(
+      <RunInputView run={{ ...run, kind: "loop", taskText: undefined, prompt: "iterace 3" }} />,
+    );
+    expect(screen.queryByTestId(MarkdownTestId.Root)).not.toBeInTheDocument();
+  });
+
+  const planner: RunView = { ...run, kind: "agent", taskText: undefined, prompt: "PLAN IT" };
+
+  it("shows the run prompt when there is no task text", () => {
+    render(<RunInputView run={planner} />);
+    expect(screen.getByTestId(RunInputViewTestId.Root)).toHaveTextContent("PLAN IT");
+  });
+
+  it("prefers taskText over prompt", () => {
+    render(<RunInputView run={{ ...planner, taskText: "TASK TEXT" }} />);
+    const root = screen.getByTestId(RunInputViewTestId.Root);
+    expect(root).toHaveTextContent("TASK TEXT");
+    expect(root).not.toHaveTextContent("PLAN IT");
+  });
+
+  it("escapes html in the prompt", () => {
+    render(<RunInputView run={{ ...planner, prompt: "<b>x</b>" }} />);
+    const root = screen.getByTestId(RunInputViewTestId.Root);
+    expect(root.querySelector("b")).toBeNull();
+    expect(root).toHaveTextContent("<b>x</b>");
+  });
+
+  it("does not show a workflow's progress prompt", () => {
+    render(<RunInputView run={{ ...planner, kind: "workflow", prompt: "fáze: build" }} />);
+    expect(screen.getByTestId(RunInputViewTestId.Root)).not.toHaveTextContent("fáze");
+  });
 });

@@ -181,6 +181,20 @@ describe("RunOutputView summary", () => {
     expect(screen.queryByTestId(RunOutcomeBadgeTestId.Root)).not.toBeInTheDocument();
   });
 
+  it("falls back to the one-line outcome when summary.md is only the placeholder", () => {
+    artifacts.byName["summary.md"] =
+      "---\nstatus: done\n---\n\n## Summary\n\n_No run summary was written._\n";
+    const agent: RunView = {
+      ...base,
+      kind: "agent",
+      taskOutputKind: "file",
+      taskOutcomeSummary: "Planned 3 steps",
+    };
+    render(<RunOutputView mode="done" onContinueTask={() => {}} run={agent} />);
+    expect(screen.queryByTestId(RunOutputViewTestId.Summary)).not.toBeInTheDocument();
+    expect(screen.getByTestId(RunOutputViewTestId.Root)).toHaveTextContent("Planned 3 steps");
+  });
+
   it("falls back to the plain output view when there is no summary (old run)", () => {
     render(<RunOutputView mode="done" onContinueTask={() => {}} run={base} />);
     expect(screen.queryByTestId(RunOutputViewTestId.Summary)).not.toBeInTheDocument();

@@ -114,8 +114,11 @@ export function RunOutputView({ run, mode, onOpenFolder, onContinueTask }: RunOu
     (workflow || run.kind === "agent") &&
       (mode === "done" || mode === "stopped" || mode === "error"),
   );
-  const summary = summaryFile?.content ? parseRunSummary(summaryFile.content) : undefined;
-  const outcome = summary?.outcome ?? run.runOutcome;
+  const parsed = summaryFile?.content ? parseRunSummary(summaryFile.content) : undefined;
+  // An empty body (the "no summary" placeholder) falls back to the one-line outcome.
+  const bodyText = parsed?.body.replace(/^##\s*Summary\s*/, "").trim();
+  const summary = bodyText && bodyText !== "_No run summary was written._" ? parsed : undefined;
+  const outcome = parsed?.outcome ?? run.runOutcome;
   const { data: files } = useTaskRunFilesQuery(run.runId, kind === "folder" && workflow);
 
   const { data: changes } = useTaskRunChangesQuery(
