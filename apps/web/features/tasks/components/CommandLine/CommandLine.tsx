@@ -232,7 +232,7 @@ export interface CommandLineProps {
   onInjectedTextConsumed?: () => void;
   /**
    * Files produced OUTSIDE the attach control — e.g. dropped anywhere on the page — uploaded
-   * exactly like the attach button's picks (same mutation, same mutation: the files are
+   * exactly like the attach button's picks (same mutation; the files are
    * ADDED to the already-attached ones). One-shot like `injectedText`: `onInjectedFilesConsumed` fires right after.
    * Ignored unless `showAttach`.
    */
