@@ -87,6 +87,26 @@ describe("GoalDirectorStore", () => {
     expect(res).toHaveLength(2);
   });
 
+  it("resetVerdicts clears passes, evidence and checkedAt but keeps text and verify", async () => {
+    await store.defineCriteria("g", "_", [
+      { id: "a", text: "A", verify: { kind: "operator", spec: "ask" } },
+      { id: "b", text: "B", verify: { kind: "judge", spec: "check" } },
+    ]);
+    await store.recordVerdicts(
+      "g",
+      "_",
+      [{ id: "a", passes: true, evidence: "ok" }],
+      "2026-01-01T00:00:00.000Z",
+    );
+    expect(await store.resetVerdicts("g", "_")).toBe(2);
+    const after = await store.readCriteria("g", "_");
+    expect(after).toEqual([
+      { id: "a", text: "A", verify: { kind: "operator", spec: "ask" }, passes: false },
+      { id: "b", text: "B", verify: { kind: "judge", spec: "check" }, passes: false },
+    ]);
+    expect(await store.resetVerdicts("g", "other")).toBe(0);
+  });
+
   it("reads an empty ledger and truncates an oversized one with a marker", async () => {
     expect(await store.readLedger("g", "_")).toBe("");
     await store.writeLedger("g", "_", "hello");

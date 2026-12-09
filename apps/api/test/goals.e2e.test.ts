@@ -6,6 +6,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { GoalDirectorStore } from "../src/goals/goal-director.store";
 import { GoalStateStore } from "../src/goals/goal-state.store";
 import { withOperator } from "./operator-token";
 
@@ -223,6 +224,34 @@ describe("Goals API (e2e)", () => {
       expect(after.journal[0]).toMatchObject({ kind: "operator", text: "use staging" });
       const goal = (await http().get(`${BASE}/dir`).expect(200)).body;
       expect((await states.read("dir", goal.createdAt)).instances._?.fingerprint).toBeUndefined();
+    });
+
+    it("operator verdicts: only operator criteria; all passed finishes the instance", async () => {
+      const dirs = app.get(GoalDirectorStore);
+      await dirs.defineCriteria("dir", "_", [
+        { id: "op", text: "Operator", verify: { kind: "operator", spec: "look" } },
+        { id: "j", text: "Judge", verify: { kind: "judge", spec: "check" } },
+      ]);
+      const url = (c: string) => `${view}/criteria/${c}/verdict`;
+      await http().post(url("op")).send({}).expect(422);
+      await http().post(url("j")).send({ passes: true }).expect(422);
+      await http().post(url("zz")).send({ passes: true }).expect(404);
+      await http()
+        .post(`${BASE}/nope/instances/_/director/criteria/op/verdict`)
+        .send({ passes: true })
+        .expect(404);
+      const first = await http()
+        .post(url("op"))
+        .send({ passes: true, evidence: "seen" })
+        .expect(200);
+      expect(first.body.criteria[0]).toMatchObject({ id: "op", passes: true, evidence: "seen" });
+      expect(first.body.journal[0]).toMatchObject({ kind: "verify" });
+      expect(first.body.journal[0].text).toContain("operator:");
+      const goal = (await http().get(`${BASE}/dir`).expect(200)).body;
+      expect((await states.read("dir", goal.createdAt)).instances._?.status).toBe("waiting");
+      await dirs.recordVerdicts("dir", "_", [{ id: "j", passes: true }], new Date().toISOString());
+      await http().post(url("op")).send({ passes: true }).expect(200);
+      expect((await states.read("dir", goal.createdAt)).instances._?.status).toBe("done");
     });
 
     it("deleting the goal removes its director files", async () => {

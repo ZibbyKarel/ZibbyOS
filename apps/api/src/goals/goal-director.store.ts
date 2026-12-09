@@ -185,6 +185,27 @@ export class GoalDirectorStore {
     });
   }
 
+  /**
+   * A new cadence cycle: every criterion starts unmet again (text and verify stay; passes,
+   * evidence and checkedAt clear). Returns how many criteria there are.
+   */
+  resetVerdicts(goalId: string, inst: string): Promise<number> {
+    return this.lock(goalId, async () => {
+      const criteria = await this.readCriteria(goalId, inst);
+      if (criteria.length === 0) return 0;
+      const next = criteria.map((c) => ({
+        id: c.id,
+        text: c.text,
+        verify: c.verify,
+        passes: false,
+      }));
+      if (JSON.stringify(next) !== JSON.stringify(criteria)) {
+        await this.writeCriteria(this.dirOf(goalId, inst), next);
+      }
+      return next.length;
+    });
+  }
+
   // ---- ledger ----
 
   async readLedger(goalId: string, inst: string): Promise<string> {

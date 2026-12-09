@@ -657,6 +657,15 @@ newest first), session }`; 404 for an unknown goal or instance.
   `{ ok: true }`. The note is journaled (kind `operator`), queued in `session.pendingOperatorNotes`
   (last 20) and the instance is woken (`GoalStateStore.wakeInstance`: fingerprint cleared, only that
   instance). 404 unknown goal/instance, 422 invalid body.
+- `POST /api/goals/:id/instances/:instance/director/criteria/:criterionId/verdict` with
+  `{ passes, evidence? }` is the operator's verdict on an `operator` criterion; answers 200 with the
+  updated director view. 404 unknown goal/instance/criterion, 422 invalid body or a criterion whose
+  `verify.kind` is not `operator`. It writes `GoalDirectorStore.recordVerdicts`, journals a `verify`
+  line ("operator: ..."), and when every criterion then passes finishes the instance
+  (`GoalEngineService.markDirectorDone`, reached through the lazy `GOAL_DIRECTOR_ENGINE` port because
+  the controller's module is upstream of the engine); otherwise it wakes the instance.
+- A new cycle of a cadence goal resets every criterion to unmet (`GoalDirectorStore.resetVerdicts`:
+  text and verify stay, passes/evidence/checkedAt clear) and journals "Nový cyklus: kritéria resetována".
 - Deleting a goal also removes its director files (`GoalDirectorStore.removeGoal`).
 
 ### Turn lifecycle

@@ -315,6 +315,25 @@ describe("GoalDirectorService", () => {
     expect((await store.readJournal("g", "_")).length).toBeGreaterThan(0);
   });
 
+  it("resetCycle resets criteria verdicts and journals it", async () => {
+    await store.defineCriteria("g", "_", [
+      { id: "a", text: "A", verify: { kind: "operator", spec: "ask" } },
+    ]);
+    await store.recordVerdicts(
+      "g",
+      "_",
+      [{ id: "a", passes: true, evidence: "e" }],
+      NOW.toISOString(),
+    );
+    await service.resetCycle("g", "_");
+    expect((await store.readCriteria("g", "_"))[0]).toMatchObject({ id: "a", passes: false });
+    expect((await store.readCriteria("g", "_"))[0]?.evidence).toBeUndefined();
+    expect((await store.readJournal("g", "_"))[0]).toMatchObject({
+      kind: "turn",
+      text: "Nový cyklus: kritéria resetována",
+    });
+  });
+
   it("delivers operator notes once and clears exactly those", async () => {
     await store.updateSession("g", "_", (s) => {
       s.pendingOperatorNotes = ["use the staging db"];

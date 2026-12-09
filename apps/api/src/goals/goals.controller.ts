@@ -1,8 +1,10 @@
 import { Controller } from "@nestjs/common";
+import { ModuleRef } from "@nestjs/core";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
 import {
   CreateGoalSchema,
   type Goal,
+  GoalCriterionVerdictInputSchema,
   GoalDirectorNoteInputSchema,
   type GoalStateView,
   MERGE_GRANT_MAX_HOURS,
@@ -16,6 +18,7 @@ import { OperatorTokenService } from "../approvals/operator-token.service";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { makeErrorMapper } from "../shared/http/error-mapping";
 import { GoalDirectorStore } from "./goal-director.store";
+import { GOAL_DIRECTOR_ENGINE, type GoalDirectorEnginePort } from "./goal-director.port";
 import { GoalStateStore } from "./goal-state.store";
 import {
   GoalConflictError,
@@ -66,7 +69,20 @@ export class GoalsController {
     private readonly tokens: OperatorTokenService,
     private readonly projects: ProjectsStorageService,
     private readonly directors: GoalDirectorStore,
+    private readonly moduleRef: ModuleRef,
   ) {}
+
+  /**
+   * The engine lives in `GoalEngineModule`, which imports this module: resolved lazily by its
+   * class token (same pattern as the `zibby-run` MCP controller), `null` when it is not booted.
+   */
+  private engine(): GoalDirectorEnginePort | null {
+    try {
+      return this.moduleRef.get<GoalDirectorEnginePort>(GOAL_DIRECTOR_ENGINE, { strict: false });
+    } catch {
+      return null;
+    }
+  }
 
   /** The goal and the named instance must exist (else 404 through the error mapper). */
   private async requireInstance(id: string, instance: string): Promise<Goal> {
@@ -211,6 +227,56 @@ export class GoalsController {
           if (errors.isMissing(error)) {
             return errors.notFound(id);
           }
+          throw error;
+        }
+      },
+
+      setGoalCriterionVerdict: async ({ params: { id, instance, criterionId }, body }) => {
+        try {
+          const goal = await this.requireInstance(id, instance);
+          const parsed = GoalCriterionVerdictInputSchema.safeParse(body);
+          if (!parsed.success) return unprocessable(parsed.error.issues[0]?.message);
+          const criteria = await this.directors.readCriteria(id, instance);
+          const criterion = criteria.find((c) => c.id === criterionId);
+          if (!criterion) return errors.notFound(`${id}/${instance}/${criterionId}`);
+          if (criterion.verify.kind !== "operator") {
+            return unprocessable("only operator criteria can be decided by the operator");
+          }
+          const { passes, evidence } = parsed.data;
+          const after = await this.directors.recordVerdicts(
+            id,
+            instance,
+            [{ id: criterionId, passes, ...(evidence ? { evidence } : {}) }],
+            new Date().toISOString(),
+          );
+          const session = await this.directors.readSession(id, instance);
+          const allPass = after.length > 0 && after.every((c) => c.passes);
+          await this.directors.appendJournal(id, instance, {
+            ts: new Date().toISOString(),
+            turn: session.turn,
+            kind: "verify",
+            text: `operator: ${criterionId} ${passes ? "passes" : "fails"}${evidence ? ` — ${evidence}` : ""}`,
+            ok: passes,
+          });
+          const engine = this.engine();
+          const summary = `All ${after.length} criteria verified.`;
+          const done = allPass ? await engine?.markDirectorDone(id, instance, summary) : false;
+          if (done) {
+            await this.directors.appendJournal(id, instance, {
+              ts: new Date().toISOString(),
+              turn: session.turn,
+              kind: "verify",
+              text: `${summary} Goal instance done.`,
+              ok: true,
+            });
+          } else if (engine) {
+            await engine.wakeDirector(id, instance);
+          } else {
+            await this.states.wakeInstance(id, instance, goal.createdAt);
+          }
+          return { status: 200, body: await this.directors.view(id, instance) } as const;
+        } catch (error) {
+          if (errors.isMissing(error)) return errors.notFound(id);
           throw error;
         }
       },

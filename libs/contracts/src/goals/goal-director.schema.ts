@@ -131,3 +131,10 @@ export const GoalDirectorNoteInputSchema = z.object({
   text: z.string().min(1).max(GOAL_DIRECTOR_NOTE_MAX_CHARS),
 });
 export type GoalDirectorNoteInput = z.infer<typeof GoalDirectorNoteInputSchema>;
+
+/** `POST .../director/criteria/:criterionId/verdict` body (operator criteria only). */
+export const GoalCriterionVerdictInputSchema = z.object({
+  passes: z.boolean(),
+  evidence: z.string().max(4000).optional(),
+});
+export type GoalCriterionVerdictInput = z.infer<typeof GoalCriterionVerdictInputSchema>;

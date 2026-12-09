@@ -46,3 +46,17 @@ export interface GoalDirectorPort {
   /** A new cycle started: the per-cycle counters restart (journal and criteria stay). */
   resetCycle(goalId: string, instanceKey: string): Promise<void>;
 }
+
+/** DI token of the {@link GoalDirectorEnginePort} (`GoalEngineService`, GoalEngineModule). */
+export const GOAL_DIRECTOR_ENGINE = "GOAL_DIRECTOR_ENGINE";
+
+/**
+ * The engine entry points the goals controller needs for an operator verdict. The controller
+ * lives in `GoalsModule` (which the engine module imports), so it resolves this port lazily.
+ */
+export interface GoalDirectorEnginePort {
+  /** Clear the instance's fingerprint so the next tick runs a director turn. */
+  wakeDirector(goalId: string, key: string): Promise<void>;
+  /** Finish the instance (every criterion passed); `false` = nothing changed. */
+  markDirectorDone(goalId: string, key: string, summary: string): Promise<boolean>;
+}

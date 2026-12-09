@@ -110,6 +110,15 @@ export const goalsContract = c.router(
       responses: { 202: z.object({ ok: z.literal(true) }), 404: ErrorSchema, 422: ErrorSchema },
       summary: "Send the director an operator note (wakes the instance)",
     },
+    setGoalCriterionVerdict: {
+      method: "POST",
+      path: "/goals/:id/instances/:instance/director/criteria/:criterionId/verdict",
+      pathParams: GoalInstanceParam.extend({ criterionId: z.string().min(1) }),
+      body: z.object({}).passthrough(),
+      responses: { 200: GoalDirectorViewSchema, 404: ErrorSchema, 422: ErrorSchema },
+      summary:
+        "Operator verdict on an `operator` criterion (passes + evidence); all passed finishes the instance",
+    },
     setGoalMergeGrant: {
       method: "PUT",
       path: "/goals/:id/merge-grant",

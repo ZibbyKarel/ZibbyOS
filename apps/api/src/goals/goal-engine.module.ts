@@ -25,7 +25,7 @@ import { GOAL_PLANNER } from "./goal-planner";
 import { GoalCatalogService } from "./goal-catalog.service";
 import { GoalDirectorRunRegistry } from "./goal-director-run.registry";
 import { GoalDirectorToolsService } from "./goal-director-tools.service";
-import { GOAL_DIRECTOR } from "./goal-director.port";
+import { GOAL_DIRECTOR, GOAL_DIRECTOR_ENGINE } from "./goal-director.port";
 import { GoalDirectorService } from "./goal-director.service";
 import { GoalVerifierService } from "./goal-verifier.service";
 import { GoalMergeService } from "./goal-merge.service";
@@ -103,6 +103,7 @@ import { GoalsModule } from "./goals.module";
     // The `merge` action under an operator-set merge grant (ProjectPrService from ProjectsModule).
     GoalMergeService,
     GoalEngineService,
+    { provide: GOAL_DIRECTOR_ENGINE, useExisting: GoalEngineService },
   ],
   exports: [
     GoalActionExecutor,
@@ -112,6 +113,7 @@ import { GoalsModule } from "./goals.module";
     GoalDirectorRunRegistry,
     GoalDirectorService,
     GOAL_DIRECTOR,
+    GOAL_DIRECTOR_ENGINE,
     GoalDirectorToolsService,
     GOAL_DIRECTOR_TOOLS,
   ],

@@ -283,5 +283,6 @@ MCP (which adds the director tools for it, see `goals.md`) and the approval hook
 `onRunId` receives the MCP header id (`goal-director_<startedMs>`) before the process spawns.
 The director process is launched with `--disallowedTools Write Edit MultiEdit NotebookEdit Bash`
 (`GOAL_DIRECTOR_DISALLOWED_TOOLS`, claude engine): it decides and delegates, real work goes through
-`goal_act`. Other runs are unchanged. Mid-run intents are evaluated like the orchestrator's (strictest union with the catalog); `rerun`
+`goal_act`. The `Agent` tool is for research and analysis sub-agents only; the deny list is
+session-wide, so those sub-agents cannot edit files or run a shell either. Other runs are unchanged. Mid-run intents are evaluated like the orchestrator's (strictest union with the catalog); `rerun`
 resolves the agent through the same built-in lookup.

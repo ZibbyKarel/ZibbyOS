@@ -90,6 +90,18 @@ export class GoalDirectorService implements GoalDirectorPort {
       s.replans = 0;
       delete s.replanPending;
     });
+    // A cadence goal starts every cycle with unmet criteria; the journal notes it.
+    const count = await this.store.resetVerdicts(goalId, instanceKey);
+    if (count > 0) {
+      const session = await this.store.readSession(goalId, instanceKey);
+      await this.journal(
+        goalId,
+        instanceKey,
+        session.turn,
+        "turn",
+        "Nový cyklus: kritéria resetována",
+      );
+    }
   }
 
   private async journal(
