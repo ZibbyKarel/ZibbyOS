@@ -81,12 +81,12 @@
     "id": "F14",
     "slice": "docs",
     "text": "docs/api/goals.md Director section; docs-sync clean",
-    "passes": false
+    "passes": true
   },
   {
     "id": "F15",
     "slice": "verify",
     "text": "Repo-wide check:types, check:lint, api+web tests pass",
-    "passes": false
+    "passes": true
   }
 ]

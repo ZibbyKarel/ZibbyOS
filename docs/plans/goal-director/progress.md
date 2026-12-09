@@ -146,3 +146,29 @@ Tests: registry (4), tools service (19), controller exposure (3), engine directo
   detail page; "Engine" row in the settings card. No new DS primitives: the journal is a Stack of rows (DS `List` is a nav list).
   No engine badge on GoalCard/GoalHero (the settings row carries it). Limits: a blank planner model cannot clear a stored one
   (`plannerModel` is not a clearable field).
+
+## 2026-12-09 — F14 + F15 (orchestrator)
+
+- F14: `docs/api/goals.md` has one coherent `## Director` section (routes, turn lifecycle,
+  stall/escalation/park, engine write-back, files on disk, MCP tools) plus the Web section.
+  `docs/api/agents-runs.md` and `docs/api/runner.md` are updated. docs-sync is clean.
+- F15: `pnpm check:types` passes. eslint is clean on goals/agents/runner/web goals/contracts
+  goals. CI on PR #79 at c046c8e: typecheck, lint, build, cycles and self-knowledge are green.
+  `test` has 61 failures, all of them also failing on `main` (b809398), and the 2 goal-engine
+  pr-action tests that fail on main are fixed here. Locally the full suite shows extra
+  failures because the container runs as root (uid 0); read-only-file and fake-CLI e2e tests
+  depend on that. They pass in CI.
+- Fix in 42c2f64: the director instructions allowed delegating *implementation* to `Agent`
+  sub-agents, which would bypass `goal_act`. Sub-agents are now research and analysis only,
+  and the session-wide `--disallowedTools` is the hard backstop.
+
+### Known gaps / next steps
+
+1. The effort schema tops out at `high`, so escalation level 2 is the same as level 1. Add
+   `max` to `AgentThinkingSchema` if the CLI supports it.
+2. The `--agents` catalog folds to the core set past 16 agents (`delegates` is not plumbed).
+3. No end-to-end run with a real model yet. First real test: a research goal ("compare X/Y,
+   write a vault note") with engine director and autonomy `semi`, then a small code goal.
+4. Eval set of ~20 goals (strategy doc ch. 2.4, phase 3).
+5. `plannerModel` cannot be cleared from the form (field is not nullable).
+6. Phase 4: sub-goals, composing artifacts across goals.
