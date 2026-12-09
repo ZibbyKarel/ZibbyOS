@@ -312,7 +312,7 @@ export class RunMcpController {
       "request_verification",
       {
         description:
-          "Ask the independent verifier whether the criteria hold (all open ones, or the given ids). When every criterion passes the goal is done. Judge/command criteria are verified; operator criteria wait for the operator. May take minutes.",
+          "Ask the independent verifier whether the criteria hold (all open ones, or the given ids). When every criterion passes the goal is done. Judge/command criteria are verified; operator criteria wait for the operator. Returns at once: the verification runs in the background and the verdicts appear in the criteria and your next wake brief, so finish the turn after asking.",
         inputSchema: { criterionIds: z.array(z.string().min(1)).max(50).optional() },
       },
       ({ criterionIds }) => run((ref, t) => t.requestVerification(ref, criterionIds)),

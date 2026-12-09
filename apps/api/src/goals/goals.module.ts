@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { ApprovalsModule } from "../approvals/approvals.module";
 import { ProjectsModule } from "../projects/projects.module";
 import { dataDir } from "../shared/data-dir";
+import { GoalDirectorStore } from "./goal-director.store";
 import { GoalStateStore } from "./goal-state.store";
 import { GoalsController } from "./goals.controller";
 import { GOALS_DIR, GoalsStorageService } from "./goals.storage.service";
@@ -19,7 +20,9 @@ export function resolveGoalsDir(): string {
     { provide: GOALS_DIR, useFactory: resolveGoalsDir },
     GoalsStorageService,
     GoalStateStore,
+    // The director's on-disk state: the controller serves its view/notes and removes it with the goal.
+    GoalDirectorStore,
   ],
-  exports: [GoalsStorageService, GoalStateStore, GOALS_DIR],
+  exports: [GoalsStorageService, GoalStateStore, GoalDirectorStore, GOALS_DIR],
 })
 export class GoalsModule {}

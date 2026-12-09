@@ -91,6 +91,23 @@ describe("GoalStateStore", () => {
     expect((await store.timeline("g")).map((e) => e.kind)).toEqual(["wake"]);
   });
 
+  it("wakeInstance clears one instance's fingerprint; unknown -> not found; parked untouched", async () => {
+    await seed();
+    await store.update("g", T0, (st) => {
+      if (st.instances.a) st.instances.a.fingerprint = "fa";
+      if (st.instances.b) st.instances.b.fingerprint = "fb";
+    });
+    const s = await store.wakeInstance("g", "a", T0);
+    expect(s.instances.a?.fingerprint).toBeUndefined();
+    expect(s.instances.b?.status).toBe("parked");
+    expect(s.instances.b?.fingerprint).toBe("fb");
+    await store.wakeInstance("g", "b", T0);
+    expect((await store.read("g", T0)).instances.b?.fingerprint).toBe("fb");
+    await expect(store.wakeInstance("g", "zzz", T0)).rejects.toBeInstanceOf(
+      GoalInstanceNotFoundError,
+    );
+  });
+
   it("resume: parked -> planning; unknown -> not found; not parked -> 409 error", async () => {
     await seed();
     const s = await store.resume("g", "b", T0);

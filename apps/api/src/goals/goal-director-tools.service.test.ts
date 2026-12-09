@@ -32,6 +32,7 @@ describe("GoalDirectorToolsService", () => {
     applyDirectorAction: ReturnType<typeof vi.fn>;
     markDirectorDone: ReturnType<typeof vi.fn>;
     recordDirectorRun: ReturnType<typeof vi.fn>;
+    wakeDirector: ReturnType<typeof vi.fn>;
   };
   let verify: ReturnType<typeof vi.fn>;
   let collect: ReturnType<typeof vi.fn>;
@@ -51,6 +52,7 @@ describe("GoalDirectorToolsService", () => {
       applyDirectorAction: vi.fn(async () => ({ applied: true, text: "Started." })),
       markDirectorDone: vi.fn(async () => true),
       recordDirectorRun: vi.fn(async () => undefined),
+      wakeDirector: vi.fn(async () => undefined),
     };
     verify = vi.fn();
     collect = vi.fn(async () => ({
@@ -232,7 +234,9 @@ describe("GoalDirectorToolsService", () => {
     );
     const out = await tools.requestVerification(run);
     expect(out.isError).toBeUndefined();
-    expect(out.text).toContain("The goal is done");
+    expect(out.text).toContain("started in the background");
+    await tools.whenVerificationIdle(run);
+    expect(engine.wakeDirector).toHaveBeenCalledWith("g", "_");
     const input = verify.mock.calls[0]?.[0] as { evidence: string; criteria: { text: string }[] };
     expect(input.evidence).toContain("the ledger");
     expect(input.evidence).toContain("built");
@@ -254,9 +258,12 @@ describe("GoalDirectorToolsService", () => {
       { id: "b", passes: false, evidence: "missing" },
     ]);
     const out = await tools.requestVerification(run);
-    expect(out.text).toContain("b: FAIL");
-    expect(out.text).toContain("Still open: b");
+    expect(out.text).toContain("started in the background");
+    await tools.whenVerificationIdle(run);
     expect(engine.markDirectorDone).not.toHaveBeenCalled();
+    expect(engine.wakeDirector).toHaveBeenCalled();
+    const journal = (await store.readJournal("g", "_")).map((e) => e.text).join("\n");
+    expect(journal).toContain("b: fail — missing");
     const criteria = await store.readCriteria("g", "_");
     expect(criteria.map((c) => c.passes)).toEqual([true, false]);
   });
@@ -273,6 +280,7 @@ describe("GoalDirectorToolsService", () => {
     verify.mockResolvedValue([{ id: "a", passes: true, evidence: "ok" }]);
     const out = await tools.requestVerification(run);
     expect(out.text).toContain("o: needs the operator");
+    await tools.whenVerificationIdle(run);
     expect(verify.mock.calls[0]?.[0].criteria.map((c: { id: string }) => c.id)).toEqual(["a"]);
     expect(engine.markDirectorDone).not.toHaveBeenCalled();
     expect((await store.readJournal("g", "_")).some((e) => e.kind === "escalate")).toBe(true);
@@ -282,9 +290,28 @@ describe("GoalDirectorToolsService", () => {
     await tools.criteriaDefine(run, [judge("a")]);
     verify.mockRejectedValue(new Error("limit reached"));
     const out = await tools.requestVerification(run);
-    expect(out.isError).toBe(true);
-    expect(out.text).toContain("limit reached");
+    expect(out.isError).toBeUndefined();
+    await tools.whenVerificationIdle(run);
     expect((await store.readCriteria("g", "_"))[0]?.passes).toBe(false);
+    const journal = (await store.readJournal("g", "_")).map((e) => e.text).join("\n");
+    expect(journal).toContain("limit reached");
+    expect(engine.wakeDirector).toHaveBeenCalled();
+  });
+
+  it("request_verification returns at once and refuses a duplicate while one runs", async () => {
+    await tools.criteriaDefine(run, [judge("a")]);
+    let release: (v: GoalVerdict[]) => void = () => undefined;
+    verify.mockImplementation(() => new Promise<GoalVerdict[]>((r) => (release = r)));
+    const first = await tools.requestVerification(run);
+    expect(first.text).toContain("started in the background");
+    expect(engine.wakeDirector).not.toHaveBeenCalled();
+    const second = await tools.requestVerification(run);
+    expect(second.isError).toBe(true);
+    await vi.waitFor(() => expect(verify).toHaveBeenCalledTimes(1));
+    release([{ id: "a", passes: true, evidence: "ok" }]);
+    await tools.whenVerificationIdle(run);
+    expect(engine.markDirectorDone).toHaveBeenCalledTimes(1);
+    expect(engine.wakeDirector).toHaveBeenCalledTimes(1);
   });
 
   it("finish_turn stores the pending turn result and floors the wake time", async () => {

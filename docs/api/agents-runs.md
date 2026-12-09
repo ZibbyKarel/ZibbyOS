@@ -281,5 +281,7 @@ NOT read-only: like the orchestrator it gets the `--agents` catalog with `Agent`
 MCP (which adds the director tools for it, see `goals.md`) and the approval hook. `model` /
 `thinking` apply to a copy, `resumeSessionId` continues a stored claude session (`--resume`), and
 `onRunId` receives the MCP header id (`goal-director_<startedMs>`) before the process spawns.
-Mid-run intents are evaluated like the orchestrator's (strictest union with the catalog); `rerun`
+The director process is launched with `--disallowedTools Write Edit MultiEdit NotebookEdit Bash`
+(`GOAL_DIRECTOR_DISALLOWED_TOOLS`, claude engine): it decides and delegates, real work goes through
+`goal_act`. Other runs are unchanged. Mid-run intents are evaluated like the orchestrator's (strictest union with the catalog); `rerun`
 resolves the agent through the same built-in lookup.

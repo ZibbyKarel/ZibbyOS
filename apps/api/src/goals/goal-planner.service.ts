@@ -61,7 +61,7 @@ export function stripPlanTags(text: string): string {
   return text.replace(TAG_RE, "");
 }
 
-function dataSection(name: string, text: string): string {
+export function dataSection(name: string, text: string): string {
   return `<untrusted-data name="${name}">\n${stripPlanTags(text)}\n</untrusted-data>`;
 }
 

@@ -108,6 +108,8 @@ export const GoalDirectorSessionSchema = z.object({
   lastSummary: z.string().optional(),
   nextWakeAt: IsoDateTimeSchema.optional(),
   pendingOperatorNotes: z.array(z.string()).default([]),
+  /** A re-plan was forced by the stall counter: the next brief carries the RE-PLAN block (fresh session). */
+  replanPending: z.boolean().optional(),
   /** Written by `finish_turn`, consumed (cleared) by the director service after the run. */
   pendingTurnResult: GoalDirectorTurnResultSchema.optional(),
 });

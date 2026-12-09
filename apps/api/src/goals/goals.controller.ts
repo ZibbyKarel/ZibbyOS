@@ -3,6 +3,7 @@ import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
 import {
   CreateGoalSchema,
   type Goal,
+  GoalDirectorNoteInputSchema,
   type GoalStateView,
   MERGE_GRANT_MAX_HOURS,
   SetMergeGrantSchema,
@@ -14,6 +15,7 @@ import { hasOperatorToken } from "../approvals/operator-token.guard";
 import { OperatorTokenService } from "../approvals/operator-token.service";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { makeErrorMapper } from "../shared/http/error-mapping";
+import { GoalDirectorStore } from "./goal-director.store";
 import { GoalStateStore } from "./goal-state.store";
 import {
   GoalConflictError,
@@ -43,6 +45,9 @@ const notParked = (error: unknown) =>
     ? ({ status: 409, body: { message: error.message } } as const)
     : undefined;
 
+/** Operator notes waiting for the next director turn (the oldest drop first). */
+const MAX_PENDING_NOTES = 20;
+
 const NO_TOKEN = {
   status: 401,
   body: { message: "Setting or revoking a merge grant requires the operator token." },
@@ -60,7 +65,18 @@ export class GoalsController {
     private readonly states: GoalStateStore,
     private readonly tokens: OperatorTokenService,
     private readonly projects: ProjectsStorageService,
+    private readonly directors: GoalDirectorStore,
   ) {}
+
+  /** The goal and the named instance must exist (else 404 through the error mapper). */
+  private async requireInstance(id: string, instance: string): Promise<Goal> {
+    const goal = await this.storage.get(id);
+    const state = await this.states.read(goal.id, goal.createdAt);
+    if (!Object.hasOwn(state.instances, instance)) {
+      throw new GoalInstanceNotFoundError(id, instance);
+    }
+    return goal;
+  }
 
   /** Why a grant cannot be set on `goal`, or null (ceiling tier3, until ≤ 24 h, projects in scope). */
   private async grantIssue(
@@ -123,6 +139,7 @@ export class GoalsController {
         errors.or404(id, async () => {
           await this.storage.delete(id);
           await this.states.remove(id);
+          await this.directors.removeGoal(id);
           return { id };
         }),
 
@@ -166,10 +183,37 @@ export class GoalsController {
         return errors.or404(id, () => this.storage.setMergeGrant(id, undefined));
       },
 
-      // Stubs: the director store and service land in a later slice.
-      getGoalDirector: async () => ({ status: 404, body: { message: "not implemented" } }) as const,
-      addGoalDirectorNote: async () =>
-        ({ status: 404, body: { message: "not implemented" } }) as const,
+      getGoalDirector: ({ params: { id, instance } }) =>
+        errors.or404(id, async () => {
+          await this.requireInstance(id, instance);
+          return this.directors.view(id, instance);
+        }),
+
+      addGoalDirectorNote: async ({ params: { id, instance }, body }) => {
+        try {
+          const goal = await this.requireInstance(id, instance);
+          const parsed = GoalDirectorNoteInputSchema.safeParse(body);
+          if (!parsed.success) return unprocessable(parsed.error.issues[0]?.message);
+          const { text } = parsed.data;
+          const session = await this.directors.updateSession(id, instance, (s) => {
+            s.pendingOperatorNotes = [...s.pendingOperatorNotes, text].slice(-MAX_PENDING_NOTES);
+          });
+          await this.directors.appendJournal(id, instance, {
+            ts: new Date().toISOString(),
+            turn: session.turn,
+            kind: "operator",
+            text,
+          });
+          // Like the wake route, for this one instance: the next tick runs a director turn.
+          await this.states.wakeInstance(id, instance, goal.createdAt);
+          return { status: 202, body: { ok: true } } as const;
+        } catch (error) {
+          if (errors.isMissing(error)) {
+            return errors.notFound(id);
+          }
+          throw error;
+        }
+      },
 
       resumeGoalInstance: ({ params: { id, instance } }) =>
         errors.or404(

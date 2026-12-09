@@ -53,7 +53,11 @@ import { prepareWorktreeDir } from "../shared/worktree-root";
 import { WorkspaceService, WorkspaceSetupError } from "../workspace/workspace.service";
 import { ORCHESTRATOR_ID } from "@zibby/contracts";
 import { type AgentRunRecord, agentStrategy, toAgentRun } from "./agent-run.record";
-import { GOAL_DIRECTOR_AGENT, GOAL_DIRECTOR_ID } from "./goal-director.agent";
+import {
+  GOAL_DIRECTOR_AGENT,
+  GOAL_DIRECTOR_DISALLOWED_TOOLS,
+  GOAL_DIRECTOR_ID,
+} from "./goal-director.agent";
 import { ORCHESTRATOR_AGENT } from "./orchestrator.agent";
 
 /** DI token carrying the absolute path of the directory that holds run artifacts. */
@@ -1080,6 +1084,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       instructions,
       task,
       ...(readOnly ? { readOnly: true } : {}),
+      ...(agent.id === GOAL_DIRECTOR_ID ? { disallowedTools: GOAL_DIRECTOR_DISALLOWED_TOOLS } : {}),
       tools: agent.tools,
       model: agent.model,
       thinking: agent.thinking,

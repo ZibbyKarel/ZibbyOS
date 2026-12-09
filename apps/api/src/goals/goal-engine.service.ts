@@ -48,6 +48,11 @@ import {
   isTaskInFlight,
   taskFactsOf,
 } from "./goal-facts";
+import {
+  type DirectorTurnOutcome,
+  GOAL_DIRECTOR,
+  type GoalDirectorPort,
+} from "./goal-director.port";
 import { GOAL_PLANNER, type GoalPlanner, PlannerLimitError, goalPlanNoteId } from "./goal-planner";
 import { GoalStateStore } from "./goal-state.store";
 import { GoalVerifierService } from "./goal-verifier.service";
@@ -100,6 +105,8 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
   private readonly subscriptions: Subscription[] = [];
   /** Task / approval ids that changed since the last tick. */
   private readonly dirtyRefs = new Set<string>();
+  /** `<goal>:<instance>` keys woken (a verdict landed) since their director turn started. */
+  private readonly directorWoken = new Set<string>();
 
   constructor(
     private readonly goals: GoalsStorageService,
@@ -123,6 +130,8 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     @Optional() private readonly machineConfig?: MachineConfigStore,
     /** Judges a planner `done` against the goal's predicate; absent = `done` is trusted. */
     @Optional() private readonly verifier?: GoalVerifierService,
+    /** Runs a director goal's turn; absent = `engine: "director"` goals fall back to the planner. */
+    @Optional() @Inject(GOAL_DIRECTOR) private readonly director?: GoalDirectorPort,
   ) {
     super();
     this.log = logger.child(GoalEngineService.name);
@@ -231,7 +240,9 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     const effects: GoalEffect[] = [];
     let stale: { approvalId: string; instance: string }[] = [];
     let staleDecisions: string[] = [];
+    let previousCycle = -1;
     const state = await this.store.update(goal.id, goal.createdAt, (s) => {
+      previousCycle = s.cycle.index;
       const pending = (s.messages ?? []).flatMap((m) =>
         m.status === "pending" && m.approvalId
           ? [{ approvalId: m.approvalId, instance: m.instance }]
@@ -246,6 +257,17 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
       if (!s.decisions) staleDecisions = openDecisions;
     });
     await this.flush(goal, state.cycle.index, effects);
+    // A new cycle restarts the director's per-cycle counters (its journal and criteria stay).
+    if (goal.engine === "director" && this.director && state.cycle.index !== previousCycle) {
+      for (const key of Object.keys(state.instances)) {
+        await this.director.resetCycle(goal.id, key).catch((error: unknown) =>
+          this.log.warn("director cycle reset failed", {
+            goalId: goal.id,
+            error: errorText(error),
+          }),
+        );
+      }
+    }
     if (stale.length) await this.messages?.rejectStale(goal, state.cycle.index, stale);
     if (staleDecisions.length) await this.decisions?.rejectStale(staleDecisions);
     for (const key of Object.keys(state.instances).sort()) {
@@ -339,6 +361,22 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     if (fingerprint === before.fingerprint && !wakeDue && !isDirty && !released) return settle();
 
     ctx.activity("goal-woke", `${ctx.label}: planning`);
+    if (goal.engine === "director" && this.director) {
+      return this.directorTurn({
+        goal,
+        state,
+        key,
+        before,
+        ctx,
+        facts,
+        now,
+        level,
+        released,
+        announced,
+        budgetLeft: remainingBudget,
+        director: this.director,
+      });
+    }
     const firstPlan = before.feasibility === undefined;
     const abort = new AbortController();
     let plan;
@@ -455,6 +493,201 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     // The actions' own changes must not wake the planner again.
     if (after) work.fingerprint = goalFingerprint(after);
     return this.apply(goal, state, key, before, ctx);
+  }
+
+  /**
+   * One director turn in place of the planner call. The turn is long and its tools change the
+   * instance meanwhile (`goal_act`, `finish_turn`, a verdict marking it done), so unlike the
+   * planner path this never writes back a pre-turn working copy: what the tick owns is cleared
+   * before the turn (`wakeAt`, `waitingOn`, the wake marks) and, after it, written onto the FRESH
+   * instance (status, `wakeAt`, fingerprint, failure counters, a park) under the state lock. A
+   * `done` or tool-made park that landed meanwhile wins.
+   */
+  private async directorTurn(p: {
+    goal: Goal;
+    state: GoalState;
+    key: string;
+    before: GoalInstance;
+    ctx: GoalActionContext;
+    facts: GoalFacts;
+    now: Date;
+    level: AutomationLevel;
+    released: boolean;
+    announced: boolean;
+    budgetLeft: GoalBudgetLeft;
+    director: GoalDirectorPort;
+  }): Promise<void> {
+    const { goal, state, key, before, ctx, facts, now } = p;
+    const wakeKey = `${goal.id}:${key}`;
+    // The reconcile / announce changes of this tick are stored first, as on every other path.
+    if (p.announced) {
+      await this.apply(goal, state, key, before, ctx);
+      ctx.effects.length = 0;
+    }
+    // The pass starts now: what woke it is consumed (the director re-states waits and wakes).
+    this.directorWoken.delete(wakeKey);
+    await this.store.update(goal.id, goal.createdAt, (s) => {
+      const cur = s.instances[key];
+      if (!cur || s.cycle.index !== state.cycle.index) return;
+      if (cur.status === "parked" || cur.status === "done") return;
+      delete cur.waitingOn;
+      delete cur.wakeAt;
+      delete cur.limitedUntil;
+      delete cur.operatorWake;
+      if (p.released) delete cur.held;
+    });
+
+    const abort = new AbortController();
+    let outcome: DirectorTurnOutcome;
+    try {
+      outcome = await p.director.runTurn(goal, key, ctx.projectId ?? "", {
+        cycle: state.cycle,
+        instance: before,
+        facts,
+        budgetLeft: p.budgetLeft,
+        autonomy: p.level,
+        reportOnly: ctx.reportOnly,
+        now,
+        signal: abort.signal,
+        // The director's own run counts against the cycle's budget (live, like a task).
+        recordRun: (runId) => ctx.recordTask(runId),
+      });
+    } catch (error) {
+      const limit = error instanceof PlannerLimitError ? error : undefined;
+      await this.settleDirector(goal, state, key, ctx, (cur) => {
+        if (cur.status === "done" || cur.status === "parked") return;
+        // Fingerprint cleared, so the next tick retries.
+        delete cur.fingerprint;
+        if (limit) {
+          cur.status = "waiting";
+          cur.limitedUntil = new Date(limit.resumeAt).toISOString();
+          ctx.timeline(
+            "note",
+            `Usage limit reached; the director continues after ${cur.limitedUntil}.`,
+          );
+          return;
+        }
+        const failures = (cur.planFailures ?? 0) + 1;
+        cur.planFailures = failures;
+        ctx.timeline(
+          "plan-failed",
+          `Director turn failed (${failures}/${MAX_PLAN_FAILURES}): ${errorText(error)}`,
+        );
+        if (failures >= MAX_PLAN_FAILURES) {
+          const text = `Director failed ${failures} times in a row.`;
+          cur.status = "parked";
+          cur.parkedReason = "failed";
+          cur.summary = text;
+          ctx.timeline("parked", text, { reason: "failed" });
+          ctx.activity("goal-parked", `${ctx.label}: ${text}`, { status: "failed" });
+        }
+      });
+      return;
+    }
+
+    // The facts the next tick will see: the instance as the turn left it (tasks the director
+    // started, waits it set) plus the wake this tick is about to store (facts carry `wakeAt`).
+    const fresh = (await this.store.read(goal.id, goal.createdAt)).instances[key];
+    let after: GoalFacts = facts;
+    let wake: string | undefined;
+    if (fresh) {
+      try {
+        const inFlight = this.inFlight(
+          await this.facts.collect({ goal, instanceKey: key, instance: fresh, now }),
+          fresh,
+        );
+        wake =
+          outcome.nextWakeAt ??
+          (!inFlight && !fresh.waitingOn?.length && !fresh.wakeAt
+            ? outcome.fallbackWakeAt
+            : undefined);
+        if (wake && fresh.wakeAt && Date.parse(fresh.wakeAt) <= Date.parse(wake)) wake = undefined;
+        after = await this.facts.collect({
+          goal,
+          instanceKey: key,
+          instance: wake ? { ...fresh, wakeAt: wake } : fresh,
+          now,
+        });
+      } catch (error) {
+        ctx.timeline("note", `Facts after the turn unreadable: ${errorText(error)}`);
+      }
+    }
+    const woken = this.directorWoken.delete(wakeKey);
+    await this.settleDirector(goal, state, key, ctx, (cur) => {
+      if (cur.status === "done") {
+        ctx.timeline("note", `Director: ${outcome.summary}`);
+        return;
+      }
+      delete cur.planFailures;
+      if (cur.status === "parked" && !outcome.park) {
+        ctx.timeline("note", `Director: ${outcome.summary}`);
+        return;
+      }
+      if (outcome.park) {
+        const { reason, text } = outcome.park;
+        cur.status = "parked";
+        cur.parkedReason = reason;
+        cur.summary = text;
+        delete cur.fingerprint;
+        delete cur.wakeAt;
+        delete cur.waitingOn;
+        ctx.timeline("parked", text, { reason });
+        ctx.activity("goal-parked", `${ctx.label}: ${text}`, { status: reason });
+        return;
+      }
+      ctx.timeline(
+        "note",
+        `Director: ${outcome.summary}${outcome.progress ? "" : " (bez pokroku)"}`,
+      );
+      if (outcome.question) reportFromGoal(ctx, `Director se ptá: ${outcome.question}`);
+      delete cur.summary;
+      const live = taskFactsOf(after).filter(isTaskInFlight);
+      const inFlight = this.inFlight(after, cur);
+      // Nothing else will wake the instance: the director's own wake (or the stall-turn fallback).
+      if (wake) cur.wakeAt = wake;
+      if (cur.waitingOn?.length || cur.wakeAt) cur.status = "waiting";
+      else if (inFlight) {
+        cur.status =
+          live.length > 0 && live.every((t) => t.state === "waiting-operator")
+            ? "waiting"
+            : "acting";
+      } else cur.status = "planning";
+      // A wake that landed meanwhile (verdict, operator) keeps its cleared fingerprint.
+      if (woken || cur.fingerprint !== before.fingerprint) delete cur.fingerprint;
+      else cur.fingerprint = goalFingerprint(after);
+    });
+  }
+
+  /**
+   * Run `mutate` on the FRESH stored instance under the state lock (a new cycle or a removed
+   * instance drops the result with a timeline note), then flush the context's effects.
+   */
+  private async settleDirector(
+    goal: Goal,
+    state: GoalState,
+    key: string,
+    ctx: GoalActionContext,
+    mutate: (cur: GoalInstance) => void,
+  ): Promise<void> {
+    let dropped: string | null = null;
+    const fresh = await this.store.update(goal.id, goal.createdAt, (s) => {
+      const cur = s.instances[key];
+      if (!cur) dropped = "the instance was removed";
+      else if (s.cycle.index !== state.cycle.index) dropped = "a new cycle started";
+      if (dropped || !cur) return;
+      mutate(cur);
+    });
+    if (!dropped) {
+      await this.flush(goal, state.cycle.index, ctx.effects);
+      return;
+    }
+    await this.store.appendTimeline(goal.id, {
+      at: new Date().toISOString(),
+      cycle: fresh.cycle.index,
+      instance: key,
+      kind: "note",
+      text: `Director turn result dropped: ${dropped}.`,
+    });
   }
 
   /**
@@ -717,6 +950,18 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     if (!goal) return;
     const state = await this.store.read(goal.id, goal.createdAt);
     await this.persistTask(goal, state.cycle.index, key, runId);
+  }
+
+  /**
+   * Wake one director instance (a background verdict landed): its fingerprint is cleared on disk
+   * so the next tick runs a turn, and a turn that is running now keeps the wake instead of
+   * overwriting it with its own fingerprint.
+   */
+  async wakeDirector(goalId: string, key: string): Promise<void> {
+    this.directorWoken.add(`${goalId}:${key}`);
+    const goal = await this.goals.get(goalId).catch(() => null);
+    if (!goal) return;
+    await this.store.wakeInstance(goal.id, key, goal.createdAt).catch(() => undefined);
   }
 
   /**

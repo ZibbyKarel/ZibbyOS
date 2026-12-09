@@ -869,6 +869,15 @@ describe("AgentRunnerService.startDirector", () => {
     );
     expect(built.args).not.toContain("--tools");
     expect(built.args).toContain("--agents");
+    // The director may not edit files or run a shell itself.
+    const at = built.args.indexOf("--disallowedTools");
+    expect(built.args.slice(at + 1, at + 6)).toEqual([
+      "Write",
+      "Edit",
+      "MultiEdit",
+      "NotebookEdit",
+      "Bash",
+    ]);
   });
 
   it("evaluates the director's mid-run intents like the orchestrator (no stored agent needed)", async () => {

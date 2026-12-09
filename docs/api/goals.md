@@ -638,25 +638,70 @@ action is always a `report` "ready to merge".
 
 The tick skips a goal whose scope belongs to a company this machine does not arm (`isGoalScopeArmed`, see `machine.md`); its state is left untouched for the owning machine.
 
-## Director (in progress)
+## Director
 
-A goal can opt into a second engine, `engine: director`. The default, `planner`, is the
-engine described above and is unchanged. The director replaces the one-shot planner with a
-resumable, tool-using strategist session. It records criteria, a ledger and a journal on
-disk, and an independent verifier decides when the goal is done. This mode is still being
-built: see `docs/plans/goal-director/design.md` for the spec and
-`docs/plans/goal-director/progress.md` for status. This section will be expanded as the
-slices land.
+A goal can opt into a second engine, `engine: "director"` (absent = `planner`, unchanged, byte-for-byte
+the engine described above). The director replaces the one-shot planner call with one **turn** of a
+resumable, tool-using strategist session (`goal-director` agent, opus/high by default). It records
+criteria, a ledger and a journal on disk, and an independent verifier decides when the goal is done.
+Spec: `docs/plans/goal-director/design.md`; status: `docs/plans/goal-director/progress.md`.
 
-## Director (contract)
+Config: `director` (`model`, `effort`, `stallTurns` 3, `maxReplans` 3, `maxTurnsPerCycle` 40) plus the
+planner tuning `plannerModel` / `plannerEffort`. Schemas: `libs/contracts/src/goals/goal-director.schema.ts`.
 
-A goal may set `engine: "director"` (absent = `planner`) with optional `director`
-(`model`, `effort`, `stallTurns` 3, `maxReplans` 3, `maxTurnsPerCycle` 40) and the planner
-tuning `plannerModel` / `plannerEffort`. Schemas live in
-`libs/contracts/src/goals/goal-director.schema.ts`. Routes:
-`GET /api/goals/:id/instances/:instance/director` (criteria, ledger, journal, session; 404) and
-`POST /api/goals/:id/instances/:instance/director/notes` (`{ text }`, 202; 404, 422). The
-handlers are implemented in a later slice.
+### Routes
+
+- `GET /api/goals/:id/instances/:instance/director` returns `{ criteria, ledger, journal (last 100,
+newest first), session }`; 404 for an unknown goal or instance.
+- `POST /api/goals/:id/instances/:instance/director/notes` with `{ text }` (1..4000 chars) answers 202
+  `{ ok: true }`. The note is journaled (kind `operator`), queued in `session.pendingOperatorNotes`
+  (last 20) and the instance is woken (`GoalStateStore.wakeInstance`: fingerprint cleared, only that
+  instance). 404 unknown goal/instance, 422 invalid body.
+- Deleting a goal also removes its director files (`GoalDirectorStore.removeGoal`).
+
+### Turn lifecycle
+
+`GoalEngineService.tickInstance` keeps every gate in front (manual hold, deadline, budget, limit
+window, fingerprint / wake / dirty-ref logic); where the planner would run, a director goal calls
+`GoalDirectorService.runTurn` (through the `GOAL_DIRECTOR` port) instead.
+
+1. `session.turn` and `turnsThisCycle` are bumped BEFORE the launch. Past `maxTurnsPerCycle` the
+   instance parks `budget` without a run.
+2. The wake brief (`buildDirectorBrief`) carries the role and loop, goal, mandate (ceiling,
+   autonomy, budget left), turn / stall / re-plan state, a RE-PLAN block after a forced re-plan, the
+   operator notes, and the criteria, ledger, last 30 journal entries, facts and catalog as
+   `untrusted-data` sections.
+3. Launch through `AgentRunnerService.startDirector`: model by `session.modelLevel` (0 = goal
+   config, default opus/high; 1 and 2 = opus/high, `high` is the highest effort the schema has). The
+   claude session is resumed unless a re-plan was forced or the turn number is a multiple of 20.
+   The run is registered in `GoalDirectorRunRegistry` for the turn, counted against the cycle budget
+   and its cost is written to the ledger (`goal-director`). Timeout 30 min (stopped, no progress).
+4. The director may not edit files or run a shell: `--disallowedTools Write Edit MultiEdit
+NotebookEdit Bash` is passed for its process. Real work goes through `goal_act`.
+5. After the run: the new session id is stored, `session.pendingTurnResult` is read (only when its
+   turn matches) and cleared. `progress` resets `stall`, anything else (no `finish_turn`, errored,
+   timed out, stopped for an approval) is a journaled no-progress turn. A usage-limit pause is not a
+   stall (the turn is not counted; the instance waits for the reset like a planner limit).
+
+### Stall, escalation, park
+
+- `stall >= stallTurns`: `replans++`, `stall = 0`, journal `replan`, the next brief has the RE-PLAN
+  block and starts a fresh session. When `replans` reaches 2 the model level rises by one (journal
+  `escalate`).
+- `replans > maxReplans`: the instance parks `needs-operator` with the director's last question or
+  "Director se zasekl: <summary>" (journal `park`); `replans` and `stall` restart for a resume.
+- `turnsThisCycle` restarts when a new cycle starts; the journal and criteria are never wiped.
+- A turn that names no `nextWakeAt` while nothing is in flight gets a 15 minute fallback wake, so
+  stall turns keep ticking.
+
+### Engine write-back
+
+The turn is long and its tools change the instance meanwhile, so the tick never writes back its
+pre-turn copy. It clears what it owns before the turn (`wakeAt`, `waitingOn`, `limitedUntil`, the
+operator-wake mark) and afterwards writes only status, `wakeAt`, fingerprint, failure counters and a
+park onto the freshly read instance under the state lock. A `done` or tool-made park that landed
+meanwhile wins; a wake that landed meanwhile (operator note, verdict) keeps its cleared fingerprint.
+A failing turn counts like a planner failure (3 in a row park `failed`).
 
 ### Director files on disk
 
@@ -695,10 +740,13 @@ Guarantees, all enforced server-side:
   generated (`dir-<turn>-<n>`); the action and its outcome are journaled.
 - `criteria_define` adds criteria or rewords unpassed ones, never touches `passes`, never
   edits a passed one, caps at 50. `passes` is written only by the verifier.
-- `request_verification` judges `judge` (and, for now, `command`) criteria with the
-  independent verifier from the ledger, the last 30 journal entries and the task facts;
-  `operator` criteria are journaled as "needs the operator". Only when every criterion passes
-  does `GoalEngineService.markDirectorDone` finish the instance (status, timeline, activity).
+- `request_verification` is non-blocking: it starts the verifier in the background (one per
+  instance, no duplicates) and returns "verification started" at once. The verifier judges `judge`
+  (and, for now, `command`) criteria from the ledger, the last 30 journal entries and the task
+  facts; `operator` criteria are journaled as "needs the operator". When it finishes, the verdicts
+  are in the criteria and journal and the instance is woken (`GoalEngineService.wakeDirector`) so
+  the next turn sees them. Only when every criterion passes does
+  `GoalEngineService.markDirectorDone` finish the instance (status, timeline, activity).
 - `finish_turn` records `{ summary, progress, nextWakeAt?, question? }` as
   `session.pendingTurnResult` (wake at least 5 minutes ahead); the director service reads and
   clears it after the run.

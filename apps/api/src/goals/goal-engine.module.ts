@@ -25,7 +25,8 @@ import { GOAL_PLANNER } from "./goal-planner";
 import { GoalCatalogService } from "./goal-catalog.service";
 import { GoalDirectorRunRegistry } from "./goal-director-run.registry";
 import { GoalDirectorToolsService } from "./goal-director-tools.service";
-import { GoalDirectorStore } from "./goal-director.store";
+import { GOAL_DIRECTOR } from "./goal-director.port";
+import { GoalDirectorService } from "./goal-director.service";
 import { GoalVerifierService } from "./goal-verifier.service";
 import { GoalMergeService } from "./goal-merge.service";
 import { GoalMessageService } from "./goal-message.service";
@@ -89,8 +90,10 @@ import { GoalsModule } from "./goals.module";
     GoalVerifierService,
     // The goal director: on-disk store, the registry of its runs and its `zibby-run` MCP tools
     // (RunMcpController resolves GOAL_DIRECTOR_TOOLS lazily through ModuleRef).
-    GoalDirectorStore,
+    // (GoalDirectorStore lives in GoalsModule, next to the controller that serves it.)
     GoalDirectorRunRegistry,
+    GoalDirectorService,
+    { provide: GOAL_DIRECTOR, useExisting: GoalDirectorService },
     GoalDirectorToolsService,
     { provide: GOAL_DIRECTOR_TOOLS, useExisting: GoalDirectorToolsService },
     GoalActionExecutor,
@@ -106,8 +109,9 @@ import { GoalsModule } from "./goals.module";
     GoalEngineService,
     GoalCatalogService,
     GoalVerifierService,
-    GoalDirectorStore,
     GoalDirectorRunRegistry,
+    GoalDirectorService,
+    GOAL_DIRECTOR,
     GoalDirectorToolsService,
     GOAL_DIRECTOR_TOOLS,
   ],

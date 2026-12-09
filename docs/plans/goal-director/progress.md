@@ -110,3 +110,25 @@ Facts for F9/F10:
 
 Tests: registry (4), tools service (19), controller exposure (3), engine director entry points (5),
 `startDirector` + director intent evaluation (2), session schema. Scoped suites and `tsc -p apps/api` green.
+
+## 2026-12-09 — F9-F12 director service, engine dispatch, routes
+
+- F9: `GoalDirectorService.runTurn` (`goals/goal-director.service.ts`), pure `buildDirectorBrief` (`goal-director-brief.ts`),
+  port + token `GOAL_DIRECTOR` (`goal-director.port.ts`; the engine depends on the port, so no DI cycle with the tools service).
+  Model by `session.modelLevel` (0 = goal config, default opus/high; 1/2 = opus/high: `AgentThinkingSchema` tops out at `high`),
+  fresh session on forced re-plan or `turn % 20 === 0`, 30 min turn timeout, cost line `goal-director`.
+  RISK FIX: `ClaudeRunOptions.disallowedTools` (`--disallowedTools`), set by `AgentRunnerService` for the director
+  (`GOAL_DIRECTOR_DISALLOWED_TOOLS`: Write Edit MultiEdit NotebookEdit Bash). RISK FIX: `request_verification` is async
+  (background, one per instance, `whenVerificationIdle` for tests); on completion `GoalEngineService.wakeDirector` clears the fingerprint.
+- F10: stall/replan/escalate/park/turn-cap in `settle` (one session update). Added `session.replanPending` (contract, optional).
+  Park resets `replans`/`stall`/(budget: `turnsThisCycle`) so an operator resume gets a fresh allowance. New cycle ->
+  `resetCycle` (engine calls it when `bookkeep` changed the cycle index). Not done: criteria `passes` are not reset on a
+  new cadence cycle.
+- F11: `tickInstance` dispatches to `directorTurn` after the gates. RISK FIX: the tick never writes back its pre-turn copy;
+  it clears wakeAt/waitingOn/limitedUntil/operatorWake before the turn and writes status/wakeAt/fingerprint/planFailures/park
+  onto the fresh instance under the lock (done/park made meanwhile wins; a mid-turn wake keeps the cleared fingerprint).
+  Tests in `goal-engine.director.test.ts`. `GoalDirectorStore` moved to `GoalsModule` (controller needs it; engine module imports it).
+- F12: controller handlers; `GoalStateStore.wakeInstance`. e2e in `apps/api/test/goals.e2e.test.ts`.
+- For F13 (web): GET view shape = `GoalDirectorView` (journal newest first, max 100); POST notes body `{text}` -> 202 `{ok:true}`;
+  session fields incl. `replanPending`, `pendingOperatorNotes`; parked director instances show `parkedReason` needs-operator/budget with
+  the question in `instance.summary`. Operator criteria still cannot be passed from the UI (no route).

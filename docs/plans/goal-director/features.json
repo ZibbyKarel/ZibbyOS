@@ -51,25 +51,25 @@
     "id": "F9",
     "slice": "director-service",
     "text": "GoalDirectorService turn: wake brief, synthetic tool-using director agent run with --resume, model/effort, Agent tool + catalog, MCP; tests with fake runner",
-    "passes": false
+    "passes": true
   },
   {
     "id": "F10",
     "slice": "director-service",
     "text": "Stall counter, re-plan instruction, model escalation, park with question, turn cap; done only when all criteria pass; tests",
-    "passes": false
+    "passes": true
   },
   {
     "id": "F11",
     "slice": "director-service",
     "text": "GoalEngineService dispatches to director when goal.engine==='director'; planner path unchanged; tests",
-    "passes": false
+    "passes": true
   },
   {
     "id": "F12",
     "slice": "director-api",
     "text": "GET director view + POST notes routes implemented in goals.controller; e2e/controller tests",
-    "passes": false
+    "passes": true
   },
   {
     "id": "F13",

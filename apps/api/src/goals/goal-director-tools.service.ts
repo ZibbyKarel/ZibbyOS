@@ -51,8 +51,8 @@ const errorText = (e: unknown): string => (e instanceof Error ? e.message : Stri
 export class GoalDirectorToolsService implements DirectorToolsPort {
   /** `<goal>:<instance>:<turn>` → the `n` of the last generated `dir-<turn>-<n>` action id. */
   private readonly actionCounters = new Map<string, number>();
-  /** Instances with a verification in flight (one at a time). */
-  private readonly verifying = new Set<string>();
+  /** Instances with a background verification in flight (one at a time). */
+  private readonly verifying = new Map<string, Promise<void>>();
 
   constructor(
     private readonly registry: GoalDirectorRunRegistry,
@@ -277,21 +277,19 @@ export class GoalDirectorToolsService implements DirectorToolsPort {
     );
   }
 
+  /**
+   * Start a verification in the BACKGROUND and return at once: the verifier run takes minutes and
+   * must not hold the director's MCP call (or its turn) open. One per instance at a time. The
+   * verdicts land in the criteria and the journal, and the instance is woken so the next director
+   * turn sees them (the wake brief shows criteria with status). When every criterion passed the
+   * background task marks the instance done, exactly as the blocking version did.
+   */
   async requestVerification(
     run: DirectorRunRef,
     criterionIds?: string[],
   ): Promise<DirectorToolResult> {
     const instKey = `${run.goalId}:${run.instanceKey}`;
     if (this.verifying.has(instKey)) return fail("A verification is already running.");
-    this.verifying.add(instKey);
-    try {
-      return await this.verify(run, criterionIds);
-    } finally {
-      this.verifying.delete(instKey);
-    }
-  }
-
-  private async verify(run: DirectorRunRef, criterionIds?: string[]): Promise<DirectorToolResult> {
     const state = await this.engine.directorState(run.goalId, run.instanceKey);
     if (!state) return fail("The goal or its instance no longer exists.");
     const criteria = await this.store.readCriteria(run.goalId, run.instanceKey);
@@ -311,66 +309,93 @@ export class GoalDirectorToolsService implements DirectorToolsPort {
       lines.push(`${c.id}: needs the operator (${c.verify.spec}) — not verified by the verifier.`);
       await this.journal(run, "escalate", `Criterion ${c.id} needs the operator: ${c.verify.spec}`);
     }
-
-    if (judged.length) {
-      const abort = new AbortController();
-      const timer = setTimeout(() => abort.abort(), VERIFY_TIMEOUT_MS);
-      try {
-        const verdicts = await this.verifier.verify({
-          goal: state.goal,
-          instanceKey: run.instanceKey,
-          project: run.project,
-          criteria: judged.map((c) => ({
-            id: c.id,
-            // `command` criteria are judged for now (no command runner): the spec rides along.
-            text: c.verify.kind === "command" ? `${c.text}\n(check: ${c.verify.spec})` : c.text,
-          })),
-          evidence: await this.evidence(run, state),
-          signal: abort.signal,
-          recordRun: (runId) => this.engine.recordDirectorRun(run.goalId, run.instanceKey, runId),
-        });
-        await this.store.recordVerdicts(
-          run.goalId,
-          run.instanceKey,
-          verdicts,
-          new Date().toISOString(),
-        );
-        for (const v of verdicts) {
-          lines.push(`${v.id}: ${v.passes ? "PASS" : "FAIL"} — ${v.evidence}`);
-          await this.journal(
-            run,
-            "verify",
-            `${v.id}: ${v.passes ? "pass" : "fail"} — ${v.evidence}`,
-            {
-              ok: v.passes,
-            },
-          );
-        }
-      } catch (error) {
-        const message = abort.signal.aborted
-          ? "the verification did not finish in time (pending); ask again later"
-          : errorText(error);
-        await this.journal(run, "verify", `Verification could not run: ${message}`, { ok: false });
-        return fail(`Verification could not run: ${message}`);
-      } finally {
-        clearTimeout(timer);
-      }
+    if (judged.length === 0) {
+      lines.push(...(await this.settle(run)));
+      return ok(lines.join("\n"));
     }
 
+    const task = this.verifyInBackground(run, state, judged).finally(() => {
+      this.verifying.delete(instKey);
+    });
+    this.verifying.set(instKey, task);
+    lines.push(
+      `Verification of ${judged.map((c) => c.id).join(", ")} started in the background. ` +
+        "Do not wait for it: the verdicts arrive in the criteria and in your next wake brief. " +
+        "Finish this turn.",
+    );
+    return ok(lines.join("\n"));
+  }
+
+  /** Resolves when the instance's background verification (if any) has finished. */
+  async whenVerificationIdle(run: DirectorRunRef): Promise<void> {
+    await this.verifying.get(`${run.goalId}:${run.instanceKey}`);
+  }
+
+  /** The verifier run itself; never throws (it runs detached). Wakes the instance when done. */
+  private async verifyInBackground(
+    run: DirectorRunRef,
+    state: NonNullable<Awaited<ReturnType<GoalEngineService["directorState"]>>>,
+    judged: GoalCriterion[],
+  ): Promise<void> {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), VERIFY_TIMEOUT_MS);
+    try {
+      const verdicts = await this.verifier.verify({
+        goal: state.goal,
+        instanceKey: run.instanceKey,
+        project: run.project,
+        criteria: judged.map((c) => ({
+          id: c.id,
+          // `command` criteria are judged for now (no command runner): the spec rides along.
+          text: c.verify.kind === "command" ? `${c.text}\n(check: ${c.verify.spec})` : c.text,
+        })),
+        evidence: await this.evidence(run, state),
+        signal: abort.signal,
+        recordRun: (runId) => this.engine.recordDirectorRun(run.goalId, run.instanceKey, runId),
+      });
+      await this.store.recordVerdicts(
+        run.goalId,
+        run.instanceKey,
+        verdicts,
+        new Date().toISOString(),
+      );
+      for (const v of verdicts) {
+        await this.journal(
+          run,
+          "verify",
+          `${v.id}: ${v.passes ? "pass" : "fail"} — ${v.evidence}`,
+          {
+            ok: v.passes,
+          },
+        );
+      }
+      await this.settle(run);
+    } catch (error) {
+      const message = abort.signal.aborted
+        ? "the verification did not finish in time; ask again later"
+        : errorText(error);
+      await this.journal(run, "verify", `Verification could not run: ${message}`, {
+        ok: false,
+      }).catch(() => undefined);
+    } finally {
+      clearTimeout(timer);
+      await this.engine.wakeDirector(run.goalId, run.instanceKey).catch(() => undefined);
+    }
+  }
+
+  /** When every criterion passed, finish the instance; returns the status lines. */
+  private async settle(run: DirectorRunRef): Promise<string[]> {
     const after = await this.store.readCriteria(run.goalId, run.instanceKey);
-    const allPass = after.length > 0 && after.every((c) => c.passes);
-    if (allPass) {
+    if (after.length > 0 && after.every((c) => c.passes)) {
       const summary = `All ${after.length} criteria verified.`;
       const done = await this.engine.markDirectorDone(run.goalId, run.instanceKey, summary);
       await this.journal(run, "verify", `${summary}${done ? " Goal instance done." : ""}`, {
         ok: true,
       });
-      lines.push(done ? `${summary} The goal is done.` : `${summary}`);
-    } else {
-      const left = after.filter((c) => !c.passes).map((c) => c.id);
-      lines.push(`Still open: ${left.join(", ")}.`);
+      return [done ? `${summary} The goal is done.` : summary];
     }
-    return ok(lines.join("\n"));
+    const left = after.filter((c) => !c.passes).map((c) => c.id);
+    return [`Still open: ${left.join(", ")}.`];
   }
 
   /** What the verifier judges from: the ledger, the last journal entries and the task facts. */

@@ -178,6 +178,60 @@ describe("Goals API (e2e)", () => {
     await http().delete(`${BASE}/del`).expect(404);
   });
 
+  describe("goal director (GET view, POST notes)", () => {
+    const view = `${BASE}/dir/instances/_/director`;
+
+    beforeAll(async () => {
+      await http()
+        .post(BASE)
+        .send({ ...body, id: "dir", engine: "director" })
+        .expect(201);
+      const goal = (await http().get(`${BASE}/dir`).expect(200)).body;
+      const state = await states.read("dir", goal.createdAt);
+      state.instances = { _: { status: "waiting", taskIds: [], fingerprint: "f" } };
+      await states.write(state);
+    });
+
+    it("404 for an unknown goal or instance", async () => {
+      await http().get(`${BASE}/nope/instances/_/director`).expect(404);
+      await http().get(`${BASE}/dir/instances/zzz/director`).expect(404);
+      await http().post(`${BASE}/nope/instances/_/director/notes`).send({ text: "x" }).expect(404);
+      await http().post(`${BASE}/dir/instances/zzz/director/notes`).send({ text: "x" }).expect(404);
+    });
+
+    it("an empty view for a fresh instance", async () => {
+      const res = await http().get(view).expect(200);
+      expect(res.body).toMatchObject({
+        criteria: [],
+        ledger: "",
+        journal: [],
+        session: { turn: 0, stall: 0, replans: 0, modelLevel: 0, pendingOperatorNotes: [] },
+      });
+    });
+
+    it("422 for an invalid note, 202 for a valid one: journal, pending note and a wake", async () => {
+      await http().post(`${view}/notes`).send({}).expect(422);
+      await http().post(`${view}/notes`).send({ text: "" }).expect(422);
+      await http()
+        .post(`${view}/notes`)
+        .send({ text: "x".repeat(4001) })
+        .expect(422);
+      const res = await http().post(`${view}/notes`).send({ text: "use staging" }).expect(202);
+      expect(res.body).toEqual({ ok: true });
+      const after = (await http().get(view).expect(200)).body;
+      expect(after.session.pendingOperatorNotes).toEqual(["use staging"]);
+      expect(after.journal[0]).toMatchObject({ kind: "operator", text: "use staging" });
+      const goal = (await http().get(`${BASE}/dir`).expect(200)).body;
+      expect((await states.read("dir", goal.createdAt)).instances._?.fingerprint).toBeUndefined();
+    });
+
+    it("deleting the goal removes its director files", async () => {
+      await http().delete(`${BASE}/dir`).expect(200);
+      await http().get(view).expect(404);
+      await expect(fs.stat(path.join(dir, "state", "dir", "director"))).rejects.toThrow();
+    });
+  });
+
   describe("merge grant (PUT/DELETE /goals/:id/merge-grant)", () => {
     const grantUrl = `${BASE}/mg3/merge-grant`;
     const inHours = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();

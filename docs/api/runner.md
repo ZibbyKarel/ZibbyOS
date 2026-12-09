@@ -743,3 +743,7 @@ goal engine's `GoalDirectorRunRegistry` knows. `AgentRunnerService.startDirector
 title, { model, thinking, resumeSessionId, onRunId })` launches that run (the non-stored
 `goal-director` agent, not read-only, same catalog/MCP/approval hook as the orchestrator);
 `onRunId` is called with the header id (`goal-director_<startedMs>`) before the process spawns.
+`ClaudeRunOptions.disallowedTools` adds `--disallowedTools <names…>` to a normal (non-read-only) claude
+run (omitted/empty = no flag); the goal director uses it to deny Write, Edit, MultiEdit, NotebookEdit
+and Bash. The director's `request_verification` tool returns at once (the verification runs in the
+background and wakes the instance when done).
