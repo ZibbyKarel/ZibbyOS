@@ -622,3 +622,23 @@ action is always a `report` "ready to merge".
 ## Multi-company arming
 
 The tick skips a goal whose scope belongs to a company this machine does not arm (`isGoalScopeArmed`, see `machine.md`); its state is left untouched for the owning machine.
+
+## Director (in progress)
+
+A goal can opt into a second engine, `engine: director`. The default, `planner`, is the
+engine described above and is unchanged. The director replaces the one-shot planner with a
+resumable, tool-using strategist session. It records criteria, a ledger and a journal on
+disk, and an independent verifier decides when the goal is done. This mode is still being
+built: see `docs/plans/goal-director/design.md` for the spec and
+`docs/plans/goal-director/progress.md` for status. This section will be expanded as the
+slices land.
+
+## Director (contract)
+
+A goal may set `engine: "director"` (absent = `planner`) with optional `director`
+(`model`, `effort`, `stallTurns` 3, `maxReplans` 3, `maxTurnsPerCycle` 40) and the planner
+tuning `plannerModel` / `plannerEffort`. Schemas live in
+`libs/contracts/src/goals/goal-director.schema.ts`. Routes:
+`GET /api/goals/:id/instances/:instance/director` (criteria, ledger, journal, session; 404) and
+`POST /api/goals/:id/instances/:instance/director/notes` (`{ text }`, 202; 404, 422). The
+handlers are implemented in a later slice.

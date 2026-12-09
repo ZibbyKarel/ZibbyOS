@@ -1,5 +1,5 @@
 [
-  {"id":"F1","slice":"contracts","text":"goal-director.schema.ts + Goal.engine/director/plannerModel/plannerEffort + director routes in goals.contract.ts; contract tests","passes":false},
+  {"id":"F1","slice":"contracts","text":"goal-director.schema.ts + Goal.engine/director/plannerModel/plannerEffort + director routes in goals.contract.ts; contract tests","passes":true},
   {"id":"F2","slice":"phase0","text":"startSynthetic honours model/effort; planner uses plannerModel/plannerEffort","passes":false},
   {"id":"F3","slice":"phase0","text":"Catalog of agents/workflows/skills/loops injected into planner prompt","passes":false},
   {"id":"F4","slice":"phase0","text":"Facts caps raised (summary 2000, error 800) + artifact path","passes":false},

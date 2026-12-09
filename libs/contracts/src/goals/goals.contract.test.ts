@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   CreateGoalSchema,
+  GOAL_LEDGER_MAX_CHARS,
   GOAL_PRESETS,
   GoalActionSchema,
+  GoalCriterionSchema,
+  GoalDirectorConfigSchema,
+  GoalDirectorNoteInputSchema,
+  GoalDirectorSessionSchema,
+  GoalDirectorViewSchema,
   type GoalInstance,
+  GoalJournalEntrySchema,
   GoalSchema,
   type GoalState,
   type GoalStep,
@@ -250,5 +257,106 @@ describe("rollupGoal", () => {
     it("all done → done", () => {
       expect(r(true, { a: inst("done"), b: inst("done") })).toBe("done");
     });
+  });
+});
+
+describe("goal director contract", () => {
+  it("routes are mounted under the instance", () => {
+    expect(goalsContract.getGoalDirector.path).toBe("/api/goals/:id/instances/:instance/director");
+    expect(goalsContract.addGoalDirectorNote.path).toBe(
+      "/api/goals/:id/instances/:instance/director/notes",
+    );
+  });
+
+  it("a goal without engine/director still parses (absent = planner)", () => {
+    const parsed = GoalSchema.parse({
+      ...base,
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+    });
+    expect(parsed.engine).toBeUndefined();
+    expect(parsed.director).toBeUndefined();
+  });
+
+  it("create and update accept engine, director, plannerModel, plannerEffort", () => {
+    const extra = {
+      engine: "director" as const,
+      director: { model: "opus" as const, effort: "high" as const },
+      plannerModel: "sonnet" as const,
+      plannerEffort: "low" as const,
+    };
+    const created = CreateGoalSchema.parse({ ...base, ...extra });
+    expect(created.director).toEqual({
+      model: "opus",
+      effort: "high",
+      stallTurns: 3,
+      maxReplans: 3,
+      maxTurnsPerCycle: 40,
+    });
+    expect(UpdateGoalSchema.safeParse(extra).success).toBe(true);
+    expect(UpdateGoalSchema.parse({ plannerModel: "haiku" }).engine).toBeUndefined();
+    expect(CreateGoalSchema.safeParse({ ...base, engine: "magic" }).success).toBe(false);
+  });
+
+  it("director config defaults and validation", () => {
+    expect(GoalDirectorConfigSchema.parse({})).toEqual({
+      stallTurns: 3,
+      maxReplans: 3,
+      maxTurnsPerCycle: 40,
+    });
+    expect(GoalDirectorConfigSchema.safeParse({ stallTurns: 0 }).success).toBe(false);
+  });
+
+  it("criterion defaults passes to false and validates verify kind", () => {
+    const c = GoalCriterionSchema.parse({
+      id: "c1",
+      text: "t",
+      verify: { kind: "judge", spec: "s" },
+    });
+    expect(c.passes).toBe(false);
+    expect(
+      GoalCriterionSchema.safeParse({ id: "c1", text: "t", verify: { kind: "x", spec: "s" } })
+        .success,
+    ).toBe(false);
+  });
+
+  it("journal entry and session", () => {
+    expect(
+      GoalJournalEntrySchema.safeParse({
+        ts: "2026-12-01T00:00:00.000Z",
+        turn: 1,
+        kind: "turn",
+        text: "x",
+      }).success,
+    ).toBe(true);
+    expect(
+      GoalJournalEntrySchema.safeParse({
+        ts: "2026-12-01T00:00:00.000Z",
+        turn: 1,
+        kind: "nope",
+        text: "x",
+      }).success,
+    ).toBe(false);
+    const s = GoalDirectorSessionSchema.parse({});
+    expect(s).toEqual({
+      turn: 0,
+      turnsThisCycle: 0,
+      stall: 0,
+      replans: 0,
+      modelLevel: 0,
+      pendingOperatorNotes: [],
+    });
+    expect(GoalDirectorSessionSchema.safeParse({ modelLevel: 3 }).success).toBe(false);
+  });
+
+  it("view and note input", () => {
+    expect(
+      GoalDirectorViewSchema.safeParse({ criteria: [], ledger: "", journal: [], session: {} })
+        .success,
+    ).toBe(true);
+    expect(GOAL_LEDGER_MAX_CHARS).toBe(20000);
+    expect(GoalDirectorNoteInputSchema.safeParse({ text: "" }).success).toBe(false);
+    expect(GoalDirectorNoteInputSchema.safeParse({ text: "x".repeat(4001) }).success).toBe(false);
+    expect(GoalDirectorNoteInputSchema.safeParse({ text: "hi" }).success).toBe(true);
   });
 });

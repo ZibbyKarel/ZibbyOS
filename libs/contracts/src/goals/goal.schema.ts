@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { AgentIdSchema } from "../agents/agent.schema";
+import { AgentIdSchema, AgentModelSchema, AgentThinkingSchema } from "../agents/agent.schema";
 import { IsoDateTimeSchema } from "../common.schema";
+import { GoalDirectorConfigSchema, GoalEngineSchema } from "./goal-director.schema";
 import { isCompanyArmed } from "../machine/machine.schema";
 
 /** Which projects a goal covers. `none` = not tied to a project (my PRs, mozek, personal). */
@@ -108,6 +109,13 @@ const GoalInputObject = z.object({
   directional: GoalDirectionalSchema.optional(),
   /** Optional: execute work through a stored loop (maker + verifier). */
   loop: z.object({ loopId: AgentIdSchema }).optional(),
+  /** Which brain decides each tick; absent = `planner`. */
+  engine: GoalEngineSchema.optional(),
+  /** Director tuning (only used with `engine: "director"`). */
+  director: GoalDirectorConfigSchema.optional(),
+  /** Model tier / effort of the classic planner. */
+  plannerModel: AgentModelSchema.optional(),
+  plannerEffort: AgentThinkingSchema.optional(),
 });
 
 type TimingFields = {

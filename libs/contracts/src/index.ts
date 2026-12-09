@@ -34,6 +34,7 @@ export * from "./workflows/workflow-run.schema";
 export * from "./workflows/stage-verdict.schema";
 export * from "./workflows/workflows.contract";
 export * from "./goals/goal.schema";
+export * from "./goals/goal-director.schema";
 export * from "./goals/goal-state.schema";
 export * from "./goals/goal-plan.schema";
 export * from "./goals/goal-presets";

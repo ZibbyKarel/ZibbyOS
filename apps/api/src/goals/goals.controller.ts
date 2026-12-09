@@ -166,6 +166,11 @@ export class GoalsController {
         return errors.or404(id, () => this.storage.setMergeGrant(id, undefined));
       },
 
+      // Stubs: the director store and service land in a later slice.
+      getGoalDirector: async () => ({ status: 404, body: { message: "not implemented" } }) as const,
+      addGoalDirectorNote: async () =>
+        ({ status: 404, body: { message: "not implemented" } }) as const,
+
       resumeGoalInstance: ({ params: { id, instance } }) =>
         errors.or404(
           id,
