@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { AttachmentStorageService } from "./attachment-storage.service";
+import { AttachmentSetNotFoundError, AttachmentStorageService } from "./attachment-storage.service";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
@@ -53,5 +53,45 @@ describe("AttachmentStorageService", () => {
     expect(listed[0]?.name).toBe("meta.json");
     const dir = svc.dir(attachmentSetId);
     expect(await fs.readFile(path.join(dir, "meta.json"), "utf8")).toBe("USER_BYTES");
+  });
+
+  it("appends to an existing set, returning the full list", async () => {
+    const first = await svc.save([file("a.txt", "hello")]);
+    const second = await svc.save([file("b.txt", "yo")], first.attachmentSetId);
+    expect(second.attachmentSetId).toBe(first.attachmentSetId);
+    expect(second.files.map((f) => f.name)).toEqual(["a.txt", "b.txt"]);
+    expect(await svc.list(first.attachmentSetId)).toEqual(second.files);
+    expect(await fs.readFile(path.join(svc.dir(first.attachmentSetId), "a.txt"), "utf8")).toBe(
+      "hello",
+    );
+  });
+
+  it("suffixes a colliding name instead of overwriting (also within one batch)", async () => {
+    const first = await svc.save([file("a.txt", "one")]);
+    const next = await svc.save(
+      [file("a.txt", "two"), file("a.txt", "three")],
+      first.attachmentSetId,
+    );
+    expect(next.files.map((f) => f.name)).toEqual(["a.txt", "a (2).txt", "a (3).txt"]);
+    const dir = svc.dir(first.attachmentSetId);
+    expect(await fs.readFile(path.join(dir, "a.txt"), "utf8")).toBe("one");
+    expect(await fs.readFile(path.join(dir, "a (2).txt"), "utf8")).toBe("two");
+  });
+
+  it("refuses to append to an unknown set", async () => {
+    await expect(svc.save([file("a.txt", "x")], "set_missing")).rejects.toBeInstanceOf(
+      AttachmentSetNotFoundError,
+    );
+  });
+
+  it("removes one file's bytes and metadata, keeping the rest", async () => {
+    const { attachmentSetId } = await svc.save([file("a.txt", "1"), file("b.txt", "2")]);
+    const remaining = await svc.removeFile(attachmentSetId, "a.txt");
+    expect(remaining.map((f) => f.name)).toEqual(["b.txt"]);
+    expect(await svc.list(attachmentSetId)).toEqual(remaining);
+    expect(await fs.readdir(svc.dir(attachmentSetId))).toEqual(["b.txt"]);
+    await expect(svc.removeFile(attachmentSetId, "a.txt")).rejects.toBeInstanceOf(
+      AttachmentSetNotFoundError,
+    );
   });
 });

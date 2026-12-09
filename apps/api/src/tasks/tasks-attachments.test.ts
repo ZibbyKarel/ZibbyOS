@@ -2,6 +2,7 @@ import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
+import { ATTACHMENT_SET_REF_PROVIDER } from "./attachment-set-ref-provider";
 import { AttachmentStorageService } from "./attachment-storage.service";
 import { ScheduledTasksStorageService } from "./scheduled-tasks.storage.service";
 import { TaskClassifierService } from "./task-classifier.service";
@@ -163,5 +164,125 @@ describe("GET /api/tasks/attachments/:setId/:name", () => {
       "/api/tasks/attachments/..%2F..%2Fetc/passwd",
     );
     expect(res.status).toBe(404);
+  });
+});
+
+/**
+ * Append (`attachmentSetId` field) and per-file DELETE on the pending set, plus the
+ * immutability guard: a set some provider already references (a sent message) is 409.
+ */
+describe("attachment set append + per-file delete", () => {
+  let app: INestApplication;
+  let attachments: AttachmentStorageService;
+  const referenced: string[] = [];
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [TasksController],
+      providers: [
+        AttachmentStorageService,
+        { provide: TaskClassifierService, useValue: {} },
+        { provide: TaskSchedulerService, useValue: {} },
+        { provide: ScheduledTasksStorageService, useValue: {} },
+        { provide: TaskParentsService, useValue: {} },
+        {
+          provide: ATTACHMENT_SET_REF_PROVIDER,
+          useValue: [{ referencedSetIds: async () => referenced }],
+        },
+      ],
+    }).compile();
+    app = moduleRef.createNestApplication();
+    await app.init();
+    attachments = moduleRef.get(AttachmentStorageService);
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it("appends to an existing set and returns the full list", async () => {
+    const first = await request(app.getHttpServer())
+      .post("/api/tasks/attachments")
+      .attach("files", Buffer.from("hello"), "a.txt");
+    const second = await request(app.getHttpServer())
+      .post("/api/tasks/attachments")
+      .field("attachmentSetId", first.body.attachmentSetId)
+      .attach("files", Buffer.from("x,y"), "b.csv")
+      .attach("files", Buffer.from("again"), "a.txt");
+    expect(second.status).toBe(201);
+    expect(second.body.attachmentSetId).toBe(first.body.attachmentSetId);
+    expect(second.body.files.map((f: { name: string }) => f.name)).toEqual([
+      "a.txt",
+      "b.csv",
+      "a (2).txt",
+    ]);
+  });
+
+  it("404s when appending to an unknown set", async () => {
+    const res = await request(app.getHttpServer())
+      .post("/api/tasks/attachments")
+      .field("attachmentSetId", "set_missing")
+      .attach("files", Buffer.from("x"), "a.txt");
+    expect(res.status).toBe(404);
+  });
+
+  it("counts the existing files toward the per-set limits when appending", async () => {
+    let req = request(app.getHttpServer()).post("/api/tasks/attachments");
+    for (let i = 0; i < 19; i++) req = req.attach("files", Buffer.from("x"), `f${i}.txt`);
+    const first = await req;
+    expect(first.status).toBe(201);
+    const res = await request(app.getHttpServer())
+      .post("/api/tasks/attachments")
+      .field("attachmentSetId", first.body.attachmentSetId)
+      .attach("files", Buffer.from("x"), "n1.txt")
+      .attach("files", Buffer.from("x"), "n2.txt");
+    expect(res.status).toBe(413);
+  });
+
+  it("deletes one file from a pending set and returns the rest", async () => {
+    const { attachmentSetId } = await attachments.save([
+      { originalname: "a.txt", size: 1, buffer: Buffer.from("1") },
+      { originalname: "b.txt", size: 1, buffer: Buffer.from("2") },
+    ]);
+    const res = await request(app.getHttpServer()).delete(
+      `/api/tasks/attachments/${attachmentSetId}/a.txt`,
+    );
+    expect(res.status).toBe(200);
+    expect(res.body.files.map((f: { name: string }) => f.name)).toEqual(["b.txt"]);
+    const gone = await request(app.getHttpServer()).get(
+      `/api/tasks/attachments/${attachmentSetId}/a.txt`,
+    );
+    expect(gone.status).toBe(404);
+  });
+
+  it("404s deleting an unknown file or set", async () => {
+    const { attachmentSetId } = await attachments.save([
+      { originalname: "a.txt", size: 1, buffer: Buffer.from("1") },
+    ]);
+    const noFile = await request(app.getHttpServer()).delete(
+      `/api/tasks/attachments/${attachmentSetId}/nope.txt`,
+    );
+    expect(noFile.status).toBe(404);
+    const noSet = await request(app.getHttpServer()).delete(
+      "/api/tasks/attachments/set_missing/a.txt",
+    );
+    expect(noSet.status).toBe(404);
+  });
+
+  it("409s appending to / deleting from a set a sent message already references", async () => {
+    const { attachmentSetId } = await attachments.save([
+      { originalname: "a.txt", size: 1, buffer: Buffer.from("1") },
+    ]);
+    referenced.push(attachmentSetId);
+    const append = await request(app.getHttpServer())
+      .post("/api/tasks/attachments")
+      .field("attachmentSetId", attachmentSetId)
+      .attach("files", Buffer.from("x"), "b.txt");
+    expect(append.status).toBe(409);
+    const del = await request(app.getHttpServer()).delete(
+      `/api/tasks/attachments/${attachmentSetId}/a.txt`,
+    );
+    expect(del.status).toBe(409);
+    expect((await attachments.list(attachmentSetId)).map((f) => f.name)).toEqual(["a.txt"]);
   });
 });

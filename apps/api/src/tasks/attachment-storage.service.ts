@@ -12,6 +12,23 @@ interface UploadedFile {
   buffer: Buffer;
 }
 
+export class AttachmentSetNotFoundError extends Error {
+  constructor() {
+    super("Attachment set or file not found");
+  }
+}
+
+/** `a.txt` -> `a (2).txt`, `a (3).txt`, ... until the name is free in `taken`. */
+function uniqueName(name: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(name)) return name;
+  const ext = path.extname(name);
+  const base = ext ? name.slice(0, -ext.length) : name;
+  for (let n = 2; ; n++) {
+    const candidate = `${base} (${n})${ext}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
 @Injectable()
 export class AttachmentStorageService {
   private root(): string {
@@ -30,18 +47,61 @@ export class AttachmentStorageService {
     return path.join(this.root(), `${path.basename(setId)}.meta.json`);
   }
 
-  async save(files: UploadedFile[]): Promise<{ attachmentSetId: string; files: Attachment[] }> {
-    const attachmentSetId = this.newSetId();
+  /**
+   * Stores `files` as a NEW set, or — with `existingSetId` — appends them to that set
+   * (the composer's pending, not-yet-sent set) and returns the FULL resulting file list.
+   * A name that already exists in the set is suffixed (`a (2).txt`) instead of
+   * overwriting it. Throws {@link AttachmentSetNotFoundError} for an unknown set.
+   */
+  async save(
+    files: UploadedFile[],
+    existingSetId?: string,
+  ): Promise<{ attachmentSetId: string; files: Attachment[] }> {
+    let attachmentSetId: string;
+    let metas: Attachment[];
+    if (existingSetId) {
+      attachmentSetId = path.basename(existingSetId);
+      if (!(await this.exists(attachmentSetId))) throw new AttachmentSetNotFoundError();
+      metas = await this.list(attachmentSetId);
+    } else {
+      attachmentSetId = this.newSetId();
+      metas = [];
+    }
     const dir = this.dir(attachmentSetId);
     await fs.mkdir(dir, { recursive: true });
-    const metas: Attachment[] = [];
+    const taken = new Set(metas.map((m) => m.name));
     for (const f of files) {
-      const name = path.basename(f.originalname);
+      const name = uniqueName(path.basename(f.originalname), taken);
+      taken.add(name);
       await fs.writeFile(path.join(dir, name), f.buffer);
       metas.push({ name, size: f.size, ...(f.mimetype ? { mediaType: f.mimetype } : {}) });
     }
     await fs.writeFile(this.metaPath(attachmentSetId), JSON.stringify(metas), "utf8");
     return { attachmentSetId, files: metas };
+  }
+
+  /** Whether a set with this id was ever saved (its metadata file exists). */
+  async exists(setId: string): Promise<boolean> {
+    return fs
+      .stat(this.metaPath(setId))
+      .then(() => true)
+      .catch(() => false);
+  }
+
+  /**
+   * Drops ONE file from a set (bytes + metadata) and returns the remaining list, so a
+   * removal in the composer really stops that file reaching the message. Throws
+   * {@link AttachmentSetNotFoundError} when the set or the file is unknown.
+   */
+  async removeFile(setId: string, name: string): Promise<Attachment[]> {
+    if (!(await this.exists(setId))) throw new AttachmentSetNotFoundError();
+    const metas = await this.list(setId);
+    const safeName = path.basename(name);
+    if (!metas.some((m) => m.name === safeName)) throw new AttachmentSetNotFoundError();
+    const remaining = metas.filter((m) => m.name !== safeName);
+    await fs.rm(path.join(this.dir(setId), safeName), { force: true });
+    await fs.writeFile(this.metaPath(setId), JSON.stringify(remaining), "utf8");
+    return remaining;
   }
 
   async list(setId: string): Promise<Attachment[]> {

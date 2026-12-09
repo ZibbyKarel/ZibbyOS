@@ -722,7 +722,10 @@ POST   /api/tasks/classify            classify text without creating a task
 POST   /api/tasks                     create a task — dispatch now, or schedule for scheduledAt
 GET    /api/tasks/scheduled           list deferred tasks (newest first)
 DELETE /api/tasks/scheduled/:id       cancel a still-waiting task (scheduled | queued | held)
-POST   /api/tasks/attachments         upload files as a durable attachment set (multipart)
+POST   /api/tasks/attachments         upload files as a durable attachment set (multipart); optional
+                                      `attachmentSetId` field appends to a pending set
+DELETE /api/tasks/attachments/:setId/:name   remove ONE file from a pending set
+GET    /api/tasks/attachments/:setId/:name   stream one file back
 GET    /api/tasks/parents             the parent/subtask read model (ZB-04a §5, below)
 GET    /api/tasks/:id                 one task, with its subtasks[] (ZB-04a §5, below)
 ```
@@ -736,6 +739,20 @@ controllers ahead of it. `unified-runs.e2e` and `health.e2e` guard this order.
 The COO chat also uses `POST /api/tasks/attachments` to upload attachments (D-020). The chat
 transcript store is a third `AttachmentSetRefProvider` for the 24-hour orphan sweep, so a set a
 chat message references is never deleted.
+
+**Adding to / removing from a set (composer "attach more").** A chat turn resolves its whole set
+by `attachmentSetId` server-side, so the composer keeps ONE pending set per draft:
+
+- `POST /api/tasks/attachments` with a multipart text field `attachmentSetId` (sent before the
+  `files` parts) APPENDS to that set and returns the FULL `{ attachmentSetId, files }`. A name
+  already in the set is suffixed (`a.txt` -> `a (2).txt`), never overwritten. The 20-file / 50 MB
+  limits count the whole set (413). Unknown set -> 404. Without the field a new set is created.
+- `DELETE /api/tasks/attachments/:setId/:name` drops one file (bytes + metadata) and returns the
+  remaining files, so a file removed in the composer is genuinely not sent. Unknown set/file -> 404.
+- **Sent sets are immutable.** Both mutations answer 409 when any `AttachmentSetRefProvider` (chat
+  transcript incl. queued turns, automations, roadmap) already references the set, so history is
+  never rewritten. The composer drops its `attachmentSetId` on submit, so the next draft starts a
+  fresh set. A set that was never sent is swept after 24h like any orphan.
 
 ## Parent/subtask read model (ZB-04a §5)
 

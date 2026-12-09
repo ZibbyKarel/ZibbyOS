@@ -31,7 +31,7 @@ describe("useUploadTaskAttachmentsMutation", () => {
     const { result } = renderHook(() => useUploadTaskAttachmentsMutation(), { wrapper });
 
     await act(async () => {
-      await result.current.mutateAsync([new File(["hi"], "a.txt")]);
+      await result.current.mutateAsync({ files: [new File(["hi"], "a.txt")] });
     });
 
     await waitFor(() => expect(result.current.data).toEqual(body));
@@ -45,6 +45,27 @@ describe("useUploadTaskAttachmentsMutation", () => {
     );
   });
 
+  it("sends the attachmentSetId field before the files to append to a pending set", async () => {
+    const body = { attachmentSetId: "set_1", files: [{ name: "a.txt", size: 2 }] };
+    const spy = vi
+      .spyOn(global, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify(body), { status: 201 }));
+    const { result } = renderHook(() => useUploadTaskAttachmentsMutation(), {
+      wrapper: makeWrapper(),
+    });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        files: [new File(["hi"], "b.txt")],
+        attachmentSetId: "set_1",
+      });
+    });
+
+    const form = (spy.mock.calls[0]?.[1] as RequestInit).body as FormData;
+    expect([...form.keys()]).toEqual(["attachmentSetId", "files"]);
+    expect(form.get("attachmentSetId")).toBe("set_1");
+  });
+
   it("throws when the upload response is not ok", async () => {
     vi.spyOn(global, "fetch").mockResolvedValue(new Response("nope", { status: 500 }));
 
@@ -52,9 +73,9 @@ describe("useUploadTaskAttachmentsMutation", () => {
     const { result } = renderHook(() => useUploadTaskAttachmentsMutation(), { wrapper });
 
     await act(async () => {
-      await expect(result.current.mutateAsync([new File(["hi"], "a.txt")])).rejects.toThrow(
-        "Upload failed (500)",
-      );
+      await expect(
+        result.current.mutateAsync({ files: [new File(["hi"], "a.txt")] }),
+      ).rejects.toThrow("Upload failed (500)");
     });
   });
 });

@@ -4,11 +4,16 @@ import * as path from "node:path";
 import {
   type ArgumentsHost,
   BadRequestException,
+  Body,
   Catch,
+  ConflictException,
   Controller,
+  Delete,
   type ExceptionFilter,
   Get,
+  Inject,
   NotFoundException,
+  Optional,
   Param,
   PayloadTooLargeException,
   Post,
@@ -23,7 +28,11 @@ import { MulterError } from "multer";
 import { tasksContract } from "@zibby/contracts";
 import { ClaudeUnavailableError } from "../runner/claude-preflight.service";
 import { makeErrorMapper } from "../shared/http/error-mapping";
-import { AttachmentStorageService } from "./attachment-storage.service";
+import {
+  ATTACHMENT_SET_REF_PROVIDER,
+  type AttachmentSetRefProvider,
+} from "./attachment-set-ref-provider";
+import { AttachmentSetNotFoundError, AttachmentStorageService } from "./attachment-storage.service";
 import {
   InvalidScheduledTaskIdError,
   ScheduledTaskNotFoundError,
@@ -56,6 +65,7 @@ const scheduledTaskRoutes = {
   getTaskParents: tasksContract.getTaskParents,
   getTask: tasksContract.getTask,
 };
+// `uploadTaskAttachments` + `deleteTaskAttachment` are intentionally absent (raw routes).
 
 /** Hard multipart limits — enforced by multer (per-file/count) and a manual set-total check. */
 const MAX_FILES = 20;
@@ -95,13 +105,33 @@ export class TasksController {
     private readonly storage: ScheduledTasksStorageService,
     private readonly attachments: AttachmentStorageService,
     private readonly parents: TaskParentsService,
+    /**
+     * Everything that can reference an attachment set (sent chat messages, queued turns,
+     * automations, roadmap items). A referenced set is immutable: appending to / removing
+     * from it would silently rewrite history. Optional so a slim test module can omit it.
+     */
+    @Optional()
+    @Inject(ATTACHMENT_SET_REF_PROVIDER)
+    private readonly attachmentRefProviders: AttachmentSetRefProvider[] = [],
   ) {}
+
+  /** 409 when any provider already references `setId` (the set is no longer pending). */
+  private async assertSetPending(setId: string): Promise<void> {
+    for (const provider of this.attachmentRefProviders) {
+      const ids = await provider.referencedSetIds().catch((): string[] => []);
+      if (ids.includes(path.basename(setId))) {
+        throw new ConflictException("Attachment set is already referenced and cannot change");
+      }
+    }
+  }
 
   /**
    * Multipart upload for a task's attachment set. ts-rest's single handler can't own
    * the multipart parse, so this is a plain `@Post` alongside it (same `/api/tasks`
    * surface — the app adds no global prefix). Limits are hard: max 10 MB/file and 20
    * files (multer), max 50 MB/set (manual). Any overflow → 413 (see {@link MulterLimitFilter}).
+   * An optional `attachmentSetId` text field appends to that pending set (limits count the
+   * whole set); a set a sent message already references → 409.
    */
   @Post("/api/tasks/attachments")
   @UseFilters(MulterLimitFilter)
@@ -110,13 +140,49 @@ export class TasksController {
       limits: { fileSize: MAX_FILE_BYTES, files: MAX_FILES },
     }),
   )
-  async uploadAttachments(@UploadedFiles() files: Express.Multer.File[]) {
+  async uploadAttachments(
+    @UploadedFiles() files: Express.Multer.File[],
+    @Body() body: { attachmentSetId?: string } | undefined,
+  ) {
     const uploaded = files ?? [];
-    const total = uploaded.reduce((n, f) => n + f.size, 0);
+    const setId = body?.attachmentSetId?.trim() || undefined;
+    let existing: { count: number; bytes: number } = { count: 0, bytes: 0 };
+    if (setId) {
+      if (!(await this.attachments.exists(setId))) {
+        throw new NotFoundException("Attachment set not found");
+      }
+      await this.assertSetPending(setId);
+      const current = await this.attachments.list(setId);
+      existing = { count: current.length, bytes: current.reduce((n, a) => n + a.size, 0) };
+    }
+    const total = existing.bytes + uploaded.reduce((n, f) => n + f.size, 0);
     if (total > MAX_SET_BYTES) {
       throw new PayloadTooLargeException("Attachment set exceeds 50 MB");
     }
-    return this.attachments.save(uploaded);
+    if (existing.count + uploaded.length > MAX_FILES) {
+      throw new PayloadTooLargeException(`Attachment set exceeds ${MAX_FILES} files`);
+    }
+    return this.attachments.save(uploaded, setId);
+  }
+
+  /**
+   * Removes ONE file from a still-pending set (the composer's per-file remove) so it is
+   * really not sent — the chat turn resolves the whole set server-side. 404 for an unknown
+   * set/file, 409 once the set is referenced by a sent message (immutable history).
+   */
+  @Delete("/api/tasks/attachments/:setId/:name")
+  async removeAttachment(@Param("setId") setId: string, @Param("name") name: string) {
+    if (!(await this.attachments.exists(setId))) {
+      throw new NotFoundException("Attachment set not found");
+    }
+    await this.assertSetPending(setId);
+    try {
+      const files = await this.attachments.removeFile(setId, name);
+      return { attachmentSetId: path.basename(setId), files };
+    } catch (error) {
+      if (error instanceof AttachmentSetNotFoundError) throw new NotFoundException(error.message);
+      throw error;
+    }
   }
 
   /**
