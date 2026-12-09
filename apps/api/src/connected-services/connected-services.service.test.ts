@@ -7,7 +7,9 @@ import {
   ConnectedServiceExistsError,
   ConnectedServiceNotFoundError,
   ConnectedServicesService,
+  connectedServiceBrowsers,
   isConnected,
+  isNonAuthCookie,
 } from "./connected-services.service";
 
 const NOW = Date.UTC(2026, 10, 20);
@@ -75,6 +77,71 @@ describe("isConnected", () => {
   it("is disconnected when the DB is missing", async () => {
     expect(await isConnected(path.join(tmp, "nope"), AUTH, NOW)).toBe(false);
   });
+  it("authCookies match the listed host's subdomains, never a parent", async () => {
+    const mo = [{ host: "makeronline.com", names: ["mo_access_token"] }];
+    const www = makeProfile("a", [["www.makeronline.com", "mo_access_token", future, 1]]);
+    expect(await isConnected(www, mo, NOW)).toBe(true);
+    const dotted = makeProfile("b", [[".makeronline.com", "mo_access_token", future, 1]]);
+    expect(await isConnected(dotted, mo, NOW)).toBe(true);
+    const lookalike = makeProfile("c", [["notmakeronline.com", "mo_access_token", future, 1]]);
+    expect(await isConnected(lookalike, mo, NOW)).toBe(false);
+    const parent = makeProfile("d", [[".com", "mo_access_token", future, 1]]);
+    expect(await isConnected(parent, mo, NOW)).toBe(false);
+  });
+  it("the fallback ignores analytics, consent and anti-bot cookies", async () => {
+    const hosts = ["www.printables.com"];
+    const noise = makeProfile("a", [
+      [".printables.com", "_ga", future, 1],
+      [".printables.com", "cf_clearance", future, 1],
+      ["www.printables.com", "client-uid", future, 1],
+      [".printables.com", "__cf_bm", future, 1],
+      [".printables.com", "CookieConsent", future, 1],
+    ]);
+    expect(await isConnected(noise, [], NOW, undefined, hosts)).toBe(false);
+    const unknown = makeProfile("b", [[".printables.com", "sessionid", future, 1]]);
+    expect(await isConnected(unknown, [], NOW, undefined, hosts)).toBe(true);
+  });
+});
+
+describe("isNonAuthCookie", () => {
+  it.each(["_ga", "_ga_ABC", "cf_clearance", "client-uid", "OptanonConsent", "NEXT_LOCALE"])(
+    "%s is not an auth cookie",
+    (n) => expect(isNonAuthCookie(n)).toBe(true),
+  );
+  it.each(["sessionid", "mo_access_token", "c_user", "xs"])("%s may be an auth cookie", (n) =>
+    expect(isNonAuthCookie(n)).toBe(false),
+  );
+});
+
+describe("connectedServiceBrowsers", () => {
+  const future = toChrome(NOW + 86_400_000);
+  const defOf = (id: string, profile = id) => ({
+    id,
+    name: id,
+    landingUrl: `https://${id}.example`,
+    loginUrl: `https://${id}.example/login`,
+    profile,
+    authCookies: [{ host: `${id}.example`, names: ["sid"] }],
+  });
+  it("mounts a headless browser for connected services only", async () => {
+    const defs = path.join(tmp, "defs");
+    mkdirSync(defs, { recursive: true });
+    for (const d of [defOf("shop"), defOf("blog"), defOf("bad id")])
+      writeFileSync(path.join(defs, `${d.id}.json`), JSON.stringify(d));
+    makeProfile("shop", [[".shop.example", "sid", future, 1]]);
+    makeProfile("blog", [[".blog.example", "other", future, 1]]);
+    makeProfile("bad id", [[".bad id.example", "sid", future, 1]]);
+    const out = await connectedServiceBrowsers(defs, path.join(tmp, "profiles"), tmp, NOW);
+    expect(Object.keys(out)).toEqual(["zibby-browser-shop"]);
+    const args = out["zibby-browser-shop"]?.args as string[];
+    expect(args).toContain("--headless");
+    expect(args).toContain("--config");
+    expect(args[args.indexOf("--user-data-dir") + 1]).toBe(path.resolve(tmp, "profiles", "shop"));
+    expect(args).not.toContain("--allow-unrestricted-file-access");
+  });
+  it("is empty for a missing dir", async () => {
+    expect(await connectedServiceBrowsers(path.join(tmp, "none"), tmp, tmp, NOW)).toEqual({});
+  });
 });
 
 describe("ConnectedServicesService", () => {
@@ -136,6 +203,8 @@ describe("ConnectedServicesService", () => {
     expect(launch).toHaveBeenCalledWith([
       "--use-mock-keychain",
       "--password-store=basic",
+      "--no-first-run",
+      "--no-default-browser-check",
       `--user-data-dir=${profile}`,
       def.loginUrl,
     ]);

@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   OPENCODE_CHAT_BUILTIN_TOOLS,
   OPENCODE_CHAT_GATE_PLUGIN,
+  OPENCODE_CHAT_NOTE,
   buildOpencodeChatConfig,
+  isPlaywrightMcpServer,
   opencodeChatArgs,
   opencodeChatEnv,
   parseOpencodeChatLine,
@@ -188,6 +190,22 @@ describe("parseOpencodeChatLine", () => {
   });
 });
 
+describe("isPlaywrightMcpServer", () => {
+  it("recognises Playwright servers by id or command", () => {
+    expect(isPlaywrightMcpServer("plugin_playwright_playwright", {})).toBe(true);
+    expect(
+      isPlaywrightMcpServer("web", { command: "npx", args: ["-y", "@playwright/mcp@latest"] }),
+    ).toBe(true);
+    expect(
+      isPlaywrightMcpServer("web", { command: "/bin/sh", args: ["-c", "exec playwright-mcp --x"] }),
+    ).toBe(true);
+    expect(isPlaywrightMcpServer("context7", { command: "npx", args: ["context7"] })).toBe(false);
+  });
+  it("tells the model about zibby-browser", () => {
+    expect(OPENCODE_CHAT_NOTE).toContain("zibby-browser_");
+  });
+});
+
 describe("opencode chat gate plugin", () => {
   const env = { ZIBBY_CHAT_MCP_SERVERS: "zibby,zibby-kb,opencode" };
   it("only lets mounted MCP tools through", async () => {
@@ -275,6 +293,17 @@ describe("opencode chat gate plugin", () => {
       PWD: "/repo",
     };
     const verdict = (tool: string, input: unknown) => chatGateReason(tool, input, env);
+
+    it("lets zibby-browser run but gates a connected service's browser writes", () => {
+      const benv = {
+        ...env,
+        ZIBBY_CHAT_MCP_SERVERS: "zibby,zibby-browser,zibby-browser-printables",
+      };
+      expect(chatGateReason("zibby-browser_browser_click", {}, benv)).toBeNull();
+      expect(chatGateReason("zibby-browser-printables_browser_snapshot", {}, benv)).toBeNull();
+      const click = chatGateReason("zibby-browser-printables_browser_click", {}, benv);
+      expect(click.intents.map((i: { action: string }) => i.action)).toContain("mcp.write");
+    });
 
     it("runs file reads; an ungated shell call goes to the API as a path check only", () => {
       for (const command of ["git status", "ls -la && git log --oneline -5"]) {

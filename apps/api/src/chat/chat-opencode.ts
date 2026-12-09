@@ -25,9 +25,14 @@ const RESERVED_IDS = new Set(["opencode", "browser"]);
  * where a risky step goes instead of pretending or retrying.
  */
 export const OPENCODE_CHAT_NOTE =
-  "Běžíš na enginu opencode. Máš shell, čtení souborů (read/grep/glob), MCP servery zibby " +
-  "a zibby-kb, operátorovy vlastní MCP servery a — když je operátor přihlášený — Atlassian " +
-  "(Jira, Confluence) a Figmu. Slack tu nemáš. Neškodné příkazy a čtení gate chatu pustí " +
+  "Běžíš na enginu opencode. Máš shell, čtení souborů (read/grep/glob), MCP servery zibby, " +
+  "zibby-kb a zibby-browser, operátorovy vlastní MCP servery a — když je operátor přihlášený — " +
+  "Atlassian (Jira, Confluence) a Figmu. Slack tu nemáš. Web procházej jen nástroji " +
+  "zibby-browser_browser_* (bezhlavý prohlížeč s trvalým profilem, operátor ho sleduje v " +
+  "pravém panelu); jiné Playwright servery tu nejsou. V přihlášeném účtu připojené služby " +
+  "pracuj přes zibby-browser-<služba>_browser_* (jen připojené služby; kliky a odeslání " +
+  "schvaluje operátor kartou; přihlašovací údaje nikdy nezadáváš). " +
+  "Neškodné příkazy a čtení gate chatu pustí " +
   "rovnou. Rizikový krok (push, mazání, přepis souboru, zápis přes MCP, publikace) se " +
   "zastaví a operátor ho schválí nebo zamítne kartou přímo v chatu; schválení platí jen pro " +
   "ten jeden příkaz a čeká se na něj nejvýše pár minut, takže prostě zavolej nástroj a " +
@@ -52,6 +57,18 @@ export const OPENCODE_CHAT_REMOTE_SERVERS: Record<string, Record<string, unknown
 
 /** Operator servers the chat never mounts, whatever their config says (operator: "serena nechci"). */
 export const OPENCODE_CHAT_EXCLUDED_SERVERS = new Set(["serena"]);
+
+/**
+ * Playwright MCP servers (by id or by command): they open their own headed window, so the
+ * opencode chat uses only ZibbyOS's `zibby-browser` instead.
+ */
+export function isPlaywrightMcpServer(id: string, config: Record<string, unknown>): boolean {
+  if (/playwright/i.test(id)) return true;
+  const parts = [config.command, ...(Array.isArray(config.args) ? config.args : [])].filter(
+    (p): p is string => typeof p === "string",
+  );
+  return parts.some((p) => p.includes("@playwright/mcp") || p.includes("playwright-mcp"));
+}
 
 /** `npm prefix -g` for the node running us (`<prefix>/bin/node`); tests may override it. */
 export const globalNpmRoot = path.resolve(process.execPath, "../../lib/node_modules");

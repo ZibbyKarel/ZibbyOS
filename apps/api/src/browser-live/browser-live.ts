@@ -49,13 +49,25 @@ export function liveBrowserArgs(
   ];
 }
 
-/** The `zibby-browser` MCP server every chat turn mounts: the browser the side panel shows. */
-export function chatBrowserMcpServer(configDir: string): Record<string, unknown> {
+/** Name prefix of the per-service browsers (`zibby-browser-<serviceId>`) a chat mounts. */
+export const SERVICE_BROWSER_PREFIX = "zibby-browser-";
+
+/** A headless, live-viewable playwright-mcp server on one persistent profile. */
+export function serviceBrowserMcpServer(
+  profilesDir: string,
+  profile: string,
+  configDir: string,
+): Record<string, unknown> {
   return {
     type: "stdio",
     command: playwrightMcpCommand(),
-    args: liveBrowserArgs(browserProfilesDir(), CHAT_BROWSER_PROFILE, configDir),
+    args: liveBrowserArgs(profilesDir, profile, configDir),
   };
+}
+
+/** The `zibby-browser` MCP server every chat turn mounts: the browser the side panel shows. */
+export function chatBrowserMcpServer(configDir: string): Record<string, unknown> {
+  return serviceBrowserMcpServer(browserProfilesDir(), CHAT_BROWSER_PROFILE, configDir);
 }
 
 /** The CDP port Chromium wrote into a profile dir; null when absent or not a plausible port. */

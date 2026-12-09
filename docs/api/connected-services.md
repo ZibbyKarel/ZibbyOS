@@ -79,20 +79,25 @@ plain directory name (no path separators).
 
 No browser launch, no Keychain. The profile's `Default/Cookies` SQLite DB is read with `/usr/bin/sqlite3`
 (`-readonly`, `file:...?immutable=1`, so Chrome's lock does not matter). `connected` = a cookie whose
-`host_key` equals an `authCookies[].host` (the leading dot is ignored on both sides) and whose name is in that
+`host_key` equals an `authCookies[].host` or is a subdomain of it (`www.`; leading dot ignored on both sides; never a parent domain) and whose name is in that
 entry's `names`, with `has_expires = 1` and `expires_utc` in the future (Chrome epoch: microseconds since 1601).
 Session-only cookies never count.
 
 A definition with empty `authCookies` (an operator-added service; its cookie names are unknown) is `connected` when
-any persistent, unexpired cookie's host equals, is a subdomain of, or is a parent domain of (`.instagram.com` for `www.instagram.com`) the `loginUrl` or `landingUrl` hostname. Ceiling:
-any long-lived cookie counts, a consent cookie included. For an exact check, fill in `authCookies` (UI or file). Missing DB or any sqlite failure = `disconnected` (failures other than a
+any persistent, unexpired cookie's host equals, is a subdomain of, or is a parent domain of (`.instagram.com` for `www.instagram.com`) the `loginUrl` or `landingUrl` hostname. Cookies known
+to say nothing about a login (analytics `_ga*`, consent, anti-bot `cf_clearance`/`__cf_bm`, `client-uid`, locale; see
+`NON_AUTH_COOKIE_PATTERNS`) are ignored; any other long-lived cookie counts. For an exact check, fill in `authCookies` (UI or file). Missing DB or any sqlite failure = `disconnected` (failures other than a
 missing DB are logged).
 
 ## Connect
 
 Creates the profile dir if missing, then
-`open -na "Google Chrome" --args --use-mock-keychain --password-store=basic --user-data-dir=<profile> <loginUrl>`
-via `execFile` (no shell). The mock keychain matters: playwright-mcp launches the agents' Chrome with
+`open -na "Google Chrome" --args --use-mock-keychain --password-store=basic --no-first-run --no-default-browser-check --user-data-dir=<profile> <loginUrl>`
+via `execFile` (no shell). `-n` + own `--user-data-dir` = a separate Chrome instance on the service's profile
+(own window and Dock icon), not a tab in the operator's running Chrome.
+
+In an opencode chat, every service that reads `connected` is also mounted as a headless `zibby-browser-<id>` MCP
+server (profile = the service's, no `--allow-unrestricted-file-access`); the chat gate cards its writes/clicks. The mock keychain matters: playwright-mcp launches the agents' Chrome with
 `--use-mock-keychain`, and cookies encrypted with the real Keychain key would be unreadable to the agents.
 Returns the service with its currently read status; the UI re-polls the list after the operator signs in.
 

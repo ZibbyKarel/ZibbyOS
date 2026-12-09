@@ -9,7 +9,12 @@ import type {
   UpdateConnectedService,
 } from "@zibby/contracts";
 import { z } from "zod";
-import { liveBrowserArgs, playwrightMcpCommand } from "../browser-live/browser-live";
+import {
+  SERVICE_BROWSER_PREFIX,
+  liveBrowserArgs,
+  playwrightMcpCommand,
+  serviceBrowserMcpServer,
+} from "../browser-live/browser-live";
 
 const execFileP = promisify(execFile);
 
@@ -21,6 +26,10 @@ export const CHROME_LAUNCHER = Symbol("CHROME_LAUNCHER");
 /** Opens plain system Chrome (not Playwright) with the given args. */
 export type ChromeLauncher = (args: string[]) => Promise<void>;
 
+/**
+ * `-n` starts a NEW Chrome instance; together with its own `--user-data-dir` the service gets a
+ * separate window/Dock icon on its own profile instead of a tab in the operator's running Chrome.
+ */
 export const openChrome: ChromeLauncher = async (args) => {
   await execFileP("open", ["-na", "Google Chrome", "--args", ...args]);
 };
@@ -59,9 +68,48 @@ export class ConnectedServiceExistsError extends Error {
 /** Chrome `expires_utc`: microseconds since 1601-01-01. */
 const chromeToUnixMs = (v: number) => v / 1000 - 11644473600000;
 
+/** Cookies that say nothing about being signed in: analytics, consent banners, anti-bot, locale. */
+export const NON_AUTH_COOKIE_PATTERNS: RegExp[] = [
+  /^_ga/,
+  /^_gid$/,
+  /^_gat/,
+  /^_gcl/,
+  /^_fbp$/,
+  /^_fbc$/,
+  /^_tt_/,
+  /^_tw/,
+  /^_pin/,
+  /^_hj/,
+  /^_cl(ck|sk)$/,
+  /^__cf_bm$/,
+  /^cf_clearance$/,
+  /^__cfruid$/,
+  /^_cfuvid$/,
+  /consent/i,
+  /gdpr/i,
+  /^notice_/i,
+  /^cookie(yes|law|_?notice)/i,
+  /^Optanon/,
+  /^euconsent/,
+  /^ph_/,
+  /posthog/i,
+  /^ajs_/,
+  /^mp_/,
+  /^amp_/i,
+  /^_dd_s$/,
+  /^intercom-/,
+  /^client-uid$/,
+  /^(lang|locale|language|NEXT_LOCALE)$/i,
+];
+
+export function isNonAuthCookie(name: string): boolean {
+  return NON_AUTH_COOKIE_PATTERNS.some((p) => p.test(name));
+}
+
 /**
- * True when the profile's cookie DB holds a persistent, unexpired auth cookie. With no
- * `authCookies` listed, any persistent unexpired cookie on one of `hosts` (or a subdomain) counts.
+ * True when the profile's cookie DB holds a persistent, unexpired auth cookie. With `authCookies`,
+ * a listed name on the listed host or its subdomains. Without, any persistent unexpired cookie on
+ * one of `hosts` (or a related domain) that is not a known analytics/consent/anti-bot cookie.
  * Reads via the system sqlite3 (read-only, immutable: Chrome may hold the lock);
  * any failure (no DB, no sqlite3) reads as disconnected; `onError` hears all but a missing DB.
  */
@@ -95,13 +143,15 @@ export async function isConnected(
         r.has_expires === 1 &&
         chromeToUnixMs(r.expires_utc) > now &&
         (authCookies.length
-          ? authCookies.some(
-              (a) =>
-                r.host_key.replace(/^\./, "") === a.host.replace(/^\./, "") &&
-                a.names.includes(r.name),
-            )
-          : // ponytail: any long-lived cookie counts (a consent cookie reads as signed in);
-            // fill in the definition's `authCookies` for an exact check.
+          ? authCookies.some((a) => {
+              const host = r.host_key.replace(/^\./, "");
+              const want = a.host.replace(/^\./, "");
+              // the listed host or its subdomains (`www.`), never a parent domain
+              return (host === want || host.endsWith(`.${want}`)) && a.names.includes(r.name);
+            })
+          : // Without `authCookies`, any long-lived cookie counts except known analytics /
+            // consent / anti-bot ones; fill in the definition's `authCookies` for an exact check.
+            !isNonAuthCookie(r.name) &&
             hosts.some((h) => {
               const host = r.host_key.replace(/^\./, "");
               // a cookie on `.instagram.com` serves `www.instagram.com` too, so match parents as well
@@ -118,6 +168,72 @@ export async function isConnected(
 /** The file each loaded definition came from, so an edit rewrites it in place. */
 const sourceFile = new WeakMap<ServiceDefinition, string>();
 
+/** Valid definitions from `dir`; invalid files go to `onInvalid`, a missing dir is empty. */
+export async function readServiceDefinitions(
+  dir: string,
+  onInvalid?: (file: string, error: unknown) => void,
+): Promise<ServiceDefinition[]> {
+  let files: string[];
+  try {
+    files = (await fs.readdir(dir)).filter((f) => f.endsWith(".json")).sort();
+  } catch {
+    return [];
+  }
+  const defs: ServiceDefinition[] = [];
+  for (const file of files) {
+    try {
+      const raw = JSON.parse(await fs.readFile(path.join(dir, file), "utf8"));
+      const def = DefinitionSchema.parse(raw);
+      sourceFile.set(def, file);
+      defs.push(def);
+    } catch (error) {
+      onInvalid?.(file, error);
+    }
+  }
+  return defs;
+}
+
+const connectedCheck = (
+  def: ServiceDefinition,
+  profilesDir: string,
+  now: number,
+  onError?: (error: unknown) => void,
+) =>
+  isConnected(path.join(profilesDir, def.profile), def.authCookies, now, onError, [
+    new URL(def.loginUrl).hostname,
+    new URL(def.landingUrl).hostname,
+  ]);
+
+/**
+ * Headless `zibby-browser-<id>` MCP servers for every service currently signed in, so a chat can
+ * work in those accounts. Fail-soft: any error yields `{}`.
+ */
+export async function connectedServiceBrowsers(
+  defsDir: string,
+  profilesDir: string,
+  configDir: string,
+  now = Date.now(),
+  onError?: (error: unknown) => void,
+): Promise<Record<string, Record<string, unknown>>> {
+  try {
+    const defs = (await readServiceDefinitions(defsDir)).filter((d) =>
+      /^[A-Za-z0-9_-]+$/.test(d.id),
+    );
+    const flags = await Promise.all(defs.map((d) => connectedCheck(d, profilesDir, now, onError)));
+    return Object.fromEntries(
+      defs
+        .filter((_, i) => flags[i])
+        .map((d) => [
+          `${SERVICE_BROWSER_PREFIX}${d.id}`,
+          serviceBrowserMcpServer(profilesDir, d.profile, configDir),
+        ]),
+    );
+  } catch (error) {
+    onError?.(error);
+    return {};
+  }
+}
+
 @Injectable()
 export class ConnectedServicesService {
   private readonly logger = new Logger(ConnectedServicesService.name);
@@ -131,35 +247,16 @@ export class ConnectedServicesService {
 
   /** Valid definitions from `dir`; invalid files are logged and skipped, a missing dir is empty. */
   async loadDefinitions(): Promise<ServiceDefinition[]> {
-    let files: string[];
-    try {
-      files = (await fs.readdir(this.dir)).filter((f) => f.endsWith(".json")).sort();
-    } catch {
-      return [];
-    }
-    const defs: ServiceDefinition[] = [];
-    for (const file of files) {
-      try {
-        const raw = JSON.parse(await fs.readFile(path.join(this.dir, file), "utf8"));
-        const def = DefinitionSchema.parse(raw);
-        sourceFile.set(def, file);
-        defs.push(def);
-      } catch (error) {
-        this.logger.warn(`Skipping invalid connected-service definition ${file}: ${String(error)}`);
-      }
-    }
-    return defs;
+    return readServiceDefinitions(this.dir, (file, error) =>
+      this.logger.warn(`Skipping invalid connected-service definition ${file}: ${String(error)}`),
+    );
   }
 
   private async toService(def: ServiceDefinition): Promise<ConnectedService> {
     const { authCookies, mcpServer, ...rest } = def;
     void mcpServer; // internal bookkeeping, not part of the API shape
-    const connected = await isConnected(
-      path.join(this.profilesDir, def.profile),
-      authCookies,
-      Date.now(),
-      (error) => this.logger.warn(`Cookie check failed for ${def.id}: ${String(error)}`),
-      [new URL(def.loginUrl).hostname, new URL(def.landingUrl).hostname],
+    const connected = await connectedCheck(def, this.profilesDir, Date.now(), (error) =>
+      this.logger.warn(`Cookie check failed for ${def.id}: ${String(error)}`),
     );
     return { ...rest, authCookies, status: connected ? "connected" : "disconnected" };
   }
@@ -277,6 +374,8 @@ export class ConnectedServicesService {
     await this.launch([
       "--use-mock-keychain",
       "--password-store=basic",
+      "--no-first-run",
+      "--no-default-browser-check",
       `--user-data-dir=${profilePath}`,
       def.loginUrl,
     ]);
