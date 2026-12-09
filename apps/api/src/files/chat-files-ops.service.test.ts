@@ -123,6 +123,28 @@ describe("file operations (rename / paste)", () => {
       expect(await svc.renameEntry("relative/x", "y")).toMatchObject({ ok: false, status: 403 });
     });
 
+    it("renames a symlink itself, never its target", async () => {
+      await symlink(p("a", "one.md"), p("b", "link.md"));
+      expect(await svc.renameEntry(p("b", "link.md"), "renamed.md")).toMatchObject({
+        ok: true,
+        entry: { path: p("b", "renamed.md") },
+      });
+      expect(await ls("b")).toEqual(["one.md", "renamed.md"]);
+      expect(await ls("a")).toContain("one.md");
+    });
+
+    it("409s a case-only rename onto a DIFFERENT existing entry (case-sensitive fs)", async () => {
+      await writeFile(p("b", "Case.md"), "upper");
+      await writeFile(p("b", "case.md"), "lower").catch(() => undefined);
+      const distinct = (await ls("b")).includes("case.md") && (await ls("b")).includes("Case.md");
+      if (!distinct) return; // case-insensitive fs: nothing to protect here
+      expect(await svc.renameEntry(p("b", "Case.md"), "case.md")).toMatchObject({
+        ok: false,
+        status: 409,
+      });
+      expect(await readFile(p("b", "case.md"), "utf8")).toBe("lower");
+    });
+
     it("404s a missing entry", async () => {
       expect(await svc.renameEntry(p("a", "nope"), "x")).toMatchObject({ ok: false, status: 404 });
     });

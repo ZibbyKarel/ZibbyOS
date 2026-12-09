@@ -306,13 +306,21 @@ export class ChatFilesService {
     if (!path.isAbsolute(p)) return { ok: false, reason: "path is not absolute", status: 403 };
     const real = await realpath(p).catch(() => null);
     if (!real) return { ok: false, reason: "not found", status: 404 };
-    const denial = fileDenial(real, home, this.protectedRoots());
+    // The entry itself (a symlink stays the link: renaming/moving it must not touch its
+    // target elsewhere) — its parent resolved, its own name kept. Both it and what it points
+    // at must pass the confinement.
+    const parent = await realpath(path.dirname(p)).catch(() => null);
+    if (!parent) return { ok: false, reason: "not found", status: 404 };
+    const entry = path.join(parent, path.basename(p));
+    const roots = this.protectedRoots();
+    const denial = fileDenial(entry, home, roots) ?? fileDenial(real, home, roots);
     if (denial) return { ok: false, reason: denial, status: 403 };
     const st = await stat(real).catch(() => null);
     if (!st || !(st.isFile() || st.isDirectory())) {
       return { ok: false, reason: "not a file or folder", status: 404 };
     }
-    return { ok: true, path: real, home, isDir: st.isDirectory() };
+    const isLink = (await lstat(entry).catch(() => null))?.isSymbolicLink() ?? false;
+    return { ok: true, path: entry, home, isDir: st.isDirectory() && !isLink };
   }
 
   /**
@@ -331,8 +339,15 @@ export class ChatFilesService {
       const denial = fileDenial(target, src.home, this.protectedRoots());
       if (denial) return { ok: false, reason: `new name not allowed: ${denial}`, status: 403 };
       // A case-only rename "taken" by the entry itself (case-insensitive fs) is fine.
-      const caseOnly = target.toLowerCase() === src.path.toLowerCase();
-      if (!caseOnly && (await exists(target))) {
+      // Only when the "taken" name really is this same entry (same inode) — on a
+      // case-sensitive fs `A` → `a` with a distinct `a` present must stay a 409.
+      const [srcSt, targetSt] = await Promise.all([
+        lstat(src.path).catch(() => null),
+        lstat(target).catch(() => null),
+      ]);
+      const sameEntry =
+        !!srcSt && !!targetSt && srcSt.ino === targetSt.ino && srcSt.dev === targetSt.dev;
+      if (targetSt && !sameEntry) {
         return { ok: false, reason: "an entry with this name already exists", status: 409 };
       }
       try {

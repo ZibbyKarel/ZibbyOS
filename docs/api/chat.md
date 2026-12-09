@@ -500,7 +500,10 @@ truncated}`; each entry `{name, path (realpath), kind: file|dir, size?, modified
 - `POST /api/folders/rename` `{path, name}` — renames one file / folder inside its own folder
   and returns `{path, name}`. `name` is trimmed and must be a bare file name: empty, `/`, `\`,
   NUL, `.` or anything containing `..` is 400; a name that is already taken is **409** (a
-  rename never overwrites); a new name that `fileDenial` would refuse (hidden, secret-looking) is 403.
+  rename never overwrites — a case-only rename counts as free only when the "taken" name is the
+  same entry, so a distinct `a` blocks `A` → `a` on a case-sensitive fs); a new name that
+  `fileDenial` would refuse (hidden, secret-looking) is 403. A symlink entry is renamed / moved
+  as the link itself, never its target (both the link and what it points at must pass `fileDenial`).
 - `POST /api/folders/paste` `{mode: "copy"|"move", sources: string[1..200], destination}` —
   Finder's paste. Folders go along recursively. **Name collisions never overwrite and never
   409: both modes take the next free name** — `a.md` → `a copy.md` → `a copy 2.md` (a folder:
