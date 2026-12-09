@@ -64,7 +64,7 @@ function ServiceIcon({ service }: { service: ConnectedService }) {
 
 /**
  * Connected services (KDP, MakerWorld …): one row per service (two columns), its status a green check or a red cross. Connected rows open the service
- * in its own Chrome profile (via connect); a disconnected row's Connect launches its login in Chrome and the list is polled
+ * via connect, in the agents' own Chrome + profile (never the operator's default browser); a disconnected row's Connect launches its login there and the list is polled
  * (5s, up to 3 min) until it turns connected. Shared by the bridge widget and Settings → Accounts.
  */
 export function ConnectedServicesList({
@@ -136,7 +136,9 @@ export function ConnectedServicesList({
                       ? t("connecting")
                       : !isConnected && signingIn.has(s.id)
                         ? t("signInHint")
-                        : t(s.status)}
+                        : s.profileInUse
+                          ? t("inUse")
+                          : t(s.status)}
                   </Stack>
                 }
               />
@@ -213,9 +215,9 @@ export function ConnectedServicesList({
                   tone={isConnected ? "ok" : "bad"}
                 />
                 {/* The agents can't open the profile while that Chrome window is open. */}
-                {!isConnected && signingIn.has(s.id) ? (
+                {(!isConnected && signingIn.has(s.id)) || s.profileInUse ? (
                   <Typography as="span" size="xs" type="note">
-                    {t("signInHint")}
+                    {!isConnected && signingIn.has(s.id) ? t("signInHint") : t("inUse")}
                   </Typography>
                 ) : null}
               </Stack>

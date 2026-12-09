@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { BrowserLiveEvent } from "@zibby/contracts";
 import { zibbyHome } from "../shared/data-dir";
@@ -34,6 +34,48 @@ export function ensureLiveConfig(dir: string): string {
   return file;
 }
 
+/**
+ * The browser every agent-driven profile runs on. playwright-mcp's own default is the `chrome`
+ * channel (the operator's installed Google Chrome, NOT Playwright's bundled Chromium); it is
+ * pinned with `--browser` so Connect (which opens the same app) and the agents cannot drift apart.
+ */
+export const AGENT_BROWSER = "chrome";
+
+/**
+ * Flags the Connect (sign-in) window shares with the Chrome playwright-mcp launches: the mock
+ * keychain + basic password store (cookie encryption key, so the agent can decrypt the login) and
+ * `--disable-blink-features=AutomationControlled` (playwright-mcp adds it too; without it a site
+ * that fingerprints automation could treat the two sessions differently).
+ */
+export const AGENT_CHROME_FLAGS = [
+  "--use-mock-keychain",
+  "--password-store=basic",
+  "--disable-blink-features=AutomationControlled",
+  "--no-first-run",
+  "--no-default-browser-check",
+];
+
+/** Args that open `url` headed in the agent's browser binary on the agent's profile directory. */
+export function agentChromeArgs(profilePath: string, url: string): string[] {
+  return [...AGENT_CHROME_FLAGS, `--user-data-dir=${profilePath}`, url];
+}
+
+/**
+ * True when a live Chrome process holds the profile (`SingletonLock` -> `<host>-<pid>` symlink
+ * whose pid is alive). A stale lock from a crash does not count.
+ */
+export function profileInUse(profilePath: string): boolean {
+  try {
+    const pid = Number(readlinkSync(path.join(profilePath, "SingletonLock")).split("-").pop());
+    if (!Number.isInteger(pid) || pid <= 0) return false;
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    // EPERM = alive but not ours; ENOENT/ESRCH/EINVAL = no lock / dead / not a symlink
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
 /** playwright-mcp args for an agent-driven browser: headless (no separate window), live-viewable. */
 export function liveBrowserArgs(
   profilesDir: string,
@@ -41,6 +83,8 @@ export function liveBrowserArgs(
   configDir = profilesDir,
 ): string[] {
   return [
+    "--browser",
+    AGENT_BROWSER,
     "--headless",
     "--user-data-dir",
     path.resolve(profilesDir, profile),

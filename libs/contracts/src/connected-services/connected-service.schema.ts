@@ -21,6 +21,8 @@ export const ConnectedServiceSchema = z.object({
   /** Empty = the status falls back to "any persistent cookie on the service's hosts". */
   authCookies: z.array(AuthCookieSchema),
   status: ConnectedServiceStatusSchema,
+  /** A live Chrome (an agent's browser or the sign-in window) holds the profile; Connect reuses that window. */
+  profileInUse: z.boolean().optional(),
 });
 export type ConnectedService = z.infer<typeof ConnectedServiceSchema>;
 

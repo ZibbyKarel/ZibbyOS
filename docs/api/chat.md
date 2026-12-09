@@ -228,7 +228,7 @@ of every pid file whose API is gone and whose command line still reads `opencode
   operator's own servers from `readOperatorMcpServers` for the turn cwd (user scope +
   enabled plugins as `plugin_<plugin>_<server>`, minus the ones disabled for that cwd, and
   never `serena` and never a Playwright server); the headless `zibby-browser-<id>` of each message-mentioned
-  signed-in connected service; then ZibbyOS's `zibby` + `zibby-kb` (bearer header,
+  signed-in connected service (by id, name or site hostname; the Claude engine mounts them too, `mcp__zibby-browser-<id>__*`); then ZibbyOS's `zibby` + `zibby-kb` (bearer header,
   `oauth: false`) and `zibby-browser` (headless, profile `chat`).
   A remote without its own headers keeps opencode's OAuth auto-detection. No Slack (see
   below).

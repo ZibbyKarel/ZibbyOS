@@ -4713,6 +4713,7 @@
         "connect": "Connect",
         "connecting": "Opening sign-in…",
         "signInHint": "Sign in in the Chrome window, then close it",
+        "inUse": "Profile is open in a Chrome window (close it before an agent uses the service)",
         "connectLabel": "Connect {name}",
         "editLabel": "Edit {name}",
         "deleteLabel": "Delete service {name}"

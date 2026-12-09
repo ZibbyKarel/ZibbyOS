@@ -4713,6 +4713,7 @@
         "connect": "Připojit",
         "connecting": "Otevírám přihlášení…",
         "signInHint": "Přihlaste se v okně Chrome a pak ho zavřete",
+        "inUse": "Profil je otevřený v okně Chrome (zavřete ho, než službu použije agent)",
         "connectLabel": "Připojit službu {name}",
         "editLabel": "Upravit službu {name}",
         "deleteLabel": "Smazat službu {name}"
