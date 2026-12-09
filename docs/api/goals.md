@@ -616,6 +616,16 @@ action is always a `report` "ready to merge".
   "Splněno, když", settings (edit top-right), per-project status, plan note, merge-grant panel and
   the directional panel; actions enable/pause, "Probudit" (wake) and resume on parked instances.
   A goal that no longer exists (404) says so instead of the retry error.
+- **Director UI**: the goal form has an "Engine" choice (Planner default / Director). Director shows
+  a model select (`haiku|sonnet|opus|fable`, default opus) and an effort select (`high|medium|low`,
+  default high); Planner shows an optional "Model plánovače" (`plannerModel`). On edit the director's
+  stall / re-plan / turn caps are sent back unchanged, and a blank planner model leaves a stored one
+  as is (not clearable). The settings card has an "Engine" row. On a director goal the detail page
+  shows one `GoalDirectorPanel` per instance: criteria (pass/fail, verify kind, evidence; `operator`
+  criteria get "Splněno" / "Nesplněno" buttons, `POST .../criteria/:id/verdict`), the ledger as markdown,
+  the journal (newest first, 50 shown), session stats (turn, stall, re-plans, model level, last summary,
+  next wake) and the "Poznámka pro Directora" box (`POST .../notes`). The director query lives under the
+  `["goals"]` key prefix, so the `goals` SSE scope refreshes it.
 - **Held** (roll-up `held`): the pill reads "Drží manuál" / "Held by Manual" in the idle tone (no
   pulse), the card's last step and the hero show the reason ("Spouštění a rozhodování cílů je
   tady na Manuálu — ZIBBY sám nic nespustí.") only while the goal is held, the loop shows a calm

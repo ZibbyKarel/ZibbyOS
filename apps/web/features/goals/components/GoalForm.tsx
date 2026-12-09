@@ -12,6 +12,7 @@ import {
   useFormControls,
   useWatch,
 } from "@zibby/forms";
+import { AgentThinkingSchema, MODEL_TIERS } from "@zibby/contracts";
 import { useCompaniesQuery } from "../../companies/queries";
 import { useProjectsQuery } from "../../projects/queries";
 import { EMPTY_GOAL_FORM, type GoalFormValues, isGoalFormValid } from "../goalForm";
@@ -244,6 +245,42 @@ export function GoalForm({
           { value: "tier3", label: t("ceilingOption.tier3") },
         ]}
       />
+
+      <FormSegmentPicker<GoalFormValues>
+        hint={t("engineHint")}
+        label={t("engine")}
+        name="engine"
+        options={[
+          { value: "planner", label: t("enginePlanner") },
+          { value: "director", label: t("engineDirector") },
+        ]}
+      />
+      {values.engine === "director" ? (
+        <Grid align="start" cols={1} gap="150" md={2}>
+          <FormSelect<string, GoalFormValues>
+            label={t("directorModel")}
+            name="directorModel"
+            options={MODEL_TIERS.map((m) => ({ value: m, label: m }))}
+          />
+          <FormSelect<string, GoalFormValues>
+            label={t("directorEffort")}
+            name="directorEffort"
+            options={AgentThinkingSchema.options.map((e) => ({
+              value: e,
+              label: t(`effort.${e}`),
+            }))}
+          />
+        </Grid>
+      ) : (
+        <FormSelect<string, GoalFormValues>
+          label={t("plannerModel")}
+          name="plannerModel"
+          options={[
+            { value: "", label: t("plannerModelDefault") },
+            ...MODEL_TIERS.map((m) => ({ value: m, label: m })),
+          ]}
+        />
+      )}
 
       <Controller
         control={form.control}

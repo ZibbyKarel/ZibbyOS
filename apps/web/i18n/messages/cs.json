@@ -5859,7 +5859,20 @@
       "maxDecisions": "Samostatných rozhodnutí za měsíc",
       "maxDecisionsHint": "Počítá jen to, co ZIBBY spustí sám (Spouštění a rozhodování cílů → Automat).",
       "matrixNote": "Poznámka s maticí funkcí",
-      "matrixNoteHint": "Nepovinné id poznámky v mozku."
+      "matrixNoteHint": "Nepovinné id poznámky v mozku.",
+      "engine": "Engine",
+      "engineHint": "Planner plánuje jedním voláním; Director řídí cíl jako dlouhé sezení s nástroji a kritérii.",
+      "enginePlanner": "Planner",
+      "engineDirector": "Director",
+      "directorModel": "Model Directora",
+      "directorEffort": "Úsilí Directora",
+      "plannerModel": "Model plánovače",
+      "plannerModelDefault": "Výchozí",
+      "effort": {
+        "high": "Vysoké",
+        "medium": "Střední",
+        "low": "Nízké"
+      }
     },
     "settings": {
       "maxRuns": "{count, plural, one {# běh} few {# běhy} other {# běhů}} na cyklus",
@@ -5867,7 +5880,10 @@
       "cycleHours": "cyklus {count} h",
       "noPredicate": "Bez ověřitelné věty",
       "budget": "Rozpočet",
-      "noBudget": "Bez limitu"
+      "noBudget": "Bez limitu",
+      "engine": "Engine",
+      "engineDirector": "Director · {model} · {effort}",
+      "enginePlanner": "Planner"
     },
     "steps": {
       "noProject": "Bez projektu",
@@ -5969,7 +5985,8 @@
         "pausedBack": "pozastaveno · čeká na tebe",
         "countCycle": "cyklus",
         "countProjects": "projektů hotovo"
-      }
+      },
+      "directorTitle": "Director"
     },
     "actionFailed": "Akce se nepovedla. Zkus to znovu.",
     "directional": {
@@ -6038,6 +6055,59 @@
       "tier1": "Tier 1 · jen tiše připravovat",
       "tier2": "Tier 2 · jednat a hlásit",
       "tier3": "Tier 3 · vše ke schválení"
+    },
+    "director": {
+      "loading": "Načítám Directora…",
+      "loadFailed": "Director se nepodařilo načíst.",
+      "criteria": {
+        "title": "Kritéria",
+        "empty": "Director zatím nedefinoval žádná kritéria.",
+        "passes": "Splněno",
+        "open": "Nesplněno",
+        "markPass": "Splněno",
+        "markFail": "Nesplněno",
+        "kind": {
+          "judge": "Posoudí verifikátor",
+          "command": "Příkaz",
+          "operator": "Rozhoduje operátor"
+        }
+      },
+      "ledger": {
+        "title": "Ledger",
+        "empty": "Ledger je zatím prázdný."
+      },
+      "journal": {
+        "title": "Deník",
+        "emptyTitle": "Deník je prázdný",
+        "emptyBody": "Záznamy se objeví po prvním tahu.",
+        "turn": "tah {n}",
+        "kind": {
+          "turn": "Tah",
+          "action": "Akce",
+          "run": "Běh",
+          "verify": "Ověření",
+          "replan": "Přeplánování",
+          "escalate": "Eskalace",
+          "operator": "Operátor",
+          "park": "Zaparkováno"
+        }
+      },
+      "session": {
+        "title": "Sezení",
+        "turn": "Tah",
+        "stall": "Zaseknutí",
+        "replans": "Přeplánování",
+        "modelLevel": "Úroveň modelu",
+        "nextWake": "Další probuzení"
+      },
+      "note": {
+        "title": "Poznámka pro Directora",
+        "label": "Poznámka pro Directora",
+        "placeholder": "Co má Director vědět nebo udělat jinak…",
+        "send": "Poslat",
+        "failed": "Poznámku se nepodařilo odeslat."
+      },
+      "engineBadge": "Director"
     }
   },
   "logo": {

@@ -11,6 +11,7 @@ export enum GoalSettingsTestId {
   Budget = "goal-settings-budget",
   Ceiling = "goal-settings-ceiling",
   Loop = "goal-settings-loop",
+  Engine = "goal-settings-engine",
 }
 
 export interface GoalSettingsPanelProps {
@@ -68,6 +69,20 @@ export function GoalSettingsPanel({ goal, names }: GoalSettingsPanelProps) {
           cells: [
             t("form.ceiling"),
             value(GoalSettingsTestId.Ceiling, t(`ceiling.${goal.ceiling}`)),
+          ],
+        },
+        {
+          cells: [
+            t("settings.engine"),
+            value(
+              GoalSettingsTestId.Engine,
+              goal.engine === "director"
+                ? t("settings.engineDirector", {
+                    model: goal.director?.model ?? "opus",
+                    effort: goal.director?.effort ?? "high",
+                  })
+                : t("settings.enginePlanner"),
+            ),
           ],
         },
         ...(goal.loop

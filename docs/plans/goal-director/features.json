@@ -75,7 +75,7 @@
     "id": "F13",
     "slice": "web",
     "text": "Goal form engine + director model; GoalDirectorPanel (criteria, ledger, journal, session, notes box); queries/mutations; i18n cs/en; tests",
-    "passes": false
+    "passes": true
   },
   {
     "id": "F14",

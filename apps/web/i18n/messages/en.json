@@ -5859,7 +5859,20 @@
       "maxDecisions": "Self-made decisions per month",
       "maxDecisionsHint": "Only counts what ZIBBY starts on its own (Starting and deciding goals → Auto).",
       "matrixNote": "Feature matrix note",
-      "matrixNoteHint": "Optional mozek note id."
+      "matrixNoteHint": "Optional mozek note id.",
+      "engine": "Engine",
+      "engineHint": "The planner plans with one call; the Director runs the goal as a long tool-using session with criteria.",
+      "enginePlanner": "Planner",
+      "engineDirector": "Director",
+      "directorModel": "Director model",
+      "directorEffort": "Director effort",
+      "plannerModel": "Planner model",
+      "plannerModelDefault": "Default",
+      "effort": {
+        "high": "High",
+        "medium": "Medium",
+        "low": "Low"
+      }
     },
     "settings": {
       "maxRuns": "{count, plural, one {# run} other {# runs}} per cycle",
@@ -5867,7 +5880,10 @@
       "cycleHours": "cycle {count} h",
       "noPredicate": "No verifiable sentence",
       "budget": "Budget",
-      "noBudget": "No limit"
+      "noBudget": "No limit",
+      "engine": "Engine",
+      "engineDirector": "Director · {model} · {effort}",
+      "enginePlanner": "Planner"
     },
     "steps": {
       "noProject": "No project",
@@ -5969,7 +5985,8 @@
         "pausedBack": "paused · needs you",
         "countCycle": "cycle",
         "countProjects": "projects done"
-      }
+      },
+      "directorTitle": "Director"
     },
     "actionFailed": "The action failed. Try again.",
     "directional": {
@@ -6038,6 +6055,59 @@
       "tier1": "Tier 1 · prepare quietly",
       "tier2": "Tier 2 · act and report",
       "tier3": "Tier 3 · everything for approval"
+    },
+    "director": {
+      "loading": "Loading the Director…",
+      "loadFailed": "Could not load the Director.",
+      "criteria": {
+        "title": "Criteria",
+        "empty": "The Director has not defined any criteria yet.",
+        "passes": "Met",
+        "open": "Not met",
+        "markPass": "Met",
+        "markFail": "Not met",
+        "kind": {
+          "judge": "Judged by the verifier",
+          "command": "Command",
+          "operator": "Operator decides"
+        }
+      },
+      "ledger": {
+        "title": "Ledger",
+        "empty": "The ledger is empty so far."
+      },
+      "journal": {
+        "title": "Journal",
+        "emptyTitle": "The journal is empty",
+        "emptyBody": "Entries appear after the first turn.",
+        "turn": "turn {n}",
+        "kind": {
+          "turn": "Turn",
+          "action": "Action",
+          "run": "Run",
+          "verify": "Verification",
+          "replan": "Re-plan",
+          "escalate": "Escalation",
+          "operator": "Operator",
+          "park": "Parked"
+        }
+      },
+      "session": {
+        "title": "Session",
+        "turn": "Turn",
+        "stall": "Stall",
+        "replans": "Re-plans",
+        "modelLevel": "Model level",
+        "nextWake": "Next wake"
+      },
+      "note": {
+        "title": "Note for the Director",
+        "label": "Note for the Director",
+        "placeholder": "What should the Director know or do differently…",
+        "send": "Send",
+        "failed": "Could not send the note."
+      },
+      "engineBadge": "Director"
     }
   },
   "logo": {

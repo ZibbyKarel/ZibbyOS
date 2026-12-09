@@ -28,6 +28,7 @@ import { useCompaniesQuery } from "../companies/queries";
 import { useProjectsQuery } from "../projects/queries";
 import { GoalCycleTimeline } from "./components/GoalCycleTimeline";
 import { GoalDetailActions } from "./components/GoalDetailActions";
+import { GoalDirectorPanel } from "./components/GoalDirectorPanel";
 import { GoalDirectionalPanel } from "./components/GoalDirectionalPanel";
 import { GoalForm } from "./components/GoalForm";
 import { GoalHero } from "./components/GoalHero";
@@ -262,6 +263,18 @@ function GoalDetail({ goal }: { goal: Goal }) {
           <GoalStepsPanel instances={instances} names={names} />
         </Panel>
       )}
+      {goal.engine === "director" &&
+        instanceKeys.map((key) => (
+          <Panel
+            header={t("detail.directorTitle")}
+            headerEnd={instanceKeys.length > 1 ? instanceLabel(key) : undefined}
+            headerRule={false}
+            key={key}
+            padding="200"
+          >
+            <GoalDirectorPanel goalId={goal.id} instanceKey={key} />
+          </Panel>
+        ))}
       <Panel header={t("detail.planTitle")} headerRule={false} padding="200">
         <GoalPlanPanel plans={plans} />
       </Panel>
@@ -335,7 +348,10 @@ function GoalDetail({ goal }: { goal: Goal }) {
           onCancel={() => setEditing(false)}
           onSubmit={(values) =>
             update.mutate(
-              { params: { id: goal.id }, body: buildUpdateGoalInput(values, goal.directional) },
+              {
+                params: { id: goal.id },
+                body: buildUpdateGoalInput(values, goal.directional, goal.director),
+              },
               { onSuccess: () => setEditing(false) },
             )
           }

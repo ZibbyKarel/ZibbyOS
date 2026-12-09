@@ -1,4 +1,6 @@
 import {
+  type AgentModel,
+  type AgentThinking,
   type CreateGoalInput,
   CreateGoalSchema,
   type Goal,
@@ -6,6 +8,8 @@ import {
   type GoalCadence,
   type GoalCeiling,
   type GoalDirectional,
+  type GoalDirectorConfig,
+  type GoalEngine,
   type GoalScope,
   type UpdateGoalInput,
 } from "@zibby/contracts";
@@ -37,7 +41,17 @@ export interface GoalFormValues {
   matrixNoteId: string;
   /** One checklist item per line. */
   checklist: string;
+  /** Which brain decides each tick: the classic planner (default) or the tool-using director. */
+  engine: GoalEngine;
+  directorModel: AgentModel;
+  directorEffort: AgentThinking;
+  /** Planner engine only; blank = the default model. */
+  plannerModel: AgentModel | "";
 }
+
+/** The director's defaults (the backend's own: opus / high). */
+export const DEFAULT_DIRECTOR_MODEL: AgentModel = "opus";
+export const DEFAULT_DIRECTOR_EFFORT: AgentThinking = "high";
 
 export const EMPTY_GOAL_FORM: GoalFormValues = {
   name: "",
@@ -59,6 +73,10 @@ export const EMPTY_GOAL_FORM: GoalFormValues = {
   maxDecisions: "2",
   matrixNoteId: "",
   checklist: "",
+  engine: "planner",
+  directorModel: DEFAULT_DIRECTOR_MODEL,
+  directorEffort: DEFAULT_DIRECTOR_EFFORT,
+  plannerModel: "",
 };
 
 /** A blank input is "not set" (undefined); anything else is its number, so junk stays NaN and fails validation. */
@@ -103,6 +121,10 @@ export function goalToFormValues(goal: Goal): GoalFormValues {
     maxDecisions: String(goal.directional?.maxDecisionsPerMonth ?? 2),
     matrixNoteId: goal.directional?.matrixNoteId ?? "",
     checklist: (goal.directional?.checklist ?? []).map((c) => c.title).join("\n"),
+    engine: goal.engine ?? "planner",
+    directorModel: goal.director?.model ?? DEFAULT_DIRECTOR_MODEL,
+    directorEffort: goal.director?.effort ?? DEFAULT_DIRECTOR_EFFORT,
+    plannerModel: goal.plannerModel ?? "",
   };
 }
 
@@ -179,6 +201,16 @@ function timingOf(v: GoalFormValues): {
   };
 }
 
+/** The engine fields of a create body: the planner is the absence of `engine`. */
+function engineOf(
+  v: GoalFormValues,
+): Pick<CreateGoalInput, "engine" | "director" | "plannerModel"> {
+  if (v.engine === "director") {
+    return { engine: "director", director: { model: v.directorModel, effort: v.directorEffort } };
+  }
+  return v.plannerModel ? { plannerModel: v.plannerModel } : {};
+}
+
 /** The create body (strict contract type). New goals start paused; the operator switches them on from the detail page. */
 export function buildCreateGoalInput(v: GoalFormValues): CreateGoalInput {
   const budget = budgetOf(v);
@@ -193,6 +225,7 @@ export function buildCreateGoalInput(v: GoalFormValues): CreateGoalInput {
     ...(budget ? { budget } : {}),
     ceiling: v.ceiling,
     ...(directional ? { directional } : {}),
+    ...engineOf(v),
     enabled: false,
   };
 }
@@ -204,6 +237,7 @@ export function buildCreateGoalInput(v: GoalFormValues): CreateGoalInput {
 export function buildUpdateGoalInput(
   v: GoalFormValues,
   previous?: GoalDirectional,
+  previousDirector?: GoalDirectorConfig,
 ): UpdateGoalInput {
   const timing = timingOf(v);
   return {
@@ -217,6 +251,22 @@ export function buildUpdateGoalInput(
     budget: budgetOf(v) ?? null,
     ceiling: v.ceiling,
     directional: directionalOf(v, previous) ?? null,
+    engine: v.engine,
+    // The tuning the form has no field for (stall / re-plan / turn caps) is kept as it was.
+    ...(v.engine === "director"
+      ? {
+          director: {
+            stallTurns: 3,
+            maxReplans: 3,
+            maxTurnsPerCycle: 40,
+            ...previousDirector,
+            model: v.directorModel,
+            effort: v.directorEffort,
+          },
+        }
+      : {}),
+    // A blank planner model cannot clear a stored one (not a clearable field): it leaves it as is.
+    ...(v.plannerModel ? { plannerModel: v.plannerModel } : {}),
   };
 }
 

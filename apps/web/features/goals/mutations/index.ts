@@ -5,3 +5,5 @@ export { useWakeGoalMutation } from "./useWakeGoalMutation";
 export { useResumeGoalInstanceMutation } from "./useResumeGoalInstanceMutation";
 export { useSetGoalMergeGrantMutation } from "./useSetGoalMergeGrantMutation";
 export { useClearGoalMergeGrantMutation } from "./useClearGoalMergeGrantMutation";
+export { useAddGoalDirectorNoteMutation } from "./useAddGoalDirectorNoteMutation";
+export { useSetGoalCriterionVerdictMutation } from "./useSetGoalCriterionVerdictMutation";

@@ -160,3 +160,66 @@ describe("directional goals", () => {
     expect(isGoalFormValid({ ...dir, maxDecisions: "" })).toBe(false);
   });
 });
+
+describe("engine fields", () => {
+  it("a planner goal emits no engine; a chosen planner model is sent", () => {
+    const plain = buildCreateGoalInput(base);
+    expect(plain).not.toHaveProperty("engine");
+    expect(plain).not.toHaveProperty("director");
+    expect(buildCreateGoalInput({ ...base, plannerModel: "sonnet" })).toMatchObject({
+      plannerModel: "sonnet",
+    });
+  });
+
+  it("a director goal emits engine, model and effort (opus / high by default)", () => {
+    expect(buildCreateGoalInput({ ...base, engine: "director" })).toMatchObject({
+      engine: "director",
+      director: { model: "opus", effort: "high" },
+    });
+    const input = buildCreateGoalInput({
+      ...base,
+      engine: "director",
+      directorModel: "sonnet",
+      directorEffort: "low",
+      plannerModel: "haiku",
+    });
+    expect(input).toMatchObject({ director: { model: "sonnet", effort: "low" } });
+    expect(input).not.toHaveProperty("plannerModel");
+    expect(isGoalFormValid({ ...base, engine: "director" })).toBe(true);
+  });
+
+  it("loads the engine from a stored goal and keeps the unedited director tuning on update", () => {
+    const goal: Goal = {
+      id: "g",
+      name: "G",
+      outcome: "O",
+      scope: { kind: "none" },
+      ceiling: "tier2",
+      enabled: true,
+      engine: "director",
+      director: { model: "fable", stallTurns: 5, maxReplans: 1, maxTurnsPerCycle: 10 },
+      createdAt: "2026-11-26T10:00:00.000Z",
+      updatedAt: "2026-11-26T10:00:00.000Z",
+    };
+    const values = goalToFormValues(goal);
+    expect(values).toMatchObject({
+      engine: "director",
+      directorModel: "fable",
+      directorEffort: "high",
+    });
+    expect(buildUpdateGoalInput(values, undefined, goal.director)).toMatchObject({
+      engine: "director",
+      director: {
+        model: "fable",
+        effort: "high",
+        stallTurns: 5,
+        maxReplans: 1,
+        maxTurnsPerCycle: 10,
+      },
+    });
+    expect(buildUpdateGoalInput({ ...values, engine: "planner" })).toMatchObject({
+      engine: "planner",
+    });
+    expect(buildUpdateGoalInput({ ...values, engine: "planner" })).not.toHaveProperty("director");
+  });
+});

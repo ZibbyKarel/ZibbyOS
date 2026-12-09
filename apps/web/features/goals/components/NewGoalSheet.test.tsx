@@ -55,6 +55,22 @@ describe("NewGoalSheet", () => {
     expect(body).not.toHaveProperty("deadline");
   });
 
+  it("choosing the Director engine shows model and effort and creates an opus/high director goal", async () => {
+    render(<NewGoalSheet onClose={vi.fn()} />);
+    await fillBasics();
+    expect(screen.getByText("Model plánovače")).toBeInTheDocument();
+    expect(screen.queryByText("Model Directora")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Director" }));
+    expect(screen.getByText("Model Directora")).toBeInTheDocument();
+    expect(screen.getByText("Úsilí Directora")).toBeInTheDocument();
+    expect(screen.queryByText("Model plánovače")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId(GoalFormTestId.Submit));
+    expect(mutate.mock.calls[0]![0].body).toMatchObject({
+      engine: "director",
+      director: { model: "opus", effort: "high" },
+    });
+  });
+
   it("requires a project once the scope is projects", async () => {
     render(<NewGoalSheet onClose={vi.fn()} />);
     await fillBasics();

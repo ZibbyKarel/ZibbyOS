@@ -132,3 +132,17 @@ Tests: registry (4), tools service (19), controller exposure (3), engine directo
 - For F13 (web): GET view shape = `GoalDirectorView` (journal newest first, max 100); POST notes body `{text}` -> 202 `{ok:true}`;
   session fields incl. `replanPending`, `pendingOperatorNotes`; parked director instances show `parkedReason` needs-operator/budget with
   the question in `instance.summary`. Operator criteria still cannot be passed from the UI (no route).
+
+## 2026-12-09 — F13 web + operator verdict route + cadence reset
+
+- Backend gaps closed: `POST .../director/criteria/:criterionId/verdict` (`setGoalCriterionVerdict`, body `{passes, evidence?}`;
+  422 for non-operator criteria; journals "operator: ..."; all passed -> `markDirectorDone`, else wake). The controller lives in
+  `GoalsModule` (upstream of the engine), so it reaches the engine through a lazy `ModuleRef` lookup of the new
+  `GOAL_DIRECTOR_ENGINE` port (`useExisting: GoalEngineService`), like `RunMcpController` does for the director tools.
+  Cadence: `GoalDirectorService.resetCycle` now also calls `GoalDirectorStore.resetVerdicts` (criteria back to unmet, text/verify kept)
+  and journals "Nový cyklus: kritéria resetována". Tests: store, service, e2e.
+- Web: `useGoalDirectorQuery`, `useAddGoalDirectorNoteMutation`, `useSetGoalCriterionVerdictMutation` (under the `["goals"]` prefix,
+  so the goals SSE invalidation covers them); goal form engine/model/effort (+ planner model); `GoalDirectorPanel` per instance on the
+  detail page; "Engine" row in the settings card. No new DS primitives: the journal is a Stack of rows (DS `List` is a nav list).
+  No engine badge on GoalCard/GoalHero (the settings row carries it). Limits: a blank planner model cannot clear a stored one
+  (`plannerModel` is not a clearable field).
