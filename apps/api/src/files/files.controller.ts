@@ -121,7 +121,7 @@ export class LoopbackOnlyGuard implements CanActivate {
   }
 }
 
-/** `filesContract` (todo-28): list a folder, register a file the operator clicked. */
+/** `filesContract` (todo-28): list a folder, rename / copy / move entries, register a file the operator clicked. */
 @Controller()
 @UseGuards(LoopbackOnlyGuard)
 export class FoldersController {
@@ -135,6 +135,21 @@ export class FoldersController {
         return res.ok
           ? { status: 200 as const, body: res.listing }
           : { status: res.status, body: { message: `Cannot list this folder: ${res.reason}` } };
+      },
+      renameEntry: async ({ body }) => {
+        const res = await this.files.renameEntry(body.path, body.name);
+        return res.ok
+          ? { status: 200 as const, body: res.entry }
+          : { status: res.status, body: { message: `Cannot rename: ${res.reason}` } };
+      },
+      pasteEntries: async ({ body }) => {
+        const res = await this.files.paste(body);
+        return res.ok
+          ? { status: 200 as const, body: res.result }
+          : {
+              status: res.status,
+              body: { message: `Cannot ${body.mode === "copy" ? "copy" : "move"}: ${res.reason}` },
+            };
       },
       registerFile: async ({ body }) => {
         const res = await this.files.register(body.path);

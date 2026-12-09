@@ -497,6 +497,24 @@ truncated}`; each entry `{name, path (realpath), kind: file|dir, size?, modified
 - `POST /api/files` `{path}` — registers a file for the file panel (exactly `register`, the
   `show_file` policy) and returns `{fileId, path}`; the folder panel calls it when the operator
   clicks an openable file.
+- `POST /api/folders/rename` `{path, name}` — renames one file / folder inside its own folder
+  and returns `{path, name}`. `name` is trimmed and must be a bare file name: empty, `/`, `\`,
+  NUL, `.` or anything containing `..` is 400; a name that is already taken is **409** (a
+  rename never overwrites); a new name that `fileDenial` would refuse (hidden, secret-looking) is 403.
+- `POST /api/folders/paste` `{mode: "copy"|"move", sources: string[1..200], destination}` —
+  Finder's paste. Folders go along recursively. **Name collisions never overwrite and never
+  409: both modes take the next free name** — `a.md` → `a copy.md` → `a copy 2.md` (a folder:
+  `docs copy`). Moving an entry into the folder it already sits in is a no-op (`from === to`).
+  A folder copied / moved into itself or a descendant is 400. A source nested inside another
+  listed source travels with that ancestor and is not handled twice. Returns
+  `{items: [{from, to}]}`. All sources are validated before anything is touched; an I/O error
+  midway is a 409 and earlier items stay done (no rollback). Across devices a move falls back
+  to copy + delete.
+
+Both write routes use exactly the listing's confinement (`ChatFilesService.checkEntry` /
+`checkFolder`): the realpath of every source and of the destination must pass `fileDenial`
+(so the home dir itself, anything outside it, hidden / protected / `~/Library` / secret paths,
+and links pointing out of home are 403; a missing path 404), and every new path is re-checked.
 
 The policy is the file registry's, not a new allow-list: the folder's realpath must be the home
 dir itself (the browse root: `parent: null`, Up disabled) or pass `fileDenial` (inside home, no
