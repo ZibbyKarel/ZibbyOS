@@ -53,6 +53,7 @@ import { prepareWorktreeDir } from "../shared/worktree-root";
 import { WorkspaceService, WorkspaceSetupError } from "../workspace/workspace.service";
 import { ORCHESTRATOR_ID } from "@zibby/contracts";
 import { type AgentRunRecord, agentStrategy, toAgentRun } from "./agent-run.record";
+import { GOAL_DIRECTOR_AGENT, GOAL_DIRECTOR_ID } from "./goal-director.agent";
 import { ORCHESTRATOR_AGENT } from "./orchestrator.agent";
 
 /** DI token carrying the absolute path of the directory that holds run artifacts. */
@@ -419,6 +420,48 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * Start one turn of the goal director ({@link GOAL_DIRECTOR_AGENT}): a NON-read-only synthetic
+   * run with the full run machinery (`--agents` catalog + `Agent`, the `zibby-run` MCP, the
+   * approval hook), like {@link startOrchestrator}. `model` / `thinking` override the agent's own
+   * on a shallow copy; `resumeSessionId` continues a stored claude session (`--resume`, claude
+   * engine only). `onRunId` is called with the run's MCP header id (`goal-director_<ms>`, what
+   * `X-Zibby-Run-Id` carries) BEFORE the process spawns, so the caller can register it with the
+   * director run registry race-free. The finished run's `sessionId` is on `get(runId)`.
+   */
+  startDirector(
+    prompt: string,
+    project: string,
+    title: string,
+    opts: {
+      model?: AgentModel;
+      thinking?: AgentThinking;
+      resumeSessionId?: string;
+      onRunId?: (mcpRunId: string) => void;
+    } = {},
+  ): Promise<AgentRun> {
+    const launched: Agent = {
+      ...GOAL_DIRECTOR_AGENT,
+      ...(opts.model ? { model: opts.model } : {}),
+      ...(opts.thinking ? { thinking: opts.thinking } : {}),
+    };
+    return this.launch(
+      launched,
+      prompt,
+      project,
+      [],
+      title,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      opts.resumeSessionId,
+      undefined,
+      undefined,
+      opts.onRunId,
+    );
+  }
+
+  /**
    * Phase 49: re-run an errored or interrupted agent run. Rebuilds the original launch
    * from the persisted run record (same agent, prompt, project, files, title, taskId)
    * and spawns a NEW run through the shared {@link launch}/{@link RunnerCore.start}
@@ -433,8 +476,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
    */
   async rerun(runId: string, opts: { note?: string; fresh?: boolean } = {}): Promise<AgentRun> {
     const rec = await this.resolveRunRecord(runId);
-    const agent =
-      rec.agentId === ORCHESTRATOR_ID ? ORCHESTRATOR_AGENT : await this.agents.get(rec.agentId);
+    const agent = this.syntheticAgent(rec.agentId) ?? (await this.agents.get(rec.agentId));
     // A captured session only resumes on the engine that created it (a claude session
     // id means nothing to opencode and vice versa) — otherwise the re-run starts fresh.
     const sameEngine = (rec.engine ?? "claude") === this.claude.resolveEngine(agent).engine;
@@ -465,6 +507,13 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       // documented attachments gap above — a resumed session already holds context).
       undefined,
     );
+  }
+
+  /** The built-in, non-stored agents (orchestrator, goal director) by their reserved id. */
+  private syntheticAgent(agentId: string): Agent | undefined {
+    if (agentId === ORCHESTRATOR_ID) return ORCHESTRATOR_AGENT;
+    if (agentId === GOAL_DIRECTOR_ID) return GOAL_DIRECTOR_AGENT;
+    return undefined;
   }
 
   /** Resolve an agent run by id — the in-memory record first, then the on-disk history. */
@@ -499,6 +548,8 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
      */
     toolGrants?: string[],
     baseBranch?: string,
+    /** Called with the run's MCP header id before the process spawns (see `startDirector`). */
+    onRunId?: (mcpRunId: string) => void,
   ): Promise<AgentRun> {
     const agentId = agent.id;
     // Phase 108: the FINAL grant set — the ceiling is enforced HERE, server-side,
@@ -522,6 +573,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
     // Threaded into the command as `ClaudeRunOptions.runId` (Task 5) so it can ride
     // the `X-Zibby-Run-Id` header to ZIBBY's own in-process MCP servers.
     const runId = `${agentId}_${startedMs}`;
+    onRunId?.(runId);
     // The per-run sandbox the session runs in (its cwd). The directories it
     // operates on are passed separately as `--add-dir` grants, never as the cwd.
     const cwd = path.join(this.dir, runId);
@@ -717,8 +769,10 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       const rec = this.core.get(runId);
       // The orchestrator is synthetic (not in storage); its own gates/
       // requires_approval are empty, so on its own it evaluates on the floor alone.
-      const isOrchestrator = rec.agentId === ORCHESTRATOR_ID;
-      const agent = isOrchestrator ? ORCHESTRATOR_AGENT : await this.agents.get(rec.agentId);
+      // The goal director delegates inside its own process too: same strictest-union path.
+      const synthetic = this.syntheticAgent(rec.agentId);
+      const isOrchestrator = synthetic !== undefined;
+      const agent = synthetic ?? (await this.agents.get(rec.agentId));
       const agentInput: AgentPolicyInput = {
         gates: agent.gates,
         requires_approval: agent.requires_approval,

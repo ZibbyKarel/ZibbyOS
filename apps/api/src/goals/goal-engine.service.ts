@@ -586,6 +586,17 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     before: GoalInstance,
     ctx: GoalActionContext,
   ): Promise<void> {
+    await this.applyInstance(goal, state, key, before, ctx);
+  }
+
+  /** {@link apply}, reporting whether the result was stored (`false` = stale, dropped). */
+  private async applyInstance(
+    goal: Goal,
+    state: GoalState,
+    key: string,
+    before: GoalInstance,
+    ctx: GoalActionContext,
+  ): Promise<boolean> {
     let dropped: string | null = null;
     const fresh = await this.store.update(goal.id, goal.createdAt, (s) => {
       const current = s.instances[key];
@@ -608,7 +619,10 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
       if (current.operatorWake && !before.operatorWake) next.operatorWake = true;
       s.instances[key] = next;
     });
-    if (!dropped) return this.flush(goal, state.cycle.index, ctx.effects);
+    if (!dropped) {
+      await this.flush(goal, state.cycle.index, ctx.effects);
+      return true;
+    }
     await this.store.appendTimeline(goal.id, {
       at: new Date().toISOString(),
       cycle: fresh.cycle.index,
@@ -616,6 +630,127 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
       kind: "note",
       text: `Tick result dropped: ${dropped}.`,
     });
+    return false;
+  }
+
+  // ---- goal director (zibby-run MCP tools) ----
+
+  /**
+   * The live state a director tool reads: the goal, its current instance and what is left of the
+   * cycle's budget (the same numbers the planner prompt gets). `null` = unknown goal/instance.
+   */
+  async directorState(
+    goalId: string,
+    key: string,
+  ): Promise<{
+    goal: Goal;
+    cycle: GoalState["cycle"];
+    instance: GoalInstance;
+    budgetLeft: GoalBudgetLeft;
+  } | null> {
+    const goal = await this.goals.get(goalId).catch(() => null);
+    if (!goal) return null;
+    const state = await this.store.read(goal.id, goal.createdAt);
+    const instance = state.instances[key];
+    if (!instance) return null;
+    const budgetLeft = await this.remainingBudget(goal, state, instance, new Date());
+    return { goal, cycle: state.cycle, instance, budgetLeft };
+  }
+
+  /**
+   * Apply ONE action of a director's `goal_act` exactly like a plan's actions: the same
+   * {@link GoalActionContext} (facts, live budget, autonomy at the instance's place, task
+   * persistence) through the same {@link GoalActionExecutor} (ceiling, level, budget, idempotency,
+   * step and handler checks), then the working copy is stored and the effects flushed. Nothing is
+   * decided here: an instance that is held (Manual), parked, done, or a paused Autopilot refuses
+   * the action up front. The text is what the executor did or refused to do.
+   */
+  async applyDirectorAction(
+    goalId: string,
+    key: string,
+    action: GoalAction,
+  ): Promise<{ applied: boolean; text: string }> {
+    const refuse = (text: string) => ({ applied: false, text });
+    const goal = await this.goals.get(goalId).catch(() => null);
+    if (!goal) return refuse(`Goal ${goalId} not found.`);
+    if (!goal.enabled) return refuse("The goal is disabled.");
+    if (this.autopilot?.isPaused()) return refuse("Autopilot is paused: nothing new starts.");
+    const state = await this.store.read(goal.id, goal.createdAt);
+    const before = state.instances[key];
+    if (!before) return refuse(`Instance ${key} not found.`);
+    if (before.status === "parked" || before.status === "done") {
+      return refuse(`The instance is ${before.status}; no actions are taken.`);
+    }
+    const level = await this.startLevel(key);
+    if (level === "manual") {
+      return refuse("Held: Starting and deciding goals is Manual here; nothing is started.");
+    }
+    const now = new Date();
+    const work = structuredClone(before);
+    const facts = await this.facts.collect({ goal, instanceKey: key, instance: before, now });
+    const remainingBudget = await this.remainingBudget(goal, state, before, now);
+    const ctx = new GoalActionContext(
+      goal,
+      key,
+      work,
+      facts,
+      now,
+      remainingBudget,
+      (taskId, actionId) => this.persistTask(goal, state.cycle.index, key, taskId, actionId),
+    );
+    ctx.autonomy = level;
+    await this.executor.execute([action], ctx);
+    const stored = await this.applyInstance(goal, state, key, before, ctx);
+    const lines = ctx.effects.flatMap((e) => (e.type === "timeline" ? [e.text] : []));
+    if (!stored)
+      return refuse("The instance changed meanwhile (new cycle or parked); not applied.");
+    const refused = lines.some((t) => /^(Not done|Not started|Skipped)/.test(t));
+    return {
+      applied: !refused,
+      text: lines.length ? lines.join("\n") : `${action.type} applied.`,
+    };
+  }
+
+  /** Count a run a director tool started (the verifier's) against the cycle's budget. */
+  async recordDirectorRun(goalId: string, key: string, runId: string): Promise<void> {
+    const goal = await this.goals.get(goalId).catch(() => null);
+    if (!goal) return;
+    const state = await this.store.read(goal.id, goal.createdAt);
+    await this.persistTask(goal, state.cycle.index, key, runId);
+  }
+
+  /**
+   * Finish a director instance whose every criterion the verifier passed: the same effects as the
+   * executor's `done` handler (status, summary, timeline, activity). `false` = nothing changed
+   * (unknown instance, already parked or done).
+   */
+  async markDirectorDone(goalId: string, key: string, summary: string): Promise<boolean> {
+    const goal = await this.goals.get(goalId).catch(() => null);
+    if (!goal) return false;
+    const marked = { value: false, cycle: 0 };
+    await this.store.update(goal.id, goal.createdAt, (s) => {
+      const current = s.instances[key];
+      if (!current || current.status === "done" || current.status === "parked") return;
+      current.status = "done";
+      current.summary = summary;
+      delete current.waitingOn;
+      delete current.wakeAt;
+      marked.value = true;
+      marked.cycle = s.cycle.index;
+    });
+    if (!marked.value) return false;
+    const projectId = key === "_" ? undefined : key;
+    const label = projectId ? `${goal.name} — ${projectId}` : goal.name;
+    await this.flush(goal, marked.cycle, [
+      { type: "timeline", instance: key, kind: "done", text: summary },
+      {
+        type: "activity",
+        kind: "goal-done",
+        summary: `${label}: ${summary}`,
+        refs: { goalId: goal.id, itemId: key, ...(projectId ? { projectId } : {}) },
+      },
+    ]);
+    return true;
   }
 
   private async flush(goal: Goal, cycle: number, effects: GoalEffect[]): Promise<void> {

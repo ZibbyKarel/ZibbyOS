@@ -347,6 +347,13 @@ describe("goal director contract", () => {
       pendingOperatorNotes: [],
     });
     expect(GoalDirectorSessionSchema.safeParse({ modelLevel: 3 }).success).toBe(false);
+    const withResult = GoalDirectorSessionSchema.parse({
+      pendingTurnResult: { turn: 2, summary: "s", progress: true, at: "2026-12-01T00:00:00.000Z" },
+    });
+    expect(withResult.pendingTurnResult?.progress).toBe(true);
+    expect(
+      GoalDirectorSessionSchema.safeParse({ pendingTurnResult: { turn: 2, summary: "s" } }).success,
+    ).toBe(false);
   });
 
   it("view and note input", () => {

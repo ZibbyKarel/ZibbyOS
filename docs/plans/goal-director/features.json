@@ -45,7 +45,7 @@
     "id": "F8",
     "slice": "director-mcp",
     "text": "zibby-run MCP director tools (goal_get, catalog_list, criteria_define, ledger_write, journal_append, goal_act via GoalActionExecutor, get_run, request_verification, finish_turn), fail-closed run registry, tests",
-    "passes": false
+    "passes": true
   },
   {
     "id": "F9",

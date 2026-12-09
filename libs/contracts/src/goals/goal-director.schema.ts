@@ -80,6 +80,22 @@ export type GoalJournalEntry = z.infer<typeof GoalJournalEntrySchema>;
 export const GoalDirectorModelLevelSchema = z.number().int().min(0).max(2);
 export type GoalDirectorModelLevel = z.infer<typeof GoalDirectorModelLevelSchema>;
 
+/**
+ * What the director's `finish_turn` tool reported (the tool writes it, `GoalDirectorService`
+ * reads and clears it after the run). `turn` ties it to the turn that wrote it.
+ */
+export const GoalDirectorTurnResultSchema = z.object({
+  turn: z.number().int().min(0),
+  summary: z.string(),
+  /** Did this turn move the goal forward? Drives the stall counter. */
+  progress: z.boolean(),
+  nextWakeAt: IsoDateTimeSchema.optional(),
+  /** A question only the operator can answer (used when the director parks needs-operator). */
+  question: z.string().optional(),
+  at: IsoDateTimeSchema,
+});
+export type GoalDirectorTurnResult = z.infer<typeof GoalDirectorTurnResultSchema>;
+
 /** `session.json` — the resumable strategist session and its stall bookkeeping. */
 export const GoalDirectorSessionSchema = z.object({
   sessionId: z.string().min(1).optional(),
@@ -92,6 +108,8 @@ export const GoalDirectorSessionSchema = z.object({
   lastSummary: z.string().optional(),
   nextWakeAt: IsoDateTimeSchema.optional(),
   pendingOperatorNotes: z.array(z.string()).default([]),
+  /** Written by `finish_turn`, consumed (cleared) by the director service after the run. */
+  pendingTurnResult: GoalDirectorTurnResultSchema.optional(),
 });
 export type GoalDirectorSession = z.infer<typeof GoalDirectorSessionSchema>;
 

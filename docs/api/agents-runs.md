@@ -272,3 +272,14 @@ tools, no catalog, no MCP and no plugins. `opts.model` / `opts.thinking` overrid
 agent's tier and effort for that run (`--model` / `--effort` on claude, and the tier's
 model and effort variant on opencode). They are applied to a shallow copy, so the shared
 agent constant is never mutated.
+
+## Goal director runs
+
+`AgentRunnerService.startDirector(prompt, project, title, { model, thinking, resumeSessionId,
+onRunId })` launches one turn of the unstored `goal-director` agent (`GOAL_DIRECTOR_AGENT`). It is
+NOT read-only: like the orchestrator it gets the `--agents` catalog with `Agent`, the `zibby-run`
+MCP (which adds the director tools for it, see `goals.md`) and the approval hook. `model` /
+`thinking` apply to a copy, `resumeSessionId` continues a stored claude session (`--resume`), and
+`onRunId` receives the MCP header id (`goal-director_<startedMs>`) before the process spawns.
+Mid-run intents are evaluated like the orchestrator's (strictest union with the catalog); `rerun`
+resolves the agent through the same built-in lookup.

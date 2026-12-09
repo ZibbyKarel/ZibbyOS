@@ -46,3 +46,67 @@ exports of `GoalEngineModule`). API: readCriteria / defineCriteria (throws `Goal
 reason cap|passed-immutable) / recordVerdicts / readLedger / writeLedger / appendJournal /
 readJournal (newest-first) / readSession / updateSession / view / removeGoal. No change
 emitter. Goal deletion must call `removeGoal` explicitly.
+
+## 2026-12-09 — F8 director tools on zibby-run MCP
+
+Built: `GoalDirectorRunRegistry` (`goals/goal-director-run.registry.ts`), `GoalDirectorToolsService`
+(`goals/goal-director-tools.service.ts`, tools goal_get / catalog_list / criteria_define / ledger_write /
+journal_append / goal_act / get_run / request_verification / finish_turn), port + DI token
+`GOAL_DIRECTOR_TOOLS` (`runner/run-mcp-director.port.ts`, re-exported from the controller), tools registered in
+`RunMcpController.buildServer` only when `resolve(runId)` hits the registry (ModuleRef, lazy). Engine entry points on
+`GoalEngineService`: `directorState`, `applyDirectorAction(goalId, key, action) -> {applied,text}` (same ctx +
+executor + `apply` as a tick; refuses held/parked/done/paused up front), `markDirectorDone`, `recordDirectorRun`.
+`AgentRunnerService.startDirector` + `GOAL_DIRECTOR_AGENT` (`agents/goal-director.agent.ts`). Contracts:
+`GoalDirectorSession.pendingTurnResult?: {turn, summary, progress, nextWakeAt?, question?, at}` (written by
+`finish_turn`, F9 reads and clears). `GoalsModule` now exports `GOALS_DIR`; `GoalEngineModule` provides/exports
+`GoalDirectorStore`, the registry and the tools service. Hook: `zibby-run` is in `BUILTIN_MCP_SERVERS`, so
+`mcp__zibby-run__*` is NOT classified (no mcp.write ask) — no hook change needed.
+
+### F9 launch notes (GoalDirectorService)
+
+How a run gets the MCP: every non-readOnly agent run mounts all enabled registry MCP servers (`zibby-run` is seeded
+enabled, not grantOnly) with `--allowedTools mcp__zibby-run__*`; `X-Zibby-Run-Id` is `${agentId}_${startedMs}`
+(= `goal-director_<ms>`, the pid is unknown at spawn), the core record id is `goal-director_<ms>_<pid>`
+(`AgentRun.runId`). The KbMcpAuthGuard "run" token is added by the runner automatically.
+
+Recipe:
+1. Turn start: `session = store.readSession`; bump `turn` (and `turnsThisCycle`) BEFORE launching; clear
+   `pendingTurnResult`. Build the wake brief (prompt).
+2. `const run = await agentRunner.startDirector(brief, project, "Goal <name> — turn N", { model, thinking,
+   resumeSessionId: session.sessionId, onRunId: (id) => registry.register(id, {goalId, instanceKey, project, turn,
+   startedAt}) })`. `model = goal.director?.model ?? "opus"` (modelLevel 0..2: escalate here), `thinking =
+   goal.director?.effort ?? "high"` (level 2 = "max"/highest). `onRunId` fires before spawn so no tool call can race
+   the registration. Throws if the project has no local clone (`ProjectLocalUnresolvedError`; fall back to
+   project "" as the verifier does) or claude is unavailable. Unregister in `finally` (also if startDirector throws:
+   the id was already registered).
+3. Count it: `await ctx.recordTask(run.runId)` (budget) — or engine `recordDirectorRun`.
+4. Wait: `waitForRun(runner, run.runId, signal)` (`goal-synthetic-run.ts`; stops gated/limit-paused runs) under a
+   turn timeout; stop with `stopRun`. Note: unlike the planner the run may hit `awaiting-approval` (the hook gates
+   floor actions: delete, deploy, ...). `waitForRun` stops it — decide whether F9 wants that or to treat the turn
+   as `waiting-operator` instead.
+5. After: `const done = runner.get(run.runId)` -> `done.sessionId` (captured from the first `system/init` line;
+   claude engine only — absent on opencode, then the next turn starts fresh), `done.status`, `done.costUsd`
+   (`BudgetLedgerStore.recordCost` as the verifier does). `store.updateSession(...)`: save `sessionId`, then read
+   `session.pendingTurnResult` (only trust it when `.turn === turn`; absent = no-progress turn) and clear it.
+6. `rerun()` of a director run works (`syntheticAgent`) but loses model/effort overrides; do not use it for turns.
+
+Facts for F9/F10:
+- The tools mutate instance state (`applyDirectorAction`, `markDirectorDone`) while the tick is still awaiting the
+  run. `GoalEngineService.apply` overwrites `s.instances[key]` with the tick's working copy (merging only
+  taskIds/appliedActionIds), so the tick's final apply MUST re-read the fresh instance and only set what the
+  director service owns (status waiting/acting/planning, wakeAt from `nextWakeAt`, fingerprint); do not copy the
+  pre-turn `before` over it. A `done`/`parked` instance set meanwhile must win (apply already drops a park).
+- `--agents` catalog: `buildCommand` passes no `delegates`, so a library > 16 agents folds to the core set
+  (`CORE_DELEGATE_IDS`). To pass the goal's relevant agents, extend `ClaudeRunOptions.delegates` plumbing via
+  `launch`/`buildCommand` (not done here).
+- Session tools: the session allow-list is the union of the director's tools and every catalog agent's tools, and
+  `--allowedTools` is a permission list, not a filter, so the director process can physically call Write/Bash
+  (gated only by the PreToolUse hook floor). The prompt tells it not to; if that is not enough, add a
+  `--disallowedTools` option for non-readOnly runs.
+- `request_verification` blocks the MCP call for the verifier run (timeout 8 min, then "could not run (pending)").
+- `operator` criteria are only journaled (`escalate`); nothing lets the operator mark them passed yet (UI/route is
+  F12+; until then an all-judge criteria set is the only way to `done`).
+- `journal_append` / `finish_turn` use the registry's `turn` (so register the turn number F9 just bumped).
+
+Tests: registry (4), tools service (19), controller exposure (3), engine director entry points (5),
+`startDirector` + director intent evaluation (2), session schema. Scoped suites and `tsc -p apps/api` green.

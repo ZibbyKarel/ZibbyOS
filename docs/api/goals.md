@@ -672,3 +672,35 @@ per instance in `<data>/goals/state/<goalId>/director/<instance>/`:
   pending operator notes.
 
 All writes are atomic and run under a path lock.
+
+### Director tools (`zibby-run` MCP)
+
+A director run (`goal-director`, launched by `AgentRunnerService.startDirector`) sees nine more
+tools on the `zibby-run` MCP server next to `ask_operator` / `ask_advisor`: `goal_get`,
+`catalog_list`, `criteria_define`, `ledger_write`, `journal_append`, `goal_act`, `get_run`,
+`request_verification`, `finish_turn`. They are exposed ONLY when the run's
+`X-Zibby-Run-Id` resolves in `GoalDirectorRunRegistry` (in-memory, fail closed: no header, the
+chat token, an unregistered or unregistered-since run, or a build without the goal engine
+all see exactly the old tools). The handlers are `GoalDirectorToolsService`; each acts on the
+one instance the registry names.
+
+Guarantees, all enforced server-side:
+
+- `goal_act` takes one `GoalAction`. `done`, `merge` and `propose` are refused (finish with
+  `request_verification`; merging is the operator's). Everything else goes through
+  `GoalEngineService.applyDirectorAction`, which builds the same `GoalActionContext` as a
+  planner tick (facts, live budget, autonomy level at the instance's place) and runs the same
+  `GoalActionExecutor`: ceiling, level, budget, idempotency, step and handler checks. A held
+  (Manual), parked, done or Autopilot-paused instance refuses up front. A missing `actionId` is
+  generated (`dir-<turn>-<n>`); the action and its outcome are journaled.
+- `criteria_define` adds criteria or rewords unpassed ones, never touches `passes`, never
+  edits a passed one, caps at 50. `passes` is written only by the verifier.
+- `request_verification` judges `judge` (and, for now, `command`) criteria with the
+  independent verifier from the ledger, the last 30 journal entries and the task facts;
+  `operator` criteria are journaled as "needs the operator". Only when every criterion passes
+  does `GoalEngineService.markDirectorDone` finish the instance (status, timeline, activity).
+- `finish_turn` records `{ summary, progress, nextWakeAt?, question? }` as
+  `session.pendingTurnResult` (wake at least 5 minutes ahead); the director service reads and
+  clears it after the run.
+- The PreToolUse hook does not classify `mcp__zibby-run__*` calls (builtin server), so these
+  tools are not opaque `mcp.write` asks; their gates are the ones above.

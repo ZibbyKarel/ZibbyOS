@@ -1858,4 +1858,83 @@ describe("GoalEngineService", () => {
       expect((await state()).instances._?.status).toBe("done");
     });
   });
+  describe("director entry points (zibby-run tools)", () => {
+    const start = async (over: Partial<CreateGoalInput> = {}) => {
+      await create({ ceiling: "tier2", ...over });
+      await engine.tick(NOW);
+    };
+
+    it("applyDirectorAction runs the action through the executor and stores the instance", async () => {
+      await start();
+      executor.register("start-task", async (a, ctx) => {
+        await ctx.recordTask("t-new", a.actionId);
+        ctx.timeline("note", "task started");
+      });
+      const result = await engine.applyDirectorAction("g", "_", {
+        type: "start-task",
+        actionId: "dir-1-1",
+        text: "go",
+      });
+      expect(result).toEqual({ applied: true, text: "task started" });
+      const inst = (await state()).instances._;
+      expect(inst?.taskIds).toContain("t-new");
+      expect(inst?.appliedActionIds).toContain("dir-1-1");
+      // The same id again is idempotent: skipped, reported as not applied.
+      const again = await engine.applyDirectorAction("g", "_", {
+        type: "start-task",
+        actionId: "dir-1-1",
+        text: "go",
+      });
+      expect(again.applied).toBe(false);
+      expect(again.text).toContain("already applied");
+    });
+
+    it("applyDirectorAction reports what the executor refused (ceiling)", async () => {
+      await start({ ceiling: "tier1" });
+      const handler = vi.fn();
+      executor.register("start-task", handler);
+      const result = await engine.applyDirectorAction("g", "_", {
+        type: "start-task",
+        actionId: "dir-1-1",
+        text: "go",
+      });
+      expect(result.applied).toBe(false);
+      expect(result.text).toContain("does not allow it");
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it("applyDirectorAction refuses up front when held, paused, parked or unknown", async () => {
+      await start();
+      const note = { type: "note", text: "x" } as const;
+      startLevel = async () => "manual";
+      expect((await engine.applyDirectorAction("g", "_", note)).text).toContain("Manual");
+      startLevel = async () => "auto";
+      paused = true;
+      expect((await engine.applyDirectorAction("g", "_", note)).text).toContain("paused");
+      paused = false;
+      expect((await engine.applyDirectorAction("g", "other", note)).applied).toBe(false);
+      expect((await engine.applyDirectorAction("nope", "_", note)).applied).toBe(false);
+      await setInstance({ status: "parked" });
+      expect((await engine.applyDirectorAction("g", "_", note)).text).toContain("parked");
+    });
+
+    it("markDirectorDone finishes the instance once, with timeline and activity", async () => {
+      await start();
+      expect(await engine.markDirectorDone("g", "_", "All 2 criteria verified.")).toBe(true);
+      const inst = (await state()).instances._;
+      expect(inst).toMatchObject({ status: "done", summary: "All 2 criteria verified." });
+      expect(recorded("goal-done")).toHaveLength(1);
+      expect((await store.timeline("g")).some((e) => e.kind === "done")).toBe(true);
+      expect(await engine.markDirectorDone("g", "_", "again")).toBe(false);
+      expect(await engine.markDirectorDone("nope", "_", "x")).toBe(false);
+    });
+
+    it("directorState gives goal, instance and the budget left", async () => {
+      await start({ budget: { maxRunsPerCycle: 4 } });
+      const st = await engine.directorState("g", "_");
+      expect(st?.goal.id).toBe("g");
+      expect(st?.budgetLeft.runs).toBe(4 - (st?.instance.taskIds.length ?? 0));
+      expect(await engine.directorState("g", "x")).toBeNull();
+    });
+  });
 });

@@ -736,3 +736,10 @@ minted per boot, so a run that survives a restart keeps a valid token. There is 
 automatic rotation: delete the file and restart the API to rotate (running children keep
 the old token until they end, so their MCP calls fail until then). The chat token stays
 per-boot and in memory.
+
+`zibby-run` also hosts the goal director's tools (`goal_get` … `finish_turn`, see
+`docs/api/goals.md` — Director tools). They appear only for a run whose `X-Zibby-Run-Id` the
+goal engine's `GoalDirectorRunRegistry` knows. `AgentRunnerService.startDirector(prompt, project,
+title, { model, thinking, resumeSessionId, onRunId })` launches that run (the non-stored
+`goal-director` agent, not read-only, same catalog/MCP/approval hook as the orchestrator);
+`onRunId` is called with the header id (`goal-director_<startedMs>`) before the process spawns.

@@ -20,6 +20,6 @@ export function resolveGoalsDir(): string {
     GoalsStorageService,
     GoalStateStore,
   ],
-  exports: [GoalsStorageService, GoalStateStore],
+  exports: [GoalsStorageService, GoalStateStore, GOALS_DIR],
 })
 export class GoalsModule {}
