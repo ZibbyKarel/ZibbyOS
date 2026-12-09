@@ -171,7 +171,12 @@ class TestSession extends ChatSessionService {
   }
   /** Signed-in service browsers an opencode turn mounts (never the real recipes dir). */
   serviceBrowsers: Record<string, Record<string, unknown>> = {};
-  protected connectedServiceBrowsers(): Promise<Record<string, Record<string, unknown>>> {
+  /** The message text the turn passed to {@link connectedServiceBrowsers}. */
+  mentionText: string | null = null;
+  protected connectedServiceBrowsers(
+    text: string,
+  ): Promise<Record<string, Record<string, unknown>>> {
+    this.mentionText = text;
     return Promise.resolve(this.serviceBrowsers);
   }
   protected createProcess(args: string[], cwd?: string, opts?: ChatSpawnOptions): ClaudeProcess {
@@ -1673,6 +1678,7 @@ describe("ChatSessionService", () => {
       expect(servers.serena).toBeUndefined();
       expect(servers.plugin_playwright_playwright).toBeUndefined();
       expect(servers["zibby-browser-printables"]).toBeDefined();
+      expect(svc.mentionText).toBe("ahoj");
       const browser = servers["zibby-browser"] as { type: string; command: string[] };
       expect(browser.type).toBe("local");
       expect(browser.command).toContain("--headless");

@@ -96,10 +96,16 @@ Creates the profile dir if missing, then
 via `execFile` (no shell). `-n` + own `--user-data-dir` = a separate Chrome instance on the service's profile
 (own window and Dock icon), not a tab in the operator's running Chrome.
 
-In an opencode chat, every service that reads `connected` is also mounted as a headless `zibby-browser-<id>` MCP
-server (profile = the service's, no `--allow-unrestricted-file-access`); the chat gate cards its writes/clicks. The mock keychain matters: playwright-mcp launches the agents' Chrome with
+The mock keychain matters: playwright-mcp launches the agents' Chrome with
 `--use-mock-keychain`, and cookies encrypted with the real Keychain key would be unreadable to the agents.
 Returns the service with its currently read status; the UI re-polls the list after the operator signs in.
+
+When the service is already signed in, Connect opens its `landingUrl` (not the sign-in page) in the same profile
+window. The UI uses this for a click on a connected row, so it never opens in the operator's default browser.
+
+In an opencode chat, a signed-in service is mounted as a headless `zibby-browser-<id>` MCP server only when the
+message mentions its id or name (mounting all of them would add ~25 tools and a process each to every turn).
+Profile = the service's, no `--allow-unrestricted-file-access`; the chat gate cards its writes/clicks.
 
 A Chrome profile can be open in one process only. The operator must close the sign-in window before an agent
 uses the profile, and Connect while an agent drives the profile hands the URL to the automated window.

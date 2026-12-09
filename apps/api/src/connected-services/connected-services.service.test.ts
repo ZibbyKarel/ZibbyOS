@@ -131,13 +131,40 @@ describe("connectedServiceBrowsers", () => {
     makeProfile("shop", [[".shop.example", "sid", future, 1]]);
     makeProfile("blog", [[".blog.example", "other", future, 1]]);
     makeProfile("bad id", [[".bad id.example", "sid", future, 1]]);
-    const out = await connectedServiceBrowsers(defs, path.join(tmp, "profiles"), tmp, NOW);
+    const out = await connectedServiceBrowsers(
+      defs,
+      path.join(tmp, "profiles"),
+      tmp,
+      NOW,
+      undefined,
+      "otevři shop, blog a bad id",
+    );
     expect(Object.keys(out)).toEqual(["zibby-browser-shop"]);
     const args = out["zibby-browser-shop"]?.args as string[];
     expect(args).toContain("--headless");
     expect(args).toContain("--config");
     expect(args[args.indexOf("--user-data-dir") + 1]).toBe(path.resolve(tmp, "profiles", "shop"));
     expect(args).not.toContain("--allow-unrestricted-file-access");
+  });
+  it("mounts only services the message mentions (none for a plain greeting)", async () => {
+    const defs = path.join(tmp, "defs2");
+    mkdirSync(defs, { recursive: true });
+    for (const d of [defOf("shop"), defOf("blog")])
+      writeFileSync(path.join(defs, `${d.id}.json`), JSON.stringify(d));
+    makeProfile("shop", [[".shop.example", "sid", future, 1]]);
+    makeProfile("blog", [[".blog.example", "sid", future, 1]]);
+    const profiles = path.join(tmp, "profiles");
+    expect(await connectedServiceBrowsers(defs, profiles, tmp, NOW, undefined, "ahoj")).toEqual({});
+    expect(await connectedServiceBrowsers(defs, profiles, tmp, NOW)).toEqual({});
+    const out = await connectedServiceBrowsers(
+      defs,
+      profiles,
+      tmp,
+      NOW,
+      undefined,
+      "Zkontroluj BLOG",
+    );
+    expect(Object.keys(out)).toEqual(["zibby-browser-blog"]);
   });
   it("is empty for a missing dir", async () => {
     expect(await connectedServiceBrowsers(path.join(tmp, "none"), tmp, tmp, NOW)).toEqual({});
@@ -210,6 +237,15 @@ describe("ConnectedServicesService", () => {
     ]);
     expect(existsSync(profile)).toBe(true);
     expect(res.id).toBe("kdp");
+  });
+
+  it("connect opens the landing page in the service profile when already signed in", async () => {
+    const { s, launch } = svc();
+    makeProfile("kdp", [[".amazon.com", "at-main", toChrome(Date.now() + 86_400_000), 1]]);
+    await s.connect("kdp");
+    const args = launch.mock.calls.at(-1)?.[0] as string[];
+    expect(args.at(-1)).toBe(def.landingUrl);
+    expect(args).toContain(`--user-data-dir=${path.join(tmp, "profiles", "kdp")}`);
   });
 
   it("connect rejects an unknown id", async () => {

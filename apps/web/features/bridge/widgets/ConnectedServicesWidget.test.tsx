@@ -90,12 +90,12 @@ describe("ConnectedServicesWidget", () => {
     expect(connect).toHaveBeenCalledWith({ params: { id: "figma" } });
   });
 
-  it("a connected row opens its landing url in a new tab", () => {
+  it("a connected row opens the service via connect (its own profile), not a browser tab", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     renderWithProviders(<ConnectedServicesWidget {...props} />);
     fireEvent.click(screen.getAllByTestId(ServiceRowTestId.Open)[0]!);
-    expect(connect).not.toHaveBeenCalled();
-    expect(open).toHaveBeenCalledWith("https://claude.ai", "_blank", "noopener,noreferrer");
+    expect(open).not.toHaveBeenCalled();
+    expect(connect).toHaveBeenCalledWith({ params: { id: "claude" } });
   });
 
   it("shows the icon URL or the favicon, and the plug when the image fails", () => {

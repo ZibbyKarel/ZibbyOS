@@ -205,8 +205,10 @@ const connectedCheck = (
   ]);
 
 /**
- * Headless `zibby-browser-<id>` MCP servers for every service currently signed in, so a chat can
- * work in those accounts. Fail-soft: any error yields `{}`.
+ * Headless `zibby-browser-<id>` MCP servers for the signed-in services a chat message MENTIONS
+ * (by id or name, case-insensitive), so a chat can work in those accounts. Mounting all of them
+ * would add ~25 tools and one process per service to every turn. Without `mention` nothing is
+ * mounted. Fail-soft: any error yields `{}`.
  */
 export async function connectedServiceBrowsers(
   defsDir: string,
@@ -214,10 +216,14 @@ export async function connectedServiceBrowsers(
   configDir: string,
   now = Date.now(),
   onError?: (error: unknown) => void,
+  mention = "",
 ): Promise<Record<string, Record<string, unknown>>> {
   try {
-    const defs = (await readServiceDefinitions(defsDir)).filter((d) =>
-      /^[A-Za-z0-9_-]+$/.test(d.id),
+    const text = mention.toLowerCase();
+    const defs = (await readServiceDefinitions(defsDir)).filter(
+      (d) =>
+        /^[A-Za-z0-9_-]+$/.test(d.id) &&
+        (text.includes(d.id.toLowerCase()) || text.includes(d.name.toLowerCase())),
     );
     const flags = await Promise.all(defs.map((d) => connectedCheck(d, profilesDir, now, onError)));
     return Object.fromEntries(
@@ -369,6 +375,10 @@ export class ConnectedServicesService {
     if (!def) throw new ConnectedServiceNotFoundError(id);
     const profilePath = path.resolve(this.profilesDir, def.profile);
     await fs.mkdir(profilePath, { recursive: true });
+    // Already signed in: open the service itself (landing page), not its sign-in page.
+    const connected = await connectedCheck(def, this.profilesDir, Date.now(), (error) =>
+      this.logger.warn(`Connected check for ${def.id} failed: ${String(error)}`),
+    );
     // Same cookie-encryption key as the agents' Playwright Chrome (playwright-mcp launches
     // with a mock keychain); with the real Keychain key the agents could not decrypt the login.
     await this.launch([
@@ -377,7 +387,7 @@ export class ConnectedServicesService {
       "--no-first-run",
       "--no-default-browser-check",
       `--user-data-dir=${profilePath}`,
-      def.loginUrl,
+      connected ? def.landingUrl : def.loginUrl,
     ]);
     return this.toService(def);
   }

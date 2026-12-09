@@ -1185,7 +1185,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     const agent = await this.turnAgent(conversationId);
     const prompt = await this.buildPrompt(conversationId, agent, tags);
     const cwd = tags?.project?.path ?? (profile === "interactive" ? os.homedir() : process.cwd());
-    const servers = await this.opencodeTurnServers(conversationId, cwd, teamId, turnToken);
+    const servers = await this.opencodeTurnServers(conversationId, cwd, teamId, turnToken, text);
     // Inline delegation, not a run: an `@agent` turn never spawns a task (as on Claude).
     // Denied by the config AND by the chat gate plugin (defence in depth).
     const denyTools = agent ? ["zibby_create_task"] : [];
@@ -1220,7 +1220,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
    * the OAuth remotes ({@link OPENCODE_CHAT_REMOTE_SERVERS}), the operator's own Claude
    * Code servers (user scope + enabled plugins, minus the ones disabled for `cwd` and
    * {@link OPENCODE_CHAT_EXCLUDED_SERVERS} and the operator's Playwright servers), the
-   * headless browsers of signed-in connected services (`zibby-browser-<id>`), then ZibbyOS's
+   * headless browsers of the signed-in connected services the message mentions (`zibby-browser-<id>`), then ZibbyOS's
    * own `zibby` / `zibby-kb` / `zibby-browser`, which nothing may shadow. The chat gate plugin judges the operator's calls (reads
    * run, writes are refused with "delegate via create_task").
    */
@@ -1229,6 +1229,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     cwd: string,
     teamId?: string,
     turnToken?: string,
+    text = "",
   ): Promise<Record<string, Record<string, unknown>>> {
     const operator = await this.operatorMcpServers(cwd).catch((): OperatorMcpServer[] => []);
     return {
@@ -1241,20 +1242,23 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
           )
           .map((s) => [s.id, s.config]),
       ),
-      ...(await this.connectedServiceBrowsers()),
+      ...(await this.connectedServiceBrowsers(text)),
       ...this.mcpServers(conversationId, teamId, turnToken),
       "zibby-browser": chatBrowserMcpServer(this.chatDir),
     };
   }
 
-  /** Headless `zibby-browser-<id>` servers for the signed-in connected services; overridden in tests. */
-  protected connectedServiceBrowsers(): Promise<Record<string, Record<string, unknown>>> {
+  /** Headless `zibby-browser-<id>` servers for the signed-in services `text` mentions; overridden in tests. */
+  protected connectedServiceBrowsers(
+    text: string,
+  ): Promise<Record<string, Record<string, unknown>>> {
     return connectedServiceBrowsers(
       process.env.CONNECTED_SERVICES_DIR ?? recipesDir("connected-services"),
       browserProfilesDir(),
       this.chatDir,
       Date.now(),
       (e) => this.logger.warn(`Connected-service browser check failed: ${String(e)}`),
+      text,
     ).catch(() => ({}));
   }
 
