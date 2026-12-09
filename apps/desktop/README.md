@@ -14,7 +14,7 @@ pnpm desktop:dist
 Artifacts land in `apps/desktop/release/`: `ZibbyOS-<version>-arm64.dmg` and `mac-arm64/ZibbyOS.app`.
 
 1. Open the DMG and drag **ZibbyOS** to **Applications**.
-2. The app is ad-hoc signed, not notarized. On first launch right-click the app and choose **Open** (then confirm), or run `xattr -cr /Applications/ZibbyOS.app`.
+2. The app is signed with a self-signed certificate (see [Code signing](#code-signing)), not notarized. On first launch right-click the app and choose **Open** (then confirm), or run `xattr -cr /Applications/ZibbyOS.app`.
 
 ## Releases and updates
 
@@ -40,13 +40,21 @@ Links to anything outside the app (GitHub PRs, Jira, docs) open in the default b
 
 The installed app checks the releases at launch and then every 24 hours, or on demand via **ZibbyOS → Check for Updates…** or **Settings → General → Updates** (whose **Download and install** skips the question below). When a newer `desktop-v*` release exists it asks **Update / Later / Skip This Version**. On **Update** it:
 
-1. downloads the zip, checks the sha256 against the sidecar, unpacks it with `ditto` and verifies the version and the signature;
+1. downloads the zip, checks the sha256 against the sidecar, unpacks it with `ditto` and verifies the version, the signature and that it is signed by the same certificate as the running app (skipped while the running app is still ad-hoc signed, so the first cert-signed update goes through);
 2. checks the app's own API for `running`/`pending` runs. If any are active it offers **Install When Runs Finish** (polls every 30 s), **Restart Now** or **Cancel**;
 3. quits, and a detached script swaps `/Applications/ZibbyOS.app` for the new bundle and relaunches it. The previous bundle is kept at `~/Library/Application Support/ZibbyOS/updates/previous/` for a manual rollback.
 
-There is no Apple Developer ID: the app is ad-hoc signed, so Squirrel/`electron-updater` can't be used (it requires a stable signing identity). The download goes through Node's `fetch`, so the new bundle never gets a quarantine flag and Gatekeeper doesn't block it. The updater only works when the app runs from a writable location such as `/Applications`, not from the DMG. It logs to `~/Library/Logs/ZibbyOS/updater.log`. `ZIBBY_UPDATE_RELEASES_URL` points it at another feed for testing.
+There is no Apple Developer ID, so Squirrel/`electron-updater` is not used. The download goes through Node's `fetch`, so the new bundle never gets a quarantine flag and Gatekeeper doesn't block it. The updater only works when the app runs from a writable location such as `/Applications`, not from the DMG. It logs to `~/Library/Logs/ZibbyOS/updater.log`. `ZIBBY_UPDATE_RELEASES_URL` points it at another feed for testing.
 
 CI builds bake `~/Workspace/ZibbyOS` as the source checkout (expanded at runtime); a local `pnpm desktop:dist` bakes the checkout it was built from.
+
+### Code signing
+
+Since 1.12.1 every release is signed with one stable self-signed certificate, **ZibbyOS Code Signing** (`scripts/sign.cjs`, the electron-builder `afterSign` hook), so the code identity and the macOS privacy (TCC) grants tied to it survive updates. An ad-hoc signature changes with every build and re-prompts for every permission.
+
+- **CI** imports the certificate from the repo secrets `MAC_SIGNING_CERT_P12` (base64 .p12) and `MAC_SIGNING_CERT_PASSWORD` into a temporary keychain (`ZIBBY_MAC_SIGN_KEYCHAIN`). Without the identity a CI build fails instead of shipping ad-hoc.
+- **Locally** the identity must be in `~/Library/Keychains/login.keychain-db` (`security find-identity -p codesigning`). If it is missing, a local build signs ad-hoc with a warning; that is fine for the release preflight, whose build is not published. `ZIBBY_MAC_SIGN_IDENTITY` overrides the identity name.
+- If `codesign` hangs on a keychain password prompt that the Mac password does not unlock, a foreign locked keychain is in the search list (`security list-keychains -d user`). Reset it with `security list-keychains -d user -s ~/Library/Keychains/login.keychain-db`. For the login keychain the Mac password works; choose **Always Allow**.
 
 ### Where things live
 
