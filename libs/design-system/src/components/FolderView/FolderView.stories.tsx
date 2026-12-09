@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import { useState } from "react";
 import { FolderView, type FolderViewEntry } from "./FolderView";
 
 const ENTRIES: FolderViewEntry[] = [
@@ -31,3 +32,50 @@ export const Overview: Story = {
 };
 
 export const Playground: Story = {};
+
+/** Selection, ⌘C / ⌘X / ⌘V, F2 inline rename, right-click menu and draggable entries. */
+export const Interactive: Story = {
+  render: () => {
+    const [entries, setEntries] = useState(ENTRIES);
+    const [selected, setSelected] = useState<string[]>([]);
+    const [cut, setCut] = useState<string[]>([]);
+    const [renaming, setRenaming] = useState<string | null>(null);
+    return (
+      <div className="max-w-xl">
+        <FolderView
+          cut={cut}
+          entries={entries}
+          menuItems={(key) =>
+            key
+              ? [
+                  { id: "rename", label: "Rename", icon: "edit", shortcut: "F2" },
+                  { id: "cut", label: "Cut", icon: "scissors", shortcut: "⌘X" },
+                  { id: "copy", label: "Copy", icon: "copy", shortcut: "⌘C" },
+                ]
+              : [{ id: "paste", label: "Paste", icon: "clipboard", shortcut: "⌘V", disabled: true }]
+          }
+          onCopy={() => setCut([])}
+          onCut={() => setCut(selected)}
+          onEntryDragStart={(keys, dataTransfer) =>
+            dataTransfer.setData("text/plain", keys.join("\n"))
+          }
+          onMenuSelect={(id, key) => {
+            if (id === "rename" && key) setRenaming(key);
+            if (id === "cut") setCut(selected);
+          }}
+          onOpen={() => undefined}
+          onRename={(key, name) => {
+            setEntries((all) => all.map((e) => (e.key === key ? { ...e, name } : e)));
+            setRenaming(null);
+          }}
+          onRenameCancel={() => setRenaming(null)}
+          onRenameRequest={setRenaming}
+          onSelectionChange={setSelected}
+          renamingKey={renaming}
+          selected={selected}
+          view="list"
+        />
+      </div>
+    );
+  },
+};

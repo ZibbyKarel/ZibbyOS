@@ -117,6 +117,13 @@ export interface ZibbyOverlayProps {
   dropHint?: ReactNode;
   /** Called with the dropped files (only drags that carry files are handled). */
   onFilesDrop?: (files: File[]) => void;
+  /**
+   * A custom drag type (a `dataTransfer.types` entry, e.g. `application/x-zibby-path`) the layer
+   * accepts next to files — an in-app drag source such as the folder browser. A drop of it calls
+   * `onDataDrop` with the payload and never `onFilesDrop`.
+   */
+  dropDataType?: string;
+  onDataDrop?: (data: string) => void;
   /** Called when a file drag enters (`true`) / leaves or drops (`false`) the layer. */
   onDragActiveChange?: (active: boolean) => void;
   /** Phone: full-screen opaque layout, no flight arc, history as a drawer, no session panel. */
@@ -188,6 +195,11 @@ function hasFiles(e: DragEvent): boolean {
   return types != null && Array.from(types).includes("Files");
 }
 
+function hasType(e: DragEvent, type: string | undefined): boolean {
+  const types = e.dataTransfer?.types;
+  return type !== undefined && types != null && Array.from(types).includes(type);
+}
+
 function focusables(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
     (el) => !el.closest('[inert], [aria-hidden="true"]'),
@@ -233,6 +245,8 @@ export function ZibbyOverlay({
   dropTitle,
   dropHint,
   onFilesDrop,
+  dropDataType,
+  onDataDrop,
   onDragActiveChange,
   compact = false,
   side,
@@ -498,7 +512,7 @@ export function ZibbyOverlay({
   };
 
   const onDragEnterOver = (e: DragEvent<HTMLDivElement>) => {
-    if (!hasFiles(e)) return;
+    if (!hasFiles(e) && !hasType(e, dropDataType)) return;
     e.preventDefault();
     try {
       e.dataTransfer.dropEffect = "copy";
@@ -508,12 +522,19 @@ export function ZibbyOverlay({
     if (!dropActive) onDragActiveChange?.(true);
   };
   const onDragLeave = (e: DragEvent<HTMLDivElement>) => {
-    if (!hasFiles(e)) return;
+    if (!hasFiles(e) && !hasType(e, dropDataType)) return;
     const next = e.relatedTarget;
     if (next instanceof Node && e.currentTarget.contains(next)) return;
     if (dropActive) onDragActiveChange?.(false);
   };
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
+    if (dropDataType && hasType(e, dropDataType)) {
+      e.preventDefault();
+      const data = e.dataTransfer.getData(dropDataType);
+      if (data) onDataDrop?.(data);
+      onDragActiveChange?.(false);
+      return;
+    }
     if (!hasFiles(e)) return;
     e.preventDefault();
     const files = Array.from(e.dataTransfer.files);

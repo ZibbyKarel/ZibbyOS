@@ -88,6 +88,11 @@ import { tasks } from "./tasks";
 import { dashboard } from "./dashboard";
 import { folder } from "./folder";
 import { image } from "./image";
+import { arrowLeft } from "./arrowLeft";
+import { arrowUp } from "./arrowUp";
+import { list } from "./list";
+import { scissors } from "./scissors";
+import { clipboard } from "./clipboard";
 
 /** Every glyph available in the dashboard icon set. */
 export const iconNames = [
@@ -179,6 +184,11 @@ export const iconNames = [
   "dashboard",
   "folder",
   "image",
+  "arrowLeft",
+  "arrowUp",
+  "list",
+  "scissors",
+  "clipboard",
 ] as const;
 
 export type IconName = (typeof iconNames)[number];
@@ -273,4 +283,9 @@ export const paths: Record<IconName, ReactNode> = {
   cog,
   graph,
   refresh,
+  arrowLeft,
+  arrowUp,
+  list,
+  scissors,
+  clipboard,
 };

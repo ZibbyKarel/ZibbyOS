@@ -4,10 +4,12 @@ import type { FolderEntry } from "@zibby/contracts";
 import {
   Button,
   Container,
+  Copyable,
   FolderView,
+  type FolderViewMenuItem,
   type FolderViewMode,
+  type IconName,
   Pressable,
-  SegmentedControl,
   Stack,
   Typography,
   ZibbyPanelHeader,
@@ -15,9 +17,14 @@ import {
 import { useFormatter, useTranslations } from "next-intl";
 import { Fragment, useState } from "react";
 import type { OpenFolder } from "../chat/ChatContext";
-import { useRegisterFileMutation } from "../files/mutations";
+import {
+  usePasteEntriesMutation,
+  useRegisterFileMutation,
+  useRenameEntryMutation,
+} from "../files/mutations";
 import { useFolderQuery } from "../files/queries";
 import { getDesktopOpenPath } from "../web/desktopWeb";
+import { writeDraggedPaths } from "./folderDrag";
 import { ZibbyFilePanel } from "./ZibbyFilePanel";
 
 export enum ZibbyFolderPanelTestId {
@@ -25,7 +32,16 @@ export enum ZibbyFolderPanelTestId {
   Back = "zibby-folder-panel-back",
   Forward = "zibby-folder-panel-forward",
   Up = "zibby-folder-panel-up",
+  Cut = "zibby-folder-panel-cut",
+  Copy = "zibby-folder-panel-copy",
+  Paste = "zibby-folder-panel-paste",
+  Rename = "zibby-folder-panel-rename",
   View = "zibby-folder-panel-view",
+  ViewList = "zibby-folder-panel-view-list",
+  ViewIcons = "zibby-folder-panel-view-icons",
+  /** The full-path copy button next to the breadcrumb is the DS `Copyable` (CopyableTestId.Copy). */
+  Path = "zibby-folder-panel-path",
+  ActionError = "zibby-folder-panel-action-error",
   /** Suffixed with the crumb's path. */
   Crumb = "zibby-folder-panel-crumb",
   Error = "zibby-folder-panel-error",
@@ -42,6 +58,12 @@ export interface ZibbyFolderPanelProps {
 
 /** One stop in the panel's history: a folder, or a file opened from it. */
 type Stop = { type: "dir"; path: string } | { type: "file"; fileId: string; path: string };
+
+/** What Cut / Copy put aside until a Paste: the paths and whether the paste moves them. */
+interface FolderClipboard {
+  mode: "copy" | "cut";
+  paths: string[];
+}
 
 /** localStorage key the list / icons choice survives under. */
 const VIEW_KEY = "zibby.folder.view";
@@ -62,6 +84,8 @@ function readView(): FolderViewMode {
  * through the desktop bridge (disabled in a plain browser).
  */
 export function ZibbyFolderPanel({ folder, full, onToggleFull, onClose }: ZibbyFolderPanelProps) {
+  // Survives opening a file from the folder (the browser unmounts) and navigating between folders.
+  const [clipboard, setClipboard] = useState<FolderClipboard | null>(null);
   const [history, setHistory] = useState<{ stops: Stop[]; index: number }>({
     stops: [{ type: "dir", path: folder.path }],
     index: 0,
@@ -89,8 +113,11 @@ export function ZibbyFolderPanel({ folder, full, onToggleFull, onClose }: ZibbyF
     <FolderBrowser
       canBack={history.index > 0}
       canForward={history.index < history.stops.length - 1}
+      clipboard={clipboard}
       full={full}
+      key={stop.path}
       onBack={back}
+      onClipboardChange={setClipboard}
       onClose={onClose}
       onForward={forward}
       onGo={go}
@@ -104,6 +131,8 @@ export function ZibbyFolderPanel({ folder, full, onToggleFull, onClose }: ZibbyF
 function FolderBrowser({
   path,
   title,
+  clipboard,
+  onClipboardChange,
   canBack,
   canForward,
   onBack,
@@ -115,6 +144,8 @@ function FolderBrowser({
 }: {
   path: string;
   title?: string;
+  clipboard: FolderClipboard | null;
+  onClipboardChange: (next: FolderClipboard | null) => void;
   canBack: boolean;
   canForward: boolean;
   onBack: () => void;
@@ -129,11 +160,14 @@ function FolderBrowser({
   const format = useFormatter();
   const { data: listing, isError, error } = useFolderQuery(path);
   const register = useRegisterFileMutation();
+  const rename = useRenameEntryMutation();
+  const paste = usePasteEntriesMutation();
   const openPath = getDesktopOpenPath();
   const [view, setViewState] = useState<FolderViewMode>(readView);
   const [openError, setOpenError] = useState<string | null>(null);
-  const setView = (next: string) => {
-    const mode: FolderViewMode = next === "icons" ? "icons" : "list";
+  const [selected, setSelected] = useState<string[]>([]);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const setView = (mode: FolderViewMode) => {
     setViewState(mode);
     try {
       window.localStorage.setItem(VIEW_KEY, mode);
@@ -162,13 +196,85 @@ function FolderBrowser({
     );
   };
   const byPath = new Map((listing?.entries ?? []).map((e) => [e.path, e]));
-  const errorMessage =
-    isError && error && typeof error === "object" && "body" in error
-      ? (error.body as { message?: string } | undefined)?.message
-      : undefined;
+  const errorMessage = errorBodyMessage(error, isError);
+
+  // ---- file operations ----------------------------------------------------------------------
+  const failure = (what: "rename" | "paste") => (err: unknown) =>
+    setOpenError(
+      what === "rename" && errorStatus(err) === 409
+        ? t("renameExists")
+        : t(what === "rename" ? "renameFailed" : "pasteFailed", {
+            reason: errorBodyMessage(err, true) ?? "",
+          }),
+    );
+  const copySelection = (mode: FolderClipboard["mode"]) => {
+    if (selected.length === 0) return;
+    setOpenError(null);
+    onClipboardChange({ mode, paths: selected });
+  };
+  /** Paste the clipboard into `destination` (the shown folder unless a folder entry says so). */
+  const pasteInto = (destination: string) => {
+    if (!clipboard || paste.isPending) return;
+    setOpenError(null);
+    paste.mutate(
+      {
+        body: {
+          mode: clipboard.mode === "cut" ? "move" : "copy",
+          sources: clipboard.paths,
+          destination,
+        },
+      },
+      {
+        onSuccess: (res) => {
+          if (clipboard.mode === "cut") onClipboardChange(null);
+          setSelected(destination === path ? res.body.items.map((i) => i.to) : []);
+        },
+        onError: failure("paste"),
+      },
+    );
+  };
+  const startRename = (key: string) => {
+    setOpenError(null);
+    setRenaming(key);
+  };
+  const commitRename = (key: string, name: string) => {
+    setRenaming(null);
+    const entry = byPath.get(key);
+    if (!entry || name.trim() === "" || name === entry.name) return;
+    rename.mutate(
+      { body: { path: key, name } },
+      {
+        onSuccess: (res) => setSelected([res.body.path]),
+        onError: failure("rename"),
+      },
+    );
+  };
+  const canPaste = clipboard !== null && !paste.isPending;
+  const canRename = selected.length === 1 && !rename.isPending;
+  const menuItems = (key: string | null): FolderViewMenuItem[] => {
+    if (!key) return [{ id: "paste", label: t("paste"), icon: "clipboard", disabled: !canPaste }];
+    const entry = byPath.get(key);
+    return [
+      { id: "rename", label: t("rename"), icon: "edit", disabled: selected.length !== 1 },
+      { id: "cut", label: t("cut"), icon: "scissors" },
+      { id: "copy", label: t("copy"), icon: "copy" },
+      ...(entry?.kind === "dir"
+        ? [{ id: "paste", label: t("pasteInto"), icon: "clipboard" as const, disabled: !canPaste }]
+        : []),
+    ];
+  };
+  const onMenuSelect = (id: string, key: string | null) => {
+    if (id === "rename" && key) startRename(key);
+    else if (id === "cut") copySelection("cut");
+    else if (id === "copy") copySelection("copy");
+    else if (id === "paste") {
+      const target = key ? byPath.get(key) : undefined;
+      pasteInto(target?.kind === "dir" ? target.path : (listing?.path ?? path));
+    }
+  };
 
   const crumbs = listing?.crumbs ?? [];
-  const heading =
+  const trail =
     crumbs.length > 0 ? (
       <Stack wrap align="center" direction="row" gap="50">
         {crumbs.map((c, i) => (
@@ -195,6 +301,42 @@ function FolderBrowser({
     ) : (
       path.split("/").pop() || path
     );
+  // The segments navigate; the copy button next to them copies the full absolute path.
+  const heading = listing ? (
+    <Container data-testid={ZibbyFolderPanelTestId.Path}>
+      <Copyable
+        copiedLabel={t("pathCopied")}
+        copyFailedLabel={t("pathCopyFailed")}
+        copyLabel={t("copyPath")}
+        reveal="always"
+        text={listing.path}
+      >
+        {trail}
+      </Copyable>
+    </Container>
+  ) : (
+    trail
+  );
+
+  const iconButton = (
+    testId: ZibbyFolderPanelTestId,
+    icon: IconName,
+    label: string,
+    onClick: (() => void) | undefined,
+    pressed?: boolean,
+  ) => (
+    <Button
+      aria-label={label}
+      aria-pressed={pressed}
+      data-testid={testId}
+      disabled={!onClick}
+      icon={icon}
+      intent={pressed ? "secondary" : "ghost"}
+      onClick={onClick}
+      size="sm"
+      title={label}
+    />
+  );
 
   return (
     <Container data-testid={ZibbyFolderPanelTestId.Root} height="100%">
@@ -206,60 +348,72 @@ function FolderBrowser({
           icon="folder"
           id={title}
           kind={tKind("folder")}
-          meta={
-            listing ? (
-              <span>
-                {listing.path} · {t("count", { count: listing.entries.length })}
-              </span>
-            ) : (
-              <span>{path}</span>
-            )
-          }
+          meta={listing ? <span>{t("count", { count: listing.entries.length })}</span> : undefined}
           onClose={onClose}
           onToggleFull={onToggleFull}
           title={heading}
         >
-          <Stack align="center" direction="row" gap="75">
-            <Button
-              data-testid={ZibbyFolderPanelTestId.Back}
-              disabled={!canBack}
-              intent="ghost"
-              onClick={onBack}
-              size="sm"
-            >
-              {t("back")}
-            </Button>
-            <Button
-              data-testid={ZibbyFolderPanelTestId.Forward}
-              disabled={!canForward}
-              intent="ghost"
-              onClick={onForward}
-              size="sm"
-            >
-              {t("forward")}
-            </Button>
-            <Button
-              data-testid={ZibbyFolderPanelTestId.Up}
-              disabled={!up}
-              intent="ghost"
-              onClick={up}
-              size="sm"
-            >
-              {t("up")}
-            </Button>
+          <Stack align="center" direction="row" gap="50">
+            {iconButton(
+              ZibbyFolderPanelTestId.Back,
+              "arrowLeft",
+              t("back"),
+              canBack ? onBack : undefined,
+            )}
+            {iconButton(
+              ZibbyFolderPanelTestId.Forward,
+              "arrow",
+              t("forward"),
+              canForward ? onForward : undefined,
+            )}
+            {iconButton(ZibbyFolderPanelTestId.Up, "arrowUp", t("up"), up)}
+            <Container width="8px" />
+            {iconButton(
+              ZibbyFolderPanelTestId.Cut,
+              "scissors",
+              t("cut"),
+              selected.length > 0 ? () => copySelection("cut") : undefined,
+            )}
+            {iconButton(
+              ZibbyFolderPanelTestId.Copy,
+              "copy",
+              t("copy"),
+              selected.length > 0 ? () => copySelection("copy") : undefined,
+            )}
+            {iconButton(
+              ZibbyFolderPanelTestId.Paste,
+              "clipboard",
+              t("paste"),
+              canPaste ? () => pasteInto(listing?.path ?? path) : undefined,
+            )}
+            {iconButton(
+              ZibbyFolderPanelTestId.Rename,
+              "edit",
+              t("rename"),
+              canRename && selected[0] ? () => startRename(selected[0]!) : undefined,
+            )}
             <Container grow />
-            <Container data-testid={ZibbyFolderPanelTestId.View}>
-              <SegmentedControl
-                ariaLabel={t("view")}
-                items={[
-                  { value: "list", label: t("viewList") },
-                  { value: "icons", label: t("viewIcons") },
-                ]}
-                onChange={setView}
-                size="sm"
-                value={view}
-              />
-            </Container>
+            <Stack
+              align="center"
+              data-testid={ZibbyFolderPanelTestId.View}
+              direction="row"
+              gap="25"
+            >
+              {iconButton(
+                ZibbyFolderPanelTestId.ViewList,
+                "list",
+                t("viewList"),
+                () => setView("list"),
+                view === "list",
+              )}
+              {iconButton(
+                ZibbyFolderPanelTestId.ViewIcons,
+                "grid",
+                t("viewIcons"),
+                () => setView("icons"),
+                view === "icons",
+              )}
+            </Stack>
           </Stack>
         </ZibbyPanelHeader>
         <Container grow minHeight="0" overflow="auto" padding={["50", "100", "100", "100"]}>
@@ -287,6 +441,7 @@ function FolderBrowser({
             {listing && (
               <FolderView
                 ariaLabel={listing.path}
+                cut={clipboard?.mode === "cut" ? clipboard.paths : []}
                 emptyText={t("empty")}
                 entries={listing.entries.map((e) => ({
                   key: e.path,
@@ -305,13 +460,34 @@ function FolderBrowser({
                         : t("desktopOnly")
                       : undefined,
                 }))}
+                menuItems={menuItems}
                 modifiedLabel={t("modified")}
                 nameLabel={t("name")}
+                onCopy={() => copySelection("copy")}
+                onCut={() => copySelection("cut")}
+                onEntryDragStart={(keys, dataTransfer) =>
+                  writeDraggedPaths(
+                    dataTransfer,
+                    keys.flatMap((k) => {
+                      const entry = byPath.get(k);
+                      return entry ? [{ path: entry.path, kind: entry.kind }] : [];
+                    }),
+                  )
+                }
+                onMenuSelect={onMenuSelect}
                 onOpen={(key) => {
                   const entry = byPath.get(key);
                   if (entry) open(entry);
                 }}
+                onPaste={() => pasteInto(listing.path)}
+                onRename={commitRename}
+                onRenameCancel={() => setRenaming(null)}
+                onRenameRequest={startRename}
+                onSelectionChange={setSelected}
                 onUp={up}
+                renameLabel={t("renameField")}
+                renamingKey={renaming}
+                selected={selected}
                 sizeLabel={t("size")}
                 view={view}
               />
@@ -331,4 +507,18 @@ function FolderBrowser({
       </Stack>
     </Container>
   );
+}
+
+/** HTTP status of a thrown ts-rest response, if any. */
+function errorStatus(error: unknown): number | undefined {
+  return error && typeof error === "object" && "status" in error && typeof error.status === "number"
+    ? error.status
+    : undefined;
+}
+
+/** The server's `{ message }` of a thrown ts-rest response, if any. */
+function errorBodyMessage(error: unknown, isError: boolean): string | undefined {
+  return isError && error && typeof error === "object" && "body" in error
+    ? (error.body as { message?: string } | undefined)?.message
+    : undefined;
 }
