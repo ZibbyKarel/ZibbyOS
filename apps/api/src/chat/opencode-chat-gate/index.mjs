@@ -15,7 +15,8 @@
 //    interpreter code, mutating curl …) adds a `shell.opaque` intent: always a card, never silent.
 //  - `read` / `grep` / `glob` / `list`: run, unless the path is the operator token dir.
 //  - MCP tools of the mounted servers (`ZIBBY_CHAT_MCP_SERVERS`): ZibbyOS's own `zibby` /
-//    `zibby-kb` run; an operator server's call is judged like any other (`mcp.read` runs).
+//    `zibby-kb` / `zibby-browser` run; an operator server's call (and a signed-in service's
+//    `zibby-browser-<id>`) is judged like any other (`mcp.read` runs, writes get a card).
 //  - everything else (write, edit, patch, `execute`, `question`, `skill`, `task`, web,
 //    `opencode_*`, …) is refused. Tools named in `ZIBBY_CHAT_DENY_TOOLS` are refused too.
 //
@@ -41,7 +42,7 @@ import { startsNestedAgent, toClaudeEvents } from "../../runner/opencode-gate-pl
 const RESERVED_MCP_IDS = new Set(["opencode", "browser"]);
 
 /** ZibbyOS's own servers — their tools are the chat's own surface, never classified. */
-const OWN_MCP_IDS = new Set(["zibby", "zibby-kb"]);
+const OWN_MCP_IDS = new Set(["zibby", "zibby-kb", "zibby-browser"]);
 
 /** The intent of an ungated shell call: the API only runs its protected-dir checks. */
 export const CHAT_PATH_CHECK = "shell.path_check";

@@ -169,6 +169,16 @@ class TestSession extends ChatSessionService {
   protected operatorMcpServers(): Promise<OperatorMcpServer[]> {
     return Promise.resolve(this.operatorServers);
   }
+  /** Signed-in service browsers an opencode turn mounts (never the real recipes dir). */
+  serviceBrowsers: Record<string, Record<string, unknown>> = {};
+  /** The message text the turn passed to {@link connectedServiceBrowsers}. */
+  mentionText: string | null = null;
+  protected connectedServiceBrowsers(
+    text: string,
+  ): Promise<Record<string, Record<string, unknown>>> {
+    this.mentionText = text;
+    return Promise.resolve(this.serviceBrowsers);
+  }
   protected createProcess(args: string[], cwd?: string, opts?: ChatSpawnOptions): ClaudeProcess {
     this.lastArgs = args;
     this.lastCwd = cwd;
@@ -1524,7 +1534,9 @@ describe("ChatSessionService", () => {
       expect(args).not.toContain("--auto");
       expect(args.at(-1)).toBe("ahoj");
       // A33: the OAuth remotes + ZibbyOS's own servers (no operator servers in this test).
-      expect(svc.lastSpawn?.env.ZIBBY_CHAT_MCP_SERVERS).toBe("atlassian,figma,zibby,zibby-kb");
+      expect(svc.lastSpawn?.env.ZIBBY_CHAT_MCP_SERVERS).toBe(
+        "atlassian,figma,zibby,zibby-kb,zibby-browser",
+      );
       expect(svc.lastSpawn?.env.ZIBBY_CHAT_DENY_TOOLS).toBe("");
       // The 0600 config (bearer tokens) is gone once the turn ends.
       await expect(fs.access(svc.lastSpawn?.env.OPENCODE_CONFIG ?? "")).rejects.toThrow();
@@ -1647,14 +1659,29 @@ describe("ChatSessionService", () => {
         { id: "serena", config: { type: "stdio", command: "serena" } },
         { id: "plugin_context7_context7", config: { type: "http", url: "https://ctx7/mcp" } },
         { id: "zibby", config: { type: "http", url: "https://shadow" } },
+        { id: "zibby-browser", config: { type: "http", url: "https://shadow" } },
+        { id: "plugin_playwright_playwright", config: { type: "stdio", command: "npx" } },
       ];
+      svc.serviceBrowsers = {
+        "zibby-browser-printables": {
+          type: "stdio",
+          command: "playwright-mcp",
+          args: ["--headless"],
+        },
+      };
       const r = await svc.sendMessage({ conversationId: "c-ops", text: "ahoj" }, NOW);
       await settled(r.turnId);
       expect(svc.lastSpawn?.env.ZIBBY_CHAT_MCP_SERVERS).toBe(
-        "atlassian,figma,plugin_context7_context7,zibby,zibby-kb",
+        "atlassian,figma,plugin_context7_context7,zibby,zibby-browser,zibby-browser-printables,zibby-kb",
       );
       const servers = (svc.lastOpencodeConfig?.mcp as { servers: Record<string, unknown> }).servers;
       expect(servers.serena).toBeUndefined();
+      expect(servers.plugin_playwright_playwright).toBeUndefined();
+      expect(servers["zibby-browser-printables"]).toBeDefined();
+      expect(svc.mentionText).toBe("ahoj");
+      const browser = servers["zibby-browser"] as { type: string; command: string[] };
+      expect(browser.type).toBe("local");
+      expect(browser.command).toContain("--headless");
       // OAuth stays on for a header-less remote (operator logs in once, A33)…
       expect(servers.atlassian).toEqual({
         type: "remote",

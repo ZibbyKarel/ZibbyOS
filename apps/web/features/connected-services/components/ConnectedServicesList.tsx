@@ -64,7 +64,7 @@ function ServiceIcon({ service }: { service: ConnectedService }) {
 
 /**
  * Connected services (KDP, MakerWorld …): one row per service (two columns), its status a green check or a red cross. Connected rows open the service
- * in a new tab; a disconnected row's Connect launches its login in Chrome and the list is polled
+ * in its own Chrome profile (via connect); a disconnected row's Connect launches its login in Chrome and the list is polled
  * (5s, up to 3 min) until it turns connected. Shared by the bridge widget and Settings → Accounts.
  */
 export function ConnectedServicesList({
@@ -107,8 +107,10 @@ export function ConnectedServicesList({
                 logo={<ServiceIcon service={s} />}
                 name={s.name}
                 onClick={() => {
+                  // Connected too: the API opens the landing page in the service's own Chrome
+                  // profile (the operator's default browser is not signed in there).
                   if (isConnected) {
-                    window.open(s.landingUrl, "_blank", "noopener,noreferrer");
+                    connect.mutate({ params: { id: s.id } });
                     return;
                   }
                   clicked.current[s.id] = Date.now();
@@ -193,11 +195,7 @@ export function ConnectedServicesList({
               </Stack>
             }
             key={s.id}
-            onClick={
-              isConnected
-                ? () => window.open(s.landingUrl, "_blank", "noopener,noreferrer")
-                : undefined
-            }
+            onClick={isConnected ? () => connect.mutate({ params: { id: s.id } }) : undefined}
             rowKey={`${rowKeyPrefix}:${s.id}`}
             sub={
               <Stack
