@@ -44,6 +44,27 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=desktop-v$VERSION" >> "$GITHUB_OUTPUT"
 
+      # One stable self-signed certificate signs every release, so the code identity (and
+      # the macOS privacy grants tied to it) survives updates. See apps/desktop/README.md.
+      - name: Import signing certificate
+        env:
+          MAC_SIGNING_CERT_P12: ${{ secrets.MAC_SIGNING_CERT_P12 }}
+          MAC_SIGNING_CERT_PASSWORD: ${{ secrets.MAC_SIGNING_CERT_PASSWORD }}
+        run: |
+          if [ -z "$MAC_SIGNING_CERT_P12" ] || [ -z "$MAC_SIGNING_CERT_PASSWORD" ]; then
+            echo "::error::Secrets MAC_SIGNING_CERT_P12 / MAC_SIGNING_CERT_PASSWORD are not set"; exit 1
+          fi
+          KC="$RUNNER_TEMP/zibby-signing.keychain-db"
+          echo "$MAC_SIGNING_CERT_P12" | base64 -d > "$RUNNER_TEMP/zibby-signing.p12"
+          security create-keychain -p "$MAC_SIGNING_CERT_PASSWORD" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$MAC_SIGNING_CERT_PASSWORD" "$KC"
+          security import "$RUNNER_TEMP/zibby-signing.p12" -k "$KC" -P "$MAC_SIGNING_CERT_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/zibby-signing.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$MAC_SIGNING_CERT_PASSWORD" "$KC"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          echo "ZIBBY_MAC_SIGN_KEYCHAIN=$KC" >> "$GITHUB_ENV"
+
       - name: Build ZibbyOS.app
         run: pnpm desktop:dist
         env:
@@ -103,3 +124,7 @@ jobs:
               || { echo "::error::Release $TAG is missing asset $F"; exit 1; }
           done
           gh release edit "$TAG" --draft=false --latest
+
+      - name: Remove signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/zibby-signing.keychain-db" || true

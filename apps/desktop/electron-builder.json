@@ -5,7 +5,7 @@
     "output": "release",
     "buildResources": "build"
   },
-  "afterSign": "scripts/adhoc-sign.cjs",
+  "afterSign": "scripts/sign.cjs",
   "files": ["dist/**/*", "package.json"],
   "extraResources": [
     { "from": "resources/api", "to": "api" },

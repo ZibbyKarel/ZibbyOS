@@ -177,6 +177,7 @@ async function offerUpdate(update: AvailableUpdate, confirmed: boolean): Promise
       update,
       path.join(updatesDir(), `staging-${update.version}`),
       setProgress,
+      bundle,
     );
   } catch (err) {
     phase = "idle";

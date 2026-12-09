@@ -77,14 +77,28 @@ async function bundleVersion(bundle: string): Promise<string> {
 }
 
 /**
+ * A cert-signed running app pins its designated requirement (identifier + certificate
+ * leaf); the update must satisfy it. An ad-hoc running app has a bare cdhash DR no new
+ * build can meet, so the first cert-signed update is let through.
+ */
+async function verifySameSigner(current: string, next: string): Promise<void> {
+  const { stdout } = await execFileAsync("codesign", ["-d", "-r-", current]);
+  const requirement = /^designated => (.+)$/m.exec(stdout)?.[1];
+  if (!requirement || requirement.startsWith("cdhash ")) return;
+  await execFileAsync("codesign", ["--verify", `-R=${requirement}`, next]);
+}
+
+/**
  * Downloads, checksums and unpacks the update into `workDir`, then checks the result
- * really is the advertised version with an intact (ad-hoc) signature. Resolves with
- * the path of the unpacked `.app`, ready to be swapped in.
+ * really is the advertised version with an intact signature made by the same
+ * certificate as the running app (skipped while the running app is still ad-hoc signed).
+ * Resolves with the path of the unpacked `.app`, ready to be swapped in.
  */
 export async function prepareUpdate(
   update: AvailableUpdate,
   workDir: string,
   onProgress: (fraction: number) => void,
+  currentBundle?: string,
 ): Promise<string> {
   await rm(workDir, { recursive: true, force: true });
   await mkdir(workDir, { recursive: true });
@@ -110,6 +124,7 @@ export async function prepareUpdate(
     throw new Error(`The archive holds version ${version}, expected ${update.version}.`);
   }
   await execFileAsync("codesign", ["--verify", "--deep", "--strict", nextBundle]);
+  if (currentBundle) await verifySameSigner(currentBundle, nextBundle);
   await rm(zipPath, { force: true });
   return nextBundle;
 }
