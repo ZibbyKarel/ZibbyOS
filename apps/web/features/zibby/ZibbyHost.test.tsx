@@ -31,6 +31,7 @@ import { ZibbyComposerTestId } from "./composer/ZibbyComposer";
 import type { ZibbyConversations } from "./conversations";
 import { ZibbyOverlayFooterTestId } from "./footer/ZibbyOverlayFooter";
 import { ZibbyLiveProvider, useZibbyLive } from "./live/ZibbyLiveContext";
+import { ZIBBY_PATH_MIME } from "./folderDrag";
 import { ZibbyFilePanelTestId } from "./ZibbyFilePanel";
 import { ZibbyHost, ZibbyHostTestId } from "./ZibbyHost";
 import { ZibbyPagePanelTestId } from "./ZibbyPagePanel";
@@ -1397,6 +1398,44 @@ describe("ZibbyHost — files dragged anywhere", () => {
     expect(screen.queryByTestId(ZibbyOverlayTestId.Drop)).not.toBeInTheDocument();
     act(() => composerProps?.onInjectedFilesConsumed?.());
     expect(screen.getByTestId("stub-injected-files")).toHaveTextContent("");
+  });
+
+  it("a path dragged out of the folder panel becomes the chat's about context, not an upload", async () => {
+    renderHost();
+    await openOverlay();
+    const drop = (payload: unknown) => {
+      const event = new Event("drop", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "dataTransfer", {
+        value: {
+          types: [ZIBBY_PATH_MIME],
+          files: [],
+          getData: (type: string) => (type === ZIBBY_PATH_MIME ? JSON.stringify(payload) : ""),
+        },
+      });
+      act(() => {
+        screen.getByTestId(ZibbyOverlayTestId.Root).dispatchEvent(event);
+      });
+      return event;
+    };
+    const event = drop([{ path: "/u/proj/src", kind: "dir" }]);
+    expect(event.defaultPrevented).toBe(true);
+    expect(chat.about).toMatchObject({
+      kind: "path",
+      id: "/u/proj/src",
+      label: "src",
+      details: "folder: /u/proj/src",
+    });
+    expect(screen.getByTestId("stub-injected-files")).toHaveTextContent("");
+    expect(
+      within(screen.getByTestId(ZibbyContextChipsTestId.AboutChip)).getByTestId(
+        ZibbyContextChipTestId.Text,
+      ),
+    ).toHaveTextContent("src");
+
+    // A second drop adds to the attached entries.
+    drop([{ path: "/u/proj/a.md", kind: "file" }]);
+    expect(chat.about?.details).toBe("folder: /u/proj/src\nfile: /u/proj/a.md");
+    expect(chat.about?.label).toBe("2 položky");
   });
 
   it("ignores drags that carry no files", () => {

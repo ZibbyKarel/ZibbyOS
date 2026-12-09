@@ -484,6 +484,7 @@ export type { FileTreeListEntry, FileTreeListProps } from "./components/FileTree
 export { FolderView, FolderViewTestId } from "./components/FolderView/FolderView";
 export type {
   FolderViewEntry,
+  FolderViewMenuItem,
   FolderViewMode,
   FolderViewProps,
 } from "./components/FolderView/FolderView";

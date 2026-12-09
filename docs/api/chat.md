@@ -533,8 +533,30 @@ stranger out is the instance token (`docs/api/instance-auth.md`), which every `/
 
 `ZibbyFolderPanel` keeps its own history of stops (folders and files opened from them): Back /
 Forward walk it, Up goes to `parent`, the breadcrumb segments (`crumbs`) navigate, Backspace / ⌘↑
-inside the listing goes up, Enter / click opens. List or icons view (DS `FolderView`, choice in
-`localStorage` `zibby.folder.view`). An openable file opens inside the folder panel
+inside the listing goes up. Back / Forward / Up and the list / icons switch are icon buttons (name
+and tooltip from i18n). The header meta shows only the item count; the breadcrumb has a copy button
+that puts the full absolute path (`listing.path`) on the clipboard. List or icons view (DS
+`FolderView`, choice in `localStorage` `zibby.folder.view`).
+
+Finder behaviour (DS `FolderView` selection mode): click selects (⌘ / Ctrl toggles, Shift ranges,
+↑ / ↓ move, ⌘A all), double-click or Enter opens. **Cut / Copy / Paste** (toolbar icons, the
+right-click menu, ⌘/Ctrl + X / C / V) keep a clipboard `{mode: copy|cut, paths}` in
+`ZibbyFolderPanel` state — it survives navigating and opening a file — and Paste calls
+`POST /api/folders/paste` (cut = `move`, emptied afterwards; copy stays pasteable); a folder entry's
+menu offers "Paste into folder". **Rename** (toolbar, menu, F2) is an inline field in the entry
+(`POST /api/folders/rename`; unchanged name = no call, 409 shows "already exists"). After any
+operation every cached folder listing is invalidated (`getFolderQueryKeyPrefix`).
+
+**Drag into the chat.** An entry (or the whole selection) is draggable out of the panel under the
+custom type `application/x-zibby-path` (`features/zibby/folderDrag.ts`; payload JSON
+`[{path, kind: "file"|"dir"}]`, plus `text/plain` paths for other apps) — never `Files`, so the
+overlay's OS-file upload / `useWindowFileDrag` never fire. `ZibbyOverlay` accepts that type via
+`dropDataType` / `onDataDrop`; `ZibbyHost` turns the drop into the chat's **about** context
+(todo-29): `{kind: "path", id: <path or "N paths">, label: <name or "N items">, details: "folder:
+/abs\nfile: /abs"}`, shown as the about chip above the composer and sent with the turn as the
+bounded data block (Law 4: the paths are data, not instructions). Dropping again adds to the
+attached entries; it replaces an unrelated about (e.g. a PR) since the chat holds one about at a
+time. An openable file opens inside the folder panel
 (`ZibbyFilePanel` with "Back to folder"); any other file opens in its default app through the
 desktop bridge `window.zibbyDesktop.openPath(path)` (IPC `zibby:open-path`, `apps/desktop/src/openPath.ts`:
 own-origin sender only, the same home / hidden / `~/Library` / secret-name rules re-checked on
