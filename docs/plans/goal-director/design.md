@@ -114,8 +114,8 @@ unparseable = fail. Never the director's own judgement.
 - Facts: task summary cap 500 → 2000, error 300 → 800, plus run artifact path when known.
 - `done` from the planner on a goal with a `predicate` runs the verifier first; instance only
   becomes done on pass, otherwise a report "verification failed: <evidence>".
-- Fix the prompt/docs mismatch about goal tasks and run slots (tasks with source goal run
-  `immediate`): make the prompt truthful.
+- Fix the prompt/docs mismatch about goal tasks and run slots. (Resolved in F6: goal tasks
+  are NOT immediate; only `automation` tasks are. The prompt was right, docs were fixed.)
 
 ## UI (apps/web/features/goals)
 

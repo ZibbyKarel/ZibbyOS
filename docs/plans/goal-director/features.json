@@ -1,17 +1,92 @@
 [
-  {"id":"F1","slice":"contracts","text":"goal-director.schema.ts + Goal.engine/director/plannerModel/plannerEffort + director routes in goals.contract.ts; contract tests","passes":true},
-  {"id":"F2","slice":"phase0","text":"startSynthetic honours model/effort; planner uses plannerModel/plannerEffort","passes":true},
-  {"id":"F3","slice":"phase0","text":"Catalog of agents/workflows/skills/loops injected into planner prompt","passes":true},
-  {"id":"F4","slice":"phase0","text":"Facts caps raised (summary 2000, error 800) + artifact path","passes":true},
-  {"id":"F5","slice":"phase0","text":"goal-verifier synthetic agent + GoalVerifierService; planner `done` with predicate is verified before instance done","passes":true},
-  {"id":"F6","slice":"phase0","text":"Planner prompt truthful about goal-task run slots; docs fixed","passes":true},
-  {"id":"F7","slice":"director-store","text":"GoalDirectorStore: criteria.json, ledger.md, journal.jsonl, session.json with atomic writes + tests","passes":false},
-  {"id":"F8","slice":"director-mcp","text":"zibby-run MCP director tools (goal_get, catalog_list, criteria_define, ledger_write, journal_append, goal_act via GoalActionExecutor, get_run, request_verification, finish_turn), fail-closed run registry, tests","passes":false},
-  {"id":"F9","slice":"director-service","text":"GoalDirectorService turn: wake brief, synthetic tool-using director agent run with --resume, model/effort, Agent tool + catalog, MCP; tests with fake runner","passes":false},
-  {"id":"F10","slice":"director-service","text":"Stall counter, re-plan instruction, model escalation, park with question, turn cap; done only when all criteria pass; tests","passes":false},
-  {"id":"F11","slice":"director-service","text":"GoalEngineService dispatches to director when goal.engine==='director'; planner path unchanged; tests","passes":false},
-  {"id":"F12","slice":"director-api","text":"GET director view + POST notes routes implemented in goals.controller; e2e/controller tests","passes":false},
-  {"id":"F13","slice":"web","text":"Goal form engine + director model; GoalDirectorPanel (criteria, ledger, journal, session, notes box); queries/mutations; i18n cs/en; tests","passes":false},
-  {"id":"F14","slice":"docs","text":"docs/api/goals.md Director section; docs-sync clean","passes":false},
-  {"id":"F15","slice":"verify","text":"Repo-wide check:types, check:lint, api+web tests pass","passes":false}
+  {
+    "id": "F1",
+    "slice": "contracts",
+    "text": "goal-director.schema.ts + Goal.engine/director/plannerModel/plannerEffort + director routes in goals.contract.ts; contract tests",
+    "passes": true
+  },
+  {
+    "id": "F2",
+    "slice": "phase0",
+    "text": "startSynthetic honours model/effort; planner uses plannerModel/plannerEffort",
+    "passes": true
+  },
+  {
+    "id": "F3",
+    "slice": "phase0",
+    "text": "Catalog of agents/workflows/skills/loops injected into planner prompt",
+    "passes": true
+  },
+  {
+    "id": "F4",
+    "slice": "phase0",
+    "text": "Facts caps raised (summary 2000, error 800) + artifact path",
+    "passes": true
+  },
+  {
+    "id": "F5",
+    "slice": "phase0",
+    "text": "goal-verifier synthetic agent + GoalVerifierService; planner `done` with predicate is verified before instance done",
+    "passes": true
+  },
+  {
+    "id": "F6",
+    "slice": "phase0",
+    "text": "Planner prompt truthful about goal-task run slots; docs fixed",
+    "passes": true
+  },
+  {
+    "id": "F7",
+    "slice": "director-store",
+    "text": "GoalDirectorStore: criteria.json, ledger.md, journal.jsonl, session.json with atomic writes + tests",
+    "passes": true
+  },
+  {
+    "id": "F8",
+    "slice": "director-mcp",
+    "text": "zibby-run MCP director tools (goal_get, catalog_list, criteria_define, ledger_write, journal_append, goal_act via GoalActionExecutor, get_run, request_verification, finish_turn), fail-closed run registry, tests",
+    "passes": false
+  },
+  {
+    "id": "F9",
+    "slice": "director-service",
+    "text": "GoalDirectorService turn: wake brief, synthetic tool-using director agent run with --resume, model/effort, Agent tool + catalog, MCP; tests with fake runner",
+    "passes": false
+  },
+  {
+    "id": "F10",
+    "slice": "director-service",
+    "text": "Stall counter, re-plan instruction, model escalation, park with question, turn cap; done only when all criteria pass; tests",
+    "passes": false
+  },
+  {
+    "id": "F11",
+    "slice": "director-service",
+    "text": "GoalEngineService dispatches to director when goal.engine==='director'; planner path unchanged; tests",
+    "passes": false
+  },
+  {
+    "id": "F12",
+    "slice": "director-api",
+    "text": "GET director view + POST notes routes implemented in goals.controller; e2e/controller tests",
+    "passes": false
+  },
+  {
+    "id": "F13",
+    "slice": "web",
+    "text": "Goal form engine + director model; GoalDirectorPanel (criteria, ledger, journal, session, notes box); queries/mutations; i18n cs/en; tests",
+    "passes": false
+  },
+  {
+    "id": "F14",
+    "slice": "docs",
+    "text": "docs/api/goals.md Director section; docs-sync clean",
+    "passes": false
+  },
+  {
+    "id": "F15",
+    "slice": "verify",
+    "text": "Repo-wide check:types, check:lint, api+web tests pass",
+    "passes": false
+  }
 ]

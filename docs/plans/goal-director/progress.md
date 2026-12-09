@@ -37,3 +37,12 @@ commit. Never delete or rewrite feature entries.
 - Pre-existing 2 pr-action test failures: root cause contract drift — `wantsAddressing` now uses `awaitingThreads`, tests set
   only `unresolvedThreads`. Fixed tests (set awaitingThreads).
 - Typecheck: `pnpm exec tsc -p apps/api/tsconfig.json --noEmit` green.
+
+## 2026-12-09 — F7 director store (orchestrator commit)
+
+`GoalDirectorStore` in `apps/api/src/goals/goal-director.store.ts` (+10 tests). Constructor
+`@Inject(GOALS_DIR)`; NOT yet registered in a module (F8/F9 must add it to the providers and
+exports of `GoalEngineModule`). API: readCriteria / defineCriteria (throws `GoalCriteriaError`
+reason cap|passed-immutable) / recordVerdicts / readLedger / writeLedger / appendJournal /
+readJournal (newest-first) / readSession / updateSession / view / removeGoal. No change
+emitter. Goal deletion must call `removeGoal` explicitly.
