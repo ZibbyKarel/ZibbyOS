@@ -51,6 +51,11 @@ export function aboutPaths(about: ChatAbout | null): DraggedPath[] {
   });
 }
 
+/** Upper bound of an about's `details` (ChatAboutSchema allows 24 000 chars). */
+const MAX_DETAILS = 24_000;
+
+const aboutLine = (i: DraggedPath) => `${i.kind === "dir" ? "folder" : "file"}: ${i.path}`;
+
 const baseName = (p: string) => p.split("/").filter(Boolean).pop() ?? p;
 
 /**
@@ -65,12 +70,20 @@ export function pathAbout(
 ): ChatAbout {
   const merged = new Map<string, DraggedPath>();
   for (const item of [...aboutPaths(current), ...dropped]) merged.set(item.path, item);
-  const items = [...merged.values()];
+  // `details` is capped by the contract (ChatAboutSchema): keep whole lines that fit.
+  const items: DraggedPath[] = [];
+  let length = 0;
+  for (const item of merged.values()) {
+    const line = aboutLine(item);
+    if (length + line.length + 1 > MAX_DETAILS) break;
+    items.push(item);
+    length += line.length + 1;
+  }
   const first = items[0];
   return {
     kind: PATH_ABOUT_KIND,
     id: items.length === 1 && first ? first.path.slice(0, 512) : `${items.length} paths`,
     label: items.length === 1 && first ? baseName(first.path).slice(0, 200) : plural(items.length),
-    details: items.map((i) => `${i.kind === "dir" ? "folder" : "file"}: ${i.path}`).join("\n"),
+    details: items.map(aboutLine).join("\n"),
   };
 }

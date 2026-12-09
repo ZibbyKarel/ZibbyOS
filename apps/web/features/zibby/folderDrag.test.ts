@@ -81,3 +81,15 @@ describe("folderDrag", () => {
     });
   });
 });
+
+describe("pathAbout details cap", () => {
+  it("keeps whole lines within the contract's 24 000-char details limit", () => {
+    const dropped = Array.from({ length: 400 }, (_, i) => ({
+      path: `/Users/me/${"x".repeat(100)}/${i}.md`,
+      kind: "file" as const,
+    }));
+    const about = pathAbout(null, dropped, (n) => `${n} items`);
+    expect(about.details!.length).toBeLessThanOrEqual(24_000);
+    expect(about.details!.split("\n").every((l) => l.startsWith("file: /Users/me/"))).toBe(true);
+  });
+});
