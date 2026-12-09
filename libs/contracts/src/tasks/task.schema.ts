@@ -1125,8 +1125,9 @@ export const CreateTaskInputSchema = z.object({
   source: TaskSourceSchema.exclude(["chain", "handoff"]).optional(),
   /**
    * Run past the concurrency cap (no run slot). Budget, limits and gates still apply.
-   * Operator-set; also forced on server-side for every `source: "automation"` / `"goal"` task
-   * (those runs never count toward the run-slot cap). Triage never sets it.
+   * Operator-set; also forced on server-side for every `source: "automation"` task
+   * (those runs never count toward the run-slot cap). A `source: "goal"` task is NOT immediate:
+   * it takes a slot and queues like an operator task. Triage never sets it.
    */
   immediate: z.boolean().optional(),
   /** The automation firing this task — set only by the automation scheduler. */

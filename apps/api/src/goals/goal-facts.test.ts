@@ -60,7 +60,7 @@ describe("TaskFactsSource task states", () => {
   });
 
   it("carries the finished task's outcome summary (truncated) for a done task", async () => {
-    const long = "x".repeat(900);
+    const long = "x".repeat(2500);
     const src = source({
       d: {
         id: "d",
@@ -69,7 +69,23 @@ describe("TaskFactsSource task states", () => {
       },
     });
     const [t] = await collect(src, { taskIds: ["d"] });
-    expect(t?.summary).toHaveLength(500);
+    expect(t?.summary).toHaveLength(2000);
+  });
+
+  it("cuts an error at 800 and names the finished run", async () => {
+    const src = source(
+      {
+        e: {
+          id: "e",
+          status: "dispatched",
+          outcome: { status: "error", summary: "y".repeat(1000), finishedAt: FINISHED },
+        },
+      },
+      [{ runId: "run-e", taskId: "e", status: "error", startedAt: "2026-11-26T09:00:00.000Z" }],
+    );
+    const [t] = await collect(src, { taskIds: ["e"] });
+    expect(t?.error).toHaveLength(800);
+    expect(t?.runId).toBe("run-e");
   });
 
   it("a parked run makes its task wait on the operator, with the run's reason", async () => {

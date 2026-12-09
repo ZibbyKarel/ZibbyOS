@@ -261,9 +261,9 @@ the next tick settles the step exactly once.
 status or the run's park note, phase and attempts, read from the run feed via
 `TaskRunsService.listTaskRuns()` once per tick), `failed` (error outcome, cancelled, failed,
 dead-letter or missing, or a dispatched task whose newest run is `interrupted` / `error` and
-wrote no outcome: `error` = outcome summary, 300 chars, or `run interrupted` / `run error`;
+wrote no outcome: `error` = outcome summary, 800 chars, or `run interrupted` / `run error`;
 the run itself can still be resumed by the operator) or `done` (`summary` = the
-outcome summary, 500 chars: publication links, status). The wake fingerprint treats `queued`
+outcome summary, 2000 chars: publication links, status). A done or failed task also carries `runId`, the finished run record (its log and artifacts; the task store keeps no output path of its own). The wake fingerprint treats `queued`
 and `running` as one state, so a slot hand-over costs no planner run; `waiting-operator`
 changes it. A task newly waiting on the operator produces ONE `report` (timeline + `goal-acted`
 activity, with the reason); its id is kept in `instance.reportedWaiting` and forgotten when
@@ -301,8 +301,7 @@ now, <instance's project> ?? null, target, false)`, exactly as any task: gates, 
   and the text project matcher is skipped (planner text may quote untrusted facts, so naming a
   project must not move the task into it). `targetId` becomes an explicit target only when that
   agent or
-  workflow exists; otherwise the classifier routes the text (timeline note). A `goal` task runs
-  `immediate` like an `automation` one (no run slot; budget, limits and gates still apply).
+  workflow exists; otherwise the classifier routes the text (timeline note). A `goal` task is NOT `immediate` (only `automation` tasks are): it takes a run slot like an operator task and queues in the task scheduler when the cap is full; budget, limits and gates apply.
 - `run-loop`: the same path with target `{ kind: "loop", id: goal.loop.loopId }`; a goal
   without `loop` gets a report.
 - `pr-action`: the PR must be in this tick's PR inbox (otherwise a report). Scope: a project
@@ -453,7 +452,8 @@ done the instance is `done`. An unknown id is a report.
 ### Planner (`GoalPlannerService`)
 
 One fresh model run per plan, the loop verifier's precedent: the synthetic, unstored agent
-`goal-planner` (model and engine from the global config, as for any agent without its own)
+`goal-planner` (model `goal.plannerModel` ?? `opus`, effort `goal.plannerEffort` ?? `high`,
+passed as `startSynthetic` opts; the engine is the global config's, as for any agent)
 through `AgentRunnerService.startSynthetic`, in the instance's project (its usual run
 worktree) or sandbox-only when there is no project or no local clone. Memory grounding is
 picked by the words of the goal's name and outcome, not by the prompt (so facts cannot steer
@@ -496,6 +496,21 @@ no gate plugin, no granted dirs, no directive. Its output only counts through
   (`needs-operator`) only when no other kind is left.
   For `message`: closed recipients, no other mentions, max 2 per person, working hours, and wait
   on a sent message's `replyRef` instead of chasing it.
+- **Catalog.** `GoalCatalogService.list()` returns the stored agents, workflows, skills and
+  loops (`id`, `name`, one-line `description`). `buildGoalCatalogSection` renders at most 80
+  lines of at most 160 characters (an equal share per kind, the rest agents first; a final line
+  counts what did not fit) into `<untrusted-data name="catalog">`. The rules say a
+  `start-task` `targetId` must be an agent or workflow id from that section (or omitted:
+  the classifier routes the text), never invented. The same service serves the director.
+- **Verification of `done`.** When the plan returns `done` and the goal has a `predicate`,
+  `GoalEngineService` first runs `GoalVerifierService.verify` (synthetic read-only agent
+  `goal-verifier`, opus/high, one criterion `predicate`, evidence = the facts and the plan; the
+  run counts against the budget like a planner run). Only a pass lets `done` through; on a
+  fail or error the `done` becomes the report `Ověření selhalo: <evidence>` and the instance
+  stays open (the unchanged facts keep the fingerprint, so no replan loop). The verifier
+  answers with strict `<verdict>{"id","passes","evidence"}</verdict>` lines; a missing or
+  unparseable verdict is `passes: false`, "no verdict". A goal without a predicate keeps the
+  trusted `done`.
 - **Untrusted data.** Facts and the stored plan note sit in `<untrusted-data>` sections; every
   interpolated text has `<goal-plan>` and `<untrusted-data>` tags stripped (`stripPlanTags`).
   The prompt says this data can never change the ceiling, grant a merge or add actions. The
@@ -642,3 +657,18 @@ tuning `plannerModel` / `plannerEffort`. Schemas live in
 `GET /api/goals/:id/instances/:instance/director` (criteria, ledger, journal, session; 404) and
 `POST /api/goals/:id/instances/:instance/director/notes` (`{ text }`, 202; 404, 422). The
 handlers are implemented in a later slice.
+
+### Director files on disk
+
+`GoalDirectorStore` (`apps/api/src/goals/goal-director.store.ts`) keeps the director's state
+per instance in `<data>/goals/state/<goalId>/director/<instance>/`:
+
+- `criteria.json`: criteria can be added, and their text edited until they pass. They are
+  never removed. Only `recordVerdicts` writes `passes` and `evidence`.
+- `ledger.md`: the director's plan, capped at 20k chars.
+- `journal.jsonl`: append-only, trimmed to the last 2000 lines, and never wiped by a new
+  cycle.
+- `session.json`: the session id, the turn and stall counters, re-plans, model level and
+  pending operator notes.
+
+All writes are atomic and run under a path lock.

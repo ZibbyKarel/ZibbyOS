@@ -809,11 +809,20 @@ describe("AgentRunnerService.startSynthetic", () => {
   it("builds the synthetic agent's command readOnly (no tools, no plugins, no directive)", async () => {
     const runner = makeRunner();
     const agent = { ...agentFixture, tools: ["read"] } as unknown as Agent;
-    // startSynthetic marks the agent, then launches; the launch itself is not under test.
-    (runner as unknown as { launch: () => Promise<unknown> }).launch = async () => ({});
-    await runner.startSynthetic(agent, "plan", "", "t");
+    // startSynthetic marks the agent it launches (a copy), then launches; the launch itself is not under test.
+    let launched: Agent | undefined;
+    (runner as unknown as { launch: (a: Agent) => Promise<unknown> }).launch = async (a) => {
+      launched = a;
+      return {};
+    };
+    await runner.startSynthetic(agent, "plan", "", "t", undefined, {
+      model: "opus",
+      thinking: "high",
+    });
+    expect(launched).toMatchObject({ model: "opus", thinking: "high" });
+    expect(agent.model).toBe("claude-x");
     const built = await (runner as unknown as { buildCommand: BuildCommand }).buildCommand(
-      agent,
+      launched as Agent,
       "plan",
       [],
       "",
@@ -828,6 +837,7 @@ describe("AgentRunnerService.startSynthetic", () => {
     expect(built.args[built.args.indexOf("--tools") + 1]).toBe("");
     expect(built.args).not.toContain("--plugin-dir");
     expect(built.args[built.args.indexOf("-p") + 1]).toBe("plan");
+    expect(built.args[built.args.indexOf("--model") + 1]).toBe("opus");
   });
 });
 

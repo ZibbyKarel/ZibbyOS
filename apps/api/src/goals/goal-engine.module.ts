@@ -11,6 +11,8 @@ import { ResolvedProjectModule } from "../projects/resolved-project.module";
 import { ScheduledTasksStorageModule } from "../tasks/scheduled-tasks-storage.module";
 import { TasksModule } from "../tasks/tasks.module";
 import { TeamsModule } from "../teams/teams.module";
+import { LoopsModule } from "../loops/loops.module";
+import { SkillsModule } from "../skills/skills.module";
 import { WorkflowsModule } from "../workflows/workflows.module";
 import { GoalActionExecutor } from "./goal-action-executor";
 import { MachineConfigModule } from "../machine/machine-config.module";
@@ -19,6 +21,8 @@ import { GOAL_FACTS_SOURCES, GoalFactsService, TaskFactsSource } from "./goal-fa
 import { GoalDecisionService } from "./goal-decision.service";
 import { ApprovalFactsSource, PrFactsSource, ReplyFactsSource } from "./goal-facts-sources";
 import { GOAL_PLANNER } from "./goal-planner";
+import { GoalCatalogService } from "./goal-catalog.service";
+import { GoalVerifierService } from "./goal-verifier.service";
 import { GoalMergeService } from "./goal-merge.service";
 import { GoalMessageService } from "./goal-message.service";
 import { GoalPlannerService } from "./goal-planner.service";
@@ -47,6 +51,8 @@ import { GoalsModule } from "./goals.module";
     ChannelsModule,
     TeamsModule,
     WorkflowsModule,
+    LoopsModule,
+    SkillsModule,
     ResolvedProjectModule,
     // The `message` action: Slack accounts, their credentials and the outbound adapter.
     IntegrationsModule,
@@ -75,6 +81,8 @@ import { GoalsModule } from "./goals.module";
     },
     GoalFactsService,
     { provide: GOAL_PLANNER, useClass: GoalPlannerService },
+    GoalCatalogService,
+    GoalVerifierService,
     GoalActionExecutor,
     GoalWorkHandlers,
     GoalMessageService,
@@ -83,6 +91,6 @@ import { GoalsModule } from "./goals.module";
     GoalMergeService,
     GoalEngineService,
   ],
-  exports: [GoalActionExecutor, GoalEngineService],
+  exports: [GoalActionExecutor, GoalEngineService, GoalCatalogService, GoalVerifierService],
 })
 export class GoalEngineModule {}

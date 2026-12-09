@@ -40,6 +40,7 @@ describe("GoalEngineService", () => {
   let store: GoalStateStore;
   let tasks: Map<string, Partial<ScheduledTask>>;
   let planner: GoalPlanner & { plan: ReturnType<typeof vi.fn> };
+  let verifier: { verify: ReturnType<typeof vi.fn> };
   let activity: { record: ReturnType<typeof vi.fn> };
   let engine: GoalEngineService;
   let makeEngine: () => GoalEngineService;
@@ -64,6 +65,7 @@ describe("GoalEngineService", () => {
     store = new GoalStateStore(dir);
     tasks = new Map();
     projectList = [];
+    verifier = { verify: vi.fn(async () => [{ id: "predicate", passes: true, evidence: "ok" }]) };
     planner = { plan: vi.fn(async () => ({ plan: "", feasibility: "ok", actions: [] })) };
     activity = { record: vi.fn(async () => undefined) };
     systemConfig = fakeSystemConfigStore();
@@ -93,6 +95,8 @@ describe("GoalEngineService", () => {
         messages as never,
         undefined,
         autopilot as never,
+        undefined,
+        verifier as never,
       );
     engine = makeEngine();
   });
@@ -1530,6 +1534,7 @@ describe("GoalEngineService", () => {
       title: string;
       draft?: boolean;
       unresolvedThreads?: number;
+      awaitingThreads?: number;
     }[];
     const prRow = (over: Partial<Prs[number]> = {}): Prs[number] => ({
       projectId: "web",
@@ -1672,7 +1677,7 @@ describe("GoalEngineService", () => {
 
     it("pr-action where Autopilot does not start that op is reported as prepared, never forced", async () => {
       await create({ scope: { kind: "projects", projectIds: ["web"] } });
-      prs = [prRow({ bucket: "mine", unresolvedThreads: 2 })];
+      prs = [prRow({ bucket: "mine", unresolvedThreads: 2, awaitingThreads: 2 })];
       plan({
         type: "pr-action",
         actionId: "c7",
@@ -1780,7 +1785,7 @@ describe("GoalEngineService", () => {
     it("pr-action address-comments and fix-ci on my own PR start with auto: true", async () => {
       await create({ scope: { kind: "projects", projectIds: ["web"] } });
       toggles = { autoReview: false, autoAddressComments: true, autoFixCi: true };
-      prs = [prRow({ bucket: "mine", unresolvedThreads: 1 })];
+      prs = [prRow({ bucket: "mine", unresolvedThreads: 1, awaitingThreads: 1 })];
       plan(
         {
           type: "pr-action",
@@ -1807,6 +1812,50 @@ describe("GoalEngineService", () => {
       });
       expect(fixCi).toHaveBeenCalledWith(input, { auto: true });
       expect((await state()).instances.web?.taskIds).toEqual(["ac-1", "ci-1"]);
+    });
+  });
+
+  describe("verification of a planner done", () => {
+    const done = () =>
+      planner.plan.mockResolvedValue({
+        plan: "p",
+        feasibility: "ok",
+        actions: [{ type: "done", summary: "hotovo" }],
+      });
+
+    it("marks done only when the verifier passes the predicate", async () => {
+      await create({ predicate: "The book is published." });
+      done();
+      await engine.tick(NOW);
+      expect(verifier.verify).toHaveBeenCalledTimes(1);
+      expect(verifier.verify.mock.calls[0]?.[0]).toMatchObject({
+        criteria: [{ id: "predicate", text: "The book is published." }],
+      });
+      expect((await state()).instances._?.status).toBe("done");
+    });
+
+    it("keeps the instance open and reports when the verifier fails or errors", async () => {
+      await create({ predicate: "The book is published." });
+      done();
+      verifier.verify.mockResolvedValue([
+        { id: "predicate", passes: false, evidence: "chybí odkaz" },
+      ]);
+      await engine.tick(NOW);
+      expect((await state()).instances._?.status).not.toBe("done");
+      expect(recorded("goal-acted").map((e) => e.summary)).toContainEqual(
+        expect.stringContaining("Ověření selhalo: chybí odkaz"),
+      );
+      verifier.verify.mockRejectedValue(new Error("boom"));
+      await engine.tick(new Date(NOW.getTime() + 3_600_000));
+      expect((await state()).instances._?.status).not.toBe("done");
+    });
+
+    it("trusts done when the goal has no predicate", async () => {
+      await create();
+      done();
+      await engine.tick(NOW);
+      expect(verifier.verify).not.toHaveBeenCalled();
+      expect((await state()).instances._?.status).toBe("done");
     });
   });
 });

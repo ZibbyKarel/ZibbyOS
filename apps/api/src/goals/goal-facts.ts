@@ -54,6 +54,11 @@ export interface GoalTaskFact {
   reason?: string;
   /** What a done task reported (publication links, status), cut short. */
   summary?: string;
+  /**
+   * The run record behind the task (`task-runs/<runId>`: its log and artifacts), when a run
+   * exists. The task store keeps no output file path of its own, so this id is the handle.
+   */
+  runId?: string;
   /** A task of the previous cycle still live: it counts toward this cycle's plan. */
   carried?: true;
   /** The step a carried task worked on (its id in the previous cycle). */
@@ -61,9 +66,9 @@ export interface GoalTaskFact {
 }
 
 /** Enough to tell the causes apart without flooding the planner prompt. */
-const ERROR_MAX = 300;
+const ERROR_MAX = 800;
 /** A done task's reported outcome (links, status) is a little longer than an error. */
-const SUMMARY_MAX = 500;
+const SUMMARY_MAX = 2000;
 
 /** Task statuses that end a task without an outcome. */
 const ENDED = new Set<GoalTaskFact["status"]>(["cancelled", "failed", "dead-letter", "missing"]);
@@ -165,13 +170,30 @@ export class TaskFactsSource implements GoalFactsSource {
     const task = await this.tasks.get(id).catch(() => null);
     if (!task) return { id, status: "missing", state: "failed", outcome: null };
     const outcome = task.outcome?.status ?? null;
-    if (outcome === "error") {
-      const error = task.outcome?.summary.slice(0, ERROR_MAX);
-      return { id, status: task.status, state: "failed", outcome, ...(error ? { error } : {}) };
-    }
-    if (outcome === "done") {
+    if (outcome === "error" || outcome === "done") {
+      // The finished run's id: where its log and artifacts live (stable once finished).
+      const runId = (await this.runsByTask()).get(id)?.runId;
+      const run = runId ? { runId } : {};
+      if (outcome === "error") {
+        const error = task.outcome?.summary.slice(0, ERROR_MAX);
+        return {
+          id,
+          status: task.status,
+          state: "failed",
+          outcome,
+          ...(error ? { error } : {}),
+          ...run,
+        };
+      }
       const summary = task.outcome?.summary.slice(0, SUMMARY_MAX);
-      return { id, status: task.status, state: "done", outcome, ...(summary ? { summary } : {}) };
+      return {
+        id,
+        status: task.status,
+        state: "done",
+        outcome,
+        ...(summary ? { summary } : {}),
+        ...run,
+      };
     }
     if (ENDED.has(task.status)) return { id, status: task.status, state: "failed", outcome };
     if (WAITING_TASK_STATUSES.has(task.status)) {

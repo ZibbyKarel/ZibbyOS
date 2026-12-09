@@ -263,3 +263,12 @@ Runs directly as the `claude` CLI with generic instructions.
 <!-- Last reviewed 2026-11-16: documented the automation engine override in dispatch. -->
 
 <!-- Last reviewed 2026-11-27: `resolveForRun` returns `path: null` for an abstract project (no path, no gitRemote); runs go sandbox-only instead of failing. -->
+
+## Synthetic read-only runs
+
+`AgentRunnerService.startSynthetic(agent, prompt, project, title, matchedTerms?, opts?)`
+launches an unstored agent (the goal planner, the goal verifier) as a read-only command: no
+tools, no catalog, no MCP and no plugins. `opts.model` / `opts.thinking` override the
+agent's tier and effort for that run (`--model` / `--effort` on claude, and the tier's
+model and effort variant on opencode). They are applied to a shallow copy, so the shared
+agent constant is never mutated.

@@ -1,4 +1,3 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import { Injectable } from "@nestjs/common";
 import {
   type Agent,
@@ -18,17 +17,20 @@ import { tokenize } from "../tasks/keyword-scorer";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import { GoalActionExecutor, SPENDING_ACTIONS } from "./goal-action-executor";
 import {
+  type GoalCatalog,
+  GoalCatalogService,
+  buildGoalCatalogSection,
+} from "./goal-catalog.service";
+import {
   type GoalPlanner,
   type GoalPlannerContext,
   PlannerLimitError,
   goalPlanNoteId,
 } from "./goal-planner";
+import { waitForRun } from "./goal-synthetic-run";
 
 /** The vault MOC every plan note is linked from. */
 export const GOALS_MOC_ID = "goals";
-
-/** How often the planner polls its run's status. */
-const POLL_MS = 1000;
 
 /**
  * The synthetic, unstored agent the planner runs as; the engine (global config) picks the
@@ -93,7 +95,13 @@ export interface GoalPlanPromptInput {
   planNote: string;
   /** Whether the executor has a handler for an action type. */
   handles: (type: GoalActionType) => boolean;
+  /** The stored agents / workflows / skills / loops; absent = the section says it is unavailable. */
+  catalog?: GoalCatalog;
 }
+
+/** The planner's model and effort when the goal sets none: planning is the costly judgement call. */
+export const GOAL_PLANNER_DEFAULT_MODEL = "opus" as const;
+export const GOAL_PLANNER_DEFAULT_EFFORT = "high" as const;
 
 /** One `- type: <JSON schema>` line per action. */
 function actionShape(option: (typeof GoalActionSchema.options)[number]): string {
@@ -213,6 +221,9 @@ export function buildGoalPlanPrompt(ctx: GoalPlannerContext, input: GoalPlanProm
     "- A wait action needs waitingOn or wakeAt; every timestamp is ISO 8601 UTC ending in Z.",
     "- Do not start work that is already in flight; wait on it instead. Use done only when the",
     "  predicate is met. Do not repeat a report the plan says was already sent.",
+    "- start-task `targetId` must be an agent or workflow id copied from the catalog section below,",
+    "  or omitted (then the engine routes the text). Never invent an id. Skills are for context only",
+    "  (a skill is not a target); a loop runs through run-loop, not a targetId.",
     "- start-task, run-loop, pr-action and message carry an actionId: a short stable name for that piece",
     "  of work (letters, digits, . _ : -, max 64). Keep the same id when you restate the same",
     "  work in a later plan; the engine skips an id it already applied this cycle.",
@@ -263,6 +274,13 @@ export function buildGoalPlanPrompt(ctx: GoalPlannerContext, input: GoalPlanProm
       ctx.instance.steps?.length ? JSON.stringify(ctx.instance.steps, null, 2) : "(no steps yet)",
     ),
     "",
+    dataSection(
+      "catalog",
+      input.catalog
+        ? buildGoalCatalogSection(input.catalog)
+        : "(the catalog is unavailable: omit targetId)",
+    ),
+    "",
     dataSection("current-plan", input.planNote || "(no plan yet)"),
     "",
     dataSection("facts", JSON.stringify(ctx.facts, null, 2)),
@@ -296,6 +314,7 @@ export class GoalPlannerService implements GoalPlanner {
     private readonly ledger: BudgetLedgerStore,
     private readonly executor: GoalActionExecutor,
     logger: LoggerService,
+    private readonly catalog: GoalCatalogService,
   ) {
     this.log = logger.child(GoalPlannerService.name);
   }
@@ -309,6 +328,7 @@ export class GoalPlannerService implements GoalPlanner {
     const prompt = buildGoalPlanPrompt(ctx, {
       planNote,
       handles: (type) => this.executor.handles(type),
+      catalog: await this.catalog.list().catch(() => undefined),
     });
     const plan = parseGoalPlan(await this.runModel(ctx, prompt));
     if (ctx.firstPlan && !plan.feasibility) {
@@ -323,7 +343,7 @@ export class GoalPlannerService implements GoalPlanner {
     const run = await this.start(ctx, prompt);
     try {
       await ctx.recordRun(run.runId);
-      const status = await this.waitFor(run.runId, ctx.signal);
+      const status = await waitForRun(this.runner, run.runId, ctx.signal);
       const { resumeAt } = this.runner.get(run.runId);
       if (status === "paused-limit" && resumeAt != null) {
         throw new PlannerLimitError(run.runId, resumeAt);
@@ -340,6 +360,10 @@ export class GoalPlannerService implements GoalPlanner {
     // Ground on the operator's goal text, not on the prompt: facts must not steer which
     // vault notes land (unfenced) in the system prompt.
     const terms = tokenize(`${ctx.goal.name} ${ctx.goal.outcome}`);
+    const opts = {
+      model: ctx.goal.plannerModel ?? GOAL_PLANNER_DEFAULT_MODEL,
+      thinking: ctx.goal.plannerEffort ?? GOAL_PLANNER_DEFAULT_EFFORT,
+    };
     try {
       return await this.runner.startSynthetic(
         GOAL_PLANNER_AGENT,
@@ -347,37 +371,12 @@ export class GoalPlannerService implements GoalPlanner {
         ctx.projectId ?? "",
         title,
         terms,
+        opts,
       );
     } catch (error) {
       // No local clone of the project: plan from the facts alone.
       if (!(error instanceof ProjectLocalUnresolvedError)) throw error;
-      return this.runner.startSynthetic(GOAL_PLANNER_AGENT, prompt, "", title, terms);
-    }
-  }
-
-  /** Poll until the run leaves `running`; a gated or limit-paused run is stopped (fail). */
-  private async waitFor(runId: string, signal: AbortSignal): Promise<string> {
-    try {
-      for (;;) {
-        const { status, resumeAt } = this.runner.get(runId);
-        // A limit pause gets its reset time a moment after the status flips.
-        if (status !== "running" && !(status === "paused-limit" && resumeAt == null)) {
-          if (status === "awaiting-approval" || status === "paused-limit") this.stop(runId);
-          return status;
-        }
-        await sleep(POLL_MS, undefined, { signal });
-      }
-    } catch (error) {
-      this.stop(runId);
-      throw error;
-    }
-  }
-
-  private stop(runId: string): void {
-    try {
-      this.runner.stop(runId);
-    } catch {
-      // Already ended or swept.
+      return this.runner.startSynthetic(GOAL_PLANNER_AGENT, prompt, "", title, terms, opts);
     }
   }
 

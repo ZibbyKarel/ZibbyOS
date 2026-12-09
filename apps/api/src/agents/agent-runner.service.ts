@@ -9,7 +9,14 @@ import {
   type OnModuleInit,
   Optional,
 } from "@nestjs/common";
-import type { Agent, AgentRun, Project, Workspace } from "@zibby/contracts";
+import type {
+  Agent,
+  AgentModel,
+  AgentRun,
+  AgentThinking,
+  Project,
+  Workspace,
+} from "@zibby/contracts";
 import type { IntendedAction } from "@zibby/contracts";
 import { AgentsStorageService } from "./agents.storage.service";
 import { ApprovalsService } from "../approvals/approvals.service";
@@ -389,6 +396,9 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
    * command is built with `readOnly` (no tools, catalog, MCP, plugins or execution
    * directive; see {@link ClaudeRunOptions.readOnly}). Re-run and the mid-run gate cannot
    * re-load the agent. `matchedTerms` pick the memory grounding instead of the prompt's words.
+   * `opts.model` / `opts.thinking` override the agent's own tier / effort for this run
+   * (claude: `--model` / `--effort`; opencode: the tier's model and effort variant) — applied
+   * on a shallow copy, so the shared synthetic agent constant is never mutated.
    */
   startSynthetic(
     agent: Agent,
@@ -396,9 +406,16 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
     project: string,
     title: string,
     matchedTerms?: string[],
+    opts: { model?: AgentModel; thinking?: AgentThinking } = {},
   ): Promise<AgentRun> {
-    READ_ONLY_AGENTS.add(agent);
-    return this.launch(agent, prompt, project, [], title, undefined, matchedTerms);
+    // READ_ONLY_AGENTS is keyed by identity: mark the object that is actually launched.
+    const launched: Agent = {
+      ...agent,
+      ...(opts.model ? { model: opts.model } : {}),
+      ...(opts.thinking ? { thinking: opts.thinking } : {}),
+    };
+    READ_ONLY_AGENTS.add(launched);
+    return this.launch(launched, prompt, project, [], title, undefined, matchedTerms);
   }
 
   /**

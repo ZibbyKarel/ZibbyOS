@@ -18,3 +18,22 @@ commit. Never delete or rewrite feature entries.
   parses GoalDirectorNoteInputSchema and answers 422, like merge-grant). Controller has async 404 "not implemented" stubs (F12 replaces).
 - Tests added to goals.contract.test.ts (31 pass). tsc green for contracts, api, web. docs-sync clean; docs/api/goals.md has a short Director (contract) section.
 - Note: 2 pre-existing failures in apps/api goal-engine.service.test.ts (pr-action tests) fail without my changes too.
+
+## 2026-12-09 — F2-F6 phase 0 (planner improvements)
+- F2: `AgentRunnerService.startSynthetic(agent, prompt, project, title, matchedTerms?, opts?: {model?, thinking?})`
+  launches a shallow COPY of the agent (READ_ONLY_AGENTS is identity-keyed, the copy is what gets marked); model/thinking
+  flow via agent.model/thinking into ClaudeRunOptions (`--model`/`--effort`; opencode via tier + effort variant).
+  Planner passes `goal.plannerModel ?? "opus"`, `goal.plannerEffort ?? "high"`.
+- F3: `goal-catalog.service.ts`: `GoalCatalogService.list(): {agents, workflows, skills, loops}` of `{id,name,description}`
+  (provided/exported by GoalEngineModule, imports LoopsModule+SkillsModule); `buildGoalCatalogSection(catalog, max=80)`
+  (lines <=160 chars). Planner prompt has `<untrusted-data name="catalog">`; `targetId` must be an agent/workflow id from it.
+- F4: facts caps summary 2000 / error 800; done/failed task facts carry `runId` (task store has no output path).
+- F5: `goal-verifier.service.ts`: `GOAL_VERIFIER_AGENT`, `GoalVerifierService.verify({goal, instanceKey, project,
+  criteria:[{id,text}], evidence, model?, effort?, signal?, recordRun?}) -> [{id,passes,evidence}]` (throws on run failure/limit),
+  `parseVerdicts`, `buildGoalVerifyPrompt` exported. Shared poll helper `goal-synthetic-run.ts` (`waitForRun`, `stopRun`).
+  Engine `verifyDone` (optional last ctor arg): planner `done` + predicate -> verify; fail => report "Ověření selhalo: ..." and not done.
+- F6: goal tasks are NOT immediate (only automation; task-scheduler.service.ts) — prompt was already truthful; fixed docs/api/goals.md
+  and the task.schema.ts comment. design.md claim "run immediate" was wrong.
+- Pre-existing 2 pr-action test failures: root cause contract drift — `wantsAddressing` now uses `awaitingThreads`, tests set
+  only `unresolvedThreads`. Fixed tests (set awaitingThreads).
+- Typecheck: `pnpm exec tsc -p apps/api/tsconfig.json --noEmit` green.

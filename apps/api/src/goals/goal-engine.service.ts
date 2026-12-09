@@ -10,7 +10,9 @@ import {
   type AutomationLevel,
   GOAL_STEPS_MAX,
   type Goal,
+  type GoalAction,
   type GoalInstance,
+  type GoalPlan,
   GoalPlanSchema,
   type GoalState,
   type GoalStep,
@@ -48,6 +50,7 @@ import {
 } from "./goal-facts";
 import { GOAL_PLANNER, type GoalPlanner, PlannerLimitError, goalPlanNoteId } from "./goal-planner";
 import { GoalStateStore } from "./goal-state.store";
+import { GoalVerifierService } from "./goal-verifier.service";
 import { GoalsStorageService } from "./goals.storage.service";
 import { GoalDecisionService } from "./goal-decision.service";
 import { GoalMessageService } from "./goal-message.service";
@@ -118,6 +121,8 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     @Optional() private readonly autopilot?: AutopilotService,
     /** Multi-company arming filter; absent = every company armed. */
     @Optional() private readonly machineConfig?: MachineConfigStore,
+    /** Judges a planner `done` against the goal's predicate; absent = `done` is trusted. */
+    @Optional() private readonly verifier?: GoalVerifierService,
   ) {
     super();
     this.log = logger.child(GoalEngineService.name);
@@ -417,7 +422,7 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
       ctx.timeline("feasibility", plan.feasibility);
       if (plan.atRisk) reportFromGoal(ctx, `Cíl je ohrožený: ${plan.feasibility}`);
     }
-    await this.executor.execute(plan.actions, ctx);
+    await this.executor.execute(await this.verifyDone(goal, key, plan, facts, ctx), ctx);
 
     // The facts the next tick will see, with the actions' own changes (a new wakeAt, a
     // started task, the planner's own run). Read through ctx: the handlers mutated it after
@@ -450,6 +455,52 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     // The actions' own changes must not wake the planner again.
     if (after) work.fingerprint = goalFingerprint(after);
     return this.apply(goal, state, key, before, ctx);
+  }
+
+  /**
+   * A planner `done` on a goal with a `predicate` is only believed after the independent
+   * verifier agrees. On a fail (or a verifier error) the `done` becomes a report and the
+   * instance stays open; the unchanged facts keep the fingerprint, so it is not re-planned
+   * in a loop. Goals without a predicate, or without a verifier, keep the trusted `done`.
+   */
+  private async verifyDone(
+    goal: Goal,
+    key: string,
+    plan: GoalPlan,
+    facts: GoalFacts,
+    ctx: GoalActionContext,
+  ): Promise<GoalAction[]> {
+    const predicate = goal.predicate?.trim();
+    if (!this.verifier || !predicate || !plan.actions.some((a) => a.type === "done")) {
+      return plan.actions;
+    }
+    const abort = new AbortController();
+    let evidence: string;
+    let passes = false;
+    try {
+      const [verdict] = await withTimeout(
+        this.verifier.verify({
+          goal,
+          instanceKey: key,
+          project: ctx.projectId ?? "",
+          criteria: [{ id: "predicate", text: predicate }],
+          evidence: `Facts:\n${JSON.stringify(facts, null, 2)}\n\nPlan:\n${plan.plan}`,
+          signal: abort.signal,
+          recordRun: (runId) => ctx.recordTask(runId),
+        }),
+        PLAN_TIMEOUT_MS,
+        abort,
+      );
+      passes = verdict?.passes === true;
+      evidence = verdict?.evidence ?? "no verdict";
+    } catch (error) {
+      evidence = `verifier failed: ${errorText(error)}`;
+    }
+    if (passes) return plan.actions;
+    ctx.timeline("note", `Verification of done failed: ${evidence}`);
+    return plan.actions.map((a) =>
+      a.type === "done" ? { type: "report" as const, text: `Ověření selhalo: ${evidence}` } : a,
+    );
   }
 
   /** The effective `autoDecideGoals` at the instance's place; anything unresolvable is manual. */
