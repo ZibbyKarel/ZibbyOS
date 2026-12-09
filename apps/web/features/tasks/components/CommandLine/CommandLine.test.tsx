@@ -94,6 +94,10 @@ const uploadMutateAsync = vi.fn().mockResolvedValue({
 vi.mock("../../mutations/useUploadTaskAttachmentsMutation", () => ({
   useUploadTaskAttachmentsMutation: () => ({ mutateAsync: uploadMutateAsync, isPending: false }),
 }));
+const deleteMutate = vi.fn();
+vi.mock("../../mutations/useDeleteTaskAttachmentMutation", () => ({
+  useDeleteTaskAttachmentMutation: () => ({ mutate: deleteMutate, isPending: false }),
+}));
 
 // The top target chip is gone (Phase 59) — this literal (not a live enum member any
 // more, retired in Phase 118d since no consumer renders it) is kept ONLY so the
@@ -870,6 +874,51 @@ describe("CommandLine (Phase 118d generic composer)", () => {
       });
     });
 
+    it("adds a second pick to the already attached files and submits all of them", async () => {
+      uploadMutateAsync
+        .mockResolvedValueOnce({ attachmentSetId: "set_1", files: [{ name: "a.txt", size: 2 }] })
+        .mockResolvedValueOnce({
+          attachmentSetId: "set_1",
+          files: [
+            { name: "a.txt", size: 2 },
+            { name: "b.txt", size: 3 },
+          ],
+        });
+      const onSubmit = vi.fn();
+      const user = userEvent.setup();
+      render(<CommandLine onSubmit={onSubmit} />);
+      const input = screen.getByTestId(CommandLineTestId.FileInput);
+
+      const a = new File(["hi"], "a.txt", { type: "text/plain" });
+      const b = new File(["hey"], "b.txt", { type: "text/plain" });
+      await user.upload(input, a);
+      await screen.findByTestId(`${CommandLineTestId.FileTile}-a.txt`);
+      await user.upload(input, b);
+
+      // The second upload targets the set created by the first (append, not replace).
+      await waitFor(() => expect(uploadMutateAsync).toHaveBeenCalledTimes(2));
+      expect(uploadMutateAsync).toHaveBeenNthCalledWith(1, {
+        files: [a],
+        attachmentSetId: undefined,
+      });
+      expect(uploadMutateAsync).toHaveBeenNthCalledWith(2, {
+        files: [b],
+        attachmentSetId: "set_1",
+      });
+      await screen.findByTestId(`${CommandLineTestId.FileTile}-b.txt`);
+      expect(screen.getByTestId(`${CommandLineTestId.FileTile}-a.txt`)).toBeInTheDocument();
+
+      await user.type(screen.getByTestId(CommandLineTestId.Input), "oba soubory");
+      await user.click(screen.getByTestId(CommandLineTestId.Send));
+      expect(onSubmit).toHaveBeenCalledWith("oba soubory", undefined, {
+        attachmentSetId: "set_1",
+        files: [
+          { name: "a.txt", size: 2 },
+          { name: "b.txt", size: 3 },
+        ],
+      });
+    });
+
     it("carries the attached set into the onSubmit payload", async () => {
       const onSubmit = vi.fn();
       const user = userEvent.setup();
@@ -901,7 +950,7 @@ describe("CommandLine (Phase 118d generic composer)", () => {
       await waitFor(() => {
         expect(screen.getByTestId(FilePreviewTestId.Name)).toHaveTextContent("a.txt");
       });
-      expect(uploadMutateAsync).toHaveBeenCalledWith([file]);
+      expect(uploadMutateAsync).toHaveBeenCalledWith({ files: [file], attachmentSetId: undefined });
       expect(onConsumed).toHaveBeenCalledTimes(1);
     });
 
@@ -989,6 +1038,11 @@ describe("CommandLine (Phase 118d generic composer)", () => {
         attachmentSetId: "set_2",
         files: [{ name: "a.txt", size: 2 }],
       });
+      // The removal reaches the server too — the chat turn resolves the whole set by id.
+      expect(deleteMutate).toHaveBeenCalledWith(
+        { attachmentSetId: "set_2", name: "b.txt" },
+        expect.any(Object),
+      );
       expect(screen.queryByTestId(`${CommandLineTestId.FileTile}-b.txt`)).not.toBeInTheDocument();
       expect(tileA).toBeInTheDocument();
     });

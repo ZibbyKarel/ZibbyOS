@@ -39,6 +39,7 @@ import { useCompaniesQuery } from "../../../companies";
 import { useProjectsQuery } from "../../../projects";
 import { useMarketplaceSkillsQuery } from "../../../marketplaces";
 import { useSkillsQuery } from "../../../skills";
+import { useDeleteTaskAttachmentMutation } from "../../mutations/useDeleteTaskAttachmentMutation";
 import { useUploadTaskAttachmentsMutation } from "../../mutations/useUploadTaskAttachmentsMutation";
 import { type DepartmentId, type TaskTarget, extractPathRanges } from "../../task";
 import type { TaskAttachmentSet } from "../TaskAttachments";
@@ -231,8 +232,8 @@ export interface CommandLineProps {
   onInjectedTextConsumed?: () => void;
   /**
    * Files produced OUTSIDE the attach control — e.g. dropped anywhere on the page — uploaded
-   * exactly like the attach button's picks (same mutation, same one-set-replaces-the-last
-   * semantics). One-shot like `injectedText`: `onInjectedFilesConsumed` fires right after.
+   * exactly like the attach button's picks (same mutation, same mutation: the files are
+   * ADDED to the already-attached ones). One-shot like `injectedText`: `onInjectedFilesConsumed` fires right after.
    * Ignored unless `showAttach`.
    */
   injectedFiles?: File[];
@@ -617,6 +618,11 @@ export function CommandLine({
   const [skill, setSkill] = useState<{ id: string; name: string } | undefined>(initialSkill);
   const [attachments, setAttachments] = useState<TaskAttachmentSet>({ files: [] });
   const [attachError, setAttachError] = useState<string | null>(null);
+  /** Replaces the attached set and tells the parent. */
+  const setAttachmentSet = (next: TaskAttachmentSet) => {
+    setAttachments(next);
+    onAttachmentsChange?.(next);
+  };
   const hasDraftRef = useRef(false);
   // A prefilled brief (`initialText`, no `initialTarget`) still owes its typed `@Name` an
   // adoption once the catalog arrives; cleared on the first adoption or user edit.
@@ -711,6 +717,15 @@ export function CommandLine({
   );
 
   const upload = useUploadTaskAttachmentsMutation();
+  const removeUploaded = useDeleteTaskAttachmentMutation();
+  // The latest attached set, readable from the async upload/remove closures, plus a tail
+  // promise that serializes uploads — two quick drops must append to ONE set, not each
+  // create their own because neither had seen the other's id yet.
+  const attachmentsRef = useRef<TaskAttachmentSet>({ files: [] });
+  useEffect(() => {
+    attachmentsRef.current = attachments;
+  }, [attachments]);
+  const uploadQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   // The mention picker never steals focus — it's inline, the textarea stays the
   // only input — so a pick only needs to move the CARET past the spliced-in
@@ -876,8 +891,7 @@ export function CommandLine({
         onSkillChange?.(undefined);
       }
       if (attachmentPayload) {
-        setAttachments({ files: [] });
-        onAttachmentsChange?.({ files: [] });
+        setAttachmentSet({ files: [] });
       }
     }
   }
@@ -909,8 +923,7 @@ export function CommandLine({
       if (multipleTargets) onSubmit(trimmed, undefined, payload, undefined);
       else onSubmit(trimmed, undefined, payload);
       if (payload) {
-        setAttachments({ files: [] });
-        onAttachmentsChange?.({ files: [] });
+        setAttachmentSet({ files: [] });
       }
       return true;
     },
@@ -1105,17 +1118,26 @@ export function CommandLine({
     closeMention();
   }
 
-  async function uploadFiles(files: File[]) {
-    if (files.length === 0) return;
-    setAttachError(null);
-    try {
-      const set = await upload.mutateAsync(files);
-      const next: TaskAttachmentSet = { attachmentSetId: set.attachmentSetId, files: set.files };
-      setAttachments(next);
-      onAttachmentsChange?.(next);
-    } catch {
-      setAttachError(t("attachments.error"));
-    }
+  /** Attaches `files` to the context: the first batch creates the pending set, every later
+   *  one is appended to it server-side (the response is the FULL list). Serialized. */
+  function uploadFiles(files: File[]): Promise<void> {
+    if (files.length === 0) return Promise.resolve();
+    const run = async () => {
+      setAttachError(null);
+      try {
+        const set = await upload.mutateAsync({
+          files,
+          attachmentSetId: attachmentsRef.current.attachmentSetId,
+        });
+        const next: TaskAttachmentSet = { attachmentSetId: set.attachmentSetId, files: set.files };
+        attachmentsRef.current = next;
+        setAttachmentSet(next);
+      } catch {
+        setAttachError(t("attachments.error"));
+      }
+    };
+    uploadQueueRef.current = uploadQueueRef.current.then(run);
+    return uploadQueueRef.current;
   }
 
   function handleFileInputChange(e: ChangeEvent<HTMLInputElement>) {
@@ -1139,15 +1161,19 @@ export function CommandLine({
     void uploadFiles(Array.from(e.dataTransfer.files ?? []));
   }
 
-  /** Removes ONE attached file by name — each compact tile owns its own remove
-   *  button now (Phase 59), rather than the old single control that cleared the
-   *  whole set. Dropping the last file also drops the now-meaningless
-   *  `attachmentSetId`, mirroring the prior "clear all" behaviour. */
+  /** Removes ONE attached file by name — each compact tile owns its own remove button.
+   *  The file is dropped server-side too (the chat turn resolves the whole set by id, so a
+   *  client-only filter would still send it). Dropping the last file also drops the
+   *  now-meaningless `attachmentSetId`. */
   function handleRemoveFile(name: string) {
-    const files = attachments.files.filter((f) => f.name !== name);
-    const next: TaskAttachmentSet = files.length > 0 ? { ...attachments, files } : { files: [] };
-    setAttachments(next);
-    onAttachmentsChange?.(next);
+    const current = attachmentsRef.current;
+    const files = current.files.filter((f) => f.name !== name);
+    setAttachmentSet(files.length > 0 ? { ...current, files } : { files: [] });
+    if (!current.attachmentSetId) return;
+    removeUploaded.mutate(
+      { attachmentSetId: current.attachmentSetId, name },
+      { onError: () => setAttachError(t("attachments.error")) },
+    );
   }
 
   /** D-020 — removes ONE `multipleTargets` mention chip: drops it from the picked
