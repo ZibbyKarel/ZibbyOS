@@ -11,6 +11,7 @@
     "build": "pnpm web:build",
     "start": "concurrently -n api,web -c green,cyan \"pnpm:api:start\" \"pnpm:web:start\"",
     "check:format": "prettier --check .",
+    "check:recipes": "node tools/check-recipes.mjs",
     "check:self-knowledge": "pnpm --filter @zibby/api exec ts-node -P tsconfig.json ../../tools/self-knowledge/generate.ts --check",
     "check:docs-sync": "node tools/docs-sync/check.mjs --scope=staged",
     "check:names": "node tools/check-names.mjs",
