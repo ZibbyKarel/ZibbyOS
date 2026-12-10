@@ -641,6 +641,22 @@ describe("AgentRunnerService.evaluateIntent — the run's place (todo-32)", () =
     expect(core.denyIntent).toHaveBeenCalledWith("run-1");
   });
 
+  it("a multi-department agent's intent is checked against every department, not only the first", async () => {
+    await setup({});
+    const rec = baseRec({ agentId: "builder", project: "" });
+    const { runner, core } = makeIntentHarness(rec, [
+      { id: "builder", instructions: "x", departments: ["dev", "sec"] },
+    ]);
+    const spy = vi.spyOn(gates, "rulesForAgentInDepartment");
+    Object.assign(runner as unknown as Record<string, unknown>, { gates, autopilot });
+    await (runner as unknown as { evaluateIntent: EvaluateIntent }).evaluateIntent(rec.runId, {
+      action: "git.push",
+      branch: "x",
+    });
+    expect(spy.mock.calls.map((c) => c[1])).toEqual(["dev", "sec"]);
+    expect(core.holdForApproval).toHaveBeenCalledWith("run-1");
+  });
+
   it("a run whose project has a merge override is evaluated at that place", async () => {
     await setup({ projects: { p: { merge: "auto" } } });
     const spy = vi.spyOn(gates, "rulesForAgentInDepartment");

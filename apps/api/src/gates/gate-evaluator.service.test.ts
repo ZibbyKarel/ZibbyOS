@@ -186,7 +186,9 @@ describe("GateEvaluatorService", () => {
 
     it("autopilotDecides reads the floor at context.at", async () => {
       const spy = vi.spyOn(placed, "rulesForAgentInDepartment");
-      await placed.autopilotDecides({ action: "git.push" }, [], "dev", { at: { projectId: "p" } });
+      await placed.autopilotDecides({ action: "git.push" }, [], ["dev"], {
+        at: { projectId: "p" },
+      });
       expect(spy).toHaveBeenCalledWith({}, "dev", { projectId: "p" });
     });
   });
@@ -591,6 +593,87 @@ describe("GateEvaluatorService", () => {
       // ops doesn't load the dev rule; the agent's own notify wins (floor has
       // no tweet entry, ops has no tier default).
       expect(scoped.evaluate(opsRules, { action: "tweet" }).decision).toBe("notify");
+    });
+
+    describe("an agent in several departments (builder = dev, rel, ops, inc, sec)", () => {
+      const BUILDER = ["dev", "rel", "ops", "inc", "sec"] as const;
+      const RANK = { allow: 0, notify: 1, ask: 2, deny: 3 } as const;
+
+      it("a sec catalog rule applies to builder, not just its first department", async () => {
+        await catalog.create({
+          match: [{ type: "action", action: "tweet" }],
+          decision: "deny",
+          department: "sec",
+        });
+        const own: AgentPolicyInput = {
+          gates: [{ match: [{ type: "action", action: "tweet" }], decision: "notify" }],
+        };
+        const result = await scoped.evaluateInDepartments(own, BUILDER, { action: "tweet" });
+        expect(result.decision).toBe("deny");
+      });
+
+      it("sec's tierDefault applies to builder", async () => {
+        await departments.update("sec", { tierDefault: "deny" });
+        const result = await scoped.evaluateInDepartments({}, BUILDER, { action: "pr.open" });
+        expect(result).toMatchObject({ decision: "deny", ruleId: "department-default-sec" });
+      });
+
+      it("one department's catch-all never shadows another department's stricter rule", async () => {
+        await departments.update("dev", { tierDefault: "allow" });
+        await catalog.create({
+          match: [{ type: "action", action: "tweet" }],
+          decision: "ask",
+          resolve: { type: "human" },
+          department: "sec",
+        });
+        const result = await scoped.evaluateInDepartments({}, ["dev", "sec"], { action: "tweet" });
+        expect(result.decision).toBe("ask");
+      });
+
+      it("is never looser than any single department it sits in", async () => {
+        await departments.update("dev", { tierDefault: "allow" });
+        await departments.update("sec", { tierDefault: "ask" });
+        await catalog.create({
+          match: [{ type: "action", action: "deploy" }],
+          decision: "deny",
+          department: "ops",
+        });
+        const own: AgentPolicyInput = {
+          gates: [{ match: [{ type: "action", action: "tweet" }], decision: "allow" }],
+        };
+        for (const action of [
+          { action: "tweet" },
+          { action: "deploy" },
+          { action: "pr.open" },
+          { action: "purchase" },
+          { action: "unknown-action" },
+        ]) {
+          const merged = await scoped.evaluateInDepartments(own, BUILDER, action);
+          for (const id of BUILDER) {
+            const single = scoped.evaluate(await scoped.rulesForAgentInDepartment(own, id), action);
+            expect(RANK[merged.decision]).toBeGreaterThanOrEqual(RANK[single.decision]);
+          }
+        }
+      });
+
+      it("no departments = own rules + floor, as before", async () => {
+        const rules = await scoped.rulesForAgent({});
+        for (const action of [{ action: "pr.open" }, { action: "unknown-action" }]) {
+          expect(await scoped.evaluateInDepartments({}, [], action)).toEqual(
+            scoped.evaluate(rules, action),
+          );
+        }
+      });
+
+      it("autopilotDecides is false when any one of the departments asks", async () => {
+        const spy = vi.spyOn(scoped, "rulesForAgentInDepartment");
+        await departments.update("sec", { tierDefault: "ask" });
+        expect(await scoped.autopilotDecides({ action: "git.push" }, [{}], ["dev", "sec"])).toBe(
+          false,
+        );
+        expect(spy).toHaveBeenCalledWith({}, "dev", undefined);
+        expect(spy).toHaveBeenCalledWith({}, "sec", undefined);
+      });
     });
 
     it("no catalog service injected → empty department bucket, tier default still applies", async () => {

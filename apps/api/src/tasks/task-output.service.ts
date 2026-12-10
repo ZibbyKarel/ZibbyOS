@@ -289,7 +289,7 @@ export class TaskOutputService implements OnModuleInit {
       return await this.gates.autopilotDecides(
         intent,
         actors.agents,
-        actors.department,
+        actors.departments,
         autopilotContextFor(approval, headBranch, ownPr, at),
       );
     } catch (error) {

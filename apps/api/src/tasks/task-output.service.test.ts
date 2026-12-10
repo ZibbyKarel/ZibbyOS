@@ -1208,7 +1208,7 @@ describe("TaskOutputService", () => {
     let on: TaskOutputService;
     let catalog: GateRulesStorageService;
     /** The task's agent `a` (its own gates + department), read by the approval-side gate check. */
-    let agentA: { id: string; gates?: unknown[]; department?: string };
+    let agentA: { id: string; gates?: unknown[]; departments?: string[] };
     beforeEach(async () => {
       approvals.requestApproval.mockImplementation(async (input: object) => ({
         id: "appr_1",
@@ -1362,7 +1362,8 @@ describe("TaskOutputService", () => {
     describe("consults the gate for the run's agent and department first", () => {
       const reviewTask = async () => {
         const task = await create("t_g");
-        await storage.setPrReview(task.id, () => ({ ...pr, state: "running" }));
+        // Placed under an `auto` cell, so only the gate check can keep it pending.
+        await storage.setPrReview(task.id, () => ({ ...pr, state: "running", autopilotAt: AT }));
         return storage.get("t_g");
       };
       const own = (action: string, decision: "ask" | "deny") => [
@@ -1394,9 +1395,35 @@ describe("TaskOutputService", () => {
           resolve: { type: "human" },
           department: "dev",
         });
-        agentA.department = "dev";
+        agentA.departments = ["dev"];
         await on.parkPrReview(await reviewTask(), "looks fine");
         expect(approvals.approve).not.toHaveBeenCalled();
+      });
+
+      it("an ask in ANY of the agent's departments keeps the review pending (not only the first)", async () => {
+        await catalog.create({
+          name: "Security asks on comments",
+          match: [{ type: "action", action: "gh.pr_comment" }],
+          decision: "ask",
+          resolve: { type: "human" },
+          department: "sec",
+        });
+        agentA.departments = ["dev", "rel", "ops", "inc", "sec"];
+        await on.parkPrReview(await reviewTask(), "looks fine");
+        expect(approvals.approve).not.toHaveBeenCalled();
+      });
+
+      it("an ask in a department the agent is not in does not block the review", async () => {
+        await catalog.create({
+          name: "Security asks on comments",
+          match: [{ type: "action", action: "gh.pr_comment" }],
+          decision: "ask",
+          resolve: { type: "human" },
+          department: "sec",
+        });
+        agentA.departments = ["dev", "qa"];
+        await on.parkPrReview(await reviewTask(), "looks fine");
+        expect(approvals.approve).toHaveBeenCalledWith("appr_1", { decidedBy: "autopilot" });
       });
 
       it("an operator ask on the exact push branch keeps the push pending", async () => {

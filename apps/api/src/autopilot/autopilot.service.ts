@@ -264,16 +264,19 @@ export function autopilotContextFor(
 
 export type { AutopilotLocation };
 
-/** The gate rules of a run's acting unit: its agents' own rules and its department. */
+/** The gate rules of a run's acting unit: its agents' own rules and every department involved. */
 export interface AutopilotActors {
   agents: Pick<Agent, "gates" | "requires_approval">[];
-  department?: DepartmentId;
+  /** Every department whose rules apply; the gate check takes the strictest over all. */
+  departments: DepartmentId[];
 }
 
 /**
- * Resolve the agents and department a task target acts as: an agent (its own rules and
- * department) or a workflow (every phase agent, the workflow's department). Any other
- * target, or a missing agent/workflow, throws — the caller then fails closed.
+ * Resolve the agents and departments a task target acts as: an agent (its own rules and
+ * all its departments, as its mid-run gate check uses them) or a workflow (every phase
+ * agent and the workflow's own department — a stage's gate check uses the workflow's
+ * department, not the shared phase agent's). Any other target, or a missing
+ * agent/workflow, throws — the caller then fails closed.
  */
 export async function autopilotActors(
   target: { kind: string; id?: string } | undefined,
@@ -284,14 +287,14 @@ export async function autopilotActors(
 ): Promise<AutopilotActors> {
   if (target?.kind === "agent" && target.id) {
     const agent = await stores.agents.get(target.id);
-    return { agents: [agent], department: agent.departments?.[0] };
+    return { agents: [agent], departments: agent.departments ?? [] };
   }
   if (target?.kind === "workflow" && target.id && stores.workflows) {
     const workflow = await stores.workflows.get(target.id);
     const ids = workflow.phases.flatMap((p) => (p.agent ? [p.agent] : []));
     return {
       agents: await Promise.all(ids.map((id) => stores.agents.get(id))),
-      department: workflow.department,
+      departments: workflow.department ? [workflow.department] : [],
     };
   }
   throw new Error(`autopilot: no gate actors for a ${target?.kind ?? "missing"} target`);

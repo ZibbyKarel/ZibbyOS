@@ -804,9 +804,11 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       // delegated action (Zjištění 3a). For an orchestrator run, evaluate against the
       // orchestrator's rules PLUS every catalog subagent's own rules and take the
       // strictest decision; a non-orchestrator run is unchanged.
-      // NS2 F3a — a non-orchestrator run evaluates with its owning department's
-      // catalog-rule bucket (the acting department derives from the OWNED UNIT,
-      // `agent.department`, not from the task classification). The
+      // NS2 F3a — a non-orchestrator run evaluates with the catalog-rule bucket of
+      // EVERY department the agent sits in (`agent.departments`, not the task
+      // classification), strictest across them — a superset of whichever department
+      // routed the task, so a shared agent never sees fewer rules than that
+      // department's own agent did. The
       // orchestrator path stays two-bucket: it is synthetic/unowned, and its
       // strictest-union already probes every catalog agent — a documented F3a
       // scope boundary, not an oversight.
@@ -822,10 +824,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
             action,
             at,
           )
-        : this.gates.evaluate(
-            await this.gates.rulesForAgentInDepartment(agentInput, agent.departments?.[0], at),
-            action,
-          );
+        : await this.gates.evaluateInDepartments(agentInput, agent.departments ?? [], action, at);
       const decision = evaluation.decision;
       this.log.info("evaluating mid-run intent", {
         agentId: rec.agentId,

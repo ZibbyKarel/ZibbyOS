@@ -251,6 +251,16 @@ match. Then the **strictest** bucket winner decides (`deny > ask > notify > allo
 an agent or a department rule can harden the global rules, never weaken them.
 `departmentId` absent degrades to exactly the two-bucket `rulesForAgent` result.
 
+An agent sits in several departments (`agent.departments`, e.g. `builder` = dev, rel, ops,
+inc, sec). `evaluateInDepartments(input, departmentIds, action, at?)` evaluates the intent
+once per department (own + that department's bucket + floor, exactly as a single-department
+agent was) and keeps the **strictest** result; no departments = own + floor. Every
+department's catalog rules and `tierDefault` therefore still apply to a shared agent — one
+department's catch-all can never shadow another's stricter rule, and the result is never
+looser than for any single department it sits in. `autopilotDecides(action, agents,
+departmentIds, context)` likewise requires the overlay to win for every agent in every
+department.
+
 ### Per-department bucket (NS2 F3a)
 
 `departmentRules(id)` = every catalog rule tagged `department === id`
@@ -259,7 +269,7 @@ tier-default catch-all from `DEPARTMENT_TIER_DEFAULT` (contracts): all `null`
 except `incident → ask` (its mandate IS Tier-3 surface-and-wait), appended as a
 `{type: "context", context: "*"}` rule. The bucket applies **only** to runs of
 units owned by that department — the acting department derives from the owned unit
-(`agent.department` for a non-orchestrator agent run,
+(every entry of `agent.departments` for a non-orchestrator agent run, strictest across them,
 `workflow.department` for a workflow stage), never from the task
 classification. Out of scope by decision: `evaluateForOrchestrator` (the
 orchestrator is synthetic/unowned) and the floor-only call sites

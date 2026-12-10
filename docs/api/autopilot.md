@@ -247,7 +247,7 @@ approval stands for (`autopilotIntentFor`: `gh.pr_comment` for a review or repli
 `AutopilotContext` (`autopilotContextFor`: the approval's scope toggle, and `ownedBranch` when
 the task's `ownPr` says the operator authored the PR). That
 call evaluates the intent for the run's own agents and department (an agent target: that
-agent and its first `departments` entry; a workflow target: every phase agent and the workflow's department). It approves, with
+agent and ALL its `departments`, strictest across them; a workflow target: every phase agent and the workflow's department). It approves, with
 `decidedBy: "autopilot"`, only when every evaluation resolves through the overlay
 (`via: "autopilot"`). An operator, agent or department `ask`/`deny`, a department
 `tierDefault: ask`, an unresolvable target or a missing intent leave the approval pending.

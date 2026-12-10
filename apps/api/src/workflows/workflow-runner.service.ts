@@ -2906,7 +2906,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       return await this.gates.autopilotDecides(
         intent,
         actors.agents,
-        actors.department,
+        actors.departments,
         autopilotContextFor(parked, undefined, undefined, at),
       );
     } catch (error) {

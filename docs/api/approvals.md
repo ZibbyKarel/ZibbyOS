@@ -92,7 +92,7 @@ the paused work is entirely the concern of the runner that registered for that
 
 `department` (NS2 F3c) is optional and additive: it is stamped at
 `requestApproval` time by the RUN-PATH callers only — the workflow runner from
-`workflow.department`, the agent runner from `agent.department` (absent
+`workflow.department`, the agent runner from the first entry of `agent.departments` (absent
 for the synthetic orchestrator). The other call sites (machine, jira-issue,
 channel, budget-task, agent-proposal) omit it — a system-owned gate with no
 acting unit never invents an owner. It is pure attribution for the queue's

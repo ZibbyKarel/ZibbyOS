@@ -184,21 +184,60 @@ export class GateEvaluatorService {
   }
 
   /**
+   * Evaluate `action` for an agent that sits in several departments: once per department
+   * (own rules + that department's bucket + the floor, exactly as a single-department
+   * agent was evaluated) and the STRICTEST result wins. An agent's extra departments can
+   * therefore only tighten — every department's rules and `tierDefault` still apply, as
+   * when the task reached that department's own agent. No departments = own + floor.
+   * Records only the winning evaluation.
+   */
+  async evaluateInDepartments(
+    input: AgentPolicyInput,
+    departmentIds: readonly DepartmentId[],
+    action: IntendedAction,
+    at?: AutopilotAt,
+  ): Promise<GateEvaluation> {
+    let best: GateEvaluation | null = null;
+    for (const rules of await this.rulesPerDepartment(input, departmentIds, at)) {
+      const evaluation = this.matchOnce(rules, action);
+      if (!best || DECISION_RANK[evaluation.decision] > DECISION_RANK[best.decision])
+        best = evaluation;
+    }
+    // rulesPerDepartment always yields at least one rule set.
+    const result = best ?? { decision: "ask", resolve: { type: "human" } };
+    this.recordEvaluation(action, result);
+    return result;
+  }
+
+  /** One effective rule list per department (deduped); no departments = one list without a department bucket. */
+  private async rulesPerDepartment(
+    input: AgentPolicyInput,
+    departmentIds: readonly DepartmentId[],
+    at?: AutopilotAt,
+  ): Promise<GateRule[][]> {
+    const ids = [...new Set(departmentIds)];
+    return Promise.all(
+      (ids.length ? ids : [undefined]).map((id) => this.rulesForAgentInDepartment(input, id, at)),
+    );
+  }
+
+  /**
    * Phase 4 — the approval-side autopilot check: true only when `action` resolves through
-   * the autopilot overlay (and nothing stricter) for EVERY given agent inside the
-   * department — an operator, agent or department ask/deny on it means false. A silent
-   * probe: the approval it gates records its own `autopilot-action`. No agents = the
-   * global rules plus the department bucket only.
+   * the autopilot overlay (and nothing stricter) for EVERY given agent in EVERY given
+   * department — an operator, agent or any department's ask/deny on it means false. A
+   * silent probe: the approval it gates records its own `autopilot-action`. No agents =
+   * the global rules plus the department buckets only.
    */
   async autopilotDecides(
     action: IntendedAction,
     agents: readonly AgentPolicyInput[],
-    departmentId?: DepartmentId,
+    departmentIds: readonly DepartmentId[] = [],
     context?: AutopilotContext,
   ): Promise<boolean> {
     for (const input of agents.length ? agents : [{}]) {
-      const rules = await this.rulesForAgentInDepartment(input, departmentId, context?.at);
-      if (this.matchOnce(rules, action, context).via !== "autopilot") return false;
+      for (const rules of await this.rulesPerDepartment(input, departmentIds, context?.at)) {
+        if (this.matchOnce(rules, action, context).via !== "autopilot") return false;
+      }
     }
     return true;
   }
