@@ -2,7 +2,9 @@
 
 ## Agent — definition
 
-An agent is a Markdown file with YAML frontmatter at `<recipes>/agents/<id>.md`.
+An agent is a Markdown file with YAML frontmatter at `<recipes>/agents/<id>.md`. Ownership is `departments:` (a list of department ids; the old single `department` is gone). Single-owner consumers (gate attribution, memory shelf, approvals) use the first entry; roster/classifier membership uses `departments.includes(id)`.
+
+An agent task target (`TaskTarget` kind `agent`) may carry `skills: [id, …]` (max 8): `AgentRunnerService.start` resolves them with the shared `resolveSkills` (unknown id → `SkillNotFoundError` before anything spawns) and appends them to the run's task as `## Skill /<name>` blocks, in order — the same shape as a workflow phase; an external skill's folder is added to the run's `--add-dir` grants. The stored run `prompt` stays the operator's own text.
 
 ### Frontmatter fields
 
@@ -69,10 +71,10 @@ GET    /api/agents/search?q=    full-text search (id / name / description / cate
 GET    /api/agents/categories   list categories
 ```
 
-**Department is required at every write.** Create returns 422
-(`department is required`) without a `department`. `PATCH /api/agents/:id` is a
-merge, so an update that omits `department` keeps the stored one. An explicit empty
-`department` is rejected by the schema (400) before the handler runs; the controller
+**A department is required at every write.** Create returns 422
+(`department is required`) without `departments` (or with an empty list). `PATCH /api/agents/:id` is a
+merge, so an update that omits `departments` keeps the stored ones. An explicit empty
+`departments` list is rejected by the schema (400) before the handler runs; the controller
 guard (422, same message) is defence-in-depth for explicit falsy values that reach it
 in-process, on an agent that has a department. An unknown agent id is a 404, checked
 before the department. An agent with no department (pre-backfill) can still be updated.

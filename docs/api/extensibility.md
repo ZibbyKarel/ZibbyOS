@@ -99,7 +99,7 @@ DepartmentId[]>`:
 
 - **mcp:** read off each active agent's `tools`/`optionalTools` — an entry equal
   to the server id, `mcp__<id>`, or prefixed `mcp__<id>__` counts as a grant; the
-  bound departments are the distinct `department` of every such agent.
+  bound departments are the distinct `departments` entries of every such agent.
 - **skills / hooks / commands:** these three carry no per-agent reference at
   all — every enabled one is materialized into **every** run (see the Commands
   and Hooks sections above, and `claude-run-command.service.ts`'s `buildCatalog`
@@ -171,6 +171,10 @@ external row shows the owner, last update and an "update available" badge. Its
 detail page is read-only: "Zkontrolovat aktualizace" runs the single sync and
 "Odinstalovat" opens a dialog that asks per using workflow "Smazat celý workflow"
 / "Odebrat jen krok" before it submits.
+
+## Skill storage layout
+
+Own skills live at `<recipes>/skills/<id>/SKILL.md` (Claude Code skill layout; the folder may hold references/scripts, and deleting a skill removes the folder). On-disk frontmatter: `name` = the id, `title` = display name, `description`, plus `glyph`/`category`/`requires_approval`/`risk`; the API `Skill` keeps `name` (display) and `desc`, mapped on read/write. The old flat `skills/<id>.md` is no longer read. All skill injection (workflow phases, agent task targets, chat `skillIds`) goes through `apps/api/src/skills/resolve-skills.ts` (own + external, unknown id = `SkillNotFoundError`).
 
 ## Data directories / env knobs
 

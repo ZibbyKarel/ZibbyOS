@@ -49,11 +49,11 @@ of the conversation.
 | `teamId`          | `#`-tagged team: the `zibby-kb` knowledge-base ceiling for the turn.                                                                                                                                                                                  |
 | `projectId`       | `#`-tagged project: named in the turn's system prompt; its team becomes the KB ceiling when no `teamId` is tagged.                                                                                                                                    |
 | `companyId`       | `#`-tagged company: named in the turn's system prompt.                                                                                                                                                                                                |
-| `skillId`         | `/`-picked skill: its instructions are appended to the system prompt after the governor.                                                                                                                                                              |
+| `skillIds`        | `/`-picked skills (max 8, in the order the operator typed them): all their instructions are appended to the system prompt after the governor, in that order.                                                                                          |
 | `model`           | Model for this turn: `haiku` / `sonnet` / `opus` / `fable`; omitted → `ZIBBY_CHAT_MODEL ?? "sonnet"`.                                                                                                                                                 |
 | `about`           | "Talk about this" context `{ kind, id, label, href?, details? }` (single-line fields; `details` ≤ 24k): rendered into the system prompt as a random-boundary DATA block, never instructions. The stored user message keeps the ref without `details`. |
 
-An unknown `teamId` / `projectId` / `companyId` / `skillId` → **404**, before
+An unknown `teamId` / `projectId` / `companyId` / any of `skillIds` → **404**, before
 anything is written. The tags are one-turn: the web composer clears them after
 every send (`useCooChat`).
 

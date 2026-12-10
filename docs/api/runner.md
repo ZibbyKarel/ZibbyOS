@@ -398,7 +398,7 @@ Key assembled pieces:
   workflow run-root grant, a phase's external skill folder) — passive text only;
   their `.claude/` settings, hooks and skills never load.
 - **External skill folders** — granted per run, only when used. A workflow agent
-  phase whose `skill` is an installed external skill gets that one folder
+  phase whose `skills` include an installed external skill gets that skill's folder (an agent task target's `skills` likewise)
   (`data/skills-external/<id>/`) as `--add-dir` (so it is also in that run's free
   zone); no other run gets any skill folder. External skills still ride every
   run's `--agents` catalog with a prompt naming their folder, but a catalog pick

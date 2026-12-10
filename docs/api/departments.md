@@ -181,21 +181,21 @@ Two consequences worth knowing:
   free-text task is ever "for incident". The other nine each carry a crew and a
   complexity ladder (see `docs/api/workflows.md` → _the ladder rung_).
 
-## Roster is derived from `Agent.department`
+## Roster is derived from `Agent.departments`
 
 There are no employees: an agent belongs to a department's roster IFF its own
-frontmatter `department:` names that department. `DepartmentsService.roster(id)`
-filters the active agents by that field; an agent with no `department` is unowned.
+frontmatter `departments:` list includes that department. `DepartmentsService.roster(id)`
+filters the active agents by `departments?.includes(id)`; an agent with no `departments` is unowned.
 
 The task classifier's stage-1 seating (`stage1DepartmentCandidates`, used by
 both `classify()`'s full catalog and `classifyDepartment()` for the roadmap
 gate — see [tasks.md](./tasks.md) → _Classification_) follows the same rule:
 a department is a routable stage-1 candidate when it owns ≥1 workflow
-(`Workflow.department`) **or** ≥1 active agent (`Agent.department`).
+(`Workflow.department`) **or** ≥1 active agent (`Agent.departments`).
 
 `aggregateAll()` (the `running`/`report`/`error` aggregation behind
 `list()`/`get()`'s headline `state`, described below) attributes an agent-kind run
-to a department via the same `Agent.department` field; workflow-kind runs go via
+to a department via the agent's first `Agent.departments` entry; workflow-kind runs go via
 `Workflow.department`.
 
 ## Roster (`GET /api/departments/:id/roster`)

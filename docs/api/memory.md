@@ -196,7 +196,7 @@ Called at the start of every run (fail-open — a vault outage never blocks a ru
    (Review packs under `wiki/review-packs/` (legacy `knowledge/review-packs/`) are separate, hand-curated notes. They
    are left out of `index()`/`search()` and reach a run only through a `reviewPacks`
    workflow phase; see `docs/api/workflows.md`.)
-4. Loads the owning department's knowledge shelf (F4a) when `department` is
+4. Loads the owning department's knowledge shelf (F4a) when the agent's `departments` (first entry) or the workflow's `department` is
    set, plus the Personal shelf for a `domain: "personal"` run (F8)
 5. Loads up to `MOC_LIMIT` term-matched indexes, narrowed first by M7 project
    isolation and F8 domain isolation, then up to `EXPANSION_LIMIT` notes reached

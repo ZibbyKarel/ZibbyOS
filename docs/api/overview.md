@@ -94,7 +94,7 @@ Two smaller modules are not registered at the app root because they're shared su
 Four roots, resolved in `apps/api/src/shared/data-dir.ts`. See `docs/architecture.md` → Persistence for the full table.
 
 - `<data>` = `~/Library/Application Support/ZibbyOS/data` (runs, approvals, locks, credentials; local only)
-- `<recipes>` = `ZIBBY_RECIPES_DIR` → `~/Documents/AI/ZibbyOS/recipes` (if it exists, iCloud-synced) → `<data>`
+- `<recipes>` = `ZIBBY_RECIPES_DIR` → `~/AI/ZibbyOS/recipes` (a clone of the `zibby-recipes` git repo, if it is a directory) → `<data>`. Layout: `agents/` and `skills/` at the root (Claude Code plugin layout), every other kind under `zibbyos/<kind>/` (`recipesDir()`); the iCloud fallback is gone
 - vault = `~/Documents/AI/Vault`
 - generated = `~/Documents/AI/Generated`
 
@@ -106,7 +106,7 @@ Layout of `<data>` (runtime state):
 data/
 ├── agents/              agent run records + runs/<agentId>/<runId>/  (definitions live in <recipes>)
 ├── workflows/           workflow run records (definitions live in <recipes>)
-├── skills/              skill definitions (.SKILL.md)
+├── skills/              skill definitions (`<id>/SKILL.md`)
 ├── projects/            project JSON records
 ├── approvals/           approval JSON records
 ├── automations/         automation JSON records

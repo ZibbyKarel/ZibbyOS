@@ -145,4 +145,6 @@ automation's ref. Deterministic — no `claude` run, same posture as
 
 ## Authoring note
 
-A drafted `auto-*` candidate is only a proposal; before approving, check whether an existing generic role plus a skill covers it (see the `recipe-authoring` skill, `~/Documents/AI/ZibbyOS/recipes/skills/recipe-authoring.md`) — prefer that over a new agent.
+Recipe format: an agent is `agents/<id>.md` with `departments:` (a list); a skill is `skills/<id>/SKILL.md` with frontmatter `name` (= the id), `title` (display name), `description` and optional ZibbyOS keys (`glyph`, `category`, `requires_approval`, `departments`); the Markdown body is the instructions. Agents are permission boundaries, skills are know-how.
+
+A drafted `auto-*` candidate is only a proposal; before approving, check whether an existing generic role plus a skill covers it (see the `recipe-authoring` skill, `~/AI/ZibbyOS/recipes/skills/recipe-authoring/SKILL.md`) — prefer that over a new agent.

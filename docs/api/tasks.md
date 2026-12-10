@@ -71,7 +71,9 @@ Body: {
   target?: TaskTarget          # Phase 11: a pre-chosen target that skips classification
                                # (a scheduled loop carries { kind: "loop", id }; the
                                # scheduler re-dispatches to that target on tick instead
-                               # of re-classifying)
+                               # of re-classifying). An agent target may carry
+                               # skills?: SkillId[] (max 8) — injected into the
+                               # run's task in order (see agents-runs.md)
   source?: TaskSource          # ZB-04a / O-18: who created this task. Only "operator" /
                                # "department" are client-settable (and only meaningfully —
                                # the other legs stamp it server-side, see below); absent
@@ -223,7 +225,7 @@ The classifier finds the best target for the task's text, in up to two stages:
 
 1. **Stage 1 — the switchboard. DEPARTMENTS ONLY (NS2 F9).** The catalog is exactly
    one coarse `department` candidate per department that owns ≥1 workflow or active
-   agent (`department`) — `stage1DepartmentCandidates`, and nothing else. A
+   agent (`departments` membership) — `stage1DepartmentCandidates`, and nothing else. A
    department candidate's `search` is its Czech mandate, so mandate-term overlap
    ranks it in the keyword-scorer leg too.
 
@@ -242,7 +244,7 @@ The classifier finds the best target for the task's text, in up to two stages:
    > workflow with nothing asking whether the hammer fit.
    >
    > The knock-on effect is the enforcement behind F9's "no free units": an agent
-   > or workflow with **no `department` is unroutable by construction**,
+   > or workflow with **no `department`/`departments` is unroutable by construction**,
    > because no catalog contains it and the classifier can emit nothing else.
 
 2. Keyword scoring — counts word overlap between the task text and each candidate's

@@ -3,9 +3,9 @@
 ## Workflow — definition
 
 A workflow is a Markdown file with YAML frontmatter at
-`<recipes>/workflows/<id>.workflow.md`.
+`<recipes>/zibbyos/workflows/<id>.workflow.md` (the `<recipes>` root is the `zibby-recipes` clone, see [overview.md](./overview.md)).
 
-> **Authoring convention:** agent = generic role, skill = site/domain know-how, workflow = wiring (one `skill` per agent phase). See the `recipe-authoring` skill (`~/Documents/AI/ZibbyOS/recipes/skills/recipe-authoring.md`).
+> **Authoring convention:** agent = generic role, skill = site/domain know-how, workflow = wiring (an agent phase attaches a `skills:` list, injected in order). See the `recipe-authoring` skill (`~/AI/ZibbyOS/recipes/skills/recipe-authoring/SKILL.md`).
 
 ### Frontmatter fields
 
@@ -91,7 +91,7 @@ An explicit project on the start request still wins.
 **Phase types.** `type` is `agent` (default), `tool`, `workflow` or `system`. Schema rules: an
 `agent` phase requires `agent`/`model`/`thinking`/`consumes`/`produces`; a `tool` phase requires `commands` and `produces` and must
 not set `agent`/`model`/`thinking`; a `system` phase requires `action` and must not set
-`agent`/`model`/`thinking`/`commands`/`prompt`/`skill`/`reviewPacks`/`engine`/`engineModel`/`openaiModel`/`include`/`qualify`/`workflow`
+`agent`/`model`/`thinking`/`commands`/`prompt`/`skills`/`reviewPacks`/`engine`/`engineModel`/`openaiModel`/`include`/`qualify`/`workflow`
 (`action` is forbidden on every other type; `reviewPacks` is rejected on `tool`/`workflow` phases too).
 
 ### Ownership (`department`) and the ladder rung (`complexity`)
@@ -376,9 +376,9 @@ reachable from `stageRuns`).
    (`$ZIBBY_RUN_DIR`, via the `runDirAbs` option) so an agent without Bash can still
    reach earlier phases' artifacts in its subfolders.
    An agent phase may carry a custom `prompt` (≤ 20 000 chars, appended as
-   `## Zadání kroku`) and one `skill` id (appended after it as `## Skill /<name>` with
-   the skill's body). An external skill's body points at its installed folder, which is
-   added to the stage's `grantDirs`. An unknown `skill` fails the stage with
+   `## Zadání kroku`) and a `skills: [id, …]` list (max 8; each appended after it as `## Skill /<name>` with
+   the skill's body, in list order — resolved by the shared `resolveSkills`). An external skill's body points at its installed folder, which is
+   added to the stage's `grantDirs`. An unknown id in `skills` fails the stage with
    `Skill "<id>" not found` (recorded as the run's `failedReason`) — it never runs
    without it. A stage that cannot be built (unknown skill, missing agent) is
    deterministic, so it fails the run outright and never takes the `loop` back-edge.
