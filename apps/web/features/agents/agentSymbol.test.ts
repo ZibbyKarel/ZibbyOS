@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { agentSymbol } from "./agentSymbol";
 
 const dev = { id: "dev", icon: "code", color: "#5b8def" } as Department;
-const misc = { id: "misc", icon: "folder", color: "#111111" } as Department;
+const misc = { id: "misc", icon: "not-an-icon", color: "#111111" } as Department;
 
 describe("agentSymbol", () => {
   it("prefers the agent glyph and tints with the department colour", () => {

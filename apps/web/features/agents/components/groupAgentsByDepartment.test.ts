@@ -5,7 +5,7 @@ import { groupAgentsByDepartment } from "./groupAgentsByDepartment";
 const agent = (id: string, department?: string, displayName?: string): Agent => ({
   id,
   instructions: "x",
-  ...(department ? { department } : {}),
+  ...(department ? { departments: department.split(",") } : {}),
   ...(displayName ? { displayName } : {}),
 });
 
@@ -15,6 +15,14 @@ describe("groupAgentsByDepartment", () => {
   it("follows the department order, not the agent order", () => {
     const out = groupAgentsByDepartment([agent("a", "ops"), agent("b", "dev")], departments);
     expect(out.map((s) => s.departmentId)).toEqual(["dev", "ops"]);
+  });
+
+  it("lists an agent under every one of its departments", () => {
+    const out = groupAgentsByDepartment([agent("a", "dev,qa"), agent("b", "qa")], departments);
+    expect(out.map((s) => [s.departmentId, s.agents.map((x) => x.id)])).toEqual([
+      ["dev", ["a"]],
+      ["qa", ["a", "b"]],
+    ]);
   });
 
   it("drops departments without agents", () => {

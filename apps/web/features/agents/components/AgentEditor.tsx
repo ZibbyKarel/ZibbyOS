@@ -127,7 +127,7 @@ export function AgentEditor({ agent, isNew = false }: AgentEditorProps) {
   const initial = useMemo<AgentEditValues>(
     () =>
       isNew
-        ? { ...toFormValues(agent), instructions: NEW_AGENT_BODY, name: "", department: "dev" }
+        ? { ...toFormValues(agent), instructions: NEW_AGENT_BODY, name: "", departments: ["dev"] }
         : toFormValues(agent),
     // The editor is keyed by agent id; the initial values are captured once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -207,7 +207,7 @@ export function AgentEditor({ agent, isNew = false }: AgentEditorProps) {
       ? td("routingOver", { count: values.description.length - ROUTING_LIMIT, max: ROUTING_LIMIT })
       : undefined;
   const hasContent = values.instructions.trim().length > 0 && values.name.trim().length > 0;
-  const canSubmit = hasContent && !nameError && !routingError && values.department.length > 0;
+  const canSubmit = hasContent && !nameError && !routingError && values.departments.length > 0;
 
   const trigger = () => {
     if (canSubmit && (isNew || dirty) && !pending) void submit();
@@ -257,9 +257,7 @@ export function AgentEditor({ agent, isNew = false }: AgentEditorProps) {
     engineModel: values.engineModel,
     model: values.model,
   });
-  const dept = values.department
-    ? { id: values.department, name: departments.name(values.department) }
-    : undefined;
+  const depts = values.departments.map((id) => ({ id, name: departments.name(id) }));
 
   const duplicate = () => {
     const base = agent.name ?? agent.id;
@@ -421,7 +419,7 @@ export function AgentEditor({ agent, isNew = false }: AgentEditorProps) {
               thinking: td("thinkingChip", { level: values.thinking }),
               engine: globalEngineBadge.label,
             }}
-            department={isNew ? undefined : dept}
+            departments={isNew ? undefined : depts}
             dirty={dirty}
             engineBadge={globalEngineBadge}
             fileName={fileName}

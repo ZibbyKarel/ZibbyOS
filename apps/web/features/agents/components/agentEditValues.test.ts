@@ -23,6 +23,22 @@ describe("dirtySections", () => {
   });
 });
 
+describe("departments", () => {
+  it("round-trips the whole list and defaults to dev", () => {
+    expect(toFormValues(AGENT).departments).toEqual(["dev"]);
+    const multi: Agent = { ...AGENT, departments: ["dev", "qa"] };
+    const values = toFormValues(multi);
+    expect(values.departments).toEqual(["dev", "qa"]);
+    expect(applyFormValues(multi, { ...values, departments: ["qa", "sec"] }).departments).toEqual([
+      "qa",
+      "sec",
+    ]);
+    expect(dirtySections(toFormValues(multi), { ...values, departments: ["dev"] })).toEqual([
+      "identity",
+    ]);
+  });
+});
+
 describe("applyFormValues", () => {
   it("leaves absent advanced fields out", () => {
     const out = applyFormValues(AGENT, toFormValues(AGENT));

@@ -28,7 +28,7 @@ const agent = (id: string, department: string | undefined, glyph?: string): Agen
   id,
   instructions: "x",
   name: id,
-  ...(department ? { department } : {}),
+  ...(department ? { departments: department.split(",") } : {}),
   ...(glyph ? { glyph } : {}),
 });
 

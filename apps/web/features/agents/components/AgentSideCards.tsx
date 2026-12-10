@@ -18,6 +18,7 @@ import { type Category, MODEL_TIERS, type ModelTier } from "@zibby/contracts";
 import {
   type Control,
   Controller,
+  FormMultiSelect,
   FormSegmentPicker,
   FormSelect,
   FormTextArea,
@@ -137,12 +138,11 @@ export function IdentityCard({
           options={categoryOptions}
           size="xs"
         />
-        <FormSelect<string, AgentEditValues>
+        <FormMultiSelect<string, AgentEditValues>
           label={t("fields.department")}
-          name="department"
+          name="departments"
           options={departments.list.map((s) => ({ value: s.id, label: s.name }))}
           placeholder={t("departmentPlaceholder")}
-          size="xs"
         />
         <FormSelect<string, AgentEditValues>
           label={t("fields.icon")}

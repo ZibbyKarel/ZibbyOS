@@ -27,7 +27,8 @@ export interface AgentHeroProps {
   fileName: string;
   /** The job title ("Code reviewer"). */
   role?: string;
-  department?: { id: string; name: string };
+  /** Every owning department, each a link to its page. */
+  departments?: { id: string; name: string }[];
   avatar?: string;
   engineBadge: Required<Pick<EngineBadgeProps, "engine" | "label">>;
   /** The three chips: model tier, thinking, engine. */
@@ -49,7 +50,7 @@ export function AgentHero({
   title,
   fileName,
   role,
-  department,
+  departments,
   avatar,
   engineBadge,
   chips,
@@ -93,10 +94,11 @@ export function AgentHero({
                 ) : (
                   <Stack wrap align="center" direction="row" gap="100">
                     {role && <span>{role}</span>}
-                    {role && department && <span>·</span>}
-                    {department && (
+                    {role && departments?.length ? <span>·</span> : null}
+                    {departments?.map((department) => (
                       <TextLink
                         href={`/workforce/departments/${department.id}`}
+                        key={department.id}
                         linkComponent={Link as SubNavLinkComponent}
                       >
                         <Stack inline align="center" as="span" direction="row" gap="50">
@@ -104,7 +106,7 @@ export function AgentHero({
                           {department.name}
                         </Stack>
                       </TextLink>
-                    )}
+                    ))}
                   </Stack>
                 )}
               </Typography>

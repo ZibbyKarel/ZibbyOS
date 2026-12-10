@@ -31,8 +31,8 @@ export type AgentEditValues = {
   engineModel: string;
   category: string;
   instructions: string;
-  /** NS2 F1: the department that owns this agent (write-required by the API). */
-  department: DepartmentId;
+  /** NS2 F1: the departments that own this agent (at least one; the API requires one). */
+  departments: DepartmentId[];
   /** The agent's own approval-gate rules (frontmatter `gates`). */
   gates: GateRuleInput[];
   /** Ids of linked global catalog rules (frontmatter `gateRuleIds`). */
@@ -55,7 +55,7 @@ export type AgentSection = "instructions" | "identity" | "routing" | "engine" | 
 
 const SECTION_FIELDS: Record<AgentSection, ReadonlyArray<keyof AgentEditValues>> = {
   instructions: ["instructions"],
-  identity: ["name", "displayName", "title", "category", "department", "glyph"],
+  identity: ["name", "displayName", "title", "category", "departments", "glyph"],
   routing: ["description"],
   engine: ["model", "thinking", "engine", "engineModel"],
   tools: ["tools", "optionalTools", "plugins", "risk", "requiresApproval"],
@@ -84,7 +84,7 @@ export function toFormValues(agent: Agent): AgentEditValues {
     engineModel: agent.engineModel ?? "",
     category: agent.category ?? "",
     instructions: agent.instructions,
-    department: agent.departments?.[0] ?? "dev",
+    departments: agent.departments?.length ? [...agent.departments] : ["dev"],
     gates: agent.gates ?? [],
     gateRuleIds: agent.gateRuleIds ?? [],
     optionalTools: agent.optionalTools ?? [],
@@ -120,7 +120,7 @@ export function applyFormValues(agent: Agent, values: AgentEditValues): Agent {
     engineModel: values.engine === "opencode" ? values.engineModel || undefined : undefined,
     category: values.category || undefined,
     instructions: values.instructions,
-    departments: [values.department],
+    departments: values.departments,
     gates: values.gates,
     gateRuleIds: values.gateRuleIds,
     risk: values.risk || undefined,
@@ -143,7 +143,7 @@ export function frontmatterPreview(v: AgentEditValues): string {
     ...scalar("name", v.name),
     ...scalar("displayName", v.displayName),
     ...scalar("title", v.title),
-    ...scalar("department", v.department),
+    ...list("departments", v.departments),
     ...scalar("category", v.category),
     ...scalar("model", v.model),
     ...scalar("thinking", v.thinking),

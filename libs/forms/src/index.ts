@@ -9,6 +9,8 @@ export { FormFilePicker } from "./FormFilePicker";
 export type { FormFilePickerProps } from "./FormFilePicker";
 export { FormMarkdownEditor } from "./FormMarkdownEditor";
 export type { FormMarkdownEditorProps } from "./FormMarkdownEditor";
+export { FormMultiSelect } from "./FormMultiSelect";
+export type { FormMultiSelectProps } from "./FormMultiSelect";
 export { FormSegmentPicker } from "./FormSegmentPicker";
 export type { FormSegmentPickerProps } from "./FormSegmentPicker";
 export { FormSelect } from "./FormSelect";
