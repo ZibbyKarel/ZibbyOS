@@ -15,13 +15,14 @@ export interface ResolvedSkill {
  * The one resolver behind every skill injection (workflow phases, agent runs,
  * chat): `SkillId[]` → ordered `{name, body}` list, own and external skills alike.
  * An unknown id throws `SkillNotFoundError` — a skill is never silently skipped.
+ * A repeated id is injected once, at its first position.
  */
 export async function resolveSkills(
   store: Pick<SkillsStorageService, "get" | "externalFolder">,
   ids: readonly string[] | undefined,
 ): Promise<ResolvedSkill[]> {
   const found: Skill[] = [];
-  for (const id of ids ?? []) found.push(await store.get(id));
+  for (const id of new Set(ids)) found.push(await store.get(id));
   return found.map((skill) => {
     const dir = skill.source ? store.externalFolder(skill.id) : undefined;
     return {

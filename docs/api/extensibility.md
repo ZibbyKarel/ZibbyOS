@@ -174,7 +174,7 @@ detail page is read-only: "Zkontrolovat aktualizace" runs the single sync and
 
 ## Skill storage layout
 
-Own skills live at `<recipes>/skills/<id>/SKILL.md` (Claude Code skill layout; the folder may hold references/scripts, and deleting a skill removes the folder). On-disk frontmatter: `name` = the id, `title` = display name, `description`, plus `glyph`/`category`/`requires_approval`/`risk`; the API `Skill` keeps `name` (display) and `desc`, mapped on read/write. The old flat `skills/<id>.md` is no longer read. All skill injection (workflow phases, agent task targets, chat `skillIds`) goes through `apps/api/src/skills/resolve-skills.ts` (own + external, unknown id = `SkillNotFoundError`).
+Own skills live at `<recipes>/skills/<id>/SKILL.md` (Claude Code skill layout; the folder may hold references/scripts, and deleting a skill removes the folder). On-disk frontmatter: `name` = the id, `title` = display name, `description`, plus `glyph`/`category`/`requires_approval`/`risk`; the API `Skill` keeps `name` (display) and `desc`, mapped on read/write. The old flat `skills/<id>.md` is no longer read. All skill injection (workflow phases, agent task targets, chat `skillIds`) goes through `apps/api/src/skills/resolve-skills.ts` (own + external, unknown id = `SkillNotFoundError`, a repeated id is injected once at its first position).
 
 ## Data directories / env knobs
 
