@@ -138,10 +138,16 @@ export class GoalMessageService implements OnModuleInit, ResumableRunner, GoalFa
     }
   }
 
-  /** The Autopilot place of an instance (`_` → global): shared by every per-place level. */
+  /** The Autopilot place of an instance (`_` → global), with the project's own team. */
   async placeOf(instanceKey: string): Promise<AutopilotLocation> {
     if (instanceKey === "_") return {};
-    return prLocationOf(this.projects, this.resolvedProjects, instanceKey);
+    const project = await this.projects.get(instanceKey).catch(() => null);
+    return prLocationOf(
+      this.projects,
+      this.resolvedProjects,
+      instanceKey,
+      project?.teamId ?? undefined,
+    );
   }
 
   // ---- the action ----

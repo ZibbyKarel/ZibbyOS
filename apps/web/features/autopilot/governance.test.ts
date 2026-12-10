@@ -183,18 +183,18 @@ describe("effectiveCapability", () => {
     teams: { devrel: { autoReview: "auto" as const, autoFixCi: "auto" as const } },
     projects: {},
   };
-  it("a team inherits its company; a project skips the team", () => {
+  it("a team inherits its company; a project resolves through its team", () => {
     expect(effectiveCapability(automation, chainOf(tree, "team:devrel"), "autoReview")).toEqual({
       level: "auto",
       from: "team:devrel",
     });
     expect(effectiveCapability(automation, chainOf(tree, "project:cms4"), "autoReview")).toEqual({
-      level: "semi",
-      from: "company:shoptet",
+      level: "auto",
+      from: "team:devrel",
     });
     expect(effectiveCapability(automation, chainOf(tree, "project:cms4"), "autoFixCi")).toEqual({
-      level: "manual",
-      from: "root",
+      level: "auto",
+      from: "team:devrel",
     });
   });
 });

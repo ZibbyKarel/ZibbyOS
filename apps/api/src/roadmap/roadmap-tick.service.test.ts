@@ -138,13 +138,13 @@ describe("RoadmapTickService", () => {
     expect(gate.autoPickup).toHaveBeenCalledWith("acme");
   });
 
-  it("the project's team toggle is never applied: several teams work in one project", async () => {
+  it("the project's own team toggle applies (project > team > company)", async () => {
     await store.writeConfig("acme", {});
     teamToggles = { "team-1": { autoImplement: true } };
 
     await makeTick().tick();
 
-    expect(gate.autoPickup).not.toHaveBeenCalled();
+    expect(gate.autoPickup).toHaveBeenCalledWith("acme");
   });
 
   it("a company override applies to its project", async () => {

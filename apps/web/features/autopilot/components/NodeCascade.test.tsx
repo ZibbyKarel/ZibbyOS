@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AutonomyActions, AutopilotAutomation, AutopilotMode } from "@zibby/contracts";
+import type { AutonomyActions, AutopilotAutomation } from "@zibby/contracts";
 import { CascadeMatrixTestId, LevelChipTestId } from "@zibby/design-system";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildGovernanceTree, chainOf } from "../governance";
@@ -30,14 +30,13 @@ const onAutomation = vi.fn();
 const onResetAll = vi.fn();
 const onSelect = vi.fn();
 
-const show = (nodeId: string, mode: AutopilotMode = "auto") =>
+const show = (nodeId: string) =>
   renderAutonomy(
     <NodeCascade
       actions={actions}
       automation={automation}
       belowCount={7}
       chain={chainOf(tree, nodeId)}
-      mode={mode}
       onActions={onActions}
       onAutomation={onAutomation}
       onResetAll={onResetAll}
@@ -108,14 +107,15 @@ describe("NodeCascade on a project", () => {
     expect(screen.getByTestId(CascadeMatrixTestId.Inherit)).toHaveTextContent("Dědit · Web: Ručně");
   });
 
-  it("skips the team column for a capability on a project", () => {
-    expect(chipOf(cell("autoReview", "team:t1"))).toBeNull();
-    expect(within(cell("autoReview", "team:t1")).queryByRole("button")).toBeNull();
+  it("a capability on a project resolves through its team: the rightmost value applies", () => {
+    expect(chipOf(cell("autoReview", "company:c1"))).toHaveAttribute("data-struck", "true");
+    expect(chipOf(cell("autoReview", "team:t1"))).toHaveAttribute("data-level", "semi");
+    expect(within(cell("autoReview", "team:t1")).getByRole("button")).toBeTruthy();
     expect(
       within(screen.getByTestId(`${CascadeMatrixTestId.Result}-autoReview`)).getByTestId(
         LevelChipTestId.Root,
       ),
-    ).toHaveAttribute("data-level", "auto");
+    ).toHaveAttribute("data-level", "semi");
     // the root is not editable for capabilities either
     expect(within(cell("autoReview", "root")).queryByRole("button")).toBeNull();
   });
@@ -123,25 +123,6 @@ describe("NodeCascade on a project", () => {
   it("says everything is inherited when the project sets nothing", () => {
     expect(screen.getByTestId(NodeCascadeTestId.Empty)).toHaveTextContent("Vše se dědí.");
     expect(screen.queryByTestId(NodeCascadeTestId.ResetAll)).toBeNull();
-  });
-});
-
-describe("NodeCascade capped by the mode", () => {
-  const result = (row: string) =>
-    within(screen.getByTestId(`${CascadeMatrixTestId.Result}-${row}`)).getByTestId(
-      LevelChipTestId.Root,
-    );
-
-  it("a work cell of auto under mode semi applies semi", () => {
-    show("project:p1", "semi");
-    expect(result("autoReview")).toHaveAttribute("data-level", "semi");
-  });
-
-  it("mode manual caps work to manual but leaves actions alone", () => {
-    show("project:p1", "manual");
-    expect(result("autoReview")).toHaveAttribute("data-level", "manual");
-    expect(result("merge")).toHaveAttribute("data-level", "manual");
-    expect(result("deploy")).toHaveAttribute("data-level", "auto");
   });
 });
 

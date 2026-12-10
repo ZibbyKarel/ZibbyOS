@@ -9,32 +9,27 @@ import {
   Grid,
   ListHeader,
   type ListHeaderTone,
-  ListSection,
   ListToolbar,
   type ListToolbarChip,
   Stack,
 } from "@zibby/design-system";
 import type { Route } from "next";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { PageContainer } from "../../../components/PageContainer/PageContainer";
 import { useEngineBadge } from "../../ai-providers";
-import { useDepartmentLookup } from "../../departments/useDepartmentLookup";
 import { registryHref } from "../../registries/registryKinds";
 import { useRunsQuery } from "../../runs";
 import { useWorkflowsQuery } from "../../workflows/queries";
 import { agentMatches, agentPresence, agentWeekStats } from "../agentListModel";
 import { workflowsUsingAgent } from "../components/agentWorkflows";
 import { AgentPortraitCard } from "../components/AgentPortraitCard";
-import { groupAgentsByDepartment } from "../components/groupAgentsByDepartment";
 import { useAgentsQuery } from "../queries";
 import { useUrlSearch } from "../../useUrlParam";
 
 export enum AgentsScreenTestId {
-  /** Suffixed with the department id, or `none` for the trailing section. */
-  Section = "agents-screen-section",
   Skeletons = "agents-screen-skeletons",
   Empty = "agents-screen-empty",
   NoMatch = "agents-screen-no-match",
@@ -43,12 +38,10 @@ export enum AgentsScreenTestId {
 
 const ENGINE_ORDER = ["claude", "openai", "opencode"] as const;
 
-/** `/workforce/agents`: department-grouped portrait cards with live status, filter chips and search. */
+/** `/workforce/agents`: portrait cards with live status, filter chips and search. */
 export function AgentsScreen() {
   const t = useTranslations("agents");
-  const locale = useLocale();
   const router = useRouter();
-  const departments = useDepartmentLookup();
   const engineBadge = useEngineBadge();
   const tEngine = useTranslations("aiEngine.badge");
   const query = useAgentsQuery();
@@ -95,15 +88,13 @@ export function AgentsScreen() {
   const filtered = (agents ?? []).filter(
     (a) => (engine === "all" || engineOf(a) === engine) && agentMatches(a, search),
   );
-  const sections = groupAgentsByDepartment(filtered, [...departments.list], locale);
 
   const working = [...live.values()].filter((l) => l.presence === "working").length;
   const failing = [...live.values()].filter((l) => l.presence === "error").length;
   const count: ListHeaderTone[] = [];
   if (agents) {
-    const deptCount = new Set(agents.flatMap((a) => a.departments ?? [])).size;
     count.push({
-      text: t("list.count", { count: agents.length, depts: Math.max(1, deptCount) }),
+      text: t("list.count", { count: agents.length }),
       tone: "plain",
     });
     if (working > 0) count.push({ text: t("list.working", { count: working }), tone: "run" });
@@ -131,7 +122,7 @@ export function AgentsScreen() {
         title={t("emptyTitle")}
       />
     );
-  } else if (sections.length === 0) {
+  } else if (filtered.length === 0) {
     body = (
       <EmptyState
         body={t("list.noMatchBody")}
@@ -142,39 +133,19 @@ export function AgentsScreen() {
     );
   } else {
     body = (
-      <Stack gap="300">
-        {sections.map(({ departmentId, agents: inSection }) => {
-          const department = departmentId ? departments.get(departmentId) : undefined;
-          return (
-            <Container
-              data-testid={`${AgentsScreenTestId.Section}-${departmentId ?? "none"}`}
-              key={departmentId ?? "none"}
-            >
-              <ListSection
-                code={department?.code}
-                count={inSection.length}
-                icon={department ? undefined : "users"}
-                title={department?.name ?? t("noDepartment")}
-              >
-                <Grid cols={2} gap="150" lg={4} md={3}>
-                  {inSection.map((agent) => (
-                    <AgentPortraitCard
-                      agent={agent}
-                      department={department}
-                      key={agent.id}
-                      onOpen={(a) => router.push(registryHref("agents", a.id) as Route)}
-                      presence={live.get(agent.id)?.presence ?? "idle"}
-                      stats={runsPending ? undefined : agentWeekStats(runs, agent.id, now)}
-                      task={live.get(agent.id)?.task}
-                      workflowCount={workflowsUsingAgent(workflows, agent).length}
-                    />
-                  ))}
-                </Grid>
-              </ListSection>
-            </Container>
-          );
-        })}
-      </Stack>
+      <Grid cols={2} gap="150" lg={4} md={3}>
+        {filtered.map((agent) => (
+          <AgentPortraitCard
+            agent={agent}
+            key={agent.id}
+            onOpen={(a) => router.push(registryHref("agents", a.id) as Route)}
+            presence={live.get(agent.id)?.presence ?? "idle"}
+            stats={runsPending ? undefined : agentWeekStats(runs, agent.id, now)}
+            task={live.get(agent.id)?.task}
+            workflowCount={workflowsUsingAgent(workflows, agent).length}
+          />
+        ))}
+      </Grid>
     );
   }
 

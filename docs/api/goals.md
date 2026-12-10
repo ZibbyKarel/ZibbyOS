@@ -97,8 +97,8 @@ stopped, the instance goes `waiting` with `limitedUntil` (the window's reset) an
 run happens before then, whatever changes. An operator wake or resume clears it.
 
 **Autonomy ("starting and deciding goals", `autoDecideGoals`).** Every instance runs under the
-effective `autoDecideGoals` at its place (the lower of the Autopilot mode and the project > company
-cell; no cell = `manual`; a `_` instance has no place, so it takes the highest `autoDecideGoals` cell anywhere in the table, mode-capped: `AutopilotService.levelsAnywhere()`), read by
+effective `autoDecideGoals` at its place (the lower of the Autopilot mode and the project > team > company
+cell, the team being the project's own `teamId`; no cell = `manual`; a `_` instance has no place, so it takes the highest `autoDecideGoals` cell anywhere in the table, mode-capped: `AutopilotService.levelsAnywhere()`), read by
 `GoalMessageService.goalStartLevel` with the same place helper as `autoCommunicate`. It fails
 closed: an unreadable project, a missing service or an unknown level is `manual`. Pause wins
 over all of it.

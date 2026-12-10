@@ -184,18 +184,16 @@ export const ownCapability = (automation: AutopilotAutomation, n: GovNode, key: 
   n.kind === "root" ? undefined : automation[BUCKET[n.kind]]?.[n.refId]?.[key];
 
 /**
- * A capability's level: manual (the implicit root) ← company ← team ← project, nearest wins. A
- * project skips the team (`docs/api/autopilot.md`: `Project.teamId` never picks the team level).
+ * A capability's level: manual (the implicit root) ← company ← team ← project, nearest wins, along
+ * the same path as an action (a project resolves through its own team).
  */
 export function effectiveCapability(
   automation: AutopilotAutomation,
   chain: GovNode[],
   key: AutomationKey,
 ): Effective {
-  const project = chain.at(-1)?.kind === "project";
   let out: Effective = { level: "manual", from: "root" };
-  for (const n of chain) {
-    if (project && n.kind === "team") continue;
+  for (const n of actionPath(chain)) {
     const v = ownCapability(automation, n, key);
     if (v) out = { level: v, from: n.id };
   }

@@ -107,7 +107,6 @@ export function AutonomyScreen() {
 
   const actions = status?.actions ?? NO_ACTION_OVERRIDES;
   const automation = status?.automation ?? EMPTY_AUTOMATION;
-  const mode = status?.mode ?? "manual";
   const tree = useMemo(
     () => buildGovernanceTree(companies, teams, projects),
     [companies, teams, projects],
@@ -328,7 +327,6 @@ export function AutonomyScreen() {
                     belowCount={belowCount}
                     chain={chain}
                     key={node.id}
-                    mode={mode}
                     onActions={onActions}
                     onAutomation={onAutomation}
                     onResetAll={onResetAll}

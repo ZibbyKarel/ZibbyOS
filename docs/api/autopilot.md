@@ -38,8 +38,9 @@ Dědit / Ručně / Poloautomat / Automat (the root has no Dědit) with the inher
 a „Jen přepsané“ filter, the push branches on the root's push row and the Běží / Pozastaveno
 switch in the header. Every change saves at once (toast with undo); a raise without the operator
 token is refused (401). A project nests under its team when that team is in its company; a
-project on another company's team still resolves its actions through that team, as the engine
-does. The Gates page is a read-only overview of the computed rules. `ApprovalNotifier`
+project on another company's team still resolves its actions and capabilities through that team,
+as the engine does. The result column („Platí“) is the rightmost set value, not capped by the mode
+(the header pill shows the mode). The Gates page is a read-only overview of the computed rules. `ApprovalNotifier`
 pops a system notification for every new approval (`approval-requested` activity event).
 
 ## State
@@ -112,10 +113,10 @@ approvals sit under the `communication` scope and are never auto-approved; `auto
 `channel` reply resolves at the item's project (with its company), or the integration's company.
 A personal account's item that is only text-matched to a project it does not serve has no place
 (manual): inbound text borrows neither the company's nor the project's cells.
-`Project.teamId` never picks the team level: several teams work in one project. Only the PR
-automation applies team cells, at the PR's own teams (`docs/api/inbox.md`); the roadmap tick
-and channel replies resolve at project > company. A project place always carries its
-company (and, in the PR automation, the PR's team), so for a PR of several teams there is one
+A project place carries its company and its own `Project.teamId`, so the roadmap tick, channel
+replies and the goal engine resolve at project > team > company, as the `/governance/autonomy`
+cascade shows it. The PR automation instead uses the PR's own teams (`docs/api/inbox.md`): a PR
+matching none of the operator's teams gets no team cell, and for a PR of several teams there is one
 place per team, each with the same `projectId`: a project `manual` beats every team `auto`. A review or address-comments task the PR
 automation starts is stamped with the places it resolved at (`prReview.autopilotAt` /
 `prAddressComments.autopilotAt`: one `{ companyId, teamId, projectId }` per team of the PR, or

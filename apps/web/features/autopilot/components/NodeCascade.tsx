@@ -2,7 +2,6 @@
 
 import {
   AUTOMATION_KEYS,
-  AUTOMATION_LEVEL_RANK,
   AUTONOMY_ACTIONS,
   AUTONOMY_ACTION_GROUPS,
   AUTONOMY_ACTION_IDS,
@@ -11,7 +10,6 @@ import {
   type AutonomyActionId,
   type AutonomyActions,
   type AutopilotAutomation,
-  type AutopilotMode,
 } from "@zibby/contracts";
 import {
   Button,
@@ -58,8 +56,6 @@ export interface NodeCascadeProps {
   chain: GovNode[];
   actions: AutonomyActions;
   automation: AutopilotAutomation;
-  /** ZIBBY's mode: a capability acts at the lower of this and its cell. */
-  mode: AutopilotMode;
   /** How many own settings all nodes below the root have together (root summary). */
   belowCount: number;
   onActions: (next: AutonomyActions, message: string) => void;
@@ -78,13 +74,10 @@ interface RowSpec {
   /** What the Všude column shows: the built-in or default for an action, a fixed manual for work. */
   rootValue: AutomationLevel;
   start: AutomationLevel;
-  /** Columns that take no part (the root for a capability, a project's team). */
+  /** Columns that take no part (the root for a capability). */
   skip: (n: GovNode) => boolean;
   pick: (n: GovNode, level: AutomationLevel | undefined, message: string) => void;
 }
-
-const lowerOf = (a: AutomationLevel, b: AutomationLevel): AutomationLevel =>
-  AUTOMATION_LEVEL_RANK[b] < AUTOMATION_LEVEL_RANK[a] ? b : a;
 
 /**
  * The selected node as a cascade: one column per node on its chain (Všude → company → team →
@@ -96,7 +89,6 @@ export function NodeCascade({
   chain,
   actions,
   automation,
-  mode,
   belowCount,
   onActions,
   onAutomation,
@@ -110,7 +102,6 @@ export function NodeCascade({
   const node = chain.at(-1);
   if (!node) return null;
   const isRoot = node.kind === "root";
-  const isProject = node.kind === "project";
   const nameOf = (n: GovNode) => (n.kind === "root" ? t("gov.root") : n.label);
   const own = overrideCount(node, actions, automation);
 
@@ -130,10 +121,11 @@ export function NodeCascade({
     label: t(key),
     ceiling: false,
     own: (n) => ownCapability(automation, n, key),
-    result: lowerOf(effectiveCapability(automation, chain, key).level, mode),
+    // The stored cell, not capped by ZIBBY's mode (the top bar shows the mode).
+    result: effectiveCapability(automation, chain, key).level,
     rootValue: "manual",
     start: "manual",
-    skip: (n) => n.kind === "root" || (isProject && n.kind === "team"),
+    skip: (n) => n.kind === "root",
     pick: (n, level, message) => onAutomation(setCapability(automation, n, key, level), message),
   });
 

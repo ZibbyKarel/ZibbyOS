@@ -805,7 +805,7 @@
       "section": "Workforce",
       "all": "All",
       "newAgent": "New agent",
-      "count": "{count, plural, one {# agent} other {# agents}} in {depts, plural, one {# department} other {# departments}}",
+      "count": "{count, plural, one {# agent} other {# agents}}",
       "working": "{count} working",
       "failing": "{count, plural, one {# error} other {# errors}}",
       "searchPlaceholder": "Search agent or tool",

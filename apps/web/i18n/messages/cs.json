@@ -805,7 +805,7 @@
       "section": "Pracovníci",
       "all": "Vše",
       "newAgent": "Nový agent",
-      "count": "{count, plural, one {# agent} few {# agenti} other {# agentů}} {depts, plural, one {v # oddělení} other {ve # odděleních}}",
+      "count": "{count, plural, one {# agent} few {# agenti} other {# agentů}}",
       "working": "{count} pracuje",
       "failing": "{count, plural, one {# chyba} few {# chyby} other {# chyb}}",
       "searchPlaceholder": "Hledat agenta nebo nástroj",

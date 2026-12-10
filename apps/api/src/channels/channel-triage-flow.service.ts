@@ -630,9 +630,8 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
 
   /**
    * Where a reply acts for autopilot: the item's project (with its company), else the account's
-   * company (none for a personal account = global levels only). Never the project's team —
-   * several teams work in one project, so its team toggles would cover every other team's
-   * messages. A personal account's item attributed to a project it does NOT serve (text
+   * company (none for a personal account = global levels only), with the project's own team
+   * between them (project > team > company). A personal account's item attributed to a project it does NOT serve (text
    * match only) stays at global levels: inbound text must never borrow a company's autonomy.
    */
   private async autopilotLocation(
@@ -651,7 +650,11 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
     }
     // Only past the personal-account check: inbound text never borrows a project's autonomy either.
     const company = await this.resolved.resolveCompany(project).catch(() => undefined);
-    return { companyId: company?.id, projectId: project.id };
+    return {
+      companyId: company?.id,
+      ...(project.teamId ? { teamId: project.teamId } : {}),
+      projectId: project.id,
+    };
   }
 
   /**
