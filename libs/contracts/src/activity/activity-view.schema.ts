@@ -118,6 +118,9 @@ export const ACTIVITY_GROUP_OF: Record<ActivityKind, ActivityGroup> = {
   // other gate decisions.
   "autopilot-action": "approvals",
   "autopilot-changed": "approvals",
+  // Initiative engine I1: findings and the budget stop read with the other watcher discoveries.
+  "initiative-finding": "integrations",
+  "initiative-budget-exhausted": "integrations",
   // A 5xx API failure — its own group so the operator can hide/group it.
   "api-error": "errors",
 };

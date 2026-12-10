@@ -1,7 +1,13 @@
+import {
+  BRIEFING_ALERTS_MAX,
+  INITIATIVE_SEVERITY_RANK,
+  InitiativeSeveritySchema,
+} from "@zibby/contracts";
 import type {
   ActivityEntry,
   Approval,
   Briefing,
+  BriefingAlert,
   BriefingDepartmentLine,
   BriefingDidItem,
   BriefingEngagement,
@@ -12,6 +18,7 @@ import type {
   Goal,
   GoalState,
   LoopRun,
+  Proposal,
   ScheduledTask,
   WorkflowRun,
 } from "@zibby/contracts";
@@ -77,6 +84,8 @@ export interface BriefingInput {
   reminders?: string[];
   /** goals-mandates — enabled goals: parked instances are needs-you, active ones watched. */
   goals?: GoalWithState[];
+  /** Open system proposals (`ProposalsService.list`) — each a needs-you decision. */
+  proposals?: Proposal[];
 }
 
 /** Activity kinds that count as "ZIBBY did this for you". */
@@ -132,7 +141,9 @@ export function assembleBriefing(input: BriefingInput): Briefing {
     input.ciStatuses ?? [],
     input.goals ?? [],
     input.todoRuns ?? [],
+    input.proposals ?? [],
   );
+  const { alerts, alertsMore } = buildAlerts(input.activity);
   const didForYou = buildDidForYou(input.activity);
   const watching = buildWatching(
     input.channelItems,
@@ -188,6 +199,45 @@ export function assembleBriefing(input: BriefingInput): Briefing {
       : {}),
     ...(personalAgenda.length > 0 ? { personalAgenda } : {}),
     ...(input.reminders && input.reminders.length > 0 ? { reminders: input.reminders } : {}),
+    ...(alerts.length > 0 ? { alerts } : {}),
+    ...(alertsMore > 0 ? { alertsMore } : {}),
+  };
+}
+
+/**
+ * Initiative engine alerts (Tier 2: reported): the `initiative-finding` entries since the cursor
+ * the engine marked `decision: "alert"` (at/above the item's minSeverity), most severe first, then
+ * newest; capped at {@link BRIEFING_ALERTS_MAX} with the rest counted. The summary is the entry's,
+ * which the engine composes from validated fields only. Pure.
+ */
+export function buildAlerts(activity: ActivityEntry[]): {
+  alerts: BriefingAlert[];
+  alertsMore: number;
+} {
+  const all: BriefingAlert[] = [];
+  const at = new Map<BriefingAlert, string>();
+  for (const e of activity) {
+    if (e.kind !== "initiative-finding" || e.refs.decision !== "alert" || !e.refs.noteId) continue;
+    const severity = InitiativeSeveritySchema.safeParse(e.refs.status);
+    if (!severity.success) continue;
+    const alert: BriefingAlert = {
+      kind: "initiative-finding",
+      severity: severity.data,
+      summary: e.summary,
+      noteId: e.refs.noteId,
+      ...(e.refs.projectId ? { projectId: e.refs.projectId } : {}),
+    };
+    at.set(alert, e.at);
+    all.push(alert);
+  }
+  all.sort(
+    (a, b) =>
+      INITIATIVE_SEVERITY_RANK[b.severity] - INITIATIVE_SEVERITY_RANK[a.severity] ||
+      (at.get(b) ?? "").localeCompare(at.get(a) ?? ""),
+  );
+  return {
+    alerts: all.slice(0, BRIEFING_ALERTS_MAX),
+    alertsMore: Math.max(0, all.length - BRIEFING_ALERTS_MAX),
   };
 }
 
@@ -242,6 +292,7 @@ function buildNeedsYou(
   ciStatuses: CiStatus[],
   goals: GoalWithState[],
   todoRuns: WorkflowRun[],
+  proposals: Proposal[],
 ): BriefingNeedsYouItem[] {
   const fromApprovals: BriefingNeedsYouItem[] = approvals.map((a) => ({
     kind: "approval",
@@ -333,8 +384,22 @@ function buildNeedsYou(
         ]
       : [],
   );
+  // An open system proposal is a pending decision too. Dated by `createdAt`: `lastSeenAt` moves on
+  // every producer run and would float an old proposal above a fresh approval.
+  // An agent-factory proposal waits behind its own approval, already listed above: skip it.
+  const listed = new Set(approvals.map((a) => a.id));
+  const fromProposals: BriefingNeedsYouItem[] = proposals
+    .filter((p) => !(p.provenance.approvalId && listed.has(p.provenance.approvalId)))
+    .map((p) => ({
+      kind: "proposal" as const,
+      id: p.id,
+      summary: `proposal: ${p.editedText ?? p.text}`,
+      at: p.createdAt,
+      refs: { itemId: p.id },
+    }));
   return [
     ...fromApprovals,
+    ...fromProposals,
     ...fromParked,
     ...fromParkedLoops,
     ...fromDeadLetter,
@@ -435,12 +500,14 @@ export function deterministicHeadline(needsYou: BriefingNeedsYouItem[]): string 
   const redCi = needsYou.filter((n) => n.kind === "ci-red").length;
   const goals = needsYou.filter((n) => n.kind === "goal").length;
   const todos = needsYou.filter((n) => n.kind === "todo").length;
+  const proposals = needsYou.filter((n) => n.kind === "proposal").length;
   const parts: string[] = [];
   if (approvals > 0) parts.push(`${approvals} ${plural(approvals, "approval", "approvals")}`);
   if (parked > 0) parts.push(`${parked} parked ${plural(parked, "run", "runs")}`);
   if (redCi > 0) parts.push(`${redCi} red CI`);
   if (goals > 0) parts.push(`${goals} parked ${plural(goals, "goal", "goals")}`);
   if (todos > 0) parts.push(`${todos} ${plural(todos, "run", "runs")} with manual steps`);
+  if (proposals > 0) parts.push(`${proposals} ${plural(proposals, "proposal", "proposals")}`);
   const n = needsYou.length;
   const verb = n === 1 ? "needs" : "need";
   return `${n} ${plural(n, "thing", "things")} ${verb} you — ${parts.join(", ")}.`;
@@ -559,6 +626,13 @@ export function renderBriefingMarkdown(briefing: Briefing): string {
   if (briefing.reminders && briefing.reminders.length > 0) {
     lines.push("", "## Připomínky");
     for (const item of briefing.reminders) lines.push(`- ${item}`);
+  }
+
+  if (briefing.alerts && briefing.alerts.length > 0) {
+    lines.push("", "## Alerts");
+    for (const a of briefing.alerts)
+      lines.push(`- **${a.severity}** — ${a.summary} ([[${a.noteId}]])`);
+    if (briefing.alertsMore) lines.push(`- +${briefing.alertsMore} more in the vault`);
   }
 
   return `${lines.join("\n")}\n`;

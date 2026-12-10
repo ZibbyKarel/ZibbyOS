@@ -94,6 +94,12 @@ of `generate`:
      A `done` workflow run that finished inside the window and carries `operatorTodos`
      is a `kind: "todo"` item (id = workflow run id, refs `{ runRef, workflowId }`) listing
      the manual steps it left; the headline counts them as "N run(s) with manual steps".
+     Every open, unexpired system proposal (`ProposalsService.list`, `@Optional()`, fail-soft)
+     is a `kind: "proposal"` item (id and `refs.itemId` = the proposal id, summary
+     `proposal: <editedText ?? text>`, dated by `createdAt` so an old proposal never floats
+     above a fresh approval); the headline counts them as "N proposal(s)". Needs-you is the one
+     read view of every pending decision, so an open proposal keeps `nothingNeedsYou` false
+     until it is decided or expires (30 days).
    - **`didForYou`** — the last 10 activity entries of kinds that count as "ZIBBY
      did this for you" (`task-outcome`, `channel-reply`, `run-finished`,
      `workflow-finished`, `approval-approved`, `self-api-write`, `skill-updated`,
@@ -112,6 +118,11 @@ of `generate`:
      health from the gathered statuses). Strictly additive — old briefings omit
      the key, and a failed department read assembles the briefing without it.
      Rendered as its own `## Departments` block in the vault note.
+   - **`alerts`** (optional) — Initiative engine findings ([initiative.md](./initiative.md)):
+     the `initiative-finding` activity entries since the cursor with `refs.decision: "alert"`,
+     as `{ kind: "initiative-finding", severity, summary, noteId, projectId? }`, at most 5,
+     most severe first then newest; `alertsMore` counts the rest. Reported, never a push.
+     Rendered as `## Alerts` after `## Counts`.
      A deterministic, English headline (`deterministicHeadline`) is always computed as
      the fallback — "Nothing needs you." when `needsYou` is empty, otherwise a count
      summary by kind.

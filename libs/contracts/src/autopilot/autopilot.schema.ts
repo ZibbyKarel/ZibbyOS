@@ -42,7 +42,10 @@ export type AutopilotScopeKey = keyof AutopilotScope;
  * starts nothing (channel items arrive on their own). `autoDecideGoals` ("starting and deciding
  * goals") is read by the goal engine: `manual` = an enabled goal starts nothing on its own,
  * `semi` = it starts tasks and loops, outward actions wait for the operator, `auto` = it also acts
- * outward within its ceiling and budget.
+ * outward within its ceiling and budget. `initiative` is read by the Initiative engine (I1 read-only
+ * watchlist): `manual` = it observes nothing, `semi` and `auto` both = observe the watchlist and
+ * report findings (there is nothing to approve in I1). It has no place of its own: the engine reads
+ * the highest cell anywhere in the table (mode-capped, pause wins).
  */
 export const AutomationLevelsSchema = z
   .object({
@@ -52,6 +55,7 @@ export const AutomationLevelsSchema = z
     autoCommunicate: AutomationLevelSchema.default("manual"),
     autoFixCi: AutomationLevelSchema.default("manual"),
     autoDecideGoals: AutomationLevelSchema.default("manual"),
+    initiative: AutomationLevelSchema.default("manual"),
   })
   .strict();
 export type AutomationLevels = z.infer<typeof AutomationLevelsSchema>;
@@ -83,6 +87,7 @@ export const AutomationOverrideSchema = z
     autoCommunicate: AutomationLevelSchema,
     autoFixCi: AutomationLevelSchema,
     autoDecideGoals: AutomationLevelSchema,
+    initiative: AutomationLevelSchema,
   })
   .partial()
   .strict();

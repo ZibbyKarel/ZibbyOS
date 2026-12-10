@@ -6,6 +6,7 @@ import type {
   BriefingDepartmentLine,
   CiStatus,
   DepartmentWithStatus,
+  Proposal,
   WatcherHealth,
 } from "@zibby/contracts";
 import { ACTIVITY_DIR, ActivityLogService } from "../activity/activity-log.service";
@@ -26,6 +27,7 @@ import { DepartmentsService } from "../departments/departments.service";
 import { ScheduledTasksStorageService } from "../tasks/scheduled-tasks.storage.service";
 import { GoalStateStore } from "../goals/goal-state.store";
 import { GoalsStorageService } from "../goals/goals.storage.service";
+import { ProposalsService } from "../proposals/proposals.service";
 import { ensureDir, safeJson, writeFileAtomic } from "../shared/file-storage";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import {
@@ -144,6 +146,8 @@ export class BriefingService {
     // Optional like the sinks so direct-construction tests are unaffected.
     @Optional() private readonly goalDefs?: GoalsStorageService,
     @Optional() private readonly goalStates?: GoalStateStore,
+    // Open system proposals — each a needs-you decision. Optional (last) for the same reason.
+    @Optional() private readonly proposals?: ProposalsService,
   ) {
     this.log = logger.child(BriefingService.name);
   }
@@ -218,6 +222,7 @@ export class BriefingService {
       staleWatchers,
       reminders,
       goals,
+      proposals,
     ] = await Promise.all([
       this.readTrend7d(now),
       this.readLearnedPatterns(),
@@ -246,6 +251,8 @@ export class BriefingService {
       // drops the section, never the briefing (surface-only, Personal's mandate).
       this.readReminders().catch((): string[] => []),
       this.readGoals().catch((): GoalWithState[] => []),
+      // Same fail-open guard: a failed read drops the proposals, never the briefing.
+      (this.proposals?.list(now) ?? Promise.resolve([])).catch((): Proposal[] => []),
     ]);
     const departments = departmentRows
       ? buildDepartmentLines(departmentRows, ciStatuses, weeklyPct)
@@ -274,6 +281,7 @@ export class BriefingService {
       staleWatchers,
       reminders,
       goals,
+      proposals,
       ...(departments ? { departments } : {}),
       ...(selfKnowledgeDrift ? { selfKnowledgeDrift } : {}),
     });

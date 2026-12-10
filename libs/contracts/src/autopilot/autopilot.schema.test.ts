@@ -122,6 +122,7 @@ describe("resolveAutopilotAutomation", () => {
       autoCommunicate: true,
       autoFixCi: false,
       autoDecideGoals: false,
+      initiative: false,
     });
   });
 
@@ -183,13 +184,16 @@ describe("resolveAutopilotAutomation", () => {
 });
 
 describe("cell defaults", () => {
-  it("autoDecideGoals and autoFixCi default to manual for trees written without them", () => {
+  it("autoDecideGoals, autoFixCi and initiative default to manual for trees written without them", () => {
     const legacy: Record<string, string> = { ...NO_AUTOMATION };
     delete legacy.autoDecideGoals;
     delete legacy.autoFixCi;
+    delete legacy.initiative;
     const parsed = AutomationLevelsSchema.parse(legacy);
     expect(parsed.autoDecideGoals).toBe("manual");
     expect(parsed.autoFixCi).toBe("manual");
+    expect(parsed.initiative).toBe("manual");
+    expect(AUTOMATION_KEYS).toContain("initiative");
     expect(Object.keys(NO_AUTOMATION)).toEqual([...AUTOMATION_KEYS]);
   });
 

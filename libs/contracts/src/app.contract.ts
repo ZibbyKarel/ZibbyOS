@@ -38,6 +38,7 @@ import { notificationsContract } from "./notifications/notifications.contract";
 import { operatorChannelContract } from "./operator-channel/operator-channel.contract";
 import { webPushContract } from "./web-push/web-push.contract";
 import { autopilotContract } from "./autopilot/autopilot.contract";
+import { initiativeContract } from "./initiative/initiative.contract";
 import { selfContract } from "./self/self.contract";
 import { selfKnowledgeContract } from "./self-knowledge/self-knowledge.contract";
 import { hooksContract } from "./hooks/hooks.contract";
@@ -115,6 +116,7 @@ export const appContract = c.router({
   operatorChannel: operatorChannelContract,
   webPush: webPushContract,
   autopilot: autopilotContract,
+  initiative: initiativeContract,
   self: selfContract,
   selfKnowledge: selfKnowledgeContract,
   limits: limitsContract,

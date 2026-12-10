@@ -40,6 +40,8 @@ export const WatcherIdSchema = z.enum([
   "pr-automation",
   // goals-mandates — the goal engine heartbeat (`goalEngineTickMs`).
   "goal-engine",
+  // Initiative engine I1 — the read-only watchlist heartbeat (`INITIATIVE_TICK_MS`).
+  "initiative",
 ]);
 export type WatcherId = z.infer<typeof WatcherIdSchema>;
 

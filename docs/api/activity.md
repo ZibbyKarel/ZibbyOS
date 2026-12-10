@@ -76,6 +76,8 @@ type ActivityKind =
   | "budget-warn" // ZB-10/O-08: account usage crossed a warn (non-blocking) threshold
   | "pr-review-skipped" // review-scope: the PR heartbeat skipped a review — no changed file is owned by the operator's teams (refs.projectId, itemId = "<repo>#<n>")
   | "pr-automation-started" // todo-16: the PR heartbeat auto-started a review / address-comments run (refs.projectId, taskId, itemId = "<repo>#<n>")
+  | "initiative-finding" // Initiative I1: a new OSV finding, one raw note (refs.noteId, itemId = watch item, status = severity, decision = "alert" | "vault-only", projectId when one project)
+  | "initiative-budget-exhausted" // Initiative I1: the daily curiosity budget ran out, observation stops for the day
   | "orchestrator-fallback"; // Fáze 4a: the classifier itself chose the orchestrator (no explicit override)
 ```
 

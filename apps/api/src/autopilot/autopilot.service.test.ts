@@ -196,6 +196,16 @@ describe("AutopilotService", () => {
     expect(svc.isPaused()).toBe(true);
   });
 
+  it("initiative: raising it is a raise (operator token); an initiative-only auto never wakes the overlay", async () => {
+    expect(automationRaises(treeOf(), treeOf({ co: { initiative: "semi" } }))).toBe(true);
+    expect(automationRaises(treeOf({ co: { initiative: "auto" } }), treeOf())).toBe(false);
+    const svc = await boot();
+    await run(svc, treeOf({ co: { initiative: "auto" } }), "auto");
+    expect(svc.isOn()).toBe(false);
+    expect(svc.levelsAnywhere().initiative).toBe("auto");
+    expect(svc.levelsAt({}).initiative).toBe("manual");
+  });
+
   it("levelsAnywhere is the highest cell anywhere, capped by the mode", async () => {
     const svc = await boot();
     await run(svc, treeOf({ co: { autoDecideGoals: "auto" } }), "semi");

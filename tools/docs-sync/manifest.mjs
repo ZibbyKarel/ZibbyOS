@@ -52,6 +52,7 @@ export const API_MODULE_DOC_MAP = {
   "ai-providers": "docs/api/ai-providers.md",
   arch: "docs/api/departments.md",
   inbox: "docs/api/inbox.md",
+  initiative: "docs/api/initiative.md",
   machine: "docs/api/machine.md",
   registries: "docs/api/extensibility.md",
   release: "docs/api/departments.md",

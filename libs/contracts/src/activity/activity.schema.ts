@@ -157,6 +157,14 @@ export const ActivityKindSchema = z.enum([
   // Phase 4. The operator turned autopilot on or off (`status` = the new level,
   // `decision` = who: operator | chat).
   "autopilot-changed",
+  // Initiative engine I1 (Tier 1 — recorded, not announced). A new OSV vulnerability matched a
+  // watched package@version: one raw finding note was written (`noteId`). `status` = the
+  // severity, `decision` = `alert` (at/above the item's minSeverity: a briefing alert line) or
+  // `vault-only`, `itemId` = the watchlist item id, `projectId` only when it concerns one project.
+  // The summary is composed from validated fields only (id, package, version, severity).
+  "initiative-finding",
+  // The daily curiosity budget (`maxObservationsPerDay`) ran out: observation stops for the day.
+  "initiative-budget-exhausted",
   // A 5xx / unexpected exception escaped an API handler. `refs.request` = `<METHOD> <path>`,
   // `refs.status` = the HTTP status, `refs.stack` = the stack trace (never in `summary`);
   // the entry's `traceId` equals the failed response body's `traceId`.

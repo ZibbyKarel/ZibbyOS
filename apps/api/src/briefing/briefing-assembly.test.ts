@@ -641,3 +641,129 @@ describe("operator todos in needs-you", () => {
     expect(deterministicHeadline(b.needsYou)).toContain("1 run with manual steps");
   });
 });
+
+describe("initiative alerts", () => {
+  const finding = (
+    severity: string,
+    decision: "alert" | "vault-only",
+    n: number,
+    projectId?: string,
+  ): ActivityEntry =>
+    entry({
+      kind: "initiative-finding",
+      at: `2026-06-12T06:${String(10 + n).padStart(2, "0")}:00.000Z`,
+      summary: `GHSA-${n} in pkg@1.0.0 (${severity})`,
+      refs: {
+        noteId: `2026-06-12-ghsa-${n}-pkg`,
+        status: severity,
+        decision,
+        ...(projectId ? { projectId } : {}),
+      },
+    });
+  const base = { now: NOW, since: SINCE, approvals: [], parkedRuns: [], channelItems: [] };
+
+  it("lists alert findings most severe first, capped at 5 with a +N more count", () => {
+    const activity = [
+      finding("high", "alert", 1, "shop"),
+      finding("critical", "alert", 2),
+      finding("high", "alert", 3),
+      finding("moderate", "alert", 4),
+      finding("critical", "alert", 5),
+      finding("high", "alert", 6),
+      finding("low", "alert", 7),
+      finding("critical", "vault-only", 8),
+    ];
+    const b = assembleBriefing({ ...base, activity });
+    expect(b.alerts?.map((a) => a.severity)).toEqual([
+      "critical",
+      "critical",
+      "high",
+      "high",
+      "high",
+    ]);
+    expect(b.alertsMore).toBe(2);
+    expect(b.alerts?.[0]).toMatchObject({
+      kind: "initiative-finding",
+      noteId: "2026-06-12-ghsa-5-pkg",
+    });
+    expect(b.alerts?.find((a) => a.noteId.includes("ghsa-1-"))?.projectId).toBe("shop");
+    // A finding is reported, not a decision: needs-you stays empty.
+    expect(b.nothingNeedsYou).toBe(true);
+    const md = renderBriefingMarkdown(b);
+    expect(md).toContain("## Alerts");
+    expect(md).toContain("+2 more");
+  });
+
+  it("below-threshold findings stay out of the briefing; none → no section", () => {
+    const b = assembleBriefing({ ...base, activity: [finding("critical", "vault-only", 1)] });
+    expect(b.alerts).toBeUndefined();
+    expect(b.alertsMore).toBeUndefined();
+    expect(renderBriefingMarkdown(b)).not.toContain("## Alerts");
+  });
+});
+
+describe("proposals in needs-you", () => {
+  it("every open proposal is a needs-you item dated by createdAt, counted in the headline", () => {
+    const b = assembleBriefing({
+      now: NOW,
+      since: SINCE,
+      approvals: [approval({})],
+      parkedRuns: [],
+      channelItems: [],
+      activity: [],
+      proposals: [
+        {
+          id: "pr1",
+          source: "gap-detect",
+          kind: "automation",
+          text: "Automate the weekly report?",
+          editedText: "Automate the weekly status report?",
+          confidence: "high",
+          occurrences: 4,
+          provenance: {},
+          createdAt: "2026-06-01T08:00:00.000Z",
+          lastSeenAt: "2026-06-12T06:59:00.000Z",
+          expiresAt: "2026-07-01T08:00:00.000Z",
+          status: "open",
+        },
+      ],
+    });
+    const p = b.needsYou.find((n) => n.kind === "proposal");
+    expect(p).toMatchObject({
+      id: "pr1",
+      summary: "proposal: Automate the weekly status report?",
+      at: "2026-06-01T08:00:00.000Z",
+      refs: { itemId: "pr1" },
+    });
+    // createdAt, not lastSeenAt: an old proposal never floats above a fresh approval.
+    expect(b.needsYou.map((n) => n.kind)).toEqual(["approval", "proposal"]);
+    expect(b.headline).toContain("1 proposal");
+  });
+
+  it("an agent-factory proposal behind a listed approval is not counted twice", () => {
+    const b = assembleBriefing({
+      now: NOW,
+      since: SINCE,
+      approvals: [approval({ id: "ap9" })],
+      parkedRuns: [],
+      channelItems: [],
+      activity: [],
+      proposals: [
+        {
+          id: "pr2",
+          source: "agent-factory",
+          kind: "automation",
+          text: "New agent?",
+          confidence: "medium",
+          occurrences: 3,
+          provenance: { approvalId: "ap9" },
+          createdAt: "2026-06-01T08:00:00.000Z",
+          lastSeenAt: "2026-06-12T06:59:00.000Z",
+          expiresAt: "2026-07-01T08:00:00.000Z",
+          status: "open",
+        },
+      ],
+    });
+    expect(b.needsYou.map((n) => n.kind)).toEqual(["approval"]);
+  });
+});

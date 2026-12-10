@@ -44,6 +44,7 @@ import { OperatorChannelModule } from "./operator-channel/operator-channel.modul
 import { WebPushModule } from "./web-push/web-push.module";
 import { InventoryModule } from "./inventory/inventory.module";
 import { ProposalsModule } from "./proposals/proposals.module";
+import { InitiativeModule } from "./initiative/initiative.module";
 import { ProjectHealthModule } from "./project-health/project-health.module";
 import { ProjectCiModule } from "./project-ci/project-ci.module";
 import { WorkflowsModule } from "./workflows/workflows.module";
@@ -139,6 +140,8 @@ import { InstanceLockReleaser } from "./shared/instance-role";
     InventoryModule,
     // TODO 14: structured automation proposals (list / dismiss / edit).
     ProposalsModule,
+    // Initiative engine I1: the read-only watchlist (OSV findings → raw notes + briefing alerts).
+    InitiativeModule,
     ReleaseModule,
     ReviewLearningModule,
     HealthModule,

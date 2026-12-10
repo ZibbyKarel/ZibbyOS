@@ -26,6 +26,10 @@ The vault is called **mozek** (the brain) in prose, prompts and the cs UI; code 
 - `INDEX.md` — entry MOC: `knowledge-bases`, `zibby-index`, `slack-index`,
   department MOCs, projects.
 - `wiki/meta/knowledge-bases.md` — the connected-KB registry (below).
+- `wiki/meta/watchlist.md` — the Initiative engine's watchlist, operator-owned, read-only for
+  ZIBBY ([initiative.md](./initiative.md)).
+- `raw/reports/finding-<date>-<osv-id>-<package>-<version>.md` — Initiative findings (`type: report`,
+  `origin: world`), picked up by the nightly ingest like every `raw/reports/` note.
 - `projects/ZibbyOS/features/` — future-idea notes (moved from the top-level `features/`;
   its MOC is `features-index`, renamed so note ids stay unique).
 

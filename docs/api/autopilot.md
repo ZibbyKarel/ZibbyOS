@@ -73,7 +73,7 @@ the row. A pre-redesign file A pre-redesign file (`level: off|full` with boolean
 project layer reads with `projects: {}`. The file is rewritten in
 the new shape on the next change.
 
-## The six capabilities
+## The seven capabilities
 
 | Key                   | `semi` or `auto` starts                                                                                                                                                                                | `auto` lifts (gate class)                                                                |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
@@ -83,9 +83,17 @@ the new shape on the next change.
 | `autoCommunicate`     | none (channel items arrive on their own)                                                                                                                                                               | `communication`: `channel` replies (GitHub, GitLab, Jira, Slack, …)                      |
 | `autoFixCi`           | PR CI triage + fix on the operator's own PRs (`PrAutomationService`)                                                                                                                                   | `ci`: the `pr-fix-ci` push, and a flaky-CI rerun instead of a `pr-ci-rerun` approval     |
 | `autoDecideGoals`     | "starting and deciding goals": the goal engine reads it per instance — `manual` = held, `semi` = plans and starts tasks and loops, PR actions/merges and messages wait for the operator, `auto` = acts | none (no gate class)                                                                     |
+| `initiative`          | the Initiative engine's read-only watchlist ([initiative.md](./initiative.md)): `semi` and `auto` both = observe and report findings                                                                   | none (no gate class)                                                                     |
 
 The goal engine's use of `autoDecideGoals` and `autoCommunicate`, and the one sanctioned autonomous
 merge (the operator-token merge grant on a goal), are in [goals.md](./goals.md).
+
+`initiative` (Initiative engine I1) is global in meaning: the engine has no place of its own and
+reads `levelsAnywhere().initiative`, the highest cell anywhere, capped by the mode (the root place
+`{}` always resolves to `manual`). Turning it on = mode `semi`+ and `initiative: semi` on any
+company, team or project cell, both with the operator token. Pause stops it. Like
+`autoDecideGoals`, it never turns `isOn()` true (`OVERLAY_KEYS` excludes both). A stored tree
+written before it reads as `manual` (the schema default; override nodes are partial).
 
 `companies` / `teams` / `projects` are keyed by id and hold only the cells the node overrides.
 Precedence is project > team > company (`resolveAutopilotCells` merges them, a missing cell is
@@ -95,7 +103,7 @@ all false while paused. Mode `manual` is the master off (it replaces the old all
 `isGlobalManual`): every cell resolves to `manual`, project ones included, so nothing is picked up or
 auto-approved and `isOn()` is false. A place with no cell stays `manual` even in `auto` mode.
 `AutopilotService.isOn()` = not paused AND mode `auto` AND some node has an `auto` cell of a capability
-other than `autoDecideGoals`.
+other than `autoDecideGoals` and `initiative`.
 `autoDecideGoals` ("starting and deciding goals") obeys the same rule as every other capability.
 It never turns `isOn()` true (no gate class, so a goals-only `auto` cell does not wake the
 `zibby/*` push overlay). The pause stops goals too (see [goals.md](./goals.md)).
@@ -133,7 +141,7 @@ only where a caller passes a place: the PR automation, the roadmap tick, channel
 approvals and gate checks of the tasks they stamp.
 
 A hook `git.push` onto `zibby/*` is covered while the overlay is on at all (`isOn()`: not paused,
-mode `auto` and some cell of a capability other than `autoDecideGoals` is `auto` anywhere, project cells
+mode `auto` and some cell of a capability other than `autoDecideGoals` and `initiative` is `auto` anywhere, project cells
 included). The file is read once at boot and cached, because the gate
 evaluator is synchronous. Use the API to change it: a hand edit only takes effect after a restart.
 

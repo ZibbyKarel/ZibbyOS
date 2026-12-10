@@ -40,11 +40,11 @@ import { ensureDir, safeJson, writeFileAtomic } from "../shared/file-storage";
 import { TeamsStorageService } from "../teams/teams.storage.service";
 
 /**
- * The capabilities whose `auto` cell turns the gate overlay on. `autoDecideGoals` has no gate
- * class, so a goals-only `auto` cell never wakes the push overlay (the master switch still
- * covers it: the mode cap, see `isOn`).
+ * The capabilities whose `auto` cell turns the gate overlay on. `autoDecideGoals` and `initiative`
+ * have no gate class, so a goals- or initiative-only `auto` cell never wakes the push overlay (the
+ * master switch still covers it: the mode cap, see `isOn`).
  */
-const OVERLAY_KEYS = AUTOMATION_KEYS.filter((k) => k !== "autoDecideGoals");
+const OVERLAY_KEYS = AUTOMATION_KEYS.filter((k) => k !== "autoDecideGoals" && k !== "initiative");
 
 /** DI token for the directory holding `autopilot.json`. */
 export const AUTOPILOT_DIR = "AUTOPILOT_DIR";

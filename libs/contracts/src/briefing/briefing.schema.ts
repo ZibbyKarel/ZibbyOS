@@ -2,6 +2,7 @@ import { z } from "zod";
 import { IsoDateTimeSchema } from "../common.schema";
 import { ActivityKindSchema, ActivityRefsSchema } from "../activity/activity.schema";
 import { DepartmentIdSchema, DepartmentStateSchema } from "../departments/department.schema";
+import { InitiativeSeveritySchema } from "../initiative/initiative.schema";
 
 /**
  * One thing that needs the operator (Law 5 "surface and wait"): a pending approval,
@@ -13,8 +14,10 @@ export const BriefingNeedsYouItemSchema = z.object({
   /**
    * `goal`: a parked goal instance (refs.goalId). `todo`: a workflow run finished since the
    * last briefing and left manual items for the operator (its `operatorTodos`; refs.runRef).
+   * `proposal`: an open system proposal (`/api/proposals`; refs.itemId = the proposal id), so
+   * needs-you is the one read view of every pending decision.
    */
-  kind: z.enum(["approval", "parked", "ci-red", "goal", "todo"]),
+  kind: z.enum(["approval", "parked", "ci-red", "goal", "todo", "proposal"]),
   id: z.string(),
   summary: z.string(),
   at: IsoDateTimeSchema,
@@ -91,6 +94,24 @@ export const BriefingDepartmentLineSchema = z.object({
 });
 export type BriefingDepartmentLine = z.infer<typeof BriefingDepartmentLineSchema>;
 
+/** Max alert lines in one briefing; the rest is the `alertsMore` count. */
+export const BRIEFING_ALERTS_MAX = 5;
+
+/**
+ * One Initiative engine alert (Tier 2: reported, never pushed in I1): a finding at or above its
+ * watchlist item's `minSeverity`, recorded since the last briefing. `summary` is composed from
+ * validated fields only (OSV id, package@version, severity), never OSV free text; the details
+ * live in the raw finding note `noteId`.
+ */
+export const BriefingAlertSchema = z.object({
+  kind: z.literal("initiative-finding"),
+  severity: InitiativeSeveritySchema,
+  summary: z.string(),
+  noteId: z.string(),
+  projectId: z.string().optional(),
+});
+export type BriefingAlert = z.infer<typeof BriefingAlertSchema>;
+
 /** The headline tallies — the deterministic spine the butler-voice headline summarises. */
 export const BriefingCountsSchema = z.object({
   runsFinished: z.number().int().nonnegative(),
@@ -147,6 +168,10 @@ export const BriefingSchema = z.object({
   personalAgenda: z.array(z.string()).max(50).optional(),
   /** NS2 F8c — open personal reminders parsed from the `personal-reminders` vault note. */
   reminders: z.array(z.string()).max(50).optional(),
+  /** Initiative engine alerts since the cursor, most severe first. Absent when none. */
+  alerts: z.array(BriefingAlertSchema).max(BRIEFING_ALERTS_MAX).optional(),
+  /** How many further alerts did not fit {@link BRIEFING_ALERTS_MAX} ("+N more"). */
+  alertsMore: z.number().int().positive().optional(),
 });
 export type Briefing = z.infer<typeof BriefingSchema>;
 

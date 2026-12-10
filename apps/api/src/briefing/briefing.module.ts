@@ -13,6 +13,7 @@ import { SelfKnowledgeModule } from "../self-knowledge/self-knowledge.module";
 import { SecurityModule } from "../security/security.module";
 import { DepartmentsModule } from "../departments/departments.module";
 import { GoalsModule } from "../goals/goals.module";
+import { ProposalsModule } from "../proposals/proposals.module";
 import { ScheduledTasksStorageModule } from "../tasks/scheduled-tasks-storage.module";
 import { BriefingController } from "./briefing.controller";
 import { BriefingService } from "./briefing.service";
@@ -55,6 +56,8 @@ import { ClaudeCliBriefer } from "./claude-cli-briefer";
     ArchModule,
     // goals-mandates — the goal stores (a leaf module: imports nothing back).
     GoalsModule,
+    // Open proposals for needs-you (a leaf: imports only ApprovalsModule).
+    ProposalsModule,
   ],
   controllers: [BriefingController],
   providers: [ClaudeCliBriefer, BriefingService, DayOverviewService],
