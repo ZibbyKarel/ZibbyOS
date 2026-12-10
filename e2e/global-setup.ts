@@ -141,16 +141,20 @@ export default async function globalSetup(): Promise<void> {
         instructions: "needs approval",
         requires_approval: true,
         risk: "high",
-        // `POST /api/agents` rejects a create without `department` (422 —
+        // `POST /api/agents` rejects a create without `departments` (422 —
         // `agents.controller.ts`). Omitting it here made this call fail
         // silently (the `.catch` below swallows it), so `gated-agent` never
         // existed and the task dispatched at it below failed with
         // `Agent "gated-agent" not found` — surfacing only much later as
         // `approval.spec.ts` never finding its chat-task row.
-        department: "dev",
+        departments: ["dev"],
       },
     })
-    .catch(() => {});
+    .then(async (res) => {
+      if (!res.ok())
+        console.error(`gated-agent create failed: ${res.status()} ${await res.text()}`);
+    })
+    .catch((error: unknown) => console.error("gated-agent create threw:", error));
   await ctx
     .post("/api/tasks", {
       data: {

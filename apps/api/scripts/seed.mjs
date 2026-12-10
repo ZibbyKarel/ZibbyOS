@@ -29,6 +29,10 @@ const DATA = process.env.ZIBBY_DATA_DIR
   ? path.resolve(process.env.ZIBBY_DATA_DIR)
   : path.resolve(__dirname, "..", "..", "..", ".zibby", "data");
 const dir = (...p) => path.join(DATA, ...p);
+// Recipe kinds mirror `recipesDir()`: agents/skills at the root, every other kind under
+// `zibbyos/<kind>` (docs/api/overview.md).
+const recipe = (kind, ...p) =>
+  kind === "agents" || kind === "skills" ? dir(kind, ...p) : dir("zibbyos", kind, ...p);
 
 const now = Date.now();
 const iso = (msAgo = 0) => new Date(now - msAgo).toISOString();
@@ -236,14 +240,15 @@ const SKILL_CATEGORY = {
 
 async function seedSkills() {
   for (const s of SKILLS) {
-    const fm = { name: s.name };
+    // SKILL.md frontmatter: name = id (= dir name), title = display name, description.
+    const fm = { name: s.id, title: s.name };
     if (s.glyph) fm.glyph = s.glyph;
-    if (s.desc) fm.desc = s.desc;
+    if (s.desc) fm.description = s.desc;
     if (SKILL_CATEGORY[s.id]) fm.category = SKILL_CATEGORY[s.id];
     if (s.approval) fm.requires_approval = true;
     if (s.risk) fm.risk = s.risk;
     if (s.gateRuleIds) fm.gateRuleIds = s.gateRuleIds;
-    await writeFile(dir("skills", `${s.id}.md`), md(skillBody(s), fm));
+    await writeFile(dir("skills", s.id, "SKILL.md"), md(skillBody(s), fm));
   }
   // Skill categories manifest — only when absent (see `writeJsonIfAbsent`).
   const CATS = [
@@ -475,7 +480,7 @@ async function seedAgents() {
       tools: a.tools,
       category: a.category,
       // Required by the F9 invariant — no free agents (see the AGENTS docblock).
-      department: a.owner,
+      departments: [a.owner],
     };
     if (a.approval) fm.requires_approval = true;
     if (a.risk) fm.risk = a.risk;
@@ -494,7 +499,7 @@ async function seedAgents() {
     thinking: "low",
     tools: ["write"],
     // Owned by dev: it exercises the delivery machinery end to end.
-    department: "dev",
+    departments: ["dev"],
   };
   await writeFile(
     dir("agents", "agent-007.md"),
@@ -662,7 +667,7 @@ async function seedWorkflows() {
       complexity: p.complexity,
     };
     const body = `# ${p.name}\n\n${p.desc}\n\n## Fáze\n${p.phases.map((ph, i) => `${i + 1}. **${ph.agent}** — \`${ph.consumes}\` → \`${ph.produces}\``).join("\n")}`;
-    await writeFile(dir("workflows", `${p.id}.workflow.md`), md(body, fm));
+    await writeFile(recipe("workflows", `${p.id}.workflow.md`), md(body, fm));
   }
   return WORKFLOWS.length;
 }
@@ -789,7 +794,7 @@ const AUTOMATIONS = [
 
 async function seedAutomations() {
   for (const a of AUTOMATIONS)
-    await writeFile(dir("automations", `${a.id}.json`), JSON.stringify(a, null, 2));
+    await writeFile(recipe("automations", `${a.id}.json`), JSON.stringify(a, null, 2));
   return AUTOMATIONS.length;
 }
 
