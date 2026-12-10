@@ -47,7 +47,7 @@ describe("OwnerBackfillService (NS2 F1b)", () => {
     await backfill.onModuleInit();
 
     expect((await workflows.get("delivery")).department).toBe("dev");
-    expect((await agents.get("architect")).department).toBe("dev");
+    expect((await agents.get("architect")).departments).toEqual(["dev"]);
   });
 
   it("tags an untagged research-shaped workflow research", async () => {

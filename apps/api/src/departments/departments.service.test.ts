@@ -445,7 +445,7 @@ describe("DepartmentsService", () => {
     it("a loop-kind run never attributes (D16 — loop runs are deliberately unattributed)", async () => {
       const { service } = build({
         workflows: [workflowFixture("delivery", "dev")],
-        agents: [{ id: "koder", department: "dev", instructions: "x" } as Agent],
+        agents: [{ id: "koder", departments: ["dev"], instructions: "x" } as Agent],
         runs: [
           taskRunFixture({ runId: "loop_1", kind: "loop", owner: "koder", status: "running" }),
         ],
@@ -458,7 +458,7 @@ describe("DepartmentsService", () => {
   describe("agent-run attribution", () => {
     it("a running agent-kind run whose agent has department: dev puts dev in a running state", async () => {
       const { service } = build({
-        agents: [{ id: "koder", department: "dev", instructions: "x" } as Agent],
+        agents: [{ id: "koder", departments: ["dev"], instructions: "x" } as Agent],
         runs: [
           taskRunFixture({ runId: "koder_1", kind: "agent", owner: "koder", status: "running" }),
         ],
@@ -469,7 +469,7 @@ describe("DepartmentsService", () => {
 
     it("a completed owned agent run after lastSeenAt reads as report with a count", async () => {
       const { service } = build({
-        agents: [{ id: "koder", department: "dev", instructions: "x" } as Agent],
+        agents: [{ id: "koder", departments: ["dev"], instructions: "x" } as Agent],
         runs: [
           taskRunFixture({
             runId: "koder_1",
@@ -487,7 +487,7 @@ describe("DepartmentsService", () => {
     it("agent and workflow runs owned by the same department both count", async () => {
       const { service } = build({
         workflows: [workflowFixture("delivery", "dev")],
-        agents: [{ id: "koder", department: "dev", instructions: "x" } as Agent],
+        agents: [{ id: "koder", departments: ["dev"], instructions: "x" } as Agent],
         runs: [
           taskRunFixture({
             runId: "delivery_1",
@@ -665,7 +665,7 @@ describe("DepartmentsService", () => {
     it("returns [] when every workflow/agent is owned (integrations are never reported)", async () => {
       const { service } = build({
         workflows: [workflowFixture("delivery", "dev")],
-        agents: [{ id: "architect", department: "dev", instructions: "x" } as Agent],
+        agents: [{ id: "architect", departments: ["dev"], instructions: "x" } as Agent],
         // An integration with no owner tag is NOT an ownership gap — membership is
         // derived, so it never appears in the unowned report.
         integrations: [
@@ -711,12 +711,12 @@ describe("DepartmentsService", () => {
   });
 
   describe("roster()", () => {
-    function agentFixture(id: string, department?: Agent["department"]): Agent {
+    function agentFixture(id: string, department?: string): Agent {
       return {
         id,
         name: id,
         instructions: "x",
-        ...(department ? { department } : {}),
+        ...(department ? { departments: [department] } : {}),
       } as Agent;
     }
 

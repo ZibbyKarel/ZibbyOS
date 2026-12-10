@@ -209,7 +209,7 @@ export class MemoryDistillerService {
       if (!TERMINAL_AGENT.has(run.status)) continue;
       const projectId = await this.byRef(run.project);
       const departmentId =
-        (await this.agentsStore.get(run.agentId).catch(() => null))?.department ?? null;
+        (await this.agentsStore.get(run.agentId).catch(() => null))?.departments?.[0] ?? null;
       await consider(run.cwd, projectId, departmentId, () => this.summarizeAgent(run, projectId));
     }
     for (const run of await this.loops.listAll().catch((): LoopRun[] => [])) {

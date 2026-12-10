@@ -1,4 +1,3 @@
-import { externalSkillPrompt } from "../external-skills/skill-repo";
 import { type ChildProcess, spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import { agentBaseEnv } from "../shared/agent-env";
@@ -49,6 +48,7 @@ import { KbMcpAuthService } from "../kb/kb-mcp-auth.service";
 import { AutopilotService } from "../autopilot/autopilot.service";
 import { ProjectLocalService } from "../projects/project-local.service";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
+import { resolveSkills } from "../skills/resolve-skills";
 import { SkillsStorageService } from "../skills/skills.storage.service";
 import { collisionResistantId, ensureDir } from "../shared/file-storage";
 import { SystemConfigStore } from "../system/system-config.store";
@@ -105,7 +105,8 @@ export interface ClaudeProcess {
 
 /** TODO 13 — the resolved `#project` / `#company` / `/skill` tags of one turn. */
 export interface ChatTurnTags {
-  skill?: { name: string; instructions: string };
+  /** The `/`-picked skills, in the order the operator typed them. */
+  skills?: { name: string; instructions: string }[];
   project?: { id: string; name: string; path?: string };
   company?: { id: string; name: string };
   /** todo-29 — the thing the chat was opened about (full descriptor incl. `details`). */
@@ -567,23 +568,16 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   private async resolveTurnTags(
     body: SendChatMessageBody,
   ): Promise<{ tags: ChatTurnTags; teamId: string | undefined }> {
-    const [skill, project, company] = await Promise.all([
-      body.skillId ? this.skills.get(body.skillId) : undefined,
+    const [skills, project, company] = await Promise.all([
+      resolveSkills(this.skills, body.skillIds),
       body.projectId ? this.projects.get(body.projectId) : undefined,
       body.companyId ? this.companies.get(body.companyId) : undefined,
       body.teamId ? this.teams.get(body.teamId) : undefined,
     ]);
     const turnProject = await this.resolveTurnProject(project, body.about);
     const tags: ChatTurnTags = {
-      ...(skill
-        ? {
-            skill: {
-              name: skill.name ?? skill.id,
-              instructions: skill.source
-                ? externalSkillPrompt(skill, this.skills.externalFolder(skill.id))
-                : skill.instructions,
-            },
-          }
+      ...(skills.length
+        ? { skills: skills.map((s) => ({ name: s.name, instructions: s.body })) }
         : {}),
       ...(turnProject ? { project: turnProject } : {}),
       ...(company ? { company: { id: company.id, name: company.name } } : {}),
@@ -1022,9 +1016,11 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         ? `Operátor tuto zprávu vztáhl k: ${scopeParts.join(", ")} (#tag). Odpovídej v jeho kontextu; ` +
           "pokud zavoláš create_task pro projekt, předej jeho cestu v argumentu paths."
         : undefined;
-    const skillSection = tags?.skill
-      ? `Operátor pro tuto zprávu vybral skill "${tags.skill.name}" (/skill). Řiď se jeho instrukcemi — ` +
-        `doplňují pravidla výše, nikdy je nenahrazují:\n\n${tags.skill.instructions}`
+    const skillSection = tags?.skills?.length
+      ? `Operátor pro tuto zprávu vybral skilly (/skill) v tomto pořadí: ` +
+        `${tags.skills.map((s) => `"${s.name}"`).join(", ")}. Řiď se jejich instrukcemi — ` +
+        `doplňují pravidla výše, nikdy je nenahrazují:\n\n` +
+        tags.skills.map((s) => `## Skill /${s.name}\n${s.instructions}`).join("\n\n")
       : undefined;
     return [
       persona,

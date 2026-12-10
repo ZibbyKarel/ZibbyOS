@@ -108,7 +108,7 @@ export class RunRecorderService implements OnModuleInit, OnApplicationBootstrap,
       const link = projectId ? ` · [[${projectId}]]` : "";
       // F4a: an owned run also links its department's shelf — an unowned run (or a
       // lookup failure) is silently skipped, never fails the recording.
-      const owner = (await this.agentsStore.get(run.agentId).catch(() => null))?.department;
+      const owner = (await this.agentsStore.get(run.agentId).catch(() => null))?.departments?.[0];
       const shelf = owner ? ` · ${shelfDailyLink(owner)}` : "";
       await this.vault.appendDaily(
         `run ${run.runId} (${run.agentId})${title} → ${run.status}${link}${shelf}`,

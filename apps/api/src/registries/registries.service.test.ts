@@ -8,8 +8,14 @@ function fakeStore<T>(items: T[]) {
   };
 }
 
-function agent(overrides: Partial<Agent>): Agent {
-  return { id: "a", instructions: "do it", ...overrides };
+function agent(overrides: Partial<Agent> & { department?: string }): Agent {
+  const { department, ...rest } = overrides;
+  return {
+    id: "a",
+    instructions: "do it",
+    ...rest,
+    ...(department ? { departments: [department] } : {}),
+  };
 }
 
 describe("RegistriesService.getBindings", () => {

@@ -82,7 +82,7 @@ describe("buildStageTask prompt + skill", () => {
       consumesAbs: null,
       producesAbs: null,
       prompt: "Zkontroluj bezpečnost.",
-      skill: { name: "security-audit", body: "Audit body" },
+      skills: [{ name: "security-audit", body: "Audit body" }],
     });
     const p = task.indexOf("## Zadání kroku\nZkontroluj bezpečnost.");
     const s = task.indexOf("## Skill /security-audit\nAudit body");

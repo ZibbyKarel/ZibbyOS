@@ -428,7 +428,7 @@ describe("WorkflowRunnerService — autopilot pr-review gate (Phase 4)", () => {
       retries: new Map(),
       phaseIds: ["build"],
       approval: {
-        skill: "release",
+        skills: ["release"],
         action: "stage-approval",
         detail: "review",
         risk: "low",
@@ -1199,7 +1199,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
           instructions: "AUDIT BODY",
           source: { repo: "https://github.com/o/r" },
         });
-        await build(agentPhase({ prompt: "Check auth.", skill: "security-audit" }), null);
+        await build(agentPhase({ prompt: "Check auth.", skills: ["security-audit"] }), null);
         const { task, grantDirs } = opts();
         expect(grantDirs).toEqual(["/sandbox", "/ext/security-audit"]);
         expect(task).toContain("## Zadání kroku\nCheck auth.");
@@ -1210,7 +1210,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
 
       it("an own skill passes its instructions with no extra grant", async () => {
         const opts = stub({ id: "mine", instructions: "OWN BODY" });
-        await build(agentPhase({ skill: "mine" }), null);
+        await build(agentPhase({ skills: ["mine"] }), null);
         const { task, grantDirs } = opts();
         expect(grantDirs).toEqual(["/sandbox"]);
         expect(task).toContain("## Skill /mine\nOWN BODY");
@@ -1219,13 +1219,13 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
 
       it("an unknown skill fails the stage instead of running without it", async () => {
         stub(null);
-        await expect(build(agentPhase({ skill: "nope" }), null)).rejects.toThrow(
+        await expect(build(agentPhase({ skills: ["nope"] }), null)).rejects.toThrow(
           'Skill "nope" not found',
         );
         const run = { workflowRunId: "r_1", workflowId: "w" } as Record<string, unknown>;
         const staged = (
           h.service as unknown as { runStage(...a: unknown[]): Promise<unknown> }
-        ).runStage(run, agentPhase({ skill: "nope" }), "/sandbox/stage", 1, null);
+        ).runStage(run, agentPhase({ skills: ["nope"] }), "/sandbox/stage", 1, null);
         await expect(staged).rejects.toBeInstanceOf(StageBuildError);
         await expect(staged).rejects.toMatchObject({
           message: 'Skill "nope" not found',
@@ -1236,7 +1236,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
 
       it("a skill lookup error other than not-found keeps its own message", async () => {
         stub(new Error("EACCES: skills dir"));
-        await expect(build(agentPhase({ skill: "mine" }), null)).rejects.toThrow(
+        await expect(build(agentPhase({ skills: ["mine"] }), null)).rejects.toThrow(
           "EACCES: skills dir",
         );
       });
@@ -2045,7 +2045,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
           phases: [
             phase("a"),
             phase("b", {
-              skill: "nope",
+              skills: ["nope"],
               loop: { to: "a", maxRetries: 2, escalate: true, then: "fail" },
             }),
           ],

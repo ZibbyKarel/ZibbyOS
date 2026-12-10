@@ -284,7 +284,7 @@ export async function autopilotActors(
 ): Promise<AutopilotActors> {
   if (target?.kind === "agent" && target.id) {
     const agent = await stores.agents.get(target.id);
-    return { agents: [agent], department: agent.department };
+    return { agents: [agent], department: agent.departments?.[0] };
   }
   if (target?.kind === "workflow" && target.id && stores.workflows) {
     const workflow = await stores.workflows.get(target.id);

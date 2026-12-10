@@ -59,14 +59,14 @@ export class AgentsController {
    * is defence-in-depth for in-process callers.
    */
   async departmentUpdateGuard(id: string, body: UpdateAgentInput) {
-    if (!("department" in body)) return null;
+    if (!("departments" in body)) return null;
     // Existence first, so a missing agent is a 404 whatever department the body names.
     const existing = await this.storage.get(id);
-    if (body.department) {
-      const missing = await this.departments.firstMissing([body.department]);
+    if (body.departments?.length) {
+      const missing = await this.departments.firstMissing(body.departments);
       return missing ? unknownDepartment422(missing) : null;
     }
-    return existing.department ? unprocessable("department is required") : null;
+    return existing.departments?.length ? unprocessable("department is required") : null;
   }
 
   @TsRestHandler(agentsContract)
@@ -77,10 +77,10 @@ export class AgentsController {
         // NS2 F1b: every new agent must be attributed to a department — pre-F1
         // agents are exempt (tagged by the owner-backfill sweep instead), so
         // this is a create-only guard, not a schema-level requirement.
-        if (!body.department) {
+        if (!body.departments?.length) {
           return unprocessable("department is required");
         }
-        const missing = await this.departments.firstMissing([body.department]);
+        const missing = await this.departments.firstMissing(body.departments);
         if (missing) return unknownDepartment422(missing);
         return errors.created(() => this.storage.create(body));
       },

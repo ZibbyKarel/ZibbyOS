@@ -31,7 +31,8 @@ const fakeLogger = {
   child: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 } as unknown as LoggerService;
 
-function agent(over: Partial<Agent> & { id: string }): Agent {
+/** `department` is test shorthand for a one-element `departments`. */
+function agent(over: Partial<Agent> & { id: string; department?: string }): Agent {
   return {
     id: over.id,
     name: over.name ?? over.id,
@@ -40,7 +41,7 @@ function agent(over: Partial<Agent> & { id: string }): Agent {
     category: over.category,
     status: over.status,
     optionalTools: over.optionalTools,
-    department: over.department,
+    departments: over.departments ?? (over.department ? [over.department] : undefined),
   } as unknown as Agent;
 }
 

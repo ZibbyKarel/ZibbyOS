@@ -45,16 +45,15 @@ export class RegistriesService {
     ]);
 
     const staffedDepartments = sortedUnique(
-      agents.flatMap((a): DepartmentId[] => (a.department ? [a.department] : [])),
+      agents.flatMap((a): DepartmentId[] => a.departments ?? []),
     );
 
     const mcp: Record<string, DepartmentId[]> = {};
     for (const server of mcpServers as McpServer[]) {
       mcp[server.id] = sortedUnique(
         agents.flatMap((a: Agent): DepartmentId[] =>
-          a.department &&
-          (grantsMcpServer(a.tools, server.id) || grantsMcpServer(a.optionalTools, server.id))
-            ? [a.department]
+          grantsMcpServer(a.tools, server.id) || grantsMcpServer(a.optionalTools, server.id)
+            ? (a.departments ?? [])
             : [],
         ),
       );

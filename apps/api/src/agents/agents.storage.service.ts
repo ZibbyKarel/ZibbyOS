@@ -195,8 +195,8 @@ export class AgentsStorageService extends MarkdownEntityStore<Agent> {
     const gates = GateRuleInputSchema.array().safeParse(data.gates);
     if (gates.success) candidate.gates = gates.data;
     if (data.status === "proposed" || data.status === "active") candidate.status = data.status;
-    if (DepartmentIdSchema.safeParse(data.department).success)
-      candidate.department = data.department;
+    const departments = DepartmentIdSchema.array().safeParse(data.departments);
+    if (departments.success) candidate.departments = departments.data;
 
     const result = AgentSchema.safeParse(candidate);
     return result.success ? result.data : null;
@@ -219,7 +219,7 @@ export class AgentsStorageService extends MarkdownEntityStore<Agent> {
     if (agent.risk !== undefined) data.risk = agent.risk;
     if (agent.gates !== undefined) data.gates = agent.gates;
     if (agent.status !== undefined) data.status = agent.status;
-    if (agent.department !== undefined) data.department = agent.department;
+    if (agent.departments !== undefined) data.departments = agent.departments;
     return data;
   }
 

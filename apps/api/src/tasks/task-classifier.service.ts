@@ -720,7 +720,7 @@ export class TaskClassifierService {
   ): Promise<RoutableTarget[]> {
     const owning = new Set([
       ...workflows.map((p) => p.department).filter(Boolean),
-      ...agents.map((a) => a.department).filter(Boolean),
+      ...agents.flatMap((a) => a.departments ?? []),
     ]);
     const departments = await this.departments.list().catch((): Department[] => []);
     return departments
@@ -756,7 +756,7 @@ export class TaskClassifierService {
     agents: readonly Agent[],
   ): RoutableTarget[] {
     const ownedWorkflows = workflows.filter((p) => p.department === departmentId);
-    const ownedAgents = agents.filter((a) => a.department === departmentId);
+    const ownedAgents = agents.filter((a) => a.departments?.includes(departmentId));
     return [...this.agentCandidates(ownedAgents), ...this.workflowCandidates(ownedWorkflows)];
   }
 

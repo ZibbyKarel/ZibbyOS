@@ -1219,14 +1219,14 @@ describe("ChatSessionService", () => {
 
     it("appends a /-picked skill's instructions after the governor", async () => {
       const svc = make();
-      const result = await svc.sendMessage({ text: "go", skillId: "review" }, NOW);
+      const result = await svc.sendMessage({ text: "go", skillIds: ["review"] }, NOW);
       await settled(result.turnId);
       const prompt = promptOf(svc);
       expect(prompt.indexOf(CHAT_GOVERNOR_PROMPT.slice(0, 40))).toBeGreaterThanOrEqual(0);
       expect(prompt.indexOf(CHAT_GOVERNOR_PROMPT.slice(0, 40))).toBeLessThan(
         prompt.indexOf("Check every diff twice."),
       );
-      expect(prompt).toContain('skill "Review"');
+      expect(prompt).toContain('"Review"');
     });
 
     it("names a #-tagged project and company and scopes the KB to the project's team", async () => {
@@ -1254,7 +1254,7 @@ describe("ChatSessionService", () => {
     });
 
     it.each([
-      ["skillId", "nope", SkillNotFoundError],
+      ["skillIds", ["nope"], SkillNotFoundError],
       ["projectId", "nope", ProjectNotFoundError],
       ["companyId", "nope", CompanyNotFoundError],
       ["teamId", "nope", TeamNotFoundError],
@@ -2700,7 +2700,7 @@ describe("durable turns", () => {
       await send(svc, "jedna");
       await expect(
         svc.sendMessage(
-          { conversationId: "c-q", text: "x", skillId: "ghost" },
+          { conversationId: "c-q", text: "x", skillIds: ["ghost"] },
           NOW2,
           "interactive",
         ),
@@ -2794,7 +2794,7 @@ describe("durable turns", () => {
       await store.ensureConversation("c-bad");
       await store.updateMeta("c-bad", (m) => ({
         ...m,
-        queue: [queued("t-bad", "x", { skillId: "ghost" })],
+        queue: [queued("t-bad", "x", { skillIds: ["ghost"] })],
       }));
       const svc = sessionWithSpawns();
       const logged = vi

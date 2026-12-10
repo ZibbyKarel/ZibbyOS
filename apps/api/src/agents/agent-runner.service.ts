@@ -24,6 +24,7 @@ import { AutopilotService } from "../autopilot/autopilot.service";
 import type { SlotGate } from "../run-slots/run-slots.service";
 import { type AgentPolicyInput, GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { LimitsService } from "../limits/limits.service";
+import { type ResolvedSkill, resolveSkills, skillsPromptSection } from "../skills/resolve-skills";
 import { SkillsStorageService } from "../skills/skills.storage.service";
 import { SUMMARY_PROSE_FILE, runSummaryInstruction } from "../workflows/run-summary";
 import { buildAgentRunSummary, summaryBody } from "./agent-run-summary";
@@ -340,9 +341,15 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
      * `engineModel` (automation ?? agent ?? global). Absent for every other caller.
      */
     engineOverride?: EngineOverride,
+    /**
+     * A task target's `skills`: injected into the run's task prompt in order, the way a
+     * workflow phase does. An unknown id throws `SkillNotFoundError` before anything spawns.
+     */
+    skillIds?: string[],
   ): Promise<AgentRun> {
     // Throws AgentNotFoundError / InvalidAgentIdError when the agent is unknown.
     const stored = await this.agents.get(agentId);
+    const skills = skillIds?.length ? await this.resolveRunSkills(skillIds) : [];
     const agent = engineOverride?.engine ? { ...stored, ...engineOverride } : stored;
     return this.launch(
       agent,
@@ -357,7 +364,14 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       undefined,
       toolGrants,
       baseBranch,
+      undefined,
+      skills,
     );
+  }
+
+  private resolveRunSkills(ids: readonly string[]): Promise<ResolvedSkill[]> {
+    if (!this.skills) throw new Error("Skills store unavailable: cannot attach skills to a run");
+    return resolveSkills(this.skills, ids);
   }
 
   /**
@@ -554,6 +568,8 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
     baseBranch?: string,
     /** Called with the run's MCP header id before the process spawns (see `startDirector`). */
     onRunId?: (mcpRunId: string) => void,
+    /** Skills attached by the task target — appended to the task prompt, in order. */
+    skills: readonly ResolvedSkill[] = [],
   ): Promise<AgentRun> {
     const agentId = agent.id;
     // Phase 108: the FINAL grant set — the ceiling is enforced HERE, server-side,
@@ -593,7 +609,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       task: prompt,
       projectId: resolved?.id,
       matchedTerms,
-      department: agent.department,
+      department: agent.departments?.[0],
     });
     // Phase 3.1: a resolvable git project gets a dedicated worktree under the run
     // sandbox; the session spawns there (its first `spawnCwd` ever) so its commits
@@ -662,6 +678,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       [...(resolved?.plugins ?? []), ...(commandsPlugin ? [commandsPlugin] : [])],
       spawnCwd,
       engine,
+      skills,
     );
     const { command, args, catalogAgentIds } = built;
     // Per-project env + secrets injected into this run's process (Phase D), then the
@@ -806,7 +823,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
             at,
           )
         : this.gates.evaluate(
-            await this.gates.rulesForAgentInDepartment(agentInput, agent.department, at),
+            await this.gates.rulesForAgentInDepartment(agentInput, agent.departments?.[0], at),
             action,
           );
       const decision = evaluation.decision;
@@ -844,7 +861,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
           risk: action.action === "delete" ? "high" : (agent.risk ?? "medium"),
           // NS2 F3c — attribute the approval to the acting agent's owning
           // department (absent for the synthetic orchestrator agent: no owner).
-          ...(agent.department ? { department: agent.department } : {}),
+          ...(agent.departments?.[0] ? { department: agent.departments[0] } : {}),
         });
         return;
       }
@@ -1044,6 +1061,11 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
     contextDir?: string,
     /** The resolved engine; opencode branches to the opencode command builder. */
     engine: ResolvedAiEngine = { engine: "claude" },
+    /**
+     * The task target's skills: bodies ride the task after the brief (like a workflow
+     * phase's), an external skill's folder is granted. The stored run prompt stays raw.
+     */
+    skills: readonly ResolvedSkill[] = [],
   ): Promise<{
     command: string;
     args: string[];
@@ -1067,8 +1089,14 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       attachDir && attachments && attachments.names.length
         ? `${operate}\n\nThe operator attached reference files in ${attachDir}: ${attachments.names.join(", ")}`
         : operate;
-    const task = manifest.trim();
-    const grants = attachDir ? [...grantDirs, attachDir] : grantDirs;
+    const task = (
+      skills.length ? `${manifest}\n\n${skillsPromptSection(skills)}` : manifest
+    ).trim();
+    const grants = [
+      ...grantDirs,
+      ...(attachDir ? [attachDir] : []),
+      ...skills.flatMap((s) => (s.dir ? [s.dir] : [])),
+    ];
     const pluginDirs = [...(agent.plugins ?? []), ...extraPluginDirs];
     const readOnly = READ_ONLY_AGENTS.has(agent);
     // Every top-level agent run ends by writing its prose summary (workflow stages never come

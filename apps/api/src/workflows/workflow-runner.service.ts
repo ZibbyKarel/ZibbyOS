@@ -39,7 +39,7 @@ import {
 import { type RunAttachments } from "../agents/agent-runner.service";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { AgentsStorageService } from "../agents/agents.storage.service";
-import { externalSkillPrompt } from "../external-skills/skill-repo";
+import { resolveSkills, skillsPromptSection } from "../skills/resolve-skills";
 import { SkillNotFoundError } from "../skills/skills.errors";
 import { SkillsStorageService } from "../skills/skills.storage.service";
 import { ApprovalsService } from "../approvals/approvals.service";
@@ -4284,23 +4284,14 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       // so anything sandbox-relative would silently resolve against the repo.
       const consumesAbs = phase.consumes ? path.join(cwd, phase.consumes) : null;
       const producesAbs = phase.produces ? path.join(cwd, phase.produces) : null;
-      // The phase's `/skill`: an unknown id fails the stage rather than running
-      // without it. An external skill's body points at its installed folder,
-      // which the session is then granted to read.
-      let skill: { name: string; body: string } | undefined;
-      let skillDir: string | undefined;
-      if (phase.skill) {
-        const id = phase.skill;
-        const found = await this.skills.get(id).catch((error: unknown) => {
-          if (error instanceof SkillNotFoundError) throw new Error(`Skill "${id}" not found`);
-          throw error;
-        });
-        if (found.source) skillDir = this.skills.externalFolder(found.id);
-        skill = {
-          name: found.name ?? found.id,
-          body: skillDir ? externalSkillPrompt(found, skillDir) : found.instructions,
-        };
-      }
+      // The phase's `skills`, injected in order: an unknown id fails the stage rather
+      // than running without it. An external skill's body points at its installed
+      // folder, which the session is then granted to read.
+      const skills = await resolveSkills(this.skills, phase.skills).catch((error: unknown) => {
+        if (error instanceof SkillNotFoundError) throw new Error(`Skill "${error.id}" not found`);
+        throw error;
+      });
+      const skillDirs = skills.flatMap((s) => (s.dir ? [s.dir] : []));
       if (phase.openaiModel) {
         // No memory grounding on this path: it POSTs to a third party, and vault
         // content must never leave the machine.
@@ -4308,7 +4299,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
           phase,
           cwd,
           agent,
-          skill,
+          skills,
           escalation,
           consumesAbs,
           producesAbs,
@@ -4338,7 +4329,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
           ? { summaryAbs, summaryInstruction: await runSummaryInstruction(this.skills, summaryAbs) }
           : {}),
         ...(phase.prompt ? { prompt: phase.prompt } : {}),
-        ...(skill ? { skill } : {}),
+        ...(skills.length ? { skills } : {}),
       };
       const task = buildStageTask({
         ...taskOpts,
@@ -4362,7 +4353,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       // still write `produces` back into it) applies when the session spawns
       // elsewhere (worktree/project).
       const baseGrant = phase.consumes ? [path.dirname(cwd)] : spawnCwd ? [cwd] : [];
-      const allGrants = skillDir ? [...baseGrant, skillDir] : baseGrant;
+      const allGrants = [...baseGrant, ...skillDirs];
       const grantDirs = allGrants.length > 0 ? allGrants : undefined;
       const opts: ClaudeRunOptions = {
         instructions: agent.instructions,
@@ -4439,7 +4430,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     phase: WorkflowPhase,
     cwd: string,
     agent: { instructions: string; thinking?: string },
-    skill: { name: string; body: string } | undefined,
+    skills: readonly { name: string; body: string }[],
     escalation: PhaseEscalation | null,
     consumesAbs: string | null,
     producesAbs: string | null,
@@ -4478,7 +4469,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       `Proveď fázi workflow "${phase.id}". Nemáš přístup k souborům ani nástrojům — všechny vstupy jsou níže a celá tvoje odpověď se uloží jako soubor "${phase.produces}". Odpověz jen obsahem toho souboru, bez úvodu a bez obalu do bloku kódu.`,
       phase.qualify ? QUALIFY_VERDICT_RIDER : "",
       phase.prompt ? `## Zadání kroku\n${phase.prompt}` : "",
-      skill ? `## Skill /${skill.name}\n${skill.body}` : "",
+      skillsPromptSection(skills),
       ...files,
     ]
       .filter(Boolean)

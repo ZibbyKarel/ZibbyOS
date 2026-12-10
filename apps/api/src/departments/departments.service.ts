@@ -152,7 +152,7 @@ export class DepartmentsService {
     const workflowOwner = new Map<string, DepartmentId>();
     for (const p of workflows) if (p.department) workflowOwner.set(p.id, p.department);
     const agentOwner = new Map<string, DepartmentId>();
-    for (const a of agents) if (a.department) agentOwner.set(a.id, a.department);
+    for (const a of agents) if (a.departments?.[0]) agentOwner.set(a.id, a.departments[0]);
     return (run) =>
       run.kind === "workflow"
         ? workflowOwner.get(run.owner)
@@ -232,7 +232,9 @@ export class DepartmentsService {
       ...workflows
         .filter((p) => !p.department)
         .map((p) => ({ kind: "workflow" as const, id: p.id })),
-      ...agents.filter((a) => !a.department).map((a) => ({ kind: "agent" as const, id: a.id })),
+      ...agents
+        .filter((a) => !a.departments?.length)
+        .map((a) => ({ kind: "agent" as const, id: a.id })),
     ];
   }
 
@@ -254,7 +256,7 @@ export class DepartmentsService {
       this.integrations.list(),
       this.mandate.read(),
     ]);
-    const ownedAgents = agents.filter((a) => a.department === department.id);
+    const ownedAgents = agents.filter((a) => a.departments?.includes(department.id));
     const rosterIntegrations =
       department.id === "ops"
         ? integrations

@@ -627,7 +627,7 @@ export class TaskSchedulerService
       this.agentsStore.listActive().catch((): Agent[] => []),
     ]);
     const ownedWorkflows = allWorkflows.filter((p) => p.department === target.id);
-    const ownedAgents = allAgents.filter((a) => a.department === target.id);
+    const ownedAgents = allAgents.filter((a) => a.departments?.includes(target.id));
     const totalOwned = ownedWorkflows.length + ownedAgents.length;
     if (totalOwned === 0) return null;
     // Same rule, same reason as the classifier's own filter: a task that must end in a
@@ -1576,11 +1576,13 @@ export class TaskSchedulerService
     }
     if (target.kind === "agent") {
       const agentId = target.id;
-      const agentTail: [string?, EngineOverride?] = engineOverride
-        ? [baseBranch, engineOverride]
-        : baseBranch
-          ? [baseBranch]
-          : [];
+      const agentTail: [string?, EngineOverride?, string[]?] = target.skills?.length
+        ? [baseBranch, engineOverride, target.skills]
+        : engineOverride
+          ? [baseBranch, engineOverride]
+          : baseBranch
+            ? [baseBranch]
+            : [];
       const run = await this.startHolding(
         slot,
         async () => {
@@ -2054,7 +2056,7 @@ export class TaskSchedulerService
     }
     if (target.kind === "agent") {
       const agents = await this.agentsStore.listActive().catch((): Agent[] => []);
-      return agents.find((a) => a.id === target.id)?.department;
+      return agents.find((a) => a.id === target.id)?.departments?.[0];
     }
     return undefined;
   }

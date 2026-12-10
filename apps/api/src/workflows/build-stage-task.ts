@@ -1,3 +1,5 @@
+import { skillsPromptSection } from "../skills/resolve-skills";
+
 /** The qualify-phase rider: exactly one `<verdict>` tag + the anti-rationalization clause. */
 export const QUALIFY_VERDICT_RIDER =
   "Na úplný konec výstupu zapiš svůj verdikt přesně jedním tagem: " +
@@ -45,8 +47,8 @@ export function buildStageTask(opts: {
   webUrl?: string;
   /** The phase's own brief — appended as `## Zadání kroku`. */
   prompt?: string;
-  /** The phase's `/skill` — appended after the brief as `## Skill /<name>`. */
-  skill?: { name: string; body: string };
+  /** The phase's `skills`, in order — appended after the brief as `## Skill /<name>` blocks. */
+  skills?: readonly { name: string; body: string }[];
   /** The staged `review-rules/` folder — adds the `## Review rule packs` section. */
   reviewPacksDirAbs?: string;
   /** Final phase of the chain only: where the agent writes `run-summary.md` (read by the engine). */
@@ -62,7 +64,7 @@ export function buildStageTask(opts: {
     runDirAbs,
     webUrl,
     prompt,
-    skill,
+    skills,
     reviewPacksDirAbs,
     summaryAbs,
     summaryInstruction,
@@ -92,7 +94,7 @@ export function buildStageTask(opts: {
     base,
     reviewPacksDirAbs ? reviewPacksRider(reviewPacksDirAbs) : "",
     prompt ? `## Zadání kroku\n${prompt}` : "",
-    skill ? `## Skill /${skill.name}\n${skill.body}` : "",
+    skills?.length ? skillsPromptSection(skills) : "",
   ]
     .filter(Boolean)
     .join("\n\n");

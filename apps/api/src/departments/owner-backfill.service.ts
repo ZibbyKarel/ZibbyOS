@@ -54,10 +54,12 @@ export class OwnerBackfillService implements OnModuleInit {
     ]);
     const owners = agentOwnersFromWorkflows(allWorkflows);
     for (const agent of allAgents) {
-      if (agent.department) continue;
+      if (agent.departments?.length) continue;
       const owner = owners.get(agent.id);
       if (!owner) continue;
-      await this.tag("agent", agent.id, () => this.agents.update(agent.id, { department: owner }));
+      await this.tag("agent", agent.id, () =>
+        this.agents.update(agent.id, { departments: [owner] }),
+      );
     }
   }
 
