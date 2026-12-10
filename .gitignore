@@ -97,3 +97,4 @@ design/ZibbyCorp.zip
 # Spending audit: the report is a personal-finance note — the knowledge tier is tracked, this note never is.
 .zibby/data/vault/knowledge/spending-audit*.md
 apps/api/.zibby
+apps/api/data-test/mcp-credentials/
