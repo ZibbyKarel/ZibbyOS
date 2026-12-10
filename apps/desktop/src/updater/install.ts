@@ -76,22 +76,34 @@ async function bundleVersion(bundle: string): Promise<string> {
   return stdout.trim();
 }
 
+type Exec = (cmd: string, args: string[]) => Promise<{ stdout: string; stderr: string }>;
+
 /**
- * A cert-signed running app pins its designated requirement (identifier + certificate
- * leaf); the update must satisfy it. An ad-hoc running app has a bare cdhash DR no new
- * build can meet, so the first cert-signed update is let through.
+ * The running app pins its designated requirement (identifier + certificate leaf); the
+ * update must satisfy it. Fails closed: a running app whose requirement cannot be read, or
+ * an ad-hoc one (a bare cdhash DR, which says nothing about the signer), never installs an
+ * update; reinstall a cert-signed build by hand. Dev builds never get here (`!isPackaged`).
  */
-async function verifySameSigner(current: string, next: string): Promise<void> {
-  const { stdout } = await execFileAsync("codesign", ["-d", "-r-", current]);
-  const requirement = /^designated => (.+)$/m.exec(stdout)?.[1];
-  if (!requirement || requirement.startsWith("cdhash ")) return;
-  await execFileAsync("codesign", ["--verify", `-R=${requirement}`, next]);
+export async function verifySameSigner(
+  current: string,
+  next: string,
+  exec: Exec = execFileAsync,
+): Promise<void> {
+  const { stdout, stderr } = await exec("codesign", ["-d", "-r-", current]);
+  // codesign prints the requirement on stdout or stderr depending on the macOS version.
+  const requirement = /^designated => (.+)$/m.exec(`${stdout}\n${stderr}`)?.[1];
+  if (!requirement || requirement.startsWith("cdhash ")) {
+    throw new Error(
+      "The running app has no certificate signer to compare the update with; reinstall ZibbyOS from a signed release.",
+    );
+  }
+  await exec("codesign", ["--verify", `-R=${requirement}`, next]);
 }
 
 /**
  * Downloads, checksums and unpacks the update into `workDir`, then checks the result
  * really is the advertised version with an intact signature made by the same
- * certificate as the running app (skipped while the running app is still ad-hoc signed).
+ * certificate as the running app (refused when the running app has no certificate signer).
  * Resolves with the path of the unpacked `.app`, ready to be swapped in.
  */
 export async function prepareUpdate(

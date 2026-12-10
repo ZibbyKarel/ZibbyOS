@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { INSTANCE_HEADER } from "./instanceToken";
+import { INSTANCE_COOKIE, INSTANCE_HEADER } from "./instanceToken";
 
 /**
  * Remote mode (todo-40): the instances this app can point its web at, and which one is
@@ -218,4 +218,25 @@ export function installRemoteAuth(
     if (inject) requestHeaders[INSTANCE_HEADER] = token;
     callback({ requestHeaders });
   });
+}
+
+/**
+ * The instance token for the web, in both modes: never as a cookie (a `localhost` cookie
+ * ignores ports, so every localhost listener the window requests would receive it), but as
+ * the header {@link installRemoteAuth} injects for exactly `apiUrl`. Removes the cookie older
+ * versions stored. `token` null (none resolved) only removes it: the web shows Unlock.
+ */
+export async function installInstanceAuth(
+  ses: Pick<Electron.Session, "webRequest" | "cookies">,
+  apiUrl: string,
+  token: string | null,
+  webOrigin: string,
+): Promise<void> {
+  await ses.cookies
+    // The cookie had Path=/api: removal matches by URL, so name a URL on that path.
+    .remove(`${new URL(apiUrl).origin}/api`, INSTANCE_COOKIE)
+    .catch((err: unknown) =>
+      console.warn(`[desktop] old instance cookie not removed: ${String(err)}`),
+    );
+  if (token) installRemoteAuth(ses, apiUrl, token, webOrigin);
 }

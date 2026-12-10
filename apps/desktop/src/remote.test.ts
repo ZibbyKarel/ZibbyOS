@@ -8,6 +8,7 @@ vi.mock("electron", () => ({}));
 const {
   activeInstance,
   emptyRemoteStore,
+  installInstanceAuth,
   installRemoteAuth,
   loadRemoteStore,
   normalizeApiUrl,
@@ -336,5 +337,56 @@ describe("installRemoteAuth", () => {
       frame: disposed,
     });
     expect(headers).toEqual({});
+  });
+});
+
+describe("installInstanceAuth (local mode: header for the exact API origin, no cookie)", () => {
+  const API = "http://localhost:4333";
+  const WEB = "http://localhost:4000";
+
+  it("drops the legacy port-agnostic cookie and injects the token only for the API port", async () => {
+    let listener:
+      | ((
+          d: {
+            url: string;
+            method: string;
+            resourceType: string;
+            requestHeaders: Record<string, string>;
+            frame?: { origin: string } | null;
+          },
+          cb: (r: { requestHeaders: Record<string, string> }) => void,
+        ) => void)
+      | undefined;
+    const remove = vi.fn(async () => undefined);
+    const ses = {
+      cookies: { remove },
+      webRequest: { onBeforeSendHeaders: (_f: unknown, l: typeof listener) => (listener = l) },
+    };
+    await installInstanceAuth(ses as never, API, "tok", WEB);
+    expect(remove).toHaveBeenCalledWith(`${API}/api`, "zibby_instance");
+    const headersFor = (url: string) => {
+      let out: Record<string, string> = {};
+      listener!(
+        { url, method: "GET", resourceType: "image", requestHeaders: {}, frame: { origin: WEB } },
+        (r) => (out = r.requestHeaders),
+      );
+      return out;
+    };
+    expect(headersFor(`${API}/api/agents`)).toEqual({ "x-zibby-instance-token": "tok" });
+    // An agent-run listener on another localhost port gets nothing (the cookie went to it).
+    expect(headersFor("http://localhost:5555/api/x")).toEqual({});
+  });
+
+  it("without a token only drops the cookie", async () => {
+    const remove = vi.fn(async () => undefined);
+    const onBeforeSendHeaders = vi.fn();
+    await installInstanceAuth(
+      { cookies: { remove }, webRequest: { onBeforeSendHeaders } } as never,
+      API,
+      null,
+      WEB,
+    );
+    expect(remove).toHaveBeenCalledWith(`${API}/api`, "zibby_instance");
+    expect(onBeforeSendHeaders).not.toHaveBeenCalled();
   });
 });

@@ -23,6 +23,7 @@ import {
   type RemoteStore,
   type TokenCodec,
   activeInstance,
+  installInstanceAuth,
   installRemoteAuth,
   loadRemoteStore,
   normalizeApiUrl,
@@ -241,26 +242,14 @@ async function bootstrap(): Promise<void> {
     return;
   }
 
-  // The API created the token file before it listened. The cookie must match the one
-  // POST /api/instance-auth/session sets (name, Path=/api, HttpOnly, Strict, no domain), or
-  // the browser keeps two. The raw hex token needs no encoding.
+  // The API created the token file before it listened. The web gets it as a header for
+  // exactly the API origin, never as a cookie (cookies ignore ports): installInstanceAuth.
   const token = readInstanceToken();
   localToken = token;
-  if (token) {
-    await session.defaultSession.cookies
-      .set({
-        url: API_BASE_URL,
-        name: INSTANCE_COOKIE,
-        value: token,
-        httpOnly: true,
-        sameSite: "strict",
-        path: "/api",
-        expirationDate: Date.now() / 1000 + 31536000,
-      })
-      .catch((err: unknown) => console.warn(`[desktop] instance cookie not set: ${String(err)}`));
-  } else {
+  if (!token) {
     console.warn("[desktop] no instance token found; the web app will show the Unlock screen");
   }
+  await installInstanceAuth(session.defaultSession, API_BASE_URL, token, WEB_ORIGIN);
 
   // Remember who this machine is, so remote mode can name it and refuse adding itself.
   if (token) {
@@ -320,6 +309,10 @@ async function bootstrapRemote(remote: { apiUrl: string; token: string }): Promi
   }
 
   installRemoteAuth(session.defaultSession, remote.apiUrl, remote.token, WEB_ORIGIN);
+  // Older versions left the local API's cookie behind; it must not ride requests in remote mode.
+  await session.defaultSession.cookies
+    .remove(`${API_BASE_URL}/api`, INSTANCE_COOKIE)
+    .catch(() => undefined);
   closeSplash();
   createWindow();
   // Unchanged on purpose: nothing listens on the local API, so an update installs at once.

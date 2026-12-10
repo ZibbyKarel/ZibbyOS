@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
-import { buildSwapScript, installedBundlePath } from "./install";
+import { buildSwapScript, installedBundlePath, verifySameSigner } from "./install";
 
 const execFileAsync = promisify(execFile);
 
@@ -81,4 +81,31 @@ describe("buildSwapScript", () => {
     },
     10_000,
   );
+});
+
+describe("verifySameSigner", () => {
+  const CERT_DR = 'identifier "com.zibby.zibbyos" and certificate leaf = H"abc"';
+  function fakeExec(display: string) {
+    const calls: string[][] = [];
+    const exec = async (_cmd: string, args: string[]) => {
+      calls.push(args);
+      return { stdout: args[0] === "-d" ? display : "", stderr: "" };
+    };
+    return { exec, calls };
+  }
+
+  it("checks the update against the running app's certificate requirement", async () => {
+    const { exec, calls } = fakeExec(`Executable=/x\ndesignated => ${CERT_DR}\n`);
+    await verifySameSigner("/A.app", "/B.app", exec);
+    expect(calls.at(-1)).toEqual(["--verify", `-R=${CERT_DR}`, "/B.app"]);
+  });
+
+  it.each([
+    ["no designated requirement", "Executable=/x\n"],
+    ["an ad-hoc (cdhash) running app", 'designated => cdhash H"0123"\n'],
+  ])("refuses to install when the running app has %s", async (_name, display) => {
+    const { exec, calls } = fakeExec(display);
+    await expect(verifySameSigner("/A.app", "/B.app", exec)).rejects.toThrow(/signer/);
+    expect(calls).toHaveLength(1);
+  });
 });
