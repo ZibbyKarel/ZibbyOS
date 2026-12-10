@@ -99,7 +99,7 @@ cheap on a large vault.
 ```
 GET    /api/memory/index                index/MOC entry points into the vault
 GET    /api/memory/note/:id             note detail (title, body, tier, frontmatter, links, backlinks)
-GET    /api/memory/graph                the wiki-link graph (nodes + edges)
+GET    /api/memory/graph                the wiki-link graph (nodes + edges; nodes carry the vault-relative POSIX `path`)
 GET    /api/memory/search?q=            full-text search
 POST   /api/memory/daily                append an episodic entry to today's daily note
 POST   /api/memory/notes                create a note (id, title, tier, body)

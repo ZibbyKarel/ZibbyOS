@@ -172,33 +172,71 @@ describe("helpers", () => {
 });
 
 describe("buildBrainTree", () => {
-  const tree = buildBrainTree(build(), {
-    tier: (t) => `T:${t}`,
-    shelf: (d) => `S:${d ?? "general"}`,
-    sourceName: (s) => s,
+  const files: MemoryGraph = {
+    nodes: [
+      { id: "index", label: "INDEX", tier: "memory", path: "INDEX.md" },
+      { id: "foo", label: "Foo", tier: "knowledge", path: "wiki/topics/foo.md" },
+      { id: "bar", label: "Bar", tier: "knowledge", path: "wiki/topics/bar.md" },
+      { id: "dep", label: "Dep", tier: "knowledge", path: "wiki/departments/dep.md" },
+      { id: "d1", label: "Day", tier: "daily", path: "raw/daily/d1.md" },
+      { id: "nopath", label: "Nopath", tier: "knowledge" },
+    ],
+    edges: [],
+  };
+  const full = buildBrainGraph({
+    vault: files,
+    kbs: [{ teamId: "devrel", name: "DevRel KB", graph: kb }],
+  });
+  const labels = { sourceName: (s: string) => s };
+  const tree = buildBrainTree(full, labels);
+  const vaultRoot = tree[0];
+
+  it("mirrors vault folders (folders first, A-Z) with root notes and path-less notes at the top", () => {
+    expect(tree.map((n) => n.id)).toEqual(["tree:vault", "tree:devrel"]);
+    expect(vaultRoot?.children?.map((c) => c.label)).toEqual(["raw", "wiki", "INDEX", "Nopath"]);
+    const wiki = vaultRoot?.children?.find((c) => c.id === "tree:vault:wiki");
+    expect(wiki?.children?.map((c) => c.id)).toEqual([
+      "tree:vault:wiki:departments",
+      "tree:vault:wiki:topics",
+    ]);
+    expect(wiki?.count).toBe(3);
+    const topics = wiki?.children?.[1];
+    expect(topics?.children?.map((c) => c.label)).toEqual(["Bar", "Foo"]);
+    expect(vaultRoot?.count).toBe(6);
   });
 
-  it("nests the vault by tier then shelf and the KB by folder", () => {
-    expect(tree.map((n) => n.id)).toEqual(["tree:vault", "tree:devrel"]);
+  it("nests the KB by folder", () => {
     const kbRoot = tree[1];
     expect(kbRoot?.children?.map((c) => c.label)).toEqual(["meetings", "Readme"]);
     expect(kbRoot?.count).toBe(2);
-    const memory = tree[0]?.children?.find((c) => c.id === "tree:vault:memory");
-    expect(memory?.children?.[0]?.children?.[0]?.id).toBe("vault:north-star");
   });
 
   it("lists every branch id", () => {
+    expect(branchIds(tree)).toContain("tree:vault:wiki:topics");
     expect(branchIds(tree)).toContain("tree:devrel:meetings");
-    expect(branchIds(tree)).not.toContain("vault:north-star");
+    expect(branchIds(tree)).not.toContain("vault:foo");
   });
 
   it("finds the branch path to a note", () => {
+    expect(branchPathTo(tree, "vault:foo")).toEqual([
+      "tree:vault",
+      "tree:vault:wiki",
+      "tree:vault:wiki:topics",
+    ]);
+    expect(branchPathTo(tree, "vault:index")).toEqual(["tree:vault"]);
     expect(branchPathTo(tree, "devrel:meetings/kickoff.md")).toEqual([
       "tree:devrel",
       "tree:devrel:meetings",
     ]);
-    expect(branchPathTo(tree, "devrel:readme.md")).toEqual(["tree:devrel"]);
     expect(branchPathTo(tree, "nope")).toEqual([]);
+  });
+
+  it("only shows notes of the (filtered) graph", () => {
+    const only = { ...full, nodes: full.nodes.filter((n) => n.localId === "foo") };
+    const t = buildBrainTree(only, labels);
+    expect(t).toHaveLength(1);
+    expect(branchIds(t)).toEqual(["tree:vault", "tree:vault:wiki", "tree:vault:wiki:topics"]);
+    expect(t[0]?.count).toBe(1);
   });
 });
 

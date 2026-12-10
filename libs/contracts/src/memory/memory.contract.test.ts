@@ -141,6 +141,13 @@ describe("memory schemas", () => {
     ).toBe(true);
   });
 
+  it("graph nodes accept an optional vault-relative `path`", () => {
+    const node = { id: "a", label: "A", tier: "knowledge" };
+    const parse = (n: object) => MemoryGraphSchema.safeParse({ nodes: [n], edges: [] });
+    expect(parse({ ...node, path: "wiki/topics/a.md" }).success).toBe(true);
+    expect(parse(node).success).toBe(true);
+  });
+
   it("accepts and round-trips `raw: true` (halda flag)", () => {
     const parsed = NoteSchema.safeParse({
       id: "zibby",

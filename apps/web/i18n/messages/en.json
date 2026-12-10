@@ -236,9 +236,8 @@
       },
       "tree": {
         "index": "Index",
-        "label": "Notes tree",
-        "shelfGeneral": "General",
-        "rail": "Tree",
+        "label": "Note files",
+        "rail": "Files",
         "openTree": "Open tree",
         "closeTree": "Collapse tree"
       },

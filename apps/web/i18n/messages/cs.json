@@ -236,9 +236,8 @@
       },
       "tree": {
         "index": "Index",
-        "label": "Strom poznámek",
-        "shelfGeneral": "Obecné",
-        "rail": "Strom",
+        "label": "Soubory poznámek",
+        "rail": "Soubory",
         "openTree": "Otevřít strom",
         "closeTree": "Sbalit strom"
       },

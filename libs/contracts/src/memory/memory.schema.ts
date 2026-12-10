@@ -108,6 +108,8 @@ export const MemoryGraphSchema = z.object({
       domain: NoteDomainSchema.optional(),
       /** Unsorted "halda": a vault note flagged `raw: true`, or a team-KB note under `inbox/`. */
       raw: z.boolean().optional(),
+      /** Vault-relative POSIX path of the note file (e.g. `wiki/topics/foo.md`) — vault nodes only. */
+      path: z.string().optional(),
     }),
   ),
   edges: z.array(z.object({ from: z.string(), to: z.string() })),

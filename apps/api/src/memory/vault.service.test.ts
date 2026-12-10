@@ -133,6 +133,12 @@ describe("VaultService write paths", () => {
     expect(graph.nodes.some((n) => n.id === "fresh")).toBe(true);
   });
 
+  it("carries the vault-relative POSIX path on graph nodes", async () => {
+    await vault.createNote({ id: "pathy", tier: "knowledge", title: "Pathy", body: "x" });
+    const node = (await vault.graph()).nodes.find((n) => n.id === "pathy");
+    expect(node?.path).toMatch(/^[^\\]+\/pathy\.md$|^pathy\.md$/);
+  });
+
   it("flags raw (halda) notes on graph nodes and leaves triaged ones unflagged", async () => {
     await vault.createNote({
       id: "heap-note",

@@ -3,8 +3,6 @@
 import { memo, useMemo, useState } from "react";
 import { type TreeNode, TreeView, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
-import type { MemoryTier } from "@zibby/contracts";
-import { useDepartmentLookup } from "../../departments/useDepartmentLookup";
 import {
   type BrainGraphData,
   type BrainTreeNode,
@@ -29,8 +27,8 @@ export interface BrainTreeProps {
 const ROOT_ID = treeBranchId("index");
 
 /**
- * "Poznámky": the read-only text twin of the graph — Index → Vault (tier → department shelf) and
- * each team KB (folder → note). Selecting a row selects the same note as clicking its node, and a
+ * "Soubory": the read-only text twin of the graph — Index → Vault (a file browser mirroring the
+ * folders on disk) and each team KB (folder → note). Selecting a row selects the same note as clicking its node, and a
  * selection made on the canvas expands the tree down to its row.
  */
 export const BrainTree = memo(function BrainTree({
@@ -42,20 +40,16 @@ export const BrainTree = memo(function BrainTree({
   onSelect,
 }: BrainTreeProps) {
   const t = useTranslations("knowledge.brain.tree");
-  const tm = useTranslations("memory");
-  const departments = useDepartmentLookup();
   const [open, setOpen] = useState<ReadonlySet<string>>(
-    () => new Set([ROOT_ID, treeBranchId("vault")]),
+    () => new Set([ROOT_ID, treeBranchId("vault"), treeBranchId("vault", "wiki")]),
   );
 
   const tree = useMemo(
     () =>
       buildBrainTree(graph, {
-        tier: (tier: MemoryTier) => tm(`tier.${tier}`),
-        shelf: (d) => (d ? departments.name(d) : t("shelfGeneral")),
         sourceName,
       }),
-    [graph, tm, t, departments, sourceName],
+    [graph, sourceName],
   );
 
   // A selection made elsewhere (graph, deep link) opens the branches down to it — adjusted during

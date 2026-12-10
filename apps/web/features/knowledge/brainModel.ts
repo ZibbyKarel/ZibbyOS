@@ -1,5 +1,4 @@
 import type { DepartmentId, MemoryGraph, MemoryTier } from "@zibby/contracts";
-import { groupVaultNodes } from "./groupVault";
 
 /** Source id of the ZibbyOS vault; a team KB's source id is its team id. */
 export const VAULT_SOURCE_ID = "vault";
@@ -26,6 +25,8 @@ export interface BrainNode {
   department?: DepartmentId;
   /** Unsorted "halda": a vault note flagged raw, or a team KB note under `inbox/`. */
   raw?: boolean;
+  /** Vault-relative POSIX path of a vault note (drives the file tree). */
+  path?: string;
   /** A team KB note that carries an open question (digest). */
   open?: boolean;
   hub?: boolean;
@@ -78,6 +79,7 @@ export function buildBrainGraph({ vault, kbs, openIds }: BrainInput): BrainGraph
         ...(withTiers ? { tier: n.tier, department: n.department } : {}),
         ...(openIds?.has(id) ? { open: true } : {}),
         ...(n.raw ? { raw: true } : {}),
+        ...(withTiers && n.path ? { path: n.path } : {}),
       });
     }
     for (const e of graph.edges) {
@@ -242,9 +244,6 @@ export interface BrainTreeNode {
 }
 
 export interface BrainTreeLabels {
-  tier: (tier: MemoryTier) => string;
-  /** Department shelf name; null = the general shelf. */
-  shelf: (department: DepartmentId | null) => string;
   /** KB folder name ("" = notes at the KB root, shown directly under the source). */
   sourceName: (sourceId: string) => string;
 }
@@ -252,7 +251,7 @@ export interface BrainTreeLabels {
 export const treeBranchId = (...parts: string[]) => `tree:${parts.join(":")}`;
 
 /**
- * The text twin of the graph: Vault → tier → department shelf → notes, and each team KB →
+ * The text twin of the graph: Vault → folders (as on disk) → notes, and each team KB →
  * top folder → notes. Built from the (already filtered) nodes, so the tree and the graph
  * always show the same notes. The Index root is the caller's wrapper. Pure.
  */
@@ -267,40 +266,41 @@ export function buildBrainTree(graph: BrainGraphData, labels: BrainTreeLabels): 
 
   const vaultNodes = graph.nodes.filter((n) => n.sourceId === VAULT_SOURCE_ID);
   if (vaultNodes.length > 0) {
-    const byId = new Map(vaultNodes.map((n) => [n.localId, n]));
-    const tiers = groupVaultNodes(
-      vaultNodes.flatMap((n) =>
-        n.tier ? [{ id: n.localId, label: n.label, tier: n.tier, department: n.department }] : [],
-      ),
-    ).map((g) => {
-      const shelves = g.shelves.map((s) => {
-        const children = s.notes.flatMap((x) => {
-          const n = byId.get(x.id);
-          return n ? [note(n)] : [];
-        });
-        return {
-          id: treeBranchId(VAULT_SOURCE_ID, g.tier, s.department ?? "general"),
-          label: labels.shelf(s.department),
-          sourceId: VAULT_SOURCE_ID,
-          children,
-          count: children.length,
-        };
-      });
-      return {
-        id: treeBranchId(VAULT_SOURCE_ID, g.tier),
-        label: labels.tier(g.tier),
-        sourceId: VAULT_SOURCE_ID,
-        children: shelves,
-        count: shelves.reduce((a, s) => a + s.count, 0),
-      };
-    });
-    out.push({
+    // Mirror the folders on disk: folder segments come from the note's vault-relative `path`
+    // (a node without one lands at the root).
+    const root: BrainTreeNode = {
       id: treeBranchId(VAULT_SOURCE_ID),
       label: labels.sourceName(VAULT_SOURCE_ID),
       sourceId: VAULT_SOURCE_ID,
-      children: tiers,
+      children: [],
       count: vaultNodes.length,
-    });
+    };
+    const folders = new Map<string, BrainTreeNode>();
+    for (const n of [...vaultNodes].sort((a, b) => a.label.localeCompare(b.label))) {
+      const segments = n.path ? n.path.split("/").slice(0, -1) : [];
+      let parent = root;
+      segments.forEach((name, i) => {
+        const id = treeBranchId(VAULT_SOURCE_ID, ...segments.slice(0, i + 1));
+        let f = folders.get(id);
+        if (!f) {
+          f = { id, label: name, sourceId: VAULT_SOURCE_ID, children: [], count: 0 };
+          folders.set(id, f);
+          parent.children?.push(f);
+        }
+        f.count += 1;
+        parent = f;
+      });
+      parent.children?.push(note(n));
+    }
+    // Folders first (A–Z), then the notes of that level.
+    const sortLevel = (b: BrainTreeNode) => {
+      const kids = b.children ?? [];
+      const dirs = kids.filter((c) => c.children).sort((x, y) => x.label.localeCompare(y.label));
+      b.children = [...dirs, ...kids.filter((c) => !c.children)];
+      dirs.forEach(sortLevel);
+    };
+    sortLevel(root);
+    out.push(root);
   }
 
   const kbIds = [

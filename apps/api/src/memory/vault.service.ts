@@ -331,6 +331,7 @@ export class VaultService implements OnModuleInit {
         id: n.id,
         label: n.title,
         tier: n.tier,
+        path: n.path.split(path.sep).join("/"),
         ...(project ? { project } : {}),
         ...(department ? { department } : {}),
         ...(domain ? { domain } : {}),

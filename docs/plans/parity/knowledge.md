@@ -12,7 +12,7 @@ Structural diffs (reply per number):
 6. Colours: vault nodes violet, team KB teal squares, index/hub white ring, open question amber ring, unsorted dashed. Follow the mockup tokens (map to DS tokens; add tokens if missing).
 7. Graph controls bottom-centre/right toolbar: + − fit | Popisky: Auto / Vše / Vyp segmented | minimap toggle | physics toggle. Minimap card bottom-right ("minimapa"). Remove the top-right zoom buttons.
 8. Legend bottom-left with all six entries (Vault·kruh, Týmová KB·čtverec, Index/MOC·hub, Otevřená otázka·čeká na tebe, Neroztříděné, Odkaz·zvýrazní se při najetí).
-9. Tree collapsed by default to a thin vertical rail labelled "Strom" (icon on top) between graph and reader; expands on click.
+9. Tree collapsed by default to a thin vertical rail labelled "Soubory" (icon on top; a file browser mirroring the vault folders on disk — raw/, wiki/, projects/… — built from each node's `path`) between graph and reader; expands on click.
 10. Reader empty state: centred icon, "Vyber poznámku", helper "Klikni na uzel v mozku nebo na položku ve stromu. Dvojklik otevře rovnou úpravu.", then "NAPOSLEDY UPRAVENÉ" list (dot + title + relative date).
 11. Selected note (view 2): source badge + mono breadcrumb path + icons + "Upravit" on the top row; title; meta chips (folder › sub, #tags, updated date); body; sections "ODKAZUJE SEM N", "ODKAZY VEN N" as inline dot lists; "OKOLÍ V MOZKU" mini-graph card.
 12. Údržba (view 8): two-column card grid exactly as view 8 (Noční destilace with log, Detekce mezer with rows, Self-model card, Týmové KB · ingest pipeline + PR timeline + log), header right segmented filter Vše / Vault / <KB>…
