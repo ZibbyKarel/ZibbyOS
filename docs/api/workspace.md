@@ -73,6 +73,13 @@ origin <branch>` then `gh pr create`. This is the actual outward, Tier-3
    outlives `git worktree remove` — commit ≠ push); otherwise it's derived from
    the worktree's current branch. Returns `{ url }` on success, `null` on any
    failure (a failed PR open is a soft error — the branch's commits are safe).
+   **Work-branch guard** (`assertWorkBranch`, shared with `pushRebased` and
+   `pushFastForward`): before any push it refuses an empty branch (detached HEAD), a
+   name `git check-ref-format --branch` does not echo back unchanged (a refspec like
+   `a:main`, a leading dash), `main`, `master`, the project's `baseBranch` and the remote
+   default branch (`origin/HEAD`, then `git remote show origin`). Nothing is pushed; in
+   `openPr` the refusal is logged and surfaces as the usual soft `null`, the two push
+   methods throw it.
    **`pushRebased({ cwd, head, base, expectedSha, allowRewrittenCommits?, rebasedSha? })`** (todo-11)
    — force-pushes a rebased PR head with
    `--force-with-lease=refs/heads/<head>:<expectedSha>`. Refuses invalid branch names or

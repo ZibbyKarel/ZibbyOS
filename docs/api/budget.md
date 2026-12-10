@@ -52,7 +52,14 @@ Every dispatch path (agent run, workflow run, one loop iteration) calls
    (`pauseAtRollingPct`/`pauseAtWeeklyPct`) and the current usage snapshot from
    `LimitsService` (see `docs/api/limits.md`). If the account's 5h rolling or weekly
    usage is at or above the configured pause percentage, the dispatch is refused
-   (`over: "global"`). Any read error here is also refused — fail-closed.
+   (`over: "global"`). Any read error here is also refused — fail-closed. A missing
+   `budget.json` is no global caps (a fresh install); an unreadable or schema-invalid one
+   makes `BudgetConfigStore.read()` throw, so the dispatch holds until the file is fixed or
+   rewritten via `PUT /budget/config` (which doesn't read it first). `GET /budget/config`
+   then errors; the `/budget` readout treats it as no caps (display only).
+   The ceiling is skipped while the limits snapshot is `stale` (see `docs/api/limits.md`:
+   no live reading and no status-line capture in the last 10 minutes), a normal state, so
+   it is deliberately not treated as a hold.
    - ZB-10 / O-08: before that pause check, the same config/limits pair is also
      compared against the additive, lower `warnAtRollingPct`/`warnAtWeeklyPct` — a
      window CROSSING (not merely sitting above) its warn threshold writes a
@@ -69,7 +76,10 @@ Every dispatch path (agent run, workflow run, one loop iteration) calls
    project in the matching window (`BudgetLedgerStore.countDaily`/`countWeekly`/
    `countMonthly`) and refuse if the cap is reached
    (`over: "project-daily"|"project-weekly"|"project-monthly"`). A ledger read error
-   also refuses.
+   also refuses. A project that does not exist (`ProjectNotFoundError`) has no project
+   caps; any other error resolving its budget (e.g. its company) refuses
+   (`over: "global"`). Known gap: `ProjectsStorageService.list()` reads an unreadable
+   `projects.json` as empty, so that case still looks like "project does not exist".
 3. **Per-project dollar caps** (Phase 12) — if the same effective budget has
    cost-line sum + count (`BudgetLedgerStore.sumCostDaily`/`sumCostWeekly`/
    `sumCostMonthly`) and estimate `spentUsd + averageCostPerRun` (average cost per
@@ -81,7 +91,8 @@ Every dispatch path (agent run, workflow run, one loop iteration) calls
 4. Otherwise `{ ok: true }`.
 
 A refused check surfaces to the operator as a held task or a parked run, depending on
-which layer called it (a loop iteration parks with reason `budget` — see
+which layer called it (a loop iteration parks with reason `budget`, and so does a loop
+iteration whose `check()` itself throws — see
 `docs/api/loops.md`). A dollar-cap hold's `metrics` ride into
 `GateEvaluatorService.evaluate({ action: "spend-past-cap", metrics })` so a
 `threshold` floor rule can read `costUsd`/`capUsd`.

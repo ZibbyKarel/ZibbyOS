@@ -16,6 +16,7 @@ import {
   type AutopilotContext,
   AutopilotService,
 } from "../autopilot/autopilot.service";
+import { DepartmentNotFoundError } from "../departments/departments.errors";
 import { DepartmentsStorageService } from "../departments/departments.storage.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
@@ -63,6 +64,8 @@ export interface AgentPolicyInput {
 @Injectable()
 export class GateEvaluatorService {
   private readonly log?: ScopedLogger;
+  /** Departments whose lookup is failing right now, so the failure is logged once, not per evaluation. */
+  private readonly unreadableDepartments = new Set<string>();
 
   constructor(
     private readonly policy: PolicyStorageService,
@@ -124,10 +127,39 @@ export class GateEvaluatorService {
    * `department === id` (re-sourced `"department"`, never locked — the floor
    * stays the only locked bucket), plus the department's tier-default
    * catch-all (`department.tierDefault`, D-022) when it has one. No catalog service
-   * (bare-`new` test path) = an empty catalog; no department store = no tier default.
+   * (bare-`new` test path) = an empty catalog; no department store = no tier default; an
+   * unknown department = no tier default. Any other lookup error fails closed: the bucket is
+   * a single LOCKED catch-all `ask` (locked, so it joins the strictest-wins global bucket and
+   * a system deny still wins over it).
    */
   async departmentRules(id: DepartmentId): Promise<GateRule[]> {
-    const all = (await this.catalog?.list().catch((): never[] => [])) ?? [];
+    try {
+      const rules = await this.loadDepartmentRules(id);
+      this.unreadableDepartments.delete(id);
+      return rules;
+    } catch (error) {
+      if (!this.unreadableDepartments.has(id)) {
+        this.unreadableDepartments.add(id);
+        this.log?.warn("department gate rules unreadable: the department asks for everything", {
+          departmentId: id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+      return [
+        {
+          id: `department-unreadable-${id}`,
+          source: "system",
+          locked: true,
+          match: [{ type: "context", context: "*" }],
+          decision: "ask",
+          resolve: { type: "human" },
+        },
+      ];
+    }
+  }
+
+  private async loadDepartmentRules(id: DepartmentId): Promise<GateRule[]> {
+    const all = (await this.catalog?.list()) ?? [];
     const rules: GateRule[] = all
       .filter((r) => r.department === id)
       .map((r) => ({
@@ -138,7 +170,11 @@ export class GateEvaluatorService {
         decision: r.decision,
         resolve: r.resolve,
       }));
-    const tierDefault = (await this.departments?.get(id).catch(() => null))?.tierDefault ?? null;
+    const department = await this.departments?.get(id).catch((error: unknown) => {
+      if (error instanceof DepartmentNotFoundError) return null;
+      throw error;
+    });
+    const tierDefault = department?.tierDefault ?? null;
     if (tierDefault !== null) {
       rules.push({
         id: `department-default-${id}`,

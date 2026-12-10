@@ -10,6 +10,7 @@ import {
 } from "@zibby/contracts";
 import type { AutopilotService } from "../autopilot/autopilot.service";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DepartmentNotFoundError } from "../departments/departments.errors";
 import { DepartmentsStorageService } from "../departments/departments.storage.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
 import { type AgentPolicyInput, GateEvaluatorService } from "./gate-evaluator.service";
@@ -740,6 +741,68 @@ describe("GateEvaluatorService", () => {
       expect(
         evaluator.validateHardenOnly([off], [{ match: off.match, decision: "allow" }]),
       ).toBeNull();
+    });
+  });
+
+  describe("fail closed: unreadable gate rules or department lookups ask", () => {
+    const allowedByFloor = { action: "agent.delegate" };
+
+    it("a corrupt gate-rules.json → everything asks, a system deny still denies, no autopilot lift", async () => {
+      expect(
+        evaluator.evaluate(await evaluator.rulesForAgent({}), allowedByFloor).decision,
+      ).not.toBe("ask");
+      await fs.writeFile(path.join(dir, "gate-rules.json"), "{broken");
+      const rules = await evaluator.rulesForAgent({});
+      expect(evaluator.evaluate(rules, allowedByFloor)).toMatchObject({
+        decision: "ask",
+        resolve: { type: "human" },
+      });
+      expect(evaluator.evaluate(rules, { action: "pr.merge" }).decision).toBe("deny");
+      // An agent's own allow can't lift it either.
+      const own = await evaluator.rulesForAgent({
+        gates: [{ match: [{ type: "action", action: "agent.delegate" }], decision: "allow" }],
+      });
+      expect(evaluator.evaluate(own, allowedByFloor).decision).toBe("ask");
+      expect((await evaluator.evaluateForOrchestrator({}, [{}], allowedByFloor)).decision).toBe(
+        "ask",
+      );
+      const autopilot = { coversRule: () => true } as unknown as AutopilotService;
+      const lifted = new GateEvaluatorService(
+        new PolicyStorageService(new GateRulesStorageService(dir)),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        autopilot,
+      );
+      expect(await lifted.autopilotDecides({ action: "pr.open" }, [])).toBe(false);
+    });
+
+    it("a department lookup error (not a missing department) → ask", async () => {
+      const broken = (get: () => Promise<unknown>, list: () => Promise<unknown>) =>
+        new GateEvaluatorService(
+          new PolicyStorageService(new GateRulesStorageService(dir)),
+          undefined,
+          undefined,
+          { list } as unknown as GateRulesStorageService,
+          { get } as unknown as DepartmentsStorageService,
+        );
+      const ok = () => Promise.resolve([]);
+      const missing = () => Promise.reject(new DepartmentNotFoundError("dev"));
+      const failing = () => Promise.reject(new Error("EACCES"));
+      // A missing department has no tier default: the floor decides.
+      expect(
+        (await broken(missing, ok).evaluateInDepartments({}, ["dev"], allowedByFloor)).decision,
+      ).not.toBe("ask");
+      for (const evaluator of [broken(failing, ok), broken(ok, failing)]) {
+        expect(await evaluator.evaluateInDepartments({}, ["dev"], allowedByFloor)).toMatchObject({
+          decision: "ask",
+          resolve: { type: "human" },
+        });
+        expect(
+          (await evaluator.evaluateInDepartments({}, ["dev"], { action: "pr.merge" })).decision,
+        ).toBe("deny");
+      }
     });
   });
 

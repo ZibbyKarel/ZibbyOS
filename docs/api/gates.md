@@ -283,6 +283,31 @@ actual security boundary.
 
 If no rule in any bucket matches → fail closed to `ask` (`resolve: human`).
 
+### Unreadable rules fail closed
+
+A missing `gate-rules.json` is a fresh install: no operator rules, the computed system
+rules only. A file that exists but can't be read, isn't a JSON array, or holds a single
+invalid rule is **corrupt**: `GateRulesStorageService.list()` serves the computed rules plus
+one computed catch-all `floor-gate-rules-unreadable` (`context: "*"`, `ask`, `resolve:
+human`) in place of the stored rules, and logs the reason once per failure state. It sits
+in the strictest-wins global bucket, so every action asks unless a system rule already
+denies it; the Autopilot overlay never lifts it (not on its allowlist), and the chat gate,
+channel replies and `autopilotDecides` all see it. `create`/`update`/`remove` throw
+(`GateRulesUnreadableError`, a 500 on the gates page) so the corrupt file is never
+overwritten; fix or delete it by hand. The list endpoint still answers, showing the
+catch-all with the reason in `desc`.
+
+A department lookup that **errors** (the catalog or the department store, not a
+department that doesn't exist) also fails closed: `departmentRules` returns a single
+locked catch-all `ask` (`department-unreadable-<id>`) for that department. Caveat: a
+department file that exists but doesn't parse still reads as "no such department" (the
+entity store maps corrupt to not-found), so its `tierDefault` is skipped.
+
+`evaluateForOrchestrator` seeds its strictest-of fold with `allow`; that seed never decides
+anything (the loop always runs for the orchestrator, `matchOnce` never returns below `ask`
+on no match, and only a strictly stricter result replaces it), it only drops the `ruleId`
+when every agent's result is a matched `allow`.
+
 ### Evaluation
 
 ```typescript

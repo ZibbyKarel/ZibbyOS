@@ -11,7 +11,7 @@ import {
 import type { AutopilotService } from "../autopilot/autopilot.service";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GateRuleNotFoundError, SystemGateRuleError } from "./gate-rules.errors";
-import { GateRulesStorageService } from "./gate-rules.storage.service";
+import { GATE_RULES_UNREADABLE_ID, GateRulesStorageService } from "./gate-rules.storage.service";
 
 describe("GateRulesStorageService", () => {
   let dir: string;
@@ -127,6 +127,64 @@ describe("GateRulesStorageService", () => {
     const written = JSON.parse(await fs.readFile(file, "utf8")) as { id: string }[];
     expect(written.map((r) => r.id)).toEqual(["gr-own", expect.stringMatching(/^gr_/)]);
     expect(written.some((r) => "system" in r)).toBe(false);
+  });
+
+  describe("an unreadable or corrupt file fails closed", () => {
+    const file = () => path.join(dir, "gate-rules.json");
+    const expectFailClosed = async () => {
+      const rules = await store.list();
+      const unreadable = rules.find((r) => r.id === GATE_RULES_UNREADABLE_ID);
+      expect(unreadable).toMatchObject({
+        match: [{ type: "context", context: "*" }],
+        decision: "ask",
+        resolve: { type: "human" },
+        system: true,
+      });
+      expect(GlobalGateRuleSchema.safeParse(unreadable).success).toBe(true);
+      // The computed system rules stay.
+      expect(rules.find((r) => r.id === "floor-pr.merge")?.decision).toBe("deny");
+      expect(rules.filter((r) => !r.system)).toEqual([]);
+    };
+
+    it("garbage JSON → system rules plus an ask catch-all; writes refuse and keep the file", async () => {
+      await fs.writeFile(file(), "{not json");
+      await expectFailClosed();
+      await expect(store.create(allowRule)).rejects.toThrow(/gate-rules\.json/);
+      expect(await fs.readFile(file(), "utf8")).toBe("{not json");
+    });
+
+    it("one invalid rule makes the whole file corrupt (it is no longer dropped)", async () => {
+      await fs.writeFile(
+        file(),
+        JSON.stringify([
+          { id: "gr-ok", match: [{ type: "tool", tool: "read" }], decision: "deny" },
+          { id: "gr-bad", match: [{ type: "tool", tool: "read" }], decision: "maybe" },
+        ]),
+      );
+      await expectFailClosed();
+    });
+
+    it("a non-array document is corrupt", async () => {
+      await fs.writeFile(file(), JSON.stringify({ rules: [] }));
+      await expectFailClosed();
+    });
+
+    it("an unreadable file (not ENOENT) fails closed", async () => {
+      await fs.mkdir(file());
+      await expectFailClosed();
+    });
+
+    it("a missing file is a fresh install: no catch-all", async () => {
+      expect((await store.list()).some((r) => r.id === GATE_RULES_UNREADABLE_ID)).toBe(false);
+    });
+
+    it("a stored computed id in an old shape is still ignored, not corrupt", async () => {
+      await fs.writeFile(
+        file(),
+        JSON.stringify([{ id: "floor-pr.merge", decision: "allow", legacy: true }]),
+      );
+      expect((await store.list()).some((r) => r.id === GATE_RULES_UNREADABLE_ID)).toBe(false);
+    });
   });
 
   it("keeps an operator-edited retired starter rule as an operator rule (retiring never loosens)", async () => {

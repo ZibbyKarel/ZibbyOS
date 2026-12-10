@@ -81,11 +81,15 @@ No controller, no contract — purely a background daemon (Phase 9.2).
    `systemConfig.limitResumeTickMs` (default 60 s; `0` disables it, which is
    what tests do to drive `tick()` directly with a fake clock). It re-arms
    live on `systemConfig.onChange`.
-2. **`tick(now)`** collects every `paused-limit` run from
+2. **Autopilot pause.** While `AutopilotService.isPaused()` the tick does nothing (no
+   resume, park or fail), like the goal engine; due runs wait for the first tick after
+   the operator resumes. An unreadable or invalid `autopilot.json` boots paused (fail
+   closed).
+3. **`tick(now)`** collects every `paused-limit` run from
    `AgentRunnerService.listLimitPaused()` and
    `WorkflowRunnerService.listLimitPaused()`, keeps the ones whose `resumeAt`
    has passed, and processes them **oldest `resumeAt` first**.
-3. For each due run: if it has already hit `systemConfig.limitResumeMax`
+4. For each due run: if it has already hit `systemConfig.limitResumeMax`
    resume cycles, it is parked/failed outright (no headroom check needed —
    see below). Otherwise the tick calls `LimitsService.resumeReadiness()`:
    - **Fail-closed on freshness** — a `stale` reading skips the **entire
@@ -97,12 +101,12 @@ No controller, no contract — purely a background daemon (Phase 9.2).
      else has resumed yet this tick IS attempted — a genuine flap re-pauses
      immediately at the runner's own boundary check, which is what advances
      its cycle count toward the cap.
-4. **Resume:** `AgentRunnerService.resumeLimitPaused` /
+5. **Resume:** `AgentRunnerService.resumeLimitPaused` /
    `WorkflowRunnerService.resumeLimitPaused`.
-5. **Cap reached → park/fail:** a workflow run is parked (operator-resumable);
+6. **Cap reached → park/fail:** a workflow run is parked (operator-resumable);
    an agent run has no parked state, so it fails with a readable
    `"usage limit flapped N time(s) — failed for review"` message.
-6. Every step runs under an in-flight guard (`this.inflight`) so a restart
+7. Every step runs under an in-flight guard (`this.inflight`) so a restart
    racing a tick can never double-resume the same run, and a single run's
    failure never blocks the rest of the scan.
 

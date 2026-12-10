@@ -19,6 +19,7 @@ function makeService(over: {
     resumeAt: number | null;
     limitResumeCycles?: number;
   }>;
+  paused?: boolean;
 }) {
   const limits = {
     resumeReadiness: vi.fn(async () => over.readiness ?? { stale: false, hasHeadroom: true }),
@@ -42,11 +43,23 @@ function makeService(over: {
     // base/e2e specs, not here.
     { register: () => {} } as never,
     fakeLogger as never,
+    { isPaused: () => over.paused ?? false } as never,
   );
   return { service, limits, agentRunner, workflowRunner };
 }
 
 describe("LimitResumeService", () => {
+  it("does nothing while Autopilot is paused: no resume, no park", async () => {
+    const { service, agentRunner, workflowRunner } = makeService({
+      paused: true,
+      agentPaused: [{ runId: "a1", resumeAt: PAST, limitResumeCycles: 99 }],
+      workflowPaused: [{ workflowRunId: "p1", resumeAt: PAST }],
+    });
+    await service.tick(new Date(NOW));
+    expect(workflowRunner.resumeLimitPaused).not.toHaveBeenCalled();
+    expect(agentRunner.failLimitFlapped).not.toHaveBeenCalled();
+  });
+
   it("skips a run whose resumeAt has not yet passed", async () => {
     const { service, agentRunner, workflowRunner } = makeService({
       workflowPaused: [{ workflowRunId: "p1", resumeAt: FUTURE }],

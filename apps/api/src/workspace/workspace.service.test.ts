@@ -518,6 +518,7 @@ describe("WorkspaceService.openPr — draft mode (NS2 F0b)", () => {
     repo = await fs.mkdtemp(path.join(os.tmpdir(), "ws-openpr-repo-"));
     await initBareOrigin(origin);
     await cloneAndCommit(origin, repo, "initial");
+    await git(repo, "branch", "feat");
     ghArgs = null;
     // Real git calls pass through untouched; only the `gh` invocation is faked
     // (no network, no actual GitHub PR) so the test can assert the argv it built.
@@ -544,7 +545,7 @@ describe("WorkspaceService.openPr — draft mode (NS2 F0b)", () => {
     const svc = new WorkspaceService(fakeLogger as never);
     const result = await svc.openPr({
       cwd: repo,
-      branch: "main",
+      branch: "feat",
       title: "t",
       body: "b",
       draft: true,
@@ -555,19 +556,45 @@ describe("WorkspaceService.openPr — draft mode (NS2 F0b)", () => {
 
   it("passes --base to gh pr create only when baseBranch is set", async () => {
     const svc = new WorkspaceService(fakeLogger as never);
-    await svc.openPr({ cwd: repo, branch: "main", title: "t", body: "b", baseBranch: "develop" });
+    await svc.openPr({ cwd: repo, branch: "feat", title: "t", body: "b", baseBranch: "develop" });
     expect(ghArgs).toEqual(expect.arrayContaining(["--base", "develop"]));
-    await svc.openPr({ cwd: repo, branch: "main", title: "t", body: "b" });
+    await svc.openPr({ cwd: repo, branch: "feat", title: "t", body: "b" });
     expect(ghArgs).not.toContain("--base");
   });
 
   it("omits --draft when draft is false/absent (today's ready-for-review default)", async () => {
     const svc = new WorkspaceService(fakeLogger as never);
-    await svc.openPr({ cwd: repo, branch: "main", title: "t", body: "b" });
+    await svc.openPr({ cwd: repo, branch: "feat", title: "t", body: "b" });
     expect(ghArgs).not.toContain("--draft");
 
-    await svc.openPr({ cwd: repo, branch: "main", title: "t", body: "b", draft: false });
+    await svc.openPr({ cwd: repo, branch: "feat", title: "t", body: "b", draft: false });
     expect(ghArgs).not.toContain("--draft");
+  });
+  it("refuses to push a default, base or shared branch, a refspec or a detached HEAD: nothing is pushed", async () => {
+    const svc = new WorkspaceService(fakeLogger as never);
+    await git(repo, "branch", "master");
+    await git(repo, "branch", "develop");
+    await git(repo, "branch", "trunk");
+    await git(repo, "remote", "set-head", "origin", "--delete");
+    await git(origin, "symbolic-ref", "HEAD", "refs/heads/trunk");
+    await git(repo, "push", "origin", "trunk");
+    await git(repo, "remote", "set-head", "origin", "trunk");
+    const refused = [
+      { branch: "main" },
+      { branch: "master" },
+      { branch: "develop", baseBranch: "develop" },
+      { branch: "trunk" },
+      { branch: "feat:main" },
+      { branch: "-f" },
+    ];
+    for (const opts of refused) {
+      expect(await svc.openPr({ cwd: repo, title: "t", body: "b", ...opts })).toBeNull();
+    }
+    await git(repo, "checkout", "--detach");
+    expect(await svc.openPr({ cwd: repo, title: "t", body: "b" })).toBeNull();
+    expect(ghArgs).toBeNull();
+    const remote = await git(origin, "branch", "--list");
+    expect(remote).not.toMatch(/master|develop|feat/);
   });
 });
 
@@ -582,6 +609,7 @@ describe("WorkspaceService.openPr — GitLab merge request", () => {
     repo = await fs.mkdtemp(path.join(os.tmpdir(), "ws-openmr-repo-"));
     await initBareOrigin(origin);
     await cloneAndCommit(origin, repo, "initial");
+    await git(repo, "branch", "feat");
     glabArgs = null;
     glabOut = "Creating merge request...\nhttps://gl.example.com/grp/sub/app/-/merge_requests/12\n";
     vi.spyOn(gitExec, "exec").mockImplementation((async (
@@ -610,7 +638,7 @@ describe("WorkspaceService.openPr — GitLab merge request", () => {
     const svc = new WorkspaceService(fakeLogger as never);
     const result = await svc.openPr({
       cwd: repo,
-      branch: "main",
+      branch: "feat",
       title: "Fix; rm -rf /",
       body: "body $(x)",
       gitlab,
@@ -624,7 +652,7 @@ describe("WorkspaceService.openPr — GitLab merge request", () => {
       "--description",
       "body $(x)",
       "--source-branch",
-      "main",
+      "feat",
       "--yes",
       "-R",
       "gl.example.com/grp/sub/app",
@@ -633,7 +661,7 @@ describe("WorkspaceService.openPr — GitLab merge request", () => {
 
   it("adds --draft in draft mode and never an auto-merge flag", async () => {
     const svc = new WorkspaceService(fakeLogger as never);
-    await svc.openPr({ cwd: repo, branch: "main", title: "t", body: "b", draft: true, gitlab });
+    await svc.openPr({ cwd: repo, branch: "feat", title: "t", body: "b", draft: true, gitlab });
     expect(glabArgs).toContain("--draft");
     expect(glabArgs?.join(" ")).not.toMatch(/auto-merge|remove-source-branch|squash|target-branch/);
   });
@@ -642,7 +670,7 @@ describe("WorkspaceService.openPr — GitLab merge request", () => {
     const svc = new WorkspaceService(fakeLogger as never);
     await svc.openPr({
       cwd: repo,
-      branch: "main",
+      branch: "feat",
       title: "t",
       body: "b",
       gitlab,
@@ -655,7 +683,7 @@ describe("WorkspaceService.openPr — GitLab merge request", () => {
     glabOut = "something went wrong\n";
     const svc = new WorkspaceService(fakeLogger as never);
     expect(
-      await svc.openPr({ cwd: repo, branch: "main", title: "t", body: "b", gitlab }),
+      await svc.openPr({ cwd: repo, branch: "feat", title: "t", body: "b", gitlab }),
     ).toBeNull();
   });
 });

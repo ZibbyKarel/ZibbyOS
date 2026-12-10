@@ -479,10 +479,21 @@ export class AutopilotService implements OnModuleInit {
   ) {}
 
   async onModuleInit(): Promise<void> {
-    const raw = await fs.readFile(path.join(this.dir, FILE), "utf8").catch(() => null);
-    const parsed = AutopilotStateSchema.safeParse(raw === null ? null : safeJson(raw));
+    const raw = await fs
+      .readFile(path.join(this.dir, FILE), "utf8")
+      .catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? null : e));
     // A legacy (pre-redesign) file is migrated on read and rewritten on the next switch.
-    this.state = parsed.success ? parsed.data : { paused: false, mode: "manual" };
+    const parsed =
+      raw === null || raw instanceof Error ? null : AutopilotStateSchema.safeParse(safeJson(raw));
+    if (raw === null) {
+      this.state = { paused: false, mode: "manual" };
+    } else if (parsed?.success) {
+      this.state = parsed.data;
+    } else {
+      // Fail closed: a pause state that can't be read is a pause (resuming rewrites the file).
+      this.log.error(`${FILE} is unreadable or invalid: ZIBBY starts paused until resumed`);
+      this.state = { paused: true, mode: "manual" };
+    }
     this.actionTree = await this.loadActions();
   }
 

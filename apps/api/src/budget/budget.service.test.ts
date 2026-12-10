@@ -1,5 +1,6 @@
 import type { AgentRun, Limits, Project, WorkflowRun } from "@zibby/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { ProjectNotFoundError } from "../projects/projects.errors";
 import { BudgetService } from "./budget.service";
 
 const fakeLogger = {
@@ -53,7 +54,7 @@ function build(deps: Deps = {}): BudgetService {
   const projects = {
     get: async (id: string) => {
       if (deps.project && deps.project.id === id) return deps.project;
-      throw new Error("not found");
+      throw new ProjectNotFoundError(id);
     },
     list: async () => (deps.project ? [deps.project] : []),
   };
@@ -209,6 +210,22 @@ describe("BudgetService.check — fail-closed", () => {
     const svc = build({
       limitsSnapshot: async () => {
         throw new Error("network down");
+      },
+    });
+    const result = await svc.check("alpha");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.over).toBe("global");
+  });
+
+  it("a project that does not exist has no project caps", async () => {
+    expect((await build().check("ghost")).ok).toBe(true);
+  });
+
+  it("holds (over global) when the project's budget can't be read (not a missing project)", async () => {
+    const svc = build({
+      project: project({ dailyRuns: 1 }),
+      resolveBudget: async () => {
+        throw new Error("EACCES");
       },
     });
     const result = await svc.check("alpha");

@@ -176,13 +176,24 @@ describe("AutopilotService", () => {
 
   const co = { companyId: "co" };
 
-  it("is off (and covers nothing) by default and on a malformed file", async () => {
-    await fs.writeFile(path.join(dir, "autopilot.json"), "{ nope");
+  it("is off (and covers nothing) by default, not paused", async () => {
     const svc = await boot();
     expect(svc.isOn()).toBe(false);
     expect(svc.isPaused()).toBe(false);
     expect(svc.mode()).toBe("manual");
+  });
+
+  it("a malformed or unreadable file fails closed: paused, manual, covers nothing", async () => {
+    await fs.writeFile(path.join(dir, "autopilot.json"), "{ nope");
+    let svc = await boot();
+    expect(svc.isOn()).toBe(false);
+    expect(svc.isPaused()).toBe(true);
+    expect(svc.mode()).toBe("manual");
     expect(svc.coversApproval({ kind: "channel", action: "channel-reply" })).toBe(false);
+    await fs.rm(path.join(dir, "autopilot.json"));
+    await fs.mkdir(path.join(dir, "autopilot.json"));
+    svc = await boot();
+    expect(svc.isPaused()).toBe(true);
   });
 
   it("levelsAnywhere is the highest cell anywhere, capped by the mode", async () => {

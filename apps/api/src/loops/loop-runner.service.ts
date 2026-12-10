@@ -439,9 +439,14 @@ export class LoopRunnerService implements OnModuleInit {
     return iteration;
   }
 
-  /** True when the project (if any) is under its budget cap; fail-closed via BudgetService. */
+  /** True when the project (if any) is under its budget cap; a failed check holds (fail closed). */
   private async budgetOk(project: Project | null): Promise<boolean> {
-    const check = await this.budget.check(project?.id, new Date()).catch(() => ({ ok: true }));
+    const check = await this.budget.check(project?.id, new Date()).catch((error: unknown) => {
+      this.log.warn("loop budget check failed — holding (fail-closed)", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return { ok: false };
+    });
     return check.ok;
   }
 

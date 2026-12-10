@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
-import { Inject, Injectable, type OnModuleInit, Optional } from "@nestjs/common";
+import { Inject, Injectable, Logger, type OnModuleInit, Optional } from "@nestjs/common";
 import {
   ACTION_OF_RULE,
   GATE_RULE_ID_REGEX,
@@ -32,9 +32,26 @@ const FILE = "gate-rules.json";
  */
 const BRANCH_RULE_PREFIX = "floor-git.push.branch-";
 
-/** Whether `id` is computed from the autonomy actions (a system rule or a compiled branch rule). */
+/**
+ * The id of the catch-all `ask` served in place of the operator's rules while
+ * `gate-rules.json` exists but cannot be read or parsed (fail closed): the gate then asks for
+ * everything a system rule does not already deny. Computed, never stored.
+ */
+export const GATE_RULES_UNREADABLE_ID = "floor-gate-rules-unreadable";
+
+/** Whether `id` is computed (a system rule, a compiled branch rule or the unreadable catch-all). */
 export function isComputedGateRule(id: string): boolean {
-  return isSystemGateRule(id) || id.startsWith(BRANCH_RULE_PREFIX);
+  return (
+    isSystemGateRule(id) || id.startsWith(BRANCH_RULE_PREFIX) || id === GATE_RULES_UNREADABLE_ID
+  );
+}
+
+/** `gate-rules.json` exists but cannot be read, parsed or validated. */
+export class GateRulesUnreadableError extends Error {
+  constructor(reason: string) {
+    super(`gate-rules.json is unreadable or corrupt (${reason}); fix or remove it`);
+    this.name = "GateRulesUnreadableError";
+  }
 }
 
 /**
@@ -45,12 +62,17 @@ export function isComputedGateRule(id: string): boolean {
  * (an older build re-adds them) is ignored on read and dropped on the next write, and a
  * computed id can't be updated or removed here (set it in the autonomy levels). Order only
  * matters inside a department's bucket (first match wins there); the untagged global
- * bucket takes the strictest match. Tolerant parse (a single corrupt rule is dropped,
- * never fatal) and atomic writes, mirroring the other file-backed stores.
+ * bucket takes the strictest match. A missing file means no operator rules (a fresh install);
+ * an unreadable or corrupt one (a single invalid rule included) fails closed: {@link list}
+ * serves the computed rules plus a catch-all `ask` ({@link GATE_RULES_UNREADABLE_ID}) and
+ * every write refuses, so the file is never overwritten. Atomic writes.
  */
 @Injectable()
 export class GateRulesStorageService implements OnModuleInit {
   private readonly dir: string;
+  private readonly log = new Logger(GateRulesStorageService.name);
+  /** The last read failure, so it is logged once per failure state, not on every read. */
+  private unreadable: string | null = null;
 
   constructor(
     @Inject(GATE_RULES_DIR) dir: string,
@@ -68,10 +90,29 @@ export class GateRulesStorageService implements OnModuleInit {
   /**
    * The whole list: the system rules (flagged `system: true`) with their decision at `at`
    * (none = the root, several = the strictest), the compiled branch rules, then the stored
-   * rules in order. A single malformed stored rule is skipped, not fatal.
+   * rules in order. An unreadable or corrupt file yields the unreadable catch-all `ask` in
+   * place of the stored rules (fail closed), never a throw, so every reader stays gated.
    */
   async list(at: AutopilotAt = {}): Promise<GlobalGateRule[]> {
-    return [...this.computed(at), ...(await this.readFile())];
+    return [...this.computed(at), ...(await this.readFile().catch((e) => [this.failClosed(e)]))];
+  }
+
+  /** The catch-all `ask` served while the file is unreadable; logged once per failure state. */
+  private failClosed(error: unknown): GlobalGateRule {
+    const reason = error instanceof Error ? error.message : String(error);
+    if (reason !== this.unreadable) {
+      this.unreadable = reason;
+      this.log.error(`${reason}: every gated action asks until it is fixed`);
+    }
+    return {
+      id: GATE_RULES_UNREADABLE_ID,
+      name: "Gate rules unreadable: everything asks",
+      desc: reason,
+      match: [{ type: "context", context: "*" }],
+      decision: "ask",
+      resolve: { type: "human" },
+      system: true,
+    };
   }
 
   private computed(at: AutopilotAt): GlobalGateRule[] {
@@ -108,16 +149,37 @@ export class GateRulesStorageService implements OnModuleInit {
     return [...system, ...branches];
   }
 
-  /** The stored operator rules; a stored computed id or an unedited retired starter rule is ignored. */
+  /**
+   * The stored operator rules; a stored computed id (any shape) or an unedited retired starter
+   * rule is ignored. A missing file is `[]`; anything else that fails throws
+   * {@link GateRulesUnreadableError}.
+   */
   private async readFile(): Promise<GlobalGateRule[]> {
-    const raw = await fs.readFile(this.file, "utf8").catch(() => null);
-    const parsed = raw === null ? null : safeJson(raw);
-    if (!Array.isArray(parsed)) return [];
+    let raw: string;
+    try {
+      raw = await fs.readFile(this.file, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return this.readable([]);
+      throw new GateRulesUnreadableError(error instanceof Error ? error.message : String(error));
+    }
+    const parsed = safeJson(raw);
+    if (!Array.isArray(parsed)) throw new GateRulesUnreadableError("not a JSON array");
     const rules: GlobalGateRule[] = [];
-    for (const item of parsed) {
+    for (const [index, item] of parsed.entries()) {
+      const id: unknown = (item as { id?: unknown } | null)?.id;
+      if (typeof id === "string" && isComputedGateRule(id)) continue;
       const rule = GlobalGateRuleSchema.safeParse(item);
-      if (rule.success && !isComputedGateRule(rule.data.id) && !isRetiredRule(rule.data))
-        rules.push(rule.data);
+      if (!rule.success) throw new GateRulesUnreadableError(`rule ${index} is invalid`);
+      if (!isRetiredRule(rule.data)) rules.push(rule.data);
+    }
+    return this.readable(rules);
+  }
+
+  /** A successful read clears the failure state (the next failure is logged again). */
+  private readable(rules: GlobalGateRule[]): GlobalGateRule[] {
+    if (this.unreadable !== null) {
+      this.unreadable = null;
+      this.log.log("gate-rules.json is readable again");
     }
     return rules;
   }

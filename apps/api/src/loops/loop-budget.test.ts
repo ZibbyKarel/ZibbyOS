@@ -1,6 +1,6 @@
 import type { ProjectBudget } from "@zibby/contracts";
-import { describe, expect, it } from "vitest";
-import { loopBudgetExceeded } from "./loop-runner.service";
+import { describe, expect, it, vi } from "vitest";
+import { LoopRunnerService, loopBudgetExceeded } from "./loop-runner.service";
 
 /**
  * Phase 13.1 — the loop's OWN windowed budget. A loop iteration is one maker run, so the
@@ -42,5 +42,20 @@ describe("loopBudgetExceeded (13.1)", () => {
   it("either cap can trip independently", () => {
     const budget: ProjectBudget = { dailyRuns: 5, weeklyRuns: 2 };
     expect(loopBudgetExceeded(budget, [hoursAgo(1), hoursAgo(10)], NOW)).toBe(true); // weekly 2 >= 2
+  });
+});
+
+describe("LoopRunnerService budget guard", () => {
+  it("a failed budget check holds the loop, like an over-cap result (fail closed)", async () => {
+    const budget = { check: vi.fn(async () => Promise.reject(new Error("EACCES"))) };
+    const logger = { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn() }) };
+    const deps = Array.from({ length: 12 }, () => ({}));
+    deps[5] = budget;
+    deps[7] = logger;
+    const service = new (LoopRunnerService as unknown as new (...a: unknown[]) => unknown)(
+      "/tmp/loops",
+      ...deps,
+    ) as { budgetOk: (project: null) => Promise<boolean> };
+    expect(await service.budgetOk(null)).toBe(false);
   });
 });

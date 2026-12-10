@@ -1,9 +1,16 @@
 import { Injectable } from "@nestjs/common";
-import type { BudgetStatus, GlobalBudget, Limits, ProjectBudgetStatus } from "@zibby/contracts";
+import type {
+  BudgetStatus,
+  GlobalBudget,
+  Limits,
+  ProjectBudget,
+  ProjectBudgetStatus,
+} from "@zibby/contracts";
 import { AgentRunnerService } from "../agents/agent-runner.service";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { LimitsService } from "../limits/limits.service";
 import { WorkflowRunnerService } from "../workflows/workflow-runner.service";
+import { ProjectNotFoundError } from "../projects/projects.errors";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { ResolvedProjectService } from "../projects/resolved-project.service";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
@@ -184,10 +191,19 @@ export class BudgetService {
     // budget unchanged, so this is behavior-preserving for every project without a
     // company.
     if (projectId) {
-      const budget = await this.projects
-        .get(projectId)
-        .then((p) => this.resolved.resolveBudget(p))
-        .catch(() => undefined);
+      // A project that does not exist has no caps; a budget that can't be read holds.
+      let budget: ProjectBudget | undefined;
+      try {
+        budget = await this.resolved.resolveBudget(await this.projects.get(projectId));
+      } catch (error) {
+        if (!(error instanceof ProjectNotFoundError)) {
+          this.log.warn("project budget unreadable — holding (fail-closed)", {
+            projectId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          return over("global", "spend position unknown (project budget unreadable) — holding");
+        }
+      }
       if (budget?.dailyRuns != null || budget?.weeklyRuns != null || budget?.monthlyRuns != null) {
         try {
           if (budget.dailyRuns != null) {

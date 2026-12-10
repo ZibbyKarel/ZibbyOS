@@ -264,6 +264,33 @@ export class WorkspaceService {
   }
 
   /**
+   * The one guard every push in this service runs first: only a work branch is ever pushed
+   * (opening a PR from it is the sanctioned push). Refuses an empty name (detached HEAD), a
+   * name git would not accept as a branch (a refspec like `a:main`, a leading dash), `main`,
+   * `master`, the project's `baseBranch` and the remote's default branch.
+   */
+  private async assertWorkBranch(cwd: string, branch: string, baseBranch?: string): Promise<void> {
+    if (!branch) throw new Error("detached HEAD; no branch to push");
+    const valid =
+      !branch.startsWith("-") &&
+      (await exec("git", ["check-ref-format", "--branch", branch], {
+        cwd,
+        timeout: GIT_TIMEOUT_MS,
+      }).then(
+        (r) => r.stdout.trim() === branch,
+        () => false,
+      ));
+    if (!valid) throw new Error(`invalid branch name "${branch}"; refusing to push`);
+    const shared = new Set(["main", "master", await this.originDefaultBranch(cwd)]);
+    if (baseBranch) shared.add(baseBranch);
+    if (shared.has(branch)) {
+      throw new Error(
+        `refusing to push the default branch "${branch}" (only a work branch is pushed)`,
+      );
+    }
+  }
+
+  /**
    * Phase 76 — clone `remote` into `dir` (bounded network timeout). Used by
    * `ProjectLocalService.clone` so all git invocations live in this one service;
    * never touches `project.path`/the registry — the caller decides where `dir`
@@ -448,7 +475,7 @@ export class WorkspaceService {
             timeout: GIT_TIMEOUT_MS,
           })
         ).stdout.trim();
-      if (!branch) throw new Error("detached HEAD; no branch to push");
+      await this.assertWorkBranch(opts.cwd, branch, opts.baseBranch);
       await exec("git", ["push", "-u", "origin", branch], {
         cwd: opts.cwd,
         timeout: GIT_TIMEOUT_MS,
@@ -588,13 +615,7 @@ export class WorkspaceService {
       throw new Error(`dropBelow is not a full 40-char sha: "${dropBelow}"`);
     }
     if (head === base) throw new Error(`refusing to push the base branch "${base}"`);
-    const defaultBranch = await git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).then(
-      (ref) => ref.replace(/^origin\//, ""),
-      () => null,
-    );
-    if (head === defaultBranch) {
-      throw new Error(`refusing to push the default branch "${head}"`);
-    }
+    await this.assertWorkBranch(cwd, head, base);
     for (const dir of ["rebase-merge", "rebase-apply"]) {
       const marker = path.resolve(cwd, await git(["rev-parse", "--git-path", dir]));
       if (
@@ -717,11 +738,7 @@ export class WorkspaceService {
         throw new Error(`${label} is not a full 40-char sha: "${value}"`);
       }
     }
-    const defaultBranch = await git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).then(
-      (ref) => ref.replace(/^origin\//, ""),
-      () => null,
-    );
-    if (head === defaultBranch) throw new Error(`refusing to push the default branch "${head}"`);
+    await this.assertWorkBranch(cwd, head);
     for (const marker of ["rebase-merge", "rebase-apply", "MERGE_HEAD"]) {
       const file = path.resolve(cwd, await git(["rev-parse", "--git-path", marker]));
       if (

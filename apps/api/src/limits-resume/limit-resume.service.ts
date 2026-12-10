@@ -1,5 +1,6 @@
-import { Injectable, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import { Injectable, type OnModuleDestroy, type OnModuleInit, Optional } from "@nestjs/common";
 import { AgentRunnerService } from "../agents/agent-runner.service";
+import { AutopilotService } from "../autopilot/autopilot.service";
 import { WatcherHealthRegistry } from "../health/watcher-health.registry";
 import { LimitsService } from "../limits/limits.service";
 import { WorkflowRunnerService } from "../workflows/workflow-runner.service";
@@ -57,6 +58,8 @@ export class LimitResumeService
     private readonly systemConfig: SystemConfigStore,
     private readonly watcherHealthRegistry: WatcherHealthRegistry,
     logger: LoggerService,
+    // Optional like the goal engine's: absence (bare unit tests) = never paused.
+    @Optional() private readonly autopilot?: AutopilotService,
   ) {
     super();
     this.log = logger.child(LimitResumeService.name);
@@ -100,6 +103,9 @@ export class LimitResumeService
 
   /** Resume (or park) every limit-paused run whose `resumeAt` has passed. */
   async tick(now: Date = new Date()): Promise<void> {
+    // Autopilot paused: nothing resumes, parks or fails; due runs simply wait for the
+    // first tick after the operator resumes (mirrors the goal engine).
+    if (this.autopilot?.isPaused()) return;
     const max = this.systemConfig.current().limitResumeMax;
     const due = this.collectDue(now.getTime());
     if (due.length === 0) return;

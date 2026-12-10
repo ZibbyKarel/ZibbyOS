@@ -10,8 +10,9 @@ export const BUDGET_CONFIG_FILE = "BUDGET_CONFIG_FILE";
 /**
  * The operator-owned global ceiling, persisted as a single `data/budget.json`
  * (committed in the repo, hand-/Settings-edited) — same posture as `mandate.json`.
- * A missing or garbage file reads as `{}` (no global pause): the budget guard then
- * only enforces per-project caps. Writes are atomic (temp + rename).
+ * A missing file reads as `{}` (no global pause, a fresh install): the budget guard then
+ * only enforces per-project caps. An unreadable or invalid file throws, so the guard holds
+ * (fail closed) until it is fixed or rewritten. Writes are atomic (temp + rename).
  */
 @Injectable()
 export class BudgetConfigStore {
@@ -21,12 +22,20 @@ export class BudgetConfigStore {
     this.dir = path.dirname(file);
   }
 
-  /** Read the config; a missing/garbage file → empty config (no global pause). */
+  /** Read the config; a missing file → empty config (no global pause); anything else that fails throws. */
   async read(): Promise<GlobalBudget> {
-    const raw = await fs.readFile(this.file, "utf8").catch(() => null);
-    if (raw === null) return {};
+    let raw: string;
+    try {
+      raw = await fs.readFile(this.file, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+      throw new Error(
+        `budget.json is unreadable: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
     const parsed = GlobalBudgetSchema.safeParse(safeJson(raw));
-    return parsed.success ? parsed.data : {};
+    if (!parsed.success) throw new Error("budget.json is corrupt or invalid");
+    return parsed.data;
   }
 
   /** Replace the config (validated by the contract schema upstream). */
