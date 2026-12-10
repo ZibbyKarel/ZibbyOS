@@ -99,6 +99,7 @@ launchctl kickstart -k gui/$UID/com.zibby.api
 | `PORT`                | `3333`                  | API port                                                  |
 | `LOG_LEVEL`           | `info`                  | Log level                                                 |
 | `CORS_ORIGIN`         | `http://localhost:3000` | Allowed origin                                            |
+| `ZIBBY_API_HOST`      | `127.0.0.1` (+ `::1`)   | Listen address; loopback unless set (e.g. `0.0.0.0`)      |
 | `ZIBBY_WORKTREE_ROOT` | `⟨~/.zibby/worktrees⟩`  | **Phase 12.7** — run worktrees outside the repo/data tree |
 
 `GOAL_AUTO_RESUME` is **not** a plist environment key anymore — see the next

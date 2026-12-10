@@ -30,12 +30,6 @@ function text(value: string): { content: Array<{ type: "text"; text: string }> }
   return { content: [{ type: "text", text: value }] };
 }
 
-/** `X-Zibby-Run-Id` may arrive as a single header value or (per Node's `IncomingMessage`
- * typing) an array if the client sent it more than once — the first value wins. */
-function runIdFromHeader(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
-}
-
 /** Pull `teamId` off the request URL's query string — Task 8, mirrors
  * `conversationIdFromUrl` in `../chat/chat-mcp.controller.ts` exactly.
  * `undefined` (never `""`) when the operator tagged no team, so
@@ -166,7 +160,8 @@ export class KbMcpController {
     // defense in depth ONLY, and — critically — fails CLOSED ("run" + no
     // header → `[]`, never every team's KB) if it somehow weren't set.
     const caller: KbCaller = req.kbCaller ?? "run";
-    const runId = runIdFromHeader(req.headers["x-zibby-run-id"]);
+    // Signed by the guard (`X-Zibby-Run-Sig`); a forged or unsigned run id is no run id.
+    const runId = req.kbRunId;
     // Task 8: the operator's explicit `@`-mention team tag, if any — the CEILING
     // a tool call's own `team` argument narrows within on the chat path (see
     // `rootsFor`'s doc). Read regardless of caller; only ever consulted there.

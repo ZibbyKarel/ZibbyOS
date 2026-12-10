@@ -108,6 +108,53 @@ describe("Instance auth (e2e)", () => {
       .expect(401);
   });
 
+  it("refuses a cookie-authenticated write from an origin outside CORS_ORIGIN", async () => {
+    const server = app.getHttpServer();
+    const cookie = `zibby_instance=${TOKEN}`;
+    // A same-site page on another localhost port submitting a plain form: 403 before any handler.
+    const csrf = await request(server)
+      .post("/api/chat/messages")
+      .set("Cookie", cookie)
+      .set("Origin", "http://localhost:9999")
+      .type("form")
+      .send("text=csrf-probe");
+    expect(csrf.status).toBe(403);
+    // A sandboxed frame (opaque origin) and a cross-site fetch without Origin are refused too.
+    await request(server)
+      .post("/api/agents")
+      .set("Cookie", cookie)
+      .set("Origin", "null")
+      .send({})
+      .expect(403);
+    await request(server)
+      .post("/api/agents")
+      .set("Cookie", cookie)
+      .set("Sec-Fetch-Site", "same-site")
+      .send({})
+      .expect(403);
+    // Allowed: the web origin (default CORS_ORIGIN), a same-origin browser request, a client
+    // without Origin (curl), and the header token from any origin. 400 = past the guard.
+    for (const set of [
+      { Origin: "http://localhost:3000" },
+      { Origin: "http://127.0.0.1:3333", "Sec-Fetch-Site": "same-origin" },
+      {},
+    ]) {
+      await request(server).post("/api/agents").set("Cookie", cookie).set(set).send({}).expect(400);
+    }
+    await request(server)
+      .post("/api/agents")
+      .set("x-zibby-instance-token", TOKEN)
+      .set("Origin", "http://localhost:9999")
+      .send({})
+      .expect(400);
+    // Reads stay open to the cookie whatever the origin (EventSource, img).
+    await request(server)
+      .get("/api/agents")
+      .set("Cookie", cookie)
+      .set("Origin", "http://localhost:9999")
+      .expect(200);
+  });
+
   it("creates a session by setting the HttpOnly Strict cookie", async () => {
     const server = app.getHttpServer();
     const res = await request(server)

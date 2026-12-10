@@ -1206,7 +1206,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         denyTools,
         {
           url: this.gateUrl(conversationId),
-          token: this.mcpAuth.bearerToken,
+          token: turnToken ?? this.mcpAuth.bearerToken,
           deadlineS: (CHAT_APPROVAL_WAIT_MS + 30_000) / 1000,
         },
         profile,
@@ -1420,21 +1420,42 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       });
       return "started";
     }
+    // A remote turn gets its own token too, bound to this conversation (never the boot token).
+    const turnToken = this.mcpAuth.mintTurnToken(conversationId);
+    this.kbMcpAuth.acceptChatTurnToken(turnToken);
+    const revokeTurnToken = (): void => {
+      this.mcpAuth.revokeTurnToken(turnToken);
+      this.kbMcpAuth.revokeChatTurnToken(turnToken);
+    };
     let opencodeTurn: Awaited<ReturnType<ChatSessionService["buildOpencodeTurn"]>> | undefined;
-    if (engine.engine === "opencode") {
-      opencodeTurn = await this.buildOpencodeTurn(
-        text,
-        sessionId,
-        conversationId,
-        engine.model ?? "",
-        teamId,
-        tags,
-        profile,
-      );
+    let claudeArgs: string[] | undefined;
+    try {
+      if (engine.engine === "opencode") {
+        opencodeTurn = await this.buildOpencodeTurn(
+          text,
+          sessionId,
+          conversationId,
+          engine.model ?? "",
+          teamId,
+          tags,
+          profile,
+          turnToken,
+        );
+      } else {
+        claudeArgs = await this.buildArgs(
+          text,
+          sessionId,
+          conversationId,
+          teamId,
+          tags,
+          profile,
+          turnToken,
+        );
+      }
+    } catch (error) {
+      revokeTurnToken();
+      throw error;
     }
-    const claudeArgs = opencodeTurn
-      ? undefined
-      : await this.buildArgs(text, sessionId, conversationId, teamId, tags, profile);
     const parseLine = opencodeTurn
       ? (line: string) => parseOpencodeChatLine(line, opencodeTurn.serverIds)
       : parseChatStreamLine;
@@ -1455,6 +1476,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     // text deltas live; the run attaches to it. Killed with the turn, however it ends.
     let eventServer: OpencodeEventServer | null = null;
     const cleanupTurn = (): Promise<void> => {
+      revokeTurnToken();
       if (eventServer) {
         eventServer.close();
         this.liveEventServers.delete(eventServer);
@@ -1652,7 +1674,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     const { conversationId, turnId, text, teamId, tags, engine, sessionId } = ctx;
     const turns = this.turns;
     if (!turns) throw new Error("interactive chat turns need the ChatTurnStore");
-    const token = this.mcpAuth.mintTurnToken();
+    const token = this.mcpAuth.mintTurnToken(conversationId);
     this.kbMcpAuth.acceptChatTurnToken(token);
     const secretFiles: string[] = [];
     let pid: number | undefined;
@@ -1779,7 +1801,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     };
     this.durable.set(conversationId, d);
     if (alive) {
-      this.mcpAuth.acceptTurnToken(record.mcpToken);
+      this.mcpAuth.acceptTurnToken(record.mcpToken, conversationId);
       this.kbMcpAuth.acceptChatTurnToken(record.mcpToken);
     }
     let offset = 0;

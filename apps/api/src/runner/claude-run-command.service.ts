@@ -1,3 +1,4 @@
+import { KbMcpAuthService } from "../kb/kb-mcp-auth.service";
 import { externalSkillPrompt } from "../external-skills/skill-repo";
 import { Injectable, Optional } from "@nestjs/common";
 import {
@@ -669,6 +670,8 @@ export class ClaudeRunCommandService {
     @Optional() private readonly marketplaces?: MarketplacesStore,
     // Optional for the same reason; absent = every run on claude.
     @Optional() private readonly systemConfig?: SystemConfigStore,
+    // Signs the run id for ZIBBY's own MCP servers; absent (tests) sends it unsigned.
+    @Optional() private readonly kbAuth?: KbMcpAuthService,
   ) {}
 
   /**
@@ -1212,7 +1215,13 @@ export class ClaudeRunCommandService {
           // server (context7, playwright, …). Gated on the server's URL host
           // being loopback (see isInProcessMcpUrl's docblock for why that test,
           // not an id allow-list, was chosen).
-          ...(runId && isInProcessMcpUrl(server.url) ? { "X-Zibby-Run-Id": runId } : {}),
+          ...(runId && isInProcessMcpUrl(server.url)
+            ? {
+                "X-Zibby-Run-Id": runId,
+                // Proves the id: a run gets only its own signature, never the key.
+                ...(this.kbAuth ? { "X-Zibby-Run-Sig": this.kbAuth.signRunId(runId) } : {}),
+              }
+            : {}),
         };
         mcpServers[server.id] = {
           type: server.type,

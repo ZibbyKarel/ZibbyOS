@@ -277,16 +277,50 @@ async function disabledPlugins(pluginsDir: string): Promise<Set<string>> {
   );
 }
 
+/** Some skill (`skills/<x>/SKILL.md`), agent or command (`*.md`) declares `hooks` in its frontmatter. */
+async function frontmatterHooks(pluginDir: string): Promise<boolean> {
+  const files = [
+    ...(await entries(path.join(pluginDir, "skills"))).map((e) =>
+      path.join(pluginDir, "skills", e.name, "SKILL.md"),
+    ),
+    ...(
+      await Promise.all(
+        ["agents", "commands"].map(async (sub) =>
+          (await entries(path.join(pluginDir, sub)))
+            .filter((e) => e.name.endsWith(".md"))
+            .map((e) => path.join(pluginDir, sub, e.name)),
+        ),
+      )
+    ).flat(),
+  ];
+  for (const file of files) {
+    const raw = await fs.readFile(file, "utf8").catch(() => null);
+    if (raw === null) continue;
+    try {
+      if ((matter(raw).data as Record<string, unknown>).hooks !== undefined) return true;
+    } catch {
+      return true; // frontmatter that does not parse is not inspected — treated as unsafe
+    }
+  }
+  return false;
+}
+
 /**
- * True when the plugin ships no hook that could pre-empt the approval gate: no hooks at
+ * True when the plugin ships nothing that could run outside the approval gate: no hooks at
  * all, or a `hooks/hooks.json` whose events are all {@link GATE_SAFE_HOOK_EVENTS}. Inline
- * `hooks` in plugin.json (object or path) are not inspected — treated as unsafe.
+ * `hooks` in plugin.json (object or path) are not inspected — treated as unsafe — and so are
+ * `hooks` in any skill/agent/command frontmatter and any MCP server the plugin declares
+ * (`.mcp.json` or plugin.json `mcpServers`), which would start a process in the run.
  */
 async function gateSafeHooks(pluginDir: string): Promise<boolean> {
   const pluginJson = PluginJsonSchema.safeParse(
     await readJson(path.join(pluginDir, ".claude-plugin", "plugin.json")),
   );
   if (pluginJson.success && pluginJson.data.hooks !== undefined) return false;
+  // Any form (object, path string) counts; a `.mcp.json` counts whether or not it parses.
+  if (pluginJson.success && pluginJson.data.mcpServers !== undefined) return false;
+  if (await fileExists(path.join(pluginDir, ".mcp.json"))) return false;
+  if (await frontmatterHooks(pluginDir)) return false;
   const file = path.join(pluginDir, "hooks", "hooks.json");
   if (!(await fileExists(file))) return true;
   const json = await readJson(file);
@@ -310,9 +344,9 @@ async function pluginDependencies(pluginDir: string): Promise<string[]> {
  * CLI silently drop the plugin. Skipped: plugins disabled in `~/.claude/settings.json`
  * (`enabledPlugins["p@m"] === false`; the settings file is the sibling of
  * `pluginsDir`, unreadable reads as "none disabled"), installPaths that no longer
- * exist, and plugins with gate-relevant hooks ({@link gateSafeHooks}) — a third-party
- * PreToolUse hook in an autonomous run could pre-empt ZIBBY's approval gate (Laws 1
- * and 4), so such plugins never ride a run.
+ * exist, and plugins with gate-relevant hooks or their own MCP servers ({@link gateSafeHooks})
+ * — a third-party PreToolUse hook or MCP process in an autonomous run could pre-empt or bypass
+ * ZIBBY's approval gate (Laws 1 and 4), so such plugins never ride a run.
  */
 export async function managedPluginDirs(
   records: readonly Marketplace[],

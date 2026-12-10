@@ -1,6 +1,7 @@
 import {
   type CanActivate,
   type ExecutionContext,
+  ForbiddenException,
   SetMetadata,
   UnauthorizedException,
 } from "@nestjs/common";
@@ -52,6 +53,30 @@ export function presentedToken(
   return cookieValue(COOKIE_RE.exec(cookie)?.[1]);
 }
 
+/** The browser origins the API serves: CORS_ORIGIN (comma-separated), default the Next dev server. */
+export function allowedOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
+  return (env.CORS_ORIGIN ?? "http://localhost:3000").split(",");
+}
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/**
+ * Whether a cookie-authenticated request may change state. The cookie is SameSite=Strict, but
+ * every port of one host is same-site, so a page on another localhost port (or tailnet port)
+ * could submit a form with it. Browsers always send `Origin` on such a write: it must be an
+ * allowed origin, or the browser must say the request is same-origin (`Sec-Fetch-Site`, which
+ * page script cannot set). No `Origin` and no cross-origin `Sec-Fetch-Site` is a non-browser
+ * client (curl), which holds the token anyway.
+ */
+export function cookieWriteAllowed(method: string | undefined, headers: RequestHeaders): boolean {
+  if (SAFE_METHODS.has((method ?? "GET").toUpperCase())) return true;
+  const site = headers["sec-fetch-site"];
+  if (site === "same-origin") return true;
+  const origin = headers.origin;
+  if (typeof origin === "string") return allowedOrigins().includes(origin);
+  return site !== "cross-site" && site !== "same-site";
+}
+
 /** The instance 401 (the web tells it from an operator-token 401 by `code`). */
 export function instanceTokenRequired(): UnauthorizedException {
   return new UnauthorizedException({
@@ -78,9 +103,16 @@ export class InstanceTokenGuard implements CanActivate {
       context.getClass(),
     ]);
     if (skip) return true;
-    const req = context.switchToHttp().getRequest<{ headers: RequestHeaders }>();
-    if (tokensMatch(this.tokens.token(), presentedToken(req.headers))) return true;
-    throw instanceTokenRequired();
+    const req = context.switchToHttp().getRequest<{ headers: RequestHeaders; method?: string }>();
+    if (!tokensMatch(this.tokens.token(), presentedToken(req.headers))) {
+      throw instanceTokenRequired();
+    }
+    // The header token cannot ride a cross-origin form; only the ambient cookie needs the check.
+    const viaCookie = typeof req.headers[INSTANCE_TOKEN_HEADER] !== "string";
+    if (viaCookie && !cookieWriteAllowed(req.method, req.headers)) {
+      throw new ForbiddenException("Cookie-authenticated writes must come from an allowed origin.");
+    }
+    return true;
   }
 }
 

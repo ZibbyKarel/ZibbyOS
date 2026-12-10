@@ -1,5 +1,5 @@
 import type { ExecutionContext } from "@nestjs/common";
-import { UnauthorizedException } from "@nestjs/common";
+import { ForbiddenException, UnauthorizedException } from "@nestjs/common";
 import { describe, expect, it } from "vitest";
 import { ChatMcpAuthGuard } from "./chat-mcp-auth.guard";
 import { ChatMcpAuthService } from "./chat-mcp-auth.service";
@@ -17,8 +17,13 @@ function makeAuth(token: string = TOKEN): ChatMcpAuthService {
 
 /** A minimal `ExecutionContext` stand-in carrying only what the guard reads:
  * `req.headers.authorization` and `req.socket.remoteAddress`. */
-function makeContext(opts: { authorization?: string; remoteAddress?: string }): ExecutionContext {
+function makeContext(opts: {
+  authorization?: string;
+  remoteAddress?: string;
+  url?: string;
+}): ExecutionContext {
   const req = {
+    url: opts.url,
     headers: opts.authorization !== undefined ? { authorization: opts.authorization } : {},
     socket: { remoteAddress: opts.remoteAddress },
   };
@@ -104,8 +109,13 @@ describe("ChatMcpAuthGuard", () => {
   it("accepts a minted turn token until it is revoked", () => {
     const auth = makeAuth();
     const guard = new ChatMcpAuthGuard(auth);
-    const turn = auth.mintTurnToken();
-    const ctx = () => makeContext({ authorization: `Bearer ${turn}`, remoteAddress: "127.0.0.1" });
+    const turn = auth.mintTurnToken("c1");
+    const ctx = () =>
+      makeContext({
+        authorization: `Bearer ${turn}`,
+        remoteAddress: "127.0.0.1",
+        url: "/api/chat/mcp?conversationId=c1",
+      });
     expect(guard.canActivate(ctx())).toBe(true);
     expect(auth.isValidToken(turn)).toBe(true);
     auth.revokeTurnToken(turn);
@@ -117,12 +127,35 @@ describe("ChatMcpAuthGuard", () => {
     const auth = makeAuth();
     const guard = new ChatMcpAuthGuard(auth);
     const token = "d".repeat(64);
-    auth.acceptTurnToken(token);
+    auth.acceptTurnToken(token, "c1");
     expect(
-      guard.canActivate(makeContext({ authorization: `Bearer ${token}`, remoteAddress: "::1" })),
+      guard.canActivate(
+        makeContext({
+          authorization: `Bearer ${token}`,
+          remoteAddress: "::1",
+          url: "/api/chat/gate/a1?conversationId=c1",
+        }),
+      ),
     ).toBe(true);
     expect(() =>
       guard.canActivate(makeContext({ authorization: "Bearer short", remoteAddress: "::1" })),
     ).toThrow(UnauthorizedException);
+  });
+
+  it("refuses a turn token used for another conversation (or none)", () => {
+    const auth = makeAuth();
+    const guard = new ChatMcpAuthGuard(auth);
+    const turn = auth.mintTurnToken("conv-a");
+    for (const url of [
+      "/api/chat/mcp?conversationId=conv-b",
+      "/api/chat/mcp",
+      "/api/chat/gate?conversationId=conv-b",
+    ]) {
+      expect(() =>
+        guard.canActivate(
+          makeContext({ authorization: `Bearer ${turn}`, remoteAddress: "127.0.0.1", url }),
+        ),
+      ).toThrow(ForbiddenException);
+    }
   });
 });

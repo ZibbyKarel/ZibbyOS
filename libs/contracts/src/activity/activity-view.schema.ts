@@ -83,6 +83,7 @@ export const ACTIVITY_GROUP_OF: Record<ActivityKind, ActivityGroup> = {
   "skill-installed": "integrations",
   // An external skill auto-updated from its GitHub repo.
   "skill-updated": "integrations",
+  "skill-update-available": "integrations",
   // NS2 F5a/F5c: Security/Arch's scheduled-scan finding — reads with the other
   // watcher discoveries (monitor-alert) rather than a new group for one kind.
   "department-scan": "integrations",

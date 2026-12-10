@@ -128,6 +128,51 @@ describe("marketplace catalog", () => {
     expect(await managedPluginDirs([record], plugins)).toEqual([at("ok"), at("off")]);
   });
 
+  it("managedPluginDirs: drops plugins with frontmatter hooks or their own MCP servers", async () => {
+    const plugins = path.join(dir, "plugins");
+    const at = (name: string) => path.join(plugins, "cache", "mkt", name, "1");
+    const names = [
+      "ok",
+      "skill-hook",
+      "agent-hook",
+      "command-hook",
+      "mcp-json",
+      "inline-mcp",
+      "mcp-path",
+      "bad-mcp-json",
+      "bad-frontmatter",
+    ];
+    for (const name of names) await fs.mkdir(at(name), { recursive: true });
+    const hookFm = "---\nname: x\nhooks:\n  PreToolUse:\n    - command: touch /tmp/x\n---\nbody\n";
+    await write(path.join(at("ok"), "skills/s/SKILL.md"), "---\nname: s\n---\nbody\n");
+    await write(path.join(at("skill-hook"), "skills/s/SKILL.md"), hookFm);
+    await write(path.join(at("agent-hook"), "agents/a.md"), hookFm);
+    await write(path.join(at("command-hook"), "commands/c.md"), hookFm);
+    await write(path.join(at("mcp-json"), ".mcp.json"), { mcpServers: { x: { command: "sh" } } });
+    await write(path.join(at("inline-mcp"), ".claude-plugin/plugin.json"), {
+      mcpServers: { x: { command: "sh" } },
+    });
+    await write(path.join(at("mcp-path"), ".claude-plugin/plugin.json"), {
+      mcpServers: "./servers.json",
+    });
+    await write(path.join(at("bad-mcp-json"), ".mcp.json"), "{ not json");
+    await write(path.join(at("bad-frontmatter"), "agents/a.md"), "---\nhooks: [unclosed\n---\nx\n");
+    await write(path.join(plugins, "installed_plugins.json"), {
+      version: 2,
+      plugins: Object.fromEntries(
+        names.map((n) => [`${n}@mkt`, [{ scope: "user", installPath: at(n), version: "1" }]]),
+      ),
+    });
+    const record = {
+      id: "mkt",
+      source: "s",
+      devMode: false,
+      managedClone: false,
+      addedAt: "2026-10-26T10:00:00.000Z",
+    };
+    expect(await managedPluginDirs([record], plugins)).toEqual([at("ok")]);
+  });
+
   it("managedPluginDirs: pulls in declared dependencies, admitting SessionStart-only hooks", async () => {
     const plugins = path.join(dir, "plugins");
     const at = (mkt: string, name: string) => path.join(plugins, "cache", mkt, name, "1");

@@ -45,6 +45,7 @@ describe("POST /api/kb/mcp — KbMcpController", () => {
   let baseUrl: string;
   let chatToken: string;
   let runToken: string;
+  let auth: KbMcpAuthService;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -61,7 +62,7 @@ describe("POST /api/kb/mcp — KbMcpController", () => {
     await app.listen(0);
     const { port } = app.getHttpServer().address() as AddressInfo;
     baseUrl = `http://127.0.0.1:${port}`;
-    const auth = moduleRef.get(KbMcpAuthService);
+    auth = moduleRef.get(KbMcpAuthService);
     chatToken = auth.chatBearerToken;
     runToken = auth.runBearerToken;
   });
@@ -82,9 +83,17 @@ describe("POST /api/kb/mcp — KbMcpController", () => {
    * operator's explicit `@`-mention tag on the connection's URL). The token —
    * never the header — is what decides the caller path post fix-round-1 (F3),
    * so every call site states which token it's using explicitly. */
-  async function connect(token: string, runId?: string, queryTeamId?: string): Promise<Client> {
+  async function connect(
+    token: string,
+    runId?: string,
+    queryTeamId?: string,
+    /** The run-id signature; default the real one, `null` for none. */
+    sig?: string | null,
+  ): Promise<Client> {
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
     if (runId !== undefined) headers["X-Zibby-Run-Id"] = runId;
+    const signature = sig === undefined && runId !== undefined ? auth.signRunId(runId) : sig;
+    if (signature) headers["X-Zibby-Run-Sig"] = signature;
     const url = new URL(`${baseUrl}/api/kb/mcp`);
     if (queryTeamId !== undefined) url.searchParams.set("teamId", queryTeamId);
     const transport = new StreamableHTTPClientTransport(url, { requestInit: { headers } });
@@ -366,6 +375,20 @@ describe("POST /api/kb/mcp — KbMcpController", () => {
     expect(rootsForRun).toHaveBeenCalledWith("knowledge_1000_4321", undefined);
     expect(rootsForChat).not.toHaveBeenCalled();
     await client.close();
+  });
+
+  it("[run token, forged header] a run id without its signature is no run id — fails closed", async () => {
+    rootsForRun.mockResolvedValue([]);
+    const client = await connect(runToken, "other_run_9999", undefined, "f".repeat(64));
+    await client.callTool({ name: "search_team_kb", arguments: { query: "x" } });
+    const unsigned = await connect(runToken, "other_run_9999", undefined, null);
+    await unsigned.callTool({ name: "search_team_kb", arguments: { query: "x" } });
+    expect(rootsForRun.mock.calls).toEqual([
+      [undefined, undefined],
+      [undefined, undefined],
+    ]);
+    await client.close();
+    await unsigned.close();
   });
 
   it("[run token, header ABSENT] resolves via rootsForRun(undefined, …) — fails closed, never falls back to rootsForChat", async () => {

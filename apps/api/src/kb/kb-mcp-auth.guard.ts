@@ -26,7 +26,12 @@ export type KbCaller = "run" | "chat";
  * `@UseGuards(KbMcpAuthGuard)` can rely on `kbCaller` being present. */
 export interface KbAuthedRequest extends IncomingMessage {
   kbCaller?: KbCaller;
+  /** The run a run-token request acts as: `X-Zibby-Run-Id` only when `X-Zibby-Run-Sig` verifies. */
+  kbRunId?: string;
 }
+
+const firstHeader = (value: string | string[] | undefined): string | undefined =>
+  Array.isArray(value) ? value[0] : value;
 
 /**
  * Locks down `POST /api/kb/mcp` — the in-process MCP endpoint exposing the
@@ -76,6 +81,13 @@ export class KbMcpAuthGuard implements CanActivate {
     }
 
     req.kbCaller = caller;
+    req.kbRunId =
+      caller === "run"
+        ? this.auth.verifiedRunId(
+            firstHeader(req.headers["x-zibby-run-id"]),
+            firstHeader(req.headers["x-zibby-run-sig"]),
+          )
+        : undefined;
     return true;
   }
 

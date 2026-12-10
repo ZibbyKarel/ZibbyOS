@@ -154,14 +154,19 @@ export class ExternalSkillsService {
       const record = await this.store.get(id);
       if (!record) throw new SkillNotFoundError(id);
       const { remote, ref } = parseGitHubSkillUrl(record.url);
-      const { error } = await this.syncGroup(remote, ref, [record]);
+      const { error } = await this.syncGroup(remote, ref, [record], true);
       if (error) throw error;
       return this.skills.get(id);
     });
   }
 
-  /** Check every external skill; one clone per `remote`+`ref`, a failing repo never stops the rest. */
-  async syncAll(): Promise<ExternalSkillsSyncResult> {
+  /**
+   * Check every external skill; one clone per `remote`+`ref`, a failing repo never stops the rest.
+   * Changed upstream content replaces the installed copy only with `apply` (the operator's "sync
+   * all"); the weekly automation calls it without, so it only records `latestSha` and reports
+   * `skill-update-available` with both shas, and the operator decides (per-skill sync applies).
+   */
+  async syncAll({ apply = false }: { apply?: boolean } = {}): Promise<ExternalSkillsSyncResult> {
     // ponytail: holds the lock for the whole (network-bound) run; per-group locking if own-skill creates stall.
     return withPathLock(EXTERNAL_SKILLS_LOCK, async () => {
       const records = await this.store.list();
@@ -192,7 +197,7 @@ export class ExternalSkillsService {
         groups.set(key, group);
       }
       for (const { remote, ref, records: group } of groups.values()) {
-        const result = await this.syncGroup(remote, ref, group);
+        const result = await this.syncGroup(remote, ref, group, apply);
         updated.push(...result.updated);
         failed.push(...result.failed);
       }
@@ -203,7 +208,8 @@ export class ExternalSkillsService {
   /**
    * `ls-remote` → records already at the head only move `checkedAt`; the rest share
    * one clone: missing folder → `lastError`, same tree → just move `sha`, new tree →
-   * replace the folder and report `skill-updated`. A git failure stamps `lastError`
+   * replace the folder and report `skill-updated` when `apply`, else keep the installed copy,
+   * record `latestSha` and report `skill-update-available` once per upstream commit. A git failure stamps `lastError`
    * on every record not yet handled, lists them in `failed` and is returned as
    * `error` (never thrown). Caller holds the lock.
    */
@@ -211,6 +217,7 @@ export class ExternalSkillsService {
     remote: string,
     ref: string | undefined,
     records: ExternalSkillRecord[],
+    apply: boolean,
   ): Promise<{ updated: string[]; failed: string[]; error?: unknown }> {
     const checkedAt = new Date().toISOString();
     // Every save clears a stale `lastError` unless the patch sets a new one.
@@ -260,6 +267,13 @@ export class ExternalSkillsService {
               });
               failed.push(r.id);
               handled.add(r.id);
+              continue;
+            }
+            if (!apply) {
+              // Never auto-replace changed content: the operator reviews and syncs this skill.
+              await save(r, { latestSha: sha });
+              handled.add(r.id);
+              if (r.latestSha !== sha) await this.reportAvailable(r, sha);
               continue;
             }
             try {
@@ -355,6 +369,24 @@ export class ExternalSkillsService {
       await this.store.upsert(record);
     } catch (error) {
       this.logger.warn(`could not record lastError for ${record.id}: ${String(error)}`);
+    }
+  }
+
+  /** An upstream change left uninstalled (scheduled check): both shas, for the operator to decide. */
+  private async reportAvailable(r: ExternalSkillRecord, sha: string): Promise<void> {
+    await this.activity.record({
+      kind: "skill-update-available",
+      summary: `Skill ${await this.skillName(r)}: nová verze v ${r.owner}/${r.repo} (${r.sha.slice(0, 7)}→${sha.slice(0, 7)}), nenainstalováno`,
+      refs: { itemId: r.id },
+    });
+  }
+
+  private async skillName(r: ExternalSkillRecord): Promise<string> {
+    try {
+      return (await this.skills.get(r.id)).name ?? r.id;
+    } catch {
+      // A skill that no longer parses is still reported by id.
+      return r.id;
     }
   }
 

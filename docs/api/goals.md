@@ -781,7 +781,8 @@ A director run (`goal-director`, launched by `AgentRunnerService.startDirector`)
 tools on the `zibby-run` MCP server next to `ask_operator` / `ask_advisor`: `goal_get`,
 `catalog_list`, `criteria_define`, `ledger_write`, `journal_append`, `goal_act`, `get_run`,
 `request_verification`, `finish_turn`. They are exposed ONLY when the run's
-`X-Zibby-Run-Id` resolves in `GoalDirectorRunRegistry` (in-memory, fail closed: no header, the
+`X-Zibby-Run-Id` resolves in `GoalDirectorRunRegistry` and carries its valid `X-Zibby-Run-Sig`
+(see `docs/api/runner.md`; in-memory, fail closed: no header, an unsigned or forged id, the
 chat token, an unregistered or unregistered-since run, or a build without the goal engine
 all see exactly the old tools). The handlers are `GoalDirectorToolsService`; each acts on the
 one instance the registry names.

@@ -258,10 +258,11 @@ degradation. Persisting a canonical `projectId` on the run record at run
 start (and resolving from that instead of re-resolving a free-form label at
 query time) would close this; it is a named follow-up, out of scope here.
 
-The `X-Zibby-Run-Id` header this resolves is **scoping input only, never
-authentication** — low-entropy, guessable, forgeable by any local process
-including the run itself. The auth boundary for the `zibby-kb` endpoint is
-its guard (bearer token + loopback check) — see the next section.
+The `X-Zibby-Run-Id` header this resolves is low-entropy and guessable, so it counts
+only together with `X-Zibby-Run-Sig` (an HMAC of the run id under a server-only key, see
+`docs/api/runner.md`). `KbMcpAuthGuard` drops an unsigned or wrongly signed run id, so a
+run cannot claim another run's scope. The auth boundary for the `zibby-kb` endpoint is
+its guard (bearer token + loopback check + that signature) — see the next section.
 
 For an agent run the header carries the pre-spawn
 `${agentId}_${startedMs}`, while the persisted runId is

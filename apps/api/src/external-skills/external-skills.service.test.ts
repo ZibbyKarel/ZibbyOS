@@ -366,6 +366,28 @@ describe("ExternalSkillsService — sync", () => {
     });
   });
 
+  it("scheduled syncAll never replaces changed content: records both shas, reports once", async () => {
+    up.head = "def7654321";
+    up.trees[path] = "tree2";
+    await put(fixture, `${path}/HUNTING.md`, "v2");
+    expect(await svc.syncAll()).toEqual({ checked: 1, updated: [], failed: [] });
+    expect(await hunting()).toBe("v1");
+    const r = await store.get("security-audit");
+    expect(r).toMatchObject({ sha: "abc1234567", treeSha: "tree1", latestSha: "def7654321" });
+    expect(r?.lastError).toBeUndefined();
+    expect(activity.record).toHaveBeenCalledTimes(1);
+    expect(activity.record).toHaveBeenCalledWith({
+      kind: "skill-update-available",
+      summary:
+        "Skill security-audit: nová verze v cloudflare/security-audit-skill (abc1234→def7654), nenainstalováno",
+      refs: { itemId: "security-audit" },
+    });
+    // The next weekly check of the same upstream commit does not report it again.
+    await svc.syncAll();
+    expect(activity.record).toHaveBeenCalledTimes(1);
+    expect(await hunting()).toBe("v1");
+  });
+
   it("new tree with an unparseable SKILL.md: copy kept, lastError set, not updated", async () => {
     up.head = "def7654321";
     up.trees[path] = "tree2";
@@ -399,7 +421,7 @@ describe("ExternalSkillsService — sync", () => {
     up.down = [remote];
     await put(fixture, `${path}/HUNTING.md`, "v2");
 
-    expect(await svc.syncAll()).toEqual({
+    expect(await svc.syncAll({ apply: true })).toEqual({
       checked: 2,
       updated: ["other"],
       failed: ["security-audit"],
@@ -429,7 +451,7 @@ describe("ExternalSkillsService — sync", () => {
     up.clones = [];
     up.head = "def7654321";
     up.trees = { [path]: "tree2", "skills/other": "tree3" };
-    const result = await svc.syncAll();
+    const result = await svc.syncAll({ apply: true });
     expect(up.clones).toEqual([remote]);
     expect(result).toEqual({ checked: 2, updated: ["security-audit", "other"], failed: [] });
   });
@@ -470,7 +492,7 @@ describe("ExternalSkillsService — sync", () => {
     });
     up.down = [remote];
     vi.spyOn(store, "upsert").mockRejectedValueOnce(new Error("disk full"));
-    expect(await svc.syncAll()).toEqual({
+    expect(await svc.syncAll({ apply: true })).toEqual({
       checked: 2,
       updated: ["other"],
       failed: ["security-audit"],

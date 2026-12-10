@@ -332,7 +332,7 @@ Definitions live in the `SYSTEM_AUTOMATIONS` constant
 | `signal-qa-findings`   | `task` (dev)           | signal `qa-findings` from `qa`, `approval: "ask"`        | yes     |
 | `signal-research`      | `task` (dev)           | signal `research-artifact` from `rnd`, `approval: "ask"` | yes     |
 
-`external-deps-update` is the weekly external-skills update — see
+`external-deps-update` is the weekly external-skills check (it reports new upstream versions, never installs them) — see
 [External skills](extensibility.md#external-skills-apiskillsexternal). The
 `signal-*` automations are each a `task` target at department `dev`. Four
 replaced the removed handoff rules; `signal-qa-findings` came with the web-qa

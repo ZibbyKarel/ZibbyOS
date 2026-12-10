@@ -949,6 +949,31 @@ describe("ChatSessionService", () => {
       expect(config.mcpServers.zibby.headers.Authorization).toBe(`Bearer ${mcpAuth.bearerToken}`);
     });
 
+    it("a remote turn gets its own token, bound to its conversation, revoked when it ends", async () => {
+      const mcpAuth = new ChatMcpAuthService();
+      const mint = vi.spyOn(mcpAuth, "mintTurnToken");
+      const svc = new TestSession(
+        store,
+        events,
+        [],
+        "jarvis",
+        new ChatToolResultRegistry(),
+        mcpAuth,
+        dir,
+      );
+      await svc.runTurn("c-remote", "t-remote", "ahoj");
+
+      expect(mint).toHaveBeenCalledWith("c-remote");
+      const token = mint.mock.results[0]?.value as string;
+      const servers = svc.lastMcpConfig?.mcpServers as unknown as Record<
+        string,
+        { headers: { Authorization: string } }
+      >;
+      expect(servers.zibby?.headers.Authorization).toBe(`Bearer ${token}`);
+      expect(token).not.toBe(mcpAuth.bearerToken);
+      expect(mcpAuth.isValidToken(token)).toBe(false);
+    });
+
     it("the raw token never appears literally in the returned argv array", async () => {
       const mcpAuth = new ChatMcpAuthService();
       const svc = new TestSession(

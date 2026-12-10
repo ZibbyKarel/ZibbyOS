@@ -83,9 +83,12 @@ describe("RunMcpController — director tools", () => {
     await bare.close();
   });
 
-  async function client(url: string, token: string, runId?: string) {
+  async function client(url: string, token: string, runId?: string, sig?: string | null) {
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
     if (runId) headers["X-Zibby-Run-Id"] = runId;
+    // The signature a run's own config carries (same persisted key file as the apps under test).
+    const signature = sig === undefined && runId ? new KbMcpAuthService().signRunId(runId) : sig;
+    if (signature) headers["X-Zibby-Run-Sig"] = signature;
     const c = new Client({ name: "t", version: "1.0.0" });
     await c.connect(
       new StreamableHTTPClientTransport(new URL(`${url}/api/runs/mcp`), {
@@ -113,12 +116,20 @@ describe("RunMcpController — director tools", () => {
     await c.close();
   });
 
-  it("an unregistered run, the chat token and a missing run id see exactly the old tools", async () => {
+  it("an unregistered run, the chat token, a missing and a forged run id see exactly the old tools", async () => {
     for (const c of [
       await client(baseUrl, runToken, "orchestrator_100"),
       await client(baseUrl, runToken, "goal-director_999"),
       await client(baseUrl, runToken),
       await client(baseUrl, chatToken, "goal-director_100"),
+      // Another run naming the director's id, unsigned or with its own signature.
+      await client(baseUrl, runToken, "goal-director_100", null),
+      await client(
+        baseUrl,
+        runToken,
+        "goal-director_100",
+        new KbMcpAuthService().signRunId("orchestrator_100"),
+      ),
     ]) {
       expect(await names(c)).toEqual(OLD_TOOLS);
       await c.close();

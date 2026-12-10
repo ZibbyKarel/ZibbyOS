@@ -15,25 +15,13 @@ import { AutopilotService } from "../autopilot/autopilot.service";
 import { CanvasStore, CanvasStoreError, codeVersionOf } from "../canvas/canvas.store";
 import { ChatFilesService } from "../files/chat-files.service";
 import { parsePrUrl } from "../git-host/git-host-url";
-import { ChatMcpAuthGuard } from "./chat-mcp-auth.guard";
+import { ChatMcpAuthGuard, conversationIdFromUrl } from "./chat-mcp-auth.guard";
 import { ChatRunWatchService } from "./chat-run-watch.service";
 import { ChatSessionService } from "./chat-session.service";
 import { ChatToolResultRegistry } from "./chat-tool-result.registry";
 import { ChatToolsService } from "./chat-tools.service";
 import { SelfApiExecutor } from "./self-api/self-api.executor";
 import { SkipInstanceAuth } from "../instance-auth/instance-token.guard";
-
-/** Pull `conversationId` off the request URL's query string (see {@link mcpBaseUrl} in
- * `chat-session.service.ts`, which appends it when spawning the turn). Absent/malformed
- * falls back to `""` — the registry simply has nothing queued/held for that key, so a
- * turn without it degrades to the old un-enriched behaviour rather than throwing. */
-function conversationIdFromUrl(url: string | undefined): string {
-  try {
-    return new URL(url ?? "", "http://localhost").searchParams.get("conversationId") ?? "";
-  } catch {
-    return "";
-  }
-}
 
 /** Wrap a tool's string result in the MCP text-content envelope. */
 function text(value: string): { content: Array<{ type: "text"; text: string }> } {

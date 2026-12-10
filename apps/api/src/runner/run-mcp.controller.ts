@@ -37,10 +37,6 @@ export interface PhaseAdvisorPort {
   ask(workflowRunId: string, question: string): Promise<string>;
 }
 
-function runIdFromHeader(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
-}
-
 /** The question an `operator.question` approval carries (the hook's JSON `summary`). */
 function summaryOf(detail: string): string {
   try {
@@ -117,8 +113,8 @@ export class RunMcpController {
   @UseGuards(KbMcpAuthGuard)
   async handle(@Req() req: KbAuthedRequest, @Res() res: ServerResponse): Promise<void> {
     // The chat token carries no run → treated like a missing run id (fail closed).
-    const runId =
-      req.kbCaller === "run" ? runIdFromHeader(req.headers["x-zibby-run-id"]) : undefined;
+    // Only a run id the guard verified (`X-Zibby-Run-Sig`); a forged one is no run id.
+    const runId = req.kbCaller === "run" ? req.kbRunId : undefined;
     const server = this.buildServer(runId);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,

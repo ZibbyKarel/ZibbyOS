@@ -542,8 +542,8 @@ export class SchedulerService extends TickingWatcherBase implements OnModuleInit
         return { ref: `review-rules:${observations}` };
       }
       case "external-skills-sync": {
-        // Weekly: check every installed GitHub skill, replace changed folders (each
-        // reported as `skill-updated`). Per-repo failures land in `lastError`.
+        // Weekly: check every installed GitHub skill. Changed upstream content is never
+        // installed here, only reported (`skill-update-available`); the operator syncs it.
         const { updated } = await this.externalSkills.syncAll();
         return { ref: `external-skills:${updated.length}` };
       }

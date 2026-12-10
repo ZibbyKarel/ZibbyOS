@@ -66,7 +66,8 @@ export class ExternalSkillsController {
         ),
       syncAllExternalSkills: async () => ({
         status: 200 as const,
-        body: await this.external.syncAll(),
+        // The operator's own "sync all" applies; the weekly automation only reports.
+        body: await this.external.syncAll({ apply: true }),
       }),
     });
   }

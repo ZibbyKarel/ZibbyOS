@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { type RequestListener, createServer } from "node:http";
 import { writeHeapSnapshot } from "node:v8";
 import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
@@ -29,7 +30,7 @@ import {
 import * as swaggerUi from "swagger-ui-express";
 import { AppModule } from "./app.module";
 import { applyInstanceAuth } from "./instance-auth/apply-instance-auth";
-import { requireInstanceToken } from "./instance-auth/instance-token.guard";
+import { allowedOrigins, requireInstanceToken } from "./instance-auth/instance-token.guard";
 import { InstanceTokenService } from "./instance-auth/instance-token.service";
 import { createCanvasServer } from "./canvas/canvas-server";
 import { CanvasStore } from "./canvas/canvas.store";
@@ -110,7 +111,9 @@ async function bootstrap(): Promise<void> {
   if (hydrated.failed.length > 0)
     Logger.warn(`iCloud hydrate: ${hydrated.failed.length} file(s) unreadable`, "Bootstrap");
 
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // bodyParser: false drops Nest's default urlencoded parser: nothing posts forms to the API,
+  // and a parsed form body is what let a cross-origin <form> drive a JSON route.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
   // todo-39: every /api route needs this machine's instance token (header or cookie),
   // except the @SkipInstanceAuth() ones. See docs/api/instance-auth.md.
   applyInstanceAuth(app);
@@ -121,7 +124,6 @@ async function bootstrap(): Promise<void> {
   // `PayloadTooLargeError`. 5 MB fits a ~2 MB image plus JSON overhead while staying a
   // sane DoS backstop; the schema-level AVATAR_MAX (~2 MB) is the real cap.
   app.useBodyParser("json", { limit: "5mb" });
-  app.useBodyParser("urlencoded", { limit: "5mb", extended: true });
 
   // The web app (Next.js, default :3000) is a different origin than this API
   // (:3333), so the browser needs CORS to read any response — plain fetch and a
@@ -129,7 +131,7 @@ async function bootstrap(): Promise<void> {
   // default to the local Next dev server. `credentials` lets the browser send the
   // instance cookie (todo-39); the origin list stays explicit, never reflective.
   app.enableCors({
-    origin: (process.env.CORS_ORIGIN ?? "http://localhost:3000").split(","),
+    origin: allowedOrigins(),
     credentials: true,
   });
 
@@ -189,8 +191,28 @@ async function bootstrap(): Promise<void> {
     });
   }
 
-  await app.listen(port);
-  Logger.log(`api listening on http://localhost:${port} (docs at /docs)`, "Bootstrap");
+  // Loopback by default: the web, the desktop app, `tailscale serve` and every agent callback
+  // reach the API on localhost. ZIBBY_API_HOST (e.g. `0.0.0.0`) opts into another interface,
+  // such as a direct `http://100.x:<port>` tailnet remote.
+  const apiHost = process.env.ZIBBY_API_HOST;
+  await app.listen(port, apiHost ?? "127.0.0.1");
+  Logger.log(
+    `api listening on http://${apiHost ?? "127.0.0.1"}:${port} (docs at /docs)`,
+    "Bootstrap",
+  );
+  if (!apiHost) {
+    // `localhost` resolves to ::1 as well as 127.0.0.1, and a client (the claude/opencode CLIs)
+    // may try only one: answer on the IPv6 loopback too. A host without IPv6 just logs it.
+    const v6 = createServer(app.getHttpAdapter().getInstance() as RequestListener);
+    v6.on("error", (err: Error) =>
+      Logger.warn(`no IPv6 loopback listener: ${err.message}`, "Bootstrap"),
+    );
+    v6.listen(port, "::1");
+    app
+      .getHttpAdapter()
+      .getHttpServer()
+      .on("close", () => v6.close());
+  }
 
   // The canvas listener (a second origin for model-authored pages). Started here, never in
   // onModuleInit — e2e suites boot AppModule many times and must not bind a port.

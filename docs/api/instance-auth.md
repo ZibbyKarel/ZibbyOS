@@ -31,6 +31,19 @@ globally by `applyInstanceAuth(app)`, not as an `APP_GUARD`. It checks, in order
 1. `@SkipInstanceAuth()` on the handler or controller → pass.
 2. Header `x-zibby-instance-token`, else cookie `zibby_instance` → timing-safe compare.
 3. Otherwise `401 { message: "This ZibbyOS instance requires its access token.", code: "instance-token-required" }`.
+4. A request authenticated by the **cookie** (no header) with a method other than GET, HEAD
+   or OPTIONS must come from an allowed browser origin: its `Origin` is in `CORS_ORIGIN`
+   (`allowedOrigins()`, the same list `enableCors` uses), or `Sec-Fetch-Site` is
+   `same-origin`. A present `Origin` outside the list (including `null` from a sandboxed
+   frame), or `Sec-Fetch-Site: same-site` / `cross-site` without an allowed `Origin`, gets
+   `403`. No `Origin` and no cross-origin `Sec-Fetch-Site` is a non-browser client and passes.
+   Header-authenticated requests and reads are not checked. This closes the cross-port form
+   CSRF: every `localhost` port (and every port of a tailnet host) is same-site, so the
+   `SameSite=Strict` cookie alone rode a form posted from another local server.
+
+`main.ts` creates the app with `bodyParser: false` and registers only the JSON parser, so a
+form-encoded body is never parsed (nothing legitimate posts one; multipart uploads use multer
+per route).
 
 There is no loopback bypass and no query-string token.
 
@@ -56,14 +69,17 @@ When no token can be resolved they answer `503`, never an empty token or cookie.
 
 ## Clients
 
-- **Desktop app.** Electron main reads the token file once the API is healthy and sets
-  the `zibby_instance` cookie for the API URL before the window loads, with the same
-  name, `Path=/api`, HttpOnly and `SameSite=Strict`. No Unlock ever shows. The updater's
-  busy-run check sends the header.
+- **Desktop app.** Electron main reads the token file once the API is healthy and, before
+  the window loads, injects it as the `x-zibby-instance-token` header for exactly the local
+  API origin (`installInstanceAuth` → `installRemoteAuth`, the same rule as remote mode
+  below), never as a cookie. It also removes the `zibby_instance` cookie older versions
+  stored on `http://localhost:4333` (in remote mode too). No Unlock ever shows. The
+  updater's busy-run check sends the header.
 - **Web.** The ts-rest client and every raw `fetch` send `credentials: "include"`; every
   `EventSource` gets `withCredentials: true`. `<img>`, `<iframe>` and `<a>` carry the
-  cookie because the web and the API are same-site. An instance 401 on any call shows
-  the Unlock screen.
+  cookie because the web and the API are same-site. Writes carry the web's `Origin`, which
+  must be in `CORS_ORIGIN` (a tailnet web origin already has to be, for CORS). An instance
+  401 on any call shows the Unlock screen.
 - **Non-browser callers** (scripts, the self-API client, the Playwright harness) send the
   header: `curl -H "x-zibby-instance-token: $(cat ~/.config/zibby/instance-token)" …`.
 
@@ -145,6 +161,7 @@ over the tailnet. Main lives in `apps/desktop/src/main.ts`, the pure logic in
 - **Prefer the tailnet or https.** An `http://` remote sends the token unencrypted; that is
   fine over a tailnet address (`100.x`, `*.ts.net`), where WireGuard encrypts the link, and
   plaintext on any other network. Use `tailscale serve` (below) or another https endpoint.
+  A direct `100.x` address needs `ZIBBY_API_HOST` on the remote (see _Not covered_).
 - **Switching relaunches the app.** `active` is written, then `app.relaunch()`. In remote
   mode the app takes no lock and starts no API or canvas server, only the web. Leaving
   local mode asks first when runs are busy or the count is unknown, because the relaunch
@@ -168,10 +185,14 @@ over the tailnet. Main lives in `apps/desktop/src/main.ts`, the pure logic in
   front of it. The instance cookie is scoped to `/api`, so a browser no longer opens `/docs`
   directly: send the `x-zibby-instance-token` header (curl, or a header extension). Nothing
   in the web or desktop app loads it.
-- **The bind is unchanged.** The API still listens on all interfaces. The LAN now gets
-  401 everywhere except `/api/health` and the MCP routes (bearer plus loopback guards).
-  Binding to loopback is a separate operator call, because direct `100.x:3333` tailnet
-  use would break.
+- **Loopback bind.** The API listens on `127.0.0.1` and `::1` only (both, because
+  `localhost` resolves to either family and the agent CLIs may try just one). The LAN and
+  a direct `http://100.x:<port>` tailnet address no longer reach it; `tailscale serve`
+  (which proxies to `localhost`) is the way in from the phone or a remote desktop app. To
+  serve another interface set `ZIBBY_API_HOST` (for example `0.0.0.0`, then the IPv6
+  loopback listener is not started): in `apps/api/.env` for the dev API, in the launchd
+  plist for the daemon, and for the packaged app with `launchctl setenv ZIBBY_API_HOST
+0.0.0.0` before it starts (the app passes its environment to the API).
 - **No loopback exemption.** `tailscale serve` proxies the phone to `localhost`, so
   tailnet traffic arrives from loopback. `LoopbackOnlyGuard` (files) therefore does not
   keep the phone out; the instance token does.
@@ -186,22 +207,14 @@ over the tailnet. Main lives in `apps/desktop/src/main.ts`, the pure logic in
   allow-list and by `CSP: sandbox` on served chat files.
 - Like the operator token, the instance token is no boundary against the same OS user:
   anything running as that user can read `~/.config/zibby/instance-token`.
-- The cookie is host-only on `localhost`, and cookies ignore ports. With
-  `SameSite=Strict` it is still sent to **every** `http://localhost:*` server the app
-  window requests, because those are same-site. Agent-authored content rendered in the
-  window (a chat markdown image, a page-panel iframe) that points at an agent-run
-  localhost listener hands that listener the token. This is inside the same-OS-user
-  ceiling above: such an agent can read the token file anyway, and the token only
-  restores pre-#39 access; the operator token still gates the inner layer.
-- **Cross-port form CSRF on `localhost`.** `SameSite=Strict` stops cross-site requests,
-  but every `http://localhost:*` page is same-site. Any page the operator's browser opens on
-  another localhost port (a local dev server, an agent-run listener) can submit a plain
-  urlencoded `<form method="post">` to the API, for example `POST /api/tasks` with only
-  `text`. The cookie rides along and the urlencoded body parser accepts it. CORS does not
-  help, because a simple form POST needs no preflight and the attacker does not need to read
-  the response. This sits inside the same-OS-user ceiling and is strictly narrower than
-  before #39 (fully open). A possible hardening is to reject non-GET requests whose `Origin`
-  is present and not in `CORS_ORIGIN`, or to refuse non-JSON bodies on contract routes.
+- In a **paired regular browser** (dev on `:3000`, the phone) the cookie is host-only on
+  `localhost` (or the tailnet host), and cookies ignore ports. With `SameSite=Strict` it is
+  still sent to **every** `http://localhost:*` server that browser requests, because those
+  are same-site, so agent-authored content pointing at an agent-run localhost listener
+  hands that listener the token. Writes from such a page are refused by the `Origin` check
+  (guard step 4); the leak of the token itself is not. The desktop app no longer stores a
+  cookie at all (header injection for the exact API origin). This sits inside the
+  same-OS-user ceiling above.
 - One token per `localhost`. Because cookies ignore ports, the packaged app (4333) and
   the dev API (3333) must resolve the same token, which they do by default (the
   per-user file). Setting `ZIBBY_INSTANCE_TOKEN` for only one of them (for example in

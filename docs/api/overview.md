@@ -10,13 +10,13 @@
 
 `main.ts` does the following on startup:
 
-1. Creates the NestJS app from `AppModule`.
+1. Creates the NestJS app from `AppModule` with `bodyParser: false`, then registers only the JSON parser (5 MB); form-encoded bodies are never parsed.
 2. Enables CORS — allowed origins come from `CORS_ORIGIN` (comma-separated, default `http://localhost:3000`).
 3. Generates an OpenAPI document from the ts-rest contracts (served at `/docs` only — not a source of truth).
 4. Arms `app.enableShutdownHooks()` so every service's `onModuleDestroy` fires on `SIGTERM` (run runners only stop their tailers and let go of their children — shutdown never kills a run) — under `ts-node-dev --respawn` and launchd a restart is a signal, not an `app.close()`.
 5. Installs a process-level `unhandledRejection` logger — a long-running channel daemon (IMAP/Slack/…) can reject a promise outside any `await` the app controls, so this is the floor that keeps the process from dying silently on a stray library rejection (Law 5: always answerable).
 6. Optionally arms a `SIGUSR2` heap-snapshot trigger (`HEAP_SNAPSHOT_ON_SIGUSR2=1`) for diagnosing memory leaks on the compiled production process.
-7. Listens on `process.env.PORT ?? 3333`.
+7. Listens on `process.env.PORT ?? 3333`, on `127.0.0.1` and `::1` unless `ZIBBY_API_HOST` names another address (`docs/api/instance-auth.md`).
 
 ## Modules (41 feature modules)
 

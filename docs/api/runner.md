@@ -436,7 +436,12 @@ Key assembled pieces:
   server whose `url` resolves to a **loopback host**
   (`localhost`/`127.0.0.1`/`[::1]`) — i.e. ZIBBY's own in-process MCP
   controllers (`zibby-entities`, `zibby-kb`, `zibby-run`), never a third-party remote
-  server (context7, playwright, …). `KbScopeService`
+  server (context7, playwright, …). Next to it goes `X-Zibby-Run-Sig`, an HMAC-SHA256 of
+  the run id under a server-only key (`<data>/.secrets/run-id-key`, minted next to
+  `kb-run-token`; `KbMcpAuthService.signRunId`). `KbMcpAuthGuard` accepts the run id only
+  when the signature verifies (`req.kbRunId`); a missing or wrong signature is treated as
+  no run id, which fails closed. Every run holds the same run bearer, but only its own
+  signature, so one run cannot act as another. `KbScopeService`
   (`apps/api/src/kb/kb-scope.service.ts`) consumes the header to scope what
   the run may read — see `docs/api/teams.md`'s "Scoping which KBs a caller
   can reach" section.

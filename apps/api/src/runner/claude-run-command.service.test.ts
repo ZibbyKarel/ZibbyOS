@@ -9,6 +9,7 @@ import type {
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
+import type { KbMcpAuthService } from "../kb/kb-mcp-auth.service";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AgentsStorageService } from "../agents/agents.storage.service";
 import type { HooksStorageService } from "../hooks/hooks.storage.service";
@@ -741,13 +742,19 @@ describe("ClaudeRunCommandService.buildClaudeCommand", () => {
       hasCredentials: false,
     };
     const svc = makeService([CODER], [], { mcpServers: [server] });
+    (svc as unknown as { kbAuth: Pick<KbMcpAuthService, "signRunId"> }).kbAuth = {
+      signRunId: (id) => `sig-${id}`,
+    };
     const { args } = await svc.buildClaudeCommand({
       instructions: "x",
       task: "t",
       runId: "run-123",
     });
     const cfg = JSON.parse(flagValue(args, "--mcp-config") ?? "{}");
-    expect(cfg.mcpServers["zibby-kb"]?.headers).toMatchObject({ "X-Zibby-Run-Id": "run-123" });
+    expect(cfg.mcpServers["zibby-kb"]?.headers).toMatchObject({
+      "X-Zibby-Run-Id": "run-123",
+      "X-Zibby-Run-Sig": "sig-run-123",
+    });
   });
 
   it("does not leak the run id to third-party MCP servers", async () => {

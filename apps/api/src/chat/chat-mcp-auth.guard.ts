@@ -2,12 +2,23 @@ import type { IncomingMessage } from "node:http";
 import {
   type CanActivate,
   type ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
 import { ChatMcpAuthService } from "./chat-mcp-auth.service";
 
 const BEARER_PREFIX = "Bearer ";
+
+/** `conversationId` off the request URL's query string (the MCP and gate URLs a turn is
+ * spawned with carry it); absent or malformed is `""`. */
+export function conversationIdFromUrl(url: string | undefined): string {
+  try {
+    return new URL(url ?? "", "http://localhost").searchParams.get("conversationId") ?? "";
+  } catch {
+    return "";
+  }
+}
 
 /** Addresses Node considers "this machine" for a TCP peer. IPv4-mapped IPv6
  * (`::ffff:127.0.0.1`) shows up when the server also accepts IPv6 connections. */
@@ -53,13 +64,17 @@ export class ChatMcpAuthGuard implements CanActivate {
 
     // isValidToken checks length before timingSafeEqual (which throws on unequal
     // lengths), against the boot token and every registered per-turn token.
-    if (!this.auth.isValidToken(header.slice(BEARER_PREFIX.length))) {
-      throw new UnauthorizedException("Invalid token.");
-    }
+    const bound = this.auth.conversationFor(header.slice(BEARER_PREFIX.length));
+    if (bound === undefined) throw new UnauthorizedException("Invalid token.");
 
     const remoteAddress = req.socket.remoteAddress;
     if (!remoteAddress || !LOOPBACK_ADDRESSES.has(remoteAddress)) {
       throw new UnauthorizedException("Not a loopback peer.");
+    }
+
+    // A turn token acts only on its own conversation (the boot token never leaves the process).
+    if (bound !== null && bound !== conversationIdFromUrl(req.url)) {
+      throw new ForbiddenException("This token belongs to another conversation.");
     }
 
     return true;

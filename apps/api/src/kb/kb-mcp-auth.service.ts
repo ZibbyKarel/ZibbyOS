@@ -1,6 +1,6 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import { dataDir } from "../shared/data-dir";
 
@@ -93,6 +93,30 @@ export class KbMcpAuthService {
     @Optional() @Inject(KB_RUN_TOKEN_FILE) tokenFile: string = dataDir(".secrets", "kb-run-token"),
   ) {
     this.runToken = loadOrMintRunToken(tokenFile);
+    // A second, server-only secret next to the run token: every run holds the run token, so
+    // it cannot be the key that proves which run a request comes from.
+    this.runIdKey = loadOrMintRunToken(join(dirname(tokenFile), "run-id-key"));
+  }
+
+  private readonly runIdKey: string;
+
+  /** The `X-Zibby-Run-Sig` for `runId`: HMAC-SHA256 under the server-only run-id key. */
+  signRunId(runId: string): string {
+    return createHmac("sha256", this.runIdKey).update(runId, "utf8").digest("hex");
+  }
+
+  /**
+   * The run a request acts as: `runId` only when `sig` is its signature, else `undefined`
+   * (treated like no run id, which fails closed). One run cannot act as another, because it
+   * only ever receives its own signature.
+   */
+  verifiedRunId(runId: string | undefined, sig: string | undefined): string | undefined {
+    if (!runId || !sig) return undefined;
+    const expected = Buffer.from(this.signRunId(runId), "utf8");
+    const provided = Buffer.from(sig, "utf8");
+    return provided.length === expected.length && timingSafeEqual(provided, expected)
+      ? runId
+      : undefined;
   }
 
   /** The (boot-stable, persisted) bearer token for an agent/workflow run's `--mcp-config`

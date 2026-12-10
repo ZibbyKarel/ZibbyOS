@@ -90,6 +90,9 @@ export const ActivityKindSchema = z.enum([
   // External skills (Tier-2 — act, then report). The sync replaced an external skill's
   // folder with a newer upstream version. Rides `itemId` = the skill id.
   "skill-updated",
+  // The weekly check found a newer upstream version of an external skill and left the
+  // installed copy in place (Tier-3: the operator syncs it). Rides `itemId` = the skill id.
+  "skill-update-available",
   // TODO 14 (system proposals, Tier-1 — the operator's own decision, recorded). The
   // operator dismissed or edited an automation proposal. Rides `itemId` = the proposal
   // id and `action` = dismiss | edit; producers respect it on their next run.

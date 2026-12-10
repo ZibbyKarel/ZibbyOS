@@ -147,7 +147,12 @@ Only `https://github.com/<owner>/<repo>` URLs are accepted (optionally `.git` or
   parses is listed in `failed` with `lastError`.
 - The system automation `external-deps-update` ("Aktualizace externích
   závislostí", target `external-skills-sync`, cron `0 4 * * 1`, enabled) runs the
-  sync-all weekly; its ref is `external-skills:<updated count>`.
+  the check weekly, but it never installs changed content: a skill whose upstream tree
+  changed keeps its installed copy (`sha`/`treeSha` unchanged), gets `latestSha` set to
+  the new commit (so the UI shows the update as pending) and one
+  `skill-update-available` activity entry naming both shas per new upstream commit.
+  The operator applies it with the per-skill sync or the "sync all" route, both of which
+  install. Its ref is `external-skills:<updated count>`, always 0.
 - `GET /api/skills/external/:id/usages` — workflows whose phases name the skill
   (`phase.skill`): `[{ workflowId, name, phaseIds }]`.
 - `POST /api/skills/external/:id/uninstall` `{ workflows }` — a map

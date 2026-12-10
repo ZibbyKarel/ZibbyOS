@@ -70,6 +70,7 @@ describe("POST /api/runs/mcp — RunMcpController (ask_operator)", () => {
   ) {
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
     if (runId) headers["X-Zibby-Run-Id"] = runId;
+    if (runId) headers["X-Zibby-Run-Sig"] = new KbMcpAuthService().signRunId(runId);
     const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/api/runs/mcp`), {
       requestInit: { headers },
     });
@@ -198,6 +199,7 @@ describe("RunMcpController without a phase advisor", () => {
           headers: {
             Authorization: `Bearer ${moduleRef.get(KbMcpAuthService).runBearerToken}`,
             "X-Zibby-Run-Id": "wf_1",
+            "X-Zibby-Run-Sig": moduleRef.get(KbMcpAuthService).signRunId("wf_1"),
           },
         },
       },

@@ -573,8 +573,7 @@ loads the live screen.
 
 ### Auth on `/api/chat/mcp` (`ChatMcpAuthGuard`)
 
-`POST /api/chat/mcp` carries a real tool surface (6 privileged tools) on an
-all-interfaces bind (`main.ts`'s bare `app.listen(port)`), so it's locked down by
+`POST /api/chat/mcp` carries a real tool surface (6 privileged tools), so it's locked down by
 `ChatMcpAuthGuard` (`chat-mcp-auth.guard.ts`, added in `2e3dbf9`) — the first
 NestJS `CanActivate` guard in this codebase. It enforces two checks independently
 (both must pass):
@@ -586,6 +585,12 @@ NestJS `CanActivate` guard in this codebase. It enforces two checks independentl
 2. `req.socket.remoteAddress` must be a loopback address (`127.0.0.1`, `::1`, or
    the IPv4-mapped `::ffff:127.0.0.1`) — a request-level check scoped to this one
    route, not a global rebind of the server to loopback-only.
+3. The token is bound to one conversation. Every turn, interactive or remote, gets its
+   own token from `ChatMcpAuthService.mintTurnToken(conversationId)` (the `zibby` and
+   `zibby-kb` headers and the opencode gate plugin all carry it), revoked when the turn
+   ends. A request whose `?conversationId=` differs from the token's conversation gets
+   403, on `/api/chat/mcp` and on the `/api/chat/gate` routes alike. The per-boot token
+   stays in memory only and is never written into a turn's config.
 
 `GET /api/chat/mcp` (`rejectGet`) carries no tool surface, so it stays unguarded —
 it only ever returns a 405.
