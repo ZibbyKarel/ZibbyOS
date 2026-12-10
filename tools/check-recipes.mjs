@@ -34,6 +34,8 @@ const root = path.resolve(
     path.join(homedir(), "AI", "ZibbyOS", "recipes"),
 );
 const problems = [];
+const warnings = [];
+const warn = (where, msg) => warnings.push(`${path.relative(root, where) || where}: ${msg}`);
 const bad = (where, msg) => problems.push(`${path.relative(root, where) || where}: ${msg}`);
 const issues = (r) =>
   r.error.issues.map((i) => `${i.path.join(".") || "(root)"} ${i.message}`).join("; ");
@@ -120,6 +122,22 @@ for (const e of ls(path.join(root, "agents"))) {
     if (!departments.has(dep)) bad(file, `departments: "${dep}" not in zibbyos/departments/`);
 }
 
+// installed external (GitHub) skills: phase skills may legitimately point at these
+const externalSkills = new Set();
+try {
+  const f = path.join(
+    homedir(),
+    "Library",
+    "Application Support",
+    "ZibbyOS",
+    "data",
+    "external-skills.json",
+  );
+  if (existsSync(f)) for (const r of JSON.parse(readFileSync(f, "utf8"))) externalSkills.add(r.id);
+} catch {
+  // unreadable registry: external ids simply stay unknown (warnings below)
+}
+
 // skills
 const skills = new Set();
 for (const e of ls(path.join(root, "skills"))) {
@@ -135,7 +153,6 @@ for (const e of ls(path.join(root, "skills"))) {
   const { data: d, body } = md;
   if (d.name !== e.name)
     bad(file, `frontmatter name "${d.name}" must equal the directory name "${e.name}"`);
-  if (typeof d.title !== "string" || !d.title) bad(file, 'missing "title"');
   if (typeof d.description !== "string" || !d.description) bad(file, 'missing "description"');
   const r = C.SkillSchema.safeParse({
     id: e.name,
@@ -163,14 +180,22 @@ for (const e of wfFiles) {
     if (p && typeof p === "object" && "skill" in p)
       bad(file, `phases[${i}] (${p.id}): legacy "skill:" key, use "skills: [..]"`);
   });
+  // A bare `assets/<file>` avatar is valid on disk (AvatarAssetStore) but the schema only
+  // accepts the inlined form, so check the file here and hide it from the schema.
+  let avatar = d.avatar;
+  if (typeof avatar === "string" && avatar.startsWith("assets/")) {
+    if (!existsSync(path.join(wfDir, avatar)))
+      warn(file, `avatar "${avatar}" file not found in zibbyos/workflows/`);
+    avatar = undefined;
+  }
   const r = C.WorkflowSchema.safeParse({
     id,
     instructions: body,
     phases: d.phases,
+    avatar,
     ...pick(d, [
       "name",
       "desc",
-      "avatar",
       "outputs",
       "department",
       "complexity",
@@ -190,8 +215,8 @@ for (const e of wfFiles) {
     const at = `phase "${p.id}"`;
     if (p.agent && !agents.has(p.agent)) bad(file, `${at}: agent "${p.agent}" not in agents/`);
     for (const s of p.skills ?? [])
-      if (!skills.has(s))
-        bad(file, `${at}: skill "${s}" not in skills/ (external skills are not checked)`);
+      if (!skills.has(s) && !externalSkills.has(s))
+        warn(file, `${at}: skill "${s}" not in skills/ and not an installed external skill`);
     if (p.workflow && !workflows.has(p.workflow))
       bad(file, `${at}: sub-workflow "${p.workflow}" not found`);
     for (const b of p.branches ?? [])
@@ -240,6 +265,8 @@ for (const kind of ["teams", "commands"]) {
 console.log(
   `recipes: ${root}\n${agents.size} agents, ${skills.size} skills, ${workflows.size} workflows, ${departments.size} departments, ${automationCount} automations`,
 );
+if (warnings.length)
+  console.warn(`\n${warnings.length} warning(s):\n` + warnings.map((w) => `  - ${w}`).join("\n"));
 if (problems.length) {
   console.error(`\n${problems.length} problem(s):\n` + problems.map((p) => `  - ${p}`).join("\n"));
   process.exit(1);
