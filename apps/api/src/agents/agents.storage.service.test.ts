@@ -175,6 +175,19 @@ describe("AgentsStorageService", () => {
       );
       expect((await service.get("both")).departments).toEqual(["sec", "dev"]);
     });
+
+    it("an update writes `departments` only, so the legacy key never comes back", async () => {
+      await fs.writeFile(
+        fileFor(dir, "old"),
+        matter.stringify("Do the work.\n", { name: "old", department: "sec" }),
+        "utf8",
+      );
+      await service.update("old", { departments: ["dev"] });
+      expect((await service.get("old")).departments).toEqual(["dev"]);
+      expect(matter(await fs.readFile(fileFor(dir, "old"), "utf8")).data).not.toHaveProperty(
+        "department",
+      );
+    });
   });
 
   describe("get", () => {

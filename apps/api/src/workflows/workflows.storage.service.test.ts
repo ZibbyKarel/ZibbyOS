@@ -353,6 +353,10 @@ describe("WorkflowsStorageService", () => {
       ["seo"],
     ]);
     expect(wf.phases[0]).not.toHaveProperty("skill");
+    await service.update("legacy", { phases: [phase("a", { skills: ["seo"] })] });
+    expect((await service.get("legacy")).phases[0]?.skills).toEqual(["seo"]);
+    const onDisk = matter(await fs.readFile(fileFor(dir, "legacy"), "utf8")).data;
+    expect((onDisk.phases as object[])[0]).not.toHaveProperty("skill");
   });
 
   it("rejects a workflow whose legacy `skill` is not a skill id instead of dropping it", async () => {
