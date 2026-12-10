@@ -263,7 +263,7 @@ describe("Mid-run approval gate (Variant B, e2e)", () => {
   });
 });
 
-describe("Mid-run pause is not durable across restart (e2e)", () => {
+describe("Mid-run pause survives a restart (e2e)", () => {
   let agentsDir: string;
   let runsDir: string;
   let approvalsDir: string;
@@ -302,7 +302,7 @@ describe("Mid-run pause is not durable across restart (e2e)", () => {
     }
   });
 
-  it("a run paused mid-run becomes interrupted after a restart (its blocking child is gone)", async () => {
+  it("a run paused mid-run is still awaiting approval after a restart, and a deny ends it", async () => {
     process.env.FAKE_CLAUDE_STEPS = "4";
     process.env.FAKE_CLAUDE_DELAY_MS = "40";
     process.env.FAKE_CLAUDE_INTENT = JSON.stringify({
@@ -337,11 +337,23 @@ describe("Mid-run pause is not durable across restart (e2e)", () => {
     });
     await app1.close();
 
-    // Restart: the mid-run child died with the old backend and no spawn spec was
-    // stashed, so the run is reconciled to interrupted — not resumable.
+    // Restart: the blocked child outlives the backend (it waits on a decision file), so the
+    // run is re-adopted still awaiting approval and the card still resolves it.
     const app2 = await boot();
-    const run = await request(app2.getHttpServer()).get(`/api/tasks/runs/${runId}`).expect(200);
-    expect(run.body.status).toBe("interrupted");
+    const runUrl = `/api/tasks/runs/${runId}`;
+    expect((await request(app2.getHttpServer()).get(runUrl).expect(200)).body.status).toBe(
+      "awaiting-approval",
+    );
+    const pending = (await request(app2.getHttpServer()).get("/api/approvals")).body.find(
+      (a: { runId?: string; status: string }) => a.runId === runId && a.status === "pending",
+    );
+    expect(pending).toBeDefined();
+    await withOperator(request(app2.getHttpServer()).post(`/api/approvals/${pending.id}/reject`))
+      .send({})
+      .expect(200);
+    await until(async () =>
+      (await request(app2.getHttpServer()).get(runUrl)).body.status === "interrupted" ? true : null,
+    );
     await app2.close();
   });
 });

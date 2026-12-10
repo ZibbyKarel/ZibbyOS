@@ -108,9 +108,16 @@ async function waitForDecision() {
 }
 
 async function announce(action) {
+  // Hold the gate lock like the real hook: the core drops a request whose holder is gone.
+  const lock = path.join(intentDir, "intent.lock");
+  await fs.writeFile(lock, String(process.pid), "utf8");
   await fs.writeFile(path.join(intentDir, "intent-request.json"), JSON.stringify(action), "utf8");
   log("Waiting for approval…");
-  return waitForDecision();
+  try {
+    return await waitForDecision();
+  } finally {
+    rmSync(lock, { force: true });
+  }
 }
 
 /** Make a commit in cwd so a run lands work on its own zibby/* branch (Phase 3.1). */
