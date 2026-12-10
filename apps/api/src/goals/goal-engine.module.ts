@@ -11,7 +11,10 @@ import { ResolvedProjectModule } from "../projects/resolved-project.module";
 import { ScheduledTasksStorageModule } from "../tasks/scheduled-tasks-storage.module";
 import { TasksModule } from "../tasks/tasks.module";
 import { TeamsModule } from "../teams/teams.module";
+import { LoopsModule } from "../loops/loops.module";
+import { SkillsModule } from "../skills/skills.module";
 import { WorkflowsModule } from "../workflows/workflows.module";
+import { GOAL_DIRECTOR_TOOLS } from "../runner/run-mcp-director.port";
 import { GoalActionExecutor } from "./goal-action-executor";
 import { MachineConfigModule } from "../machine/machine-config.module";
 import { GoalEngineService } from "./goal-engine.service";
@@ -19,6 +22,12 @@ import { GOAL_FACTS_SOURCES, GoalFactsService, TaskFactsSource } from "./goal-fa
 import { GoalDecisionService } from "./goal-decision.service";
 import { ApprovalFactsSource, PrFactsSource, ReplyFactsSource } from "./goal-facts-sources";
 import { GOAL_PLANNER } from "./goal-planner";
+import { GoalCatalogService } from "./goal-catalog.service";
+import { GoalDirectorRunRegistry } from "./goal-director-run.registry";
+import { GoalDirectorToolsService } from "./goal-director-tools.service";
+import { GOAL_DIRECTOR, GOAL_DIRECTOR_ENGINE } from "./goal-director.port";
+import { GoalDirectorService } from "./goal-director.service";
+import { GoalVerifierService } from "./goal-verifier.service";
 import { GoalMergeService } from "./goal-merge.service";
 import { GoalMessageService } from "./goal-message.service";
 import { GoalPlannerService } from "./goal-planner.service";
@@ -47,6 +56,8 @@ import { GoalsModule } from "./goals.module";
     ChannelsModule,
     TeamsModule,
     WorkflowsModule,
+    LoopsModule,
+    SkillsModule,
     ResolvedProjectModule,
     // The `message` action: Slack accounts, their credentials and the outbound adapter.
     IntegrationsModule,
@@ -75,6 +86,16 @@ import { GoalsModule } from "./goals.module";
     },
     GoalFactsService,
     { provide: GOAL_PLANNER, useClass: GoalPlannerService },
+    GoalCatalogService,
+    GoalVerifierService,
+    // The goal director: on-disk store, the registry of its runs and its `zibby-run` MCP tools
+    // (RunMcpController resolves GOAL_DIRECTOR_TOOLS lazily through ModuleRef).
+    // (GoalDirectorStore lives in GoalsModule, next to the controller that serves it.)
+    GoalDirectorRunRegistry,
+    GoalDirectorService,
+    { provide: GOAL_DIRECTOR, useExisting: GoalDirectorService },
+    GoalDirectorToolsService,
+    { provide: GOAL_DIRECTOR_TOOLS, useExisting: GoalDirectorToolsService },
     GoalActionExecutor,
     GoalWorkHandlers,
     GoalMessageService,
@@ -82,7 +103,19 @@ import { GoalsModule } from "./goals.module";
     // The `merge` action under an operator-set merge grant (ProjectPrService from ProjectsModule).
     GoalMergeService,
     GoalEngineService,
+    { provide: GOAL_DIRECTOR_ENGINE, useExisting: GoalEngineService },
   ],
-  exports: [GoalActionExecutor, GoalEngineService],
+  exports: [
+    GoalActionExecutor,
+    GoalEngineService,
+    GoalCatalogService,
+    GoalVerifierService,
+    GoalDirectorRunRegistry,
+    GoalDirectorService,
+    GOAL_DIRECTOR,
+    GOAL_DIRECTOR_ENGINE,
+    GoalDirectorToolsService,
+    GOAL_DIRECTOR_TOOLS,
+  ],
 })
 export class GoalEngineModule {}

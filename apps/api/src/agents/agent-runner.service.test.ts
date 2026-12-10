@@ -1,3 +1,4 @@
+import { GOAL_DIRECTOR_ID } from "./goal-director.agent";
 import { promises as fs, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -809,11 +810,20 @@ describe("AgentRunnerService.startSynthetic", () => {
   it("builds the synthetic agent's command readOnly (no tools, no plugins, no directive)", async () => {
     const runner = makeRunner();
     const agent = { ...agentFixture, tools: ["read"] } as unknown as Agent;
-    // startSynthetic marks the agent, then launches; the launch itself is not under test.
-    (runner as unknown as { launch: () => Promise<unknown> }).launch = async () => ({});
-    await runner.startSynthetic(agent, "plan", "", "t");
+    // startSynthetic marks the agent it launches (a copy), then launches; the launch itself is not under test.
+    let launched: Agent | undefined;
+    (runner as unknown as { launch: (a: Agent) => Promise<unknown> }).launch = async (a) => {
+      launched = a;
+      return {};
+    };
+    await runner.startSynthetic(agent, "plan", "", "t", undefined, {
+      model: "opus",
+      thinking: "high",
+    });
+    expect(launched).toMatchObject({ model: "opus", thinking: "high" });
+    expect(agent.model).toBe("claude-x");
     const built = await (runner as unknown as { buildCommand: BuildCommand }).buildCommand(
-      agent,
+      launched as Agent,
       "plan",
       [],
       "",
@@ -828,6 +838,64 @@ describe("AgentRunnerService.startSynthetic", () => {
     expect(built.args[built.args.indexOf("--tools") + 1]).toBe("");
     expect(built.args).not.toContain("--plugin-dir");
     expect(built.args[built.args.indexOf("-p") + 1]).toBe("plan");
+    expect(built.args[built.args.indexOf("--model") + 1]).toBe("opus");
+  });
+});
+
+describe("AgentRunnerService.startDirector", () => {
+  it("launches the non-read-only goal director with model, effort, resume session and the run-id hook", async () => {
+    const runner = makeRunner();
+    const launch = vi.fn(async () => ({}));
+    Object.assign(runner, { launch });
+    const onRunId = vi.fn();
+    await runner.startDirector("brief", "proj", "turn 1", {
+      model: "opus",
+      thinking: "high",
+      resumeSessionId: "sid-9",
+      onRunId,
+    });
+    const args = launch.mock.calls[0] as unknown as unknown[];
+    expect(args[0]).toMatchObject({ id: GOAL_DIRECTOR_ID, model: "opus", thinking: "high" });
+    expect(args[1]).toBe("brief");
+    expect(args[2]).toBe("proj");
+    expect(args[4]).toBe("turn 1");
+    expect(args[9]).toBe("sid-9");
+    expect(args[12]).toBe(onRunId);
+    // Not read-only: the synthetic constant is never marked (the copy launched is not either).
+    const built = await (runner as unknown as { buildCommand: BuildCommand }).buildCommand(
+      args[0] as Agent,
+      "brief",
+      [],
+    );
+    expect(built.args).not.toContain("--tools");
+    expect(built.args).toContain("--agents");
+    // The director may not edit files or run a shell itself.
+    const at = built.args.indexOf("--disallowedTools");
+    expect(built.args.slice(at + 1, at + 6)).toEqual([
+      "Write",
+      "Edit",
+      "MultiEdit",
+      "NotebookEdit",
+      "Bash",
+    ]);
+  });
+
+  it("evaluates the director's mid-run intents like the orchestrator (no stored agent needed)", async () => {
+    const policyDir = mkdtempSync(join(tmpdir(), "zibby-policy-"));
+    const gates = new GateEvaluatorService(
+      new PolicyStorageService(new GateRulesStorageService(policyDir)),
+    );
+    try {
+      const rec = baseRec({ agentId: GOAL_DIRECTOR_ID, catalogAgentIds: [] });
+      const { runner, core } = makeIntentHarness(rec, []);
+      Object.assign(runner as unknown as Record<string, unknown>, { gates });
+      await (runner as unknown as { evaluateIntent: EvaluateIntent }).evaluateIntent(rec.runId, {
+        action: "delete",
+      });
+      expect(core.holdForApproval).toHaveBeenCalledWith(rec.runId);
+    } finally {
+      await fs.rm(policyDir, { recursive: true, force: true });
+    }
   });
 });
 

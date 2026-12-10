@@ -169,6 +169,29 @@ export class GoalStateStore {
     });
   }
 
+  /**
+   * Wake ONE instance: its fingerprint (and usage-limit window) is cleared so the engine ticks
+   * it on the next pass; a held instance gets `operatorWake` like {@link wake}. A parked or done
+   * instance is left alone. Unknown instance → not-found.
+   */
+  wakeInstance(goalId: string, instance: string, startedAt: string): Promise<GoalState> {
+    const dir = this.dirOf(goalId);
+    return withPathLock(dir, async () => {
+      const state = await this.readForWrite(goalId, startedAt);
+      const target = Object.hasOwn(state.instances, instance)
+        ? state.instances[instance]
+        : undefined;
+      if (!target) throw new GoalInstanceNotFoundError(goalId, instance);
+      if (target.status !== "parked" && target.status !== "done") {
+        delete target.fingerprint;
+        delete target.limitedUntil;
+        if (target.held) target.operatorWake = true;
+        await this.writeUnlocked(dir, state);
+      }
+      return state;
+    });
+  }
+
   /** Parked → planning. Unknown instance → not-found, not parked → not-parked. */
   resume(goalId: string, instance: string, startedAt: string): Promise<GoalState> {
     const dir = this.dirOf(goalId);

@@ -147,6 +147,13 @@ export interface ClaudeRunOptions {
    * `buildCatalog` below). Omitted/`[]` → no change from today's behavior.
    */
   toolGrants?: readonly string[];
+  /**
+   * Tools denied by name for the session (`--disallowedTools`) on a normal, non-read-only run.
+   * `--allowedTools` is only a permission list, so this is how a run that must not edit files
+   * or run a shell (the goal director) is kept from physically calling them. Omitted/`[]` →
+   * no flag, today's behaviour. Claude engine only.
+   */
+  disallowedTools?: readonly string[];
 }
 
 /** Absolute path of the PreToolUse approval hook, resolved next to this module. */
@@ -917,6 +924,7 @@ export class ClaudeRunCommandService {
       "auto",
       "--allowedTools",
       ...allowedTools,
+      ...(opts.disallowedTools?.length ? ["--disallowedTools", ...opts.disallowedTools] : []),
       ...systemPromptArgs,
       "--agents",
       JSON.stringify(catalog),

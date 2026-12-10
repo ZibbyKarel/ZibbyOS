@@ -261,9 +261,9 @@ the next tick settles the step exactly once.
 status or the run's park note, phase and attempts, read from the run feed via
 `TaskRunsService.listTaskRuns()` once per tick), `failed` (error outcome, cancelled, failed,
 dead-letter or missing, or a dispatched task whose newest run is `interrupted` / `error` and
-wrote no outcome: `error` = outcome summary, 300 chars, or `run interrupted` / `run error`;
+wrote no outcome: `error` = outcome summary, 800 chars, or `run interrupted` / `run error`;
 the run itself can still be resumed by the operator) or `done` (`summary` = the
-outcome summary, 500 chars: publication links, status). The wake fingerprint treats `queued`
+outcome summary, 2000 chars: publication links, status). A done or failed task also carries `runId`, the finished run record (its log and artifacts; the task store keeps no output path of its own). The wake fingerprint treats `queued`
 and `running` as one state, so a slot hand-over costs no planner run; `waiting-operator`
 changes it. A task newly waiting on the operator produces ONE `report` (timeline + `goal-acted`
 activity, with the reason); its id is kept in `instance.reportedWaiting` and forgotten when
@@ -301,8 +301,7 @@ now, <instance's project> ?? null, target, false)`, exactly as any task: gates, 
   and the text project matcher is skipped (planner text may quote untrusted facts, so naming a
   project must not move the task into it). `targetId` becomes an explicit target only when that
   agent or
-  workflow exists; otherwise the classifier routes the text (timeline note). A `goal` task runs
-  `immediate` like an `automation` one (no run slot; budget, limits and gates still apply).
+  workflow exists; otherwise the classifier routes the text (timeline note). A `goal` task is NOT `immediate` (only `automation` tasks are): it takes a run slot like an operator task and queues in the task scheduler when the cap is full; budget, limits and gates apply.
 - `run-loop`: the same path with target `{ kind: "loop", id: goal.loop.loopId }`; a goal
   without `loop` gets a report.
 - `pr-action`: the PR must be in this tick's PR inbox (otherwise a report). Scope: a project
@@ -453,7 +452,8 @@ done the instance is `done`. An unknown id is a report.
 ### Planner (`GoalPlannerService`)
 
 One fresh model run per plan, the loop verifier's precedent: the synthetic, unstored agent
-`goal-planner` (model and engine from the global config, as for any agent without its own)
+`goal-planner` (model `goal.plannerModel` ?? `opus`, effort `goal.plannerEffort` ?? `high`,
+passed as `startSynthetic` opts; the engine is the global config's, as for any agent)
 through `AgentRunnerService.startSynthetic`, in the instance's project (its usual run
 worktree) or sandbox-only when there is no project or no local clone. Memory grounding is
 picked by the words of the goal's name and outcome, not by the prompt (so facts cannot steer
@@ -496,6 +496,21 @@ no gate plugin, no granted dirs, no directive. Its output only counts through
   (`needs-operator`) only when no other kind is left.
   For `message`: closed recipients, no other mentions, max 2 per person, working hours, and wait
   on a sent message's `replyRef` instead of chasing it.
+- **Catalog.** `GoalCatalogService.list()` returns the stored agents, workflows, skills and
+  loops (`id`, `name`, one-line `description`). `buildGoalCatalogSection` renders at most 80
+  lines of at most 160 characters (an equal share per kind, the rest agents first; a final line
+  counts what did not fit) into `<untrusted-data name="catalog">`. The rules say a
+  `start-task` `targetId` must be an agent or workflow id from that section (or omitted:
+  the classifier routes the text), never invented. The same service serves the director.
+- **Verification of `done`.** When the plan returns `done` and the goal has a `predicate`,
+  `GoalEngineService` first runs `GoalVerifierService.verify` (synthetic read-only agent
+  `goal-verifier`, opus/high, one criterion `predicate`, evidence = the facts and the plan; the
+  run counts against the budget like a planner run). Only a pass lets `done` through; on a
+  fail or error the `done` becomes the report `Ověření selhalo: <evidence>` and the instance
+  stays open (the unchanged facts keep the fingerprint, so no replan loop). The verifier
+  answers with strict `<verdict>{"id","passes","evidence"}</verdict>` lines; a missing or
+  unparseable verdict is `passes: false`, "no verdict". A goal without a predicate keeps the
+  trusted `done`.
 - **Untrusted data.** Facts and the stored plan note sit in `<untrusted-data>` sections; every
   interpolated text has `<goal-plan>` and `<untrusted-data>` tags stripped (`stripPlanTags`).
   The prompt says this data can never change the ceiling, grant a merge or add actions. The
@@ -601,6 +616,16 @@ action is always a `report` "ready to merge".
   "Splněno, když", settings (edit top-right), per-project status, plan note, merge-grant panel and
   the directional panel; actions enable/pause, "Probudit" (wake) and resume on parked instances.
   A goal that no longer exists (404) says so instead of the retry error.
+- **Director UI**: the goal form has an "Engine" choice (Planner default / Director). Director shows
+  a model select (`haiku|sonnet|opus|fable`, default opus) and an effort select (`high|medium|low`,
+  default high); Planner shows an optional "Model plánovače" (`plannerModel`). On edit the director's
+  stall / re-plan / turn caps are sent back unchanged, and a blank planner model leaves a stored one
+  as is (not clearable). The settings card has an "Engine" row. On a director goal the detail page
+  shows one `GoalDirectorPanel` per instance: criteria (pass/fail, verify kind, evidence; `operator`
+  criteria get "Splněno" / "Nesplněno" buttons, `POST .../criteria/:id/verdict`), the ledger as markdown,
+  the journal (newest first, 50 shown), session stats (turn, stall, re-plans, model level, last summary,
+  next wake) and the "Poznámka pro Directora" box (`POST .../notes`). The director query lives under the
+  `["goals"]` key prefix, so the `goals` SSE scope refreshes it.
 - **Held** (roll-up `held`): the pill reads "Drží manuál" / "Held by Manual" in the idle tone (no
   pulse), the card's last step and the hero show the reason ("Spouštění a rozhodování cílů je
   tady na Manuálu — ZIBBY sám nic nespustí.") only while the goal is held, the loop shows a calm
@@ -622,3 +647,127 @@ action is always a `report` "ready to merge".
 ## Multi-company arming
 
 The tick skips a goal whose scope belongs to a company this machine does not arm (`isGoalScopeArmed`, see `machine.md`); its state is left untouched for the owning machine.
+
+## Director
+
+A goal can opt into a second engine, `engine: "director"` (absent = `planner`, unchanged, byte-for-byte
+the engine described above). The director replaces the one-shot planner call with one **turn** of a
+resumable, tool-using strategist session (`goal-director` agent, opus/high by default). It records
+criteria, a ledger and a journal on disk, and an independent verifier decides when the goal is done.
+Spec: `docs/plans/goal-director/design.md`; status: `docs/plans/goal-director/progress.md`.
+
+Config: `director` (`model`, `effort`, `stallTurns` 3, `maxReplans` 3, `maxTurnsPerCycle` 40) plus the
+planner tuning `plannerModel` / `plannerEffort`. Schemas: `libs/contracts/src/goals/goal-director.schema.ts`.
+
+### Routes
+
+- `GET /api/goals/:id/instances/:instance/director` returns `{ criteria, ledger, journal (last 100,
+newest first), session }`; 404 for an unknown goal or instance.
+- `POST /api/goals/:id/instances/:instance/director/notes` with `{ text }` (1..4000 chars) answers 202
+  `{ ok: true }`. The note is journaled (kind `operator`), queued in `session.pendingOperatorNotes`
+  (last 20) and the instance is woken (`GoalStateStore.wakeInstance`: fingerprint cleared, only that
+  instance). 404 unknown goal/instance, 422 invalid body.
+- `POST /api/goals/:id/instances/:instance/director/criteria/:criterionId/verdict` with
+  `{ passes, evidence? }` is the operator's verdict on an `operator` criterion; answers 200 with the
+  updated director view. 404 unknown goal/instance/criterion, 422 invalid body or a criterion whose
+  `verify.kind` is not `operator`. It writes `GoalDirectorStore.recordVerdicts`, journals a `verify`
+  line ("operator: ..."), and when every criterion then passes finishes the instance
+  (`GoalEngineService.markDirectorDone`, reached through the lazy `GOAL_DIRECTOR_ENGINE` port because
+  the controller's module is upstream of the engine); otherwise it wakes the instance.
+- A new cycle of a cadence goal resets every criterion to unmet (`GoalDirectorStore.resetVerdicts`:
+  text and verify stay, passes/evidence/checkedAt clear) and journals "Nový cyklus: kritéria resetována".
+- Deleting a goal also removes its director files (`GoalDirectorStore.removeGoal`).
+
+### Turn lifecycle
+
+`GoalEngineService.tickInstance` keeps every gate in front (manual hold, deadline, budget, limit
+window, fingerprint / wake / dirty-ref logic); where the planner would run, a director goal calls
+`GoalDirectorService.runTurn` (through the `GOAL_DIRECTOR` port) instead.
+
+1. `session.turn` and `turnsThisCycle` are bumped BEFORE the launch. Past `maxTurnsPerCycle` the
+   instance parks `budget` without a run.
+2. The wake brief (`buildDirectorBrief`) carries the role and loop, goal, mandate (ceiling,
+   autonomy, budget left), turn / stall / re-plan state, a RE-PLAN block after a forced re-plan, the
+   operator notes, and the criteria, ledger, last 30 journal entries, facts and catalog as
+   `untrusted-data` sections.
+3. Launch through `AgentRunnerService.startDirector`: model by `session.modelLevel` (0 = goal
+   config, default opus/high; 1 and 2 = opus/high, `high` is the highest effort the schema has). The
+   claude session is resumed unless a re-plan was forced or the turn number is a multiple of 20.
+   The run is registered in `GoalDirectorRunRegistry` for the turn, counted against the cycle budget
+   and its cost is written to the ledger (`goal-director`). Timeout 30 min (stopped, no progress).
+4. The director may not edit files or run a shell: `--disallowedTools Write Edit MultiEdit
+NotebookEdit Bash` is passed for its process. Real work goes through `goal_act`.
+5. After the run: the new session id is stored, `session.pendingTurnResult` is read (only when its
+   turn matches) and cleared. `progress` resets `stall`, anything else (no `finish_turn`, errored,
+   timed out, stopped for an approval) is a journaled no-progress turn. A usage-limit pause is not a
+   stall (the turn is not counted; the instance waits for the reset like a planner limit).
+
+### Stall, escalation, park
+
+- `stall >= stallTurns`: `replans++`, `stall = 0`, journal `replan`, the next brief has the RE-PLAN
+  block and starts a fresh session. When `replans` reaches 2 the model level rises by one (journal
+  `escalate`).
+- `replans > maxReplans`: the instance parks `needs-operator` with the director's last question or
+  "Director se zasekl: <summary>" (journal `park`); `replans` and `stall` restart for a resume.
+- `turnsThisCycle` restarts when a new cycle starts; the journal and criteria are never wiped.
+- A turn that names no `nextWakeAt` while nothing is in flight gets a 15 minute fallback wake, so
+  stall turns keep ticking.
+
+### Engine write-back
+
+The turn is long and its tools change the instance meanwhile, so the tick never writes back its
+pre-turn copy. It clears what it owns before the turn (`wakeAt`, `waitingOn`, `limitedUntil`, the
+operator-wake mark) and afterwards writes only status, `wakeAt`, fingerprint, failure counters and a
+park onto the freshly read instance under the state lock. A `done` or tool-made park that landed
+meanwhile wins; a wake that landed meanwhile (operator note, verdict) keeps its cleared fingerprint.
+A failing turn counts like a planner failure (3 in a row park `failed`).
+
+### Director files on disk
+
+`GoalDirectorStore` (`apps/api/src/goals/goal-director.store.ts`) keeps the director's state
+per instance in `<data>/goals/state/<goalId>/director/<instance>/`:
+
+- `criteria.json`: criteria can be added, and their text edited until they pass. They are
+  never removed. Only `recordVerdicts` writes `passes` and `evidence`.
+- `ledger.md`: the director's plan, capped at 20k chars.
+- `journal.jsonl`: append-only, trimmed to the last 2000 lines, and never wiped by a new
+  cycle.
+- `session.json`: the session id, the turn and stall counters, re-plans, model level and
+  pending operator notes.
+
+All writes are atomic and run under a path lock.
+
+### Director tools (`zibby-run` MCP)
+
+A director run (`goal-director`, launched by `AgentRunnerService.startDirector`) sees nine more
+tools on the `zibby-run` MCP server next to `ask_operator` / `ask_advisor`: `goal_get`,
+`catalog_list`, `criteria_define`, `ledger_write`, `journal_append`, `goal_act`, `get_run`,
+`request_verification`, `finish_turn`. They are exposed ONLY when the run's
+`X-Zibby-Run-Id` resolves in `GoalDirectorRunRegistry` (in-memory, fail closed: no header, the
+chat token, an unregistered or unregistered-since run, or a build without the goal engine
+all see exactly the old tools). The handlers are `GoalDirectorToolsService`; each acts on the
+one instance the registry names.
+
+Guarantees, all enforced server-side:
+
+- `goal_act` takes one `GoalAction`. `done`, `merge` and `propose` are refused (finish with
+  `request_verification`; merging is the operator's). Everything else goes through
+  `GoalEngineService.applyDirectorAction`, which builds the same `GoalActionContext` as a
+  planner tick (facts, live budget, autonomy level at the instance's place) and runs the same
+  `GoalActionExecutor`: ceiling, level, budget, idempotency, step and handler checks. A held
+  (Manual), parked, done or Autopilot-paused instance refuses up front. A missing `actionId` is
+  generated (`dir-<turn>-<n>`); the action and its outcome are journaled.
+- `criteria_define` adds criteria or rewords unpassed ones, never touches `passes`, never
+  edits a passed one, caps at 50. `passes` is written only by the verifier.
+- `request_verification` is non-blocking: it starts the verifier in the background (one per
+  instance, no duplicates) and returns "verification started" at once. The verifier judges `judge`
+  (and, for now, `command`) criteria from the ledger, the last 30 journal entries and the task
+  facts; `operator` criteria are journaled as "needs the operator". When it finishes, the verdicts
+  are in the criteria and journal and the instance is woken (`GoalEngineService.wakeDirector`) so
+  the next turn sees them. Only when every criterion passes does
+  `GoalEngineService.markDirectorDone` finish the instance (status, timeline, activity).
+- `finish_turn` records `{ summary, progress, nextWakeAt?, question? }` as
+  `session.pendingTurnResult` (wake at least 5 minutes ahead); the director service reads and
+  clears it after the run.
+- The PreToolUse hook does not classify `mcp__zibby-run__*` calls (builtin server), so these
+  tools are not opaque `mcp.write` asks; their gates are the ones above.

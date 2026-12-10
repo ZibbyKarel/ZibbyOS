@@ -40,6 +40,7 @@ describe("GoalEngineService", () => {
   let store: GoalStateStore;
   let tasks: Map<string, Partial<ScheduledTask>>;
   let planner: GoalPlanner & { plan: ReturnType<typeof vi.fn> };
+  let verifier: { verify: ReturnType<typeof vi.fn> };
   let activity: { record: ReturnType<typeof vi.fn> };
   let engine: GoalEngineService;
   let makeEngine: () => GoalEngineService;
@@ -64,6 +65,7 @@ describe("GoalEngineService", () => {
     store = new GoalStateStore(dir);
     tasks = new Map();
     projectList = [];
+    verifier = { verify: vi.fn(async () => [{ id: "predicate", passes: true, evidence: "ok" }]) };
     planner = { plan: vi.fn(async () => ({ plan: "", feasibility: "ok", actions: [] })) };
     activity = { record: vi.fn(async () => undefined) };
     systemConfig = fakeSystemConfigStore();
@@ -93,6 +95,8 @@ describe("GoalEngineService", () => {
         messages as never,
         undefined,
         autopilot as never,
+        undefined,
+        verifier as never,
       );
     engine = makeEngine();
   });
@@ -1530,6 +1534,7 @@ describe("GoalEngineService", () => {
       title: string;
       draft?: boolean;
       unresolvedThreads?: number;
+      awaitingThreads?: number;
     }[];
     const prRow = (over: Partial<Prs[number]> = {}): Prs[number] => ({
       projectId: "web",
@@ -1672,7 +1677,7 @@ describe("GoalEngineService", () => {
 
     it("pr-action where Autopilot does not start that op is reported as prepared, never forced", async () => {
       await create({ scope: { kind: "projects", projectIds: ["web"] } });
-      prs = [prRow({ bucket: "mine", unresolvedThreads: 2 })];
+      prs = [prRow({ bucket: "mine", unresolvedThreads: 2, awaitingThreads: 2 })];
       plan({
         type: "pr-action",
         actionId: "c7",
@@ -1780,7 +1785,7 @@ describe("GoalEngineService", () => {
     it("pr-action address-comments and fix-ci on my own PR start with auto: true", async () => {
       await create({ scope: { kind: "projects", projectIds: ["web"] } });
       toggles = { autoReview: false, autoAddressComments: true, autoFixCi: true };
-      prs = [prRow({ bucket: "mine", unresolvedThreads: 1 })];
+      prs = [prRow({ bucket: "mine", unresolvedThreads: 1, awaitingThreads: 1 })];
       plan(
         {
           type: "pr-action",
@@ -1807,6 +1812,129 @@ describe("GoalEngineService", () => {
       });
       expect(fixCi).toHaveBeenCalledWith(input, { auto: true });
       expect((await state()).instances.web?.taskIds).toEqual(["ac-1", "ci-1"]);
+    });
+  });
+
+  describe("verification of a planner done", () => {
+    const done = () =>
+      planner.plan.mockResolvedValue({
+        plan: "p",
+        feasibility: "ok",
+        actions: [{ type: "done", summary: "hotovo" }],
+      });
+
+    it("marks done only when the verifier passes the predicate", async () => {
+      await create({ predicate: "The book is published." });
+      done();
+      await engine.tick(NOW);
+      expect(verifier.verify).toHaveBeenCalledTimes(1);
+      expect(verifier.verify.mock.calls[0]?.[0]).toMatchObject({
+        criteria: [{ id: "predicate", text: "The book is published." }],
+      });
+      expect((await state()).instances._?.status).toBe("done");
+    });
+
+    it("keeps the instance open and reports when the verifier fails or errors", async () => {
+      await create({ predicate: "The book is published." });
+      done();
+      verifier.verify.mockResolvedValue([
+        { id: "predicate", passes: false, evidence: "chybí odkaz" },
+      ]);
+      await engine.tick(NOW);
+      expect((await state()).instances._?.status).not.toBe("done");
+      expect(recorded("goal-acted").map((e) => e.summary)).toContainEqual(
+        expect.stringContaining("Ověření selhalo: chybí odkaz"),
+      );
+      verifier.verify.mockRejectedValue(new Error("boom"));
+      await engine.tick(new Date(NOW.getTime() + 3_600_000));
+      expect((await state()).instances._?.status).not.toBe("done");
+    });
+
+    it("trusts done when the goal has no predicate", async () => {
+      await create();
+      done();
+      await engine.tick(NOW);
+      expect(verifier.verify).not.toHaveBeenCalled();
+      expect((await state()).instances._?.status).toBe("done");
+    });
+  });
+  describe("director entry points (zibby-run tools)", () => {
+    const start = async (over: Partial<CreateGoalInput> = {}) => {
+      await create({ ceiling: "tier2", ...over });
+      await engine.tick(NOW);
+    };
+
+    it("applyDirectorAction runs the action through the executor and stores the instance", async () => {
+      await start();
+      executor.register("start-task", async (a, ctx) => {
+        await ctx.recordTask("t-new", a.actionId);
+        ctx.timeline("note", "task started");
+      });
+      const result = await engine.applyDirectorAction("g", "_", {
+        type: "start-task",
+        actionId: "dir-1-1",
+        text: "go",
+      });
+      expect(result).toEqual({ applied: true, text: "task started" });
+      const inst = (await state()).instances._;
+      expect(inst?.taskIds).toContain("t-new");
+      expect(inst?.appliedActionIds).toContain("dir-1-1");
+      // The same id again is idempotent: skipped, reported as not applied.
+      const again = await engine.applyDirectorAction("g", "_", {
+        type: "start-task",
+        actionId: "dir-1-1",
+        text: "go",
+      });
+      expect(again.applied).toBe(false);
+      expect(again.text).toContain("already applied");
+    });
+
+    it("applyDirectorAction reports what the executor refused (ceiling)", async () => {
+      await start({ ceiling: "tier1" });
+      const handler = vi.fn();
+      executor.register("start-task", handler);
+      const result = await engine.applyDirectorAction("g", "_", {
+        type: "start-task",
+        actionId: "dir-1-1",
+        text: "go",
+      });
+      expect(result.applied).toBe(false);
+      expect(result.text).toContain("does not allow it");
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it("applyDirectorAction refuses up front when held, paused, parked or unknown", async () => {
+      await start();
+      const note = { type: "note", text: "x" } as const;
+      startLevel = async () => "manual";
+      expect((await engine.applyDirectorAction("g", "_", note)).text).toContain("Manual");
+      startLevel = async () => "auto";
+      paused = true;
+      expect((await engine.applyDirectorAction("g", "_", note)).text).toContain("paused");
+      paused = false;
+      expect((await engine.applyDirectorAction("g", "other", note)).applied).toBe(false);
+      expect((await engine.applyDirectorAction("nope", "_", note)).applied).toBe(false);
+      await setInstance({ status: "parked" });
+      expect((await engine.applyDirectorAction("g", "_", note)).text).toContain("parked");
+    });
+
+    it("markDirectorDone finishes the instance once, with timeline and activity", async () => {
+      await start();
+      expect(await engine.markDirectorDone("g", "_", "All 2 criteria verified.")).toBe(true);
+      const inst = (await state()).instances._;
+      expect(inst).toMatchObject({ status: "done", summary: "All 2 criteria verified." });
+      expect(recorded("goal-done")).toHaveLength(1);
+      expect((await store.timeline("g")).some((e) => e.kind === "done")).toBe(true);
+      expect(await engine.markDirectorDone("g", "_", "again")).toBe(false);
+      expect(await engine.markDirectorDone("nope", "_", "x")).toBe(false);
+    });
+
+    it("directorState gives goal, instance and the budget left", async () => {
+      await start({ budget: { maxRunsPerCycle: 4 } });
+      const st = await engine.directorState("g", "_");
+      expect(st?.goal.id).toBe("g");
+      expect(st?.budgetLeft.runs).toBe(4 - (st?.instance.taskIds.length ?? 0));
+      expect(await engine.directorState("g", "x")).toBeNull();
     });
   });
 });

@@ -267,6 +267,25 @@ describe("ClaudeRunCommandService.buildClaudeCommand", () => {
     );
   });
 
+  it("adds --disallowedTools only when the run asks for it (the goal director)", async () => {
+    const svc = makeService([CODER], []);
+    const plain = await svc.buildClaudeCommand({
+      instructions: "x",
+      task: "x",
+      tools: CODER.tools,
+    });
+    expect(plain.args).not.toContain("--disallowedTools");
+    const { args } = await svc.buildClaudeCommand({
+      instructions: "x",
+      task: "x",
+      tools: CODER.tools,
+      disallowedTools: ["Write", "Edit", "Bash"],
+    });
+    const i = args.indexOf("--disallowedTools");
+    expect(args.slice(i + 1, i + 4)).toEqual(["Write", "Edit", "Bash"]);
+    expect(args[i + 4]?.startsWith("--")).toBe(true);
+  });
+
   it("unions catalog subagents' tools into --allowedTools so a broad worker isn't denied", async () => {
     // Under dontAsk the allow-list is session-level: a narrow orchestrator that
     // delegates to a broader worker must still carry the worker's tools.

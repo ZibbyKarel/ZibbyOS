@@ -1,8 +1,11 @@
 import { Controller } from "@nestjs/common";
+import { ModuleRef } from "@nestjs/core";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
 import {
   CreateGoalSchema,
   type Goal,
+  GoalCriterionVerdictInputSchema,
+  GoalDirectorNoteInputSchema,
   type GoalStateView,
   MERGE_GRANT_MAX_HOURS,
   SetMergeGrantSchema,
@@ -14,6 +17,8 @@ import { hasOperatorToken } from "../approvals/operator-token.guard";
 import { OperatorTokenService } from "../approvals/operator-token.service";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { makeErrorMapper } from "../shared/http/error-mapping";
+import { GoalDirectorStore } from "./goal-director.store";
+import { GOAL_DIRECTOR_ENGINE, type GoalDirectorEnginePort } from "./goal-director.port";
 import { GoalStateStore } from "./goal-state.store";
 import {
   GoalConflictError,
@@ -43,6 +48,9 @@ const notParked = (error: unknown) =>
     ? ({ status: 409, body: { message: error.message } } as const)
     : undefined;
 
+/** Operator notes waiting for the next director turn (the oldest drop first). */
+const MAX_PENDING_NOTES = 20;
+
 const NO_TOKEN = {
   status: 401,
   body: { message: "Setting or revoking a merge grant requires the operator token." },
@@ -60,7 +68,31 @@ export class GoalsController {
     private readonly states: GoalStateStore,
     private readonly tokens: OperatorTokenService,
     private readonly projects: ProjectsStorageService,
+    private readonly directors: GoalDirectorStore,
+    private readonly moduleRef: ModuleRef,
   ) {}
+
+  /**
+   * The engine lives in `GoalEngineModule`, which imports this module: resolved lazily by its
+   * class token (same pattern as the `zibby-run` MCP controller), `null` when it is not booted.
+   */
+  private engine(): GoalDirectorEnginePort | null {
+    try {
+      return this.moduleRef.get<GoalDirectorEnginePort>(GOAL_DIRECTOR_ENGINE, { strict: false });
+    } catch {
+      return null;
+    }
+  }
+
+  /** The goal and the named instance must exist (else 404 through the error mapper). */
+  private async requireInstance(id: string, instance: string): Promise<Goal> {
+    const goal = await this.storage.get(id);
+    const state = await this.states.read(goal.id, goal.createdAt);
+    if (!Object.hasOwn(state.instances, instance)) {
+      throw new GoalInstanceNotFoundError(id, instance);
+    }
+    return goal;
+  }
 
   /** Why a grant cannot be set on `goal`, or null (ceiling tier3, until ≤ 24 h, projects in scope). */
   private async grantIssue(
@@ -123,6 +155,7 @@ export class GoalsController {
         errors.or404(id, async () => {
           await this.storage.delete(id);
           await this.states.remove(id);
+          await this.directors.removeGoal(id);
           return { id };
         }),
 
@@ -164,6 +197,88 @@ export class GoalsController {
       clearGoalMergeGrant: async ({ params: { id }, headers }) => {
         if (!hasOperatorToken(this.tokens, headers)) return NO_TOKEN;
         return errors.or404(id, () => this.storage.setMergeGrant(id, undefined));
+      },
+
+      getGoalDirector: ({ params: { id, instance } }) =>
+        errors.or404(id, async () => {
+          await this.requireInstance(id, instance);
+          return this.directors.view(id, instance);
+        }),
+
+      addGoalDirectorNote: async ({ params: { id, instance }, body }) => {
+        try {
+          const goal = await this.requireInstance(id, instance);
+          const parsed = GoalDirectorNoteInputSchema.safeParse(body);
+          if (!parsed.success) return unprocessable(parsed.error.issues[0]?.message);
+          const { text } = parsed.data;
+          const session = await this.directors.updateSession(id, instance, (s) => {
+            s.pendingOperatorNotes = [...s.pendingOperatorNotes, text].slice(-MAX_PENDING_NOTES);
+          });
+          await this.directors.appendJournal(id, instance, {
+            ts: new Date().toISOString(),
+            turn: session.turn,
+            kind: "operator",
+            text,
+          });
+          // Like the wake route, for this one instance: the next tick runs a director turn.
+          await this.states.wakeInstance(id, instance, goal.createdAt);
+          return { status: 202, body: { ok: true } } as const;
+        } catch (error) {
+          if (errors.isMissing(error)) {
+            return errors.notFound(id);
+          }
+          throw error;
+        }
+      },
+
+      setGoalCriterionVerdict: async ({ params: { id, instance, criterionId }, body }) => {
+        try {
+          const goal = await this.requireInstance(id, instance);
+          const parsed = GoalCriterionVerdictInputSchema.safeParse(body);
+          if (!parsed.success) return unprocessable(parsed.error.issues[0]?.message);
+          const criteria = await this.directors.readCriteria(id, instance);
+          const criterion = criteria.find((c) => c.id === criterionId);
+          if (!criterion) return errors.notFound(`${id}/${instance}/${criterionId}`);
+          if (criterion.verify.kind !== "operator") {
+            return unprocessable("only operator criteria can be decided by the operator");
+          }
+          const { passes, evidence } = parsed.data;
+          const after = await this.directors.recordVerdicts(
+            id,
+            instance,
+            [{ id: criterionId, passes, ...(evidence ? { evidence } : {}) }],
+            new Date().toISOString(),
+          );
+          const session = await this.directors.readSession(id, instance);
+          const allPass = after.length > 0 && after.every((c) => c.passes);
+          await this.directors.appendJournal(id, instance, {
+            ts: new Date().toISOString(),
+            turn: session.turn,
+            kind: "verify",
+            text: `operator: ${criterionId} ${passes ? "passes" : "fails"}${evidence ? ` — ${evidence}` : ""}`,
+            ok: passes,
+          });
+          const engine = this.engine();
+          const summary = `All ${after.length} criteria verified.`;
+          const done = allPass ? await engine?.markDirectorDone(id, instance, summary) : false;
+          if (done) {
+            await this.directors.appendJournal(id, instance, {
+              ts: new Date().toISOString(),
+              turn: session.turn,
+              kind: "verify",
+              text: `${summary} Goal instance done.`,
+              ok: true,
+            });
+          } else if (engine) {
+            await engine.wakeDirector(id, instance);
+          } else {
+            await this.states.wakeInstance(id, instance, goal.createdAt);
+          }
+          return { status: 200, body: await this.directors.view(id, instance) } as const;
+        } catch (error) {
+          if (errors.isMissing(error)) return errors.notFound(id);
+          throw error;
+        }
       },
 
       resumeGoalInstance: ({ params: { id, instance } }) =>
