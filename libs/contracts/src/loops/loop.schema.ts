@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AgentIdSchema, AgentModelSchema, AgentThinkingSchema } from "../agents/agent.schema";
+import { SkillIdSchema } from "../skills/skill.schema";
 import { ProjectBudgetSchema } from "../projects/project.schema";
 
 /**
@@ -26,6 +27,8 @@ export const VerifierSpecSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("claude"),
     agent: AgentIdSchema,
+    /** Skills injected into the verifier run, in order (e.g. `code-reviewer`). */
+    skills: z.array(SkillIdSchema).max(8).optional(),
     model: AgentModelSchema.optional(),
     thinking: AgentThinkingSchema.optional(),
   }),

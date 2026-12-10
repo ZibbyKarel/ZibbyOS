@@ -37,7 +37,7 @@ const reviewWorkflow = (id: string): TaskTarget => ({
 
 /**
  * The explicit target per review level — every level is a pr-review-* workflow whose
- * last phase (`comment`, the `github-commenter` agent) is an `approval: ask` gate.
+ * last phase (`comment`, `reviewer` + the `github-commenter` skill) is an `approval: ask` gate.
  */
 const REVIEW_TARGETS: Record<PrReviewLevel, TaskTarget> = {
   quick: reviewWorkflow("pr-review-quick"),

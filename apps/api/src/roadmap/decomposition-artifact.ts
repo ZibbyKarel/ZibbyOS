@@ -2,8 +2,8 @@ import { type DecompositionArtifact, DecompositionArtifactSchema } from "@zibby/
 
 /**
  * Phase 125g — pull the decomposition agent's terminal artifact out of its raw
- * run log. The decomposition agent is instructed (see the `roadmap-decomposer`
- * agent definition) to answer with NOTHING but a single JSON array; in
+ * run log. The decomposition run is instructed (see the `roadmap-decomposer`
+ * skill, run by `builder`) to answer with NOTHING but a single JSON array; in
  * practice a run log can still carry tool-call chatter, a leading/trailing
  * markdown code fence, or reasoning text around it. Rather than assume the
  * artifact is the log's last line (too brittle against pretty-printed JSON or

@@ -3,7 +3,7 @@ import {
   DEPARTMENT_SEED,
   type DepartmentId,
   type Project,
-  ROADMAP_DECOMPOSER_AGENT_ID,
+  ROADMAP_DECOMPOSER_SKILL_ID,
   type TaskRouting,
   type TaskTarget,
   type Workflow,
@@ -202,6 +202,7 @@ describe("TaskClassifierService — Phase 11 loop synthesis", () => {
     expect(r?.proposedLoop?.verifier).toEqual({
       kind: "claude",
       agent: DEFAULT_LOOP_VERIFIER_AGENT,
+      skills: ["code-reviewer"],
     });
     expect(r?.proposedLoop?.maxIterations).toBe(DEFAULT_LOOP_ITERATIONS);
     // The target stays the maker — never a synthesized loop target (Decision 1).
@@ -971,7 +972,7 @@ describe("TaskClassifierService — classifyDepartment (stage 1 only)", () => {
 describe("TaskClassifierService — explicit-only agents are never routable", () => {
   /** The roadmap decomposer as it actually reads on disk (name/category/description). */
   const decomposer = agent({
-    id: ROADMAP_DECOMPOSER_AGENT_ID,
+    id: ROADMAP_DECOMPOSER_SKILL_ID,
     name: "Roadmap Decomposer",
     category: "Roadmap",
     description:
@@ -1000,9 +1001,9 @@ describe("TaskClassifierService — explicit-only agents are never routable", ()
       router: silentRouter, // deterministic leg — the one the decomposer used to win
     });
     const r = await svc.classify({ text: roadmapTaskText });
-    expect(r?.target).not.toMatchObject({ id: ROADMAP_DECOMPOSER_AGENT_ID });
+    expect(r?.target).not.toMatchObject({ id: ROADMAP_DECOMPOSER_SKILL_ID });
     expect(r?.candidates).not.toContainEqual(
-      expect.objectContaining({ id: ROADMAP_DECOMPOSER_AGENT_ID }),
+      expect.objectContaining({ id: ROADMAP_DECOMPOSER_SKILL_ID }),
     );
   });
 
@@ -1013,7 +1014,7 @@ describe("TaskClassifierService — explicit-only agents are never routable", ()
       router: fixedRouter({
         target: {
           kind: "agent",
-          id: ROADMAP_DECOMPOSER_AGENT_ID,
+          id: ROADMAP_DECOMPOSER_SKILL_ID,
           name: "Roadmap Decomposer",
           glyph: "flow",
         },
@@ -1029,7 +1030,7 @@ describe("TaskClassifierService — explicit-only agents are never routable", ()
     });
     const r = await svc.classify({ text: roadmapTaskText });
     // Not a candidate → the verdict is incoherent → falls through to the real catalog.
-    expect(r?.target).not.toMatchObject({ id: ROADMAP_DECOMPOSER_AGENT_ID });
+    expect(r?.target).not.toMatchObject({ id: ROADMAP_DECOMPOSER_SKILL_ID });
   });
 
   it("is excluded from a SCOPED department catalog too, if it is ever given an owner", async () => {
@@ -1042,9 +1043,9 @@ describe("TaskClassifierService — explicit-only agents are never routable", ()
       router: silentRouter,
     });
     const r = await svc.classifyWithinDepartment({ text: roadmapTaskText }, "dev");
-    expect(r?.target).not.toMatchObject({ id: ROADMAP_DECOMPOSER_AGENT_ID });
+    expect(r?.target).not.toMatchObject({ id: ROADMAP_DECOMPOSER_SKILL_ID });
     expect(r?.candidates).not.toContainEqual(
-      expect.objectContaining({ id: ROADMAP_DECOMPOSER_AGENT_ID }),
+      expect.objectContaining({ id: ROADMAP_DECOMPOSER_SKILL_ID }),
     );
   });
 

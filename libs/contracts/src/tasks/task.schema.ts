@@ -138,12 +138,15 @@ export const ORCHESTRATOR_TARGET = {
 } as const satisfies TaskTarget;
 
 /**
- * The roadmap decomposer's agent id (Phase 125g). Lives here, beside
+ * The roadmap decomposer (Phase 125g) is the `roadmap-decomposer` SKILL
+ * (id below) run by the generic `builder` agent. Lives here, beside
  * {@link ORCHESTRATOR_ID}, rather than in the API's own roadmap module because
  * the classifier has to know it too — and importing it from there would close a
  * runtime cycle (classifier -> decomposition -> scheduler -> classifier).
  */
-export const ROADMAP_DECOMPOSER_AGENT_ID = "roadmap-decomposer";
+export const ROADMAP_DECOMPOSER_SKILL_ID = "roadmap-decomposer";
+/** The agent that runs {@link ROADMAP_DECOMPOSER_SKILL_ID}. */
+export const ROADMAP_DECOMPOSER_AGENT_ID = "builder";
 
 /**
  * Agents that are EXPLICIT-TARGET ONLY: real, stored, dispatchable agents that
@@ -151,7 +154,9 @@ export const ROADMAP_DECOMPOSER_AGENT_ID = "roadmap-decomposer";
  * a caller supplying an `explicitTarget` (the house rule "an explicit target
  * skips the classifier", read from the other side).
  *
- * `roadmap-decomposer` is the first member, and the reason the list exists.
+ * `roadmap-decomposer` is the first member, and the reason the list exists. It is
+ * now a skill of `builder` (skills are never classified into), so the entry only
+ * keeps a LEGACY stored agent of that id (pre-migration data) unroutable.
  * Both its own definition and `RoadmapDecompositionService` promise "never
  * classified into" — but that promise lived ONLY as a sentence in the agent's
  * system prompt, never as a filter. So an ordinary roadmap task, whose text the
@@ -161,7 +166,7 @@ export const ROADMAP_DECOMPOSER_AGENT_ID = "roadmap-decomposer";
  * run produced no PR and no file, and the item died as "Run finished without
  * producing an artifact". The guarantee has to be structural, not a prompt.
  */
-export const EXPLICIT_ONLY_AGENT_IDS: readonly string[] = [ROADMAP_DECOMPOSER_AGENT_ID];
+export const EXPLICIT_ONLY_AGENT_IDS: readonly string[] = [ROADMAP_DECOMPOSER_SKILL_ID];
 
 /** True when `id` names an {@link EXPLICIT_ONLY_AGENT_IDS} agent. */
 export function isExplicitOnlyAgent(id: string): boolean {

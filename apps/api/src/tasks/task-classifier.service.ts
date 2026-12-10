@@ -111,7 +111,9 @@ export const DEFAULT_LOOP_ITERATIONS = 6;
  * can swap it in the dialog's "Edit" disclosure; a loop has no shell-checks verifier
  * (a project verifies itself through its own repo, D-024).
  */
-export const DEFAULT_LOOP_VERIFIER_AGENT = "code-reviewer";
+export const DEFAULT_LOOP_VERIFIER_AGENT = "reviewer";
+/** The skill the default verifier carries (the former `code-reviewer` agent). */
+export const DEFAULT_LOOP_VERIFIER_SKILLS: string[] = ["code-reviewer"];
 
 /**
  * The complexity-ladder rule appended to every scoped stage-2 router preamble
@@ -607,7 +609,11 @@ export class TaskClassifierService {
     return {
       objective: input.text,
       maker,
-      verifier: { kind: "claude", agent: DEFAULT_LOOP_VERIFIER_AGENT },
+      verifier: {
+        kind: "claude",
+        agent: DEFAULT_LOOP_VERIFIER_AGENT,
+        skills: DEFAULT_LOOP_VERIFIER_SKILLS,
+      },
       maxIterations: DEFAULT_LOOP_ITERATIONS,
       instructions: input.text,
     };

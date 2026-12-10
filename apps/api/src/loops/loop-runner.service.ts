@@ -546,6 +546,11 @@ export class LoopRunnerService implements OnModuleInit {
       undefined,
       run.matchedTerms,
       run.workspace,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      spec.skills,
     );
     const status = await this.waitForMaker(run, "agent", r.runId);
     const log = await this.agentRunner.readLog(r.runId, 0).catch(() => null);

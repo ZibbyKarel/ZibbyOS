@@ -30,7 +30,7 @@ toggle, now the Autopilot `autoImplement` toggle in the Autopilot dialog's autom
 | Pure fn    | `apps/api/src/roadmap/decomposition-task-text.ts`             | `buildDecompositionTaskText()` (125g) — epic name + description + the Law-4 instructions footer                                                |
 | Pure fn    | `apps/api/src/roadmap/decomposition-artifact.ts`              | `extractDecompositionArtifact()` (125g) — a run log → a validated artifact, bounded + never throws                                             |
 | Pure fn    | `apps/api/src/roadmap/decomposition-ingest.ts`                | `ingestDecomposition()` (125g) — a validated artifact → child `RoadmapItem[]`, no I/O                                                          |
-| Agent      | `<recipes>/agents/roadmap-decomposer.md`                      | The dedicated, explicitly-routed decomposition agent (125g)                                                                                    |
+| Skill      | `<recipes>/skills/roadmap-decomposer/SKILL.md`                | The decomposition skill, run by `builder` and explicitly routed (125g)                                                                         |
 | Controller | `apps/api/src/roadmap/roadmap.controller.ts`                  | implements `roadmapContract`                                                                                                                   |
 | Module     | `apps/api/src/roadmap/roadmap.module.ts`                      | resolves `ROADMAP_DIR` (`$ROADMAP_DIR` env or `<data>/roadmap`); `@Global()` (125e, see below)                                                 |
 
@@ -626,9 +626,9 @@ restart/resume action, unlike an ordinary item's `failed` state.
 
 ### The artifact
 
-The decomposition agent (`<recipes>/agents/roadmap-decomposer.md`) is a normal, active
-agent — dispatched with an **explicit** `TaskTarget` (`{ kind: "agent", id:
-"roadmap-decomposer" }`), never classified into: the house rule is "an explicit target
+The decomposition unit is the `roadmap-decomposer` skill (`<recipes>/skills/roadmap-decomposer/SKILL.md`)
+run by the `builder` agent — dispatched with an **explicit** `TaskTarget` (`{ kind: "agent", id:
+"builder", skills: ["roadmap-decomposer"] }`), never classified into: the house rule is "an explicit target
 skips the classifier", and `RoadmapDecompositionService.dispatch` is the one caller that
 always supplies it for this id. Its instructions (the agent's own body) also defensively
 bail to an empty artifact if it is ever somehow invoked outside this flow.

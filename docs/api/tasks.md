@@ -324,9 +324,9 @@ later given an `department`. Because the id is then absent from `candidates`,
 
 Current members:
 
-| Agent id             | Explicit dispatcher                                 | Why                                                                      |
-| -------------------- | --------------------------------------------------- | ------------------------------------------------------------------------ |
-| `roadmap-decomposer` | `RoadmapDecompositionService.dispatch` (Phase 125g) | Answers only with a decomposition artifact — any other task yields `[]`. |
+| Agent id                                                                                                                        | Explicit dispatcher                                 | Why                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------ |
+| `roadmap-decomposer` (skill of `builder`; the id is also kept in the list so a legacy stored agent of that id stays unroutable) | `RoadmapDecompositionService.dispatch` (Phase 125g) | Answers only with a decomposition artifact — any other task yields `[]`. |
 
 This is a **structural** guarantee on purpose. Before it existed, the promise lived only as
 a sentence in the decomposer's own system prompt, and an ordinary roadmap task — whose text
@@ -421,7 +421,7 @@ agent's config), applied to capability.
 **Every agent is dropped, and that is deliberate rather than an omission.** A task that
 must produce a PR is never routed to a lone agent. The rung that looks like "one
 implementer agent" already exists as a workflow — dev's `quick-fix` (`light`: a
-`fullstack-developer` phase gated by a `code-reviewer` phase, plus a declared `pr` output) — so the invariant costs no
+`builder` phase gated by a `reviewer` phase, plus a declared `pr` output) — so the invariant costs no
 expressiveness while keeping review, verification and a real sink in the path. The
 motivating misroute landed on `documentation-engineer`, an agent whose tool list has no
 `Bash`: no build, no test, no commit, so the `pr` sink was an unsatisfiable contract.
@@ -1093,7 +1093,7 @@ ignores them):
   assembles a `proposedLoop` (`synthesizeLoop`): `objective`/`instructions` = the raw
   task text (Law 4 — data, not a command), `maker` = the chosen agent/workflow
   (orchestrator → the first workflow in the catalog, otherwise `mode` falls back to
-  `single`), `verifier: { kind: "claude", agent: "code-reviewer" }`,
+  `single`), `verifier: { kind: "claude", agent: "reviewer", skills: ["code-reviewer"] }` (`DEFAULT_LOOP_VERIFIER_AGENT` / `_SKILLS`; `skills` is an optional ordered list injected into the verifier run),
   `maxIterations = DEFAULT_LOOP_ITERATIONS`. **Nothing is written** — the `.loop.md`
   is only created on submit from the web (`createLoop` → `startLoopRun`; for a
   scheduled loop, `createLoop` → `createTask` with `target: loop`).

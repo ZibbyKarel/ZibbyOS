@@ -851,7 +851,7 @@ export class RoadmapGateService {
    * It replaces the previous `explicitTarget: undefined` ("the classifier picks
    * the target", the original Phase-125 Play UX decision, which predates the F2
    * federation work). The practical difference: a narrow roadmap item can now
-   * land on a single owned agent — dev's `fullstack-developer`, say — instead
+   * land on a single owned agent — dev's `builder`, say — instead
    * of paying for Architekt → Kodér ⇄ Review → Tester → Dokumentátor, because
    * that workflow-vs-agent call is made INSIDE dev with dev's mandate and
    * `EFFORT_RULE` in the prompt.

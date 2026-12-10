@@ -64,17 +64,26 @@ describe("Roadmap gate API (e2e)", () => {
         departments: ["dev"],
       });
 
-    // 125g — the decomposition dispatch's explicit target must resolve to a real
-    // agent record (`AgentRunnerService.start` 404s on an unknown id otherwise).
+    // 125g — the decomposition dispatch's explicit target (`builder` + skill
+    // `roadmap-decomposer`) must resolve to a real agent and skill record
+    // (`AgentRunnerService.start` 404s on an unknown id otherwise).
     await request(app.getHttpServer())
       .post("/api/agents")
       .send({
-        id: "roadmap-decomposer",
-        name: "Roadmap Decomposer",
+        id: "builder",
+        name: "Builder",
         category: "Roadmap",
-        description: "Decomposes a childless epic into a JSON list of child tasks.",
-        instructions: "Respond with an empty JSON array: []",
+        description: "Generic builder.",
+        instructions: "Do the work the attached skill describes.",
         departments: ["dev"],
+      })
+      .expect(201);
+    await request(app.getHttpServer())
+      .post("/api/skills")
+      .send({
+        id: "roadmap-decomposer",
+        desc: "Decomposes a childless epic into a JSON list of child tasks.",
+        instructions: "Respond with an empty JSON array: []",
       })
       .expect(201);
   });
@@ -208,7 +217,7 @@ describe("Roadmap gate API (e2e)", () => {
       expect(child.body.lifecycle).toBe("running");
     });
 
-    it("childless — dispatches a decomposition run to the explicit roadmap-decomposer agent", async () => {
+    it("childless — dispatches a decomposition run to the explicit builder + roadmap-decomposer skill", async () => {
       const epicId = await createEpic({ name: "Childless epic" });
 
       const res = await request(app.getHttpServer())

@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import {
   ROADMAP_DECOMPOSER_AGENT_ID,
+  ROADMAP_DECOMPOSER_SKILL_ID,
   type RoadmapItem,
   type RoadmapItemRun,
   type TaskTarget,
@@ -20,7 +21,7 @@ import { RoadmapItemLifecycleError } from "./roadmap.errors";
 import { RoadmapStore } from "./roadmap.store";
 
 /**
- * The dedicated agent Play-on-a-childless-epic dispatches to. Routed
+ * The dedicated unit (`builder` + skill `roadmap-decomposer`) Play-on-a-childless-epic dispatches to. Routed
  * EXPLICITLY (`explicitTarget`, below) — never classified into: the house rule
  * is "an explicit target skips the classifier", and this is the one caller in
  * the codebase that always supplies one for this id.
@@ -35,6 +36,7 @@ import { RoadmapStore } from "./roadmap.store";
 const DECOMPOSITION_AGENT_TARGET: TaskTarget = {
   kind: "agent",
   id: ROADMAP_DECOMPOSER_AGENT_ID,
+  skills: [ROADMAP_DECOMPOSER_SKILL_ID],
   name: "Roadmap Decomposer",
   glyph: "flow",
   category: "Roadmap",

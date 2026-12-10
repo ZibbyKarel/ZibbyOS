@@ -357,7 +357,7 @@ Key assembled pieces:
 - **`--agents` catalog** — curated via `selectCatalogAgents`: a small library
   (≤ `MAX_CATALOG_AGENTS = 16`) with no explicit `delegates` passes through
   unchanged; otherwise the caller's `delegates` come first, then
-  `CORE_DELEGATE_IDS` (`architekt`, `koder`, `code-review`, `code-reviewer`,
+  `CORE_DELEGATE_IDS` (`architekt`, `koder`, `code-review`, `builder`, `reviewer`,
   `tester`, `dokumentator`, `orchestrator`, `cleaner`), deduped and capped —
   never the whole seeded library (160+ agents would overflow `spawn E2BIG`).
   Only agents from `AgentsStorageService.listActive()` are eligible — a

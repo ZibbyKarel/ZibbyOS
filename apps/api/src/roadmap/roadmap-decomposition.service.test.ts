@@ -98,7 +98,7 @@ describe("RoadmapDecompositionService", () => {
       createTask: vi.fn(async () => ({
         outcome: "dispatched",
         runRef: "run-1",
-        target: { kind: "agent", id: "roadmap-decomposer" },
+        target: { kind: "agent", id: "builder", skills: ["roadmap-decomposer"] },
         task: task({ id: "task-1" }),
       })),
     };
@@ -115,7 +115,7 @@ describe("RoadmapDecompositionService", () => {
   });
 
   describe("dispatch", () => {
-    it("creates a task with the explicit roadmap-decomposer target and a void output", async () => {
+    it("creates a task with the explicit builder + roadmap-decomposer skill target and a void output", async () => {
       await store.put(epic());
       const service = makeService();
 
@@ -135,7 +135,11 @@ describe("RoadmapDecompositionService", () => {
       expect(input.output).toEqual({ type: "void" });
       expect(input.text).toContain("Rollout za flagem");
       expect(trustedProjectId).toBeUndefined();
-      expect(explicitTarget).toMatchObject({ kind: "agent", id: "roadmap-decomposer" });
+      expect(explicitTarget).toMatchObject({
+        kind: "agent",
+        id: "builder",
+        skills: ["roadmap-decomposer"],
+      });
       expect(background).toBe(false);
     });
 

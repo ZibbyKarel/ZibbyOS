@@ -388,7 +388,11 @@ describe("Tasks API (e2e)", () => {
       expect(res.status).toBe(200);
       expect(res.body.mode).toBe("loop");
       expect(res.body.proposedLoop).toBeTruthy();
-      expect(res.body.proposedLoop.verifier).toEqual({ kind: "claude", agent: "code-reviewer" });
+      expect(res.body.proposedLoop.verifier).toEqual({
+        kind: "claude",
+        agent: "reviewer",
+        skills: ["code-reviewer"],
+      });
       expect(["agent", "workflow"]).toContain(res.body.proposedLoop.maker.kind);
       // The target stays the maker — never a synthesized loop target (Decision 1).
       expect(res.body.target.kind).not.toBe("loop");
