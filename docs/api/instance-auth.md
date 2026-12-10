@@ -163,8 +163,11 @@ over the tailnet. Main lives in `apps/desktop/src/main.ts`, the pure logic in
 
 ## Not covered
 
-- **`/docs` (swagger) stays open.** It is express middleware outside the Nest guards and
-  serves only the contract schema: no data, no actions.
+- **`/docs` (swagger) needs the instance token too.** It is express middleware outside the
+  Nest guards, so `main.ts` puts `requireInstanceToken` (the guard's check as middleware) in
+  front of it. The instance cookie is scoped to `/api`, so a browser no longer opens `/docs`
+  directly: send the `x-zibby-instance-token` header (curl, or a header extension). Nothing
+  in the web or desktop app loads it.
 - **The bind is unchanged.** The API still listens on all interfaces. The LAN now gets
   401 everywhere except `/api/health` and the MCP routes (bearer plus loopback guards).
   Binding to loopback is a separate operator call, because direct `100.x:3333` tailnet

@@ -46,6 +46,10 @@ function assertNever(action: never): never {
  */
 export type UrlOpener = (target: string) => Promise<void>;
 
+/** Directory extensions macOS LaunchServices runs or loads rather than opens as a folder. */
+const BUNDLE_EXT =
+  /\.(app|appex|bundle|framework|plugin|kext|xpc|workflow|action|prefpane|saver|qlgenerator|mdimporter|osax|wdgt)$/i;
+
 const defaultOpener: UrlOpener = async (url) => {
   await promisify(execFile)("open", [url]);
 };
@@ -291,6 +295,16 @@ export class MachineService implements OnModuleInit, ResumableRunner {
       throw new MachineActionRejectedError(
         `path does not exist or is not a directory: ${folderPath}`,
       );
+    }
+    // `open` LAUNCHES a bundle instead of showing it, so an "Open folder" approval could run
+    // code. Judged on the realpath (a symlink to an .app is an .app); a directory with a
+    // `Contents/Info.plist` is a bundle whatever its name.
+    const real = await fs.realpath(folderPath);
+    if (
+      BUNDLE_EXT.test(path.basename(real)) ||
+      (await fs.stat(path.join(real, "Contents", "Info.plist")).catch(() => null))
+    ) {
+      throw new MachineActionRejectedError(`path is an app or bundle, not a folder: ${folderPath}`);
     }
   }
 

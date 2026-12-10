@@ -712,7 +712,11 @@ extra endpoint. A custom `prompt` replaces only the tone block; the governor sta
 `resolvePersonaPrompt(config)` picks the tone: a custom persona by id → a built-in
 `CHAT_PERSONAS[id]` → `jarvis` for an unknown id (never throws). The day overview
 (`briefing.md`) uses the same resolver. Deleting the active custom persona in the UI saves
-`chatPersona: "jarvis"`.
+`chatPersona: "jarvis"`. The chat cannot set a persona itself: the self-API's
+`system.putConfig` denies `customPersonas` and `chatPersona` (`denyPaths`), because the persona
+becomes the system prompt of every later turn, the ungated interactive session's included, so a
+remote turn must not plant one (security audit lead 10). Every other runtime switch stays
+chat-writable.
 
 ## Persistence + memory
 

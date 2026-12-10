@@ -55,7 +55,8 @@ describe("buildSelfApiCatalog", () => {
     }
     expect(catalog.get("projects.updateProject")?.allowKeys).not.toContain("gitRemote");
     expect(catalog.get("projects.updateProject")?.allowKeys).not.toContain("path");
-    expect(catalog.get("system.putConfig")?.denyPaths).toBeUndefined();
+    // The persona feeds every turn's system prompt, the ungated interactive one too (lead 10).
+    expect(catalog.get("system.putConfig")?.denyPaths).toEqual(["customPersonas", "chatPersona"]);
     expect(catalog.get("integrations.updateIntegration")?.allowKeys).toEqual([
       "name",
       "enabled",

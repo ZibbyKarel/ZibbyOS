@@ -46,4 +46,12 @@ describe("McpCredentialsStore", () => {
     const entries = await fs.readdir(dir);
     expect(entries).toEqual([]);
   });
+  it("writes the secret 0600 in a 0700 dir, tightening an existing wider file and dir", async () => {
+    await fs.writeFile(path.join(dir, "fs.json"), "{}");
+    await fs.chmod(path.join(dir, "fs.json"), 0o644);
+    await fs.chmod(dir, 0o755);
+    await store.write("fs", { authToken: "abc" });
+    expect((await fs.stat(path.join(dir, "fs.json"))).mode & 0o777).toBe(0o600);
+    expect((await fs.stat(dir)).mode & 0o777).toBe(0o700);
+  });
 });

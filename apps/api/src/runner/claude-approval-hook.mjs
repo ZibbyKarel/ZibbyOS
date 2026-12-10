@@ -2126,6 +2126,85 @@ export function pathTouchesOperatorOnly(value, cwd) {
   return !!secretDir && (real === secretDir || real.startsWith(secretDir + path.sep));
 }
 
+// Stored secrets under the data dir (security audit leads 8/9): integration, MCP, AI-provider
+// and project credentials, the run/KB bearers in `.secrets` and the chat dir (live chat MCP
+// bearers). RunnerCore pins their resolved paths in `ZIBBY_SECRET_DIRS`; without it (tests,
+// non-RunnerCore callers) nothing extra is denied. ponytail: text/path matching, a CEILING,
+// not a boundary — an obfuscated path (a variable, a glob, `cd` then a relative name, a script
+// that builds the path) still reads them, because agents run as the operator's OS user with no
+// OS sandbox. See "Known ceiling" in docs/api/approvals.md.
+function secretRoots(env = process.env.ZIBBY_SECRET_DIRS) {
+  if (!env) return [];
+  const roots = new Set();
+  for (const dir of env.split(path.delimiter)) {
+    if (!dir || !path.isAbsolute(dir)) continue;
+    roots.add(path.resolve(dir));
+    const real = realOrNull(dir);
+    if (real) roots.add(real);
+  }
+  return [...roots];
+}
+
+/** `p` is `root` or inside it; case-insensitive (the macOS fs is). */
+function inside(p, root) {
+  const a = p.toLowerCase();
+  const b = root.toLowerCase();
+  return a === b || a.startsWith(b + path.sep);
+}
+
+/** A path field (resolved against the call's cwd and through symlinks) lands in a secret dir. */
+export function pathTouchesStoredSecret(value, cwd, roots = secretRoots()) {
+  if (typeof value !== "string" || !value || !roots.length) return false;
+  let p = value;
+  if (p === "~" || p.startsWith("~/")) p = path.join(os.homedir(), p.slice(1));
+  const abs = path.resolve(typeof cwd === "string" && cwd ? cwd : process.cwd(), p);
+  const real = realOrNull(abs);
+  return roots.some((r) => inside(abs, r) || (!!real && inside(real, r)));
+}
+
+/** A Grep/Glob search root that contains a secret dir (a recursive search would read it). */
+function searchReachesStoredSecret(value, cwd, roots = secretRoots()) {
+  if (typeof value !== "string" || !value || !roots.length) return false;
+  let p = value;
+  if (p === "~" || p.startsWith("~/")) p = path.join(os.homedir(), p.slice(1));
+  const abs = path.resolve(typeof cwd === "string" && cwd ? cwd : process.cwd(), p);
+  const real = realOrNull(abs) ?? abs;
+  return roots.some((r) => inside(r, abs) || inside(r, real));
+}
+
+/**
+ * Free text (a Bash command, a glob pattern) names a secret dir: its absolute path or its
+ * `~/…`, `$HOME/…`, `${HOME}/…` form after dropping quotes and backslash escapes, or any word
+ * that resolves (against `cwd`, through symlinks) into one.
+ */
+export function touchesStoredSecret(text, cwd, roots = secretRoots()) {
+  if (typeof text !== "string" || !text || !roots.length) return false;
+  const plain = squash(text.replace(/\\(.)/g, "$1").replace(/['"]/g, ""));
+  const lower = plain.toLowerCase();
+  const home = os.homedir();
+  const forms = roots.flatMap((r) => {
+    if (!inside(r, home) || r.toLowerCase() === home.toLowerCase()) return [r];
+    const rest = r.slice(home.length);
+    return [r, `~${rest}`, `$HOME${rest}`, `\${HOME}${rest}`];
+  });
+  if (forms.some((f) => lower.includes(f.toLowerCase()))) return true;
+  return plain
+    .split(/[\s;&|<>()=]+/)
+    .some((w) => w && !w.startsWith("-") && pathTouchesStoredSecret(w, cwd, roots));
+}
+
+/** The call reads (or writes) a stored secret: Bash text, path fields, search roots, patterns. */
+function touchesStoredSecretCall(input) {
+  const tool = input?.tool_name;
+  const i = input?.tool_input ?? {};
+  const cwd = input?.cwd;
+  if (tool === "Bash") return touchesStoredSecret(i.command, cwd);
+  if (!OPERATOR_ONLY_FIELDS[tool]) return false;
+  if (["file_path", "path"].some((f) => pathTouchesStoredSecret(i[f], cwd))) return true;
+  if (tool !== "Read" && tool !== "Grep" && tool !== "Glob") return false;
+  return searchReachesStoredSecret(i.path, cwd) || touchesStoredSecret(i.pattern, cwd);
+}
+
 const OPERATOR_ONLY_FIELDS = {
   Bash: ["command"],
   Read: ["file_path", "path", "pattern"],
@@ -2327,6 +2406,12 @@ function main() {
     decide(
       "deny",
       "Approvals are decided by the operator only — agents cannot call the approvals API or read the operator token.",
+    );
+  }
+  if (touchesStoredSecretCall(input)) {
+    decide(
+      "deny",
+      "ZibbyOS stored secrets (integration, MCP, AI-provider and project credentials, chat and run bearers) are off limits to agents.",
     );
   }
 

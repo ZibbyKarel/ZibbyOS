@@ -32,6 +32,16 @@ describe("AttachmentStorageService", () => {
     expect(await fs.readFile(path.join(dir, "a.txt"), "utf8")).toBe("hello");
   });
 
+  it("refuses a set id that is not one plain path segment (., .., separators)", async () => {
+    for (const bad of [".", "..", "", "a/b", "..\\x", "../tasks"]) {
+      expect(() => svc.dir(bad)).toThrow(AttachmentSetNotFoundError);
+      expect(await svc.exists(bad)).toBe(false);
+      expect(await svc.list(bad)).toEqual([]);
+      await expect(svc.remove(bad)).rejects.toThrow(AttachmentSetNotFoundError);
+    }
+    await expect(svc.save([file("a.txt", "x")], "..")).rejects.toThrow(AttachmentSetNotFoundError);
+  });
+
   it("sanitizes filenames to a basename", async () => {
     const { attachmentSetId, files } = await svc.save([file("../../etc/passwd", "x")]);
     expect(files[0]?.name).toBe("passwd");

@@ -31,7 +31,7 @@ export class McpCredentialsStore implements OnModuleInit {
   }
 
   async onModuleInit(): Promise<void> {
-    await ensureDir(this.dir);
+    await ensureDir(this.dir, 0o700);
   }
 
   private resolve(serverId: string): string | null {
@@ -64,8 +64,8 @@ export class McpCredentialsStore implements OnModuleInit {
   async write(serverId: string, creds: McpCredentialsInput): Promise<void> {
     const file = this.resolve(serverId);
     if (file === null) throw new Error(`Invalid MCP server id: "${serverId}"`);
-    await ensureDir(this.dir);
-    await writeFileAtomic(file, JSON.stringify(creds));
+    await ensureDir(this.dir, 0o700);
+    await writeFileAtomic(file, JSON.stringify(creds), 0o600); // owner-only: a secret
   }
 
   /** Remove the server's secret if present (idempotent — missing is fine). */

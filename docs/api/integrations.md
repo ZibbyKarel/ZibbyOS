@@ -26,7 +26,7 @@ integration entity.
 | Schema               | `libs/contracts/src/integrations/integration.schema.ts`     | `IntegrationSchema`, the per-kind `*ConfigSchema` discriminated union, `CredentialsInputSchema`, `TestResultSchema` |
 | Contract             | `libs/contracts/src/integrations/integrations.contract.ts`  | `integrationsContract` — CRUD + credentials sub-resource + connection test                                          |
 | Storage              | `apps/api/src/integrations/integrations.storage.service.ts` | `IntegrationsStorageService` — one `<id>.json` per integration                                                      |
-| Credentials store    | `apps/api/src/integrations/credentials.store.ts`            | `CredentialsStore` — one gitignored `<id>.json` per integration, write-only over HTTP                               |
+| Credentials store    | `apps/api/src/integrations/credentials.store.ts`            | `CredentialsStore` — one gitignored `<id>.json` per integration (file `0600`, dir `0700`), write-only over HTTP     |
 | Credential kind rule | `apps/api/src/integrations/credential-kind.ts`              | `credentialMatchesKind` — which credential shape a kind expects                                                     |
 | Connection tester    | `apps/api/src/integrations/connection-tester.ts`            | `ConnectionTester` seam, bound to the channels `AdapterRegistry`                                                    |
 | Controller           | `apps/api/src/integrations/integrations.controller.ts`      | Implements the contract                                                                                             |

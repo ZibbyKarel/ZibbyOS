@@ -46,4 +46,12 @@ describe("ProjectSecretsStore", () => {
     const entries = await fs.readdir(dir);
     expect(entries).toEqual([]);
   });
+  it("writes the secret 0600 in a 0700 dir, tightening an existing wider file and dir", async () => {
+    await fs.writeFile(path.join(dir, "proj.json"), "{}");
+    await fs.chmod(path.join(dir, "proj.json"), 0o644);
+    await fs.chmod(dir, 0o755);
+    await store.write("proj", { A: "1" });
+    expect((await fs.stat(path.join(dir, "proj.json"))).mode & 0o777).toBe(0o600);
+    expect((await fs.stat(dir)).mode & 0o777).toBe(0o700);
+  });
 });

@@ -16,9 +16,13 @@ export function safeJson(raw: string): unknown {
   }
 }
 
-/** Create a directory (and parents) if it does not already exist. */
-export async function ensureDir(dir: string): Promise<void> {
-  await fs.mkdir(dir, { recursive: true });
+/**
+ * Create a directory (and parents) if it does not already exist. With `mode` (e.g. `0o700`
+ * for a secrets dir) the directory itself is also chmod-ed, so an existing wider one tightens.
+ */
+export async function ensureDir(dir: string, mode?: number): Promise<void> {
+  await fs.mkdir(dir, { recursive: true, ...(mode === undefined ? {} : { mode }) });
+  if (mode !== undefined) await fs.chmod(dir, mode);
 }
 
 /** True if the path is accessible (exists), false otherwise. */

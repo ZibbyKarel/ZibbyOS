@@ -309,7 +309,9 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
       return noted;
     }
 
-    const dispatchAllowed = this.allowed(mandate, item.integrationId, "dispatch");
+    // Paused ZIBBY starts nothing new: the item waits on the reply path for the operator.
+    const dispatchAllowed =
+      this.allowed(mandate, item.integrationId, "dispatch") && !this.autopilot?.isPaused();
 
     if (effectiveVerdict.tier === 1 && effectiveVerdict.actionable && dispatchAllowed) {
       return this.dispatchTier1(triaged, effectiveVerdict);
@@ -543,7 +545,14 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
 
     const withDraft: ChannelItem = { ...item, triage: { ...verdict, suggestedReply: draft } };
     const mandate = await this.mandate.read();
-    const replyAllowed = this.allowed(mandate, item.integrationId, "reply");
+    // Paused ZIBBY sends nothing on its own: the draft parks for the operator (the broker
+    // would refuse the send anyway, but then the item would retry every tick).
+    // A project picked by text match over the sender's own message chose which repo the
+    // researcher read: that draft never goes out without the operator's click (lead 12).
+    const replyAllowed =
+      this.allowed(mandate, item.integrationId, "reply") &&
+      !this.autopilot?.isPaused() &&
+      !(await this.projectPickedBySender(item));
 
     // NS2 F6a — evidence-based graduation: a confident, NATURALLY-Tier-3 verdict on a
     // graduated (integrationId, category) pair is promoted to the Tier-2 path. Never
@@ -626,6 +635,19 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
       },
     });
     return surfaced;
+  }
+
+  /**
+   * Re-derive how `handle()` attributed the item: true when it carries a project that the
+   * account's routing rules did not choose (the text matcher did, or the account is
+   * unreadable). Like {@link forcedTier3}, recomputed from the stored item a tick later.
+   */
+  private async projectPickedBySender(item: ChannelItem): Promise<boolean> {
+    if (!item.projectId) return false;
+    const integration = await this.integrations.get(item.integrationId).catch(() => null);
+    if (!integration) return true;
+    const routed = await this.routeByRules(item, integration).catch(() => null);
+    return routed?.id !== item.projectId;
   }
 
   /**

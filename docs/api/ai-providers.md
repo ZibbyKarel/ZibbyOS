@@ -9,13 +9,13 @@ such as Anthropic, can be added later as further sections. See the vault note
 
 ## Pieces
 
-| Piece      | File                                                        | Role                                                 |
-| ---------- | ----------------------------------------------------------- | ---------------------------------------------------- |
-| Schema     | `libs/contracts/src/ai-providers/ai-providers.schema.ts`    | `AiProvidersStatusSchema`, `SetOpenAiKeyInputSchema` |
-| Contract   | `libs/contracts/src/ai-providers/ai-providers.contract.ts`  | `aiProvidersContract`                                |
-| Store      | `apps/api/src/ai-providers/ai-providers.store.ts`           | `AiProvidersStore`: `<dir>/openai.json`, mode `0600` |
-| Controller | `apps/api/src/ai-providers/ai-providers.controller.ts`      | Implements the contract behind `OperatorTokenGuard`  |
-| Web        | `apps/web/features/settings/components/AiModelsSection.tsx` | The OpenAI card: status, key input, Save, Clear      |
+| Piece      | File                                                        | Role                                                             |
+| ---------- | ----------------------------------------------------------- | ---------------------------------------------------------------- |
+| Schema     | `libs/contracts/src/ai-providers/ai-providers.schema.ts`    | `AiProvidersStatusSchema`, `SetOpenAiKeyInputSchema`             |
+| Contract   | `libs/contracts/src/ai-providers/ai-providers.contract.ts`  | `aiProvidersContract`                                            |
+| Store      | `apps/api/src/ai-providers/ai-providers.store.ts`           | `AiProvidersStore`: `<dir>/openai.json`, mode `0600`, dir `0700` |
+| Controller | `apps/api/src/ai-providers/ai-providers.controller.ts`      | Implements the contract behind `OperatorTokenGuard`              |
+| Web        | `apps/web/features/settings/components/AiModelsSection.tsx` | The OpenAI card: status, key input, Save, Clear                  |
 
 The storage directory is `AI_PROVIDERS_DIR`, or `<data>/ai-providers` when that is
 unset. The directory is gitignored.

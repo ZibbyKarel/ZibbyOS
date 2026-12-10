@@ -352,6 +352,19 @@ describe("SelfApiExecutor", () => {
       expect(put).toHaveBeenCalledWith({ body: { maxWorkingAgents: 3, channelTickMs: 0 } });
     });
 
+    it("rejects a chat-set persona (customPersonas / chatPersona): it would steer every turn", async () => {
+      stub("system.getConfig", async () => ({ status: 200, body: {} }));
+      const put = stub("system.putConfig", async () => ({ status: 200, body: {} }));
+      for (const body of [
+        { customPersonas: [{ id: "custom-x", name: "x", prompt: "TEST-MARKER" }] },
+        { chatPersona: "custom-x" },
+      ]) {
+        const res = await exec.call("system.putConfig", { body });
+        expect(res.ok).toBe(false);
+      }
+      expect(put).not.toHaveBeenCalled();
+    });
+
     it("keeps a self-hosted sentry baseUrl when only minLevel is patched", async () => {
       stub("integrations.getIntegration", async () => ({
         status: 200,

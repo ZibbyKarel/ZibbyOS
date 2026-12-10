@@ -31,7 +31,7 @@ export class ProjectSecretsStore implements OnModuleInit {
   }
 
   async onModuleInit(): Promise<void> {
-    await ensureDir(this.dir);
+    await ensureDir(this.dir, 0o700);
   }
 
   private resolve(projectId: string): string | null {
@@ -64,8 +64,8 @@ export class ProjectSecretsStore implements OnModuleInit {
   async write(projectId: string, secrets: ProjectSecretsInput): Promise<void> {
     const file = this.resolve(projectId);
     if (file === null) throw new Error(`Invalid project id: "${projectId}"`);
-    await ensureDir(this.dir);
-    await writeFileAtomic(file, JSON.stringify(secrets));
+    await ensureDir(this.dir, 0o700);
+    await writeFileAtomic(file, JSON.stringify(secrets), 0o600); // owner-only: a secret
   }
 
   /** Remove the project's secrets if present (idempotent — missing is fine). */

@@ -262,6 +262,18 @@ env, or a `.env` file in the repo. Prefer the default file over `ZIBBY_OPERATOR_
 `.env`. Upgrade path: a Claude Code sandbox read-deny on `~/.config/zibby`, or running agents
 as a separate OS user.
 
+**Stored secrets in the data dir.** The same hook also denies agent runs any Read/Grep/Glob/
+Write/Edit path, Grep/Glob search root, glob pattern or Bash command that reaches the
+integration, MCP, AI-provider and project credential dirs, `<dataDir>/.secrets` (run/KB
+bearers) and the chat dir (live chat MCP bearers). RunnerCore pins their resolved paths in
+`ZIBBY_SECRET_DIRS` (`storedSecretDirs()` in `runner-core.ts`). Bash text is matched on the
+absolute path and its `~/…`, `$HOME/…`, `${HOME}/…` forms (quotes and backslash escapes
+dropped), plus every word resolved against the call's cwd and through symlinks. Plainly: this
+is command-text matching, so it is a ceiling, not a boundary, until the OS sandbox exists. A
+path built at runtime (a variable, `cd` then a relative name, a script, a recursive Bash search
+started above the data dir) still reads the files, because agents run as the operator's OS
+user. The opencode run gate spawns the same hook with the run's env, so both engines get the same list. Chat turns do not go through RunnerCore and are not covered by this list (the opencode chat gate refuses the whole data dir through `protectedDirs()`).
+
 ## Agent questions (`ask_operator`)
 
 An agent that is blocked on a fact only the operator knows calls the

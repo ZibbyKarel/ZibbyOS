@@ -31,7 +31,7 @@ export class CredentialsStore implements OnModuleInit {
   }
 
   async onModuleInit(): Promise<void> {
-    await ensureDir(this.dir);
+    await ensureDir(this.dir, 0o700);
   }
 
   private resolve(integrationId: string): string | null {
@@ -64,8 +64,8 @@ export class CredentialsStore implements OnModuleInit {
   async write(integrationId: string, creds: CredentialsInput): Promise<void> {
     const file = this.resolve(integrationId);
     if (file === null) throw new Error(`Invalid integration id: "${integrationId}"`);
-    await ensureDir(this.dir);
-    await writeFileAtomic(file, JSON.stringify(creds));
+    await ensureDir(this.dir, 0o700);
+    await writeFileAtomic(file, JSON.stringify(creds), 0o600); // owner-only: a secret
   }
 
   /** Remove the integration's secret if present (idempotent — missing is fine). */

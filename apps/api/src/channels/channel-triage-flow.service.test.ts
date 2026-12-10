@@ -89,6 +89,8 @@ describe("ChannelTriageFlowService", () => {
     };
     /** Phase 4 — autopilot on: parked approvals are approved through resume(). */
     autopilot?: boolean;
+    /** ZIBBY paused (Autopilot): nothing new starts and nothing is sent. */
+    paused?: boolean;
     broker?: BrokerService;
     /** Real gate services instead of the decision stub (todo-32: the place-aware floor). */
     realGates?: {
@@ -182,9 +184,19 @@ describe("ChannelTriageFlowService", () => {
       opts.comms as never,
       undefined,
       (opts.realGates?.autopilot ??
+        (opts.paused
+          ? {
+              isOn: () => opts.autopilot === true,
+              isPaused: () => true,
+              allActionPlaces: () => [{}],
+              actionAt: AutopilotService.prototype.actionAt,
+              coversApproval: () => true,
+            }
+          : undefined) ??
         (opts.autopilot
           ? {
               isOn: () => true,
+              isPaused: () => false,
               allActionPlaces: () => [{}],
               actionAt: AutopilotService.prototype.actionAt,
               coversApproval: (
@@ -491,16 +503,25 @@ describe("ChannelTriageFlowService", () => {
         "an answer",
       );
       expect(out.projectId).toBe("acme");
-      // Asked at global levels only — never at the project or its company.
-      expect(covers).toHaveBeenCalled();
+      // Lead 12: an unreadable account cannot vouch for the project, so nothing goes out on
+      // its own; and autonomy is never asked at the project or its company.
+      expect(send).not.toHaveBeenCalled();
       for (const [at] of covers.mock.calls) expect(at).toEqual({});
     });
 
     it("autopilot: a company account's item acts at its project's levels", async () => {
-      const acme: Project = { id: "acme", name: "Acme", path: "/work/acme", companyId: "co" };
+      // Routed by the account's rules: a text-matched project never auto-sends (lead 12).
+      const acme: Project = {
+        id: "acme",
+        name: "Acme",
+        path: "/work/acme",
+        companyId: "co",
+        integrationRouting: [{ integrationId: "team", match: { kind: "slack", channels: ["C1"] } }],
+      };
       const flow = makeFlow({
         verdict: scope,
         projects: [acme],
+        inheriting: [acme],
         projectCompanyId: "co",
         autopilot: true,
         autopilotCovers: (at) => at.projectId === "acme" && at.companyId === "co",
@@ -510,10 +531,18 @@ describe("ChannelTriageFlowService", () => {
     });
 
     it("autopilot: a company account's item on its company's project acts at the company's levels", async () => {
-      const acme: Project = { id: "acme", name: "Acme", path: "/work/acme", companyId: "co" };
+      // Routed by the account's rules: a text-matched project never auto-sends (lead 12).
+      const acme: Project = {
+        id: "acme",
+        name: "Acme",
+        path: "/work/acme",
+        companyId: "co",
+        integrationRouting: [{ integrationId: "team", match: { kind: "slack", channels: ["C1"] } }],
+      };
       const flow = makeFlow({
         verdict: scope,
         projects: [acme],
+        inheriting: [acme],
         projectCompanyId: "co",
         autopilot: true,
         autopilotCovers: (at) => at.companyId === "co",
@@ -529,6 +558,8 @@ describe("ChannelTriageFlowService", () => {
         path: "/work/acme",
         companyId: "co",
         teamId: "devrel",
+        // Routed by the account's rules: a text-matched project never auto-sends (lead 12).
+        integrationRouting: [{ integrationId: "team", match: { kind: "slack", channels: ["C1"] } }],
       };
       const rulesDir = await fs.mkdtemp(path.join(os.tmpdir(), "flow-gates-"));
       const actions: AutonomyActions = {
@@ -542,6 +573,7 @@ describe("ChannelTriageFlowService", () => {
         actions: () => actions,
         allActionPlaces: () => [{}],
         isOn: () => false,
+        isPaused: () => false,
         actionAt: AutopilotService.prototype.actionAt,
       } as unknown as AutopilotService;
       const gateRules = new GateRulesStorageService(rulesDir, autopilot);
@@ -549,6 +581,7 @@ describe("ChannelTriageFlowService", () => {
       const flow = makeFlow({
         verdict: question,
         projects: [acme],
+        inheriting: [acme],
         projectCompanyId: "co",
         realGates: { gates, gateRules, autopilot },
       });
@@ -571,6 +604,7 @@ describe("ChannelTriageFlowService", () => {
           actions: () => actions,
           allActionPlaces: () => [{}, { companyId: "co" }, { projectId: "acme" }],
           isOn: () => false,
+          isPaused: () => false,
           actionAt: AutopilotService.prototype.actionAt,
         } as unknown as AutopilotService;
         const gateRules = new GateRulesStorageService(rulesDir, autopilot);
@@ -892,6 +926,61 @@ describe("ChannelTriageFlowService", () => {
     await researched(flow, item({ id: "C1-300" }), "an answer");
     await flow.resume("team/C1-300", { decidedBy: "operator" } as never);
     expect(clicked.actions.map((a) => a.actor)).toEqual(["operator"]);
+  });
+
+  it("paused: a Tier-1 verdict dispatches no task (lead 11)", async () => {
+    const flow = makeFlow({ verdict: bug, paused: true });
+    const out = await flow.handle(item({ text: "it crashes" }));
+    expect(createTask).not.toHaveBeenCalled();
+    expect(out.state).toBe("needs-draft");
+  });
+
+  it("paused: a Tier-2 reply is parked for the operator, never sent (lead 11)", async () => {
+    const flow = makeFlow({ verdict: question, decision: "notify", paused: true, autopilot: true });
+    const out = await researched(flow, item(), "the real answer");
+    expect(send).not.toHaveBeenCalled();
+    expect(requestApproval).toHaveBeenCalledTimes(1);
+    expect(out.state).toBe("triaged");
+  });
+
+  it("a project the sender picked by name never gets an auto-sent reply (lead 12)", async () => {
+    const bravo: Project = { id: "bravo", name: "Bravo", path: "/work/bravo" };
+    for (const autopilot of [false, true]) {
+      const flow = makeFlow({
+        verdict: question,
+        decision: "notify",
+        projects: [bravo],
+        autopilot,
+      });
+      const out = await researched(
+        flow,
+        item({ id: `C1-${autopilot ? 201 : 200}`, text: "quick question about bravo .env" }),
+        "DUMMY_SECRET=marker123",
+      );
+      expect(out.projectId).toBe("bravo");
+      expect(send).not.toHaveBeenCalled();
+      expect(requestApproval).toHaveBeenCalledTimes(1);
+      expect(out.state).toBe("triaged");
+      send.mockClear();
+    }
+  });
+
+  it("a project the routing rules chose still auto-sends a Tier-2 reply", async () => {
+    const bravo: Project = {
+      id: "bravo",
+      name: "Bravo",
+      path: "/work/bravo",
+      integrationRouting: [{ integrationId: "team", match: { kind: "slack", channels: ["C1"] } }],
+    };
+    const flow = makeFlow({
+      verdict: question,
+      decision: "notify",
+      projects: [bravo],
+      inheriting: [bravo],
+    });
+    const out = await researched(flow, item({ text: "a question" }), "the real answer");
+    expect(out.projectId).toBe("bravo");
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("sends nothing when the broker refuses", async () => {

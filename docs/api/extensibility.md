@@ -41,7 +41,8 @@ wired in).
 
 - **Store:** `mcp.storage.service.ts` (`{ id, type: stdio|http|sse, command?/args?/url?/headers?, enabled }`)
   - gitignored `mcp-credentials.store.ts` (write-only `{ env?, headers?, authToken? }`,
-    never read back or logged; the entity carries only the `hasCredentials` flag).
+    never read back or logged; the entity carries only the `hasCredentials` flag). Files are
+    written `0600` in a `0700` directory; a write tightens an existing wider one.
 - **Injection:** `buildMcpConfig()` merges enabled servers + secrets into
   `--mcp-config <json>`. A `grantOnly: true` server is injected only into runs whose
   `tools`/`toolGrants` reference it (heavy servers such as Playwright).

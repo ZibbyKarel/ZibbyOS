@@ -624,6 +624,14 @@ content containing a decision URL (`touchesOperatorOnly`). Spawned children (age
 strips `ZIBBY_OPERATOR_TOKEN` and `ZIBBY_OPERATOR_TOKEN_FILE`. This is an early denial, not a
 hard boundary — see _Known ceiling_ in `docs/api/approvals.md`.
 
+The same early denial covers the stored secrets in the data dir (security audit leads 8/9):
+`agentSpawnEnv` sets `ZIBBY_SECRET_DIRS` (`SECRET_DIRS_ENV`, after the project env, so a project
+cannot clear it) to the credential, MCP-credential, AI-provider and project-secret dirs,
+`<dataDir>/.secrets` and the chat dir; the hook (`pathTouchesStoredSecret`,
+`touchesStoredSecret`) denies any call reaching them, with its own reason. Command-text
+matching only, so a ceiling until the OS sandbox exists — see _Stored secrets in the data dir_
+in `docs/api/approvals.md`.
+
 ## Two engines: claude and opencode
 
 Agent runs and workflow agent stages run on `claude -p` (unchanged) or on

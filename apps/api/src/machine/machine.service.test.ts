@@ -209,6 +209,26 @@ describe("MachineService (N5a — file ops behind the gate)", () => {
       expect(opener).not.toHaveBeenCalled();
     });
 
+    it("refuses a launchable bundle (.app, a symlink to one, or a Contents/Info.plist dir): open would run it", async () => {
+      const app = path.join(folder, "Zz.APP");
+      await fs.mkdir(path.join(app, "Contents", "MacOS"), { recursive: true });
+      const link = path.join(folder, "innocent");
+      await fs.symlink(app, link);
+      const bare = path.join(folder, "plain-looking");
+      await fs.mkdir(path.join(bare, "Contents"), { recursive: true });
+      await fs.writeFile(path.join(bare, "Contents", "Info.plist"), "<plist/>");
+      for (const p of [app, link, bare]) {
+        await expect(service.propose({ kind: "open-folder", path: p })).rejects.toBeInstanceOf(
+          MachineActionRejectedError,
+        );
+      }
+      expect(approvals.requestApproval).not.toHaveBeenCalled();
+      // A plain folder inside a bundle is just a folder (Finder shows it, nothing launches).
+      await expect(
+        service.propose({ kind: "open-folder", path: path.join(app, "Contents") }),
+      ).resolves.toBeDefined();
+    });
+
     it("fails closed at propose: relative path and non-existent folder are refused, nothing parked", async () => {
       await expect(service.propose({ kind: "open-folder", path: "fotky" })).rejects.toBeInstanceOf(
         MachineActionRejectedError,

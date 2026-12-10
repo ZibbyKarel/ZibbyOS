@@ -1,7 +1,7 @@
 import { type ExecutionContext, UnauthorizedException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { describe, expect, it } from "vitest";
-import { InstanceTokenGuard } from "./instance-token.guard";
+import { InstanceTokenGuard, requireInstanceToken } from "./instance-token.guard";
 import type { InstanceTokenService } from "./instance-token.service";
 
 const TOKEN = "a".repeat(64);
@@ -41,5 +41,27 @@ describe("InstanceTokenGuard", () => {
   it("a wrong header is not rescued by a valid cookie", () => {
     const headers = { "x-zibby-instance-token": "b".repeat(64), cookie: `zibby_instance=${TOKEN}` };
     expect(() => guardWith(TOKEN).canActivate(ctx(headers))).toThrow(UnauthorizedException);
+  });
+});
+
+describe("requireInstanceToken (the /docs middleware, outside Nest's guards)", () => {
+  function run(token: string | null, headers: Record<string, string>) {
+    let status: number | undefined;
+    let next = false;
+    const res = { status: (code: number) => ((status = code), { json: () => undefined }) };
+    requireInstanceToken({ token: () => token } as InstanceTokenService)({ headers }, res, () => {
+      next = true;
+    });
+    return { status, next };
+  }
+
+  it("lets the instance token through and answers anything else with the instance 401", () => {
+    expect(run(TOKEN, { "x-zibby-instance-token": TOKEN })).toEqual({
+      status: undefined,
+      next: true,
+    });
+    expect(run(TOKEN, {})).toEqual({ status: 401, next: false });
+    expect(run(TOKEN, { "x-zibby-instance-token": "b".repeat(64) }).next).toBe(false);
+    expect(run(null, { "x-zibby-instance-token": TOKEN }).next).toBe(false);
   });
 });

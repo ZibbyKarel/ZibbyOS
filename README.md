@@ -99,7 +99,7 @@ apps/
 
 ## API (`apps/api`)
 
-NestJS backend running on port **3333** by default. OpenAPI docs served at `/docs`.
+NestJS backend running on port **3333** by default. OpenAPI docs served at `/docs` (send the `x-zibby-instance-token` header).
 
 Override the port with `PORT=<n>`.
 

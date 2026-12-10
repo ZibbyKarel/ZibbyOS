@@ -11,6 +11,7 @@ import {
   MAX_LOG_READ_BYTES,
   RunNotFoundError,
   RunnerCore,
+  SECRET_DIRS_ENV,
   agentBaseEnv,
   agentSpawnEnv,
 } from "./runner-core";
@@ -1644,6 +1645,22 @@ describe("operator token never reaches agent processes", () => {
     expect("ZIBBY_OPERATOR_TOKEN_FILE" in env).toBe(false);
     expect(env.FOO).toBe("bar");
     expect(env[INTENT_DIR_ENV]).toBe("/tmp/run");
+  });
+
+  it("agentSpawnEnv pins the stored-secret dirs for the hook; a project env cannot clear them", () => {
+    const env = agentSpawnEnv({ cwd: "/tmp/run", args: [], env: { [SECRET_DIRS_ENV]: "" } });
+    const dirs = env[SECRET_DIRS_ENV]?.split(path.delimiter) ?? [];
+    const data = process.env.ZIBBY_DATA_DIR ?? "";
+    for (const d of [
+      "credentials",
+      "mcp-credentials",
+      "ai-providers",
+      "project-secrets",
+      ".secrets",
+      "chat",
+    ]) {
+      expect(dirs).toContain(path.join(data, d));
+    }
   });
 });
 

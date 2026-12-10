@@ -16,7 +16,9 @@ privileges or bypass the gate.
 
 Every reply ZIBBY sends to a non-operator destination goes through the broker
 (`docs/api/broker.md`) as `message.send` (an auto-reply is `zibby`, a click on the approval
-card is `operator`); a paused ZIBBY sends nothing.
+card is `operator`); a paused ZIBBY sends nothing. The triage flow itself also reads the pause:
+while paused a Tier-1 verdict dispatches no task (the item waits on the reply path) and a
+Tier-2 or graduated reply parks for the operator instead of going to the broker.
 
 ## ChannelWatcherService
 
@@ -381,6 +383,11 @@ Called by `ReplyDraftSweeperService` once research finishes, **never** from
   the escalation is re-derived from the item's stored `projectId`/`vip`), with
   `mandate.reply` on and the `channel-reply` gate resolving below `ask` → send
   the researched reply and persist it. `deny` ignores the item; `ask` parks.
+  Never while ZIBBY is paused, and never when the item's project was not chosen by the
+  account's routing rules (the text matcher picked it from the sender's own message, or the
+  account is unreadable): the sender would have chosen which repo the researcher read, so
+  that draft always parks for the operator and autopilot does not approve it either
+  (security audit lead 12; re-derived from the stored item like the Tier-3 escalation).
 - otherwise → park a kind-`channel` approval carrying the researched draft
   (`channel-approval`), which the operator approves to send or rejects to ignore.
 

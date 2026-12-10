@@ -83,3 +83,20 @@ export class InstanceTokenGuard implements CanActivate {
     throw instanceTokenRequired();
   }
 }
+
+/**
+ * The same instance check as Express middleware, for routes outside Nest's guards (the
+ * Swagger `/docs`). The cookie is scoped to `/api`, so a browser reaches `/docs` only with the
+ * `x-zibby-instance-token` header.
+ */
+export function requireInstanceToken(tokens: Pick<InstanceTokenService, "token">) {
+  return (
+    req: { headers: RequestHeaders },
+    res: { status: (code: number) => { json: (body: unknown) => unknown } },
+    next: () => void,
+  ): void => {
+    if (tokensMatch(tokens.token(), presentedToken(req.headers))) return next();
+    const err = instanceTokenRequired();
+    res.status(err.getStatus()).json(err.getResponse());
+  };
+}

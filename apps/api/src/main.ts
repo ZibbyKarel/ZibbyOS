@@ -29,6 +29,8 @@ import {
 import * as swaggerUi from "swagger-ui-express";
 import { AppModule } from "./app.module";
 import { applyInstanceAuth } from "./instance-auth/apply-instance-auth";
+import { requireInstanceToken } from "./instance-auth/instance-token.guard";
+import { InstanceTokenService } from "./instance-auth/instance-token.service";
 import { createCanvasServer } from "./canvas/canvas-server";
 import { CanvasStore } from "./canvas/canvas.store";
 import { resolveDataRoot, resolveRecipesRoot, resolveVaultDir } from "./shared/data-dir";
@@ -138,7 +140,14 @@ async function bootstrap(): Promise<void> {
     { info: { title: "z.i.b.b.y API", version: "1.0.0" } },
     { setOperationId: true },
   );
-  app.use("/docs", swaggerUi.serve, swaggerUi.setup(document));
+  // Behind the instance token like every /api route (Express middleware, so the Nest guard
+  // does not reach it). Header only: the instance cookie is scoped to /api.
+  app.use(
+    "/docs",
+    requireInstanceToken(app.get(InstanceTokenService)),
+    swaggerUi.serve,
+    swaggerUi.setup(document),
+  );
 
   // Phase 12.3: arm NestJS shutdown hooks so every service's `onModuleDestroy`
   // (the run/verifier reapers) actually fires on SIGTERM — under `ts-node-dev

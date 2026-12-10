@@ -247,7 +247,9 @@ One `<projectId>.json` per project under a separate gitignored directory
 `hasSecrets`, never the values, and the store does no logging at all so a
 token can't leak through a debug line. Same flat-dir containment
 (`resolveSafeFile` + the agent id regex) and atomic write as the integrations
-credentials store.
+credentials store. Files are written `0600` and the directory is `0700`; every write (and
+boot) also tightens an existing wider file or directory, no migration needed. Agent runs are
+denied reads of the directory by the approval hook (`docs/api/approvals.md`).
 
 ## Task attribution (`project-matcher.ts`)
 

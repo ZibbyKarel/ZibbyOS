@@ -120,8 +120,53 @@ describe("GET /api/tasks/attachments/:setId/:name", () => {
     );
     expect(res.status).toBe(200);
     expect(res.headers["content-type"]).toMatch(/^text\/plain/);
-    expect(res.headers["content-disposition"]).toBe('inline; filename="notes.txt"');
+    // Only inert raster images open inline; everything else downloads (lead 16).
+    expect(res.headers["content-disposition"]).toBe(
+      `attachment; filename="notes.txt"; filename*=UTF-8''notes.txt`,
+    );
     expect(res.text).toBe("hello");
+  });
+
+  it("never runs an uploaded HTML file on the API origin: sandbox, nosniff, download", async () => {
+    const { attachmentSetId } = await attachments.save([
+      {
+        originalname: "t.html",
+        size: 29,
+        mimetype: "text/html",
+        buffer: Buffer.from("<script>alert(1)</script>xx"),
+      },
+    ]);
+    const res = await request(app.getHttpServer()).get(
+      `/api/tasks/attachments/${attachmentSetId}/t.html`,
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers["content-security-policy"]).toBe("sandbox");
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
+    expect(res.headers["content-disposition"]).toMatch(/^attachment;/);
+  });
+
+  it("keeps a raster image inline, still sandboxed and nosniff", async () => {
+    const { attachmentSetId } = await attachments.save([
+      { originalname: "p.png", size: 3, mimetype: "image/png", buffer: Buffer.from("png") },
+    ]);
+    const res = await request(app.getHttpServer()).get(
+      `/api/tasks/attachments/${attachmentSetId}/p.png`,
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toMatch(/^image\/png/);
+    expect(res.headers["content-disposition"]).toMatch(/^inline;/);
+    expect(res.headers["content-security-policy"]).toBe("sandbox");
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
+  });
+
+  it("downloads an SVG (it can carry script), even though it is an image type", async () => {
+    const { attachmentSetId } = await attachments.save([
+      { originalname: "i.svg", size: 6, mimetype: "image/svg+xml", buffer: Buffer.from("<svg/>") },
+    ]);
+    const res = await request(app.getHttpServer()).get(
+      `/api/tasks/attachments/${attachmentSetId}/i.svg`,
+    );
+    expect(res.headers["content-disposition"]).toMatch(/^attachment;/);
   });
 
   it("falls back to application/octet-stream when no media type was recorded", async () => {

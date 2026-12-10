@@ -49,7 +49,7 @@ export class AiProvidersStore {
   }
 
   async writeOpenAiKey(apiKey: string): Promise<void> {
-    await ensureDir(this.dir);
+    await ensureDir(this.dir, 0o700);
     await writeFileAtomic(this.openaiFile, JSON.stringify({ apiKey }), 0o600); // owner-only: a secret
   }
 
@@ -112,7 +112,7 @@ export class AiProvidersStore {
     }
     if (!auth.ok) throw new BlueCodeError(`BlueCode rejected the key (HTTP ${auth.status}).`);
     const models = await this.readModels(well);
-    await ensureDir(this.dir);
+    await ensureDir(this.dir, 0o700);
     const file = path.join(this.dir, BLUECODE_FILE);
     const next = { baseUrl, apiKey, models };
     // Probe first: without bluecode.json it is ignored, so a failed second write can't

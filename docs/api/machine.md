@@ -80,6 +80,11 @@ through `PUT /machine/config`. `/api/health` carries `{ id, name }` as `instance
   the gate. Guards (fail-closed, same shape as `rename-files`):
   - `path` must be an absolute, existing directory — checked at propose time
     (the dry-run) AND again right before execute (the world may have moved);
+  - the path (judged on its realpath, so a symlink counts as its target) must not be a
+    launchable bundle: a `.app`/`.bundle`/`.framework`/`.plugin`/`.workflow`/… directory or
+    any directory with `Contents/Info.plist` is refused, because `open` would launch it
+    behind an "Open folder" approval (security audit lead 18); a plain folder inside a
+    bundle is still fine;
   - preview is always empty (nothing to preview beyond the existence check).
 - `open-url` `{url}` (N5d) — opens an arbitrary web address in the operator's
   default browser (`open <url>`). Only opens a browser tab (reversible, risk

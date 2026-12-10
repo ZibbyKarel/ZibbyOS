@@ -18,6 +18,16 @@ export class AttachmentSetNotFoundError extends Error {
   }
 }
 
+/** One plain path segment: never `.`/`..`, never a separator (the id becomes a path under the root). */
+function isSafeSetId(setId: string): boolean {
+  return typeof setId === "string" && /^[^/\\\0]+$/.test(setId) && setId !== "." && setId !== "..";
+}
+
+function safeSetId(setId: string): string {
+  if (!isSafeSetId(setId)) throw new AttachmentSetNotFoundError();
+  return setId;
+}
+
 /** `a.txt` -> `a (2).txt`, `a (3).txt`, ... until the name is free in `taken`. */
 function uniqueName(name: string, taken: ReadonlySet<string>): string {
   if (!taken.has(name)) return name;
@@ -39,12 +49,13 @@ export class AttachmentStorageService {
     return `set_${Date.now().toString(36)}_${randomBytes(4).toString("hex")}`;
   }
 
+  /** The set's directory. Throws {@link AttachmentSetNotFoundError} for an id that is not one plain segment. */
   dir(setId: string): string {
-    return path.join(this.root(), path.basename(setId));
+    return path.join(this.root(), safeSetId(setId));
   }
 
   private metaPath(setId: string): string {
-    return path.join(this.root(), `${path.basename(setId)}.meta.json`);
+    return path.join(this.root(), `${safeSetId(setId)}.meta.json`);
   }
 
   /**
@@ -60,7 +71,7 @@ export class AttachmentStorageService {
     let attachmentSetId: string;
     let metas: Attachment[];
     if (existingSetId) {
-      attachmentSetId = path.basename(existingSetId);
+      attachmentSetId = safeSetId(existingSetId);
       if (!(await this.exists(attachmentSetId))) throw new AttachmentSetNotFoundError();
       metas = await this.list(attachmentSetId);
     } else {
@@ -82,10 +93,12 @@ export class AttachmentStorageService {
 
   /** Whether a set with this id was ever saved (its metadata file exists). */
   async exists(setId: string): Promise<boolean> {
-    return fs
-      .stat(this.metaPath(setId))
-      .then(() => true)
-      .catch(() => false);
+    try {
+      await fs.stat(this.metaPath(setId));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -105,6 +118,7 @@ export class AttachmentStorageService {
   }
 
   async list(setId: string): Promise<Attachment[]> {
+    if (!isSafeSetId(setId)) return [];
     const raw = await fs.readFile(this.metaPath(setId), "utf8").catch(() => null);
     return raw ? (JSON.parse(raw) as Attachment[]) : [];
   }

@@ -17,6 +17,7 @@ import {
   Param,
   PayloadTooLargeException,
   Post,
+  Res,
   StreamableFile,
   UploadedFiles,
   UseFilters,
@@ -24,6 +25,7 @@ import {
 } from "@nestjs/common";
 import { FilesInterceptor } from "@nestjs/platform-express";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
+import type { Response } from "express";
 import { MulterError } from "multer";
 import { tasksContract } from "@zibby/contracts";
 import { requireOperatorTokenIf } from "../approvals/operator-token.guard";
@@ -93,6 +95,9 @@ class MulterLimitFilter implements ExceptionFilter {
     res.status(mapped.getStatus()).json(mapped.getResponse());
   }
 }
+
+/** Attachment media types the browser may render inline: inert raster images only (no SVG). */
+const INLINE_ATTACHMENT_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 
 /**
  * Implements `tasksContract`. `classifyTask` is the side-effect-free verdict;
@@ -193,16 +198,23 @@ export class TasksController {
    * Streams one attachment's bytes back so the "Vstup" section's open link opens it in a
    * browser tab (Phase 65). Binary streaming doesn't fit the ts-rest JSON contract (same
    * reason the multipart upload above is a plain route, not the ts-rest handler below), so
-   * this is a second raw `@Get` alongside it — no auth, matching the upload route (single-
-   * operator, self-hosted threat model). `dir(setId)` already `path.basename`-guards the set
-   * id; `path.basename(name)` here does the same for the file name, so a `..`/absolute
-   * traversal in either param stays contained to the set's own directory.
+   * this is a second raw `@Get` alongside it, behind the global instance guard. `dir(setId)`
+   * refuses a set id that is not one path segment; `path.basename(name)` contains the file
+   * name to the set's own directory.
+   *
+   * The bytes and their media type are the uploader's, so they never run on the API origin:
+   * `CSP: sandbox` + `nosniff` always, and only {@link INLINE_ATTACHMENT_TYPES} (inert raster
+   * images) open inline — everything else (HTML, SVG, PDF, …) is a download.
    */
   @Get("/api/tasks/attachments/:setId/:name")
   async openAttachment(
     @Param("setId") setId: string,
     @Param("name") name: string,
+    @Res({ passthrough: true }) res: Pick<Response, "setHeader">,
   ): Promise<StreamableFile> {
+    if (!(await this.attachments.exists(setId))) {
+      throw new NotFoundException("Attachment not found");
+    }
     const safeName = path.basename(name);
     const filePath = path.join(this.attachments.dir(setId), safeName);
     const stat = await fs.stat(filePath).catch(() => null);
@@ -210,9 +222,14 @@ export class TasksController {
     const meta = await this.attachments.list(setId);
     const mediaType =
       meta.find((a) => a.name === safeName)?.mediaType ?? "application/octet-stream";
+    const inline = INLINE_ATTACHMENT_TYPES.has(mediaType.toLowerCase());
+    // A raw non-ASCII / quote char in the header throws ERR_INVALID_CHAR: ASCII fallback + RFC 5987 name.
+    const ascii = safeName.replace(/[^\x20-\x7e]|["\\]/g, "_");
+    res.setHeader("Content-Security-Policy", "sandbox");
+    res.setHeader("X-Content-Type-Options", "nosniff");
     return new StreamableFile(createReadStream(filePath), {
       type: mediaType,
-      disposition: `inline; filename="${safeName}"`,
+      disposition: `${inline ? "inline" : "attachment"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(safeName)}`,
     });
   }
 

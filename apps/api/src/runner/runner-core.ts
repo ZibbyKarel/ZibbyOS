@@ -16,6 +16,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { type IntendedAction, IntendedActionSchema } from "@zibby/contracts";
 import { agentBaseEnv } from "../shared/agent-env";
+import { dataDir } from "../shared/data-dir";
 import { writeFileAtomic } from "../shared/file-storage";
 import type { ScopedLogger } from "../shared/logging/logger.service";
 import { spendsClaudeSubscription } from "./ai-engine";
@@ -102,6 +103,30 @@ export const INTENT_DIR_ENV = "ZIBBY_INTENT_DIR";
 export const FREE_DIRS_ENV = "ZIBBY_FREE_DIRS";
 
 /**
+ * Env listing (`path.delimiter`-separated) the data-dir directories that hold stored secrets:
+ * integration, MCP, AI-provider and project credentials, the `.secrets` bearers and the chat
+ * dir (live chat MCP bearers). The approval hook denies agent reads of them (audit leads 8/9).
+ */
+export const SECRET_DIRS_ENV = "ZIBBY_SECRET_DIRS";
+
+/**
+ * The resolved {@link SECRET_DIRS_ENV} list. Mirrors each store's own resolver
+ * (`resolveCredentialsDir`, `resolveMcpCredentialsDir`, `aiProvidersDir`,
+ * `resolveProjectSecretsDir`, `resolveChatDir`, the KB token file); the module files are not
+ * imported here, which would pull their Nest modules into the runner.
+ */
+export function storedSecretDirs(): string {
+  return [
+    process.env.CREDENTIALS_DIR ?? dataDir("credentials"),
+    process.env.MCP_CREDENTIALS_DIR ?? dataDir("mcp-credentials"),
+    process.env.AI_PROVIDERS_DIR ?? dataDir("ai-providers"),
+    process.env.PROJECT_SECRETS_DIR ?? dataDir("project-secrets"),
+    dataDir(".secrets"),
+    process.env.CHAT_DIR ?? dataDir("chat"),
+  ].join(path.delimiter);
+}
+
+/**
  * Env carrying a run's extra free-zone dirs (`path.delimiter`-separated). opencode has
  * no `--add-dir`, so its grants ride here and {@link freeDirs} folds them in.
  */
@@ -152,6 +177,7 @@ export function agentSpawnEnv(
     ...spec.env,
     [INTENT_DIR_ENV]: spec.cwd,
     [FREE_DIRS_ENV]: freeDirs(spec),
+    [SECRET_DIRS_ENV]: storedSecretDirs(),
   });
   if (spec.engine !== "opencode") return env;
   const claudePath = process.env.OPENCODE_CLAUDE_PATH ?? process.env.CLAUDE_BIN;

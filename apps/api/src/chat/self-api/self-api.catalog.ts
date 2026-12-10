@@ -190,8 +190,10 @@ export const SELF_API_ALLOWLIST: SelfApiAllowlist = {
   system: {
     getConfig: "read",
     // Whole-document PUT: the executor merges the chat's partial body onto the current config
-    // (omitted keys keep their value). Every runtime switch is chat-writable (operator, 2026-10-09).
-    putConfig: "write",
+    // (omitted keys keep their value). Every runtime switch is chat-writable (operator, 2026-10-09)
+    // except the persona: it becomes every chat turn's system prompt, the ungated interactive
+    // session's too, so a remote turn must not set it (security audit lead 10).
+    putConfig: { tier: "write", denyPaths: ["customPersonas", "chatPersona"] },
   },
   machine: { getMachineConfig: "read", updateMachineConfig: "write" },
 };

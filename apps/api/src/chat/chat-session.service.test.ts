@@ -2481,7 +2481,8 @@ describe("durable turns", () => {
       const q = await store.getQueue("c-q");
       expect(q.held).toBe(false);
       expect(q.queue).toMatchObject([{ turnId: second.turnId, profile: "interactive" }]);
-      expect(svc.spawns).toHaveLength(1);
+      // The first turn spawns after `send` resolves; wait for it instead of racing it.
+      await vi.waitFor(() => expect(svc.spawns).toHaveLength(1), { interval: 5 });
       const third = await send(svc, "tři");
       expect(third).toMatchObject({ queued: true, queuePosition: 2 });
     });

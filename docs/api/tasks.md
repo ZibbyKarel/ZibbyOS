@@ -752,6 +752,14 @@ by `attachmentSetId` server-side, so the composer keeps ONE pending set per draf
   limits count the whole set (413). Unknown set -> 404. Without the field a new set is created.
 - `DELETE /api/tasks/attachments/:setId/:name` drops one file (bytes + metadata) and returns the
   remaining files, so a file removed in the composer is genuinely not sent. Unknown set/file -> 404.
+- `GET /api/tasks/attachments/:setId/:name` streams the bytes behind the instance guard with
+  `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`. Only inert raster
+  images (`image/png`, `image/jpeg`, `image/gif`, `image/webp`) open inline; everything else,
+  SVG and PDF included, is `Content-Disposition: attachment`, so an uploaded HTML file never
+  runs on the API origin (security audit lead 16). The web links to it from `FilePreview`; it
+  never embeds it.
+- A set id must be one plain path segment: `.`, `..`, an empty id or one with `/`, `\` or NUL is
+  an unknown set (404 on the routes, `[]` from `list`), never a path outside the attachments root.
 - **Sent sets are immutable.** Both mutations answer 409 when any `AttachmentSetRefProvider` (chat
   transcript incl. queued turns, automations, roadmap) already references the set, so history is
   never rewritten. The composer drops its `attachmentSetId` on submit, so the next draft starts a
