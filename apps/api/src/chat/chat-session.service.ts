@@ -954,7 +954,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       interactive ? "bypassPermissions" : "auto",
     ];
     if (sessionId) args.push("--resume", sessionId);
-    args.push(...(await this.toolArgs(conversationId, teamId, turnToken)));
+    args.push(...(await this.toolArgs(conversationId, teamId, turnToken, text)));
     return args;
   }
 
@@ -1110,10 +1110,14 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     conversationId: string,
     teamId?: string,
     turnToken?: string,
+    text = "",
   ): Promise<string[]> {
+    // Signed-in service browsers the message mentions (by name, id or site), as on opencode.
+    const serviceBrowsers = await this.connectedServiceBrowsers(text);
     const config = {
       mcpServers: {
         ...this.mcpServers(conversationId, teamId, turnToken),
+        ...serviceBrowsers,
         // Headless browser the side panel mirrors live (todo 63); both engines (opencode: opencodeTurnServers).
         "zibby-browser": chatBrowserMcpServer(this.chatDir),
       },
@@ -1130,6 +1134,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         "mcp__zibby-kb__*",
         ...CHAT_SLACK_TOOLS,
         "mcp__zibby-browser__*",
+        ...Object.keys(serviceBrowsers).map((id) => `mcp__${id}__*`),
       ].join(","),
     ];
   }

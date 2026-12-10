@@ -14,6 +14,7 @@ import type { BridgeWidgetProps } from "./registry";
 
 const connect = vi.hoisted(() => vi.fn());
 const del = vi.hoisted(() => vi.fn());
+const claudeInUse = vi.hoisted(() => ({ value: false }));
 vi.mock("../../connected-services/queries", () => ({
   useConnectedServicesQuery: () => ({
     isPending: false,
@@ -27,6 +28,7 @@ vi.mock("../../connected-services/queries", () => ({
         iconUrl: "https://claude.ai/icon.png",
         profile: "claude",
         status: "connected",
+        ...(claudeInUse.value ? { profileInUse: true } : {}),
       },
       {
         id: "figma",
@@ -60,7 +62,18 @@ const props: BridgeWidgetProps = {
 };
 
 describe("ConnectedServicesWidget", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    claudeInUse.value = false;
+  });
+
+  it("says when a Chrome window holds the service's profile", () => {
+    claudeInUse.value = true;
+    renderWithProviders(<ConnectedServicesWidget {...props} />);
+    expect(screen.getAllByTestId(ConnectedServicesWidgetTestId.Status)[0]?.textContent).toContain(
+      "Profil je otevřený",
+    );
+  });
 
   it("renders a row per service with its status and reports the disconnected count as you", () => {
     renderWithProviders(<ConnectedServicesWidget {...props} />);

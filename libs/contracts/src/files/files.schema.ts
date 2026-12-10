@@ -47,3 +47,43 @@ export type RegisterFileBody = z.infer<typeof RegisterFileBodySchema>;
 
 export const RegisteredFileSchema = z.object({ fileId: ChatFileIdSchema, path: z.string() });
 export type RegisteredFile = z.infer<typeof RegisteredFileSchema>;
+
+/**
+ * `POST /api/folders/rename` — rename one entry within its own folder. `name` is a bare file
+ * name (no `/`, `\`, NUL, `.` / `..`, not empty); an existing target is a 409.
+ */
+export const RenameEntryBodySchema = z.object({
+  path: LocalPathSchema,
+  name: z.string().min(1).max(255),
+});
+export type RenameEntryBody = z.infer<typeof RenameEntryBodySchema>;
+
+export const RenamedEntrySchema = z.object({
+  /** Canonical absolute path the entry has now. */
+  path: z.string(),
+  name: z.string(),
+});
+export type RenamedEntry = z.infer<typeof RenamedEntrySchema>;
+
+/** Most sources one paste may carry. */
+export const MAX_PASTE_SOURCES = 200;
+
+/**
+ * `POST /api/folders/paste` — copy or move (cut + paste) `sources` into the folder
+ * `destination`. Folders go along recursively. A name that is already taken in the destination
+ * never overwrites: both modes take the next free name ("a copy.md", "a copy 2.md"). Moving
+ * an entry into the folder it already lives in is a no-op; moving / copying a folder into itself
+ * or one of its descendants is a 400.
+ */
+export const PasteBodySchema = z.object({
+  mode: z.enum(["copy", "move"]),
+  sources: z.array(LocalPathSchema).min(1).max(MAX_PASTE_SOURCES),
+  destination: LocalPathSchema,
+});
+export type PasteBody = z.infer<typeof PasteBodySchema>;
+
+export const PasteResultSchema = z.object({
+  /** One row per source (nested sources are folded into their ancestor and not listed). */
+  items: z.array(z.object({ from: z.string(), to: z.string() })),
+});
+export type PasteResult = z.infer<typeof PasteResultSchema>;

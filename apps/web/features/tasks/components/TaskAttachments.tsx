@@ -3,6 +3,7 @@ import type { Attachment } from "@zibby/contracts";
 import { DropZone, FilePreview, Stack, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { useDeleteTaskAttachmentMutation } from "../mutations/useDeleteTaskAttachmentMutation";
 import { useUploadTaskAttachmentsMutation } from "../mutations/useUploadTaskAttachmentsMutation";
 
 export interface TaskAttachmentSet {
@@ -18,19 +19,24 @@ export interface TaskAttachmentsProps {
 /**
  * Attach files to a task: drop/pick uploads immediately via
  * `useUploadTaskAttachmentsMutation`, then bubbles the resulting
- * `{ attachmentSetId, files }` up to the composer. v1 is a single-set model —
- * there's no merge, dropping a new batch or removing the existing one both
- * just replace the whole set.
+ * `{ attachmentSetId, files }` up to the composer. Dropping more files while some
+ * are attached ADDS them to the same pending set (the upload sends the current
+ * `attachmentSetId`, the API appends and returns the full list); removing a file
+ * deletes just that file from the set.
  */
 export function TaskAttachments({ value, onChange }: TaskAttachmentsProps) {
   const t = useTranslations("tasks.attachments");
   const upload = useUploadTaskAttachmentsMutation();
+  const removeUploaded = useDeleteTaskAttachmentMutation();
   const [error, setError] = useState<string | null>(null);
 
   async function handleDrop(files: File[]) {
     setError(null);
     try {
-      const set = await upload.mutateAsync(files);
+      const set = await upload.mutateAsync({
+        files,
+        attachmentSetId: value.attachmentSetId,
+      });
       onChange({ attachmentSetId: set.attachmentSetId, files: set.files });
     } catch {
       setError(t("error"));
@@ -41,8 +47,14 @@ export function TaskAttachments({ value, onChange }: TaskAttachmentsProps) {
     setError(t("error"));
   }
 
-  function handleRemove() {
-    onChange({ files: [] });
+  function handleRemove(name: string) {
+    const files = value.files.filter((f) => f.name !== name);
+    onChange(files.length > 0 ? { ...value, files } : { files: [] });
+    if (!value.attachmentSetId) return;
+    removeUploaded.mutate(
+      { attachmentSetId: value.attachmentSetId, name },
+      { onError: () => setError(t("error")) },
+    );
   }
 
   return (
@@ -76,7 +88,7 @@ export function TaskAttachments({ value, onChange }: TaskAttachmentsProps) {
               key={file.name}
               mediaType={file.mediaType}
               name={file.name}
-              onRemove={handleRemove}
+              onRemove={() => handleRemove(file.name)}
               size={file.size}
             />
           ))}

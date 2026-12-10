@@ -17,7 +17,43 @@ vi.mock("../mutations/useUploadTaskAttachmentsMutation", () => ({
   }),
 }));
 
+const deleteMutate = vi.fn();
+vi.mock("../mutations/useDeleteTaskAttachmentMutation", () => ({
+  useDeleteTaskAttachmentMutation: () => ({ mutate: deleteMutate, isPending: false }),
+}));
+
 describe("TaskAttachments", () => {
+  it("appends dropped files to the already attached set instead of replacing it", async () => {
+    mutateAsync.mockClear();
+    mutateAsync.mockResolvedValueOnce({
+      attachmentSetId: "set_1",
+      files: [
+        { name: "a.txt", size: 2 },
+        { name: "b.txt", size: 3 },
+      ],
+    });
+    const onChange = vi.fn();
+    renderWithProviders(
+      <TaskAttachments
+        onChange={onChange}
+        value={{ attachmentSetId: "set_1", files: [{ name: "a.txt", size: 2 }] }}
+      />,
+    );
+    const file = new File(["hey"], "b.txt", { type: "text/plain" });
+    await userEvent.upload(screen.getByTestId(DropZoneTestId.Input), file);
+
+    await waitFor(() => {
+      expect(mutateAsync).toHaveBeenCalledWith({ files: [file], attachmentSetId: "set_1" });
+      expect(onChange).toHaveBeenCalledWith({
+        attachmentSetId: "set_1",
+        files: [
+          { name: "a.txt", size: 2 },
+          { name: "b.txt", size: 3 },
+        ],
+      });
+    });
+  });
+
   it("uploads dropped files and reports the set; remove clears it", async () => {
     const onChange = vi.fn();
     const { rerender } = renderWithProviders(
@@ -52,5 +88,9 @@ describe("TaskAttachments", () => {
     await userEvent.click(screen.getByTestId(FilePreviewTestId.Remove));
 
     expect(onChange).toHaveBeenLastCalledWith({ files: [] });
+    expect(deleteMutate).toHaveBeenCalledWith(
+      { attachmentSetId: "set_1", name: "a.txt" },
+      expect.any(Object),
+    );
   });
 });

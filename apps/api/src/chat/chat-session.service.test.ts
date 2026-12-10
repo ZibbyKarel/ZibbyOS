@@ -295,6 +295,20 @@ describe("ChatSessionService", () => {
     expect(args).not.toContain("--resume");
   });
 
+  it("mounts the signed-in service browsers a message mentions on the Claude engine too", async () => {
+    const svc = new TestSession(store, events, []);
+    svc.serviceBrowsers = { "zibby-browser-printables": { type: "stdio", command: "x", args: [] } };
+    const args = await svc.buildArgs("otevři printables", null, "c1");
+    expect(svc.mentionText).toBe("otevři printables");
+    expect((args[args.indexOf("--allowedTools") + 1] ?? "").split(",")).toContain(
+      "mcp__zibby-browser-printables__*",
+    );
+    const file = args[args.indexOf("--mcp-config") + 1] ?? "";
+    const cfg = JSON.parse(await fs.readFile(file, "utf8"));
+    expect(Object.keys(cfg.mcpServers)).toContain("zibby-browser-printables");
+    expect(Object.keys(cfg.mcpServers)).toContain("zibby-browser");
+  });
+
   it("wires the zibby MCP tool server (--mcp-config file + --allowedTools), scoped to the conversation", async () => {
     const svc = new TestSession(
       store,

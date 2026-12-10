@@ -1,9 +1,14 @@
 import { apiClient } from "../../../state/api";
 import { selectApiResponseBody } from "../../../state/selectApiResponseBody";
 
+/** Prefix of every folder listing's cache key — invalidate it after a file operation. */
+export function getFolderQueryKeyPrefix() {
+  return ["files", "folder"] as const;
+}
+
 /** Cache key for one folder listing (`null` = the browse root, the home dir). */
 export function getFolderQueryKey(path: string | null) {
-  return ["files", "folder", path] as const;
+  return [...getFolderQueryKeyPrefix(), path] as const;
 }
 
 /**

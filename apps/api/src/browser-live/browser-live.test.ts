@@ -16,8 +16,10 @@ describe("liveBrowserArgs", () => {
   it("is headless, on the profile dir, with a CDP-port config", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "bl-"));
     const args = liveBrowserArgs(dir, "kdp");
-    expect(args.slice(0, 3)).toEqual(["--headless", "--user-data-dir", path.join(dir, "kdp")]);
-    const config = JSON.parse(readFileSync(args[4] as string, "utf8"));
+    // pinned to the same `chrome` channel Connect opens
+    expect(args.slice(0, 4)).toEqual(["--browser", "chrome", "--headless", "--user-data-dir"]);
+    expect(args[4]).toBe(path.join(dir, "kdp"));
+    const config = JSON.parse(readFileSync(args[6] as string, "utf8"));
     expect(config.browser.launchOptions.args).toEqual(["--remote-debugging-port=0"]);
   });
 

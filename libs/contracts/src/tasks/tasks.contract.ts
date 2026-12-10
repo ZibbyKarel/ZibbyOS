@@ -84,13 +84,31 @@ export const tasksContract = c.router(
       method: "POST",
       path: "/tasks/attachments",
       contentType: "multipart/form-data",
-      body: c.type<{ files: File[] }>(),
+      // `attachmentSetId` (a text field of the same multipart body) APPENDS the files to that
+      // still-pending set and returns the full list; omitted = a new set. A set already
+      // referenced by a sent message/task is immutable (409).
+      body: c.type<{ files: File[]; attachmentSetId?: string }>(),
       responses: {
         201: z.object({ attachmentSetId: z.string(), files: z.array(AttachmentSchema) }),
+        404: ErrorSchema,
+        409: ErrorSchema,
         413: ErrorSchema,
         422: ErrorSchema,
       },
-      summary: "Upload files as a durable attachment set a task can reference",
+      summary: "Upload files as a durable attachment set (or append to a pending one)",
+    },
+
+    deleteTaskAttachment: {
+      method: "DELETE",
+      path: "/tasks/attachments/:setId/:name",
+      pathParams: z.object({ setId: z.string(), name: z.string() }),
+      body: c.noBody(),
+      responses: {
+        200: z.object({ attachmentSetId: z.string(), files: z.array(AttachmentSchema) }),
+        404: ErrorSchema,
+        409: ErrorSchema,
+      },
+      summary: "Remove one file from a still-pending attachment set; returns the remaining files",
     },
 
     // ZB-04a §5. Declared BEFORE `getTask`'s `/tasks/:id` — @ts-rest/nest registers

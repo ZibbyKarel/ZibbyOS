@@ -11,8 +11,10 @@ import type {
 import { z } from "zod";
 import {
   SERVICE_BROWSER_PREFIX,
+  agentChromeArgs,
   liveBrowserArgs,
   playwrightMcpCommand,
+  profileInUse,
   serviceBrowserMcpServer,
 } from "../browser-live/browser-live";
 
@@ -23,7 +25,10 @@ export const BROWSER_PROFILES_DIR = Symbol("BROWSER_PROFILES_DIR");
 export const MCP_SERVERS_DIR = Symbol("MCP_SERVERS_DIR");
 export const CHROME_LAUNCHER = Symbol("CHROME_LAUNCHER");
 
-/** Opens plain system Chrome (not Playwright) with the given args. */
+/**
+ * Opens a headed Google Chrome with the given args: the same app and flags playwright-mcp's
+ * default `chrome` channel runs the agents on (see `agentChromeArgs`), not the default browser.
+ */
 export type ChromeLauncher = (args: string[]) => Promise<void>;
 
 /**
@@ -107,6 +112,18 @@ export function isNonAuthCookie(name: string): boolean {
 }
 
 /**
+ * The profile's cookie DB: `Default/Network/Cookies` (Chrome 96+, what the agents' Chrome writes),
+ * else the legacy `Default/Cookies`. Throws ENOENT when neither exists.
+ */
+async function cookieDb(profilePath: string): Promise<string> {
+  const modern = path.join(profilePath, "Default", "Network", "Cookies");
+  if (existsSync(modern)) return modern;
+  const legacy = path.join(profilePath, "Default", "Cookies");
+  await fs.access(legacy);
+  return legacy;
+}
+
+/**
  * True when the profile's cookie DB holds a persistent, unexpired auth cookie. With `authCookies`,
  * a listed name on the listed host or its subdomains. Without, any persistent unexpired cookie on
  * one of `hosts` (or a related domain) that is not a known analytics/consent/anti-bot cookie.
@@ -120,9 +137,8 @@ export async function isConnected(
   onError?: (error: unknown) => void,
   hosts: string[] = [],
 ): Promise<boolean> {
-  const db = path.join(profilePath, "Default", "Cookies");
   try {
-    await fs.access(db);
+    const db = await cookieDb(profilePath);
     // `?` and `#` would end the URI path early; escape them.
     const uri = `file:${db.replace(/%/g, "%25").replace(/\?/g, "%3f").replace(/#/g, "%23")}?immutable=1`;
     const { stdout } = await execFileP("/usr/bin/sqlite3", [
@@ -193,6 +209,13 @@ export async function readServiceDefinitions(
   return defs;
 }
 
+/** Hostnames of a service (`www.` dropped), so a message that pastes its URL mounts its browser. */
+function serviceHosts(def: ServiceDefinition): string[] {
+  return [def.loginUrl, def.landingUrl].map((u) =>
+    new URL(u).hostname.toLowerCase().replace(/^www\./, ""),
+  );
+}
+
 const connectedCheck = (
   def: ServiceDefinition,
   profilesDir: string,
@@ -223,7 +246,9 @@ export async function connectedServiceBrowsers(
     const defs = (await readServiceDefinitions(defsDir)).filter(
       (d) =>
         /^[A-Za-z0-9_-]+$/.test(d.id) &&
-        (text.includes(d.id.toLowerCase()) || text.includes(d.name.toLowerCase())),
+        (text.includes(d.id.toLowerCase()) ||
+          text.includes(d.name.toLowerCase()) ||
+          serviceHosts(d).some((h) => text.includes(h))),
     );
     const flags = await Promise.all(defs.map((d) => connectedCheck(d, profilesDir, now, onError)));
     return Object.fromEntries(
@@ -264,7 +289,13 @@ export class ConnectedServicesService {
     const connected = await connectedCheck(def, this.profilesDir, Date.now(), (error) =>
       this.logger.warn(`Cookie check failed for ${def.id}: ${String(error)}`),
     );
-    return { ...rest, authCookies, status: connected ? "connected" : "disconnected" };
+    return {
+      ...rest,
+      authCookies,
+      status: connected ? "connected" : "disconnected",
+      // only present when true (keeps the payload lean)
+      ...(profileInUse(path.resolve(this.profilesDir, def.profile)) ? { profileInUse: true } : {}),
+    };
   }
 
   async list(): Promise<ConnectedService[]> {
@@ -379,16 +410,11 @@ export class ConnectedServicesService {
     const connected = await connectedCheck(def, this.profilesDir, Date.now(), (error) =>
       this.logger.warn(`Connected check for ${def.id} failed: ${String(error)}`),
     );
-    // Same cookie-encryption key as the agents' Playwright Chrome (playwright-mcp launches
-    // with a mock keychain); with the real Keychain key the agents could not decrypt the login.
-    await this.launch([
-      "--use-mock-keychain",
-      "--password-store=basic",
-      "--no-first-run",
-      "--no-default-browser-check",
-      `--user-data-dir=${profilePath}`,
-      connected ? def.landingUrl : def.loginUrl,
-    ]);
+    // Same app, flags (mock keychain = same cookie-encryption key) and profile dir as the agents'
+    // `zibby-browser-<id>` / `playwright-<id>` (see `agentChromeArgs`). If an agent (or an earlier
+    // sign-in window) holds the profile, Chrome hands the URL to that window; `profileInUse` in the
+    // result tells the UI so.
+    await this.launch(agentChromeArgs(profilePath, connected ? def.landingUrl : def.loginUrl));
     return this.toService(def);
   }
 }

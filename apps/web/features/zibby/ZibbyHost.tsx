@@ -48,6 +48,7 @@ import { ZibbyHistory } from "./history/ZibbyHistory";
 import { readOrbOrigin } from "./hooks/orbOrigin";
 import { useOnline } from "./hooks/useOnline";
 import { useTransientFlag } from "./hooks/useTransientFlag";
+import { ZIBBY_PATH_MIME, parseDraggedPaths, pathAbout } from "./folderDrag";
 import { useWindowFileDrag } from "./hooks/useWindowFileDrag";
 import { type NewTaskPreset, useNewTaskRedirect } from "../tasks";
 import { useZibbyCreateTask } from "./hooks/useZibbyCreateTask";
@@ -382,6 +383,20 @@ export function ZibbyHost() {
   const onFilesDrop = useCallback((files: File[]) => {
     setInjectedFiles(files.slice(0, MAX_ATTACHED_FILES));
   }, []);
+
+  // A file / folder dragged out of the folder panel becomes the chat's "about" context: the
+  // agent is told the absolute paths (as data) and the context chip shows what is attached.
+  const onPathsDrop = useCallback(
+    (raw: string) => {
+      const dropped = parseDraggedPaths(raw);
+      if (dropped.length === 0) return;
+      setAbout((current) =>
+        pathAbout(current, dropped, (count) => t("folder.panel.count", { count })),
+      );
+      composerHandle.current?.focus();
+    },
+    [setAbout, t],
+  );
 
   // Where the orb flies from / back to: the header Zibby section's orb (measured whenever the open flag flips).
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -725,6 +740,7 @@ export function ZibbyHost() {
         />
       }
       dropActive={dragging}
+      dropDataType={ZIBBY_PATH_MIME}
       dropHint={t("drop.hint")}
       dropTitle={t("drop.title")}
       empty={empty}
@@ -777,6 +793,7 @@ export function ZibbyHost() {
           <span>{voice.transcript.final}</span>
         ) : undefined
       }
+      onDataDrop={onPathsDrop}
       onDragActiveChange={setDragging}
       onFilesDrop={onFilesDrop}
       onOpenChange={setDockOpen}

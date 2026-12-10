@@ -1499,8 +1499,8 @@
         "forward": "Forward",
         "up": "Up",
         "view": "View",
-        "viewList": "List",
-        "viewIcons": "Icons",
+        "viewList": "Show as list",
+        "viewIcons": "Show as icons",
         "name": "Name",
         "size": "Size",
         "modified": "Modified",
@@ -1514,7 +1514,19 @@
         "desktopOnly": "Opening in an app works only in the desktop app",
         "full": "Full screen",
         "backToChat": "Back to chat",
-        "close": "Close"
+        "close": "Close",
+        "cut": "Cut",
+        "copy": "Copy",
+        "paste": "Paste",
+        "pasteInto": "Paste into folder",
+        "rename": "Rename",
+        "renameField": "New name",
+        "copyPath": "Copy full path",
+        "pathCopied": "Path copied",
+        "pathCopyFailed": "Copy failed",
+        "renameExists": "An item with this name already exists",
+        "renameFailed": "Rename failed {reason}",
+        "pasteFailed": "Paste failed {reason}"
       }
     }
   },
@@ -4713,6 +4725,7 @@
         "connect": "Connect",
         "connecting": "Opening sign-in…",
         "signInHint": "Sign in in the Chrome window, then close it",
+        "inUse": "Profile is open in a Chrome window (close it before an agent uses the service)",
         "connectLabel": "Connect {name}",
         "editLabel": "Edit {name}",
         "deleteLabel": "Delete service {name}"

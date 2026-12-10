@@ -1,5 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,18 +30,28 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(tmp, { recursive: true, force: true }));
 
-function makeProfile(profile: string, rows: [string, string, number, number][]): string {
+/** `legacy` writes `Default/Cookies` (pre-Chrome 96); default is `Default/Network/Cookies`. */
+function makeProfile(
+  profile: string,
+  rows: [string, string, number, number][],
+  legacy = false,
+): string {
   const dir = path.join(tmp, "profiles", profile);
-  mkdirSync(path.join(dir, "Default"), { recursive: true });
+  const dbDir = legacy ? path.join(dir, "Default") : path.join(dir, "Default", "Network");
+  mkdirSync(dbDir, { recursive: true });
   const sql =
     "create table cookies(host_key text, name text, expires_utc integer, has_expires integer);" +
     rows.map(([h, n, e, x]) => `insert into cookies values('${h}','${n}',${e},${x});`).join("");
-  execFileSync("/usr/bin/sqlite3", [path.join(dir, "Default", "Cookies"), sql]);
+  execFileSync("/usr/bin/sqlite3", [path.join(dbDir, "Cookies"), sql]);
   return dir;
 }
 
 describe("isConnected", () => {
   const future = toChrome(NOW + 86_400_000);
+  it("reads the legacy Default/Cookies too", async () => {
+    const p = makeProfile("old", [[".amazon.com", "at-main", future, 1]], true);
+    expect(await isConnected(p, AUTH, NOW)).toBe(true);
+  });
   it("is connected for a persistent unexpired auth cookie", async () => {
     const p = makeProfile("a", [[".amazon.com", "at-main", future, 1]]);
     expect(await isConnected(p, AUTH, NOW)).toBe(true);
@@ -146,6 +164,21 @@ describe("connectedServiceBrowsers", () => {
     expect(args[args.indexOf("--user-data-dir") + 1]).toBe(path.resolve(tmp, "profiles", "shop"));
     expect(args).not.toContain("--allow-unrestricted-file-access");
   });
+  it("also mounts a service whose site the message mentions", async () => {
+    const defs = path.join(tmp, "defs3");
+    mkdirSync(defs, { recursive: true });
+    writeFileSync(path.join(defs, "shop.json"), JSON.stringify(defOf("shop")));
+    makeProfile("shop", [[".shop.example", "sid", future, 1]]);
+    const out = await connectedServiceBrowsers(
+      defs,
+      path.join(tmp, "profiles"),
+      tmp,
+      NOW,
+      undefined,
+      "podívej se na https://shop.example/orders",
+    );
+    expect(Object.keys(out)).toEqual(["zibby-browser-shop"]);
+  });
   it("mounts only services the message mentions (none for a plain greeting)", async () => {
     const defs = path.join(tmp, "defs2");
     mkdirSync(defs, { recursive: true });
@@ -230,6 +263,7 @@ describe("ConnectedServicesService", () => {
     expect(launch).toHaveBeenCalledWith([
       "--use-mock-keychain",
       "--password-store=basic",
+      "--disable-blink-features=AutomationControlled",
       "--no-first-run",
       "--no-default-browser-check",
       `--user-data-dir=${profile}`,
@@ -237,6 +271,7 @@ describe("ConnectedServicesService", () => {
     ]);
     expect(existsSync(profile)).toBe(true);
     expect(res.id).toBe("kdp");
+    expect(res.profileInUse).toBeUndefined();
   });
 
   it("connect opens the landing page in the service profile when already signed in", async () => {
@@ -246,6 +281,17 @@ describe("ConnectedServicesService", () => {
     const args = launch.mock.calls.at(-1)?.[0] as string[];
     expect(args.at(-1)).toBe(def.landingUrl);
     expect(args).toContain(`--user-data-dir=${path.join(tmp, "profiles", "kdp")}`);
+  });
+
+  it("connect reports a profile held by a live Chrome (SingletonLock)", async () => {
+    const { s } = svc();
+    const profile = path.join(tmp, "profiles", "kdp");
+    mkdirSync(profile, { recursive: true });
+    symlinkSync(`host-${process.pid}`, path.join(profile, "SingletonLock"));
+    expect((await s.connect("kdp")).profileInUse).toBe(true);
+    rmSync(path.join(profile, "SingletonLock"));
+    symlinkSync("host-2147483646", path.join(profile, "SingletonLock")); // stale lock
+    expect((await s.connect("kdp")).profileInUse).toBeUndefined();
   });
 
   it("connect rejects an unknown id", async () => {
@@ -276,6 +322,8 @@ describe("ConnectedServicesService", () => {
       grantOnly: true,
       // headless + live-view config; the Connect (login) flow stays a real headed window
       args: [
+        "--browser",
+        "chrome",
         "--headless",
         "--user-data-dir",
         path.join(tmp, "profiles", "sumava-shop"),

@@ -1,10 +1,16 @@
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { mkdir, readFile, readdir, realpath, stat } from "node:fs/promises";
+import { cp, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Injectable } from "@nestjs/common";
-import type { FolderEntry, FolderListing } from "@zibby/contracts";
+import type {
+  FolderEntry,
+  FolderListing,
+  PasteBody,
+  PasteResult,
+  RenamedEntry,
+} from "@zibby/contracts";
 import { protectedDirs } from "../chat/chat-gate.service";
 import { resolveClaudeLocations } from "../inventory/claude-locations";
 import { dataDir } from "../shared/data-dir";
@@ -43,6 +49,53 @@ export const MAX_FOLDER_ENTRIES = 2000;
 export type FolderResult =
   | { ok: true; listing: FolderListing }
   | { ok: false; reason: string; status: 403 | 404 };
+
+/** A file operation's outcome: its payload, or why it was refused (an HTTP-ish status). */
+export type OpResult<T> =
+  | ({ ok: true } & T)
+  | { ok: false; reason: string; status: 400 | 403 | 404 | 409 };
+
+/** Most "name copy N" candidates tried before giving up on a free name. */
+const MAX_FREE_NAME_TRIES = 1000;
+
+async function exists(p: string): Promise<boolean> {
+  return (await lstat(p).catch(() => null)) !== null;
+}
+
+/**
+ * The first name in `dir` that is not taken: `name`, else `base copy.ext`, `base copy 2.ext`, …
+ * (a folder has no extension — `docs copy`). Null when {@link MAX_FREE_NAME_TRIES} are taken.
+ */
+export async function freeName(dir: string, name: string, isDir: boolean): Promise<string | null> {
+  if (!(await exists(path.join(dir, name)))) return name;
+  const ext = isDir ? "" : path.extname(name);
+  const base = ext ? name.slice(0, -ext.length) : name;
+  for (let n = 1; n <= MAX_FREE_NAME_TRIES; n++) {
+    const candidate = `${base} copy${n === 1 ? "" : ` ${n}`}${ext}`;
+    if (!(await exists(path.join(dir, candidate)))) return candidate;
+  }
+  return null;
+}
+
+/** Why `name` cannot be one entry's file name, or null. */
+export function nameProblem(name: string): string | null {
+  if (name.length === 0) return "name is empty";
+  if (Buffer.byteLength(name) > 255) return "name is too long";
+  if (/[/\\\0]/.test(name)) return "name must not contain a path separator";
+  if (name === "." || name.includes("..")) return "name must not contain '..'";
+  return null;
+}
+
+/** `rename`, falling back to copy + delete across devices (EXDEV). */
+async function moveEntry(from: string, to: string): Promise<void> {
+  try {
+    await rename(from, to);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EXDEV") throw err;
+    await cp(from, to, { recursive: true, errorOnExist: true, force: false });
+    await rm(from, { recursive: true, force: true });
+  }
+}
 
 /** True when `p` is `root` itself or lies below it (trailing-separator compare). */
 function within(p: string, root: string): boolean {
@@ -239,6 +292,125 @@ export class ChatFilesService {
         truncated,
       },
     };
+  }
+
+  /**
+   * An existing file or folder the operator may touch: its realpath must pass {@link fileDenial}
+   * (so the home dir itself, anything outside it, hidden / protected / secret paths are refused
+   * 403) — the same confinement as {@link listFolder}.
+   */
+  private async checkEntry(
+    p: string,
+  ): Promise<OpResult<{ path: string; home: string; isDir: boolean }>> {
+    const home = realOrSelf(this.homeDir());
+    if (!path.isAbsolute(p)) return { ok: false, reason: "path is not absolute", status: 403 };
+    const real = await realpath(p).catch(() => null);
+    if (!real) return { ok: false, reason: "not found", status: 404 };
+    // The entry itself (a symlink stays the link: renaming/moving it must not touch its
+    // target elsewhere) — its parent resolved, its own name kept. Both it and what it points
+    // at must pass the confinement.
+    const parent = await realpath(path.dirname(p)).catch(() => null);
+    if (!parent) return { ok: false, reason: "not found", status: 404 };
+    const entry = path.join(parent, path.basename(p));
+    const roots = this.protectedRoots();
+    const denial = fileDenial(entry, home, roots) ?? fileDenial(real, home, roots);
+    if (denial) return { ok: false, reason: denial, status: 403 };
+    const st = await stat(real).catch(() => null);
+    if (!st || !(st.isFile() || st.isDirectory())) {
+      return { ok: false, reason: "not a file or folder", status: 404 };
+    }
+    const isLink = (await lstat(entry).catch(() => null))?.isSymbolicLink() ?? false;
+    return { ok: true, path: entry, home, isDir: st.isDirectory() && !isLink };
+  }
+
+  /**
+   * Rename one entry inside its own folder. `name` must be a bare file name; the new path must
+   * pass {@link fileDenial} too (no hidden / secret-looking names), and a taken name is a 409 —
+   * a rename never overwrites.
+   */
+  async renameEntry(p: string, rawName: string): Promise<OpResult<{ entry: RenamedEntry }>> {
+    const name = rawName.trim();
+    const problem = nameProblem(name);
+    if (problem) return { ok: false, reason: problem, status: 400 };
+    const src = await this.checkEntry(p);
+    if (!src.ok) return src;
+    const target = path.join(path.dirname(src.path), name);
+    if (target !== src.path) {
+      const denial = fileDenial(target, src.home, this.protectedRoots());
+      if (denial) return { ok: false, reason: `new name not allowed: ${denial}`, status: 403 };
+      // A case-only rename "taken" by the entry itself (case-insensitive fs) is fine.
+      // Only when the "taken" name really is this same entry (same inode) — on a
+      // case-sensitive fs `A` → `a` with a distinct `a` present must stay a 409.
+      const [srcSt, targetSt] = await Promise.all([
+        lstat(src.path).catch(() => null),
+        lstat(target).catch(() => null),
+      ]);
+      const sameEntry =
+        !!srcSt && !!targetSt && srcSt.ino === targetSt.ino && srcSt.dev === targetSt.dev;
+      if (targetSt && !sameEntry) {
+        return { ok: false, reason: "an entry with this name already exists", status: 409 };
+      }
+      try {
+        await rename(src.path, target);
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code ?? "error";
+        return { ok: false, reason: `rename failed (${code})`, status: 409 };
+      }
+    }
+    return { ok: true, entry: { path: target, name } };
+  }
+
+  /**
+   * Copy or move (cut + paste) `sources` into the folder `destination`, folders recursively.
+   * Everything is validated first (each source and the destination pass the same confinement as
+   * {@link listFolder}; a folder may not go into itself or a descendant), then applied in order.
+   * A taken name never overwrites: both modes take the next {@link freeName}. Moving an entry
+   * into the folder it already sits in changes nothing. A source nested inside another listed
+   * source travels with it and is not handled twice.
+   */
+  async paste(body: PasteBody): Promise<OpResult<{ result: PasteResult }>> {
+    const dest = await this.checkFolder(body.destination);
+    if (!dest.ok) return dest;
+    const found = new Map<string, { path: string; isDir: boolean }>();
+    for (const source of body.sources) {
+      const src = await this.checkEntry(source);
+      if (!src.ok) return src;
+      found.set(src.path, { path: src.path, isDir: src.isDir });
+    }
+    const all = [...found.values()];
+    const sources = all.filter(
+      (s) => !all.some((o) => o !== s && o.isDir && within(s.path, o.path)),
+    );
+    for (const s of sources) {
+      if (s.isDir && within(dest.path, s.path)) {
+        return { ok: false, reason: "cannot put a folder into itself", status: 400 };
+      }
+    }
+    const roots = this.protectedRoots();
+    const items: PasteResult["items"] = [];
+    for (const s of sources) {
+      if (body.mode === "move" && path.dirname(s.path) === dest.path) {
+        items.push({ from: s.path, to: s.path });
+        continue;
+      }
+      const name = await freeName(dest.path, path.basename(s.path), s.isDir);
+      if (!name) return { ok: false, reason: "no free name found", status: 409 };
+      const target = path.join(dest.path, name);
+      const denial = fileDenial(target, dest.home, roots);
+      if (denial) return { ok: false, reason: `target not allowed: ${denial}`, status: 403 };
+      try {
+        if (body.mode === "copy") {
+          await cp(s.path, target, { recursive: true, errorOnExist: true, force: false });
+        } else {
+          await moveEntry(s.path, target);
+        }
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code ?? "error";
+        return { ok: false, reason: `${body.mode} failed (${code})`, status: 409 };
+      }
+      items.push({ from: s.path, to: target });
+    }
+    return { ok: true, result: { items } };
   }
 
   private protectedRoots(): string[] {

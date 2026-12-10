@@ -1499,8 +1499,8 @@
         "forward": "Vpřed",
         "up": "Nahoru",
         "view": "Zobrazení",
-        "viewList": "Seznam",
-        "viewIcons": "Ikony",
+        "viewList": "Zobrazit jako seznam",
+        "viewIcons": "Zobrazit jako ikony",
         "name": "Název",
         "size": "Velikost",
         "modified": "Změněno",
@@ -1514,7 +1514,19 @@
         "desktopOnly": "Otevřít v aplikaci jde jen v desktopové aplikaci",
         "full": "Na celou obrazovku",
         "backToChat": "Zpět do chatu",
-        "close": "Zavřít"
+        "close": "Zavřít",
+        "cut": "Vyjmout",
+        "copy": "Kopírovat",
+        "paste": "Vložit",
+        "pasteInto": "Vložit do složky",
+        "rename": "Přejmenovat",
+        "renameField": "Nový název",
+        "copyPath": "Kopírovat celou cestu",
+        "pathCopied": "Cesta zkopírována",
+        "pathCopyFailed": "Kopírování se nezdařilo",
+        "renameExists": "Položka s tímto názvem už existuje",
+        "renameFailed": "Přejmenování se nezdařilo {reason}",
+        "pasteFailed": "Vložení se nezdařilo {reason}"
       }
     }
   },
@@ -4713,6 +4725,7 @@
         "connect": "Připojit",
         "connecting": "Otevírám přihlášení…",
         "signInHint": "Přihlaste se v okně Chrome a pak ho zavřete",
+        "inUse": "Profil je otevřený v okně Chrome (zavřete ho, než službu použije agent)",
         "connectLabel": "Připojit službu {name}",
         "editLabel": "Upravit službu {name}",
         "deleteLabel": "Smazat službu {name}"

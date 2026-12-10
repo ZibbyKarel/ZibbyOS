@@ -152,6 +152,35 @@ describe("ZibbyOverlay", () => {
     expect(onDragActiveChange).toHaveBeenLastCalledWith(false);
   });
 
+  it("accepts a custom drag type next to files and hands its payload to onDataDrop", () => {
+    const onFilesDrop = vi.fn();
+    const onDataDrop = vi.fn();
+    const onDragActiveChange = vi.fn();
+    const MIME = "application/x-test";
+    render(
+      <ZibbyOverlay
+        {...base({ dropDataType: MIME, onDataDrop, onFilesDrop, onDragActiveChange })}
+      />,
+    );
+    const root = screen.getByTestId(ZibbyOverlayTestId.Root);
+    const getData = (type: string) => (type === MIME ? "payload" : "");
+    fireEvent.dragEnter(root, { dataTransfer: { types: [MIME], files: [], getData } });
+    expect(onDragActiveChange).toHaveBeenCalledWith(true);
+    fireEvent.drop(root, { dataTransfer: { types: [MIME], files: [], getData } });
+    expect(onDataDrop).toHaveBeenCalledWith("payload");
+    expect(onFilesDrop).not.toHaveBeenCalled();
+    expect(onDragActiveChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("ignores the custom drag type when no dropDataType is set", () => {
+    const onDragActiveChange = vi.fn();
+    render(<ZibbyOverlay {...base({ onDragActiveChange })} />);
+    fireEvent.dragEnter(screen.getByTestId(ZibbyOverlayTestId.Root), {
+      dataTransfer: { types: ["application/x-test"], files: [] },
+    });
+    expect(onDragActiveChange).not.toHaveBeenCalled();
+  });
+
   it("renders the drop zone only when active", () => {
     const { rerender } = render(
       <ZibbyOverlay {...base({ dropTitle: "Drop", dropHint: "files" })} />,

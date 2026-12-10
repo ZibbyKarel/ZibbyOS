@@ -3,4 +3,4 @@ export {
   getChatFileTextQueryKey,
   useChatFileTextQuery,
 } from "./useChatFileTextQuery";
-export { getFolderQueryKey, useFolderQuery } from "./useFolderQuery";
+export { getFolderQueryKey, getFolderQueryKeyPrefix, useFolderQuery } from "./useFolderQuery";

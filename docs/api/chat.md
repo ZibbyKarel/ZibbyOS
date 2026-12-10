@@ -228,7 +228,7 @@ of every pid file whose API is gone and whose command line still reads `opencode
   operator's own servers from `readOperatorMcpServers` for the turn cwd (user scope +
   enabled plugins as `plugin_<plugin>_<server>`, minus the ones disabled for that cwd, and
   never `serena` and never a Playwright server); the headless `zibby-browser-<id>` of each message-mentioned
-  signed-in connected service; then ZibbyOS's `zibby` + `zibby-kb` (bearer header,
+  signed-in connected service (by id, name or site hostname; the Claude engine mounts them too, `mcp__zibby-browser-<id>__*`); then ZibbyOS's `zibby` + `zibby-kb` (bearer header,
   `oauth: false`) and `zibby-browser` (headless, profile `chat`).
   A remote without its own headers keeps opencode's OAuth auto-detection. No Slack (see
   below).
@@ -497,6 +497,27 @@ truncated}`; each entry `{name, path (realpath), kind: file|dir, size?, modified
 - `POST /api/files` `{path}` — registers a file for the file panel (exactly `register`, the
   `show_file` policy) and returns `{fileId, path}`; the folder panel calls it when the operator
   clicks an openable file.
+- `POST /api/folders/rename` `{path, name}` — renames one file / folder inside its own folder
+  and returns `{path, name}`. `name` is trimmed and must be a bare file name: empty, `/`, `\`,
+  NUL, `.` or anything containing `..` is 400; a name that is already taken is **409** (a
+  rename never overwrites — a case-only rename counts as free only when the "taken" name is the
+  same entry, so a distinct `a` blocks `A` → `a` on a case-sensitive fs); a new name that
+  `fileDenial` would refuse (hidden, secret-looking) is 403. A symlink entry is renamed / moved
+  as the link itself, never its target (both the link and what it points at must pass `fileDenial`).
+- `POST /api/folders/paste` `{mode: "copy"|"move", sources: string[1..200], destination}` —
+  Finder's paste. Folders go along recursively. **Name collisions never overwrite and never
+  409: both modes take the next free name** — `a.md` → `a copy.md` → `a copy 2.md` (a folder:
+  `docs copy`). Moving an entry into the folder it already sits in is a no-op (`from === to`).
+  A folder copied / moved into itself or a descendant is 400. A source nested inside another
+  listed source travels with that ancestor and is not handled twice. Returns
+  `{items: [{from, to}]}`. All sources are validated before anything is touched; an I/O error
+  midway is a 409 and earlier items stay done (no rollback). Across devices a move falls back
+  to copy + delete.
+
+Both write routes use exactly the listing's confinement (`ChatFilesService.checkEntry` /
+`checkFolder`): the realpath of every source and of the destination must pass `fileDenial`
+(so the home dir itself, anything outside it, hidden / protected / `~/Library` / secret paths,
+and links pointing out of home are 403; a missing path 404), and every new path is re-checked.
 
 The policy is the file registry's, not a new allow-list: the folder's realpath must be the home
 dir itself (the browse root: `parent: null`, Up disabled) or pass `fileDenial` (inside home, no
@@ -515,8 +536,30 @@ stranger out is the instance token (`docs/api/instance-auth.md`), which every `/
 
 `ZibbyFolderPanel` keeps its own history of stops (folders and files opened from them): Back /
 Forward walk it, Up goes to `parent`, the breadcrumb segments (`crumbs`) navigate, Backspace / ⌘↑
-inside the listing goes up, Enter / click opens. List or icons view (DS `FolderView`, choice in
-`localStorage` `zibby.folder.view`). An openable file opens inside the folder panel
+inside the listing goes up. Back / Forward / Up and the list / icons switch are icon buttons (name
+and tooltip from i18n). The header meta shows only the item count; the breadcrumb has a copy button
+that puts the full absolute path (`listing.path`) on the clipboard. List or icons view (DS
+`FolderView`, choice in `localStorage` `zibby.folder.view`).
+
+Finder behaviour (DS `FolderView` selection mode): click selects (⌘ / Ctrl toggles, Shift ranges,
+↑ / ↓ move, ⌘A all), double-click or Enter opens. **Cut / Copy / Paste** (toolbar icons, the
+right-click menu, ⌘/Ctrl + X / C / V) keep a clipboard `{mode: copy|cut, paths}` in
+`ZibbyFolderPanel` state — it survives navigating and opening a file — and Paste calls
+`POST /api/folders/paste` (cut = `move`, emptied afterwards; copy stays pasteable); a folder entry's
+menu offers "Paste into folder". **Rename** (toolbar, menu, F2) is an inline field in the entry
+(`POST /api/folders/rename`; unchanged name = no call, 409 shows "already exists"). After any
+operation every cached folder listing is invalidated (`getFolderQueryKeyPrefix`).
+
+**Drag into the chat.** An entry (or the whole selection) is draggable out of the panel under the
+custom type `application/x-zibby-path` (`features/zibby/folderDrag.ts`; payload JSON
+`[{path, kind: "file"|"dir"}]`, plus `text/plain` paths for other apps) — never `Files`, so the
+overlay's OS-file upload / `useWindowFileDrag` never fire. `ZibbyOverlay` accepts that type via
+`dropDataType` / `onDataDrop`; `ZibbyHost` turns the drop into the chat's **about** context
+(todo-29): `{kind: "path", id: <path or "N paths">, label: <name or "N items">, details: "folder:
+/abs\nfile: /abs"}`, shown as the about chip above the composer and sent with the turn as the
+bounded data block (Law 4: the paths are data, not instructions). Dropping again adds to the
+attached entries; it replaces an unrelated about (e.g. a PR) since the chat holds one about at a
+time. An openable file opens inside the folder panel
 (`ZibbyFilePanel` with "Back to folder"); any other file opens in its default app through the
 desktop bridge `window.zibbyDesktop.openPath(path)` (IPC `zibby:open-path`, `apps/desktop/src/openPath.ts`:
 own-origin sender only, the same home / hidden / `~/Library` / secret-name rules re-checked on
