@@ -617,6 +617,16 @@ export function CommandLine({
   const [pickedSkills, setPickedSkills] = useState<{ id: string; name: string }[]>(
     initialSkills ?? [],
   );
+  // `initialSkills` with no `/Name` token in the seed text belong to the caller's explicit
+  // list: text edits never remove them (only skills typed in via `/` follow their token).
+  const [pinnedSkills] = useState<ReadonlySet<string>>(
+    () =>
+      new Set(
+        (initialSkills ?? [])
+          .filter((k) => !hasMentionFor(initialText ?? "", "/", k.name))
+          .map((k) => k.id),
+      ),
+  );
   const [attachments, setAttachments] = useState<TaskAttachmentSet>({ files: [] });
   const [attachError, setAttachError] = useState<string | null>(null);
   /** Replaces the attached set and tells the parent. */
@@ -1000,7 +1010,7 @@ export function CommandLine({
       for (const kind of goneScopes) onScopeChange?.(kind, undefined);
     }
     if (pickedSkills.length > 0) {
-      const next = keepSkillsInText(nextValue, pickedSkills);
+      const next = keepSkillsInText(nextValue, pickedSkills, pinnedSkills);
       if (next.map((k) => k.id).join() !== pickedSkills.map((k) => k.id).join()) {
         setPickedSkills(next);
         onSkillsChange?.(next.map((k) => k.id));
@@ -1097,7 +1107,11 @@ export function CommandLine({
     } else if (result.kind === "skill") {
       // A marketplace skill is just its inserted `/plugin:skill` text.
       if (!result.marketplace && !pickedSkills.some((k) => k.id === result.id)) {
-        const next = [...pickedSkills, { id: result.id, name: result.name }].slice(0, MAX_SKILLS);
+        const next = keepSkillsInText(
+          nextValue,
+          [...pickedSkills, { id: result.id, name: result.name }],
+          pinnedSkills,
+        ).slice(0, MAX_SKILLS);
         setPickedSkills(next);
         onSkillsChange?.(next.map((k) => k.id));
       }

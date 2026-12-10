@@ -57,12 +57,23 @@ export function mentionRanges(
   return ranges;
 }
 
-/** Keeps only the skills whose `/Name` token is still in `text`, in their picked order. */
-export function keepSkillsInText<T extends { name: string }>(
+/**
+ * Reconciles the picked skills with the text: `pinned` skills (supplied by the caller, no
+ * `/Name` token of their own) are always kept, first and in their given order; the rest are
+ * dropped once their `/Name` token is gone and ordered by where their token appears.
+ */
+export function keepSkillsInText<T extends { id: string; name: string }>(
   text: string,
   skills: readonly T[],
+  pinned: ReadonlySet<string> = new Set(),
 ): T[] {
-  return skills.filter((k) => indexOfMention(text, "/", k.name) >= 0);
+  const kept = skills.filter((k) => pinned.has(k.id));
+  const owned = skills
+    .filter((k) => !pinned.has(k.id))
+    .map((k) => ({ k, at: indexOfMention(text, "/", k.name) }))
+    .filter((x) => x.at >= 0)
+    .sort((a, b) => a.at - b.at);
+  return [...kept, ...owned.map((x) => x.k)];
 }
 
 /** Index of the first `trigger+name` token (case-insensitive, whole name), or -1. */

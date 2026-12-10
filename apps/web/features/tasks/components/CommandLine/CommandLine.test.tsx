@@ -745,23 +745,43 @@ describe("CommandLine (Phase 118d generic composer)", () => {
       expect(onSkillsChange).toHaveBeenLastCalledWith([]);
     });
 
-    it("initialSkills whose token is missing from initialText is not prepended and drops on the first edit", async () => {
+    it("initialSkills without a token in initialText are kept across prompt edits", async () => {
       const onSkillsChange = vi.fn();
       const user = userEvent.setup();
       render(
         <CommandLine
           allowSkillMentions
           initialSkills={[{ id: "gone", name: "gone" }]}
-          initialText="/Old Name go"
+          initialText="do the thing"
           onSkillsChange={onSkillsChange}
           onSubmit={vi.fn()}
         />,
       );
       const input = screen.getByTestId(CommandLineTestId.Input);
-      expect(input).toHaveValue("/Old Name go");
       await user.type(input, "!");
-      expect(input).toHaveValue("/Old Name go!");
-      expect(onSkillsChange).toHaveBeenLastCalledWith([]);
+      expect(input).toHaveValue("do the thing!");
+      expect(onSkillsChange).not.toHaveBeenCalled();
+      await user.clear(input);
+      expect(onSkillsChange).not.toHaveBeenCalled();
+    });
+
+    it("keeps tokenless initial skills first and orders typed skills by token position; deleting a typed token drops only it", async () => {
+      const onSkillsChange = vi.fn();
+      const user = userEvent.setup();
+      render(
+        <CommandLine
+          allowSkillMentions
+          initialSkills={[{ id: "pinned", name: "pinned" }]}
+          onSkillsChange={onSkillsChange}
+          onSubmit={vi.fn()}
+        />,
+      );
+      const input = screen.getByTestId(CommandLineTestId.Input);
+      await user.type(input, "/");
+      await user.click(screen.getByTestId(`${CommandLineTestId.MentionItem}-skill-tdd`));
+      expect(onSkillsChange).toHaveBeenLastCalledWith(["pinned", "tdd"]);
+      await user.clear(input);
+      expect(onSkillsChange).toHaveBeenLastCalledWith(["pinned"]);
     });
 
     it("autoFocus={false} leaves focus alone on mount", () => {
