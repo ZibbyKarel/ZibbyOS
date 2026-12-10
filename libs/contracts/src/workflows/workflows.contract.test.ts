@@ -278,7 +278,7 @@ describe("agent phase custom prompt + skill", () => {
     WorkflowSchema.safeParse({ id: "w", phases: [ph], instructions: "x" });
 
   it("accepts prompt + skill on an agent phase", () => {
-    expect(parse({ ...agentPh, prompt: "Do it well.", skill: "security-audit" }).success).toBe(
+    expect(parse({ ...agentPh, prompt: "Do it well.", skills: ["security-audit"] }).success).toBe(
       true,
     );
   });
@@ -290,7 +290,7 @@ describe("agent phase custom prompt + skill", () => {
 
   it("rejects skill on a workflow phase", () => {
     const ph = { id: "s", type: "workflow", workflow: "c", consumes: "i", produces: "o" };
-    expect(parse({ ...ph, skill: "security-audit" }).success).toBe(false);
+    expect(parse({ ...ph, skills: ["security-audit"] }).success).toBe(false);
   });
 
   it("accepts reviewPacks on an agent phase and keeps it after the parse", () => {
@@ -404,7 +404,7 @@ describe("workflow phase type `parallel` (fan-out)", () => {
     ["thinking", "high"],
     ["commands", ["ls"]],
     ["prompt", "p"],
-    ["skill", "s"],
+    ["skills", ["s"]],
     ["reviewPacks", true],
     ["engine", "claude"],
     ["engineModel", "x/y"],

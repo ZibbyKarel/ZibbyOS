@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AvatarSchema, DiffFileSchema, IsoDateTimeSchema } from "../common.schema";
 import { AgentIdSchema } from "../agents/agent.schema";
+import { SkillIdSchema } from "../skills/skill.schema";
 import { AiEngineSchema } from "../ai-providers/ai-providers.schema";
 import { MakerRefSchema, VerifierSpecSchema } from "../loops/loop.schema";
 import { ProjectIdSchema } from "../projects/project.schema";
@@ -39,6 +40,8 @@ const taskTargetDisplayShape = {
 export const AgentTaskTargetSchema = z.object({
   kind: z.literal("agent"),
   id: AgentIdSchema,
+  /** Skills attached to this agent run; their bodies ride the task prompt in order. */
+  skills: z.array(SkillIdSchema).max(8).optional(),
   ...taskTargetDisplayShape,
 });
 

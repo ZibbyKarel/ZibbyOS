@@ -161,8 +161,8 @@ export const WorkflowPhaseSchema = z.object({
   qualify: z.boolean().optional(),
   /** Agent phase only: a step-specific brief appended to the stage task. */
   prompt: z.string().min(1).max(20_000).optional(),
-  /** Agent phase only: one skill (own or external) whose body rides the stage task. */
-  skill: SkillIdSchema.optional(),
+  /** Agent phase only: skills (own or external) whose bodies ride the stage task, injected in this order. */
+  skills: z.array(SkillIdSchema).max(8).optional(),
   /**
    * Agent phase only: stage the vault's review rule packs that match the run's
    * project/company (`knowledge/review-packs/*.md`) into the stage sandbox and tell
@@ -432,7 +432,7 @@ function refineWorkflow(p: z.infer<typeof WorkflowObject>, ctx: z.RefinementCtx)
         "model",
         "thinking",
         "prompt",
-        "skill",
+        "skills",
         "reviewPacks",
         "engine",
         "engineModel",
@@ -458,7 +458,7 @@ function refineWorkflow(p: z.infer<typeof WorkflowObject>, ctx: z.RefinementCtx)
         "thinking",
         "commands",
         "prompt",
-        "skill",
+        "skills",
         "reviewPacks",
         "engine",
         "engineModel",
@@ -490,7 +490,7 @@ function refineWorkflow(p: z.infer<typeof WorkflowObject>, ctx: z.RefinementCtx)
         "thinking",
         "commands",
         "prompt",
-        "skill",
+        "skills",
         "reviewPacks",
         "engine",
         "engineModel",
@@ -552,7 +552,7 @@ function refineWorkflow(p: z.infer<typeof WorkflowObject>, ctx: z.RefinementCtx)
         "thinking",
         "commands",
         "prompt",
-        "skill",
+        "skills",
         "reviewPacks",
         "engine",
         "engineModel",

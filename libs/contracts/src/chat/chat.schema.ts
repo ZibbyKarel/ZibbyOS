@@ -516,11 +516,11 @@ export const SendChatMessageBodySchema = z.object({
   /** TODO 13 — the `#`-tagged company for THIS turn; resolved and named in the prompt. */
   companyId: CompanyIdSchema.optional(),
   /**
-   * TODO 13 (ports PR #69) — the `/`-picked skill. Its instructions are appended to
+   * TODO 13 (ports PR #69) — the `/`-picked skills, in the order the operator typed them. Their instructions are appended to
    * `--append-system-prompt` after the governor (a chat turn runs `--tools ""`, so the
-   * prompt is the only mechanism). Unknown → 404 before anything is written.
+   * prompt is the only mechanism). Any unknown → 404 before anything is written.
    */
-  skillId: SkillIdSchema.optional(),
+  skillIds: z.array(SkillIdSchema).max(8).optional(),
   /** todo-29 — the thing the operator is talking about; rendered into the prompt as DATA. */
   about: ChatAboutSchema.optional(),
   /** todo-30 — the model to run this turn on; omitted → {@link DEFAULT_CHAT_MODEL}. */

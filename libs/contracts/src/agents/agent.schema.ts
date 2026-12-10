@@ -111,13 +111,13 @@ export const AgentSchema = z.object({
    */
   status: z.enum(["proposed", "active"]).optional(),
   /**
-   * Optional attribution to a department of the federation (NS2 F1a) — which
-   * department "owns" this agent for the Roster. Absent is a legitimate state for
+   * Optional attribution to departments of the federation (NS2 F1a) — which
+   * departments "own" this agent for the Roster. Absent is a legitimate state for
    * pre-F1 agents (backfilled by the owner-backfill sweep); write paths (create,
    * and updates that would clear it) require it once seeded — see
    * `agents.controller.ts`.
    */
-  department: DepartmentIdSchema.optional(),
+  departments: z.array(DepartmentIdSchema).optional(),
   instructions: z.string().min(1),
 });
 export type Agent = z.infer<typeof AgentSchema>;

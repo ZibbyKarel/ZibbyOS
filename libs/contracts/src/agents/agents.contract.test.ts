@@ -168,10 +168,10 @@ describe("agent schemas", () => {
   });
 
   it("accepts a valid department (NS2 F1a)", () => {
-    const parsed = AgentSchema.safeParse({ id: "a", instructions: "i", department: "dev" });
+    const parsed = AgentSchema.safeParse({ id: "a", instructions: "i", departments: ["dev"] });
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.department).toBe("dev");
+      expect(parsed.data.departments).toEqual(["dev"]);
     }
   });
 
@@ -179,7 +179,7 @@ describe("agent schemas", () => {
     const parsed = AgentSchema.safeParse({
       id: "a",
       instructions: "i",
-      department: "Not A Department",
+      departments: ["Not A Department"],
     });
     expect(parsed.success).toBe(false);
   });
@@ -188,7 +188,7 @@ describe("agent schemas", () => {
     const parsed = AgentSchema.safeParse({ id: "a", instructions: "i" });
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.department).toBeUndefined();
+      expect(parsed.data.departments).toBeUndefined();
     }
   });
 
