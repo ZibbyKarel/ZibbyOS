@@ -268,7 +268,7 @@ export class DayOverviewService {
       reminders: b?.reminders,
       goals: goals.length ? goals.map(goalData) : undefined,
       dailyNote: await note(date, 1500),
-      northStar: await note("north-star", 1500),
+      northStar: await note("NORTH-STAR", 1500),
     };
     return [
       SYSTEM_PROMPT,

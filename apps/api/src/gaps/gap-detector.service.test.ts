@@ -47,7 +47,7 @@ function makeService(
         id: "automation-gaps",
         title: "Automation Gaps",
         body: vaultBody,
-        tier: "memory",
+        tier: "knowledge",
       };
     }),
     updateNote: vi.fn(async () => ({}) as never),

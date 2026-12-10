@@ -4,7 +4,7 @@ import { placementFor, tierOfPath } from "./vault-layout";
 
 describe("placementFor", () => {
   const cases: Array<[Parameters<typeof placementFor>, string]> = [
-    [["memory", "north-star", {}], ""],
+    [["memory", "NORTH-STAR", {}], ""],
     [["daily", "2026-12-10", {}], path.join("raw", "daily")],
     [["daily", "briefing-2026-12-10", {}], path.join("raw", "daily")],
     [["knowledge", "x", { raw: true }], path.join("raw", "inbox")],
@@ -26,6 +26,7 @@ describe("placementFor", () => {
     [["knowledge", "acme-pack", { type: "review-pack" }], path.join("wiki", "review-packs")],
     [["knowledge", "self-knowledge", {}], path.join("wiki", "meta")],
     [["knowledge", "vault-log", {}], path.join("wiki", "meta")],
+    [["knowledge", "automation-gaps", {}], path.join("wiki", "meta")],
     [["knowledge", "source-ledger", {}], path.join("wiki", "meta")],
     [["knowledge", "anything-else", {}], path.join("wiki", "topics")],
   ];

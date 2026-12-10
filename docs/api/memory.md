@@ -23,7 +23,7 @@ The vault is called **mozek** (the brain) in prose, prompts and the cs UI; code 
 
 - `AGENTS.md` — operating schema for any agent in mozek (folder roles, access rules,
   machine-generated notes, how to find things); `CLAUDE.md` is a one-line shim to it.
-- `INDEX.md` — entry MOC: north-star, `knowledge-bases`, `zibby-index`, `slack-index`,
+- `INDEX.md` — entry MOC: `knowledge-bases`, `zibby-index`, `slack-index`,
   department MOCs, projects.
 - `wiki/meta/knowledge-bases.md` — the connected-KB registry (below).
 - `projects/ZibbyOS/features/` — future-idea notes (moved from the top-level `features/`;
@@ -184,7 +184,7 @@ the path they were delivered to.
 
 Called at the start of every run (fail-open — a vault outage never blocks a run):
 
-1. Loads the North Star note (`NORTH_STAR_ID` — `north-star`; absent is fine,
+1. Loads the North Star note (`NORTH_STAR_ID` — `NORTH-STAR`; absent is fine,
    `add` skips any note it can't read)
 2. Loads the self-knowledge note (`SELF_KNOWLEDGE_ID` — `self-knowledge`)
 3. Loads the learned review-rules notes — never term-matched, and deliberately

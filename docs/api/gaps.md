@@ -17,7 +17,7 @@ and drafts "I noticed X — automate it?" suggestions for the morning briefing.
    retries carry no flag and never count: they already run without the operator.
 2. Each summary is normalised (lowercase, punctuation→space, collapsed, capped 80 chars)
    and tallied. A normalised summary seen **≥ 3×** is an automation gap.
-3. The top 10 gaps are written to `vault/automation-gaps.md` as
+3. The top 10 gaps are written to `wiki/meta/automation-gaps.md` as
    `- [ ] You created N similar tasks ("…") — automate it?` bullets.
 4. The morning briefing reads the top 5 into its **"Gaps I noticed"** section
    (`Briefing.automationGaps`).

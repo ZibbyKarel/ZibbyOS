@@ -20,6 +20,7 @@ export const META_IDS: ReadonlySet<string> = new Set([
   "generated-artifacts",
   "source-ledger",
   "vault-location",
+  "automation-gaps",
 ]);
 
 /** True for a vault-relative path inside the quick-capture inbox (new or legacy `_raw/`). */

@@ -218,7 +218,12 @@ export class GapDetectorService {
     try {
       await this.vault.updateNote(NOTE_ID, { body });
     } catch {
-      await this.vault.createNote({ id: NOTE_ID, title: "Automation Gaps", tier: "memory", body });
+      await this.vault.createNote({
+        id: NOTE_ID,
+        title: "Automation Gaps",
+        tier: "knowledge",
+        body,
+      });
     }
   }
 }

@@ -78,7 +78,7 @@ describe("vault change log + updated stamp + lint", () => {
       `---\nupdated: 2026-10-01\ntags:\n${tags}\n---\n[[lonely]]\n`,
     );
     await writeRaw("daily/2020-01-01.md", "- old entry [[nowhere]]\n");
-    await writeRaw("north-star.md", "---\nupdated: 2026-10-01\n---\ngoals\n");
+    await writeRaw("NORTH-STAR.md", "---\nupdated: 2026-10-01\n---\ngoals\n");
     await writeRaw("INDEX.md", "---\nupdated: 2026-10-01\n---\nentry\n");
     await writeRaw("AGENTS.md", "---\nupdated: 2026-10-01\n---\nrules\n");
     const before = await fs.readFile(path.join(dir, "knowledge", "old.md"), "utf8");
@@ -96,7 +96,7 @@ describe("vault change log + updated stamp + lint", () => {
     expect(orphanSection).toContain("[[nostamp]]");
     expect(orphanSection).not.toContain("[[linked]]");
     expect(orphanSection).not.toContain("[[lonely]]");
-    expect(orphanSection).not.toContain("north-star");
+    expect(orphanSection).not.toContain("NORTH-STAR");
     expect(orphanSection).not.toContain("[[INDEX]]");
     expect(orphanSection).not.toContain("[[AGENTS]]");
     expect(orphanSection).not.toContain("hub-index");

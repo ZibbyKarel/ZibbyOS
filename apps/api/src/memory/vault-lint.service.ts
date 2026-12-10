@@ -17,7 +17,7 @@ const COMPACT_MIN_BODY = 600;
 const SLACK_DIGEST = /^slack-(\d{4}-\d{2}-\d{2})$/;
 /** Notes that are legitimately unlinked, or are machine-written. */
 const NOT_ORPHAN =
-  /^(north-star|self-knowledge|vault-log|vault-lint|source-ledger|INDEX|AGENTS|CLAUDE|knowledge-bases)/i;
+  /^(NORTH-STAR|self-knowledge|vault-log|vault-lint|source-ledger|INDEX|AGENTS|CLAUDE|knowledge-bases)/i;
 /** Sources (`raw/**`) are linked FROM wiki pages, they need no inbound links themselves. */
 const isRaw = (n: Note): boolean => /^raw[\\/]/.test(n.path);
 const MOC = /(^|[-_ ])(index|moc)$/i;

@@ -26,16 +26,14 @@ describe("VaultSeedService", () => {
     await new VaultSeedService(vault, departments).onModuleInit();
 
     const { nodes } = await vault.graph();
-    // 13 seeds + the vault-log note the writes create.
-    expect(nodes.length).toBe(14);
-    expect(nodes.map((n) => n.id)).toContain("north-star");
+    // 12 seeds + the vault-log note the writes create.
+    expect(nodes.length).toBe(13);
     expect(nodes.map((n) => n.id)).toContain("zibby-index");
     expect(nodes.map((n) => n.id)).toContain("department-dev-moc");
 
     const grounding = new GroundingService(vault);
-    const block = await grounding.compose({ task: "anything" });
+    const block = await grounding.compose({ task: "anything", department: "dev" });
     expect(block).not.toBe("");
-    expect(block).toContain("North Star");
   });
 
   it("a non-empty vault is a strict no-op (fresh-install semantics only)", async () => {
@@ -74,7 +72,7 @@ describe("VaultSeedService", () => {
     await expect(new VaultSeedService(vault, departments).onModuleInit()).resolves.toBeUndefined();
 
     const { nodes } = await vault.graph();
-    // 13 seeds attempted, the first one fails — 12 land (+ the vault-log note).
-    expect(nodes.length).toBe(13);
+    // 12 seeds attempted, the first one fails — 11 land (+ the vault-log note).
+    expect(nodes.length).toBe(12);
   });
 });

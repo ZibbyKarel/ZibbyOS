@@ -7,16 +7,15 @@ import { composeSeedNotes } from "./vault-seed.content";
 const ENTRY_POINT_RE = /(^|[-_ ])(index|moc)$/i;
 
 describe("composeSeedNotes", () => {
-  it("returns exactly 13 notes: North Star + root MOC + one shelf per registry department", () => {
+  it("returns exactly 12 notes: root MOC + one shelf per registry department", () => {
     const notes = composeSeedNotes(DEPARTMENTS);
-    expect(notes).toHaveLength(13);
-    expect(notes.map((n) => n.id)).toContain("north-star");
+    expect(notes).toHaveLength(12);
     expect(notes.map((n) => n.id)).toContain("zibby-index");
   });
 
   it("every shelf id matches the vault's entry-point (moc/index) regex", () => {
     const notes = composeSeedNotes(DEPARTMENTS);
-    const shelves = notes.filter((n) => n.id !== "north-star" && n.id !== "zibby-index");
+    const shelves = notes.filter((n) => n.id !== "zibby-index");
     expect(shelves).toHaveLength(DEPARTMENTS.length);
     for (const shelf of shelves) {
       expect(ENTRY_POINT_RE.test(shelf.id)).toBe(true);

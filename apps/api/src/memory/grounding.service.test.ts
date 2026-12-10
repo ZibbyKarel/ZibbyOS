@@ -194,7 +194,7 @@ describe("GroundingService.compose", () => {
 
   const seedFull = async (vault: VaultService): Promise<void> => {
     await vault.createNote({
-      id: "north-star",
+      id: "NORTH-STAR",
       tier: "memory",
       title: "North Star",
       body: "The mission.",
@@ -265,7 +265,7 @@ describe("GroundingService.compose", () => {
   it("never grounds on another project's notes, even on a term match (M7 isolation)", async () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
-        id: "north-star",
+        id: "NORTH-STAR",
         tier: "memory",
         title: "North Star",
         body: "Mission.",
@@ -303,7 +303,7 @@ describe("GroundingService.compose", () => {
     // be one too, exactly as real department/project MOCs link to one another.
     const made = await makeVault(async (vault) => {
       await vault.createNote({
-        id: "north-star",
+        id: "NORTH-STAR",
         tier: "memory",
         title: "North Star",
         body: "Mission.",
@@ -361,7 +361,7 @@ describe("GroundingService.compose", () => {
   it("F4b: composing the same fixture twice yields byte-identical blocks (determinism)", async () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
-        id: "north-star",
+        id: "NORTH-STAR",
         tier: "memory",
         title: "North Star",
         body: "Mission.",
@@ -390,7 +390,7 @@ describe("GroundingService.compose", () => {
   it("truncates an oversized note body with a marker", async () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
-        id: "north-star",
+        id: "NORTH-STAR",
         tier: "memory",
         title: "North Star",
         body: "x".repeat(5000),
@@ -426,7 +426,7 @@ describe("GroundingService.compose", () => {
   it("always grounds the self-knowledge note right after the North Star (Fáze 1)", async () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
-        id: "north-star",
+        id: "NORTH-STAR",
         tier: "memory",
         title: "North Star",
         body: "The mission.",
@@ -457,7 +457,7 @@ describe("GroundingService.compose", () => {
   it("fails open when the self-knowledge note is absent (never seeded yet)", async () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
-        id: "north-star",
+        id: "NORTH-STAR",
         tier: "memory",
         title: "North Star",
         body: "The mission.",
@@ -472,7 +472,7 @@ describe("GroundingService.compose", () => {
   it("F4a: compose with department includes the shelf between self-knowledge and term-matched MOCs", async () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
-        id: "north-star",
+        id: "NORTH-STAR",
         tier: "memory",
         title: "North Star",
         body: "The mission.",
@@ -516,7 +516,7 @@ describe("GroundingService.compose", () => {
   it("F4a: absent shelf note → composed block identical to no department", async () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
-        id: "north-star",
+        id: "NORTH-STAR",
         tier: "memory",
         title: "North Star",
         body: "The mission.",
@@ -550,7 +550,7 @@ describe("GroundingService.compose", () => {
   it("F8: a work compose (domain absent) never grounds a domain: personal note, even on a term match", async () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
-        id: "north-star",
+        id: "NORTH-STAR",
         tier: "memory",
         title: "North Star",
         body: "The mission.",
@@ -596,7 +596,7 @@ describe("GroundingService.compose", () => {
   it("F8: a personal-domain compose sees the personal note and grounds the Personal shelf", async () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
-        id: "north-star",
+        id: "NORTH-STAR",
         tier: "memory",
         title: "North Star",
         body: "The mission.",
@@ -702,7 +702,7 @@ describe("review rules grounding", () => {
   it("composes normally when neither project's rules note exists, without dropping other content", async () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
-        id: "north-star",
+        id: "NORTH-STAR",
         tier: "memory",
         title: "North Star",
         body: "The mission.",
@@ -795,7 +795,7 @@ describe("GroundingService — team knowledge base", () => {
       { "team-context.md": `# Team\nKB-MARKER ${big}`, "wiki/INDEX.md": `# Index\n${big}` },
       {
         vaultFiles: {
-          "north-star.md": `---\ntitle: North Star\n---\n${big}`,
+          "NORTH-STAR.md": `---\ntitle: North Star\n---\n${big}`,
           "knowledge/self-knowledge.md": `---\ntitle: Self\n---\n${big}`,
           "review-rules.md": `---\ntitle: Rules\n---\n${big}`,
           "projects/p1.md": `---\ntitle: P1\ntype: project\n---\n${big}`,
@@ -844,7 +844,7 @@ describe("GroundingService git host note", () => {
     const vault = new VaultService(dir);
     await vault.onModuleInit();
     const big = "x".repeat(2500);
-    for (const rel of ["north-star.md", "knowledge/self-knowledge.md", "projects/p1.md"]) {
+    for (const rel of ["NORTH-STAR.md", "knowledge/self-knowledge.md", "projects/p1.md"]) {
       await fs.mkdir(path.dirname(path.join(dir, rel)), { recursive: true });
       await fs.writeFile(path.join(dir, rel), `---\ntitle: ${rel}\n---\n${big}`);
     }
@@ -889,7 +889,7 @@ describe("GroundingService — Mozek → knowledge bases", () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "grounding-"));
     const vault = new VaultService(dir);
     await vault.onModuleInit();
-    await vault.createNote({ id: "north-star", tier: "knowledge", title: "North Star", body: "m" });
+    await vault.createNote({ id: "NORTH-STAR", tier: "knowledge", title: "North Star", body: "m" });
     const g = new GroundingService(vault, undefined, list as never);
     const out = await g.compose({ task: "x", ...(domain ? { domain } : {}) });
     await fs.rm(dir, { recursive: true, force: true });

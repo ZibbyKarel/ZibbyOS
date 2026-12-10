@@ -234,7 +234,7 @@ export default async function globalSetup(): Promise<void> {
     "---\ntitle: Memory\n---\nSee [[rohlik]] and [[zibby]].\n",
   );
   await fs.writeFile(
-    path.join(vault, "north-star.md"),
+    path.join(vault, "NORTH-STAR.md"),
     "---\ntitle: North Star\n---\nThe mission of ZIBBY.\n",
   );
   await fs.writeFile(

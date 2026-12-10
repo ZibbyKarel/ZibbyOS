@@ -12,7 +12,7 @@ import { KbRegistryService } from "./kb-registry.service";
 import { VaultService } from "./vault.service";
 
 /** Fixed id of the operator's mission note — always grounded first when present. */
-export const NORTH_STAR_ID = "north-star";
+export const NORTH_STAR_ID = "NORTH-STAR";
 
 /**
  * Fixed id of the machine-generated self-knowledge note (Fáze 1 — agents,
@@ -195,7 +195,7 @@ export class GroundingService {
           sections.push({ title: note.title, body: note.body ?? "" });
           return note;
         } catch {
-          // Missing note (e.g. no north-star seeded) — skip, never throw.
+          // Missing note (e.g. no NORTH-STAR note) — skip, never throw.
           return null;
         }
       };

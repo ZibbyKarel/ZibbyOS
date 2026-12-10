@@ -70,13 +70,16 @@ describe("Agent runs API (e2e)", () => {
         departments: ["dev"],
       })
       .expect(201);
-    // NS2 F4c: `app.init()` above already ran the empty-vault seeder, which
-    // creates its own "north-star" stub — so this fixture updates it (PATCH)
-    // rather than creating it, giving grounding a known body to inject.
+    // Grounding always loads the operator's NORTH-STAR note; create it with a known body.
     await request(app.getHttpServer())
-      .patch("/api/memory/notes/north-star")
-      .send({ title: "North Star", body: "The mission of ZIBBY." })
-      .expect(200);
+      .post("/api/memory/notes")
+      .send({
+        id: "NORTH-STAR",
+        tier: "memory",
+        title: "North Star",
+        body: "The mission of ZIBBY.",
+      })
+      .expect(201);
   });
 
   afterAll(async () => {
