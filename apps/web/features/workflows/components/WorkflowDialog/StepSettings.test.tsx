@@ -112,13 +112,13 @@ describe("StepSettings — agent prompt", () => {
     expect(node()).toMatchObject({ prompt: "/Test Driven go!", skills: ["tdd"] });
   });
 
-  it("an uninstalled skill never corrupts the saved prompt; the first edit drops it", async () => {
+  it("an uninstalled skill never corrupts the saved prompt and is kept (the list is the source of truth)", async () => {
     const user = userEvent.setup();
     const { node, input } = renderSteps([agentNode({ prompt: "/Old Name go", skills: ["gone"] })]);
     expect(input()).toHaveValue("/Old Name go");
     await user.type(input(), "!");
     expect(node()?.prompt).toBe("/Old Name go!");
-    expect(node()?.skills).toBeUndefined();
+    expect(node()?.skills).toEqual(["gone"]);
   });
 
   it("does not steal focus on mount", () => {
