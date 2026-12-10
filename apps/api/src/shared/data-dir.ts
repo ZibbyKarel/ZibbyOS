@@ -52,37 +52,48 @@ export function dataDir(...segments: string[]): string {
 }
 
 /**
- * Opt-in shared folder for recipes: `~/Documents/AI/ZibbyOS/recipes`, which iCloud
- * syncs across the operator's machines when "Desktop & Documents" is on.
+ * The default recipes checkout: `~/AI/ZibbyOS/recipes`, a clone of the private
+ * `zibby-recipes` git repo (which is also a Claude Code plugin).
  */
-export const ICLOUD_RECIPES_DIR = path.join(os.homedir(), "Documents", "AI", "ZibbyOS", "recipes");
+export const DEFAULT_RECIPES_DIR = path.join(os.homedir(), "AI", "ZibbyOS", "recipes");
+
+/** Recipe kinds that sit at the recipes root (shared with the Claude Code plugin layout). */
+const PLUGIN_KINDS = new Set(["agents", "skills"]);
 
 /**
  * Root of the recipes: operator-authored definitions (agents, workflows, skills,
  * automations, departments, teams, commands, hooks, mcp-servers, companies).
  * Runtime state (runs, activity, approvals, locks, ledgers, credentials) NEVER
- * goes here — iCloud has no cross-machine locking and makes conflict copies.
+ * goes here — it is a git checkout shared across machines.
  *
  * Order: `ZIBBY_RECIPES_DIR`; an explicit `ZIBBY_DATA_DIR` / VITEST (isolated
- * roots keep recipes inside their root); the iCloud folder if it exists
- * (opt-in: create it, a second Mac picks it up once iCloud syncs); else the
- * data root.
+ * roots keep recipes inside their root); `~/AI/ZibbyOS/recipes` if it is a
+ * directory; else the data root. Layout under the root: see {@link recipesDir}.
  */
 export function resolveRecipesRoot(): string {
   const explicit = process.env.ZIBBY_RECIPES_DIR;
   if (explicit) return path.resolve(explicit);
   if (process.env.ZIBBY_DATA_DIR || process.env.VITEST) return resolveDataRoot();
   try {
-    if (fs.statSync(ICLOUD_RECIPES_DIR).isDirectory()) return ICLOUD_RECIPES_DIR;
+    if (fs.statSync(DEFAULT_RECIPES_DIR).isDirectory()) return DEFAULT_RECIPES_DIR;
   } catch {
-    // not opted in
+    // no recipes checkout → data root
   }
   return resolveDataRoot();
 }
 
-/** Join sub-path segments onto the resolved recipes root. */
+/**
+ * Join sub-path segments onto the resolved recipes root. `agents` and `skills`
+ * live at `<root>/<kind>/…` (the Claude Code plugin layout); every other kind is
+ * ZibbyOS-only and lives at `<root>/zibbyos/<kind>/…`.
+ */
 export function recipesDir(...segments: string[]): string {
-  return path.join(resolveRecipesRoot(), ...segments);
+  const [kind, ...rest] = segments;
+  const root = resolveRecipesRoot();
+  if (kind === undefined) return root;
+  return PLUGIN_KINDS.has(kind)
+    ? path.join(root, kind, ...rest)
+    : path.join(root, "zibbyos", kind, ...rest);
 }
 
 /**

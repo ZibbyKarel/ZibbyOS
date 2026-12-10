@@ -3,7 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  ICLOUD_RECIPES_DIR,
+  DEFAULT_RECIPES_DIR,
   dataDir,
   defaultCloneRoot,
   installRoot,
@@ -176,26 +176,30 @@ describe("resolveRecipesRoot", () => {
     vi.mocked(fs.statSync).mockReset();
   });
 
-  it("ZIBBY_RECIPES_DIR wins", () => {
+  it("ZIBBY_RECIPES_DIR wins; agents/skills at the root, the rest under zibbyos/", () => {
     process.env.ZIBBY_RECIPES_DIR = "/tmp/r";
     expect(resolveRecipesRoot()).toBe("/tmp/r");
     expect(recipesDir("agents")).toBe("/tmp/r/agents");
+    expect(recipesDir("skills", "x")).toBe("/tmp/r/skills/x");
+    expect(recipesDir("workflows")).toBe("/tmp/r/zibbyos/workflows");
+    expect(recipesDir("mcp-servers")).toBe("/tmp/r/zibbyos/mcp-servers");
   });
 
-  it("ZIBBY_DATA_DIR keeps recipes in the data root even if the iCloud dir exists", () => {
+  it("ZIBBY_DATA_DIR keeps recipes in the data root even if the default dir exists", () => {
     delete process.env.ZIBBY_RECIPES_DIR;
     process.env.ZIBBY_DATA_DIR = "/tmp/d";
     vi.mocked(fs.statSync).mockReturnValue({ isDirectory: () => true } as fs.Stats);
     expect(resolveRecipesRoot()).toBe("/tmp/d");
+    expect(recipesDir("workflows")).toBe("/tmp/d/zibbyos/workflows");
   });
 
-  it("uses the iCloud dir when it exists, else the live data root", () => {
+  it("uses ~/AI/ZibbyOS/recipes when it is a directory, else the live data root", () => {
     delete process.env.ZIBBY_RECIPES_DIR;
     delete process.env.ZIBBY_DATA_DIR;
     delete process.env.VITEST;
     const stat = vi.mocked(fs.statSync);
     stat.mockReturnValue({ isDirectory: () => true } as fs.Stats);
-    expect(resolveRecipesRoot()).toBe(ICLOUD_RECIPES_DIR);
+    expect(resolveRecipesRoot()).toBe(DEFAULT_RECIPES_DIR);
     stat.mockImplementation(() => {
       throw new Error("ENOENT");
     });
