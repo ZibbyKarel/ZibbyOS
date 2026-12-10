@@ -17,7 +17,9 @@ const COMPACT_MIN_BODY = 600;
 const SLACK_DIGEST = /^slack-(\d{4}-\d{2}-\d{2})$/;
 /** Notes that are legitimately unlinked, or are machine-written. */
 const NOT_ORPHAN =
-  /^(north-star|self-knowledge|vault-log|vault-lint|INDEX|AGENTS|CLAUDE|knowledge-bases)/i;
+  /^(north-star|self-knowledge|vault-log|vault-lint|source-ledger|INDEX|AGENTS|CLAUDE|knowledge-bases)/i;
+/** Sources (`raw/**`) are linked FROM wiki pages, they need no inbound links themselves. */
+const isRaw = (n: Note): boolean => /^raw[\\/]/.test(n.path);
 const MOC = /(^|[-_ ])(index|moc)$/i;
 
 export interface VaultLintResult {
@@ -80,7 +82,7 @@ function updatedOf(fm: Record<string, unknown>): string | undefined {
 const list = (items: string[]): string => (items.length ? items.join("\n") : "- none");
 
 /**
- * Vault health check; writes `knowledge/vault-lint.md`. Only other write: Slack digests
+ * Vault health check; writes `vault-lint` (wiki/meta). Only other write: Slack digests
  * older than 30 days are compacted in place (never deleted, id kept).
  */
 @Injectable()
@@ -173,7 +175,13 @@ export function lint(notes: Note[], now: Date): Report {
   }
   for (const n of notes) {
     for (const t of n.links) if (!ids.has(t)) r.broken.push(`- [[${n.id}]] → \`${t}\``);
-    if (n.tier !== "daily" && !NOT_ORPHAN.test(n.id) && !MOC.test(n.id) && !inbound.has(n.id)) {
+    if (
+      n.tier !== "daily" &&
+      !isRaw(n) &&
+      !NOT_ORPHAN.test(n.id) &&
+      !MOC.test(n.id) &&
+      !inbound.has(n.id)
+    ) {
       r.orphans.push(`- [[${n.id}]]`);
     }
     if (n.tier === "daily") continue;

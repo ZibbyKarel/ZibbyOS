@@ -143,6 +143,16 @@ describe("AutomationsStorageService", () => {
     expect(seeded.trigger).toEqual({ type: "cron", expr: "0 22 * * *" });
   });
 
+  it("seeds the vault-ingest (04:00) and vault-prune (monthly 04:30) system automations", async () => {
+    const ingest = await service.get("vault-ingest");
+    expect(ingest.target).toEqual({ type: "vault-ingest" });
+    expect(ingest.trigger).toEqual({ type: "cron", expr: "0 4 * * *" });
+    const prune = await service.get("vault-prune");
+    expect(prune.target).toEqual({ type: "vault-prune" });
+    expect(prune.trigger).toEqual({ type: "cron", expr: "30 4 1 * *" });
+    expect(prune.system).toBe(true);
+  });
+
   it("seeds gap-detect enabled for a new install, but never rewrites a stored enabled", async () => {
     expect((await service.get("gap-detect")).enabled).toBe(true);
     await service.update("gap-detect", { enabled: false });

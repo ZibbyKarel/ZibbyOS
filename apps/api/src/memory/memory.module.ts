@@ -25,8 +25,11 @@ import { KbRegistryService } from "./kb-registry.service";
 import { MemoryController } from "./memory.controller";
 import { MemoryImportService } from "./memory-import.service";
 import { TodoModule } from "../todo/todo.module";
+import { VaultLayoutMigrationService } from "./vault-layout-migration.service";
 import { VaultSeedService } from "./vault-seed.service";
+import { VaultIngestService } from "./vault-ingest.service";
 import { VaultLintService } from "./vault-lint.service";
+import { VaultPruneService } from "./vault-prune.service";
 import { VAULT_DIR, VaultService } from "./vault.service";
 
 /**
@@ -70,6 +73,8 @@ export { resolveVaultDir };
     { provide: VAULT_DIR, useFactory: resolveVaultDir },
     VaultService,
     VaultLintService,
+    VaultIngestService,
+    VaultPruneService,
     KbRegistryService,
     // Stateless; re-provided here (MemoryDistillerModule imports this module) for lint compaction.
     ClaudeCliDistiller,
@@ -77,6 +82,7 @@ export { resolveVaultDir };
     GroundingService,
     // Fresh-install seeding (F4c) — MemoryModule only, see VaultSeedService's doc.
     VaultSeedService,
+    VaultLayoutMigrationService,
     { provide: PROJECTS_DIR, useFactory: () => process.env.PROJECTS_DIR ?? dataDir("projects") },
     ProjectsStorageService,
     {
@@ -99,6 +105,8 @@ export { resolveVaultDir };
   exports: [
     VaultService,
     VaultLintService,
+    VaultIngestService,
+    VaultPruneService,
     KbRegistryService,
     MemoryImportService,
     GroundingService,

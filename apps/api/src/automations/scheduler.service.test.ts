@@ -119,6 +119,8 @@ function makeService(opts: {
   externalSkills?: { syncAll: ReturnType<typeof vi.fn> };
   gaps?: { detect: ReturnType<typeof vi.fn> };
   slackDigest?: { run: ReturnType<typeof vi.fn> };
+  vaultIngest?: { run: ReturnType<typeof vi.fn> };
+  vaultPrune?: { run: ReturnType<typeof vi.fn> };
   fires?: AutomationFiresStore | FakeFires;
   /** Several automations (recovery tests); `markFired` then really stamps `lastFiredAt`. */
   automations?: Automation[];
@@ -181,6 +183,8 @@ function makeService(opts: {
       reconcile: vi.fn(async () => {}),
     }) as never,
     (opts.slackDigest ?? { run: vi.fn(async () => "slack-digest:empty") }) as never,
+    (opts.vaultIngest ?? { run: vi.fn(async () => "vault-ingest:empty") }) as never,
+    (opts.vaultPrune ?? { run: vi.fn(async () => "vault-prune:0/0") }) as never,
     { read: async () => ({ companies: opts.companies }) } as never,
     opts.heartbeat as never,
   );
@@ -827,6 +831,36 @@ describe("SchedulerService — dispatch (slack-digest case)", () => {
     });
     const { service } = makeService({ automation: automation(), slackDigest: { run } });
     expect(await service.trigger("slack-digest")).toBe("slack-digest:error");
+  });
+});
+
+describe("SchedulerService — dispatch (vault-ingest / vault-prune cases)", () => {
+  const automation = (type: "vault-ingest" | "vault-prune"): Automation => ({
+    id: type,
+    name: type,
+    trigger: { type: "cron", expr: "0 4 * * *" },
+    target: { type },
+    enabled: true,
+    system: true,
+  });
+
+  it("dispatches to the services and returns their refs", async () => {
+    const ingest = vi.fn(async () => "vault-ingest:2/5");
+    const prune = vi.fn(async () => "vault-prune:3/7");
+    const a = makeService({ automation: automation("vault-ingest"), vaultIngest: { run: ingest } });
+    expect(await a.service.trigger("vault-ingest")).toBe("vault-ingest:2/5");
+    const b = makeService({ automation: automation("vault-prune"), vaultPrune: { run: prune } });
+    expect(await b.service.trigger("vault-prune")).toBe("vault-prune:3/7");
+  });
+
+  it("is fail-open when a service throws", async () => {
+    const run = vi.fn(async () => {
+      throw new Error("boom");
+    });
+    const a = makeService({ automation: automation("vault-ingest"), vaultIngest: { run } });
+    expect(await a.service.trigger("vault-ingest")).toBe("vault-ingest:error");
+    const b = makeService({ automation: automation("vault-prune"), vaultPrune: { run } });
+    expect(await b.service.trigger("vault-prune")).toBe("vault-prune:error");
   });
 });
 

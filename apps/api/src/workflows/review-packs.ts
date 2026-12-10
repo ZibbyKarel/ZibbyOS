@@ -4,7 +4,9 @@ import { Logger } from "@nestjs/common";
 import matter from "gray-matter";
 
 /** Vault folder (non-recursive) holding the hand-curated review rule packs. */
-export const REVIEW_PACKS_DIR = path.join("knowledge", "review-packs");
+export const REVIEW_PACKS_DIR = path.join("wiki", "review-packs");
+/** Pre-`wiki/` location, read when the new folder does not exist yet. */
+const LEGACY_REVIEW_PACKS_DIR = path.join("knowledge", "review-packs");
 /** Stage-sandbox folder the matching packs are copied into. */
 export const REVIEW_RULES_DIR = "review-rules";
 
@@ -83,7 +85,7 @@ const cell = (s: string | undefined): string =>
   (s ?? "").replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
 
 /**
- * Copy the packs matching this run from `<vaultDir>/knowledge/review-packs/` into
+ * Copy the packs matching this run from `<vaultDir>/wiki/review-packs/` (legacy `knowledge/review-packs/`) into
  * `<stageDir>/review-rules/`: one `<lane>.md` per lane (pack body only — two packs on
  * the same lane, e.g. company-wide + project, are appended into one file), an
  * `INDEX.md` table and the `offered.json` audit manifest. A previous copy is removed
@@ -97,8 +99,12 @@ export async function stageReviewPacks(opts: {
   companyId?: string;
 }): Promise<{ dirAbs: string; packs: ReviewPack[] } | null> {
   try {
-    const src = path.join(opts.vaultDir, REVIEW_PACKS_DIR);
-    const names = await fs.readdir(src).catch(() => null);
+    let src = path.join(opts.vaultDir, REVIEW_PACKS_DIR);
+    let names = await fs.readdir(src).catch(() => null);
+    if (!names) {
+      src = path.join(opts.vaultDir, LEGACY_REVIEW_PACKS_DIR);
+      names = await fs.readdir(src).catch(() => null);
+    }
     if (!names) return null;
     const all: ReviewPack[] = [];
     for (const name of names.filter((n) => n.endsWith(".md"))) {

@@ -45,7 +45,7 @@ describe("KnowledgeBaseRegistrySchema", () => {
 describe("KbRegistryService", () => {
   let dir: string;
   let service: KbRegistryService;
-  const file = () => path.join(dir, "knowledge", `${KB_REGISTRY_ID}.md`);
+  const file = () => path.join(dir, "wiki", "meta", `${KB_REGISTRY_ID}.md`);
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "zibby-kb-registry-"));

@@ -26,7 +26,7 @@ const TERMINAL_AGENT = new Set<AgentRun["status"]>(["done", "error", "interrupte
 const TERMINAL_WORKFLOW = new Set<WorkflowRun["status"]>(["done", "failed"]);
 
 /**
- * Writes a durable trace of every finished run into the vault's episodic `daily/`
+ * Writes a durable trace of every finished run into the vault's episodic `raw/daily/`
  * note (Phase 4): the second half of the run lifecycle (ground → work → **record**).
  * Mirrors {@link TaskSchedulerService}'s outcome write-back — subscribe to both
  * runners on init, sweep their lists on bootstrap (a run that finished across a

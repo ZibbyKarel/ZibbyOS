@@ -357,7 +357,7 @@ way grounding writes context _in_).
 2. Uses a cheap model (`ClaudeCliDistiller`, haiku, VITEST-guarded, fail-open) to
    pull **durable learnings** out of the run's artifacts (not a per-run
    changelog);
-3. Writes a single nightly digest `distilled-<date>` into `knowledge/`, links it
+3. Writes a single nightly digest `distilled-<date>` into `raw/runs/`, links it
    from the affected projects' MOCs, and adds a pointer to the daily note;
 4. Marks processed runs (only after writing — at-least-once, a duplicate line
    beats a lost learning). `distill()` **never throws** — a scheduler tick must
@@ -396,7 +396,7 @@ tools explicitly. Timeout 10 min.
 Result: `NO_ACTIVITY` → nothing written (`slack-digest:empty`); a non-zero exit,
 timeout, empty output or output not starting with `# Slack` → nothing written, a warning
 (`slack-digest:error`; a missing skill is the same). Otherwise the digest is stored as
-`knowledge/slack-<date>.md` (title `Slack <date>`, tag `slack`; a re-run replaces it) and
+`raw/slack/slack-<date>.md` (title `Slack <date>`, tag `slack`; a re-run replaces it) and
 the MOC `slack-index` gets one line per day, newest first
 (`- [[slack-<date>]] — <first sentence of "## Přehled">`; a re-run replaces that day's
 line). Fail-open: the service never throws.

@@ -48,6 +48,9 @@ export const MEMORY_DISTILL_AUTOMATION_ID = "memory-distill";
 export const SELF_KNOWLEDGE_AUTOMATION_ID = "self-knowledge-refresh";
 /** Stable id of the nightly vault-lint system automation. */
 export const VAULT_LINT_AUTOMATION_ID = "vault-lint";
+/** Stable ids of the nightly raw→wiki ingest and the monthly raw/ prune. */
+export const VAULT_INGEST_AUTOMATION_ID = "vault-ingest";
+export const VAULT_PRUNE_AUTOMATION_ID = "vault-prune";
 /** Stable id of the evening Slack-digest system automation. */
 export const SLACK_DIGEST_AUTOMATION_ID = "slack-digest";
 /** Stable id of the weekly Security security-scan system automation (F5a). */
@@ -155,6 +158,26 @@ export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
       "Noční kontrola vaultu: rozbité odkazy, osiřelé a zastaralé poznámky, bujení tagů. Slack souhrny starší 30 dní zhustí na krátké shrnutí.",
     trigger: { type: "cron", expr: "30 3 * * *" },
     target: { type: "vault-lint" },
+    enabled: true,
+    system: true,
+  },
+  {
+    id: VAULT_INGEST_AUTOMATION_ID,
+    name: "Ingest do wiki",
+    description:
+      "Každou noc vydestiluje nové surové poznámky (Slack souhrny, distilled běhy, reporty, briefingy) do stránek wiki/topics a ke každé uchová odkazy na zdroje.",
+    trigger: { type: "cron", expr: "0 4 * * *" },
+    target: { type: "vault-ingest" },
+    enabled: true,
+    system: true,
+  },
+  {
+    id: VAULT_PRUNE_AUTOMATION_ID,
+    name: "Úklid mozku",
+    description:
+      "Měsíčně smaže staré surové poznámky (už zpracované do wiki); odkazy na původní zdroje zůstanou v source-ledger.",
+    trigger: { type: "cron", expr: "30 4 1 * *" },
+    target: { type: "vault-prune" },
     enabled: true,
     system: true,
   },

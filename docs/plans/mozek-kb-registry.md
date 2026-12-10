@@ -1,5 +1,7 @@
 # Mozek + KB registry — design (2026-11-17)
 
+Superseded layout: see mozek-raw-wiki.md
+
 Operator goal: the vault is called **mozek** (the brain) everywhere, ZibbyOS knows that from
 the first token of every run/chat, and connected knowledge bases (team KBs) are found by
 walking the brain: brain index → `knowledge-bases` registry → KB root index → article.

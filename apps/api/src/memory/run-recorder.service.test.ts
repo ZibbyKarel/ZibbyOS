@@ -40,7 +40,7 @@ describe("RunRecorderService", () => {
 
   /** Read today's daily note body (the single file the recorder appends to). */
   async function readDaily(): Promise<string> {
-    const dailyDir = path.join(vaultDir, "daily");
+    const dailyDir = path.join(vaultDir, "raw", "daily");
     const files = await fs.readdir(dailyDir).catch(() => []);
     if (files.length === 0) return "";
     return fs.readFile(path.join(dailyDir, files[0] as string), "utf8");

@@ -33,6 +33,8 @@ describe("automationsContract", () => {
     expect(automationTakesPrompt({ type: "slack-digest" })).toBe(true);
     expect(automationTakesPrompt({ type: "briefing" })).toBe(true);
     expect(automationTakesPrompt({ type: "vault-lint" })).toBe(false);
+    expect(automationTakesPrompt({ type: "vault-ingest" })).toBe(false);
+    expect(automationTakesPrompt({ type: "vault-prune" })).toBe(false);
   });
 
   it("exposes a search route declared before the `:id` route", () => {

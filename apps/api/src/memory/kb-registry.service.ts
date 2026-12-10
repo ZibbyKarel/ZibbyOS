@@ -7,7 +7,7 @@ import {
 import { withPathLock } from "../shared/file-storage/file-lock";
 import { NoteNotFoundError, VaultService } from "./vault.service";
 
-/** Registry note id (`knowledge/knowledge-bases.md`) — the mozek's list of connected KBs. */
+/** Registry note id (`wiki/meta/knowledge-bases.md`) — the mozek's list of connected KBs. */
 export const KB_REGISTRY_ID = "knowledge-bases";
 
 const cell = (s: string): string => s.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
@@ -30,7 +30,7 @@ function renderBody(kbs: KnowledgeBaseEntry[]): string {
 
 /**
  * The mozek's registry of connected knowledge bases, stored as the brain note
- * `knowledge/knowledge-bases.md`. Reads are fail-safe (missing/invalid → `[]`, never
+ * `wiki/meta/knowledge-bases.md`. Reads are fail-safe (missing/invalid → `[]`, never
  * throws); writes go through {@link VaultService} (stamps `updated`, atomic, vault-log).
  */
 @Injectable()

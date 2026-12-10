@@ -196,10 +196,10 @@ Individual store directories default to the corresponding subfolder of `ZIBBY_DA
 #### Obsidian vault
 
 The memory layer reads and writes a plain-markdown Obsidian vault. The default
-vault is `~/Documents/AI/Vault` (the repo does not contain a vault; seed notes are created there by the vault-seed service). The episodic `daily/` subdir is not committed. For real operation, point
+vault is `~/Documents/AI/Vault` (the repo does not contain a vault; seed notes are created there by the vault-seed service). The episodic `raw/daily/` subdir is not committed. For real operation, point
 `VAULT_DIR` at your actual Obsidian vault — ZIBBY grounds each run in the North Star,
 relevant MOCs, and the project note, and records what every run did back into
-`daily/<date>.md` and the project's `knowledge/` MOC. Curated edits stay yours;
+`raw/daily/<date>.md` and the project's `wiki/` MOC. Curated edits stay yours;
 ZIBBY only appends episodic lines and links learned notes.
 
 ### Runner / demo mode

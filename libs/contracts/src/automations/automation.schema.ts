@@ -80,6 +80,13 @@ export const TargetSchema = z.discriminatedUnion("type", [
   // Vault lint: nightly report-only pass over the vault (broken links, orphans,
   // stale notes, tag bloat) written to `knowledge/vault-lint.md`. Deterministic.
   z.object({ type: z.literal("vault-lint") }),
+  // Vault ingest: nightly read-only `claude -p` turn distils new raw notes (Slack digests,
+  // distilled runs, reports, briefings) into `wiki/topics/` pages that keep source links.
+  // ref = `vault-ingest:<pages>/<notes>|empty|error`.
+  z.object({ type: z.literal("vault-ingest") }),
+  // Vault prune: monthly deterministic deletion of old, already-ingested raw notes. Pointers
+  // to the original sources are appended to the `source-ledger` note first. No model call.
+  z.object({ type: z.literal("vault-prune") }),
   // Slack digest: every evening one headless, READ-ONLY `claude -p` turn reads the
   // operator's Slack for the day through the claude.ai Slack connector and the digest
   // is stored in the vault as `slack-<date>`. ref = `slack-digest:<note id|empty|error>`.

@@ -35,7 +35,7 @@ describe("VaultService write paths", () => {
       frontmatter: { source: "test" },
     });
     expect(created.tier).toBe("knowledge");
-    expect(created.path).toBe(path.join("knowledge", "alpha.md"));
+    expect(created.path).toBe(path.join("wiki", "topics", "alpha.md"));
 
     const read = await vault.note("alpha");
     expect(read.title).toBe("Alpha");
@@ -103,7 +103,7 @@ describe("VaultService write paths", () => {
     await vault.createNote({ id: "clean", tier: "knowledge", body: "x" });
     await vault.updateNote("clean", { body: "y" });
     await vault.appendToNote("clean", "z");
-    const entries = await fs.readdir(path.join(dir, "knowledge"));
+    const entries = await fs.readdir(path.join(dir, "wiki", "topics"));
     expect(entries.some((e) => e.includes(".tmp"))).toBe(false);
   });
 
@@ -351,11 +351,11 @@ describe("VaultService write paths", () => {
         body: "x",
         raw: true,
       });
-      expect(created.path).toBe(path.join("_raw", "halda-1.md"));
+      expect(created.path).toBe(path.join("raw", "inbox", "halda-1.md"));
       expect(created.tier).toBe("daily");
       expect(created.frontmatter.tier).toBe("daily");
       const quick = await vault.createNote({ id: "halda-2", body: "y" });
-      expect(quick.path).toBe(path.join("_raw", "halda-2.md"));
+      expect(quick.path).toBe(path.join("raw", "inbox", "halda-2.md"));
       expect(quick.tier).toBe("knowledge");
       expect((await vault.graph()).nodes.find((n) => n.id === "halda-1")?.raw).toBe(true);
 
@@ -364,18 +364,18 @@ describe("VaultService write paths", () => {
       expect((await vault.rawNotes()).map((n) => n.id).sort()).toEqual(["halda-1", "halda-2"]);
 
       const sorted = await vault.updateNote("halda-1", { raw: false });
-      expect(sorted.path).toBe(path.join("daily", "halda-1.md"));
+      expect(sorted.path).toBe(path.join("raw", "daily", "halda-1.md"));
       expect(sorted.tier).toBe("daily");
       expect(sorted.frontmatter.tier).toBeUndefined();
-      await expect(fs.access(path.join(dir, "_raw", "halda-1.md"))).rejects.toThrow();
+      await expect(fs.access(path.join(dir, "raw", "inbox", "halda-1.md"))).rejects.toThrow();
       expect((await vault.rawNotes()).map((n) => n.id)).toEqual(["halda-2"]);
     });
 
     it("triage refuses to overwrite an existing file in the target tier dir", async () => {
       const dir = (vault as unknown as { dir: string }).dir;
       await vault.createNote({ id: "clash", body: "x" });
-      await fs.mkdir(path.join(dir, "knowledge"), { recursive: true });
-      await fs.writeFile(path.join(dir, "knowledge", "clash.md"), "other");
+      await fs.mkdir(path.join(dir, "wiki", "topics"), { recursive: true });
+      await fs.writeFile(path.join(dir, "wiki", "topics", "clash.md"), "other");
       await expect(vault.updateNote("clash", { raw: false })).rejects.toThrow();
       expect((await vault.rawNotes()).map((n) => n.id)).toContain("clash");
     });
@@ -518,6 +518,76 @@ describe("VaultService write paths", () => {
           dedupe: true,
         }),
       ).rejects.toMatchObject({ existingId: "carrier" });
+    });
+  });
+
+  describe("raw/ + wiki/ layout", () => {
+    const exists = (rel: string) =>
+      fs.access(path.join(dir, rel)).then(
+        () => true,
+        () => false,
+      );
+
+    it("createNote lands in the placement folder", async () => {
+      const a = await vault.createNote({ id: "slack-2026-12-10", tier: "knowledge", body: "x" });
+      expect(a.path).toBe(path.join("raw", "slack", "slack-2026-12-10.md"));
+      const b = await vault.createNote({ id: "d1", tier: "daily", body: "x" });
+      expect(b.path).toBe(path.join("raw", "daily", "d1.md"));
+      const c = await vault.createNote({
+        id: "rep",
+        tier: "knowledge",
+        frontmatter: { type: "report" },
+        body: "x",
+      });
+      expect(c.path).toBe(path.join("raw", "reports", "rep.md"));
+    });
+
+    it("updateNote / appendToNote / updateIndex on a note elsewhere do not duplicate it", async () => {
+      await fs.mkdir(path.join(dir, "wiki", "topics"), { recursive: true });
+      await fs.writeFile(path.join(dir, "wiki", "topics", "t1.md"), "---\ntitle: T\n---\nbody");
+      await fs.mkdir(path.join(dir, "knowledge"), { recursive: true });
+      await fs.writeFile(path.join(dir, "knowledge", "legacy.md"), "legacy body");
+      await vault.updateNote("t1", { body: "new" });
+      await vault.appendToNote("t1", "more");
+      await vault.updateIndex("t1", "other");
+      await vault.updateNote("legacy", { body: "new" });
+      expect(await exists(path.join("knowledge", "t1.md"))).toBe(false);
+      expect(await exists(path.join("wiki", "knowledge", "legacy.md"))).toBe(false);
+      expect(await exists(path.join("wiki", "topics", "legacy.md"))).toBe(false);
+      expect((await vault.note("t1")).body).toContain("[[other]]");
+      expect((await vault.note("legacy")).path).toBe(path.join("knowledge", "legacy.md"));
+    });
+
+    it("vault-log goes to wiki/meta on a fresh vault and to its existing path otherwise", async () => {
+      await vault.createNote({ id: "n1", tier: "knowledge", body: "x" });
+      expect(await exists(path.join("wiki", "meta", "vault-log.md"))).toBe(true);
+      expect(await exists(path.join("knowledge", "vault-log.md"))).toBe(false);
+    });
+
+    it("appendDaily writes raw/daily, or the legacy daily/ file if it already exists", async () => {
+      const date = new Date().toISOString().slice(0, 10);
+      const note = await vault.appendDaily("hello");
+      expect(note.path).toBe(path.join("raw", "daily", `${date}.md`));
+      await fs.rm(path.join(dir, "raw"), { recursive: true });
+      await fs.mkdir(path.join(dir, "daily"), { recursive: true });
+      await fs.writeFile(path.join(dir, "daily", `${date}.md`), "- old\n");
+      vault.invalidate();
+      const legacy = await vault.appendDaily("again");
+      expect(legacy.path).toBe(path.join("daily", `${date}.md`));
+      expect(await exists(path.join("raw", "daily", `${date}.md`))).toBe(false);
+    });
+
+    it("rawNotes scans raw/inbox and legacy _raw; triage moves to the placement", async () => {
+      await vault.createNote({ id: "quick", body: "q" });
+      await fs.mkdir(path.join(dir, "_raw"), { recursive: true });
+      await fs.writeFile(path.join(dir, "_raw", "old.md"), "---\nraw: true\n---\nold");
+      vault.invalidate();
+      expect((await vault.rawNotes()).map((n) => n.id).sort()).toEqual(["old", "quick"]);
+      const sorted = await vault.updateNote("quick", { raw: false });
+      expect(sorted.path).toBe(path.join("wiki", "topics", "quick.md"));
+      expect(await exists(path.join("raw", "inbox", "quick.md"))).toBe(false);
+      const oldSorted = await vault.updateNote("old", { raw: false });
+      expect(oldSorted.path).toBe(path.join("wiki", "topics", "old.md"));
     });
   });
 });

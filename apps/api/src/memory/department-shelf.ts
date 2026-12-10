@@ -8,7 +8,7 @@ import type { DepartmentId } from "@zibby/contracts";
  * `vault.service.ts:333-357`), and `createNote` writes only into the three flat tier
  * dirs (`resolveNoteFile`, `vault.service.ts:313-317`). Ten files all named `MOC.md`
  * would collide on id `MOC`. The corrected layout is one flat knowledge-tier note per
- * department: `knowledge/department-<id>-moc.md` (id `department-<id>-moc`). This id ends
+ * department: `wiki/departments/department-<id>-moc.md` (id `department-<id>-moc`). This id ends
  * in `-moc`, so `VaultService.index()` already treats it as a retrieval entry point
  * (`/(^|[-_ ])(index|moc)$/i`, `vault.service.ts:186`) — zero index-side changes needed.
  */

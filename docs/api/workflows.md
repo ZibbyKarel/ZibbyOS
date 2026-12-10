@@ -482,7 +482,7 @@ An agent phase with `reviewPacks: true` gets the hand-curated review rule packs 
 apply to its run's project. The reviewer agent stays generic: company-specific rules
 live only in the vault.
 
-- **Pack notes:** `<vault>/knowledge/review-packs/*.md` (non-recursive). Frontmatter:
+- **Pack notes:** `<vault>/wiki/review-packs/*.md` (non-recursive; falls back to legacy `knowledge/review-packs/` when `wiki/review-packs` is absent). Frontmatter:
   `type: review-pack`, `lane` (e.g. `TEST`), and optional `company`, `project`, `title`,
   `order`, `paths` (globs), `runs`, `source`, `snapshot`. The body has one bullet per rule,
   starting `- **TEST-01** · …`.

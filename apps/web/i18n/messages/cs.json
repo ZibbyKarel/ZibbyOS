@@ -2944,6 +2944,8 @@
     "targetAgentFactory": "Továrna agentů",
     "targetSelfKnowledge": "Obnova sebeznalosti",
     "targetVaultLint": "Lint mozku",
+    "targetVaultIngest": "Ingest do wiki",
+    "targetVaultPrune": "Úklid mozku",
     "targetSlackDigest": "Souhrn Slacku",
     "targetSentinelScan": "Bezpečnostní hlídka",
     "targetLoomAudit": "Audit kvality",

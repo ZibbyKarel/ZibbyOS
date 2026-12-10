@@ -2944,6 +2944,8 @@
     "targetAgentFactory": "Agent factory",
     "targetSelfKnowledge": "Self-knowledge refresh",
     "targetVaultLint": "Brain lint",
+    "targetVaultIngest": "Brain ingest",
+    "targetVaultPrune": "Brain cleanup",
     "targetSlackDigest": "Slack digest",
     "targetSentinelScan": "Security watch",
     "targetLoomAudit": "Quality audit",

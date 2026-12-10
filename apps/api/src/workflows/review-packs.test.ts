@@ -55,12 +55,12 @@ describe("stageReviewPacks", () => {
   let vaultDir: string;
   let stageDir: string;
   const write = (name: string, text: string) =>
-    fs.writeFile(path.join(vaultDir, "knowledge", "review-packs", name), text);
+    fs.writeFile(path.join(vaultDir, "wiki", "review-packs", name), text);
 
   beforeEach(async () => {
     vaultDir = await fs.mkdtemp(path.join(os.tmpdir(), "packs-vault-"));
     stageDir = await fs.mkdtemp(path.join(os.tmpdir(), "packs-stage-"));
-    await fs.mkdir(path.join(vaultDir, "knowledge", "review-packs"), { recursive: true });
+    await fs.mkdir(path.join(vaultDir, "wiki", "review-packs"), { recursive: true });
   });
   afterEach(async () => {
     await fs.rm(vaultDir, { recursive: true, force: true });
@@ -142,8 +142,19 @@ describe("stageReviewPacks", () => {
   it("returns null and stages nothing when no pack matches or the folder is missing", async () => {
     await write("p.md", "---\ntype: review-pack\ncompany: acme\nlane: API\n---\nx\n");
     expect(await stageReviewPacks({ vaultDir, stageDir, projectId: "shop" })).toBeNull();
-    await fs.rm(path.join(vaultDir, "knowledge"), { recursive: true });
+    await fs.rm(path.join(vaultDir, "wiki"), { recursive: true });
     expect(await stageReviewPacks({ vaultDir, stageDir, projectId: "shop" })).toBeNull();
     expect(await fs.readdir(stageDir)).toEqual([]);
+  });
+
+  it("falls back to the legacy knowledge/review-packs folder", async () => {
+    await fs.rm(path.join(vaultDir, "wiki"), { recursive: true });
+    await fs.mkdir(path.join(vaultDir, "knowledge", "review-packs"), { recursive: true });
+    await fs.writeFile(
+      path.join(vaultDir, "knowledge", "review-packs", "p.md"),
+      "---\ntype: review-pack\nproject: shop\nlane: API\n---\n- **API-1** rule\n",
+    );
+    const got = await stageReviewPacks({ vaultDir, stageDir, projectId: "shop" });
+    expect(got?.packs.map((p) => p.lane)).toEqual(["API"]);
   });
 });

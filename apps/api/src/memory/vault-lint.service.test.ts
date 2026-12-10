@@ -3,8 +3,16 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { Note } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { VaultLintService, compactionCandidates } from "./vault-lint.service";
+import { VaultLintService, compactionCandidates, lint } from "./vault-lint.service";
 import { VaultService, localDate } from "./vault.service";
+
+/** Raw file text of note `id` wherever the layout placed it. */
+async function readNote(root: string, id: string): Promise<string> {
+  const files = (await fs.readdir(root, { recursive: true })) as string[];
+  const rel = files.find((f) => path.basename(f) === `${id}.md`);
+  if (!rel) throw new Error(`note ${id} not found`);
+  return fs.readFile(path.join(root, rel), "utf8");
+}
 
 describe("vault change log + updated stamp + lint", () => {
   let dir: string;
@@ -33,7 +41,7 @@ describe("vault change log + updated stamp + lint", () => {
     const a = await vault.note("a");
     expect(a.frontmatter.keep).toBe(1);
     expect(String(a.frontmatter.updated).slice(0, 10)).toBe(localDate());
-    const log = await fs.readFile(path.join(dir, "knowledge", "vault-log.md"), "utf8");
+    const log = await readNote(dir, "vault-log");
     const lines = log.split("\n").filter((l) => l.startsWith("- "));
     const ops = lines.map((l) => l.split(" | ").slice(1).join("|"));
     expect(ops).toEqual([
@@ -51,7 +59,7 @@ describe("vault change log + updated stamp + lint", () => {
     await Promise.all(
       ["n1", "n2", "n3", "n4"].map((id) => vault.createNote({ id, tier: "knowledge", body: "x" })),
     );
-    const log = await fs.readFile(path.join(dir, "knowledge", "vault-log.md"), "utf8");
+    const log = await readNote(dir, "vault-log");
     expect(log.split("\n").filter((l) => l.includes("| create |"))).toHaveLength(4);
   });
 
@@ -78,7 +86,7 @@ describe("vault change log + updated stamp + lint", () => {
     const res = await new VaultLintService(vault).run(new Date(2026, 9, 9));
     expect(res).toMatchObject({ brokenLinks: 2, stale: 1, missingUpdated: 1, tagBloat: 1 });
 
-    const report = await fs.readFile(path.join(dir, "knowledge", "vault-lint.md"), "utf8");
+    const report = await readNote(dir, "vault-lint");
     expect(report).toContain("title: Vault lint");
     expect(report).toContain("- [[hub-index]] → `ghost`");
     expect(report).toContain("- [[old]] (2020-01-01)");
@@ -109,7 +117,7 @@ describe("vault change log + updated stamp + lint", () => {
       "---\nupdated: 2026-10-01\nkbs:\n  - id: x\n---\nbroken\n",
     );
     await new VaultLintService(vault).run(new Date(2026, 9, 9));
-    const report = await fs.readFile(path.join(dir, "knowledge", "vault-lint.md"), "utf8");
+    const report = await readNote(dir, "vault-lint");
     expect(report).toContain("## Invalid KB registry");
   });
 });
@@ -145,6 +153,18 @@ describe("Slack digest compaction", () => {
     ]);
   });
 
+  it("treats raw/ sources as never-orphans", () => {
+    const r = lint(
+      [
+        { ...note("slack-2026-11-01"), path: "raw/slack/slack-2026-11-01.md" },
+        { ...note("source-ledger"), path: "wiki/meta/source-ledger.md" },
+        { ...note("lonely-topic"), path: "wiki/topics/lonely-topic.md" },
+      ],
+      NOW,
+    );
+    expect(r.orphans).toEqual(["- [[lonely-topic]]"]);
+  });
+
   describe("run", () => {
     let dir: string;
     let vault: VaultService;
@@ -171,7 +191,7 @@ describe("Slack digest compaction", () => {
       expect(n.body?.trim()).toBe(good);
       expect(n.frontmatter).toMatchObject({ compacted: true, title: "slack-2026-09-01" });
       expect(n.frontmatter.tags).toEqual(["slack"]);
-      const report = await fs.readFile(path.join(dir, "knowledge", "vault-lint.md"), "utf8");
+      const report = await readNote(dir, "vault-lint");
       expect(report).toContain("## Compacted Slack digests (1)");
       expect(report).toContain("- [[slack-2026-09-01]]");
       // already compacted -> not offered again

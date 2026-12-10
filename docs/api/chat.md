@@ -364,7 +364,7 @@ Chat spawns get their env from `agentBaseEnv()`, which strips the operator-token
 
 ## Tools (`chat-tools.service.ts` + `chat-mcp.controller.ts`)
 
-The chat persona (`chat-persona.ts`) defines **mozek** up front: the operator's Obsidian vault, entry note `INDEX`, connected KBs in the `knowledge-bases` registry note (see `docs/api/memory.md`). A question about a team/area goes registry → KB → answer via the KB tools below.
+The chat persona (`chat-persona.ts`) defines **mozek** up front: the operator's Obsidian vault, entry note `INDEX` (→ MOCs), its layout (`wiki/` = distilled pages — topics, departments, review-packs, meta; `raw/` = sources — daily, slack, runs, reports, inbox; `projects/<id>/` unchanged; each `wiki/topics` page has a `## Sources` section; `raw/` and `wiki/meta` are never hand-edited), connected KBs in the `knowledge-bases` registry note (see `docs/api/memory.md`). A question about a team/area goes registry → KB → answer via the KB tools below.
 
 An MCP server hosted directly in the API (`@modelcontextprotocol/sdk`,
 Streamable HTTP, stateless), so services are injected — no second process.

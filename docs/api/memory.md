@@ -6,6 +6,12 @@ The vault is an Obsidian-compatible folder of Markdown files — ZIBBY's durable
 memory across sessions. It is not a vector database; retrieval is **index-first**:
 MOC files + descriptive filenames.
 
+> **Layout (since 2026-12):** sources live in `raw/` (`inbox`, `daily`, `slack`, `runs`,
+> `reports`), distilled pages in `wiki/` (`topics`, `departments`, `review-packs`, `meta`);
+> root memory notes and `projects/` are unchanged. Nightly `vault-ingest` turns raw notes into
+> `wiki/topics` pages with a `## Sources` section; monthly `vault-prune` deletes old raw junk and
+> keeps its URLs/paths in `source-ledger` (wikilinks to deleted notes outside `raw/` are rewritten to `[[source-ledger|…]]`). Design: `docs/plans/mozek-raw-wiki.md`.
+
 Default location: `~/Documents/AI/Vault/`
 Overridable via the `VAULT_DIR` env var.
 
@@ -19,13 +25,13 @@ The vault is called **mozek** (the brain) in prose, prompts and the cs UI; code 
   machine-generated notes, how to find things); `CLAUDE.md` is a one-line shim to it.
 - `INDEX.md` — entry MOC: north-star, `knowledge-bases`, `zibby-index`, `slack-index`,
   department MOCs, projects.
-- `knowledge/knowledge-bases.md` — the connected-KB registry (below).
+- `wiki/meta/knowledge-bases.md` — the connected-KB registry (below).
 - `projects/ZibbyOS/features/` — future-idea notes (moved from the top-level `features/`;
   its MOC is `features-index`, renamed so note ids stay unique).
 
 ### Knowledge-base registry
 
-Connected team KBs are registered in one note, `knowledge/knowledge-bases.md`: the `kbs:`
+Connected team KBs are registered in one note, `wiki/meta/knowledge-bases.md`: the `kbs:`
 frontmatter is the machine truth, the body is a generated table. Teams derive their
 `knowledgeBase` from it, and KB readers/grounding take `root`/`context` from the entry.
 Retrieval is brain index -> registry -> KB root index -> article (decisions M2-M8 in
@@ -33,14 +39,14 @@ Retrieval is brain index -> registry -> KB root index -> article (decisions M2-M
 
 ## Three tiers
 
-| Tier        | Folder                                                    | Purpose                                               |
-| ----------- | --------------------------------------------------------- | ----------------------------------------------------- |
-| `memory`    | vault root (and any non-tier subfolder, e.g. `projects/`) | Durable knowledge — facts, decisions, project context |
-| `daily`     | `vault/daily/`                                            | Daily log — append-only record of what happened       |
-| `knowledge` | `vault/knowledge/`                                        | Thematic notes — deeper-dive documents                |
+| Tier        | Folder                                                      | Purpose                                               |
+| ----------- | ----------------------------------------------------------- | ----------------------------------------------------- |
+| `memory`    | vault root (and any non-tier subfolder, e.g. `projects/`)   | Durable knowledge — facts, decisions, project context |
+| `daily`     | `vault/raw/daily/` (legacy `daily/`)                        | Daily log — append-only record of what happened       |
+| `knowledge` | `vault/wiki/**`, other `vault/raw/**` (legacy `knowledge/`) | Thematic notes and sources — deeper-dive documents    |
 
-The tier is derived from the top-level folder (`tierOf`); anything outside `daily/` and
-`knowledge/` is `memory`.
+The tier is derived from the path (`tierOfPath`); anything outside `raw/`, `wiki/` and the
+legacy `daily/`/`knowledge/` is `memory`. New-note folders come from `placementFor`.
 
 ## Note format
 
@@ -85,7 +91,7 @@ matches a plain basename. `ProjectVaultService` (`vault/projects/<id>.md`, id
 **File:** `apps/api/src/memory/vault.service.ts`
 
 Read access to the vault is free; the only write with no gate is the safe
-`daily/` append. A short-lived (5s) scan cache keeps repeated graph/search calls
+`raw/daily/` append. A short-lived (5s) scan cache keeps repeated graph/search calls
 cheap on a large vault.
 
 ### Operations
@@ -128,20 +134,20 @@ GET /api/memory/graph
 
 Returns `{ nodes, edges: { from, to }[] }` for a force-directed
 visualization. A node carries `raw: true` when the note is still unsorted (its
-note lives in `_raw/` or has `raw: true` frontmatter, the "halda" the nightly triage
+note lives in `raw/inbox/` (legacy `_raw/`) or has `raw: true` frontmatter, the "halda" the nightly triage
 categorises); the Brain screen counts these in its "Neroztříděné" filter.
 
-Unsorted notes are physically stored in `<vault>/_raw/<id>.md` (any note created with
+Unsorted notes are physically stored in `<vault>/raw/inbox/<id>.md` (any note created with
 `raw: true`, including the tier-less quick capture). A non-`knowledge` intended tier is
-kept in a helper `tier:` frontmatter key. The triage sweep reads only `_raw/`
-(`rawNotes()`, backlinks empty). Patching a `_raw/` note with `raw: false` moves it to
+kept in a helper `tier:` frontmatter key. The triage sweep reads only `raw/inbox/`
+(`rawNotes()`, backlinks empty). Patching an inbox note with `raw: false` moves it to
 its tier dir (409-style duplicate error if the target file exists) and drops the helper
 key. Setting `raw: true` on a note elsewhere does not move it.
 
 ### The daily note
 
 There is no dedicated "get today's note" endpoint. `POST /api/memory/daily` appends
-`text` to today's `daily/<YYYY-MM-DD>.md` (creating it if needed) and returns the
+`text` to today's `raw/daily/<YYYY-MM-DD>.md` (creating it if needed) and returns the
 resulting note; to read the current day's note without appending, fetch it by id via
 `GET /api/memory/note/:id` with today's date (`YYYY-MM-DD`) as the id.
 
@@ -156,7 +162,7 @@ GET  /api/memory/index                    list of index/MOC entry points
 POST /api/memory/index/:id/links          idempotently ensure a [[link]] exists in an index note
 ```
 
-`updateIndex` creates the target index note in `knowledge/` if it doesn't exist yet,
+`updateIndex` creates the target index note in `wiki/topics/` if it doesn't exist yet,
 replaces an existing `- [[target]]` line in place (label refresh), or appends a new
 one. Writes to one MOC are serialized per-id to avoid a lost update when two runs
 finish concurrently.
@@ -165,7 +171,7 @@ ZIBBY navigates the vault through indexes — instead of scanning every file.
 
 ### Generated artifacts (`generated-artifacts-note.ts`)
 
-The `generated-artifacts` MOC (`knowledge/`, linked from `INDEX`) tells the brain where run
+The `generated-artifacts` MOC (`wiki/meta/`, linked from `INDEX`) tells the brain where run
 deliverables live: a `Root: \`<path>\``line (the machine's`generatedRoot`) plus one
 `generated-<run>-<source>`note per delivery — frontmatter`type: artifact`, `kind`,
 `workflow`, `run`, `path`, `root`, `delivered`, and the exact path in the body — so locating
@@ -187,7 +193,7 @@ Called at the start of every run (fail-open — a vault outage never blocks a ru
    (`GLOBAL_REVIEW_RULES_ID`, skipped for a `domain: "personal"` run) and, when
    the run carries a `projectId`, that project's note
    (`reviewRulesIdFor(projectId)`); see `docs/api/review-learning.md`
-   (Review packs under `knowledge/review-packs/` are separate, hand-curated notes. They
+   (Review packs under `wiki/review-packs/` (legacy `knowledge/review-packs/`) are separate, hand-curated notes. They
    are left out of `index()`/`search()` and reach a run only through a `reviewPacks`
    workflow phase; see `docs/api/workflows.md`.)
 4. Loads the owning department's knowledge shelf (F4a) when `department` is
@@ -242,7 +248,7 @@ driven by the nightly [`memory-distill` system automation](./automations.md#memo
 `MemoryDistillerService.distill()` walks terminal workflow/agent/loop runs, a cheap
 model (haiku tier through `spawnOneShot`: `claude -p`, or opencode per the engine, A32 —
 see [ai-engines.md](./ai-engines.md#one-shot-calls-a32); fail-open) extracts durable insights from them, and saves them as one
-nightly digest `distilled-<date>` in `knowledge/`, linked from the affected projects'
+nightly digest `distilled-<date>` in `raw/runs/`, linked from the affected projects'
 MOCs. Idempotent via a `memory-distilled.json` marker in the run's `cwd`. See the
 automations doc for details.
 
@@ -260,7 +266,7 @@ recorder's daily line also carries the outcome (`→ done (no-change-needed) · 
 
 A nightly `vault-lint` system automation (03:30) writes the report
 `knowledge/vault-lint.md`: broken links, orphans, stale notes (>90d) and tag bloat.
-Orphans exclude `daily/`, North Star, self-knowledge, MOCs and the machine notes;
+Orphans exclude `raw/` sources, `daily/`, North Star, self-knowledge, MOCs and the machine notes;
 `vault-log` and `vault-lint` are scanned as link-less so they don't mask orphans.
 Service: `vault-lint.service.ts`.
 
@@ -388,7 +394,7 @@ The fix (purely restrictive, no migration):
 
 - `IndexEntry` carries `project` (the owner). `ownerProjectOf` derives it from
   frontmatter: an explicit `project: <id>` tag, or a `type: project` profile note
-  (its own `id`). A note with no owner is **global** (North Star, `knowledge/`,
+  (its own `id`). A note with no owner is **global** (North Star, `wiki/`,
   system digests).
 - `visibleToProject(entries, projectId)` narrows candidates _before_ term-matching: a
   run sees only global notes plus its own project's notes; an unattributed run sees

@@ -10,7 +10,9 @@ import {
 import { AgentFactoryService } from "../agent-factory/agent-factory.service";
 import { BriefingService } from "../briefing/briefing.service";
 import { ExternalSkillsService } from "../external-skills/external-skills.service";
+import { VaultIngestService } from "../memory/vault-ingest.service";
 import { VaultLintService } from "../memory/vault-lint.service";
+import { VaultPruneService } from "../memory/vault-prune.service";
 import { SlackDigestService } from "../slack-digest/slack-digest.service";
 import { MemoryDistillerService } from "../memory/memory-distiller.service";
 import { PatternExtractorService } from "../patterns/pattern-extractor.service";
@@ -82,6 +84,8 @@ export class SchedulerService extends TickingWatcherBase implements OnModuleInit
     private readonly externalSkills: ExternalSkillsService,
     private readonly fires: AutomationFiresStore,
     private readonly slackDigest: SlackDigestService,
+    private readonly vaultIngest: VaultIngestService,
+    private readonly vaultPrune: VaultPruneService,
     /** Multi-company arming filter; absent = every company armed. */
     @Optional() private readonly machineConfig?: MachineConfigStore,
     /** Persisted `lastTickAt` for the boot catch-up; absent = no catch-up, no writes. */
@@ -488,6 +492,24 @@ export class SchedulerService extends TickingWatcherBase implements OnModuleInit
         } catch (error) {
           this.log.warn("vault lint failed", { error: String(error) });
           return { ref: "vault-lint:error" };
+        }
+      }
+      case "vault-ingest": {
+        // Nightly raw → wiki distillation (read-only model turn). Fail-open: `run` never throws.
+        try {
+          return { ref: await this.vaultIngest.run() };
+        } catch (error) {
+          this.log.warn("vault ingest failed", { error: String(error) });
+          return { ref: "vault-ingest:error" };
+        }
+      }
+      case "vault-prune": {
+        // Monthly deterministic raw/ cleanup; pointers go to source-ledger first. Fail-open.
+        try {
+          return { ref: await this.vaultPrune.run() };
+        } catch (error) {
+          this.log.warn("vault prune failed", { error: String(error) });
+          return { ref: "vault-prune:error" };
         }
       }
       case "slack-digest": {

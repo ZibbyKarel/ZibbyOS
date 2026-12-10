@@ -19,6 +19,7 @@ import {
 import matter from "gray-matter";
 import { resolveSafeFile, writeFileAtomic } from "../shared/file-storage/file-utils";
 import { withPathLock } from "../shared/file-storage/file-lock";
+import { DAILY_DIR, INBOX_DIR, isInboxPath, placementFor, tierOfPath } from "./vault-layout";
 
 /** DI token carrying the absolute path of the Obsidian vault directory. */
 export const VAULT_DIR = "VAULT_DIR";
@@ -60,9 +61,8 @@ export class SimilarNoteError extends Error {
 }
 
 const WIKILINK = /\[\[([^\]]+)\]\]/g;
-const TIERS: MemoryTier[] = ["memory", "daily", "knowledge"];
-/** Vault-root folder holding unsorted ("halda") notes until triage resolves them. */
-const RAW_DIR = "_raw";
+/** Legacy vault-root folder of unsorted ("halda") notes; still read until the layout migration runs. */
+const LEGACY_RAW_DIR = "_raw";
 
 /**
  * Dedupe heuristic threshold (Fáze 3) — a candidate scoring at/above this against
@@ -259,6 +259,7 @@ interface RawNote {
 export class VaultService implements OnModuleInit {
   private readonly dir: string;
   private cache: { at: number; notes: RawNote[] } | null = null;
+  private logFile: string | null = null;
   private static readonly CACHE_MS = 5000;
 
   constructor(@Inject(VAULT_DIR) dir: string) {
@@ -333,9 +334,7 @@ export class VaultService implements OnModuleInit {
         ...(project ? { project } : {}),
         ...(department ? { department } : {}),
         ...(domain ? { domain } : {}),
-        ...(typedFieldsOf(n.frontmatter).raw === true || n.path.startsWith(`${RAW_DIR}${path.sep}`)
-          ? { raw: true }
-          : {}),
+        ...(typedFieldsOf(n.frontmatter).raw === true || isInboxPath(n.path) ? { raw: true } : {}),
       };
     });
     const edges: MemoryGraph["edges"] = [];
@@ -349,12 +348,15 @@ export class VaultService implements OnModuleInit {
 
   /**
    * Unsorted notes — the nightly triage sweep's candidate pool (Fáze 107). Reads
-   * ONLY the `_raw/` folder (no full-vault walk). Shaped like {@link note}, but
+   * ONLY the inbox folders (`raw/inbox/` + legacy `_raw/`; no full-vault walk). Shaped like {@link note}, but
    * `backlinks` is always empty (the sweep doesn't use it and computing it would
    * need the full scan).
    */
   async rawNotes(): Promise<Note[]> {
-    const notes = await this.scanDir(path.join(this.dir, RAW_DIR));
+    const notes = [
+      ...(await this.scanDir(path.join(this.dir, INBOX_DIR))),
+      ...(await this.scanDir(path.join(this.dir, LEGACY_RAW_DIR))),
+    ];
     return notes.map((found) => ({
       id: found.id,
       path: found.path,
@@ -407,39 +409,47 @@ export class VaultService implements OnModuleInit {
       }));
   }
 
-  /** Safe episodic write: append `text` to today's `daily/<YYYY-MM-DD>.md`. */
+  /**
+   * Safe episodic write: append `text` to today's `raw/daily/<YYYY-MM-DD>.md` (or to a
+   * legacy `daily/<date>.md` that already exists, until the layout migration runs).
+   */
   async appendDaily(text: string): Promise<Note> {
     const date = new Date().toISOString().slice(0, 10);
-    const dailyDir = path.join(this.dir, "daily");
-    await fs.mkdir(dailyDir, { recursive: true });
-    const file = path.join(dailyDir, `${date}.md`);
+    const legacy = path.join(this.dir, "daily", `${date}.md`);
+    const legacyExists = await fs.access(legacy).then(
+      () => true,
+      () => false,
+    );
+    const file = legacyExists ? legacy : path.join(this.dir, DAILY_DIR, `${date}.md`);
+    await fs.mkdir(path.dirname(file), { recursive: true });
     const stamp = new Date().toISOString().slice(11, 16);
     await fs.appendFile(file, `\n- ${stamp} ${text}\n`, "utf8");
     this.cache = null;
     return this.note(date);
   }
 
-  /** Absolute dir for a tier: `memory` is the vault root; the others are subdirs. */
-  private tierDir(tier: MemoryTier): string {
-    return tier === "memory" ? this.dir : path.join(this.dir, tier);
+  /** Drop the scan cache and the memoised vault-log path (after an out-of-band move). */
+  invalidate(): void {
+    this.cache = null;
+    this.logFile = null;
   }
 
   /**
-   * Resolve `{tier, id}` to an absolute `.md` path inside that tier's (flat) dir,
+   * Resolve `{dir, id}` (`dir` vault-relative, "" = root) to an absolute `.md` path,
    * guarded by the `NOTE_ID` regex + containment check. Throws on a bad id so the
-   * controller can map it to 422. Always resolves against the tier dir — never the
-   * vault root — so the flat-dir containment check in `resolveSafeFile` holds.
+   * controller can map it to 422.
    */
-  private resolveNoteFile(tier: MemoryTier, id: string): string {
-    const file = resolveSafeFile(this.tierDir(tier), id, ".md", NOTE_ID);
+  private resolveNoteFile(relDir: string, id: string): string {
+    const file = resolveSafeFile(path.join(this.dir, relDir), id, ".md", NOTE_ID);
     if (file === null) throw new InvalidNoteIdError(id);
     return file;
   }
 
-  private resolveRawFile(id: string): string {
-    const file = resolveSafeFile(path.join(this.dir, RAW_DIR), id, ".md", NOTE_ID);
-    if (file === null) throw new InvalidNoteIdError(id);
-    return file;
+  /** Absolute path of a scanned note's vault-relative `path`, verified to stay inside the vault. */
+  private absOf(rel: string): string {
+    const abs = path.resolve(this.dir, rel);
+    if (!abs.startsWith(this.dir + path.sep)) throw new InvalidNoteIdError(rel);
+    return abs;
   }
 
   /**
@@ -459,9 +469,15 @@ export class VaultService implements OnModuleInit {
   async createNote(input: CreateNoteInput): Promise<Note> {
     const tier: MemoryTier = input.tier ?? "knowledge";
     const raw = input.tier === undefined ? true : input.raw;
-    // Unsorted notes live in `_raw/` until triage; the intended tier rides in frontmatter.
-    const file =
-      raw === true ? this.resolveRawFile(input.id) : this.resolveNoteFile(tier, input.id);
+    const data: Record<string, unknown> = { ...(input.frontmatter ?? {}) };
+    if (input.title !== undefined) data.title = input.title;
+    if (input.type !== undefined) data.type = input.type;
+    if (input.tags !== undefined) data.tags = input.tags;
+    if (raw !== undefined) data.raw = raw;
+    if (raw === true && tier !== "knowledge") data.tier = tier;
+    data.updated = localDate();
+    // Unsorted notes live in `raw/inbox/` until triage; the intended tier rides in frontmatter.
+    const file = this.resolveNoteFile(placementFor(tier, input.id, data), input.id);
     const existing = (await this.scan()).find((n) => n.id === input.id);
     if (existing) throw new DuplicateNoteError(input.id);
     if (input.dedupe) {
@@ -473,13 +489,6 @@ export class VaultService implements OnModuleInit {
       });
       if (similar) throw new SimilarNoteError(similar.id);
     }
-    const data: Record<string, unknown> = { ...(input.frontmatter ?? {}) };
-    if (input.title !== undefined) data.title = input.title;
-    if (input.type !== undefined) data.type = input.type;
-    if (input.tags !== undefined) data.tags = input.tags;
-    if (raw !== undefined) data.raw = raw;
-    if (raw === true && tier !== "knowledge") data.tier = tier;
-    data.updated = localDate();
     await fs.mkdir(path.dirname(file), { recursive: true });
     await writeFileAtomic(file, matter.stringify(input.body, data));
     this.cache = null;
@@ -532,7 +541,7 @@ export class VaultService implements OnModuleInit {
   async updateNote(id: string, patch: UpdateNoteInput): Promise<Note> {
     const found = (await this.scan()).find((n) => n.id === id);
     if (!found) throw new NoteNotFoundError(id);
-    const abs = path.join(this.dir, found.path);
+    const abs = this.absOf(found.path);
     const parsed = matter(await fs.readFile(abs, "utf8"));
     const data: Record<string, unknown> = { ...(parsed.data as Record<string, unknown>) };
     if (patch.frontmatter) Object.assign(data, patch.frontmatter);
@@ -540,11 +549,11 @@ export class VaultService implements OnModuleInit {
     if (patch.raw !== undefined) data.raw = patch.raw;
     data.updated = localDate();
     const body = patch.body !== undefined ? patch.body : parsed.content;
-    // Triage (raw:false) of a `_raw/` note moves it to its tier dir. Setting raw:true
+    // Triage (raw:false) of an inbox note moves it to its placement. Setting raw:true
     // on a note elsewhere does not move it.
     let dest = abs;
-    if (patch.raw === false && found.path.startsWith(`${RAW_DIR}${path.sep}`)) {
-      dest = this.resolveNoteFile(found.tier, id);
+    if (patch.raw === false && isInboxPath(found.path)) {
+      dest = this.resolveNoteFile(placementFor(found.tier, id, data), id);
       if (
         await fs.access(dest).then(
           () => true,
@@ -566,7 +575,7 @@ export class VaultService implements OnModuleInit {
   async appendToNote(id: string, text: string): Promise<Note> {
     const found = (await this.scan()).find((n) => n.id === id);
     if (!found) throw new NoteNotFoundError(id);
-    const abs = path.join(this.dir, found.path);
+    const abs = this.absOf(found.path);
     const parsed = matter(await fs.readFile(abs, "utf8"));
     const body = `${parsed.content.replace(/\s+$/, "")}\n\n${text}\n`;
     await writeFileAtomic(abs, matter.stringify(body, { ...parsed.data, updated: localDate() }));
@@ -577,7 +586,7 @@ export class VaultService implements OnModuleInit {
 
   /**
    * Idempotently ensure a `- [[target]]` list line exists in MOC `mocId`. A
-   * missing MOC is auto-created in `knowledge/` (the recorder links learned notes
+   * missing MOC is auto-created at its placement (the recorder links learned notes
    * from project MOCs that may not exist yet). An existing line for `target` is
    * replaced in place (label refresh); otherwise the line is appended.
    */
@@ -597,7 +606,7 @@ export class VaultService implements OnModuleInit {
         moc = (await this.scan()).find((n) => n.id === mocId);
         if (!moc) throw new NoteNotFoundError(mocId);
       }
-      const abs = path.join(this.dir, moc.path);
+      const abs = this.absOf(moc.path);
       const parsed = matter(await fs.readFile(abs, "utf8"));
       const desired = label ? `- [[${target}]] — ${label}` : `- [[${target}]]`;
       // Match a wiki-link to `target`: `[[target]]`, `[[target|alias]]`, `[[target#x]]`.
@@ -624,17 +633,17 @@ export class VaultService implements OnModuleInit {
   }
 
   /**
-   * Append one `- YYYY-MM-DD HH:MM | <op> | [[id]]` line to `knowledge/vault-log.md`
-   * (created on first use). Serialized on one path lock; the log and the lint report
+   * Append one `- YYYY-MM-DD HH:MM | <op> | [[id]]` line to the `vault-log` note
+   * (the existing one wherever it sits, else created in `wiki/meta/`). Serialized on one path lock; the log and the lint report
    * never log themselves, and `daily/` notes are skipped (already a journal).
    */
   private async logChange(op: VaultOp, id: string, tier: MemoryTier): Promise<void> {
     if (tier === "daily" || NOT_LOGGED_IDS.has(id)) return;
     const now = new Date();
     const line = `- ${localDate(now)} ${pad2(now.getHours())}:${pad2(now.getMinutes())} | ${op} | [[${id}]]\n`;
-    const file = path.join(this.dir, "knowledge", `${VAULT_LOG_ID}.md`);
     // Fail-open: the note write already succeeded; a log hiccup must not fail it.
     await withPathLock(`note:${VAULT_LOG_ID}`, async () => {
+      const file = await this.vaultLogFile();
       await fs.mkdir(path.dirname(file), { recursive: true });
       const exists = await fs.stat(file).then(
         () => true,
@@ -652,6 +661,16 @@ export class VaultService implements OnModuleInit {
       new Logger(VaultService.name).warn(`vault-log append failed: ${String(e)}`);
     });
     this.cache = null;
+  }
+
+  /** Where `vault-log` lives: its scanned path, memoised; a fresh vault gets `wiki/meta/`. */
+  private async vaultLogFile(): Promise<string> {
+    if (this.logFile) return this.logFile;
+    const found = (await this.scan()).find((n) => n.id === VAULT_LOG_ID);
+    this.logFile = found
+      ? this.absOf(found.path)
+      : this.resolveNoteFile(placementFor("knowledge", VAULT_LOG_ID, {}), VAULT_LOG_ID);
+    return this.logFile;
   }
 
   /** Every note in the vault (backlinks computed), for read-only analysis such as lint. */
@@ -693,7 +712,7 @@ export class VaultService implements OnModuleInit {
       const rel = path.relative(this.dir, file);
       const id = path.basename(file, ".md");
       const data = parsed.data as Record<string, unknown>;
-      const tier = this.tierOf(rel, data);
+      const tier = tierOfPath(rel, data);
       const title = typeof data.title === "string" ? data.title : id;
       notes.push({
         id,
@@ -707,14 +726,6 @@ export class VaultService implements OnModuleInit {
       });
     }
     return notes;
-  }
-
-  private tierOf(rel: string, data: Record<string, unknown>): MemoryTier {
-    const top = rel.split(path.sep)[0];
-    if (top === RAW_DIR) return TIERS.find((t) => t === data.tier) ?? "knowledge";
-    const tier = TIERS.find((t) => t === top);
-    // A note at the vault root (e.g. MEMORY.md) is curated memory.
-    return tier ?? "memory";
   }
 
   private extractLinks(body: string): string[] {

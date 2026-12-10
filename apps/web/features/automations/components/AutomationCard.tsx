@@ -52,6 +52,8 @@ const TARGET_GLYPH = {
   // pre-approved as the fallback (reused from `memory-distill`, same memory domain).
   "self-knowledge": "brain",
   "vault-lint": "brain",
+  "vault-ingest": "brain",
+  "vault-prune": "brain",
   "slack-digest": "chat",
   // NS2 F5a — Security's scheduled security watch: the DS "shield" glyph.
   "security-scan": "shield",
@@ -146,19 +148,23 @@ export function AutomationCard({
           ? t("targetSelfKnowledge")
           : target.type === "vault-lint"
             ? t("targetVaultLint")
-            : target.type === "slack-digest"
-              ? t("targetSlackDigest")
-              : target.type === "security-scan"
-                ? t("targetSentinelScan")
-                : target.type === "arch-audit"
-                  ? t("targetLoomAudit")
-                  : target.type === "review-learn"
-                    ? t("targetReviewLearn")
-                    : target.type === "external-skills-sync"
-                      ? t("targetExternalSkillsSync")
-                      : target.type === "task"
-                        ? (targetName ?? target.target?.name ?? t("targetTask"))
-                        : (targetName ?? targetIdOf(target));
+            : target.type === "vault-ingest"
+              ? t("targetVaultIngest")
+              : target.type === "vault-prune"
+                ? t("targetVaultPrune")
+                : target.type === "slack-digest"
+                  ? t("targetSlackDigest")
+                  : target.type === "security-scan"
+                    ? t("targetSentinelScan")
+                    : target.type === "arch-audit"
+                      ? t("targetLoomAudit")
+                      : target.type === "review-learn"
+                        ? t("targetReviewLearn")
+                        : target.type === "external-skills-sync"
+                          ? t("targetExternalSkillsSync")
+                          : target.type === "task"
+                            ? (targetName ?? target.target?.name ?? t("targetTask"))
+                            : (targetName ?? targetIdOf(target));
 
   const glyph =
     targetGlyph ?? (target.type === "task" ? taskGlyph(target) : TARGET_GLYPH[target.type]);
@@ -328,6 +334,8 @@ function targetKindKey(
   | "targetAgentFactory"
   | "targetSelfKnowledge"
   | "targetVaultLint"
+  | "targetVaultIngest"
+  | "targetVaultPrune"
   | "targetSlackDigest"
   | "targetSentinelScan"
   | "targetLoomAudit"
@@ -354,6 +362,10 @@ function targetKindKey(
       return "targetSelfKnowledge";
     case "vault-lint":
       return "targetVaultLint";
+    case "vault-ingest":
+      return "targetVaultIngest";
+    case "vault-prune":
+      return "targetVaultPrune";
     case "slack-digest":
       return "targetSlackDigest";
     case "security-scan":
