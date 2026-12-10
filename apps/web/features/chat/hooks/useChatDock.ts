@@ -87,8 +87,8 @@ export interface ChatDockEngine {
   ) => string | undefined;
   /** The composer's `#`-tagged team/project/company — a scope for the turn, not a target. */
   setScope: (kind: ScopeKind, id: string | undefined) => void;
-  /** The composer's `/`-picked skill for the turn. */
-  setSkillId: (skillId: string | undefined) => void;
+  /** The composer's `/`-picked skills for the turn, in typed order. */
+  setSkillIds: (skillIds: string[]) => void;
 }
 
 /**
@@ -151,7 +151,7 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
     teamId?: string;
     projectId?: string;
     companyId?: string;
-    skillId?: string;
+    skillIds?: string[];
   }>({});
 
   // Deliberately NOT `conversationId ?? undefined`: `ChatContext`'s `open()`
@@ -318,10 +318,7 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
     (kind: ScopeKind, id: string | undefined) => setTags((p) => ({ ...p, [`${kind}Id`]: id })),
     [],
   );
-  const setSkillId = useCallback(
-    (id: string | undefined) => setTags((p) => ({ ...p, skillId: id })),
-    [],
-  );
+  const setSkillIds = useCallback((ids: string[]) => setTags((p) => ({ ...p, skillIds: ids })), []);
 
   /** A reply that never leaves the browser (and is not persisted): a command's local answer. */
   const appendLocal = useCallback(
@@ -455,7 +452,7 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
             ...(tags.teamId ? { teamId: tags.teamId } : {}),
             ...(tags.projectId ? { projectId: tags.projectId } : {}),
             ...(tags.companyId ? { companyId: tags.companyId } : {}),
-            ...(tags.skillId ? { skillIds: [tags.skillId] } : {}),
+            ...(tags.skillIds?.length ? { skillIds: tags.skillIds } : {}),
             ...(about ? { about } : {}),
           },
         },
@@ -512,6 +509,6 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
     resumeQueue,
     send,
     setScope,
-    setSkillId,
+    setSkillIds,
   };
 }

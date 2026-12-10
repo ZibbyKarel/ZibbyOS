@@ -83,40 +83,42 @@ describe("StepSettings — agent prompt", () => {
     const before = input();
     await user.type(before, "/secu");
     await user.click(screen.getByTestId(`${CommandLineTestId.MentionItem}-skill-security-audit`));
-    expect(node()?.skill).toBe("security-audit");
+    expect(node()?.skills).toEqual(["security-audit"]);
     // The pick must not remount the composer (undo history, caret, focus survive).
     expect(input()).toBe(before);
     expect(before).toHaveFocus();
     expect(node()?.prompt).toBe("/security-audit ");
     await user.clear(input());
-    expect(node()?.skill).toBeUndefined();
+    expect(node()?.skills).toBeUndefined();
   });
 
   it("reopening a saved step shows the text with its skill tag", async () => {
     const user = userEvent.setup();
     const { node, input } = renderSteps([
-      agentNode({ prompt: "/security-audit check auth", skill: "security-audit" }),
+      agentNode({ prompt: "/security-audit check auth", skills: ["security-audit"] }),
     ]);
     expect(input()).toHaveValue("/security-audit check auth");
     await user.clear(input());
-    expect(node()?.skill).toBeUndefined();
+    expect(node()?.skills).toBeUndefined();
   });
 
   it("reopens a skill whose name differs from its id with the tag intact", async () => {
     const user = userEvent.setup();
-    const { node, input } = renderSteps([agentNode({ prompt: "/Test Driven go", skill: "tdd" })]);
+    const { node, input } = renderSteps([
+      agentNode({ prompt: "/Test Driven go", skills: ["tdd"] }),
+    ]);
     expect(input()).toHaveValue("/Test Driven go");
     await user.type(input(), "!");
-    expect(node()).toMatchObject({ prompt: "/Test Driven go!", skill: "tdd" });
+    expect(node()).toMatchObject({ prompt: "/Test Driven go!", skills: ["tdd"] });
   });
 
   it("an uninstalled skill never corrupts the saved prompt; the first edit drops it", async () => {
     const user = userEvent.setup();
-    const { node, input } = renderSteps([agentNode({ prompt: "/Old Name go", skill: "gone" })]);
+    const { node, input } = renderSteps([agentNode({ prompt: "/Old Name go", skills: ["gone"] })]);
     expect(input()).toHaveValue("/Old Name go");
     await user.type(input(), "!");
     expect(node()?.prompt).toBe("/Old Name go!");
-    expect(node()?.skill).toBeUndefined();
+    expect(node()?.skills).toBeUndefined();
   });
 
   it("does not steal focus on mount", () => {

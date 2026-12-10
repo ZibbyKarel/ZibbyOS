@@ -75,7 +75,12 @@ vi.mock("../../../projects", () => ({
   useProjectsQuery: () => ({ data: [{ id: "zibby", name: "Zibby Web" }] }),
 }));
 vi.mock("../../../skills", () => ({
-  useSkillsQuery: () => ({ data: [{ id: "tdd", name: "Test Driven", glyph: "spark" }] }),
+  useSkillsQuery: () => ({
+    data: [
+      { id: "tdd", name: "Test Driven", glyph: "spark" },
+      { id: "code-reviewer", name: "Reviewer", glyph: "spark" },
+    ],
+  }),
 }));
 
 vi.mock("../../../marketplaces", () => ({
@@ -597,17 +602,33 @@ describe("CommandLine (Phase 118d generic composer)", () => {
     });
 
     it("/ picks a skill and a reset submit clears it", async () => {
-      const onSkillChange = vi.fn();
+      const onSkillsChange = vi.fn();
       const user = userEvent.setup();
-      render(<CommandLine allowSkillMentions onSkillChange={onSkillChange} onSubmit={vi.fn()} />);
+      render(<CommandLine allowSkillMentions onSkillsChange={onSkillsChange} onSubmit={vi.fn()} />);
       const input = screen.getByTestId(CommandLineTestId.Input);
       await user.type(input, "/Tes");
       await user.click(screen.getByTestId(`${CommandLineTestId.MentionItem}-skill-tdd`));
       expect(input).toHaveValue("/Test Driven ");
-      expect(onSkillChange).toHaveBeenCalledWith("tdd");
+      expect(onSkillsChange).toHaveBeenCalledWith(["tdd"]);
 
       await user.type(input, "go{Enter}");
-      expect(onSkillChange).toHaveBeenLastCalledWith(undefined);
+      expect(onSkillsChange).toHaveBeenLastCalledWith([]);
+    });
+
+    it("several / skills are reported in the order they were picked; deleting one drops only it", async () => {
+      const onSkillsChange = vi.fn();
+      const user = userEvent.setup();
+      render(<CommandLine allowSkillMentions onSkillsChange={onSkillsChange} onSubmit={vi.fn()} />);
+      const input = screen.getByTestId(CommandLineTestId.Input);
+      await user.type(input, "/Rev");
+      await user.click(screen.getByTestId(`${CommandLineTestId.MentionItem}-skill-code-reviewer`));
+      await user.type(input, "/Tes");
+      await user.click(screen.getByTestId(`${CommandLineTestId.MentionItem}-skill-tdd`));
+      expect(input).toHaveValue("/Reviewer /Test Driven ");
+      expect(onSkillsChange).toHaveBeenLastCalledWith(["code-reviewer", "tdd"]);
+
+      fireEvent.change(input, { target: { value: "/Test Driven x" } });
+      expect(onSkillsChange).toHaveBeenLastCalledWith(["tdd"]);
     });
 
     describe("slashCommands", () => {
@@ -688,12 +709,12 @@ describe("CommandLine (Phase 118d generic composer)", () => {
       });
 
       it("picking a command inserts /name and does not tag a skill", async () => {
-        const onSkillChange = vi.fn();
+        const onSkillsChange = vi.fn();
         const user = userEvent.setup();
         render(
           <CommandLine
             allowSkillMentions
-            onSkillChange={onSkillChange}
+            onSkillsChange={onSkillsChange}
             onSubmit={vi.fn()}
             slashCommands={slashCommands}
           />,
@@ -702,37 +723,37 @@ describe("CommandLine (Phase 118d generic composer)", () => {
         await user.type(input, "/com");
         await user.click(screen.getByTestId(`${CommandLineTestId.MentionItem}-command-compact`));
         expect(input).toHaveValue("/compact ");
-        expect(onSkillChange).not.toHaveBeenCalled();
+        expect(onSkillsChange).not.toHaveBeenCalled();
       });
     });
 
-    it("initialSkill seeds the / tag of a prefilled initialText; deleting the token clears it", async () => {
-      const onSkillChange = vi.fn();
+    it("initialSkills seeds the / tag of a prefilled initialText; deleting the token clears it", async () => {
+      const onSkillsChange = vi.fn();
       const user = userEvent.setup();
       render(
         <CommandLine
           allowSkillMentions
-          initialSkill={{ id: "tdd", name: "Test Driven" }}
+          initialSkills={[{ id: "tdd", name: "Test Driven" }]}
           initialText="/Test Driven go"
-          onSkillChange={onSkillChange}
+          onSkillsChange={onSkillsChange}
           onSubmit={vi.fn()}
         />,
       );
       const input = screen.getByTestId(CommandLineTestId.Input);
       expect(input).toHaveValue("/Test Driven go");
       await user.clear(input);
-      expect(onSkillChange).toHaveBeenLastCalledWith(undefined);
+      expect(onSkillsChange).toHaveBeenLastCalledWith([]);
     });
 
-    it("initialSkill whose token is missing from initialText is not prepended and drops on the first edit", async () => {
-      const onSkillChange = vi.fn();
+    it("initialSkills whose token is missing from initialText is not prepended and drops on the first edit", async () => {
+      const onSkillsChange = vi.fn();
       const user = userEvent.setup();
       render(
         <CommandLine
           allowSkillMentions
-          initialSkill={{ id: "gone", name: "gone" }}
+          initialSkills={[{ id: "gone", name: "gone" }]}
           initialText="/Old Name go"
-          onSkillChange={onSkillChange}
+          onSkillsChange={onSkillsChange}
           onSubmit={vi.fn()}
         />,
       );
@@ -740,7 +761,7 @@ describe("CommandLine (Phase 118d generic composer)", () => {
       expect(input).toHaveValue("/Old Name go");
       await user.type(input, "!");
       expect(input).toHaveValue("/Old Name go!");
-      expect(onSkillChange).toHaveBeenLastCalledWith(undefined);
+      expect(onSkillsChange).toHaveBeenLastCalledWith([]);
     });
 
     it("autoFocus={false} leaves focus alone on mount", () => {
@@ -756,9 +777,9 @@ describe("CommandLine (Phase 118d generic composer)", () => {
     });
 
     it("/ also offers marketplace skills, deduped by name against ZIBBY skills", async () => {
-      const onSkillChange = vi.fn();
+      const onSkillsChange = vi.fn();
       const user = userEvent.setup();
-      render(<CommandLine allowSkillMentions onSkillChange={onSkillChange} onSubmit={vi.fn()} />);
+      render(<CommandLine allowSkillMentions onSkillsChange={onSkillsChange} onSubmit={vi.fn()} />);
       const input = screen.getByTestId(CommandLineTestId.Input);
       await user.type(input, "/");
       expect(screen.getByTestId(`${CommandLineTestId.MentionItem}-skill-tdd`)).toBeInTheDocument();
@@ -768,7 +789,7 @@ describe("CommandLine (Phase 118d generic composer)", () => {
       );
       expect(input).toHaveValue("/zibby:standup-post ");
       // Not a ZIBBY skill id — it must never reach `body.skillId`.
-      expect(onSkillChange).not.toHaveBeenCalled();
+      expect(onSkillsChange).not.toHaveBeenCalled();
     });
 
     it.each(["see ~/zibby/x", "a/b"])(

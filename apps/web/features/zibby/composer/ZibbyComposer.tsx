@@ -72,7 +72,7 @@ export interface ZibbyComposerProps {
   onModelChange: (model: ChatModel) => void;
   onSend: (text: string, mentions?: TaskTarget[], attachments?: TaskAttachmentSet) => void;
   onScopeChange: (kind: ScopeKind, id: string | undefined) => void;
-  onSkillChange: (skillId: string | undefined) => void;
+  onSkillsChange: (skillIds: string[]) => void;
   /** Text to append to the draft once (a voice utterance that could not be sent right away). */
   injectedText?: string;
   onInjectedTextConsumed: () => void;
@@ -109,7 +109,7 @@ export function ZibbyComposer({
   onModelChange,
   onSend,
   onScopeChange,
-  onSkillChange,
+  onSkillsChange,
   injectedText,
   onInjectedTextConsumed,
   injectedFiles,
@@ -234,7 +234,7 @@ export function ZibbyComposer({
           onInjectedFilesConsumed={onInjectedFilesConsumed}
           onInjectedTextConsumed={onInjectedTextConsumed}
           onScopeChange={onScopeChange}
-          onSkillChange={onSkillChange}
+          onSkillsChange={onSkillsChange}
           onSubmit={(text, _target, attachments, mentions) => onSend(text, mentions, attachments)}
           placeholder={
             hasAttachments ? t("composer.placeholderAttached") : t("composer.placeholder")

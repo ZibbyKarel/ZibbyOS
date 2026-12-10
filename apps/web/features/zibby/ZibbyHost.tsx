@@ -256,7 +256,7 @@ export function ZibbyHost() {
     resumeQueue,
     send,
     setScope,
-    setSkillId,
+    setSkillIds,
   } = useChatDock({
     onTurnComplete: (turn: CompletedTurn) => {
       // A dispatched task (create_task / anything that produced a run) = a finished action.
@@ -732,7 +732,7 @@ export function ZibbyHost() {
           onResumeQueue={resumeQueue}
           onScopeChange={setScope}
           onSend={sendFromComposer}
-          onSkillChange={setSkillId}
+          onSkillsChange={setSkillIds}
           onStop={stop}
           queueHeld={queueHeld}
           queued={queued}

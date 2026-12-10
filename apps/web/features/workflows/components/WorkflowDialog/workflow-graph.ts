@@ -93,8 +93,8 @@ export interface GraphNode {
   qualify?: boolean;
   /** Agent phase only: the operator's custom prompt (may contain a `/skill` token). */
   prompt?: string;
-  /** Agent phase only: the skill id picked via `/` in the prompt. */
-  skill?: string;
+  /** Agent phase only: the phase's skills, in injection order (picked via `/` or the list). */
+  skills?: string[];
   /** Agent phase only: run on this OpenAI text model instead of local claude. */
   openaiModel?: OpenAiTextModel;
   /** Agent phase only: force this engine for the step (absent = agent / global engine). */
@@ -221,8 +221,7 @@ export function phasesToGraph(initial: Workflow | undefined, agents: Agent[]): W
     ...(ph.approval ? { approval: ph.approval } : {}),
     ...(ph.qualify ? { qualify: ph.qualify } : {}),
     ...(ph.prompt ? { prompt: ph.prompt } : {}),
-    // WP3 turns the single-skill picker into a multi-select; until then the first one shows.
-    ...(ph.skills?.[0] ? { skill: ph.skills[0] } : {}),
+    ...(ph.skills?.length ? { skills: [...ph.skills] } : {}),
     ...(ph.type === "agent" && ph.openaiModel ? { openaiModel: ph.openaiModel } : {}),
     ...(ph.type === "agent" && ph.engine ? { engine: ph.engine } : {}),
     ...(ph.type === "agent" && ph.engine === "opencode" && ph.engineModel
@@ -396,7 +395,7 @@ export function graphToPhases(graph: WorkflowGraph, assignment: string): Contrac
       thinking: node.thinking,
       ...(node.qualify ? { qualify: true } : {}),
       ...(node.prompt?.trim() ? { prompt: node.prompt } : {}),
-      ...(node.skill ? { skills: [node.skill] } : {}),
+      ...(node.skills?.length ? { skills: node.skills } : {}),
       ...(node.openaiModel ? { openaiModel: node.openaiModel } : {}),
       ...(node.engine && !node.openaiModel ? { engine: node.engine } : {}),
       ...(node.engine === "opencode" && node.engineModel && !node.openaiModel

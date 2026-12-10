@@ -399,7 +399,7 @@ describe("agent prompt + skill round-trip", () => {
         model: "sonnet",
         thinking: "medium",
         prompt: "/security-audit check the auth module",
-        skills: ["security-audit"],
+        skills: ["security-audit", "tdd"],
       },
       {
         id: "img",
@@ -415,17 +415,17 @@ describe("agent prompt + skill round-trip", () => {
     const g = phasesToGraph(withPrompt, agents);
     expect(g.nodes[0]).toMatchObject({
       prompt: "/security-audit check the auth module",
-      skill: "security-audit",
+      skills: ["security-audit", "tdd"],
     });
     // A stray prompt/skill on a tool node (e.g. a stale graph) must not leak out.
     const stray = {
       ...g,
-      nodes: g.nodes.map((n) => (n.id === "img" ? { ...n, prompt: "x", skill: "y" } : n)),
+      nodes: g.nodes.map((n) => (n.id === "img" ? { ...n, prompt: "x", skills: ["y"] } : n)),
     };
     const phases = graphToPhases(stray, INITIAL_ASSIGNMENT);
     expect(phases[0]).toMatchObject({
       prompt: "/security-audit check the auth module",
-      skills: ["security-audit"],
+      skills: ["security-audit", "tdd"],
     });
     expect(phases[1]).not.toHaveProperty("prompt");
     expect(phases[1]).not.toHaveProperty("skills");

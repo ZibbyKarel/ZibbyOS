@@ -142,11 +142,11 @@ export function StepSettings({ graph, setGraph, excludeWorkflowId }: StepSetting
                   allowTargetMentions={false}
                   autoFocus={false}
                   chrome={false}
-                  initialSkill={n.skill ? { id: n.skill, name: skillName(n.skill) } : undefined}
+                  initialSkills={(n.skills ?? []).map((id) => ({ id, name: skillName(id) }))}
                   initialText={n.prompt}
                   label={t("promptLabel")}
                   maxRows={8}
-                  onSkillChange={(skill) => patch(n.id, { skill })}
+                  onSkillsChange={(ids) => patch(n.id, { skills: ids.length ? ids : undefined })}
                   onSubmit={() => {}}
                   onTextChange={(text) => patch(n.id, { prompt: text || undefined })}
                   placeholder={t("promptPlaceholder")}

@@ -43,7 +43,13 @@ import { useDeleteTaskAttachmentMutation } from "../../mutations/useDeleteTaskAt
 import { useUploadTaskAttachmentsMutation } from "../../mutations/useUploadTaskAttachmentsMutation";
 import { type DepartmentId, type TaskTarget, extractPathRanges } from "../../task";
 import type { TaskAttachmentSet } from "../TaskAttachments";
-import { type KnownName, NAME_CHAR_RE, type Trigger, mentionRanges } from "./mentionRanges";
+import {
+  type KnownName,
+  type Trigger,
+  indexOfMention,
+  keepSkillsInText,
+  mentionRanges,
+} from "./mentionRanges";
 import { useSeededMentionAdoption } from "./useSeededMentionAdoption";
 
 export { type KnownName, mentionRanges };
@@ -157,18 +163,19 @@ export interface CommandLineProps {
    *  Picking one only inserts `/name ` — it never sets the skill tag; an unavailable one is
    *  greyed out with its reason and cannot be picked. */
   slashCommands?: ChatCommand[];
-  /** Seeds the `/` skill tag of a prefilled `initialText` that carries its `/Name`
+  /** Seeds the `/` skill tags of a prefilled `initialText` that carries their `/Name`s
    *  (nothing is prepended — a tag whose token is missing drops on the first edit). */
-  initialSkill?: { id: string; name: string };
+  initialSkills?: { id: string; name: string }[];
   /** Focus the input on mount — default `true`. A host rendering several composers
    *  at once (the workflow step rail) passes `false`. */
   autoFocus?: boolean;
   /** Offer the `@` target picker (and typed-`@Name` adoption) — default `true`. A host
    *  whose submit path carries no routing target (a workflow step prompt) passes `false`. */
   allowTargetMentions?: boolean;
-  /** Fires with the picked skill id, or `undefined` when its `/Name` leaves the text
-   *  / on reset. */
-  onSkillChange?: (skillId: string | undefined) => void;
+  /** Fires with the picked skill ids in the order they were picked
+   *  (several allowed, capped at {@link MAX_SKILLS}); an empty list when the last one
+   *  leaves the text / on reset. */
+  onSkillsChange?: (skillIds: string[]) => void;
   /**
    * D-020 — opt-in: the `@`-mention picker assigns SEVERAL agents/workflows/
    * departments instead of one, each rendered as its own removable chip; `target`/
@@ -322,6 +329,8 @@ const SCOPE_GLYPH: Record<ScopeKind, IconName> = {
 
 /** D-020 — mirrors the contract's `MAX_CHAT_MENTIONS` cap on `multipleTargets`. */
 const MAX_MENTION_TARGETS = 8;
+/** The contract cap on skills per chat turn / workflow phase. */
+const MAX_SKILLS = 8;
 
 /** An `@` row → its `TaskTarget` (shared by a picked row and a typed `@Name`).
  *  A per-kind switch (not a generic `{ kind: result.kind, ... }` object) so each
@@ -415,17 +424,7 @@ function computeRows(text: string, min: number, max: number): number {
  * same boundary rule {@link mentionRanges} uses, reused so a picked target/tag is
  * reconciled against the SAME definition of "still referenced" (see `handleChange`). */
 function hasMentionFor(text: string, trigger: Trigger, name: string): boolean {
-  // A picked name may contain spaces ("Coloring Book"), so match the literal
-  // `<trigger>name` followed by a non-name char rather than cutting at whitespace.
-  // The trigger itself must open the text or follow whitespace (as in
-  // `TRIGGER_START_RE`), so an email-like `me@Builder` never counts.
-  const needle = `${trigger}${name}`.toLowerCase();
-  const hay = text.toLowerCase();
-  for (let i = hay.indexOf(needle); i !== -1; i = hay.indexOf(needle, i + 1)) {
-    if (i > 0 && !/\s/.test(hay.charAt(i - 1))) continue;
-    if (!NAME_CHAR_RE.test(hay.charAt(i + needle.length))) return true;
-  }
-  return false;
+  return indexOfMention(text, trigger, name) >= 0;
 }
 
 /** A caret position in viewport coordinates — `top`/`bottom` bracket the caret's
@@ -560,10 +559,10 @@ export function CommandLine({
   onScopeChange,
   allowSkillMentions = false,
   slashCommands,
-  initialSkill,
+  initialSkills,
   autoFocus = true,
   allowTargetMentions = true,
-  onSkillChange,
+  onSkillsChange,
   multipleTargets = false,
   onAttachmentsChange,
   onSubmit,
@@ -615,7 +614,9 @@ export function CommandLine({
   const [scopeTags, setScopeTags] = useState<
     Partial<Record<ScopeKind, { id: string; name: string }>>
   >({});
-  const [skill, setSkill] = useState<{ id: string; name: string } | undefined>(initialSkill);
+  const [pickedSkills, setPickedSkills] = useState<{ id: string; name: string }[]>(
+    initialSkills ?? [],
+  );
   const [attachments, setAttachments] = useState<TaskAttachmentSet>({ files: [] });
   const [attachError, setAttachError] = useState<string | null>(null);
   /** Replaces the attached set and tells the parent. */
@@ -886,9 +887,9 @@ export function CommandLine({
       }
       for (const kind of Object.keys(scopeTags) as ScopeKind[]) onScopeChange?.(kind, undefined);
       setScopeTags({});
-      if (skill) {
-        setSkill(undefined);
-        onSkillChange?.(undefined);
+      if (pickedSkills.length > 0) {
+        setPickedSkills([]);
+        onSkillsChange?.([]);
       }
       if (attachmentPayload) {
         setAttachmentSet({ files: [] });
@@ -998,9 +999,12 @@ export function CommandLine({
       });
       for (const kind of goneScopes) onScopeChange?.(kind, undefined);
     }
-    if (skill && !hasMentionFor(nextValue, "/", skill.name)) {
-      setSkill(undefined);
-      onSkillChange?.(undefined);
+    if (pickedSkills.length > 0) {
+      const next = keepSkillsInText(nextValue, pickedSkills);
+      if (next.map((k) => k.id).join() !== pickedSkills.map((k) => k.id).join()) {
+        setPickedSkills(next);
+        onSkillsChange?.(next.map((k) => k.id));
+      }
     }
     syncMention(e.target);
   }
@@ -1092,9 +1096,10 @@ export function CommandLine({
       // A slash command is just its inserted `/name ` text — no skill tag.
     } else if (result.kind === "skill") {
       // A marketplace skill is just its inserted `/plugin:skill` text.
-      if (!result.marketplace) {
-        setSkill({ id: result.id, name: result.name });
-        onSkillChange?.(result.id);
+      if (!result.marketplace && !pickedSkills.some((k) => k.id === result.id)) {
+        const next = [...pickedSkills, { id: result.id, name: result.name }].slice(0, MAX_SKILLS);
+        setPickedSkills(next);
+        onSkillsChange?.(next.map((k) => k.id));
       }
     } else {
       const picked = toPickedTarget(result);

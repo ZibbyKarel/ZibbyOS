@@ -8,7 +8,7 @@ A **loop** is the 4th `TaskTarget` kind (alongside `agent`, `workflow`, `orchest
 a stored `.loop.md` recipe naming a maker (an existing agent or workflow, dispatched
 through its own runner **unchanged**) and a verifier (a fresh `claude` judge run). `LoopRunnerService` is the outer loop that dispatches the
 maker, runs the verifier, and either finishes, parks for the operator, or feeds the
-verifier's output back into the next iteration as resume-context. This is deliberately
+verifier's output back into the next iteration as resume-context. The verifier spec is `{ kind: "claude", agent, skills?, model?, thinking? }`; `skills` (ordered `SkillId[]`) is injected into the verifier run, and the default verifier is agent `reviewer` + skill `code-reviewer`. This is deliberately
 thin glue over delivered machinery — no new dispatch path, no new session model.
 
 > **Internal tool.** There is no loops screen any more (the old `/work/goals` pages were

@@ -217,7 +217,7 @@ export function PhaseCard({
               </Tag>
             </span>
           )}
-          {isAgent && node.skill && (
+          {isAgent && node.skills?.length && (
             <span title={t("hasSkill")}>
               <Tag tone="working">
                 <Typography mono as="span" size="2xs" type="note" weight="bold">

@@ -56,3 +56,22 @@ export function mentionRanges(
   }
   return ranges;
 }
+
+/** Keeps only the skills whose `/Name` token is still in `text`, in their picked order. */
+export function keepSkillsInText<T extends { name: string }>(
+  text: string,
+  skills: readonly T[],
+): T[] {
+  return skills.filter((k) => indexOfMention(text, "/", k.name) >= 0);
+}
+
+/** Index of the first `trigger+name` token (case-insensitive, whole name), or -1. */
+export function indexOfMention(text: string, trigger: Trigger, name: string): number {
+  const lower = text.toLowerCase();
+  const needle = `${trigger}${name.toLowerCase()}`;
+  for (let i = lower.indexOf(needle); i >= 0; i = lower.indexOf(needle, i + 1)) {
+    const before = i === 0 || /\s/.test(text.charAt(i - 1));
+    if (before && !NAME_CHAR_RE.test(text.charAt(i + needle.length))) return i;
+  }
+  return -1;
+}

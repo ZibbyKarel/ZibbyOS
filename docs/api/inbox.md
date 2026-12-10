@@ -206,7 +206,7 @@ PR url is derived from repo + number, never taken from the client. It then:
    journeys and saves screenshots to `$ZIBBY_RUN_DIR/screenshots/`; they are not uploaded to
    GitHub). The `aggregate` phase
    (code-reviewer) merges the reviewers' findings into `review.md`; the last phase,
-   `comment` (`github-commenter`, whose agent prompt holds the posting style), turns
+   `comment` (`reviewer` + skill `github-commenter`, which holds the posting style), turns
    it into `zibby-pr-review.md` and has `approval: ask`. `trustedProjectId = projectId`, title
    `Code review[ (<level>)]: <repo>#<n> <title>` (`<repo>!<n>` for a GitLab MR). The text tells the agents to read the PR (`gh pr view` /
    `gh pr diff --repo`) and **not** post to GitHub, commit or push. The PR title is

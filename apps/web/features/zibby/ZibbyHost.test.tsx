@@ -158,7 +158,7 @@ interface ComposerStubProps {
   onInjectedFilesConsumed?: () => void;
   onInjectedTextConsumed?: () => void;
   onScopeChange?: (kind: string, id: string | undefined) => void;
-  onSkillChange?: (id: string | undefined) => void;
+  onSkillsChange?: (ids: string[]) => void;
   leadingActions?: React.ReactNode;
   bottomStart?: React.ReactNode;
   bottomEnd?: React.ReactNode;
@@ -210,7 +210,7 @@ function makeEngine(overrides: Partial<ChatDockEngine> = {}): ChatDockEngine {
     resumeQueue: vi.fn(),
     send: vi.fn(() => "u-sent"),
     setScope: vi.fn(),
-    setSkillId: vi.fn(),
+    setSkillIds: vi.fn(),
     ...overrides,
   };
 }
@@ -1027,9 +1027,9 @@ describe("ZibbyHost — composer & voice", () => {
     expect(screen.getByTestId(ZibbyComposerTestId.ModelPicker)).toBeInTheDocument();
     // `#` scope and `/` skill tags ride into the engine.
     composerProps?.onScopeChange?.("project", "p1");
-    composerProps?.onSkillChange?.("tdd");
+    composerProps?.onSkillsChange?.(["tdd", "code-reviewer"]);
     expect(engine.setScope).toHaveBeenCalledWith("project", "p1");
-    expect(engine.setSkillId).toHaveBeenCalledWith("tdd");
+    expect(engine.setSkillIds).toHaveBeenCalledWith(["tdd", "code-reviewer"]);
   });
 
   it("sends typed text with its mentions and attachments, marked 'napsáno'", async () => {

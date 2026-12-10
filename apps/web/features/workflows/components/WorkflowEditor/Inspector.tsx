@@ -23,13 +23,14 @@ import {
   ToggleField,
   Typography,
 } from "@zibby/design-system";
-import { type PointerEvent as ReactPointerEvent, useRef } from "react";
+import { type PointerEvent as ReactPointerEvent, useRef, useState } from "react";
 import { stepEngineChoice } from "../../../../utils/engine";
 import type { Workflow } from "../../../../domain";
 import { AiEngineModelPicker, useAiEnginesQuery, useThinkingHint } from "../../../ai-providers";
 import { useProjectsQuery } from "../../../projects/queries";
 import { useSkillsQuery } from "../../../skills";
 import { CommandLine } from "../../../tasks/components/CommandLine/CommandLine";
+import { PhaseSkillsList } from "./PhaseSkillsList";
 import { OutputsEditor } from "../OutputsEditor/OutputsEditor";
 import {
   type GraphNode,
@@ -234,6 +235,8 @@ function PhaseSections({ node, ...p }: InspectorProps & { node: GraphNode }) {
   const tp = useWdT("workflowDetail.parity");
   const label = usePhaseLabel(p.agents);
   const { data: skills = [], isSuccess: skillsReady } = useSkillsQuery();
+  // Bumped when the skill LIST edits the node, so the prompt composer re-seeds its `/` tags.
+  const [listRev, setListRev] = useState(0);
   const { data: engines } = useAiEnginesQuery();
   const { setGraph, graph } = p;
   const order = orderNodes(graph);
@@ -478,25 +481,21 @@ function PhaseSections({ node, ...p }: InspectorProps & { node: GraphNode }) {
           title={t("prompt")}
         >
           <Stack gap="75">
-            <Container key={skillsReady ? "ready" : "loading"}>
+            <Container key={`${skillsReady ? "ready" : "loading"}-${listRev}`}>
               <CommandLine
                 allowSkillMentions
                 hideLabel
                 allowTargetMentions={false}
                 autoFocus={false}
                 chrome={false}
-                initialSkill={
-                  node.skill
-                    ? {
-                        id: node.skill,
-                        name: skills.find((s) => s.id === node.skill)?.name ?? node.skill,
-                      }
-                    : undefined
-                }
+                initialSkills={(node.skills ?? []).map((id) => ({
+                  id,
+                  name: skills.find((s) => s.id === id)?.name ?? id,
+                }))}
                 initialText={node.prompt}
                 label={t("prompt")}
                 maxRows={16}
-                onSkillChange={(skill) => patch({ skill })}
+                onSkillsChange={(ids) => patch({ skills: ids.length ? ids : undefined })}
                 onSubmit={() => {}}
                 onTextChange={(text) =>
                   patch(
@@ -511,6 +510,14 @@ function PhaseSections({ node, ...p }: InspectorProps & { node: GraphNode }) {
                 showAttach={false}
               />
             </Container>
+            <PhaseSkillsList
+              onChange={(next) => {
+                patch({ skills: next.length ? next : undefined });
+                setListRev((r) => r + 1);
+              }}
+              options={skills}
+              value={node.skills ?? []}
+            />
             <Typography
               mono
               data-testid={InspectorTestId.PromptCount}
