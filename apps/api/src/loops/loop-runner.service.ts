@@ -18,6 +18,8 @@ import {
 } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { AgentRunnerService, type RunAttachments } from "../agents/agent-runner.service";
+import { AgentsStorageService } from "../agents/agents.storage.service";
+import { resolveLegacyAgent } from "../agents/legacy-agent";
 import { BudgetService } from "../budget/budget.service";
 import {
   WorkflowRunNotStoppableError,
@@ -144,6 +146,7 @@ export class LoopRunnerService implements OnModuleInit {
     private readonly trace: TraceContextService,
     private readonly systemConfig: SystemConfigStore,
     private readonly projectLocal: ProjectLocalService,
+    private readonly agentsStore: AgentsStorageService,
   ) {
     this.dir = path.resolve(dir);
     this.log = logger.child(LoopRunnerService.name);
@@ -537,8 +540,9 @@ export class LoopRunnerService implements OnModuleInit {
       `This is verification iteration ${index + 1}. Inspect the working tree and report PASS or FAIL with a short reason.`,
       `End your report with a machine-readable verdict on its own line: a "verdict" XML tag whose only content is the single word pass or fail. It is read by a parser, not a human, and the LAST such tag in your output wins. If you cannot reach a confident conclusion, rule fail — a missing or unreadable verdict is treated as a failure.`,
     ].join("\n\n");
+    const legacy = await resolveLegacyAgent(this.agentsStore, spec.agent, spec.skills);
     const r = await this.agentRunner.start(
-      spec.agent,
+      legacy.id,
       prompt,
       project?.id ?? "",
       [],
@@ -550,7 +554,7 @@ export class LoopRunnerService implements OnModuleInit {
       undefined,
       undefined,
       undefined,
-      spec.skills,
+      legacy.skills,
     );
     const status = await this.waitForMaker(run, "agent", r.runId);
     const log = await this.agentRunner.readLog(r.runId, 0).catch(() => null);
@@ -612,8 +616,9 @@ export class LoopRunnerService implements OnModuleInit {
     const prompt = this.makerPrompt(run, loop, resumeContext);
     const projectRef = project?.id ?? "";
     if (loop.maker.kind === "agent") {
+      const legacy = await resolveLegacyAgent(this.agentsStore, loop.maker.id);
       const r = await this.agentRunner.start(
-        loop.maker.id,
+        legacy.id,
         prompt,
         projectRef,
         files,
@@ -622,6 +627,10 @@ export class LoopRunnerService implements OnModuleInit {
         run.matchedTerms,
         run.workspace,
         attachments,
+        undefined,
+        undefined,
+        undefined,
+        legacy.skills,
       );
       return r.runId;
     }

@@ -145,3 +145,7 @@ re-enters `drive()` at the parked iteration index with a resume-context built fr
 parked verdict plus the operator's note.
 
 <!-- Last reviewed 2026-11-27: `resolveForRun` returns `path: null` for an abstract project (no path, no gitRemote); runs go sandbox-only instead of failing. -->
+
+## Legacy agent ids
+
+A loop maker/verifier (and a scheduled task's agent target) may still name an agent that was folded into a generic one. When the id is not a stored agent but is in `LEGACY_AGENT_MAP` (`libs/contracts/src/tasks/task.schema.ts`), `resolveLegacyAgent` (`apps/api/src/agents/legacy-agent.ts`) runs the absorbing agent with the old id's skill prepended; no data migration.

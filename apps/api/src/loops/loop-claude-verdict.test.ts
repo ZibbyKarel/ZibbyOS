@@ -25,9 +25,11 @@ function makeService(opts: { log: string | "throw"; status: LoopIterationStatus 
   } as unknown as LoggerService;
 
   const startCalls: string[] = [];
+  const startArgs: { agent: string; skills: unknown }[] = [];
   const agentRunner = {
-    start: (_agent: string, prompt: string) => {
+    start: (agent: string, prompt: string, ...rest: unknown[]) => {
       startCalls.push(prompt);
+      startArgs.push({ agent, skills: rest[10] });
       return Promise.resolve({ runId: "verify_run_1" });
     },
     readLog: () =>
@@ -55,8 +57,9 @@ function makeService(opts: { log: string | "throw"; status: LoopIterationStatus 
     null as never, // trace
     fakeSystemConfigStore(),
     null as never, // projectLocal
+    { get: () => Promise.reject(new Error("AgentNotFound")) } as never, // agentsStore
   );
-  return { svc, startCalls };
+  return { svc, startCalls, startArgs };
 }
 
 const PROJECT: Project = {
@@ -91,6 +94,18 @@ function runVerifier(svc: LoopRunnerService) {
 }
 
 describe("runVerifier — claude verifier verdict grading", () => {
+  it("runs a legacy verifier agent id as its generic agent plus the old id's skill", async () => {
+    const { svc, startArgs } = makeService({ log: "<verdict>pass</verdict>", status: "done" });
+    const loop: Loop = { ...LOOP, verifier: { kind: "claude", agent: "code-reviewer" } };
+    await (svc as unknown as { runVerifier: (...a: unknown[]) => Promise<unknown> }).runVerifier(
+      RUN,
+      loop,
+      PROJECT,
+      0,
+    );
+    expect(startArgs[0]).toEqual({ agent: "reviewer", skills: ["code-reviewer"] });
+  });
+
   it("is satisfied when the judge rules pass", async () => {
     const { svc } = makeService({
       log: "The endpoint is present and tested.\n<verdict>pass</verdict>",

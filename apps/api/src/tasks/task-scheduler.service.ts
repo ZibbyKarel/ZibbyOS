@@ -32,6 +32,7 @@ import type { AttachmentSetRefProvider } from "./attachment-set-ref-provider";
 import { ATTACHMENT_SET_REF_PROVIDER } from "./attachment-set-ref-provider";
 import { summaryBody, summaryLine } from "../agents/agent-run-summary";
 import { AgentsStorageService } from "../agents/agents.storage.service";
+import { resolveLegacyAgent } from "../agents/legacy-agent";
 import { AgentRunnerService, type RunAttachments } from "../agents/agent-runner.service";
 import { ApprovalsService, type ResumableRunner } from "../approvals/approvals.service";
 import { type BudgetOverMetrics, BudgetService } from "../budget/budget.service";
@@ -1575,9 +1576,11 @@ export class TaskSchedulerService
       }
     }
     if (target.kind === "agent") {
-      const agentId = target.id;
-      const agentTail: [string?, EngineOverride?, string[]?] = target.skills?.length
-        ? [baseBranch, engineOverride, target.skills]
+      // An old agent id from persisted data runs as its generic agent + the old id's skill.
+      const legacy = await resolveLegacyAgent(this.agentsStore, target.id, target.skills);
+      const agentId = legacy.id;
+      const agentTail: [string?, EngineOverride?, string[]?] = legacy.skills?.length
+        ? [baseBranch, engineOverride, legacy.skills]
         : engineOverride
           ? [baseBranch, engineOverride]
           : baseBranch

@@ -91,7 +91,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
    *  a department target; `task-scheduler.department-dispatch.test.ts` covers those. */
   let workflowsStore: { list: ReturnType<typeof vi.fn> };
   /** F2b — {@link TaskSchedulerService}'s owned-agents lookup for department resolution. */
-  let agentsStore: { listActive: ReturnType<typeof vi.fn> };
+  let agentsStore: { listActive: ReturnType<typeof vi.fn>; get: ReturnType<typeof vi.fn> };
   let loopRunner: {
     start: ReturnType<typeof vi.fn>;
     onRunStatus: ReturnType<typeof vi.fn>;
@@ -166,7 +166,12 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       setGatePresenter: vi.fn(),
     };
     workflowsStore = { list: vi.fn(async () => []) };
-    agentsStore = { listActive: vi.fn(async () => []) };
+    agentsStore = {
+      listActive: vi.fn(async () => []),
+      get: vi.fn(async () => {
+        throw new Error("AgentNotFound");
+      }),
+    };
     loopRunner = {
       start: vi.fn(async () => ({ loopRunId: "loop_1" })),
       onRunStatus: vi.fn(() => () => {}),
@@ -1464,6 +1469,30 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     });
   });
 
+  it("an explicit legacy agent id runs as its generic agent with the old id's skill", async () => {
+    const result = await service.createTask({
+      text: "review it",
+      title: "Review",
+      target: { kind: "agent", id: "code-reviewer", name: "Reviewer", skills: ["tdd"] },
+    });
+    expect(result.outcome).toBe("dispatched");
+    expect(agentRunner.start).toHaveBeenCalledWith(
+      "reviewer",
+      "review it",
+      "",
+      [],
+      "Review",
+      expect.anything(),
+      expect.anything(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      ["code-reviewer", "tdd"],
+    );
+  });
+
   /**
    * The scheduler half of the required-PR-sink invariant. It mirrors
    * `TaskClassifierService.constrainByOutput` on purpose: a direct dispatch and the
@@ -2382,7 +2411,12 @@ describe("Task 3b — concurrent terminal handlers must not double-open a PR (fi
       get: vi.fn(() => workflowRun({})),
     };
     const workflowsStore = { list: vi.fn(async () => []) };
-    const agentsStore = { listActive: vi.fn(async () => []) };
+    const agentsStore = {
+      listActive: vi.fn(async () => []),
+      get: vi.fn(async () => {
+        throw new Error("AgentNotFound");
+      }),
+    };
     const loopRunner = {
       start: vi.fn(async () => ({ loopRunId: "loop_1" })),
       onRunStatus: vi.fn(() => () => {}),

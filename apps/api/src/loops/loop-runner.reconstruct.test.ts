@@ -74,6 +74,7 @@ describe("LoopRunnerService.reconstruct — maker re-attach vs the Law 3 boot ga
       { run: (_c: unknown, fn: () => unknown) => fn(), getTraceId: () => undefined } as never,
       { current: () => ({ goalAutoResume }) } as never,
       {} as never,
+      {} as never,
     );
     (service as unknown as { drive: unknown }).drive = drive;
     (service as unknown as { composeResumeContext: unknown }).composeResumeContext = vi.fn(

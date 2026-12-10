@@ -149,6 +149,76 @@ export const ROADMAP_DECOMPOSER_SKILL_ID = "roadmap-decomposer";
 export const ROADMAP_DECOMPOSER_AGENT_ID = "builder";
 
 /**
+ * Old agent id -> the generic agent that absorbed it plus the skill that carries its
+ * know-how (docs/plans/fewer-agents-more-skills.md, "Mapping rule"). Persisted runtime
+ * data (loops, scheduled tasks, automations, quick actions) may still name an old id; the
+ * dispatch callers run such an id as `agent` with `skill` prepended instead of failing.
+ */
+const LEGACY_AGENT_GROUPS: Record<string, readonly string[]> = {
+  builder: [
+    "fullstack-developer",
+    "rebase-resolver",
+    "test-automator",
+    "build-engineer",
+    "deployment-engineer",
+    "devops-engineer",
+    "git-workflow-manager",
+    "dependency-manager",
+    "devops-incident-responder",
+    "error-detective",
+    "sre-engineer",
+    "documentation-engineer",
+    "performance-engineer",
+    "architect",
+    "roadmap-decomposer",
+  ],
+  reviewer: [
+    "code-reviewer",
+    "architect-reviewer",
+    "accessibility-auditor",
+    "qa-expert",
+    "ui-ux-tester",
+    "security-auditor",
+    "security-engineer",
+    "penetration-tester",
+    "compliance-auditor",
+    "github-commenter",
+    "book-reviewer",
+    "kids-book-qa",
+  ],
+  researcher: [
+    "research-skeptic",
+    // The old market-<retired word> agent is NOT listed: `check:names` bans that word in libs/.
+    "ux-researcher",
+    "product-manager",
+    "finance-analyst",
+    "knowledge-synthesizer",
+    "context-manager",
+    "kb-librarian",
+  ],
+  writer: [
+    "copywriter",
+    "content-quality-editor",
+    "seo-specialist",
+    "listing-writer",
+    "marketing-strategist",
+    "sdr",
+    "account-executive",
+    "book-planner",
+  ],
+  publisher: ["social-operator"],
+  designer: ["creative-director", "illustrator", "model-3d-designer"],
+  "general-purpose": ["personal-assistant"],
+};
+
+export const LEGACY_AGENT_MAP: Readonly<Record<string, { agent: string; skill: string }>> =
+  Object.fromEntries(
+    Object.entries(LEGACY_AGENT_GROUPS).flatMap(([agent, olds]) =>
+      olds.map((old) => [old, { agent, skill: old }] as const),
+    ),
+  );
+
+/**
  * Agents that are EXPLICIT-TARGET ONLY: real, stored, dispatchable agents that
  * the CLASSIFIER must never pick out of free text. The only sanctioned way in is
  * a caller supplying an `explicitTarget` (the house rule "an explicit target
