@@ -14,7 +14,7 @@ tools:
   - Grep
   - Glob
 category: Delivery
-department: dev
+departments: [dev]
 ---
 
 Jsi Kodér — implementační fáze doručovací workflow ZIBBY.

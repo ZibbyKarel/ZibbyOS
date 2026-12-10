@@ -8,7 +8,7 @@ phases:
     produces: audit.md
     model: opus
     thinking: high
-    skill: security-audit
+    skills: [security-audit]
     prompt: |-
       Run /security-audit in full audit mode against the target repository (the project checkout this session runs in). The operator explicitly requested this audit, so do not ask which mode to use.
 

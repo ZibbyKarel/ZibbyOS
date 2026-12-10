@@ -1,7 +1,8 @@
 ---
 name: changelog-gen
+title: changelog-gen
 glyph: doc
-desc: Sestaví changelog z merge commitů
+description: Sestaví changelog z merge commitů
 risk: medium
 ---
 

@@ -86,7 +86,7 @@ describe("Categories API (e2e)", () => {
         id: "busy-agent",
         category: "Busy",
         instructions: "Do things.",
-        department: "dev",
+        departments: ["dev"],
       })
       .expect(201);
 

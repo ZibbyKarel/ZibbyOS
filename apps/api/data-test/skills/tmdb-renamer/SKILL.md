@@ -1,7 +1,8 @@
 ---
 name: tmdb-renamer
+title: tmdb-renamer
 glyph: film
-desc: Přejmenuje média podle TMDB
+description: Přejmenuje média podle TMDB
 risk: low
 ---
 

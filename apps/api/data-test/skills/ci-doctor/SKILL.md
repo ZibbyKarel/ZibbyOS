@@ -1,7 +1,8 @@
 ---
 name: ci-doctor
+title: ci-doctor
 glyph: shield
-desc: Diagnostikuje padající CI
+description: Diagnostikuje padající CI
 risk: medium
 ---
 

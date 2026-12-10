@@ -1,7 +1,8 @@
 ---
 name: journal-digest
+title: journal-digest
 glyph: doc
-desc: Shrne týden z poznámek do digestu
+description: Shrne týden z poznámek do digestu
 risk: low
 ---
 

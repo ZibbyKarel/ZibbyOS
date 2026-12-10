@@ -1,7 +1,8 @@
 ---
 name: meal-planner
+title: meal-planner
 glyph: cart
-desc: Sestaví jídelníček na týden
+description: Sestaví jídelníček na týden
 risk: low
 ---
 

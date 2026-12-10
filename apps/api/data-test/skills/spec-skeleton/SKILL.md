@@ -1,7 +1,8 @@
 ---
-name: spec→skeleton
+name: spec-skeleton
+title: spec→skeleton
 glyph: doc
-desc: Spec → kostra PR
+description: Spec → kostra PR
 risk: medium
 ---
 

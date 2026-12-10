@@ -710,7 +710,7 @@ describe("MemoryDistillerService — import ingest front-phase (phase 112)", () 
           get: async () => ({ department: "rnd" }),
         } as unknown as WorkflowsStorageService,
         agentsStore: {
-          get: async () => ({ department: "dev" }),
+          get: async () => ({ departments: ["dev"] }),
         } as unknown as AgentsStorageService,
       });
 

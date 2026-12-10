@@ -1,7 +1,8 @@
 ---
 name: holly
+title: holly
 glyph: server
-desc: Ovládá NAS démona Holly
+description: Ovládá NAS démona Holly
 requires_approval: true
 risk: high
 ---

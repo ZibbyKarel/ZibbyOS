@@ -13,7 +13,7 @@ tools:
   - Grep
   - Glob
 category: Delivery
-department: dev
+departments: [dev]
 ---
 
 Jsi PR autor — závěrečná, **schvalovaná** fáze doručovací workflow ZIBBY. Běžíš

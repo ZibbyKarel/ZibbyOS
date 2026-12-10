@@ -53,14 +53,16 @@ describe("Roadmap gate API (e2e)", () => {
     // deliberately unrelated agent is enough to give the classifier a real (if
     // unmatched) catalog, so every play deterministically falls through to the
     // orchestrator, same posture as `tasks.e2e.test.ts`'s `seedCatalog`.
-    await request(app.getHttpServer()).post("/api/agents").send({
-      id: "unrelated-agent",
-      name: "Unrelated",
-      category: "Jiné",
-      description: "Nesouvisí s roadmapem",
-      instructions: "Dělej něco úplně jiného.",
-      department: "dev",
-    });
+    await request(app.getHttpServer())
+      .post("/api/agents")
+      .send({
+        id: "unrelated-agent",
+        name: "Unrelated",
+        category: "Jiné",
+        description: "Nesouvisí s roadmapem",
+        instructions: "Dělej něco úplně jiného.",
+        departments: ["dev"],
+      });
 
     // 125g — the decomposition dispatch's explicit target must resolve to a real
     // agent record (`AgentRunnerService.start` 404s on an unknown id otherwise).
@@ -72,7 +74,7 @@ describe("Roadmap gate API (e2e)", () => {
         category: "Roadmap",
         description: "Decomposes a childless epic into a JSON list of child tasks.",
         instructions: "Respond with an empty JSON array: []",
-        department: "dev",
+        departments: ["dev"],
       })
       .expect(201);
   });

@@ -1,7 +1,8 @@
 ---
 name: pr-prereview
+title: pr-prereview
 glyph: check
-desc: Pre-review otevřeného PR
+description: Pre-review otevřeného PR
 risk: medium
 ---
 

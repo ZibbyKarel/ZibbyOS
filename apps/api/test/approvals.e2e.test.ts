@@ -100,7 +100,7 @@ describe("Mid-run approval gate (Variant B, e2e)", () => {
         name: "Payer",
         instructions: "buys things",
         risk: "high",
-        department: "dev",
+        departments: ["dev"],
         gates: [
           {
             match: [{ type: "threshold", metric: "purchase.amount", op: "gt", value: 500 }],
@@ -118,7 +118,7 @@ describe("Mid-run approval gate (Variant B, e2e)", () => {
         id: "denier",
         name: "Denier",
         instructions: "must not pay",
-        department: "dev",
+        departments: ["dev"],
         gates: [{ match: [{ type: "action", action: "payment" }], decision: "deny" }],
       })
       .expect(201);
@@ -126,7 +126,7 @@ describe("Mid-run approval gate (Variant B, e2e)", () => {
     // No gates: benign actions run unimpeded.
     await request(app.getHttpServer())
       .post("/api/agents")
-      .send({ id: "free", name: "Free", instructions: "browses", department: "dev" })
+      .send({ id: "free", name: "Free", instructions: "browses", departments: ["dev"] })
       .expect(201);
   });
 
@@ -317,7 +317,7 @@ describe("Mid-run pause is not durable across restart (e2e)", () => {
         id: "payer",
         name: "Payer",
         instructions: "buys things",
-        department: "dev",
+        departments: ["dev"],
         gates: [
           {
             match: [{ type: "threshold", metric: "purchase.amount", op: "gt", value: 500 }],

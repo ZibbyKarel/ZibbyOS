@@ -106,14 +106,16 @@ describe("Parallel engagements (e2e)", () => {
     app = moduleRef.createNestApplication();
     await app.init();
 
-    await request(server()).post("/api/agents").send({
-      id: "coder",
-      name: "Coder",
-      category: "Dev",
-      description: "Implements fixes",
-      instructions: "Write code.",
-      department: "dev",
-    });
+    await request(server())
+      .post("/api/agents")
+      .send({
+        id: "coder",
+        name: "Coder",
+        category: "Dev",
+        description: "Implements fixes",
+        instructions: "Write code.",
+        departments: ["dev"],
+      });
     await request(server())
       .post("/api/projects")
       .send({

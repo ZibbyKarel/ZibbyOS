@@ -115,24 +115,28 @@ describe("Tasks API (e2e)", () => {
   const CURATOR_TASK_TEXT = "Srovnej a popiš poličky znalostí v mé knihovně";
 
   const seedCatalog = async () => {
-    await request(app.getHttpServer()).post("/api/agents").send({
-      id: "curator",
-      name: "Kurátor",
-      category: "Média",
-      description: "Třídí a popisuje média v knihovně",
-      instructions: "Spravuj média.",
-      // Knowledge (memory/vault/knowledge shelves) rather than dev, so this file
-      // exercises the two-hop dispatch with a department that owns ONE unit.
-      department: "knw",
-    });
-    await request(app.getHttpServer()).post("/api/agents").send({
-      id: "coder",
-      name: "Kodér",
-      category: "Vývoj",
-      description: "Implementuje funkce podle zadání",
-      instructions: "Piš kód.",
-      department: "dev",
-    });
+    await request(app.getHttpServer())
+      .post("/api/agents")
+      .send({
+        id: "curator",
+        name: "Kurátor",
+        category: "Média",
+        description: "Třídí a popisuje média v knihovně",
+        instructions: "Spravuj média.",
+        // Knowledge (memory/vault/knowledge shelves) rather than dev, so this file
+        // exercises the two-hop dispatch with a department that owns ONE unit.
+        departments: ["knw"],
+      });
+    await request(app.getHttpServer())
+      .post("/api/agents")
+      .send({
+        id: "coder",
+        name: "Kodér",
+        category: "Vývoj",
+        description: "Implementuje funkce podle zadání",
+        instructions: "Piš kód.",
+        departments: ["dev"],
+      });
     await request(app.getHttpServer())
       .post("/api/workflows")
       .send({

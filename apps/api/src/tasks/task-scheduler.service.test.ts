@@ -1396,7 +1396,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     }
     /** A minimal agent definition fixture — only the fields the resolver reads. */
     function agentDef(id: string, name: string) {
-      return { id, name, department: "dev" };
+      return { id, name, departments: ["dev"] };
     }
 
     it("1 owned agent, 0 owned workflows → direct dispatch to the agent, the classifier is NEVER called", async () => {
@@ -1484,7 +1484,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       };
     }
     function agentDef(id: string, name: string) {
-      return { id, name, department: "dev" };
+      return { id, name, departments: ["dev"] };
     }
 
     it("resolves to the sole PR-capable workflow WITHOUT classifying, even though the roster has 2 units", async () => {

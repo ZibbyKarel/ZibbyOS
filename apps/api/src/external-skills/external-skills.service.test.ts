@@ -497,7 +497,7 @@ describe("ExternalSkillsService — uninstall", () => {
     thinking: "low" as const,
     consumes,
     produces,
-    ...(skill ? { skill } : {}),
+    ...(skill ? { skills: [skill] } : {}),
   });
   const wf = (id: string, phases: ReturnType<typeof phase>[], outputs: never[] = []) =>
     workflows.create({

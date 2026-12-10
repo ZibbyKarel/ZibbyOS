@@ -134,7 +134,7 @@ describe("Health API (e2e) — claude unavailable", () => {
         id: "preflight-probe",
         name: "Preflight probe",
         instructions: "noop",
-        department: "dev",
+        departments: ["dev"],
       })
       .expect(201);
 

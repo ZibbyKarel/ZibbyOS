@@ -57,7 +57,7 @@ describe("Briefing (e2e)", () => {
         name: "Payer",
         instructions: "buys things",
         risk: "high",
-        department: "dev",
+        departments: ["dev"],
         gates: [
           {
             match: [{ type: "threshold", metric: "purchase.amount", op: "gt", value: 500 }],

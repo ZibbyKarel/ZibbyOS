@@ -1,7 +1,8 @@
 ---
 name: task-spec-writer
+title: task-spec-writer
 glyph: doc
-desc: Sepíše spec z volného zadání
+description: Sepíše spec z volného zadání
 risk: low
 ---
 

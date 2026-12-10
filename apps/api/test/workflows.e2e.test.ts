@@ -1061,7 +1061,7 @@ describe("Workflow stage gates (claude mode, e2e)", () => {
         name: "Gated writer",
         instructions: "writes, deletes behind the gate",
         risk: "high",
-        department: "dev",
+        departments: ["dev"],
         gates: [
           {
             match: [{ type: "action", action: "delete" }],
@@ -1277,7 +1277,7 @@ describe("PR gate on a git project (claude mode, e2e)", () => {
         name: "PR writer",
         instructions: "opens PRs",
         risk: "medium",
-        department: "dev",
+        departments: ["dev"],
       })
       .expect(201);
     await request(app.getHttpServer())

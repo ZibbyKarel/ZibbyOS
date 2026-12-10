@@ -95,7 +95,7 @@ describe("RunRecorderService", () => {
     readArtifact?: (id: string, name: string) => Promise<{ name: string; content: string } | null>;
     agentList?: () => AgentRun[];
     workflowList?: () => WorkflowRun[];
-    agentsStore?: { get: (id: string) => Promise<{ department?: string }> };
+    agentsStore?: { get: (id: string) => Promise<{ departments?: string[] }> };
     workflowsStore?: { get: (id: string) => Promise<{ department?: string }> };
   }): RunRecorderService {
     const agentRunner = { ...opts.agent, listRunning: opts.agentList ?? (() => []) };
@@ -217,7 +217,7 @@ describe("RunRecorderService", () => {
     const svc = build({
       agent,
       workflow,
-      agentsStore: { get: async () => ({ department: "dev" }) },
+      agentsStore: { get: async () => ({ departments: ["dev"] }) },
     });
     svc.onModuleInit();
     agent.emit(agentRun());

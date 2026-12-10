@@ -1,7 +1,8 @@
 ---
 name: photo-cull
+title: photo-cull
 glyph: film
-desc: Vybere nejlepší fotky z dávky
+description: Vybere nejlepší fotky z dávky
 risk: low
 ---
 

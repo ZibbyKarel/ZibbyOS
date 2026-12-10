@@ -41,7 +41,7 @@ describe("Agents API (e2e)", () => {
     id: "writer",
     description: "Writes things",
     instructions: "Write clearly.",
-    department: "dev",
+    departments: ["dev"],
   };
 
   it("runs the full happy path: create → get → list → update → delete", async () => {
@@ -53,7 +53,7 @@ describe("Agents API (e2e)", () => {
       name: "writer",
       description: "Writes things",
       instructions: "Write clearly.",
-      department: "dev",
+      departments: ["dev"],
     });
 
     const got = await request(app.getHttpServer()).get(`${BASE}/writer`);
@@ -91,7 +91,7 @@ describe("Agents API (e2e)", () => {
       tools: ["read", "write"],
       category: "writing",
       instructions: "Polish the prose.",
-      department: "dev",
+      departments: ["dev"],
     };
     const created = await request(app.getHttpServer()).post(BASE).send(body);
     expect(created.status).toBe(201);
@@ -109,7 +109,7 @@ describe("Agents API (e2e)", () => {
         description: "Writes things",
         category: "prose",
         instructions: "Write.",
-        department: "dev",
+        departments: ["dev"],
       })
       .expect(201);
     await request(app.getHttpServer())
@@ -118,7 +118,7 @@ describe("Agents API (e2e)", () => {
         id: "reviewer",
         description: "Reviews PRs",
         instructions: "Review.",
-        department: "dev",
+        departments: ["dev"],
       })
       .expect(201);
 
@@ -195,7 +195,7 @@ describe("Agents API (e2e)", () => {
   it("D-022: rejects create with an unknown department (422)", async () => {
     const res = await request(app.getHttpServer())
       .post(BASE)
-      .send({ ...validBody, id: "ghost-writer", department: "ghost" });
+      .send({ ...validBody, id: "ghost-writer", departments: ["ghost"] });
     expect(res.status).toBe(422);
     expect(res.body.message).toContain("ghost");
   });
@@ -203,24 +203,24 @@ describe("Agents API (e2e)", () => {
   it("NS2 F1b: accepts create with a valid department (201)", async () => {
     const res = await request(app.getHttpServer()).post(BASE).send(validBody);
     expect(res.status).toBe(201);
-    expect(res.body.department).toBe("dev");
+    expect(res.body.departments).toEqual(["dev"]);
   });
 
   describe("update department guard", () => {
-    it("rejects an empty department at the schema (400) and keeps the stored one", async () => {
+    it("rejects an empty departments list (422) and keeps the stored one", async () => {
       await request(app.getHttpServer()).post(BASE).send(validBody).expect(201);
       const res = await request(app.getHttpServer())
         .patch(`${BASE}/writer`)
-        .send({ department: "" });
-      expect(res.status).toBe(400);
+        .send({ departments: [] });
+      expect(res.status).toBe(422);
       const got = await request(app.getHttpServer()).get(`${BASE}/writer`);
-      expect(got.body.department).toBe("dev");
+      expect(got.body.departments).toEqual(["dev"]);
     });
 
     it("404s a missing agent before checking the department", async () => {
       const res = await request(app.getHttpServer())
         .patch(`${BASE}/nobody`)
-        .send({ department: "ghost" });
+        .send({ departments: ["ghost"] });
       expect(res.status).toBe(404);
     });
 
@@ -228,7 +228,7 @@ describe("Agents API (e2e)", () => {
       await request(app.getHttpServer()).post(BASE).send(validBody).expect(201);
       const res = await request(app.getHttpServer())
         .patch(`${BASE}/writer`)
-        .send({ department: "ghost" });
+        .send({ departments: ["ghost"] });
       expect(res.status).toBe(422);
       expect(res.body.message).toContain("ghost");
     });
@@ -242,14 +242,14 @@ describe("Agents API (e2e)", () => {
         .send({ instructions: "New body." });
       expect(res.status).toBe(200);
       expect(res.body.instructions).toBe("New body.");
-      expect(res.body.department).toBeUndefined();
+      expect(res.body.departments).toBeUndefined();
     });
 
     it("still rejects an unknown department on a department-less agent (422)", async () => {
       await app.get(AgentsStorageService).create({ id: "legacy", instructions: "Old body." });
       const res = await request(app.getHttpServer())
         .patch(`${BASE}/legacy`)
-        .send({ department: "ghost" });
+        .send({ departments: ["ghost"] });
       expect(res.status).toBe(422);
     });
 
@@ -257,9 +257,9 @@ describe("Agents API (e2e)", () => {
       await request(app.getHttpServer()).post(BASE).send(validBody).expect(201);
       const res = await request(app.getHttpServer())
         .patch(`${BASE}/writer`)
-        .send({ department: "qa" });
+        .send({ departments: ["qa"] });
       expect(res.status).toBe(200);
-      expect(res.body.department).toBe("qa");
+      expect(res.body.departments).toEqual(["qa"]);
     });
   });
 });

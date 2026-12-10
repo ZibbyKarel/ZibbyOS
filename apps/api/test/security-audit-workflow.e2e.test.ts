@@ -35,10 +35,10 @@ describe("security-audit workflow runs the /security-audit skill (e2e)", () => {
   beforeAll(async () => {
     // vitest.setup.ts points ZIBBY_DATA_DIR at a fresh temp root; seed only what the run needs.
     const data = process.env.ZIBBY_DATA_DIR as string;
-    await fs.mkdir(path.join(data, "workflows"), { recursive: true });
+    await fs.mkdir(path.join(data, "zibbyos/workflows"), { recursive: true });
     await fs.copyFile(
       path.join(PROD, "workflows/security-audit.workflow.md"),
-      path.join(data, "workflows/security-audit.workflow.md"),
+      path.join(data, "zibbyos/workflows/security-audit.workflow.md"),
     );
     await fs.mkdir(path.join(data, "agents"), { recursive: true });
     for (const id of AGENTS) {
@@ -77,9 +77,9 @@ describe("security-audit workflow runs the /security-audit skill (e2e)", () => {
 
   it("validates, and only the audit stage carries /security-audit + its folder grant", async () => {
     const wf = await request(app.getHttpServer()).get("/api/workflows/security-audit").expect(200);
-    const phases = wf.body.phases as { id: string; skill?: string }[];
-    expect(phases.find((p) => p.id === "audit")?.skill).toBe("security-audit");
-    expect(phases.filter((p) => p.skill).map((p) => p.id)).toEqual(["audit"]);
+    const phases = wf.body.phases as { id: string; skills?: string[] }[];
+    expect(phases.find((p) => p.id === "audit")?.skills).toEqual(["security-audit"]);
+    expect(phases.filter((p) => p.skills?.length).map((p) => p.id)).toEqual(["audit"]);
 
     const runner = app.get(WorkflowRunnerService);
     const { workflowRunId } = (await runner.start("security-audit")) as { workflowRunId: string };

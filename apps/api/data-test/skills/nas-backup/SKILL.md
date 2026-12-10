@@ -1,7 +1,8 @@
 ---
 name: nas-backup
+title: nas-backup
 glyph: server
-desc: Naplánuje a ověří zálohy vaultu
+description: Naplánuje a ověří zálohy vaultu
 risk: medium
 ---
 

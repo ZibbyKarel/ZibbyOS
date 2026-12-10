@@ -1,7 +1,8 @@
 ---
 name: standup-gen
+title: standup-gen
 glyph: spark
-desc: Vygeneruje standup z gitu
+description: Vygeneruje standup z gitu
 requires_approval: true
 risk: medium
 ---

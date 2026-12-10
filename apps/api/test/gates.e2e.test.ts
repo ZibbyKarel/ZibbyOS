@@ -25,7 +25,7 @@ describe("Gates API (e2e)", () => {
         id: "shopper",
         name: "Shopper",
         instructions: "buys things",
-        department: "dev",
+        departments: ["dev"],
       })
       .expect(201);
   });

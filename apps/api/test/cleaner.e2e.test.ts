@@ -102,7 +102,7 @@ describe("Cleaner agent (Variant B, e2e)", () => {
         name: "Cleaner",
         instructions: "tidies directories",
         risk: "high",
-        department: "dev",
+        departments: ["dev"],
       })
       .expect(201);
   });

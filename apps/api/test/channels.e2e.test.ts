@@ -68,7 +68,7 @@ describe("Channels triage throughline (e2e)", () => {
         name: "Fixer",
         description: "fixes reported bugs",
         instructions: "Fix bugs.",
-        department: "dev",
+        departments: ["dev"],
       })
       .expect(201);
     // Accounts are owned by a company; create one (+ its project) so the FK check passes.

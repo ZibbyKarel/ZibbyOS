@@ -1,7 +1,8 @@
 ---
 name: webshare-downloader
+title: webshare-downloader
 glyph: film
-desc: Stáhne epizody z Webshare
+description: Stáhne epizody z Webshare
 risk: medium
 ---
 

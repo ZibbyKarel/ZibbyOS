@@ -13,7 +13,7 @@ tools:
   - Glob
 category: Quality & Security
 gates: []
-department: sec
+departments: [sec]
 ---
 
 ## Prompt Defense Baseline

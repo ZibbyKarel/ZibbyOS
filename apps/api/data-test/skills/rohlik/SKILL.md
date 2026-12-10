@@ -1,7 +1,8 @@
 ---
 name: rohlik
+title: rohlik
 glyph: cart
-desc: Naplní košík podle seznamu
+description: Naplní košík podle seznamu
 requires_approval: true
 risk: high
 ---

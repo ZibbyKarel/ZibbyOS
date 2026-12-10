@@ -77,7 +77,7 @@ describe("Activity log (e2e)", () => {
         name: "Curator",
         description: "tidies the media library",
         instructions: "tidy media",
-        department: "dev",
+        departments: ["dev"],
       })
       .expect(201);
     // …and a gated agent (threshold → ask) for the approval path.
@@ -88,7 +88,7 @@ describe("Activity log (e2e)", () => {
         name: "Payer",
         instructions: "buys things",
         risk: "high",
-        department: "dev",
+        departments: ["dev"],
         gates: [
           {
             match: [{ type: "threshold", metric: "purchase.amount", op: "gt", value: 500 }],

@@ -35,7 +35,7 @@ describe("External skills API (e2e)", () => {
       thinking: "low",
       consumes,
       produces,
-      ...(skill ? { skill } : {}),
+      ...(skill ? { skills: [skill] } : {}),
     });
     await writeFile(
       path.join(process.env.WORKFLOWS_DIR, "audit-only.workflow.md"),

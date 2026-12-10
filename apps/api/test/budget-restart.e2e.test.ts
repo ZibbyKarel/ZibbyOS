@@ -97,14 +97,16 @@ describe("Budget restart (e2e)", () => {
     process.env.FAKE_CLAUDE_DELAY_MS = "90";
 
     await boot();
-    await request(server()).post("/api/agents").send({
-      id: "coder",
-      name: "Coder",
-      category: "Dev",
-      description: "Implements fixes",
-      instructions: "Write code.",
-      department: "dev",
-    });
+    await request(server())
+      .post("/api/agents")
+      .send({
+        id: "coder",
+        name: "Coder",
+        category: "Dev",
+        description: "Implements fixes",
+        instructions: "Write code.",
+        departments: ["dev"],
+      });
     // alpha: dailyRuns 1 drives the HOLD path. beta has no budget, so the run-slot
     // QUEUE path is exercised without the daily cap interfering.
     await request(server())
