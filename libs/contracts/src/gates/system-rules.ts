@@ -82,8 +82,9 @@ export const SYSTEM_RULES: GlobalGateRule[] = [
     "Zápis, odeslání nebo jiná akce přes MCP server či konektor čeká na tvůj souhlas.",
   ),
   // Inline chat approvals: a shell command the gate can't see into (nested shell, eval, `$(…)`,
-  // a wrapper prefix, inline interpreter code, a mutating curl). Only the chat emits it, and the
-  // chat cards it even under `allow`; `deny` here refuses it outright.
+  // a wrapper prefix, inline interpreter code, a mutating curl). The chat cards it even under
+  // `allow`; `deny` here refuses it outright. The run hook emits it too, for a Bash/Task call
+  // it could not classify (a classifier exception, an unlexable `bash -c` string).
   ask(
     "shell.opaque",
     "Neprůhledný příkaz v chatu",

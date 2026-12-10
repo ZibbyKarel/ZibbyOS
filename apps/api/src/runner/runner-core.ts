@@ -767,7 +767,7 @@ export class RunnerCore<R extends BaseRun> {
 
     if (this.isLive(handle)) {
       // Variant B: release the blocked child.
-      await this.writeIntentDecision(handle.run.cwd, "allow");
+      await this.writeIntentDecision(handle, "allow");
       handle.run.status = "running";
       await this.writeSidecar(handle.run);
       this.emitStatus(handle.run);
@@ -828,7 +828,7 @@ export class RunnerCore<R extends BaseRun> {
         // `claude` session may keep going (and could raise a *new* gate request via a
         // retried `rm`). Stop the watcher and the process so a cancelled run is truly
         // dead — no phantom approval on an already-rejected run.
-        void this.writeIntentDecision(handle.run.cwd, "deny");
+        void this.writeIntentDecision(handle, "deny");
         this.stopIntentWatch(handle);
         void this.terminate(handle);
       } else {
@@ -861,7 +861,7 @@ export class RunnerCore<R extends BaseRun> {
   async allowIntent(runId: string): Promise<void> {
     const handle = this.runs.get(runId);
     if (!handle) return;
-    await this.writeIntentDecision(handle.run.cwd, "allow");
+    await this.writeIntentDecision(handle, "allow");
   }
 
   /**
@@ -873,7 +873,7 @@ export class RunnerCore<R extends BaseRun> {
     const handle = this.runs.get(runId);
     if (!handle) return;
     if (!handle.attached) handle.interrupting = true;
-    await this.writeIntentDecision(handle.run.cwd, "deny");
+    await this.writeIntentDecision(handle, "deny");
     // As with a reject: a real `claude` session won't necessarily exit on the deny,
     // so stop watching and kill the group to land on `interrupted` deterministically
     // and block any follow-up gate request from a retried destructive command.
@@ -1684,6 +1684,7 @@ export class RunnerCore<R extends BaseRun> {
     this.stopSnapshots(handle);
     await handle.tailWrites;
     await removeDurableFiles(this.dir, handle.run.runId);
+    await fs.rm(this.intentNonceFile(handle.run.runId), { force: true }).catch(() => {});
   }
 
   /**
@@ -1758,12 +1759,24 @@ export class RunnerCore<R extends BaseRun> {
             return;
           }
           let action: IntendedAction | undefined;
+          let data: unknown;
           try {
-            const parsed = IntendedActionSchema.safeParse(JSON.parse(raw));
+            data = JSON.parse(raw);
+            const parsed = IntendedActionSchema.safeParse(data);
             if (parsed.success) action = parsed.data;
           } catch {
             // Malformed request → ignore; the hook will time out to a safe deny.
           }
+          // The decision must echo the request's nonce (the schema strips it). Persisted
+          // beside the sidecar so a decision made after an API restart still matches.
+          const nonce =
+            data && typeof data === "object" ? (data as { nonce?: unknown }).nonce : undefined;
+          const nonceFile = this.intentNonceFile(handle.run.runId);
+          await (
+            typeof nonce === "string"
+              ? writeFileAtomic(nonceFile, nonce, 0o600)
+              : fs.rm(nonceFile, { force: true })
+          ).catch(() => {});
           if (action) {
             this.logger?.info("run announced intent", {
               runId: handle.run.runId,
@@ -1801,11 +1814,27 @@ export class RunnerCore<R extends BaseRun> {
     );
   }
 
-  /** Write the decision a Variant B child is polling for, into its sandbox `cwd`. */
-  private async writeIntentDecision(cwd: string, decision: "allow" | "deny"): Promise<void> {
-    await fs
-      .writeFile(path.join(cwd, INTENT_DECISION_FILE), JSON.stringify({ decision }), "utf8")
-      .catch(() => {});
+  /** Where the pending gate request's nonce is kept (not `.json`: never read as a run). */
+  private intentNonceFile(runId: string): string {
+    return path.join(this.dir, `${runId}.intent-nonce`);
+  }
+
+  /**
+   * Write the decision a Variant B child is polling for, into its sandbox `cwd`, echoing
+   * the pending request's nonce (the hook ignores any other). Atomic: the hook drops an
+   * unreadable decision as malformed, so a torn write would lose the real one.
+   */
+  private async writeIntentDecision(
+    handle: RunHandle<R>,
+    decision: "allow" | "deny",
+  ): Promise<void> {
+    const nonceFile = this.intentNonceFile(handle.run.runId);
+    const nonce = await fs.readFile(nonceFile, "utf8").catch(() => "");
+    await writeFileAtomic(
+      path.join(handle.run.cwd, INTENT_DECISION_FILE),
+      JSON.stringify(nonce ? { decision, nonce } : { decision }),
+    ).catch(() => {});
+    await fs.rm(nonceFile, { force: true }).catch(() => {});
   }
 
   private async writePendingSpec(runId: string, spec: RunSpec): Promise<void> {

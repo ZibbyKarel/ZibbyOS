@@ -1,4 +1,11 @@
-import { mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -290,7 +297,21 @@ describe("A28 — an opencode MCP call through the real approval hook", () => {
   const realHook = join(__dirname, "..", "claude-approval-hook.mjs");
   const run = (tool: string, decision: string | null, registry = "") => {
     const dir = mkdtempSync(join(tmpdir(), "oc-mcp-"));
-    if (decision) writeFileSync(join(dir, "intent-decision.json"), JSON.stringify({ decision }));
+    // Stand in for RunnerCore: answer the request once, echoing its nonce.
+    if (decision) {
+      const timer = setInterval(() => {
+        let nonce: unknown;
+        try {
+          nonce = JSON.parse(readFileSync(join(dir, "intent-request.json"), "utf8")).nonce;
+        } catch {
+          return;
+        }
+        clearInterval(timer);
+        writeFileSync(join(dir, "decision.tmp"), JSON.stringify({ decision, nonce }));
+        renameSync(join(dir, "decision.tmp"), join(dir, "intent-decision.json"));
+      }, 20);
+      setTimeout(() => clearInterval(timer), 10_000).unref();
+    }
     const env = {
       ZIBBY_GATE_NODE: process.execPath,
       ZIBBY_GATE_HOOK: realHook,

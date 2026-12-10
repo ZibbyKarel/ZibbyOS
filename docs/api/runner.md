@@ -541,9 +541,19 @@ tool call's own `cwd`):
    `send` + a mail word → `send_email`); everything else, and a name that doesn't parse, →
    `mcp.write`. The request carries `tool` (full name), `scope` (server id) and a context
    with the server, tool and the call's arguments (JSON, cut at 600 chars).
-2. Unclassified → exit 0 immediately (Claude's own permissions decide).
-3. Classified → write `intent-request.json`, then **block**, polling
-   `intent-decision.json` every 200ms until it appears or the deadline elapses.
+2. Unclassified → exit 0 immediately (Claude's own permissions decide). With
+   `ZIBBY_INTENT_DIR` set, an unclassified Bash call also appends one NDJSON line
+   `{ts, argv0, command}` (`argv0` = each segment's command basename, `command` cut at
+   300 chars) to `unclassified-bash.ndjson` there: a best-effort shadow log that never
+   changes the decision, so "unknown Bash asks" can later be judged on real data.
+3. Classified → delete any existing `intent-decision.json`, write `intent-request.json`
+   carrying a fresh `nonce` (`crypto.randomUUID`), then **block**, polling
+   `intent-decision.json` every 200ms. Only a decision whose `nonce` equals the request's
+   counts; one with a missing/wrong nonce (stale, pre-planted) or an unreadable one is
+   removed and ignored, and the hook keeps waiting until its deadline (→ deny). RunnerCore
+   keeps the nonce in `<runsDir>/<runId>.intent-nonce` (so a decision after an API restart
+   still matches) and writes every decision atomically. Ceiling: agents run as the same
+   OS user, so this binds a decision to its request but does not authenticate the writer.
    **Lock.** Before writing a request the hook takes `intent.lock` in the coordination dir
    (its pid, `O_EXCL`); a second hook of the same run waits for it, a lock whose pid is dead
    is taken over, and waiting counts against the deadline. Parallel tool calls (several MCP
@@ -556,10 +566,11 @@ tool call's own `cwd`):
    fail-safe. An **allowed MCP call** exits 0 with no output instead, so Claude's own
    permission layer (allow-list / auto mode) still applies: the gate only adds a check.
 
-Fails **open** on a classifier exception for Bash/Task (an unclassified command falls
-through to Claude's own permissions) but **closed** on a decision timeout
-(deny) — the two failure modes are asymmetric on purpose. The MCP branch fails
-**closed**: an exception while classifying an `mcp__*` call raises `mcp.write` (ask).
+Fails **closed** everywhere it can't judge: a classifier exception for Bash/Task raises
+`shell.opaque` (ask, "could not be classified"), one for an `mcp__*` call raises
+`mcp.write` (ask), an unparseable or shapeless stdin event is denied, and a decision
+timeout denies. A Bash command the classifier reads cleanly but doesn't recognise is still
+allowed (asking on every unknown command would flood the operator; see the shadow log).
 
 **CLIs** (A28 check). Runs inherit the API's full env and PATH minus the operator token
 (`agentBaseEnv`), so `gh`, `jira`, `aws`, `docker`, `kubectl`, `npm` work for an agent with
@@ -579,9 +590,28 @@ deletes (incl. `aws s3 rm`, `docker rm`, by the `rm` token), overwrites, moves, 
 Unclassified on purpose: `kubectl get|apply`, `aws s3 ls`, `aws … describe-*`, `docker pull`,
 `npm install`, `npm run publish`, any publish with `--dry-run`. Best-effort, not a sandbox:
 the subcommand is the first non-flag word (`pnpm --filter x publish` and `docker -H h push`
-slip), a wrapper (`sudo`, `npx`) hides the binary, and a raw `curl -X POST|DELETE` to any
-API is not parsed — those fall to Claude's auto-mode classifier (claude) or run ungated
+slip). Every classifier sees one normalised argv (`commandForms`): leading `X=1`
+assignments are dropped, a path-qualified binary (`/usr/bin/git`, `./node_modules/.bin/gh`)
+is reduced to its name, after a wrapper word (`env`, `sudo`, `doas`, `command`, `builtin`,
+`exec`, `nohup`, `time`, `nice`, `timeout`, `stdbuf`, `xargs`, `caffeinate`, `watch`, and
+the compound keywords `if`/`then`/`do`/`{`/`!` …) flags,
+`K=V` and numbers/durations are skipped and the next word is a command candidate (when a
+flag directly precedes it, that word may be the flag's value, so the following word is a
+candidate too: `sudo -u root git push`); candidates are unwrapped again and the most
+severe match wins, and `bash|sh|zsh … -c '…'` /
+`eval …` strings are lexed and classified recursively (an unlexable string asks as
+`shell.opaque`; nesting deeper than 4 counts as a classifier exception). An
+unwrapped segment with a file effect is never lifted by the ownership ledger. Still not caught: a command
+built at runtime (`eval "$CMD"`, `echo … | sh`, `bash script.sh`), a runner it doesn't
+know (`npx`, `env -S`), interpreter code (`python -c`, `node -e`) and a raw
+`curl -X POST|DELETE` — those fall to Claude's auto-mode classifier (claude) or run ungated
 (opencode, where only the shell-prefix limit and the nested-agent block apply).
+
+A merge through the API stays `pr.merge`: `gh api` with PUT/POST/… on a `/merges` path or
+`repos/<o>/<r>/pulls/<n>/merge` (leading `/` and the glued `-XPUT` included), `gh api graphql`
+whose body names `mergePullRequest`, `enablePullRequestAutoMerge` or `mergeBranch`, and
+`glab api -X PUT …/merge_requests/<iid>/merge`. A glued field flag (`-fkey=v`) implies a POST
+like `-f key=v`.
 
 ### Operator-token denial
 

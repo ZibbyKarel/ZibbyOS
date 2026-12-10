@@ -80,8 +80,9 @@ function fileIntentScript(cwd: string): string[] {
   const req = JSON.stringify(path.join(cwd, "intent-request.json"));
   const dec = JSON.stringify(path.join(cwd, "intent-decision.json"));
   const lock = JSON.stringify(path.join(cwd, "intent.lock"));
-  // The real hook holds `intent.lock` (its pid) while a request is in flight.
-  const body = `const fs=require("node:fs");console.log("PROGRESS 10");fs.writeFileSync(${lock},String(process.pid));fs.writeFileSync(${req},JSON.stringify({action:"payment",metrics:{"purchase.amount":1200}}));const t=setInterval(()=>{let r;try{r=fs.readFileSync(${dec},"utf8")}catch{return}clearInterval(t);let d;try{d=JSON.parse(r).decision}catch{d="deny"}if(d!=="allow")process.exit(1);console.log("PROGRESS 100");process.exit(0)},50)`;
+  // The real hook holds `intent.lock` (its pid) while a request is in flight, and only
+  // accepts a decision that echoes its request's nonce (also after an API restart).
+  const body = `const fs=require("node:fs");console.log("PROGRESS 10");fs.writeFileSync(${lock},String(process.pid));fs.writeFileSync(${req},JSON.stringify({action:"payment",metrics:{"purchase.amount":1200},nonce:"n-1"}));const t=setInterval(()=>{let r;try{r=fs.readFileSync(${dec},"utf8")}catch{return}let j;try{j=JSON.parse(r)}catch{j={}}if(j.nonce!=="n-1")return;clearInterval(t);if(j.decision!=="allow")process.exit(1);console.log("PROGRESS 100");process.exit(0)},50)`;
   return ["-e", body];
 }
 

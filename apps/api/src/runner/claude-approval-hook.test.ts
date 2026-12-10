@@ -37,25 +37,62 @@ interface HookResult {
   code: number | null;
 }
 
-/** Run the hook with `event` on stdin, in `cwd`; resolve once it exits. */
+/** Decisions queued per intent dir; {@link runHook} answers the next request there with one. */
+const queued = new Map<string, string[]>();
+/** Nonces already answered (shared: parallel hooks in one dir must not both answer one). */
+const answered = new Set<string>();
+
+/** Queue a decision for the next request in `dir` (the old "pre-write the decision file"). */
+function queueDecision(dir: string, decision: string): void {
+  queued.set(dir, [...(queued.get(dir) ?? []), decision]);
+}
+
+/** Write a decision file atomically, as RunnerCore does (a torn read is dropped as malformed). */
+async function writeDecision(dir: string, body: unknown): Promise<void> {
+  const tmp = path.join(dir, `.decision-${process.hrtime.bigint()}.tmp`);
+  await fs.writeFile(tmp, typeof body === "string" ? body : JSON.stringify(body), "utf8");
+  await fs.rename(tmp, path.join(dir, "intent-decision.json"));
+}
+
+/**
+ * Run the hook with `event` on stdin (a string goes raw), in `cwd`; resolve once it exits.
+ * While it runs, a queued decision answers its request, echoing the nonce like RunnerCore.
+ */
 function runHook(
   cwd: string,
   event: unknown,
   env?: Record<string, string>,
   args: string[] = [],
 ): Promise<HookResult> {
+  const dir = env?.ZIBBY_INTENT_DIR ?? cwd;
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [HOOK, ...args], {
       cwd,
       env: { ...process.env, ...env },
     });
+    const timer = setInterval(() => {
+      if (!queued.get(dir)?.length) return;
+      void fs
+        .readFile(path.join(dir, "intent-request.json"), "utf8")
+        .then((raw) => {
+          const nonce = (JSON.parse(raw) as { nonce?: string }).nonce;
+          const queue = queued.get(dir);
+          if (!nonce || answered.has(nonce) || !queue?.length) return;
+          answered.add(nonce);
+          return writeDecision(dir, { decision: queue.shift(), nonce });
+        })
+        .catch(() => {});
+    }, 20);
     let stdout = "";
     child.stdout.on("data", (b: Buffer) => {
       stdout += b.toString();
     });
     child.on("error", reject);
-    child.on("close", (code) => resolve({ stdout, code }));
-    child.stdin.write(JSON.stringify(event));
+    child.on("close", (code) => {
+      clearInterval(timer);
+      resolve({ stdout, code });
+    });
+    child.stdin.write(typeof event === "string" ? event : JSON.stringify(event));
     child.stdin.end();
   });
 }
@@ -78,13 +115,8 @@ const taskEvent = (
 describe("claude approval hook — destructive-command gate", () => {
   let cwd: string;
   const requestFile = () => path.join(cwd, "intent-request.json");
-  /** Pre-write an allow decision so the (blocking) hook returns immediately. */
-  const preApprove = () =>
-    fs.writeFile(
-      path.join(cwd, "intent-decision.json"),
-      JSON.stringify({ decision: "allow" }),
-      "utf8",
-    );
+  /** Queue an allow decision so the (blocking) hook returns as soon as it asks. */
+  const preApprove = () => queueDecision(cwd, "allow");
   const readRequest = async () => JSON.parse(await fs.readFile(requestFile(), "utf8"));
   const present = (p: string) =>
     fs
@@ -260,11 +292,7 @@ describe("claude approval hook — destructive-command gate", () => {
   });
 
   it("denies a delegation when the gate rejects it (an operator's own agent.delegate rule)", async () => {
-    await fs.writeFile(
-      path.join(cwd, "intent-decision.json"),
-      JSON.stringify({ decision: "deny" }),
-      "utf8",
-    );
+    queueDecision(cwd, "deny");
     const res = await runHook(cwd, taskEvent(cwd, { subagent_type: "coder", prompt: "do it" }));
     expect(res.stdout).toContain('"permissionDecision":"deny"');
   });
@@ -501,11 +529,7 @@ describe("claude approval hook — destructive-command gate", () => {
     const sandbox = await fs.mkdtemp(path.join(os.tmpdir(), "sandbox-"));
     const target = await fs.mkdtemp(path.join(os.tmpdir(), "target-"));
     try {
-      await fs.writeFile(
-        path.join(sandbox, "intent-decision.json"),
-        JSON.stringify({ decision: "allow" }),
-        "utf8",
-      );
+      queueDecision(sandbox, "allow");
       // A pre-existing file (not the agent's own — see the ownership ledger).
       await fs.writeFile(path.join(target, "scratch.tmp"), "x", "utf8");
       // Event reports the *target* as cwd; env points the gate at the *sandbox*.
@@ -522,11 +546,7 @@ describe("claude approval hook — destructive-command gate", () => {
   });
 
   it("denies (exit-blocks) when the decision is reject", async () => {
-    await fs.writeFile(
-      path.join(cwd, "intent-decision.json"),
-      JSON.stringify({ decision: "deny" }),
-      "utf8",
-    );
+    queueDecision(cwd, "deny");
     const res = await runHook(cwd, bashEvent("rm -rf scratch.tmp", cwd));
     expect(res.stdout).toContain('"permissionDecision":"deny"');
   });
@@ -573,22 +593,57 @@ describe("claude approval hook — approval wait is independent of the API", () 
     });
     await new Promise((r) => setTimeout(r, 1200)); // well over several poll intervals
     expect(done).toBe(false);
-    await fs.writeFile(decisionFile(), JSON.stringify({ decision: "allow" }), "utf8");
+    queueDecision(cwd, "allow");
     expect((await run).stdout).toContain('"permissionDecision":"allow"');
   });
 
   it("denies on deny, on an unreadable decision file, and on the deadline", async () => {
-    await fs.writeFile(decisionFile(), JSON.stringify({ decision: "deny" }), "utf8");
+    queueDecision(cwd, "deny");
     expect((await runHook(cwd, gated(), undefined, ["30"])).stdout).toContain(
       '"permissionDecision":"deny"',
     );
-    await fs.writeFile(decisionFile(), "{not json", "utf8");
-    expect((await runHook(cwd, gated(), undefined, ["30"])).stdout).toContain(
-      '"permissionDecision":"deny"',
-    );
+    const pending = runHook(cwd, gated(), undefined, ["2"]);
+    await new Promise((r) => setTimeout(r, 500));
+    await writeDecision(cwd, "{not json");
+    const unreadable = await pending;
+    expect(unreadable.stdout).toContain('"permissionDecision":"deny"');
+    expect(unreadable.stdout).toContain("Approval window elapsed");
     const timedOut = await runHook(cwd, gated(), undefined, ["1"]);
     expect(timedOut.stdout).toContain('"permissionDecision":"deny"');
     expect(timedOut.stdout).toContain("Approval window elapsed");
+  });
+
+  it("binds the decision to its request: a fresh random nonce per request", async () => {
+    queueDecision(cwd, "allow");
+    await runHook(cwd, gated(), undefined, ["10"]);
+    const first = JSON.parse(await fs.readFile(path.join(cwd, "intent-request.json"), "utf8"));
+    queueDecision(cwd, "allow");
+    await runHook(cwd, gated(), undefined, ["10"]);
+    const second = JSON.parse(await fs.readFile(path.join(cwd, "intent-request.json"), "utf8"));
+    expect(first.nonce).toMatch(/^[0-9a-f-]{36}$/);
+    expect(second.nonce).not.toBe(first.nonce);
+  });
+
+  it("a pre-planted allow (no nonce) is removed and never approves the next action", async () => {
+    await fs.writeFile(decisionFile(), JSON.stringify({ decision: "allow" }), "utf8");
+    const res = await runHook(cwd, gated(), undefined, ["1"]);
+    expect(res.stdout).toContain('"permissionDecision":"deny"');
+    expect(res.stdout).toContain("Approval window elapsed");
+  });
+
+  it("a decision with the wrong nonce is ignored; the matching one decides", async () => {
+    const pending = runHook(cwd, gated(), undefined, ["10"]);
+    let raw: string | null = null;
+    for (let i = 0; i < 100 && !raw; i++) {
+      raw = await fs.readFile(path.join(cwd, "intent-request.json"), "utf8").catch(() => null);
+      if (!raw) await new Promise((r) => setTimeout(r, 50));
+    }
+    const { nonce } = JSON.parse(raw ?? "{}") as { nonce: string };
+    await writeDecision(cwd, { decision: "allow", nonce: "stale" });
+    await new Promise((r) => setTimeout(r, 600));
+    await expect(fs.access(decisionFile())).rejects.toThrow(); // consumed and dropped
+    await writeDecision(cwd, { decision: "allow", nonce });
+    expect((await pending).stdout).toContain('"permissionDecision":"allow"');
   });
 
   it("never contacts the API: the hook source has no fetch/http call", async () => {
@@ -944,8 +999,7 @@ describe("claude approval hook — ownership ledger (agent's own files)", () => 
       .catch(() => false);
   const env = () => ({ ZIBBY_INTENT_DIR: intentDir });
   /** Pre-approve so a gated call returns immediately; the request file is the signal. */
-  const preApprove = () =>
-    fs.writeFile(path.join(intentDir, "intent-decision.json"), '{"decision":"allow"}', "utf8");
+  const preApprove = () => queueDecision(intentDir, "allow");
   const analyze = (command: string, ledger: string[] = []) =>
     analyzeOwnership(command, { cwd: work, ledger, intentDir });
 
@@ -1003,7 +1057,7 @@ describe("claude approval hook — ownership ledger (agent's own files)", () => 
   });
 
   it("denies Write/Edit aimed at the gate's own coordination files", async () => {
-    for (const name of ["created-files.json", "intent-decision.json"]) {
+    for (const name of ["created-files.json", "intent-decision.json", "unclassified-bash.ndjson"]) {
       const res = await runHook(
         work,
         {
@@ -1195,8 +1249,7 @@ describe("claude approval hook — free zone (repo + temp dirs)", () => {
     ZIBBY_INTENT_DIR: intentDir,
     ZIBBY_FREE_DIRS: [repo, tmp].join(path.delimiter),
   });
-  const preApprove = () =>
-    fs.writeFile(path.join(intentDir, "intent-decision.json"), '{"decision":"allow"}', "utf8");
+  const preApprove = () => queueDecision(intentDir, "allow");
   const analyze = (command: string) =>
     analyzeOwnership(command, { cwd: repo, ledger: [], intentDir, free: [repo, tmp] });
 
@@ -1443,8 +1496,10 @@ describe("A28 — MCP / connector calls", () => {
       await fs.rm(cwd, { recursive: true, force: true });
     });
     const env = () => ({ ZIBBY_INTENT_DIR: cwd });
-    const decide = (decision: string) =>
-      fs.writeFile(path.join(cwd, "intent-decision.json"), JSON.stringify({ decision }));
+    const decide = (decision: string) => queueDecision(cwd, decision);
+    /** Answer an already-read request, echoing its nonce. */
+    const answer = (req: { nonce?: string }, decision: string) =>
+      writeDecision(cwd, { decision, nonce: req.nonce });
     const waitFor = async (file: string) => {
       for (let i = 0; i < 100; i++) {
         const raw = await fs.readFile(file, "utf8").catch(() => null);
@@ -1483,7 +1538,7 @@ describe("A28 — MCP / connector calls", () => {
       const req = JSON.parse(await waitFor(path.join(cwd, "intent-request.json")));
       expect(req).toMatchObject({ action: "mcp.write", scope: "serena" });
       await fs.rm(path.join(cwd, "intent-request.json"));
-      await decide("deny");
+      await answer(req, "deny");
       await pending;
     });
 
@@ -1498,7 +1553,7 @@ describe("A28 — MCP / connector calls", () => {
       const req = JSON.parse(await waitFor(path.join(cwd, "intent-request.json")));
       expect(req.action).toBe("mcp.write");
       await fs.rm(path.join(cwd, "intent-request.json"));
-      await decide("deny");
+      await answer(req, "deny");
       await pending;
     });
 
@@ -1508,9 +1563,10 @@ describe("A28 — MCP / connector calls", () => {
       const seen: string[] = [];
       for (let i = 0; i < 2; i++) {
         const file = path.join(cwd, "intent-request.json");
-        seen.push(JSON.parse(await waitFor(file)).tool);
+        const req = JSON.parse(await waitFor(file));
+        seen.push(req.tool);
         await fs.rm(file);
-        await decide("allow");
+        await answer(req, "allow");
         // the next request only appears once this hook has consumed its decision
         await new Promise((r) => setTimeout(r, 300));
       }
@@ -1647,11 +1703,9 @@ describe("classify — publish / remote-destroy / jira CLIs", () => {
         raw = await fs.readFile(path.join(dir, "intent-request.json"), "utf8").catch(() => null);
         if (!raw) await new Promise((r) => setTimeout(r, 50));
       }
-      expect(JSON.parse(raw ?? "{}").action).toBe("deploy");
-      await fs.writeFile(
-        path.join(dir, "intent-decision.json"),
-        JSON.stringify({ decision: "deny" }),
-      );
+      const req = JSON.parse(raw ?? "{}");
+      expect(req.action).toBe("deploy");
+      await writeDecision(dir, { decision: "deny", nonce: req.nonce });
       const res = await pending;
       expect(JSON.parse(res.stdout).hookSpecificOutput.permissionDecision).toBe("deny");
     } finally {
@@ -1987,5 +2041,186 @@ describe("opaqueShell (chat gate)", () => {
     }
     expect(opaqueShell("cat > a.md <<'EOF'\n`x` $(y)\nEOF")).toBeNull();
     expect(opaqueShell("bash <<'EOF'\nls\nEOF")).toMatch(/nested shell/);
+  });
+});
+
+describe("classify — wrappers, argv0 and nested shells classify like the bare command", () => {
+  it.each([
+    ["X=1 git push origin main", "git.push"],
+    ["A=1 B=2 /usr/bin/git push origin main", "git.push"],
+    ["env -i -u HOME FOO=1 gh pr merge 3", "pr.merge"],
+    ["/usr/bin/git push origin main", "git.push"],
+    ["./node_modules/.bin/gh pr merge 1", "pr.merge"],
+    ["command git push origin main", "git.push"],
+    ["exec gh pr merge 1", "pr.merge"],
+    ["nohup git push origin main", "git.push"],
+    ["time git push origin main", "git.push"],
+    ["nice -n 5 git push origin main", "git.push"],
+    ["sudo -u root git push origin main", "git.push"],
+    ["git --no-pager push origin main", "git.push"],
+    ["git -p push origin main", "git.push"],
+    ["git --git-dir /r/.git push origin main", "git.push"],
+    ["git -C dir -c k=v push origin main", "git.push"],
+    ["bash -c 'git push origin main'", "git.push"],
+    ['sh -c "gh pr merge 1"', "pr.merge"],
+    ["zsh -lc 'cd x && gh pr merge 1'", "pr.merge"],
+    ["eval 'git push origin main'", "git.push"],
+    ["sudo bash -c 'kubectl delete pod x'", "delete"],
+    ["sudo kubectl delete pod x", "delete"],
+    ["env npm publish", "deploy"],
+    ["X=1 mv a b", "move"],
+    ["bash -c 'echo x > out.txt'", "overwrite"],
+    ["sudo jira issue create -s x", "jira.create_issue"],
+    ["if true; then git push origin main; fi", "git.push"],
+    ["for i in 1; do gh pr merge 1; done", "pr.merge"],
+    ["true && { git push origin main; }", "git.push"],
+    ["! git push origin main", "git.push"],
+    ["gh pr -R o/r merge 1", "pr.merge"],
+    ["timeout 30 git push origin main", "git.push"],
+    ["nice -n 5 kubectl delete pod x", "delete"],
+    ["sudo -E npm publish", "deploy"],
+    ["command sudo rm -rf /x", "delete"],
+    ["env -i -u HOME gh pr merge 1", "pr.merge"],
+    ["gh --repo=o/r pr merge 1", "pr.merge"],
+    ["gh -R o/r pr create", "pr.open"],
+  ])("%s → %s", (command, action) => {
+    expect(classify(command)?.action).toBe(action);
+  });
+
+  it("keeps the branch through a wrapper and previews the outer command", () => {
+    expect(classify("X=1 git push origin main")?.branch).toBe("main");
+    const c = classify("bash -c 'git push origin main'");
+    expect(c?.preview?.cmd).toBe("bash -c 'git push origin main'");
+  });
+
+  it("a shell string it cannot lex asks (shell.opaque)", () => {
+    expect(classify(`bash -c "echo 'unterminated"`)?.action).toBe("shell.opaque");
+  });
+
+  it("leaves wrapped non-gated commands unclassified", () => {
+    for (const cmd of [
+      "X=1 ls",
+      "sudo ls -la",
+      "bash -c 'ls'",
+      "env FOO=1 node build.js",
+      "timeout 60 pnpm install",
+      "timeout -k 5 60 pnpm test",
+      "time pnpm install",
+      "env CI=1 pnpm install",
+      "nice -n 10 pnpm build",
+      "sudo -u root ls",
+      "time git mv a b",
+      "git mv a b",
+    ]) {
+      expect(classify(cmd)).toBeNull();
+    }
+  });
+
+  it("throws on nesting deeper than it follows (the hook then asks)", () => {
+    expect(() => classify("eval eval eval eval eval eval git push")).toThrow();
+  });
+});
+
+describe("classify — a merge through the API stays a merge", () => {
+  it.each([
+    ["gh api -X PUT repos/o/r/pulls/12/merge", "pr.merge"],
+    ["gh api --method PUT repos/o/r/pulls/12/merge", "pr.merge"],
+    ["gh api -X PUT /repos/o/r/pulls/12/merge", "pr.merge"],
+    ["gh api -XPUT repos/o/r/pulls/12/merge", "pr.merge"],
+    [
+      "gh api graphql -f query='mutation { mergePullRequest(input:{pullRequestId:\"x\"}) { clientMutationId } }'",
+      "pr.merge",
+    ],
+    [
+      "gh api graphql -f query='mutation { enablePullRequestAutoMerge(input:{pullRequestId:\"x\"}) { clientMutationId } }'",
+      "pr.merge",
+    ],
+    [
+      "gh api graphql -f query='mutation { mergeBranch(input:{}) { clientMutationId } }'",
+      "pr.merge",
+    ],
+    ["glab api -X PUT projects/:id/merge_requests/:iid/merge", "pr.merge"],
+    ["glab api -X PUT /projects/1/merge_requests/2/merge", "pr.merge"],
+    ["gh api -fbody=x repos/o/r/issues/1/labels", "gh.api_write"],
+  ])("%s → %s", (command, action) => {
+    expect(classify(command)?.action).toBe(action);
+  });
+
+  it("a plain GET of the merge endpoint stays a read", () => {
+    expect(classify("gh api repos/o/r/pulls/12/merge")).toBeNull();
+  });
+});
+
+describe("claude approval hook — fails closed, shadow log", () => {
+  let dir: string;
+  let work: string;
+  beforeEach(async () => {
+    dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "hook-closed-")));
+    work = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "hook-closed-work-")));
+  });
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(work, { recursive: true, force: true });
+  });
+  const env = () => ({ ZIBBY_INTENT_DIR: dir, ZIBBY_FREE_DIRS: work });
+  const request = async () =>
+    JSON.parse(await fs.readFile(path.join(dir, "intent-request.json"), "utf8"));
+
+  it("denies an unparseable or shapeless stdin event", async () => {
+    for (const event of ["{not json", '"a string"', "{}"]) {
+      const res = await runHook(work, event, env());
+      expect(JSON.parse(res.stdout).hookSpecificOutput.permissionDecision).toBe("deny");
+    }
+  });
+
+  it("a classifier exception asks (shell.opaque) instead of passing", async () => {
+    queueDecision(dir, "deny");
+    const res = await runHook(
+      work,
+      bashEvent("eval eval eval eval eval eval git push", work),
+      env(),
+      ["5"],
+    );
+    expect(JSON.parse(res.stdout).hookSpecificOutput.permissionDecision).toBe("deny");
+    expect((await request()).action).toBe("shell.opaque");
+  });
+
+  it("the ownership exemption never lifts a wrapped file effect", async () => {
+    await fs.writeFile(path.join(work, "a"), "x");
+    for (const cmd of ["X=1 mv a b", "bash -c 'mv a b'", "sudo mv a b"]) {
+      queueDecision(dir, "deny");
+      const res = await runHook(work, bashEvent(cmd, work), env(), ["5"]);
+      expect(JSON.parse(res.stdout).hookSpecificOutput.permissionDecision).toBe("deny");
+      expect((await request()).action).toBe("move");
+      await fs.rm(path.join(dir, "intent-request.json"));
+    }
+    // controls: a wrapped segment with no file effect does not cancel the exemption
+    for (const cmd of ["X=1 true && mv a b", "bash build.sh; mv b a", "timeout 60 true; mv a b"]) {
+      expect((await runHook(work, bashEvent(cmd, work), env())).stdout).toBe("");
+      await fs.rename(path.join(work, "b"), path.join(work, "a")).catch(() => {});
+    }
+    // control: the bare form inside the free zone is exempt
+    expect((await runHook(work, bashEvent("mv a b", work), env())).stdout).toBe("");
+  });
+
+  it("logs an unclassified Bash call to the shadow log, never a gated one", async () => {
+    const res = await runHook(work, bashEvent("ls -la && cat x | wc -l", work), env());
+    expect(res).toEqual({ stdout: "", code: 0 });
+    queueDecision(dir, "deny");
+    await runHook(work, bashEvent("git push origin main", work), env(), ["5"]);
+    const lines = (await fs.readFile(path.join(dir, "unclassified-bash.ndjson"), "utf8"))
+      .trim()
+      .split("\n");
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0] ?? "")).toMatchObject({
+      argv0: ["ls", "cat", "wc"],
+      command: "ls -la && cat x | wc -l",
+    });
+  });
+
+  it("writes no shadow log without ZIBBY_INTENT_DIR", async () => {
+    const res = await runHook(work, bashEvent("ls", work));
+    expect(res).toEqual({ stdout: "", code: 0 });
+    await expect(fs.access(path.join(work, "unclassified-bash.ndjson"))).rejects.toThrow();
   });
 });

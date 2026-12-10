@@ -5,9 +5,12 @@
 // stdin. A hook's stdout never reaches the parent process's pipe, so the gate is
 // coordinated through files in the session's own sandbox cwd:
 //
-//   1. A Bash command the classifier doesn't recognise → allow immediately (exit 0).
-//   2. A gated command → announce it by writing `intent-request.json` into the
-//      coordination dir, then BLOCK polling for `intent-decision.json`. We gate:
+//   1. A Bash command the classifier doesn't recognise → allow immediately (exit 0),
+//      noted in the `unclassified-bash.ndjson` shadow log. A classifier EXCEPTION asks
+//      (`shell.opaque`), and an unreadable stdin event is denied: the gate fails closed.
+//   2. A gated command → drop any stale decision, announce it by writing
+//      `intent-request.json` (with a fresh `nonce`) into the coordination dir, then BLOCK
+//      polling for an `intent-decision.json` that echoes that nonce. We gate:
 //        - deletes: the rm family (matched by token basename, so `/bin/rm`, `\rm`,
 //          `command rm`, `busybox rm` no longer bypass it), `find … -delete`, `git clean`;
 //        - overwrites: bare `>`/`>>` onto a real file (not `/dev/null`), `tee` (no
@@ -69,17 +72,22 @@
 // *inside* the granted target (or its worktree spawn cwd), so trusting `input.cwd`
 // would drop the request where the core never watches, stranding the gate.
 //
-// Denylist honesty: this is a best-effort matcher, not a sandbox. It does NOT catch
-// a push/merge hidden behind `$(…)` nesting it can't normalize, an aliased binary, a
-// wrapper (`sudo kubectl delete`, `npx …`), or a raw `curl -X POST|DELETE` to any API
-// (GitHub, Jira, a registry) that bypasses its CLI entirely. `gh api …`
-// mutations ARE now caught (Fáze 17.1): an explicit `-X`/`--method` of
-// PUT/POST/PATCH/DELETE, or a `-f`/`-F`/`--field`/`--raw-field`/`--input` field flag
-// that implies an implicit POST body — routed to `pr.merge`/`pr.open` when the path
-// semantically matches, else the generic `gh.api_write` intent. A plain `gh api` GET
-// (optionally `--paginate`) stays unclassified — reads are Tier-1. The locked floor +
-// the non-interactive run shape are the real guarantees; this just routes the common
-// idioms to the gate.
+// Denylist honesty: this is a best-effort matcher, not a sandbox. Every classifier sees
+// the segment through `commandForms`: leading `X=1` assignments, a path-qualified binary
+// (`/usr/bin/git`, `./node_modules/.bin/gh`) and a wrapper prefix (`env`, `sudo`,
+// `command`, `exec`, `nohup`, `time`, `nice`, `timeout`, `xargs`, …) classify like the
+// bare command; `bash|sh|zsh -c '…'` and `eval '…'` strings are lexed and classified
+// recursively (an unlexable one asks). It still does NOT catch: a command assembled at
+// runtime (`eval "$CMD"`, `$(…)` it can't normalize, `echo … | sh`, `bash script.sh`), an
+// aliased binary or a runner it doesn't know (`npx`, `env -S`), interpreter code
+// (`python -c`, `node -e`), or a raw `curl -X POST|DELETE` to any API that bypasses its
+// CLI entirely. `gh api …` mutations ARE caught (Fáze 17.1): an explicit `-X`/`--method`
+// of PUT/POST/PATCH/DELETE, or a field flag that implies an implicit POST body — routed
+// to `pr.merge` (REST `/merges`, `pulls/<n>/merge`, a GraphQL merge mutation) /
+// `pr.open` when the request semantically matches, else the generic `gh.api_write`. A
+// plain `gh api` GET (optionally `--paginate`) stays unclassified — reads are Tier-1.
+// The locked floor + the non-interactive run shape are the real guarantees; this just
+// routes the common idioms to the gate.
 
 import {
   appendFileSync,
@@ -91,6 +99,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -99,6 +108,8 @@ const REQUEST_FILE = "intent-request.json";
 const DECISION_FILE = "intent-decision.json";
 const LEDGER_FILE = "created-files.json";
 const LOCK_FILE = "intent.lock";
+/** Shadow log of Bash calls that ended unclassified (allowed): data for "should unknown ask?". */
+const SHADOW_LOG_FILE = "unclassified-bash.ndjson";
 const POLL_MS = 200;
 
 /**
@@ -177,6 +188,11 @@ const ACTION_META = {
     summary: "Mutační volání GitHub API (gh api)",
     consequence:
       "Neznámý dopad — může měnit nastavení, oprávnění nebo obsah repozitáře na GitHubu.",
+  },
+  "shell.opaque": {
+    riskType: "mazani",
+    summary: "Příkaz se nepodařilo zařadit",
+    consequence: "Gate nevidí, co příkaz skutečně spustí — zkontroluj celý text.",
   },
 };
 
@@ -267,7 +283,7 @@ function classifyGit(tokens) {
   // Skip git's global options (some take a separate value).
   while (i < tokens.length) {
     const t = tokens[i];
-    if (t === "-C" || t === "-c") {
+    if (t === "-C" || t === "-c" || /^--(git-dir|work-tree|namespace)$/.test(t)) {
       const value = tokens[i + 1] ?? "";
       if (t === "-c") {
         const eq = value.indexOf("=");
@@ -278,7 +294,8 @@ function classifyGit(tokens) {
       continue;
     }
     if (/^--config-env=push\.pushoption=/i.test(t)) hiddenPushOption = true;
-    if (/^--(git-dir|work-tree|namespace|config-env)=/.test(t)) {
+    // Every other global option is a lone flag (`--no-pager`, `-p`, `--bare`, `--x=y`).
+    if (t.startsWith("-")) {
       i += 1;
       continue;
     }
@@ -381,9 +398,10 @@ function classifyGhApi(tokens, startIdx) {
   for (let j = startIdx; j < tokens.length; j++) {
     const t = tokens[j];
     if (t === undefined) continue;
-    const eqMatch = /^(-X|--method)=(.+)$/i.exec(t);
+    // `-X=PUT`, `--method=PUT` and the glued `-XPUT`.
+    const eqMatch = /^(?:-X=?|--method=)(.+)$/.exec(t);
     if (eqMatch) {
-      method = eqMatch[2];
+      method = eqMatch[1];
       continue;
     }
     if (/^(-X|--method)$/i.test(t)) {
@@ -396,8 +414,8 @@ function classifyGhApi(tokens, startIdx) {
       j += 1;
       continue;
     }
-    if (/^--(field|raw-field|input)=/.test(t)) {
-      hasFieldFlag = true; // the `--flag=value` spelling: same implicit POST body
+    if (/^--(field|raw-field|input)=/.test(t) || /^-[fF]./.test(t)) {
+      hasFieldFlag = true; // `--flag=value` and glued `-fkey=value`: same implicit POST body
       continue;
     }
     if (GH_API_VALUE_FLAGS.has(t)) {
@@ -412,9 +430,10 @@ function classifyGhApi(tokens, startIdx) {
   if (effectiveMethod === undefined || !/^(PUT|POST|PATCH|DELETE)$/i.test(effectiveMethod)) {
     return null;
   }
-  const path = (pathArg ?? "").replace(/\?.*$/, "").replace(/\/$/, "");
+  const path = (pathArg ?? "").replace(/\?.*$/, "").replace(/\/$/, "").replace(/^\//, "");
+  if (path === "graphql" && GRAPHQL_MERGE.test(tokens.join(" "))) return { action: "pr.merge" };
   if (path === "graphql" && isGraphqlRead(tokens)) return null;
-  if (path.includes("/merges")) return { action: "pr.merge" };
+  if (path.includes("/merges") || GH_PR_MERGE_PATH.test(path)) return { action: "pr.merge" };
   if (/^POST$/i.test(effectiveMethod) && path.endsWith("/pulls")) return { action: "pr.open" };
   if (isPrCommentPost(effectiveMethod, path, tokens)) return { action: "gh.pr_comment" };
   return { action: "gh.api_write" };
@@ -432,6 +451,11 @@ function isGraphqlRead(tokens) {
   if (/\$\(|`/.test(text) || (text.match(/(?:^|\s|=)query=/g) ?? []).length !== 1) return false;
   return /(?:^|\s|=)query=['"]?\s*(?:query\b|\{)/.test(text) && !/\bmutation\b/i.test(text);
 }
+
+/** `PUT repos/<o>/<r>/pulls/<n>/merge` — the REST merge of a PR. */
+const GH_PR_MERGE_PATH = /^repos\/[^/]+\/[^/]+\/pulls\/[^/]+\/merge$/;
+/** GraphQL mutations that merge (now or once checks pass). */
+const GRAPHQL_MERGE = /\b(mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\b/;
 
 /** Phase 4 — the REST paths that post a PR/issue comment, a review comment or a thread reply. */
 const PR_COMMENT_PATH =
@@ -451,18 +475,22 @@ function isPrCommentPost(method, path, tokens) {
 /** Classify a `gh …` segment as opening/merging a PR, or a mutating `gh api` call. */
 function classifyGh(tokens) {
   if (tokens[0] !== "gh") return null;
-  let i = 1;
-  while (i < tokens.length) {
-    const t = tokens[i];
-    if (t === "-R" || t === "--repo") {
-      i += 2;
-      continue;
+  // The group and verb are the first two words; `-R x`/`--repo x` and other flags may sit
+  // before or between them (`gh pr -R o/r merge 1`, `gh --repo=o/r pr merge 1`).
+  const words = [];
+  const wordIdx = [];
+  for (let k = 1; k < tokens.length && words.length < 2; k++) {
+    const t = tokens[k];
+    if (t === "-R" || t === "--repo") k += 1;
+    else if (!t.startsWith("-")) {
+      words.push(t);
+      wordIdx.push(k);
     }
-    break;
   }
-  const sub = tokens[i];
+  const [sub, verb] = words;
+  const i = wordIdx[0] ?? tokens.length;
   if (sub === "pr") {
-    const prSub = tokens[i + 1];
+    const prSub = verb;
     if (prSub === "create") return { action: "pr.open" };
     if (prSub === "merge") return { action: "pr.merge" };
     // A review carries a verdict (approve / request changes): a write, not a comment.
@@ -470,9 +498,9 @@ function classifyGh(tokens) {
     if (prSub === "comment") return { action: "gh.pr_comment" };
     return null;
   }
-  if (sub === "issue" && tokens[i + 1] === "comment") return { action: "gh.pr_comment" };
+  if (sub === "issue" && verb === "comment") return { action: "gh.pr_comment" };
   if (sub === "api") return classifyGhApi(tokens, i + 1);
-  if (sub === "stack") return classifyGhStack(tokens[i + 1]);
+  if (sub === "stack") return classifyGhStack(verb);
   return null;
 }
 
@@ -849,7 +877,133 @@ function enrich(action, { branch, branches, command, meta: metaKey, remote } = {
 function classifySegment(segment, fullCommand) {
   const normalized = normalizeSegment(segment);
   if (!normalized) return null;
-  const tokens = tokenize(normalized);
+  let best = null;
+  for (const tokens of commandForms(tokenize(normalized))) {
+    const c = classifyTokens(tokens, segment, fullCommand);
+    if (c && (best === null || ACTION_RANK[c.action] > ACTION_RANK[best.action])) best = c;
+  }
+  return best;
+}
+
+/** Leading `NAME=value` shell assignment. */
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+/** Words that run the rest of their argv as a command (`sudo -u x git push`). */
+const WRAPPERS = new Set([
+  "env",
+  "command",
+  "builtin",
+  "exec",
+  "nohup",
+  "time",
+  "nice",
+  "sudo",
+  "doas",
+  "timeout",
+  "stdbuf",
+  "xargs",
+  "caffeinate",
+  "watch",
+]);
+
+/** `tokens` without leading assignments, the command word reduced to its basename. */
+function bareCommand(tokens) {
+  let i = 0;
+  while (i < tokens.length && ASSIGNMENT.test(tokens[i])) i++;
+  const rest = tokens.slice(i);
+  if (rest.length) rest[0] = path.basename(rest[0]);
+  return rest;
+}
+
+/**
+ * The argv forms one segment may run — the single place every classifier's input is
+ * normalised. Leading assignments are dropped and a path-qualified binary reduced to its
+ * name (`X=1 /usr/bin/git push` → `git push`). After a wrapper word (compound keywords and
+ * `!` count as wrappers), flags, `K=V` and numbers/durations are skipped; the next word is a
+ * command candidate. Flag tables would never be complete, so when a flag directly precedes
+ * the candidate (it may be that flag's value: `sudo -u root git push`) the next word is a
+ * candidate too. Each candidate is unwrapped again; the caller keeps the most severe match.
+ */
+function commandForms(tokens) {
+  const bare = bareCommand(tokens);
+  if (!isWrapperWord(bare[0])) return [bare];
+  const forms = [bare];
+  for (let k = 1; k < bare.length; k++) {
+    const w = bare[k];
+    if (w.startsWith("-") || ASSIGNMENT.test(w) || DURATION.test(w)) continue;
+    forms.push(...commandForms(bare.slice(k)));
+    if (!bare[k - 1].startsWith("-")) break;
+  }
+  return forms;
+}
+
+/** `60`, `5s`, `1.5m` — a wrapper's count or duration argument, never a command. */
+const DURATION = /^\d+(\.\d+)?[smhd]?$/;
+
+const isWrapperWord = (w) => WRAPPERS.has(w) || COMPOUND_KEYWORDS.has(w) || w === "!";
+const isShellRunner = (name) => name === "eval" || OPAQUE_SHELLS.has(name);
+const SHELL_C_FLAG = /^-[a-zA-Z]*c[a-zA-Z]*$/;
+
+/**
+ * True when a lexed segment had to be unwrapped (assignment, wrapper, nested shell) AND an
+ * unwrapped form has a file effect or runs a shell string — its targets aren't parsed by
+ * the ownership check, so it is never exempt. `FOO=1 pnpm build` has none: no effect.
+ */
+function wrappedFileEffect(words) {
+  const first = path.basename(words[0] ?? "");
+  const wrapped = ASSIGNMENT.test(words[0] ?? "") || isWrapperWord(first) || isShellRunner(first);
+  return (
+    wrapped &&
+    commandForms(words).some(
+      (f) =>
+        classifyFsCommand(f) !== null ||
+        RM_FAMILY_NAMES.has(f[0]) ||
+        isRemoteDestroy(f) ||
+        f[0] === "eval" ||
+        (OPAQUE_SHELLS.has(f[0]) && f.some((a) => SHELL_C_FLAG.test(a))),
+    )
+  );
+}
+
+/** Deepest `bash -c` / `eval` nesting the classifier follows; deeper throws (→ the hook asks). */
+const MAX_SHELL_DEPTH = 4;
+
+/**
+ * The command strings a segment hands to a shell: `bash|sh|zsh … -c '<string>'` (any
+ * flag bundle holding `c`, e.g. `-lc`) and `eval <words…>`, also behind a wrapper
+ * (`sudo bash -c …`). Lexed on the WHOLE command so a quoted `&&` inside stays inside.
+ * `null` = the command itself can't be lexed (the naive split still classifies it).
+ */
+function shellStrings(text) {
+  const segments = lex(text);
+  if (!segments) return null;
+  const out = [];
+  for (const { words } of segments) {
+    for (const form of commandForms(words)) {
+      const name = form[0];
+      if (name === "eval") out.push(form.slice(1).join(" "));
+      else if (OPAQUE_SHELLS.has(name)) {
+        const k = form.findIndex((a, i) => i > 0 && SHELL_C_FLAG.test(a));
+        if (k !== -1 && form[k + 1] !== undefined) out.push(form[k + 1]);
+      }
+    }
+  }
+  return out;
+}
+
+/** Classify the gated actions inside `text`'s nested shell strings, previewing `display`. */
+function nestedClassifications(text, display, depth) {
+  const out = [];
+  for (const inner of shellStrings(text) ?? []) {
+    if (depth >= MAX_SHELL_DEPTH) throw new Error("shell nesting too deep to classify");
+    // A string the lexer can't read can't be judged: it asks.
+    if (lex(inner) === null) out.push(enrich("shell.opaque", { command: display }));
+    else out.push(...classifyAll(inner, display, depth + 1));
+  }
+  return out;
+}
+
+/** Run the classifier chain on one normalised argv form. */
+function classifyTokens(tokens, segment, fullCommand) {
   const git = classifyGit(tokens);
   if (git) {
     const c = enrich(git.action, {
@@ -876,18 +1030,16 @@ function classifySegment(segment, fullCommand) {
  * Classify a Bash command into the single most severe gated action it performs, or
  * null when nothing is gated (the caller then lets Claude's own permissions decide).
  * Pure and synchronous — exported for unit tests; the hook entry point calls it
- * inside a try/catch so a classifier bug fails OPEN (null), never blocks all Bash.
+ * inside a try/catch so a classifier bug fails CLOSED (an ask), see `main()`.
  */
 export function classify(command) {
-  if (typeof command !== "string" || !command.trim()) return null;
   let best = null;
-  const text = stripCatHeredocs(command);
-  for (const segment of text.split(/&&|\|\||;|\||\n|&/)) {
-    const c = classifySegment(segment.trim(), command);
-    if (c && (best === null || ACTION_RANK[c.action] > ACTION_RANK[best.action])) best = c;
+  // `shell.opaque` (an unlexable nested string) has no rank of its own (the chat ranks it
+  // apart): it counts like `gh.api_write`, an unknown write.
+  const rank = (c) => ACTION_RANK[c.action] ?? ACTION_RANK["gh.api_write"];
+  for (const c of classifyAll(command)) {
+    if (best === null || rank(c) > rank(best)) best = c;
   }
-  // Redirects are judged on the whole command: the naive split above cuts quotes in half.
-  if (best === null && classifyRedirectOverwrite(text)) best = enrich("overwrite", { command });
   return best;
 }
 
@@ -896,18 +1048,21 @@ export function classify(command) {
  * most severe one — for callers that judge each action against the operator's rules (the
  * chat gate). Not deduplicated here: two pushes share an action and an empty `branch` but
  * differ in `branches`, and dropping one hides its destination (the caller dedups on the
- * full intent). Empty when nothing is gated.
+ * full intent). Empty when nothing is gated. `display` is the command the cards preview
+ * (the outer one when recursing into a `bash -c` string), `depth` the nesting so far.
  */
-export function classifyAll(command) {
+export function classifyAll(command, display = command, depth = 0) {
   if (typeof command !== "string" || !command.trim()) return [];
   const text = stripCatHeredocs(command);
   const all = [];
   for (const segment of text.split(/&&|\|\||;|\||\n|&/)) {
-    const c = classifySegment(segment.trim(), command);
+    const c = classifySegment(segment.trim(), display);
     if (c) all.push(c);
   }
+  all.push(...nestedClassifications(text, display, depth));
+  // Redirects are judged on the whole command: the naive split above cuts quotes in half.
   if (classifyRedirectOverwrite(text) && !all.some((a) => a.action === "overwrite")) {
-    all.push(enrich("overwrite", { command }));
+    all.push(enrich("overwrite", { command: display }));
   }
   return all;
 }
@@ -1014,7 +1169,8 @@ function isMutatingHttp(cmd, args) {
  * classifier never sees: a nested shell or `eval`, a command substitution, a wrapper prefix,
  * a compound block, an interpreter's inline code, or a mutating raw HTTP call. Used by the
  * chat gate only (an opaque call always gets a card there); the run gate's {@link classify}
- * is unchanged. Judged per segment at command position (after `VAR=` assignments), on the
+ * unwraps wrappers and `-c` strings itself and only asks `shell.opaque` on what it can't
+ * lex. Judged per segment at command position (after `VAR=` assignments), on the
  * heredoc-stripped text so a quoted `cat <<'EOF'` body (markdown with backticks) is data.
  */
 export function opaqueShell(command) {
@@ -1108,7 +1264,7 @@ function stripCatHeredocs(command) {
 // (`python x.py`) can still write the ledger directly — no worse than today, since
 // the same script could delete the file without any gate at all.
 
-const COORDINATION_FILES = [REQUEST_FILE, DECISION_FILE, LEDGER_FILE, LOCK_FILE];
+const COORDINATION_FILES = [REQUEST_FILE, DECISION_FILE, LEDGER_FILE, LOCK_FILE, SHADOW_LOG_FILE];
 const FS_ACTIONS = new Set(["delete", "overwrite", "move"]);
 
 /**
@@ -1440,6 +1596,9 @@ export function analyzeOwnership(command, { cwd, ledger, intentDir, free = [] })
       records(r);
     }
     if (!words.length) continue;
+    // An unwrapped form (`X=1 mv`, `sudo mv`, `bash -c 'mv …'`) is judged by the
+    // classifier, but its targets aren't parsed here: never exempt.
+    if (wrappedFileEffect(words)) exempt = false;
     const cmd = path.basename(words[0]);
     const args = words.slice(1);
     const flags = flagsOf(args);
@@ -1874,8 +2033,8 @@ const isMcpCall = (input) =>
  * when nothing is gated (Bash's classifier fell through — the caller then lets
  * Claude's own permissions decide; every `Task` call always classifies to
  * something, see {@link classifyTask}). Pure and synchronous, called inside a
- * try/catch by `main()` so a classifier bug fails OPEN for Bash/Task — and CLOSED
- * (`mcp.write`, ask) for an MCP call (A28).
+ * try/catch by `main()` so a classifier bug fails CLOSED: `shell.opaque` (ask) for
+ * Bash/Task, `mcp.write` (ask) for an MCP call (A28).
  */
 export function classifyEvent(input, registry = new Set()) {
   if (input?.tool_name === "Bash") {
@@ -1992,19 +2151,25 @@ function decide(permissionDecision, reason) {
   process.exit(0);
 }
 
-function waitForDecision(decisionFile, deadlineMs) {
+/**
+ * Block until a decision for THIS request (`nonce`) lands, or the deadline passes. A
+ * decision with a missing/wrong nonce (stale, pre-planted) or an unreadable one is removed
+ * and ignored; writers write atomically, so a torn read is not a real decision.
+ * Ceiling: the agent runs as the same OS user, so this binds a decision to a request but
+ * does not authenticate its writer (that needs the OS sandbox).
+ */
+function waitForDecision(decisionFile, deadlineMs, nonce) {
   const startedAt = Date.now();
   for (;;) {
     if (existsSync(decisionFile)) {
-      let decision = "deny";
+      let parsed = null;
       try {
-        decision =
-          JSON.parse(readFileSync(decisionFile, "utf8")).decision === "allow" ? "allow" : "deny";
+        parsed = JSON.parse(readFileSync(decisionFile, "utf8"));
       } catch {
-        decision = "deny";
+        // unreadable → ignored below
       }
       rmSync(decisionFile, { force: true });
-      return decision;
+      if (parsed?.nonce === nonce) return parsed.decision === "allow" ? "allow" : "deny";
     }
     if (Date.now() - startedAt >= deadlineMs) return "timeout";
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, POLL_MS);
@@ -2102,13 +2267,51 @@ function auditGhSegments(input) {
   }
 }
 
+/** The ask for a Bash/Task call the classifier threw on (fails closed, like the opaque path). */
+function unclassifiableRequest(input) {
+  const cmd = String(input?.tool_input?.command ?? input?.tool_name ?? "");
+  return {
+    action: "shell.opaque",
+    context: JSON.stringify({
+      riskType: "mazani",
+      summary: `Příkaz se nepodařilo zařadit: ${commandFact(cmd)}`,
+      consequence: "Gate příkaz nedokázal zařadit, proto se ptá.",
+      preview: { kind: "command", shell: "bash", cmd, targets: [] },
+    }),
+  };
+}
+
+/**
+ * Shadow log (best-effort, never throws, never affects the decision): one NDJSON line per
+ * Bash call that ended unclassified, in `$ZIBBY_INTENT_DIR`, so the operator can judge from
+ * real data whether "unknown Bash asks" is affordable.
+ */
+function logUnclassifiedBash(command) {
+  try {
+    const dir = process.env.ZIBBY_INTENT_DIR;
+    if (!dir || typeof command !== "string") return;
+    const argv0 = (lex(stripCatHeredocs(command)) ?? []).map((s) =>
+      path.basename(s.words[0] ?? ""),
+    );
+    appendFileSync(
+      path.join(dir, SHADOW_LOG_FILE),
+      `${JSON.stringify({ ts: new Date().toISOString(), argv0, command: command.slice(0, 300) })}\n`,
+    );
+  } catch {
+    // shadow log only
+  }
+}
+
 function main() {
   let input;
   try {
     input = JSON.parse(readFileSync(0, "utf8"));
   } catch {
-    // Can't parse the event → don't gate; let Claude's own permissions decide.
-    process.exit(0);
+    input = undefined;
+  }
+  // An event the hook can't read could be anything: fail closed.
+  if (!input || typeof input !== "object" || typeof input.tool_name !== "string") {
+    decide("deny", "The gate could not read this tool call — denied fail-safe.");
   }
 
   auditGhSegments(input);
@@ -2127,15 +2330,20 @@ function main() {
     );
   }
 
-  // Fail OPEN for Bash/Task: a classifier exception must never block all of them (this
-  // hook sits in the spawn path of every run) — an unclassified command, or a
-  // non-Bash/Task tool, falls through to Claude's own permissions. MCP fails closed.
+  // A cleanly unclassified Bash command, or a non-Bash/Task tool, falls through to Claude's
+  // own permissions. A classifier EXCEPTION fails closed: Bash/Task ask (`shell.opaque`),
+  // an MCP call asks as `mcp.write` (A28).
   let request = null;
   try {
     request = classifyEvent(input, registryServers());
+    if (request === null && input.tool_name === "Bash") {
+      logUnclassifiedBash(input?.tool_input?.command);
+    }
   } catch {
-    // A28: an MCP call the classifier chokes on asks instead of passing.
-    request = isMcpCall(input) ? unclassifiedMcpRequest(input.tool_name) : null;
+    if (isMcpCall(input)) request = unclassifiedMcpRequest(input.tool_name);
+    else if (input.tool_name === "Bash" || input.tool_name === "Task") {
+      request = unclassifiableRequest(input);
+    }
   }
   // The ownership ledger only ever LIFTS a gate, so it fails CLOSED: on any error
   // the classified request stands unchanged.
@@ -2164,11 +2372,16 @@ function main() {
     decide("deny", "Approval window elapsed with no decision — denied fail-safe.");
   }
 
-  writeFileSync(path.join(cwd, REQUEST_FILE), JSON.stringify(request), "utf8");
+  // Under the lock (a queued hook must not delete the holder's decision): drop any stale or
+  // pre-planted decision, then announce the request with a fresh nonce the decision must echo.
+  rmSync(path.join(cwd, DECISION_FILE), { force: true });
+  const nonce = randomUUID();
+  writeFileSync(path.join(cwd, REQUEST_FILE), JSON.stringify({ ...request, nonce }), "utf8");
 
   const decision = waitForDecision(
     path.join(cwd, DECISION_FILE),
     Math.max(0, deadlineMs - (Date.now() - startedAt)),
+    nonce,
   );
   // A28: an allowed MCP call is handed back to Claude's own permission layer (auto
   // mode / allow-list) instead of overriding it — the gate only ever adds a check.

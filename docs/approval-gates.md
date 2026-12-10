@@ -103,7 +103,7 @@ requestApproval()            → ${approvalId}.json on disk + status "pending"
 ```
 
 On **approve**: `ApprovalsService.approve()` → `runner.resume()` → `core.resume()` writes
-`{ decision: "allow" }` to `intent-decision.json`, the run unblocks and continues, status back to `running`.
+`{ decision: "allow", nonce }` (echoing the request's nonce) to `intent-decision.json`, the run unblocks and continues, status back to `running`.
 On **reject**: `runner.cancel()` → `core.cancel()` writes `{ decision: "deny" }` and sets `interrupting`,
 the run terminates, status `interrupted`.
 
