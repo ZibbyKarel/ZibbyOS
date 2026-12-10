@@ -153,6 +153,30 @@ describe("AgentsStorageService", () => {
     });
   });
 
+  describe("legacy fields", () => {
+    it("reads a legacy `department: d` as `departments: [d]`", async () => {
+      await fs.writeFile(
+        fileFor(dir, "old"),
+        matter.stringify("Do the work.\n", { name: "old", department: "sec" }),
+        "utf8",
+      );
+      expect((await service.get("old")).departments).toEqual(["sec"]);
+    });
+
+    it("prepends a legacy `department` to `departments`, deduped", async () => {
+      await fs.writeFile(
+        fileFor(dir, "both"),
+        matter.stringify("Do the work.\n", {
+          name: "both",
+          department: "sec",
+          departments: ["dev", "sec"],
+        }),
+        "utf8",
+      );
+      expect((await service.get("both")).departments).toEqual(["sec", "dev"]);
+    });
+  });
+
   describe("get", () => {
     it("reads back a stored agent", async () => {
       const created = await service.create(sampleInput);

@@ -377,7 +377,9 @@ reachable from `stageRuns`).
    reach earlier phases' artifacts in its subfolders.
    An agent phase may carry a custom `prompt` (≤ 20 000 chars, appended as
    `## Zadání kroku`) and a `skills: [id, …]` list (max 8; each appended after it as `## Skill /<name>` with
-   the skill's body, in list order — resolved by the shared `resolveSkills`). An external skill's body points at its installed folder, which is
+   the skill's body, in list order — resolved by the shared `resolveSkills`, a repeated id once). A
+   legacy on-disk `skill: X` reads as `skills: [X, …]` (prepended, deduped), and a non-string one makes
+   the file unreadable rather than silently dropping the skill. An external skill's body points at its installed folder, which is
    added to the stage's `grantDirs`. An unknown id in `skills` fails the stage with
    `Skill "<id>" not found` (recorded as the run's `failedReason`) — it never runs
    without it. A stage that cannot be built (unknown skill, missing agent) is

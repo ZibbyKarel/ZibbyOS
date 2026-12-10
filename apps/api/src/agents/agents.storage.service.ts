@@ -195,7 +195,18 @@ export class AgentsStorageService extends MarkdownEntityStore<Agent> {
     const gates = GateRuleInputSchema.array().safeParse(data.gates);
     if (gates.success) candidate.gates = gates.data;
     if (data.status === "proposed" || data.status === "active") candidate.status = data.status;
-    const departments = DepartmentIdSchema.array().safeParse(data.departments);
+    // Legacy single `department: d` reads as `departments: [d]` (prepended, deduped):
+    // dropping it would silently strip the agent's department gate rules.
+    const departments = DepartmentIdSchema.array().safeParse(
+      typeof data.department === "string"
+        ? [
+            ...new Set([
+              data.department,
+              ...(Array.isArray(data.departments) ? data.departments : []),
+            ]),
+          ]
+        : data.departments,
+    );
     if (departments.success) candidate.departments = departments.data;
 
     const result = AgentSchema.safeParse(candidate);

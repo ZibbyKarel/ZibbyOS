@@ -333,6 +333,37 @@ describe("WorkflowsStorageService", () => {
     expect(list.map((p) => p.id)).toEqual(["release"]);
   });
 
+  it("reads a legacy phase `skill: X` as `skills: [X]`, prepended and deduped", async () => {
+    await fs.writeFile(
+      fileFor(dir, "legacy"),
+      matter.stringify("\nbody\n", {
+        name: "legacy",
+        phases: [
+          phase("a", { skill: "kdp-publishing" }),
+          phase("b", { skill: "seo", skills: ["copywriter", "seo"] }),
+          phase("c", { skills: ["seo"] }),
+        ],
+      }),
+      "utf8",
+    );
+    const wf = await service.get("legacy");
+    expect(wf.phases.map((p) => p.skills)).toEqual([
+      ["kdp-publishing"],
+      ["seo", "copywriter"],
+      ["seo"],
+    ]);
+    expect(wf.phases[0]).not.toHaveProperty("skill");
+  });
+
+  it("rejects a workflow whose legacy `skill` is not a skill id instead of dropping it", async () => {
+    await fs.writeFile(
+      fileFor(dir, "bad-skill"),
+      matter.stringify("\nbody\n", { name: "bad-skill", phases: [phase("a", { skill: 42 })] }),
+      "utf8",
+    );
+    expect((await service.list()).map((w) => w.id)).not.toContain("bad-skill");
+  });
+
   it("keeps a workflow whose frontmatter has a legacy bare-number budget", async () => {
     await service.create(sample);
     const file = fileFor(dir, "release");

@@ -126,7 +126,7 @@ export class WorkflowsStorageService extends MarkdownEntityStore<Workflow> {
     const candidate: Record<string, unknown> = {
       id,
       instructions: body,
-      phases: data.phases,
+      phases: Array.isArray(data.phases) ? data.phases.map(legacyPhase) : data.phases,
     };
     if (typeof data.name === "string") candidate.name = data.name;
     if (typeof data.desc === "string") candidate.desc = data.desc;
@@ -239,4 +239,17 @@ export class WorkflowsStorageService extends MarkdownEntityStore<Workflow> {
     if (ref === null) return;
     await writeFileAtomic(file, matter.stringify(parsed.content, { ...data, avatar: ref }));
   }
+}
+
+/**
+ * A phase's legacy single `skill: X` reads as `skills: [X, ...skills]` (deduped). The phase
+ * schema is not strict, so without this the old key would be silently stripped and the
+ * phase would run without its skill.
+ */
+export function legacyPhase(phase: unknown): unknown {
+  if (typeof phase !== "object" || phase === null || !("skill" in phase)) return phase;
+  // A non-string `skill` lands in `skills` too, so the schema rejects the file instead.
+  const { skill, ...rest } = phase as Record<string, unknown>;
+  const skills = Array.isArray(rest.skills) ? (rest.skills as unknown[]) : [];
+  return { ...rest, skills: [...new Set([skill, ...skills])] };
 }
