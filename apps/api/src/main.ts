@@ -33,6 +33,7 @@ import { CanvasStore } from "./canvas/canvas.store";
 import { resolveDataRoot, resolveRecipesRoot, resolveVaultDir } from "./shared/data-dir";
 import { hydrateDirs } from "./shared/icloud-hydrate";
 import { installGithubFetchAudit } from "./shared/github-audit";
+import { warnLegacyRecipesLayout } from "./shared/legacy-recipes-layout";
 import { initInstanceRole } from "./shared/instance-role";
 import { LoggerService } from "./shared/logging/logger.service";
 import { migrateWorkflowRename } from "./shared/migrations/workflow-rename";
@@ -90,6 +91,9 @@ async function bootstrap(): Promise<void> {
     await migrateAccounts(resolveDataRoot(), (m) => new Logger("Migration").log(m)).catch(
       (err: unknown) => new Logger("Migration").error(`accounts migration failed: ${String(err)}`),
     );
+
+  // An old flat recipes layout is silently read as empty: say so loudly (read-only check).
+  warnLegacyRecipesLayout(resolveRecipesRoot(), (m) => new Logger("Recipes").error(m));
 
   // iCloud may have evicted recipes/vault files; the first read then fails with ETIMEDOUT
   // and a store's onModuleInit would reject. Materialise them first (never throws).
