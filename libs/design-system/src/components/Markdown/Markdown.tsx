@@ -88,7 +88,7 @@ function htmlImages(html: string): MdNode[] | null {
  * Fenced/inline code is a `code`/`inlineCode` node, not `html`, so it is untouched.
  * The one exception is a safe `<img>` ({@link htmlImages}): GitHub PR bodies embed
  * pasted screenshots that way, so it becomes a markdown image (then subject to `allowImage`).
- * Used by {@link Markdown} when `escapeHtml` is set: the right choice for
+ * Used by {@link Markdown} unless `escapeHtml={false}`: the right choice for
  * untrusted model/agent output (it also closes a raw-HTML injection vector). A
  * hand-rolled walk keeps `unist-util-visit` out of the dependency surface.
  */
@@ -224,9 +224,10 @@ export interface MarkdownProps {
   source: string;
   /**
    * Render raw HTML tokens (`<Foo>`, `<div>`) in prose as literal text instead of
-   * parsing them as HTML. Defaults to `false` (notes/briefings may use intentional
-   * inline HTML). Set for untrusted model/agent output, where a stray `<Component>`
-   * would otherwise vanish into an empty element.
+   * parsing them as HTML. Defaults to `true`: model, vault and remote markdown must never
+   * become live DOM (the renderer runs `rehype-raw` with no sanitizer, so an
+   * `<iframe srcdoc>` would execute in the app origin). Safe `<img>` tags still render.
+   * `false` only for content no model or remote party can write.
    */
   escapeHtml?: boolean;
   /**
@@ -293,7 +294,7 @@ function withImageGuard(
  */
 export function Markdown({
   source,
-  escapeHtml = false,
+  escapeHtml = true,
   variant = "default",
   highlight,
   allowImage,

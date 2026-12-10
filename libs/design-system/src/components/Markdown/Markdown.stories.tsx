@@ -52,6 +52,6 @@ export const Playground: Story = {
   },
   args: {
     source: SAMPLE,
-    escapeHtml: false,
+    escapeHtml: true,
   },
 };

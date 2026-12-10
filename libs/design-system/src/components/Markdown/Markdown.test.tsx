@@ -49,11 +49,17 @@ describe("Markdown", () => {
     const source =
       "Wrap it in <Suspense> and a <CustomTag> here.\n\n```tsx\nconst x = <div>hi</div>;\n```";
 
-    it("parses raw HTML by default (stray tags become empty elements, swallowed)", () => {
-      render(<Markdown source={source} />);
-      // The bare tags are interpreted as HTML and rendered as empty elements,
-      // so their text is lost, the pre-existing behaviour this opt-in fixes.
-      expect(screen.getByTestId(MarkdownTestId.Root)).not.toHaveTextContent("<Suspense>");
+    it("escapes raw HTML by default, so model/vault markup never becomes live DOM", () => {
+      const { container } = render(
+        <Markdown
+          source={
+            '<iframe srcdoc="<script>parent.document.title=1</script>"></iframe>\n\nHi <b onmouseover="x()">b</b>'
+          }
+          variant="prose"
+        />,
+      );
+      expect(container.querySelector("iframe, b, script")).toBeNull();
+      expect(screen.getByTestId(MarkdownTestId.Root)).toHaveTextContent("<iframe srcdoc=");
     });
 
     it("renders stray tags as literal text when escapeHtml is set", () => {
