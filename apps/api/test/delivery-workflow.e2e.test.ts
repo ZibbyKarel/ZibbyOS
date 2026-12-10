@@ -6,7 +6,7 @@ import { WorkflowsStorageService } from "../src/workflows/workflows.storage.serv
 /** The committed production workflows dir (not the per-suite temp data dir). */
 const DATA_WORKFLOWS_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  "../data-test/workflows",
+  "../data-test/zibbyos/workflows",
 );
 
 /**
