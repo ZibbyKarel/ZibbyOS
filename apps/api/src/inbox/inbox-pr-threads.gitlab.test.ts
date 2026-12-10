@@ -1,3 +1,4 @@
+import { passthroughBroker } from "../broker/broker.testing";
 import type { Integration, Project } from "@zibby/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { fakeGlab } from "../../test/gitlab-fake";
@@ -307,6 +308,7 @@ describe("InboxPrThreadsService on a GitLab project", () => {
     id: "gl",
     config: { kind: "gitlab", host: link.host },
   } as unknown as Integration;
+  const broker = passthroughBroker();
   const make = (client: ReturnType<typeof fakeGlab>["client"]) => {
     const dropPrsCache = vi.fn();
     const record = vi.fn(async () => undefined);
@@ -327,6 +329,7 @@ describe("InboxPrThreadsService on a GitLab project", () => {
         },
       } as never,
       { dropPrsCache } as never,
+      broker,
       undefined,
       { record } as never,
       undefined,

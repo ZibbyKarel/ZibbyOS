@@ -6,9 +6,11 @@ import {
   type Project,
   type ProjectPr,
   type ProjectPrUpdateResult,
+  type ReceiptActor,
   githubRepoFor,
 } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
+import { BrokerService } from "../broker/broker.service";
 import { resolveGitHostLink } from "../git-host/git-host-link";
 import { GitlabClient } from "../git-host/gitlab-client";
 import { CredentialsStore } from "../integrations/credentials.store";
@@ -147,6 +149,7 @@ export class ProjectPrService {
     private readonly resolvedProjects: ResolvedProjectService,
     private readonly credentials: CredentialsStore,
     private readonly activity: ActivityLogService,
+    private readonly broker: BrokerService,
     // 125e — see the import comment above for why this needs `forwardRef`.
     @Inject(forwardRef(() => RoadmapGateService)) private readonly roadmapGate: RoadmapGateService,
     // Optional so Nest doesn't try to DI-resolve a plain function type —
@@ -373,20 +376,26 @@ export class ProjectPrService {
     deleteBranch = false,
     /** GitHub only: the head SHA the PR must still have, else GitHub refuses (409). */
     sha?: string,
+    /** Who merges, for the broker receipt: `operator` only behind the operator token. */
+    by: { actor: ReceiptActor; mandate?: string } = { actor: "zibby" },
   ): Promise<MergeProjectPrResult> {
     const project = await this.projects.get(projectId); // 404 before anything else
     const host = await resolveGitHostLink(this.resolvedProjects, this.credentials, project);
+    const brokered = (repo: string) => ({
+      verb: "pr.merge",
+      target: `${repo}#${number}`,
+      summary: `merge ${repo}#${number}`,
+      actor: by.actor,
+      origin: { projectId },
+      ...(by.mandate ? { mandate: by.mandate } : {}),
+      undo: "Revert the merge commit with a new PR.",
+    });
     if (host?.kind === "gitlab") {
       // The head pin is GitHub-only here: a pinned merge never goes through unpinned.
       if (sha)
         throw new PrNotMergeableError(projectId, number, "head SHA pin unsupported on GitLab");
-      const result = await mergeGitlabMr(
-        this.gitlab,
-        host,
-        projectId,
-        number,
-        method,
-        deleteBranch,
+      const result = await this.broker.perform(brokered(host.repo), () =>
+        mergeGitlabMr(this.gitlab, host, projectId, number, method, deleteBranch),
       );
       if (result.merged) {
         await this.recordMerge(projectId, host.repo, number, result.sha).catch(() => {});
@@ -397,27 +406,29 @@ export class ProjectPrService {
     const link = await this.resolveGithubLink(project);
     if (!link) throw new NoGithubLinkError(projectId);
 
-    const res = await this.fetchImpl(`${GITHUB_API}/repos/${link.repo}/pulls/${number}/merge`, {
-      method: "PUT",
-      headers: {
-        authorization: `Bearer ${link.token}`,
-        accept: "application/vnd.github+json",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        ...(method ? { merge_method: method } : {}),
-        ...(sha ? { sha } : {}),
-      }),
+    const body = await this.broker.perform(brokered(link.repo), async () => {
+      const res = await this.fetchImpl(`${GITHUB_API}/repos/${link.repo}/pulls/${number}/merge`, {
+        method: "PUT",
+        headers: {
+          authorization: `Bearer ${link.token}`,
+          accept: "application/vnd.github+json",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          ...(method ? { merge_method: method } : {}),
+          ...(sha ? { sha } : {}),
+        }),
+      });
+      if (res.status === 405 || res.status === 409) {
+        const detail = await res
+          .json()
+          .then((b: { message?: string }) => b.message)
+          .catch(() => undefined);
+        throw new PrNotMergeableError(projectId, number, detail);
+      }
+      if (!res.ok) throw new Error(`github merge PR #${number}: HTTP ${res.status}`);
+      return (await res.json()) as { merged?: boolean; sha?: string };
     });
-    if (res.status === 405 || res.status === 409) {
-      const detail = await res
-        .json()
-        .then((b: { message?: string }) => b.message)
-        .catch(() => undefined);
-      throw new PrNotMergeableError(projectId, number, detail);
-    }
-    if (!res.ok) throw new Error(`github merge PR #${number}: HTTP ${res.status}`);
-    const body = (await res.json()) as { merged?: boolean; sha?: string };
     const merged = body.merged === true;
 
     if (merged) {

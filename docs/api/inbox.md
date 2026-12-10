@@ -191,6 +191,10 @@ GitHub-only.
 
 ## Code review (`POST /api/inbox/prs/review`)
 
+Every write this section makes to the git host (posting a review, replies, resolves, review
+requests, the pushes of the address-comments / rebase / fix-ci tasks) goes through the broker
+(`docs/api/broker.md`) as `pr.review` / `pr.comment` / `git.push`; a paused ZIBBY posts nothing.
+
 Shown on PRs in the two review sections. The service resolves the project's GitHub
 link (`resolveGithubToken`) and refuses a `repo` that isn't the project's (422); the
 PR url is derived from repo + number, never taken from the client. It then:

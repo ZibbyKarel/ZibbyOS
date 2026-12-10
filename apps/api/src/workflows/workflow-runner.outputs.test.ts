@@ -477,6 +477,7 @@ describe("WorkflowRunnerService — output sinks", () => {
       title: "Add feature X",
       bodyFile: path.join(run.cwd, "pr-draft.md"),
       draft: false, // NS2 F0b — unregistered/no prOpenMode project → ready (default)
+      origin: { runId: run.workflowRunId },
     });
     // The url + branch line totals are recorded on the run for the detail's PR surface.
     expect(run.prOutput).toEqual({
@@ -558,6 +559,7 @@ describe("WorkflowRunnerService — output sinks", () => {
       title: "Add feature X",
       bodyFile: path.join(run.cwd, "pr-draft.md"),
       draft: false, // NS2 F0b — unregistered/no prOpenMode project → ready (default)
+      origin: { runId: run.workflowRunId },
     });
     expect(run.status).toBe("done");
   });

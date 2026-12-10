@@ -5,11 +5,13 @@ import type {
   PrReviewEvent,
   PrReviewLevel,
   Project,
+  ReceiptActor,
   ReviewInboxPrInput,
   ReviewInboxPrResult,
   TaskTarget,
 } from "@zibby/contracts";
 import { ApprovalsService } from "../approvals/approvals.service";
+import { BrokerService } from "../broker/broker.service";
 import { CodeOwnersService, type ReviewScope } from "./code-owners.service";
 import { type GitHostLink, resolveGitHostLink } from "../git-host/git-host-link";
 import { prWebUrl } from "../git-host/git-host-url";
@@ -201,6 +203,7 @@ export class InboxReviewService implements OnModuleInit {
     private readonly tasks: ScheduledTasksStorageService,
     private readonly approvals: ApprovalsService,
     private readonly inbox: InboxService,
+    private readonly broker: BrokerService,
     @Optional() logger?: LoggerService,
     @Optional() fetchImpl?: typeof fetch,
     @Optional() gitlabClient?: GitlabClient,
@@ -219,6 +222,7 @@ export class InboxReviewService implements OnModuleInit {
           taskId,
           approval?.reviewEvent,
           approval?.ownReview ? (approval.reviewDocument ?? "") : undefined,
+          approval?.decidedBy === "autopilot" ? "zibby" : "operator",
         ),
       cancel: (taskId) => this.discard(taskId),
     });
@@ -409,7 +413,12 @@ export class InboxReviewService implements OnModuleInit {
    * COMMENT). `ownReview` (todo-36) — the operator's own text replacing ZIBBY's; blank → a bare
    * approve. A parked blank body exists only as a gate-signed own review (parkPrReview).
    */
-  async post(taskId: string, event: PrReviewEvent = "COMMENT", ownReview?: string): Promise<void> {
+  async post(
+    taskId: string,
+    event: PrReviewEvent = "COMMENT",
+    ownReview?: string,
+    actor: ReceiptActor = "zibby",
+  ): Promise<void> {
     const task = await this.tasks.get(taskId).catch(() => null);
     const review = task?.prReview;
     if (!task || !review || review.state !== "awaiting-approval" || review.body == null) {
@@ -434,16 +443,30 @@ export class InboxReviewService implements OnModuleInit {
       );
     }
     const { summary, comments } = parsePrReviewDoc(ownReview ?? review.body);
+    const brokered = <T>(act: () => Promise<T>) =>
+      this.broker.perform(
+        {
+          verb: "pr.review",
+          target: `${review.repo}#${review.number}`,
+          summary: `post the approved review (${event})`,
+          actor,
+          origin: { taskId, ...(task.projectId ? { projectId: task.projectId } : {}) },
+          undo: "Delete the comment on the host.",
+        },
+        act,
+      );
     if (link.kind === "gitlab") {
       let note: string | undefined;
       let inline = 0;
       try {
-        ({ note, inline } = await postGitlabReview(this.gitlab, link, review.number, {
-          event,
-          summary,
-          comments,
-          ...(review.headSha ? { headSha: review.headSha } : {}),
-        }));
+        ({ note, inline } = await brokered(() =>
+          postGitlabReview(this.gitlab, link, review.number, {
+            event,
+            summary,
+            comments,
+            ...(review.headSha ? { headSha: review.headSha } : {}),
+          }),
+        ));
       } catch (error) {
         return fail(
           `gitlab review post: ${error instanceof Error ? error.message : String(error)}`,
@@ -482,27 +505,35 @@ export class InboxReviewService implements OnModuleInit {
     // The operator's pick at sign-off (todo-10); ZIBBY never chooses APPROVE /
     // REQUEST_CHANGES itself — no pick → COMMENT. todo-22: findings go inline.
     const commit = review.headSha ? { commit_id: review.headSha } : {};
-    let res = await send({
-      ...(summary ? { body: summary } : {}),
-      event,
-      ...commit,
-      ...(comments.length
-        ? {
-            comments: comments.map((c) => ({
-              path: c.path,
-              line: c.line,
-              side: "RIGHT",
-              ...(c.startLine ? { start_line: c.startLine, start_side: "RIGHT" } : {}),
-              body: c.body,
-            })),
-          }
-        : {}),
-    });
+    let res: Response;
     let note: string | undefined;
-    if (res.status === 422 && comments.length) {
-      // A line outside the diff rejects the whole review: post it once as one body instead.
-      note = `inline comments rejected by GitHub${await githubReason(res)}; posted as one review`;
-      res = await send({ body: foldComments(summary, comments), event, ...commit });
+    try {
+      ({ res, note } = await brokered(async () => {
+        let res = await send({
+          ...(summary ? { body: summary } : {}),
+          event,
+          ...commit,
+          ...(comments.length
+            ? {
+                comments: comments.map((c) => ({
+                  path: c.path,
+                  line: c.line,
+                  side: "RIGHT",
+                  ...(c.startLine ? { start_line: c.startLine, start_side: "RIGHT" } : {}),
+                  body: c.body,
+                })),
+              }
+            : {}),
+        });
+        if (res.status === 422 && comments.length) {
+          // A line outside the diff rejects the whole review: post it once as one body instead.
+          note = `inline comments rejected by GitHub${await githubReason(res)}; posted as one review`;
+          res = await send({ body: foldComments(summary, comments), event, ...commit });
+        }
+        return { res, note };
+      }));
+    } catch (error) {
+      return fail(`github review post: ${error instanceof Error ? error.message : String(error)}`);
     }
     if (!res.ok) return fail(`github review post: HTTP ${res.status}${await githubReason(res)}`);
     await this.tasks.setPrReview(taskId, (c) =>

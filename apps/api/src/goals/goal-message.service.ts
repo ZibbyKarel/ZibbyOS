@@ -9,11 +9,13 @@ import {
   type GoalMessage,
   type GoalState,
   type Integration,
+  type ReceiptActor,
   ceilingAllows,
 } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService, type ResumableRunner } from "../approvals/approvals.service";
 import { AutopilotService } from "../autopilot/autopilot.service";
+import { BrokerService } from "../broker/broker.service";
 import { AdapterRegistry } from "../channels/adapters/adapter-registry";
 import { InboxPrThreadsService } from "../inbox/inbox-pr-threads.service";
 import { prLocationOf } from "../inbox/pr-automation.service";
@@ -103,6 +105,7 @@ export class GoalMessageService implements OnModuleInit, ResumableRunner, GoalFa
     private readonly prs: PrFactsSource,
     private readonly prThreads: InboxPrThreadsService,
     private readonly activity: ActivityLogService,
+    private readonly broker: BrokerService,
     @Optional() logger?: LoggerService,
   ) {
     this.log = logger?.child(GoalMessageService.name);
@@ -253,7 +256,7 @@ export class GoalMessageService implements OnModuleInit, ResumableRunner, GoalFa
     );
     if (!claimed) return;
     if (overCap) return reportFromGoal(ctx, `Zpráva nenapsána (${a.actionId}): ${capped}`);
-    const sent = await this.deliver(ctx.goal, { ...message, status: "sending" });
+    const sent = await this.deliver(ctx.goal, { ...message, status: "sending" }, "zibby");
     if (sent.ok) {
       if (sent.replyRef) addWaits(ctx.instance, [{ kind: "reply", ref: sent.replyRef }]);
       // ponytail: replies inside the DM thread are not ingested (see docs/api/goals.md), so a
@@ -386,10 +389,11 @@ export class GoalMessageService implements OnModuleInit, ResumableRunner, GoalFa
   private async deliver(
     goal: Goal,
     message: GoalMessage,
+    actor: ReceiptActor,
   ): Promise<{ ok: true; replyRef?: string } | { ok: false; error: string }> {
     let result: { ok: true; replyRef?: string } | { ok: false; error: string };
     try {
-      result = { ok: true, ...(await this.send(message)) };
+      result = { ok: true, ...(await this.send(goal, message, actor)) };
     } catch (error) {
       result = { ok: false, error: errorText(error).slice(0, ERROR_MAX) };
     }
@@ -416,17 +420,37 @@ export class GoalMessageService implements OnModuleInit, ResumableRunner, GoalFa
   }
 
   /** The outbound call itself: a Slack DM, or a PR comment mentioning the person. */
-  private async send(message: GoalMessage): Promise<{ replyRef?: string }> {
+  private async send(
+    goal: Goal,
+    message: GoalMessage,
+    actor: ReceiptActor,
+  ): Promise<{ replyRef?: string }> {
     const t = message.target;
+    const base = {
+      actor,
+      origin: { goalId: goal.id },
+      mandate: `goal:${goal.id}`,
+    };
     if (t.kind === "pr") {
-      await this.prThreads.comment(t.projectId, t.repo, t.number, `@${t.login} ${message.text}`);
+      await this.prThreads.comment(t.projectId, t.repo, t.number, `@${t.login} ${message.text}`, {
+        actor,
+        goalId: goal.id,
+        mandate: base.mandate,
+      });
       return {};
     }
     const creds = await this.credentials.read(t.integrationId);
     if (!creds) throw new Error(`the Slack account ${t.integrationId} has no credentials`);
-    const { channel, ts } = await this.adapters
-      .slackOutbound()
-      .postMessage(creds, t.userId, message.text);
+    const { channel, ts } = await this.broker.perform(
+      {
+        ...base,
+        verb: "message.send",
+        target: `${t.integrationId} ${t.userId}`,
+        summary: `Slack message to ${message.to}`,
+        undo: "Not reversible.",
+      },
+      () => this.adapters.slackOutbound().postMessage(creds, t.userId, message.text),
+    );
     return { replyRef: `${t.integrationId}:${channel}:${ts}` };
   }
 
@@ -484,7 +508,12 @@ export class GoalMessageService implements OnModuleInit, ResumableRunner, GoalFa
       await this.note(goal, cycle, instance, text, "report");
       return this.report(goal, instance, text, "report");
     }
-    const sent = await this.deliver(goal, message);
+    // A click on the approval card is the operator; an autopilot approval is ZIBBY.
+    const sent = await this.deliver(
+      goal,
+      message,
+      approval && approval.decidedBy !== "autopilot" ? "operator" : "zibby",
+    );
     if (sent.ok) {
       // As on the auto path: wait on the reply, and look again on a later working morning.
       await this.store.update(goal.id, goal.createdAt, (s) => {

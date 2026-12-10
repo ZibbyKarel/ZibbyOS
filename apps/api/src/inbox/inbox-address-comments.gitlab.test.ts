@@ -1,3 +1,5 @@
+import { BrokerRefusedError } from "../broker/broker.service";
+import { passthroughBroker } from "../broker/broker.testing";
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -5,7 +7,11 @@ import type { Integration, Project } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeGlab } from "../../test/gitlab-fake";
 import { ScheduledTasksStorageService } from "../tasks/scheduled-tasks.storage.service";
-import { gitlabFollowUp, readGitlabPushableMr } from "./inbox-address-comments.gitlab";
+import {
+  type Brokered,
+  gitlabFollowUp,
+  readGitlabPushableMr,
+} from "./inbox-address-comments.gitlab";
 import {
   InboxAddressCommentsService,
   addressCommentsTaskText,
@@ -87,6 +93,17 @@ describe("readGitlabPushableMr", () => {
   });
 });
 
+const direct: Brokered = (_what, _undo, act) => act();
+const followUp = (
+  ...args: [
+    ...(Parameters<typeof gitlabFollowUp> extends [...infer A, Brokered] ? A : never),
+    Brokered?,
+  ]
+) => {
+  const [c, l, f, r, m, o, b] = args;
+  return gitlabFollowUp(c, l, f, r, m, o, b ?? direct);
+};
+
 describe("gitlabFollowUp", () => {
   const routes = (over: [RegExp, unknown][] = []): [RegExp, unknown][] => [
     ...over,
@@ -123,7 +140,7 @@ describe("gitlabFollowUp", () => {
 
   it("replies on open discussions, applies the description, resolves, re-requests review", async () => {
     const { client, exec } = fakeGlab(routes());
-    const out = await gitlabFollowUp(
+    const out = await followUp(
       client,
       link,
       { number: 3, report, description: { title: "New title", body: "New body" } },
@@ -168,11 +185,30 @@ describe("gitlabFollowUp", () => {
     ]);
   });
 
+  it("does nothing on the host when the broker refuses", async () => {
+    const { client, exec } = fakeGlab(routes());
+    const refuse: Brokered = async () => {
+      throw new BrokerRefusedError("ZIBBY is paused");
+    };
+    const out = await followUp(
+      client,
+      link,
+      { number: 3, report },
+      replies,
+      new Set([D1]),
+      true,
+      refuse,
+    );
+    expect(writes(exec)).toEqual([]);
+    expect(out.reviewersRequested).toEqual([]);
+    expect(out.repliesNote).toMatch(/broker/);
+  });
+
   it("an untouched agent draft only resolves threads the report marks done", async () => {
     const { client, exec } = fakeGlab(
       routes([[/discussions\?/, [{ id: D2, notes: [note("dave")] }]]]),
     );
-    const out = await gitlabFollowUp(
+    const out = await followUp(
       client,
       link,
       { number: 3, report },
@@ -186,14 +222,7 @@ describe("gitlabFollowUp", () => {
 
   it("a failed reply is noted, its thread stays open, and nothing throws", async () => {
     const { client, exec } = fakeGlab(routes([[/\/notes$/, { status: 500 }]]));
-    const out = await gitlabFollowUp(
-      client,
-      link,
-      { number: 3, report },
-      replies,
-      new Set([D1]),
-      true,
-    );
+    const out = await followUp(client, link, { number: 3, report }, replies, new Set([D1]), true);
     expect(out.replied).toBe(0);
     expect(out.repliesNote).toContain("500");
     expect(out.resolved).toBe(0);
@@ -207,7 +236,7 @@ describe("gitlabFollowUp", () => {
         [/merge_requests\/3$/, { status: 500 }],
       ]),
     );
-    const out = await gitlabFollowUp(
+    const out = await followUp(
       client,
       link,
       { number: 3, report, description: { title: "t", body: "b" } },
@@ -222,7 +251,7 @@ describe("gitlabFollowUp", () => {
 
   it("a failed read of the MR is a note, not a silent skip", async () => {
     const { client } = fakeGlab(routes([[/merge_requests\/3(\?|$)/, { status: 502 }]]));
-    const out = await gitlabFollowUp(client, link, { number: 3, report }, [], new Set(), true);
+    const out = await followUp(client, link, { number: 3, report }, [], new Set(), true);
     expect(out.followUpNote).toMatch(/^re-request review: .*502/);
   });
 
@@ -235,7 +264,7 @@ describe("gitlabFollowUp", () => {
     ["a ready MR never gains a prefix", false, "New title", "New title"],
   ])("%s", async (_label, draft, title, sent) => {
     const { client, exec } = fakeGlab(routes([[/merge_requests\/3(\?|$)/, { ...MR, draft }]]));
-    await gitlabFollowUp(
+    await followUp(
       client,
       link,
       { number: 3, report, description: { title, body: "b" } },
@@ -250,7 +279,7 @@ describe("gitlabFollowUp", () => {
     const { client, exec } = fakeGlab(
       routes([[/merge_requests\/3\?include_diverged/, { status: 503 }]]),
     );
-    const out = await gitlabFollowUp(
+    const out = await followUp(
       client,
       link,
       { number: 3, report, description: { title: "t", body: "b" } },
@@ -266,7 +295,7 @@ describe("gitlabFollowUp", () => {
     const { client, exec } = fakeGlab(
       routes([[/^users\?username=alice/, [{ id: 5, username: "alice" }]]]),
     );
-    const out = await gitlabFollowUp(client, link, { number: 3, report }, [], new Set(), true);
+    const out = await followUp(client, link, { number: 3, report }, [], new Set(), true);
     expect(out.reviewersRequested).toEqual(["carol", "dave"]);
     expect(out.followUpNote).toBe("alice: already a reviewer, not re-requested");
     expect(writes(exec).filter((c) => c.body && "reviewer_ids" in c.body)).toHaveLength(2);
@@ -347,6 +376,7 @@ describe("InboxAddressCommentsService on a GitLab project", () => {
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   });
 
+  const broker = passthroughBroker();
   const make = (client: ReturnType<typeof fakeGlab>["client"]) =>
     new InboxAddressCommentsService(
       { get: async () => PROJECT } as never,
@@ -361,6 +391,7 @@ describe("InboxAddressCommentsService on a GitLab project", () => {
       { register: vi.fn() } as never,
       { dropPrsCache: vi.fn() } as never,
       {} as never,
+      broker,
       undefined,
       undefined,
       client,

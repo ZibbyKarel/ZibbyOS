@@ -1,3 +1,4 @@
+import { passthroughBroker } from "../broker/broker.testing";
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -378,6 +379,7 @@ describe("InboxReviewService on a GitLab project", () => {
       storage,
       { register: vi.fn() } as never,
       { dropPrsCache } as never,
+      passthroughBroker(),
       undefined,
       undefined,
       client,

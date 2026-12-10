@@ -122,6 +122,10 @@ git failure (bad `from`, missing branch), returns `null`. The result goes throug
 `capUnifiedDiff`: over 500 000 chars it is cut at the last whole-file boundary and
 `truncated: true`.
 
+Every push this service performs (`openPr`, `pushRebased`, `pushFastForward`) runs inside
+`BrokerService.perform` (`docs/api/broker.md`), after the `assertWorkBranch` guard: a paused ZIBBY
+or an unwritable receipt means nothing is pushed (`openPr` then returns `null` and logs that the broker refused).
+
 ## Endpoints
 
 None. `WorkspaceService` has no controller and no ts-rest contract — every

@@ -340,6 +340,7 @@ describe("InboxRebaseService", () => {
       head: "feat",
       base: "main",
       expectedSha: "sha1",
+      origin: { taskId: "task_b1" },
       allowRewrittenCommits: true,
     });
     expect((await storage.get("task_b1")).prRebase).toMatchObject({

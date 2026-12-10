@@ -6,12 +6,14 @@ import type {
   Integration,
   JiraConfig,
   OperatorThreadReply,
+  ReceiptActor,
   ReviewInboxPrResult,
   ScheduledTask,
   TaskTarget,
 } from "@zibby/contracts";
 import { z } from "zod";
 import { ApprovalsService } from "../approvals/approvals.service";
+import { BrokerService } from "../broker/broker.service";
 import { resolveGitHostLink } from "../git-host/git-host-link";
 import { prWebUrl } from "../git-host/git-host-url";
 import { GitlabClient } from "../git-host/gitlab-client";
@@ -31,7 +33,11 @@ import {
 } from "../tasks/task-output.service";
 import { TaskSchedulerService } from "../tasks/task-scheduler.service";
 import { WorkspaceService } from "../workspace/workspace.service";
-import { gitlabFollowUp, readGitlabPushableMr } from "./inbox-address-comments.gitlab";
+import {
+  type Brokered,
+  gitlabFollowUp,
+  readGitlabPushableMr,
+} from "./inbox-address-comments.gitlab";
 import { type HostCliLink, glabWrites, hostCli } from "./host-cli";
 import { InboxService, isDeadTask } from "./inbox.service";
 import { PrRefusedError, type RebaseBrief, errMsg, readPushablePr } from "./inbox-rebase.service";
@@ -131,6 +137,7 @@ export class InboxAddressCommentsService implements OnModuleInit {
     private readonly approvals: ApprovalsService,
     private readonly inbox: InboxService,
     private readonly workspace: WorkspaceService,
+    private readonly broker: BrokerService,
     @Optional() logger?: LoggerService,
     @Optional() fetchImpl?: typeof fetch,
     @Optional() gitlabClient?: GitlabClient,
@@ -145,7 +152,12 @@ export class InboxAddressCommentsService implements OnModuleInit {
       this.deliver(ctx.run.workflowRunId, ctx.run.taskId),
     );
     this.approvals.register("pr-address-comments", {
-      resume: (taskId, approval) => this.approve(taskId, approval?.replies),
+      resume: (taskId, approval) =>
+        this.approve(
+          taskId,
+          approval?.replies,
+          approval?.decidedBy === "autopilot" ? "zibby" : "operator",
+        ),
       cancel: (taskId) => this.discard(taskId),
     });
   }
@@ -243,7 +255,11 @@ export class InboxAddressCommentsService implements OnModuleInit {
    * (a replies-only approval) nothing is pushed. The operator's `replies`, when given, replace
    * the parked ones in the same claim; they are posted after the push succeeded, never before.
    */
-  async push(taskId: string, replies?: OperatorThreadReply[]): Promise<void> {
+  async push(
+    taskId: string,
+    replies?: OperatorThreadReply[],
+    actor: ReceiptActor = "zibby",
+  ): Promise<void> {
     let claimed: ScheduledTask["prAddressComments"];
     try {
       await this.tasks.setPrAddressComments(taskId, (c) => {
@@ -283,7 +299,7 @@ export class InboxAddressCommentsService implements OnModuleInit {
     }
     // Only after a successful push: replies cite shas that must exist, and resolving / re-requesting
     // review only makes sense once the fixes are on GitHub. Never throws.
-    await this.postFollowUp(taskId, replies !== undefined);
+    await this.postFollowUp(taskId, replies !== undefined, actor);
     // Stamped after the follow-up: its replies / re-requests bump the PR's `updated_at` too.
     await this.tasks
       .setPrAddressComments(taskId, (c) => (c ? { ...c, finishedAt: new Date().toISOString() } : c))
@@ -297,12 +313,16 @@ export class InboxAddressCommentsService implements OnModuleInit {
    * Approve routes by how the approval was presented: a gate run (`gateRunId`) is only released —
    * the run continues and the terminal hook pushes — a legacy post-run approval pushes here.
    */
-  async approve(taskId: string, replies?: OperatorThreadReply[]): Promise<void> {
+  async approve(
+    taskId: string,
+    replies?: OperatorThreadReply[],
+    actor: ReceiptActor = "zibby",
+  ): Promise<void> {
     const gateRunId = await this.tasks
       .get(taskId)
       .then((t) => t.prAddressComments?.gateRunId)
       .catch(() => undefined);
-    if (!gateRunId) return this.push(taskId, replies);
+    if (!gateRunId) return this.push(taskId, replies, actor);
     let claimed: ScheduledTask["prAddressComments"];
     await this.tasks.setPrAddressComments(taskId, (c) => {
       if (c?.state !== "awaiting-approval") return c;
@@ -339,6 +359,7 @@ export class InboxAddressCommentsService implements OnModuleInit {
             head: fix.head,
             expectedSha: fix.headSha,
             sha: fix.fixedSha,
+            origin: { taskId },
           })
         : "replies only";
       await settle({ state: "pushed", note: sha });
@@ -603,7 +624,11 @@ export class InboxAddressCommentsService implements OnModuleInit {
    * their own — only threads GitHub reports, right now, as unresolved threads of THIS PR.
    * Never throws: failures are noted on the task, the push stays `pushed`, nothing is retried.
    */
-  async postFollowUp(taskId: string, operatorEdited = true): Promise<void> {
+  async postFollowUp(
+    taskId: string,
+    operatorEdited = true,
+    actor: ReceiptActor = "zibby",
+  ): Promise<void> {
     const task = await this.tasks.get(taskId).catch(() => null);
     const fix = task?.prAddressComments;
     if (!task || !fix) return;
@@ -615,6 +640,18 @@ export class InboxAddressCommentsService implements OnModuleInit {
       this.tasks
         .setPrAddressComments(taskId, (c) => (c ? { ...c, ...p } : c))
         .catch(() => undefined);
+    const brokered: Brokered = (what, undo, act) =>
+      this.broker.perform(
+        {
+          verb: "pr.comment",
+          target: `${fix.repo}#${fix.number}`,
+          summary: what,
+          actor,
+          origin: { taskId, ...(task.projectId ? { projectId: task.projectId } : {}) },
+          undo,
+        },
+        act,
+      );
     const project = task.projectId
       ? await this.projects.get(task.projectId).catch(() => null)
       : null;
@@ -640,6 +677,7 @@ export class InboxAddressCommentsService implements OnModuleInit {
         replies,
         markedDone,
         operatorEdited,
+        brokered,
       );
       await patch(result);
       this.log?.info("pr review follow-up done", {
@@ -683,9 +721,11 @@ export class InboxAddressCommentsService implements OnModuleInit {
         open = new Set(nodes.filter((t) => !t.isResolved).map((t) => t.id));
         const allowed = replies.filter((r) => open.has(r.threadId) && r.body.trim());
         for (const r of allowed) {
-          await gql(
-            "mutation($id:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$body}){comment{id}}}",
-            { id: r.threadId, body: r.body },
+          await brokered(`reply on thread ${r.threadId}`, "Delete the comment on the host.", () =>
+            gql(
+              "mutation($id:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$body}){comment{id}}}",
+              { id: r.threadId, body: r.body },
+            ),
           );
           replied++;
           posted.add(r.threadId);
@@ -705,11 +745,16 @@ export class InboxAddressCommentsService implements OnModuleInit {
     const notes: string[] = [];
     if (fix.description) {
       try {
-        const res = await this.fetchImpl(`${GITHUB_API}/repos/${link.repo}/pulls/${fix.number}`, {
-          method: "PATCH",
-          headers,
-          body: JSON.stringify(fix.description),
-        });
+        const res = await brokered(
+          "update the PR description",
+          "Restore the previous title and description.",
+          () =>
+            this.fetchImpl(`${GITHUB_API}/repos/${link.repo}/pulls/${fix.number}`, {
+              method: "PATCH",
+              headers,
+              body: JSON.stringify(fix.description),
+            }),
+        );
         if (!res.ok) throw new Error(`HTTP ${res.status}${await githubReason(res)}`);
       } catch (error) {
         notes.push(`PR description: ${errMsg(error)}`);
@@ -727,9 +772,11 @@ export class InboxAddressCommentsService implements OnModuleInit {
         (!x.body.trim() || posted.has(x.threadId)),
     )) {
       try {
-        await gql("mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}", {
-          id: r.threadId,
-        });
+        await brokered(`resolve thread ${r.threadId}`, "Unresolve the thread on the host.", () =>
+          gql("mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}", {
+            id: r.threadId,
+          }),
+        );
         resolved++;
       } catch (error) {
         notes.push(`resolve ${r.threadId}: ${errMsg(error)}`);
@@ -781,9 +828,14 @@ export class InboxAddressCommentsService implements OnModuleInit {
       ];
       if (logins.length) {
         // ponytail: one POST for all logins — one invalid login 422s the whole request; per-login calls if that bites.
-        const res = await this.fetchImpl(
-          `${GITHUB_API}/repos/${link.repo}/pulls/${fix.number}/requested_reviewers`,
-          { method: "POST", headers, body: JSON.stringify({ reviewers: logins }) },
+        const res = await brokered(
+          `re-request review from ${logins.join(", ")}`,
+          "Remove the review request on the host.",
+          () =>
+            this.fetchImpl(
+              `${GITHUB_API}/repos/${link.repo}/pulls/${fix.number}/requested_reviewers`,
+              { method: "POST", headers, body: JSON.stringify({ reviewers: logins }) },
+            ),
         );
         if (!res.ok) {
           throw new Error(

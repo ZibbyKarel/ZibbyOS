@@ -155,7 +155,10 @@ describe("GoalMergeService (the `merge` action under a merge grant)", () => {
     planP1(merge());
     await tick();
     expect(prs.merge).toHaveBeenCalledTimes(1);
-    expect(prs.merge).toHaveBeenCalledWith("p1", 7, undefined, false, HEAD);
+    expect(prs.merge).toHaveBeenCalledWith("p1", 7, undefined, false, HEAD, {
+      actor: "zibby",
+      mandate: expect.stringMatching(/^goal:/),
+    });
     expect(merged()).toHaveLength(1);
     expect(merged()[0]?.[0]).toMatchObject({
       refs: { goalId: "g", itemId: "p1", projectId: "p1", action: "merge" },

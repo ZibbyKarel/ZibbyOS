@@ -1,3 +1,5 @@
+import { passthroughBroker } from "../broker/broker.testing";
+import { BrokerRefusedError, type BrokerService } from "../broker/broker.service";
 import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
@@ -89,7 +91,7 @@ describe("jiraBranchName", () => {
 });
 
 describe("WorkspaceService", () => {
-  const svc = new WorkspaceService();
+  const svc = new WorkspaceService(passthroughBroker());
   let repo: string;
   let runDir: string;
 
@@ -386,7 +388,7 @@ describe("WorkspaceService — fetch-origin base (Phase 76)", () => {
     await fs.rm(pusher, { recursive: true, force: true });
     expect(originHead).not.toBe(localHead);
 
-    const svc = new WorkspaceService(fakeLogger as never);
+    const svc = new WorkspaceService(passthroughBroker(), fakeLogger as never);
     const dir = path.join(runDir, "worktree");
     const ws = await svc.createWorktree({ projectPath: repo, runId: "r-fetch", slug: "s", dir });
 
@@ -408,7 +410,7 @@ describe("WorkspaceService — fetch-origin base (Phase 76)", () => {
 
     const child = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
     const logger = { child: () => child };
-    const svc = new WorkspaceService(logger as never);
+    const svc = new WorkspaceService(passthroughBroker(), logger as never);
     const dir = path.join(runDir, "worktree");
     const ws = await svc.createWorktree({ projectPath: repo, runId: "r-offline", slug: "s", dir });
 
@@ -434,7 +436,7 @@ describe("WorkspaceService — fetch-origin base (Phase 76)", () => {
     const developHead = await git(repo, "rev-parse", "HEAD");
     await git(repo, "checkout", "main");
 
-    const svc = new WorkspaceService(fakeLogger as never);
+    const svc = new WorkspaceService(passthroughBroker(), fakeLogger as never);
     const dir = path.join(runDir, "worktree");
     const ws = await svc.createWorktree({
       projectPath: repo,
@@ -450,7 +452,7 @@ describe("WorkspaceService — fetch-origin base (Phase 76)", () => {
   it("warns and cuts from the default branch when projectBaseBranch is not on origin", async () => {
     const mainHead = await cloneAndCommit(origin, repo, "initial");
     const child = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
-    const svc = new WorkspaceService({ child: () => child } as never);
+    const svc = new WorkspaceService(passthroughBroker(), { child: () => child } as never);
     const dir = path.join(runDir, "worktree");
     const ws = await svc.createWorktree({
       projectPath: repo,
@@ -471,7 +473,7 @@ describe("WorkspaceService — fetch-origin base (Phase 76)", () => {
     // project never pushed anywhere) — `git fetch origin` fails immediately.
     await initRepo(repo);
     const headBefore = await git(repo, "rev-parse", "HEAD");
-    const svc = new WorkspaceService(fakeLogger as never);
+    const svc = new WorkspaceService(passthroughBroker(), fakeLogger as never);
     const dir = path.join(runDir, "worktree");
     const ws = await svc.createWorktree({ projectPath: repo, runId: "r-noorigin", slug: "s", dir });
     expect(ws.baseRef).toBe(headBefore);
@@ -494,14 +496,14 @@ describe("WorkspaceService.clone (Phase 76)", () => {
   });
 
   it("clones the remote into dir", async () => {
-    const svc = new WorkspaceService(fakeLogger as never);
+    const svc = new WorkspaceService(passthroughBroker(), fakeLogger as never);
     await svc.clone(origin, dest);
     expect(await svc.isGitRepo(dest)).toBe(true);
     expect(await git(dest, "log", "--oneline", "-1")).toContain("initial");
   });
 
   it("throws WorkspaceSetupError when the remote doesn't exist", async () => {
-    const svc = new WorkspaceService(fakeLogger as never);
+    const svc = new WorkspaceService(passthroughBroker(), fakeLogger as never);
     await expect(
       svc.clone(path.join(os.tmpdir(), "ws-clone-does-not-exist"), dest),
     ).rejects.toBeInstanceOf(WorkspaceSetupError);
@@ -542,7 +544,7 @@ describe("WorkspaceService.openPr — draft mode (NS2 F0b)", () => {
   });
 
   it("passes --draft to gh pr create when draft: true", async () => {
-    const svc = new WorkspaceService(fakeLogger as never);
+    const svc = new WorkspaceService(passthroughBroker(), fakeLogger as never);
     const result = await svc.openPr({
       cwd: repo,
       branch: "feat",
@@ -555,7 +557,7 @@ describe("WorkspaceService.openPr — draft mode (NS2 F0b)", () => {
   });
 
   it("passes --base to gh pr create only when baseBranch is set", async () => {
-    const svc = new WorkspaceService(fakeLogger as never);
+    const svc = new WorkspaceService(passthroughBroker(), fakeLogger as never);
     await svc.openPr({ cwd: repo, branch: "feat", title: "t", body: "b", baseBranch: "develop" });
     expect(ghArgs).toEqual(expect.arrayContaining(["--base", "develop"]));
     await svc.openPr({ cwd: repo, branch: "feat", title: "t", body: "b" });
@@ -563,15 +565,47 @@ describe("WorkspaceService.openPr — draft mode (NS2 F0b)", () => {
   });
 
   it("omits --draft when draft is false/absent (today's ready-for-review default)", async () => {
-    const svc = new WorkspaceService(fakeLogger as never);
+    const svc = new WorkspaceService(passthroughBroker(), fakeLogger as never);
     await svc.openPr({ cwd: repo, branch: "feat", title: "t", body: "b" });
     expect(ghArgs).not.toContain("--draft");
 
     await svc.openPr({ cwd: repo, branch: "feat", title: "t", body: "b", draft: false });
     expect(ghArgs).not.toContain("--draft");
   });
+  it("hands pr.open to the broker with verb, target and actor", async () => {
+    const broker = passthroughBroker();
+    const svc = new WorkspaceService(broker, fakeLogger as never);
+    await svc.openPr({
+      cwd: repo,
+      branch: "feat",
+      title: "t",
+      body: "b",
+      origin: { taskId: "t1" },
+    });
+    expect(broker.actions).toEqual([
+      expect.objectContaining({
+        verb: "pr.open",
+        target: "origin feat",
+        actor: "zibby",
+        origin: { taskId: "t1" },
+      }),
+    ]);
+  });
+
+  it("pushes and opens nothing when the broker refuses", async () => {
+    const refusing = {
+      perform: async () => {
+        throw new BrokerRefusedError("ZIBBY is paused");
+      },
+    } as unknown as BrokerService;
+    const svc = new WorkspaceService(refusing, fakeLogger as never);
+    expect(await svc.openPr({ cwd: repo, branch: "feat", title: "t", body: "b" })).toBeNull();
+    expect(ghArgs).toBeNull();
+    expect(await git(origin, "branch", "--list")).not.toMatch(/feat/);
+  });
+
   it("refuses to push a default, base or shared branch, a refspec or a detached HEAD: nothing is pushed", async () => {
-    const svc = new WorkspaceService(fakeLogger as never);
+    const svc = new WorkspaceService(passthroughBroker(), fakeLogger as never);
     await git(repo, "branch", "master");
     await git(repo, "branch", "develop");
     await git(repo, "branch", "trunk");
@@ -635,7 +669,7 @@ describe("WorkspaceService.openPr — GitLab merge request", () => {
   const gitlab = { host: "gl.example.com", repo: "grp/sub/app" };
 
   it("runs glab mr create with argv values and parses the MR url", async () => {
-    const svc = new WorkspaceService(fakeLogger as never);
+    const svc = new WorkspaceService(passthroughBroker(), fakeLogger as never);
     const result = await svc.openPr({
       cwd: repo,
       branch: "feat",
@@ -660,14 +694,14 @@ describe("WorkspaceService.openPr — GitLab merge request", () => {
   });
 
   it("adds --draft in draft mode and never an auto-merge flag", async () => {
-    const svc = new WorkspaceService(fakeLogger as never);
+    const svc = new WorkspaceService(passthroughBroker(), fakeLogger as never);
     await svc.openPr({ cwd: repo, branch: "feat", title: "t", body: "b", draft: true, gitlab });
     expect(glabArgs).toContain("--draft");
     expect(glabArgs?.join(" ")).not.toMatch(/auto-merge|remove-source-branch|squash|target-branch/);
   });
 
   it("passes --target-branch only when baseBranch is set", async () => {
-    const svc = new WorkspaceService(fakeLogger as never);
+    const svc = new WorkspaceService(passthroughBroker(), fakeLogger as never);
     await svc.openPr({
       cwd: repo,
       branch: "feat",
@@ -681,7 +715,7 @@ describe("WorkspaceService.openPr — GitLab merge request", () => {
 
   it("soft-fails to null when glab prints no MR url", async () => {
     glabOut = "something went wrong\n";
-    const svc = new WorkspaceService(fakeLogger as never);
+    const svc = new WorkspaceService(passthroughBroker(), fakeLogger as never);
     expect(
       await svc.openPr({ cwd: repo, branch: "feat", title: "t", body: "b", gitlab }),
     ).toBeNull();
@@ -694,7 +728,7 @@ describe("WorkspaceService.pushRebased (todo-11)", () => {
   let op: string;
   let wt: string;
   let featSha: string;
-  const svc = new WorkspaceService(fakeLogger as never);
+  const svc = new WorkspaceService(passthroughBroker(), fakeLogger as never);
   const commit = async (dir: string, file: string, body: string): Promise<string> => {
     await fs.writeFile(path.join(dir, file), body, "utf8");
     await git(dir, "add", "-A");
@@ -906,7 +940,7 @@ describe("WorkspaceService.pushFastForward (PR inbox address-comments)", () => {
   let wt: string;
   let featSha: string;
   let fixSha: string;
-  const svc = new WorkspaceService(fakeLogger as never);
+  const svc = new WorkspaceService(passthroughBroker(), fakeLogger as never);
   const commit = async (dir: string, file: string, body: string): Promise<string> => {
     await fs.writeFile(path.join(dir, file), body, "utf8");
     await git(dir, "add", "-A");

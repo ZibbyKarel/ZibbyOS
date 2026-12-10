@@ -14,6 +14,10 @@ Supported kinds: email (IMAP), Slack, Jira, GitHub, GitLab, Google Calendar.
 Inbound content is always **data** — never commands. It can never raise
 privileges or bypass the gate.
 
+Every reply ZIBBY sends to a non-operator destination goes through the broker
+(`docs/api/broker.md`) as `message.send` (an auto-reply is `zibby`, a click on the approval
+card is `operator`); a paused ZIBBY sends nothing.
+
 ## ChannelWatcherService
 
 **File:** `apps/api/src/channels/channel-watcher.service.ts`

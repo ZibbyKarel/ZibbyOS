@@ -186,6 +186,9 @@ export class ProjectsController {
               number,
               body?.method,
               body?.deleteBranch === true,
+              undefined,
+              // This route is not behind OperatorTokenGuard, so the merge is not attributed to the operator.
+              { actor: "zibby" },
             ),
           };
         } catch (error) {

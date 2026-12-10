@@ -485,6 +485,7 @@ export class InboxRebaseService implements OnModuleInit {
         head: rebase.head,
         base: rebase.base,
         expectedSha: rebase.headSha,
+        origin: { taskId },
         // The on-the-spot clean approval must not rewrite commits; an operator-approved
         // (conflicts resolved, reviewed) rebase legitimately does.
         allowRewrittenCommits: !isCleanPrRebase(rebase.conflictAtStart, rebase.report ?? ""),

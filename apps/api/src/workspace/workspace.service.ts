@@ -2,13 +2,14 @@ import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { Injectable, Optional } from "@nestjs/common";
-import type { DiffFile, TaskRunChanges, Workspace } from "@zibby/contracts";
+import type { DiffFile, ReceiptOrigin, TaskRunChanges, Workspace } from "@zibby/contracts";
 import {
   GIT_NETWORK_TIMEOUT_MS,
   GIT_TIMEOUT_MS,
   exec,
   isGitRepo as isGitRepoAt,
 } from "../shared/git-exec";
+import { BrokerRefusedError, BrokerService } from "../broker/broker.service";
 import { parsePrUrl } from "../git-host/git-host-url";
 import { capUnifiedDiff } from "../shared/cap-unified-diff";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
@@ -72,7 +73,10 @@ export function jiraBranchName(text: string | undefined): string | null {
 export class WorkspaceService {
   private readonly log?: ScopedLogger;
 
-  constructor(@Optional() logger?: LoggerService) {
+  constructor(
+    private readonly broker: BrokerService,
+    @Optional() logger?: LoggerService,
+  ) {
     this.log = logger?.child(WorkspaceService.name);
   }
 
@@ -460,6 +464,8 @@ export class WorkspaceService {
     baseBranch?: string;
     /** The project's GitLab link: open a merge request with `glab mr create` instead of `gh pr create`. */
     gitlab?: { host: string; repo: string };
+    /** What the push came from (task / run), for the broker receipt. */
+    origin?: ReceiptOrigin;
   }): Promise<{ url: string } | null> {
     const marker = await fs.stat(path.join(opts.cwd, ".git")).catch(() => null);
     if (!marker) {
@@ -476,38 +482,64 @@ export class WorkspaceService {
           })
         ).stdout.trim();
       await this.assertWorkBranch(opts.cwd, branch, opts.baseBranch);
-      await exec("git", ["push", "-u", "origin", branch], {
-        cwd: opts.cwd,
-        timeout: GIT_TIMEOUT_MS,
-      });
-      if (opts.gitlab) return await this.openMr(opts, opts.gitlab, branch);
-      const bodyArgs =
-        opts.bodyFile !== undefined ? ["--body-file", opts.bodyFile] : ["--body", opts.body ?? ""];
-      const created = await exec(
-        "gh",
-        [
-          "pr",
-          "create",
-          ...(opts.draft ? ["--draft"] : []),
-          ...(opts.baseBranch ? ["--base", opts.baseBranch] : []),
-          "--title",
-          opts.title,
-          ...bodyArgs,
-          "--head",
-          branch,
-        ],
-        { cwd: opts.cwd, timeout: GIT_TIMEOUT_MS },
+      return await this.broker.perform(
+        {
+          verb: "pr.open",
+          target: `origin ${branch}`,
+          summary: `push ${branch} and open a PR: ${opts.title}`,
+          actor: "zibby",
+          ...(opts.origin ? { origin: opts.origin } : {}),
+          undo: `Close the PR and delete the remote branch ${branch}.`,
+        },
+        () => this.pushAndOpen(opts, branch),
+        (result) => ({ target: result.url }),
       );
-      const url = created.stdout.trim().split(/\r?\n/).filter(Boolean).pop() ?? "";
-      this.log?.info("PR opened", { cwd: opts.cwd, branch, url });
-      return { url };
     } catch (error) {
+      if (error instanceof BrokerRefusedError) {
+        this.log?.warn("openPr refused by the broker — nothing pushed", {
+          cwd: opts.cwd,
+          err: error.message,
+        });
+        return null;
+      }
       this.log?.warn("openPr failed (soft)", {
         cwd: opts.cwd,
         err: error instanceof Error ? error.message : String(error),
       });
       return null;
     }
+  }
+
+  /** The effect of {@link openPr}: push the branch, then open the PR/MR. Runs inside the broker. */
+  private async pushAndOpen(
+    opts: Parameters<WorkspaceService["openPr"]>[0],
+    branch: string,
+  ): Promise<{ url: string }> {
+    await exec("git", ["push", "-u", "origin", branch], {
+      cwd: opts.cwd,
+      timeout: GIT_TIMEOUT_MS,
+    });
+    if (opts.gitlab) return await this.openMr(opts, opts.gitlab, branch);
+    const bodyArgs =
+      opts.bodyFile !== undefined ? ["--body-file", opts.bodyFile] : ["--body", opts.body ?? ""];
+    const created = await exec(
+      "gh",
+      [
+        "pr",
+        "create",
+        ...(opts.draft ? ["--draft"] : []),
+        ...(opts.baseBranch ? ["--base", opts.baseBranch] : []),
+        "--title",
+        opts.title,
+        ...bodyArgs,
+        "--head",
+        branch,
+      ],
+      { cwd: opts.cwd, timeout: GIT_TIMEOUT_MS },
+    );
+    const url = created.stdout.trim().split(/\r?\n/).filter(Boolean).pop() ?? "";
+    this.log?.info("PR opened", { cwd: opts.cwd, branch, url });
+    return { url };
   }
 
   /**
@@ -580,6 +612,7 @@ export class WorkspaceService {
     rebasedSha?: string;
     /** Stacked PR: the already-merged parent's head. Its commits (`..dropBelow`) were dropped on purpose (`rebase --onto`), so the preservation check starts above it. */
     dropBelow?: string;
+    origin?: ReceiptOrigin;
   }): Promise<string> {
     const {
       cwd,
@@ -692,14 +725,25 @@ export class WorkspaceService {
       }
     }
     const sha = rebasedSha ?? (await git(["rev-parse", "HEAD"]));
-    await git(
-      [
-        "push",
-        `--force-with-lease=refs/heads/${head}:${expectedSha}`,
-        "origin",
-        `${sha}:refs/heads/${head}`,
-      ],
-      GIT_NETWORK_TIMEOUT_MS,
+    await this.broker.perform(
+      {
+        verb: "git.push",
+        target: `origin ${head}`,
+        summary: `force-push the rebased ${head} (with lease)`,
+        actor: "zibby",
+        ...(opts.origin ? { origin: opts.origin } : {}),
+        undo: `Previous remote head was ${expectedSha}; restore it with a force push only if you decide to.`,
+      },
+      () =>
+        git(
+          [
+            "push",
+            `--force-with-lease=refs/heads/${head}:${expectedSha}`,
+            "origin",
+            `${sha}:refs/heads/${head}`,
+          ],
+          GIT_NETWORK_TIMEOUT_MS,
+        ),
     );
     this.log?.info("rebased branch force-pushed", { cwd, head, base, sha });
     return sha;
@@ -718,6 +762,7 @@ export class WorkspaceService {
     head: string;
     expectedSha: string;
     sha: string;
+    origin?: ReceiptOrigin;
   }): Promise<string> {
     const { cwd, head, expectedSha, sha } = opts;
     const git = async (args: string[], timeout = GIT_TIMEOUT_MS): Promise<string> =>
@@ -765,7 +810,17 @@ export class WorkspaceService {
         `HEAD is not on top of the clicked head ${expectedSha.slice(0, 9)}; refusing to rewrite the PR`,
       );
     }
-    await git(["push", "origin", `${sha}:refs/heads/${head}`], GIT_NETWORK_TIMEOUT_MS);
+    await this.broker.perform(
+      {
+        verb: "git.push",
+        target: `origin ${head}`,
+        summary: `fast-forward ${head} with the new commits`,
+        actor: "zibby",
+        ...(opts.origin ? { origin: opts.origin } : {}),
+        undo: `Previous remote head was ${expectedSha}; restore it with a force push only if you decide to.`,
+      },
+      () => git(["push", "origin", `${sha}:refs/heads/${head}`], GIT_NETWORK_TIMEOUT_MS),
+    );
     this.log?.info("pr head fast-forwarded", { cwd, head, sha });
     return sha;
   }

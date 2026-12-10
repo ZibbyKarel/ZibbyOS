@@ -1,3 +1,5 @@
+import { BrokerRefusedError, type BrokerService } from "../broker/broker.service";
+import { passthroughBroker } from "../broker/broker.testing";
 import type { Integration, Project } from "@zibby/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -57,6 +59,7 @@ function build(opts: {
   fetchImpl?: typeof fetch;
   activity?: { record: (input: unknown) => Promise<void> };
   roadmapGate?: { onMerge: (projectId: string, prNumber: number) => Promise<void> };
+  broker?: BrokerService;
 }) {
   const projects = opts.projects ?? { [PROJECT.id]: PROJECT };
   const integrations = opts.integrations ?? [GITHUB_INTEGRATION];
@@ -79,6 +82,7 @@ function build(opts: {
     resolvedProjects as never,
     credentials as never,
     activity as never,
+    opts.broker ?? passthroughBroker(),
     roadmapGate as never,
     opts.fetchImpl,
   );
@@ -194,6 +198,38 @@ describe("ProjectPrService", () => {
           body: JSON.stringify({ merge_method: "squash" }),
         }),
       );
+    });
+
+    it("hands the merge to the broker with verb, target, actor and mandate", async () => {
+      const broker = passthroughBroker();
+      const fetchImpl = vi.fn(async () =>
+        jsonResponse(200, { merged: true, sha: "abc123" }),
+      ) as unknown as typeof fetch;
+      await build({ fetchImpl, broker }).merge("acme", 42, undefined, false, undefined, {
+        actor: "zibby",
+        mandate: "goal:g1",
+      });
+      expect(broker.actions).toEqual([
+        expect.objectContaining({
+          verb: "pr.merge",
+          target: "acme/app#42",
+          actor: "zibby",
+          mandate: "goal:g1",
+        }),
+      ]);
+    });
+
+    it("does not merge when the broker refuses", async () => {
+      const fetchImpl = vi.fn() as unknown as typeof fetch;
+      const broker = {
+        perform: async () => {
+          throw new BrokerRefusedError("ZIBBY is paused");
+        },
+      } as unknown as BrokerService;
+      await expect(build({ fetchImpl, broker }).merge("acme", 42)).rejects.toThrow(
+        BrokerRefusedError,
+      );
+      expect(fetchImpl).not.toHaveBeenCalled();
     });
 
     it("records merge-completed on success", async () => {
@@ -618,7 +654,7 @@ describe("ProjectPrService — gitlab project", () => {
     config: { kind: "gitlab", host: "gl.example.com" },
   } as Integration;
 
-  function gitlabService(routes: [RegExp, unknown][]) {
+  function gitlabService(routes: [RegExp, unknown][], broker?: BrokerService) {
     const glab = fakeGlab(routes);
     const fetchImpl = vi.fn();
     const record = vi.fn(async () => {});
@@ -631,6 +667,7 @@ describe("ProjectPrService — gitlab project", () => {
       { resolveIntegrations: async () => [GITLAB_INTEGRATION, GITHUB_INTEGRATION] } as never,
       { read: async () => ({ token: "ghp_x" }) } as never,
       { record } as never,
+      broker ?? passthroughBroker(),
       { onMerge } as never,
       fetchImpl as never,
       glab.client,

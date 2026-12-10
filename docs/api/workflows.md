@@ -160,7 +160,9 @@ an array of terminal sinks the runner processes after the phase loop goes
 green — deterministic, system-owned (no agent, no model, no tokens; the
 output-side counterpart of the `tool` phase). A workflow can have more than
 one (open a PR _and_ write a report). Each sink draws from `from` — a
-relative path some phase `produces`.
+relative path some phase `produces`. The `pr` sink pushes and opens the PR through the broker
+(`docs/api/broker.md`): it is refused while ZIBBY is paused and leaves receipts stamped with the
+workflow run id.
 
 | `type`   | Fields               | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | -------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

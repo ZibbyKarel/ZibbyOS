@@ -146,6 +146,10 @@ side effect only.
 
 ## GitHub PRs (Phase 78 — `ProjectPrService`)
 
+`ProjectPrService.merge` (GitHub and GitLab) goes through the broker (`docs/api/broker.md`) as
+`pr.merge`; its callers say who merges (`actor`, `mandate`). `POST /projects/:id/prs/:number/merge`
+is not behind the operator token today, so it is attributed to ZIBBY, not the operator.
+
 Reuses the CI monitor's GitHub-REST posture (`Bearer` token, 429/403 →
 rate-limit error, injectable `fetchImpl` for tests).
 

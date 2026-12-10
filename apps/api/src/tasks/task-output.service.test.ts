@@ -188,6 +188,7 @@ describe("TaskOutputService", () => {
       title: "did the work",
       body: "did the work",
       draft: false, // NS2 F0b — no prOpenMode on the seeded project → ready (default)
+      origin: { taskId: "task_1" },
     });
     expect(approvals.requestApproval).not.toHaveBeenCalled(); // no gate anymore
     expect(delivery).toMatchObject({
@@ -271,6 +272,7 @@ describe("TaskOutputService", () => {
       branch: "zibby/run-1-writer",
       title: "Ship it",
       body: "body text",
+      origin: { taskId: "task_1" },
     });
     const stored = await storage.get("task_1");
     expect(stored.status).toBe("dispatched");

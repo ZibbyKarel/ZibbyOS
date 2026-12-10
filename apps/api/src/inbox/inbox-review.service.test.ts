@@ -1,3 +1,5 @@
+import { BrokerRefusedError, type BrokerService } from "../broker/broker.service";
+import { passthroughBroker } from "../broker/broker.testing";
 import { stripEnvelopes } from "../shared/text/compose-prompt";
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,12 +35,14 @@ describe("InboxReviewService", () => {
   let fetchImpl: ReturnType<typeof vi.fn>;
   let integrations: Integration[];
   let service: InboxReviewService;
+  let broker: ReturnType<typeof passthroughBroker>;
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(tmpdir(), "zibby-inbox-review-"));
     storage = new ScheduledTasksStorageService(path.join(dir, "tasks"));
     await storage.onModuleInit();
     integrations = [GITHUB];
+    broker = passthroughBroker();
     createTask = vi.fn(async (input: { text: string }, _now: number, projectId: string) => ({
       outcome: "dispatched",
       runRef: "run_1",
@@ -68,6 +72,7 @@ describe("InboxReviewService", () => {
       storage,
       { register } as never,
       { dropPrsCache } as never,
+      broker,
       undefined,
       fetchImpl as unknown as typeof fetch,
     );
@@ -255,6 +260,28 @@ describe("InboxReviewService", () => {
         body: JSON.stringify({ body: "LGTM-ish", event: "REQUEST_CHANGES" }),
       }),
     );
+  });
+
+  it("brokers the review post: pr.review, the given actor", async () => {
+    await parked();
+    await service.post("task_r1", "COMMENT", undefined, "operator");
+    expect(broker.actions).toEqual([
+      expect.objectContaining({ verb: "pr.review", target: "acme/app#7", actor: "operator" }),
+    ]);
+  });
+
+  it("posts nothing when the broker refuses: the review is marked failed", async () => {
+    await parked();
+    const refusing = {
+      perform: async () => {
+        throw new BrokerRefusedError("ZIBBY is paused");
+      },
+    } as unknown as BrokerService;
+    Object.assign(broker, refusing);
+    fetchImpl.mockClear();
+    await expect(service.post("task_r1", "APPROVE")).rejects.toThrow(/broker/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect((await storage.get("task_r1")).prReview).toMatchObject({ state: "failed" });
   });
 
   it("a GitHub failure marks the review failed and throws", async () => {

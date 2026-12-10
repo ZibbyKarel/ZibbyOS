@@ -963,6 +963,7 @@ export class TaskOutputService implements OnModuleInit {
       body: body.trim(),
       // NS2 F0b — per-project draft PR mode; absent/`"ready"` keeps today's behavior.
       draft: project?.prOpenMode === "draft",
+      origin: { taskId: task.id },
       ...(project?.baseBranch ? { baseBranch: project.baseBranch } : {}),
       ...(await this.gitlabOpt(project)),
     });
@@ -1020,6 +1021,7 @@ export class TaskOutputService implements OnModuleInit {
           branch: po.branch,
           title: po.title,
           body: po.body,
+          origin: { taskId: task.id },
           ...(project?.baseBranch ? { baseBranch: project.baseBranch } : {}),
         });
         note = result

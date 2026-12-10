@@ -1,3 +1,4 @@
+import { passthroughBroker } from "../broker/broker.testing";
 import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
@@ -51,7 +52,7 @@ describe("ProjectLocalService (Phase 76 — per-machine clone resolution)", () =
     cloneRoot = path.join(root, "clone-root");
     machineConfig = new MachineConfigStore(path.join(root, "machine-config.json"));
     await machineConfig.write({ cloneRoot });
-    workspace = new WorkspaceService();
+    workspace = new WorkspaceService(passthroughBroker());
     service = new ProjectLocalService(workspace, machineConfig);
   });
 

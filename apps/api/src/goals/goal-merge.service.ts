@@ -65,7 +65,10 @@ export class GoalMergeService implements OnModuleInit {
     }
     let merged: boolean;
     try {
-      ({ merged } = await this.prs.merge(a.projectId, a.number, undefined, false, headSha));
+      ({ merged } = await this.prs.merge(a.projectId, a.number, undefined, false, headSha, {
+        actor: "zibby",
+        mandate: `goal:${ctx.goal.id}`,
+      }));
     } catch (error) {
       return ready(`merge odmítnut (${errorText(error)})`);
     }

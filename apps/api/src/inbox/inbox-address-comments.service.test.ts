@@ -1,3 +1,5 @@
+import { BrokerRefusedError, type BrokerService } from "../broker/broker.service";
+import { passthroughBroker } from "../broker/broker.testing";
 import { stripEnvelopes } from "../shared/text/compose-prompt";
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
@@ -44,6 +46,20 @@ describe("InboxAddressCommentsService", () => {
   let integrations: Integration[];
   let board: string | undefined;
   let service: InboxAddressCommentsService;
+  let refuse: boolean;
+  const broker = (() => {
+    const inner = passthroughBroker();
+    return {
+      actions: inner.actions,
+      perform: async <T>(
+        action: Parameters<BrokerService["perform"]>[0],
+        act: () => Promise<T>,
+      ) => {
+        if (refuse) throw new BrokerRefusedError("ZIBBY is paused");
+        return inner.perform(action, act);
+      },
+    } as unknown as BrokerService & { actions: ReturnType<typeof passthroughBroker>["actions"] };
+  })();
   let deliverAction: (ctx: {
     run: { workflowRunId: string; taskId?: string };
   }) => Promise<{ ok: true; output?: string } | { ok: false; error: string }>;
@@ -53,6 +69,8 @@ describe("InboxAddressCommentsService", () => {
 
   beforeEach(async () => {
     followUpsArtifact = null;
+    refuse = false;
+    broker.actions.length = 0;
     dir = await fs.mkdtemp(path.join(tmpdir(), "zibby-inbox-address-"));
     storage = new ScheduledTasksStorageService(path.join(dir, "tasks"));
     await storage.onModuleInit();
@@ -200,6 +218,7 @@ describe("InboxAddressCommentsService", () => {
       { register } as never,
       { dropPrsCache } as never,
       { pushFastForward } as never,
+      broker,
       undefined,
       fetchImpl as unknown as typeof fetch,
     );
@@ -325,6 +344,7 @@ describe("InboxAddressCommentsService", () => {
       head: "feat",
       expectedSha: A,
       sha: B,
+      origin: { taskId },
     });
     expect((await storage.get(taskId)).prAddressComments).toMatchObject({
       state: "pushed",
@@ -449,6 +469,25 @@ describe("InboxAddressCommentsService", () => {
         reviewersRequested: ["carol", "dave", "alice"],
       });
       expect(fix?.repliesNote).toMatch(/1 skipped/);
+    });
+
+    it("brokers every write to the host: pr.comment, the given actor", async () => {
+      const taskId = await parkedWithReplies();
+      await service.push(taskId, undefined, "operator");
+      expect(broker.actions.length).toBeGreaterThan(0);
+      for (const a of broker.actions) {
+        expect(a).toMatchObject({ verb: "pr.comment", target: "acme/app#7", actor: "operator" });
+      }
+    });
+
+    it("posts nothing when the broker refuses, and says so in the notes", async () => {
+      const taskId = await parkedWithReplies();
+      refuse = true;
+      await service.push(taskId);
+      expect(graphql.filter((b) => b.includes("addPullRequestReviewThreadReply"))).toHaveLength(0);
+      expect(graphql.filter((b) => b.includes("resolveReviewThread"))).toHaveLength(0);
+      expect(rest).toHaveLength(0);
+      expect((await storage.get(taskId)).prAddressComments?.repliesNote).toMatch(/broker/);
     });
 
     it("resolves a skipped thread when the operator ticked resolve", async () => {

@@ -1,3 +1,5 @@
+import { BrokerRefusedError, type BrokerService } from "../broker/broker.service";
+import { passthroughBroker } from "../broker/broker.testing";
 import type { Integration, Project } from "@zibby/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectNotFoundError } from "../projects/projects.errors";
@@ -41,6 +43,8 @@ const node = (id: string, resolved = false) => ({
 
 const gqlResponse = (data: unknown) => new Response(JSON.stringify({ data }));
 
+const broker = passthroughBroker();
+
 describe("InboxPrThreadsService", () => {
   let fetchImpl: ReturnType<typeof vi.fn>;
   let nodes: ReturnType<typeof node>[];
@@ -73,6 +77,7 @@ describe("InboxPrThreadsService", () => {
       { resolveIntegrations: async () => [GITHUB] } as never,
       { read: async () => ({ token: "tok" }) } as never,
       { dropPrsCache } as never,
+      broker,
       undefined,
       { record } as never,
       fetchImpl as unknown as typeof fetch,
@@ -163,6 +168,46 @@ describe("InboxPrThreadsService", () => {
     expect(resolve).toBeGreaterThan(-1);
     expect(add).toBeGreaterThan(resolve);
     expect(queries.at(-1)).toContain("reviewThreads"); // fresh re-read
+  });
+
+  it("brokers a click as the operator and a goal comment as ZIBBY", async () => {
+    broker.actions.length = 0;
+    await service.reply("acme", 7, "PRRT_1", { body: "done" });
+    fetchImpl.mockResolvedValueOnce(new Response("{}", { status: 201 }));
+    await service.comment("acme", "acme/app", 7, "hi", { actor: "zibby", mandate: "goal:g1" });
+    expect(broker.actions).toEqual([
+      expect.objectContaining({ verb: "pr.comment", target: "acme/app#7", actor: "operator" }),
+      expect.objectContaining({
+        verb: "pr.comment",
+        target: "acme/app#7",
+        actor: "zibby",
+        mandate: "goal:g1",
+        origin: { projectId: "acme" },
+      }),
+    ]);
+  });
+
+  it("posts nothing when the broker refuses", async () => {
+    const refusing = {
+      perform: async () => {
+        throw new BrokerRefusedError("ZIBBY is paused");
+      },
+    } as unknown as BrokerService;
+    const guarded = new InboxPrThreadsService(
+      { get: async () => PROJECT } as never,
+      { resolveIntegrations: async () => [GITHUB] } as never,
+      { read: async () => ({ token: "tok" }) } as never,
+      { dropPrsCache } as never,
+      refusing,
+      undefined,
+      { record } as never,
+      fetchImpl as unknown as typeof fetch,
+    );
+    fetchImpl.mockClear();
+    await expect(
+      guarded.comment("acme", "acme/app", 7, "x", { actor: "zibby" }),
+    ).rejects.toBeInstanceOf(BrokerRefusedError);
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("a failed resolve posts no reply, so a retry cannot duplicate it", async () => {
@@ -268,7 +313,7 @@ describe("InboxPrThreadsService", () => {
   describe("comment (the goal engine's PR message)", () => {
     it("posts an issue comment on the project's own repo", async () => {
       fetchImpl.mockResolvedValueOnce(new Response(JSON.stringify({ id: 5 }), { status: 201 }));
-      await service.comment("acme", "acme/app", 7, "@bob ping");
+      await service.comment("acme", "acme/app", 7, "@bob ping", { actor: "zibby", goalId: "g1" });
       const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
       expect(url).toBe("https://api.github.com/repos/acme/app/issues/7/comments");
       expect(JSON.parse(init.body as string)).toEqual({ body: "@bob ping" });
@@ -276,14 +321,14 @@ describe("InboxPrThreadsService", () => {
     });
 
     it("refuses another repo and surfaces GitHub's refusal", async () => {
-      await expect(service.comment("acme", "evil/app", 7, "x")).rejects.toThrow(
+      await expect(service.comment("acme", "evil/app", 7, "x", { actor: "zibby" })).rejects.toThrow(
         /not the repository/,
       );
       expect(fetchImpl).not.toHaveBeenCalled();
       fetchImpl.mockResolvedValueOnce(new Response("{}", { status: 403 }));
-      await expect(service.comment("acme", "acme/app", 7, "x")).rejects.toBeInstanceOf(
-        GithubThreadsError,
-      );
+      await expect(
+        service.comment("acme", "acme/app", 7, "x", { actor: "zibby" }),
+      ).rejects.toBeInstanceOf(GithubThreadsError);
     });
   });
 
@@ -334,6 +379,7 @@ describe("InboxPrThreadsService", () => {
         { resolveIntegrations: async () => [GITHUB] } as never,
         { read: async () => ({ token: "tok" }) } as never,
         { dropPrsCache } as never,
+        broker,
         undefined,
         { record } as never,
         f as unknown as typeof fetch,

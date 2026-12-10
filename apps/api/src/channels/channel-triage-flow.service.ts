@@ -1,4 +1,5 @@
 import { Injectable, type OnModuleInit, Optional } from "@nestjs/common";
+import { BrokerService } from "../broker/broker.service";
 import { parsePrUrl } from "../git-host/git-host-url";
 import { ModuleRef } from "@nestjs/core";
 import {
@@ -10,6 +11,7 @@ import {
   type Integration,
   type Mandate,
   type Project,
+  type ReceiptActor,
   type RoutingItem,
   type TriageVerdict,
   gitRemoteInfo,
@@ -136,6 +138,7 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
     private readonly approvals: ApprovalsService,
     logger: LoggerService,
     private readonly activity: ActivityLogService,
+    private readonly broker: BrokerService,
     // Optional so the unit test's manual construction (and any minimal wiring) still
     // works; the live ChannelsModule always provides it. When present, a `bug` verdict
     // also files a gated Jira issue (the finished-day "creates a Jira task").
@@ -574,6 +577,7 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
         const sent = await this.sendReply(
           { ...withDraft, triage: { ...effective, suggestedReply: draft } },
           draft,
+          "zibby",
         );
         // NS2 F6a — record the gated auto-send in Comms's ledger (best-effort: a
         // ledger failure never blocks the tick).
@@ -769,7 +773,12 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
       this.log.warn("channel approval resume: no draft on the item, not sending", { runId });
       return;
     }
-    await this.sendReply(item, draft);
+    // A click on the approval card is the operator; an autopilot approval is ZIBBY.
+    await this.sendReply(
+      item,
+      draft,
+      approval && approval.decidedBy !== "autopilot" ? "operator" : "zibby",
+    );
     // NS2 F6a — the parked draft was approved UNEDITED and sent: patch the ledger
     // entry (this is the graduation streak's only positive signal). Best-effort.
     // Phase 4 — an autopilot approval is not the operator's judgment, so it never
@@ -865,14 +874,30 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
       });
   }
 
-  private async sendReply(item: ChannelItem, text: string): Promise<ChannelItem> {
+  private async sendReply(
+    item: ChannelItem,
+    text: string,
+    actor: ReceiptActor,
+  ): Promise<ChannelItem> {
     const integration = await this.integrations.get(item.integrationId);
     const creds = needsStoredCredential(integration.kind)
       ? await this.credentials.read(item.integrationId)
       : NO_CREDENTIALS;
     if (!creds) throw new Error(`no credentials for ${item.integrationId}`);
     const adapter = this.registry.resolve(integration.kind);
-    await adapter.send(integration, creds, item, text);
+    await this.broker.perform(
+      {
+        verb: "message.send",
+        target: [item.integrationId, item.externalRef?.channel, item.externalRef?.messageId]
+          .filter(Boolean)
+          .join(" "),
+        summary: `reply to ${item.from ?? "the sender"} on ${item.integrationId}`,
+        actor,
+        origin: { itemId: item.id, ...(item.projectId ? { projectId: item.projectId } : {}) },
+        undo: "Not reversible.",
+      },
+      () => adapter.send(integration, creds, item, text),
+    );
     const handled: ChannelItem = {
       ...item,
       state: "handled",

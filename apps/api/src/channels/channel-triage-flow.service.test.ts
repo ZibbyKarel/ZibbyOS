@@ -1,3 +1,5 @@
+import { BrokerRefusedError, type BrokerService } from "../broker/broker.service";
+import { passthroughBroker } from "../broker/broker.testing";
 import { stripEnvelopes } from "../shared/text/compose-prompt";
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
@@ -87,6 +89,7 @@ describe("ChannelTriageFlowService", () => {
     };
     /** Phase 4 — autopilot on: parked approvals are approved through resume(). */
     autopilot?: boolean;
+    broker?: BrokerService;
     /** Real gate services instead of the decision stub (todo-32: the place-aware floor). */
     realGates?: {
       gates: GateEvaluatorService;
@@ -174,6 +177,7 @@ describe("ChannelTriageFlowService", () => {
       approvals as never,
       fakeLogger as never,
       { record: async () => {} } as never,
+      opts.broker ?? passthroughBroker(),
       jiraFlow as never,
       opts.comms as never,
       undefined,
@@ -873,6 +877,32 @@ describe("ChannelTriageFlowService", () => {
     expect(send.mock.calls[0]![3]).toBe("Backoff doubles — runner-core.ts:88.");
     expect(out.state).toBe("handled");
     expect(out.reply?.text).toBe("Backoff doubles — runner-core.ts:88.");
+  });
+
+  it("brokers a reply: auto-send is ZIBBY, a click on the approval is the operator", async () => {
+    const broker = passthroughBroker();
+    const auto = makeFlow({ verdict: question, decision: "notify", broker });
+    await researched(auto, item(), "an answer");
+    expect(broker.actions).toEqual([
+      expect.objectContaining({ verb: "message.send", actor: "zibby", undo: "Not reversible." }),
+    ]);
+
+    const clicked = passthroughBroker();
+    const flow = makeFlow({ verdict: scope, broker: clicked });
+    await researched(flow, item({ id: "C1-300" }), "an answer");
+    await flow.resume("team/C1-300", { decidedBy: "operator" } as never);
+    expect(clicked.actions.map((a) => a.actor)).toEqual(["operator"]);
+  });
+
+  it("sends nothing when the broker refuses", async () => {
+    const broker = {
+      perform: async () => {
+        throw new BrokerRefusedError("ZIBBY is paused");
+      },
+    } as unknown as BrokerService;
+    const flow = makeFlow({ verdict: question, decision: "notify", broker });
+    await researched(flow, item(), "an answer").catch(() => undefined);
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("Tier 2 with reply mandate OFF parks an approval instead", async () => {

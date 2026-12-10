@@ -237,6 +237,7 @@ describe("InboxFixCiService", () => {
         head: "feat",
         expectedSha: "sha1",
         sha: FIXED,
+        origin: { taskId: "task_c1" },
       });
       expect(await fix()).toMatchObject({
         state: "pushed",

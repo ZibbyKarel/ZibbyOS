@@ -16,6 +16,9 @@ import {
 
 type Fix = NonNullable<ScheduledTask["prAddressComments"]>;
 
+/** Runs one write to the host through the broker (verb `pr.comment`). Refused → throws. */
+export type Brokered = <T>(what: string, undo: string, act: () => Promise<T>) => Promise<T>;
+
 /**
  * The refs of an open, same-project MR whose source branch ZIBBY may push to (address review
  * comments; the rebase task reuses it). Refuses an unreadable or closed MR, a fork source, a
@@ -84,6 +87,7 @@ export async function gitlabFollowUp(
   replies: NonNullable<Fix["replies"]>,
   markedDone: ReadonlySet<string>,
   operatorEdited: boolean,
+  brokered: Brokered,
 ): Promise<GitlabFollowUp> {
   const out: GitlabFollowUp = { resolved: 0, reviewersRequested: [], followUpNote: "" };
   const posted = new Set<string>();
@@ -94,7 +98,9 @@ export async function gitlabFollowUp(
       const threads = await gitlabThreads(client, link, fix.number);
       open = new Set(threads.filter((t) => !t.isResolved).map((t) => t.id));
       for (const r of replies.filter((x) => open.has(x.threadId) && x.body.trim())) {
-        await replyGitlabDiscussion(client, link, fix.number, r.threadId, r.body);
+        await brokered(`reply on discussion ${r.threadId}`, "Delete the comment on the host.", () =>
+          replyGitlabDiscussion(client, link, fix.number, r.threadId, r.body),
+        );
         replied++;
         posted.add(r.threadId);
       }
@@ -115,13 +121,18 @@ export async function gitlabFollowUp(
       if (title && (await readGitlabMr(client, link, fix.number)).draft === true) {
         if (!GITLAB_DRAFT_PREFIX.test(title)) title = `Draft: ${title}`;
       }
-      await client.api(link.host, `${client.projectPath(link.repo)}/merge_requests/${fix.number}`, {
-        method: "PUT",
-        body: {
-          ...(title ? { title } : {}),
-          description: fix.description.body,
-        },
-      });
+      await brokered(
+        "update the MR description",
+        "Restore the previous title and description.",
+        () =>
+          client.api(link.host, `${client.projectPath(link.repo)}/merge_requests/${fix.number}`, {
+            method: "PUT",
+            body: {
+              ...(title ? { title } : {}),
+              description: fix.description?.body,
+            },
+          }),
+      );
     } catch (error) {
       notes.push(`MR description: ${errMsg(error)}`);
       out.descriptionNote = errMsg(error).slice(0, 300);
@@ -138,7 +149,11 @@ export async function gitlabFollowUp(
       (!x.body.trim() || posted.has(x.threadId)),
   )) {
     try {
-      await resolveGitlabDiscussion(client, link, fix.number, r.threadId);
+      await brokered(
+        `resolve discussion ${r.threadId}`,
+        "Unresolve the discussion on the host.",
+        () => resolveGitlabDiscussion(client, link, fix.number, r.threadId),
+      );
       out.resolved++;
     } catch (error) {
       notes.push(`resolve ${r.threadId}: ${errMsg(error)}`);
@@ -174,7 +189,13 @@ export async function gitlabFollowUp(
     ];
     for (const login of logins) {
       try {
-        if (await requestGitlabReview(client, link, fix.number, login)) {
+        if (
+          await brokered(
+            `re-request review from ${login}`,
+            "Remove the review request on the host.",
+            () => requestGitlabReview(client, link, fix.number, login),
+          )
+        ) {
           out.reviewersRequested.push(login);
         } else {
           notes.push(`${login}: already a reviewer, not re-requested`);

@@ -3161,6 +3161,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       title: title || run.workflowId,
       bodyFile,
       draft: project?.prOpenMode === "draft",
+      origin: { runId: run.workflowRunId },
       ...(project?.baseBranch ? { baseBranch: project.baseBranch } : {}),
       ...(await this.gitlabOpt(project)),
     });

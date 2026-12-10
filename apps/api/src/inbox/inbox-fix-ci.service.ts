@@ -236,6 +236,7 @@ export class InboxFixCiService {
         head: fix.head,
         expectedSha: fix.headSha,
         sha: fix.fixedSha ?? "",
+        origin: { taskId },
       });
       await settle({ state: "pushed", note: sha });
     } catch (error) {

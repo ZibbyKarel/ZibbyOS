@@ -4,6 +4,8 @@ import * as path from "node:path";
 import type { ActivityRefs, Approval, CreateGoalInput, GoalAction } from "@zibby/contracts";
 import { Subject } from "rxjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BrokerRefusedError } from "../broker/broker.service";
+import { passthroughBroker } from "../broker/broker.testing";
 import { ActivityEventsService } from "../activity/activity-events.service";
 import { BudgetLedgerStore } from "../budget/ledger.store";
 import { fakeSystemConfigStore } from "../system/system-config.fixture";
@@ -65,6 +67,7 @@ describe("GoalMessageService (the `message` action)", () => {
   let engine: GoalEngineService;
   let messages: GoalMessageService;
 
+  let broker: ReturnType<typeof passthroughBroker> = passthroughBroker();
   const newMessages = (executor: GoalActionExecutor) =>
     new GoalMessageService(
       executor,
@@ -101,6 +104,7 @@ describe("GoalMessageService (the `message` action)", () => {
       } as never,
       prThreads as never,
       activity as never,
+      broker,
       fakeLogger as never,
     );
 
@@ -154,6 +158,7 @@ describe("GoalMessageService (the `message` action)", () => {
     projectGet = async (id) => ({ id });
     extraSources = [];
     prBucket = "mine";
+    broker = passthroughBroker();
     build();
   });
   afterEach(async () => {
@@ -216,6 +221,37 @@ describe("GoalMessageService (the `message` action)", () => {
     // The fallback wake: the next working morning at least 12 h away (Fri 9:00 Prague).
     expect(s.instances._?.wakeAt).toBe("2026-11-27T08:00:00.000Z");
     expect(recorded("goal-acted").map((e) => e.refs.action)).toContain("message");
+  });
+
+  it("auto: the send goes through the broker as ZIBBY under the goal's mandate", async () => {
+    autopilot.level = "auto";
+    await create();
+    planOnce(slackMsg("ask-bob"));
+    await engine.tick(NOW);
+    expect(broker.actions).toEqual([
+      expect.objectContaining({
+        verb: "message.send",
+        target: "slack-me U123",
+        actor: "zibby",
+        undo: "Not reversible.",
+        mandate: expect.stringMatching(/^goal:/),
+      }),
+    ]);
+  });
+
+  it("auto: a refusing broker means no Slack message and a failed record", async () => {
+    broker = {
+      perform: async () => {
+        throw new BrokerRefusedError("ZIBBY is paused");
+      },
+    } as unknown as typeof broker;
+    build();
+    autopilot.level = "auto";
+    await create();
+    planOnce(slackMsg("ask-bob"));
+    await engine.tick(NOW);
+    expect(slack.postMessage).not.toHaveBeenCalled();
+    expect((await state()).messages).toMatchObject([{ status: "failed" }]);
   });
 
   it("autoCommunicate auto + known recipient, but goals on semi: still an approval, nothing sent", async () => {
@@ -542,7 +578,11 @@ describe("GoalMessageService (the `message` action)", () => {
     );
     await engine.tick(NOW);
     expect(prThreads.comment).toHaveBeenCalledTimes(1);
-    expect(prThreads.comment).toHaveBeenCalledWith("p1", "acme/app", 7, `@bob ${TEXT}`);
+    expect(prThreads.comment).toHaveBeenCalledWith("p1", "acme/app", 7, `@bob ${TEXT}`, {
+      actor: "zibby",
+      goalId: expect.any(String),
+      mandate: expect.stringMatching(/^goal:/),
+    });
     const t = await timeline();
     expect(t.some((x) => x.includes("carol není autor ani reviewer"))).toBe(true);
     expect(t.some((x) => x.includes("zmiňuje @alice"))).toBe(true);

@@ -1,3 +1,5 @@
+import { BrokerService } from "../broker/broker.service";
+import { passthroughBroker } from "../broker/broker.testing";
 import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
@@ -60,6 +62,7 @@ describe("Phase 76 — GET /api/projects/:id/local-state, POST /api/projects/:id
         ProjectsStorageService,
         ProjectSecretsStore,
         MachineConfigStore,
+        { provide: BrokerService, useValue: passthroughBroker() },
         WorkspaceService,
         ProjectLocalService,
         {
