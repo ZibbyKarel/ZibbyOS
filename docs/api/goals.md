@@ -64,6 +64,15 @@ as an internal way to execute work (`run-loop`).
 | `PUT /goals/:id/merge-grant`                 | body `{ projectIds, until }`; operator token (401); 422 unless ceiling tier3, `until` in the future and ≤ 24 h ahead, projects non-empty and in scope |
 | `DELETE /goals/:id/merge-grant`              | revokes the grant; operator token (401)                                                                                                               |
 
+Only the operator token creates an **enabled** goal (a disabled one, e.g. from the chat
+self-API, is open) or **widens** one through `PATCH` (401 otherwise). `goalPatchWidens`
+(`apps/api/src/goals/goal-widening.ts`) compares the patch with the stored goal: enabling it,
+a higher `ceiling`, a budget cap raised or removed, a `directional` block added (it lets the
+engine start decisions) or its `maxDecisionsPerMonth` raised, a
+`scope` other than `none` or a subset of the stored `projects` list, or any change to
+`engine`, `director`, `loop`, `plannerModel`, `plannerEffort`, `deadline`, `cadence` or
+`cycleHours` widens. Narrowing, pausing, renaming and text edits stay open.
+
 ## Engine
 
 `apps/api/src/goals/goal-engine.module.ts` (`GoalEngineModule`, separate from `GoalsModule` so

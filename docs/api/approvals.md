@@ -234,7 +234,10 @@ auto-approve their push "authorised by the click", so the click must be the oper
 Two routes stay open but guard single fields with `requireOperatorTokenIf` (same header, same
 `401 { message }`): `PUT /api/system/config` when `aiEngine` or `opencodeModel` changes, and
 agent create/update when `engine` or `engineModel` changes. Saving anything else on those
-routes needs no token. See [`ai-engines.md`](ai-engines.md).
+routes needs no token. See [`ai-engines.md`](ai-engines.md). The same rule (only the operator
+widens, anyone narrows) guards every gate-rule write, `POST /api/tasks` with `engine` /
+`engineModel`, an enabled or widened goal ([`goals.md`](goals.md)), a mandate flag turned on
+([`mandate.md`](mandate.md)) and a raised or removed budget threshold ([`budget.md`](budget.md)).
 
 The expected token resolves from `ZIBBY_OPERATOR_TOKEN`, else the 0600 file
 `ZIBBY_OPERATOR_TOKEN_FILE ?? ~/.config/zibby/operator-token` (an absolute path — dotenv does

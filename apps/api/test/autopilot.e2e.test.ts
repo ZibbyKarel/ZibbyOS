@@ -217,8 +217,7 @@ describe("Autopilot API (e2e)", () => {
     const after = await rules();
     expect(after.find((r) => r.id === "floor-git.push")?.decision).toBe("deny");
     expect(after.find((r) => r.id === "floor-git.push.branch-main")?.decision).toBe("deny");
-    await request(server())
-      .put("/api/gate-rules/floor-git.push.branch-main")
+    await withOperator(request(server()).put("/api/gate-rules/floor-git.push.branch-main"))
       .send({ match: [{ type: "action", action: "git.push", branch: "main" }], decision: "allow" })
       .expect(409);
   });

@@ -13,6 +13,8 @@ import {
   Stack,
   Typography,
 } from "@zibby/design-system";
+import { isOperatorTokenError } from "../../../state/operatorToken";
+import { OperatorTokenNotice } from "../../ai-providers";
 import { useBudgetConfigQuery, useUpdateBudgetConfigMutation } from "../../budget";
 import { useDepartmentLookup } from "../../departments/useDepartmentLookup";
 import { QueryError } from "../../../components/LoadError/QueryError";
@@ -198,6 +200,8 @@ export function LedgerSpendScreen() {
                   onChange={(v) => setField("pauseAtWeeklyPct", v)}
                   value={config.data?.pauseAtWeeklyPct ?? 0}
                 />
+                {/* Raising or removing a threshold needs the operator token. */}
+                {isOperatorTokenError(updateConfig.error) && <OperatorTokenNotice />}
               </Stack>
             </Grid>
           </>

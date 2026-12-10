@@ -12,8 +12,8 @@ export enum OperatorTokenNoticeTestId {
 }
 
 /**
- * Inline message for a 401 on an engine write (the API guards engine changes with the operator
- * token): says the token is required and links to where it is set (Settings → General).
+ * Inline message for a 401 on an operator-only write (engine changes, raising a mandate flag or
+ * a budget threshold): says the token is required and links to where it is set (Settings → General).
  */
 export function OperatorTokenNotice() {
   const t = useTranslations("aiEngine");

@@ -14,6 +14,10 @@ PUT    /api/gate-rules/:id       edit a rule in place (409 for a computed rule)
 DELETE /api/gate-rules/:id       remove a rule (409 for a computed rule)
 ```
 
+Every write (`POST`/`PUT`/`DELETE`) needs the operator token (`OperatorTokenGuard`, 401
+otherwise); in-process writers of `GateRulesStorageService` (e.g. an approved pattern
+proposal) are not affected.
+
 File: `gate-rules.json` at the API data root (`GATE_RULES_DIR` overrides it). It holds
 only the **operator's own rules** (custom and department-tagged). `list(at?)` puts the
 **computed rules** in front of them. A rule (`GlobalGateRule`) is a `GateRuleInput` plus
@@ -132,10 +136,11 @@ project, companyId?)` builds the place for the callers:
   `git config … push.pushOption …` that writes (set/add/unset, any scope, also
   `git config set`) → `gh.api_write`; reads (`--get*`, `get`, `--list`/`-l`, `list`) stay
   ungated. A push option hand-written into `.git/config` is not seen.
-- Opaque shell in the chat: `floor-shell.opaque` (**ask**) covers `shell.opaque`, which only the
-  opencode chat gate emits (a nested shell, `eval`, `$(…)`, a wrapper prefix, inline interpreter
-  code, a mutating `curl`/`wget`). The chat always cards it, even under `allow`; `deny` refuses it.
-  Runs never raise it. See `docs/api/chat.md`.
+- Opaque shell in the chat: `floor-shell.opaque` (**ask**) covers `shell.opaque`. The
+  opencode chat gate emits it for an opaque form (a nested shell, `eval`, `$(…)`, a wrapper prefix,
+  inline interpreter code, a mutating `curl`/`wget`) and always cards it, even under `allow`; `deny`
+  refuses it. The run hook emits it for a Bash/Task call it could not classify (a classifier
+  exception, an unlexable `bash -c` string), where it asks like any other floor rule. See `docs/api/chat.md`.
 - MCP / connector calls in runs (A28): `floor-mcp.read` (**allow**, its action's `auto` default) covers the hook's
   `mcp.read` (a read-only tool name) and `floor-mcp.write` (**ask**) its `mcp.write` (every
   other MCP tool outside ZibbyOS's own servers and the run's registry servers, and any MCP

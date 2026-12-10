@@ -2,6 +2,7 @@ import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
+import { OperatorTokenService } from "../approvals/operator-token.service";
 import { ATTACHMENT_SET_REF_PROVIDER } from "./attachment-set-ref-provider";
 import { AttachmentStorageService } from "./attachment-storage.service";
 import { ScheduledTasksStorageService } from "./scheduled-tasks.storage.service";
@@ -29,6 +30,7 @@ describe("POST /api/tasks/attachments", () => {
         { provide: TaskSchedulerService, useValue: {} },
         { provide: ScheduledTasksStorageService, useValue: {} },
         { provide: TaskParentsService, useValue: {} },
+        { provide: OperatorTokenService, useValue: {} },
       ],
     }).compile();
     app = moduleRef.createNestApplication();
@@ -97,6 +99,7 @@ describe("GET /api/tasks/attachments/:setId/:name", () => {
         { provide: TaskSchedulerService, useValue: {} },
         { provide: ScheduledTasksStorageService, useValue: {} },
         { provide: TaskParentsService, useValue: {} },
+        { provide: OperatorTokenService, useValue: {} },
       ],
     }).compile();
     app = moduleRef.createNestApplication();
@@ -185,6 +188,7 @@ describe("attachment set append + per-file delete", () => {
         { provide: TaskSchedulerService, useValue: {} },
         { provide: ScheduledTasksStorageService, useValue: {} },
         { provide: TaskParentsService, useValue: {} },
+        { provide: OperatorTokenService, useValue: {} },
         {
           provide: ATTACHMENT_SET_REF_PROVIDER,
           useValue: [{ referencedSetIds: async () => referenced }],

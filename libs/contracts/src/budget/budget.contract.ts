@@ -1,4 +1,5 @@
 import { initContract } from "@ts-rest/core";
+import { ErrorSchema } from "../common.schema";
 import { BudgetStatusSchema, GlobalBudgetSchema } from "./budget.schema";
 
 const c = initContract();
@@ -29,8 +30,9 @@ export const budgetContract = c.router(
       method: "PUT",
       path: "/budget/config",
       body: GlobalBudgetSchema,
-      responses: { 200: GlobalBudgetSchema },
-      summary: "Replace the global pause thresholds (data/budget.json)",
+      responses: { 200: GlobalBudgetSchema, 401: ErrorSchema },
+      summary:
+        "Replace the global pause thresholds (data/budget.json); raising or removing one needs the operator token",
     },
   },
   { pathPrefix: "/api", strictStatusCodes: true },

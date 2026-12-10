@@ -7,6 +7,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../../src/app.module";
+import { withOperator } from "../operator-token";
 import { ChannelWatcherService } from "../../src/channels/channel-watcher.service";
 import { SOAK_SCENARIOS } from "./scenarios";
 import { type SoakItemView, type SoakReport, renderSoakReport, runSoak } from "./soak-harness";
@@ -112,8 +113,7 @@ describe.skipIf(!SOAK)("Autonomous-loop soak (opt-in, fake channels)", () => {
       .expect(201);
     await http().put("/api/integrations/support/credentials").send({ password: "pw" }).expect(200);
     // The Tier-2 scenario needs the reply mandate ON (email ignores it — structural).
-    await http()
-      .put("/api/mandate")
+    await withOperator(http().put("/api/mandate"))
       .send({ defaults: { dispatch: true, reply: true }, channels: {} })
       .expect(200);
     // F6a seam: (announcements, request) is already graduated to Tier-2 auto-send.

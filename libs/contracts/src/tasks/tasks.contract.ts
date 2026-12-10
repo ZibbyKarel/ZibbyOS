@@ -53,6 +53,8 @@ export const tasksContract = c.router(
       responses: {
         201: CreateTaskResultSchema,
         400: ErrorSchema,
+        // `engine` / `engineModel` without the operator token.
+        401: ErrorSchema,
         422: ErrorSchema,
         // Claude CLI preflight refused the immediate dispatch (missing/broken CLI).
         503: ErrorSchema,

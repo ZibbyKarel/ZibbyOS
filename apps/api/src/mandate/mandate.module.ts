@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { ApprovalsModule } from "../approvals/approvals.module";
 import { dataDir } from "../shared/data-dir";
 import { MandateController } from "./mandate.controller";
 import { MANDATE_FILE, MandateStorageService } from "./mandate.storage.service";
@@ -14,6 +15,8 @@ export function resolveMandateFile(): string {
  * whether a tier may dispatch / reply unprompted.
  */
 @Module({
+  // The operator token for turning a flag on.
+  imports: [ApprovalsModule],
   controllers: [MandateController],
   providers: [{ provide: MANDATE_FILE, useFactory: resolveMandateFile }, MandateStorageService],
   exports: [MandateStorageService],

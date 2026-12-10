@@ -43,11 +43,13 @@ describe("Goals API (e2e)", () => {
   });
 
   const http = () => request(app.getHttpServer());
+  /** Creating an enabled goal (and widening one) needs the operator token. */
+  const create = (b: object) => withOperator(http().post(BASE)).send(b);
 
   it("CRUD with roll-up, 409 duplicate, 404 unknown", async () => {
-    const created = await http().post(BASE).send(body).expect(201);
+    const created = await create(body).expect(201);
     expect(created.body.ceiling).toBe("tier2");
-    await http().post(BASE).send(body).expect(409);
+    await create(body).expect(409);
 
     const list = await http().get(BASE).expect(200);
     const row = list.body.find((g: { id: string }) => g.id === "my-goal");
@@ -87,8 +89,7 @@ describe("Goals API (e2e)", () => {
       })
       .expect(422);
     // A patch that would make the stored goal invalid is rejected too.
-    await http()
-      .patch(`${BASE}/my-goal`)
+    await withOperator(http().patch(`${BASE}/my-goal`))
       .send({ deadline: "2026-12-01T00:00:00.000Z", cadence: { every: "day", hour: 9 } })
       .expect(422);
     await http().get(`${BASE}/mg`).expect(404);
@@ -101,7 +102,10 @@ describe("Goals API (e2e)", () => {
         .post(BASE)
         .send({ ...body, id, ceiling, enabled: false })
         .expect(201);
-      const on = await http().patch(`${BASE}/${id}`).send({ enabled: true }).expect(200);
+      await http().patch(`${BASE}/${id}`).send({ enabled: true }).expect(401);
+      const on = await withOperator(http().patch(`${BASE}/${id}`))
+        .send({ enabled: true })
+        .expect(200);
       expect(on.body.ceiling).toBe(ceiling);
       await http().patch(`${BASE}/${id}`).send({ enabled: false }).expect(200);
       expect((await http().get(`${BASE}/${id}`).expect(200)).body.ceiling).toBe(ceiling);
@@ -109,19 +113,23 @@ describe("Goals API (e2e)", () => {
   });
 
   it("PATCH validates the merged goal and null clears fields", async () => {
-    await http()
-      .post(BASE)
-      .send({ ...body, id: "std", cadence: { every: "day", hour: 9 }, cycleHours: 6 })
-      .expect(201);
+    await create({ ...body, id: "std", cadence: { every: "day", hour: 9 }, cycleHours: 6 }).expect(
+      201,
+    );
     expect(
-      (await http().patch(`${BASE}/std`).send({ cycleHours: 12 }).expect(200)).body.cycleHours,
+      (
+        await withOperator(http().patch(`${BASE}/std`))
+          .send({ cycleHours: 12 })
+          .expect(200)
+      ).body.cycleHours,
     ).toBe(12);
-    await http()
-      .post(BASE)
-      .send({ ...body, id: "oneoff", deadline: "2026-12-01T00:00:00.000Z", predicate: "p" })
-      .expect(201);
-    const res = await http()
-      .patch(`${BASE}/oneoff`)
+    await create({
+      ...body,
+      id: "oneoff",
+      deadline: "2026-12-01T00:00:00.000Z",
+      predicate: "p",
+    }).expect(201);
+    const res = await withOperator(http().patch(`${BASE}/oneoff`))
       .send({ deadline: null, predicate: null, cadence: { every: "week", hour: 8 } })
       .expect(200);
     expect(res.body.cadence).toEqual({ every: "week", hour: 8 });
@@ -129,10 +137,37 @@ describe("Goals API (e2e)", () => {
     expect(res.body).not.toHaveProperty("predicate");
   });
 
-  it("wake, resume and timeline", async () => {
+  it("operator token: enabled create and widening patches need it, narrowing stays open", async () => {
     await http()
       .post(BASE)
-      .send({ ...body, id: "wr" })
+      .send({ ...body, id: "tok" })
+      .expect(401);
+    await http()
+      .post(BASE)
+      .send({ ...body, id: "tok", enabled: false, budget: { maxRunsPerCycle: 3 } })
+      .expect(201);
+    const patch = (b: object) => http().patch(`${BASE}/tok`).send(b);
+    await patch({ enabled: true }).expect(401);
+    await patch({ ceiling: "tier3" }).expect(401);
+    await patch({ budget: { maxRunsPerCycle: 9 } }).expect(401);
+    await patch({ budget: null }).expect(401);
+    await patch({ scope: { kind: "all" } }).expect(401);
+    await patch({ engine: "director" }).expect(401);
+    const narrowed = await patch({
+      name: "Renamed",
+      outcome: "Less.",
+      ceiling: "tier1",
+      budget: { maxRunsPerCycle: 1, maxCostUsdPerCycle: 2 },
+    }).expect(200);
+    expect(narrowed.body).toMatchObject({ ceiling: "tier1", budget: { maxRunsPerCycle: 1 } });
+    await withOperator(http().patch(`${BASE}/tok`))
+      .send({ enabled: true, ceiling: "tier3" })
+      .expect(200);
+    await http().patch(`${BASE}/nope`).send({ enabled: true }).expect(404);
+  });
+
+  it("wake, resume and timeline", async () => {
+    await create({ ...body, id: "wr" })
       // An intermittent 401 was seen here: print the body so the cause shows next time.
       .expect((res) => {
         if (res.status !== 201) throw new Error(`${res.status} ${JSON.stringify(res.body)}`);
@@ -163,10 +198,7 @@ describe("Goals API (e2e)", () => {
   });
 
   it("delete removes the definition and its state dir", async () => {
-    await http()
-      .post(BASE)
-      .send({ ...body, id: "del" })
-      .expect(201);
+    await create({ ...body, id: "del" }).expect(201);
     await states.appendTimeline("del", {
       at: "2026-11-26T00:00:00.000Z",
       cycle: 0,
@@ -183,10 +215,7 @@ describe("Goals API (e2e)", () => {
     const view = `${BASE}/dir/instances/_/director`;
 
     beforeAll(async () => {
-      await http()
-        .post(BASE)
-        .send({ ...body, id: "dir", engine: "director" })
-        .expect(201);
+      await create({ ...body, id: "dir", engine: "director" }).expect(201);
       const goal = (await http().get(`${BASE}/dir`).expect(200)).body;
       const state = await states.read("dir", goal.createdAt);
       state.instances = { _: { status: "waiting", taskIds: [], fingerprint: "f" } };
@@ -270,10 +299,12 @@ describe("Goals API (e2e)", () => {
         ["mg3", "tier3"],
         ["mg2", "tier2"],
       ]) {
-        await http()
-          .post(BASE)
-          .send({ ...body, id, ceiling, scope: { kind: "projects", projectIds: ["p1", "p2"] } })
-          .expect(201);
+        await create({
+          ...body,
+          id,
+          ceiling,
+          scope: { kind: "projects", projectIds: ["p1", "p2"] },
+        }).expect(201);
       }
     });
 
@@ -301,15 +332,12 @@ describe("Goals API (e2e)", () => {
     });
 
     it("422: a company-scoped goal only grants that company's existing projects", async () => {
-      await http()
-        .post(BASE)
-        .send({
-          ...body,
-          id: "mgc",
-          ceiling: "tier3",
-          scope: { kind: "company", companyId: "ghost" },
-        })
-        .expect(201);
+      await create({
+        ...body,
+        id: "mgc",
+        ceiling: "tier3",
+        scope: { kind: "company", companyId: "ghost" },
+      }).expect(201);
       await withOperator(http().put(`${BASE}/mgc/merge-grant`))
         .send({ projectIds: ["p1"], until: inHours(2) })
         .expect(422);

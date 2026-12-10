@@ -22,8 +22,9 @@ export const mandateContract = c.router(
       method: "PUT",
       path: "/mandate",
       body: MandateWriteSchema,
-      responses: { 200: MandateSchema, 422: ErrorSchema },
-      summary: "Replace the autonomy mandate (strict — rejects unknown keys)",
+      responses: { 200: MandateSchema, 401: ErrorSchema, 422: ErrorSchema },
+      summary:
+        "Replace the autonomy mandate (strict — rejects unknown keys; turning a flag on needs the operator token)",
     },
   },
   { pathPrefix: "/api", strictStatusCodes: true },

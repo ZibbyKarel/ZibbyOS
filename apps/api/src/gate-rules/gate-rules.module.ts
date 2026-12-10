@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { ApprovalsModule } from "../approvals/approvals.module";
 import { dataDir } from "../shared/data-dir";
 import { GateRulesController } from "./gate-rules.controller";
 import { GATE_RULES_DIR, GateRulesStorageService } from "./gate-rules.storage.service";
@@ -15,6 +16,8 @@ export function resolveGateRulesDir(): string {
  * the client from each entity's `gateRuleIds`.
  */
 @Module({
+  // The operator-token guard on every write.
+  imports: [ApprovalsModule],
   controllers: [GateRulesController],
   providers: [
     { provide: GATE_RULES_DIR, useFactory: resolveGateRulesDir },

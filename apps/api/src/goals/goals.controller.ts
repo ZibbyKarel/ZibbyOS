@@ -13,11 +13,12 @@ import {
   goalsContract,
   rollupGoal,
 } from "@zibby/contracts";
-import { hasOperatorToken } from "../approvals/operator-token.guard";
+import { hasOperatorToken, requireOperatorTokenIf } from "../approvals/operator-token.guard";
 import { OperatorTokenService } from "../approvals/operator-token.service";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { makeErrorMapper } from "../shared/http/error-mapping";
 import { GoalDirectorStore } from "./goal-director.store";
+import { goalPatchWidens } from "./goal-widening";
 import { GOAL_DIRECTOR_ENGINE, type GoalDirectorEnginePort } from "./goal-director.port";
 import { GoalStateStore } from "./goal-state.store";
 import {
@@ -59,7 +60,8 @@ const NO_TOKEN = {
 /**
  * Implements `goalsContract`: definitions via the storage service, state via the state store.
  * The merge grant is written only by `setGoalMergeGrant` / `clearGoalMergeGrant`, both behind
- * the operator token (the same check as the Autopilot raise/resume).
+ * the operator token (the same check as the Autopilot raise/resume). Creating an enabled goal
+ * and a widening PATCH ({@link goalPatchWidens}) need it too; narrowing stays open.
  */
 @Controller()
 export class GoalsController {
@@ -129,9 +131,16 @@ export class GoalsController {
   @TsRestHandler(goalsContract)
   handler() {
     return tsRestHandler(goalsContract, {
-      createGoal: async ({ body }) => {
+      createGoal: async ({ body, headers }) => {
         const parsed = CreateGoalSchema.safeParse(body);
         if (!parsed.success) return unprocessable(parsed.error.issues[0]?.message);
+        // A disabled goal starts nothing; enabling it later is a widening PATCH.
+        requireOperatorTokenIf(
+          parsed.data.enabled,
+          this.tokens,
+          headers,
+          "Creating an enabled goal",
+        );
         return errors.created(() => this.storage.create(parsed.data), invalid);
       },
 
@@ -145,10 +154,23 @@ export class GoalsController {
 
       getGoal: ({ params: { id } }) => errors.or404(id, () => this.storage.get(id)),
 
-      updateGoal: async ({ params: { id }, body }) => {
+      updateGoal: async ({ params: { id }, body, headers }) => {
         const parsed = UpdateGoalSchema.safeParse(body);
         if (!parsed.success) return unprocessable(parsed.error.issues[0]?.message);
-        return errors.or404(id, () => this.storage.update(id, parsed.data), invalid);
+        return errors.or404(
+          id,
+          async () => {
+            const widened = goalPatchWidens(await this.storage.get(id), parsed.data);
+            requireOperatorTokenIf(
+              widened.length > 0,
+              this.tokens,
+              headers,
+              `Widening a goal (${widened.join(", ")})`,
+            );
+            return this.storage.update(id, parsed.data);
+          },
+          invalid,
+        );
       },
 
       deleteGoal: ({ params: { id } }) =>

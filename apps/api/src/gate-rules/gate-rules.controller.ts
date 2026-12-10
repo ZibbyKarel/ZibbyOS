@@ -1,6 +1,7 @@
-import { Controller } from "@nestjs/common";
+import { Controller, UseGuards } from "@nestjs/common";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
 import { gateRulesContract } from "@zibby/contracts";
+import { OperatorTokenGuard } from "../approvals/operator-token.guard";
 import { unknownDepartment422 } from "../departments/departments.errors";
 import { DepartmentsStorageService } from "../departments/departments.storage.service";
 import { makeErrorMapper } from "../shared/http/error-mapping";
@@ -23,7 +24,8 @@ const systemRule409 = (error: unknown) =>
 /**
  * Implements `gateRulesContract` — CRUD over the global gate-rule catalog
  * (the "Pravidla schvalování" page). A thin HTTP wrapper over the storage service;
- * a missing id is a 404 (the storage layer is the arbiter).
+ * a missing id is a 404 (the storage layer is the arbiter). Every write needs the operator
+ * token (401 otherwise); in-process callers of the storage service are not affected.
  *
  * NS2 F3a — no write-time harden-only 422 for department-tagged rules HERE, by
  * decision: the evaluator now lives downstream of this module (`GatesModule`
@@ -36,6 +38,7 @@ const systemRule409 = (error: unknown) =>
  * exists on the evaluator for any future caller that sits above both modules).
  */
 @Controller()
+@UseGuards(OperatorTokenGuard)
 export class GateRulesController {
   constructor(
     private readonly store: GateRulesStorageService,
@@ -58,7 +61,7 @@ export class GateRulesController {
         const missing = await this.departments.firstMissing([body.department]);
         if (missing) return unknownDepartment422(missing);
         // A computed rule's decision comes from the autonomy actions, whose raise needs the
-        // operator token: a tokenless PUT here (e.g. `floor-pr.merge` → allow) is a 409.
+        // operator token: a PUT here (e.g. `floor-pr.merge` → allow) is a 409, even with the token.
         return errors.or404(id, () => this.store.update(id, body), systemRule409);
       },
 

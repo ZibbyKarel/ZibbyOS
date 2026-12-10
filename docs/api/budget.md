@@ -25,7 +25,9 @@ would be wrong.
   live concurrency, queued/held task counts).
 - `GET /budget/config` — read the operator-owned global pause thresholds
   (`data/budget.json`).
-- `PUT /budget/config` — replace them.
+- `PUT /budget/config` — replace them. Raising or removing a threshold (or rewriting an
+  unreadable `budget.json`) needs the operator token (401 otherwise); lowering or adding one
+  stays open.
 
 There is deliberately **no write path for per-project caps** here — those live on the
 project record itself (`PATCH /projects/:id`), the single source of truth for an
@@ -55,7 +57,8 @@ Every dispatch path (agent run, workflow run, one loop iteration) calls
    (`over: "global"`). Any read error here is also refused — fail-closed. A missing
    `budget.json` is no global caps (a fresh install); an unreadable or schema-invalid one
    makes `BudgetConfigStore.read()` throw, so the dispatch holds until the file is fixed or
-   rewritten via `PUT /budget/config` (which doesn't read it first). `GET /budget/config`
+   rewritten via `PUT /budget/config` (with the operator token: the route reads it first, and
+   an unreadable file counts as a widening). `GET /budget/config`
    then errors; the `/budget` readout treats it as no caps (display only).
    The ceiling is skipped while the limits snapshot is `stale` (see `docs/api/limits.md`:
    no live reading and no status-line capture in the last 10 minutes), a normal state, so

@@ -3,6 +3,8 @@
 import { useTranslations } from "next-intl";
 import type { Mandate } from "@zibby/contracts";
 import { Panel, Stack, Toggle, Typography } from "@zibby/design-system";
+import { isOperatorTokenError } from "../../../state/operatorToken";
+import { OperatorTokenNotice } from "../../ai-providers";
 import { useSetMandateMutation } from "../../settings/mutations";
 import { useMandateQuery } from "../../settings/queries";
 
@@ -69,6 +71,8 @@ export function IntegrationAutonomyPanel({ integrationId }: IntegrationAutonomyP
           label={t("integrations.autonomyReply")}
           onChange={(v) => setChannel("reply", v)}
         />
+        {/* Turning a flag on needs the operator token. */}
+        {isOperatorTokenError(setMandate.error) && <OperatorTokenNotice />}
       </Stack>
     </Panel>
   );

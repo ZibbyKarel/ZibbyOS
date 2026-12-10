@@ -30,8 +30,8 @@ export const goalsContract = c.router(
       method: "POST",
       path: "/goals",
       body: CreateGoalBodySchema,
-      responses: { 201: GoalSchema, 409: ErrorSchema, 422: ErrorSchema },
-      summary: "Create a goal",
+      responses: { 201: GoalSchema, 401: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
+      summary: "Create a goal (an enabled one needs the operator token)",
     },
     listGoals: {
       method: "GET",
@@ -51,8 +51,9 @@ export const goalsContract = c.router(
       path: "/goals/:id",
       pathParams: GoalIdParam,
       body: UpdateGoalBodySchema,
-      responses: { 200: GoalSchema, 404: ErrorSchema, 422: ErrorSchema },
-      summary: "Partially update a goal (never the merge grant)",
+      responses: { 200: GoalSchema, 401: ErrorSchema, 404: ErrorSchema, 422: ErrorSchema },
+      summary:
+        "Partially update a goal (never the merge grant); a widening patch needs the operator token",
     },
     deleteGoal: {
       method: "DELETE",

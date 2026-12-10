@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { AgentsModule } from "../agents/agents.module";
+import { ApprovalsModule } from "../approvals/approvals.module";
 import { LimitsModule } from "../limits/limits.module";
 import { WorkflowsModule } from "../workflows/workflows.module";
 import { ProjectsModule } from "../projects/projects.module";
@@ -32,6 +33,8 @@ export function resolveBudgetConfigFile(): string {
  */
 @Module({
   imports: [
+    // The operator token for raising/removing a global threshold.
+    ApprovalsModule,
     ProjectsModule,
     ResolvedProjectModule,
     LimitsModule,

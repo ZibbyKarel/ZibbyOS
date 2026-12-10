@@ -7,6 +7,7 @@ import { DEPARTMENT_SEED } from "@zibby/contracts";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { withOperator } from "./operator-token";
 
 /** Env vars this suite pins to its own isolated temp dir (never the shared `data-test` seed). */
 const ISOLATED_ENV_VARS = [
@@ -182,14 +183,12 @@ describe("Departments API (e2e)", () => {
   });
 
   it("D-022: a gate rule tagged with an unknown department is 422", async () => {
-    const res = await request(app.getHttpServer())
-      .post("/api/gate-rules")
-      .send({
-        name: "x",
-        match: [{ type: "action", action: "deploy" }],
-        decision: "deny",
-        department: "ghost-dept",
-      });
+    const res = await withOperator(request(app.getHttpServer()).post("/api/gate-rules")).send({
+      name: "x",
+      match: [{ type: "action", action: "deploy" }],
+      decision: "deny",
+      department: "ghost-dept",
+    });
     expect(res.status).toBe(422);
   });
 });

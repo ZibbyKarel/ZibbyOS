@@ -9,7 +9,7 @@ const c = initContract();
  * The global gate rules — the gates board. One list holding the built-in system
  * rules (`system: true`, not deletable) and the operator's own; untagged rules apply
  * to every run (strictest match wins), an agent's own rules can only tighten them.
- * CRUD only.
+ * CRUD only; every write needs the operator token (401 otherwise).
  */
 export const gateRulesContract = c.router(
   {
@@ -23,7 +23,7 @@ export const gateRulesContract = c.router(
       method: "POST",
       path: "/gate-rules",
       body: GlobalGateRuleInputSchema,
-      responses: { 201: GlobalGateRuleSchema, 422: ErrorSchema },
+      responses: { 201: GlobalGateRuleSchema, 401: ErrorSchema, 422: ErrorSchema },
       summary: "Add a rule to the catalog (appended to the end)",
     },
     updateGateRule: {
@@ -33,6 +33,7 @@ export const gateRulesContract = c.router(
       body: GlobalGateRuleInputSchema,
       responses: {
         200: GlobalGateRuleSchema,
+        401: ErrorSchema,
         404: ErrorSchema,
         409: ErrorSchema,
         422: ErrorSchema,
@@ -44,7 +45,12 @@ export const gateRulesContract = c.router(
       method: "DELETE",
       path: "/gate-rules/:id",
       pathParams: z.object({ id: GateRuleIdSchema }),
-      responses: { 200: z.object({ id: GateRuleIdSchema }), 404: ErrorSchema, 409: ErrorSchema },
+      responses: {
+        200: z.object({ id: GateRuleIdSchema }),
+        401: ErrorSchema,
+        404: ErrorSchema,
+        409: ErrorSchema,
+      },
       summary: "Remove a catalog rule (409 for a built-in system rule)",
     },
   },

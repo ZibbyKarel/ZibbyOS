@@ -26,6 +26,8 @@ import { FilesInterceptor } from "@nestjs/platform-express";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
 import { MulterError } from "multer";
 import { tasksContract } from "@zibby/contracts";
+import { requireOperatorTokenIf } from "../approvals/operator-token.guard";
+import { OperatorTokenService } from "../approvals/operator-token.service";
 import { ClaudeUnavailableError } from "../runner/claude-preflight.service";
 import { makeErrorMapper } from "../shared/http/error-mapping";
 import {
@@ -105,6 +107,7 @@ export class TasksController {
     private readonly storage: ScheduledTasksStorageService,
     private readonly attachments: AttachmentStorageService,
     private readonly parents: TaskParentsService,
+    private readonly tokens: OperatorTokenService,
     /**
      * Everything that can reference an attachment set (sent chat messages, queued turns,
      * automations, roadmap items). A referenced set is immutable: appending to / removing
@@ -226,7 +229,14 @@ export class TasksController {
         return { status: 200, body: routing };
       },
 
-      createTask: async ({ body }) => {
+      createTask: async ({ body, headers }) => {
+        // Picking the AI engine / model is operator-only, as on agents and workflows.
+        requireOperatorTokenIf(
+          body.engine !== undefined || body.engineModel !== undefined,
+          this.tokens,
+          headers,
+          "Choosing a task's AI engine or model",
+        );
         try {
           // The interactive path: classify + spawn run in the BACKGROUND so the dialog
           // gets an immediate `pending` task to redirect to (the run starts off the

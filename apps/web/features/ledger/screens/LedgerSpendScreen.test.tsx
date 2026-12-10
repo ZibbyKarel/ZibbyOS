@@ -3,6 +3,7 @@ import { SliderTestId } from "@zibby/design-system";
 import { fireEvent } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders as render, screen } from "../../../test/render";
+import { OperatorTokenNoticeTestId } from "../../ai-providers";
 import { LedgerSpendScreen, LedgerSpendScreenTestId } from "./LedgerSpendScreen";
 
 const { hooks } = vi.hoisted(() => ({
@@ -15,6 +16,7 @@ const { hooks } = vi.hoisted(() => ({
     } as Limits,
     config: {} as GlobalBudget,
     runs: [] as TaskRun[],
+    error: null as unknown,
   },
 }));
 const mutate = vi.fn();
@@ -34,7 +36,7 @@ vi.mock("../../budget", () => ({
     isError: false,
     refetch: vi.fn(),
   }),
-  useUpdateBudgetConfigMutation: () => ({ mutate }),
+  useUpdateBudgetConfigMutation: () => ({ mutate, error: hooks.error }),
 }));
 vi.mock("../../runs/queries/useRunsQuery", () => ({
   useRunsQuery: () => ({
@@ -71,6 +73,7 @@ describe("LedgerSpendScreen (ZB-10 / O-08)", () => {
     };
     hooks.config = {};
     hooks.runs = [];
+    hooks.error = null;
     mutate.mockClear();
   });
 
@@ -102,5 +105,13 @@ describe("LedgerSpendScreen (ZB-10 / O-08)", () => {
     fireEvent.change(sliders[0] as HTMLInputElement, { target: { value: "80" } });
 
     expect(mutate).toHaveBeenCalled();
+  });
+
+  it("a 401 (raising a threshold without the operator token) shows the token notice", () => {
+    hooks.error = { status: 401, body: { message: "requires the operator token" } };
+
+    render(<LedgerSpendScreen />);
+
+    expect(screen.getByTestId(OperatorTokenNoticeTestId.Root)).toBeInTheDocument();
   });
 });

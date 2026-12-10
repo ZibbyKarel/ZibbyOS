@@ -6,6 +6,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { withOperator } from "./operator-token";
 
 describe("Gate rules catalog API (e2e)", () => {
   let app: INestApplication;
@@ -27,6 +28,11 @@ describe("Gate rules catalog API (e2e)", () => {
   });
 
   const server = () => app.getHttpServer();
+  const op = () => ({
+    post: (url: string) => withOperator(request(server()).post(url)),
+    put: (url: string) => withOperator(request(server()).put(url)),
+    delete: (url: string) => withOperator(request(server()).delete(url)),
+  });
 
   it("lists the computed system rules and no retired starter rule", async () => {
     const res = await request(server()).get("/api/gate-rules").expect(200);
@@ -36,8 +42,15 @@ describe("Gate rules catalog API (e2e)", () => {
     expect(ids.filter((id) => id.startsWith("gr-"))).toEqual([]);
   });
 
+  it("every write needs the operator token (401)", async () => {
+    const rule = { match: [{ type: "action", action: "git.force_push" }], decision: "deny" };
+    await request(server()).post("/api/gate-rules").send(rule).expect(401);
+    await request(server()).put("/api/gate-rules/gr_x").send(rule).expect(401);
+    await request(server()).delete("/api/gate-rules/gr_x").expect(401);
+  });
+
   it("creates, edits and deletes a rule", async () => {
-    const created = await request(server())
+    const created = await op()
       .post("/api/gate-rules")
       .send({
         name: "Block force push",
@@ -49,7 +62,7 @@ describe("Gate rules catalog API (e2e)", () => {
     expect(id).toMatch(/^gr_/);
     expect(created.body.decision).toBe("deny");
 
-    const updated = await request(server())
+    const updated = await op()
       .put(`/api/gate-rules/${id}`)
       .send({
         name: "Force push",
@@ -60,22 +73,22 @@ describe("Gate rules catalog API (e2e)", () => {
       .expect(200);
     expect(updated.body.decision).toBe("ask");
 
-    await request(server()).delete(`/api/gate-rules/${id}`).expect(200);
-    await request(server())
+    await op().delete(`/api/gate-rules/${id}`).expect(200);
+    await op()
       .put(`/api/gate-rules/${id}`)
       .send({ match: [{ type: "tool", tool: "read" }], decision: "allow" })
       .expect(404);
   });
 
   it("rejects an 'ask' rule with no resolve at the contract boundary (400)", async () => {
-    await request(server())
+    await op()
       .post("/api/gate-rules")
       .send({ match: [{ type: "action", action: "merge" }], decision: "ask" })
       .expect(400);
   });
 
   it("a system rule cannot be edited over HTTP (409): actions decide it", async () => {
-    const res = await request(server())
+    const res = await op()
       .put("/api/gate-rules/floor-pr.merge")
       .send({ match: [{ type: "action", action: "pr.merge" }], decision: "allow" })
       .expect(409);

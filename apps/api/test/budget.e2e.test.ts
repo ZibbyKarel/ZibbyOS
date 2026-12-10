@@ -207,4 +207,21 @@ describe("Budget API (e2e)", () => {
     const get = await request(server()).get("/api/budget/config");
     expect(get.body.pauseAtRollingPct).toBe(90);
   });
+
+  it("raising or removing a threshold needs the operator token; lowering/adding stays open", async () => {
+    const put = (body: object) => request(server()).put("/api/budget/config").send(body);
+    await put({ pauseAtRollingPct: 95 }).expect(401);
+    await put({}).expect(401);
+    await put({ pauseAtRollingPct: 80, warnAtWeeklyPct: 50 }).expect(200);
+    await put({ pauseAtRollingPct: 80, warnAtWeeklyPct: 60 }).expect(401);
+    await withOperator(request(server()).put("/api/budget/config")).send({}).expect(200);
+  });
+
+  it("repairing an unreadable budget.json needs the operator token", async () => {
+    await fs.writeFile(process.env.BUDGET_CONFIG_FILE!, "{ not json");
+    await request(server()).put("/api/budget/config").send({ pauseAtRollingPct: 10 }).expect(401);
+    await withOperator(request(server()).put("/api/budget/config"))
+      .send({ pauseAtRollingPct: 10 })
+      .expect(200);
+  });
 });

@@ -209,6 +209,15 @@ describe("Tasks API (e2e)", () => {
     expect(res.status).toBe(400);
   });
 
+  it("createTask with an engine or model override needs the operator token (401)", async () => {
+    for (const override of [{ engine: "opencode" }, { engineModel: "some/model" }]) {
+      await request(app.getHttpServer())
+        .post(CREATE)
+        .send({ text: CURATOR_TASK_TEXT, ...override })
+        .expect(401);
+    }
+  });
+
   it("createTask with no scheduledAt returns a pending task and dispatches it in the background", async () => {
     await seedCatalog();
     const res = await request(app.getHttpServer())

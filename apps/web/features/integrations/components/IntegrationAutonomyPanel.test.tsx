@@ -2,20 +2,23 @@ import { renderWithProviders as render, screen } from "../../../test/render";
 import { fireEvent } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mandate } from "@zibby/contracts";
+import { OperatorTokenNoticeTestId } from "../../ai-providers";
 import { IntegrationAutonomyPanel, IntegrationAutonomyTestId } from "./IntegrationAutonomyPanel";
 
 let mandate: Mandate | undefined;
+let error: unknown = null;
 const mutate = vi.fn();
 vi.mock("../../settings/queries", () => ({
   useMandateQuery: () => ({ data: mandate }),
 }));
 vi.mock("../../settings/mutations", () => ({
-  useSetMandateMutation: () => ({ mutate, isPending: false }),
+  useSetMandateMutation: () => ({ mutate, isPending: false, error }),
 }));
 
 describe("IntegrationAutonomyPanel", () => {
   beforeEach(() => {
     mutate.mockClear();
+    error = null;
     mandate = { defaults: { dispatch: true, reply: false }, channels: {} };
   });
 
@@ -51,5 +54,16 @@ describe("IntegrationAutonomyPanel", () => {
         channels: { "team-slack": { reply: true } },
       },
     });
+  });
+
+  it("a 401 (turning a flag on without the operator token) shows the token notice", () => {
+    render(<IntegrationAutonomyPanel integrationId="team-slack" />);
+    expect(screen.queryByTestId(OperatorTokenNoticeTestId.Root)).toBeNull();
+    error = {
+      status: 401,
+      body: { message: "Turning a mandate flag on requires the operator token." },
+    };
+    render(<IntegrationAutonomyPanel integrationId="team-slack" />);
+    expect(screen.getByTestId(OperatorTokenNoticeTestId.Root)).toBeInTheDocument();
   });
 });

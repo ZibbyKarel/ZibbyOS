@@ -147,9 +147,8 @@ describe("Channels triage throughline (e2e)", () => {
   });
 
   it("Tier 2 question with reply mandate ON → researched reply sent (recorded by the fake adapter)", async () => {
-    // Opt the channel into autonomous replies.
-    await request(app.getHttpServer())
-      .put("/api/mandate")
+    // Opt the channel into autonomous replies (turning a flag on needs the operator token).
+    await withOperator(request(app.getHttpServer()).put("/api/mandate"))
       .send({ defaults: { dispatch: true, reply: true }, channels: {} })
       .expect(200);
 

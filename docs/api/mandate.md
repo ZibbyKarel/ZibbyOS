@@ -40,6 +40,8 @@ false }`, `channels: {}`. Dispatch works out of the box (Tier 1 investigation
    This makes "reject unknown keys" an explicit, testable behavior rather than
    an accidental side effect of transport validation — a channel item can
    never widen its own autonomy through a smuggled field (Law 4).
+   Turning any effective flag on (a channel flag falls back to `defaults`) needs
+   the operator token (401 otherwise); turning flags off stays open.
 4. `ChannelTriageFlowService` (`apps/api/src/channels/channel-triage-flow.service.ts`)
    is the mandate's one real consumer. For each triaged channel item it reads
    the mandate once and resolves per-channel overrides over the defaults

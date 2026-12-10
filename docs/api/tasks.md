@@ -86,6 +86,7 @@ Body: {
                                # concurrency caps. Budget hold, usage limits and gates still apply.
   engine?: "claude" | "opencode"  # The firing automation's engine override (+ engineModel); wins over
   engineModel?: string            # the agent's own engine for an agent target. Persisted on the task.
+                                  # Over HTTP (`POST /api/tasks`) either one needs the operator token (401).
                                   # The usage-limit deferral / Claude-budget bypass honour it too (agent targets).
   automationId?: string        # Stamped by the automation scheduler: the automation firing
                                # the task. Persisted on the task and enriched onto its
