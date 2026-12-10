@@ -20,6 +20,7 @@ export const API_MODULE_DOC_MAP = {
   automations: "docs/api/automations.md",
   briefing: "docs/api/briefing.md",
   canvas: "docs/api/canvas.md",
+  broker: "docs/api/broker.md",
   budget: "docs/api/budget.md",
   channels: "docs/api/channels.md",
   chat: "docs/api/chat.md",

@@ -33,6 +33,7 @@ import { LimitResumeModule } from "./limits-resume/limit-resume.module";
 import { LimitsModule } from "./limits/limits.module";
 import { ReleaseModule } from "./release/release.module";
 import { MandateModule } from "./mandate/mandate.module";
+import { BrokerModule } from "./broker/broker.module";
 import { McpModule } from "./mcp/mcp.module";
 import { MemoryModule } from "./memory/memory.module";
 import { RunRecorderModule } from "./memory/run-recorder.module";
@@ -95,6 +96,7 @@ import { InstanceLockReleaser } from "./shared/instance-role";
     RoadmapModule,
     InboxModule,
     ActivityLogModule,
+    BrokerModule,
     AutopilotModule,
     ActivityViewModule,
     AgentsModule,

@@ -72,6 +72,8 @@ export * from "./channels/channels.contract";
 export * from "./comms/reply-ledger.schema";
 export * from "./mandate/mandate.schema";
 export * from "./mandate/mandate.contract";
+export * from "./receipts/receipt.schema";
+export * from "./receipts/receipts.contract";
 export * from "./health/health.schema";
 export * from "./health/health.contract";
 export * from "./instance-auth/instance-auth.contract";

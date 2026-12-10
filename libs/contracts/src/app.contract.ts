@@ -20,6 +20,7 @@ import { companiesContract } from "./companies/companies.contract";
 import { teamsContract } from "./teams/teams.contract";
 import { integrationsContract } from "./integrations/integrations.contract";
 import { mandateContract } from "./mandate/mandate.contract";
+import { receiptsContract } from "./receipts/receipts.contract";
 import { mcpContract } from "./mcp/mcp.contract";
 import { memoryContract } from "./memory/memory.contract";
 import { machineContract } from "./machine/machine.contract";
@@ -106,6 +107,7 @@ export const appContract = c.router({
   mcpServers: mcpContract,
   channels: channelsContract,
   mandate: mandateContract,
+  receipts: receiptsContract,
   health: healthContract,
   instanceAuth: instanceAuthContract,
   departments: departmentsContract,
