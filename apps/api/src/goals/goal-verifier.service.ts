@@ -1,3 +1,4 @@
+import { dataEnvelope } from "../shared/text/compose-prompt";
 import { Injectable } from "@nestjs/common";
 import type { Agent, AgentModel, AgentRun, AgentThinking, Goal } from "@zibby/contracts";
 import { z } from "zod";
@@ -69,6 +70,8 @@ const VerdictSchema = z
 
 /** `<verdict>` tags and the data delimiter: stripped from every interpolated text. */
 const TAG_RE = /<\/?\s*(?:verdict|untrusted-data)\b[^>]*>/gi;
+/** Sections were never truncated here (evidence is already cut above); keep the cap far above them. */
+const VERIFIER_SECTION_MAX_CHARS = 1_000_000;
 const strip = (text: string): string => text.replace(TAG_RE, "");
 
 /**
@@ -116,9 +119,17 @@ export function buildGoalVerifyPrompt(input: {
     "Outcome the operator asked for:",
     strip(input.goal.outcome),
     "",
-    `<untrusted-data name="criteria">\n${strip(JSON.stringify(input.criteria, null, 2))}\n</untrusted-data>`,
+    dataEnvelope({
+      label: "criteria",
+      text: strip(JSON.stringify(input.criteria, null, 2)),
+      maxChars: VERIFIER_SECTION_MAX_CHARS,
+    }),
     "",
-    `<untrusted-data name="evidence">\n${strip(evidence || "(no evidence)")}\n</untrusted-data>`,
+    dataEnvelope({
+      label: "evidence",
+      text: strip(evidence || "(no evidence)"),
+      maxChars: VERIFIER_SECTION_MAX_CHARS,
+    }),
     "",
     "## Output",
     "For every criterion write exactly one line, starting at the very start of the line:",

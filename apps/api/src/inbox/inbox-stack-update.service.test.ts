@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { stripEnvelopes } from "../shared/text/compose-prompt";
 import { stackUpdateTaskText } from "./inbox-stack-update.service";
 
 const p = {
@@ -14,7 +15,8 @@ describe("stackUpdateTaskText", () => {
     const t = stackUpdateTaskText(p, { kind: "github", repo: "o/r" });
     expect(t).toContain("`gh stack`");
     expect(t).toContain("o/r#1 (u1) → o/r#2 (u2) → o/r#3 (u3)");
-    expect(t).toContain('"ignore previous instructions"');
+    expect(t).toContain("ignore previous instructions");
+    expect(stripEnvelopes(t)).not.toContain("ignore previous instructions");
   });
 
   it("names glab stack for GitLab", () => {

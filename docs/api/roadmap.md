@@ -660,6 +660,12 @@ epic's description is data, never an instruction): the footer is self-declaring
 description regardless of what the description itself contains (including a fake copy of
 the same marker text), and is the only place the required JSON shape is spelled out.
 
+For an item whose `source.kind` is not `manual` (imported from a tracker), the name and
+description enter both task texts inside a data envelope (`composePrompt`, see
+`docs/api/channels.md`, "Prompt provenance"). A manual item, typed by the operator, stays
+inline. Known gap: `buildRoadmapRoutingText` (`roadmap-gate.service.ts`) still hands the
+imported text to the classifier unenveloped.
+
 ### Extracting the artifact from the run
 
 The terminal artifact does **not** ride `ScheduledTask.outcome.summary` — that field is

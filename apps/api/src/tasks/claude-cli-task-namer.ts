@@ -1,3 +1,4 @@
+import { stripEnvelopes } from "../shared/text/compose-prompt";
 import { Injectable, Optional } from "@nestjs/common";
 import { z } from "zod";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
@@ -68,7 +69,13 @@ export class ClaudeCliTaskNamer {
   }
 
   private buildPrompt(text: string): string {
-    return [NAMER_SYSTEM_PROMPT, "", "DESCRIPTION:", text.slice(0, TEXT_MAX_CHARS)].join("\n");
+    // Law 4: world text (enveloped) is never shown to the namer.
+    return [
+      NAMER_SYSTEM_PROMPT,
+      "",
+      "DESCRIPTION:",
+      stripEnvelopes(text).slice(0, TEXT_MAX_CHARS),
+    ].join("\n");
   }
 
   protected runClaude(prompt: string): Promise<string> {

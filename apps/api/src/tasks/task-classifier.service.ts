@@ -21,6 +21,7 @@ import { WorkflowsStorageService } from "../workflows/workflows.storage.service"
 import { matchProject } from "../projects/project-matcher";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
+import { stripEnvelopes } from "../shared/text/compose-prompt";
 import { KeywordScorer, detectLoopCue, tokenize } from "./keyword-scorer";
 import { type RoutableTarget, TASK_ROUTER, type TaskRouter, toTaskTarget } from "./task-router";
 
@@ -455,13 +456,16 @@ export class TaskClassifierService {
    * LLM router only (the keyword scorer has no prompt to inject it into).
    */
   private async route(
-    input: ClassifyTaskInput,
+    rawInput: ClassifyTaskInput,
     candidates: RoutableTarget[],
     opts: {
       fallback?: { target: TaskTarget; reason: string };
       preamble?: string;
     } = {},
   ): Promise<RouteResult> {
+    // Law 4: world text (enveloped) never drives routing; the router, the keyword
+    // scorer and loop-cue detection only see operator-authored text.
+    const input = { ...rawInput, text: stripEnvelopes(rawInput.text) };
     const fallbackTarget = opts.fallback ?? {
       target: ORCHESTRATOR_TARGET,
       reason: "No agent or workflow matched confidently — the orchestrator will handle it.",
@@ -553,10 +557,11 @@ export class TaskClassifierService {
     input: ClassifyTaskInput,
     candidates: RoutableTarget[],
   ): Promise<TaskRouting> {
-    const looped = base.mode === "loop" || detectLoopCue(input.text);
+    const routable = stripEnvelopes(input.text);
+    const looped = base.mode === "loop" || detectLoopCue(routable);
     const proposedLoop = looped ? await this.synthesizeLoop(base.target, input, candidates) : null;
     const paths = await this.resolvePaths(input.paths ?? []);
-    const toolGrants = await this.proposeToolGrants(base.target, input.text);
+    const toolGrants = await this.proposeToolGrants(base.target, routable);
     return { ...base, mode: proposedLoop ? "loop" : "single", proposedLoop, paths, toolGrants };
   }
 

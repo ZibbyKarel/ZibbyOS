@@ -1,3 +1,4 @@
+import { stripEnvelopes } from "../shared/text/compose-prompt";
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -182,7 +183,9 @@ describe("InboxReviewService", () => {
       expect(input.text).toContain("## Phase `comment`");
       expect(input.text).toContain("context/input.md");
       expect(input.text).toMatch(/Do NOT post anything to GitHub/);
-      expect(input.text).toContain('PR title: "Fix it"');
+      expect(input.text).toContain("DATA LABEL: PR title");
+      expect(stripEnvelopes(input.text)).not.toContain("Fix it");
+      expect(input.text).toContain("Fix it");
       expect((await storage.get("task_r1")).prReview?.state).toBe("running");
     },
   );

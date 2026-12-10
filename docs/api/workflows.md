@@ -292,6 +292,10 @@ status, and a failure is only logged. The content is data, not instructions: it 
 quote untrusted CI logs, so automations must not execute anything from it. It is
 served as the `summary.md` artifact.
 
+The two places where the runner feeds earlier output back into a prompt (the failure log of
+a retried phase and a consumed phase file) use a data envelope (`dataEnvelope`, see
+`docs/api/channels.md`, "Prompt provenance"), with the same size limits as before.
+
 **Operator todos (`operatorTodos`).** Agents list what only the operator can do under a
 heading `## Musíš udělat ty`, `## ✋ Na tobě`, `## Čeká na tebe` or `## Waiting on you`
 (any level, optional ✋). `extractOperatorTodos` (`apps/api/src/workflows/operator-todos.ts`)

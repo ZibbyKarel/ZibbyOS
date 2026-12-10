@@ -432,6 +432,10 @@ ungated phases:
    fixed threads). It never posts.
 
 The PR title, description, diff and the review comments are quoted as untrusted data.
+Every inbox brief (review, address-comments, fix-ci, ci-triage, rebase, stack-update) puts the
+remote strings it interpolates itself (the PR title, failing check names) in a data envelope
+through `composePrompt` (`docs/api/channels.md`, "Prompt provenance"). What the agent then
+fetches through `gh`/`glab` (diff, logs, comments) is outside any envelope; the gate bounds it.
 ZIBBY pushes **fast-forward only, never force** (`WorkspaceService.pushFastForward`,
 `./workspace.md`) and posts replies only after a successful push, only to threads GitHub still
 reports as unresolved on this PR; it then resolves the fixed ones and re-requests review

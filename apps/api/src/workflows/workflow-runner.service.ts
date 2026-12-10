@@ -1,3 +1,4 @@
+import { dataEnvelope } from "../shared/text/compose-prompt";
 import { randomUUID } from "node:crypto";
 import { intentApprovalDetail } from "../gates/intent-approval-detail";
 import { EventEmitter } from "node:events";
@@ -4200,7 +4201,13 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       sysErr !== undefined
         ? { content: sysErr }
         : await this.core.readLog(stageRun.runId, 0).catch(() => null);
-    const body = `Phase "${phase.id}" failed (attempt ${stageRun.attempt}).\n\n${log?.content ?? ""}`;
+    const logText = log?.content ?? "";
+    // Law 4: the stage log is data (it can echo remote content), so it is enveloped.
+    const body = `Phase "${phase.id}" failed (attempt ${stageRun.attempt}).\n\n${dataEnvelope({
+      label: "Failure log",
+      text: logText,
+      maxChars: Math.max(1, logText.length),
+    })}`;
     await fs.writeFile(file, body, "utf8").catch(() => {});
     return file;
   }
@@ -4453,7 +4460,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         },
       );
       files.push(
-        `## Soubor: ${phase.consumes}\n${body === null ? "(soubor chybí)" : "```\n" + body + "\n```"}`,
+        `## Soubor: ${phase.consumes}\n${body === null ? "(soubor chybí)" : dataEnvelope({ label: phase.consumes, text: body, maxChars: OPENAI_FILE_CAP })}`,
       );
     }
     for (const rel of phase.include ?? []) {

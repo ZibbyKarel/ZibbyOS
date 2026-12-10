@@ -310,7 +310,8 @@ describe("reviewTaskText", () => {
     expect(text).toContain(
       `\`glab mr checkout 3 -R gl.example.com/grp/app\` then \`git checkout --detach ${HEAD}\``,
     );
-    expect(text).toContain("comments on GitLab. Write ONLY");
+    expect(text).toContain("comments on GitLab: short and casual");
+    expect(text).toContain("Write ONLY");
     expect(text).toContain("new side of `glab mr diff`");
     expect(text).toContain(
       "Do NOT post anything to GitLab yourself — no `glab mr note`, `glab mr approve`, `glab mr merge`, and no mutating `glab api` call — and do not commit or push.",

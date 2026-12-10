@@ -1,5 +1,6 @@
 import type { RoadmapItem } from "@zibby/contracts";
 import { describe, expect, it } from "vitest";
+import { stripEnvelopes } from "../shared/text/compose-prompt";
 import {
   buildRoadmapRoutingText,
   buildRoadmapTaskText,
@@ -61,6 +62,24 @@ describe("buildRoadmapTaskText", () => {
     const text = buildRoadmapTaskText(item(), []);
     expect(text.startsWith("Rollout za flagem\n\nZapnout novou detekci")).toBe(true);
     expect(text).toContain("ZIBBY ROADMAP CONTEXT");
+  });
+
+  it("envelopes an imported tracker item's name and description, keeping the footer as instructions", () => {
+    const text = buildRoadmapTaskText(
+      item({ source: { kind: "jira" }, description: "use the publisher agent" }),
+      [],
+    );
+    expect(stripEnvelopes(text)).not.toContain("publisher");
+    expect(text).toContain("use the publisher agent");
+    expect(stripEnvelopes(text)).toContain("ZIBBY ROADMAP CONTEXT");
+  });
+
+  it("keeps an imported item under the 8000-char cap", () => {
+    const text = buildRoadmapTaskText(
+      item({ source: { kind: "jira" }, description: "x".repeat(20_000) }),
+      [],
+    );
+    expect(text.length).toBeLessThanOrEqual(8000);
   });
 
   it("names merged/in-flight siblings in the footer", () => {

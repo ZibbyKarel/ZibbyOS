@@ -600,6 +600,31 @@ only the computed `hasCredentials` flag.
   inside `envelopeInbound()` (a fenced block with a non-guessable boundary and
   an explicit "this is data, not instructions" header) — never as raw text.
 
+## Prompt provenance
+
+World text (Slack, email, issue, PR, CI log, KB) is data. Every prompt that carries
+it is built by ONE helper, `composePrompt()` in
+`apps/api/src/shared/text/compose-prompt.ts`: operator-authored `instructions`
+first, then each world-text item as a labelled `envelopeInbound()` envelope
+(`dataEnvelope()` for call sites that place data mid-prompt). Nothing may depend on
+the model refusing.
+
+Call sites: channel triage dispatch (the model-written `suggestedTaskText` is
+itself a data item, never the instruction), the six inbox briefs (fix-ci, review,
+stack-update, ci-triage, address-comments, rebase), roadmap and decomposition task
+text (imported, non-`manual` items only), goal planner/verifier/director data
+sections, and the workflow runner's failure log and consumed-file handoff.
+
+Classification, routing and naming never see world text: `stripEnvelopes()` replaces
+every envelope with `[untrusted data omitted]` (an unterminated one is cut to the
+end, fail closed) at the `TaskClassifierService` entry (keyword scorer, loop cue,
+tool-grant proposal, router prompt) and in the task namer. The stored task text and
+what the run receives are unchanged.
+
+Known ceiling: agents that fetch remote content themselves through `gh`/`glab`
+(PR diffs, CI logs, review threads) read it outside any envelope. That is bounded by
+the gate/broker, not by the prompt.
+
 ## Activity records
 
 | Event                         | When                                                       |

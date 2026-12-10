@@ -117,10 +117,10 @@ describe("buildDirectorBrief", () => {
       }),
     );
     for (const name of ["criteria", "ledger", "journal", "facts", "catalog"]) {
-      expect(brief).toContain(`<untrusted-data name="${name}">`);
+      expect(brief).toContain(`DATA LABEL: ${name}`);
     }
-    // Exactly one closing tag per fence: nothing untrusted closed a section early.
-    expect(brief.match(/<\/untrusted-data>/g)).toHaveLength(5);
+    // Exactly an open and a close boundary per section: nothing untrusted closed one early.
+    expect(brief.match(/<<<zibby-data-[0-9a-f]{18}>>>/g)).toHaveLength(10);
     expect(brief).toContain("agent a — A: d");
   });
 

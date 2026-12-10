@@ -1,4 +1,5 @@
 import type { RoadmapItem } from "@zibby/contracts";
+import { composePrompt } from "../shared/text/compose-prompt";
 
 /** `CreateTaskInputSchema.text` is capped at 8000 chars (`task.schema.ts`). */
 const TEXT_MAX = 8000;
@@ -115,7 +116,29 @@ function buildFooter(item: RoadmapItem, all: RoadmapItem[]): string {
  */
 export function buildRoadmapTaskText(item: RoadmapItem, all: RoadmapItem[]): string {
   const footer = buildFooter(item, all);
-  return `${nameAndDescription(item, footer.length)}${footer}`;
+  return `${taskBody(item, footer.length)}${footer}`;
+}
+
+/** Room reserved for an envelope's header, label and two boundaries. */
+const ENVELOPE_OVERHEAD = 400;
+
+/**
+ * The item's name + description as it enters a task. A `manual` item is
+ * operator-authored (stays an instruction); an imported one is tracker text, i.e.
+ * world text, and enters inside a Law-4 data envelope.
+ */
+export function taskBody(item: RoadmapItem, reserved: number): string {
+  if (item.source.kind === "manual") return nameAndDescription(item, reserved);
+  return composePrompt({
+    instructions: [],
+    data: [
+      {
+        label: "Imported tracker item (name, then description)",
+        text: `${item.name}\n\n${item.description}`,
+        maxChars: Math.max(0, TEXT_MAX - reserved - ENVELOPE_OVERHEAD),
+      },
+    ],
+  });
 }
 
 /**

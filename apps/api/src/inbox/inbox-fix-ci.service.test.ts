@@ -1,3 +1,4 @@
+import { stripEnvelopes } from "../shared/text/compose-prompt";
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -177,7 +178,9 @@ describe("InboxFixCiService", () => {
     expect(text).toContain("`gh` read-only");
     expect(text).toContain("gh workflow run");
     expect(text).toContain("gh run rerun");
-    expect(text).toContain(JSON.stringify("Fix it"));
+    expect(text).toContain("DATA LABEL: PR title");
+    expect(stripEnvelopes(text)).not.toContain("Fix it");
+    expect(text).toContain("Fix it");
   });
 
   it("the brief lists ignored checks only when there are some", async () => {

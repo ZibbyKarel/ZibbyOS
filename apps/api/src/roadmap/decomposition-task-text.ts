@@ -1,8 +1,5 @@
 import type { RoadmapItem } from "@zibby/contracts";
-
-/** `CreateTaskInputSchema.text` is capped at 8000 chars (`task.schema.ts`). */
-const TEXT_MAX = 8000;
-const TRUNCATION_NOTICE = "\n…(description truncated to fit the task text limit)";
+import { taskBody } from "./roadmap-task-text";
 
 /**
  * The boundary marker that closes a decomposition task's text (Play on a
@@ -55,16 +52,5 @@ const FOOTER_MARKER =
  * construction) is never truncated, since it is the trust boundary.
  */
 export function buildDecompositionTaskText(epic: RoadmapItem): string {
-  const separator = "\n\n";
-  const overhead = epic.name.length + separator.length + FOOTER_MARKER.length;
-  const available = Math.max(0, TEXT_MAX - overhead);
-  const description = epic.description;
-  let body: string;
-  if (description.length <= available) {
-    body = description;
-  } else {
-    const keep = Math.max(0, available - TRUNCATION_NOTICE.length);
-    body = `${description.slice(0, keep)}${TRUNCATION_NOTICE}`;
-  }
-  return `${epic.name}${separator}${body}${FOOTER_MARKER}`;
+  return `${taskBody(epic, FOOTER_MARKER.length)}${FOOTER_MARKER}`;
 }

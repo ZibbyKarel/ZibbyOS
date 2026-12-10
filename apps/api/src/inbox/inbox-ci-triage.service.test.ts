@@ -1,3 +1,4 @@
+import { stripEnvelopes } from "../shared/text/compose-prompt";
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -52,9 +53,12 @@ describe("ciTriageTaskText", () => {
   it("is read-only, names the artifact and quotes the title as data", () => {
     const text = ciTriageTaskText(base);
     expect(text).toContain(`\`${PR_CI_TRIAGE_ARTIFACT}\``);
-    expect(text).toContain("`build`, `lint`");
+    expect(text).toContain("DATA LABEL: Failing check names");
+    expect(stripEnvelopes(text)).not.toContain("build\nlint");
+    expect(text).toContain("build\nlint");
     expect(text).toContain("Read-only: no commits");
-    expect(text).toContain(JSON.stringify(base.title));
+    expect(text).toContain(base.title);
+    expect(stripEnvelopes(text)).not.toContain(base.title);
     expect(text).not.toContain("Ignore these checks");
   });
 
@@ -184,7 +188,7 @@ describe("InboxCiTriageService", () => {
     expect(target).toMatchObject({ kind: "workflow", id: "pr-ci-triage", name: "pr-ci-triage" });
     expect(background).toBe(false);
     expect(text.title).toBe("CI triage: acme/app#7 Fix it");
-    expect(text.text).toContain("Failing checks seen by ZIBBY: `build`");
+    expect(text.text).toContain("DATA LABEL: Failing check names");
     expect((await storage.get("task_t1")).prCiTriage).toEqual({
       repo: "acme/app",
       number: 7,

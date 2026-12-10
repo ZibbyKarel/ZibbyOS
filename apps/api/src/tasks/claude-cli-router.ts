@@ -1,3 +1,4 @@
+import { stripEnvelopes } from "../shared/text/compose-prompt";
 import { Injectable, Optional } from "@nestjs/common";
 import {
   type ClassifyTaskInput,
@@ -253,7 +254,7 @@ export class ClaudeCliRouter implements TaskRouter {
       })
       .join("\n");
     const paths = input.paths?.length ? `\nPATHS: ${input.paths.join(", ")}` : "";
-    const text = input.text.slice(0, MAX_TASK_CHARS);
+    const text = stripEnvelopes(input.text).slice(0, MAX_TASK_CHARS);
     const parts = [ROUTER_SYSTEM_PROMPT];
     if (preamble) parts.push("", preamble);
     parts.push("", `TASK: ${text}${paths}`, "", "CATALOG:", catalog);
