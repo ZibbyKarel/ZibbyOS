@@ -16,7 +16,9 @@ import {
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { OperatorTokenNotice } from "../../ai-providers";
 import { useMergeProjectPrMutation } from "../../projects/mutations";
+import { isOperatorTokenError } from "../../../state/operatorToken";
 import {
   useAddressInboxPrCommentsMutation,
   useFixInboxPrCiMutation,
@@ -282,7 +284,8 @@ export function PrActionButtons({
             res.status === 200 && res.body.note ? t("mergedNote", { note: res.body.note }) : null,
           );
         },
-        onError: () => setMessage(t("mergeFailed")),
+        // A missing operator token shows the notice below instead of a generic failure.
+        onError: (err) => setMessage(isOperatorTokenError(err) ? null : t("mergeFailed")),
       },
     );
 
@@ -385,6 +388,7 @@ export function PrActionButtons({
                 />
                 <Typography type="label">{t("deleteBranch")}</Typography>
               </Row>
+              {isOperatorTokenError(merge.error) && <OperatorTokenNotice />}
             </>
           )}
           {failed && (

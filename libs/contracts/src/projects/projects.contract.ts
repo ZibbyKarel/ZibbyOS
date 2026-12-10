@@ -154,6 +154,8 @@ export const projectsContract = c.router(
       body: MergeProjectPrBodySchema.optional(),
       responses: {
         200: MergeProjectPrResultSchema,
+        // 401: no operator token — the merge click is the operator's own act.
+        401: ErrorSchema,
         404: ErrorSchema,
         // 409: GitHub reports the PR isn't mergeable (conflicts, already merged, …).
         409: ErrorSchema,

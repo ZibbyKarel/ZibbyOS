@@ -117,6 +117,7 @@ the raw manifest from before this externalization existed.
 | `ProjectLocalUnresolvedError` | —    | `resolveForRun`: a named `path` that doesn't resolve, no remote — dispatch fails clearly (a path-less project is not an error) |
 | `NoGithubLinkError`           | 422  | `merge`: no resolved git host link (github integration + token, or gitlab integration)                                         |
 | `PrNotMergeableError`         | 409  | GitHub reports 405/409 on the merge attempt                                                                                    |
+| (no operator token)           | 401  | `POST /projects/:id/prs/:number/merge` without the operator token                                                              |
 | `PrUpdateRefusedError`        | 409  | `close` / `setDraft`: GitHub refused the change (PR not open, 403/409/422, GraphQL error)                                      |
 
 ## Per-machine clone resolution (Phase 76/77 — `ProjectLocalService`)
@@ -148,7 +149,9 @@ side effect only.
 
 `ProjectPrService.merge` (GitHub and GitLab) goes through the broker (`docs/api/broker.md`) as
 `pr.merge`; its callers say who merges (`actor`, `mandate`). `POST /projects/:id/prs/:number/merge`
-is not behind the operator token today, so it is attributed to ZIBBY, not the operator.
+needs the operator token (401 without it; the web shows the operator-token notice under the
+merge button) and is attributed to the operator (`actor: "operator"` on the receipt). The chat
+self-API denies the route.
 
 Reuses the CI monitor's GitHub-REST posture (`Bearer` token, 429/403 →
 rate-limit error, injectable `fetchImpl` for tests).

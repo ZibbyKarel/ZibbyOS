@@ -6,6 +6,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { withOperator } from "./operator-token";
 
 const BASE = "/api/projects";
 const CATS = "/api/projects/categories";
@@ -298,8 +299,14 @@ describe("Projects API (e2e)", () => {
       await request(app.getHttpServer()).get(`${BASE}/nope/prs`).expect(404);
     });
 
+    it("401s POST .../merge without the operator token (the merge click is the operator's)", async () => {
+      await request(app.getHttpServer()).post(`${BASE}/nope/prs/1/merge`).send({}).expect(401);
+    });
+
     it("404s POST .../merge for an unknown project id", async () => {
-      await request(app.getHttpServer()).post(`${BASE}/nope/prs/1/merge`).send({}).expect(404);
+      await withOperator(request(app.getHttpServer()).post(`${BASE}/nope/prs/1/merge`))
+        .send({})
+        .expect(404);
     });
 
     it("returns [] (never an error) for a project with no github integration", async () => {
@@ -320,7 +327,9 @@ describe("Projects API (e2e)", () => {
         .send({ id: "no-link", name: "no-link", path: "~/p/no-link" })
         .expect(201);
 
-      await request(app.getHttpServer()).post(`${BASE}/no-link/prs/1/merge`).send({}).expect(422);
+      await withOperator(request(app.getHttpServer()).post(`${BASE}/no-link/prs/1/merge`))
+        .send({})
+        .expect(422);
 
       await request(app.getHttpServer()).delete(`${BASE}/no-link`).expect(200);
     });

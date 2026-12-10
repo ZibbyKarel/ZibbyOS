@@ -1,5 +1,6 @@
 import { Module, forwardRef } from "@nestjs/common";
 import { dataDir, resolveVaultDir } from "../shared/data-dir";
+import { ApprovalsModule } from "../approvals/approvals.module";
 import { GitHostModule } from "../git-host/git-host.module";
 import { IntegrationsModule } from "../integrations/integrations.module";
 import { MachineConfigModule } from "../machine/machine-config.module";
@@ -43,6 +44,8 @@ export function resolveProjectSecretsDir(): string {
   // symmetric, same fix as the Phase 72 triangle above) so `ProjectPrService`
   // can inject `CredentialsStore` to read a resolved github integration's token.
   imports: [
+    // The operator token for the merge route; a leaf module (imports nothing), no cycle.
+    ApprovalsModule,
     GitHostModule,
     MemoryModule,
     forwardRef(() => ResolvedProjectModule),

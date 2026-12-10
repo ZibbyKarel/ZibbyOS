@@ -2,10 +2,11 @@ import type { InboxPr } from "@zibby/contracts";
 import { DropDownButtonTestId } from "@zibby/design-system";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, renderWithProviders, screen } from "../../../test/render";
+import { OperatorTokenNoticeTestId } from "../../ai-providers";
 import { PrActions, PrActionsTestId, REVIEW_MODE_STORAGE_KEY, hasPrActions } from "./PrActions";
 
 const { hooks, review, merge, rebase, address, fixCi, updateStack } = vi.hoisted(() => ({
-  hooks: { reviewPending: false },
+  hooks: { reviewPending: false, mergeError: null as unknown },
   review: vi.fn(),
   merge: vi.fn(),
   rebase: vi.fn(),
@@ -30,7 +31,7 @@ vi.mock("../mutations", () => ({
   }),
 }));
 vi.mock("../../projects/mutations", () => ({
-  useMergeProjectPrMutation: () => ({ mutate: merge, isPending: false }),
+  useMergeProjectPrMutation: () => ({ mutate: merge, isPending: false, error: hooks.mergeError }),
 }));
 
 const urlOf = (n: number) => `https://github.com/acme/api/pull/${n}`;
@@ -76,6 +77,7 @@ function mockFrames(frameTime: number) {
 afterEach(() => {
   window.sessionStorage.clear();
   hooks.reviewPending = false;
+  hooks.mergeError = null;
   vi.restoreAllMocks();
   review.mockReset();
   merge.mockReset();
@@ -462,6 +464,15 @@ describe("PrActions runs", () => {
 });
 
 describe("PrActions merge", () => {
+  it("a merge refused for a missing operator token shows the operator-token notice", () => {
+    hooks.mergeError = {
+      status: 401,
+      body: { message: "Merging a PR requires the operator token." },
+    };
+    renderWithProviders(<PrActions baseLabel="main" pr={pr(5, { section: "ready-to-merge" })} />);
+    expect(screen.getByTestId(OperatorTokenNoticeTestId.Root)).toBeInTheDocument();
+  });
+
   it("ready to merge keeps the hold-to-confirm Squash and merge (deleteBranch on by default)", () => {
     mockFrames(1000);
     renderWithProviders(<PrActions baseLabel="main" pr={pr(5, { section: "ready-to-merge" })} />);

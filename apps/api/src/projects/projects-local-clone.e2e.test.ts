@@ -15,6 +15,7 @@ import { ProjectLocalService } from "./project-local.service";
 import { ProjectPrService } from "./project-pr.service";
 import { PROJECT_SECRETS_DIR, ProjectSecretsStore } from "./project-secrets.store";
 import { ProjectVaultService } from "./project-vault.service";
+import { OperatorTokenService } from "../approvals/operator-token.service";
 import { ProjectsController } from "./projects.controller";
 import { PROJECTS_DIR, ProjectsStorageService } from "./projects.storage.service";
 import { ResolvedProjectService } from "./resolved-project.service";
@@ -71,6 +72,7 @@ describe("Phase 76 — GET /api/projects/:id/local-state, POST /api/projects/:id
         },
         { provide: ResolvedProjectService, useValue: {} },
         { provide: ProjectPrService, useValue: {} },
+        { provide: OperatorTokenService, useValue: { token: () => "test-operator-token" } },
       ],
     }).compile();
 

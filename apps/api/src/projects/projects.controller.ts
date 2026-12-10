@@ -7,6 +7,8 @@ import type {
   ResolvedProjectContext,
 } from "@zibby/contracts";
 import { projectsContract } from "@zibby/contracts";
+import { hasOperatorToken } from "../approvals/operator-token.guard";
+import { OperatorTokenService } from "../approvals/operator-token.service";
 import { makeErrorMapper } from "../shared/http/error-mapping";
 import { ProjectLocalService } from "./project-local.service";
 import { ProjectPrService } from "./project-pr.service";
@@ -56,6 +58,7 @@ export class ProjectsController {
     private readonly resolvedProjects: ResolvedProjectService,
     private readonly local: ProjectLocalService,
     private readonly projectPrs: ProjectPrService,
+    private readonly tokens: OperatorTokenService,
   ) {}
 
   /** Layer the read-time `hasSecrets` onto an entity for the wire. */
@@ -177,7 +180,15 @@ export class ProjectsController {
       // for an unknown project id.
       getProjectPrs: ({ params: { id } }) => errors.or404(id, () => this.projectPrs.listOpen(id)),
 
-      mergeProjectPr: async ({ params: { id, number }, body }) => {
+      mergeProjectPr: async ({ params: { id, number }, body, headers }) => {
+        // The merge click is the operator's own act: it needs the operator token, not only the
+        // instance token, and the broker receipt says so.
+        if (!hasOperatorToken(this.tokens, headers)) {
+          return {
+            status: 401 as const,
+            body: { message: "Merging a PR requires the operator token." },
+          };
+        }
         try {
           return {
             status: 200 as const,
@@ -187,8 +198,7 @@ export class ProjectsController {
               body?.method,
               body?.deleteBranch === true,
               undefined,
-              // This route is not behind OperatorTokenGuard, so the merge is not attributed to the operator.
-              { actor: "zibby" },
+              { actor: "operator" },
             ),
           };
         } catch (error) {
