@@ -17,7 +17,14 @@ import {
   externalSkillDir,
 } from "../external-skills/external-skills.store";
 import { parseSkillMd } from "../external-skills/skill-repo";
-import { MarkdownEntityStore, searchByText, withPathLock } from "../shared/file-storage";
+import {
+  MarkdownEntityStore,
+  isConflictCopyId,
+  isErrnoException,
+  resolveSafeFile,
+  searchByText,
+  withPathLock,
+} from "../shared/file-storage";
 import {
   CorruptSkillFileError,
   InvalidSkillIdError,
@@ -30,10 +37,13 @@ import {
 export const SKILLS_DIR = "SKILLS_DIR";
 
 /**
- * File-backed persistence for skills: one Markdown `SKILL.md`-style file per
- * skill, named `<id>.md`, inside a configurable data directory. Same shape and
- * guarantees as {@link AgentsStorageService} — frontmatter (`name`, `glyph`,
- * `desc`) plus the `instructions` body — there is intentionally no database.
+ * File-backed persistence for skills: one `<dir>/<id>/SKILL.md` per skill (the
+ * Claude Code skill layout, so the folder can also hold references/scripts),
+ * inside a configurable data directory. Frontmatter on disk: `name` = the id,
+ * `title` = the display name, `description` = the short description, plus
+ * `glyph`/`category`/`requires_approval`/`risk`; the body is the `instructions`.
+ * The API `Skill` keeps `name` (display) and `desc` — mapped on read/write.
+ * There is intentionally no database.
  *
  * `list`/`get` also return the skills installed from GitHub repos
  * (`ExternalSkillsStore` + `<EXTERNAL_SKILLS_DIR>/<id>/SKILL.md`), carrying
@@ -55,7 +65,7 @@ export class SkillsStorageService extends MarkdownEntityStore<Skill> {
   }
 
   override async list(): Promise<Skill[]> {
-    const own = await super.list();
+    const own = await this.listOwn();
     const ownIds = new Set(own.map((s) => s.id));
     const external = await Promise.all(
       (await this.externals.list())
@@ -81,7 +91,47 @@ export class SkillsStorageService extends MarkdownEntityStore<Skill> {
 
   override async delete(id: string): Promise<void> {
     await this.assertWritable(id);
-    await super.delete(id);
+    await this.deleteDir(id);
+  }
+
+  /** Skills are directories: `<id>/SKILL.md` (the id is guarded exactly like a flat file name). */
+  protected override resolveFile(id: string): string {
+    const dir = resolveSafeFile(this.dir, id, "", this.idRegex);
+    if (dir === null) throw this.invalidId(id);
+    return path.join(dir, "SKILL.md");
+  }
+
+  protected override async writeEntity(skill: Skill): Promise<void> {
+    await fs.mkdir(path.dirname(this.resolveFile(skill.id)), { recursive: true });
+    await super.writeEntity(skill);
+  }
+
+  private async listOwn(): Promise<Skill[]> {
+    await this.ensureDir();
+    const entries = await fs.readdir(this.dir, { withFileTypes: true }).catch(() => []);
+    const parsed = await Promise.all(
+      entries
+        .filter((e) => e.isDirectory() && !isConflictCopyId(e.name))
+        .map(async (e) => {
+          const raw = await fs
+            .readFile(path.join(this.dir, e.name, "SKILL.md"), "utf8")
+            .catch(() => null);
+          return raw === null ? null : this.tryParse(raw, e.name);
+        }),
+    );
+    return parsed.filter((s): s is Skill => s !== null).sort((a, b) => this.compare(a, b));
+  }
+
+  /** Removes the whole skill folder (SKILL.md plus any references/scripts). */
+  private async deleteDir(id: string): Promise<void> {
+    const file = this.resolveFile(id);
+    try {
+      await fs.access(file);
+    } catch (error) {
+      if (isErrnoException(error) && error.code === "ENOENT") throw this.notFound(id);
+      throw error;
+    }
+    await fs.rm(path.dirname(file), { recursive: true, force: true });
   }
 
   /** Under the external-skills lock, so a create can't race an install of the same id. */
@@ -160,16 +210,16 @@ export class SkillsStorageService extends MarkdownEntityStore<Skill> {
   }
 
   /**
-   * Parse a Markdown skill file into a {@link Skill}. The id comes from the file
+   * Parse a Markdown skill file into a {@link Skill}. The id comes from the folder
    * name; structured config from the frontmatter; instructions from the body.
    * Returns null only if structurally broken — a single out-of-range field is
    * dropped rather than discarding the whole skill.
    */
   protected fromFrontmatter(data: Record<string, unknown>, id: string, body: string): Skill | null {
     const candidate: Record<string, unknown> = { id, instructions: body };
-    if (typeof data.name === "string") candidate.name = data.name;
+    if (typeof data.title === "string" && data.title) candidate.name = data.title;
     if (typeof data.glyph === "string") candidate.glyph = data.glyph;
-    if (typeof data.desc === "string") candidate.desc = data.desc;
+    if (typeof data.description === "string") candidate.desc = data.description;
     if (typeof data.category === "string") candidate.category = data.category;
     if (typeof data.requires_approval === "boolean")
       candidate.requires_approval = data.requires_approval;
@@ -181,9 +231,9 @@ export class SkillsStorageService extends MarkdownEntityStore<Skill> {
 
   /** Serialize a skill's structured config to the YAML frontmatter object. */
   protected toFrontmatter(skill: Skill): Record<string, unknown> {
-    const data: Record<string, unknown> = { name: skill.name ?? skill.id };
+    const data: Record<string, unknown> = { name: skill.id, title: skill.name ?? skill.id };
+    if (skill.desc !== undefined) data.description = skill.desc;
     if (skill.glyph !== undefined) data.glyph = skill.glyph;
-    if (skill.desc !== undefined) data.desc = skill.desc;
     if (skill.category !== undefined) data.category = skill.category;
     if (skill.requires_approval !== undefined) data.requires_approval = skill.requires_approval;
     if (skill.risk !== undefined) data.risk = skill.risk;

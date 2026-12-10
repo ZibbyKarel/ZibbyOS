@@ -8,7 +8,11 @@ import { InvalidSkillIdError, SkillConflictError, SkillNotFoundError } from "./s
 import { SkillsStorageService } from "./skills.storage.service";
 
 const sample = { id: "summarize", glyph: "spark", desc: "TL;DR", instructions: "Be concise." };
-const fileFor = (dir: string, id: string) => path.join(dir, `${id}.md`);
+const fileFor = (dir: string, id: string) => path.join(dir, id, "SKILL.md");
+const writeSkill = async (dir: string, id: string, text: string) => {
+  await fs.mkdir(path.join(dir, id), { recursive: true });
+  await fs.writeFile(fileFor(dir, id), text, "utf8");
+};
 
 describe("SkillsStorageService", () => {
   let dir: string;
@@ -32,6 +36,10 @@ describe("SkillsStorageService", () => {
     expect(skill).toEqual({ ...sample, name: "summarize" });
     const parsed = matter(await fs.readFile(fileFor(dir, "summarize"), "utf8"));
     expect(parsed.data.glyph).toBe("spark");
+    expect(parsed.data.name).toBe("summarize");
+    expect(parsed.data.title).toBe("summarize");
+    expect(parsed.data.description).toBe("TL;DR");
+    expect(parsed.data.desc).toBeUndefined();
     expect(parsed.content.trim()).toBe("Be concise.");
   });
 
@@ -47,11 +55,7 @@ describe("SkillsStorageService", () => {
 
   it("drops a single bad frontmatter field rather than discarding the skill", async () => {
     // glyph stored as a number — not a string, so it should be dropped, not fatal.
-    await fs.writeFile(
-      fileFor(dir, "halfbad"),
-      matter.stringify("\nbody\n", { name: "halfbad", glyph: 42 }),
-      "utf8",
-    );
+    await writeSkill(dir, "halfbad", matter.stringify("\nbody\n", { name: "halfbad", glyph: 42 }));
     const skill = await service.get("halfbad");
     expect(skill.glyph).toBeUndefined();
     expect(skill.instructions).toBe("body");
@@ -60,9 +64,29 @@ describe("SkillsStorageService", () => {
   it("skips a structurally broken file in list() instead of failing", async () => {
     await service.create(sample);
     // Empty body → fails SkillSchema (instructions min 1) → skipped, not thrown.
-    await fs.writeFile(fileFor(dir, "empty"), matter.stringify("\n\n", { name: "empty" }), "utf8");
+    await writeSkill(dir, "empty", matter.stringify("\n\n", { name: "empty" }));
     const list = await service.list();
     expect(list.map((s) => s.id)).toEqual(["summarize"]);
+  });
+
+  it("maps title/description to name/desc on read and round-trips via update", async () => {
+    await writeSkill(
+      dir,
+      "pretty",
+      matter.stringify("\nbody\n", { name: "pretty", title: "Pretty Skill", description: "d" }),
+    );
+    const skill = await service.get("pretty");
+    expect(skill).toMatchObject({ id: "pretty", name: "Pretty Skill", desc: "d" });
+    await service.update("pretty", { desc: "d2" });
+    const parsed = matter(await fs.readFile(fileFor(dir, "pretty"), "utf8"));
+    expect(parsed.data).toMatchObject({ name: "pretty", title: "Pretty Skill", description: "d2" });
+  });
+
+  it("delete removes the whole skill folder", async () => {
+    await service.create(sample);
+    await fs.writeFile(path.join(dir, "summarize", "ref.md"), "x", "utf8");
+    await service.delete("summarize");
+    await expect(fs.access(path.join(dir, "summarize"))).rejects.toThrow();
   });
 
   it("refuses unsafe ids (path traversal) on create", async () => {

@@ -344,7 +344,7 @@ export class ExternalSkillsService {
     return (await this.workflows.list())
       .map((workflow) => ({
         workflow,
-        phaseIds: workflow.phases.filter((p) => p.skill === id).map((p) => p.id),
+        phaseIds: workflow.phases.filter((p) => p.skills?.includes(id)).map((p) => p.id),
       }))
       .filter((u) => u.phaseIds.length > 0);
   }
