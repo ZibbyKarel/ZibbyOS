@@ -206,6 +206,7 @@ export class InboxAddressCommentsService implements OnModuleInit {
     const title = input.title?.trim() ?? "";
     const result = await this.scheduler.createTask(
       {
+        source: "inbox",
         title: `Address review comments: ${ref}${title ? ` ${title}` : ""}`.slice(0, 200),
         text: addressCommentsTaskText(
           {

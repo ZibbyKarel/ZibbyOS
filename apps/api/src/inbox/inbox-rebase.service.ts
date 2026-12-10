@@ -330,6 +330,7 @@ export class InboxRebaseService implements OnModuleInit {
     const brief = method === "merge" ? mergeTaskText : rebaseTaskText;
     const result = await this.scheduler.createTask(
       {
+        source: "inbox",
         title:
           `${method === "merge" ? "Update" : "Rebase"}: ${ref}${title ? ` ${title}` : ""}`.slice(
             0,

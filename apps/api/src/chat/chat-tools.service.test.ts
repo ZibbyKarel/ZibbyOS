@@ -82,7 +82,7 @@ describe("ChatToolsService", () => {
       const out = await svc.createTask({ text: "postav appku", paths: ["apps/web"] });
 
       expect(createTask).toHaveBeenCalledWith(
-        { text: "postav appku", paths: ["apps/web"] },
+        { text: "postav appku", source: "chat", paths: ["apps/web"] },
         undefined,
         undefined,
         undefined,
@@ -102,7 +102,7 @@ describe("ChatToolsService", () => {
       const svc = makeService({ createTask });
       await svc.createTask({ text: "postav appku" });
       expect(createTask).toHaveBeenCalledWith(
-        { text: "postav appku" },
+        { text: "postav appku", source: "chat" },
         undefined,
         undefined,
         undefined,
@@ -128,7 +128,7 @@ describe("ChatToolsService", () => {
       const out = await svc.createTask({ text: "postav appku", explicitTarget });
 
       expect(createTask).toHaveBeenCalledWith(
-        { text: "postav appku" },
+        { text: "postav appku", source: "chat" },
         undefined,
         undefined,
         explicitTarget,
@@ -143,7 +143,7 @@ describe("ChatToolsService", () => {
       await svc.createTask({ text: "zkontroluj přílohu", attachmentSetId: "set_1" });
 
       expect(createTask).toHaveBeenCalledWith(
-        { text: "zkontroluj přílohu", attachmentSetId: "set_1" },
+        { text: "zkontroluj přílohu", source: "chat", attachmentSetId: "set_1" },
         undefined,
         undefined,
         undefined,

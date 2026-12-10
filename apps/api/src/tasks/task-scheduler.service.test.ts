@@ -17,7 +17,7 @@ import {
   PR_REPLIES_ARTIFACT,
   PR_REVIEW_ARTIFACT,
 } from "./task-output.service";
-import { TaskSchedulerService } from "./task-scheduler.service";
+import { type ServerCreateTaskInput, TaskSchedulerService } from "./task-scheduler.service";
 
 const fakeLogger = {
   child: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
@@ -287,7 +287,11 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
   });
 
   it("persists an immediate dispatch and the run is born linked to the task id", async () => {
-    const result = await service.createTask({ text: "do the thing", title: "Thing" });
+    const result = await service.createTask({
+      source: "operator",
+      text: "do the thing",
+      title: "Thing",
+    });
     expect(result.outcome).toBe("dispatched");
     if (result.outcome !== "dispatched") return;
 
@@ -317,7 +321,11 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
   describe("blank title (TODO 42)", () => {
     it("derives the title via the namer when the operator leaves it blank", async () => {
       namerName.mockResolvedValue("Haiku title");
-      const result = await service.createTask({ text: "fix the login bug\nmore", title: "   " });
+      const result = await service.createTask({
+        source: "operator",
+        text: "fix the login bug\nmore",
+        title: "   ",
+      });
       expect(result.outcome).toBe("dispatched");
       if (result.outcome !== "dispatched") return;
       expect(result.task.title).toBe("Haiku title");
@@ -325,7 +333,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     });
 
     it("falls back to the first line of the description when the namer returns null", async () => {
-      const result = await service.createTask({ text: "\n Fix login \nmore" });
+      const result = await service.createTask({ source: "operator", text: "\n Fix login \nmore" });
       expect(result.outcome).toBe("dispatched");
       if (result.outcome !== "dispatched") return;
       expect(result.task.title).toBe("Fix login");
@@ -333,14 +341,14 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
 
     it("falls back when the namer rejects — creation never fails", async () => {
       namerName.mockRejectedValue(new Error("timeout"));
-      const result = await service.createTask({ text: "do the thing" });
+      const result = await service.createTask({ source: "operator", text: "do the thing" });
       expect(result.outcome).toBe("dispatched");
       if (result.outcome !== "dispatched") return;
       expect(result.task.title).toBe("do the thing");
     });
 
     it("keeps an operator-given title and never calls the namer", async () => {
-      const result = await service.createTask({ text: "x", title: "Mine" });
+      const result = await service.createTask({ source: "operator", text: "x", title: "Mine" });
       expect(result.outcome).toBe("dispatched");
       if (result.outcome !== "dispatched") return;
       expect(result.task.title).toBe("Mine");
@@ -361,7 +369,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     });
 
     it("records an orchestrator-fallback activity when the CLASSIFIER routes to the orchestrator", async () => {
-      await service.createTask({ text: "Deploy to Staging!", title: "Deploy" });
+      await service.createTask({ source: "operator", text: "Deploy to Staging!", title: "Deploy" });
 
       const call = activity.record.mock.calls.find(
         ([entry]) => entry.kind === "orchestrator-fallback",
@@ -377,7 +385,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       // e.g. an approved proposed-task whose suggested target is the orchestrator —
       // a deliberate override, not an escape, so it must not count toward the tally.
       await service.createTask(
-        { text: "handle this", title: "T" },
+        { source: "operator", text: "handle this", title: "T" },
         undefined,
         undefined,
         { kind: "orchestrator", name: "Orchestrator", glyph: "compass" },
@@ -397,7 +405,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
         matchedTerms: [],
         candidates: [{ kind: "agent", id: "writer", name: "Writer" }],
       }));
-      await service.createTask({ text: "write the doc", title: "Doc" });
+      await service.createTask({ source: "operator", text: "write the doc", title: "Doc" });
       expect(
         activity.record.mock.calls.some(([entry]) => entry.kind === "orchestrator-fallback"),
       ).toBe(false);
@@ -411,7 +419,12 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       ])
     ).attachmentSetId;
     const res = await service.createTask(
-      { text: "use it", attachmentSetId: setId, scheduledAt: Date.now() + 60_000 },
+      {
+        source: "operator",
+        text: "use it",
+        attachmentSetId: setId,
+        scheduledAt: Date.now() + 60_000,
+      },
       undefined,
       undefined,
       undefined,
@@ -428,7 +441,12 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       { originalname: "a.txt", size: 2, mimetype: "text/plain", buffer: Buffer.from("hi") },
     ]);
     await service.createTask(
-      { text: "use it", attachmentSetId, target: { kind: "agent", id: "writer", name: "A" } },
+      {
+        source: "operator",
+        text: "use it",
+        attachmentSetId,
+        target: { kind: "agent", id: "writer", name: "A" },
+      },
       undefined,
       undefined,
       undefined,
@@ -447,6 +465,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     ]);
     await service.createTask(
       {
+        source: "operator",
         text: "use it",
         attachmentSetId,
         target: { kind: "workflow", id: "release", name: "Release" },
@@ -473,7 +492,12 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       await attachmentStorage.save([{ originalname: "r.txt", size: 1, buffer: Buffer.from("y") }])
     ).attachmentSetId;
     await service.createTask(
-      { text: "keep", attachmentSetId: referenced, scheduledAt: Date.now() + 60_000 },
+      {
+        source: "operator",
+        text: "keep",
+        attachmentSetId: referenced,
+        scheduledAt: Date.now() + 60_000,
+      },
       undefined,
       undefined,
       undefined,
@@ -523,6 +547,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     it("removes the referenced note after the task is created", async () => {
       const remove = vi.fn(async () => true);
       const result = await withTodo({ remove }).createTask({
+        source: "operator",
         text: "do the thing",
         title: "Thing",
         todoId: "todo_abc",
@@ -534,6 +559,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     it("still creates the task when the note no longer exists", async () => {
       const remove = vi.fn(async () => false);
       const result = await withTodo({ remove }).createTask({
+        source: "operator",
         text: "do the thing",
         title: "Thing",
         todoId: "todo_gone",
@@ -548,6 +574,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
         throw new Error("disk full");
       });
       const result = await withTodo({ remove }, warn).createTask({
+        source: "operator",
         text: "do the thing",
         title: "Thing",
         todoId: "todo_abc",
@@ -558,7 +585,11 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
 
     it("never touches the store without a todoId", async () => {
       const remove = vi.fn(async () => true);
-      await withTodo({ remove }).createTask({ text: "do the thing", title: "Thing" });
+      await withTodo({ remove }).createTask({
+        source: "operator",
+        text: "do the thing",
+        title: "Thing",
+      });
       expect(remove).not.toHaveBeenCalled();
     });
   });
@@ -624,6 +655,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     // N1: naming a workflow/agent is a hard override — the named unit runs and the
     // classifier is never consulted, so an explicit run is fully deterministic.
     const result = await service.createTask({
+      source: "operator",
       text: "run exactly this",
       title: "Direct",
       target: { kind: "workflow", id: "release", name: "Release" },
@@ -650,7 +682,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     // The interactive (dialog) path: `background` defers classify + spawn so the
     // submit returns at once with a `pending` task to redirect to.
     const result = await service.createTask(
-      { text: "do the thing", title: "Thing" },
+      { source: "operator", text: "do the thing", title: "Thing" },
       undefined,
       undefined,
       undefined,
@@ -688,7 +720,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
   it("background path: a dispatch with nothing to route to flips the pending task to failed (never silent)", async () => {
     classifier.classify.mockResolvedValueOnce(null); // empty catalog
     const result = await service.createTask(
-      { text: "do the thing", title: "Thing" },
+      { source: "operator", text: "do the thing", title: "Thing" },
       undefined,
       undefined,
       undefined,
@@ -727,7 +759,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
   });
 
   it("fast path: a terminal agent run writes outcome done + last log line as summary", async () => {
-    const result = await service.createTask({ text: "do" });
+    const result = await service.createTask({ source: "operator", text: "do" });
     if (result.outcome !== "dispatched") throw new Error("expected dispatched");
 
     agentListener?.(agentRun({ status: "done", taskId: result.task.id }));
@@ -738,7 +770,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
   });
 
   it("maps an interrupted agent run to outcome error", async () => {
-    const result = await service.createTask({ text: "do" });
+    const result = await service.createTask({ source: "operator", text: "do" });
     if (result.outcome !== "dispatched") throw new Error("expected dispatched");
 
     agentListener?.(agentRun({ status: "interrupted", taskId: result.task.id }));
@@ -752,7 +784,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
   });
 
   it("names the rejected approval as the reason an interrupted agent run stopped", async () => {
-    const result = await service.createTask({ text: "do" });
+    const result = await service.createTask({ source: "operator", text: "do" });
     if (result.outcome !== "dispatched") throw new Error("expected dispatched");
     const run = agentRun({ status: "interrupted", taskId: result.task.id });
     fakeApprovals.list = vi.fn(async () => [
@@ -782,7 +814,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       matchedTerms: [],
       candidates: [{ kind: "workflow", id: "release", name: "Release" }],
     });
-    const result = await service.createTask({ text: "ship it" });
+    const result = await service.createTask({ source: "operator", text: "ship it" });
     if (result.outcome !== "dispatched") throw new Error("expected dispatched");
     expect(workflowRunner.start).toHaveBeenCalledWith(
       "release",
@@ -813,7 +845,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
   });
 
   it("non-terminal transitions write nothing", async () => {
-    const result = await service.createTask({ text: "do" });
+    const result = await service.createTask({ source: "operator", text: "do" });
     if (result.outcome !== "dispatched") throw new Error("expected dispatched");
     agentListener?.(agentRun({ status: "awaiting-approval", taskId: result.task.id }));
     await new Promise((r) => setTimeout(r, 30));
@@ -889,7 +921,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       nextOffset: 0,
       done: true,
     });
-    const result = await service.createTask({ text: "do" });
+    const result = await service.createTask({ source: "operator", text: "do" });
     if (result.outcome !== "dispatched") throw new Error("expected dispatched");
     agentListener?.(agentRun({ status: "done", taskId: result.task.id }));
     await vi.waitFor(async () => {
@@ -903,7 +935,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     agentRunner.ensureSummary = vi.fn(
       async () => "---\nstatus: done\n---\n\n## Summary\n\n- **Fixed** the DNS record.\n- More.\n",
     );
-    const result = await service.createTask({ text: "do" });
+    const result = await service.createTask({ source: "operator", text: "do" });
     if (result.outcome !== "dispatched") throw new Error("expected dispatched");
     agentListener?.(agentRun({ status: "done", taskId: result.task.id }));
     await vi.waitFor(async () => {
@@ -916,7 +948,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     agentRunner.ensureSummary = vi.fn(
       async () => "---\nstatus: done\n---\n\n## Summary\n\n_No run summary was written._\n",
     );
-    const result = await service.createTask({ text: "do" });
+    const result = await service.createTask({ source: "operator", text: "do" });
     if (result.outcome !== "dispatched") throw new Error("expected dispatched");
     agentListener?.(agentRun({ status: "done", taskId: result.task.id }));
     await vi.waitFor(async () => {
@@ -929,7 +961,11 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
 
   it("defers an immediate create to the window reset when the usage window is exhausted", async () => {
     fakeLimits.windowExhausted.mockResolvedValue({ exhausted: true, resumeAt: RESET_AT });
-    const result = await service.createTask({ text: "do the thing", title: "Thing" });
+    const result = await service.createTask({
+      source: "operator",
+      text: "do the thing",
+      title: "Thing",
+    });
     // The task parks as a scheduled (window-deferred) task — never dispatched.
     expect(result.outcome).toBe("scheduled");
     if (result.outcome !== "scheduled") return;
@@ -948,18 +984,21 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       { id: "ca", name: "CA", engine: "opencode", engineModel: "claude-agent/haiku" },
     ]);
     const oc = await service.createTask({
+      source: "operator",
       text: "do",
       target: { kind: "agent", id: "oc", name: "OC" },
     });
     expect(oc.outcome).toBe("dispatched");
     // A claude-bound target in the same state still defers.
     const cl = await service.createTask({
+      source: "operator",
       text: "do",
       target: { kind: "agent", id: "cl", name: "CL" },
     });
     expect(cl.outcome).toBe("scheduled");
     // opencode's claude-agent provider spends the same Claude subscription (A18).
     const ca = await service.createTask({
+      source: "operator",
       text: "do",
       target: { kind: "agent", id: "ca", name: "CA" },
     });
@@ -995,11 +1034,19 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       { id: "oc", name: "OC", engine: "opencode", engineModel: "opencode/big-pickle" },
       { id: "cl", name: "CL" },
     ]);
-    await service.createTask({ text: "do", target: { kind: "agent", id: "oc", name: "OC" } });
+    await service.createTask({
+      source: "operator",
+      text: "do",
+      target: { kind: "agent", id: "oc", name: "OC" },
+    });
     expect(fakeBudget.check).toHaveBeenLastCalledWith(undefined, expect.any(Date), {
       offClaude: true,
     });
-    await service.createTask({ text: "do", target: { kind: "agent", id: "cl", name: "CL" } });
+    await service.createTask({
+      source: "operator",
+      text: "do",
+      target: { kind: "agent", id: "cl", name: "CL" },
+    });
     expect(fakeBudget.check).toHaveBeenLastCalledWith(undefined, expect.any(Date), {
       offClaude: false,
     });
@@ -1049,7 +1096,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
 
   it("a stale/headroom reading does NOT defer — the dispatch proceeds (fail-open)", async () => {
     fakeLimits.windowExhausted.mockResolvedValue({ exhausted: false, resumeAt: null });
-    const result = await service.createTask({ text: "do the thing" });
+    const result = await service.createTask({ source: "operator", text: "do the thing" });
     expect(result.outcome).toBe("dispatched");
     expect(agentRunner.start).toHaveBeenCalled();
   });
@@ -1058,7 +1105,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     // Force both over-budget AND exhausted: the limit guard wins (decision 4), so the
     // task defers (scheduled) rather than holding behind a spend-past-cap approval.
     fakeLimits.windowExhausted.mockResolvedValue({ exhausted: true, resumeAt: RESET_AT });
-    const result = await service.createTask({ text: "do" });
+    const result = await service.createTask({ source: "operator", text: "do" });
     expect(result.outcome).toBe("scheduled");
     if (result.outcome !== "scheduled") return;
     expect(result.task.deferredReason).toBe("limit");
@@ -1068,7 +1115,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
   it("re-defers a fired scheduled task that is still window-exhausted at tick time", async () => {
     // A previously window-deferred task comes due; the tick re-runs the guard.
     fakeLimits.windowExhausted.mockResolvedValue({ exhausted: true, resumeAt: RESET_AT });
-    const created = await service.createTask({ text: "do" });
+    const created = await service.createTask({ source: "operator", text: "do" });
     if (created.outcome !== "scheduled") throw new Error("expected scheduled");
     const id = created.task.id;
     // Make it due, then tick — still exhausted → re-deferred with a bumped counter.
@@ -1199,7 +1246,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       detail: "daily cost cap reached ($12.00/$10.00)",
       metrics: { costUsd: 12, capUsd: 10 },
     });
-    const result = await service.createTask({ text: "do the thing" });
+    const result = await service.createTask({ source: "operator", text: "do the thing" });
     expect(result.outcome).toBe("scheduled");
     expect(fakeGates.evaluate).toHaveBeenCalledWith(
       [],
@@ -1216,7 +1263,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       over: "project-daily",
       detail: "daily run cap reached (2/2)",
     });
-    await service.createTask({ text: "do the thing" });
+    await service.createTask({ source: "operator", text: "do the thing" });
     expect(fakeGates.evaluate).toHaveBeenCalledWith(
       [],
       expect.objectContaining({ action: "spend-past-cap" }),
@@ -1244,6 +1291,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     it("1 owned workflow → direct dispatch, the classifier is NEVER called", async () => {
       workflowsStore.list.mockResolvedValue([workflowDef("delivery", "Delivery")]);
       const result = await service.createTask({
+        source: "operator",
         text: "ship it",
         title: "Ship",
         target: { kind: "department", id: "dev", name: "Dev" },
@@ -1291,6 +1339,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
         paths: [],
       });
       const result = await service.createTask({
+        source: "operator",
         text: "spec out the new feature",
         title: "Spec",
         target: { kind: "department", id: "dev", name: "Dev" },
@@ -1335,6 +1384,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
         paths: [],
       });
       const result = await service.createTask({
+        source: "operator",
         text: "xyzzy — no signal",
         title: "T",
         target: { kind: "department", id: "dev", name: "Dev" },
@@ -1358,6 +1408,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       workflowsStore.list.mockResolvedValue([]);
       await expect(
         service.createTask({
+          source: "operator",
           text: "do anything",
           title: "T",
           target: { kind: "department", id: "dev", name: "Dev" },
@@ -1376,6 +1427,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       // incapable of falling through to the undirected top-level classify().
       workflowsStore.list.mockResolvedValue([workflowDef("delivery", "Delivery")]);
       await service.createTask({
+        source: "operator",
         text: "ship it",
         title: "Ship",
         target: { kind: "department", id: "dev", name: "Dev" },
@@ -1408,6 +1460,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       workflowsStore.list.mockResolvedValue([]);
       agentsStore.listActive.mockResolvedValue([agentDef("coder", "Coder")]);
       const result = await service.createTask({
+        source: "operator",
         text: "fix the bug",
         title: "Fix",
         target: { kind: "department", id: "dev", name: "Dev" },
@@ -1444,6 +1497,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
         paths: [],
       });
       const result = await service.createTask({
+        source: "operator",
         text: "fix a small bug",
         title: "Fix",
         target: { kind: "department", id: "dev", name: "Dev" },
@@ -1471,6 +1525,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
 
   it("an explicit legacy agent id runs as its generic agent with the old id's skill", async () => {
     const result = await service.createTask({
+      source: "operator",
       text: "review it",
       title: "Review",
       target: { kind: "agent", id: "code-reviewer", name: "Reviewer", skills: ["tdd"] },
@@ -1522,6 +1577,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       workflowsStore.list.mockResolvedValue([workflowDef("delivery", "Delivery")]);
       agentsStore.listActive.mockResolvedValue([agentDef("documentation-engineer", "Docs")]);
       const result = await service.createTask({
+        source: "operator",
         text: "Monorepo & CLI skeleton — set up pnpm workspaces + Turborepo",
         title: "Skeleton",
         target: { kind: "department", id: "dev", name: "Dev" },
@@ -1560,6 +1616,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
         paths: [],
       });
       await service.createTask({
+        source: "operator",
         text: "prove the dev-loop mechanism on a real shop",
         title: "Spike",
         target: { kind: "department", id: "dev", name: "Dev" },
@@ -1584,6 +1641,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       ]);
       agentsStore.listActive.mockResolvedValue([]);
       await service.createTask({
+        source: "operator",
         text: "implement it",
         title: "Impl",
         target: { kind: "department", id: "dev", name: "Dev" },
@@ -1622,6 +1680,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
         paths: [],
       });
       await service.createTask({
+        source: "operator",
         text: "Monorepo skeleton\n\n---\nZIBBY ROADMAP CONTEXT (system-generated …)\nEpic: Phase 0",
         routingText: "Monorepo skeleton",
         title: "Skeleton",
@@ -1669,6 +1728,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
         leg: "scorer",
       });
       const result = await service.createTask({
+        source: "operator",
         text: "set up the monorepo skeleton",
         title: "Skeleton",
         output: { type: "pr" },
@@ -1693,6 +1753,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       workflowsStore.list.mockResolvedValue([]);
       agentsStore.listActive.mockResolvedValue([agentDef("documentation-engineer", "Docs")]);
       const result = await service.createTask({
+        source: "operator",
         text: "write the API guide",
         title: "Docs",
         target: { kind: "department", id: "dev", name: "Dev" },
@@ -1725,7 +1786,10 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
         matchedTerms: [],
         candidates: [],
       });
-      const result = await service.createTask({ text: "ship the delivery workflow" });
+      const result = await service.createTask({
+        source: "operator",
+        text: "ship the delivery workflow",
+      });
       expect(result.outcome).toBe("dispatched");
       if (result.outcome !== "dispatched") return;
       // A non-empty roster with exactly one owned workflow resolves directly — the
@@ -1760,7 +1824,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
         matchedTerms: [],
         candidates: [],
       });
-      const result = await service.createTask({ text: "ship something" });
+      const result = await service.createTask({ source: "operator", text: "ship something" });
       expect(result.outcome).toBe("dispatched");
       if (result.outcome !== "dispatched") return;
       expect(classifier.classifyWithinDepartment).not.toHaveBeenCalled();
@@ -1802,7 +1866,10 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
         matchedTerms: ["ship"],
         candidates: [],
       });
-      const result = await service.createTask({ text: "ship the delivery workflow" });
+      const result = await service.createTask({
+        source: "operator",
+        text: "ship the delivery workflow",
+      });
       expect(result.outcome).toBe("dispatched");
       if (result.outcome !== "dispatched") return;
       expect(result.task.classification?.stage1).toEqual({
@@ -1831,7 +1898,10 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
         matchedTerms: ["ship"],
         candidates: [],
       });
-      const result = await service.createTask({ text: "ship the delivery workflow" });
+      const result = await service.createTask({
+        source: "operator",
+        text: "ship the delivery workflow",
+      });
       expect(result.outcome).toBe("dispatched");
       if (result.outcome !== "dispatched") return;
       expect(result.task.classification?.stage1).toEqual({
@@ -1849,6 +1919,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
 
     it("an explicit target (bypasses classify entirely) persists NO classification trace", async () => {
       const result = await service.createTask({
+        source: "operator",
         text: "write it",
         target: { kind: "agent", id: "writer", name: "Writer" },
       });
@@ -2510,6 +2581,7 @@ describe("Task 3b — concurrent terminal handlers must not double-open a PR (fi
 
   it("two concurrent terminal handlers for the same task open the PR exactly once", async () => {
     const result = await service.createTask({
+      source: "operator",
       text: "ship the fix",
       title: "Fix",
       output: { type: "pr" },
@@ -2696,8 +2768,20 @@ describe("Task 3c — project-capacity lock closes the budget check→record rac
     makeService({ id: PROJECT_ID, name: "Proj" }, 1);
 
     const [a, b] = await Promise.all([
-      service.createTask({ text: "do A", title: "A" }, undefined, PROJECT_ID, undefined, true),
-      service.createTask({ text: "do B", title: "B" }, undefined, PROJECT_ID, undefined, true),
+      service.createTask(
+        { source: "operator", text: "do A", title: "A" },
+        undefined,
+        PROJECT_ID,
+        undefined,
+        true,
+      ),
+      service.createTask(
+        { source: "operator", text: "do B", title: "B" },
+        undefined,
+        PROJECT_ID,
+        undefined,
+        true,
+      ),
     ]);
     // The interactive path always returns fast, whichever way the race resolves —
     // proof neither call blocked on the other's real dispatch.
@@ -2741,8 +2825,8 @@ describe("Task 3c — project-capacity lock closes the budget check→record rac
     makeService({ id: PROJECT_ID, name: "Proj" }, 1);
 
     const [a, b] = await Promise.all([
-      service.createTask({ text: "do A", title: "A" }, undefined, PROJECT_ID),
-      service.createTask({ text: "do B", title: "B" }, undefined, PROJECT_ID),
+      service.createTask({ source: "operator", text: "do A", title: "A" }, undefined, PROJECT_ID),
+      service.createTask({ source: "operator", text: "do B", title: "B" }, undefined, PROJECT_ID),
     ]);
     const outcomes = [a.outcome, b.outcome].sort();
     expect(outcomes).toEqual(["dispatched", "scheduled"]);
@@ -2774,7 +2858,7 @@ describe("Task 3c — project-capacity lock closes the budget check→record rac
     const results = await Promise.all(
       Array.from({ length: N }, (_, i) =>
         service.createTask(
-          { text: `do ${i}`, title: `T${i}` },
+          { source: "operator", text: `do ${i}`, title: `T${i}` },
           undefined,
           PROJECT_ID,
           undefined,
@@ -2818,7 +2902,7 @@ describe("Task 3c — project-capacity lock closes the budget check→record rac
       detail: "daily run cap reached",
     });
     const r = await service.createTask(
-      { text: "now", title: "now", immediate: true },
+      { source: "operator", text: "now", title: "now", immediate: true },
       undefined,
       PROJECT_ID,
     );
@@ -3152,14 +3236,24 @@ describe("run slots (global + per-project cap)", () => {
     projectId?: string,
     target?: TaskTarget,
   ): Promise<string> {
-    const result = await service.createTask({ text, title: text }, undefined, projectId, target);
+    const result = await service.createTask(
+      { source: "operator", text, title: text },
+      undefined,
+      projectId,
+      target,
+    );
     if (result.outcome !== "dispatched") throw new Error(`expected dispatched: ${result.outcome}`);
     return result.runRef;
   }
 
   /** Create a task and assert it queued; returns its task id. */
   async function queued(text: string, projectId?: string, target?: TaskTarget): Promise<string> {
-    const result = await service.createTask({ text, title: text }, undefined, projectId, target);
+    const result = await service.createTask(
+      { source: "operator", text, title: text },
+      undefined,
+      projectId,
+      target,
+    );
     if (result.outcome !== "scheduled") throw new Error(`expected queued: ${result.outcome}`);
     expect(result.task.status).toBe("queued");
     return result.task.id;
@@ -3222,7 +3316,7 @@ describe("run slots (global + per-project cap)", () => {
     makeService(1);
     await dispatched("do A");
     const r = await service.createTask(
-      { text: "now", title: "now", immediate: true },
+      { source: "operator", text: "now", title: "now", immediate: true },
       undefined,
       undefined,
       undefined,
@@ -3236,10 +3330,23 @@ describe("run slots (global + per-project cap)", () => {
 
   it("an immediate run does not take the slot a normal task needs", async () => {
     makeService(1);
-    const r = await service.createTask({ text: "now", title: "now", immediate: true });
+    const r = await service.createTask({
+      source: "operator",
+      text: "now",
+      title: "now",
+      immediate: true,
+    });
     expect(r.outcome).toBe("dispatched");
     expect(slots.inUse()).toBe(0);
     await dispatched("do B"); // the cap of 1 is still free
+  });
+
+  it("refuses a task without a source: every creator stamps its own", async () => {
+    makeService();
+    await expect(
+      service.createTask({ text: "who made me?", title: "x" } as unknown as ServerCreateTaskInput),
+    ).rejects.toThrow(/source/);
+    expect(agentRunner.start).not.toHaveBeenCalled();
   });
 
   it("an automation-sourced task does not count toward the run-slot cap (todo-11)", async () => {
@@ -3281,7 +3388,7 @@ describe("run slots (global + per-project cap)", () => {
     const text = "tidy up proj_B notes";
     const none = await service.createTask({ text, title: text, source: "goal" }, undefined, null);
     expect((await storage.get(none.task.id)).projectId).toBeUndefined();
-    const matched = await service.createTask({ text, title: text });
+    const matched = await service.createTask({ source: "operator", text, title: text });
     expect((await storage.get(matched.task.id)).projectId).toBe("proj_B");
   });
 
@@ -3289,7 +3396,7 @@ describe("run slots (global + per-project cap)", () => {
     makeService(1000, { proj_A: 1 });
     await dispatched("do A", "proj_A");
     const r = await service.createTask(
-      { text: "now", title: "now", immediate: true },
+      { source: "operator", text: "now", title: "now", immediate: true },
       undefined,
       "proj_A",
     );
@@ -3380,7 +3487,7 @@ describe("run slots (global + per-project cap)", () => {
     it("an immediate (uncounted) run keeps nothing to give back", async () => {
       makeService(1);
       const r = await service.createTask(
-        { text: "now", title: "now", immediate: true },
+        { source: "operator", text: "now", title: "now", immediate: true },
         undefined,
         undefined,
         RELEASE,
@@ -3493,9 +3600,9 @@ describe("run slots (global + per-project cap)", () => {
     it("a second agent task needing the same browser queues (slot-less) until the first run ends", async () => {
       const locks = withLocks();
       makeLockedService(locks, ["mcp__playwright-mw__*"]);
-      const a = await service.createTask({ text: "one", title: "one" });
+      const a = await service.createTask({ source: "operator", text: "one", title: "one" });
       if (a.outcome !== "dispatched") throw new Error(`expected dispatched: ${a.outcome}`);
-      const b = await service.createTask({ text: "two", title: "two" });
+      const b = await service.createTask({ source: "operator", text: "two", title: "two" });
       expect(b.outcome).toBe("scheduled");
       expect(slots.inUse()).toBe(1); // the waiting task holds no slot
 
@@ -3510,7 +3617,9 @@ describe("run slots (global + per-project cap)", () => {
       const locks = withLocks();
       makeLockedService(locks, ["mcp__playwright-mw__*"]);
       agentRunner.start.mockRejectedValueOnce(new Error("preflight failed"));
-      await expect(service.createTask({ text: "one", title: "one" })).rejects.toThrow("preflight");
+      await expect(
+        service.createTask({ source: "operator", text: "one", title: "one" }),
+      ).rejects.toThrow("preflight");
       expect(locks.isFree(["playwright-mw"])).toBe(true);
       expect(slots.inUse()).toBe(0);
     });
@@ -3518,8 +3627,8 @@ describe("run slots (global + per-project cap)", () => {
     it("agents without an exclusive server are not serialised", async () => {
       const locks = withLocks();
       makeLockedService(locks, ["Read"]);
-      const a = await service.createTask({ text: "one", title: "one" });
-      const b = await service.createTask({ text: "two", title: "two" });
+      const a = await service.createTask({ source: "operator", text: "one", title: "one" });
+      const b = await service.createTask({ source: "operator", text: "two", title: "two" });
       expect([a.outcome, b.outcome]).toEqual(["dispatched", "dispatched"]);
     });
   });
@@ -3543,7 +3652,9 @@ describe("run slots (global + per-project cap)", () => {
   it("a spawn that throws gives back the slot", async () => {
     makeService(1);
     agentRunner.start.mockRejectedValueOnce(new Error("preflight failed"));
-    await expect(service.createTask({ text: "do A", title: "A" })).rejects.toThrow("preflight");
+    await expect(
+      service.createTask({ source: "operator", text: "do A", title: "A" }),
+    ).rejects.toThrow("preflight");
     expect(slots.inUse()).toBe(0);
   });
 
@@ -3596,7 +3707,7 @@ describe("run slots (global + per-project cap)", () => {
     it("an operator continue of an immediate task takes a slot: it queues past a full cap", async () => {
       makeService(1);
       const r = await service.createTask(
-        { text: "do A", title: "do A", immediate: true },
+        { source: "operator", text: "do A", title: "do A", immediate: true },
         undefined,
         undefined,
         RELEASE,

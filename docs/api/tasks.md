@@ -74,9 +74,9 @@ Body: {
                                # of re-classifying). An agent target may carry
                                # skills?: SkillId[] (max 8) — injected into the
                                # run's task in order (see agents-runs.md)
-  source?: TaskSource          # ZB-04a / O-18: who created this task. Only "operator" /
-                               # "department" are client-settable (and only meaningfully —
-                               # the other legs stamp it server-side, see below); absent
+  source?: "operator" | "department"  # ZB-04a / O-18: who created this task. Only these
+                               # two are client-settable (any other value is a 400; the
+                               # other legs stamp it server-side, see below); absent
                                # defaults to "operator", or "department" when the target
                                # is an explicit @department mention.
   immediate?: boolean          # Operator-set (quick action "Run immediately"), and forced on
@@ -761,22 +761,38 @@ by `attachmentSetId` server-side, so the composer keeps ONE pending set per draf
 
 A `ScheduledTask` carries four additive, server-derived fields, plus the operator-set `immediate` (`parentTaskId` and `chain` are legacy: they still parse read-only but nothing writes them any more) —
 
-| Field          | Set by                                                                                                                                                                                                                                                                  |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `parentTaskId` | Legacy (chains removed): the chain step's parent task id. Parses read-only; no longer written.                                                                                                                                                                          |
-| `chain`        | Legacy (chains removed): `{ id, step }`. Parses read-only; no longer written.                                                                                                                                                                                           |
-| `source`       | O-18: who created the task — `operator` \| `department` \| `channel` \| `automation` \| `goal` (legacy values `chain` / `handoff` still parse). Stamped once, at creation (never re-derived).                                                                           |
-| `department`   | O-06: the department that owns the DISPATCHED unit. Stamped at dispatch time (not creation — a scheduled/held/queued task has no resolved unit yet), from the classifier's stage-1 verdict or an explicit `@department` target.                                         |
-| `immediate`    | Quick-action "Run immediately": persisted only when `true` (absent otherwise). Operator-set via `CreateTaskInput.immediate`; the only server-side setter is the automation leg (`source: "automation"`), never goal tasks. The run takes no run slot (see "Run slots"). |
+| Field          | Set by                                                                                                                                                                                                                                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `parentTaskId` | Legacy (chains removed): the chain step's parent task id. Parses read-only; no longer written.                                                                                                                                                                                   |
+| `chain`        | Legacy (chains removed): `{ id, step }`. Parses read-only; no longer written.                                                                                                                                                                                                    |
+| `source`       | O-18: who created the task — `operator` \| `department` \| `channel` \| `automation` \| `goal` \| `inbox` \| `monitor` \| `project-ci` \| `project-health` \| `roadmap` \| `chat` (legacy values `chain` / `handoff` still parse). Stamped once, at creation (never re-derived). |
+| `department`   | O-06: the department that owns the DISPATCHED unit. Stamped at dispatch time (not creation — a scheduled/held/queued task has no resolved unit yet), from the classifier's stage-1 verdict or an explicit `@department` target.                                                  |
+| `immediate`    | Quick-action "Run immediately": persisted only when `true` (absent otherwise). Operator-set via `CreateTaskInput.immediate`; the only server-side setter is the automation leg (`source: "automation"`), never goal tasks. The run takes no run slot (see "Run slots").          |
 
-**Source stamping per creation leg** — `source` is server-derived, never client-asserted for
-the automatic legs (Law 4):
+**Source stamping per creation leg** — every creator stamps its own `source`;
+`TaskSchedulerService.createTask` throws on a task without one (`ServerCreateTaskInput.source`
+is required). Over `POST /api/tasks` a client may only send `operator` / `department`
+(`ClientTaskSourceSchema`; any other value is a 400), so it can never claim a server leg (Law 4):
 
-| Leg                                         | `source`                                                                            |
-| ------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `POST /api/tasks` from the New Task dialog  | `operator` (or `department`, when the input names an explicit `@department` target) |
-| Channel triage (`ChannelTriageFlowService`) | `channel`                                                                           |
-| The automations scheduler (`case "task"`)   | `automation`                                                                        |
+| Leg                                                                                  | `source`                                                                            |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `POST /api/tasks` from the New Task dialog (`TasksController`)                       | `operator` (or `department`, when the input names an explicit `@department` target) |
+| Run re-run / handover (`TaskRunsService`, the operator's click)                      | `operator` / `department` as above — never the original task's source               |
+| Channel triage (`ChannelTriageFlowService`)                                          | `channel`                                                                           |
+| The automations scheduler (`case "task"`)                                            | `automation`                                                                        |
+| The goal engine (`start-task`, `run-loop`)                                           | `goal`                                                                              |
+| PR inbox actions (review, address comments, fix CI, CI triage, rebase, stack update) | `inbox`                                                                             |
+| Monitor watcher (`MonitorWatcherService`)                                            | `monitor`                                                                           |
+| Project CI watcher (`ProjectCiService`)                                              | `project-ci`                                                                        |
+| Project health watcher (`ProjectHealthWatcherService`)                               | `project-health`                                                                    |
+| Roadmap gate and decomposition                                                       | `roadmap`                                                                           |
+| The operator chat's `create_task` tool (`ChatToolsService`)                          | `chat` (also for an `@department` mention)                                          |
+
+Only `automation` forces `immediate`; the `manual` flag on `task-created` stays limited to the
+dialog path with `operator` / `department`. Tasks stored before this change are not
+re-attributed: the scheduler used to default an absent source to `operator`, so older inbox,
+monitor, project-CI/health, roadmap and chat tasks are stored as `operator` (and
+`?source=inbox` does not list them); very old ones may have none.
 
 **`TaskParentsService`** (`apps/api/src/tasks/task-parents.service.ts`) serves all three reads
 off `ScheduledTasksStorageService`'s existing full listing — no separate index:

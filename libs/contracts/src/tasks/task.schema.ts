@@ -570,6 +570,18 @@ export type ScheduledTaskStatus = z.infer<typeof ScheduledTaskStatusSchema>;
  *  - `automation` — the automations `SchedulerService`'s `task` job kind.
  *  - `handoff`    — LEGACY (read-only): the retired handoff engine's dispatch.
  *  - `goal`       — the goal engine's `start-task` / `run-loop` (stamps `goalId`).
+ *  - `inbox`      — a PR-inbox action (review, address comments, fix CI, CI triage,
+ *                    rebase, stack update).
+ *  - `monitor`    — a monitor watcher's fix task.
+ *  - `project-ci` — the project CI watcher's red-run task.
+ *  - `project-health` — the project health watcher's task.
+ *  - `roadmap`    — the roadmap gate / decomposition.
+ *  - `chat`       — the operator chat's `create_task` tool.
+ *
+ * Only `operator` / `department` may come over `POST /api/tasks` ({@link ClientTaskSourceSchema});
+ * every other leg is stamped by its creator, and `TaskSchedulerService.createTask` refuses a
+ * task without one. Older tasks are not re-attributed: the scheduler used to default an
+ * absent source to `operator`, so earlier server-made tasks are stored as `operator`.
  */
 export const TaskSourceSchema = z.enum([
   "operator",
@@ -579,8 +591,17 @@ export const TaskSourceSchema = z.enum([
   "automation",
   "handoff",
   "goal",
+  "inbox",
+  "monitor",
+  "project-ci",
+  "project-health",
+  "roadmap",
+  "chat",
 ]);
 export type TaskSource = z.infer<typeof TaskSourceSchema>;
+
+/** The sources a client may claim on `POST /api/tasks` (Law 4: the rest are server-stamped). */
+export const ClientTaskSourceSchema = TaskSourceSchema.extract(["operator", "department"]);
 
 /**
  * The structured result of a task whose output opened a PR — the reference the run
@@ -1195,12 +1216,12 @@ export const CreateTaskInputSchema = z.object({
    */
   toolGrants: z.array(z.string()).optional(),
   /**
-   * O-18 — the creator's own source stamp (see {@link TaskSourceSchema}). Set by
-   * the server-side creators (channel triage, automations); absent from every operator-facing caller, which
-   * `TaskSchedulerService.createTask` then resolves itself (`operator`, or
-   * `department` for an explicit `@department` target).
+   * O-18 — the client's own source claim: only `operator` / `department`
+   * ({@link ClientTaskSourceSchema}); absent = `TasksController` stamps `operator`, or
+   * `department` for an explicit `@department` target. Server-side creators stamp their
+   * own (wider) source through the scheduler's server input, never through this schema.
    */
-  source: TaskSourceSchema.exclude(["chain", "handoff"]).optional(),
+  source: ClientTaskSourceSchema.optional(),
   /**
    * Run past the concurrency cap (no run slot). Budget, limits and gates still apply.
    * Operator-set; also forced on server-side for every `source: "automation"` task

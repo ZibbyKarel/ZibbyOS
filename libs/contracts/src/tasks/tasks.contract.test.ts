@@ -455,6 +455,31 @@ describe("ZB-04a — parentTaskId / chain / source / department stamps", () => {
     expect(CreateTaskInputSchema.safeParse({ text: "x", source: "handoff" }).success).toBe(false);
   });
 
+  it("a client may claim only operator/department; every server-side source is refused on the wire", () => {
+    for (const source of ["operator", "department"]) {
+      expect(CreateTaskInputSchema.safeParse({ text: "x", source }).success).toBe(true);
+    }
+    for (const source of [
+      "automation",
+      "channel",
+      "goal",
+      "inbox",
+      "monitor",
+      "project-ci",
+      "project-health",
+      "roadmap",
+      "chat",
+    ]) {
+      expect(CreateTaskInputSchema.safeParse({ text: "x", source }).success).toBe(false);
+    }
+  });
+
+  it("stores every server-side source", () => {
+    for (const source of ["inbox", "monitor", "project-ci", "project-health", "roadmap", "chat"]) {
+      expect(ScheduledTaskSchema.safeParse({ ...base, source }).success).toBe(true);
+    }
+  });
+
   it("a stored legacy task with a chain target still parses (target reads as absent)", () => {
     const parsed = ScheduledTaskSchema.safeParse({
       ...base,

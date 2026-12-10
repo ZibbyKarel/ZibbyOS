@@ -156,6 +156,7 @@ export class InboxFixCiService {
     const title = input.title?.trim() ?? "";
     const result = await this.scheduler.createTask(
       {
+        source: "inbox",
         title: `Fix CI: ${ref}${title ? ` ${title}` : ""}`.slice(0, 200),
         text: fixCiTaskText(
           {

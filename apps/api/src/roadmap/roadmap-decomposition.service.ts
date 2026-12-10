@@ -127,6 +127,7 @@ export class RoadmapDecompositionService {
     const text = buildDecompositionTaskText(epic);
     const result = await this.taskScheduler.createTask(
       {
+        source: "roadmap",
         title: `Rozfázovat epik: ${epic.name}`.slice(0, 200),
         text,
         paths: [project.path],

@@ -119,6 +119,7 @@ export class ChatToolsService {
     const result: CreateTaskResult = await this.scheduler.createTask(
       {
         text: input.text,
+        source: "chat",
         ...(input.paths && input.paths.length > 0 ? { paths: input.paths } : {}),
         ...(input.attachmentSetId ? { attachmentSetId: input.attachmentSetId } : {}),
       },

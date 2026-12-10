@@ -249,6 +249,7 @@ export class ProjectHealthWatcherService
     try {
       const result = await this.scheduler.createTask(
         {
+          source: "project-health",
           title: `Health check failing: ${project.name}`,
           text: analysisText(project.name, status),
           paths: [],

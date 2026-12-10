@@ -241,6 +241,7 @@ export class MonitorWatcherService
     try {
       const result = await this.scheduler.createTask(
         {
+          source: "monitor",
           title: event.title,
           text: `${event.title}\n\n${event.detail}\n${event.url ? `\nRun: ${event.url}\n` : ""}\n${INSTRUCTION[event.kind]}`,
           paths: [],

@@ -1,3 +1,4 @@
+import type { ScheduledTask } from "@zibby/contracts";
 import { describe, expect, it } from "vitest";
 import { approvalOrigin, formatWaited, parseApprovalDetail, sourceLinkKind } from "./approval";
 
@@ -139,6 +140,17 @@ describe("approvalOrigin", () => {
         { source: "operator", roadmapItemId: "r1" },
       ),
     ).toMatchObject({ origin: "roadmap" });
+  });
+
+  it("server-stamped task sources are never shown as the operator's", () => {
+    const of = (source: NonNullable<ScheduledTask["source"]>) =>
+      approvalOrigin({ kind: "task", runId: "t1", detail: "" }, { source }).origin;
+    expect(of("chat")).toBe("chat");
+    expect(of("roadmap")).toBe("roadmap");
+    expect(of("inbox")).toBe("pr-review");
+    for (const s of ["monitor", "project-ci", "project-health"] as const) {
+      expect(of(s)).toBe("system");
+    }
   });
 
   it("a triage-filed Jira issue is a channel origin with its external link; by hand it is manual", () => {

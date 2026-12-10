@@ -167,6 +167,7 @@ export class ProjectCiService {
     const repo = repoOf(ci);
     const result = await this.scheduler.createTask(
       {
+        source: "project-ci",
         title: `${FIX_TITLE}: ${repo}@${ci.branch ?? "?"}`.slice(0, 200),
         text: fixBaseCiText(ci),
         output: { type: "pr" },

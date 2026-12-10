@@ -284,6 +284,22 @@ describe("Tasks API (e2e)", () => {
     expect(firedEarly).not.toContain(res.body.task.id);
   });
 
+  it("a client cannot claim a server-side source (400); an unstamped create is the operator's", async () => {
+    await seedCatalog();
+    const scheduledAt = Date.now() + 60 * 60 * 1000;
+    for (const source of ["automation", "goal", "inbox", "chat"]) {
+      await request(app.getHttpServer())
+        .post(CREATE)
+        .send({ text: "x", scheduledAt, source })
+        .expect(400);
+    }
+    const plain = await request(app.getHttpServer())
+      .post(CREATE)
+      .send({ text: "plain", scheduledAt })
+      .expect(201);
+    expect(plain.body.task.source).toBe("operator");
+  });
+
   it("the scheduler tick fires a due task, dispatching its run", async () => {
     await seedCatalog();
     const scheduledAt = Date.now() + 60 * 60 * 1000;

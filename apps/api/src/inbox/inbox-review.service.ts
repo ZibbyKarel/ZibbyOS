@@ -273,6 +273,7 @@ export class InboxReviewService implements OnModuleInit {
       throw new ReviewOutOfScopeError(link.repo, input.number, scope);
     const result = await this.scheduler.createTask(
       {
+        source: "inbox",
         title:
           `${label}: ${link.repo}${link.kind === "gitlab" ? "!" : "#"}${input.number}${title ? ` ${title}` : ""}`.slice(
             0,

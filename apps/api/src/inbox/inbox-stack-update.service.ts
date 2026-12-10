@@ -64,6 +64,7 @@ export class InboxStackUpdateService {
     const ref = hostCli(link).ref(input.number);
     const result = await this.scheduler.createTask(
       {
+        source: "inbox",
         title: `Update stack: ${ref}${title ? ` ${title}` : ""}`.slice(0, 200),
         text: stackUpdateTaskText(
           {

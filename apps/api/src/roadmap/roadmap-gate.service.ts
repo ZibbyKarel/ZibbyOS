@@ -658,6 +658,7 @@ export class RoadmapGateService {
     }
     const result = await this.taskScheduler.createTask(
       {
+        source: "roadmap",
         title: override?.title ?? item.name,
         text,
         routingText,

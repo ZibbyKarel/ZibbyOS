@@ -44,7 +44,7 @@ import {
   ScheduledTaskNotFoundError,
   ScheduledTasksStorageService,
 } from "./scheduled-tasks.storage.service";
-import { TaskSchedulerService } from "./task-scheduler.service";
+import { TaskSchedulerService, operatorTaskSource } from "./task-scheduler.service";
 import { taskTargetId } from "./task-target";
 
 /** The unified run could not be resolved across any runner store (memory or disk). */
@@ -658,6 +658,9 @@ export class TaskRunsService {
         toolGrants: task.toolGrants,
         output: task.output,
         target: task.target,
+        // The operator's re-run click: never the original's source (an `automation` stamp
+        // would force `immediate` and skip the run-slot cap a re-run respects today).
+        source: operatorTaskSource(task.target),
       },
       undefined,
       task.projectId,
@@ -739,6 +742,8 @@ export class TaskRunsService {
         toolGrants: task?.toolGrants,
         output: task?.output,
         target: input.target,
+        // The operator's handover click (same reasoning as the re-run).
+        source: operatorTaskSource(input.target),
         ...(baseBranch ? { baseBranch } : {}),
       },
       undefined,

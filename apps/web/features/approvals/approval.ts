@@ -248,11 +248,22 @@ export function approvalOrigin(
       const s = task?.source;
       const origin: ApprovalOrigin = task?.roadmapItemId
         ? "roadmap"
-        : s === "department" || s === "channel" || s === "automation"
+        : s === "department" ||
+            s === "channel" ||
+            s === "automation" ||
+            s === "chat" ||
+            s === "roadmap"
           ? s
-          : s === "chain" || s === "handoff" || s === "goal"
-            ? "system"
-            : "operator";
+          : s === "inbox"
+            ? "pr-review"
+            : s === "chain" ||
+                s === "handoff" ||
+                s === "goal" ||
+                s === "monitor" ||
+                s === "project-ci" ||
+                s === "project-health"
+              ? "system"
+              : "operator";
       return { origin, href: `/work/tasks/${encodeURIComponent(a.runId)}`, ...url };
     }
     case "agent":

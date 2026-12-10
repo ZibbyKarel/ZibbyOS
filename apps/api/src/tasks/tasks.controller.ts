@@ -46,6 +46,7 @@ import {
   DepartmentEmptyRosterError,
   EmptyCatalogError,
   TaskSchedulerService,
+  operatorTaskSource,
 } from "./task-scheduler.service";
 
 const errors = makeErrorMapper("Scheduled task", {
@@ -246,7 +247,14 @@ export class TasksController {
           // mapping is kept for the non-background server callers that still throw.
           return {
             status: 201,
-            body: await this.scheduler.createTask(body, undefined, undefined, undefined, true),
+            // The wire only admits `operator` / `department` (Law 4); absent = the operator's.
+            body: await this.scheduler.createTask(
+              { ...body, source: body.source ?? operatorTaskSource(body.target) },
+              undefined,
+              undefined,
+              undefined,
+              true,
+            ),
           };
         } catch (error) {
           if (error instanceof EmptyCatalogError || error instanceof DepartmentEmptyRosterError) {

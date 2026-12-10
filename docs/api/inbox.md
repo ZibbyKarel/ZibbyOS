@@ -389,7 +389,8 @@ GitHub 401/403 → 422, GitHub 404 (unknown PR/thread) → 404.
 Only in `ready-to-merge`, behind the hold-to-confirm `HoldButton`. It calls the
 existing `POST /api/projects/:id/prs/:number/merge` with `{ method: "squash",
 deleteBranch: true }` (see `docs/api/projects.md`); the web invalidates the inbox PR
-query. Agents still can't merge (`floor-pr.merge: deny`).
+query. The route needs the operator token: a 401 shows the operator-token notice under the
+button. Agents still can't merge (`floor-pr.merge: deny`).
 
 ## Refresh after a PR gate decision (todo-2)
 

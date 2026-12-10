@@ -179,6 +179,7 @@ export class InboxCiTriageService {
     const title = input.title?.trim() ?? "";
     const result = await this.scheduler.createTask(
       {
+        source: "inbox",
         title: `CI triage: ${ref}${title ? ` ${title}` : ""}`.slice(0, 200),
         text: ciTriageTaskText(
           {

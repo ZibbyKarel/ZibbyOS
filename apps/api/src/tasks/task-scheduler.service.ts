@@ -20,6 +20,7 @@ import type {
   ScheduledTask,
   TaskOutcome,
   TaskOutput,
+  TaskSource,
   TaskTarget,
   Workflow,
   WorkflowRun,
@@ -82,9 +83,18 @@ import { isPrimaryInstance } from "../shared/instance-role";
 /** A create input with its attachment set resolved once (Task 6 — resolve, then thread). */
 /**
  * A create input as server-side callers may pass it: the public contract plus
- * `baseBranch` (todo-8 handover — the zod contract strips it from any client body).
+ * `baseBranch` (todo-8 handover — the zod contract strips it from any client body), with
+ * `source` REQUIRED and widened to every live leg: each creator stamps its own (O-18).
  */
-export type ServerCreateTaskInput = CreateTaskInput & { baseBranch?: string };
+export type ServerCreateTaskInput = Omit<CreateTaskInput, "source"> & {
+  baseBranch?: string;
+  source: Exclude<TaskSource, "chain" | "handoff">;
+};
+
+/** The operator's own task: `department` for an explicit `@department` target, else `operator`. */
+export function operatorTaskSource(target: TaskTarget | undefined): "operator" | "department" {
+  return target?.kind === "department" ? "department" : "operator";
+}
 type CreateTaskInputResolved = ServerCreateTaskInput & { attachments: Attachment[] };
 
 /** A dispatch that started a run. */
@@ -449,6 +459,7 @@ export class TaskSchedulerService
      */
     background = false,
   ): Promise<CreateTaskResult> {
+    if (!input.source) throw new Error("createTask: the creator must stamp a task source (O-18)");
     const result = await this.createTaskInner(
       input,
       now,
@@ -517,11 +528,8 @@ export class TaskSchedulerService
             input.output,
           )
         : rawTarget;
-    // O-18 — resolve the creator's source stamp when the caller didn't already
-    // supply one (channel/automation stamp their own): the explicit
-    // `@department` target legs here, everything else is the operator.
-    resolvedInput.source =
-      input.source ?? (rawTarget?.kind === "department" ? "department" : "operator");
+    // O-18 — every creator stamps its own source; a task that says nothing about where it
+    // came from is a bug in its creator, refused before anything is stored or started.
     // todo-11 — automation-fired runs never count toward the run-slot cap (global or
     // per-project): they run as `immediate`. Budget, limits and gates still apply. Goal-started
     // tasks are NOT immediate: they take a slot like operator tasks and queue when the cap is full.

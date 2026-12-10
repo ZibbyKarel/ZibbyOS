@@ -7,12 +7,15 @@ import {
   type ScheduledTask,
   ScheduledTaskSchema,
   type TaskOutcome,
+  type TaskSource,
   type TaskTarget,
 } from "@zibby/contracts";
 import { EntityFileStore, collisionResistantId } from "../shared/file-storage";
 
 /** A create input carrying its attachment set's resolved metadata (Task 6). */
-type CreateTaskInputWithAttachments = CreateTaskInput & {
+type CreateTaskInputWithAttachments = Omit<CreateTaskInput, "source"> & {
+  /** The creator's stamp (server legs are wider than the client's `CreateTaskInput.source`). */
+  source?: TaskSource;
   attachments?: Attachment[];
   baseBranch?: string;
 };
