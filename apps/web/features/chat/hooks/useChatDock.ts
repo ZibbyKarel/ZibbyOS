@@ -455,7 +455,7 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
             ...(tags.teamId ? { teamId: tags.teamId } : {}),
             ...(tags.projectId ? { projectId: tags.projectId } : {}),
             ...(tags.companyId ? { companyId: tags.companyId } : {}),
-            ...(tags.skillId ? { skillId: tags.skillId } : {}),
+            ...(tags.skillId ? { skillIds: [tags.skillId] } : {}),
             ...(about ? { about } : {}),
           },
         },

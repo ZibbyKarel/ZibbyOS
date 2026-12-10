@@ -56,7 +56,7 @@ const EDITED_PHASE_KEYS = [
   "approval",
   "qualify",
   "prompt",
-  "skill",
+  "skills",
   "openaiModel",
   "engine",
   "engineModel",
@@ -221,7 +221,8 @@ export function phasesToGraph(initial: Workflow | undefined, agents: Agent[]): W
     ...(ph.approval ? { approval: ph.approval } : {}),
     ...(ph.qualify ? { qualify: ph.qualify } : {}),
     ...(ph.prompt ? { prompt: ph.prompt } : {}),
-    ...(ph.skill ? { skill: ph.skill } : {}),
+    // WP3 turns the single-skill picker into a multi-select; until then the first one shows.
+    ...(ph.skills?.[0] ? { skill: ph.skills[0] } : {}),
     ...(ph.type === "agent" && ph.openaiModel ? { openaiModel: ph.openaiModel } : {}),
     ...(ph.type === "agent" && ph.engine ? { engine: ph.engine } : {}),
     ...(ph.type === "agent" && ph.engine === "opencode" && ph.engineModel
@@ -395,7 +396,7 @@ export function graphToPhases(graph: WorkflowGraph, assignment: string): Contrac
       thinking: node.thinking,
       ...(node.qualify ? { qualify: true } : {}),
       ...(node.prompt?.trim() ? { prompt: node.prompt } : {}),
-      ...(node.skill ? { skill: node.skill } : {}),
+      ...(node.skill ? { skills: [node.skill] } : {}),
       ...(node.openaiModel ? { openaiModel: node.openaiModel } : {}),
       ...(node.engine && !node.openaiModel ? { engine: node.engine } : {}),
       ...(node.engine === "opencode" && node.engineModel && !node.openaiModel

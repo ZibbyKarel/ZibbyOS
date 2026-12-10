@@ -399,7 +399,7 @@ describe("agent prompt + skill round-trip", () => {
         model: "sonnet",
         thinking: "medium",
         prompt: "/security-audit check the auth module",
-        skill: "security-audit",
+        skills: ["security-audit"],
       },
       {
         id: "img",
@@ -425,10 +425,10 @@ describe("agent prompt + skill round-trip", () => {
     const phases = graphToPhases(stray, INITIAL_ASSIGNMENT);
     expect(phases[0]).toMatchObject({
       prompt: "/security-audit check the auth module",
-      skill: "security-audit",
+      skills: ["security-audit"],
     });
     expect(phases[1]).not.toHaveProperty("prompt");
-    expect(phases[1]).not.toHaveProperty("skill");
+    expect(phases[1]).not.toHaveProperty("skills");
     const input = { id: "d", name: "D", desc: "d", instructions: "d", outputs: [], phases };
     expect(CreateWorkflowSchema.safeParse(input).success).toBe(true);
   });
@@ -436,7 +436,7 @@ describe("agent prompt + skill round-trip", () => {
   it("omits prompt and skill when the agent step has none", () => {
     const phases = graphToPhases(phasesToGraph(existing, agents), INITIAL_ASSIGNMENT);
     expect(phases[0]).not.toHaveProperty("prompt");
-    expect(phases[0]).not.toHaveProperty("skill");
+    expect(phases[0]).not.toHaveProperty("skills");
   });
 });
 

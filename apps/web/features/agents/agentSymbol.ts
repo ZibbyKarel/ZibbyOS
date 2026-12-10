@@ -15,10 +15,11 @@ const isIconName = (name: string | undefined): name is IconName =>
  * (names that are not DS icons fall through); tinted with the department colour.
  */
 export function agentSymbol(
-  agent: Pick<Agent, "glyph" | "department"> | undefined,
+  agent: Pick<Agent, "glyph" | "departments"> | undefined,
   departments: readonly Department[],
 ): AgentSymbol {
-  const dept = agent?.department ? departments.find((d) => d.id === agent.department) : undefined;
+  const first = agent?.departments?.[0];
+  const dept = first ? departments.find((d) => d.id === first) : undefined;
   const glyph = [agent?.glyph, dept?.icon].find(isIconName) ?? "bot";
   return { glyph, color: dept?.color };
 }

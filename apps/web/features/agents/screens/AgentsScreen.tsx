@@ -101,7 +101,7 @@ export function AgentsScreen() {
   const failing = [...live.values()].filter((l) => l.presence === "error").length;
   const count: ListHeaderTone[] = [];
   if (agents) {
-    const deptCount = new Set(agents.map((a) => a.department).filter(Boolean)).size;
+    const deptCount = new Set(agents.flatMap((a) => a.departments ?? [])).size;
     count.push({
       text: t("list.count", { count: agents.length, depts: Math.max(1, deptCount) }),
       tone: "plain",

@@ -29,7 +29,7 @@ const full: ContractWorkflow = {
       thinking: "medium",
       qualify: true,
       prompt: "do it /skill",
-      skill: "s1",
+      skills: ["s1"],
       engine: "opencode",
       engineModel: "anthropic/claude-sonnet-4",
       approval: "ask",

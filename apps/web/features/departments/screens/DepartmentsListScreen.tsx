@@ -82,7 +82,7 @@ export function DepartmentsListScreen() {
             <Grid cols={1} gap="200" lg={3} sm={2}>
               {departments.map((d) => (
                 <DepartmentCard
-                  agentCount={agents.filter((a) => a.department === d.id).length}
+                  agentCount={agents.filter((a) => a.departments?.includes(d.id)).length}
                   department={d}
                   key={d.id}
                   onOpen={openDepartment}

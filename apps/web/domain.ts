@@ -101,8 +101,8 @@ export interface WorkflowPhase {
   qualify?: boolean;
   /** Agent phase: the operator's custom prompt (may contain a `/skill` token). */
   prompt?: string;
-  /** Agent phase: the skill id picked via `/` in the prompt. */
-  skill?: string;
+  /** Agent phase: the skill ids, in injection order. */
+  skills?: string[];
   /** Agent phase: run on this OpenAI text model instead of local claude (`model` ignored). */
   openaiModel?: OpenAiTextModel;
   /** Agent phase: force this engine for the step (needs the operator token to change). */

@@ -101,7 +101,7 @@ export function CommandPaletteLoaded({
           agents: (agents ?? []).map((a) => ({
             id: a.id,
             name: a.displayName ?? a.name ?? a.id,
-            department: a.department,
+            department: a.departments?.[0],
           })),
           tasks: (tasks ?? []).map((t) => ({ id: t.id, title: t.title, department: t.department })),
           goals: (goals ?? []).map((g) => ({ id: g.id, name: g.name })),

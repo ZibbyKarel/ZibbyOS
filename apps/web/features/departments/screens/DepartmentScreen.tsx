@@ -58,7 +58,7 @@ export function DepartmentScreen({ departmentId, tab }: DepartmentScreenProps) {
   if (departmentQuery.isPending || !departmentQuery.data) return <QueryLoading />;
 
   const department = departmentQuery.data;
-  const agents = (agentsQuery.data ?? []).filter((a) => a.department === departmentId);
+  const agents = (agentsQuery.data ?? []).filter((a) => a.departments?.includes(departmentId));
   const subtasks = subtasksQuery.data ?? [];
   const openSubtasks = subtasks.filter((s) => s.state !== "done").length;
   const workflows = (workflowsQuery.data ?? []).filter((p) => p.department === departmentId);

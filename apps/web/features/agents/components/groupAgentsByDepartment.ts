@@ -25,10 +25,10 @@ export function groupAgentsByDepartment(
   const sections: AgentDepartmentSection[] = departments
     .map((d) => ({
       departmentId: d.id as string | null,
-      agents: agents.filter((a) => a.department === d.id).sort(byLabel),
+      agents: agents.filter((a) => a.departments?.includes(d.id)).sort(byLabel),
     }))
     .filter((s) => s.agents.length > 0);
-  const orphans = agents.filter((a) => !a.department || !known.has(a.department)).sort(byLabel);
+  const orphans = agents.filter((a) => !a.departments?.some((id) => known.has(id))).sort(byLabel);
   if (orphans.length > 0) sections.push({ departmentId: null, agents: orphans });
   return sections;
 }
