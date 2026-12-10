@@ -22,12 +22,20 @@ exports.default = async function sign(context) {
 
   if (!found) {
     if (process.env.CI) {
-      throw new Error(`Signing identity "${IDENTITY}" not found; refusing to ship an ad-hoc build.`);
+      throw new Error(
+        `Signing identity "${IDENTITY}" not found; refusing to ship an ad-hoc build.`,
+      );
     }
-    console.warn(`\n!!! Identity "${IDENTITY}" not found: signing AD-HOC. Permissions will re-prompt after every update. !!!\n`);
+    console.warn(
+      `\n!!! Identity "${IDENTITY}" not found: signing AD-HOC. Permissions will re-prompt after every update. !!!\n`,
+    );
   }
   const keychain = found && KEYCHAIN ? ["--keychain", KEYCHAIN] : [];
-  execFileSync("codesign", ["--force", "--deep", "--sign", found ? IDENTITY : "-", ...keychain, app], {
-    stdio: "inherit",
-  });
+  execFileSync(
+    "codesign",
+    ["--force", "--deep", "--sign", found ? IDENTITY : "-", ...keychain, app],
+    {
+      stdio: "inherit",
+    },
+  );
 };
