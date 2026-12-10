@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CreateGoalSchema,
+  GOAL_ACTION_RESTRICTABLE,
   GOAL_LEDGER_MAX_CHARS,
   GOAL_PRESETS,
   GoalActionSchema,
@@ -14,11 +15,14 @@ import {
   GoalSchema,
   type GoalState,
   type GoalStep,
+  GoalVerbSchema,
   SetMergeGrantSchema,
   UpdateGoalSchema,
   emptyGoalState,
+  goalExpired,
   goalsContract,
   rollupGoal,
+  verbsAllow,
 } from "../index";
 
 const base = {
@@ -161,6 +165,55 @@ describe("GOAL_PRESETS", () => {
   });
 });
 
+describe("mandate verbs", () => {
+  it("restricts only the work/effect kinds, and the schema lists exactly those", () => {
+    const restrictable = Object.entries(GOAL_ACTION_RESTRICTABLE)
+      .filter(([, r]) => r)
+      .map(([k]) => k)
+      .sort();
+    expect([...GoalVerbSchema.options].sort()).toEqual(restrictable);
+    expect(restrictable).toEqual(
+      ["merge", "message", "pr-action", "propose", "run-loop", "start-task"].sort(),
+    );
+  });
+
+  it("absent verbs allow everything; present verbs allow only the listed work kinds", () => {
+    expect(verbsAllow(undefined, "merge")).toBe(true);
+    expect(verbsAllow(["start-task"], "start-task")).toBe(true);
+    expect(verbsAllow(["start-task"], "message")).toBe(false);
+    // Bookkeeping is never restricted.
+    for (const t of ["note", "report", "wait", "done", "park", "update-checklist"] as const) {
+      expect(verbsAllow(["start-task"], t)).toBe(true);
+    }
+  });
+
+  it("create accepts a non-empty list of work kinds and rejects anything else", () => {
+    expect(CreateGoalSchema.safeParse({ ...base, verbs: ["start-task", "message"] }).success).toBe(
+      true,
+    );
+    expect(CreateGoalSchema.safeParse({ ...base, verbs: [] }).success).toBe(false);
+    expect(CreateGoalSchema.safeParse({ ...base, verbs: ["note"] }).success).toBe(false);
+    expect(CreateGoalSchema.safeParse({ ...base, verbs: ["deploy"] }).success).toBe(false);
+  });
+
+  it("a patch may clear verbs and expiresAt with null", () => {
+    expect(UpdateGoalSchema.safeParse({ verbs: null, expiresAt: null }).success).toBe(true);
+  });
+});
+
+describe("goalExpired", () => {
+  const now = Date.parse("2026-12-10T12:00:00.000Z");
+  it("no expiresAt never expires; past or equal expires; future does not", () => {
+    expect(goalExpired({}, now)).toBe(false);
+    expect(goalExpired({ expiresAt: "2026-12-10T11:00:00.000Z" }, now)).toBe(true);
+    expect(goalExpired({ expiresAt: "2026-12-10T12:00:00.000Z" }, now)).toBe(true);
+    expect(goalExpired({ expiresAt: "2026-12-11T00:00:00.000Z" }, now)).toBe(false);
+  });
+  it("fails closed on an unparseable value", () => {
+    expect(goalExpired({ expiresAt: "not a date" }, now)).toBe(true);
+  });
+});
+
 describe("rollupGoal", () => {
   const inst = (status: GoalInstance["status"], parkedReason?: GoalInstance["parkedReason"]) =>
     ({ status, taskIds: [], parkedReason }) satisfies GoalInstance;
@@ -171,6 +224,23 @@ describe("rollupGoal", () => {
 
   it("is paused when disabled", () => {
     expect(rollupGoal({ enabled: false }, stateOf({ a: inst("acting") })).status).toBe("paused");
+  });
+
+  it("an expired mandate is paused and flagged expired", () => {
+    const r = rollupGoal(
+      { enabled: true, expiresAt: "2026-01-01T00:00:00.000Z" },
+      stateOf({ a: inst("parked", "expired") }),
+      new Date("2026-12-10T00:00:00.000Z"),
+    );
+    expect(r.status).toBe("paused");
+    expect(r.expired).toBe(true);
+    const live = rollupGoal(
+      { enabled: true, expiresAt: "2027-01-01T00:00:00.000Z" },
+      stateOf({ a: inst("acting") }),
+      new Date("2026-12-10T00:00:00.000Z"),
+    );
+    expect(live.status).toBe("acting");
+    expect(live.expired).toBeUndefined();
   });
 
   it("is planning with no instances", () => {

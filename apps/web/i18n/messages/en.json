@@ -484,7 +484,13 @@
       "channel": "Channel",
       "automation": "Automation",
       "handoff": "Handoff",
-      "goal": "Goal"
+      "goal": "Goal",
+      "inbox": "PR inbox",
+      "monitor": "Monitor",
+      "project-ci": "Project CI",
+      "project-health": "Project health",
+      "roadmap": "Roadmap",
+      "chat": "Chat"
     },
     "filter": {
       "all": "All",
@@ -5940,7 +5946,8 @@
         "budget": "Budget used up",
         "failed": "Failed",
         "needs-operator": "Needs you",
-        "infeasible": "Not feasible"
+        "infeasible": "Not feasible",
+        "expired": "Mandate expired"
       }
     },
     "plan": {

@@ -239,6 +239,24 @@ describe("buildGoalPlanPrompt", () => {
     expect(tier2).toContain("Exist but not executable yet: start-task");
   });
 
+  it("offers only the mandate's verbs (bookkeeping always) and states them and the expiry", () => {
+    const prompt = buildGoalPlanPrompt(
+      context({
+        ceiling: "tier3",
+        goal: { ...GOAL, verbs: ["message"], expiresAt: "2027-01-01T00:00:00.000Z" },
+      }),
+      { planNote: "", handles: () => true },
+    );
+    expect(prompt).toContain("- message:");
+    expect(prompt).toContain("- note:");
+    expect(prompt).not.toContain("- start-task:");
+    expect(prompt).toContain("Allowed verbs (mandate): message");
+    expect(prompt).toContain("Mandate expires: 2027-01-01T00:00:00.000Z");
+    const open = buildGoalPlanPrompt(context(), { planNote: "", handles: () => true });
+    expect(open).toContain("Allowed verbs (mandate): any the ceiling allows");
+    expect(open).toContain("Mandate expires: never");
+  });
+
   it("offers run-loop, propose/update-checklist and merge only where they can work", () => {
     const all = { planNote: "", handles: () => true };
     const t3 = (

@@ -16,6 +16,7 @@ import {
   GoalPlanSchema,
   type GoalState,
   type GoalStep,
+  goalExpired,
   isGoalScopeArmed,
 } from "@zibby/contracts";
 import type { Subscription } from "rxjs";
@@ -183,9 +184,21 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     const listProjects = () => (projects ??= this.projects.list());
     const machine = await this.machineConfig?.read();
     const goals: Goal[] = [];
+    const expired: Goal[] = [];
     for (const g of await this.goals.list()) {
       // Another machine's company: not ticked here, its state stays as it is.
-      if (g.enabled && isGoalScopeArmed(g.scope, await listProjects(), machine)) goals.push(g);
+      if (!g.enabled || !isGoalScopeArmed(g.scope, await listProjects(), machine)) continue;
+      // The mandate ended: no bookkeeping (a new cycle would un-park), facts or plan.
+      if (goalExpired(g, now)) expired.push(g);
+      else goals.push(g);
+    }
+    for (const goal of expired) {
+      await this.parkExpired(goal).catch((error: unknown) =>
+        this.log.warn("parking an expired goal failed", {
+          goalId: goal.id,
+          error: errorText(error),
+        }),
+      );
     }
     /** Refs a successfully processed instance saw; never put back. */
     const consumed = new Set<string>();
@@ -742,6 +755,43 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     return this.messages.goalStartLevel(key).catch(() => "manual" as const);
   }
 
+  /**
+   * The goal's `expiresAt` passed: every open instance parks `expired` (timeline + activity, so
+   * the operator hears it once). Nothing else is touched; an operator resume re-parks next tick.
+   */
+  private async parkExpired(goal: Goal): Promise<void> {
+    const text = `The mandate expired at ${goal.expiresAt}.`;
+    const effects: GoalEffect[] = [];
+    const state = await this.store.update(goal.id, goal.createdAt, (s) => {
+      for (const [key, cur] of Object.entries(s.instances)) {
+        if (cur.status === "parked" || cur.status === "done") continue;
+        cur.status = "parked";
+        cur.parkedReason = "expired";
+        cur.summary = text;
+        delete cur.fingerprint;
+        delete cur.wakeAt;
+        delete cur.waitingOn;
+        const projectId = key === NO_PROJECT ? undefined : key;
+        const label = projectId ? `${goal.name} — ${projectId}` : goal.name;
+        effects.push(
+          { type: "timeline", instance: key, kind: "parked", text, refs: { reason: "expired" } },
+          {
+            type: "activity",
+            kind: "goal-parked",
+            summary: `${label}: ${text}`,
+            refs: {
+              goalId: goal.id,
+              itemId: key,
+              ...(projectId ? { projectId } : {}),
+              status: "expired",
+            },
+          },
+        );
+      }
+    });
+    await this.flush(goal, state.cycle.index, effects);
+  }
+
   /** Mark the instance held, with one timeline line on the transition only (idle stays silent). */
   private async hold(goal: Goal, state: GoalState, key: string, before: GoalInstance) {
     if (before.held === "autonomy-manual") return;
@@ -907,6 +957,7 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     const goal = await this.goals.get(goalId).catch(() => null);
     if (!goal) return refuse(`Goal ${goalId} not found.`);
     if (!goal.enabled) return refuse("The goal is disabled.");
+    if (goalExpired(goal)) return refuse(`The goal's mandate expired at ${goal.expiresAt}.`);
     if (this.autopilot?.isPaused()) return refuse("Autopilot is paused: nothing new starts.");
     const state = await this.store.read(goal.id, goal.createdAt);
     const before = state.instances[key];

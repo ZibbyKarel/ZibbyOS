@@ -147,6 +147,8 @@ export function buildDirectorBrief(input: DirectorBriefInput): string {
     `Now: ${input.now}. Cycle ${input.cycle.index} started ${input.cycle.startedAt}; deadline: ${input.cycle.deadlineAt ?? "none"}.`,
     `Cadence: ${goal.cadence ? stripPlanTags(JSON.stringify(goal.cadence)) : "none (one-off)"}.`,
     `Ceiling: ${goal.ceiling}. The server refuses any action above it.`,
+    `Allowed verbs: ${goal.verbs?.join(", ") ?? "any the ceiling allows"}. The server refuses any other work action.`,
+    `Mandate expires: ${goal.expiresAt ?? "never"}. After it the server starts nothing for this goal.`,
     `Starting and deciding goals (autonomy): ${input.autonomy ?? "unknown"}.${input.reportOnly ? " This turn is report-only: nothing starts." : ""}`,
     `Runs left this cycle: ${budgetLeft.runs ?? "no limit"}; cost left (USD): ${budgetLeft.costUsd?.toFixed(2) ?? "no limit"}. Your own turn and the verifier's runs count.`,
     `Instance status: ${input.instance.status}; runs used: ${input.instance.taskIds.length}.`,

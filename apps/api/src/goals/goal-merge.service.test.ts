@@ -195,6 +195,24 @@ describe("GoalMergeService (the `merge` action under a merge grant)", () => {
 
   it("no grant → report", () => refused(/nemá merge grant/, () => create({}, null)));
 
+  it("the mandate expiring during the host read → report, no merge", () =>
+    refused(/mandát cíle vypršel/, async () => {
+      await create();
+      prs.mergeState.mockImplementation(async () => {
+        await goals.update("g", { expiresAt: new Date(Date.now() - 1000).toISOString() });
+        return { ...pr };
+      });
+    }));
+
+  it("merge dropped from the mandate's verbs during the host read → report, no merge", () =>
+    refused(/mandát cíle merge nepovoluje/, async () => {
+      await create();
+      prs.mergeState.mockImplementation(async () => {
+        await goals.update("g", { verbs: ["start-task"] });
+        return { ...pr };
+      });
+    }));
+
   it("semi: the executor never reaches the merge; the operator gets a ready report", async () => {
     startLevel.mockResolvedValue("semi");
     await create();

@@ -29,7 +29,8 @@ function scopeNarrows(before: GoalScope, after: GoalScope): boolean {
 /**
  * Which fields of `patch` widen the stored goal's mandate (the operator token is then needed):
  * enabling it, raising the ceiling, raising or removing a budget cap, adding a directional block
- * or raising its monthly decision cap, a scope that is not provably narrower, or any change to
+ * or raising its monthly decision cap, a scope that is not provably narrower, adding a mandate
+ * verb or clearing the verbs, moving `expiresAt` later or clearing it, or any change to
  * the engine, director, loop, planner model/effort or timing. Values are compared with the stored goal, so re-sending
  * unchanged fields is open. Empty = the patch only narrows or edits text.
  */
@@ -59,6 +60,19 @@ export function goalPatchWidens(stored: Goal, patch: UpdateGoalInput): string[] 
     widened.push("directional");
   }
   if (patch.scope && !scopeNarrows(stored.scope, patch.scope)) widened.push("scope");
+  // Verbs only filter: clearing them, or adding a kind the stored list lacks, allows more.
+  if (patch.verbs !== undefined && stored.verbs) {
+    const before = stored.verbs;
+    if (patch.verbs === null || patch.verbs.some((v) => !before.includes(v))) widened.push("verbs");
+  }
+  // The end of the mandate: moving it later or removing it widens. NaN-safe: against an
+  // unparseable stored value every change widens.
+  if (patch.expiresAt !== undefined && stored.expiresAt !== undefined) {
+    const before = Date.parse(stored.expiresAt);
+    if (patch.expiresAt === null || !(Date.parse(patch.expiresAt) <= before)) {
+      widened.push("expiresAt");
+    }
+  }
   for (const key of GUARDED_ON_CHANGE) {
     // An absent engine is the planner.
     const was = key === "engine" ? (stored.engine ?? "planner") : stored[key];

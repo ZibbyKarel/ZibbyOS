@@ -11,6 +11,8 @@ import {
   type Integration,
   type ReceiptActor,
   ceilingAllows,
+  goalExpired,
+  verbsAllow,
 } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService, type ResumableRunner } from "../approvals/approvals.service";
@@ -464,13 +466,17 @@ export class GoalMessageService implements OnModuleInit, ResumableRunner, GoalFa
     let claimed: GoalMessage | null = null;
     let blocked: string | null = null;
     let cycle = 0;
-    // `goal` is fresh from storage: a goal disabled, or its ceiling lowered below `message`,
-    // after the draft was made sends nothing.
+    // `goal` is fresh from storage: a goal disabled, expired, its ceiling lowered below `message`
+    // or `message` dropped from its verbs after the draft was made sends nothing.
     const goalRefusal = !goal.enabled
       ? "cíl je vypnutý"
-      : !ceilingAllows(goal.ceiling, "message")
-        ? `strop cíle ${goal.ceiling} zprávy nepovoluje`
-        : null;
+      : goalExpired(goal)
+        ? "mandát cíle vypršel"
+        : !ceilingAllows(goal.ceiling, "message")
+          ? `strop cíle ${goal.ceiling} zprávy nepovoluje`
+          : !verbsAllow(goal.verbs, "message")
+            ? "mandát cíle zprávy nepovoluje"
+            : null;
     await this.store.update(goal.id, goal.createdAt, (s) => {
       cycle = s.cycle.index;
       const m = s.messages?.find((x) => x.id === messageId);

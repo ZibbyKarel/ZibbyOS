@@ -3,11 +3,14 @@ import {
   type ActivityKind,
   type ActivityRefs,
   type AutomationLevel,
+  GOAL_ACTION_RESTRICTABLE,
   type Goal,
   type GoalAction,
   type GoalActionType,
   type GoalInstance,
   ceilingAllows,
+  goalExpired,
+  verbsAllow,
 } from "@zibby/contracts";
 import { AutopilotService } from "../autopilot/autopilot.service";
 import { type GoalFacts, isTaskInFlight, taskFactsOf } from "./goal-facts";
@@ -260,8 +263,9 @@ export function reportFromGoal(ctx: GoalActionContext, text: string): void {
 }
 
 /**
- * Applies a plan's actions, filtered by the goal's ceiling and the pass's autonomy. An action
- * the ceiling forbids, a starting action the level does not reach ({@link mayStart}), or one with
+ * Applies a plan's actions, filtered by the goal's mandate (expiry, ceiling, verbs) and the
+ * pass's autonomy. A work action after the mandate's `expiresAt`, an action the ceiling or the
+ * mandate's `verbs` forbid, a starting action the level does not reach ({@link mayStart}), or one with
  * no registered handler yet, becomes a `report` naming what was not done (never recorded as
  * applied). A later task adds an action with one {@link register} call.
  */
@@ -329,10 +333,21 @@ export class GoalActionExecutor {
       if (actionId && ctx.applied(actionId)) {
         // Idempotency: a re-plan or a retried tick restating started work starts nothing.
         ctx.timeline("note", `Skipped ${action.type} ${actionId}: already applied this cycle.`);
+      } else if (GOAL_ACTION_RESTRICTABLE[action.type] && goalExpired(ctx.goal, ctx.now)) {
+        // The mandate ended: no work and no outside effect; bookkeeping still lands.
+        reportFromGoal(
+          ctx,
+          `Not done: ${action.type} — the goal's mandate expired at ${ctx.goal.expiresAt}.`,
+        );
       } else if (!ceilingAllows(ctx.goal.ceiling, action.type)) {
         reportFromGoal(
           ctx,
           `Not done: ${action.type} — the goal's ceiling ${ctx.goal.ceiling} does not allow it.`,
+        );
+      } else if (!verbsAllow(ctx.goal.verbs, action.type)) {
+        reportFromGoal(
+          ctx,
+          `Not done: ${action.type} — the goal's mandate allows only ${ctx.goal.verbs?.join(", ")}.`,
         );
       } else if (STARTING_ACTIONS.has(action.type) && !mayStart(ctx, action.type)) {
         // Never executed outside the level's reach: the operator gets what it would have done.

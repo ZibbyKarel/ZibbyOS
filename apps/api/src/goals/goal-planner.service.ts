@@ -8,6 +8,7 @@ import {
   type GoalPlan,
   GoalPlanSchema,
   ceilingAllows,
+  verbsAllow,
 } from "@zibby/contracts";
 import { z } from "zod";
 import { AgentRunnerService } from "../agents/agent-runner.service";
@@ -118,7 +119,8 @@ function actionShape(option: (typeof GoalActionSchema.options)[number]): string 
 
 /**
  * The planner prompt (English; the model writes the plan and every text in Czech). The
- * offered actions are generated from {@link GoalActionSchema}, filtered by the ceiling,
+ * offered actions are generated from {@link GoalActionSchema}, filtered by the ceiling, the
+ * mandate's verbs,
  * by the executor's handlers and by the budget left after this planning run. Every
  * untrusted text (facts, the stored plan note) sits in a delimited data section with
  * plan tags stripped. The prompt is not the control: the engine's ceiling filter is.
@@ -150,7 +152,8 @@ export function buildGoalPlanPrompt(ctx: GoalPlannerContext, input: GoalPlanProm
   const overBudget: string[] = [];
   for (const option of GoalActionSchema.options) {
     const type = option.shape.type.value;
-    if (!ceilingAllows(ctx.ceiling, type) || cannotWork[type]) continue;
+    if (!ceilingAllows(ctx.ceiling, type) || !verbsAllow(goal.verbs, type) || cannotWork[type])
+      continue;
     if (!input.handles(type)) notExecutable.push(type);
     else if (noSpend && SPENDING_ACTIONS.has(type)) overBudget.push(type);
     else offered.push(`- ${type}: ${actionShape(option)}`);
@@ -187,6 +190,8 @@ export function buildGoalPlanPrompt(ctx: GoalPlannerContext, input: GoalPlanProm
     "",
     "## Mandate (enforced by the engine, not by you)",
     `Ceiling: ${ctx.ceiling}. The engine refuses any action above it; nothing below can raise it.`,
+    `Allowed verbs (mandate): ${goal.verbs?.join(", ") ?? "any the ceiling allows"}. The engine refuses any other work action.`,
+    `Mandate expires: ${goal.expiresAt ?? "never"}. After it the engine starts nothing for this goal.`,
     `Merge grant for this instance: ${grantCovers && grant ? `yes, until ${grant.until}` : "none"}.`,
     `Runs left after this planning run: ${runsAfter ?? "no limit"}`,
     `Cost left this cycle (USD): ${remainingBudget.costUsd?.toFixed(2) ?? "no limit"}`,

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AgentIdSchema, AgentModelSchema, AgentThinkingSchema } from "../agents/agent.schema";
 import { IsoDateTimeSchema } from "../common.schema";
 import { GoalDirectorConfigSchema, GoalEngineSchema } from "./goal-director.schema";
+import type { GoalActionType } from "./goal-plan.schema";
 import { isCompanyArmed } from "../machine/machine.schema";
 
 /** Which projects a goal covers. `none` = not tied to a project (my PRs, mozek, personal). */
@@ -48,6 +49,32 @@ export type GoalBudget = z.infer<typeof GoalBudgetSchema>;
 /** The autonomy ceiling: only filters what the engine itself starts. */
 export const GoalCeilingSchema = z.enum(["tier1", "tier2", "tier3"]);
 export type GoalCeiling = z.infer<typeof GoalCeilingSchema>;
+
+/**
+ * The plan action kinds a goal's `verbs` may restrict: the ones that start work or reach
+ * outside (see `GOAL_ACTION_RESTRICTABLE`). The bookkeeping kinds (`note`, `report`, `wait`,
+ * `done`, `park`, `update-checklist`) are always allowed and cannot be listed.
+ */
+export const GoalVerbSchema = z.enum([
+  "start-task",
+  "run-loop",
+  "pr-action",
+  "message",
+  "propose",
+  "merge",
+] as const satisfies readonly GoalActionType[]);
+export type GoalVerb = z.infer<typeof GoalVerbSchema>;
+
+/**
+ * Is the goal's mandate over at `now`? Absent `expiresAt` = never. Fails closed: an
+ * unparseable value counts as expired.
+ */
+export function goalExpired(
+  goal: { expiresAt?: string | undefined },
+  now: Date | number = Date.now(),
+): boolean {
+  return goal.expiresAt !== undefined && !(Date.parse(goal.expiresAt) > Number(now));
+}
 
 export const GoalDirectionalSchema = z.object({
   /** Cap on things ZIBBY may start on its own per month. */
@@ -104,6 +131,13 @@ const GoalInputObject = z.object({
   cycleHours: z.number().positive().optional(),
   budget: GoalBudgetSchema.optional(),
   ceiling: GoalCeilingSchema.default("tier2"),
+  /**
+   * The mandate's allowed verbs: absent = every action the ceiling allows; present = only the
+   * listed work kinds (still filtered by the ceiling — both must allow).
+   */
+  verbs: z.array(GoalVerbSchema).min(1).optional(),
+  /** The end of the mandate: after it the engine starts nothing for this goal. Absent = no end. */
+  expiresAt: IsoDateTimeSchema.optional(),
   /** The operator's switch; presets are created with false. */
   enabled: z.boolean(),
   directional: GoalDirectionalSchema.optional(),
@@ -167,6 +201,8 @@ export const CLEARABLE_GOAL_FIELDS = [
   "budget",
   "directional",
   "loop",
+  "verbs",
+  "expiresAt",
 ] as const;
 
 // `.partial()` keeps zod defaults, so a patch without `ceiling` would reset it to tier2:
@@ -191,5 +227,9 @@ export type UpdateGoalInput = z.infer<typeof UpdateGoalSchema>;
  * refinement, so an unknown key (`mergeGrant`) or a bad combination reaches the handler,
  * which parses with the strict schemas above and answers 422 (not ts-rest's 400).
  */
-export const CreateGoalBodySchema = GoalInputObject.extend({ id: AgentIdSchema }).passthrough();
-export const UpdateGoalBodySchema = GoalPatchObject.passthrough();
+// `verbs` / `expiresAt` stay loose here too: a bad entry is the handler's 422, not a 400.
+const looseMandate = { verbs: z.unknown().optional(), expiresAt: z.unknown().optional() };
+export const CreateGoalBodySchema = GoalInputObject.extend({ id: AgentIdSchema })
+  .extend(looseMandate)
+  .passthrough();
+export const UpdateGoalBodySchema = GoalPatchObject.extend(looseMandate).passthrough();

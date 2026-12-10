@@ -1,5 +1,5 @@
 import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
-import { type GoalAction, MERGE_GRANT_MAX_HOURS } from "@zibby/contracts";
+import { type GoalAction, MERGE_GRANT_MAX_HOURS, goalExpired, verbsAllow } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { AutopilotService } from "../autopilot/autopilot.service";
 import { ProjectPrService } from "../projects/project-pr.service";
@@ -17,7 +17,8 @@ type MergeAction = Extract<GoalAction, { type: "merge" }>;
  * met, or any error while reading one, is a "ready to merge" report naming it, never a merge:
  *
  * 1. the instance is a project instance and the action names that project;
- * 2. the goal, re-read from storage, still has ceiling tier3 and an unexpired grant listing it;
+ * 2. the goal, re-read from storage, has an unexpired mandate whose verbs (if any) list
+ *    `merge`, still has ceiling tier3 and an unexpired grant listing it;
  * 3. Autopilot is not paused, and "starting and deciding goals" is `auto` both for this pass and
  *    freshly at the instance's place (a `semi` pass or a wake on a held instance never merges);
  * 4. live from the git host ({@link ProjectPrService.mergeState}): same repo, open, not draft,
@@ -136,7 +137,9 @@ export class GoalMergeService implements OnModuleInit {
   private async grantUnmet(a: MergeAction, ctx: GoalActionContext): Promise<string | null> {
     // Fresh from storage: the tick's cached goal may predate a revoke or a lowered ceiling.
     const goal = await this.goals.get(ctx.goal.id);
+    if (goalExpired(goal)) return "mandát cíle vypršel";
     if (goal.ceiling !== "tier3") return "strop cíle už není tier3";
+    if (!verbsAllow(goal.verbs, "merge")) return "mandát cíle merge nepovoluje";
     const grant = goal.mergeGrant;
     if (!grant) return "cíl nemá merge grant";
     const now = Date.now();

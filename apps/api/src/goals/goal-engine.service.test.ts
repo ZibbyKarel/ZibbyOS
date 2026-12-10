@@ -149,6 +149,36 @@ describe("GoalEngineService", () => {
     expect((await state()).instances).toEqual({});
   });
 
+  it("an expired mandate plans nothing and parks its open instances as expired", async () => {
+    await create({ expiresAt: later(30).toISOString() });
+    await engine.tick(NOW);
+    expect(planner.plan).toHaveBeenCalledTimes(1);
+    // Something that would re-plan: a due wake.
+    await setInstance({ wakeAt: later(10).toISOString() });
+    await engine.tick(later(31));
+    expect(planner.plan).toHaveBeenCalledTimes(1);
+    const inst = (await state()).instances._;
+    expect(inst?.status).toBe("parked");
+    expect(inst?.parkedReason).toBe("expired");
+    expect(recorded("goal-parked")).toHaveLength(1);
+    // Parked once: the next tick writes nothing and announces nothing again.
+    await engine.tick(later(40));
+    expect(recorded("goal-parked")).toHaveLength(1);
+    expect(planner.plan).toHaveBeenCalledTimes(1);
+  });
+
+  it("an unparseable stored expiresAt never starts the goal (fail closed)", async () => {
+    await create();
+    await goals.update("g", {});
+    // Hand-edited file: GoalSchema rejects a non-ISO value, so the goal is not even listed.
+    const file = path.join(dir, "g.goal.md");
+    const text = await fs.readFile(file, "utf8");
+    await fs.writeFile(file, text.replace("enabled: true", "enabled: true\nexpiresAt: soon"));
+    await engine.tick(NOW);
+    expect(planner.plan).not.toHaveBeenCalled();
+    expect((await state()).instances).toEqual({});
+  });
+
   it("calls the planner again after a task outcome changes", async () => {
     await create();
     await engine.tick(NOW);

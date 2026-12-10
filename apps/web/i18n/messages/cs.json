@@ -484,7 +484,13 @@
       "channel": "Kanál",
       "automation": "Automatizace",
       "handoff": "Předání",
-      "goal": "Cíl"
+      "goal": "Cíl",
+      "inbox": "PR inbox",
+      "monitor": "Monitor",
+      "project-ci": "CI projektu",
+      "project-health": "Zdraví projektu",
+      "roadmap": "Roadmapa",
+      "chat": "Chat"
     },
     "filter": {
       "all": "Vše",
@@ -5940,7 +5946,8 @@
         "budget": "Vyčerpán rozpočet",
         "failed": "Selhalo",
         "needs-operator": "Potřebuje tebe",
-        "infeasible": "Nesplnitelné"
+        "infeasible": "Nesplnitelné",
+        "expired": "Mandát vypršel"
       }
     },
     "plan": {

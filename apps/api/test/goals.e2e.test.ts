@@ -166,6 +166,47 @@ describe("Goals API (e2e)", () => {
     await http().patch(`${BASE}/nope`).send({ enabled: true }).expect(404);
   });
 
+  it("mandate verbs and expiry: 422 for bad values, widening needs the token, narrowing is open", async () => {
+    const future = new Date(Date.now() + 86_400_000).toISOString();
+    const later = new Date(Date.now() + 2 * 86_400_000).toISOString();
+    const off = { ...body, id: "mandate", enabled: false };
+    await http()
+      .post(BASE)
+      .send({ ...off, verbs: ["note"] })
+      .expect(422);
+    await http()
+      .post(BASE)
+      .send({ ...off, verbs: [] })
+      .expect(422);
+    await http()
+      .post(BASE)
+      .send({ ...off, expiresAt: new Date(Date.now() - 60_000).toISOString() })
+      .expect(422);
+    await http()
+      .post(BASE)
+      .send({ ...off, expiresAt: "tomorrow" })
+      .expect(422);
+    const created = await http()
+      .post(BASE)
+      .send({ ...off, verbs: ["start-task", "message"], expiresAt: later })
+      .expect(201);
+    expect(created.body).toMatchObject({ verbs: ["start-task", "message"], expiresAt: later });
+    const patch = (b: object) => http().patch(`${BASE}/mandate`).send(b);
+    await patch({ verbs: ["start-task", "message", "merge"] }).expect(401);
+    await patch({ verbs: null }).expect(401);
+    await patch({ expiresAt: new Date(Date.now() + 3 * 86_400_000).toISOString() }).expect(401);
+    await patch({ expiresAt: null }).expect(401);
+    await patch({ verbs: ["pr-action"] }).expect(401);
+    await patch({ verbs: ["deploy"] }).expect(422);
+    const narrowed = await patch({ verbs: ["start-task"], expiresAt: future }).expect(200);
+    expect(narrowed.body).toMatchObject({ verbs: ["start-task"], expiresAt: future });
+    const cleared = await withOperator(http().patch(`${BASE}/mandate`))
+      .send({ verbs: null, expiresAt: null })
+      .expect(200);
+    expect(cleared.body.verbs).toBeUndefined();
+    expect(cleared.body.expiresAt).toBeUndefined();
+  });
+
   it("wake, resume and timeline", async () => {
     await create({ ...body, id: "wr" })
       // An intermittent 401 was seen here: print the body so the cause shows next time.

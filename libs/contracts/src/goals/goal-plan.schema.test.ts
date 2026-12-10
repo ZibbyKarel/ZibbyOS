@@ -142,3 +142,10 @@ describe("GoalPlanSchema steps", () => {
     expect(bad({ id: "a", title: "t", status: "skipped", taskId: "t-1" })).toBe(true);
   });
 });
+
+describe("park reasons", () => {
+  it("a plan cannot park an instance as expired (only the engine does)", () => {
+    expect(GoalActionSchema.safeParse({ type: "park", reason: "expired" }).success).toBe(false);
+    expect(GoalActionSchema.safeParse({ type: "park", reason: "failed" }).success).toBe(true);
+  });
+});

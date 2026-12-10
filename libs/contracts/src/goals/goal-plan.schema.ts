@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { IsoDateTimeSchema } from "../common.schema";
-import type { GoalCeiling } from "./goal.schema";
+import type { GoalCeiling, GoalVerb } from "./goal.schema";
 import { GoalInstanceSchema, GoalParkedReasonSchema, GoalStepSchema } from "./goal-state.schema";
 
 const WaitingOnSchema = GoalInstanceSchema.shape.waitingOn.unwrap();
@@ -41,7 +41,8 @@ export const GoalActionSchema = z.discriminatedUnion("type", [
   /** Park the instance with a reason. */
   z.object({
     type: z.literal("park"),
-    reason: GoalParkedReasonSchema,
+    // `expired` is the engine's own park (the mandate ended), never a plan's.
+    reason: GoalParkedReasonSchema.exclude(["expired"]),
     text: z.string().optional(),
   }),
   /** Start a task in the instance's project (explicit target id or routed text). */
@@ -174,4 +175,29 @@ const RANK: Record<GoalCeiling, number> = { tier1: 1, tier2: 2, tier3: 3 };
 /** Whether a goal with `ceiling` may run `type` itself. The ceiling only filters. */
 export function ceilingAllows(ceiling: GoalCeiling, type: GoalActionType): boolean {
   return RANK[ceiling] >= RANK[GOAL_ACTION_MIN_CEILING[type]];
+}
+
+/**
+ * Whether a goal's `verbs` restricts this kind: the kinds that start work or reach outside.
+ * The rest is bookkeeping the engine needs and is always allowed. Total, so a new action
+ * cannot be left out; `GoalVerbSchema` lists exactly the `true` ones.
+ */
+export const GOAL_ACTION_RESTRICTABLE: Record<GoalActionType, boolean> = {
+  note: false,
+  report: false,
+  wait: false,
+  done: false,
+  park: false,
+  "update-checklist": false,
+  "start-task": true,
+  "run-loop": true,
+  "pr-action": true,
+  message: true,
+  propose: true,
+  merge: true,
+};
+
+/** Whether a goal's mandate verbs allow `type` (absent verbs = all). Only filters, like the ceiling. */
+export function verbsAllow(verbs: readonly GoalVerb[] | undefined, type: GoalActionType): boolean {
+  return !verbs || !GOAL_ACTION_RESTRICTABLE[type] || (verbs as readonly string[]).includes(type);
 }

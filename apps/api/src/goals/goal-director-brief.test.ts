@@ -70,6 +70,17 @@ describe("buildDirectorBrief", () => {
     expect(brief).not.toContain("RE-PLAN");
   });
 
+  it("states the mandate's verbs and expiry", () => {
+    expect(buildDirectorBrief(input())).toContain("Allowed verbs: any the ceiling allows");
+    const limited = buildDirectorBrief(
+      input({
+        goal: { ...goal, verbs: ["start-task", "message"], expiresAt: "2027-01-01T00:00:00.000Z" },
+      }),
+    );
+    expect(limited).toContain("Allowed verbs: start-task, message");
+    expect(limited).toContain("Mandate expires: 2027-01-01T00:00:00.000Z");
+  });
+
   it("shows criteria with status, asks for them when absent", () => {
     expect(buildDirectorBrief(input())).toContain("define them now");
     const criteria: GoalCriterion[] = [

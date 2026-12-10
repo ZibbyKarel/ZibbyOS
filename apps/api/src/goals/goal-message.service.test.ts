@@ -1,7 +1,13 @@
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { ActivityRefs, Approval, CreateGoalInput, GoalAction } from "@zibby/contracts";
+import type {
+  ActivityRefs,
+  Approval,
+  CreateGoalInput,
+  GoalAction,
+  UpdateGoalInput,
+} from "@zibby/contracts";
 import { Subject } from "rxjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrokerRefusedError } from "../broker/broker.service";
@@ -400,13 +406,15 @@ describe("GoalMessageService (the `message` action)", () => {
     expect(recorded("goal-acted").at(-1)?.refs.action).toBe("report");
   });
 
-  it("approved after the goal was disabled or its ceiling lowered to tier1: settled, nothing sent", async () => {
+  it("approved after the goal was disabled, its ceiling lowered, message dropped from its verbs or its mandate expired: settled, nothing sent", async () => {
     await create();
     for (const [i, patch, why] of [
       [0, { enabled: false }, "cíl je vypnutý"],
       [1, { ceiling: "tier1" }, "strop cíle tier1"],
-    ] as const) {
-      await goals.update("g", { enabled: true, ceiling: "tier2" });
+      [2, { verbs: ["start-task"] }, "mandát cíle zprávy nepovoluje"],
+      [3, { expiresAt: "2026-01-01T00:00:00.000Z" }, "mandát cíle vypršel"],
+    ] as [number, UpdateGoalInput, string][]) {
+      await goals.update("g", { enabled: true, ceiling: "tier2", verbs: null, expiresAt: null });
       await store.wake("g", NOW.toISOString());
       planOnce({
         ...slackMsg(`ask-${i}`),

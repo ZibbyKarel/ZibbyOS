@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { IsoDateTimeSchema } from "../common.schema";
-import type { Goal } from "./goal.schema";
+import { type Goal, goalExpired } from "./goal.schema";
 
 export const GoalInstanceStatusSchema = z.enum(["planning", "acting", "waiting", "done", "parked"]);
 export type GoalInstanceStatus = z.infer<typeof GoalInstanceStatusSchema>;
@@ -11,6 +11,8 @@ export const GoalParkedReasonSchema = z.enum([
   "failed",
   "needs-operator",
   "infeasible",
+  // The mandate's `expiresAt` passed: set by the engine only, never by a plan.
+  "expired",
 ]);
 
 /**
@@ -218,6 +220,8 @@ export const GoalRollupSchema = z.object({
   needsYou: z.number().int(),
   /** Steps done of total, summed over instances that have steps (skipped steps not counted). */
   steps: z.object({ done: z.number().int(), total: z.number().int() }).optional(),
+  /** The mandate's `expiresAt` passed: the goal starts nothing (shown as `paused`). */
+  expired: z.literal(true).optional(),
 });
 export type GoalRollup = z.infer<typeof GoalRollupSchema>;
 
@@ -233,12 +237,18 @@ export function emptyGoalState(goalId: string, startedAt: string): GoalState {
 }
 
 /**
- * Derive a goal's roll-up. `paused` when disabled; `planning` with no instances;
+ * Derive a goal's roll-up. `paused` when disabled or its mandate expired (`expired: true`);
+ * `planning` with no instances;
  * `needs-you` when any instance is parked (every parkedReason); `done` when all are
  * done; `held` when every active (non-done, non-parked) instance is held by its autonomy level;
  * otherwise the busiest: acting > planning > waiting.
  */
-export function rollupGoal(goal: Pick<Goal, "enabled">, state: GoalState): GoalRollup {
+export function rollupGoal(
+  goal: Pick<Goal, "enabled"> & Partial<Pick<Goal, "expiresAt">>,
+  state: GoalState,
+  now: Date = new Date(),
+): GoalRollup {
+  const expired = goalExpired(goal, now);
   const instances = Object.values(state.instances);
   const count = (s: GoalInstanceStatus) => instances.filter((i) => i.status === s).length;
   const done = count("done");
@@ -250,7 +260,7 @@ export function rollupGoal(goal: Pick<Goal, "enabled">, state: GoalState): GoalR
     active: instances.length - done - parked,
   };
   let status: GoalRollupStatus;
-  if (!goal.enabled) status = "paused";
+  if (!goal.enabled || expired) status = "paused";
   else if (instances.length === 0) status = "planning";
   else if (parked > 0) status = "needs-you";
   else if (done === instances.length) status = "done";
@@ -264,6 +274,7 @@ export function rollupGoal(goal: Pick<Goal, "enabled">, state: GoalState): GoalR
     status,
     counts,
     needsYou: parked,
+    ...(expired ? { expired: true as const } : {}),
     ...(withSteps
       ? { steps: { done: steps.filter((st) => st.status === "done").length, total: steps.length } }
       : {}),

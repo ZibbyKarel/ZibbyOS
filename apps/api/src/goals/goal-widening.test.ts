@@ -79,4 +79,44 @@ describe("goalPatchWidens", () => {
     ]);
     expect(goalPatchWidens(all, { scope: { kind: "all" } })).toEqual([]);
   });
+
+  describe("mandate verbs", () => {
+    const limited: Goal = { ...stored, verbs: ["start-task", "message"] };
+    const vcases: [string, Goal, UpdateGoalInput, string[]][] = [
+      ["set verbs on a goal without them narrows", stored, { verbs: ["start-task"] }, []],
+      ["remove a verb narrows", limited, { verbs: ["start-task"] }, []],
+      ["same verbs reordered", limited, { verbs: ["message", "start-task"] }, []],
+      ["add a verb widens", limited, { verbs: ["start-task", "message", "merge"] }, ["verbs"]],
+      ["swap a verb widens", limited, { verbs: ["start-task", "pr-action"] }, ["verbs"]],
+      ["clear verbs widens", limited, { verbs: null }, ["verbs"]],
+      ["clear absent verbs is open", stored, { verbs: null }, []],
+    ];
+    it.each(vcases)("%s", (_name, goal, patch, widened) => {
+      expect(goalPatchWidens(goal, patch)).toEqual(widened);
+    });
+  });
+
+  describe("expiry", () => {
+    const expiring: Goal = { ...stored, expiresAt: "2027-01-01T00:00:00.000Z" };
+    const ecases: [string, Goal, UpdateGoalInput, string[]][] = [
+      ["add an expiry narrows", stored, { expiresAt: "2027-01-01T00:00:00.000Z" }, []],
+      ["shorten narrows", expiring, { expiresAt: "2026-12-31T00:00:00.000Z" }, []],
+      ["same expiry", expiring, { expiresAt: "2027-01-01T00:00:00.000Z" }, []],
+      ["extend widens", expiring, { expiresAt: "2027-02-01T00:00:00.000Z" }, ["expiresAt"]],
+      ["clear widens", expiring, { expiresAt: null }, ["expiresAt"]],
+      ["clear absent is open", stored, { expiresAt: null }, []],
+    ];
+    it.each(ecases)("%s", (_name, goal, patch, widened) => {
+      expect(goalPatchWidens(goal, patch)).toEqual(widened);
+    });
+
+    it("extending past an unparseable stored expiry widens (fail closed)", () => {
+      expect(
+        goalPatchWidens(
+          { ...stored, expiresAt: "garbage" },
+          { expiresAt: "2027-01-01T00:00:00.000Z" },
+        ),
+      ).toEqual(["expiresAt"]);
+    });
+  });
 });

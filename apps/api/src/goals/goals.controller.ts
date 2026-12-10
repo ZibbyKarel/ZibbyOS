@@ -10,6 +10,7 @@ import {
   MERGE_GRANT_MAX_HOURS,
   SetMergeGrantSchema,
   UpdateGoalSchema,
+  goalExpired,
   goalsContract,
   rollupGoal,
 } from "@zibby/contracts";
@@ -134,6 +135,8 @@ export class GoalsController {
       createGoal: async ({ body, headers }) => {
         const parsed = CreateGoalSchema.safeParse(body);
         if (!parsed.success) return unprocessable(parsed.error.issues[0]?.message);
+        // A mandate born expired would never act: refused, not stored.
+        if (goalExpired(parsed.data)) return unprocessable("expiresAt must be in the future");
         // A disabled goal starts nothing; enabling it later is a widening PATCH.
         requireOperatorTokenIf(
           parsed.data.enabled,

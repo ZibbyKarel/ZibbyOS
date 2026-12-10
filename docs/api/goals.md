@@ -16,10 +16,23 @@ as an internal way to execute work (`run-loop`).
   defaults to `tier2`.
 - `cadence.weekday` (0 = Sunday … 6 = Saturday, Prague calendar) is allowed only with
   `every: week`; absent means Monday. A goal file: `cadence: { every: week, hour: 17, weekday: 0 }`.
+- **Mandate verbs** (`verbs?: GoalVerb[]`, non-empty). Absent = every action the ceiling allows.
+  Present = the goal may use only the listed work kinds, still filtered by the ceiling (both must
+  allow). Restrictable kinds (`GOAL_ACTION_RESTRICTABLE` / `GoalVerbSchema`): `start-task`,
+  `run-loop`, `pr-action`, `message`, `propose`, `merge`. The bookkeeping kinds (`note`,
+  `report`, `wait`, `done`, `park`, `update-checklist`) are always allowed and cannot be listed
+  (422). A `propose` whose winner starts work goes through `start-task`, so starting a decided
+  candidate needs both verbs.
+- **Expiry** (`expiresAt?`, ISO date-time): the end of the mandate; absent = none. Create needs
+  it in the future (422). From `expiresAt` on (`goalExpired`; an unparseable value counts as
+  expired) the engine starts nothing for the goal: see Tick, the executor and the merge grant.
+  The roll-up shows the goal `paused` with `expired: true`. `verbs` and `expiresAt` are cleared
+  with `null` in a PATCH.
 - `mergeGrant` exists on `Goal` only. Create and update reject it (422); only the token-protected
   merge-grant route sets or clears it (see [Merge grant](#merge-grant)).
 - Roll-up status: `paused | planning | acting | waiting | needs-you | done | held`, counts
-  `{ total, done, parked, active }` and `needsYou`. Disabled = `paused`; no instances = `planning`;
+  `{ total, done, parked, active }` and `needsYou`. Disabled or expired = `paused` (expired adds
+  `expired: true`); no instances = `planning`;
   any parked instance (every `parkedReason`) = `needs-you`; all done = `done`; every active
   (not done, not parked) instance `held` (Manual autonomy, see the Autonomy paragraph below) = `held`;
   otherwise the busiest of acting > planning > waiting. Every reader (list, widget, sheet, detail
@@ -53,7 +66,7 @@ as an internal way to execute work (`run-loop`).
 | Route                                        | Notes                                                                                                                                                 |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /goals`                                 | goals, each with its `rollup`                                                                                                                         |
-| `POST /goals`                                | 201; 409 duplicate id; 422 invalid / `mergeGrant`                                                                                                     |
+| `POST /goals`                                | 201; 409 duplicate id; 422 invalid / `mergeGrant` / a `verbs` entry that is not restrictable / `expiresAt` not in the future                          |
 | `GET /goals/:id`                             | 404                                                                                                                                                   |
 | `PATCH /goals/:id`                           | partial, no defaults applied (a lone `{ enabled }` keeps the stored `ceiling`); 422 as for create (also if the merged goal is invalid)                |
 | `DELETE /goals/:id`                          | removes the definition and `state/<id>/`                                                                                                              |
@@ -71,7 +84,11 @@ a higher `ceiling`, a budget cap raised or removed, a `directional` block added 
 engine start decisions) or its `maxDecisionsPerMonth` raised, a
 `scope` other than `none` or a subset of the stored `projects` list, or any change to
 `engine`, `director`, `loop`, `plannerModel`, `plannerEffort`, `deadline`, `cadence` or
-`cycleHours` widens. Narrowing, pausing, renaming and text edits stay open.
+`cycleHours` widens. So does adding a kind to `verbs` or clearing `verbs` on a goal that has
+them (setting `verbs` on a goal without them, or removing kinds, narrows), and moving
+`expiresAt` later or clearing it (adding one or moving it earlier narrows; against an
+unparseable stored value every change widens). Narrowing, pausing, renaming and text edits
+stay open.
 
 ## Engine
 
@@ -93,7 +110,11 @@ the briefing and the events channel read the stores without the engine's depende
 
 ### Tick
 
-`systemConfig.goalEngineTickMs` (default `60_000`, `0` disables, primary instance only). While
+`systemConfig.goalEngineTickMs` (default `60_000`, `0` disables, primary instance only).
+**Expired mandate:** an enabled goal past its `expiresAt` gets no bookkeeping, facts or plan:
+each open instance parks once with `parkedReason: "expired"` (timeline `parked` + a
+`goal-parked` activity), and an operator resume is re-parked on the next tick. A plan's `park`
+action cannot use `expired`. While
 Autopilot is paused the tick does nothing at all (no bookkeeping, no plan, no park, no failure
 count); the queued dirty refs stay and the next tick after resume picks them up. A plan that
 finishes after the pause starts no spending action (`start-task`, `run-loop`, `pr-action`: a
@@ -229,7 +250,10 @@ Remaining budget (live: each `recordTask` lowers `runs`, so one plan cannot over
 | `update-checklist` | `id`, `done`                                                                                              | tier1       | `GoalDecisionService`: ticks a checklist item             |
 | `merge`            | `actionId`, `projectId`, `repo`, `number`, `approvedSha` (40-hex)                                         | tier3       | `GoalMergeService`: only under a merge grant (below)      |
 
-An action above the goal's `ceiling` (`ceilingAllows`), a starting action (`start-task`,
+A work action (`GOAL_ACTION_RESTRICTABLE`) on an expired mandate ("Not done: <type> — the
+goal's mandate expired at …"), an action above the goal's `ceiling` (`ceilingAllows`), a work
+action outside the mandate's `verbs` (`verbsAllow`: "Not done: <type> — the goal's mandate
+allows only …"), a starting action (`start-task`,
 `run-loop`, `pr-action`, `merge`) in a pass below `auto`, or one with no handler, becomes a
 `report` naming what was not done, and so does a spending action (`start-task`, `run-loop`,
 `pr-action`: each starts a paid run) once `ctx.remainingBudget` is used up. A handler that
@@ -383,7 +407,7 @@ then records `sent` + `nudges[person]` (or `failed` + a report) in one write. Ap
 again; a crash mid-send leaves it `sending`, never re-sent, and it still counts toward the cap).
 The operator's edited `messageText` replaces the text after the same mention check (a
 `<!channel>` or a foreign `@login` marks it `failed` and reports instead of sending). Approving
-after the goal was disabled or its ceiling lowered below tier2 sends nothing: the record is
+after the goal was disabled, expired, its ceiling lowered below tier2 or `message` dropped from its `verbs` sends nothing: the record is
 `failed` and the operator gets a report naming why. Reject marks
 it `rejected` (timeline
 `message-rejected`), which frees its slot and is a fact the planner sees. A draft from an
@@ -459,6 +483,10 @@ maxDecisionsPerMonth` and its `size` is `small`; then `decisionsThisMonth`
 done the instance is `done`. An unknown id is a report.
 
 ### Planner (`GoalPlannerService`)
+
+The prompt offers only the actions both the ceiling and the mandate's `verbs` allow and states
+"Allowed verbs (mandate)" and "Mandate expires" in its Mandate section: a courtesy, the executor
+is the guarantee.
 
 One fresh model run per plan, the loop verifier's precedent: the synthetic, unstored agent
 `goal-planner` (model `goal.plannerModel` ?? `opus`, effort `goal.plannerEffort` ?? `high`,
@@ -578,7 +606,8 @@ action is always a `report` "ready to merge".
   precondition holds **at merge time**; anything else, or any error while checking, is a report
   "Připraveno k merge (ready to merge): repo#n — <the failed precondition>":
   1. the action's `projectId` is the instance's project (a `_` instance never merges);
-  2. the goal **re-read from storage** still has ceiling `tier3` and an unexpired grant listing
+  2. the goal **re-read from storage** has an unexpired mandate (`expiresAt`) whose `verbs`, if
+     any, list `merge`, still has ceiling `tier3` and an unexpired grant listing
      the project, with `grantedAt` not in the future and both `until - grantedAt` and
      `until - now` at most 24 h (the file is hand-editable, so the cap is re-checked here from
      both ends; a missing or unparseable date fails); a revoke during the tick wins;
@@ -763,8 +792,9 @@ Guarantees, all enforced server-side:
   `request_verification`; merging is the operator's). Everything else goes through
   `GoalEngineService.applyDirectorAction`, which builds the same `GoalActionContext` as a
   planner tick (facts, live budget, autonomy level at the instance's place) and runs the same
-  `GoalActionExecutor`: ceiling, level, budget, idempotency, step and handler checks. A held
-  (Manual), parked, done or Autopilot-paused instance refuses up front. A missing `actionId` is
+  `GoalActionExecutor`: expiry, ceiling, verbs, level, budget, idempotency, step and handler
+  checks. A disabled or expired goal, or a held (Manual), parked, done or Autopilot-paused
+  instance, refuses up front. The brief states the mandate's allowed verbs and its expiry. A missing `actionId` is
   generated (`dir-<turn>-<n>`); the action and its outcome are journaled.
 - `criteria_define` adds criteria or rewords unpassed ones, never touches `passes`, never
   edits a passed one, caps at 50. `passes` is written only by the verifier.
