@@ -125,7 +125,7 @@ vi.mock("../../commands/mutations", () => ({
 vi.mock("../../agents/queries", () => ({
   useAgentsQuery: () => ({
     data: [
-      { id: "koder", name: "koder", displayName: "Kevin", category: "dev", department: "dev" },
+      { id: "koder", name: "koder", displayName: "Kevin", category: "dev", departments: ["dev"] },
     ],
     isPending: false,
     isError: false,
