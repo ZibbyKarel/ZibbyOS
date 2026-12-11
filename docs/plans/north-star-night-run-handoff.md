@@ -264,3 +264,75 @@ before (`PrSheet.test.tsx`, DS `density` / `darkTheme`). **Look at the screens b
   (`~/.config/zibby/instance-token`); if a later update is refused by the signer check, install the DMG by hand.
 - The smoke ran on fixture data, so screens that need real PRs, runs or budgets were seen mostly in their
   empty states.
+
+## Second audit round (2026-12-11, after the 1.15.0 release)
+
+**desktop-v1.15.0 does not contain this round.** It is on `main`, local only, not pushed, not released
+(`git log --oneline b61a71583..HEAD`). The next release is `pnpm release:minor` (or `:patch`) by the operator.
+
+The first round left audit findings parked. This round re-read both audits against the code and closed
+everything that needed no operator decision. Status of every finding that was still open:
+
+| Finding | Status | Commit / reason |
+| --- | --- | --- |
+| Dead code: inbox `IssueRow`/`ChainLinks`, DS `BudgetMeter`, glow keyframes, `WorkflowStageTimeline` | done | `1c033206e`, `8404d3db5` |
+| Tests that never ran (`features/**/screens`, `features/*/queries`), `PrSheet.test.tsx` 41 reds | done | `1c033206e` |
+| Brain graph zone labels in caps | done | `1c033206e` |
+| Run page: 5-cell summary, one banner slot, todos in the rail, one timeline | done | `8404d3db5`, `ae4af0bed` |
+| Task page: shared header, tabs, subtask table | done | `8404d3db5` |
+| Run output: download, Markdown preview / source | done; list of all outputs has no data | `8404d3db5` |
+| Rose stripe on the retry block | done (component removed) | `8404d3db5` |
+| `/activity/runs` row language | done | `8404d3db5` |
+| Remaining caps labels (app + DS), `SectionLabel` caps variant | done | `9b9f8b76b` |
+| Live log filter pills | done | `9b9f8b76b` |
+| Approvals history: raw ids, untranslated kinds | done | `9b9f8b76b` |
+| Hold-to-confirm on deletes (tightens) | done | `9b9f8b76b` |
+| Palette "Go to" group | done | `9b9f8b76b` |
+| Palette "Ask Zibby" row | blocked: the chat cannot be opened with a prefilled text; needs a chat-store field | — |
+| Error toast Retry | capability done; no call site wired (the mutation cache cannot re-run a mutation) | `9b9f8b76b` |
+| Unsaved / Saved indicator | done for skills and commands; MCP, hooks, integrations, automations have no dirty state | `9b9f8b76b` |
+| Bell as bottom sheet on phone | done | `9b9f8b76b` |
+| Stale DS docs, `GAPS.md` rows | done | `9b9f8b76b` |
+| `CLAUDE.md` "HUD and Chat-UI share one visual language" | operator: the charter is the operator's text | — |
+| Project detail parity, integrations by origin | done (company / personal only; the data has no other origin) | `bd153b8b4` |
+| `/projects/new` wizard | done (same fields, validation and mutation) | `bd153b8b4` |
+| PR detail "Changes" list with Viewed | done | `bd153b8b4` |
+| Pattern rows, filter chips, evidence links | done | `bd153b8b4`, `d3868dc3e` |
+| Row actions on hover | done for inbox PR rows; department and registry rows have no row actions | `bd153b8b4` |
+| Phone layouts | run page done; activity lists and output chips not done | `bd153b8b4` |
+| Desktop splash, find bar, fatal error texts | done, never seen running | `816634057` |
+| Desktop in-app update flow | not done: needs a desktop-to-web contract and cannot be tried unattended | — |
+| Department tabs with real rows, runs / spend today, activity panel | done (Hooks tab has no data) | `e62fcc513`, `d3868dc3e` |
+| Held tasks card, window reset captions | done, read-only | `d3868dc3e` |
+| Spend ledger, series, breakdown by engine / project | done, computed in the browser | `d3868dc3e` |
+| Run Log tab, engine marks, plugin update tag, token expiry, engines table | done | `d3868dc3e`, `c1e49478b` |
+| MCP health / tools, hook and command usage counts, token scopes, Claude per-model usage, CLI update state | no data: nothing records it | — |
+| Security: recipes in `protectedDirs` | done | `3a140cb60` |
+| Security: web security headers, CSP | headers enforced, CSP report-only (enforce = rename one header, see `docs/ops/security-posture.md`) | `3a140cb60` |
+| Security: Actions pinned by SHA | done | `e27af9dd1` |
+| Security lead 3 (OS sandbox / separate OS user) | operator: system-level change | — |
+| Security lead 22 (GitHub environment for the signing key) | operator: GitHub settings | — |
+| Security: strength of the instance token, operator token in `localStorage`, Chrome debug port in remote turns | operator: the audit leaves these as decisions | — |
+| Release of held tasks, limit editing on the budgets page, undo instead of confirm | not done on purpose: loosens a limit or removes a confirmation | — |
+| Audit's open questions (amber at 80 or 85 %, navigation language, merging approvals / PRs / messages into Inbox, where Patterns and the inventory live, department Overview tab, registry create as modal or page, Inbox view switch, dead redirects, project header extras, undesigned Zibby panels) | operator: the audit asks them as questions | — |
+| Electron smoke of leads 17, 19, 26 and of the new splash / find bar | operator: the app always starts on the live data | — |
+
+Behaviour to look at:
+
+- Real deletes need a held button now; stop-run and similar confirmations stay one click.
+- The run page and the Bridge run sheet no longer show Confidence. From a loop run the maker's stages are a link.
+- The task page opens on the Task tab; the run is on Live / Log / Input / Output.
+- The project health panel moved from Overview to Environment. A new project is created in four steps.
+- Gated (remote) chat turns can no longer write into the recipes directory through the shell.
+- `X-Frame-Options` is `SAMEORIGIN`, not `DENY`: the app frames its own pages.
+
+Verification of this round (my own runs, after the last commit): `pnpm check:types` and `pnpm web:build`
+clean; web-components 3611/3611; DS 1549/1551 (the same 2 density tests + `darkTheme` file); desktop
+107/107; contracts 1118/1118; the touched API suites green. The full API suite was not rerun. Browser
+smoke on fixture data over 17 screens: no page errors, no CSP report in the console, headers present;
+the only failed requests are `GET /api/briefing/day` 503 and `GET …/changes` 404 for a run without a
+worktree. Screenshots: mozek `projects/ZibbyOS/audits/design-smoke-2026-12-11/round-2/`.
+
+While this round ran, somebody else changed `ZibbySection.tsx`, its test and `globals.css` in the same
+working tree (static halo instead of the animated glow). Those three files are not part of this round and
+were left uncommitted.
