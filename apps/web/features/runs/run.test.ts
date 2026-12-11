@@ -202,7 +202,7 @@ describe("runOutputHref", () => {
   it("opens a vault-note file output in the vault, a project file in the viewer", () => {
     const run = { ...done, taskOutputKind: "file" as const, taskOutcomeSummary: "body" };
     expect(runOutputHref(run, { type: "file", dest: "vault", to: "a b" })).toBe(
-      "/knowledge/vault?note=a%20b",
+      "/knowledge/brain?note=vault%3Aa%20b",
     );
     expect(runOutputHref(run, { type: "file", dest: "project", to: "x.md" })).toBe(
       "/activity/runs/r%2F1/output",

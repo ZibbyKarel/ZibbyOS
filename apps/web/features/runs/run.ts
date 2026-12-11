@@ -1,5 +1,6 @@
 import type { Approval, RunKind, TaskOutput, TaskRun, TaskRunStatus } from "@zibby/contracts";
 import type { DotTone, IconName, LegacyStateTone, TagTone } from "@zibby/design-system";
+import { VAULT_SOURCE_ID, brainNoteHref } from "../knowledge/brainModel";
 
 /**
  * The Runs screen is a task feed: what the user asked for is the headline, the
@@ -195,7 +196,7 @@ export function runOutputHref(
   if (run.taskOutputKind === "pr") return summary.match(/https?:\/\/\S+/)?.[0] ?? null;
   if (run.taskOutputKind !== "file") return null;
   if (taskOutput?.type === "file" && taskOutput.dest === "vault") {
-    return `/knowledge/vault?note=${encodeURIComponent(taskOutput.to)}`;
+    return brainNoteHref(VAULT_SOURCE_ID, taskOutput.to);
   }
   return runOutputViewerHref(run.runId);
 }

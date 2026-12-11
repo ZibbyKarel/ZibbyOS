@@ -8,7 +8,7 @@ describe("noteChatAbout", () => {
     const about = noteChatAbout(
       { id: "notes/a.md", title: `Title\n${"x".repeat(500)}`, body: "y".repeat(30_000) },
       "core",
-      "/knowledge/vault?note=a",
+      "/knowledge/brain?note=vault%3Aa",
     );
     expect(ChatAboutSchema.parse(about)).toEqual(about);
     expect(about.details).toContain("Team: core");

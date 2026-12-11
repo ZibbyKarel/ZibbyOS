@@ -4,6 +4,7 @@ import {
   HUB_ID,
   NO_FILTER,
   brainId,
+  brainNoteHref,
   branchIds,
   branchPathTo,
   buildBrainGraph,
@@ -12,7 +13,6 @@ import {
   encodeBrainFilter,
   filterBrain,
   isFiltering,
-  legacyBrainNote,
   matchTitles,
   parseBrainId,
   resolveWikilink,
@@ -164,10 +164,9 @@ describe("helpers", () => {
     expect([...(matchTitles(g, "KICK") ?? [])]).toEqual(["devrel:meetings/kickoff.md"]);
   });
 
-  it("maps legacy deep links to unified ids", () => {
-    expect(legacyBrainNote(null, "north-star")).toBe("vault:north-star");
-    expect(legacyBrainNote("team:devrel", "a.md")).toBe("devrel:a.md");
-    expect(legacyBrainNote("team:devrel", null)).toBeNull();
+  it("builds the Mozek note URL from a source and a note id", () => {
+    expect(brainNoteHref("vault", "north-star")).toBe("/knowledge/brain?note=vault%3Anorth-star");
+    expect(brainNoteHref("devrel", "a b.md")).toBe("/knowledge/brain?note=devrel%3Aa%20b.md");
   });
 });
 

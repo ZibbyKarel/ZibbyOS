@@ -1,4 +1,5 @@
 import type { Route } from "next";
+import { VAULT_SOURCE_ID, brainNoteHref } from "../knowledge/brainModel";
 import type { CommandPaletteEntry, CommandPaletteLabels } from "./types";
 import { GATE_SECTIONS, SETTINGS_SECTIONS } from "./staticSections";
 
@@ -206,7 +207,7 @@ export function buildCommandPaletteIndex(
       kind: "note",
       label: n.title,
       meta: n.snippet,
-      href: `/knowledge/vault?note=${encodeURIComponent(n.id)}` as Route,
+      href: brainNoteHref(VAULT_SOURCE_ID, n.id) as Route,
     });
   }
 

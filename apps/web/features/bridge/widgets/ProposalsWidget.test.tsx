@@ -151,10 +151,10 @@ describe("ProposalsWidget", () => {
   });
 
   it.each([
-    [{ noteId: "patterns-suggestions" }, "/knowledge/vault?note=patterns-suggestions"],
+    [{ noteId: "patterns-suggestions" }, "/knowledge/brain?note=vault%3Apatterns-suggestions"],
     [{ agentId: "bob", approvalId: "ap1" }, "/workforce/agents/bob"],
     [{ approvalId: "ap1" }, "/activity/approvals"],
-    [{ noteId: "n", agentId: "bob" }, "/knowledge/vault?note=n"],
+    [{ noteId: "n", agentId: "bob" }, "/knowledge/brain?note=vault%3An"],
   ])("links provenance %j", (provenance, href) => {
     d.proposals = [proposal("a", { provenance })];
     renderWithProviders(<ProposalsWidget {...setup()} />);

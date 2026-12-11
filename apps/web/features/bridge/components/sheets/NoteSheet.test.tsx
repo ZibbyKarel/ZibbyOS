@@ -37,7 +37,7 @@ describe("NoteSheet", () => {
     expect(screen.getByTestId(AnchoredSheetTestId.Body)).toHaveTextContent("We agreed X.");
     screen.getByRole("button", { name: "Sync A" }).click();
     expect(push).toHaveBeenCalledWith(
-      `/knowledge/vault?source=team%3Adevrel&note=${encodeURIComponent("meetings/a:b.md")}`,
+      `/knowledge/brain?note=${encodeURIComponent("devrel:meetings/a:b.md")}`,
     );
   });
 });

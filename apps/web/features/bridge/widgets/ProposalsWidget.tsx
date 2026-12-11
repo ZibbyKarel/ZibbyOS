@@ -41,6 +41,7 @@ import {
 import { useAutomationsQuery } from "../../automations/queries";
 import { useCreateGoalMutation } from "../../goals/mutations";
 import { useGoalsQuery } from "../../goals/queries";
+import { VAULT_SOURCE_ID, brainNoteHref } from "../../knowledge/brainModel";
 import { useDecideProposalMutation } from "../../proposals/mutations";
 import { useProposalsQuery } from "../../proposals/queries";
 import { toClientTarget } from "../../tasks/task";
@@ -138,7 +139,7 @@ export function proposalProvenance(
   if (p.noteId) {
     return {
       kind: "note",
-      href: `/knowledge/vault?note=${encodeURIComponent(p.noteId)}` as Route,
+      href: brainNoteHref(VAULT_SOURCE_ID, p.noteId) as Route,
     };
   }
   if (p.agentId) {

@@ -15,6 +15,7 @@ import {
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { QueryError } from "../../../components/LoadError/QueryError";
+import { brainNoteHref } from "../../knowledge/brainModel";
 import { ResolveQuestionDialog } from "../../teams/components/ResolveQuestionDialog";
 import { isNoKbError, useTeamKbDigestQuery, useTeamsQuery } from "../../teams/queries";
 import type { BridgeSelection, BridgeWidgetProps, WidgetSettingsProps } from "./registry";
@@ -32,8 +33,7 @@ export enum TeamKbWidgetTestId {
 }
 
 /** The team-note viewer URL (same route the knowledge graph opens notes in). */
-export const teamNoteHref = (teamId: string, noteId: string) =>
-  `/knowledge/vault?source=${encodeURIComponent(`team:${teamId}`)}&note=${encodeURIComponent(noteId)}`;
+export const teamNoteHref = (teamId: string, noteId: string) => brainNoteHref(teamId, noteId);
 
 /** `BridgeSelection.id` of a note row: `<teamId>:<noteId>` (team ids are slugs, so the first `:` splits). */
 export const noteSelectionId = (teamId: string, noteId: string) => `${teamId}:${noteId}`;

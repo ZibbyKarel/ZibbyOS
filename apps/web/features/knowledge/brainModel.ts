@@ -226,12 +226,9 @@ export function matchTitles(graph: BrainGraphData, query: string): Set<string> |
   );
 }
 
-/** Where the legacy `/knowledge/vault|graph?source=…&note=…` links point now. */
-export function legacyBrainNote(source: string | null, note: string | null): string | null {
-  if (!note) return null;
-  const team = source?.startsWith("team:") ? source.slice("team:".length) : null;
-  return brainId(team || VAULT_SOURCE_ID, note);
-}
+/** The Mozek page URL that opens one note (`sourceId` = `VAULT_SOURCE_ID` or a team id). */
+export const brainNoteHref = (sourceId: string, noteId: string) =>
+  `/knowledge/brain?note=${encodeURIComponent(brainId(sourceId, noteId))}`;
 
 export interface BrainTreeNode {
   id: string;

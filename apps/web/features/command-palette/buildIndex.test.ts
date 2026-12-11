@@ -161,7 +161,7 @@ describe("buildCommandPaletteIndex", () => {
       expect.objectContaining({
         id: "daily/2026-09-25",
         group: "vault",
-        href: "/knowledge/vault?note=daily%2F2026-09-25",
+        href: "/knowledge/brain?note=vault%3Adaily%2F2026-09-25",
       }),
     );
   });
