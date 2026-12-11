@@ -462,7 +462,7 @@ export function RunDetailHeader({
           value={progressPct}
         />
       )}
-      <Container data-testid={RunDetailHeaderTestId.Metrics} padding={["0", "300"]}>
+      <Container data-testid={RunDetailHeaderTestId.Metrics} padding={["150", "300"]}>
         <MetricStrip
           items={metrics.map((m) => ({ label: t(`detail.metric.${m.key}`), value: m.value }))}
         />
