@@ -331,3 +331,58 @@ Screenshots: mozek `projects/ZibbyOS/audits/design-smoke-2026-12-11/round-2/`.
 
 While this round ran, another session committed `a051d2282` (static halo for the Automat Zibby section)
 on the same `main`; it is not part of this round.
+
+## Third audit round (2026-12-11): what the second round had left to the operator
+
+The operator's instruction for the night was to resolve everything without asking. So the rows the second
+round marked "operator" were taken one by one: done where the change only tightens or tidies, decided
+where the charter or the design language already answers the question, and left blocked only where a
+hard limit of the run applies.
+
+Done:
+
+| Finding | What changed | Commit |
+| --- | --- | --- |
+| Security §5: hooks, MCP servers and marketplaces can be changed with the instance token alone | Every write on those three controllers needs the operator token (same guard and 401 as gate rules); the web shows the existing operator-token notice | `7821200a5` |
+| Dead redirects and the duplicate department-workflows page | Removed; links go straight to `/knowledge/brain?note=…` | `763a859cc` |
+| Token scopes on the integration account | Recorded at the connection test and shown as tags | `1eca36584` |
+
+Decided (no code change; the reason is the decision):
+
+| Question from the audit | Decision | Why |
+| --- | --- | --- |
+| Budget amber at 80 % or 85 % | 85 % | The design language rule says 85 %; the app now follows the rule on budgets and spend alike. Limits are untouched. |
+| Navigation language differs between design files | Nothing to change in the app | The app has one navigation, translated through the en / cs catalogs (5005 keys each). The mismatch is between mock-ups. |
+| Merge approvals, PRs and messages into Inbox | Not merged; Activity stays | It moves the approval queue, which is the Tier-3 surface. The audit itself calls Activity an intermediate step; nothing is lost by keeping it. |
+| Patterns as a fourth governance tab or folded elsewhere | Stays a governance tab | A promoted pattern becomes a rule for every project, so it belongs with rules. |
+| Machine inventory under `/workforce/capabilities/machine` | Stays under System | No page mock exists for the new place, and it describes the machine, not the workforce. |
+| Department tabs: drop the stubs or show rows; Overview tab | Rows are shown (second round). Hooks stays a stub; no Overview tab | Hooks apply to every run, so none belongs to a department. An Overview tab would repeat the header and KPI row. |
+| Registry create as modal or page | Stays a dialog | The charter: "dialogs are for creating and confirming only". |
+| Inbox view switch as a segmented control | Not applicable | The Inbox header has no view switch; the three views are separate screens in the navigation. |
+| Project header extras not in the design (run pulse, CI chip, PR count) | Kept | They are state the operator reads at a glance; removing them loses information. |
+| Undesigned Zibby panels and floating forms | Left as they are | There is no design to implement; they already use DS primitives. |
+| `CLAUDE.md` line "HUD and Chat-UI share one visual language" | Left | It is the operator's charter and still true in substance (one visual language). |
+| Operator token kept in `localStorage` | Left | Moving it to session storage means typing it after every restart; with the new guard it now protects more, so this is worth a deliberate decision, not a silent change. |
+
+Still blocked, each by a hard limit of the run (not by effort):
+
+| Finding | Limit |
+| --- | --- |
+| Lead 3: agents can read the operator token (OS sandbox or a separate OS user) | Changes OS users and permissions on the operator's machine: "permission changes" is a Never-rule. |
+| Lead 22: protected GitHub environment for the signing key | GitHub repository settings and secrets: credentials and permissions, outside the repository. |
+| Chrome debug port and the logged-in browser in remote chat turns | Removes a capability that Slack-driven turns use today, on a live channel, unattended. Needs the operator to say remote turns may lose the browser. |
+| Enforcing the CSP | Report-only ships. In desktop remote mode the API origin is chosen at run time and is not in the policy; enforcing unattended could lock the operator out of the app. |
+| In-app update flow in the desktop shell | Rewrites the updater's prompt path; cannot be exercised without starting the app on the live data. |
+| Release of held tasks, editing limits on the budgets page, undo instead of confirm | Each loosens a budget, a limit or a confirmation. |
+| Electron smoke (leads 17, 19, 26, splash, find bar) | The app always starts as primary on the live data with Slack connected. |
+| MCP health and tools | Needs every MCP server started just to probe it; nothing records it today. |
+| Hook and command usage counts | Every enabled hook runs on every run, so the count is the run count; commands leave no trace per call. |
+| Connected-service sign-in also writes an MCP server file with the instance token alone | The command is fixed, not caller-chosen. Left unguarded so the sign-in widget keeps working; worth the operator's look. |
+
+Verification after this round: `pnpm check:types` and `pnpm web:build` clean at `763a859cc`; web-components
+3636/3636; hooks / MCP / marketplaces / gate-rules API suites 127/127; contracts 1118/1118. Browser:
+`/workforce/departments/dev/workflows` renders through the tab route, `/workforce/positions` is a 404 as
+intended, registry pages load.
+
+**Operator, note:** adding, changing or removing a hook, an MCP server or a marketplace now needs the
+operator token in Settings → General, like gate rules.
