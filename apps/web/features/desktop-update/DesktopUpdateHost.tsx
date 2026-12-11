@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Dialog, Progress, Stack, Typography } from "@zibby/design-system";
+import { useBootDone } from "../../components/layout/BootSplash/BootSplash";
 import { useLiveRuns } from "../runs/useLiveRuns";
 import { useIsRemoteMode } from "../remote";
 import {
@@ -48,19 +49,25 @@ function UpdatePrompt({ bridge }: { bridge: DesktopUpdateBridge }) {
   const [state, setState] = useState<DesktopUpdateState>({ status: "idle" });
   const [dismissed, setDismissed] = useState(false);
   const remote = useIsRemoteMode();
+  const booted = useBootDone();
   const busyRuns = useLiveRuns().filter((r) => STOPPED_BY_RESTART.has(r.status)).length;
 
   useEffect(
     () =>
       bridge.onState((next) => {
-        if (next.status === "available") bridge.ack();
         setState(next);
         setDismissed(false);
       }),
     [bridge],
   );
 
-  if (state.status === "idle" || dismissed) return null;
+  // Ack only once the offer can be seen: the boot splash covers it, and an ack switches off
+  // main's native fallback.
+  useEffect(() => {
+    if (booted && state.status === "available") bridge.ack();
+  }, [booted, bridge, state]);
+
+  if (!booted || state.status === "idle" || dismissed) return null;
   const version = state.version ?? "";
   const close = () => setDismissed(true);
 

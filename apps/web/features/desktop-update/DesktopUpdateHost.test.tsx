@@ -7,6 +7,10 @@ import type { DesktopUpdateState } from "./desktopUpdate";
 
 let mockRuns: { status: string }[] = [];
 vi.mock("../runs/useLiveRuns", () => ({ useLiveRuns: () => mockRuns }));
+let mockBooted = true;
+vi.mock("../../components/layout/BootSplash/BootSplash", () => ({
+  useBootDone: () => mockBooted,
+}));
 
 type Win = { zibbyDesktop?: unknown };
 let emit: (state: DesktopUpdateState) => void = () => undefined;
@@ -82,6 +86,18 @@ describe("DesktopUpdateHost", () => {
     renderWithProviders(<DesktopUpdateHost />);
     offer();
     expect(screen.getByTestId(DesktopUpdateHostTestId.Runs)).toHaveTextContent("2");
+  });
+
+  it("neither shows nor acks the offer while the boot splash still covers the app", () => {
+    mockBooted = false;
+    try {
+      renderWithProviders(<DesktopUpdateHost />);
+      offer();
+      expect(ack).not.toHaveBeenCalled();
+      expect(screen.queryByTestId(DialogTestId.Root)).toBeNull();
+    } finally {
+      mockBooted = true;
+    }
   });
 
   it("follows the download, then the error, and hides on idle", () => {

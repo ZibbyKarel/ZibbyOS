@@ -1,9 +1,25 @@
 "use client";
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { Splash } from "@zibby/design-system";
 import { useIsEmbedded } from "../../../hooks/useIsEmbedded";
+
+let bootDone = false;
+const bootListeners = new Set<() => void>();
+const subscribeBoot = (cb: () => void) => {
+  bootListeners.add(cb);
+  return () => void bootListeners.delete(cb);
+};
+
+/** True once the boot splash has left the screen — nothing shown before that is visible. */
+export function useBootDone(): boolean {
+  return useSyncExternalStore(
+    subscribeBoot,
+    () => bootDone,
+    () => false,
+  );
+}
 
 function dayPart(hour: number): "morning" | "afternoon" | "evening" {
   return hour < 11 ? "morning" : hour < 18 ? "afternoon" : "evening";
@@ -50,7 +66,11 @@ export function BootSplash({ children }: BootSplashProps) {
         <Splash
           footer={t("loading.footer")}
           greeting={greeting}
-          onDone={() => setVisible(false)}
+          onDone={() => {
+            setVisible(false);
+            bootDone = true;
+            bootListeners.forEach((cb) => cb());
+          }}
           ready={ready}
           status={t("common.loading")}
           steps={[

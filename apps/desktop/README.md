@@ -57,7 +57,9 @@ The question is a dialog in the web UI (`apps/web/features/desktop-update/Deskto
 - **After Update now:** only an offer answered in the app follows the download there (`downloading` with whole-percent progress, then `ready`, or `error` instead of the native download-error box, unless the window is gone, in which case the native box still shows). The **Install When Runs Finish / Restart Now / Cancel** question for live runs stays native.
 - **Skip** writes `skippedVersion` to `~/Library/Application Support/ZibbyOS/updates/state.json`. The scheduled check stays quiet about that version; **Check for Updates…** ignores the skip.
 
-The dialog shows "N runs in progress — they will be stopped" (amber) when `running`/`pending` runs are live on this computer. It is hidden in remote mode, where the runs belong to the other machine.
+The web shows and acknowledges the offer only after its boot splash has left the screen, so an offer that arrives during start-up falls back to the native dialog instead of hiding under the splash.
+
+The dialog shows "N runs in progress — you will be asked whether to wait for them" (amber) when `running`/`pending` runs are live on this computer. It is hidden in remote mode, where the runs belong to the other machine.
 
 CI builds bake `~/Workspace/ZibbyOS` as the source checkout (expanded at runtime); a local `pnpm desktop:dist` bakes the checkout it was built from.
 

@@ -184,6 +184,7 @@ describe("ChatGateService", () => {
       "zibby-browser_browser_navigate",
       "zibby-browser-kdp_browser_click",
       "playwright_browser_snapshot",
+      "some-other-server_browser_navigate",
     ]) {
       const r = await service.check(
         CONV,

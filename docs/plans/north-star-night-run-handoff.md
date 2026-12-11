@@ -395,16 +395,23 @@ turns, enforcing the CSP, the in-app update flow and MCP health. All four are on
 | Enforcing the CSP | The policy is built per request in `apps/web/middleware.ts` (`utils/csp.ts`) and sent as `Content-Security-Policy`. Desktop remote mode passes its API origin to the web server as `ZIBBY_DESKTOP_REMOTE_API_URL`. `ZIBBY_CSP_REPORT_ONLY=1` goes back to report-only without a rebuild. | `6a21842e0` |
 | In-app update prompt | The updater publishes its state over IPC and the web shows a dialog (Update now / Later / Skip this version). No answer from the web within 3 s: the native dialog as before. `install.ts` (sha256, signer check) is unchanged; the web sends only one of three intents. | `6a21842e0` |
 
-Verified: `pnpm check:types` and `pnpm web:build` clean; web-components 3652/3652; web 53/53; desktop
+Verified: `pnpm check:types` and `pnpm web:build` clean; web-components 3653/3653; web 53/53; desktop
 117/117; contracts 1118/1118; API chat + MCP + runner + MCP e2e 1261 passed, 2 skipped (the existing eval
-skip), 0 failed. Browser on the isolated fixtures with the enforced policy: 15 screens, one
-`content-security-policy` header, no "Refused to" message, no page error; "Check now" on `zibby-entities`
-returned OK with its tools. Production build started once with `ZIBBY_DESKTOP_REMOTE_API_URL` set: the
-origin is in the header, three screens load without a refusal.
+skip), 0 failed.
 
-Not verified: the update dialog and the remote-mode CSP inside Electron (the app was never started); a
-probe of a real third-party MCP server; the SSE probe path (no test); how the real `claude` binary treats
-a deny entry for a server that is not mounted.
+Browser, on the isolated fixtures, both with the dev server and with the production build (the policy
+without `'unsafe-eval'`): 15 screens rendered past the splash, one `content-security-policy` header, no
+"Refused to" message, no page error; "Check now" on `zibby-entities` returned OK with its tools. The
+production server reads `ZIBBY_DESKTOP_REMOTE_API_URL` at start (the origin is in the header) and
+`ZIBBY_CSP_REPORT_ONLY=1` flips the header name; the desktop shell passes its whole environment to the web
+server. The update dialog was driven through a fake `window.zibbyDesktop.update` in English and Czech
+(offer, download, error, the three intents). That run showed the offer was acknowledged while the boot
+splash still covered it, which would have switched off the native fallback for a dialog nobody could see;
+the host now waits for the splash to leave (`useBootDone`) before it shows and acknowledges the offer.
+
+Not verified: the main-process half of the update prompt and the remote-mode CSP inside Electron (the app
+was never started); a probe of a real third-party MCP server; the SSE probe path (no test); how the real
+`claude` binary treats a deny entry for a server that is not mounted.
 
 **Operator, note:**
 
@@ -412,7 +419,10 @@ a deny entry for a server that is not mounted.
   icons from other hosts and avatars from a self-hosted GitLab. GitHub, gitlab.com and Gravatar are allowed.
 - A remote Claude turn still loads MCP servers from the operator's own user settings. The usual Playwright
   ids (`mcp__playwright`, `mcp__plugin_playwright_playwright`) are denied there; a browser server under
-  another name would still be reachable.
+  another name would still be reachable on the Claude engine. On opencode every `*_browser_*` tool is
+  refused whatever the server is called.
+- "Remote" means every turn that is not typed into the operator's chat, including run-watch continuations
+  of the operator's own conversations.
 - The update dialog's error text and the native follow-up boxes (runs question, install failure) are
   English.
 - Still blocked: lead 3 (OS sandbox), lead 22 (GitHub settings), anything loosening a limit, the Electron
