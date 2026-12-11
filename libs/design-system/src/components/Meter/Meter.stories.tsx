@@ -23,3 +23,6 @@ export const Hot: Story = {
   args: { pct: 91, value: "91 %", tone: "hot", note: "Runs out in 2h 10m" },
 };
 export const Exhausted: Story = { args: { pct: 100, value: "100 %", tone: "bad" } };
+export const BudgetWithMark: Story = {
+  args: { budget: true, pct: 62, value: "62 %", mark: 70, note: "Warning at 70 %" },
+};

@@ -1,7 +1,17 @@
 "use client";
 
 import type { StateTone } from "@zibby/design-system";
-import { Container, EmptyState, PatternCard, Stack } from "@zibby/design-system";
+import {
+  Alert,
+  Container,
+  EmptyState,
+  Grid,
+  MetricStrip,
+  Panel,
+  PatternCard,
+  Stack,
+  Typography,
+} from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
@@ -63,25 +73,52 @@ export function PatternsScreen() {
   const scopes = [GLOBAL_SCOPE, ...projects.map((p) => p.id)];
   const rulesQuery = useReviewRulesAllScopesQuery(scopes);
 
+  const rules = rulesQuery.data ?? [];
+  const accepted = rules.filter((r) => r.scope === "global").length;
+  const waiting = rules.filter((r) => r.scope === "project" && r.status === "active").length;
+  const evidence = rules.reduce((sum, r) => sum + r.occurrences.length, 0);
+
   return (
     <Container padding={["300", "350"]}>
-      <Stack gap="200">
+      <Stack gap="250">
+        <Stack gap="50">
+          <Typography type="pageTitle">{t("title")}</Typography>
+          <Container maxWidth="720px">
+            <Typography type="body" variant="secondary">
+              {t("lede")}
+            </Typography>
+          </Container>
+        </Stack>
         {rulesQuery.isPending ? (
           <QueryLoading />
         ) : rulesQuery.isError ? (
           <QueryError onRetry={rulesQuery.refetch} />
-        ) : rulesQuery.data.length === 0 ? (
-          <EmptyState body={t("empty")} title={t("title")} />
+        ) : rules.length === 0 ? (
+          <EmptyState body={t("empty")} icon="spark" title={t("emptyTitle")} />
         ) : (
-          <Stack gap="150">
-            {rulesQuery.data.map((rule) => (
-              <PatternRow
-                key={`${rule.scopeKey}-${rule.id}`}
-                rule={rule}
-                t={t as (key: string, values?: Record<string, string | number>) => string}
-              />
-            ))}
-          </Stack>
+          <Grid gap="250" sidebar="right">
+            <Stack gap="150">
+              {rules.map((rule) => (
+                <PatternRow
+                  key={`${rule.scopeKey}-${rule.id}`}
+                  rule={rule}
+                  t={t as (key: string, values?: Record<string, string | number>) => string}
+                />
+              ))}
+            </Stack>
+            <Stack gap="150">
+              <Panel header={t("overview")} padding={["150", "200"]}>
+                <MetricStrip
+                  items={[
+                    { id: "waiting", label: t("overviewWaiting"), value: waiting },
+                    { id: "accepted", label: t("overviewAccepted"), value: accepted },
+                    { id: "evidence", label: t("overviewEvidence"), value: evidence },
+                  ]}
+                />
+              </Panel>
+              <Alert severity="info">{t("promoteInfo")}</Alert>
+            </Stack>
+          </Grid>
         )}
       </Stack>
     </Container>

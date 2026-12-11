@@ -2,7 +2,7 @@ import { renderWithProviders as render, screen } from "../../../test/render";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MarketplaceDetail } from "@zibby/contracts";
-import { MarketplacePluginPanelTestId } from "../components/MarketplacePluginPanel";
+import { MarketplacePluginTableTestId } from "../components/MarketplacePluginTable";
 import {
   MarketplaceDetailScreen,
   MarketplaceDetailScreenTestId,
@@ -89,7 +89,7 @@ describe("MarketplaceDetailScreen", () => {
     hooks.query = { data: DETAIL, isPending: false, isError: false, refetch: vi.fn() };
   });
 
-  it("shows header, mode and one panel per plugin with its components", () => {
+  it("shows header, mode and one table row per plugin with its component counts", () => {
     render(<MarketplaceDetailScreen marketplaceId="zibby-skills" />);
     expect(screen.getByTestId(MarketplaceDetailScreenTestId.Mode)).toHaveTextContent(
       "Vývojářský režim",
@@ -97,19 +97,20 @@ describe("MarketplaceDetailScreen", () => {
     expect(screen.getByTestId(MarketplaceDetailScreenTestId.Source)).toHaveTextContent(
       "/repo/skills",
     );
-    expect(screen.getByText("standup-post")).toBeInTheDocument();
-    expect(screen.getByText(/Post the standup/)).toBeInTheDocument();
-    expect(screen.getAllByTestId(MarketplacePluginPanelTestId.Installed)).toHaveLength(2);
-    expect(screen.getByTestId(MarketplacePluginPanelTestId.Linked)).toBeInTheDocument();
+    expect(screen.getByText("zibby")).toBeInTheDocument();
+    expect(screen.getByText("extras")).toBeInTheDocument();
+    expect(screen.getByText("Nainstalováno 1 z 2 pluginů")).toBeInTheDocument();
+    expect(screen.getAllByTestId(MarketplacePluginTableTestId.Installed)).toHaveLength(2);
+    expect(screen.getByTestId(MarketplacePluginTableTestId.Linked)).toBeInTheDocument();
   });
 
   it("Install and Uninstall target the right plugin", async () => {
     render(<MarketplaceDetailScreen marketplaceId="zibby-skills" />);
-    await userEvent.click(screen.getByTestId(MarketplacePluginPanelTestId.Install));
+    await userEvent.click(screen.getByTestId(MarketplacePluginTableTestId.Install));
     expect(hooks.install).toHaveBeenCalledWith({
       params: { id: "zibby-skills", plugin: "extras" },
     });
-    await userEvent.click(screen.getByTestId(MarketplacePluginPanelTestId.Uninstall));
+    await userEvent.click(screen.getByTestId(MarketplacePluginTableTestId.Uninstall));
     expect(hooks.uninstall).toHaveBeenCalledWith({
       params: { id: "zibby-skills", plugin: "zibby" },
     });
@@ -140,7 +141,7 @@ describe("MarketplaceDetailScreen", () => {
   it("surfaces the failure of the most recent action only", async () => {
     hooks.failing = true;
     render(<MarketplaceDetailScreen marketplaceId="zibby-skills" />);
-    await userEvent.click(screen.getByTestId(MarketplacePluginPanelTestId.Uninstall));
+    await userEvent.click(screen.getByTestId(MarketplacePluginTableTestId.Uninstall));
     expect(screen.getByTestId(MarketplaceDetailScreenTestId.Error)).toHaveTextContent(
       "claude: uninstall failed",
     );

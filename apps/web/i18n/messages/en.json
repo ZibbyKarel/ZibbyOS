@@ -3409,8 +3409,6 @@
       "nameLabel": "Name",
       "taglineLabel": "Tagline",
       "mandateLabel": "Mandate",
-      "colorLabel": "Color",
-      "colorHint": "Hex, e.g. #5b8def",
       "iconLabel": "Icon",
       "fallbackLabel": "Classifier fallback",
       "fallbackPrimary": "Primary agent",
@@ -3431,8 +3429,6 @@
     "breadcrumbOrg": "Org",
     "kpiOpenSubtasks": "Open subtasks",
     "kpiAgents": "Agents",
-    "kpiRunsToday": "Runs today",
-    "kpiSpendToday": "Spend today",
     "tabs": {
       "team": "Team",
       "subtasks": "Subtasks",
@@ -3466,12 +3462,19 @@
     },
     "workflows": {
       "emptyTitle": "No workflows yet",
-      "emptyDescription": "This department doesn't own a workflow yet."
+      "emptyDescription": "This department doesn't own a workflow yet.",
+      "colName": "Name",
+      "colSteps": "Steps"
     },
     "registryLink": "Manage in registry →",
     "registryDescription": "This list is managed in the global registry, not per department.",
     "registryTitle": "Managed in the registry",
-    "openDepartment": "Open department {name}"
+    "openDepartment": "Open department {name}",
+    "kind": "Department",
+    "summary": "{agents, plural, one {# agent} other {# agents}} · {working} working · {open, plural, one {# open subtask} other {# open subtasks}}",
+    "kpiBlocked": "{n} blocked",
+    "kpiRunsSpend": "Runs and spend today",
+    "kpiNotAvailable": "not available yet"
   },
   "pins": {
     "pin": "Pin",
@@ -3789,7 +3792,14 @@
       "title": "Policy — Learned patterns",
       "accepted": "Now a rule",
       "empty": "No learned patterns yet.",
-      "evidenceCount": "{n} / {of}"
+      "evidenceCount": "{n} / {of}",
+      "lede": "Patterns ZIBBY learned from code review. A promoted pattern applies as a rule to every project.",
+      "emptyTitle": "Nothing learned yet",
+      "overview": "Overview",
+      "overviewWaiting": "Waiting for promotion",
+      "overviewAccepted": "Accepted",
+      "overviewEvidence": "Total evidence",
+      "promoteInfo": "Promoting widens a rule from one project to all of them. Patterns come from the nightly review pass and an approval activates them."
     }
   },
   "ledgerBudgets": {
@@ -3804,10 +3814,6 @@
       "week": "Weekly cap",
       "month": "Monthly cap"
     },
-    "sectionCompanies": "Companies",
-    "emptyCompaniesTitle": "No companies yet",
-    "emptyCompanies": "Add a company to see its budget here.",
-    "sectionProjects": "Projects",
     "emptyProjectsTitle": "No projects yet",
     "emptyProjects": "Add a project to see its budget here.",
     "sectionDepartments": "Departments",
@@ -3816,13 +3822,25 @@
       "department": "Department",
       "runsToday": "Runs today",
       "spendToday": "Spend today",
-      "dailyCap": "Daily cap"
+      "dailyCap": "Daily cap",
+      "name": "Name",
+      "today": "Today",
+      "week": "Week",
+      "month": "Month",
+      "spendMonth": "Spend this month"
     },
-    "openAria": "Open {name}",
-    "otherWindowsCaption": "week {week} · month {month}"
+    "lede": "Run caps per day, week and month across companies and projects. Caps are edited on the company or project detail.",
+    "remaining": "{n} left",
+    "exhaustedCaption": "Exhausted",
+    "noCap": "No cap",
+    "exhaustedNotice": "The daily limit is exhausted. {n, plural, one {# task waits} other {# tasks wait}} over the cap for approval.",
+    "sectionCompaniesProjects": "Companies and projects",
+    "exhaustedHeld": "Exhausted · held",
+    "departmentsNote": "Overview only",
+    "sectionAiUsage": "AI usage",
+    "exhaustedNoticeNoHeld": "The daily limit is exhausted. New tasks over the cap will wait for approval."
   },
   "ledgerSpend": {
-    "title": "${amount} spent today",
     "state": {
       "ok": "OK",
       "warn": "Warning",
@@ -3847,7 +3865,10 @@
     "warnRolling": "Warn — 5h window",
     "warnWeekly": "Warn — weekly window",
     "stopRolling": "Stop — 5h window",
-    "stopWeekly": "Stop — weekly window"
+    "stopWeekly": "Stop — weekly window",
+    "heading": "Spend",
+    "lede": "What ZIBBY spent today and how close the account windows are to the thresholds you set.",
+    "todayLabel": "Spent today"
   },
   "commandPalette": {
     "placeholder": "Jump to a page, department, agent, task or /command",
@@ -5112,10 +5133,7 @@
     "agents": "Agents",
     "commands": "Commands",
     "hooks": "Hooks",
-    "mcpServers": "MCP servers",
     "hooksYes": "Yes",
-    "hooksNo": "No",
-    "none": "None",
     "list": {
       "section": "Workforce",
       "title": "Marketplaces",
@@ -5132,7 +5150,12 @@
       "installedAfter": " of {total} plugins",
       "browse": "Browse",
       "noMatch": "No catalog in this filter"
-    }
+    },
+    "kind": "Marketplace",
+    "plugins": "Plugins",
+    "plugin": "Plugin",
+    "mcp": "MCP",
+    "state": "State"
   },
   "autopilot": {
     "companyAll": "All companies",

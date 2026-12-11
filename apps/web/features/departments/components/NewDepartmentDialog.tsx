@@ -3,12 +3,25 @@
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { type CreateDepartmentInput, CreateDepartmentInputSchema } from "@zibby/contracts";
-import { Button, Dialog, type IconName, Stack, iconNames } from "@zibby/design-system";
 import {
+  Button,
+  CodeTile,
+  Dialog,
+  Grid,
+  type IconName,
+  Panel,
+  Stack,
+  Tag,
+  Typography,
+  iconNames,
+} from "@zibby/design-system";
+import {
+  FormSegmentPicker,
   FormSelect,
   FormTextArea,
   FormTextInput,
   useFormControls,
+  useWatch,
   zodResolver,
 } from "@zibby/forms";
 
@@ -18,10 +31,14 @@ export enum NewDepartmentDialogTestId {
   Name = "new-department-name",
   Tagline = "new-department-tagline",
   Mandate = "new-department-mandate",
-  Color = "new-department-color",
+  Preview = "new-department-preview",
   Submit = "new-department-submit",
   Cancel = "new-department-cancel",
 }
+
+/** The contract still requires a colour; it is no longer asked for or shown (colour is
+ *  state only), so every new department silently gets this default. */
+const DEFAULT_COLOR = "#5b8def";
 
 /** The form edits `tierDefault` as a string ("none" = null); mapped on submit. */
 const TIERS = ["none", "ask", "deny", "allow", "notify"] as const;
@@ -50,7 +67,7 @@ export function NewDepartmentDialog({ onClose, onCreate, pending }: NewDepartmen
       name: "",
       tagline: "",
       mandate: "",
-      color: "#5b8def",
+      color: DEFAULT_COLOR,
       icon: "grid",
       fallback: "primary",
       tierDefault: "none",
@@ -89,50 +106,42 @@ export function NewDepartmentDialog({ onClose, onCreate, pending }: NewDepartmen
       title={t("title")}
       width="2xl"
     >
-      <Stack gap="150">
-        <FormTextInput<FormValues>
-          data-testid={NewDepartmentDialogTestId.Id}
-          hint={t("idHint")}
-          label={t("idLabel")}
-          name="id"
-        />
-        <Stack direction="row" gap="150">
+      <Grid gap="300" sidebar="right">
+        <Stack gap="150">
+          <Stack direction="row" gap="150">
+            <FormTextInput<FormValues>
+              data-testid={NewDepartmentDialogTestId.Code}
+              label={t("codeLabel")}
+              name="code"
+            />
+            <FormTextInput<FormValues>
+              data-testid={NewDepartmentDialogTestId.Name}
+              label={t("nameLabel")}
+              name="name"
+            />
+          </Stack>
           <FormTextInput<FormValues>
-            data-testid={NewDepartmentDialogTestId.Code}
-            label={t("codeLabel")}
-            name="code"
+            data-testid={NewDepartmentDialogTestId.Id}
+            hint={t("idHint")}
+            label={t("idLabel")}
+            name="id"
           />
           <FormTextInput<FormValues>
-            data-testid={NewDepartmentDialogTestId.Name}
-            label={t("nameLabel")}
-            name="name"
+            data-testid={NewDepartmentDialogTestId.Tagline}
+            label={t("taglineLabel")}
+            name="tagline"
           />
-        </Stack>
-        <FormTextInput<FormValues>
-          data-testid={NewDepartmentDialogTestId.Tagline}
-          label={t("taglineLabel")}
-          name="tagline"
-        />
-        <FormTextArea<FormValues>
-          data-testid={NewDepartmentDialogTestId.Mandate}
-          label={t("mandateLabel")}
-          name="mandate"
-        />
-        <Stack direction="row" gap="150">
-          <FormTextInput<FormValues>
-            data-testid={NewDepartmentDialogTestId.Color}
-            hint={t("colorHint")}
-            label={t("colorLabel")}
-            name="color"
+          <FormTextArea<FormValues>
+            data-testid={NewDepartmentDialogTestId.Mandate}
+            label={t("mandateLabel")}
+            name="mandate"
           />
-        </Stack>
-        <Stack direction="row" gap="150">
           <FormSelect<string, FormValues>
             label={t("iconLabel")}
             name="icon"
             options={(iconNames as readonly IconName[]).map((n) => ({ value: n, label: n }))}
           />
-          <FormSelect<string, FormValues>
+          <FormSegmentPicker<FormValues>
             label={t("fallbackLabel")}
             name="fallback"
             options={[
@@ -140,13 +149,49 @@ export function NewDepartmentDialog({ onClose, onCreate, pending }: NewDepartmen
               { value: "orchestrator", label: t("fallbackOrchestrator") },
             ]}
           />
-          <FormSelect<string, FormValues>
+          <FormSegmentPicker<FormValues>
             label={t("tierLabel")}
             name="tierDefault"
             options={TIERS.map((v) => ({ value: v, label: t(`tier.${v}`) }))}
           />
         </Stack>
-      </Stack>
+        <DepartmentPreview />
+      </Grid>
     </Dialog>,
+  );
+}
+
+/** Live preview: the neutral code plate, name, id and slogan as the operator types. */
+function DepartmentPreview() {
+  const t = useTranslations("departments.create");
+  const [code, name, id, tagline, fallback, tierDefault] = useWatch<
+    FormValues,
+    ["code", "name", "id", "tagline", "fallback", "tierDefault"]
+  >({ name: ["code", "name", "id", "tagline", "fallback", "tierDefault"] });
+  return (
+    <div data-testid={NewDepartmentDialogTestId.Preview}>
+      <Panel padding="200">
+        <Stack gap="150">
+          <CodeTile code={code || "—"} />
+          <Stack gap="25">
+            <Typography type="title">{name || t("nameLabel")}</Typography>
+            <Typography mono type="label" variant="tertiary">
+              {id || "—"}
+            </Typography>
+          </Stack>
+          {tagline && (
+            <Typography type="note" variant="secondary">
+              {tagline}
+            </Typography>
+          )}
+          <Stack wrap direction="row" gap="75">
+            <Tag>
+              {fallback === "orchestrator" ? t("fallbackOrchestrator") : t("fallbackPrimary")}
+            </Tag>
+            <Tag>{t(`tier.${tierDefault}`)}</Tag>
+          </Stack>
+        </Stack>
+      </Panel>
+    </div>
   );
 }

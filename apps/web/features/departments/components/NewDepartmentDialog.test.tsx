@@ -24,7 +24,10 @@ describe("NewDepartmentDialog", () => {
       icon: "grid",
       fallback: "primary",
       tierDefault: null,
+      // Colour is no longer asked for; the contract still gets the silent default.
+      color: "#5b8def",
     });
+    expect(screen.getByTestId(TestId.Preview)).toHaveTextContent("PUB");
     expect(CreateDepartmentInputSchema.safeParse(body).success).toBe(true);
   });
 

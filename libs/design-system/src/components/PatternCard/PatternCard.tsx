@@ -79,7 +79,7 @@ export function PatternCard({
             {onAccept && (
               <Button
                 data-testid={PatternCardTestId.Accept}
-                intent="primary"
+                intent="ghost"
                 onClick={onAccept}
                 size="sm"
               >

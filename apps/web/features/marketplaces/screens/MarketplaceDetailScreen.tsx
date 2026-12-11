@@ -9,6 +9,10 @@ import {
   Alert,
   Button,
   Container,
+  EntityHeader,
+  Monogram,
+  Panel,
+  Progress,
   Stack,
   type SubNavLinkComponent,
   Tag,
@@ -22,7 +26,7 @@ import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
 import { PageBreadcrumb } from "../../../components/layout/PageBreadcrumb";
 import { PageContainer } from "../../../components/PageContainer/PageContainer";
 import { apiErrorMessage } from "../../../state/apiErrorMessage";
-import { MarketplacePluginPanel } from "../components/MarketplacePluginPanel";
+import { MarketplacePluginTable } from "../components/MarketplacePluginTable";
 import {
   useInstallAllPluginsMutation,
   useInstallPluginMutation,
@@ -85,6 +89,8 @@ function MarketplaceDetail({ marketplace }: { marketplace: MarketplaceDetail }) 
     uninstall.isPending ||
     remove.isPending;
   const lastMutation = last ? mutations[last] : undefined;
+  const total = marketplace.plugins.length;
+  const installed = marketplace.plugins.filter((p) => p.installed).length;
   const failure = lastMutation?.isError ? lastMutation.error : undefined;
 
   return (
@@ -99,81 +105,99 @@ function MarketplaceDetail({ marketplace }: { marketplace: MarketplaceDetail }) 
             linkComponent={Link as SubNavLinkComponent}
           />
 
-          <Stack wrap align="center" direction="row" gap="150" justify="between">
-            <Stack gap="50">
+          <EntityHeader
+            actions={
               <Stack align="center" direction="row" gap="100">
-                <Typography type="h1">{id}</Typography>
-                <Tag
-                  data-testid={MarketplaceDetailScreenTestId.Mode}
-                  tone={marketplace.devMode ? "thinking" : "neutral"}
+                <Button
+                  data-testid={MarketplaceDetailScreenTestId.Update}
+                  disabled={busy}
+                  icon="retry"
+                  intent="ghost"
+                  loading={update.isPending}
+                  onClick={() => {
+                    setLast("update");
+                    update.mutate({ params: { id } });
+                  }}
+                  size="sm"
                 >
+                  {t("update")}
+                </Button>
+                {total > 0 && (
+                  <Button
+                    data-testid={MarketplaceDetailScreenTestId.InstallAll}
+                    disabled={busy}
+                    icon="plus"
+                    intent="primary"
+                    loading={installAll.isPending}
+                    onClick={() => {
+                      setLast("installAll");
+                      installAll.mutate({ params: { id } });
+                    }}
+                    size="sm"
+                  >
+                    {t("installAll")}
+                  </Button>
+                )}
+                <Button
+                  data-testid={MarketplaceDetailScreenTestId.Remove}
+                  disabled={busy}
+                  icon="trash"
+                  intent="danger"
+                  onClick={() => setConfirmRemove(true)}
+                  size="sm"
+                >
+                  {t("remove")}
+                </Button>
+              </Stack>
+            }
+            eyebrow={
+              <>
+                <Tag>{t("kind")}</Tag>
+                <Tag data-testid={MarketplaceDetailScreenTestId.Mode}>
                   {marketplace.devMode ? t("modeDev") : t("modeNormal")}
                 </Tag>
-              </Stack>
-              {href ? (
+              </>
+            }
+            lede={
+              href ? (
                 <TextLink
                   data-testid={MarketplaceDetailScreenTestId.Source}
                   href={href}
                   rel="noopener noreferrer"
                   target="_blank"
                 >
-                  <Typography mono size="sm" type="note" variant="secondary">
+                  <Typography mono as="span" type="note" variant="secondary">
                     {marketplace.source}
                   </Typography>
                 </TextLink>
               ) : (
                 <Typography
                   mono
+                  as="span"
                   data-testid={MarketplaceDetailScreenTestId.Source}
-                  size="sm"
                   type="note"
                   variant="secondary"
                 >
                   {marketplace.source}
                 </Typography>
-              )}
-            </Stack>
-            <Stack align="center" direction="row" gap="100">
-              <Button
-                data-testid={MarketplaceDetailScreenTestId.Update}
-                disabled={busy}
-                icon="retry"
-                intent="secondary"
-                loading={update.isPending}
-                onClick={() => {
-                  setLast("update");
-                  update.mutate({ params: { id } });
-                }}
-                size="sm"
-              >
-                {t("update")}
-              </Button>
-              <Button
-                data-testid={MarketplaceDetailScreenTestId.InstallAll}
-                disabled={busy}
-                icon="plus"
-                intent="secondary"
-                loading={installAll.isPending}
-                onClick={() => {
-                  setLast("installAll");
-                  installAll.mutate({ params: { id } });
-                }}
-                size="sm"
-              >
-                {t("installAll")}
-              </Button>
-              <Button
-                data-testid={MarketplaceDetailScreenTestId.Remove}
-                disabled={busy}
-                icon="trash"
-                intent="danger"
-                onClick={() => setConfirmRemove(true)}
-                size="sm"
-              >
-                {t("remove")}
-              </Button>
-            </Stack>
-          </Stack>
+              )
+            }
+            mark={<Monogram name={id} size="lg" />}
+            summary={
+              total > 0 ? (
+                <Stack gap="75">
+                  <Typography as="span" type="note" variant="secondary">
+                    {t("installedOf", { installed, total })}
+                  </Typography>
+                  <Container width="240px">
+                    <Progress height="25" tone="ink" value={(installed / total) * 100} />
+                  </Container>
+                </Stack>
+              ) : undefined
+            }
+            title={id}
+            variant="project"
+          />
 
           {failure !== undefined && (
             <Alert data-testid={MarketplaceDetailScreenTestId.Error} severity="error">
@@ -181,14 +205,15 @@ function MarketplaceDetail({ marketplace }: { marketplace: MarketplaceDetail }) 
             </Alert>
           )}
 
-          {marketplace.plugins.length === 0 ? (
-            <Typography size="sm" type="note" variant="secondary">
-              {t("noPlugins")}
-            </Typography>
-          ) : (
-            marketplace.plugins.map((plugin) => (
-              <MarketplacePluginPanel
-                key={plugin.name}
+          <Panel header={t("plugins")}>
+            {total === 0 ? (
+              <Container padding="200">
+                <Typography type="note" variant="secondary">
+                  {t("noPlugins")}
+                </Typography>
+              </Container>
+            ) : (
+              <MarketplacePluginTable
                 onInstall={(name) => {
                   setLast("install");
                   install.mutate({ params: { id, plugin: name } });
@@ -198,10 +223,10 @@ function MarketplaceDetail({ marketplace }: { marketplace: MarketplaceDetail }) 
                   uninstall.mutate({ params: { id, plugin: name } });
                 }}
                 pending={busy}
-                plugin={plugin}
+                plugins={marketplace.plugins}
               />
-            ))
-          )}
+            )}
+          </Panel>
         </Stack>
       </PageContainer>
 

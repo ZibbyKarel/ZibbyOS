@@ -30,4 +30,9 @@ describe("Meter", () => {
     expect(screen.getByTestId(MeterTestId.Bar)).toHaveClass("h-[6px]");
     expect(container.querySelector("[aria-hidden]")).not.toBeNull();
   });
+
+  it("budget mark can sit at a custom threshold", () => {
+    render(<Meter budget label="x" mark={70} pct={40} value="40 %" />);
+    expect(screen.getByTestId(MeterTestId.Mark)).toHaveStyle({ left: "70%" });
+  });
 });

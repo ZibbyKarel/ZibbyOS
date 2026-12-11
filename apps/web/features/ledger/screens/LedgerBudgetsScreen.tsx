@@ -1,22 +1,29 @@
 "use client";
 
 import type { Route } from "next";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type DepartmentId, type ProjectBudgetStatus } from "@zibby/contracts";
 import {
-  BudgetMeter,
+  Alert,
   Container,
   DataTable,
   type DataTableColumn,
   EmptyState,
   Grid,
+  Icon,
+  Meter,
+  MetricStrip,
+  Monogram,
+  Panel,
   Stack,
+  Tag,
   Typography,
 } from "@zibby/design-system";
 import { useDepartmentLookup } from "../../departments/useDepartmentLookup";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
+import { AiUsageSection } from "../../bridge/widgets/AiUsageSection";
+import { HOT_PCT } from "../../bridge/widgets/BudgetsWidget";
 import { useCompaniesQuery } from "../../companies/queries";
 import { useProjectsQuery } from "../../projects/queries";
 import { useBudgetQuery } from "../../projects/queries/useBudgetQuery";
@@ -26,39 +33,45 @@ import { departmentSpendToday } from "../departmentSpend";
 export enum LedgerBudgetsScreenTestId {
   Root = "ledger-budgets-screen-root",
   GlobalGrid = "ledger-budgets-global-grid",
-  CompanyGrid = "ledger-budgets-company-grid",
-  ProjectGrid = "ledger-budgets-project-grid",
+  ExhaustedNotice = "ledger-budgets-exhausted-notice",
+  EntityTable = "ledger-budgets-entity-table",
+  ExhaustedTag = "ledger-budgets-exhausted-tag",
   DepartmentTable = "ledger-budgets-department-table",
+  AiUsage = "ledger-budgets-ai-usage",
 }
 
 interface WindowUsage {
   used: number;
   cap?: number;
+  /** Usage of the capped members only — the ratio's numerator. Absent = `used` (a single row). */
+  cappedUsed?: number;
 }
 
-/** Sum a set of same-shaped run-count windows. `cap` sums only the DEFINED caps —
- *  a project/company with no cap on that axis contributes 0 usage and 0 cap, so it
- *  never distorts the aggregate's denominator (an uncapped member just doesn't
- *  count toward either side of the ratio). */
+/** Sum a set of same-shaped run-count windows. `used` is everything (shown as the number);
+ *  `cap` and `cappedUsed` sum only the members WITH a cap, so an uncapped busy member never
+ *  pushes the ratio towards "exhausted" (it counts toward neither side of the ratio). */
 function sumUsage(rows: readonly WindowUsage[]): WindowUsage {
   let used = 0;
+  let cappedUsed = 0;
   let cap: number | undefined;
   for (const row of rows) {
     used += row.used;
-    if (row.cap != null) cap = (cap ?? 0) + row.cap;
+    if (row.cap != null) {
+      cap = (cap ?? 0) + row.cap;
+      cappedUsed += row.cappedUsed ?? row.used;
+    }
   }
-  return { used, cap };
-}
-
-/** `12/50` or `—` when this axis has no cap set at all. */
-function ratio(usage: WindowUsage): string {
-  return usage.cap != null ? `${usage.used}/${usage.cap}` : "—";
+  return { used, cap, cappedUsed };
 }
 
 interface Row {
   daily: WindowUsage;
   weekly: WindowUsage;
   monthly: WindowUsage;
+  /** Month-to-date dollars (ledger cost lines). */
+  spentUsd: number;
+  /** Tasks held over a cap, awaiting a spend-past-cap approval. */
+  held: number;
 }
 
 interface ProjectRow extends Row {
@@ -67,7 +80,7 @@ interface ProjectRow extends Row {
 }
 
 /** `ProjectBudgetStatus.monthly` is optional (back-compat, M7) — default it to
- *  zero usage/no cap so every row shape going into `rollup`/`ratio` is whole. */
+ *  zero usage/no cap so every row shape going into `rollup` is whole. */
 function toProjectRow(p: ProjectBudgetStatus): ProjectRow {
   return {
     projectId: p.projectId,
@@ -75,6 +88,8 @@ function toProjectRow(p: ProjectBudgetStatus): ProjectRow {
     daily: p.daily,
     weekly: p.weekly,
     monthly: p.monthly ?? { used: 0 },
+    spentUsd: p.monthlyCost?.spentUsd ?? 0,
+    held: p.held,
   };
 }
 
@@ -83,46 +98,98 @@ function rollup(rows: readonly Row[]): Row {
     daily: sumUsage(rows.map((r) => r.daily)),
     weekly: sumUsage(rows.map((r) => r.weekly)),
     monthly: sumUsage(rows.map((r) => r.monthly)),
+    spentUsd: rows.reduce((sum, r) => sum + r.spentUsd, 0),
+    held: rows.reduce((sum, r) => sum + r.held, 0),
   };
 }
 
-/** One entity's meter card — the daily window is the primary bar (BudgetMeter),
- *  weekly/monthly ride the caption. The whole card is a link to the entity's own
- *  detail page (a card-click navigates to a detail page), where its real budget
- *  fields are edited — the Ledger reads, it doesn't reimplement that form. */
-function EntityBudgetCard({
-  name,
-  href,
-  row,
-  t,
-}: {
+const usedOfCap = (u: WindowUsage) => u.cappedUsed ?? u.used;
+const pctOf = (u: WindowUsage) => (u.cap ? Math.min(100, (usedOfCap(u) / u.cap) * 100) : 0);
+const isExhausted = (u: WindowUsage) => u.cap != null && usedOfCap(u) >= u.cap;
+/** Amber from the same threshold the Bridge budget rows use; exhausted stays amber too
+ *  (a held budget waits for the operator — colour is state, rose is for errors). */
+const toneOf = (u: WindowUsage) => (pctOf(u) >= HOT_PCT ? "hot" : "ok");
+
+interface TableRow {
+  kind: "company" | "project";
+  id: string;
   name: string;
-  href: Route;
   row: Row;
-  t: ReturnType<typeof useTranslations<"ledgerBudgets">>;
-}) {
+  depth: number;
+}
+
+type T = ReturnType<typeof useTranslations<"ledgerBudgets">>;
+
+/** One window cell: mono `used / cap` over a 4px bar, or `used / —` with no cap. */
+function WindowCell({ usage, label }: { usage: WindowUsage; label: string }) {
+  if (usage.cap == null) {
+    return (
+      <Typography mono type="note" variant="tertiary">
+        {`${usage.used} / —`}
+      </Typography>
+    );
+  }
   return (
-    <Link aria-label={t("openAria", { name })} href={href}>
-      <BudgetMeter
-        caption={t("otherWindowsCaption", {
-          week: ratio(row.weekly),
-          month: ratio(row.monthly),
-        })}
-        label={name}
-        max={row.daily.cap ?? 0}
-        value={row.daily.used}
+    <Meter
+      quiet
+      barLabel={label}
+      label=""
+      pct={pctOf(usage)}
+      tone={toneOf(usage)}
+      value={`${usage.used} / ${usage.cap}`}
+    />
+  );
+}
+
+/** One hero window: display number with its cap, a 6px bar and the remaining caption. */
+function WindowColumn({ label, usage, t }: { label: string; usage: WindowUsage; t: T }) {
+  const exhausted = isExhausted(usage);
+  return (
+    <Stack gap="100">
+      <MetricStrip
+        items={[
+          {
+            label,
+            value: usage.used,
+            unit: usage.cap != null ? `/ ${usage.cap}` : undefined,
+          },
+        ]}
+        size="hero"
       />
-    </Link>
+      {usage.cap != null ? (
+        <Meter
+          budget
+          quiet
+          barLabel={label}
+          label={
+            exhausted ? (
+              <>
+                <Icon name="pause" size="xs" /> {t("exhaustedCaption")}
+              </>
+            ) : (
+              t("remaining", { n: Math.max(0, usage.cap - usedOfCap(usage)) })
+            )
+          }
+          mark={HOT_PCT}
+          pct={pctOf(usage)}
+          tone={toneOf(usage)}
+          value={`${Math.round(pctOf(usage))} %`}
+        />
+      ) : (
+        <Typography type="note" variant="tertiary">
+          {t("noCap")}
+        </Typography>
+      )}
+    </Stack>
   );
 }
 
 /**
- * ZB-10 / `/governance/budgets` — global + per-company + per-project run-cap
- * `BudgetMeter`s (from the existing `GET /api/budget` readout) plus the
- * department table (runs/spend today, rolled up client-side from the unified
- * run feed — O-06; the caps column is "—", per-department caps aren't built).
- * Editing a company/project's own cap happens on ITS detail page (existing
- * forms) — a card here just links there.
+ * ZB-10 / `/governance/budgets` — the run-cap windows summed over every project (from the
+ * existing `GET /api/budget` readout), one companies-and-projects table and the department
+ * overview (runs/spend today, rolled up client-side from the unified run feed — O-06; the caps
+ * column is "—", per-department caps aren't built). Read-only: a row links to the company or
+ * project detail, where its caps are edited. Nothing here releases a held task.
  */
 export function LedgerBudgetsScreen() {
   const t = useTranslations("ledgerBudgets");
@@ -140,25 +207,100 @@ export function LedgerBudgetsScreen() {
   const projectList = projects.data ?? [];
 
   const companyIdByProject = new Map(projectList.map((p) => [p.id, p.companyId ?? undefined]));
+  const knownCompanies = new Set(companyList.map((c) => c.id));
 
   const global = rollup(projectRows);
 
-  const companyRows = companyList
-    .map((c) => {
+  const projectEntry = (p: ProjectRow, depth: number): TableRow => ({
+    kind: "project",
+    id: p.projectId,
+    name: p.name,
+    row: p,
+    depth,
+  });
+  const tableRows: TableRow[] = [
+    ...companyList.flatMap((c) => {
       const members = projectRows.filter((p) => companyIdByProject.get(p.projectId) === c.id);
-      return members.length > 0 ? { id: c.id, name: c.name, row: rollup(members) } : null;
-    })
-    .filter((c): c is { id: string; name: string; row: Row } => c !== null);
+      if (members.length === 0) return [];
+      return [
+        { kind: "company" as const, id: c.id, name: c.name, row: rollup(members), depth: 0 },
+        ...members.map((p) => projectEntry(p, 1)),
+      ];
+    }),
+    // Projects outside any known company still get a row (they had their own grid before).
+    ...projectRows
+      .filter((p) => !knownCompanies.has(companyIdByProject.get(p.projectId) ?? ""))
+      .map((p) => projectEntry(p, 0)),
+  ];
 
   const deptSpend = departmentSpendToday(runs.runs);
 
-  const columns: DataTableColumn<DepartmentId>[] = [
+  const entityColumns: DataTableColumn<TableRow>[] = [
+    {
+      key: "name",
+      label: t("column.name"),
+      width: "flex",
+      render: (r) =>
+        r.kind === "company" ? (
+          <Stack align="center" direction="row" gap="100">
+            <Monogram name={r.name} size="sm" />
+            <Typography truncate type="note" weight="medium">
+              {r.name}
+            </Typography>
+          </Stack>
+        ) : (
+          <Stack wrap align="center" direction="row" gap="100">
+            <Typography mono truncate type="note">
+              {r.name}
+            </Typography>
+            {r.row.held > 0 ? (
+              <span data-testid={LedgerBudgetsScreenTestId.ExhaustedTag}>
+                <Tag icon="pause" tone="warn">
+                  {t("exhaustedHeld")}
+                </Tag>
+              </span>
+            ) : null}
+          </Stack>
+        ),
+    },
+    {
+      key: "today",
+      label: t("column.today"),
+      width: "lg",
+      render: (r) => <WindowCell label={t("cap.day")} usage={r.row.daily} />,
+    },
+    {
+      key: "week",
+      label: t("column.week"),
+      width: "lg",
+      render: (r) => <WindowCell label={t("cap.week")} usage={r.row.weekly} />,
+    },
+    {
+      key: "month",
+      label: t("column.month"),
+      width: "lg",
+      render: (r) => <WindowCell label={t("cap.month")} usage={r.row.monthly} />,
+    },
+    {
+      key: "spend",
+      label: t("column.spendMonth"),
+      width: "md",
+      align: "right",
+      render: (r) => (
+        <Typography mono type="note">
+          ${r.row.spentUsd.toFixed(2)}
+        </Typography>
+      ),
+    },
+  ];
+
+  const departmentColumns: DataTableColumn<DepartmentId>[] = [
     {
       key: "code",
       label: t("column.code"),
       width: "xs",
       render: (id) => (
-        <Typography mono size="2xs" type="note" variant="tertiary">
+        <Typography mono type="note" variant="tertiary">
           {departments.code(id)}
         </Typography>
       ),
@@ -172,7 +314,7 @@ export function LedgerBudgetsScreen() {
     {
       key: "runsToday",
       label: t("column.runsToday"),
-      width: "sm",
+      width: "md",
       align: "right",
       render: (id) => (
         <Typography mono type="note">
@@ -183,7 +325,7 @@ export function LedgerBudgetsScreen() {
     {
       key: "spendToday",
       label: t("column.spendToday"),
-      width: "sm",
+      width: "md",
       align: "right",
       render: (id) => (
         <Typography mono type="note">
@@ -194,7 +336,7 @@ export function LedgerBudgetsScreen() {
     {
       key: "dailyCap",
       label: t("column.dailyCap"),
-      width: "sm",
+      width: "md",
       align: "right",
       render: () => (
         <Typography mono type="note" variant="tertiary">
@@ -206,8 +348,15 @@ export function LedgerBudgetsScreen() {
 
   return (
     <Container data-testid={LedgerBudgetsScreenTestId.Root} padding={["300", "350"]}>
-      <Stack gap="200">
-        <Typography type="h1">{t("title")}</Typography>
+      <Stack gap="250">
+        <Stack gap="50">
+          <Typography type="pageTitle">{t("title")}</Typography>
+          <Container maxWidth="720px">
+            <Typography type="body" variant="secondary">
+              {t("lede")}
+            </Typography>
+          </Container>
+        </Stack>
 
         {isPending ? (
           <QueryLoading />
@@ -222,79 +371,69 @@ export function LedgerBudgetsScreen() {
           />
         ) : (
           <>
-            <Grid cols={1} data-testid={LedgerBudgetsScreenTestId.GlobalGrid} gap="100" md={3}>
-              <BudgetMeter
-                caption={t("meta.day")}
-                label={t("cap.day")}
-                max={global.daily.cap ?? 0}
-                value={global.daily.used}
-              />
-              <BudgetMeter
-                caption={t("meta.week")}
-                label={t("cap.week")}
-                max={global.weekly.cap ?? 0}
-                value={global.weekly.used}
-              />
-              <BudgetMeter
-                caption={t("meta.month")}
-                label={t("cap.month")}
-                max={global.monthly.cap ?? 0}
-                value={global.monthly.used}
-              />
+            {isExhausted(global.daily) && (
+              <Alert data-testid={LedgerBudgetsScreenTestId.ExhaustedNotice} severity="warn">
+                {global.held > 0
+                  ? t("exhaustedNotice", { n: global.held })
+                  : t("exhaustedNoticeNoHeld")}
+              </Alert>
+            )}
+
+            <Panel padding={["250", "300"]}>
+              <Grid cols={1} data-testid={LedgerBudgetsScreenTestId.GlobalGrid} gap="400" md={3}>
+                <WindowColumn label={t("cap.day")} t={t} usage={global.daily} />
+                <WindowColumn label={t("meta.week")} t={t} usage={global.weekly} />
+                <WindowColumn label={t("meta.month")} t={t} usage={global.monthly} />
+              </Grid>
+            </Panel>
+
+            <Grid gap="250" sidebar="right">
+              <Stack gap="250">
+                <Panel header={t("sectionCompaniesProjects")}>
+                  {tableRows.length === 0 ? (
+                    <EmptyState
+                      body={t("emptyProjects")}
+                      icon="stack"
+                      title={t("emptyProjectsTitle")}
+                    />
+                  ) : (
+                    <div data-testid={LedgerBudgetsScreenTestId.EntityTable}>
+                      <DataTable
+                        columns={entityColumns}
+                        getRowDepth={(r) => r.depth}
+                        getRowKey={(r) => `${r.kind}:${r.id}`}
+                        rowHref={(r) =>
+                          r.kind === "company"
+                            ? (`/companies/${r.id}` as Route)
+                            : (`/projects/${r.id}` as Route)
+                        }
+                        rows={tableRows}
+                      />
+                    </div>
+                  )}
+                </Panel>
+
+                <Panel
+                  data-testid={LedgerBudgetsScreenTestId.DepartmentTable}
+                  header={t("sectionDepartments")}
+                  headerEnd={t("departmentsNote")}
+                >
+                  <DataTable
+                    columns={departmentColumns}
+                    getRowKey={(id) => id}
+                    rows={departments.list.map((d) => d.id)}
+                  />
+                </Panel>
+              </Stack>
+
+              <Panel
+                data-testid={LedgerBudgetsScreenTestId.AiUsage}
+                header={t("sectionAiUsage")}
+                padding={["150", "200"]}
+              >
+                <AiUsageSection />
+              </Panel>
             </Grid>
-
-            <Stack gap="100">
-              <Typography mono size="2xs" type="note" variant="tertiary">
-                {t("sectionCompanies")}
-              </Typography>
-              {companyRows.length === 0 ? (
-                <EmptyState body={t("emptyCompanies")} title={t("emptyCompaniesTitle")} />
-              ) : (
-                <Grid cols={1} data-testid={LedgerBudgetsScreenTestId.CompanyGrid} gap="100" md={3}>
-                  {companyRows.map((c) => (
-                    <EntityBudgetCard
-                      href={`/companies/${c.id}` as Route}
-                      key={c.id}
-                      name={c.name}
-                      row={c.row}
-                      t={t}
-                    />
-                  ))}
-                </Grid>
-              )}
-            </Stack>
-
-            <Stack gap="100">
-              <Typography mono size="2xs" type="note" variant="tertiary">
-                {t("sectionProjects")}
-              </Typography>
-              {projectRows.length === 0 ? (
-                <EmptyState body={t("emptyProjects")} title={t("emptyProjectsTitle")} />
-              ) : (
-                <Grid cols={1} data-testid={LedgerBudgetsScreenTestId.ProjectGrid} gap="100" md={3}>
-                  {projectRows.map((p) => (
-                    <EntityBudgetCard
-                      href={`/projects/${p.projectId}` as Route}
-                      key={p.projectId}
-                      name={p.name}
-                      row={p}
-                      t={t}
-                    />
-                  ))}
-                </Grid>
-              )}
-            </Stack>
-
-            <Stack data-testid={LedgerBudgetsScreenTestId.DepartmentTable} gap="100">
-              <Typography mono size="2xs" type="note" variant="tertiary">
-                {t("sectionDepartments")}
-              </Typography>
-              <DataTable
-                columns={columns}
-                getRowKey={(id) => id}
-                rows={departments.list.map((d) => d.id)}
-              />
-            </Stack>
           </>
         )}
       </Stack>

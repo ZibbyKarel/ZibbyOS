@@ -36,6 +36,7 @@ vi.mock("../../projects/queries", () => ({
     refetch: vi.fn(),
   }),
 }));
+vi.mock("../../bridge/widgets/AiUsageSection", () => ({ AiUsageSection: () => null }));
 vi.mock("../../runs/queries/useRunsQuery", () => ({
   useRunsQuery: () => ({
     runs: hooks.runs,
@@ -82,7 +83,7 @@ describe("LedgerBudgetsScreen (ZB-10)", () => {
     hooks.runs = [];
   });
 
-  it("renders the global, company and project meters plus the department table", () => {
+  it("renders the global windows, one company/project table and the department table", () => {
     hooks.projectRows = [projectRow({ projectId: "p_1", name: "Website" })];
     hooks.projects = [{ id: "p_1", name: "Website", companyId: "c_1" } as Project];
     hooks.companies = [{ id: "c_1", name: "Acme" } as Company];
@@ -92,11 +93,22 @@ describe("LedgerBudgetsScreen (ZB-10)", () => {
 
     expect(screen.getByTestId(LedgerBudgetsScreenTestId.Root)).toBeInTheDocument();
     expect(screen.getByTestId(LedgerBudgetsScreenTestId.GlobalGrid)).toBeInTheDocument();
-    expect(screen.getByTestId(LedgerBudgetsScreenTestId.CompanyGrid)).toBeInTheDocument();
-    expect(screen.getByTestId(LedgerBudgetsScreenTestId.ProjectGrid)).toBeInTheDocument();
+    expect(screen.getByTestId(LedgerBudgetsScreenTestId.EntityTable)).toBeInTheDocument();
     expect(screen.getByTestId(LedgerBudgetsScreenTestId.DepartmentTable)).toBeInTheDocument();
     expect(screen.getByText("Acme")).toBeInTheDocument();
     expect(screen.getByText("Website")).toBeInTheDocument();
+    expect(screen.queryByTestId(LedgerBudgetsScreenTestId.ExhaustedNotice)).not.toBeInTheDocument();
+  });
+
+  it("lists a project with no known company and marks a held one, with the exhausted notice", () => {
+    hooks.projectRows = [projectRow({ daily: { used: 10, cap: 10 }, held: 2 })];
+    hooks.projects = [{ id: "p_1", name: "Website" } as Project];
+
+    render(<LedgerBudgetsScreen />);
+
+    expect(screen.getByText("Website")).toBeInTheDocument();
+    expect(screen.getByTestId(LedgerBudgetsScreenTestId.ExhaustedTag)).toBeInTheDocument();
+    expect(screen.getByTestId(LedgerBudgetsScreenTestId.ExhaustedNotice)).toHaveRole("alert");
   });
 
   it("shows the empty states when there are no companies or projects", () => {
@@ -108,7 +120,18 @@ describe("LedgerBudgetsScreen (ZB-10)", () => {
     render(<LedgerBudgetsScreen />);
 
     expect(screen.getByTestId(LedgerBudgetsScreenTestId.Root)).toBeInTheDocument();
-    expect(screen.queryByTestId(LedgerBudgetsScreenTestId.CompanyGrid)).not.toBeInTheDocument();
-    expect(screen.queryByTestId(LedgerBudgetsScreenTestId.ProjectGrid)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(LedgerBudgetsScreenTestId.EntityTable)).not.toBeInTheDocument();
+  });
+
+  it("an uncapped busy project never makes the capped total look exhausted", () => {
+    hooks.projectRows = [
+      projectRow({ projectId: "p_1", name: "Capped", daily: { used: 2, cap: 10 } }),
+      projectRow({ projectId: "p_2", name: "Uncapped", daily: { used: 50 } }),
+    ];
+
+    render(<LedgerBudgetsScreen />);
+
+    expect(screen.queryByTestId(LedgerBudgetsScreenTestId.ExhaustedNotice)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(LedgerBudgetsScreenTestId.ExhaustedTag)).not.toBeInTheDocument();
   });
 });

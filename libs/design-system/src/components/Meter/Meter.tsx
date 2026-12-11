@@ -8,6 +8,7 @@ export enum MeterTestId {
   Bar = "meter-bar",
   Fill = "meter-fill",
   Note = "meter-note",
+  Mark = "meter-mark",
 }
 
 export type MeterTone = "ok" | "hot" | "bad";
@@ -34,6 +35,8 @@ export interface MeterProps {
   quiet?: boolean;
   /** Budget look: 6px track with a hairline mark at 85 %, value tinted by tone. */
   budget?: boolean;
+  /** Budget look only: where the hairline mark sits, 0–100 (e.g. the operator's warn threshold). Default 85. */
+  mark?: number;
 }
 
 /** Meters species row: label, mono value, thin bar. Phrasing-only, so it can sit inside a link. */
@@ -46,6 +49,7 @@ export function Meter({
   note,
   quiet = false,
   budget = false,
+  mark = 85,
 }: MeterProps) {
   const p = pct === undefined ? undefined : Math.max(0, Math.min(100, pct));
   return (
@@ -93,7 +97,9 @@ export function Meter({
           {budget ? (
             <span
               aria-hidden
-              className="absolute -top-[3px] -bottom-[3px] left-[85%] w-px bg-line-2"
+              className="absolute -top-[3px] -bottom-[3px] w-px bg-line-2"
+              data-testid={MeterTestId.Mark}
+              style={{ left: `${Math.max(0, Math.min(100, mark))}%` }}
             />
           ) : null}
         </span>

@@ -3409,8 +3409,6 @@
       "nameLabel": "Název",
       "taglineLabel": "Slogan",
       "mandateLabel": "Mandát",
-      "colorLabel": "Barva",
-      "colorHint": "Hex, např. #5b8def",
       "iconLabel": "Ikona",
       "fallbackLabel": "Záloha klasifikátoru",
       "fallbackPrimary": "Primární agent",
@@ -3431,8 +3429,6 @@
     "breadcrumbOrg": "Organizace",
     "kpiOpenSubtasks": "Otevřené podúkoly",
     "kpiAgents": "Agenti",
-    "kpiRunsToday": "Běhů dnes",
-    "kpiSpendToday": "Utraceno dnes",
     "tabs": {
       "team": "Tým",
       "subtasks": "Podúkoly",
@@ -3466,12 +3462,19 @@
     },
     "workflows": {
       "emptyTitle": "Zatím žádné workflow",
-      "emptyDescription": "Toto oddělení zatím nevlastní žádné workflow."
+      "emptyDescription": "Toto oddělení zatím nevlastní žádné workflow.",
+      "colName": "Název",
+      "colSteps": "Kroky"
     },
     "registryLink": "Spravovat v registru →",
     "registryDescription": "Tento seznam se spravuje v globálním registru, ne po odděleních.",
     "registryTitle": "Spravováno v registru",
-    "openDepartment": "Otevřít oddělení {name}"
+    "openDepartment": "Otevřít oddělení {name}",
+    "kind": "Oddělení",
+    "summary": "{agents, plural, one {# agent} few {# agenti} other {# agentů}} · {working} pracuje · {open, plural, one {# otevřený podúkol} few {# otevřené podúkoly} other {# otevřených podúkolů}}",
+    "kpiBlocked": "{n} zablokováno",
+    "kpiRunsSpend": "Běhy a útrata dnes",
+    "kpiNotAvailable": "zatím není k dispozici"
   },
   "pins": {
     "pin": "Připnout",
@@ -3789,7 +3792,14 @@
       "title": "Politika — Naučené vzory",
       "accepted": "Teď je to pravidlo",
       "empty": "Zatím žádné naučené vzory.",
-      "evidenceCount": "{n} / {of}"
+      "evidenceCount": "{n} / {of}",
+      "lede": "Vzory, které se ZIBBY naučilo z code review. Povýšený vzor platí jako pravidlo pro všechny projekty.",
+      "emptyTitle": "Zatím nic naučeného",
+      "overview": "Přehled",
+      "overviewWaiting": "Čeká na povýšení",
+      "overviewAccepted": "Přijato",
+      "overviewEvidence": "Důkazů celkem",
+      "promoteInfo": "Povýšení rozšíří pravidlo z jednoho projektu na všechny. Vzory vznikají z nočního průchodu review a aktivuje je schválení."
     }
   },
   "ledgerBudgets": {
@@ -3804,10 +3814,6 @@
       "week": "Týdenní limit",
       "month": "Měsíční limit"
     },
-    "sectionCompanies": "Firmy",
-    "emptyCompaniesTitle": "Zatím žádné firmy",
-    "emptyCompanies": "Přidej firmu, ať tu vidíš její rozpočet.",
-    "sectionProjects": "Projekty",
     "emptyProjectsTitle": "Zatím žádné projekty",
     "emptyProjects": "Přidej projekt, ať tu vidíš jeho rozpočet.",
     "sectionDepartments": "Oddělení",
@@ -3816,13 +3822,25 @@
       "department": "Oddělení",
       "runsToday": "Běhy dnes",
       "spendToday": "Útrata dnes",
-      "dailyCap": "Denní limit"
+      "dailyCap": "Denní limit",
+      "name": "Název",
+      "today": "Dnes",
+      "week": "Týden",
+      "month": "Měsíc",
+      "spendMonth": "Útrata za měsíc"
     },
-    "openAria": "Otevřít {name}",
-    "otherWindowsCaption": "týden {week} · měsíc {month}"
+    "lede": "Limity běhů za den, týden a měsíc napříč firmami a projekty. Limity se upravují v detailu firmy nebo projektu.",
+    "remaining": "zbývá {n}",
+    "exhaustedCaption": "Vyčerpáno",
+    "noCap": "Bez limitu",
+    "exhaustedNotice": "Denní limit je vyčerpaný. {n, plural, one {# úloha čeká} few {# úlohy čekají} other {# úloh čeká}} nad limitem na schválení.",
+    "sectionCompaniesProjects": "Firmy a projekty",
+    "exhaustedHeld": "Vyčerpáno · drženo",
+    "departmentsNote": "Jen přehled",
+    "sectionAiUsage": "Využití AI",
+    "exhaustedNoticeNoHeld": "Denní limit je vyčerpaný. Nové úlohy nad limitem budou čekat na schválení."
   },
   "ledgerSpend": {
-    "title": "${amount} utraceno dnes",
     "state": {
       "ok": "OK",
       "warn": "Varování",
@@ -3847,7 +3865,10 @@
     "warnRolling": "Varování — 5h okno",
     "warnWeekly": "Varování — týdenní okno",
     "stopRolling": "Stop — 5h okno",
-    "stopWeekly": "Stop — týdenní okno"
+    "stopWeekly": "Stop — týdenní okno",
+    "heading": "Útrata",
+    "lede": "Kolik ZIBBY dnes utratilo a jak blízko jsou okna účtu prahům, které sám nastavuješ.",
+    "todayLabel": "Utraceno dnes"
   },
   "commandPalette": {
     "placeholder": "Přejít na stránku, oddělení, agenta, úkol nebo /příkaz",
@@ -5112,10 +5133,7 @@
     "agents": "Agenti",
     "commands": "Příkazy",
     "hooks": "Hooky",
-    "mcpServers": "MCP servery",
     "hooksYes": "Ano",
-    "hooksNo": "Ne",
-    "none": "Žádné",
     "list": {
       "section": "Pracovníci",
       "title": "Marketplace",
@@ -5132,7 +5150,12 @@
       "installedAfter": " z {total} pluginů",
       "browse": "Procházet",
       "noMatch": "Žádný katalog v tomto filtru"
-    }
+    },
+    "kind": "Marketplace",
+    "plugins": "Pluginy",
+    "plugin": "Plugin",
+    "mcp": "MCP",
+    "state": "Stav"
   },
   "autopilot": {
     "companyAll": "Všechny firmy",

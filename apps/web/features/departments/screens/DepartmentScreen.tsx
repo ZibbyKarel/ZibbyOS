@@ -2,19 +2,24 @@
 
 import {
   Button,
-  Card,
+  CodeTile,
   Container,
   DataTable,
   Tabs as DsTabs,
+  EntityHeader,
   MetricStrip,
+  Monogram,
+  Panel,
   Stack,
+  StatusDot,
   Tab,
   TabList,
+  Tag,
   Typography,
   WorkflowStepStrip,
 } from "@zibby/design-system";
 import { PageBreadcrumb } from "../../../components/layout/PageBreadcrumb";
-import type { StateTone, SubNavLinkComponent } from "@zibby/design-system";
+import type { DotTone, StateTone, SubNavLinkComponent } from "@zibby/design-system";
 import type { Agent, DepartmentId } from "@zibby/contracts";
 import type { Route } from "next";
 import { useTranslations } from "next-intl";
@@ -63,12 +68,26 @@ export function DepartmentScreen({ departmentId, tab }: DepartmentScreenProps) {
   const openSubtasks = subtasks.filter((s) => s.state !== "done").length;
   const workflows = (workflowsQuery.data ?? []).filter((p) => p.department === departmentId);
 
+  const blockedSubtasks = subtasks.filter((s) => s.state === "blocked").length;
+  const workingSubtasks = subtasks.filter((s) => s.state === "working").length;
+
   const kpis = [
-    { label: t("kpiOpenSubtasks"), value: openSubtasks },
-    { label: t("kpiAgents"), value: agents.length },
-    { label: t("kpiRunsToday"), value: "—" },
-    { label: t("kpiSpendToday"), value: "—" },
+    {
+      id: "openSubtasks",
+      label: t("kpiOpenSubtasks"),
+      value: openSubtasks,
+      hint: blockedSubtasks > 0 ? t("kpiBlocked", { n: blockedSubtasks }) : undefined,
+    },
+    { id: "agents", label: t("kpiAgents"), value: agents.length },
+    // Runs and spend per department are not aggregated yet: one honest placeholder, not two dead tiles.
+    { id: "notYet", label: t("kpiRunsSpend"), value: "—", hint: t("kpiNotAvailable") },
   ];
+
+  const counts: Partial<Record<DepartmentTab, number>> = {
+    team: agents.length,
+    subtasks: subtasks.length,
+    workflows: workflows.length,
+  };
 
   return (
     <Container padding={["300", "350"]}>
@@ -79,21 +98,14 @@ export function DepartmentScreen({ departmentId, tab }: DepartmentScreenProps) {
             linkComponent={Link as SubNavLinkComponent}
           />
 
-          <Stack gap="100">
-            <Stack align="center" direction="row" gap="150" justify="between">
-              <Stack align="center" direction="row" gap="150">
-                <Typography mono size="sm" type="note" variant="tertiary">
-                  {department.code}
-                </Typography>
-                <Typography type="title">{department.name}</Typography>
-              </Stack>
-              {/* O-20: no separate department transcript — the chat dock opens
-                  pre-scoped with an explicit department target, which overrides
-                  the classifier ("explicit target overrides the classifier"). */}
+          <EntityHeader
+            actions={
+              // O-20: no separate department transcript — the chat dock opens pre-scoped with an
+              // explicit department target, which overrides the classifier.
               <Button
                 data-testid={DepartmentScreenTestId.ChatButton}
                 icon="bot"
-                intent="secondary"
+                intent="primary"
                 onClick={() =>
                   openChat({ kind: "department", id: department.id, name: department.name })
                 }
@@ -101,15 +113,48 @@ export function DepartmentScreen({ departmentId, tab }: DepartmentScreenProps) {
               >
                 {t("chatWith", { name: department.code })}
               </Button>
-            </Stack>
-            <Typography type="note" variant="secondary">
-              {department.mandate}
-            </Typography>
-          </Stack>
+            }
+            eyebrow={
+              <>
+                <Tag>{t("kind")}</Tag>
+                <Typography mono as="span" type="label">
+                  {department.id}
+                </Typography>
+              </>
+            }
+            lede={
+              department.tagline ? (
+                <>
+                  {department.tagline}
+                  {department.mandate && (
+                    <Typography as="span" type="note" variant="tertiary">
+                      {" "}
+                      {department.mandate}
+                    </Typography>
+                  )}
+                </>
+              ) : (
+                department.mandate
+              )
+            }
+            mark={<CodeTile code={department.code} />}
+            summary={
+              <Typography as="span" type="note" variant="secondary">
+                {t("summary", {
+                  agents: agents.length,
+                  working: workingSubtasks,
+                  open: openSubtasks,
+                })}
+              </Typography>
+            }
+            title={department.name}
+            variant="team"
+          />
 
           <MetricStrip items={kpis} size="hero" />
 
           <Tabs
+            counts={counts}
             onChange={(next) => router.push(`/workforce/departments/${departmentId}/${next}`)}
             tab={tab}
           />
@@ -133,7 +178,16 @@ export function DepartmentScreen({ departmentId, tab }: DepartmentScreenProps) {
 
 /** Route-driven top tab row — `value`/`onValueChange` controlled, since the
  * active tab is the `[tab]` route segment, not internal `Tabs` state. */
-function Tabs({ tab, onChange }: { tab: DepartmentTab; onChange: (t: DepartmentTab) => void }) {
+function Tabs({
+  tab,
+  counts,
+  onChange,
+}: {
+  tab: DepartmentTab;
+  /** Mono count per tab — only where a real number exists (not the registry stubs). */
+  counts: Partial<Record<DepartmentTab, number>>;
+  onChange: (t: DepartmentTab) => void;
+}) {
   const t = useTranslations("departmentDetail");
   return (
     <DsTabs onValueChange={(v) => onChange(v as DepartmentTab)} value={tab}>
@@ -141,6 +195,14 @@ function Tabs({ tab, onChange }: { tab: DepartmentTab; onChange: (t: DepartmentT
         {DEPARTMENT_TABS.map((key) => (
           <Tab key={key} value={key}>
             {t(`tabs.${key}`)}
+            {counts[key] !== undefined && (
+              <>
+                {" "}
+                <Typography mono as="span" type="label">
+                  {counts[key]}
+                </Typography>
+              </>
+            )}
           </Tab>
         ))}
       </TabList>
@@ -150,41 +212,58 @@ function Tabs({ tab, onChange }: { tab: DepartmentTab; onChange: (t: DepartmentT
 
 function TeamTab({ agents, loading }: { agents: Agent[]; loading: boolean }) {
   const t = useTranslations("departmentDetail");
+  if (loading) return <QueryLoading />;
+  if (agents.length === 0) {
+    return (
+      <EmptyState
+        description={t("team.emptyDescription")}
+        glyph="bot"
+        title={t("team.emptyTitle")}
+      />
+    );
+  }
   return (
-    <Stack gap="200">
-      <Typography type="labelSm">{t("team.title")}</Typography>
-      {loading ? (
-        <QueryLoading />
-      ) : agents.length === 0 ? (
-        <EmptyState
-          description={t("team.emptyDescription")}
-          glyph="bot"
-          title={t("team.emptyTitle")}
-        />
-      ) : (
-        <DataTable
-          columns={[
-            {
-              key: "name",
-              label: t("team.colName"),
-              width: "lg",
-              render: (a) => a.displayName ?? a.name ?? a.id,
-            },
-            {
-              key: "role",
-              label: t("team.colRole"),
-              width: "flex",
-              render: (a) => a.title ?? a.description ?? "",
-            },
-          ]}
-          getRowKey={(a) => a.id}
-          rowHref={(a) => `/workforce/agents/${a.id}`}
-          rows={agents}
-        />
-      )}
-    </Stack>
+    <Panel header={t("team.title")}>
+      <DataTable
+        columns={[
+          {
+            key: "name",
+            label: t("team.colName"),
+            width: "flex",
+            render: (a) => (
+              <Stack align="center" direction="row" gap="100">
+                <Monogram name={a.displayName ?? a.name ?? a.id} size="sm" />
+                <Stack gap="0">
+                  <Typography truncate type="note" weight="medium">
+                    {a.displayName ?? a.name ?? a.id}
+                  </Typography>
+                  {(a.title ?? a.description) && (
+                    <Typography truncate type="label" variant="tertiary">
+                      {a.title ?? a.description}
+                    </Typography>
+                  )}
+                </Stack>
+              </Stack>
+            ),
+          },
+        ]}
+        getRowKey={(a) => a.id}
+        rowHref={(a) => `/workforce/agents/${a.id}`}
+        rows={agents}
+      />
+    </Panel>
   );
 }
+
+/** Subtask state → round dot tone (same six states, colour = state). */
+const SUBTASK_DOT: Record<string, DotTone> = {
+  working: "working",
+  thinking: "thinking",
+  blocked: "blocked",
+  error: "error",
+  done: "done",
+  idle: "idle",
+};
 
 function SubtasksTab({
   subtasks,
@@ -206,20 +285,47 @@ function SubtasksTab({
     );
   }
   return (
-    <DataTable
-      columns={[
-        { key: "taskId", label: t("subtasks.colTask"), width: "xl" },
-        { key: "step", label: t("subtasks.colStep"), width: "xs" },
-        {
-          key: "state",
-          label: t("subtasks.colState"),
-          width: "sm",
-          render: (s) => t(`state.${s.state}`),
-        },
-      ]}
-      getRowKey={(s) => `${s.taskId}-${s.step ?? 0}`}
-      rows={list}
-    />
+    <Panel header={t("tabs.subtasks")}>
+      <DataTable
+        columns={[
+          {
+            key: "taskId",
+            label: t("subtasks.colTask"),
+            width: "flex",
+            render: (s) => (
+              <Typography mono truncate type="note">
+                {s.taskId}
+              </Typography>
+            ),
+          },
+          {
+            key: "step",
+            label: t("subtasks.colStep"),
+            width: "xs",
+            render: (s) => (
+              <Typography mono type="note" variant="tertiary">
+                {s.step ?? "—"}
+              </Typography>
+            ),
+          },
+          {
+            key: "state",
+            label: t("subtasks.colState"),
+            width: "lg",
+            render: (s) => (
+              <Stack align="center" direction="row" gap="75">
+                <StatusDot tone={SUBTASK_DOT[s.state] ?? "idle"} />
+                <Typography type="note" variant={s.state === "done" ? "secondary" : "primary"}>
+                  {t(`state.${s.state}`)}
+                </Typography>
+              </Stack>
+            ),
+          },
+        ]}
+        getRowKey={(s) => `${s.taskId}-${s.step ?? 0}`}
+        rows={list}
+      />
+    </Panel>
   );
 }
 
@@ -238,13 +344,14 @@ function WorkflowsTab({
   const createWorkflow = useCreateWorkflowMutation();
   const list = workflows ?? [];
   return (
-    <Stack gap="150">
-      <Stack direction="row" justify="between">
-        <Typography type="labelSm">{t("tabs.workflows")}</Typography>
-        <Button icon="plus" intent="primary" onClick={() => setAdding(true)} size="sm">
+    <Panel
+      header={t("tabs.workflows")}
+      headerEnd={
+        <Button icon="plus" intent="secondary" onClick={() => setAdding(true)} size="sm">
           {tWorkflows("addWorkflow")}
         </Button>
-      </Stack>
+      }
+    >
       {adding && (
         <NewWorkflowDialog
           agents={agents}
@@ -267,31 +374,45 @@ function WorkflowsTab({
           }
         />
       )}
-      {list.length === 0 && (
+      {list.length === 0 ? (
         <EmptyState
           description={t("workflows.emptyDescription")}
           glyph="flow"
           title={t("workflows.emptyTitle")}
         />
-      )}
-      {list.map((p) => (
-        <Link href={`/workforce/departments/${departmentId}/workflows/${p.id}`} key={p.id}>
-          <Card interactive radius="sm">
-            <Container padding="200">
-              <Stack gap="100">
-                <Typography type="labelSm">{p.name}</Typography>
+      ) : (
+        <DataTable
+          columns={[
+            {
+              key: "name",
+              label: t("workflows.colName"),
+              width: "xl",
+              render: (p) => (
+                <Typography truncate type="note" weight="medium">
+                  {p.name}
+                </Typography>
+              ),
+            },
+            {
+              key: "steps",
+              label: t("workflows.colSteps"),
+              width: "flex",
+              render: (p) => (
                 <WorkflowStepStrip
                   phases={p.phases.map((ph) => ({
                     label: ph.agent ?? ph.id ?? "?",
                     state: "idle" as StateTone,
                   }))}
                 />
-              </Stack>
-            </Container>
-          </Card>
-        </Link>
-      ))}
-    </Stack>
+              ),
+            },
+          ]}
+          getRowKey={(p) => p.id}
+          rowHref={(p) => `/workforce/departments/${departmentId}/workflows/${p.id}`}
+          rows={list}
+        />
+      )}
+    </Panel>
   );
 }
 
