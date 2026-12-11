@@ -1,6 +1,7 @@
 "use client";
 
 import type {
+  AiEngineStatus,
   InventoryCatalogEntry,
   InventoryMcpServer,
   InventoryPlugin,
@@ -26,6 +27,7 @@ import { PageContainer } from "../../../components/PageContainer/PageContainer";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { useInstallSkillMutation } from "../mutations";
 import { useInventoryQuery } from "../queries";
+import { useAiEnginesQuery } from "../../ai-providers/queries/useAiEnginesQuery";
 
 export enum InventoryScreenTestId {
   Catalog = "inventory-catalog",
@@ -35,6 +37,7 @@ export enum InventoryScreenTestId {
   Mcp = "inventory-mcp",
   Skills = "inventory-skills",
   Plugins = "inventory-plugins",
+  Engines = "inventory-engines",
   Refresh = "inventory-refresh",
   Empty = "inventory-empty",
 }
@@ -267,10 +270,34 @@ function PluginsSection() {
   );
 }
 
+/** The run engines' CLIs (`GET /api/ai-providers/engines`): version, binary path, found or not. */
+function EnginesSection({ engines }: { engines: AiEngineStatus[] }) {
+  const t = useTranslations("inventory");
+  const columns: DataTableColumn<AiEngineStatus>[] = [
+    { key: "id", label: t("columns.name"), width: "md", render: (r) => mono(r.id) },
+    { key: "version", label: t("columns.version"), width: "md", render: (r) => mono(r.version) },
+    { key: "path", label: t("columns.path"), width: "flex", render: (r) => mono(r.path) },
+    {
+      key: "available",
+      label: t("columns.status"),
+      width: "sm",
+      render: (r) => (
+        <Stack align="center" direction="row" gap="75">
+          <StatusDot tone={r.available ? "done" : "error"} />
+          {r.available ? t("engineFound") : t("engineMissing")}
+        </Stack>
+      ),
+    },
+  ];
+  return <DataTable columns={columns} empty={t("empty")} getRowKey={(r) => r.id} rows={engines} />;
+}
+
 /** `/system/inventory` — what Claude Code has on this machine plus the ZIBBY skill catalog. */
 export function InventoryScreen() {
   const t = useTranslations("inventory");
   const query = useInventoryQuery();
+  const enginesQuery = useAiEnginesQuery();
+  const engines = enginesQuery.data?.engines ?? [];
   const data = query.data;
   return (
     <Container padding={["0", "350", "400", "350"]}>
@@ -283,7 +310,10 @@ export function InventoryScreen() {
                 icon="refresh"
                 intent="secondary"
                 loading={query.isFetching}
-                onClick={() => void query.refetch()}
+                onClick={() => {
+                  void query.refetch();
+                  void enginesQuery.refetch();
+                }}
                 size="sm"
               >
                 {t("refresh")}
@@ -307,6 +337,16 @@ export function InventoryScreen() {
                   ]}
                 />
               ) : null}
+              {/* Only once the engine readout is in — no placeholder table without data. */}
+              {enginesQuery.data && (
+                <Section
+                  count={engines.length}
+                  testId={InventoryScreenTestId.Engines}
+                  title={t("sections.engines")}
+                >
+                  <EnginesSection engines={engines} />
+                </Section>
+              )}
               <Section
                 count={data?.catalog.length}
                 testId={InventoryScreenTestId.Catalog}

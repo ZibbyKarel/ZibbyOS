@@ -8,6 +8,7 @@ import {
   MetricStrip,
   Panel,
   PatternCard,
+  type PatternCardRef,
   Row,
   Stack,
   ToggleChip,
@@ -28,13 +29,14 @@ type PatternFilter = "all" | "waiting" | "accepted";
 const isAccepted = (r: ScopedReviewRule) => r.scope === "global";
 const isWaiting = (r: ScopedReviewRule) => r.scope === "project" && r.status === "active";
 
-/** Up to three distinct `#n` references from the rule's evidence PR urls. */
-function prRefs(rule: ScopedReviewRule): string[] {
-  const refs = rule.occurrences.map((o) => {
+/** Up to three distinct `#n` references from the rule's evidence PR urls, each linking to its PR. */
+export function prRefs(rule: Pick<ScopedReviewRule, "occurrences">): PatternCardRef[] {
+  const seen = new Map<string, PatternCardRef>();
+  for (const o of rule.occurrences) {
     const n = /\/(?:pull|merge_requests)\/(\d+)/.exec(o.prUrl)?.[1];
-    return n ? `#${n}` : null;
-  });
-  return [...new Set(refs.filter((r): r is string => r !== null))].slice(0, 3);
+    if (n && !seen.has(o.prUrl)) seen.set(o.prUrl, { label: `#${n}`, href: o.prUrl });
+  }
+  return [...seen.values()].slice(0, 3);
 }
 
 /** One promote-mutation instance per row — `promote` needs the rule's OWN

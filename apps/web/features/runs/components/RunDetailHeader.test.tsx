@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import {
   CopyableTextTestId,
+  EngineBadgeTestId,
   IconTestId,
   MetricStripTestId,
   SegmentedRingTestId,
@@ -135,6 +136,16 @@ describe("RunDetailHeader", () => {
     expect(screen.getByTestId(CopyableTextTestId.Text)).toHaveTextContent("delivery_42");
     await userEvent.click(screen.getByTestId(CopyableTextTestId.Copy));
     expect(writeText).toHaveBeenCalledWith("delivery_42");
+  });
+
+  it("marks the agent avatar with the run's engine only when the run records one", () => {
+    renderHeader();
+    expect(screen.queryByTestId(EngineBadgeTestId.Badge)).not.toBeInTheDocument();
+  });
+
+  it("shows a neutral opencode mark on the agent avatar", () => {
+    renderHeader({ engine: "opencode" });
+    expect(screen.getByTestId(EngineBadgeTestId.Badge)).toHaveAttribute("data-engine", "opencode");
   });
 
   it("back, task and agent links navigate", async () => {

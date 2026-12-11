@@ -2,7 +2,7 @@ import type { GlobalBudget, Limits, TaskRun } from "@zibby/contracts";
 import { SliderTestId } from "@zibby/design-system";
 import { fireEvent } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderWithProviders as render, screen } from "../../../test/render";
+import { renderWithProviders as render, screen, within } from "../../../test/render";
 import { OperatorTokenNoticeTestId } from "../../ai-providers";
 import { LedgerSpendScreen, LedgerSpendScreenTestId } from "./LedgerSpendScreen";
 
@@ -93,7 +93,32 @@ describe("LedgerSpendScreen (ZB-10 / O-08)", () => {
 
     render(<LedgerSpendScreen />);
 
-    expect(screen.getByText(/5\.00/)).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId(LedgerSpendScreenTestId.MeterGrid)).getByText(/5\.00/),
+    ).toBeInTheDocument();
+  });
+
+  it("derives the ledger, today's breakdown and spend over time from the run feed", () => {
+    hooks.runs = [
+      run({
+        runId: "r_a",
+        title: "Fix login",
+        costUsd: 2,
+        engine: "opencode",
+        engineModel: "glm-4",
+      }),
+      run({ runId: "r_b", title: "Free run", costUsd: 0 }),
+    ];
+
+    render(<LedgerSpendScreen />);
+
+    const ledger = screen.getByTestId(LedgerSpendScreenTestId.Ledger);
+    expect(ledger).toHaveTextContent("Fix login");
+    expect(ledger).toHaveTextContent("opencode · glm-4");
+    expect(ledger).not.toHaveTextContent("Free run");
+    expect(ledger.querySelector("a")?.getAttribute("href")).toBe("/activity/runs/r_a");
+    expect(screen.getByTestId(LedgerSpendScreenTestId.Breakdown)).toHaveTextContent("opencode");
+    expect(screen.getByTestId(LedgerSpendScreenTestId.OverTime)).toHaveTextContent("$2.00");
   });
 
   it("moving a threshold slider mutates the budget config", () => {

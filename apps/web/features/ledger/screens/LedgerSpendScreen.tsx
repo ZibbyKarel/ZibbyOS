@@ -1,7 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type DepartmentId, type GlobalBudget } from "@zibby/contracts";
+import { type DepartmentId, type GlobalBudget, type TaskRun } from "@zibby/contracts";
+import { useState } from "react";
 import {
   Container,
   DataTable,
@@ -12,6 +13,7 @@ import {
   MetricStrip,
   Panel,
   Progress,
+  SegmentedControl,
   Slider,
   Stack,
   StatusDot,
@@ -27,12 +29,70 @@ import { formatResetIn } from "../../../components/layout/LimitsRings/formatRese
 import { useLimitsQuery } from "../../limits";
 import { useRunsQuery } from "../../runs/queries/useRunsQuery";
 import { departmentSpendToday, totalSpendToday } from "../departmentSpend";
+import {
+  type SpendDimension,
+  type SpendShare,
+  ledgerRows,
+  spendBreakdownToday,
+  spendByDay,
+} from "../spendSeries";
 
 export enum LedgerSpendScreenTestId {
   Root = "ledger-spend-screen-root",
   MeterGrid = "ledger-spend-meter-grid",
   ThresholdSliders = "ledger-spend-threshold-sliders",
   DepartmentTable = "ledger-spend-department-table",
+  Breakdown = "ledger-spend-breakdown",
+  OverTime = "ledger-spend-over-time",
+  Ledger = "ledger-spend-ledger",
+}
+
+/** Days the "spend over time" bars cover. */
+const SERIES_DAYS = 14;
+
+const usd = (n: number) => `$${n.toFixed(2)}`;
+
+/** Neutral bar rows: mono name, a bar relative to the largest, mono value. No colour —
+ *  these are amounts, not states. */
+function ShareRows({ rows, label }: { rows: SpendShare[]; label: string }) {
+  const max = Math.max(0, ...rows.map((r) => r.spendUsd));
+  return (
+    <DataTable
+      columns={[
+        {
+          key: "name",
+          label,
+          width: "md",
+          render: (r) => (
+            <Typography mono truncate type="note">
+              {r.name}
+            </Typography>
+          ),
+        },
+        {
+          key: "bar",
+          label: "",
+          width: "flex",
+          render: (r) => (
+            <Progress height="50" tone="ink" value={max > 0 ? (r.spendUsd / max) * 100 : 0} />
+          ),
+        },
+        {
+          key: "value",
+          label: "",
+          width: "sm",
+          align: "right",
+          render: (r) => (
+            <Typography mono type="note">
+              {usd(r.spendUsd)}
+            </Typography>
+          ),
+        },
+      ]}
+      getRowKey={(r) => r.name}
+      rows={rows}
+    />
+  );
 }
 
 type Axis = "rolling" | "weekly";
@@ -56,6 +116,7 @@ export function LedgerSpendScreen() {
   const config = useBudgetConfigQuery();
   const updateConfig = useUpdateBudgetConfigMutation();
   const runs = useRunsQuery();
+  const [dimension, setDimension] = useState<SpendDimension>("engine");
 
   const isPending = limits.isPending || config.isPending || runs.isPending;
   const isError = limits.isError || config.isError || runs.isError;
@@ -67,6 +128,67 @@ export function LedgerSpendScreen() {
     0,
     ...departments.list.map((d) => deptSpend.get(d.id)?.spendUsd ?? 0),
   );
+
+  const breakdown = spendBreakdownToday(runs.runs, dimension, now);
+  const series = spendByDay(runs.runs, SERIES_DAYS, now).map((d) => ({
+    name: d.day,
+    spendUsd: d.spendUsd,
+  }));
+  const ledger = ledgerRows(runs.runs);
+
+  const ledgerColumns: DataTableColumn<TaskRun>[] = [
+    {
+      key: "time",
+      label: t("ledger.time"),
+      width: "md",
+      render: (r) => (
+        <Typography mono type="note" variant="tertiary">
+          {r.startedAt.slice(0, 16).replace("T", " ")}
+        </Typography>
+      ),
+    },
+    {
+      key: "task",
+      label: t("ledger.task"),
+      width: "flex",
+      render: (r) => (
+        <Typography truncate type="note">
+          {r.title || r.runId}
+        </Typography>
+      ),
+    },
+    {
+      key: "project",
+      label: t("ledger.project"),
+      width: "md",
+      render: (r) => (
+        <Typography mono truncate type="note" variant="secondary">
+          {r.projectId || r.project || "—"}
+        </Typography>
+      ),
+    },
+    {
+      key: "engine",
+      label: t("ledger.engine"),
+      width: "md",
+      render: (r) => (
+        <Typography mono truncate type="note" variant="secondary">
+          {[r.engine ?? "claude", r.engineModel].filter(Boolean).join(" · ")}
+        </Typography>
+      ),
+    },
+    {
+      key: "spend",
+      label: t("ledger.spend"),
+      width: "sm",
+      align: "right",
+      render: (r) => (
+        <Typography mono type="note">
+          {usd(r.costUsd ?? 0)}
+        </Typography>
+      ),
+    },
+  ];
 
   /** Slider→mutation: replace the whole config with one field changed — the API
    *  has no per-field PATCH, `PUT /api/budget/config` always replaces it whole. */
@@ -254,6 +376,51 @@ export function LedgerSpendScreen() {
                   {isOperatorTokenError(updateConfig.error) && <OperatorTokenNotice />}
                 </Stack>
               </Panel>
+            </Grid>
+
+            <Grid gap="250" sidebar="right">
+              <Panel data-testid={LedgerSpendScreenTestId.Ledger} header={t("sectionLedger")}>
+                <DataTable
+                  columns={ledgerColumns}
+                  empty={t("ledger.empty")}
+                  getRowKey={(r) => r.runId}
+                  rowHref={(r) => `/activity/runs/${encodeURIComponent(r.runId)}`}
+                  rows={ledger}
+                />
+              </Panel>
+
+              <Stack gap="250">
+                <Panel
+                  data-testid={LedgerSpendScreenTestId.Breakdown}
+                  header={t("sectionBreakdown")}
+                  headerEnd={
+                    <SegmentedControl
+                      ariaLabel={t("sectionBreakdown")}
+                      items={[
+                        { value: "engine", label: t("dimension.engine") },
+                        { value: "project", label: t("dimension.project") },
+                      ]}
+                      onChange={(v) => setDimension(v as SpendDimension)}
+                      size="sm"
+                      value={dimension}
+                    />
+                  }
+                >
+                  {breakdown.length === 0 ? (
+                    <Container padding={["150", "200"]}>
+                      <Typography type="note" variant="tertiary">
+                        {t("breakdownEmpty")}
+                      </Typography>
+                    </Container>
+                  ) : (
+                    <ShareRows label={t(`dimension.${dimension}`)} rows={breakdown} />
+                  )}
+                </Panel>
+
+                <Panel data-testid={LedgerSpendScreenTestId.OverTime} header={t("sectionOverTime")}>
+                  <ShareRows label={t("ledger.day")} rows={series} />
+                </Panel>
+              </Stack>
             </Grid>
           </>
         )}

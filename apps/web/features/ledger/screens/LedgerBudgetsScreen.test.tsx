@@ -6,6 +6,7 @@ import { LedgerBudgetsScreen, LedgerBudgetsScreenTestId } from "./LedgerBudgetsS
 const { hooks } = vi.hoisted(() => ({
   hooks: {
     projectRows: [] as ProjectBudgetStatus[],
+    windowResets: undefined as { daily: number; weekly: number; monthly: number } | undefined,
     companies: [] as Company[],
     projects: [] as Project[],
     runs: [] as TaskRun[],
@@ -14,7 +15,7 @@ const { hooks } = vi.hoisted(() => ({
 
 vi.mock("../../projects/queries/useBudgetQuery", () => ({
   useBudgetQuery: () => ({
-    data: { projects: hooks.projectRows },
+    data: { projects: hooks.projectRows, windowResets: hooks.windowResets },
     isPending: false,
     isError: false,
     refetch: vi.fn(),
@@ -78,6 +79,7 @@ function run(over: Partial<TaskRun> = {}): TaskRun {
 describe("LedgerBudgetsScreen (ZB-10)", () => {
   beforeEach(() => {
     hooks.projectRows = [];
+    hooks.windowResets = undefined;
     hooks.companies = [];
     hooks.projects = [];
     hooks.runs = [];
@@ -133,5 +135,46 @@ describe("LedgerBudgetsScreen (ZB-10)", () => {
 
     expect(screen.queryByTestId(LedgerBudgetsScreenTestId.ExhaustedNotice)).not.toBeInTheDocument();
     expect(screen.queryByTestId(LedgerBudgetsScreenTestId.ExhaustedTag)).not.toBeInTheDocument();
+  });
+
+  it("lists held tasks read-only, linking to the approval or the run", () => {
+    hooks.runs = [
+      run({
+        runId: "r_held",
+        status: "held",
+        title: "Fix login",
+        heldReason: "Daily cap reached",
+        approvalId: "ap_1",
+      }),
+      run({ runId: "r_held2", status: "held", title: "Write docs" }),
+      run({ runId: "r_done", title: "Done one" }),
+    ];
+
+    render(<LedgerBudgetsScreen />);
+
+    const held = screen.getByTestId(LedgerBudgetsScreenTestId.HeldTasks);
+    expect(held).toHaveTextContent("Fix login");
+    expect(held).toHaveTextContent("Daily cap reached");
+    expect(held).not.toHaveTextContent("Done one");
+    const hrefs = [...held.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+    expect(hrefs).toContain("/activity/approvals?approval=ap_1");
+    expect(hrefs).toContain("/activity/runs/r_held2");
+    expect(held.querySelector("button")).toBeNull();
+  });
+
+  it("captions a capped window with its reset time only when the API sends one", () => {
+    hooks.projectRows = [projectRow()];
+    const { unmount } = render(<LedgerBudgetsScreen />);
+    expect(screen.queryByText(/obnoví se za/)).not.toBeInTheDocument();
+    unmount();
+
+    hooks.windowResets = {
+      daily: Date.now() + 2 * 3_600_000 + 60_000,
+      weekly: Date.now() + 3 * 86_400_000 + 60_000,
+      monthly: Date.now() + 10 * 86_400_000 + 60_000,
+    };
+    render(<LedgerBudgetsScreen />);
+    expect(screen.getByText(/obnoví se za 2h/)).toBeInTheDocument();
+    expect(screen.queryByTestId(LedgerBudgetsScreenTestId.HeldTasks)).not.toBeInTheDocument();
   });
 });

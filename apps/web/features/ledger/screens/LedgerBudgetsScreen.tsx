@@ -2,7 +2,8 @@
 
 import type { Route } from "next";
 import { useTranslations } from "next-intl";
-import { type DepartmentId, type ProjectBudgetStatus } from "@zibby/contracts";
+import { useState } from "react";
+import { type DepartmentId, type ProjectBudgetStatus, type TaskRun } from "@zibby/contracts";
 import {
   Alert,
   Container,
@@ -16,12 +17,14 @@ import {
   Monogram,
   Panel,
   Stack,
+  StatusDot,
   Tag,
   Typography,
 } from "@zibby/design-system";
 import { useDepartmentLookup } from "../../departments/useDepartmentLookup";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
+import { formatResetIn } from "../../../components/layout/LimitsRings/formatResetIn";
 import { AiUsageSection } from "../../bridge/widgets/AiUsageSection";
 import { HOT_PCT } from "../../bridge/widgets/BudgetsWidget";
 import { useCompaniesQuery } from "../../companies/queries";
@@ -38,6 +41,7 @@ export enum LedgerBudgetsScreenTestId {
   ExhaustedTag = "ledger-budgets-exhausted-tag",
   DepartmentTable = "ledger-budgets-department-table",
   AiUsage = "ledger-budgets-ai-usage",
+  HeldTasks = "ledger-budgets-held-tasks",
 }
 
 interface WindowUsage {
@@ -141,9 +145,24 @@ function WindowCell({ usage, label }: { usage: WindowUsage; label: string }) {
   );
 }
 
-/** One hero window: display number with its cap, a 6px bar and the remaining caption. */
-function WindowColumn({ label, usage, t }: { label: string; usage: WindowUsage; t: T }) {
+/** One hero window: display number with its cap, a 6px bar and the remaining caption
+ *  (plus when the window resets, if the API says so). */
+function WindowColumn({
+  label,
+  usage,
+  resetsAt,
+  t,
+}: {
+  label: string;
+  usage: WindowUsage;
+  resetsAt?: number;
+  t: T;
+}) {
   const exhausted = isExhausted(usage);
+  // Lazy: Date.now() in render is lint-banned.
+  const [now] = useState(() => Date.now());
+  const resetIn = resetsAt != null ? formatResetIn(resetsAt, now) : null;
+  const reset = resetIn ? ` · ${t("resetsIn", { time: resetIn })}` : "";
   return (
     <Stack gap="100">
       <MetricStrip
@@ -165,9 +184,10 @@ function WindowColumn({ label, usage, t }: { label: string; usage: WindowUsage; 
             exhausted ? (
               <>
                 <Icon name="pause" size="xs" /> {t("exhaustedCaption")}
+                {reset}
               </>
             ) : (
-              t("remaining", { n: Math.max(0, usage.cap - usedOfCap(usage)) })
+              `${t("remaining", { n: Math.max(0, usage.cap - usedOfCap(usage)) })}${reset}`
             )
           }
           mark={HOT_PCT}
@@ -181,6 +201,44 @@ function WindowColumn({ label, usage, t }: { label: string; usage: WindowUsage; 
         </Typography>
       )}
     </Stack>
+  );
+}
+
+/** Held tasks (over a cap): read-only. Each row links to its spend-past-cap approval, or to
+ *  the run when there is none — releasing happens there, never from this list. */
+function HeldTasksPanel({ runs, t }: { runs: TaskRun[]; t: T }) {
+  return (
+    <Panel data-testid={LedgerBudgetsScreenTestId.HeldTasks} header={t("heldTitle")}>
+      <DataTable
+        columns={[
+          {
+            key: "task",
+            label: t("column.task"),
+            width: "flex",
+            render: (r) => (
+              <Stack align="start" direction="row" gap="100">
+                <StatusDot tone="wait" />
+                <Stack gap="0">
+                  <Typography truncate type="note" weight="medium">
+                    {r.title}
+                  </Typography>
+                  <Typography type="label" variant="tertiary">
+                    {r.heldReason ?? t("heldWaiting")}
+                  </Typography>
+                </Stack>
+              </Stack>
+            ),
+          },
+        ]}
+        getRowKey={(r) => r.runId}
+        rowHref={(r) =>
+          r.approvalId
+            ? `/activity/approvals?approval=${encodeURIComponent(r.approvalId)}`
+            : `/activity/runs/${encodeURIComponent(r.runId)}`
+        }
+        rows={runs}
+      />
+    </Panel>
   );
 }
 
@@ -234,6 +292,8 @@ export function LedgerBudgetsScreen() {
   ];
 
   const deptSpend = departmentSpendToday(runs.runs);
+  const heldRuns = runs.runs.filter((r) => r.status === "held");
+  const resets = budget.data?.windowResets;
 
   const entityColumns: DataTableColumn<TableRow>[] = [
     {
@@ -381,9 +441,24 @@ export function LedgerBudgetsScreen() {
 
             <Panel padding={["250", "300"]}>
               <Grid cols={1} data-testid={LedgerBudgetsScreenTestId.GlobalGrid} gap="400" md={3}>
-                <WindowColumn label={t("cap.day")} t={t} usage={global.daily} />
-                <WindowColumn label={t("meta.week")} t={t} usage={global.weekly} />
-                <WindowColumn label={t("meta.month")} t={t} usage={global.monthly} />
+                <WindowColumn
+                  label={t("cap.day")}
+                  resetsAt={resets?.daily}
+                  t={t}
+                  usage={global.daily}
+                />
+                <WindowColumn
+                  label={t("meta.week")}
+                  resetsAt={resets?.weekly}
+                  t={t}
+                  usage={global.weekly}
+                />
+                <WindowColumn
+                  label={t("meta.month")}
+                  resetsAt={resets?.monthly}
+                  t={t}
+                  usage={global.monthly}
+                />
               </Grid>
             </Panel>
 
@@ -426,13 +501,16 @@ export function LedgerBudgetsScreen() {
                 </Panel>
               </Stack>
 
-              <Panel
-                data-testid={LedgerBudgetsScreenTestId.AiUsage}
-                header={t("sectionAiUsage")}
-                padding={["150", "200"]}
-              >
-                <AiUsageSection />
-              </Panel>
+              <Stack gap="250">
+                {heldRuns.length > 0 && <HeldTasksPanel runs={heldRuns} t={t} />}
+                <Panel
+                  data-testid={LedgerBudgetsScreenTestId.AiUsage}
+                  header={t("sectionAiUsage")}
+                  padding={["150", "200"]}
+                >
+                  <AiUsageSection />
+                </Panel>
+              </Stack>
             </Grid>
           </>
         )}

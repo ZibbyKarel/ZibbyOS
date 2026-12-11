@@ -2275,7 +2275,9 @@
         "input": "Vstup",
         "output": "Výstup",
         "metaLive": "{state} · {n} událostí",
-        "metaInput": "{task} · {n} příloh"
+        "metaInput": "{task} · {n} příloh",
+        "log": "Log",
+        "logEmpty": "Tento běh zatím nemá log."
       },
       "banner": {
         "approvalHead": "Potřebuje tě · závažnost {sev} · {risk}",
@@ -3504,8 +3506,26 @@
     "kind": "Oddělení",
     "summary": "{agents, plural, one {# agent} few {# agenti} other {# agentů}} · {working} pracuje · {open, plural, one {# otevřený podúkol} few {# otevřené podúkoly} other {# otevřených podúkolů}}",
     "kpiBlocked": "{n} zablokováno",
-    "kpiRunsSpend": "Běhy a útrata dnes",
-    "kpiNotAvailable": "zatím není k dispozici"
+    "kpiRunsToday": "Běhy dnes",
+    "kpiSpendToday": "Útrata dnes",
+    "usage": {
+      "skillsTitle": "Dovednosti, které oddělení používá",
+      "mcpTitle": "MCP servery povolené agentům oddělení",
+      "integrationsTitle": "Integrace",
+      "colName": "Název",
+      "colUsedBy": "Používá",
+      "colKind": "Druh",
+      "colRunsAs": "Spouští",
+      "viaDepartment": "Oddělení",
+      "on": "Zapnuto",
+      "off": "Vypnuto",
+      "skillsFooter": "Dovednosti připojené ke krokům workflow tohoto oddělení. Dovednosti, které dostává každý běh, se tu neuvádějí.",
+      "mcpFooter": "MCP servery povolené aktivním agentům tohoto oddělení."
+    },
+    "activity": {
+      "title": "Aktivita",
+      "empty": "Za posledních 14 dní sem nebylo nic přiděleno."
+    }
   },
   "pins": {
     "pin": "Připnout",
@@ -3887,7 +3907,8 @@
       "today": "Dnes",
       "week": "Týden",
       "month": "Měsíc",
-      "spendMonth": "Útrata za měsíc"
+      "spendMonth": "Útrata za měsíc",
+      "task": "Úkol"
     },
     "lede": "Limity běhů za den, týden a měsíc napříč firmami a projekty. Limity se upravují v detailu firmy nebo projektu.",
     "remaining": "zbývá {n}",
@@ -3898,7 +3919,10 @@
     "exhaustedHeld": "Vyčerpáno · drženo",
     "departmentsNote": "Jen přehled",
     "sectionAiUsage": "Využití AI",
-    "exhaustedNoticeNoHeld": "Denní limit je vyčerpaný. Nové úlohy nad limitem budou čekat na schválení."
+    "exhaustedNoticeNoHeld": "Denní limit je vyčerpaný. Nové úlohy nad limitem budou čekat na schválení.",
+    "resetsIn": "obnoví se za {time}",
+    "heldTitle": "Pozdržené úkoly",
+    "heldWaiting": "Nad limitem, čeká na schválení"
   },
   "ledgerSpend": {
     "state": {
@@ -3928,7 +3952,24 @@
     "stopWeekly": "Stop — týdenní okno",
     "heading": "Útrata",
     "lede": "Kolik ZIBBY dnes utratilo a jak blízko jsou okna účtu prahům, které sám nastavuješ.",
-    "todayLabel": "Utraceno dnes"
+    "todayLabel": "Utraceno dnes",
+    "sectionLedger": "Účetní kniha",
+    "sectionBreakdown": "Rozpad za dnešek",
+    "sectionOverTime": "Útrata v čase",
+    "breakdownEmpty": "Dnes zatím nic neutraceno.",
+    "dimension": {
+      "engine": "Engine",
+      "project": "Projekt"
+    },
+    "ledger": {
+      "time": "Čas",
+      "task": "Úkol",
+      "project": "Projekt",
+      "engine": "Engine a model",
+      "spend": "Útrata",
+      "day": "Den",
+      "empty": "Žádný běh zatím nic nestál."
+    }
   },
   "commandPalette": {
     "placeholder": "Přejít na stránku, oddělení, agenta, úkol nebo /příkaz",
@@ -5169,7 +5210,8 @@
       "catalog": "Katalog ZIBBY skills",
       "mcp": "MCP servery",
       "skills": "Skills na stroji",
-      "plugins": "Pluginy"
+      "plugins": "Pluginy",
+      "engines": "Enginy a CLI"
     },
     "status": {
       "not-installed": "Nenainstalováno",
@@ -5191,8 +5233,11 @@
       "plugin": "Plugin",
       "source": "Zdroj",
       "version": "Verze",
-      "counts": "Obsah"
-    }
+      "counts": "Obsah",
+      "path": "Cesta"
+    },
+    "engineFound": "V pořádku",
+    "engineMissing": "Nenalezeno"
   },
   "marketplaces": {
     "title": "Marketplace",
@@ -5252,7 +5297,8 @@
     "plugins": "Pluginy",
     "plugin": "Plugin",
     "mcp": "MCP",
-    "state": "Stav"
+    "state": "Stav",
+    "updateTo": "aktualizace → v{version}"
   },
   "autopilot": {
     "companyAll": "Všechny firmy",

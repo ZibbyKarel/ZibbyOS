@@ -5,3 +5,8 @@ export {
   getDepartmentSubtasksQueryKey,
   useDepartmentSubtasksQuery,
 } from "./useDepartmentSubtasksQuery";
+export { getDepartmentUsageQueryKey, useDepartmentUsageQuery } from "./useDepartmentUsageQuery";
+export {
+  getDepartmentActivityQueryKey,
+  useDepartmentActivityQuery,
+} from "./useDepartmentActivityQuery";

@@ -433,7 +433,7 @@ export {
   RowRevealTestId,
 } from "./components/RowReveal/RowReveal";
 export type { RowRevealActionsProps, RowRevealGroupProps } from "./components/RowReveal/RowReveal";
-export type { PatternCardProps } from "./components/PatternCard/PatternCard";
+export type { PatternCardProps, PatternCardRef } from "./components/PatternCard/PatternCard";
 
 export { ContactRow, ContactRowTestId } from "./components/ContactRow/ContactRow";
 export type { ContactRowProps } from "./components/ContactRow/ContactRow";

@@ -12,10 +12,20 @@ export interface TokenExpiryLabelProps {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** The label turns amber this close to expiry; rose once expired. */
+const EXPIRY_AMBER_DAYS = 7;
+
+/** Rose when expired, amber within 7 days of expiry; otherwise no state colour. */
+export function tokenExpiryTone(tokenExpiresAt: string | null | undefined, now: number) {
+  if (!tokenExpiresAt) return undefined;
+  const msLeft = Date.parse(tokenExpiresAt) - now;
+  if (msLeft <= 0) return "bad";
+  return msLeft <= EXPIRY_AMBER_DAYS * DAY_MS ? "warn" : undefined;
+}
 
 /**
- * When the integration's access token expires — "NO EXPIRATION DATE", "expires in
- * N days" (partial days round up) or "token expired". Renders nothing while the
+ * When the integration's access token expires — "No expiration date", or the date plus
+ * "expires in N days" (partial days round up) / "token expired". Renders nothing while the
  * expiry is unknown (never tested, or the kind doesn't report it).
  */
 export function TokenExpiryLabel({ tokenExpiresAt }: TokenExpiryLabelProps) {
@@ -30,15 +40,17 @@ export function TokenExpiryLabel({ tokenExpiresAt }: TokenExpiryLabelProps) {
       truncate
       data-testid={TokenExpiryLabelTestId.Root}
       size="xs"
-      tone={msLeft !== null && msLeft <= 0 ? "bad" : undefined}
+      tone={tokenExpiryTone(tokenExpiresAt, now)}
       type="note"
       variant="tertiary"
     >
-      {msLeft === null
+      {msLeft === null || tokenExpiresAt === null
         ? t("tokenNoExpiry")
-        : msLeft <= 0
-          ? t("tokenExpired")
-          : t("tokenExpiresIn", { days: Math.ceil(msLeft / DAY_MS) })}
+        : `${tokenExpiresAt.slice(0, 10)} · ${
+            msLeft <= 0
+              ? t("tokenExpired")
+              : t("tokenExpiresIn", { days: Math.ceil(msLeft / DAY_MS) })
+          }`}
     </Typography>
   );
 }

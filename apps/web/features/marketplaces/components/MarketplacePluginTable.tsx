@@ -19,6 +19,12 @@ export enum MarketplacePluginTableTestId {
   Installed = "marketplace-plugin-installed",
   Linked = "marketplace-plugin-linked",
   Hooks = "marketplace-plugin-hooks",
+  Update = "marketplace-plugin-update",
+}
+
+/** An installed plugin whose marketplace now offers a different version (both known). */
+export function hasUpdate(p: Pick<MarketplacePlugin, "version" | "installedVersion">): boolean {
+  return Boolean(p.version && p.installedVersion && p.version !== p.installedVersion);
 }
 
 export interface MarketplacePluginTableProps {
@@ -63,6 +69,11 @@ export function MarketplacePluginTable({
                 <Typography mono type="label" variant="tertiary">
                   {t("version", { version: p.version })}
                 </Typography>
+              )}
+              {hasUpdate(p) && (
+                <Tag mono data-testid={MarketplacePluginTableTestId.Update} tone="thinking">
+                  {t("updateTo", { version: p.version ?? "" })}
+                </Tag>
               )}
               {p.linked && (
                 <Tag data-testid={MarketplacePluginTableTestId.Linked} tone="thinking">

@@ -22,6 +22,23 @@ describe("PatternCard", () => {
     expect(screen.getByTestId(PatternCardTestId.Refs)).toHaveTextContent("#12 · #14");
   });
 
+  it("links an object ref to its evidence in a new tab", () => {
+    render(
+      <PatternCard
+        count={1}
+        countLabel="evidence"
+        refs={[{ label: "#7", href: "https://github.com/a/b/pull/7" }, "#9"]}
+        rule="r"
+        scope="s"
+      />,
+    );
+    const link = screen.getByTestId(PatternCardTestId.RefLink);
+    expect(link).toHaveTextContent("#7");
+    expect(link).toHaveAttribute("href", "https://github.com/a/b/pull/7");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(screen.getByTestId(PatternCardTestId.Refs)).toHaveTextContent("#7 · #9");
+  });
+
   it("shows the Accepted tag in place of the label for a promoted pattern", () => {
     render(
       <PatternCard

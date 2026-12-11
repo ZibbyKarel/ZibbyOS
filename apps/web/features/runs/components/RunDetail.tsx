@@ -53,6 +53,7 @@ import {
   RunParkedBanner,
   RunQuestionBanner,
 } from "./RunFeedBanners";
+import { RunLogStream } from "./RunLogStream";
 import { RunInputView } from "./RunInputView";
 import { RunLiveFeed } from "./RunLiveFeed";
 import { RunOutputView, useContinueTaskContext } from "./RunOutputView";
@@ -81,7 +82,7 @@ export interface RunDetailProps {
   onViewChange?: (view: RunDetailView) => void;
 }
 
-export type RunDetailView = "live" | "input" | "output";
+export type RunDetailView = "live" | "log" | "input" | "output";
 type View = RunDetailView;
 
 /**
@@ -167,6 +168,7 @@ export function RunDetail({
   onViewChange,
 }: RunDetailProps) {
   const t = useTranslations("runs.detail");
+  const tRuns = useTranslations("runs");
   const router = useRouter();
   // The operator's explicit tab choice; until then a finished run opens on OUTPUT, a live one on LIVE.
   const [picked, setPicked] = useState<View | null>(null);
@@ -246,6 +248,9 @@ export function RunDetail({
     selected?.rounds.at(-1)?.stageRunId || undefined,
   );
   const agentStream = useRunLogStream(!workflow && run.logBase ? run.runId : null);
+  // Only a run with a log file gets the tail — a held / queued run, or a workflow with no
+  // selectable stage, would otherwise poll a log that does not exist.
+  const hasLog = workflow ? !!logPhaseId : !!run.logBase;
   const transcript = workflow
     ? selectedLive
       ? stageStream.text
@@ -428,6 +433,7 @@ export function RunDetail({
                         {t("view.live")}
                       </Stack>
                     </Tab>
+                    <Tab value="log">{t("view.log")}</Tab>
                     <Tab value="input">{t("view.input")}</Tab>
                     <Tab value="output">
                       <Stack inline align="center" direction="row" gap="75">
@@ -451,6 +457,26 @@ export function RunDetail({
         }
       >
         {view === "live" && <RunLiveFeed items={items} run={run} />}
+        {view === "log" && !hasLog && (
+          <Container padding="200">
+            <Typography type="note" variant="tertiary">
+              {t("view.logEmpty")}
+            </Typography>
+          </Container>
+        )}
+        {view === "log" && hasLog && (
+          // The raw log, read-only: the selected stage's (workflow) or the run's own, tailed
+          // over the existing logs endpoint (SSE, offset-poll fallback), newest appended.
+          <RunLogStream
+            key={`${logRunId}:${workflow ? (logPhaseId ?? "") : ""}`}
+            linesLabel={(n) => tRuns("lines", { n })}
+            live={mode === "running"}
+            liveLabel={tRuns("liveLog")}
+            logLabel={tRuns("log")}
+            phaseId={workflow ? logPhaseId : undefined}
+            runId={logRunId}
+          />
+        )}
         {view === "input" && <RunInputView run={run} />}
         {view === "output" && (
           <RunOutputView

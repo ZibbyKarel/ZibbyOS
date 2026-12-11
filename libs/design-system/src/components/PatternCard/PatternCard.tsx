@@ -14,9 +14,14 @@ export enum PatternCardTestId {
   /** The number column (evidence count). */
   Evidence = "pattern-card-evidence",
   Refs = "pattern-card-refs",
+  /** One linked reference inside `Refs` (an evidence PR). */
+  RefLink = "pattern-card-ref-link",
   Accept = "pattern-card-accept",
   Dismiss = "pattern-card-dismiss",
 }
+
+/** A mono reference: plain text, or a link to its evidence (opens in a new tab). */
+export type PatternCardRef = string | { label: string; href: string };
 
 export interface PatternCardProps extends Omit<HTMLAttributes<HTMLDivElement>, "className"> {
   /** Neutral scope tag, e.g. `"project · active"`. */
@@ -30,8 +35,8 @@ export interface PatternCardProps extends Omit<HTMLAttributes<HTMLDivElement>, "
   /** Promoted: the number is muted and an emerald tag replaces the label. */
   accepted?: boolean;
   acceptedLabel?: string;
-  /** Mono references (PR numbers) on the meta line. */
-  refs?: readonly string[];
+  /** Mono references (PR numbers) on the meta line; an object form links to the evidence. */
+  refs?: readonly PatternCardRef[];
   /** Present while the rule is still actionable; omitted once accepted/dismissed. */
   onAccept?: () => void;
   onDismiss?: () => void;
@@ -97,7 +102,24 @@ export function PatternCard({
           </Tag>
           {refs.length > 0 && (
             <Typography mono data-testid={PatternCardTestId.Refs} type="labelSm" variant="tertiary">
-              {refs.join(" · ")}
+              {refs.map((r, i) => (
+                <span key={typeof r === "string" ? r : r.href}>
+                  {i > 0 && " · "}
+                  {typeof r === "string" ? (
+                    r
+                  ) : (
+                    <a
+                      className="underline-offset-2 hover:text-ink hover:underline"
+                      data-testid={PatternCardTestId.RefLink}
+                      href={r.href}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      {r.label}
+                    </a>
+                  )}
+                </span>
+              ))}
             </Typography>
           )}
         </Row>

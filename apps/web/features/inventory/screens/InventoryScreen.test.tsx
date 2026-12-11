@@ -19,6 +19,10 @@ vi.mock("../queries", () => ({
     ...queryState,
   }),
 }));
+let engines: unknown;
+vi.mock("../../ai-providers/queries/useAiEnginesQuery", () => ({
+  useAiEnginesQuery: () => ({ data: engines, isPending: false, refetch }),
+}));
 vi.mock("../mutations", () => ({
   useInstallSkillMutation: () => ({ mutate, isPending: false, isError: false, ...mutation }),
 }));
@@ -36,6 +40,7 @@ const full = {
 };
 
 beforeEach(() => {
+  engines = { engines: [{ id: "claude", available: true, version: "2.1.0" }] };
   inventory = full;
   mutation = {};
   queryState = {};
@@ -44,9 +49,10 @@ beforeEach(() => {
 });
 
 describe("InventoryScreen", () => {
-  it("renders four sections in order", () => {
+  it("renders five sections in order, engines first", () => {
     render(<InventoryScreen />);
     const els = [
+      InventoryScreenTestId.Engines,
       InventoryScreenTestId.Catalog,
       InventoryScreenTestId.Mcp,
       InventoryScreenTestId.Skills,
@@ -148,4 +154,18 @@ describe("InventoryScreen", () => {
     const buttons = screen.getAllByTestId(InventoryScreenTestId.Install) as HTMLButtonElement[];
     expect(buttons.every((b) => b.disabled)).toBe(true);
   });
+});
+
+it("lists the engines' CLIs with version, mono path and found state", () => {
+  engines = {
+    engines: [
+      { id: "claude", available: true, version: "2.1.0", path: "/usr/local/bin/claude" },
+      { id: "opencode", available: false },
+    ],
+  };
+  render(<InventoryScreen />);
+  const section = screen.getByTestId(InventoryScreenTestId.Engines);
+  expect(section).toHaveTextContent("/usr/local/bin/claude");
+  expect(section).toHaveTextContent("2.1.0");
+  expect(section).toHaveTextContent("Nenalezeno");
 });

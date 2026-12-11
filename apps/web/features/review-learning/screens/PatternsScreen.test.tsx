@@ -49,6 +49,10 @@ describe("PatternsScreen", () => {
     renderWithProviders(<PatternsScreen />);
     expect(screen.getAllByTestId(PatternCardTestId.Root)).toHaveLength(3);
     expect(screen.getAllByTestId(PatternCardTestId.Refs)[0]).toHaveTextContent("#12");
+    expect(screen.getAllByTestId(PatternCardTestId.RefLink)[0]).toHaveAttribute(
+      "href",
+      "https://github.com/acme/api/pull/12",
+    );
     expect(screen.getAllByTestId(PatternCardTestId.Accept)).toHaveLength(1);
     fireEvent.click(screen.getByTestId(PatternCardTestId.Accept));
     expect(promote).toHaveBeenCalledWith({

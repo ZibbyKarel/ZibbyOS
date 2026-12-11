@@ -6,6 +6,7 @@ import {
   Container,
   CopyableText,
   Dropdown,
+  EngineBadge,
   Grid,
   Icon,
   type IconName,
@@ -359,7 +360,14 @@ export function RunDetailHeader({
                   underline="hover"
                 >
                   <Stack inline align="center" direction="row" gap="75">
-                    <AgentBadge glyph={symbolOf(agent.id).glyph} size="snug" state={agent.state} />
+                    {/* Neutral engine mark only where the run records its engine. */}
+                    <EngineBadge engine={run.engine}>
+                      <AgentBadge
+                        glyph={symbolOf(agent.id).glyph}
+                        size="snug"
+                        state={agent.state}
+                      />
+                    </EngineBadge>
                     <Typography as="span" type="label" variant="primary">
                       {agent.role ? `${agent.name} · ${agent.role}` : agent.name}
                     </Typography>

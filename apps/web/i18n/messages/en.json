@@ -2275,7 +2275,9 @@
         "input": "Input",
         "output": "Output",
         "metaLive": "{state} · {n} events",
-        "metaInput": "{task} · {n} attachments"
+        "metaInput": "{task} · {n} attachments",
+        "log": "Log",
+        "logEmpty": "This run has no log yet."
       },
       "banner": {
         "approvalHead": "Needs you · severity {sev} · {risk}",
@@ -3504,8 +3506,26 @@
     "kind": "Department",
     "summary": "{agents, plural, one {# agent} other {# agents}} · {working} working · {open, plural, one {# open subtask} other {# open subtasks}}",
     "kpiBlocked": "{n} blocked",
-    "kpiRunsSpend": "Runs and spend today",
-    "kpiNotAvailable": "not available yet"
+    "kpiRunsToday": "Runs today",
+    "kpiSpendToday": "Spend today",
+    "usage": {
+      "skillsTitle": "Skills used by this department",
+      "mcpTitle": "MCP servers granted to this department's agents",
+      "integrationsTitle": "Integrations",
+      "colName": "Name",
+      "colUsedBy": "Used by",
+      "colKind": "Kind",
+      "colRunsAs": "Runs as",
+      "viaDepartment": "The department",
+      "on": "On",
+      "off": "Off",
+      "skillsFooter": "Skills attached to steps of this department's workflows. Skills every run gets are not listed.",
+      "mcpFooter": "MCP servers granted to this department's active agents."
+    },
+    "activity": {
+      "title": "Activity",
+      "empty": "Nothing was dispatched to this department in the last 14 days."
+    }
   },
   "pins": {
     "pin": "Pin",
@@ -3887,7 +3907,8 @@
       "today": "Today",
       "week": "Week",
       "month": "Month",
-      "spendMonth": "Spend this month"
+      "spendMonth": "Spend this month",
+      "task": "Task"
     },
     "lede": "Run caps per day, week and month across companies and projects. Caps are edited on the company or project detail.",
     "remaining": "{n} left",
@@ -3898,7 +3919,10 @@
     "exhaustedHeld": "Exhausted · held",
     "departmentsNote": "Overview only",
     "sectionAiUsage": "AI usage",
-    "exhaustedNoticeNoHeld": "The daily limit is exhausted. New tasks over the cap will wait for approval."
+    "exhaustedNoticeNoHeld": "The daily limit is exhausted. New tasks over the cap will wait for approval.",
+    "resetsIn": "resets in {time}",
+    "heldTitle": "Held tasks",
+    "heldWaiting": "Over the cap, waits for approval"
   },
   "ledgerSpend": {
     "state": {
@@ -3928,7 +3952,24 @@
     "stopWeekly": "Stop — weekly window",
     "heading": "Spend",
     "lede": "What ZIBBY spent today and how close the account windows are to the thresholds you set.",
-    "todayLabel": "Spent today"
+    "todayLabel": "Spent today",
+    "sectionLedger": "Ledger",
+    "sectionBreakdown": "Breakdown today",
+    "sectionOverTime": "Spend over time",
+    "breakdownEmpty": "Nothing spent today yet.",
+    "dimension": {
+      "engine": "Engine",
+      "project": "Project"
+    },
+    "ledger": {
+      "time": "Time",
+      "task": "Task",
+      "project": "Project",
+      "engine": "Engine and model",
+      "spend": "Spend",
+      "day": "Day",
+      "empty": "No run has cost anything yet."
+    }
   },
   "commandPalette": {
     "placeholder": "Jump to a page, department, agent, task or /command",
@@ -5169,7 +5210,8 @@
       "catalog": "ZIBBY skill catalog",
       "mcp": "MCP servers",
       "skills": "Skills on this machine",
-      "plugins": "Plugins"
+      "plugins": "Plugins",
+      "engines": "Engines and CLI"
     },
     "status": {
       "not-installed": "Not installed",
@@ -5191,8 +5233,11 @@
       "plugin": "Plugin",
       "source": "Source",
       "version": "Version",
-      "counts": "Contents"
-    }
+      "counts": "Contents",
+      "path": "Path"
+    },
+    "engineFound": "OK",
+    "engineMissing": "Not found"
   },
   "marketplaces": {
     "title": "Marketplaces",
@@ -5252,7 +5297,8 @@
     "plugins": "Plugins",
     "plugin": "Plugin",
     "mcp": "MCP",
-    "state": "State"
+    "state": "State",
+    "updateTo": "update → v{version}"
   },
   "autopilot": {
     "companyAll": "All companies",

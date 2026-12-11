@@ -25,7 +25,7 @@ export const Overview: Story = {
         count={3}
         countLabel="evidence"
         onAccept={() => {}}
-        refs={["#212", "#219"]}
+        refs={[{ label: "#212", href: "https://github.com/acme/web/pull/212" }, "#219"]}
         rule="Run `pnpm exec eslint --fix` before every push to `fix/*`."
         scope="project · active"
       />
