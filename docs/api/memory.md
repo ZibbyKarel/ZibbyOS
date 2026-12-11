@@ -317,8 +317,8 @@ people, agreement and Slack link.
 
 ## Knowledge sources (web `/knowledge/*`)
 
-All three Knowledge pages (Trezor `/knowledge/vault`, Graf `/knowledge/graph`, Destilace
-`/knowledge/distill`) share one source bar: a switcher ZibbyOS / team KBs and, for a team,
+All Knowledge pages (the brain `/knowledge/brain?note=<id>`, which replaced Trezor and Graf,
+and Údržba `/knowledge/maintenance`) share one source bar: a switcher ZibbyOS / team KBs and, for a team,
 the "Sync KB" button (`POST /api/teams/:id/kb/sync`). The selection (`vault` | `team:<id>`) is
 held by `KnowledgeSourceProvider` in `app/(company)/knowledge/layout.tsx`, so it survives tab
 switches; it is initialised from `?source=` and the param is re-applied on every page (tab links

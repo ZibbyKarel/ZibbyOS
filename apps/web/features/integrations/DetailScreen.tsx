@@ -12,6 +12,7 @@ import { QueryError } from "../../components/LoadError/QueryError";
 import { QueryLoading } from "../../components/LoadingState/QueryLoading";
 import { IntegrationAutonomyPanel } from "./components/IntegrationAutonomyPanel";
 import { TokenExpiryLabel } from "./components/TokenExpiryLabel";
+import { TokenScopes } from "./components/TokenScopes";
 import { IntegrationFormFields, useIntegrationFormState } from "./components/IntegrationFormFields";
 import { useCompaniesQuery } from "../companies";
 import { accountHref, accountOwnerHref } from "./accountHref";
@@ -179,7 +180,12 @@ function IntegrationEditor({ integration }: { integration: Integration }) {
             />
           </Panel>
         }
-        status={<TokenExpiryLabel tokenExpiresAt={integration.tokenExpiresAt} />}
+        status={
+          <>
+            <TokenExpiryLabel tokenExpiresAt={integration.tokenExpiresAt} />
+            <TokenScopes scopes={integration.tokenScopes} />
+          </>
+        }
         tags={<Tag mono>{integration.kind}</Tag>}
         title={name}
       >

@@ -258,6 +258,8 @@ const IntegrationObjectSchema = z.object({
    * expiry; absent = unknown (never tested, or the kind doesn't report it).
    */
   tokenExpiresAt: IsoDateTimeSchema.nullable().optional(),
+  /** Scope names reported by the provider at the last connection test; absent = unknown. */
+  tokenScopes: z.array(z.string()).optional(),
   /** Computed at read time: whether a credentials file exists. Never persisted. */
   hasCredentials: z.boolean().default(false),
 });
@@ -301,6 +303,7 @@ export const UpdateIntegrationSchema = IntegrationObjectSchema.omit({
   lastSyncAt: true,
   lastError: true,
   tokenExpiresAt: true,
+  tokenScopes: true,
   hasCredentials: true,
 })
   .partial()
@@ -324,5 +327,7 @@ export const TestResultSchema = z.object({
   detail: z.string(),
   /** Token expiry the probe observed (see `Integration.tokenExpiresAt`); absent = not reported. */
   tokenExpiresAt: IsoDateTimeSchema.nullable().optional(),
+  /** Scope names the probe observed (see `Integration.tokenScopes`); absent = not reported. */
+  tokenScopes: z.array(z.string()).optional(),
 });
 export type TestResult = z.infer<typeof TestResultSchema>;

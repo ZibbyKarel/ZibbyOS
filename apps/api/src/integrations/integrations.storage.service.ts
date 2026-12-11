@@ -53,6 +53,8 @@ export interface SyncStamp {
   lastError?: string;
   /** Token expiry from the connection test; `null` = never. Omitted → the previous value is kept. */
   tokenExpiresAt?: string | null;
+  /** Token scopes from the connection test. Omitted → the previous value is kept. */
+  tokenScopes?: string[];
 }
 
 /**
@@ -133,6 +135,7 @@ export class IntegrationsStorageService extends EntityFileStore<Integration> {
       lastError: "lastError" in stamp ? stamp.lastError : existing.lastError,
       tokenExpiresAt:
         stamp.tokenExpiresAt !== undefined ? stamp.tokenExpiresAt : existing.tokenExpiresAt,
+      tokenScopes: stamp.tokenScopes !== undefined ? stamp.tokenScopes : existing.tokenScopes,
     };
     await this.writeSyncState(id, next);
     return { ...existing, ...next };
@@ -151,6 +154,7 @@ export class IntegrationsStorageService extends EntityFileStore<Integration> {
     delete persisted.lastSyncAt;
     delete persisted.lastError;
     delete persisted.tokenExpiresAt;
+    delete persisted.tokenScopes;
     return JSON.stringify(persisted);
   }
 
@@ -172,9 +176,10 @@ export class IntegrationsStorageService extends EntityFileStore<Integration> {
     try {
       const parsed = safeJson(await fs.readFile(this.syncStateFile(id), "utf8"));
       if (!parsed || typeof parsed !== "object") return null;
-      const { status, lastSyncAt, lastError, tokenExpiresAt } = parsed as Partial<SyncStamp>;
+      const { status, lastSyncAt, lastError, tokenExpiresAt, tokenScopes } =
+        parsed as Partial<SyncStamp>;
       if (status === undefined) return null;
-      return { status, lastSyncAt, lastError, tokenExpiresAt };
+      return { status, lastSyncAt, lastError, tokenExpiresAt, tokenScopes };
     } catch (error) {
       if (isErrnoException(error) && error.code === "ENOENT") return null;
       throw error;

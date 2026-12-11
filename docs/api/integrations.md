@@ -161,6 +161,12 @@ main search/list call on every heartbeat, so the value appears without a manual
 test. A stamp that doesn't carry it (failed test, first poll) keeps the previous value. The web card and detail page render it as
 "NO EXPIRATION DATE" / "expires in N days" / "token expired".
 
+The same probe reads the `x-oauth-scopes` header (classic tokens) into `tokenScopes`
+(`string[]`, stamped next to `tokenExpiresAt` in the sidecar): an empty header is `[]`, an
+absent header (fine-grained tokens, other kinds) leaves it unknown/absent, and a stamp that
+doesn't carry it keeps the previous value. The detail page lists them under the expiry
+label as "Permissions" (or "No scopes" for `[]`).
+
 ## Ownership scoping
 
 `createIntegration`/`updateIntegration` 422 on an unknown `companyId`; omit it for a personal

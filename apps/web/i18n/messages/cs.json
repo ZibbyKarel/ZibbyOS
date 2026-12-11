@@ -916,6 +916,8 @@
     "deleteTitle": "Smazat účet?",
     "deleteBody": "Opravdu smazat účet {name}? Uložené přihlašovací údaje se smažou také. Tuto akci nelze vrátit.",
     "tokenNoExpiry": "Bez data expirace",
+    "tokenScopesLabel": "Oprávnění",
+    "tokenScopesNone": "Žádné scopes",
     "tokenExpiresIn": "vyprší za {days, plural, one {# den} few {# dny} other {# dní}}",
     "tokenExpired": "token vypršel",
     "ownerLabel": "Vlastník",

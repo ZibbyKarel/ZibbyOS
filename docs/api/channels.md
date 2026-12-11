@@ -250,6 +250,11 @@ for storage itself.
 - `url` (Phase 127): `https://github.com/{repo}/{issues|pull}/{n}` — built from
   data already in hand, no extra request.
 
+**Connection test metadata.** The GitHub connection test reads two response headers of the call it
+already makes: the token's expiry (`tokenExpiresAt`) and, for classic tokens, `x-oauth-scopes`
+(`tokenScopes`: scope names only; an empty header is `[]`, a missing header — fine-grained tokens — leaves
+the field unknown). No token value is stored or returned. See `docs/api/integrations.md`.
+
 ### GitLab adapter
 
 `gitlab.adapter.ts`, over the `glab` CLI via `GitlabClient` (no stored credential). Same

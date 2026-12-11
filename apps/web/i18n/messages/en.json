@@ -916,6 +916,8 @@
     "deleteTitle": "Delete account?",
     "deleteBody": "Really delete account {name}? Stored credentials are deleted too. This cannot be undone.",
     "tokenNoExpiry": "No expiration date",
+    "tokenScopesLabel": "Permissions",
+    "tokenScopesNone": "No scopes",
     "tokenExpiresIn": "expires in {days, plural, one {# day} other {# days}}",
     "tokenExpired": "token expired",
     "ownerLabel": "Owner",

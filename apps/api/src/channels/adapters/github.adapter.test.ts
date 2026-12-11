@@ -1,6 +1,6 @@
 import type { Integration } from "@zibby/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { GitHubChannelAdapter, parseTokenExpiration } from "./github.adapter";
+import { GitHubChannelAdapter, parseTokenExpiration, parseTokenScopes } from "./github.adapter";
 
 const gh: Integration = {
   id: "acme-gh",
@@ -292,6 +292,23 @@ describe("GitHubChannelAdapter", () => {
     ) as unknown as typeof fetch;
     const result = await new GitHubChannelAdapter(fetchImpl).test(gh, { token: "ghp" });
     expect(result.tokenExpiresAt).toBe("2026-12-11T10:00:00.000Z");
+  });
+
+  it("parseTokenScopes: comma list, empty header = [], absent = undefined", () => {
+    expect(parseTokenScopes("repo, read:org")).toEqual(["repo", "read:org"]);
+    expect(parseTokenScopes("")).toEqual([]);
+    expect(parseTokenScopes(null)).toBeUndefined();
+  });
+
+  it("test reports scopes from the x-oauth-scopes header", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ login: "dana" }), {
+          headers: { "x-oauth-scopes": "repo, read:org" },
+        }),
+    ) as unknown as typeof fetch;
+    const result = await new GitHubChannelAdapter(fetchImpl).test(gh, { token: "ghp" });
+    expect(result.tokenScopes).toEqual(["repo", "read:org"]);
   });
 
   it("poll reports the token expiry header from its search call (todo-8)", async () => {

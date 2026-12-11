@@ -37,6 +37,18 @@ export function parseTokenExpiration(value: string | null): string | null | unde
 }
 
 /**
+ * `x-oauth-scopes` (classic tokens) → scope names. Empty header = `[]`; absent
+ * (fine-grained tokens) = `undefined` (unknown).
+ */
+export function parseTokenScopes(value: string | null): string[] | undefined {
+  if (value === null) return undefined;
+  return value
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/**
  * GitHub adapter over plain `fetch` (Node 20+ global). Polls `/repos/{repo}/issues`
  * (the API returns issues *and* PRs; the `pull_request` field distinguishes them) with
  * `since` = the cursor, normalizes each to an {@link InboundMessage} with a
@@ -134,6 +146,7 @@ export class GitHubChannelAdapter implements ChannelAdapter {
         tokenExpiresAt: parseTokenExpiration(
           res.headers.get("github-authentication-token-expiration"),
         ),
+        tokenScopes: parseTokenScopes(res.headers.get("x-oauth-scopes")),
       };
     } catch (err) {
       return { ok: false, detail: (err as Error).message };

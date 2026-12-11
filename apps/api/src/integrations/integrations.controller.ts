@@ -173,6 +173,7 @@ export class IntegrationsController {
                     lastSyncAt: new Date().toISOString(),
                     lastError: undefined,
                     tokenExpiresAt: result.tokenExpiresAt,
+                    tokenScopes: result.tokenScopes,
                   }
                 : { status: "error", lastError: result.detail },
             );

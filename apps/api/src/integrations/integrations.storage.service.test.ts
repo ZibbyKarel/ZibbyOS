@@ -82,6 +82,15 @@ describe("IntegrationsStorageService", () => {
     expect((await service.get("team-slack")).tokenExpiresAt).toBeNull();
   });
 
+  it("persists tokenScopes and keeps them across stamps that omit them", async () => {
+    await service.create(sample);
+    await service.markSync("team-slack", { status: "connected", tokenScopes: ["repo"] });
+    await service.markSync("team-slack", { status: "error", lastError: "boom" });
+    expect((await service.get("team-slack")).tokenScopes).toEqual(["repo"]);
+    await service.markSync("team-slack", { status: "connected", tokenScopes: [] });
+    expect((await service.get("team-slack")).tokenScopes).toEqual([]);
+  });
+
   it("keeps sync state in the gitignored sidecar, re-attached on read", async () => {
     await service.create(sample);
     await service.markSync("team-slack", {
