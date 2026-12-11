@@ -38,13 +38,26 @@ The script bumps `apps/desktop/package.json`, commits only that file, tags `desk
 
 Links to anything outside the app (GitHub PRs, Jira, docs) open in the default browser, not inside the ZibbyOS window.
 
-The installed app checks the releases at launch and then every 24 hours, or on demand via **ZibbyOS → Check for Updates…** or **Settings → General → Updates** (whose **Download and install** skips the question below). When a newer `desktop-v*` release exists it asks **Update / Later / Skip This Version**. On **Update** it:
+The installed app checks the releases at launch and then every 24 hours, or on demand via **ZibbyOS → Check for Updates…** or **Settings → General → Updates** (whose **Download and install** skips the question below). When a newer `desktop-v*` release exists it asks **Update now / Later / Skip this version** in the app (see [In-app update prompt](#in-app-update-prompt)), or in a native dialog when the web UI doesn't answer. On **Update** it:
 
 1. downloads the zip, checks the sha256 against the sidecar, unpacks it with `ditto` and verifies the version, the signature and that it is signed by the same certificate as the running app (skipped while the running app is still ad-hoc signed, so the first cert-signed update goes through);
 2. checks the app's own API for `running`/`pending` runs. If any are active it offers **Install When Runs Finish** (polls every 30 s), **Restart Now** or **Cancel**;
 3. quits, and a detached script swaps `/Applications/ZibbyOS.app` for the new bundle and relaunches it. The previous bundle is kept at `~/Library/Application Support/ZibbyOS/updates/previous/` for a manual rollback.
 
 There is no Apple Developer ID, so Squirrel/`electron-updater` is not used. The download goes through Node's `fetch`, so the new bundle never gets a quarantine flag and Gatekeeper doesn't block it. The updater only works when the app runs from a writable location such as `/Applications`, not from the DMG. It logs to `~/Library/Logs/ZibbyOS/updater.log`. `ZIBBY_UPDATE_RELEASES_URL` points it at another feed for testing.
+
+### In-app update prompt
+
+The question is a dialog in the web UI (`apps/web/features/desktop-update/DesktopUpdateHost.tsx`, mounted once in the app shell), not a native box. The contract (`src/updater/index.ts`, `src/preload.ts`, wired in `src/main.ts`):
+
+- **State, main → web:** IPC `zibby:update-state` carries `{ status: "idle" | "available" | "downloading" | "ready" | "error", version?, notes?, progress? (0–1), error? }`. Main sends it only to the main window, and only while that window shows the app's own web origin. The preload keeps the last state and replays it to a new `window.zibbyDesktop.update.onState(cb)` subscriber, so an offer sent before React mounts isn't lost. Main also keeps the last state and sends it again after every page load of the main window, so a reload doesn't drop an open offer.
+- **Web → main:** `ack()` (IPC `zibby:update-ack`) says the offer is on screen; `intent("install" | "later" | "skip")` (IPC `zibby:update-intent`) is the answer. Both handlers drop anything not sent from the app's own origin, the same check as the other preload APIs.
+- **Invariants:** the web never sends a version, URL or path. Main validates the intent and ignores an unknown one, one sent before the ack, and one sent while no offer is open (idle, after a fallback, after the offer was settled). Which release is installed, where it downloads and what it replaces come only from the updater's own state. The rest of the install path is unchanged: sha256 against the sidecar, the version and signer check in `install.ts`, then the running-runs question.
+- **Fallback:** if nothing acks within 3 s (no window, web not loaded, an older web bundle, a page without the host), main publishes `idle` and asks with the native **Update / Later / Skip This Version** dialog. A late ack or intent is ignored. A new check (menu, Settings, the 24 h timer) settles an open in-app offer as Later first, so there is never a second download.
+- **After Update now:** only an offer answered in the app follows the download there (`downloading` with whole-percent progress, then `ready`, or `error` instead of the native download-error box, unless the window is gone, in which case the native box still shows). The **Install When Runs Finish / Restart Now / Cancel** question for live runs stays native.
+- **Skip** writes `skippedVersion` to `~/Library/Application Support/ZibbyOS/updates/state.json`. The scheduled check stays quiet about that version; **Check for Updates…** ignores the skip.
+
+The dialog shows "N runs in progress — they will be stopped" (amber) when `running`/`pending` runs are live on this computer. It is hidden in remote mode, where the runs belong to the other machine.
 
 CI builds bake `~/Workspace/ZibbyOS` as the source checkout (expanded at runtime); a local `pnpm desktop:dist` bakes the checkout it was built from.
 

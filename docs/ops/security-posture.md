@@ -100,50 +100,74 @@ denylist as complete.
 
 ---
 
-## 4. Web app security headers; CSP in report-only mode
+## 4. Web app security headers; CSP enforced
 
-**What:** `apps/web/next.config.mjs` `headers()` sends these on every web route:
+**What:** every web route gets these headers:
 
-| Header                                | Value                              | Mode        |
-| ------------------------------------- | ---------------------------------- | ----------- |
-| `X-Content-Type-Options`              | `nosniff`                          | enforced    |
-| `Referrer-Policy`                     | `no-referrer`                      | enforced    |
-| `X-Frame-Options`                     | `SAMEORIGIN`                       | enforced    |
-| `Content-Security-Policy-Report-Only` | built by `contentSecurityPolicy()` | report-only |
+| Header                    | Value                                       | Set by                        | Mode     |
+| ------------------------- | ------------------------------------------- | ----------------------------- | -------- |
+| `X-Content-Type-Options`  | `nosniff`                                   | `next.config.mjs` `headers()` | enforced |
+| `Referrer-Policy`         | `no-referrer`                               | `next.config.mjs` `headers()` | enforced |
+| `X-Frame-Options`         | `SAMEORIGIN`                                | `next.config.mjs` `headers()` | enforced |
+| `Content-Security-Policy` | `contentSecurityPolicy()` in `utils/csp.ts` | `apps/web/middleware.ts`      | enforced |
 
 `X-Frame-Options` is `SAMEORIGIN`, not `DENY`: the chat page panel (`ZibbyPagePanel`) frames
 the app's own pages. The desktop shell loads the UI top-level in a `BrowserWindow`; its
 `WebContentsView`s (side-panel browser, find bar) load other URLs, never the web UI.
 
-The CSP's backend origins come from the same build-time env the client uses:
-`NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_REMOTE_API_URL` (fetch, SSE, images, audio, file/PDF
-previews), the canvas listener (`NEXT_PUBLIC_CANVAS_URL`, else the API port + 1, plus its
-`*.canvas.localhost:<port>` hosts) and `NEXT_PUBLIC_REMOTE_CANVAS_URL`. Blank values are
-skipped. The policy keeps `'unsafe-inline'` for scripts (App Router inline bootstrap, no
-nonce) and styles (DS inline style attributes); `'unsafe-eval'` only under `next dev`. It
-also sets `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`,
-`frame-ancestors 'self'`. There is no report endpoint: violations show in the browser
-console (DevTools in the desktop app).
+**The policy:** `default-src 'self'`; `script-src 'self' 'unsafe-inline'` (App Router inline
+bootstrap, no nonce; `'unsafe-eval'` only under `next dev`); `style-src 'self' 'unsafe-inline'`
+(DS inline style attributes); `font-src 'self'` (next/font self-hosts Geist);
+`img-src` self + API origins + `data:` `blob:` + `https://github.com`
+`https://*.githubusercontent.com` `https://gitlab.com` `https://secure.gravatar.com`;
+`media-src` self + API origins + `blob:`; `connect-src` self + API origins (fetch, SSE; `'self'`
+covers the dev HMR websocket); `frame-src` self + API origins (file/PDF previews) + canvas
+origins; `worker-src 'self' blob:`; `object-src 'none'`; `base-uri 'self'`;
+`form-action 'self'`; `frame-ancestors 'self'`. No bare `*`, no scheme-wide `https:`.
+There is no report endpoint: violations show in the browser console as `Refused to …`
+(DevTools in the desktop app).
 
-**Build time, not runtime:** Next evaluates `headers()` at `next build` and writes it into
-`routes-manifest.json`. The packaged desktop app runs the standalone `server.js`, which
-applies it, with the staging env from `apps/desktop/scripts/stage-resources.mjs` (API 4333,
-canvas 4334, remote URLs blank). Changing a `NEXT_PUBLIC_*` URL needs a rebuild, the same as
-for the client bundle.
+**Where the origins come from:**
 
-**Why report-only:** an enforced CSP that misses one origin would break the running app
-with nobody watching. Known gap: in desktop **remote mode** (todo-40) the API URL is picked
-at runtime, so its requests are not in the policy and will log violations; that has to be
-solved (for example a `connect-src` widened from the remote target) before enforcing.
+- Build time (inlined into the middleware like into the client bundle): `NEXT_PUBLIC_API_URL`,
+  `NEXT_PUBLIC_REMOTE_API_URL` (the tailnet page), the canvas listener
+  (`NEXT_PUBLIC_CANVAS_URL`, else the API port + 1, plus its `*.canvas.localhost:<port>` hosts)
+  and `NEXT_PUBLIC_REMOTE_CANVAS_URL`. The packaged app is built with the staging env from
+  `apps/desktop/scripts/stage-resources.mjs` (API 4333, canvas 4334, remote URLs blank).
+- Run time: `ZIBBY_DESKTOP_REMOTE_API_URL`. In desktop **remote mode** (todo-40) the API is
+  picked at run time, so `apps/desktop/src/main.ts` `bootstrapRemote()` passes the remote
+  instance's API URL in the env of the web server it spawns (switching instances relaunches
+  the app, so the server always starts with the current target). The middleware reads it per
+  request and adds that origin to `connect-src`, `img-src`, `media-src` and `frame-src`.
+  Remote mode has no canvas origin, so nothing is added to canvases.
 
-**To enforce:** in `apps/web/next.config.mjs` rename the header key
-`Content-Security-Policy-Report-Only` to `Content-Security-Policy`, after a clean console
-across dev, desktop and the tailnet page.
+Only `http(s)` origins are used; blank, unparsable and `file:`/`data:`/`javascript:` values
+are skipped. The CSP moved from `headers()` to middleware because `headers()` is evaluated at
+`next build` and baked into `routes-manifest.json`, so it can't see run-time env.
+
+**The way back (no code change):** start the web server with `ZIBBY_CSP_REPORT_ONLY=1` and
+the same policy is sent as `Content-Security-Policy-Report-Only` again: violations are logged,
+nothing is blocked. For the packaged app it has to be in the environment ZibbyOS is launched
+with (the web child inherits it), e.g. `launchctl setenv ZIBBY_CSP_REPORT_ONLY 1` and relaunch.
+
+**Knowingly blocked now:**
+
+- Connected-service icons (Settings → Accounts) from arbitrary hosts (`iconUrl`, else the
+  landing page's `/favicon.ico`): blocked, the row falls back to the plug icon.
+- GitLab avatars from a self-hosted GitLab host: blocked, the DS `Avatar` falls back to the
+  initial (gitlab.com uploads and Gravatar are allowed).
+- Markdown images from other hosts: `<Markdown>` without `allowImage` renders any `<img>`
+  (chat messages, notes, task/issue/roadmap descriptions, PR conversation and review
+  comments, briefings, goals, file previews). Images not on an allowed origin show as a broken
+  image. PR bodies in `PrSheet` already allow only GitHub hosts.
+- Anything loaded from a CDN or third-party script/style/font: none is used today.
 
 ---
 
 ## Related
 
+- Chat turns from a remote channel (Slack, operator inbox, handoffs, briefings) get no browser: the
+  logged-in, CDP-listening Chrome is mounted for interactive operator sessions only (`docs/api/chat.md`).
 - `apps/api/scripts/backup.sh` — rsync preflight guard added phase 20.2 (fails fast,
   before the vault git commit, if `ZIBBY_BACKUP_DIR` is set but `rsync` isn't
   installed — no more half-backups from a raw `set -e` abort mid-script).

@@ -139,6 +139,12 @@ calls `window.zibbyDesktop.installUpdate()` (IPC `zibby:install-update`: the sam
 updater, minus the Update/Later/Skip question); in a plain browser it opens
 `latestAppReleaseUrl`.
 
+`apps/web/features/desktop-update/DesktopUpdateHost.tsx` — ZibbyOS.app's Update now /
+Later / Skip this version prompt, in the app. Mounted once in `AppShell` and renders nothing
+without `window.zibbyDesktop.update`, so a plain browser and the e2e build are unaffected. It
+only receives state and sends one of three intents. The IPC contract and the native fallback
+are in `apps/desktop/README.md` → "In-app update prompt".
+
 `apps/web/features/settings/components/SelfDevelopmentPanel.tsx` — Settings
 panel: branch, ↓/↑ vs origin, dirty, open PRs (DS `TextLink`,
 `target="_blank" rel="noreferrer"`), and the "Edit ZIBBY as a project" /

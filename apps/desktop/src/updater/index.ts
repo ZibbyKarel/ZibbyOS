@@ -10,6 +10,8 @@ import { type AvailableUpdate, DEFAULT_RELEASES_URL, fetchReleases, pickUpdate }
 const FIRST_CHECK_DELAY_MS = 5_000;
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const RUN_POLL_INTERVAL_MS = 30_000;
+/** How long the web UI gets to acknowledge an offer before the native dialog takes over. */
+const ACK_TIMEOUT_MS = 3_000;
 
 type Phase = "idle" | "checking" | "downloading" | "waiting-for-runs" | "installing";
 
@@ -18,10 +20,32 @@ export interface UpdaterOptions {
   apiBaseUrl: string;
   /** This machine's instance token: without it `/api/tasks/runs` 401s (todo-39). */
   instanceToken?: string;
+  /**
+   * Sends the in-app prompt's state to the app's own web UI (main.ts: the main window, only
+   * while it shows the app's origin). Absent → the native dialog asks, as before. Returns
+   * whether it was delivered.
+   */
+  publish?: (state: UpdateState) => boolean;
 }
+
+/** What the web UI's update dialog shows. Mirrors apps/web/features/desktop-update/desktopUpdate.ts. */
+export interface UpdateState {
+  status: "idle" | "available" | "downloading" | "ready" | "error";
+  version?: string;
+  notes?: string;
+  /** Download progress, 0–1. */
+  progress?: number;
+  error?: string;
+}
+
+/** The only things the web UI can say back. It never names a version, URL or path. */
+export type UpdateIntent = "install" | "later" | "skip";
+const INTENT_CHOICE: Record<UpdateIntent, number> = { install: 0, later: 1, skip: 2 };
 
 let phase: Phase = "idle";
 let options: UpdaterOptions | undefined;
+/** The in-app offer waiting for an ack / an intent. At most one; `settle` resolves its choice. */
+let offer: { acked: boolean; onAck: () => void; settle: (choice: number) => void } | undefined;
 
 function log(message: string): void {
   try {
@@ -78,6 +102,62 @@ function trimNotes(notes: string): string {
   return text.length > 900 ? `${text.slice(0, 900)}…` : text;
 }
 
+function publish(state: UpdateState): boolean {
+  return options?.publish?.(state) ?? false;
+}
+
+/** The web UI received the offer (main.ts, IPC `zibby:update-ack`, own origin only). */
+export function acknowledgeUpdate(): void {
+  if (offer && !offer.acked) offer.onAck();
+}
+
+/**
+ * The operator's answer from the web UI (IPC `zibby:update-intent`, own origin only). Ignored
+ * unless an offer was acknowledged and is still open, and unless it is one of the three intents.
+ */
+export function handleUpdateIntent(raw: unknown): void {
+  if (!offer?.acked || typeof raw !== "string" || !Object.hasOwn(INTENT_CHOICE, raw)) return;
+  offer.settle(INTENT_CHOICE[raw as UpdateIntent]);
+}
+
+/** Settles a still-open in-app offer as "Later" — a newer check replaces it. */
+function dropOffer(): void {
+  offer?.settle(1);
+}
+
+/**
+ * Asks in the web UI: publishes `available` and waits for the ack. Resolves to the operator's
+ * choice (0 update, 1 later, 2 skip), or `undefined` when nothing acknowledged in time (no window,
+ * web not loaded, an old web bundle) — the caller then falls back to the native dialog.
+ */
+function askInApp(update: AvailableUpdate, notes: string): Promise<number | undefined> {
+  if (!options?.publish) return Promise.resolve(undefined);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      if (offer !== current || current.acked) return;
+      offer = undefined;
+      publish({ status: "idle" });
+      resolve(undefined);
+    }, ACK_TIMEOUT_MS);
+    const current: NonNullable<typeof offer> = {
+      acked: false,
+      onAck: () => {
+        current.acked = true;
+        clearTimeout(timer);
+      },
+      settle: (choice) => {
+        if (offer !== current) return;
+        offer = undefined;
+        clearTimeout(timer);
+        publish({ status: "idle" });
+        resolve(choice);
+      },
+    };
+    offer = current;
+    publish({ status: "available", version: update.version, notes: notes || undefined });
+  });
+}
+
 /** Starts the background schedule: one check at startup, then every 24 hours. */
 export function startUpdateChecks(opts: UpdaterOptions): void {
   options = opts;
@@ -99,6 +179,7 @@ export async function checkForUpdates({
   manual: boolean;
   install?: boolean;
 }): Promise<void> {
+  dropOffer();
   if (phase !== "idle") {
     if (manual) await showBox({ type: "info", message: "An update is already in progress." });
     return;
@@ -143,21 +224,25 @@ export async function checkForUpdates({
 
 async function offerUpdate(update: AvailableUpdate, confirmed: boolean): Promise<void> {
   const notes = trimNotes(update.notes);
+  const inApp = confirmed ? undefined : await askInApp(update, notes);
   const choice = confirmed
     ? 0
-    : await showBox({
+    : (inApp ??
+      (await showBox({
         type: "info",
         buttons: ["Update", "Later", "Skip This Version"],
         defaultId: 0,
         cancelId: 1,
         message: `ZibbyOS ${update.version} is available`,
         detail: `You have ${app.getVersion()}.${notes ? `\n\n${notes}` : ""}`,
-      });
+      })));
   if (choice === 2) {
     writeSkippedVersion(update.version);
     return;
   }
   if (choice !== 0) return;
+  // Only an offer answered in the web UI follows the download there; otherwise main stays native.
+  const followInApp = inApp !== undefined;
 
   const bundle = installedBundlePath(process.execPath);
   if (!bundle || !(await canReplace(bundle))) {
@@ -171,28 +256,44 @@ async function offerUpdate(update: AvailableUpdate, confirmed: boolean): Promise
   }
 
   phase = "downloading";
+  let lastPercent = -1;
+  const onProgress = (fraction: number) => {
+    setProgress(fraction);
+    const percent = Math.floor(fraction * 100);
+    if (!followInApp || percent === lastPercent) return;
+    lastPercent = percent;
+    publish({ status: "downloading", version: update.version, progress: percent / 100 });
+  };
+  if (followInApp) publish({ status: "downloading", version: update.version, progress: 0 });
   let nextBundle: string;
   try {
     nextBundle = await prepareUpdate(
       update,
       path.join(updatesDir(), `staging-${update.version}`),
-      setProgress,
+      onProgress,
       bundle,
     );
   } catch (err) {
     phase = "idle";
     log(`download failed: ${String(err)}`);
-    await showBox({
-      type: "error",
-      message: `Couldn't download ZibbyOS ${update.version}`,
-      detail: err instanceof Error ? err.message : String(err),
-    });
+    const detail = err instanceof Error ? err.message : String(err);
+    // The window may be gone by now: an undelivered error still gets the native box.
+    if (!(followInApp && publish({ status: "error", version: update.version, error: detail }))) {
+      await showBox({
+        type: "error",
+        message: `Couldn't download ZibbyOS ${update.version}`,
+        detail,
+      });
+    }
     return;
   } finally {
     setProgress(-1);
   }
   log(`downloaded ${update.version} to ${nextBundle}`);
+  if (followInApp) publish({ status: "ready", version: update.version });
   await installWhenSafe(update, bundle, nextBundle);
+  // Cancelled at the runs question: nothing is happening any more.
+  if (followInApp && (phase as Phase) === "idle") publish({ status: "idle" });
 }
 
 /** Exported for tests. */

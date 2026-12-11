@@ -48,7 +48,13 @@ import {
   spawnNodeChild,
   waitForHealthy,
 } from "./processes";
-import { checkForUpdates, startUpdateChecks } from "./updater";
+import {
+  type UpdateState,
+  acknowledgeUpdate,
+  checkForUpdates,
+  handleUpdateIntent,
+  startUpdateChecks,
+} from "./updater";
 import { fetchBusyRunCount } from "./updater/activeRuns";
 import { attachWebView } from "./webView";
 
@@ -294,7 +300,11 @@ async function bootstrap(): Promise<void> {
 
   closeSplash();
   createWindow();
-  startUpdateChecks({ apiBaseUrl: API_BASE_URL, instanceToken: token ?? undefined });
+  startUpdateChecks({
+    apiBaseUrl: API_BASE_URL,
+    instanceToken: token ?? undefined,
+    publish: publishUpdateState,
+  });
 }
 
 /**
@@ -317,6 +327,8 @@ async function bootstrapRemote(remote: { apiUrl: string; token: string }): Promi
     PATH: loginShellPath,
     PORT: String(WEB_PORT),
     HOSTNAME: "localhost",
+    // The web's Content-Security-Policy (apps/web/middleware.ts) must allow the remote API.
+    ZIBBY_DESKTOP_REMOTE_API_URL: remote.apiUrl,
   });
   pipeChildLogs(webChild, "web");
 
@@ -338,7 +350,7 @@ async function bootstrapRemote(remote: { apiUrl: string; token: string }): Promi
   createWindow();
   // Unchanged on purpose: nothing listens on the local API, so an update installs at once.
   // It must never get the remote URL or token.
-  startUpdateChecks({ apiBaseUrl: API_BASE_URL });
+  startUpdateChecks({ apiBaseUrl: API_BASE_URL, publish: publishUpdateState });
 }
 
 function pipeChildLogs(child: ChildProcess, label: "api" | "web"): void {
@@ -398,6 +410,7 @@ function createWindow(): void {
   routeExternalLinks(mainWindow, WEB_ORIGIN, new URL(target.apiUrl).origin);
   guardCanvasFrames(mainWindow, CANVAS_PORT);
   attachWebView(mainWindow);
+  mainWindow.webContents.on("did-finish-load", () => void publishUpdateState(lastUpdateState));
   void mainWindow.loadURL(`${WEB_ORIGIN}/`);
 }
 
@@ -441,6 +454,29 @@ ipcMain.handle("zibby:check-for-updates", (event) => {
 ipcMain.handle("zibby:install-update", (event) => {
   if (!event.senderFrame?.url.startsWith(`${WEB_ORIGIN}/`)) return;
   return checkForUpdates({ manual: true, install: true });
+});
+
+/** Kept so a reloaded page gets the open offer again (createWindow, did-finish-load). */
+let lastUpdateState: UpdateState = { status: "idle" };
+
+/** The in-app update prompt's state goes to the main window only, and only while it shows our web. */
+function publishUpdateState(state: UpdateState): boolean {
+  lastUpdateState = state;
+  const contents = mainWindow?.webContents;
+  if (!contents || contents.isDestroyed() || !contents.getURL().startsWith(`${WEB_ORIGIN}/`)) {
+    return false;
+  }
+  contents.send("zibby:update-state", state);
+  return true;
+}
+
+// The in-app update prompt: an ack (else the native dialog asks) and one of three intents. The
+// updater validates the intent and decides version, URL and path from its own state.
+ipcMain.on("zibby:update-ack", (event) => {
+  if (fromWeb(event)) acknowledgeUpdate();
+});
+ipcMain.on("zibby:update-intent", (event, intent: unknown) => {
+  if (fromWeb(event)) handleUpdateIntent(intent);
 });
 
 // The chat folder panel: open a file in its default app — only our web origin may ask, and the

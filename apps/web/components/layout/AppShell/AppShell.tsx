@@ -34,6 +34,7 @@ import { useIsPhone } from "../../../hooks/useIsPhone";
 import { useIsEmbedded } from "../../../hooks/useIsEmbedded";
 import { NotificationBell } from "../../../features/notifications";
 import { MachineNameDialog } from "../../../features/machine";
+import { DesktopUpdateHost } from "../../../features/desktop-update/DesktopUpdateHost";
 import { MachineSwitcher, useIsRemoteMode } from "../../../features/remote";
 import {
   ApprovalNotifier,
@@ -473,6 +474,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <>
                 <ApprovalNotifier />
                 <MachineNameDialog />
+                <DesktopUpdateHost />
                 <Suspense>
                   <AppShellChrome>{children}</AppShellChrome>
                 </Suspense>
