@@ -20,6 +20,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { formatWaited } from "../../approvals/approval";
+import { useIsPhone } from "../../../hooks/useIsPhone";
 import { useNow } from "../../../hooks/useNow";
 import { expiringTokens } from "../../integrations/connectionsModel";
 import { accountHref } from "../../integrations/accountHref";
@@ -63,6 +64,7 @@ export function NotificationBell() {
   const { data: items = [] } = useNotificationsQuery();
   const { data: healthStatuses = [] } = useProjectHealthQuery();
   const { data: projects = [] } = useProjectsQuery();
+  const phone = useIsPhone();
   const analyze = useAnalyzeProjectHealthMutation();
   // Per-row Analyze feedback, keyed by project: the started task or the last failure.
   const [feedback, setFeedback] = useState<Record<string, { taskId?: string; error?: string }>>({});
@@ -131,6 +133,7 @@ export function NotificationBell() {
         }
         onClose={() => setOpen(false)}
         open={open}
+        side={phone ? "bottom" : "right"}
         title={t("title")}
       >
         {total === 0 ? (

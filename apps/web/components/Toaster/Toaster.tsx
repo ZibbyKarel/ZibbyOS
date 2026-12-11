@@ -87,6 +87,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
 
   return (
     <ZibbyToast
+      actionLabel={isError && toast.retry ? t("retry") : undefined}
       closeLabel={t("close")}
       durationMs={duration}
       extra={
@@ -103,6 +104,10 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
         ) : undefined
       }
       message={message}
+      onAction={() => {
+        toast.retry?.();
+        onDismiss(toast.id);
+      }}
       onBlur={() => setPaused(false)}
       onClose={() => onDismiss(toast.id)}
       onFocus={() => setPaused(true)}

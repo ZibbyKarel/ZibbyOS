@@ -6,6 +6,7 @@ import { BreadcrumbTestId } from "@zibby/design-system";
 import { DetailScreen, IntegrationDetailScreenTestId } from "./DetailScreen";
 import { IntegrationFormTestId } from "./components/IntegrationFormFields";
 import { TokenExpiryLabelTestId } from "./components/TokenExpiryLabel";
+import { holdToConfirm } from "../../test/holdToConfirm";
 
 const push = vi.fn();
 const replace = vi.fn();
@@ -166,7 +167,7 @@ describe("integrations DetailScreen (N4h grammar — closes the series)", () => 
     const confirm = screen
       .getAllByRole("button", { name: "Smazat" })
       .find((b) => b !== screen.getByTestId(IntegrationDetailScreenTestId.Delete));
-    await userEvent.click(confirm!);
+    holdToConfirm(confirm!);
     expect(hooks.del).toHaveBeenCalledWith(
       { params: { id: "team-slack" } },
       expect.objectContaining({ onSuccess: expect.any(Function) }),

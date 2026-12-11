@@ -201,7 +201,7 @@ export function SearchMenu({
                   <p
                     className={cn(
                       "px-2 pt-1.5 pb-1",
-                      "font-sans text-overline uppercase text-ink-3",
+                      "font-sans text-[12px] leading-[16px] font-medium text-ink-3",
                     )}
                     data-testid={`${SearchMenuTestId.SectionLabel}-${section.id}`}
                   >

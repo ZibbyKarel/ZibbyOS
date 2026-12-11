@@ -100,7 +100,7 @@ export function StepSettings({ graph, setGraph, excludeWorkflowId }: StepSetting
       width="280px"
     >
       <Container padding={["50", "100", "100", "100"]}>
-        <Typography uppercase size="2xs" type="note" variant="tertiary">
+        <Typography size="2xs" type="note" variant="tertiary">
           {t("stepsTitle")}
         </Typography>
       </Container>

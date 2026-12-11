@@ -1,6 +1,7 @@
 import { renderWithProviders as render, screen } from "../../test/render";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { holdToConfirm } from "../../test/holdToConfirm";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 
 describe("ConfirmDeleteDialog (NC1) — the one confirm-delete dialog", () => {
@@ -21,7 +22,10 @@ describe("ConfirmDeleteDialog (NC1) — the one confirm-delete dialog", () => {
     const onConfirm = vi.fn();
     const onCancel = vi.fn();
     render(<ConfirmDeleteDialog {...props} onCancel={onCancel} onConfirm={onConfirm} />);
+    // A plain click only arms the hold-to-confirm button — it must not delete.
     await userEvent.click(screen.getByRole("button", { name: "Smazat" }));
+    expect(onConfirm).not.toHaveBeenCalled();
+    holdToConfirm(screen.getByRole("button", { name: /Smazat|Stiskni/ }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(onCancel).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Zrušit" }));

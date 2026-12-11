@@ -80,22 +80,33 @@ function CommandEditor({ command }: { command: Command }) {
     resolver: zodResolver(schema),
     mode: "onChange",
     onSubmit: (values) => {
-      updateCommand.mutate({
-        params: { id: command.id },
-        body: {
-          description: values.description.trim() || undefined,
-          "argument-hint": values.argumentHint.trim() || undefined,
-          "allowed-tools": parseTools(values.allowedTools),
-          model: values.model.trim() || undefined,
-          "disable-model-invocation": values.disableModelInvocation,
-          enabled: values.enabled,
-          instructions: values.instructions.trim() || tk("defaults.command"),
+      updateCommand.mutate(
+        {
+          params: { id: command.id },
+          body: {
+            description: values.description.trim() || undefined,
+            "argument-hint": values.argumentHint.trim() || undefined,
+            "allowed-tools": parseTools(values.allowedTools),
+            model: values.model.trim() || undefined,
+            "disable-model-invocation": values.disableModelInvocation,
+            enabled: values.enabled,
+            instructions: values.instructions.trim() || tk("defaults.command"),
+          },
         },
-      });
+        // The saved values become the clean baseline, so "Unsaved" clears.
+        { onSuccess: () => form.reset(values) },
+      );
     },
   });
 
   const canSave = form.formState.isValid && !updateCommand.isPending;
+  const saveState = updateCommand.isPending
+    ? "saving"
+    : form.formState.isDirty
+      ? "unsaved"
+      : updateCommand.isSuccess
+        ? "saved"
+        : undefined;
 
   const name = `/${command.id}`;
 
@@ -133,6 +144,7 @@ function CommandEditor({ command }: { command: Command }) {
         description={command.description}
         eyebrow={tk("registries.detail.eyebrowCommand")}
         icon="terminal"
+        saveState={saveState}
         side={
           <>
             <RegistryConnectedPanel id={command.id} kind="commands" />

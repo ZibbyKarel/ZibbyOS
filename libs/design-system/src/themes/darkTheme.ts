@@ -1,9 +1,9 @@
 /**
- * Zibby 2.0 dark theme — adopted from the "Zibby-2.0 Dashboard" design
+ * Dark theme — adopted from the "Zibby-2.0 Dashboard" design
  * (claude.ai/design project `Zibby-2.0`, `Zibby-2.0-Dashboard-Standalone.html`),
  * values retuned to the Bridge redesign palette (`design/bridge-redesign/bridge.css`).
  *
- * Cool graphite neutrals, soft 10px corners, a single amber brand accent and a
+ * Cool graphite neutrals, 10px control corners and 12px surfaces, a single amber brand accent and a
  * Tailwind-ish status palette (violet / sky / amber / rose / emerald). Every value
  * here is the single source of truth — `globals.css`'s `[data-theme="dark"]` block
  * (and the `@theme` defaults) mirror this table so a CSS-only (no-JS/SSR) paint

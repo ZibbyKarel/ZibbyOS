@@ -126,7 +126,7 @@ All DS component props that control visual size use semantic tokens, never raw n
 
 ### Themes and context
 
-- `darkTheme` / `lightTheme` in `src/themes/` — HUD values (amber/blue accents, small radii)
+- `darkTheme` / `lightTheme` in `src/themes/` — Bridge palette (amber brand accent, violet / sky / amber / rose / emerald state colours, 10-12px radii)
 - `contextTokens(context)` returns a `PartialDesignTokens` accent override (home=amber, work=sky)
 
 ### Provider

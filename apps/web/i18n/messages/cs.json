@@ -307,6 +307,8 @@
     }
   },
   "common": {
+    "saveState": { "unsaved": "Neuložené změny", "saving": "Ukládám…", "saved": "Uloženo" },
+    "holdArmed": "Stiskni znovu pro potvrzení",
     "stop": "Zastavit",
     "copyId": "Kopírovat ID",
     "edit": "Editovat",
@@ -3715,6 +3717,32 @@
       "queueTitle": "Fronta",
       "queueEmpty": "Fronta je prázdná.",
       "historyTitle": "Historie",
+      "kindName": {
+        "agent": "Běh agenta",
+        "workflow-stage": "Fáze workflow",
+        "channel": "Zpráva z kanálu",
+        "task": "Úkol",
+        "proposed-task": "Navržený úkol",
+        "workflow-output": "Výstup workflow",
+        "workflow-gate": "Brána workflow",
+        "task-output": "Výstup úkolu",
+        "jira-issue": "Jira úkol",
+        "machine": "Akce na stroji",
+        "agent-proposal": "Návrh agenta",
+        "comms-graduation": "Povýšení komunikace",
+        "handoff-proposal": "Návrh předání",
+        "automation-dispatch": "Spuštění automatizace",
+        "review-rule": "Pravidlo revize",
+        "routing-proposal": "Návrh směrování",
+        "pr-review": "Revize PR",
+        "pr-rebase": "Rebase PR",
+        "pr-address-comments": "Komentáře k PR",
+        "pr-fix-ci": "Oprava CI u PR",
+        "pr-ci-rerun": "Opakování CI u PR",
+        "goal-message": "Zpráva k cíli",
+        "goal-decision": "Rozhodnutí o cíli",
+        "chat": "Chat"
+      },
       "columns": {
         "id": "ID",
         "kind": "Druh",
@@ -3908,6 +3936,7 @@
       "action": "Akce"
     },
     "group": {
+      "goTo": "Přejít na",
       "actions": "Akce",
       "departments": "Oddělení",
       "agents": "Agenti",

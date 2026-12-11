@@ -104,7 +104,7 @@ export function ApprovalPreview({ preview, labels }: ApprovalPreviewProps) {
         <div style={{ background: "color-mix(in srgb, var(--color-warn) 6%, transparent)" }}>
           <Container padding={["150", "150"]}>
             <Stack align="baseline" direction="row" justify="between">
-              <Typography uppercase size="xs" type="note" variant="secondary">
+              <Typography size="xs" type="note" variant="secondary">
                 {labels.total}
               </Typography>
               <Typography mono size="lg" tone="warn" type="note" weight="bold">
@@ -185,7 +185,7 @@ export function ApprovalPreview({ preview, labels }: ApprovalPreviewProps) {
           <>
             <Divider />
             <Container padding={["100", "150"]}>
-              <Typography uppercase size="2xs" type="note" variant="tertiary">
+              <Typography size="2xs" type="note" variant="tertiary">
                 {labels.targets}
               </Typography>
               <Container padding={["75", "0", "0", "0"]}>

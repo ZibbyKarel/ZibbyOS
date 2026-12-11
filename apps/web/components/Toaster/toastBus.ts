@@ -14,6 +14,8 @@ export interface Toast {
   severity?: ToastSeverity;
   /** Trace id of a server 5xx — the toast links to that entry in the activity log. */
   errorTraceId?: string;
+  /** Optional retry for a failed write — the Toaster shows a Retry button when present. */
+  retry?: () => void;
 }
 
 type Listener = (toast: Toast) => void;
@@ -34,6 +36,7 @@ export const toastBus = {
       severity?: ToastSeverity;
       operatorToken?: boolean;
       errorTraceId?: string;
+      retry?: () => void;
     } = {},
   ): void {
     const t: Toast = {
@@ -42,6 +45,7 @@ export const toastBus = {
       severity: toast.severity,
       operatorToken: toast.operatorToken,
       errorTraceId: toast.errorTraceId,
+      retry: toast.retry,
     };
     for (const l of listeners) l(t);
   },

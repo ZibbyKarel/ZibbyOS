@@ -31,7 +31,25 @@ import { useMemorySearchQuery } from "../../knowledge/queries";
 import { buildCommandPaletteIndex } from "../buildIndex";
 import { groupAndFilterEntries } from "../filterEntries";
 import { useCommandPaletteLabels } from "../hooks/useCommandPaletteLabels";
-import type { CommandPaletteEntry, CommandPaletteEntryKind } from "../types";
+import type {
+  CommandPaletteEntry,
+  CommandPaletteEntryKind,
+  CommandPaletteGroupKey,
+} from "../types";
+
+/** Entity buckets that render as one merged "Go to" group (the row's kind label says which). */
+const GO_TO_GROUPS: ReadonlySet<CommandPaletteGroupKey> = new Set([
+  "departments",
+  "agents",
+  "tasks",
+  "goals",
+  "companies",
+  "teams",
+  "projects",
+  "workflows",
+  "registries",
+  "automations",
+]);
 
 /** Leading glyph per row kind. */
 const KIND_ICON: Record<CommandPaletteEntryKind, IconName> = {
@@ -172,46 +190,55 @@ export function CommandPaletteLoaded({
   );
 
   const groups = useMemo<CommandPaletteGroup[]>(() => {
-    return groupAndFilterEntries(entries, query).map(({ group, entries: groupEntries }) => ({
-      label: labels.group[group],
-      items: groupEntries.map(
-        (entry): CommandPaletteItem => ({
-          id: entry.id,
-          kind: labels.kind[entry.kind],
-          icon: KIND_ICON[entry.kind],
-          label: entry.label,
-          meta: entry.meta,
-          href: entry.href,
-          onSelect: () => {
-            if (entry.actionId === "new-task") {
-              openNewTask();
-              return;
-            }
-            if (entry.actionId === "approve-next") {
-              if (!oldestApproval) return;
-              const highRisk =
-                oldestApproval.riskType != null && HIGH_RISK_TYPES.has(oldestApproval.riskType);
-              if (highRisk) {
-                onOpenApproval(oldestApproval.id);
-              } else {
-                approve.mutate({ params: { id: oldestApproval.id }, body: {} });
-              }
-              return;
-            }
-            if (entry.actionId === "toggle-theme") {
-              // A resolved light/dark toggle — `system` collapses to `dark` on
-              // the first press, mirroring the common command-palette
-              // convention (the full 3-way picker lives in
-              // `/system/settings/appearance`).
-              setTheme(resolvedTheme === "light" ? "dark" : "light");
-              return;
-            }
-            if (entry.href) router.push(entry.href);
-          },
-        }),
-      ),
-    }));
+    const toItem = (entry: CommandPaletteEntry): CommandPaletteItem => ({
+      id: entry.id,
+      kind: labels.kind[entry.kind],
+      icon: KIND_ICON[entry.kind],
+      label: entry.label,
+      meta: entry.meta,
+      href: entry.href,
+      onSelect: () => {
+        if (entry.actionId === "new-task") {
+          openNewTask();
+          return;
+        }
+        if (entry.actionId === "approve-next") {
+          if (!oldestApproval) return;
+          const highRisk =
+            oldestApproval.riskType != null && HIGH_RISK_TYPES.has(oldestApproval.riskType);
+          if (highRisk) {
+            onOpenApproval(oldestApproval.id);
+          } else {
+            approve.mutate({ params: { id: oldestApproval.id }, body: {} });
+          }
+          return;
+        }
+        if (entry.actionId === "toggle-theme") {
+          // A resolved light/dark toggle — `system` collapses to `dark` on
+          // the first press, mirroring the common command-palette
+          // convention (the full 3-way picker lives in
+          // `/system/settings/appearance`).
+          setTheme(resolvedTheme === "light" ? "dark" : "light");
+          return;
+        }
+        if (entry.href) router.push(entry.href);
+      },
+    });
+    const goTo: CommandPaletteItem[] = [];
+    const out: CommandPaletteGroup[] = [];
+    let goToIndex = -1;
+    for (const { group, entries: groupEntries } of groupAndFilterEntries(entries, query)) {
+      const items = groupEntries.map(toItem);
+      if (GO_TO_GROUPS.has(group)) {
+        if (goToIndex < 0) goToIndex = out.push({ label: t("group.goTo"), items: goTo }) - 1;
+        goTo.push(...items);
+      } else {
+        out.push({ label: labels.group[group], items });
+      }
+    }
+    return out;
   }, [
+    t,
     entries,
     query,
     labels,

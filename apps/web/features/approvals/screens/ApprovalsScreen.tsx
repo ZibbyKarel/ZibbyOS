@@ -19,6 +19,9 @@ import { type DashboardApproval, HIGH_RISK_TYPES, formatWaited, gateTitleKey } f
 import { useApproveMutation, useRejectMutation } from "../mutations";
 import { useApprovalHistoryQuery, useApprovalsQuery } from "../queries";
 
+/** The one empty-cell mark. */
+const EMPTY = "—";
+
 /** `/activity/approvals` — the queue (as row-density `ApprovalCard`s) and the
  * decided history, both `DataTable`s. The detail/decision surface itself is
  * the shell-level `?approval=` sheet (`ApprovalSheet`) — a row's "Open" (or a
@@ -66,7 +69,20 @@ export function ApprovalsScreen() {
   ];
 
   const historyColumns: DataTableColumn<DashboardApproval>[] = [
-    { key: "id", label: t("columns.id"), width: "sm", render: (a) => a.id.slice(-6) },
+    {
+      key: "id",
+      label: t("columns.id"),
+      width: "sm",
+      // Human label first (the asking agent); the short id stays as mono secondary text.
+      render: (a) => (
+        <Stack gap="0">
+          <Typography type="body">{a.skill ?? EMPTY}</Typography>
+          <Typography mono title={a.id} type="micro" variant="tertiary">
+            {a.id.slice(-6)}
+          </Typography>
+        </Stack>
+      ),
+    },
     {
       key: "decision",
       label: t("columns.decision"),
@@ -77,7 +93,12 @@ export function ApprovalsScreen() {
         </Tag>
       ),
     },
-    { key: "kind", label: t("columns.kind"), width: "sm" },
+    {
+      key: "kind",
+      label: t("columns.kind"),
+      width: "sm",
+      render: (a) => (t.has(`kindName.${a.kind}`) ? t(`kindName.${a.kind}`) : a.kind),
+    },
     {
       key: "request",
       label: t("columns.request"),
@@ -88,14 +109,14 @@ export function ApprovalsScreen() {
       key: "department",
       label: t("columns.department"),
       width: "sm",
-      render: (a) => a.department ?? "—",
+      render: (a) => a.department ?? EMPTY,
     },
     { key: "task", label: t("columns.task"), width: "md", render: (a) => a.runId },
     {
       key: "when",
       label: t("columns.when"),
       width: "sm",
-      render: (a) => (a.decidedAt ? formatWaited(a.decidedAt) : "—"),
+      render: (a) => (a.decidedAt ? formatWaited(a.decidedAt) : EMPTY),
     },
   ];
 
@@ -120,7 +141,7 @@ export function ApprovalsScreen() {
         <Typography type="h2">{t("historyTitle")}</Typography>
         <DataTable
           columns={historyColumns}
-          empty="—"
+          empty={EMPTY}
           getRowKey={(a) => a.id}
           loading={history.isPending}
           onRowClick={(a) => openSheet(a.id)}

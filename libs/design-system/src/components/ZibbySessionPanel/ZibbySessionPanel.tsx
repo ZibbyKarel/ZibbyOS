@@ -133,7 +133,7 @@ export interface ZibbySessionSectionProps {
   children?: ReactNode;
 }
 
-/** A collapsible section of the session panel (`.rp-sec` / `.rp-sh`): chevron, caps label, count. */
+/** A collapsible section of the session panel (`.rp-sec` / `.rp-sh`): chevron, label, count. */
 export function ZibbySessionSection({
   id,
   label,
@@ -155,7 +155,7 @@ export function ZibbySessionSection({
         aria-expanded={!collapsed}
         className={cn(
           "flex h-[30px] w-full cursor-pointer items-center gap-[7px] rounded-md border-none bg-transparent px-1 text-left",
-          "text-[11px] font-semibold tracking-[0.07em] text-ink-3 uppercase hover:text-ink-2",
+          "text-[11px] font-semibold text-ink-3 hover:text-ink-2",
           focusRing,
         )}
         data-testid={`${ZibbySessionPanelTestId.SectionToggle}-${id}`}
@@ -168,17 +168,13 @@ export function ZibbySessionSection({
         {label}
         {count != null && (
           <span
-            className="font-mono text-[11px] font-medium tracking-normal normal-case"
+            className="font-mono text-[11px] font-medium"
             data-testid={`${ZibbySessionPanelTestId.SectionCount}-${id}`}
           >
             {count}
           </span>
         )}
-        {hint != null && (
-          <span className="ml-auto font-mono text-[10.5px] tracking-normal normal-case">
-            {hint}
-          </span>
-        )}
+        {hint != null && <span className="ml-auto font-mono text-[10.5px]">{hint}</span>}
       </button>
       <div
         className="flex flex-col gap-2"

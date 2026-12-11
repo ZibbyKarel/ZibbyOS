@@ -42,7 +42,7 @@ export interface CascadePickerItem {
 
 export interface CascadeColumn {
   key: string;
-  /** Small uppercase line ("team"). */
+  /** Small line ("team"). */
   type: string;
   /** Name line ("Frontend"). */
   name: string;
@@ -201,9 +201,7 @@ export function CascadeMatrix({
             className="flex min-w-0 flex-col items-start justify-center gap-px py-[9px] pl-4 pr-1.5"
             role="columnheader"
           >
-            <small className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink-3">
-              {firstHead.small}
-            </small>
+            <small className="text-[10.5px] font-semibold text-ink-3">{firstHead.small}</small>
             <span className="max-w-full truncate text-[13px] font-medium text-ink-2">
               {firstHead.label}
             </span>
@@ -212,9 +210,7 @@ export function CascadeMatrix({
             const isLast = i === columns.length - 1;
             const inner = (
               <>
-                <small className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink-3">
-                  {c.type}
-                </small>
+                <small className="text-[10.5px] font-semibold text-ink-3">{c.type}</small>
                 <span
                   className={cn(
                     "max-w-full truncate text-[13px]",
@@ -269,7 +265,7 @@ export function CascadeMatrix({
                         className={cn(popClass, "right-[-120px] top-[calc(50%+20px)] w-60")}
                         data-testid={`${CascadeMatrixTestId.Picker}-${c.key}`}
                       >
-                        <div className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">
+                        <div className="px-2.5 py-1.5 text-[11px] font-semibold text-ink-3">
                           {c.picker.title}
                         </div>
                         {c.picker.items.map((item) => (
@@ -315,9 +311,7 @@ export function CascadeMatrix({
               data-testid={`${CascadeMatrixTestId.Head}-result`}
               role="columnheader"
             >
-              <small className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-ink-2">
-                {result.small}
-              </small>
+              <small className="text-[10.5px] font-semibold text-ink-2">{result.small}</small>
               <span className="max-w-full truncate text-[13px] font-medium text-ink-2">
                 {result.label}
               </span>
@@ -339,7 +333,7 @@ export function CascadeMatrix({
             style={gridStyle}
           >
             <span
-              className="px-4 pb-1.5 pt-3.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-ink-2"
+              className="px-4 pb-1.5 pt-3.5 text-[11.5px] font-semibold text-ink-2"
               role="rowheader"
             >
               {group.label}

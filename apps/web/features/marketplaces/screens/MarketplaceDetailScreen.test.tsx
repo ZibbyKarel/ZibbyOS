@@ -8,6 +8,7 @@ import {
   MarketplaceDetailScreenTestId,
   sourceHref,
 } from "./MarketplaceDetailScreen";
+import { holdToConfirm } from "../../../test/holdToConfirm";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -133,7 +134,7 @@ describe("MarketplaceDetailScreen", () => {
     const confirm = screen
       .getAllByRole("button", { name: "Odebrat" })
       .find((b) => b !== screen.getByTestId(MarketplaceDetailScreenTestId.Remove));
-    await userEvent.click(confirm!);
+    holdToConfirm(confirm!);
     expect(hooks.remove).toHaveBeenCalled();
     expect(push).toHaveBeenCalledWith("/workforce/marketplaces");
   });

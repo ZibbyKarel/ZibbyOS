@@ -89,20 +89,31 @@ function SkillEditor({ skill }: { skill: Skill }) {
     onSubmit: (values) => {
       // Description and body both fall back so the SKILL.md is never empty.
       const safeDesc = values.desc.trim() || tk("defaults.skill");
-      updateSkill.mutate({
-        params: { id: skill.id },
-        body: {
-          name: values.name.trim() || skill.id,
-          glyph,
-          desc: safeDesc,
-          category: values.category.trim() || undefined,
-          instructions: values.instructions.trim() || safeDesc,
+      updateSkill.mutate(
+        {
+          params: { id: skill.id },
+          body: {
+            name: values.name.trim() || skill.id,
+            glyph,
+            desc: safeDesc,
+            category: values.category.trim() || undefined,
+            instructions: values.instructions.trim() || safeDesc,
+          },
         },
-      });
+        // The saved values become the clean baseline, so "Unsaved" clears.
+        { onSuccess: () => form.reset(values) },
+      );
     },
   });
 
   const canSave = form.formState.isValid && !updateSkill.isPending;
+  const saveState = updateSkill.isPending
+    ? "saving"
+    : form.formState.isDirty
+      ? "unsaved"
+      : updateSkill.isSuccess
+        ? "saved"
+        : undefined;
 
   return renderForm(
     <>
@@ -138,6 +149,7 @@ function SkillEditor({ skill }: { skill: Skill }) {
         description={skill.desc}
         eyebrow={tk("registries.detail.eyebrowSkill", { origin: tk("registries.detail.local") })}
         icon={glyph}
+        saveState={saveState}
         side={
           <>
             <RegistryConnectedPanel id={skill.id} kind="skills" />

@@ -119,10 +119,16 @@ export function GoalsWidget({
         {sections.map(({ n, status, items }) => (
           <Stack gap="75" key={n}>
             <SectionLabel
-              caps
-              rule
-              count={items.length}
-              tone={status === "needs-you" ? "accent" : "default"}
+              action={
+                <Typography
+                  mono
+                  tone={status === "needs-you" ? "warn" : undefined}
+                  type="micro"
+                  variant="tertiary"
+                >
+                  {items.length}
+                </Typography>
+              }
             >
               {tg(`status.${status}`)}
             </SectionLabel>

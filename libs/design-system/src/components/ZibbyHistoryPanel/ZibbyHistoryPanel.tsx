@@ -471,7 +471,7 @@ export function ZibbyHistoryPanel({
               role="group"
             >
               <div
-                className="px-3 pt-[18px] pb-[6px] text-[10.5px] font-semibold uppercase tracking-[0.08em] text-ink-3"
+                className="px-3 pt-[18px] pb-[6px] text-[10.5px] font-semibold text-ink-3"
                 id={`${idBase}-g${gi}`}
               >
                 {group.label}

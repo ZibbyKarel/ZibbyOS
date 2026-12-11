@@ -14,10 +14,10 @@ import {
   DenseRowList,
   DetailTable,
   Dialog,
+  Dropdown,
   EmptyState,
   FilterBar,
   Row,
-  SelectField,
   Stack,
   StatusDot,
   Tag,
@@ -203,43 +203,55 @@ export function ActivityLogScreen() {
         {paused && <Alert severity="info">{t("activityLog.pausedNotice")}</Alert>}
 
         <FilterBar onClear={hasFilters ? clearFilters : undefined}>
-          <SelectField
-            label={t("activityLog.filter.department")}
-            onValueChange={setDepartment}
+          <Dropdown
+            pill
+            active={department !== ALL}
+            aria-label={t("activityLog.filter.department")}
+            onChange={setDepartment}
             options={[
-              { value: ALL, label: t("activityLog.filter.all") },
+              { value: ALL, label: t("activityLog.filter.department") },
               ...departments.list.map((d) => ({ value: d.id, label: d.name })),
             ]}
+            size="sm"
             value={department}
           />
-          <SelectField
-            label={t("activityLog.filter.agent")}
-            onValueChange={setAgent}
+          <Dropdown
+            pill
+            active={agent !== ALL}
+            aria-label={t("activityLog.filter.agent")}
+            onChange={setAgent}
             options={[
-              { value: ALL, label: t("activityLog.filter.all") },
+              { value: ALL, label: t("activityLog.filter.agent") },
               ...agents.map((a) => ({ value: a.id, label: a.name ?? a.id })),
             ]}
+            size="sm"
             value={agent}
           />
-          <SelectField
-            label={t("activityLog.filter.task")}
-            onValueChange={setTask}
+          <Dropdown
+            pill
+            active={task !== ALL}
+            aria-label={t("activityLog.filter.task")}
+            onChange={setTask}
             options={[
-              { value: ALL, label: t("activityLog.filter.all") },
+              { value: ALL, label: t("activityLog.filter.task") },
               ...taskOptions.map((id) => ({ value: id, label: id })),
             ]}
+            size="sm"
             value={task}
           />
-          <SelectField
-            label={t("activityLog.filter.kind")}
-            onValueChange={(v) => setGroup(v as ActivityGroup | typeof ALL)}
+          <Dropdown
+            pill
+            active={group !== ALL}
+            aria-label={t("activityLog.filter.kind")}
+            onChange={(v) => setGroup(v as ActivityGroup | typeof ALL)}
             options={[
-              { value: ALL, label: t("activityLog.filter.all") },
+              { value: ALL, label: t("activityLog.filter.kind") },
               ...ACTIVITY_GROUPS.map((g) => ({
                 value: g,
                 label: t(`settings.activity.groups.${g}`),
               })),
             ]}
+            size="sm"
             value={group}
           />
         </FilterBar>

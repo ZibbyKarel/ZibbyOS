@@ -307,6 +307,8 @@
     }
   },
   "common": {
+    "saveState": { "unsaved": "Unsaved changes", "saving": "Saving…", "saved": "Saved" },
+    "holdArmed": "Press again to confirm",
     "stop": "Stop",
     "copyId": "Copy ID",
     "edit": "Edit",
@@ -3715,6 +3717,32 @@
       "queueTitle": "Queue",
       "queueEmpty": "The queue is empty.",
       "historyTitle": "History",
+      "kindName": {
+        "agent": "Agent run",
+        "workflow-stage": "Workflow stage",
+        "channel": "Channel message",
+        "task": "Task",
+        "proposed-task": "Proposed task",
+        "workflow-output": "Workflow output",
+        "workflow-gate": "Workflow gate",
+        "task-output": "Task output",
+        "jira-issue": "Jira issue",
+        "machine": "Machine action",
+        "agent-proposal": "Agent proposal",
+        "comms-graduation": "Comms graduation",
+        "handoff-proposal": "Handoff proposal",
+        "automation-dispatch": "Automation dispatch",
+        "review-rule": "Review rule",
+        "routing-proposal": "Routing proposal",
+        "pr-review": "PR review",
+        "pr-rebase": "PR rebase",
+        "pr-address-comments": "PR comments",
+        "pr-fix-ci": "PR CI fix",
+        "pr-ci-rerun": "PR CI rerun",
+        "goal-message": "Goal message",
+        "goal-decision": "Goal decision",
+        "chat": "Chat"
+      },
       "columns": {
         "id": "ID",
         "kind": "Kind",
@@ -3908,6 +3936,7 @@
       "action": "Action"
     },
     "group": {
+      "goTo": "Go to",
       "actions": "Actions",
       "departments": "Departments",
       "agents": "Agents",

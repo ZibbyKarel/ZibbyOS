@@ -1,8 +1,8 @@
 # The living-state contract
 
-> _One state vocabulary, one living-glow primitive — shared by the HUD and the Chat-UI._
+> _One state vocabulary, one living-glow primitive — shared by every surface — the Bridge and the Chat-UI._
 
-CLAUDE.md makes it a law: **"HUD and Chat-UI share one visual language."** This
+CLAUDE.md makes it a law: **"HUD and Chat-UI share one visual language" (the Bridge and the chat)** This
 document is where that law is cashed out for _state_ — "is this thing alive, and in
 what state?" — so no surface ever invents a third parallel system for it.
 

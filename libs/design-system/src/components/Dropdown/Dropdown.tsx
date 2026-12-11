@@ -95,6 +95,10 @@ interface DropdownBaseProps<T extends string = string> {
    * ignored on `field` (full-width form chrome doesn't carry a category), and
    * overridden by the `open`/`invalid` state colors while either is active. */
   tone?: DropdownTone;
+  /** Filter-pill look for the single `inline` trigger: fully round, and filled with ink while
+   * `active` (a filter is set). Ignored on `field`/multi and with `plain`. */
+  pill?: boolean;
+  active?: boolean;
   "aria-label"?: string;
   "aria-describedby"?: string;
 }
@@ -147,6 +151,8 @@ export function Dropdown<T extends string = string>(props: DropdownProps<T>) {
     invalid = false,
     disabled = false,
     tone,
+    pill = false,
+    active = false,
     "aria-label": ariaLabel,
     "aria-describedby": ariaDescribedBy,
   } = props;
@@ -155,6 +161,8 @@ export function Dropdown<T extends string = string>(props: DropdownProps<T>) {
   // Tone only tints the inline trigger at rest — `field` has no category concept,
   // and the open/invalid states already own the border/bg color.
   const toneClasses = tone && !isField ? toneBorderBgClass[tone] : undefined;
+  const pillClasses = pill && !isField && !plain;
+  const inkPill = pillClasses && active;
   // The set of selected values, normalized across single/multi for option rendering.
   const selected: T[] = props.multi ? props.value : [props.value];
   const isSelected = (v: T) => selected.includes(v);
@@ -431,11 +439,14 @@ export function Dropdown<T extends string = string>(props: DropdownProps<T>) {
           "border-transparent bg-transparent text-ink-3 !px-1.5 !py-0.5 !text-[12px] !font-normal enabled:hover:text-ink",
           mono && "!font-mono !text-ink-2",
         )
-      : open
-        ? "border-ink-3 bg-panel"
-        : invalid
-          ? "border-bad bg-panel"
-          : (toneClasses ?? "border-line bg-panel"),
+      : inkPill
+        ? "border-ink bg-ink"
+        : open
+          ? "border-ink-3 bg-panel"
+          : invalid
+            ? "border-bad bg-panel"
+            : (toneClasses ?? "border-line bg-panel"),
+    pillClasses && "!rounded-full",
     invalid && "focus-visible:ring-bad",
   );
 
@@ -453,7 +464,8 @@ export function Dropdown<T extends string = string>(props: DropdownProps<T>) {
   const chevron = (
     <span
       className={cn(
-        "inline-flex text-ink-3 transition-transform duration-150 motion-reduce:transition-none",
+        "inline-flex transition-transform duration-150 motion-reduce:transition-none",
+        inkPill ? "text-on-ink/70" : "text-ink-3",
         plain || (isField && size === "xs")
           ? open
             ? "-rotate-90"
@@ -578,7 +590,11 @@ export function Dropdown<T extends string = string>(props: DropdownProps<T>) {
                             size === "xs" && "min-w-0 truncate whitespace-nowrap",
                           )
                         : cn(
-                            tone && !invalid ? toneTextClass[tone] : "text-ink-2",
+                            inkPill
+                              ? "text-on-ink"
+                              : tone && !invalid
+                                ? toneTextClass[tone]
+                                : "text-ink-2",
                             "font-normal",
                             plain ? "text-[12px]" : "text-caption",
                           ),

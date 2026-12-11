@@ -8,6 +8,7 @@ import { renderWithProviders, screen } from "../../test/render";
 import { AutomationFiresTestId } from "./components/AutomationFires";
 import { AutomationDetailScreenTestId, DetailScreen } from "./DetailScreen";
 import { MarkdownEditorTestId } from "@zibby/design-system";
+import { holdToConfirm } from "../../test/holdToConfirm";
 
 /** The Run button opens the shared new-task sheet, so every render needs its provider. */
 const render = (ui: ReactElement) => renderWithProviders(<NewTaskProvider>{ui}</NewTaskProvider>);
@@ -115,7 +116,7 @@ describe("automations DetailScreen (N4f grammar)", () => {
     const confirm = screen
       .getAllByRole("button", { name: "Smazat" })
       .find((b) => b !== screen.getByTestId(AutomationDetailScreenTestId.Delete));
-    await userEvent.click(confirm!);
+    holdToConfirm(confirm!);
     expect(hooks.del).toHaveBeenCalledWith(
       { params: { id: "on-file" } },
       expect.objectContaining({ onSuccess: expect.any(Function) }),

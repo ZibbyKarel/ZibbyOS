@@ -15,7 +15,7 @@ export enum ZibbyPanelHeaderTestId {
 
 export interface ZibbyPanelHeaderProps {
   icon: IconName;
-  /** Mono caps eyebrow, e.g. "Workflow · Delivery". */
+  /** Eyebrow, e.g. "Workflow · Delivery". */
   kind: string;
   /** Identifier shown after the kind, in its own (non-caps) case. */
   id?: string;
@@ -38,7 +38,7 @@ export interface ZibbyPanelHeaderProps {
 }
 
 /**
- * The shared header of every chat side panel (`.pn-h` in the design): icon tile, mono caps kind
+ * The shared header of every chat side panel (`.pn-h` in the design): icon tile, kind
  * line with the toggles at the far end, a 21 px title, then an optional meta row and extra slot.
  */
 export function ZibbyPanelHeader({
@@ -68,11 +68,11 @@ export function ZibbyPanelHeader({
       <div className="flex items-center gap-2.5">
         <IconTile glyph={icon} size="snug" />
         <span
-          className="flex min-w-0 items-center gap-2 font-mono text-[11px] font-medium tracking-[0.04em] text-ink-3 uppercase"
+          className="flex min-w-0 items-center gap-2 font-sans text-[12px] font-medium text-ink-3"
           data-testid={ZibbyPanelHeaderTestId.Kind}
         >
           {kind}
-          {id && <span className="min-w-0 truncate tracking-normal normal-case">{id}</span>}
+          {id && <span className="min-w-0 truncate font-mono">{id}</span>}
         </span>
         <span className="flex-1" />
         {actions}

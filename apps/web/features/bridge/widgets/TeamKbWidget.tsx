@@ -183,7 +183,7 @@ function Group({
   return (
     <div data-testid={testId}>
       <Container padding={["100", "150"]}>
-        <SectionLabel caps>{title}</SectionLabel>
+        <SectionLabel>{title}</SectionLabel>
       </Container>
       {items.map((item, i) => {
         // One note can source several items: the key is per item, the sheet per note.

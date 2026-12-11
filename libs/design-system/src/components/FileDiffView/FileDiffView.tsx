@@ -575,7 +575,7 @@ export function FileDiffView({
           className="sticky top-0 flex max-h-[70vh] flex-col gap-[2px] overflow-y-auto border-r border-line pr-[8px] font-sans text-[12.5px]"
           data-testid={FileDiffViewTestId.FileList}
         >
-          <div className="flex items-center justify-between uppercase tracking-wider text-[10px] text-ink-3">
+          <div className="flex items-center justify-between text-[10px] text-ink-3">
             <span>{filesLabel}</span>
             {toggle}
           </div>

@@ -19,7 +19,7 @@ export type BoardTextKind =
   | "prNum"
   /** PR title — 13 / 500 / 1.35, wraps. */
   | "prTitle"
-  /** PR meta + status lines — caps 10 / .1em. */
+  /** PR meta + status lines — 10px. */
   | "prMeta"
   /** Briefing lead paragraph — 14 / 1.45. */
   | "lead"
@@ -46,14 +46,13 @@ const KIND: Record<BoardTextKind, string> = {
   id: "font-mono text-[10px] whitespace-nowrap text-ink-2",
   title: "block min-w-0 truncate text-[13px] font-medium text-ink",
   body: "block min-w-0 truncate text-[13px] text-ink",
-  meta: "font-sans uppercase tracking-wider text-[10px] whitespace-nowrap text-ink-2",
+  meta: "font-sans text-[10px] whitespace-nowrap text-ink-2",
   prNum: "flex-none font-mono text-[11px] text-ink-2",
   prTitle: "min-w-0 flex-1 text-[13px] font-medium leading-[1.35] [text-wrap:pretty] text-ink",
-  prMeta: "font-sans uppercase tracking-wider text-[10px] text-ink-2",
+  prMeta: "font-sans text-[10px] text-ink-2",
   lead: "m-0 block text-[14px] leading-[1.45] [text-wrap:pretty] text-ink-2",
-  kicker: "font-sans font-semibold uppercase tracking-wider text-[10px] text-ink-3",
-  colHead:
-    "font-sans font-semibold uppercase tracking-wider text-[10px] whitespace-nowrap text-ink-3",
+  kicker: "font-sans font-semibold text-[10px] text-ink-3",
+  colHead: "font-sans font-semibold text-[10px] whitespace-nowrap text-ink-3",
   link: "block truncate font-mono text-[10px] whitespace-nowrap text-ink",
   rowId: "flex-none font-mono text-mono whitespace-nowrap text-ink-3",
   rowTitle: "block min-w-0 truncate text-body text-ink",

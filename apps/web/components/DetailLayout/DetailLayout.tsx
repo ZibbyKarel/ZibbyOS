@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import {
   type BreadcrumbProps,
   Container,
@@ -9,6 +10,7 @@ import {
   type IconName,
   IconTile,
   Stack,
+  StatusDot,
   type SubNavLinkComponent,
   Typography,
   WideSplit,
@@ -19,9 +21,17 @@ import { PageContainer } from "../PageContainer/PageContainer";
 export enum DetailLayoutTestId {
   Root = "detail-layout",
   Side = "detail-layout-side",
+  SaveState = "detail-layout-save-state",
 }
 
+/** Save state of the page form: dot + words next to the actions. Absent = nothing to say yet. */
+export type DetailSaveState = "unsaved" | "saving" | "saved";
+
+const SAVE_TONE = { unsaved: "wait", saving: "working", saved: "done" } as const;
+
 export interface DetailLayoutProps {
+  /** Unsaved / Saving / Saved indicator, left of the actions. */
+  saveState?: DetailSaveState;
   breadcrumb: BreadcrumbProps["items"];
   /** Page actions, top right of the hero (secondary first, the one primary Save last). Inline
    *  rather than portalled into the shell's sub-nav: settings routes have no actions slot. */
@@ -52,6 +62,7 @@ export interface DetailLayoutProps {
 export function DetailLayout({
   breadcrumb,
   actions,
+  saveState,
   icon,
   mark,
   eyebrow,
@@ -62,14 +73,32 @@ export function DetailLayout({
   side,
   children,
 }: DetailLayoutProps) {
+  const t = useTranslations("common");
   return (
     <Container data-testid={DetailLayoutTestId.Root} padding={["0", "350", "400", "350"]}>
       <PageContainer>
         <PageBreadcrumb items={breadcrumb} linkComponent={Link as SubNavLinkComponent} />
         <EntityHeader
           actions={
-            actions ? (
+            actions || saveState ? (
               <Stack wrap align="center" direction="row" gap="100">
+                {saveState && (
+                  <Stack
+                    align="center"
+                    data-testid={DetailLayoutTestId.SaveState}
+                    direction="row"
+                    gap="75"
+                  >
+                    <StatusDot
+                      aria-hidden
+                      pulse={saveState === "saving"}
+                      tone={SAVE_TONE[saveState]}
+                    />
+                    <Typography type="label" variant="secondary">
+                      {t(`saveState.${saveState}`)}
+                    </Typography>
+                  </Stack>
+                )}
                 {actions}
               </Stack>
             ) : undefined

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Hook } from "@zibby/contracts";
 import { DetailScreen, HookDetailScreenTestId } from "./DetailScreen";
 import { HookFormTestId } from "./components/HookFormFields";
+import { holdToConfirm } from "../../test/holdToConfirm";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -72,7 +73,7 @@ describe("hooks DetailScreen (N4e grammar)", () => {
     const confirm = screen
       .getAllByRole("button", { name: "Smazat" })
       .find((b) => b !== screen.getByTestId(HookDetailScreenTestId.Delete));
-    await userEvent.click(confirm!);
+    holdToConfirm(confirm!);
     expect(hooks.del).toHaveBeenCalledWith(
       { params: { id: "audit-log" } },
       expect.objectContaining({ onSuccess: expect.any(Function) }),

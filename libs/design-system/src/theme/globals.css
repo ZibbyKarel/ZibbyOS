@@ -243,8 +243,8 @@
   --tracking-widest: 0.1em;
   --tracking-mono: 0.3em;
 
-  /* ---- Border radius — DS.md §6: 0 everywhere. `radius-full` survives only
-   * for the sanctioned round exceptions (status pod, flow packet). --------- */
+  /* ---- Border radius — surfaces 12px (`--radius-lg`), controls 6-10px; dots, pills
+   * and avatars use `radius-full`. ---------------------------------------- */
   --radius-none: 0;
   --radius-sm: 6px;
   --radius: 10px;
@@ -265,7 +265,7 @@
   --shadow-dropdown: 0 8px 24px rgba(0, 0, 0, 0.45);
   --shadow-glow-accent: 0 0 var(--gw) var(--color-accent);
 
-  /* ---- Custom spacing overrides (z.i.b.b.y HUD scale differs at 5/6/7) -- */
+  /* ---- Custom spacing overrides (the z.i.b.b.y scale differs at 5/6/7) -- */
   --spacing-5: 18px;
   --spacing-6: 22px;
   --spacing-7: 26px;
@@ -278,9 +278,9 @@
   --animate-live: zt-live 2s ease-in-out infinite;
   /* DS.md §9's own working/blocked keyframes (`zb-live`/`zb-pulse`, defined further
    * down guarded by `prefers-reduced-motion: no-preference` — see that block's
-   * comment) — `StatusDot`'s square-dot living behaviour (ZA-02): working breathes,
+   * comment) — `StatusDot`'s living behaviour (ZA-02): working breathes,
    * blocked/wait blinks. Distinct from the legacy `zt-live`/`--animate-live` pulse
-   * above, which existing HUD call sites still use. */
+   * above, which existing call sites still use. */
   --animate-zb-live: zb-live 1.4s ease-in-out infinite;
   --animate-zb-pulse: zb-pulse 1s steps(1, end) infinite;
   /* Soft breathing halo of the Zibby header section in full Automat (`zb-glow`). */

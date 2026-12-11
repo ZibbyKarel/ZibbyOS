@@ -26,6 +26,7 @@ import { GoalSettingsTestId } from "./components/GoalSettingsPanel";
 import { GoalUpcomingTestId } from "./components/GoalUpcoming";
 import { GoalWaitingCardTestId } from "./components/GoalWaitingCard";
 import { formatGoalDateTime } from "./goalView";
+import { holdToConfirm } from "../../test/holdToConfirm";
 
 const push = vi.fn();
 const update = vi.fn();
@@ -616,7 +617,7 @@ describe("GoalDetailScreen", () => {
     await userEvent.click(screen.getByTestId(GoalDetailActionsTestId.More));
     await userEvent.click(screen.getByTestId(`${MenuButtonTestId.Item}-delete`));
     expect(remove).not.toHaveBeenCalled();
-    await userEvent.click(screen.getAllByRole("button", { name: "Smazat" }).at(-1)!);
+    holdToConfirm(screen.getAllByRole("button", { name: "Smazat" }).at(-1)!);
     expect(remove).toHaveBeenCalledWith({ params: { id: "ci-green" } }, expect.anything());
   });
 

@@ -197,7 +197,7 @@ export function Palette({
 
       <Container grow minHeight="0" overflowY="auto" padding={["0", "75", "150", "75"]}>
         <Container padding={["100", "100", "50", "100"]}>
-          <Typography uppercase size="2xs" type="note" variant="tertiary">
+          <Typography size="2xs" type="note" variant="tertiary">
             {t("agents", { n: filtered.length })}
           </Typography>
         </Container>
@@ -241,7 +241,7 @@ export function Palette({
 
         {shownSteps.length > 0 && (
           <Container padding={["150", "100", "50", "100"]}>
-            <Typography uppercase size="2xs" type="note" variant="tertiary">
+            <Typography size="2xs" type="note" variant="tertiary">
               {t("steps")}
             </Typography>
           </Container>

@@ -1,6 +1,6 @@
 import { renderWithProviders as render, screen } from "../../test/render";
 import { act } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { Toaster, ToasterTestId } from "./Toaster";
 import cs from "../../i18n/messages/cs.json";
@@ -20,6 +20,15 @@ describe("Toaster (43) — surfaces mutation errors", () => {
     act(() => toastBus.emit());
     expect(screen.getByText(ERROR_CS)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: cs.common.close }));
+    expect(screen.queryByText(ERROR_CS)).not.toBeInTheDocument();
+  });
+
+  it("an error toast with a retry callback shows Retry; pressing it retries and dismisses", async () => {
+    const retry = vi.fn();
+    render(<Toaster />);
+    act(() => toastBus.emit({ retry }));
+    await userEvent.click(screen.getByRole("button", { name: cs.common.retry }));
+    expect(retry).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(ERROR_CS)).not.toBeInTheDocument();
   });
 

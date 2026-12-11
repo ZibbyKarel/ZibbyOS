@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Command } from "@zibby/contracts";
 import { CommandDetailScreenTestId, DetailScreen } from "./DetailScreen";
+import { holdToConfirm } from "../../test/holdToConfirm";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -65,6 +66,7 @@ describe("commands DetailScreen (N4d grammar)", () => {
             instructions: "Do the thing with $ARGUMENTS.",
           }),
         }),
+        expect.anything(), // mutate options (onSuccess resets the form baseline)
       );
     });
   });
@@ -77,7 +79,7 @@ describe("commands DetailScreen (N4d grammar)", () => {
     const confirm = screen
       .getAllByRole("button", { name: "Smazat" })
       .find((b) => b !== screen.getByTestId(CommandDetailScreenTestId.Delete));
-    await userEvent.click(confirm!);
+    holdToConfirm(confirm!);
     expect(hooks.del).toHaveBeenCalledWith(
       { params: { id: "orchestrate" } },
       expect.objectContaining({ onSuccess: expect.any(Function) }),

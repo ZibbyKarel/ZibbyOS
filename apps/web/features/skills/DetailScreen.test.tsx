@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Skill } from "@zibby/contracts";
 import { DetailScreen, SkillDetailScreenTestId } from "./DetailScreen";
+import { holdToConfirm } from "../../test/holdToConfirm";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -78,6 +79,7 @@ describe("skills DetailScreen (N4d grammar)", () => {
           params: { id: "deploy" },
           body: expect.objectContaining({ instructions: "Run the deploy pipeline." }),
         }),
+        expect.anything(), // mutate options (onSuccess resets the form baseline)
       );
     });
   });
@@ -90,7 +92,7 @@ describe("skills DetailScreen (N4d grammar)", () => {
     const confirm = screen
       .getAllByRole("button", { name: "Smazat" })
       .find((b) => b !== screen.getByTestId(SkillDetailScreenTestId.Delete));
-    await userEvent.click(confirm!);
+    holdToConfirm(confirm!);
     expect(hooks.del).toHaveBeenCalledWith(
       { params: { id: "deploy" } },
       expect.objectContaining({ onSuccess: expect.any(Function) }),

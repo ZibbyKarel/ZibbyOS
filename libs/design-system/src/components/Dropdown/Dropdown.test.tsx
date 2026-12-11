@@ -48,6 +48,18 @@ describe("Dropdown", () => {
     expect(screen.getByTestId(DropdownTestId.Trigger)).toHaveClass("border-transparent");
   });
 
+  it("pill is fully round and fills with ink only while active", () => {
+    const { rerender } = render(
+      <Dropdown pill onChange={() => {}} options={[{ value: "a", label: "A" }]} value="a" />,
+    );
+    expect(screen.getByTestId(DropdownTestId.Trigger)).toHaveClass("!rounded-full");
+    expect(screen.getByTestId(DropdownTestId.Trigger)).not.toHaveClass("bg-ink");
+    rerender(
+      <Dropdown active pill onChange={() => {}} options={[{ value: "a", label: "A" }]} value="a" />,
+    );
+    expect(screen.getByTestId(DropdownTestId.Trigger)).toHaveClass("bg-ink");
+  });
+
   it("plain mono sets the mono face", () => {
     render(
       <Dropdown mono plain onChange={() => {}} options={[{ value: "a", label: "A" }]} value="a" />,

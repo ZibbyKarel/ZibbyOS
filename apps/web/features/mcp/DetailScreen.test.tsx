@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { McpServer } from "@zibby/contracts";
 import { DetailScreen, McpDetailScreenTestId } from "./DetailScreen";
 import { McpServerFormTestId } from "./components/McpServerFormFields";
+import { holdToConfirm } from "../../test/holdToConfirm";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -84,7 +85,7 @@ describe("mcp DetailScreen (N4e grammar)", () => {
     const confirm = screen
       .getAllByRole("button", { name: "Smazat" })
       .find((b) => b !== screen.getByTestId(McpDetailScreenTestId.Delete));
-    await userEvent.click(confirm!);
+    holdToConfirm(confirm!);
     expect(hooks.del).toHaveBeenCalledWith(
       { params: { id: "github" } },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
