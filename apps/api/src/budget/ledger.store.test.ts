@@ -2,7 +2,38 @@ import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BudgetLedgerStore, isoWeekDates, monthDates, pragueDate } from "./ledger.store";
+import {
+  BudgetLedgerStore,
+  isoWeekDates,
+  monthDates,
+  pragueDate,
+  pragueMidnight,
+  windowResets,
+} from "./ledger.store";
+
+describe("windowResets", () => {
+  it("cuts on Prague midnight, next Monday and the 1st of next month (CET)", () => {
+    // Wed 2026-12-09 12:00 UTC (CET = UTC+1)
+    const r = windowResets(new Date("2026-12-09T12:00:00Z"));
+    expect(new Date(r.daily).toISOString()).toBe("2026-12-09T23:00:00.000Z");
+    expect(new Date(r.weekly).toISOString()).toBe("2026-12-13T23:00:00.000Z");
+    expect(new Date(r.monthly).toISOString()).toBe("2026-12-31T23:00:00.000Z");
+  });
+
+  it("handles the DST switch (CEST = UTC+2 before, CET after)", () => {
+    // Sat 2026-10-24 21:30 UTC = 23:30 CEST; DST ends Sun 2026-10-25.
+    const r = windowResets(new Date("2026-10-24T21:30:00Z"));
+    expect(new Date(r.daily).toISOString()).toBe("2026-10-24T22:00:00.000Z");
+    expect(new Date(r.weekly).toISOString()).toBe("2026-10-25T23:00:00.000Z");
+    expect(new Date(r.monthly).toISOString()).toBe("2026-10-31T23:00:00.000Z");
+    expect(pragueMidnight("2026-07-01")).toBe(Date.parse("2026-06-30T22:00:00Z"));
+  });
+
+  it("a Sunday late-evening resets weekly at the coming Monday", () => {
+    const r = windowResets(new Date("2026-12-13T22:30:00Z")); // Sun 23:30 CET
+    expect(r.weekly).toBe(r.daily);
+  });
+});
 
 describe("pragueDate", () => {
   it("cuts the day on the Europe/Prague calendar, not UTC", () => {

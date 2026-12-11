@@ -64,12 +64,17 @@ Every route requires the operator token.
 
   ```ts
   { engines: [
-    { id: "claude", available: boolean, version?: string },
-    { id: "opencode", available: boolean, version?: string,
+    { id: "claude", available: boolean, version?: string, path?: string },
+    { id: "opencode", available: boolean, version?: string, path?: string,
       providers?: string[],                     // `auth list` + model prefixes
       models?: { id: string; free: boolean; subscription: boolean; variants: string[] }[] } // `opencode models`
   ] }
   ```
+
+  `path` is the absolute binary the runner spawns: the `CLAUDE_BIN` / `OPENCODE_BIN`
+  override, or the first executable match on the agents' `PATH` (`resolveBin`, an
+  `fs.access` check — it never executes anything). Absent when nothing matches. There is
+  no "update available" signal: no newer CLI version is recorded anywhere.
 
   `free` is true only for an `opencode`-provider model whose catalog price
   (`opencode api GET /api/model`, every input/output/cache component) is 0. A zero-cost

@@ -41,6 +41,7 @@ export class ActivityController {
             limit: query.limit ?? 50,
             projectId: query.projectId,
             integrationId: query.integrationId,
+            department: query.department,
             days: query.days,
           }),
         };

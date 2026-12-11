@@ -1,5 +1,16 @@
 import { Injectable } from "@nestjs/common";
-import type { Agent, DepartmentId, McpServer, RegistryBindings } from "@zibby/contracts";
+import type {
+  Agent,
+  Automation,
+  DepartmentId,
+  DepartmentUsage,
+  DepartmentUsageAutomation,
+  DepartmentUsageRef,
+  McpServer,
+  RegistryBindings,
+} from "@zibby/contracts";
+import { AutomationsStorageService } from "../automations/automations.storage.service";
+import { WorkflowsStorageService } from "../workflows/workflows.storage.service";
 import { AgentsStorageService } from "../agents/agents.storage.service";
 import { CommandsStorageService } from "../commands/commands.storage.service";
 import { HooksStorageService } from "../hooks/hooks.storage.service";
@@ -12,6 +23,34 @@ function grantsMcpServer(tools: readonly string[] | undefined, serverId: string)
   return tools.some(
     (t) => t === serverId || t === `mcp__${serverId}` || t.startsWith(`mcp__${serverId}__`),
   );
+}
+
+/** How an automation's target resolves to `departmentId`, or `null` when it doesn't. */
+function automationVia(
+  automation: Automation,
+  departmentId: string,
+  agentIds: ReadonlySet<string>,
+  workflowIds: ReadonlySet<string>,
+): Pick<DepartmentUsageAutomation, "via" | "targetId"> | null {
+  const t = automation.target;
+  if (t.type === "agent") {
+    return agentIds.has(t.agentId) ? { via: "agent", targetId: t.agentId } : null;
+  }
+  if (t.type === "workflow") {
+    return workflowIds.has(t.workflowId) ? { via: "workflow", targetId: t.workflowId } : null;
+  }
+  if (t.type !== "task" || !t.target) return null;
+  const target = t.target;
+  if (target.kind === "agent" && agentIds.has(target.id)) {
+    return { via: "agent", targetId: target.id };
+  }
+  if (target.kind === "workflow" && workflowIds.has(target.id)) {
+    return { via: "workflow", targetId: target.id };
+  }
+  if (target.kind === "department" && target.id === departmentId) {
+    return { via: "department", targetId: target.id };
+  }
+  return null;
 }
 
 function sortedUnique(ids: Iterable<DepartmentId>): DepartmentId[] {
@@ -33,7 +72,67 @@ export class RegistriesService {
     private readonly hooks: HooksStorageService,
     private readonly mcpServers: McpServersStorageService,
     private readonly commands: CommandsStorageService,
+    private readonly workflows: WorkflowsStorageService,
+    private readonly automations: AutomationsStorageService,
   ) {}
+
+  /**
+   * `GET /api/departments/:id/usage` — see `DepartmentUsageSchema` for what each list
+   * is read from. Pure read over the stored agents, workflows, MCP servers and
+   * automations; an unknown id simply matches nothing.
+   */
+  async getDepartmentUsage(departmentId: string): Promise<DepartmentUsage> {
+    const [agents, workflows, mcpServers, automations] = await Promise.all([
+      this.agents.listActive(),
+      this.workflows.list(),
+      this.mcpServers.list(),
+      this.automations.list(),
+    ]);
+    const ownAgents = agents.filter((a) => a.departments?.includes(departmentId));
+    const ownAgentIds = new Set(ownAgents.map((a) => a.id));
+    const ownWorkflows = workflows.filter((w) => w.department === departmentId);
+    const ownWorkflowIds = new Set(ownWorkflows.map((w) => w.id));
+
+    const skills = new Map<string, { agentIds: Set<string>; workflowIds: Set<string> }>();
+    for (const workflow of ownWorkflows) {
+      for (const phase of workflow.phases) {
+        for (const skillId of phase.skills ?? []) {
+          const ref = skills.get(skillId) ?? { agentIds: new Set(), workflowIds: new Set() };
+          if (phase.agent) ref.agentIds.add(phase.agent);
+          ref.workflowIds.add(workflow.id);
+          skills.set(skillId, ref);
+        }
+      }
+    }
+
+    const mcp: DepartmentUsageRef[] = [];
+    for (const server of mcpServers as McpServer[]) {
+      const agentIds = ownAgents
+        .filter(
+          (a) => grantsMcpServer(a.tools, server.id) || grantsMcpServer(a.optionalTools, server.id),
+        )
+        .map((a) => a.id)
+        .sort();
+      if (agentIds.length > 0) mcp.push({ id: server.id, agentIds, workflowIds: [] });
+    }
+
+    return {
+      skills: [...skills]
+        .map(([id, ref]) => ({
+          id,
+          agentIds: [...ref.agentIds].sort(),
+          workflowIds: [...ref.workflowIds].sort(),
+        }))
+        .sort((a, b) => a.id.localeCompare(b.id)),
+      mcp,
+      automations: automations.flatMap((a) => {
+        const via = automationVia(a, departmentId, ownAgentIds, ownWorkflowIds);
+        return via
+          ? [{ id: a.id, ...(a.name ? { name: a.name } : {}), enabled: a.enabled, ...via }]
+          : [];
+      }),
+    };
+  }
 
   async getBindings(): Promise<RegistryBindings> {
     const [agents, skills, hooks, mcpServers, commands] = await Promise.all([

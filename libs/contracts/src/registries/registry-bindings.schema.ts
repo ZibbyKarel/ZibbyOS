@@ -25,3 +25,46 @@ export const RegistryBindingsSchema = z.object({
   commands: z.record(z.string(), z.array(DepartmentIdSchema)),
 });
 export type RegistryBindings = z.infer<typeof RegistryBindingsSchema>;
+
+/**
+ * One registry item a department uses, with WHO uses it: the agent ids (granting
+ * agents for an MCP server; the phase agents for a skill) and the department
+ * workflows that attach it.
+ */
+export const DepartmentUsageRefSchema = z.object({
+  id: z.string(),
+  agentIds: z.array(z.string()),
+  workflowIds: z.array(z.string()),
+});
+export type DepartmentUsageRef = z.infer<typeof DepartmentUsageRefSchema>;
+
+/** An automation whose target resolves to the department (agent, workflow or department). */
+export const DepartmentUsageAutomationSchema = z.object({
+  id: z.string(),
+  name: z.string().optional(),
+  enabled: z.boolean(),
+  via: z.enum(["agent", "workflow", "department"]),
+  /** The agent / workflow / department id the automation targets. */
+  targetId: z.string(),
+});
+export type DepartmentUsageAutomation = z.infer<typeof DepartmentUsageAutomationSchema>;
+
+/**
+ * `GET /api/departments/:id/usage` — what a department's agents and workflows
+ * actually reference, read off the stored definitions (no new record):
+ * - `skills`: skill ids attached to the agent phases (`phases[].skills`) of the
+ *   department's workflows. Skills materialized into EVERY run are not listed here
+ *   (see {@link RegistryBindingsSchema}'s docblock) — nor are hooks/commands, which
+ *   have no per-agent reference at all.
+ * - `mcp`: MCP server ids granted (`tools`/`optionalTools`) to the department's
+ *   active agents.
+ * - `automations`: automations targeting a department agent, workflow, or the
+ *   department itself (also a `task` automation's @-target).
+ * An unknown department id yields empty lists. Integrations stay on `/roster`.
+ */
+export const DepartmentUsageSchema = z.object({
+  skills: z.array(DepartmentUsageRefSchema),
+  mcp: z.array(DepartmentUsageRefSchema),
+  automations: z.array(DepartmentUsageAutomationSchema),
+});
+export type DepartmentUsage = z.infer<typeof DepartmentUsageSchema>;

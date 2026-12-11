@@ -1,5 +1,6 @@
 import { initContract } from "@ts-rest/core";
-import { RegistryBindingsSchema } from "./registry-bindings.schema";
+import { z } from "zod";
+import { DepartmentUsageSchema, RegistryBindingsSchema } from "./registry-bindings.schema";
 
 const c = initContract();
 
@@ -18,6 +19,16 @@ export const registriesContract = c.router(
         200: RegistryBindingsSchema,
       },
       summary: "Derived department bindings for every skill/mcp/hook/command id",
+    },
+    getDepartmentUsage: {
+      method: "GET",
+      path: "/departments/:id/usage",
+      pathParams: z.object({ id: z.string() }),
+      responses: {
+        200: DepartmentUsageSchema,
+      },
+      summary:
+        "Skills, MCP servers and automations a department's agents/workflows reference, with who uses each",
     },
   },
   {

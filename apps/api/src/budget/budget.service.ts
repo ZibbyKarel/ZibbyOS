@@ -16,7 +16,7 @@ import { ResolvedProjectService } from "../projects/resolved-project.service";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import { ScheduledTasksStorageService } from "../tasks/scheduled-tasks.storage.service";
 import { BudgetConfigStore } from "./budget-config.store";
-import { BudgetLedgerStore, type LedgerEntry } from "./ledger.store";
+import { BudgetLedgerStore, type LedgerEntry, windowResets } from "./ledger.store";
 
 /** Why a dispatch is over-cap — the axis the guard reports and the approval names. */
 export type BudgetOverReason =
@@ -441,6 +441,7 @@ export class BudgetService {
         paused,
       },
       projects: rows,
+      windowResets: windowResets(now),
     };
   }
 }

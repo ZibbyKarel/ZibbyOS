@@ -218,6 +218,11 @@ export const AiEngineStatusSchema = z.object({
   available: z.boolean(),
   /** CLI version string; absent when the binary is missing. */
   version: z.string().optional(),
+  /**
+   * Absolute path of the binary the runner spawns (the `CLAUDE_BIN` / `OPENCODE_BIN`
+   * override or the first match on the agents' `PATH`); absent when not found.
+   */
+  path: z.string().optional(),
   /** opencode only: providers with stored credentials (`opencode auth list`) + model prefixes. */
   providers: z.array(z.string()).optional(),
   /** opencode only: every `provider/model` id `opencode models` lists. */

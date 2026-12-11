@@ -1,6 +1,15 @@
 import { Injectable } from "@nestjs/common";
 import type { AiEngineModel, AiEngines, AiProvidersUsage, AiUsage } from "@zibby/contracts";
-import { opencodeCached, opencodeCatalog, opencodeModels, variantIds } from "../runner/ai-engine";
+import { promises as fs, constants as fsConstants } from "node:fs";
+import * as path from "node:path";
+import {
+  opencodeBin,
+  opencodeCached,
+  opencodeCatalog,
+  opencodeModels,
+  variantIds,
+} from "../runner/ai-engine";
+import { agentBaseEnv } from "../shared/agent-env";
 import { bluecodeVariantIds } from "./bluecode-provider";
 import { ClaudePreflightService } from "../runner/claude-preflight.service";
 
@@ -15,13 +24,15 @@ export class AiEnginesService {
   constructor(private readonly claude: ClaudePreflightService) {}
 
   async engines(): Promise<AiEngines> {
-    const [claude, version, models, auth, catalog] = await Promise.all([
+    const [claude, version, models, auth, catalog, claudePath, opencodePath] = await Promise.all([
       this.claude.probe().catch(() => ({ ok: false as const, version: undefined })),
       opencodeCached(["--version"], 5_000),
       opencodeModels(),
       opencodeCached(["auth", "list", "--format", "json"], 5_000),
       // The priced catalog; when it can't be read every model falls back to the id rule.
       opencodeCatalog(),
+      resolveBin(process.env.CLAUDE_BIN ?? "claude"),
+      resolveBin(opencodeBin()),
     ]);
     const available = version !== null && models !== null;
     return {
@@ -30,11 +41,13 @@ export class AiEnginesService {
           id: "claude",
           available: claude.ok,
           ...(claude.version ? { version: claude.version } : {}),
+          ...(claudePath ? { path: claudePath } : {}),
         },
         {
           id: "opencode",
           available,
           ...(version ? { version: version.trim() } : {}),
+          ...(opencodePath ? { path: opencodePath } : {}),
           ...(available
             ? {
                 providers: parseProviders(auth, models),
@@ -52,6 +65,32 @@ export class AiEnginesService {
     const out = await opencodeCached(STATS_ARGS(days), 15_000);
     return { days, opencode: mapOpencodeStats(out) };
   }
+}
+
+/**
+ * The executable `bin` resolves to: as-is when it already contains a path separator,
+ * else the first executable match on the agents' `PATH` (the env the runner spawns
+ * with). `null` when nothing matches. Read-only (`fs.access`), never executes.
+ */
+export async function resolveBin(
+  bin: string,
+  pathEnv: string | undefined = agentBaseEnv().PATH,
+): Promise<string | null> {
+  const candidates = bin.includes(path.sep)
+    ? [path.resolve(bin)]
+    : (pathEnv ?? "")
+        .split(path.delimiter)
+        .filter(Boolean)
+        .map((dir) => path.join(dir, bin));
+  for (const candidate of candidates) {
+    try {
+      await fs.access(candidate, fsConstants.X_OK);
+      return candidate;
+    } catch {
+      // not here — try the next PATH entry
+    }
+  }
+  return null;
 }
 
 const STATS_ARGS = (days: number) => ["stats", "--json", "--days", String(days), "--models"];

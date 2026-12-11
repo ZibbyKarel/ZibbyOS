@@ -85,6 +85,13 @@ describe("Departments API (e2e)", () => {
     expect(res.body).toMatchObject({ id: "dev", name: "Development", color: "#5b8def" });
   });
 
+  it("GET /api/departments/:id/usage reads the empty fleet as empty lists", async () => {
+    const res = await request(app.getHttpServer()).get("/api/departments/dev/usage");
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ skills: [], mcp: [] });
+    expect(Array.isArray(res.body.automations)).toBe(true);
+  });
+
   it("GET /api/departments/:id 404s on an unknown id", async () => {
     const res = await request(app.getHttpServer()).get("/api/departments/nope");
     expect(res.status).toBe(404);

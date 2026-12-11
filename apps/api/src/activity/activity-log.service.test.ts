@@ -111,6 +111,22 @@ describe("ActivityLogService", () => {
     expect(slack.map((e) => e.summary)).toEqual(["other today"]);
   });
 
+  it("filters by refs.department across a multi-day window", async () => {
+    const now = new Date("2026-06-13T08:00:00.000Z");
+    await service.record(
+      { kind: "task-created", summary: "dev yesterday", refs: { department: "dev" } },
+      new Date("2026-06-12T09:00:00.000Z"),
+    );
+    await service.record(
+      { kind: "task-created", summary: "ops", refs: { department: "ops" } },
+      now,
+    );
+    await service.record({ kind: "task-created", summary: "none" }, now);
+
+    const dev = await service.list({ department: "dev" }, now);
+    expect(dev.map((e) => e.summary)).toEqual(["dev yesterday"]);
+  });
+
   it("an explicit date pins the read to that one day even with a refs filter", async () => {
     const now = new Date("2026-06-13T08:00:00.000Z");
     await service.record(

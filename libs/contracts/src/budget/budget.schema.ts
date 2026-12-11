@@ -89,5 +89,18 @@ export const BudgetStatusSchema = z.object({
     paused: z.boolean(),
   }),
   projects: z.array(ProjectBudgetStatusSchema),
+  /**
+   * When the per-project run/cost windows (`daily`/`weekly`/`monthly`) next reset,
+   * as epoch ms: the next Europe/Prague midnight, the next Monday 00:00 and the 1st
+   * of next month 00:00 — the same calendar cut the ledger counts on. Optional for
+   * back-compat. (The account windows carry their own `global.*.resetsAt`.)
+   */
+  windowResets: z
+    .object({
+      daily: z.number().int().nonnegative(),
+      weekly: z.number().int().nonnegative(),
+      monthly: z.number().int().nonnegative(),
+    })
+    .optional(),
 });
 export type BudgetStatus = z.infer<typeof BudgetStatusSchema>;

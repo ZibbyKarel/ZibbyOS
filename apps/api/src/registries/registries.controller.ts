@@ -12,6 +12,10 @@ export class RegistriesController {
   handler() {
     return tsRestHandler(registriesContract, {
       getRegistryBindings: async () => ({ status: 200, body: await this.registries.getBindings() }),
+      getDepartmentUsage: async ({ params: { id } }) => ({
+        status: 200,
+        body: await this.registries.getDepartmentUsage(id),
+      }),
     });
   }
 }

@@ -34,6 +34,8 @@ export interface ActivityListOptions {
   projectId?: string;
   /** Keep only entries whose `refs.integrationId` matches. */
   integrationId?: string;
+  /** Keep only entries whose `refs.department` matches. */
+  department?: string;
   /**
    * Look back this many days (today inclusive) instead of a single day. Ignored when
    * `date` is given. Used by the project/integration log so a sparse history shows.
@@ -159,11 +161,16 @@ export class ActivityLogService {
     if (opts.integrationId) {
       entries = entries.filter((e) => e.refs.integrationId === opts.integrationId);
     }
+    if (opts.department) entries = entries.filter((e) => e.refs.department === opts.department);
     return opts.limit !== undefined ? entries.slice(0, opts.limit) : entries;
   }
 
   private hasRefFilter(opts: ActivityListOptions): boolean {
-    return opts.projectId !== undefined || opts.integrationId !== undefined;
+    return (
+      opts.projectId !== undefined ||
+      opts.integrationId !== undefined ||
+      opts.department !== undefined
+    );
   }
 
   /**

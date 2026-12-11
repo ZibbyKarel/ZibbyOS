@@ -255,6 +255,10 @@ model, per the design doc).
   throw a 400 `BadRequestException` before the handler's 404 mapping ever ran.
 - `POST /departments/:id/seen` — same plain-string `pathParams` pattern; 200
   with the refreshed entry, 404 for an unknown id.
+- `GET /departments/:id/usage` — skills / MCP servers / automations the department's
+  agents and workflows reference, with who uses each. Served by `RegistriesController`;
+  an unknown id is 200 with empty lists. See
+  [extensibility.md](./extensibility.md) → _Department usage_.
 - `GET /departments/:id/subtasks` — ZB-04a §5: every subtask (`ScheduledTask.parentTaskId`
   set) stamped with this department, via `TaskParentsService.getDepartmentSubtasks` (see
   [tasks.md](./tasks.md) → _Parent/subtask read model_). 404 for an unknown id, same

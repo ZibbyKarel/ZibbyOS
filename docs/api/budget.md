@@ -163,6 +163,12 @@ company defaults merged under the project's own overrides) — `daily`/`weekly`/
 set a dollar cap on that window), `running` (from `countRunning`), and `queued`/`held` task counts. Projects that resolve to no budget at all (no
 company defaults, no project override) don't appear in the readout.
 
+The readout also carries `windowResets: { daily, weekly, monthly }` (epoch ms, optional
+for back-compat): when the per-project ledger windows next reset — the next
+Europe/Prague midnight, the next Monday 00:00 and the 1st of next month 00:00
+(`windowResets(now)` in `ledger.store.ts`, DST-safe via `pragueMidnight`). The account
+windows keep their own `global.rolling.resetsAt` / `global.weekly.resetsAt`.
+
 ### Company-level budget inheritance (Phase 70)
 
 Per-project caps are no longer read directly off `project.budget`. Both `check()`

@@ -271,6 +271,11 @@ export const ActivityQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(500).optional(),
   projectId: z.string().optional(),
   integrationId: z.string().optional(),
+  /**
+   * Keep only entries whose `refs.department` matches (the department detail's
+   * activity panel). Windowed like `projectId`. Only dispatch entries carry that ref.
+   */
+  department: z.string().optional(),
   days: z.coerce.number().int().min(1).max(90).optional(),
 });
 export type ActivityQuery = z.infer<typeof ActivityQuerySchema>;

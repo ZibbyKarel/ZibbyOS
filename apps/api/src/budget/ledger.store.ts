@@ -235,6 +235,46 @@ export function isoWeekDates(date: string): string[] {
   return dates;
 }
 
+/** `date` (YYYY-MM-DD) shifted by `days` calendar days. */
+function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00.000Z`) + days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/** Epoch ms of 00:00 Europe/Prague on `date` (DST-safe: offset read at that instant). */
+export function pragueMidnight(date: string): number {
+  const utc = Date.parse(`${date}T00:00:00.000Z`);
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: BUDGET_TZ,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+      .formatToParts(utc)
+      .map((p) => [p.type, Number(p.value)]),
+  ) as Record<string, number>;
+  const wall = Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour!, parts.minute!);
+  return utc - (wall - utc);
+}
+
+/** When the daily / ISO-week / calendar-month ledger windows containing `now` reset. */
+export function windowResets(now: Date): { daily: number; weekly: number; monthly: number } {
+  const today = pragueDate(now);
+  const sinceMonday = (new Date(`${today}T00:00:00.000Z`).getUTCDay() + 6) % 7;
+  const [year, month] = today.split("-").map(Number) as [number, number];
+  const nextMonth = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
+  return {
+    daily: pragueMidnight(addDays(today, 1)),
+    weekly: pragueMidnight(addDays(today, 7 - sinceMonday)),
+    monthly: pragueMidnight(nextMonth),
+  };
+}
+
 /** Every YYYY-MM-DD from `from` through `to` inclusive (both already Prague-local). */
 export function datesBetween(from: string, to: string): string[] {
   const dates: string[] = [];

@@ -1,11 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { RegistryBindingsSchema, registriesContract } from "../index";
+import { DepartmentUsageSchema, RegistryBindingsSchema, registriesContract } from "../index";
 
 describe("registriesContract", () => {
   it("exposes a GET /api/registries/bindings route returning 200", () => {
     expect(registriesContract.getRegistryBindings.method).toBe("GET");
     expect(registriesContract.getRegistryBindings.path).toBe("/api/registries/bindings");
     expect(registriesContract.getRegistryBindings.responses).toHaveProperty("200");
+  });
+
+  it("exposes a GET /api/departments/:id/usage route returning 200", () => {
+    expect(registriesContract.getDepartmentUsage.method).toBe("GET");
+    expect(registriesContract.getDepartmentUsage.path).toBe("/api/departments/:id/usage");
+    expect(registriesContract.getDepartmentUsage.responses).toHaveProperty("200");
+  });
+});
+
+describe("DepartmentUsageSchema", () => {
+  it("accepts refs with users and a targeted automation, rejects an unknown via", () => {
+    const ok = {
+      skills: [{ id: "tdd", agentIds: ["dev-1"], workflowIds: ["ship"] }],
+      mcp: [{ id: "github", agentIds: ["dev-1"], workflowIds: [] }],
+      automations: [{ id: "a1", enabled: true, via: "agent", targetId: "dev-1" }],
+    };
+    expect(DepartmentUsageSchema.safeParse(ok).success).toBe(true);
+    const bad = { ...ok, automations: [{ id: "a1", enabled: true, via: "loop", targetId: "x" }] };
+    expect(DepartmentUsageSchema.safeParse(bad).success).toBe(false);
   });
 });
 

@@ -1,6 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { AiProvidersUsageSchema } from "@zibby/contracts";
-import { freeInCatalog, mapOpencodeStats, markFree, parseProviders } from "./ai-engines.service";
+import { promises as fs } from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import {
+  freeInCatalog,
+  mapOpencodeStats,
+  markFree,
+  parseProviders,
+  resolveBin,
+} from "./ai-engines.service";
+
+describe("resolveBin", () => {
+  it("finds the first executable on PATH, skips non-executables, null when absent", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "resolve-bin-"));
+    const a = path.join(dir, "a");
+    const b = path.join(dir, "b");
+    await fs.mkdir(a);
+    await fs.mkdir(b);
+    await fs.writeFile(path.join(a, "tool"), "x", { mode: 0o644 });
+    await fs.writeFile(path.join(b, "tool"), "x", { mode: 0o755 });
+    const pathEnv = [a, b].join(path.delimiter);
+    expect(await resolveBin("tool", pathEnv)).toBe(path.join(b, "tool"));
+    expect(await resolveBin("missing", pathEnv)).toBeNull();
+    expect(await resolveBin(path.join(b, "tool"), "")).toBe(path.join(b, "tool"));
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+});
 
 // Shape of `opencode stats --json --days 30 --models` (v2.0.12), values made up.
 const STATS = JSON.stringify({

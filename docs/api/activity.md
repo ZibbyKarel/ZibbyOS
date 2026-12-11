@@ -134,12 +134,16 @@ on purpose.
 ### API
 
 ```
-GET /api/activity?date=YYYY-MM-DD&kinds=run-started,run-finished&limit=50&projectId=<id>&integrationId=<id>&days=14
+GET /api/activity?date=YYYY-MM-DD&kinds=run-started,run-finished&limit=50&projectId=<id>&integrationId=<id>&department=<id>&days=14
 GET /api/activity/page?before=<cursor>&limit=50          # newest-first, cursor pagination
 ```
 
 `GET /api/activity` — defaults to today, limit 50, max 500; a malformed `date`
-returns `422`. `kinds` is a comma-separated allow-list.
+returns `422`. `kinds` is a comma-separated allow-list. `projectId`, `integrationId`
+and `department` filter on the matching `refs` field and widen the read to a
+`days`-long window (default 14) unless `date` pins one day. Only dispatch entries carry
+`refs.department` (F2c), so a department's feed shows its dispatches, not every entry
+its runs caused.
 `GET /api/activity/page` — the whole history, paged (limit 1–200, default 50);
 `before` is the `nextCursor` from the previous response.
 

@@ -110,6 +110,34 @@ DepartmentId[]>`:
 A single cross-cutting endpoint (rather than a computed field added to each of
 the four entity schemas) — see `registry-bindings.schema.ts`'s docblock.
 
+### Department usage (`GET /api/departments/:id/usage`)
+
+Served by `RegistriesController` (`registriesContract.getDepartmentUsage`). A pure read
+of what one department's agents and workflows reference, with who uses each:
+
+```ts
+{
+  skills: { id: string; agentIds: string[]; workflowIds: string[] }[];
+  mcp: { id: string; agentIds: string[]; workflowIds: string[] }[]; // workflowIds always []
+  automations: {
+    id: string; name?: string; enabled: boolean;
+    via: "agent" | "workflow" | "department"; targetId: string;
+  }[];
+}
+```
+
+- **skills:** the `phases[].skills` of the department's workflows (`Workflow.department`);
+  `agentIds` are those phases' `agent`s. Skills materialized into every run are not
+  listed (use the bindings above).
+- **mcp:** servers granted to the department's active agents (same grant rule as the
+  bindings); `agentIds` are the granting agents.
+- **automations:** automations whose target is a department agent or workflow, or a
+  `task` automation whose @-target is one of those or the department itself.
+
+Hooks and commands have no per-agent reference, so they are not part of it.
+Integrations stay on `GET /api/departments/:id/roster`. An unknown id returns empty
+lists (no 404).
+
 ## External skills (`/api/skills/external`)
 
 Skills installed from a public GitHub repo (`apps/api/src/external-skills/`).
