@@ -1,3 +1,4 @@
+import { ApprovalsModule } from "../approvals/approvals.module";
 import { Module } from "@nestjs/common";
 import { recipesDir } from "../shared/data-dir";
 import { HooksController } from "./hooks.controller";
@@ -14,6 +15,8 @@ export function resolveHooksDir(): string {
  * the {@link ClaudeRunCommandService} can read the catalog when building a run.
  */
 @Module({
+  // The operator-token guard on every write.
+  imports: [ApprovalsModule],
   controllers: [HooksController],
   providers: [{ provide: HOOKS_DIR, useFactory: resolveHooksDir }, HooksStorageService],
   exports: [HooksStorageService],

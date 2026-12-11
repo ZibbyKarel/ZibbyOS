@@ -1,3 +1,4 @@
+import { ApprovalsModule } from "../approvals/approvals.module";
 import { Module } from "@nestjs/common";
 import { KbAuthModule } from "../kb/kb-auth.module";
 import { dataDir, recipesDir } from "../shared/data-dir";
@@ -30,7 +31,8 @@ export function resolveMcpCredentialsDir(): string {
  * `McpModule`, which would ring straight back here. See `KbAuthModule`'s doc.
  */
 @Module({
-  imports: [KbAuthModule],
+  // ApprovalsModule: the operator-token guard on every write (it imports nothing, no cycle).
+  imports: [KbAuthModule, ApprovalsModule],
   controllers: [McpController],
   providers: [
     { provide: MCP_DIR, useFactory: resolveMcpDir },

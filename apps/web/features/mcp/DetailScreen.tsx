@@ -22,6 +22,8 @@ import {
   useUpdateMcpServerMutation,
 } from "./mutations";
 import { useMcpServerQuery } from "./queries";
+import { isOperatorTokenError } from "../../state/operatorToken";
+import { OperatorTokenNotice } from "../ai-providers";
 
 export enum McpDetailScreenTestId {
   Save = "mcp-detail-save",
@@ -145,6 +147,9 @@ function McpServerEditor({ server }: { server: McpServer }) {
         }
         title={name}
       >
+        {[updateServer, deleteServer, setCredentials].some((m) =>
+          isOperatorTokenError(m.error),
+        ) && <OperatorTokenNotice />}
         <Panel header={t("mcp.detailPanel")} padding="200">
           <McpServerFormFields idLocked form={form} hasCredentials={server.hasCredentials} />
         </Panel>
@@ -158,7 +163,11 @@ function McpServerEditor({ server }: { server: McpServer }) {
           onConfirm={() =>
             deleteServer.mutate(
               { params: { id: server.id } },
-              { onSuccess: () => router.push("/system/registries/mcp") },
+              {
+                onSuccess: () => router.push("/system/registries/mcp"),
+                // Close so the page's operator-token notice is visible.
+                onError: (e) => isOperatorTokenError(e) && setConfirmDelete(false),
+              },
             )
           }
           pending={deleteServer.isPending}

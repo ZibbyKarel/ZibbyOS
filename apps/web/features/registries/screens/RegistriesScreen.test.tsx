@@ -11,6 +11,7 @@ import { renderWithProviders as render, screen, within } from "../../../test/ren
 import { AgentsByDepartmentTestId } from "../../agents/components/AgentsByDepartment";
 import userEvent from "@testing-library/user-event";
 import { RegistriesScreen, RegistriesScreenTestId } from "./RegistriesScreen";
+import { OperatorTokenNoticeTestId } from "../../ai-providers";
 
 const push = vi.fn();
 const replace = vi.fn();
@@ -78,7 +79,8 @@ vi.mock("../../skills/queries", () => ({
   useSkillCategoriesQuery: () => ({ data: [{ name: "quality" }] }),
 }));
 
-const { syncAll, toast, updateMarketplace } = vi.hoisted(() => ({
+const { syncAll, toast, updateMarketplace, createHook } = vi.hoisted(() => ({
+  createHook: { error: null as unknown },
   syncAll: vi.fn(),
   toast: vi.fn(),
   updateMarketplace: vi.fn(),
@@ -112,7 +114,7 @@ vi.mock("../../hooks/queries", () => ({
   useHooksQuery: () => ({ data: [], isPending: false, isError: false }),
 }));
 vi.mock("../../hooks/mutations", () => ({
-  useCreateHookMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useCreateHookMutation: () => ({ mutate: vi.fn(), isPending: false, error: createHook.error }),
 }));
 
 vi.mock("../../commands/queries", () => ({
@@ -209,6 +211,40 @@ describe("RegistriesScreen — /system/registries/[kind]", () => {
       expect(screen.queryByTestId(DataTableTestId.Root)).toBeNull();
     },
   );
+
+  it("a hook create refused for a missing operator token shows the notice in the dialog", () => {
+    createHook.error = {
+      status: 401,
+      body: { message: "This operator action requires the operator token." },
+    };
+    try {
+      render(<RegistriesScreen openCreateOnMount kind="hooks" />);
+      expect(screen.getByRole("dialog")).toContainElement(
+        screen.getByTestId(OperatorTokenNoticeTestId.Root),
+      );
+    } finally {
+      createHook.error = null;
+    }
+  });
+
+  it("sync all names a marketplace update refused for a missing operator token", async () => {
+    syncAll.mockImplementation((_args, opts?: { onSuccess?: (res: unknown) => void }) =>
+      opts?.onSuccess?.({ status: 200, body: { checked: 0, updated: [], failed: [] } }),
+    );
+    updateMarketplace.mockRejectedValue({
+      status: 401,
+      body: { message: "This operator action requires the operator token." },
+    });
+    render(<RegistriesScreen kind="skills" />);
+    await userEvent.click(screen.getByTestId(RegistriesScreenTestId.SyncAllSkills));
+    await vi.waitFor(() =>
+      expect(toast).toHaveBeenCalledWith({
+        severity: "error",
+        message: "Tahle změna vyžaduje operátorský token.",
+      }),
+    );
+    updateMarketplace.mockReset();
+  });
 
   it("an external skill card shows its owner", () => {
     render(<RegistriesScreen kind="skills" />);

@@ -1,7 +1,8 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { Dialog } from "@zibby/design-system";
+import { Dialog, Stack } from "@zibby/design-system";
 import type { CreateMcpServerInput } from "@zibby/contracts";
 import { DialogFormFooter } from "../../../components/DialogFormFooter/DialogFormFooter";
 import { McpServerFormFields, McpServerFormTestId, useMcpFormState } from "./McpServerFormFields";
@@ -19,6 +20,8 @@ export interface McpServerCreateDraft {
 export interface McpServerFormDialogProps {
   onClose: () => void;
   onCreate: (draft: McpServerCreateDraft) => void;
+  /** Shown above the fields when the create was refused (e.g. the operator-token notice). */
+  error?: ReactNode;
 }
 
 /**
@@ -29,7 +32,7 @@ export interface McpServerFormDialogProps {
  * the persisted config); the screen persists it through the separate
  * credentials mutation.
  */
-export function McpServerFormDialog({ onClose, onCreate }: McpServerFormDialogProps) {
+export function McpServerFormDialog({ onClose, onCreate, error }: McpServerFormDialogProps) {
   const t = useTranslations();
   const form = useMcpFormState();
 
@@ -52,7 +55,10 @@ export function McpServerFormDialog({ onClose, onCreate }: McpServerFormDialogPr
       title={t("mcp.addServer")}
       width="lg"
     >
-      <McpServerFormFields form={form} />
+      <Stack gap="150">
+        {error}
+        <McpServerFormFields form={form} />
+      </Stack>
     </Dialog>
   );
 }

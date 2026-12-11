@@ -1,7 +1,8 @@
-import { Controller } from "@nestjs/common";
+import { Controller, UseGuards } from "@nestjs/common";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
 import type { McpCredentialsInput, McpServer } from "@zibby/contracts";
 import { mcpContract } from "@zibby/contracts";
+import { OperatorTokenGuard } from "../approvals/operator-token.guard";
 import { makeErrorMapper } from "../shared/http/error-mapping";
 import { McpCredentialsStore } from "./mcp-credentials.store";
 import {
@@ -24,8 +25,11 @@ const unprocessable = (message: string) => ({ status: 422 as const, body: { mess
  * `hasCredentials`, never the secret. `type` is immutable (an update changing it
  * → 422). Deleting a server cascades its credentials file. A stdio server's secret
  * is `env`; an http/sse server's is `headers`/`authToken` — a mismatch → 422.
+ * Every write needs the operator token (401 otherwise) — a stdio server's command runs
+ * inside every run; in-process callers (system-row seeding, the runner) are not affected.
  */
 @Controller()
+@UseGuards(OperatorTokenGuard)
 export class McpController {
   constructor(
     private readonly storage: McpServersStorageService,

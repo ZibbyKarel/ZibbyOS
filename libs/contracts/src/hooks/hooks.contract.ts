@@ -11,7 +11,8 @@ const IdParam = z.object({ id: HookIdSchema });
  * CRUD over custom Claude Code hooks. Mirrors `skillsContract`; the backend
  * implements it via `@ts-rest/nest` against a file-backed (JSON) storage service.
  * The enabled hooks are merged into every run's `--settings` by the runner — the
- * locked approval hook always wins (Law 1), so this catalog can only ADD hooks.
+ * locked approval hook always wins (Law 1), so this catalog can only ADD hooks. Every
+ * write needs the operator token (401 otherwise): a hook command runs in every run.
  */
 export const hooksContract = c.router(
   {
@@ -19,7 +20,7 @@ export const hooksContract = c.router(
       method: "POST",
       path: "/hooks",
       body: CreateHookSchema,
-      responses: { 201: HookSchema, 409: ErrorSchema },
+      responses: { 201: HookSchema, 401: ErrorSchema, 409: ErrorSchema },
       summary: "Create a new hook",
     },
     listHooks: {
@@ -40,14 +41,14 @@ export const hooksContract = c.router(
       path: "/hooks/:id",
       pathParams: IdParam,
       body: UpdateHookSchema,
-      responses: { 200: HookSchema, 404: ErrorSchema },
+      responses: { 200: HookSchema, 401: ErrorSchema, 404: ErrorSchema },
       summary: "Partially update an existing hook",
     },
     deleteHook: {
       method: "DELETE",
       path: "/hooks/:id",
       pathParams: IdParam,
-      responses: { 200: z.object({ id: HookIdSchema }), 404: ErrorSchema },
+      responses: { 200: z.object({ id: HookIdSchema }), 401: ErrorSchema, 404: ErrorSchema },
       summary: "Delete a hook",
     },
   },

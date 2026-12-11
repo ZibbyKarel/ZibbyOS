@@ -49,6 +49,8 @@ import {
 } from "../../mcp/mutations";
 import { useMcpServersQuery } from "../../mcp/queries";
 import { toastBus } from "../../../components/Toaster/toastBus";
+import { isOperatorTokenError } from "../../../state/operatorToken";
+import { OperatorTokenNotice } from "../../ai-providers";
 import { AddSkillModal } from "../../skills/components/AddSkillModal/AddSkillModal";
 import { InstallExternalSkillDialog } from "../../skills/components/InstallExternalSkillDialog";
 import { useCreateSkillMutation, useSyncAllExternalSkillsMutation } from "../../skills/mutations";
@@ -296,6 +298,7 @@ export function RegistriesScreen({ kind, openCreateOnMount }: RegistriesScreenPr
  */
 function ExternalSkillActions() {
   const t = useTranslations("skills.external");
+  const tTok = useTranslations("aiEngine");
   const syncAll = useSyncAllExternalSkillsMutation();
   const { data: marketplaces } = useMarketplacesQuery();
   const updateMarketplace = useUpdateMarketplaceMutation();
@@ -313,7 +316,11 @@ function ExternalSkillActions() {
               updateMarketplace.mutateAsync({ params: { id: m.id } }),
             ),
           );
-          const marketplaceFailed = results.filter((r) => r.status === "rejected").length;
+          const rejected = results.filter((r) => r.status === "rejected");
+          const marketplaceFailed = rejected.length;
+          if (rejected.some((r) => isOperatorTokenError(r.reason))) {
+            toastBus.emit({ severity: "error", message: tTok("operatorTokenRequired") });
+          }
           const failed = body.failed.length + marketplaceFailed;
           setSyncing(false);
           toastBus.emit({
@@ -544,50 +551,53 @@ function McpList({ query, rows, bindings, search, add }: KindListProps<McpServer
       skeleton="row"
       total={total}
     >
-      <RegistryList>
-        {rows.map((s) => {
-          const name = s.name ?? s.id;
-          return (
-            <RegistryRow
-              aside={
-                <>
-                  <Tag>{s.type}</Tag>
-                  <Typography mono truncate size="xs" type="note" variant="tertiary">
-                    {(s.type === "stdio" ? s.command : s.url) ?? s.id}
-                  </Typography>
-                </>
-              }
-              key={s.id}
-              lead={<IconTile glyph="server" size="md" tone="neutral" />}
-              onOpen={() => router.push(registryHref("mcp", s.id) as Route)}
-              openLabel={t("openAria", { name })}
-              trailing={
-                <Stack align="center" direction="row" gap="150">
-                  {boundIn("mcp", bindings?.[s.id])}
-                  <Toggle
-                    checked={s.enabled}
-                    data-testid={`${RegistriesScreenTestId.McpToggle}-${s.id}`}
-                    label={t("list.toggleMcp", { name })}
-                    onChange={(enabled) =>
-                      update.mutate({ params: { id: s.id }, body: { enabled } })
-                    }
-                  />
-                </Stack>
-              }
-            >
-              <Typography size="md" type="note" weight="medium">
-                {name}
-              </Typography>
-              <Stack align="center" direction="row" gap="75">
-                <StatusDot size="75" tone={s.enabled ? "ok" : "idle"} />
-                <Typography size="xs" type="note" variant="tertiary">
-                  {s.enabled ? t("status.enabled") : t("status.disabled")}
+      <Stack gap="150">
+        {isOperatorTokenError(update.error) && <OperatorTokenNotice />}
+        <RegistryList>
+          {rows.map((s) => {
+            const name = s.name ?? s.id;
+            return (
+              <RegistryRow
+                aside={
+                  <>
+                    <Tag>{s.type}</Tag>
+                    <Typography mono truncate size="xs" type="note" variant="tertiary">
+                      {(s.type === "stdio" ? s.command : s.url) ?? s.id}
+                    </Typography>
+                  </>
+                }
+                key={s.id}
+                lead={<IconTile glyph="server" size="md" tone="neutral" />}
+                onOpen={() => router.push(registryHref("mcp", s.id) as Route)}
+                openLabel={t("openAria", { name })}
+                trailing={
+                  <Stack align="center" direction="row" gap="150">
+                    {boundIn("mcp", bindings?.[s.id])}
+                    <Toggle
+                      checked={s.enabled}
+                      data-testid={`${RegistriesScreenTestId.McpToggle}-${s.id}`}
+                      label={t("list.toggleMcp", { name })}
+                      onChange={(enabled) =>
+                        update.mutate({ params: { id: s.id }, body: { enabled } })
+                      }
+                    />
+                  </Stack>
+                }
+              >
+                <Typography size="md" type="note" weight="medium">
+                  {name}
                 </Typography>
-              </Stack>
-            </RegistryRow>
-          );
-        })}
-      </RegistryList>
+                <Stack align="center" direction="row" gap="75">
+                  <StatusDot size="75" tone={s.enabled ? "ok" : "idle"} />
+                  <Typography size="xs" type="note" variant="tertiary">
+                    {s.enabled ? t("status.enabled") : t("status.disabled")}
+                  </Typography>
+                </Stack>
+              </RegistryRow>
+            );
+          })}
+        </RegistryList>
+      </Stack>
     </KindState>
   );
 }
@@ -748,7 +758,13 @@ function CreateMcpDialog({ onClose }: { onClose: () => void }) {
     );
   };
 
-  return <McpServerFormDialog onClose={onClose} onCreate={onCreate} />;
+  return (
+    <McpServerFormDialog
+      error={isOperatorTokenError(create.error) && <OperatorTokenNotice />}
+      onClose={onClose}
+      onCreate={onCreate}
+    />
+  );
 }
 
 function CreateHookDialog({ onClose }: { onClose: () => void }) {
@@ -757,6 +773,7 @@ function CreateHookDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <HookFormDialog
+      error={isOperatorTokenError(create.error) && <OperatorTokenNotice />}
       onClose={onClose}
       onCreate={(body) =>
         create.mutate(

@@ -18,6 +18,8 @@ import { QueryLoading } from "../../components/LoadingState/QueryLoading";
 import { HookFormFields, useHookFormState } from "./components/HookFormFields";
 import { useDeleteHookMutation, useUpdateHookMutation } from "./mutations";
 import { useHookQuery } from "./queries";
+import { isOperatorTokenError } from "../../state/operatorToken";
+import { OperatorTokenNotice } from "../ai-providers";
 
 export enum HookDetailScreenTestId {
   Save = "hook-detail-save",
@@ -127,6 +129,9 @@ function HookEditor({ hook }: { hook: Hook }) {
         }
         title={name}
       >
+        {(isOperatorTokenError(updateHook.error) || isOperatorTokenError(deleteHook.error)) && (
+          <OperatorTokenNotice />
+        )}
         <Panel header={t("hooks.detailPanel")} padding="200">
           <HookFormFields idLocked form={form} />
         </Panel>
@@ -140,7 +145,11 @@ function HookEditor({ hook }: { hook: Hook }) {
           onConfirm={() =>
             deleteHook.mutate(
               { params: { id: hook.id } },
-              { onSuccess: () => router.push("/system/registries/hooks") },
+              {
+                onSuccess: () => router.push("/system/registries/hooks"),
+                // Close so the page's operator-token notice is visible.
+                onError: (e) => isOperatorTokenError(e) && setConfirmDelete(false),
+              },
             )
           }
           pending={deleteHook.isPending}

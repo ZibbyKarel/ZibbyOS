@@ -3,9 +3,11 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
+import { OPERATOR_TOKEN_HEADER } from "@zibby/contracts";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { withOperator } from "./operator-token";
 
 // Read-only routes + input validation only: nothing here reaches the real `claude` CLI
 // (the one CLI-backed case runs a read-only stub via `CLAUDE_BIN`).
@@ -39,19 +41,45 @@ describe("Marketplaces API (e2e)", () => {
     expect(skills.body).toEqual([]);
   });
 
+  it("every mutation needs the operator token (401), a wrong one too; reads stay open", async () => {
+    const srv = () => request(app.getHttpServer());
+    const body = { source: "owner/repo", devMode: false };
+    await srv().post("/api/marketplaces").send(body).expect(401);
+    await srv()
+      .post("/api/marketplaces")
+      .set(OPERATOR_TOKEN_HEADER, "wrong-token")
+      .send(body)
+      .expect(401);
+    await srv().delete("/api/marketplaces/m").expect(401);
+    await srv().post("/api/marketplaces/m/update").expect(401);
+    await srv().post("/api/marketplaces/m/install-all").expect(401);
+    await srv().post("/api/marketplaces/m/plugins/p/install").expect(401);
+    await srv().delete("/api/marketplaces/m/plugins/p").expect(401);
+    await srv().get("/api/marketplaces").expect(200);
+    await srv().get("/api/marketplace-skills").expect(200);
+  });
+
+  it("with the operator token a mutation passes the guard (an unknown id → 404, not 401)", async () => {
+    await withOperator(request(app.getHttpServer()).delete("/api/marketplaces/nope")).expect(404);
+    await withOperator(request(app.getHttpServer()).post("/api/marketplaces/nope/update")).expect(
+      404,
+    );
+  });
+
   it("404s an unknown marketplace", async () => {
     const res = await request(app.getHttpServer()).get("/api/marketplaces/nope");
     expect(res.status).toBe(404);
   });
 
   it("400s an empty source and a dev source that is neither a path nor a git URL", async () => {
-    const empty = await request(app.getHttpServer())
-      .post("/api/marketplaces")
-      .send({ source: " ", devMode: false });
+    const empty = await withOperator(request(app.getHttpServer()).post("/api/marketplaces")).send({
+      source: " ",
+      devMode: false,
+    });
     expect(empty.status).toBe(400);
-    const relative = await request(app.getHttpServer())
-      .post("/api/marketplaces")
-      .send({ source: "owner/repo", devMode: true });
+    const relative = await withOperator(
+      request(app.getHttpServer()).post("/api/marketplaces"),
+    ).send({ source: "owner/repo", devMode: true });
     expect(relative.status).toBe(400);
     expect(relative.body.message).toMatch(/absolute local path or a git URL/);
   });
@@ -79,9 +107,10 @@ describe("Marketplaces API (e2e)", () => {
     await fs.writeFile(stub, `#!/bin/sh\necho '${known}'\n`, { mode: 0o755 });
     process.env.CLAUDE_BIN = stub;
     try {
-      const res = await request(app.getHttpServer())
-        .post("/api/marketplaces")
-        .send({ source: checkout, devMode: true });
+      const res = await withOperator(request(app.getHttpServer()).post("/api/marketplaces")).send({
+        source: checkout,
+        devMode: true,
+      });
       expect(res.status).toBe(422);
       expect(res.body.message).toMatch(/Refusing to modify/);
       const list = await request(app.getHttpServer()).get("/api/marketplaces");

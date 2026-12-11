@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MarketplaceSummary } from "@zibby/contracts";
 import { MarketplaceCardTestId } from "@zibby/design-system";
 import { ConnectMarketplaceDialogTestId } from "../components/ConnectMarketplaceDialog";
+import { OperatorTokenNoticeTestId } from "../../ai-providers";
 import { MarketplacesListScreen, MarketplacesListScreenTestId } from "./MarketplacesListScreen";
 
 const push = vi.fn();
@@ -80,5 +81,20 @@ describe("MarketplacesListScreen", () => {
     expect(screen.getByTestId(ConnectMarketplaceDialogTestId.Error)).toHaveTextContent(
       "claude: boom",
     );
+  });
+
+  it("a refused connect (no operator token) shows the operator-token notice, not the raw error", async () => {
+    hooks.addState = {
+      isPending: false,
+      isError: true,
+      error: {
+        status: 401,
+        body: { message: "This operator action requires the operator token." },
+      },
+    };
+    render(<MarketplacesListScreen />);
+    await userEvent.click(screen.getByTestId(MarketplacesListScreenTestId.Connect));
+    expect(screen.getByTestId(OperatorTokenNoticeTestId.Root)).toBeInTheDocument();
+    expect(screen.queryByTestId(ConnectMarketplaceDialogTestId.Error)).toBeNull();
   });
 });

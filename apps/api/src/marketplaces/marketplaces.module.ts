@@ -1,3 +1,4 @@
+import { ApprovalsModule } from "../approvals/approvals.module";
 import { Module } from "@nestjs/common";
 import { resolveClaudePluginsDir } from "./marketplace-catalog";
 import { MarketplaceCli } from "./marketplace-cli";
@@ -15,6 +16,8 @@ import {
 } from "./marketplaces.store";
 
 @Module({
+  // The operator-token guard on every mutation.
+  imports: [ApprovalsModule],
   controllers: [MarketplacesController],
   providers: [
     { provide: MARKETPLACES_FILE, useFactory: resolveMarketplacesFile },

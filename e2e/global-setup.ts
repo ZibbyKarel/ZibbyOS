@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { request } from "@playwright/test";
 
 const API = "http://localhost:3333";
-const OPERATOR_TOKEN = "e2e-operator-token";
+export const OPERATOR_TOKEN = "e2e-operator-token";
 export const INSTANCE_TOKEN = "e2e-instance-token";
 const E2E_DATA = path.resolve(".e2e-data");
 

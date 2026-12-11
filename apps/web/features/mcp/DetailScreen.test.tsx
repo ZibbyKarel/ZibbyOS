@@ -6,6 +6,7 @@ import { DetailScreen, McpDetailScreenTestId } from "./DetailScreen";
 import { McpServerFormTestId } from "./components/McpServerFormFields";
 import { holdToConfirm } from "../../test/holdToConfirm";
 import { DetailLayoutTestId } from "../../components/DetailLayout/DetailLayout";
+import { OperatorTokenNoticeTestId } from "../ai-providers";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -26,6 +27,7 @@ const { hooks } = vi.hoisted(() => ({
     update: vi.fn(),
     del: vi.fn(),
     setCredentials: vi.fn(),
+    deleteError: null as unknown,
   },
 }));
 
@@ -34,7 +36,11 @@ vi.mock("./queries", () => ({
 }));
 vi.mock("./mutations", () => ({
   useUpdateMcpServerMutation: () => ({ mutate: hooks.update, isPending: false }),
-  useDeleteMcpServerMutation: () => ({ mutate: hooks.del, isPending: false }),
+  useDeleteMcpServerMutation: () => ({
+    mutate: hooks.del,
+    isPending: false,
+    error: hooks.deleteError,
+  }),
   useSetMcpCredentialsMutation: () => ({ mutate: hooks.setCredentials, isPending: false }),
 }));
 
@@ -44,7 +50,17 @@ describe("mcp DetailScreen (N4e grammar)", () => {
     hooks.update.mockClear();
     hooks.del.mockClear();
     hooks.setCredentials.mockClear();
+    hooks.deleteError = null;
     hooks.server = { data: SERVER, isPending: false, isError: false, refetch: vi.fn() };
+  });
+
+  it("a delete refused for a missing operator token shows the operator-token notice", () => {
+    hooks.deleteError = {
+      status: 401,
+      body: { message: "This operator action requires the operator token." },
+    };
+    render(<DetailScreen serverId="context7" />);
+    expect(screen.getByTestId(OperatorTokenNoticeTestId.Root)).toBeInTheDocument();
   });
 
   it("shows no save indicator for the pristine loaded server", () => {

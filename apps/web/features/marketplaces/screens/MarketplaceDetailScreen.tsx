@@ -26,6 +26,8 @@ import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
 import { PageBreadcrumb } from "../../../components/layout/PageBreadcrumb";
 import { PageContainer } from "../../../components/PageContainer/PageContainer";
 import { apiErrorMessage } from "../../../state/apiErrorMessage";
+import { isOperatorTokenError } from "../../../state/operatorToken";
+import { OperatorTokenNotice } from "../../ai-providers";
 import { MarketplacePluginTable } from "../components/MarketplacePluginTable";
 import {
   useInstallAllPluginsMutation,
@@ -199,7 +201,8 @@ function MarketplaceDetail({ marketplace }: { marketplace: MarketplaceDetail }) 
             variant="project"
           />
 
-          {failure !== undefined && (
+          {failure !== undefined && isOperatorTokenError(failure) && <OperatorTokenNotice />}
+          {failure !== undefined && !isOperatorTokenError(failure) && (
             <Alert data-testid={MarketplaceDetailScreenTestId.Error} severity="error">
               {apiErrorMessage(failure) ?? t("actionFailed")}
             </Alert>
@@ -240,7 +243,11 @@ function MarketplaceDetail({ marketplace }: { marketplace: MarketplaceDetail }) 
             setLast("remove");
             remove.mutate(
               { params: { id } },
-              { onSuccess: () => router.push("/workforce/marketplaces" as Route) },
+              {
+                onSuccess: () => router.push("/workforce/marketplaces" as Route),
+                // Close so the page's operator-token notice is visible.
+                onError: (e) => isOperatorTokenError(e) && setConfirmRemove(false),
+              },
             );
           }}
           pending={remove.isPending}

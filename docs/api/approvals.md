@@ -228,7 +228,11 @@ Every decision route (`approve` / `reject` / `revise` / `answer`) requires the h
 → `401 { message }`. So does every mutating inbox route (`POST /api/inbox/prs/review`,
 `/rebase`, `/address-comments`, `PUT /api/inbox/state`) — rebase and address-comments
 auto-approve their push "authorised by the click", so the click must be the operator's
-(`OperatorTokenGuard` on `InboxController`, exported from `ApprovalsModule`).
+(`OperatorTokenGuard` on `InboxController`, exported from `ApprovalsModule`). The same guard
+covers every write to the extension registries, since each can make ZIBBY run code: hooks
+(`/api/hooks`), MCP servers and their credentials (`/api/mcp-servers`) and plugin marketplaces
+(`/api/marketplaces` connect / remove / update / install / uninstall), see
+[extensibility.md](./extensibility.md) and [marketplaces.md](./marketplaces.md).
 `GET` / `HEAD` / `OPTIONS` pass unguarded.
 
 Two routes stay open but guard single fields with `requireOperatorTokenIf` (same header, same

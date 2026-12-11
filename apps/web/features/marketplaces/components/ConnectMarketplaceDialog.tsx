@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Alert, Button, Dialog, Stack, TextInputField, ToggleField } from "@zibby/design-system";
 import { apiErrorMessage } from "../../../state/apiErrorMessage";
+import { isOperatorTokenError } from "../../../state/operatorToken";
+import { OperatorTokenNotice } from "../../ai-providers";
 import { useAddMarketplaceMutation } from "../mutations";
 
 export enum ConnectMarketplaceDialogTestId {
@@ -78,7 +80,8 @@ export function ConnectMarketplaceDialog({ onClose, onConnected }: ConnectMarket
           label={t("devModeLabel")}
           onChange={setDevMode}
         />
-        {add.isError && (
+        {isOperatorTokenError(add.error) && <OperatorTokenNotice />}
+        {add.isError && !isOperatorTokenError(add.error) && (
           <Alert data-testid={ConnectMarketplaceDialogTestId.Error} severity="error">
             {apiErrorMessage(add.error) ?? t("connectFailed")}
           </Alert>

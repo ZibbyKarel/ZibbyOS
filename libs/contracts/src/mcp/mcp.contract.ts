@@ -18,7 +18,8 @@ const IdParam = z.object({ id: McpServerIdSchema });
  * `integrationsContract`. Credentials are never readable over HTTP — the entity
  * exposes only `hasCredentials` — and `type` is immutable (an update may not change
  * the transport; rejected with 422). The runner injects enabled servers into every
- * run via `--mcp-config` and widens `--allowedTools` with `mcp__<id>__*`.
+ * run via `--mcp-config` and widens `--allowedTools` with `mcp__<id>__*`. Every write
+ * needs the operator token (401 otherwise): a stdio server's command runs in every run.
  */
 export const mcpContract = c.router(
   {
@@ -26,7 +27,7 @@ export const mcpContract = c.router(
       method: "POST",
       path: "/mcp-servers",
       body: CreateMcpServerSchema,
-      responses: { 201: McpServerSchema, 409: ErrorSchema, 422: ErrorSchema },
+      responses: { 201: McpServerSchema, 401: ErrorSchema, 409: ErrorSchema, 422: ErrorSchema },
       summary: "Create an MCP server",
     },
     listMcpServers: {
@@ -47,14 +48,14 @@ export const mcpContract = c.router(
       path: "/mcp-servers/:id",
       pathParams: IdParam,
       body: UpdateMcpServerSchema,
-      responses: { 200: McpServerSchema, 404: ErrorSchema, 422: ErrorSchema },
+      responses: { 200: McpServerSchema, 401: ErrorSchema, 404: ErrorSchema, 422: ErrorSchema },
       summary: "Update an MCP server (never its type)",
     },
     deleteMcpServer: {
       method: "DELETE",
       path: "/mcp-servers/:id",
       pathParams: IdParam,
-      responses: { 200: z.object({ id: McpServerIdSchema }), 404: ErrorSchema },
+      responses: { 200: z.object({ id: McpServerIdSchema }), 401: ErrorSchema, 404: ErrorSchema },
       summary: "Delete an MCP server (cascades its credentials)",
     },
     setMcpCredentials: {
@@ -62,14 +63,14 @@ export const mcpContract = c.router(
       path: "/mcp-servers/:id/credentials",
       pathParams: IdParam,
       body: McpCredentialsInputSchema,
-      responses: { 200: McpServerSchema, 404: ErrorSchema, 422: ErrorSchema },
+      responses: { 200: McpServerSchema, 401: ErrorSchema, 404: ErrorSchema, 422: ErrorSchema },
       summary: "Set an MCP server's secret (write-only; never read back)",
     },
     deleteMcpCredentials: {
       method: "DELETE",
       path: "/mcp-servers/:id/credentials",
       pathParams: IdParam,
-      responses: { 200: McpServerSchema, 404: ErrorSchema },
+      responses: { 200: McpServerSchema, 401: ErrorSchema, 404: ErrorSchema },
       summary: "Remove an MCP server's stored secret",
     },
   },

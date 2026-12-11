@@ -9,6 +9,7 @@ import {
   sourceHref,
 } from "./MarketplaceDetailScreen";
 import { holdToConfirm } from "../../../test/holdToConfirm";
+import { OperatorTokenNoticeTestId } from "../../ai-providers";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -54,6 +55,7 @@ const { hooks } = vi.hoisted(() => ({
     uninstall: vi.fn(),
     remove: vi.fn(),
     failing: false,
+    failError: null as unknown,
   },
 }));
 
@@ -75,7 +77,7 @@ vi.mock("../mutations", () => ({
           mutate: hooks.uninstall,
           isPending: false,
           isError: true,
-          error: { status: 502, body: { message: "claude: uninstall failed" } },
+          error: hooks.failError,
         }
       : idle(hooks.uninstall),
   useRemoveMarketplaceMutation: () => idle(hooks.remove),
@@ -87,6 +89,7 @@ describe("MarketplaceDetailScreen", () => {
     for (const m of [hooks.update, hooks.installAll, hooks.install, hooks.uninstall, hooks.remove])
       m.mockReset();
     hooks.failing = false;
+    hooks.failError = { status: 502, body: { message: "claude: uninstall failed" } };
     hooks.query = { data: DETAIL, isPending: false, isError: false, refetch: vi.fn() };
   });
 
@@ -148,6 +151,18 @@ describe("MarketplaceDetailScreen", () => {
     );
     // A newer action starts — the stale uninstall failure no longer shows.
     await userEvent.click(screen.getByTestId(MarketplaceDetailScreenTestId.Update));
+    expect(screen.queryByTestId(MarketplaceDetailScreenTestId.Error)).toBeNull();
+  });
+
+  it("a refused action (no operator token) shows the operator-token notice", async () => {
+    hooks.failing = true;
+    hooks.failError = {
+      status: 401,
+      body: { message: "This operator action requires the operator token." },
+    };
+    render(<MarketplaceDetailScreen marketplaceId="zibby-skills" />);
+    await userEvent.click(screen.getByTestId(MarketplacePluginTableTestId.Uninstall));
+    expect(screen.getByTestId(OperatorTokenNoticeTestId.Root)).toBeInTheDocument();
     expect(screen.queryByTestId(MarketplaceDetailScreenTestId.Error)).toBeNull();
   });
 });

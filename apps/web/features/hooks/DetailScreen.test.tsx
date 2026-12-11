@@ -6,6 +6,7 @@ import { DetailScreen, HookDetailScreenTestId } from "./DetailScreen";
 import { HookFormTestId } from "./components/HookFormFields";
 import { holdToConfirm } from "../../test/holdToConfirm";
 import { DetailLayoutTestId } from "../../components/DetailLayout/DetailLayout";
+import { OperatorTokenNoticeTestId } from "../ai-providers";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -25,6 +26,7 @@ const { hooks } = vi.hoisted(() => ({
     hook: { data: undefined as unknown, isPending: false, isError: false, refetch: vi.fn() },
     update: vi.fn(),
     del: vi.fn(),
+    updateError: null as unknown,
   },
 }));
 
@@ -32,7 +34,11 @@ vi.mock("./queries", () => ({
   useHookQuery: () => hooks.hook,
 }));
 vi.mock("./mutations", () => ({
-  useUpdateHookMutation: () => ({ mutate: hooks.update, isPending: false }),
+  useUpdateHookMutation: () => ({
+    mutate: hooks.update,
+    isPending: false,
+    error: hooks.updateError,
+  }),
   useDeleteHookMutation: () => ({ mutate: hooks.del, isPending: false }),
 }));
 
@@ -41,7 +47,17 @@ describe("hooks DetailScreen (N4e grammar)", () => {
     push.mockClear();
     hooks.update.mockClear();
     hooks.del.mockClear();
+    hooks.updateError = null;
     hooks.hook = { data: HOOK, isPending: false, isError: false, refetch: vi.fn() };
+  });
+
+  it("a save refused for a missing operator token shows the operator-token notice", () => {
+    hooks.updateError = {
+      status: 401,
+      body: { message: "This operator action requires the operator token." },
+    };
+    render(<DetailScreen hookId="audit-log" />);
+    expect(screen.getByTestId(OperatorTokenNoticeTestId.Root)).toBeInTheDocument();
   });
 
   it("locks the id, shows top-right actions by accessible name", () => {

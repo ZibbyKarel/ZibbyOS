@@ -1,6 +1,7 @@
-import { Controller } from "@nestjs/common";
+import { Controller, UseGuards } from "@nestjs/common";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
 import { marketplacesContract } from "@zibby/contracts";
+import { OperatorTokenGuard } from "../approvals/operator-token.guard";
 import { makeErrorMapper } from "../shared/http/error-mapping";
 import {
   InvalidMarketplaceSourceError,
@@ -57,8 +58,13 @@ const addErrors = (error: unknown) => {
   return undefined;
 };
 
-/** Implements `marketplacesContract` over {@link MarketplacesService}. */
+/**
+ * Implements `marketplacesContract` over {@link MarketplacesService}. Every mutation needs
+ * the operator token (401 otherwise) — installing a plugin runs its code; in-process
+ * callers of the service are not affected.
+ */
 @Controller()
+@UseGuards(OperatorTokenGuard)
 export class MarketplacesController {
   constructor(private readonly marketplaces: MarketplacesService) {}
 

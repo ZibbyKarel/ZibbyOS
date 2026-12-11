@@ -19,6 +19,11 @@ ZIBBY run. Design: `docs/plans/2026-10-26-marketplaces.md`.
 
 ## Rules
 
+- **Operator token:** every mutation (connect, remove, update, install-all, install, uninstall)
+  needs `x-zibby-operator-token` (`OperatorTokenGuard`, `401 { message }` otherwise), because a
+  plugin install runs its code in every run. `GET`s stay open. The Skills page's "sync all" runs
+  each marketplace update through the same guarded route. See
+  [approvals.md](./approvals.md#operator-token).
 - Only marketplaces in ZIBBY's record are managed; others in Claude are untouched.
   Adding one Claude already knows from the same source/path **adopts** it.
 - `-y` / `--accept-command` is never passed: a marketplace-declared command fails the

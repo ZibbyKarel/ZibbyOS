@@ -39,6 +39,12 @@ ships them as a plugin.
 Connected MCP servers injected into **every** run (except `grantOnly` servers, which ride only runs that grant them; the root `.mcp.json` is NOT
 wired in).
 
+- **Operator token:** every write (`POST`, `PATCH`, `DELETE /api/mcp-servers/:id`, `PUT` /
+  `DELETE …/credentials`) needs `x-zibby-operator-token` (`OperatorTokenGuard`, `401 { message }`
+  otherwise); a stdio server's command runs inside every run. `GET`s stay open. In-process callers
+  (system-row seeding, the runner) use the services and are not affected. See
+  [approvals.md](./approvals.md#operator-token).
+
 - **Store:** `mcp.storage.service.ts` (`{ id, type: stdio|http|sse, command?/args?/url?/headers?, enabled }`)
   - gitignored `mcp-credentials.store.ts` (write-only `{ env?, headers?, authToken? }`,
     never read back or logged; the entity carries only the `hasCredentials` flag). Files are
@@ -67,6 +73,10 @@ wired in).
 
 Custom Claude Code lifecycle hooks (PreToolUse/PostToolUse/Stop/…) merged into
 `--settings`.
+
+- **Operator token:** every write (`POST`, `PATCH`, `DELETE`) needs `x-zibby-operator-token`
+  (`OperatorTokenGuard`, `401 { message }` otherwise); a hook's command runs inside every run.
+  `GET`s stay open; the runner reads the catalog through the service.
 
 - **Store:** `hooks.storage.service.ts` (JSON `{ id, event, matcher?, command, timeout?, enabled }`).
 - **Merge (Law 1 — approval-first is structural):** `buildSettings()` always

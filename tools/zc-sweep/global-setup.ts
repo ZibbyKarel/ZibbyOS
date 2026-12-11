@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { request } from "@playwright/test";
-import rootGlobalSetup, { INSTANCE_TOKEN } from "../../e2e/global-setup";
+import rootGlobalSetup, { INSTANCE_TOKEN, OPERATOR_TOKEN } from "../../e2e/global-setup";
 
 const API = "http://localhost:3333";
 
@@ -103,12 +103,18 @@ export default async function globalSetup(): Promise<void> {
   }
 
   // MCP server / hook / slash command, one each, for the registries detail routes.
+  // MCP server and hook writes need the operator token too.
+  const operator = { "x-zibby-operator-token": OPERATOR_TOKEN };
   await ctx
-    .post("/api/mcp-servers", { data: { id: "sweep-mcp", type: "stdio", command: "true" } })
+    .post("/api/mcp-servers", {
+      data: { id: "sweep-mcp", type: "stdio", command: "true" },
+      headers: operator,
+    })
     .catch(() => {});
   await ctx
     .post("/api/hooks", {
       data: { id: "sweep-hook", event: "PreToolUse", command: "true" },
+      headers: operator,
     })
     .catch(() => {});
   await ctx
