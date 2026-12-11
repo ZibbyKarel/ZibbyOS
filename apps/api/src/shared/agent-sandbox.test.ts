@@ -12,14 +12,14 @@ describe("agent sandbox (lead 3)", () => {
     dir = undefined;
   });
 
-  it("leaves the command alone unless the switch is on", () => {
-    expect(sandboxAgentCommand("claude", ["-p", "x"], {})).toEqual({
-      command: "claude",
-      args: ["-p", "x"],
-    });
-    expect(sandboxAgentCommand("claude", [], { [AGENT_SANDBOX_ENV]: "true" }).command).toBe(
-      "claude",
-    );
+  it("is off when switched off, and under vitest unless asked for", () => {
+    const plain = { command: "claude", args: ["-p", "x"] };
+    expect(sandboxAgentCommand("claude", ["-p", "x"], { [AGENT_SANDBOX_ENV]: "0" })).toEqual(plain);
+    expect(sandboxAgentCommand("claude", ["-p", "x"], { VITEST: "true" })).toEqual(plain);
+  });
+
+  it.runIf(process.platform === "darwin")("is on by default", () => {
+    expect(sandboxAgentCommand("claude", [], {}).command).toBe("/usr/bin/sandbox-exec");
   });
 
   it.runIf(process.platform === "darwin")("wraps the command when the switch is on", () => {

@@ -468,14 +468,17 @@ running, and each smoke run wrote its own copies into its scratch data dir. What
 
 ## Leads 3 and 22: the repository side (2026-12-11)
 
-- **Lead 3.** `ZIBBY_AGENT_SANDBOX=1` starts agent processes under `sandbox-exec` with a profile that denies
-  the token directories (`apps/api/src/shared/agent-sandbox.ts`; wired into `RunnerCore`, remote chat turns
-  and `spawnClaudeCli`). Opt-in, because a full agent run under it was not exercised. Tested against the
-  kernel: the token is refused by absolute path, after `cd`, through a glob, from a grandchild and for
-  writes; the real operator token is unreadable under the real profile; a real `claude -p` turn ran a Bash
-  tool call under it; headless Chromium and system Chrome start under it.
-- **Lead 22.** The release job runs in the environment `release` and a manual run only from `main`. The
-  required reviewer and moving the two secrets into the environment are GitHub settings.
+- **Lead 3.** On macOS agent processes start under `sandbox-exec` with a profile that denies the token
+  directories (`apps/api/src/shared/agent-sandbox.ts`; wired into `RunnerCore`, remote chat turns and
+  `spawnClaudeCli`). On by default by the operator's decision; `ZIBBY_AGENT_SANDBOX=0` switches it off.
+  Tested against the kernel: the token is refused by absolute path, after `cd`, through a glob, from a
+  grandchild and for writes; the real operator token is unreadable under the real profile; a real
+  `claude -p` turn ran a Bash tool call under it; headless Chromium and system Chrome start under it. Not
+  exercised: a whole publishing workflow and a Slack-driven turn.
+- **Lead 22.** The release job runs in the environment `release` and a manual run only from `main`. With the
+  operator's approval the environment was created on GitHub with the operator as required reviewer, limited
+  to `main` and `desktop-v*`. Moving the two signing secrets into it needs their values and is the
+  operator's.
 
 What the operator still does for both is in `audit-remaining-operator-handoff.md`. API shared + runner +
 chat suites: 1463 passed, 2 skipped (the existing eval skip), 0 failed.

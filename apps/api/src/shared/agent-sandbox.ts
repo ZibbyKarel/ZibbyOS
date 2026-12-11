@@ -2,7 +2,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
-/** Opt-in switch: `ZIBBY_AGENT_SANDBOX=1` wraps agent processes in the macOS sandbox below. */
+/** On by default on macOS; `ZIBBY_AGENT_SANDBOX=0` switches the agent sandbox below off. */
 export const AGENT_SANDBOX_ENV = "ZIBBY_AGENT_SANDBOX";
 const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 
@@ -25,15 +25,16 @@ export function agentSandboxProfile(dirs: string[] = operatorSecretDirs()): stri
 
 /**
  * Wraps an agent command so the kernel refuses it (and every child it starts) the token
- * directories, whatever tool or path trick it uses. Off unless {@link AGENT_SANDBOX_ENV} is `1`,
- * and only on macOS; otherwise the command comes back unchanged.
+ * directories, whatever tool or path trick it uses. macOS only; {@link AGENT_SANDBOX_ENV}=`0`
+ * switches it off, and under vitest it is on only when set to `1` (tests spawn fake commands).
  */
 export function sandboxAgentCommand(
   command: string,
   args: string[],
   env: Record<string, string | undefined> = process.env,
 ): { command: string; args: string[] } {
-  if (env[AGENT_SANDBOX_ENV] !== "1" || process.platform !== "darwin" || !existsSync(SANDBOX_EXEC))
-    return { command, args };
+  const flag = env[AGENT_SANDBOX_ENV];
+  const on = flag === "1" || (flag !== "0" && !env.VITEST);
+  if (!on || process.platform !== "darwin" || !existsSync(SANDBOX_EXEC)) return { command, args };
   return { command: SANDBOX_EXEC, args: ["-p", agentSandboxProfile(), command, ...args] };
 }

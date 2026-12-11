@@ -20,26 +20,22 @@ pattern in the approval hook (`apps/api/src/runner/claude-approval-hook.mjs`). A
 another way can approve its own actions. Since today the operator token also guards hook / MCP / marketplace
 writes, raising a budget cap and releasing a held task, so this lead now protects more than it did.
 
-The OS-level boundary now exists in the repository, switched off: with `ZIBBY_AGENT_SANDBOX=1` agent
-processes start under `sandbox-exec` with a profile that denies `~/.config/zibby` (and the directories of the
-token-file overrides) to the agent and everything it starts (`apps/api/src/shared/agent-sandbox.ts`; runs,
-remote chat turns, one-shot helpers; not your own interactive chat session). Checked for real: under the
-profile reading the operator token fails with the kernel's refusal, by absolute path, after `cd`, through a
-glob, from a grandchild process and for writes. A real `claude -p` turn ran a Bash tool call under it (and
-could not read the token); headless Chromium and system Chrome start under it.
+Done, and on by default since you approved it (2026-12-11): on macOS agent processes start under
+`sandbox-exec` with a profile that denies `~/.config/zibby` (and the directories of the token-file overrides)
+to the agent and everything it starts (`apps/api/src/shared/agent-sandbox.ts`; runs, remote chat turns,
+one-shot `claude` helpers; not your own interactive chat session). Checked for real: under the profile
+reading the operator token fails at the kernel, by absolute path, after `cd`, through a glob, from a
+grandchild process and for writes; a real `claude -p` turn ran a Bash tool call under it; headless Chromium
+and system Chrome start under it.
 
-What is yours:
+What to know:
 
-1. Turn it on: `launchctl setenv ZIBBY_AGENT_SANDBOX 1` and restart ZibbyOS (the app passes its environment
-   to the API), or put it in `apps/api/.env` for the dev server.
-2. Run one workflow that uses a signed-in publishing browser and one Slack-driven turn; those two were not
-   exercised. If something fails, `launchctl unsetenv ZIBBY_AGENT_SANDBOX`.
-3. Once it holds, say so and ZIBBY makes it the default. It stays off until then: switching it on for
-   every run is a behaviour change you have not asked for.
-4. Not covered: one-shot helpers on the opencode engine, the MCP health probe's child, and anything you run
+1. It takes effect with the next build of the app, and at once for the dev server.
+2. Not exercised: a whole workflow with a signed-in publishing browser, and a Slack-driven turn. If a run
+   fails in a way that looks like a refused file, `launchctl setenv ZIBBY_AGENT_SANDBOX 0` and a restart of
+   ZibbyOS switches it off; tell ZIBBY what failed.
+3. Not covered: one-shot helpers on the opencode engine, the MCP health probe's child, and anything you run
    yourself in an interactive session.
-
-Until it is on: treat the operator token as readable by any agent that runs on this machine.
 
 ## 3. Security lead 22: the update-signing key in the release workflow (P2)
 
@@ -48,12 +44,16 @@ workflow side is done: the job runs in the environment `release`, and a manual r
 GitHub creates the environment unprotected on the next run and the repository secrets keep working, so the
 release is not broken; the protection itself is in GitHub's settings:
 
-1. Settings → Environments → `release` (create it, or open it after the next run): add yourself as required
-   reviewer; limit deployment branches and tags to `main` and `desktop-v*`.
-2. Add `MAC_SIGNING_CERT_P12` and `MAC_SIGNING_CERT_PASSWORD` to that environment, then delete them from
-   the repository secrets.
-3. Check: start a release; the job must wait for your approval. `pnpm release:*` watches the run, so it will
-   sit at that approval until you give it.
+Done on GitHub with your approval (2026-12-11): the environment `release` exists, you are its required
+reviewer, and it accepts only the branch `main` and tags `desktop-v*`.
+
+Left for you, because it needs the secret values:
+
+1. Add `MAC_SIGNING_CERT_P12` and `MAC_SIGNING_CERT_PASSWORD` to the environment `release`
+   (Settings → Environments → release → Environment secrets), then delete both from the repository secrets.
+   Until they are deleted there, any workflow in the repository can still read them.
+2. The next release waits for your approval in GitHub before the job starts. `pnpm release:*` watches the
+   run, so it will sit there until you approve.
 
 ## 4. Decisions left open
 
