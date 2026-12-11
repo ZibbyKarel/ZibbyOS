@@ -21,14 +21,16 @@ const MARGIN = 12;
 
 // Our own markup in a separate view, so the query text never matches itself on the page.
 const HTML = `<!doctype html><meta charset="utf-8"><style>
-:root{color-scheme:light dark}
-html,body{margin:0;height:100%;overflow:hidden;font:13px -apple-system,system-ui,sans-serif}
+:root{color-scheme:light dark;--paper:#f5f5f0;--ink:#16161a;--line:rgba(22,22,26,.12)}
+@media (prefers-color-scheme:dark){:root{--paper:#16161a;--ink:#f5f5f0;--line:rgba(245,245,240,.16)}}
+html,body{margin:0;height:100%;overflow:hidden;font:13px "Geist",-apple-system,"Helvetica Neue",sans-serif}
 body{display:flex;align-items:center;gap:8px;padding:0 10px;box-sizing:border-box;
-background:Canvas;color:CanvasText;border:1px solid color-mix(in srgb,CanvasText 20%,transparent);border-radius:8px}
-input{flex:1;min-width:0;font:inherit;padding:4px 6px;border-radius:5px;border:1px solid color-mix(in srgb,CanvasText 25%,transparent);background:transparent;color:inherit;outline:none}
+background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.08)}
+input{flex:1;min-width:0;font:inherit;padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:transparent;color:inherit;outline:none}
 #n{min-width:48px;text-align:right;opacity:.6;font-variant-numeric:tabular-nums}
-button{font:inherit;border:0;background:transparent;color:inherit;cursor:pointer;padding:2px 6px;border-radius:4px}
-button:hover{background:color-mix(in srgb,CanvasText 12%,transparent)}
+button{font:inherit;border:0;background:transparent;color:inherit;cursor:pointer;padding:2px 6px;border-radius:6px}
+button:hover{background:color-mix(in srgb,var(--ink) 10%,transparent)}
+input:focus-visible,button:focus-visible{outline:2px solid #b45309;outline-offset:1px}
 </style>
 <input id="q" placeholder="Find in page" aria-label="Find in page" autofocus>
 <span id="n" aria-live="polite"></span>

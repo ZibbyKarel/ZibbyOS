@@ -1,7 +1,16 @@
 import type { ChildProcess } from "node:child_process";
 import { createWriteStream, mkdirSync } from "node:fs";
 import path from "node:path";
-import { BrowserWindow, Menu, app, dialog, ipcMain, safeStorage, session } from "electron";
+import {
+  BrowserWindow,
+  Menu,
+  app,
+  dialog,
+  ipcMain,
+  nativeTheme,
+  safeStorage,
+  session,
+} from "electron";
 import {
   API_BASE_URL,
   API_HEALTH_URL,
@@ -92,7 +101,19 @@ const fromWeb = (event: { senderFrame?: { url: string } | null }): boolean =>
 const API_STARTUP_TIMEOUT_MS = 600_000;
 const WEB_STARTUP_TIMEOUT_MS = 30_000;
 
-const SPLASH_HTML = `<body style="margin:0;height:100vh;display:grid;place-items:center;background:#111;color:#ddd;font:15px -apple-system,sans-serif">ZibbyOS startuje…</body>`;
+const SPLASH_HTML = `<!doctype html><meta charset="utf-8"><style>
+:root{color-scheme:light dark;--paper:#f5f5f0;--ink:#16161a}
+@media (prefers-color-scheme:dark){:root{--paper:#16161a;--ink:#f5f5f0}}
+html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-family:"Geist",-apple-system,"Helvetica Neue",sans-serif;overflow:hidden}
+body{display:grid;place-content:center;justify-items:center;gap:10px}
+h1{margin:0;font-size:34px;font-weight:600;letter-spacing:-.02em}
+h1 span{color:#b45309}
+p{margin:0;font-size:12px;opacity:.6}
+.bar{position:fixed;left:0;right:0;bottom:0;height:1px;background:color-mix(in srgb,var(--ink) 14%,transparent);overflow:hidden}
+.bar::after{content:"";display:block;height:1px;width:30%;background:#b45309;animation:run 1.4s ease-in-out infinite}
+@keyframes run{from{margin-left:-30%}to{margin-left:100%}}
+@media (prefers-reduced-motion:reduce){.bar::after{animation:none;width:100%}}
+</style><h1>zibby<span>.</span></h1><p id="s">Starting up…</p><div class="bar"></div>`;
 
 function showSplash(): void {
   splashWindow = new BrowserWindow({
@@ -101,7 +122,7 @@ function showSplash(): void {
     frame: false,
     resizable: false,
     show: true,
-    backgroundColor: "#111111",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#16161a" : "#f5f5f0",
   });
   void splashWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(SPLASH_HTML)}`);
 }
@@ -174,7 +195,7 @@ async function bootstrap(): Promise<void> {
   if (owner) {
     fatal(
       "ZibbyOS can't start",
-      `Another ZibbyOS instance (pid ${owner.pid}, port ${owner.port}) owns background work. If it is the dev server: stop it, start ZibbyOS, then start the dev server again — it will join as secondary.`,
+      `Another ZibbyOS instance (pid ${owner.pid}, port ${owner.port}) owns background work. If it is the dev server: stop it, start ZibbyOS, then start ZibbyOS, then start the dev server again and it will join as secondary.`,
     );
     return;
   }
@@ -186,7 +207,7 @@ async function bootstrap(): Promise<void> {
       .join(" and ");
     fatal(
       "ZibbyOS can't start",
-      `Port ${ports} is already in use. Probably a second copy of ZibbyOS is running or a stale process was left behind. Quit it and try again.`,
+      `Port ${ports} is already in use. Probably a second copy of ZibbyOS is running or a stale process was left behind. Quit it and try again. The log is in ${logDir()}.`,
     );
     return;
   }
@@ -284,7 +305,7 @@ async function bootstrapRemote(remote: { apiUrl: string; token: string }): Promi
   if (await isPortTaken(WEB_PORT)) {
     fatal(
       "ZibbyOS can't start",
-      `Port ${WEB_PORT} is already in use. Probably a second copy of ZibbyOS is running or a stale process was left behind. Quit it and try again.`,
+      `Port ${WEB_PORT} is already in use. Probably a second copy of ZibbyOS is running or a stale process was left behind. Quit it and try again. The log is in ${logDir()}.`,
     );
     return;
   }
@@ -396,15 +417,18 @@ function fatal(title: string, message: string): void {
 function onStartupTimeout(what: string, port: number): void {
   closeSplash();
   dialog.showErrorBox(
-    "ZibbyOS couldn't start",
-    `The ${what} didn't come up on port ${port} in time. Check ${logDir()} for details and try again.`,
+    "ZibbyOS can't start",
+    `The ${what} didn't come up on port ${port} in time. Quit and try again. If it keeps happening, the log is in ${logDir()}.`,
   );
   app.quit();
 }
 
 function onFatalStartupError(err: unknown): void {
   closeSplash();
-  dialog.showErrorBox("ZibbyOS failed to start", err instanceof Error ? err.message : String(err));
+  dialog.showErrorBox(
+    "ZibbyOS can't start",
+    `${err instanceof Error ? err.message : String(err)}\n\nQuit and try again. If it keeps happening, the log is in ${logDir()}.`,
+  );
   app.quit();
 }
 
