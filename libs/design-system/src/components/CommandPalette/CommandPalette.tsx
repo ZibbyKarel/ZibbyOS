@@ -3,9 +3,9 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { cn } from "../../utils/cn";
 import { focusRingInset } from "../../utils/focus";
 import { useOverlayStack } from "../../hooks/useOverlayStack";
-import { Icon } from "../Icon/Icon";
+import { Icon, type IconName } from "../Icon/Icon";
 import { Kbd } from "../Kbd/Kbd";
-import { Typography } from "../Typography/Typography";
+import { captionClass } from "../SectionLabel/SectionLabel";
 
 export enum CommandPaletteTestId {
   Overlay = "command-palette-overlay",
@@ -18,6 +18,7 @@ export enum CommandPaletteTestId {
   Item = "command-palette-item",
   Empty = "command-palette-empty",
   Footer = "command-palette-footer",
+  Match = "command-palette-match",
 }
 
 /** A single result row. `id` is unique within its group. */
@@ -28,6 +29,10 @@ export interface CommandPaletteItem {
   label: string;
   /** Trailing meta (a department code, a shortcut, a timestamp). */
   meta?: string;
+  /** Leading 22px glyph (e.g. one per entity kind). */
+  icon?: IconName;
+  /** Keyboard shortcut chips shown far right, e.g. `["⌥", "N"]`. */
+  shortcut?: string[];
   /** Informational only — the consumer's own `onSelect` performs navigation. */
   href?: string;
   /** Fired when the row is activated (click, or Enter while highlighted). */
@@ -52,6 +57,26 @@ export interface CommandPaletteProps {
   ariaLabel?: string;
   /** Message shown when the query is non-empty but produced no hits. */
   emptyLabel?: string;
+  /** Sentence under {@link emptyLabel}, e.g. what to try instead. */
+  emptyHint?: string;
+  /** Footer key hints. */
+  hintLabels?: { select: string; open: string; close: string };
+}
+
+/** The label with the first case-insensitive match of `query` in bold, the rest ink-2. */
+function MatchedLabel({ label, query }: { label: string; query: string }) {
+  const q = query.trim();
+  const at = q ? label.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  if (at < 0) return <>{label}</>;
+  return (
+    <>
+      {label.slice(0, at)}
+      <b className="font-semibold text-ink" data-testid={CommandPaletteTestId.Match}>
+        {label.slice(at, at + q.length)}
+      </b>
+      {label.slice(at + q.length)}
+    </>
+  );
 }
 
 interface FlatItem {
@@ -77,6 +102,8 @@ export function CommandPalette({
   placeholder = "Jump to a page, department, agent, task or /command",
   ariaLabel = "Command palette",
   emptyLabel = "No results",
+  emptyHint,
+  hintLabels = { select: "select", open: "open", close: "close" },
 }: CommandPaletteProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -183,7 +210,10 @@ export function CommandPalette({
             value={query}
           />
           {loading && (
-            <span className="inline-flex animate-spin" data-testid={CommandPaletteTestId.Spinner}>
+            <span
+              className="inline-flex animate-spin motion-reduce:animate-none"
+              data-testid={CommandPaletteTestId.Spinner}
+            >
               <Icon name="retry" size="sm" tone="faint" />
             </span>
           )}
@@ -196,26 +226,21 @@ export function CommandPalette({
           role="listbox"
         >
           {showEmpty ? (
-            <Typography
-              data-testid={CommandPaletteTestId.Empty}
-              style={{ padding: "8px 8px" }}
-              type="bodySm"
-              variant="tertiary"
-            >
-              {emptyLabel}
-            </Typography>
+            <div className="px-4 py-8 text-center" data-testid={CommandPaletteTestId.Empty}>
+              <p className="text-[14px] font-semibold text-ink">{emptyLabel}</p>
+              {emptyHint ? <p className="mt-1 text-[12.5px] text-ink-2">{emptyHint}</p> : null}
+            </div>
           ) : (
             groups
               .filter((group) => group.items.length > 0)
               .map((group) => (
                 <div data-testid={`${CommandPaletteTestId.Group}-${group.label}`} key={group.label}>
-                  <Typography
+                  <div
+                    className={cn(captionClass, "px-2 pt-2 pb-1")}
                     data-testid={`${CommandPaletteTestId.GroupLabel}-${group.label}`}
-                    style={{ padding: "6px 8px 4px" }}
-                    type="labelSm"
                   >
                     {group.label}
-                  </Typography>
+                  </div>
                   {group.items.map((item) => {
                     const groupIndex = groups.indexOf(group);
                     const itemIndex = group.items.indexOf(item);
@@ -227,7 +252,7 @@ export function CommandPalette({
                       <button
                         aria-selected={active}
                         className={cn(
-                          "grid w-full grid-cols-[90px_minmax(0,1fr)_auto] items-center gap-3 rounded-md px-2 py-2 text-left transition-colors",
+                          "grid min-h-9 w-full grid-cols-[22px_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors motion-reduce:transition-none",
                           active ? "bg-panel-2" : "",
                           focusRingInset,
                         )}
@@ -239,15 +264,19 @@ export function CommandPalette({
                         role="option"
                         type="button"
                       >
-                        <Typography truncate type="labelSm">
-                          {item.kind}
-                        </Typography>
-                        <Typography truncate type="bodySm">
-                          {item.label}
-                        </Typography>
-                        <Typography truncate type="labelSm">
-                          {item.meta}
-                        </Typography>
+                        <span className="grid size-[22px] place-items-center text-ink-3">
+                          {item.icon ? <Icon name={item.icon} size="sm" /> : null}
+                        </span>
+                        <span className="min-w-0 truncate text-[13px] text-ink-2">
+                          <MatchedLabel label={item.label} query={query} />
+                          {item.meta ? <span className="text-ink-3"> · {item.meta}</span> : null}
+                        </span>
+                        <span className="text-right text-[11.5px] text-ink-3">{item.kind}</span>
+                        <span className="flex gap-1">
+                          {item.shortcut?.map((key) => (
+                            <Kbd key={key}>{key}</Kbd>
+                          ))}
+                        </span>
                       </button>
                     );
                   })}
@@ -260,9 +289,19 @@ export function CommandPalette({
           className="flex gap-4 border-t border-line px-3.5 py-2"
           data-testid={CommandPaletteTestId.Footer}
         >
-          <Typography type="labelSm">↑↓ Move</Typography>
-          <Typography type="labelSm">↵ Open</Typography>
-          <Typography type="labelSm">Esc Close</Typography>
+          <span className="flex items-center gap-1.5 text-[11.5px] text-ink-3">
+            <Kbd>↑</Kbd>
+            <Kbd>↓</Kbd>
+            {hintLabels.select}
+          </span>
+          <span className="flex items-center gap-1.5 text-[11.5px] text-ink-3">
+            <Kbd>↵</Kbd>
+            {hintLabels.open}
+          </span>
+          <span className="flex items-center gap-1.5 text-[11.5px] text-ink-3">
+            <Kbd>esc</Kbd>
+            {hintLabels.close}
+          </span>
         </div>
       </div>
     </div>

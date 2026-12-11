@@ -175,4 +175,23 @@ describe("CommandPalette", () => {
     );
     expect(screen.getByTestId(CommandPaletteTestId.Root)).toHaveAccessibleName("Jump to");
   });
+
+  it("bolds the query match in the label and shows shortcut chips", () => {
+    render(
+      <CommandPalette
+        open
+        groups={[
+          {
+            label: "Actions",
+            items: [{ id: "new", kind: "Action", label: "New task", shortcut: ["⌥", "N"] }],
+          },
+        ]}
+        onOpenChange={() => {}}
+        onQueryChange={() => {}}
+        query="task"
+      />,
+    );
+    expect(screen.getByTestId(CommandPaletteTestId.Match)).toHaveTextContent("task");
+    expect(screen.getByTestId(`${CommandPaletteTestId.Item}-new`)).toHaveTextContent("⌥");
+  });
 });

@@ -3,12 +3,14 @@
 import { useState } from "react";
 import {
   Button,
+  Container,
   EmptyState,
   HeaderIconButton,
   Icon,
+  NoticeRow,
   Sheet,
-  SheetBanner,
   Stack,
+  StatusDot,
   type SubNavLinkComponent,
   TextLink,
   Typography,
@@ -49,9 +51,9 @@ export const NOTIFICATIONS_PARAM = "notifications";
  * The header bell: unread failed runs, each linking to its run detail with its
  * own "mark read", plus down projects (state, not events: no mark-read, they
  * clear on recovery) with an inline Analyze, plus "mark all read". Reading a failure is what clears a
- * department's (and Zibby's) error state. Integration tokens near (or past) expiry sit on top,
- * cannot be marked read, and link to that integration so the token can be replaced. Rows use the
- * PR sheet's failure banner look (`SheetBanner`).
+ * department's (and Zibby's) error state. Integration tokens near (or past) expiry sit in their own group,
+ * cannot be marked read, and link to that integration so the token can be replaced. Rows are
+ * grouped by what the operator must do, in severity order: unreachable projects, tokens, failed runs.
  */
 export function NotificationBell() {
   const t = useTranslations("notifications");
@@ -108,48 +110,36 @@ export function NotificationBell() {
       </HeaderIconButton>
       <Sheet
         footer={
-          items.length > 0 && (
-            <Button
-              block
-              data-testid={NotificationBellTestId.MarkAllRead}
-              icon="check"
-              intent="primary"
-              loading={markRead.isPending}
-              onClick={() => markRead.mutate({ body: {} })}
-            >
-              {t("markAllRead")}
-            </Button>
-          )
+          <Button
+            block
+            data-testid={NotificationBellTestId.MarkAllRead}
+            disabled={items.length === 0}
+            icon="check"
+            intent="primary"
+            loading={markRead.isPending}
+            onClick={() => markRead.mutate({ body: {} })}
+          >
+            {t("markAllRead")}
+          </Button>
+        }
+        headerActions={
+          items.length > 0 ? (
+            <Typography type="label" variant="secondary">
+              {t("unread", { count: items.length })}
+            </Typography>
+          ) : undefined
         }
         onClose={() => setOpen(false)}
         open={open}
         title={t("title")}
       >
         {total === 0 ? (
-          <EmptyState body={t("empty")} title={t("emptyTitle")} />
+          <EmptyState body={t("empty")} icon="check" title={t("emptyTitle")} tone="ok" />
         ) : (
-          <Stack gap="100">
-            {tokens.map(({ integration, daysLeft, expired }) => {
-              const name = integration.name ?? integration.id;
-              return (
-                <Link
-                  data-testid={NotificationBellTestId.TokenItem}
-                  href={accountHref(integration)}
-                  key={integration.id}
-                >
-                  <SheetBanner
-                    icon="warn"
-                    text={t("tokenAction")}
-                    title={
-                      expired
-                        ? t("tokenExpired", { name })
-                        : t("tokenExpiring", { name, days: daysLeft })
-                    }
-                    tone={expired ? "error" : "blocked"}
-                  />
-                </Link>
-              );
-            })}
+          <Stack gap="0">
+            {downProjects.length > 0 && (
+              <GroupHeader count={downProjects.length} label={t("groupProjects")} tone="error" />
+            )}
             {downProjects.map((s) => {
               const name = projects.find((p) => p.id === s.projectId)?.name ?? s.projectId;
               const fb = feedback[s.projectId];
@@ -157,9 +147,10 @@ export function NotificationBell() {
               const rowAnalyzing =
                 analyze.isPending && analyze.variables?.params.projectId === s.projectId;
               return (
-                <Stack data-testid={NotificationBellTestId.HealthItem} gap="25" key={s.projectId}>
-                  <SheetBanner
-                    actions={
+                <NoticeRow
+                  metaError
+                  actions={
+                    <>
                       <Button
                         data-testid={NotificationBellTestId.HealthAnalyze}
                         disabled={rowAnalyzing}
@@ -170,59 +161,112 @@ export function NotificationBell() {
                       >
                         {taskId ? t("healthAnalyzeAgain") : t("healthAnalyze")}
                       </Button>
-                    }
-                    icon="warn"
-                    title={
-                      <Link
-                        data-testid={NotificationBellTestId.HealthLink}
-                        href={`/projects/${s.projectId}` as Route}
-                      >
-                        {t("healthDown", { name, since: formatWhen(s.sinceAt) })}
-                      </Link>
-                    }
-                    tone="error"
-                  />
-                  {taskId && (
-                    <TextLink
-                      data-testid={NotificationBellTestId.HealthTaskLink}
-                      href={`/work/tasks/${taskId}` as Route}
-                      linkComponent={Link as SubNavLinkComponent}
+                      {taskId && (
+                        <Stack align="center" direction="row" gap="75">
+                          <StatusDot pulse tone="working" />
+                          <TextLink
+                            data-testid={NotificationBellTestId.HealthTaskLink}
+                            href={`/work/tasks/${taskId}` as Route}
+                            linkComponent={Link as SubNavLinkComponent}
+                          >
+                            {t("healthAnalysisStarted")}
+                          </TextLink>
+                        </Stack>
+                      )}
+                    </>
+                  }
+                  data-testid={NotificationBellTestId.HealthItem}
+                  icon="server"
+                  key={s.projectId}
+                  meta={fb?.error ? <span role="alert">{fb.error}</span> : undefined}
+                  title={
+                    <Link
+                      data-testid={NotificationBellTestId.HealthLink}
+                      href={`/projects/${s.projectId}` as Route}
                     >
-                      {t("healthAnalysisStarted")}
-                    </TextLink>
-                  )}
-                  {fb?.error && (
-                    <Typography role="alert" size="xs" type="note" variant="secondary">
-                      {fb.error}
-                    </Typography>
-                  )}
-                </Stack>
+                      {t("healthDown", { name, since: formatWhen(s.sinceAt) })}
+                    </Link>
+                  }
+                  tone={taskId ? "run" : "bad"}
+                />
               );
             })}
+            {tokens.length > 0 && (
+              <GroupHeader count={tokens.length} label={t("groupTokens")} tone="wait" />
+            )}
+            {tokens.map(({ integration, daysLeft, expired }) => {
+              const name = integration.name ?? integration.id;
+              return (
+                <Link
+                  data-testid={NotificationBellTestId.TokenItem}
+                  href={accountHref(integration)}
+                  key={integration.id}
+                >
+                  <NoticeRow
+                    icon="lock"
+                    meta={t("tokenAction")}
+                    title={
+                      expired
+                        ? t("tokenExpired", { name })
+                        : t("tokenExpiring", { name, days: daysLeft })
+                    }
+                    tone={expired ? "bad" : "warn"}
+                  />
+                </Link>
+              );
+            })}
+            {items.length > 0 && (
+              <GroupHeader count={items.length} label={t("groupRuns")} tone="error" />
+            )}
             {items.map((n) => (
-              <Stack data-testid={NotificationBellTestId.Item} gap="0" key={n.runId}>
-                <SheetBanner
-                  actions={
-                    <Button
-                      aria-label={t("markRead")}
-                      data-testid={NotificationBellTestId.MarkRead}
-                      disabled={markRead.isPending}
-                      icon="check"
-                      intent="ghost"
-                      onClick={() => markRead.mutate({ body: { runIds: [n.runId] } })}
-                      size="sm"
-                    />
-                  }
-                  icon="warn"
-                  text={[n.department, formatWaited(n.failedAt)].filter(Boolean).join(" · ")}
-                  title={<Link href={`/activity/runs/${n.runId}` as Route}>{n.title}</Link>}
-                  tone="error"
-                />
-              </Stack>
+              <NoticeRow
+                data-testid={NotificationBellTestId.Item}
+                icon="warn"
+                key={n.runId}
+                meta={[n.department, formatWaited(n.failedAt)].filter(Boolean).join(" · ")}
+                title={<Link href={`/activity/runs/${n.runId}` as Route}>{n.title}</Link>}
+                tone="bad"
+                trailing={
+                  <Button
+                    aria-label={t("markRead")}
+                    data-testid={NotificationBellTestId.MarkRead}
+                    disabled={markRead.isPending}
+                    icon="check"
+                    intent="ghost"
+                    onClick={() => markRead.mutate({ body: { runIds: [n.runId] } })}
+                    size="sm"
+                  />
+                }
+              />
             ))}
           </Stack>
         )}
       </Sheet>
     </>
+  );
+}
+
+/** Sentence-case group header: state dot + label + mono count. */
+function GroupHeader({
+  label,
+  count,
+  tone,
+}: {
+  label: string;
+  count: number;
+  tone: "error" | "wait";
+}) {
+  return (
+    <Container padding={["150", "250", "50", "250"]}>
+      <Stack align="center" direction="row" gap="100">
+        <StatusDot tone={tone} />
+        <Typography type="label" variant="secondary">
+          {label}
+        </Typography>
+        <Typography mono type="micro" variant="tertiary">
+          {count}
+        </Typography>
+      </Stack>
+    </Container>
   );
 }

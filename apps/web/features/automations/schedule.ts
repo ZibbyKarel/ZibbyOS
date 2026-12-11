@@ -158,6 +158,18 @@ function concreteTime(min: string, hour: string): string | null {
   return `${pad2(Number(hour))}:${pad2(Number(min))}`;
 }
 
+/** The next `count` fires of a cron expression after `from` (a month ahead at most). */
+export function nextRuns(expr: string, from: Date, count: number): Date[] {
+  const runs: Date[] = [];
+  for (let at = from; runs.length < count; ) {
+    const next = nextCronRun(expr, at, 31 * 24 * 60);
+    if (!next) break;
+    runs.push(next);
+    at = next;
+  }
+  return runs;
+}
+
 /**
  * Read the common cron shapes into a descriptor; anything we don't recognize
  * falls back to `{ kind: "raw" }` so the screen shows the expression verbatim

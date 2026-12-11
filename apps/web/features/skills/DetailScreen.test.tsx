@@ -1,4 +1,6 @@
-import { renderWithProviders as render, screen } from "../../test/render";
+import { renderWithProviders as render, screen, within } from "../../test/render";
+import { EntityHeaderTestId } from "@zibby/design-system";
+import { RegistryDetailSideTestId } from "../registries/components/RegistryDetailSide";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Skill } from "@zibby/contracts";
@@ -54,7 +56,15 @@ describe("skills DetailScreen (N4d grammar)", () => {
 
   it("shows the top-right actions by accessible name and no file-path subtitle", () => {
     render(<DetailScreen skillId="deploy" />);
-    expect(screen.queryByText("~/zibby/skills/deploy/SKILL.md")).toBeNull();
+    // The path lives in the side "Origin" card, never under the title.
+    expect(
+      within(screen.getByTestId(EntityHeaderTestId.Root)).queryByText(
+        "~/zibby/skills/deploy/SKILL.md",
+      ),
+    ).toBeNull();
+    expect(screen.getByTestId(RegistryDetailSideTestId.Origin)).toHaveTextContent(
+      "~/zibby/skills/deploy/SKILL.md",
+    );
     expect(screen.getByRole("button", { name: "Uložit" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Smazat" })).toBeInTheDocument();
   });

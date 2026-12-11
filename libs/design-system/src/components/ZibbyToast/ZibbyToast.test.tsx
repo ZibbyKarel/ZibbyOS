@@ -30,4 +30,21 @@ describe("ZibbyToast", () => {
     await user.keyboard("{Enter}");
     expect(onAction).toHaveBeenCalledTimes(2);
   });
+
+  it("error tone is an alert card with a labelled close button", async () => {
+    const onClose = vi.fn();
+    render(<ZibbyToast closeLabel="Close" message="Not saved" onClose={onClose} tone="error" />);
+    expect(screen.getByTestId(ZibbyToastTestId.Root)).toHaveRole("alert");
+    const close = screen.getByTestId(ZibbyToastTestId.Close);
+    expect(close).toHaveAccessibleName("Close");
+    await userEvent.click(close);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("draws the time line only with a duration", () => {
+    const { rerender } = render(<ZibbyToast message="Saved" tone="ok" />);
+    expect(screen.queryByTestId(ZibbyToastTestId.Timer)).not.toBeInTheDocument();
+    rerender(<ZibbyToast durationMs={5000} message="Saved" tone="ok" />);
+    expect(screen.getByTestId(ZibbyToastTestId.Timer)).toBeInTheDocument();
+  });
 });

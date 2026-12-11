@@ -41,4 +41,9 @@ describe("EntityHeader node title", () => {
       screen.getByTestId("node"),
     );
   });
+
+  it("detail variant renders a 22px title", () => {
+    render(<EntityHeader mark={<span />} title="code-review" variant="detail" />);
+    expect(screen.getByTestId(EntityHeaderTestId.Title).className).toContain("text-[22px]");
+  });
 });

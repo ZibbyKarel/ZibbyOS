@@ -17,7 +17,7 @@ import { useState } from "react";
 import { useTriggerAutomationMutation } from "../../../automations/mutations";
 import { useAutomationsQuery } from "../../../automations/queries";
 import { useCronLabel } from "../../../automations/useCronLabel";
-import { SCHEDULE_TIME_ZONE, nextCronRun } from "../../../automations/schedule";
+import { SCHEDULE_TIME_ZONE, nextRuns } from "../../../automations/schedule";
 import { AutomationFireLog } from "../../../automations/components/AutomationFireLog";
 import { useNewTask } from "../../../tasks";
 import { AutomationFireStatus } from "../../../automations/components/AutomationFires";
@@ -32,18 +32,6 @@ export enum AutomationSheetTestId {
   LastFire = "automation-sheet-last-fire",
   /** The next seven fires of a cron schedule. */
   NextRuns = "automation-sheet-next-runs",
-}
-
-/** The next `count` fires of a cron expression after `from` (a month ahead at most). */
-function nextRuns(expr: string, from: Date, count: number): Date[] {
-  const runs: Date[] = [];
-  for (let at = from; runs.length < count; ) {
-    const next = nextCronRun(expr, at, 31 * 24 * 60);
-    if (!next) break;
-    runs.push(next);
-    at = next;
-  }
-  return runs;
 }
 
 /** What the automation fires, as one short label. */

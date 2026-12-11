@@ -2,24 +2,13 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  Alert,
-  Button,
-  Container,
-  Panel,
-  SelectField,
-  Stack,
-  type SubNavLinkComponent,
-  Typography,
-} from "@zibby/design-system";
-import { PageBreadcrumb } from "../../components/layout/PageBreadcrumb";
+import { Alert, Button, Panel, SelectField, Tag } from "@zibby/design-system";
+import { DetailLayout } from "../../components/DetailLayout/DetailLayout";
 import { ConfirmDeleteDialog } from "../../components/ConfirmDeleteDialog/ConfirmDeleteDialog";
 import type { Integration } from "@zibby/contracts";
 import { QueryError } from "../../components/LoadError/QueryError";
 import { QueryLoading } from "../../components/LoadingState/QueryLoading";
-import { PageContainer } from "../../components/PageContainer/PageContainer";
 import { IntegrationAutonomyPanel } from "./components/IntegrationAutonomyPanel";
 import { TokenExpiryLabel } from "./components/TokenExpiryLabel";
 import { IntegrationFormFields, useIntegrationFormState } from "./components/IntegrationFormFields";
@@ -122,95 +111,89 @@ function IntegrationEditor({ integration }: { integration: Integration }) {
   };
 
   return (
-    <Container padding={["300", "350"]}>
-      <PageContainer>
-        <Stack gap="250">
-          <PageBreadcrumb
-            items={[
-              {
-                label: integration.companyId
-                  ? t("companies.integrations.title")
-                  : t("settings.accounts.title"),
-                href: backHref,
-              },
-              { label: name },
-            ]}
-            linkComponent={Link as SubNavLinkComponent}
-          />
-
-          <Stack wrap align="center" direction="row" gap="150" justify="between">
-            <Stack gap="50">
-              <Typography type="h1">{name}</Typography>
-              <TokenExpiryLabel tokenExpiresAt={integration.tokenExpiresAt} />
-            </Stack>
-            <Stack align="center" direction="row" gap="100">
-              <Button
-                data-testid={IntegrationDetailScreenTestId.Test}
-                icon="pulse"
-                intent="ghost"
-                loading={testIntegration.isPending}
-                onClick={test}
-                size="sm"
-              >
-                {t("integrations.testConnection")}
-              </Button>
-              <Button
-                data-testid={IntegrationDetailScreenTestId.Delete}
-                icon="trash"
-                intent="danger"
-                onClick={() => setConfirmDelete(true)}
-                size="sm"
-              >
-                {t("common.delete")}
-              </Button>
-              <Button
-                data-testid={IntegrationDetailScreenTestId.Save}
-                disabled={!form.canSave(false)}
-                icon="check"
-                intent="primary"
-                loading={updateIntegration.isPending}
-                onClick={save}
-                size="sm"
-              >
-                {t("common.save")}
-              </Button>
-            </Stack>
-          </Stack>
-
-          {testResult && (
-            <Alert
-              data-testid={IntegrationDetailScreenTestId.TestResult}
-              onClose={() => setTestResult(null)}
-              severity={testResult.ok ? "ok" : "error"}
+    <>
+      <DetailLayout
+        actions={
+          <>
+            <Button
+              data-testid={IntegrationDetailScreenTestId.Test}
+              icon="pulse"
+              intent="ghost"
+              loading={testIntegration.isPending}
+              onClick={test}
+              size="sm"
             >
-              {testResult.detail}
-            </Alert>
-          )}
-
-          <Panel header={t("integrations.detailPanel")} padding="200">
-            <Stack gap="150">
-              <SelectField
-                hint={t("integrations.ownerHint")}
-                label={t("integrations.ownerLabel")}
-                onValueChange={moveTo}
-                options={[
-                  { value: PERSONAL, label: t("integrations.ownerPersonal") },
-                  ...companies.map((c) => ({ value: c.id, label: c.name })),
-                ]}
-                value={integration.companyId ?? PERSONAL}
-              />
-              <IntegrationFormFields
-                kindLocked
-                form={form}
-                hasCredentials={integration.hasCredentials}
-              />
-            </Stack>
+              {t("integrations.testConnection")}
+            </Button>
+            <Button
+              data-testid={IntegrationDetailScreenTestId.Delete}
+              icon="trash"
+              intent="danger"
+              onClick={() => setConfirmDelete(true)}
+              size="sm"
+            >
+              {t("common.delete")}
+            </Button>
+            <Button
+              data-testid={IntegrationDetailScreenTestId.Save}
+              disabled={!form.canSave(false)}
+              icon="check"
+              intent="primary"
+              loading={updateIntegration.isPending}
+              onClick={save}
+              size="sm"
+            >
+              {t("common.save")}
+            </Button>
+          </>
+        }
+        breadcrumb={[
+          {
+            label: integration.companyId
+              ? t("companies.integrations.title")
+              : t("settings.accounts.title"),
+            href: backHref,
+          },
+          { label: name },
+        ]}
+        eyebrow={t("integrations.detailHero.eyebrow", { kind: integration.kind })}
+        icon="plug"
+        side={
+          <Panel header={t("integrations.detailHero.ownerPanel")} padding="200">
+            <SelectField
+              hint={t("integrations.ownerHint")}
+              label={t("integrations.ownerLabel")}
+              onValueChange={moveTo}
+              options={[
+                { value: PERSONAL, label: t("integrations.ownerPersonal") },
+                ...companies.map((c) => ({ value: c.id, label: c.name })),
+              ]}
+              value={integration.companyId ?? PERSONAL}
+            />
           </Panel>
-
-          <IntegrationAutonomyPanel integrationId={integration.id} />
-        </Stack>
-      </PageContainer>
-
+        }
+        status={<TokenExpiryLabel tokenExpiresAt={integration.tokenExpiresAt} />}
+        tags={<Tag mono>{integration.kind}</Tag>}
+        title={name}
+      >
+        {testResult && (
+          <Alert
+            data-testid={IntegrationDetailScreenTestId.TestResult}
+            onClose={() => setTestResult(null)}
+            severity={testResult.ok ? "ok" : "error"}
+          >
+            {testResult.detail}
+          </Alert>
+        )}
+        <Panel header={t("integrations.detailPanel")} padding="200">
+          <IntegrationFormFields
+            kindLocked
+            form={form}
+            hasCredentials={integration.hasCredentials}
+          />
+        </Panel>
+        <IntegrationAutonomyPanel integrationId={integration.id} />
+      </DetailLayout>
       {confirmDelete && (
         <ConfirmDeleteDialog
           body={t("integrations.deleteBody", { name })}
@@ -227,6 +210,6 @@ function IntegrationEditor({ integration }: { integration: Integration }) {
           title={t("integrations.deleteTitle")}
         />
       )}
-    </Container>
+    </>
   );
 }

@@ -11,8 +11,11 @@ import { LoadError } from "./LoadError";
 export function QueryError({
   onRetry,
   variant,
+  size,
 }: {
   onRetry?: () => void;
+  /** `inline`: the one-row state for a card body. */
+  size?: "page" | "inline";
   /** `block`: the widget-body error block (bridge widgets). */
   variant?: "card" | "block";
 }) {
@@ -22,6 +25,7 @@ export function QueryError({
       description={t("loadErrorDescription")}
       onRetry={onRetry}
       retryLabel={t("retry")}
+      size={size}
       title={t("loadErrorTitle")}
       variant={variant}
     />

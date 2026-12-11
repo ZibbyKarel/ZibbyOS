@@ -20,3 +20,4 @@ export const Project: Story = {
   args: { variant: "project", title: "checkout-api", titleMeta: "github.com/acme/checkout-api" },
 };
 export const Team: Story = { args: { variant: "team", title: "Platform" } };
+export const Detail: Story = { args: { variant: "detail", title: "code-review" } };

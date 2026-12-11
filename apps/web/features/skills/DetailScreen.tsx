@@ -3,26 +3,19 @@
 import type { Route } from "next";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Alert, Button, type IconName, Markdown, Panel, Tag } from "@zibby/design-system";
+import { DetailLayout } from "../../components/DetailLayout/DetailLayout";
 import {
-  Button,
-  Container,
-  type IconName,
-  Markdown,
-  Panel,
-  Stack,
-  type SubNavLinkComponent,
-  Typography,
-} from "@zibby/design-system";
-import { PageBreadcrumb } from "../../components/layout/PageBreadcrumb";
+  RegistryConnectedPanel,
+  RegistryOriginPanel,
+} from "../registries/components/RegistryDetailSide";
 import { ConfirmDeleteDialog } from "../../components/ConfirmDeleteDialog/ConfirmDeleteDialog";
 import type { Skill, SkillSource } from "@zibby/contracts";
 import { useFormControls, zodResolver } from "@zibby/forms";
 import { z } from "zod";
 import { QueryError } from "../../components/LoadError/QueryError";
 import { QueryLoading } from "../../components/LoadingState/QueryLoading";
-import { PageContainer } from "../../components/PageContainer/PageContainer";
 import { toastBus } from "../../components/Toaster/toastBus";
 import { ExternalSkillSource } from "./components/ExternalSkillSource";
 import { SkillFormFields, type SkillFormValues } from "./components/SkillFormFields";
@@ -112,57 +105,65 @@ function SkillEditor({ skill }: { skill: Skill }) {
   const canSave = form.formState.isValid && !updateSkill.isPending;
 
   return renderForm(
-    <Container padding={["300", "350"]}>
-      <PageContainer>
-        <Stack gap="250">
-          <PageBreadcrumb
-            items={[
-              { label: tk("registries.title"), href: "/system/registries/skills" as Route },
-              { label: name },
-            ]}
-            linkComponent={Link as SubNavLinkComponent}
-          />
-
-          <Stack wrap align="center" direction="row" gap="150" justify="between">
-            <Typography type="h1">{name}</Typography>
-            <Stack align="center" direction="row" gap="100">
-              <Button
-                data-testid={SkillDetailScreenTestId.Delete}
-                icon="trash"
-                intent="danger"
-                onClick={() => setConfirmDelete(true)}
-                size="sm"
-              >
-                {tk("common.delete")}
-              </Button>
-              <Button
-                data-testid={SkillDetailScreenTestId.Save}
-                disabled={!canSave}
-                icon="check"
-                intent="primary"
-                loading={updateSkill.isPending}
-                onClick={() => void submit()}
-                size="sm"
-              >
-                {tk("common.save")}
-              </Button>
-            </Stack>
-          </Stack>
-
-          <Panel header={tf("editTitle")} padding="200">
-            <SkillFormFields
-              categories={categories.map((c) => c.name)}
-              glyph={glyph}
-              initialTab="editor"
-              onGlyphChange={setGlyph}
-              setInstructions={(v) =>
-                form.setValue("instructions", v, { shouldDirty: true, shouldValidate: true })
-              }
+    <>
+      <DetailLayout
+        actions={
+          <>
+            <Button
+              data-testid={SkillDetailScreenTestId.Delete}
+              icon="trash"
+              intent="danger"
+              onClick={() => setConfirmDelete(true)}
+              size="sm"
+            >
+              {tk("common.delete")}
+            </Button>
+            <Button
+              data-testid={SkillDetailScreenTestId.Save}
+              disabled={!canSave}
+              icon="check"
+              intent="primary"
+              loading={updateSkill.isPending}
+              onClick={() => void submit()}
+              size="sm"
+            >
+              {tk("common.save")}
+            </Button>
+          </>
+        }
+        breadcrumb={[
+          { label: tk("registries.title"), href: "/system/registries/skills" as Route },
+          { label: name },
+        ]}
+        description={skill.desc}
+        eyebrow={tk("registries.detail.eyebrowSkill", { origin: tk("registries.detail.local") })}
+        icon={glyph}
+        side={
+          <>
+            <RegistryConnectedPanel id={skill.id} kind="skills" />
+            <RegistryOriginPanel
+              rows={[
+                { label: tk("registries.detail.identifier"), value: skill.id, mono: true },
+                { label: tk("registries.detail.file"), value: skillFile(skill.id), mono: true },
+              ]}
             />
-          </Panel>
-        </Stack>
-      </PageContainer>
-
+          </>
+        }
+        tags={skill.category ? <Tag>{skill.category}</Tag> : undefined}
+        title={name}
+      >
+        <Panel header={tf("editTitle")} padding="200">
+          <SkillFormFields
+            categories={categories.map((c) => c.name)}
+            glyph={glyph}
+            initialTab="editor"
+            onGlyphChange={setGlyph}
+            setInstructions={(v) =>
+              form.setValue("instructions", v, { shouldDirty: true, shouldValidate: true })
+            }
+          />
+        </Panel>
+      </DetailLayout>
       {confirmDelete && (
         <ConfirmDeleteDialog
           body={t("deleteBody", { name, file: skillFile(skill.id) })}
@@ -179,7 +180,7 @@ function SkillEditor({ skill }: { skill: Skill }) {
           title={t("deleteTitle")}
         />
       )}
-    </Container>,
+    </>,
   );
 }
 
@@ -209,55 +210,77 @@ function ExternalSkillView({ skill, source }: { skill: Skill; source: SkillSourc
     );
 
   return (
-    <Container padding={["300", "350"]}>
-      <PageContainer>
-        <Stack gap="250">
-          <PageBreadcrumb
-            items={[
-              { label: tk("registries.title"), href: "/system/registries/skills" as Route },
-              { label: name },
-            ]}
-            linkComponent={Link as SubNavLinkComponent}
-          />
-
-          <Stack wrap align="center" direction="row" gap="150" justify="between">
-            <Typography type="h1">{name}</Typography>
-            <Stack align="center" direction="row" gap="100">
+    <>
+      <DetailLayout
+        actions={
+          <>
+            <Button
+              data-testid={SkillDetailScreenTestId.Uninstall}
+              icon="trash"
+              intent="danger"
+              onClick={() => setUninstalling(true)}
+              size="sm"
+            >
+              {t("uninstall")}
+            </Button>
+            <Button
+              data-testid={SkillDetailScreenTestId.Sync}
+              icon="retry"
+              intent="primary"
+              loading={sync.isPending}
+              onClick={checkForUpdates}
+              size="sm"
+            >
+              {t("sync")}
+            </Button>
+          </>
+        }
+        breadcrumb={[
+          { label: tk("registries.title"), href: "/system/registries/skills" as Route },
+          { label: name },
+        ]}
+        description={skill.desc}
+        eyebrow={tk("registries.detail.eyebrowSkill", {
+          origin: tk("registries.detail.external"),
+        })}
+        icon={(skill.glyph as IconName | undefined) ?? "spark"}
+        side={
+          <>
+            <RegistryConnectedPanel id={skill.id} kind="skills" />
+            <Panel header={tk("registries.detail.source")} padding={["150", "200"]}>
+              <ExternalSkillSource source={source} />
+            </Panel>
+          </>
+        }
+        tags={
+          <>
+            <Tag mono>{source.url}</Tag>
+            <Tag icon="lock">{tk("registries.detail.readOnly")}</Tag>
+          </>
+        }
+        title={name}
+      >
+        <Alert severity="info">{t("readOnly")}</Alert>
+        {source.latestSha && source.latestSha !== source.sha ? (
+          <Alert
+            actions={
               <Button
-                data-testid={SkillDetailScreenTestId.Uninstall}
-                icon="trash"
-                intent="danger"
-                onClick={() => setUninstalling(true)}
-                size="sm"
-              >
-                {t("uninstall")}
-              </Button>
-              <Button
-                data-testid={SkillDetailScreenTestId.Sync}
-                icon="retry"
-                intent="primary"
+                intent="secondary"
                 loading={sync.isPending}
                 onClick={checkForUpdates}
                 size="sm"
               >
                 {t("sync")}
               </Button>
-            </Stack>
-          </Stack>
-
-          <Panel header={source.url} padding="200">
-            <Stack gap="200">
-              <ExternalSkillSource source={source} />
-              <Typography size="sm" type="note" variant="secondary">
-                {t("readOnly")}
-              </Typography>
-              {skill.desc && <Typography type="note">{skill.desc}</Typography>}
-              <Markdown source={skill.instructions} />
-            </Stack>
-          </Panel>
-        </Stack>
-      </PageContainer>
-
+            }
+            severity="info"
+            title={t("updateAvailable")}
+          />
+        ) : null}
+        <Panel header={skillFile(skill.id)} padding="200">
+          <Markdown source={skill.instructions} />
+        </Panel>
+      </DetailLayout>
       {uninstalling && (
         <UninstallExternalSkillDialog
           name={name}
@@ -266,6 +289,6 @@ function ExternalSkillView({ skill, source }: { skill: Skill; source: SkillSourc
           skillId={skill.id}
         />
       )}
-    </Container>
+    </>
   );
 }

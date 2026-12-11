@@ -19,17 +19,43 @@ describe("Toaster (43) — surfaces mutation errors", () => {
     render(<Toaster />);
     act(() => toastBus.emit());
     expect(screen.getByText(ERROR_CS)).toBeInTheDocument();
-    // The toast's only button is the alert's close (X).
-    await userEvent.click(screen.getByRole("button"));
+    await userEvent.click(screen.getByRole("button", { name: cs.common.close }));
     expect(screen.queryByText(ERROR_CS)).not.toBeInTheDocument();
   });
 
-  it("is anchored top-right, not bottom", () => {
+  it("is anchored bottom-centre", () => {
     render(<Toaster />);
     act(() => toastBus.emit());
     const root = screen.getByTestId(ToasterTestId.Root);
-    expect(root.style.top).toBe("1rem");
-    expect(root.style.bottom).toBe("");
+    expect(root.style.bottom).toBe("1rem");
+    expect(root.style.left).toBe("50%");
+    expect(root.style.top).toBe("");
+  });
+
+  it("errors are alerts, success toasts are status pills; at most three stay visible", () => {
+    render(<Toaster />);
+    act(() => toastBus.emit());
+    expect(screen.getByRole("alert")).toHaveTextContent(ERROR_CS);
+    act(() => toastBus.emit({ severity: "ok", message: "Saved" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Saved");
+    act(() => {
+      toastBus.emit({ message: "a" });
+      toastBus.emit({ message: "b" });
+    });
+    expect(screen.queryByText(ERROR_CS)).not.toBeInTheDocument();
+    expect(screen.getByText("b")).toBeInTheDocument();
+  });
+
+  it("an evicted toast does not come back when a newer one closes", async () => {
+    render(<Toaster />);
+    act(() => {
+      for (const m of ["one", "two", "three", "four"]) toastBus.emit({ message: m });
+    });
+    expect(screen.queryByText("one")).not.toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("button", { name: cs.common.close })[0]!);
+    expect(screen.queryByText("one")).not.toBeInTheDocument();
+    expect(screen.queryByText("two")).not.toBeInTheDocument();
+    expect(screen.getByText("four")).toBeInTheDocument();
   });
 
   it("a 401 mutation error shows the operator-token message, anything else the generic one", () => {
@@ -45,9 +71,10 @@ describe("Toaster (43) — surfaces mutation errors", () => {
     act(() => emitMutationError({ status: 400, body: { traceId: "t0" } }));
     expect(screen.queryByText(cs.activityLog.showInLog)).not.toBeInTheDocument();
     act(() => emitMutationError({ status: 500, body: { traceId: "t 1" } }));
-    expect(screen.getByText(cs.activityLog.showInLog)).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /t 1/ })).toHaveAttribute(
       "href",
       "/activity/log?error=t%201",
     );
+    expect(screen.getByRole("link", { name: /t 1/ })).toHaveTextContent(cs.activityLog.showInLog);
   });
 });

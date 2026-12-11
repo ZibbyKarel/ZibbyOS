@@ -83,4 +83,9 @@ describe("IconTile", () => {
     expect(screen.queryByTestId(IconTileTestId.Image)).toBeNull();
     expect(screen.getByTestId(IconTestId.Root)).toBeInTheDocument();
   });
+
+  it("tints the tile with a state tone", () => {
+    render(<IconTile glyph="warn" tone="bad" />);
+    expect(screen.getByTestId(IconTileTestId.Root).className).toContain("text-bad");
+  });
 });

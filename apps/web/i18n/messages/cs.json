@@ -914,7 +914,11 @@
     "tokenExpired": "token vypršel",
     "ownerLabel": "Vlastník",
     "ownerPersonal": "Osobní (ty)",
-    "ownerHint": "Přesuň účet k firmě nebo mezi své osobní účty."
+    "ownerHint": "Přesuň účet k firmě nebo mezi své osobní účty.",
+    "detailHero": {
+      "eyebrow": "Integrační účet · {kind}",
+      "ownerPanel": "Vlastník"
+    }
   },
   "autonomyLevel": {
     "manual": "Ručně",
@@ -3032,7 +3036,9 @@
       "approvalsLinkCount": "Fronta · {count} čeká",
       "noMatchTitle": "Žádná automatizace nevyhovuje",
       "noMatchBody": "Zkus jiné hledání nebo filtr."
-    }
+    },
+    "detailEyebrow": "Automatizace · {kind}",
+    "detailsPanel": "Podrobnosti"
   },
   "hooks": {
     "title": "Hooky",
@@ -3926,7 +3932,11 @@
     "inventory": "Inventář stroje",
     "gateSection": {
       "global": "Přehled pravidel"
-    }
+    },
+    "emptyHint": "Zkus kratší výraz nebo jiný název.",
+    "hintSelect": "vybrat",
+    "hintOpen": "otevřít",
+    "hintClose": "zavřít"
   },
   "registries": {
     "title": "Globální knihovny",
@@ -4001,6 +4011,23 @@
         "mcp": "Hledat MCP servery",
         "agents": "Hledat agenty"
       }
+    },
+    "detail": {
+      "departments": "Oddělení",
+      "nowhere": "Zatím nikde",
+      "origin": "Původ",
+      "identifier": "Identifikátor",
+      "file": "Soubor",
+      "source": "Zdroj",
+      "local": "Lokální",
+      "external": "Externí",
+      "readOnly": "Jen pro čtení",
+      "eyebrowSkill": "Skill · {origin}",
+      "eyebrowMcp": "MCP server · {transport}",
+      "eyebrowHook": "Hook · {event}",
+      "eyebrowCommand": "Příkaz",
+      "timeout": "timeout {seconds} s",
+      "matcher": "na: {matcher}"
     }
   },
   "notifications": {
@@ -4017,7 +4044,11 @@
     "healthActionFailed": "Akce se nezdařila.",
     "tokenExpiring": "{name} — token vyprší za {days, plural, one {# den} few {# dny} other {# dní}}",
     "tokenExpired": "{name} — token vypršel",
-    "tokenAction": "Otevři integraci a aktualizuj token."
+    "tokenAction": "Otevři integraci a aktualizuj token.",
+    "unread": "{count, plural, one {# nepřečtená} few {# nepřečtené} other {# nepřečtených}}",
+    "groupProjects": "Nedostupné projekty",
+    "groupTokens": "Tokeny integrací",
+    "groupRuns": "Chybné běhy"
   },
   "inboxPage": {
     "conversation": {

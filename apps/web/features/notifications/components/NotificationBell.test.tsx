@@ -159,14 +159,14 @@ describe("NotificationBell", () => {
     );
   });
 
-  it("with only health rows: no empty state and no mark-all footer", () => {
+  it("with only health rows: no empty state and a disabled mark-all footer", () => {
     open = true;
     notifications = [];
     health = [downStatus];
     render(<NotificationBell />);
     expect(screen.getAllByTestId(NotificationBellTestId.HealthItem)).toHaveLength(1);
     expect(screen.queryByText("Vše přečteno")).not.toBeInTheDocument();
-    expect(screen.queryByTestId(NotificationBellTestId.MarkAllRead)).not.toBeInTheDocument();
+    expect(screen.getByTestId(NotificationBellTestId.MarkAllRead)).toBeDisabled();
   });
 
   it("with runs and health rows, mark-all still sends an empty body", () => {
@@ -228,7 +228,7 @@ describe("NotificationBell", () => {
     expect(second).toBeDisabled();
   });
 
-  it("lists expiring tokens on top, soonest first, with no mark-read, linking to the integration", () => {
+  it("lists expiring tokens soonest first, with no mark-read, linking to the integration", () => {
     open = true;
     integrations = [
       tokenIntegration("far", 40),

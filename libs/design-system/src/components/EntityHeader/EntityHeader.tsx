@@ -7,10 +7,10 @@ export enum EntityHeaderTestId {
   Aside = "entity-header-aside",
 }
 
-export type EntityHeaderVariant = "company" | "project" | "team";
+export type EntityHeaderVariant = "company" | "project" | "team" | "detail";
 
 export interface EntityHeaderProps {
-  /** `company` = editorial (huge title, warm glow), `project` = operational, `team` = knowledge. */
+  /** `company` = editorial (huge title, warm glow), `project` = operational, `team` = knowledge, `detail` = registry / settings detail page (22px title, no side padding). */
   variant: EntityHeaderVariant;
   /** Logo / icon tile on the left. */
   mark: ReactNode;
@@ -36,6 +36,7 @@ const pad: Record<EntityHeaderVariant, string> = {
     "gap-[28px] px-[28px] pt-[36px] pb-[30px] bg-[radial-gradient(90%_160%_at_0%_0%,color-mix(in_srgb,var(--color-accent)_7%,transparent),transparent_60%)]",
   project: "gap-[22px] px-[28px] pt-[20px] pb-[18px]",
   team: "gap-[22px] px-[28px] pt-[24px] pb-[20px]",
+  detail: "gap-[16px] px-0 pt-[22px] pb-[18px]",
 };
 
 /** Identity header shared by Company / Project / Team (design `.hx`): one grid, three silhouettes. */
@@ -76,7 +77,9 @@ export function EntityHeader({
             "m-0 flex flex-wrap items-baseline gap-[10px] font-sans",
             variant === "company"
               ? "text-[42px] leading-[1.05] font-medium tracking-[-0.045em]"
-              : "text-[26px] font-semibold tracking-[-0.03em]",
+              : variant === "detail"
+                ? "text-[22px] leading-[1.25] font-semibold tracking-[-0.02em]"
+                : "text-[26px] font-semibold tracking-[-0.03em]",
           )}
           data-testid={EntityHeaderTestId.Title}
         >

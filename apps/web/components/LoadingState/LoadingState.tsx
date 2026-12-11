@@ -1,40 +1,38 @@
-import { Card, Container, Progress, Stack, Typography } from "@zibby/design-system";
+import { EmptyState, WidgetSkeleton } from "@zibby/design-system";
 
 export enum LoadingStateTestId {
   Root = "loading-state",
-  Label = "loading-state-label",
-  Bar = "loading-state-bar",
 }
 
 export interface LoadingStateProps {
-  /** Quiet "Loading…" label. */
+  /** Accessible "Loading…" label (visible only in the inline size). */
   label: string;
+  /** `page` (default): row skeleton with `role=status`. `inline`: 12px spinner + label in one row. */
+  size?: "page" | "inline";
 }
 
 /**
- * The loading twin of {@link EmptyState} / {@link LoadError} — a quiet placeholder shown
- * while a list query is still pending, so a cold load never flashes the empty state's
- * "create your first…" before the data arrives. A mono uppercase status line over an
- * indeterminate ink bar — the ZibbyOS loading language (DS.md §1.2/§6: no glow, no blur).
+ * The loading twin of {@link EmptyState} / {@link LoadError} — shown while a list query is
+ * still pending, so a cold load never flashes the empty state's "create your first…" before
+ * the data arrives. Page size is a pulsing row skeleton (off under reduced motion).
  */
-export function LoadingState({ label }: LoadingStateProps) {
+export function LoadingState({ label, size = "page" }: LoadingStateProps) {
+  if (size === "inline") {
+    return (
+      <EmptyState
+        aria-live="polite"
+        data-testid={LoadingStateTestId.Root}
+        role="status"
+        size="inline"
+        title={label}
+        tone="busy"
+      />
+    );
+  }
+  // ponytail: the generic "lines" silhouette stands in for per-screen skeletons; add a shape when a screen needs its own.
   return (
-    <Card background="panel" borderStyle="dashed" data-testid={LoadingStateTestId.Root}>
-      <Container padding={["500", "300"]} textAlign="center">
-        <Stack align="center" gap="150" role="status">
-          <Typography
-            mono
-            data-testid={LoadingStateTestId.Label}
-            type="labelSm"
-            variant="secondary"
-          >
-            {label}
-          </Typography>
-          <Container maxWidth="160px" width="100%">
-            <Progress indeterminate data-testid={LoadingStateTestId.Bar} height="25" />
-          </Container>
-        </Stack>
-      </Container>
-    </Card>
+    <div data-testid={LoadingStateTestId.Root}>
+      <WidgetSkeleton kind="lines" label={label} />
+    </div>
   );
 }

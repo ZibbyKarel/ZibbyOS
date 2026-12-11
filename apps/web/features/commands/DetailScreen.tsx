@@ -3,24 +3,19 @@
 import type { Route } from "next";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Button, Panel, Tag, Typography } from "@zibby/design-system";
+import { DetailLayout } from "../../components/DetailLayout/DetailLayout";
 import {
-  Button,
-  Container,
-  Panel,
-  Stack,
-  type SubNavLinkComponent,
-  Typography,
-} from "@zibby/design-system";
-import { PageBreadcrumb } from "../../components/layout/PageBreadcrumb";
+  RegistryConnectedPanel,
+  RegistryOriginPanel,
+} from "../registries/components/RegistryDetailSide";
 import { ConfirmDeleteDialog } from "../../components/ConfirmDeleteDialog/ConfirmDeleteDialog";
 import type { Command } from "@zibby/contracts";
 import { useFormControls, zodResolver } from "@zibby/forms";
 import { z } from "zod";
 import { QueryError } from "../../components/LoadError/QueryError";
 import { QueryLoading } from "../../components/LoadingState/QueryLoading";
-import { PageContainer } from "../../components/PageContainer/PageContainer";
 import { parseTools } from "./components/AddCommandModal/AddCommandModal";
 import { CommandFormFields, type CommandFormValues } from "./components/CommandFormFields";
 import { useDeleteCommandMutation, useUpdateCommandMutation } from "./mutations";
@@ -105,49 +100,66 @@ function CommandEditor({ command }: { command: Command }) {
   const name = `/${command.id}`;
 
   return renderForm(
-    <Container padding={["300", "350"]}>
-      <PageContainer>
-        <Stack gap="250">
-          <PageBreadcrumb
-            items={[
-              { label: tk("registries.title"), href: "/system/registries/commands" as Route },
-              { label: name },
-            ]}
-            linkComponent={Link as SubNavLinkComponent}
-          />
-
-          <Stack wrap align="center" direction="row" gap="150" justify="between">
-            <Typography type="h1">{name}</Typography>
-            <Stack align="center" direction="row" gap="100">
-              <Button
-                data-testid={CommandDetailScreenTestId.Delete}
-                icon="trash"
-                intent="danger"
-                onClick={() => setConfirmDelete(true)}
-                size="sm"
-              >
-                {tk("common.delete")}
-              </Button>
-              <Button
-                data-testid={CommandDetailScreenTestId.Save}
-                disabled={!canSave}
-                icon="check"
-                intent="primary"
-                loading={updateCommand.isPending}
-                onClick={() => void submit()}
-                size="sm"
-              >
-                {tk("common.save")}
-              </Button>
-            </Stack>
-          </Stack>
-
-          <Panel header={tf("editTitle")} padding="200">
-            <CommandFormFields idLocked />
-          </Panel>
-        </Stack>
-      </PageContainer>
-
+    <>
+      <DetailLayout
+        actions={
+          <>
+            <Button
+              data-testid={CommandDetailScreenTestId.Delete}
+              icon="trash"
+              intent="danger"
+              onClick={() => setConfirmDelete(true)}
+              size="sm"
+            >
+              {tk("common.delete")}
+            </Button>
+            <Button
+              data-testid={CommandDetailScreenTestId.Save}
+              disabled={!canSave}
+              icon="check"
+              intent="primary"
+              loading={updateCommand.isPending}
+              onClick={() => void submit()}
+              size="sm"
+            >
+              {tk("common.save")}
+            </Button>
+          </>
+        }
+        breadcrumb={[
+          { label: tk("registries.title"), href: "/system/registries/commands" as Route },
+          { label: name },
+        ]}
+        description={command.description}
+        eyebrow={tk("registries.detail.eyebrowCommand")}
+        icon="terminal"
+        side={
+          <>
+            <RegistryConnectedPanel id={command.id} kind="commands" />
+            <RegistryOriginPanel
+              rows={[
+                { label: tk("registries.detail.identifier"), value: command.id, mono: true },
+                { label: tk("registries.detail.file"), value: `${command.id}.md`, mono: true },
+              ]}
+            />
+          </>
+        }
+        tags={
+          <>
+            {command["argument-hint"] ? <Tag mono>{command["argument-hint"]}</Tag> : null}
+            <Tag mono>{`${command.id}.md`}</Tag>
+          </>
+        }
+        title={
+          <Typography mono as="span" type="h2">
+            {name}
+          </Typography>
+        }
+      >
+        <Panel header={tf("editTitle")} padding="200">
+          <CommandFormFields idLocked />
+        </Panel>
+      </DetailLayout>
       {confirmDelete && (
         <ConfirmDeleteDialog
           body={t("deleteBody", { id: command.id })}
@@ -164,6 +176,6 @@ function CommandEditor({ command }: { command: Command }) {
           title={t("deleteTitle")}
         />
       )}
-    </Container>,
+    </>,
   );
 }

@@ -1,4 +1,4 @@
-import { Button, Card, Container, Icon, Stack, Typography } from "@zibby/design-system";
+import { Button, EmptyState, Stack, Typography } from "@zibby/design-system";
 
 export enum LoadErrorTestId {
   Root = "load-error",
@@ -12,11 +12,16 @@ export interface LoadErrorProps {
   /** When both are set, a retry button is shown (typically the query's `refetch`). */
   retryLabel?: string;
   onRetry?: () => void;
-  /** `block`: rose-tinted inline block (alert icon, title, optional mono code, retry + detail buttons) for widget bodies. */
+  /**
+   * `card`: the full page / panel state. `block`: the one-row inline state for widget and
+   * card bodies (rose dot + sentence + small retry) — same as `size="inline"`.
+   */
   variant?: "card" | "block";
-  /** Mono error line under the title (`block` only), e.g. `GET /api/budgets · 502`. */
+  /** `inline` renders the one-row state; wins over `variant`. */
+  size?: "page" | "inline";
+  /** Mono error line under the title (`card` only), e.g. `GET /api/budgets · 502`. */
   code?: string;
-  /** Shows a ghost "detail" button next to retry (`block` only). */
+  /** Shows a ghost "detail" button next to retry. */
   detailLabel?: string;
   onDetail?: () => void;
 }
@@ -33,84 +38,59 @@ export function LoadError({
   retryLabel,
   onRetry,
   variant = "card",
+  size,
   code,
   detailLabel,
   onDetail,
 }: LoadErrorProps) {
-  if (variant === "block") {
-    return (
-      <Container padding={["75", "150"]}>
-        <Card data-testid={LoadErrorTestId.Root} role="alert" tone="error">
-          <Container padding="150">
-            <Stack align="start" direction="row" gap="150">
-              <Icon name="warn" size="md" tone="bad" />
-              <Stack gap="75">
-                <Typography type="label" variant="primary" weight="medium">
-                  {title}
-                </Typography>
-                {code ? (
-                  <Typography mono type="micro" variant="tertiary">
-                    {code}
-                  </Typography>
-                ) : null}
-                <Typography type="bodySm" variant="secondary">
-                  {description}
-                </Typography>
-                <Stack direction="row" gap="100">
-                  {retryLabel && onRetry ? (
-                    <Button
-                      data-testid={LoadErrorTestId.Retry}
-                      icon="retry"
-                      intent="secondary"
-                      onClick={onRetry}
-                      size="sm"
-                    >
-                      {retryLabel}
-                    </Button>
-                  ) : null}
-                  {detailLabel && onDetail ? (
-                    <Button
-                      data-testid={LoadErrorTestId.Detail}
-                      intent="ghost"
-                      onClick={onDetail}
-                      size="sm"
-                    >
-                      {detailLabel}
-                    </Button>
-                  ) : null}
-                </Stack>
-              </Stack>
-            </Stack>
-          </Container>
-        </Card>
-      </Container>
-    );
-  }
-  return (
-    <Card background="panel" borderStyle="dashed" data-testid={LoadErrorTestId.Root}>
-      <Container padding={["500", "300"]} textAlign="center">
-        <Stack align="center" gap="150">
-          <Icon name="warn" size="xl" tone="warn" />
-          <Typography size="3xl" type="title" weight="semibold">
-            {title}
+  const inline = size ? size === "inline" : variant === "block";
+  const retry =
+    retryLabel && onRetry ? (
+      <Button
+        data-testid={LoadErrorTestId.Retry}
+        icon="retry"
+        intent={inline ? "ghost" : "primary"}
+        onClick={onRetry}
+        size={inline ? "sm" : undefined}
+      >
+        {retryLabel}
+      </Button>
+    ) : null;
+  const detail =
+    detailLabel && onDetail ? (
+      <Button
+        data-testid={LoadErrorTestId.Detail}
+        intent="ghost"
+        onClick={onDetail}
+        size={inline ? "sm" : undefined}
+      >
+        {detailLabel}
+      </Button>
+    ) : null;
+  const actions =
+    retry || detail || (code && !inline) ? (
+      <Stack align="center" gap="100">
+        {code && !inline ? (
+          <Typography mono type="micro" variant="tertiary">
+            {code}
           </Typography>
-          <Container maxWidth="28rem">
-            <Typography mono leading="relaxed" size="base" type="note" variant="secondary">
-              {description}
-            </Typography>
-          </Container>
-          {retryLabel && onRetry && (
-            <Button
-              data-testid={LoadErrorTestId.Retry}
-              icon="retry"
-              intent="primary"
-              onClick={onRetry}
-            >
-              {retryLabel}
-            </Button>
-          )}
+        ) : null}
+        <Stack direction="row" gap="100">
+          {retry}
+          {detail}
         </Stack>
-      </Container>
-    </Card>
+      </Stack>
+    ) : undefined;
+  return (
+    <EmptyState
+      action={actions}
+      body={description}
+      data-testid={LoadErrorTestId.Root}
+      icon="warn"
+      role="alert"
+      size={inline ? "inline" : "page"}
+      title={title}
+      tone="error"
+    />
   );
 }

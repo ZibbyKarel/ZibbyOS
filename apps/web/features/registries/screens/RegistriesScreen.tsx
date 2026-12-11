@@ -56,6 +56,7 @@ import { useSkillCategoriesQuery, useSkillsQuery } from "../../skills/queries";
 import { useUpdateMarketplaceMutation } from "../../marketplaces/mutations";
 import { useMarketplaceSkillsQuery, useMarketplacesQuery } from "../../marketplaces/queries";
 import { useRegistryBindingsQuery } from "../queries";
+import { DEPARTMENT_TAB } from "../components/RegistryDetailSide";
 import { type RegistryKindParam, registryHref } from "../registryKinds";
 import { useUrlSearch } from "../../useUrlParam";
 
@@ -77,15 +78,6 @@ export interface RegistriesScreenProps {
    *  closing it without creating anything returns to the plain list route. */
   openCreateOnMount?: boolean;
 }
-
-/** The department tab a registry kind's "Bound in" tag links to (D-011/O-09) —
- *  `commands` has no dedicated department tab, so its tags render unlinked. */
-const DEPARTMENT_TAB: Partial<Record<RegistryKindParam, string>> = {
-  agents: "team",
-  skills: "skills",
-  mcp: "integrations",
-  hooks: "hooks",
-};
 
 /** The card footer for an item bound in departments, or none — an empty footer would still draw its divider. */
 function boundIn(kind: RegistryKindParam, departmentIds?: DepartmentId[]) {

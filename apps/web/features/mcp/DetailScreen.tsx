@@ -3,22 +3,17 @@
 import type { Route } from "next";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Button, Panel, Stack, StatusDot, Tag, Typography } from "@zibby/design-system";
+import { DetailLayout } from "../../components/DetailLayout/DetailLayout";
 import {
-  Button,
-  Container,
-  Panel,
-  Stack,
-  type SubNavLinkComponent,
-  Typography,
-} from "@zibby/design-system";
-import { PageBreadcrumb } from "../../components/layout/PageBreadcrumb";
+  RegistryConnectedPanel,
+  RegistryOriginPanel,
+} from "../registries/components/RegistryDetailSide";
 import { ConfirmDeleteDialog } from "../../components/ConfirmDeleteDialog/ConfirmDeleteDialog";
 import type { McpServer } from "@zibby/contracts";
 import { QueryError } from "../../components/LoadError/QueryError";
 import { QueryLoading } from "../../components/LoadingState/QueryLoading";
-import { PageContainer } from "../../components/PageContainer/PageContainer";
 import { McpServerFormFields, useMcpFormState } from "./components/McpServerFormFields";
 import {
   useDeleteMcpServerMutation,
@@ -78,49 +73,75 @@ function McpServerEditor({ server }: { server: McpServer }) {
   };
 
   return (
-    <Container padding={["300", "350"]}>
-      <PageContainer>
-        <Stack gap="250">
-          <PageBreadcrumb
-            items={[
-              { label: t("registries.title"), href: "/system/registries/mcp" as Route },
-              { label: name },
-            ]}
-            linkComponent={Link as SubNavLinkComponent}
-          />
-
-          <Stack wrap align="center" direction="row" gap="150" justify="between">
-            <Typography type="h1">{name}</Typography>
-            <Stack align="center" direction="row" gap="100">
-              <Button
-                data-testid={McpDetailScreenTestId.Delete}
-                icon="trash"
-                intent="danger"
-                onClick={() => setConfirmDelete(true)}
-                size="sm"
-              >
-                {t("common.delete")}
-              </Button>
-              <Button
-                data-testid={McpDetailScreenTestId.Save}
-                disabled={!form.canSave(false)}
-                icon="check"
-                intent="primary"
-                loading={updateServer.isPending}
-                onClick={save}
-                size="sm"
-              >
-                {t("common.save")}
-              </Button>
-            </Stack>
+    <>
+      <DetailLayout
+        actions={
+          <>
+            <Button
+              data-testid={McpDetailScreenTestId.Delete}
+              icon="trash"
+              intent="danger"
+              onClick={() => setConfirmDelete(true)}
+              size="sm"
+            >
+              {t("common.delete")}
+            </Button>
+            <Button
+              data-testid={McpDetailScreenTestId.Save}
+              disabled={!form.canSave(false)}
+              icon="check"
+              intent="primary"
+              loading={updateServer.isPending}
+              onClick={save}
+              size="sm"
+            >
+              {t("common.save")}
+            </Button>
+          </>
+        }
+        breadcrumb={[
+          { label: t("registries.title"), href: "/system/registries/mcp" as Route },
+          { label: name },
+        ]}
+        description={server.desc}
+        eyebrow={t("registries.detail.eyebrowMcp", { transport: server.type })}
+        icon="server"
+        side={
+          <>
+            <RegistryConnectedPanel id={server.id} kind="mcp" />
+            <RegistryOriginPanel
+              rows={[
+                { label: t("registries.detail.identifier"), value: server.id, mono: true },
+                ...(server.command
+                  ? [{ label: t("mcp.commandLabel"), value: server.command, mono: true }]
+                  : []),
+                ...(server.url
+                  ? [{ label: t("mcp.urlLabel"), value: server.url, mono: true }]
+                  : []),
+              ]}
+            />
+          </>
+        }
+        status={
+          <Stack align="center" direction="row" gap="75">
+            <StatusDot tone={server.enabled ? "done" : "idle"} />
+            <Typography type="bodySm" variant="secondary">
+              {server.enabled ? t("registries.status.enabled") : t("registries.status.disabled")}
+            </Typography>
           </Stack>
-
-          <Panel header={t("mcp.detailPanel")} padding="200">
-            <McpServerFormFields idLocked form={form} hasCredentials={server.hasCredentials} />
-          </Panel>
-        </Stack>
-      </PageContainer>
-
+        }
+        tags={
+          <>
+            <Tag mono>{server.type}</Tag>
+            {server.command ? <Tag mono>{server.command}</Tag> : null}
+          </>
+        }
+        title={name}
+      >
+        <Panel header={t("mcp.detailPanel")} padding="200">
+          <McpServerFormFields idLocked form={form} hasCredentials={server.hasCredentials} />
+        </Panel>
+      </DetailLayout>
       {confirmDelete && (
         <ConfirmDeleteDialog
           body={t("mcp.deleteBody", { name })}
@@ -137,6 +158,6 @@ function McpServerEditor({ server }: { server: McpServer }) {
           title={t("mcp.deleteTitle")}
         />
       )}
-    </Container>
+    </>
   );
 }

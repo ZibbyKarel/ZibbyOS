@@ -554,7 +554,7 @@ export { Legend, LegendTestId } from "./components/Legend/Legend";
 export type { LegendItem, LegendProps } from "./components/Legend/Legend";
 
 export { EmptyState, EmptyStateTestId } from "./components/EmptyState/EmptyState";
-export type { EmptyStateProps } from "./components/EmptyState/EmptyState";
+export type { EmptyStateProps, EmptyStateTone } from "./components/EmptyState/EmptyState";
 
 // ---------------------------------------------------------------------------
 // Shell components + Splash (ZA-06)
@@ -934,7 +934,9 @@ export type {
   ZibbyHistoryPanelProps,
 } from "./components/ZibbyHistoryPanel/ZibbyHistoryPanel";
 export { ZibbyToast, ZibbyToastTestId } from "./components/ZibbyToast/ZibbyToast";
-export type { ZibbyToastProps } from "./components/ZibbyToast/ZibbyToast";
+export type { ZibbyToastProps, ZibbyToastTone } from "./components/ZibbyToast/ZibbyToast";
+export { NoticeRow, NoticeRowTestId } from "./components/NoticeRow/NoticeRow";
+export type { NoticeRowProps, NoticeRowTone } from "./components/NoticeRow/NoticeRow";
 
 export { SectionTrack, SectionTrackTestId } from "./components/SectionTrack/SectionTrack";
 export type { SectionTrackItem, SectionTrackProps } from "./components/SectionTrack/SectionTrack";

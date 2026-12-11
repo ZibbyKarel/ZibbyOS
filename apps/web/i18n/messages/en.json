@@ -914,7 +914,11 @@
     "tokenExpired": "token expired",
     "ownerLabel": "Owner",
     "ownerPersonal": "Personal (you)",
-    "ownerHint": "Move the account to a company or to your personal accounts."
+    "ownerHint": "Move the account to a company or to your personal accounts.",
+    "detailHero": {
+      "eyebrow": "Integration account · {kind}",
+      "ownerPanel": "Owner"
+    }
   },
   "autonomyLevel": {
     "manual": "Manual",
@@ -3032,7 +3036,9 @@
       "approvalsLinkCount": "Queue · {count} waiting",
       "noMatchTitle": "No automation matches",
       "noMatchBody": "Try a different search or filter."
-    }
+    },
+    "detailEyebrow": "Automation · {kind}",
+    "detailsPanel": "Details"
   },
   "hooks": {
     "title": "Hooks",
@@ -3926,7 +3932,11 @@
     "inventory": "Machine inventory",
     "gateSection": {
       "global": "Rules overview"
-    }
+    },
+    "emptyHint": "Try a shorter term or a different name.",
+    "hintSelect": "select",
+    "hintOpen": "open",
+    "hintClose": "close"
   },
   "registries": {
     "title": "Global libraries",
@@ -4001,6 +4011,23 @@
         "mcp": "Search MCP servers",
         "agents": "Search agents"
       }
+    },
+    "detail": {
+      "departments": "Departments",
+      "nowhere": "Nowhere yet",
+      "origin": "Origin",
+      "identifier": "Identifier",
+      "file": "File",
+      "source": "Source",
+      "local": "Local",
+      "external": "External",
+      "readOnly": "Read only",
+      "eyebrowSkill": "Skill · {origin}",
+      "eyebrowMcp": "MCP server · {transport}",
+      "eyebrowHook": "Hook · {event}",
+      "eyebrowCommand": "Command",
+      "timeout": "timeout {seconds} s",
+      "matcher": "on: {matcher}"
     }
   },
   "notifications": {
@@ -4017,7 +4044,11 @@
     "healthActionFailed": "The action failed.",
     "tokenExpiring": "{name} — token expires in {days, plural, one {# day} other {# days}}",
     "tokenExpired": "{name} — token expired",
-    "tokenAction": "Open the integration and update the token."
+    "tokenAction": "Open the integration and update the token.",
+    "unread": "{count} unread",
+    "groupProjects": "Unreachable projects",
+    "groupTokens": "Integration tokens",
+    "groupRuns": "Failed runs"
   },
   "inboxPage": {
     "conversation": {

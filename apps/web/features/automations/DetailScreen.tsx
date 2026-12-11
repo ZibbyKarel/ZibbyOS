@@ -1,30 +1,31 @@
 "use client";
 
-import { useState } from "react";
-import { useTranslations } from "next-intl";
-import Link from "next/link";
+import { useMemo, useState } from "react";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import {
+  Alert,
   Button,
-  Card,
-  Container,
+  DetailTable,
   EngineBadge,
-  Icon,
   IconTile,
   MarkdownEditor,
   Panel,
   Stack,
-  type SubNavLinkComponent,
+  StatusDot,
+  Tag,
   TextAreaField,
   TextInputField,
   Typography,
 } from "@zibby/design-system";
-import { PageBreadcrumb } from "../../components/layout/PageBreadcrumb";
+import { DetailLayout } from "../../components/DetailLayout/DetailLayout";
+import { SCHEDULE_TIME_ZONE, nextRuns, relativeLabel } from "./schedule";
+import { useNow } from "../../hooks/useNow";
+import { useCronLabel } from "./useCronLabel";
 import { ConfirmDeleteDialog } from "../../components/ConfirmDeleteDialog/ConfirmDeleteDialog";
 import { type AiEngine, type Automation, automationTakesPrompt } from "@zibby/contracts";
 import { QueryError } from "../../components/LoadError/QueryError";
 import { QueryLoading } from "../../components/LoadingState/QueryLoading";
-import { PageContainer } from "../../components/PageContainer/PageContainer";
 import { AutomationFormFields, useAutomationFormState } from "./components/AutomationFormFields";
 import { AutomationEngineFields } from "./components/AutomationEngineFields";
 import { useNewTask } from "../tasks";
@@ -48,6 +49,9 @@ export enum AutomationDetailScreenTestId {
   Name = "automation-detail-name",
   Description = "automation-detail-description",
 }
+
+/** How many upcoming cron fires the "next runs" card lists. */
+const NEXT_RUNS = 7;
 
 export interface AutomationDetailScreenProps {
   automationId: string;
@@ -81,6 +85,10 @@ export function DetailScreen({ automationId }: AutomationDetailScreenProps) {
 function AutomationEditor({ automation }: { automation: Automation }) {
   const t = useTranslations("automations");
   const tk = useTranslations();
+  const format = useFormatter();
+  const locale = useLocale();
+  const cronLabel = useCronLabel();
+  const now = useNow(60_000);
   const router = useRouter();
   const updateAutomation = useUpdateAutomationMutation();
   const deleteAutomation = useDeleteAutomationMutation();
@@ -167,142 +175,177 @@ function AutomationEditor({ automation }: { automation: Automation }) {
     });
   };
 
+  const triggerKind =
+    automation.trigger.type === "cron"
+      ? t("triggerCron")
+      : automation.trigger.type === "event"
+        ? t("triggerEvent")
+        : t("triggerSignal");
+  const cronExpr = automation.trigger.type === "cron" ? automation.trigger.expr : undefined;
+  const upcoming = useMemo(
+    () => (cronExpr ? nextRuns(cronExpr, new Date(now), NEXT_RUNS) : []),
+    [cronExpr, now],
+  );
+
   return (
-    <Container padding={["300", "350"]}>
-      <PageContainer>
-        <Stack gap="250">
-          <PageBreadcrumb
-            items={[{ label: t("title"), href: "/work/automations" }, { label: name }]}
-            linkComponent={Link as SubNavLinkComponent}
-          />
-
-          <Stack wrap align="center" direction="row" gap="150" justify="between">
-            <Stack align="center" direction="row" gap="150">
-              <EngineBadge {...engineBadge}>
-                <IconTile glyph={isTask ? "spark" : "bot"} size="md" />
-              </EngineBadge>
-              <Typography type="h1">{name}</Typography>
-            </Stack>
-            <Stack align="center" direction="row" gap="100">
+    <>
+      <DetailLayout
+        actions={
+          <>
+            <Button
+              data-testid={AutomationDetailScreenTestId.Run}
+              icon="play"
+              intent="ghost"
+              loading={triggerAutomation.isPending}
+              onClick={() =>
+                automationTakesPrompt(automation.target)
+                  ? openNewTask({ automation: { id: automation.id, name } })
+                  : triggerAutomation.mutate({ params: { id: automation.id }, body: {} })
+              }
+              size="sm"
+            >
+              {t("runNow")}
+            </Button>
+            {isTask && quickActions && (
               <Button
-                data-testid={AutomationDetailScreenTestId.Run}
-                icon="play"
+                data-testid={AutomationDetailScreenTestId.Pin}
+                icon="pin"
                 intent="ghost"
-                loading={triggerAutomation.isPending}
-                onClick={() =>
-                  automationTakesPrompt(automation.target)
-                    ? openNewTask({ automation: { id: automation.id, name } })
-                    : triggerAutomation.mutate({ params: { id: automation.id }, body: {} })
-                }
+                loading={pinPending}
+                onClick={togglePin}
                 size="sm"
               >
-                {t("runNow")}
+                {pinned ? t("unpinQuickAction") : t("pinQuickAction")}
               </Button>
-              {isTask && quickActions && (
-                <Button
-                  data-testid={AutomationDetailScreenTestId.Pin}
-                  icon="pin"
-                  intent="ghost"
-                  loading={pinPending}
-                  onClick={togglePin}
-                  size="sm"
-                >
-                  {pinned ? t("unpinQuickAction") : t("pinQuickAction")}
-                </Button>
-              )}
-              {!isSystem && (
-                <Button
-                  data-testid={AutomationDetailScreenTestId.Delete}
-                  icon="trash"
-                  intent="danger"
-                  onClick={() => setConfirmDelete(true)}
-                  size="sm"
-                >
-                  {tk("common.delete")}
-                </Button>
-              )}
+            )}
+            {!isSystem && (
               <Button
-                data-testid={AutomationDetailScreenTestId.Save}
-                disabled={
-                  !form.canSave() ||
-                  (!isSystem && nameDraft.trim().length === 0) ||
-                  (isTask && taskText.trim().length === 0)
-                }
-                icon="check"
-                intent="primary"
-                loading={updateAutomation.isPending}
-                onClick={isTask ? saveTask : saveSchedule}
+                data-testid={AutomationDetailScreenTestId.Delete}
+                icon="trash"
+                intent="danger"
+                onClick={() => setConfirmDelete(true)}
                 size="sm"
               >
-                {t("save")}
+                {tk("common.delete")}
               </Button>
-            </Stack>
-          </Stack>
-
-          <Panel header={t("formEditTitle")} padding="200">
-            <Stack gap="200">
-              {!isSystem && (
-                <Stack gap="150">
-                  <TextInputField
-                    data-testid={AutomationDetailScreenTestId.Name}
-                    label={t("nameLabel")}
-                    onChange={(e) => setNameDraft(e.target.value)}
-                    value={nameDraft}
-                  />
-                  <TextAreaField
-                    data-testid={AutomationDetailScreenTestId.Description}
-                    hint={t("descriptionHint")}
-                    label={t("descriptionLabel")}
-                    onChange={(e) => setDescriptionDraft(e.target.value)}
-                    rows={2}
-                    value={descriptionDraft}
-                  />
-                </Stack>
-              )}
-              {hasEngine && (
-                <AutomationEngineFields
-                  engine={engineDraft}
-                  engineModel={engineModelDraft}
-                  onEngineChange={setEngineDraft}
-                  onEngineModelChange={setEngineModelDraft}
+            )}
+            <Button
+              data-testid={AutomationDetailScreenTestId.Save}
+              disabled={
+                !form.canSave() ||
+                (!isSystem && nameDraft.trim().length === 0) ||
+                (isTask && taskText.trim().length === 0)
+              }
+              icon="check"
+              intent="primary"
+              loading={updateAutomation.isPending}
+              onClick={isTask ? saveTask : saveSchedule}
+              size="sm"
+            >
+              {t("save")}
+            </Button>
+          </>
+        }
+        breadcrumb={[{ label: t("title"), href: "/work/automations" }, { label: name }]}
+        description={automation.description}
+        eyebrow={t("detailEyebrow", { kind: triggerKind })}
+        icon="clock"
+        mark={
+          <EngineBadge {...engineBadge}>
+            <IconTile
+              glyph={isTask ? "spark" : "clock"}
+              radius="default"
+              size="lg"
+              tone="neutral"
+            />
+          </EngineBadge>
+        }
+        side={
+          !isSystem ? (
+            <Panel header={t("detailsPanel")} padding="200">
+              <Stack gap="150">
+                <TextInputField
+                  data-testid={AutomationDetailScreenTestId.Name}
+                  label={t("nameLabel")}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  value={nameDraft}
                 />
-              )}
-              {isSystem ? (
-                <AutomationFormFields isSystem form={form} />
-              ) : target.type === "task" ? (
-                <Stack gap="200">
-                  <TriggerFields form={form} />
-                  <MarkdownEditor
-                    ariaLabel={t("instructionLabel")}
-                    label={t("instructionLabel")}
-                    onChange={setTaskText}
-                    value={taskText}
+                <TextAreaField
+                  data-testid={AutomationDetailScreenTestId.Description}
+                  hint={t("descriptionHint")}
+                  label={t("descriptionLabel")}
+                  onChange={(e) => setDescriptionDraft(e.target.value)}
+                  rows={2}
+                  value={descriptionDraft}
+                />
+                {hasEngine && (
+                  <AutomationEngineFields
+                    engine={engineDraft}
+                    engineModel={engineModelDraft}
+                    onEngineChange={setEngineDraft}
+                    onEngineModelChange={setEngineModelDraft}
                   />
-                </Stack>
-              ) : (
-                <Stack gap="200">
-                  <Card background="background" radius="default">
-                    <Container padding="150">
-                      <Stack align="start" direction="row" gap="100">
-                        <Icon name="shield" size="sm" tone="accent" />
-                        <Typography leading="snug" size="caption" type="note" variant="secondary">
-                          {t("legacyEditNote")}
-                        </Typography>
-                      </Stack>
-                    </Container>
-                  </Card>
-                  <TriggerFields form={form} />
-                </Stack>
-              )}
-            </Stack>
+                )}
+              </Stack>
+            </Panel>
+          ) : undefined
+        }
+        status={
+          <Stack align="center" direction="row" gap="75">
+            <StatusDot tone={automation.enabled ? "done" : "idle"} />
+            <Typography type="bodySm" variant="secondary">
+              {automation.enabled
+                ? tk("registries.status.enabled")
+                : tk("registries.status.disabled")}
+            </Typography>
+          </Stack>
+        }
+        tags={cronExpr ? <Tag mono>{cronExpr}</Tag> : undefined}
+        title={name}
+      >
+        {!isSystem && !isTask ? <Alert severity="info">{t("legacyEditNote")}</Alert> : null}
+        <Panel
+          header={t("triggerLabel")}
+          headerEnd={cronExpr ? cronLabel(cronExpr) : undefined}
+          padding="200"
+        >
+          {isSystem ? <AutomationFormFields isSystem form={form} /> : <TriggerFields form={form} />}
+        </Panel>
+        {target.type === "task" && !isSystem ? (
+          <Panel header={t("instructionLabel")} padding="200">
+            <MarkdownEditor
+              ariaLabel={t("instructionLabel")}
+              label={t("instructionLabel")}
+              onChange={setTaskText}
+              value={taskText}
+            />
           </Panel>
-
-          <Panel header={t("firesTitle")} padding="200">
-            <AutomationFires automationId={automation.id} />
+        ) : null}
+        {upcoming.length > 0 ? (
+          <Panel header={tk("bridge.widgets.automationRuns.nextRuns")} padding={["50", "200"]}>
+            <DetailTable
+              rows={upcoming.map((at) => ({
+                cells: [
+                  <Typography mono as="span" key="d" type="code">
+                    {format.dateTime(at, {
+                      weekday: "short",
+                      day: "numeric",
+                      month: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      timeZone: SCHEDULE_TIME_ZONE,
+                    })}
+                  </Typography>,
+                  relativeLabel(at.getTime(), now, locale),
+                ],
+              }))}
+            />
           </Panel>
-        </Stack>
-      </PageContainer>
-
+        ) : null}
+        <Panel header={t("firesTitle")} padding="200">
+          <AutomationFires automationId={automation.id} />
+        </Panel>
+      </DetailLayout>
       {confirmDelete && (
         <ConfirmDeleteDialog
           body={t("deleteBody", { name })}
@@ -319,6 +362,6 @@ function AutomationEditor({ automation }: { automation: Automation }) {
           title={t("deleteTitle")}
         />
       )}
-    </Container>
+    </>
   );
 }

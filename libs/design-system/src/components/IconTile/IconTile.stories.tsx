@@ -12,7 +12,7 @@ const meta: Meta<typeof IconTile> = {
   parameters: { backgrounds: { default: "velin" } },
   argTypes: {
     size: { control: "select", options: ["xs", "sm", "md", "lg", "xl"] },
-    tone: { control: "select", options: ["accent", "neutral"] },
+    tone: { control: "select", options: ["accent", "neutral", "ok", "warn", "bad", "run"] },
     radius: { control: "select", options: ["sm", "default"] },
     shape: { control: "select", options: ["square", "circle"] },
     as: { control: "select", options: ["span", "div", "button"] },
@@ -45,6 +45,10 @@ export const Overview: Story = {
         <div className="flex items-center gap-4">
           <IconTile glyph="spark" tone="accent" />
           <IconTile glyph="gear" tone="neutral" />
+          <IconTile glyph="check" tone="ok" />
+          <IconTile glyph="warn" tone="warn" />
+          <IconTile glyph="warn" tone="bad" />
+          <IconTile glyph="spark" tone="run" />
           <IconTile interactive as="button" glyph="edit" tone="neutral" />
         </div>
       </div>

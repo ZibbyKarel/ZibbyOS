@@ -6,6 +6,7 @@ import {
   describeCron,
   matchesCron,
   nextCronRun,
+  nextRuns,
   relativeLabel,
   scheduleToCron,
 } from "./schedule";
@@ -219,5 +220,13 @@ describe("relativeLabel", () => {
     expect(relativeLabel(now - 20_000, now, "cs")).toBe("< 1 min");
     expect(relativeLabel(now + 20_000, now, "en")).toBe("< 1 min");
     expect(relativeLabel(now + 90_000, now, "en")).toMatch(/2/);
+  });
+});
+
+describe("nextRuns", () => {
+  it("lists consecutive fires, each after the previous one", () => {
+    const runs = nextRuns("0 7 * * *", new Date("2026-01-05T00:00:00Z"), 3);
+    expect(runs).toHaveLength(3);
+    expect(runs[1]!.getTime() - runs[0]!.getTime()).toBe(24 * 60 * 60 * 1000);
   });
 });

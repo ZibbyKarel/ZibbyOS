@@ -734,6 +734,16 @@
   }
 }
 
+/* Toast time line: empties left-to-right over the toast's lifetime. */
+@keyframes toast-time {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;

@@ -14,7 +14,8 @@ export enum IconTileTestId {
 }
 
 export type IconTileSize = "xs" | "mini" | "compact" | "snug" | "sm" | "md" | "lg" | "xl";
-export type IconTileTone = "accent" | "neutral";
+/** `accent` / `neutral`, plus the state tints (`ok` emerald, `warn` amber, `bad` rose, `run` violet) — colour only when the tile carries state. */
+export type IconTileTone = "accent" | "neutral" | "ok" | "warn" | "bad" | "run";
 export type IconTileRadius = "sm" | "default";
 export type IconTileShape = "square" | "circle";
 
@@ -46,12 +47,20 @@ const innerIcon: Record<IconTileSize, Size> = {
 const toneClass: Record<IconTileTone, string> = {
   accent: "border-accent/35 bg-accent/[0.12] text-accent-fg",
   neutral: "border-line bg-panel-2 text-ink-2",
+  ok: "border-ok/30 bg-ok/[0.1] text-ok",
+  warn: "border-warn/30 bg-warn/[0.1] text-warn",
+  bad: "border-bad/30 bg-bad/[0.1] text-bad",
+  run: "border-run/30 bg-run/[0.1] text-run",
 };
 
 /** Outline (unfilled) variant: a stronger border, no background. */
 const outlineToneClass: Record<IconTileTone, string> = {
   accent: "border-accent/35 text-accent-fg",
   neutral: "border-line text-ink-3",
+  ok: "border-ok/40 text-ok",
+  warn: "border-warn/40 text-warn",
+  bad: "border-bad/40 text-bad",
+  run: "border-run/40 text-run",
 };
 
 const radiusClass: Record<IconTileRadius, string> = {

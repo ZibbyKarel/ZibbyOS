@@ -9,4 +9,13 @@ describe("WideSplit", () => {
     expect(screen.getByTestId(WideSplitTestId.Root)).toHaveTextContent("main");
     expect(screen.getByTestId(WideSplitTestId.Aside)).toHaveTextContent("side");
   });
+
+  it("side layout keeps main and aside", () => {
+    render(
+      <WideSplit aside={<i>side</i>} layout="side">
+        main
+      </WideSplit>,
+    );
+    expect(screen.getByTestId(WideSplitTestId.Aside)).toHaveTextContent("side");
+  });
 });

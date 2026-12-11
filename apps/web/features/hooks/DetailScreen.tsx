@@ -3,22 +3,17 @@
 import type { Route } from "next";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Button, Panel, Stack, StatusDot, Tag, Typography } from "@zibby/design-system";
+import { DetailLayout } from "../../components/DetailLayout/DetailLayout";
 import {
-  Button,
-  Container,
-  Panel,
-  Stack,
-  type SubNavLinkComponent,
-  Typography,
-} from "@zibby/design-system";
-import { PageBreadcrumb } from "../../components/layout/PageBreadcrumb";
+  RegistryConnectedPanel,
+  RegistryOriginPanel,
+} from "../registries/components/RegistryDetailSide";
 import { ConfirmDeleteDialog } from "../../components/ConfirmDeleteDialog/ConfirmDeleteDialog";
 import type { Hook } from "@zibby/contracts";
 import { QueryError } from "../../components/LoadError/QueryError";
 import { QueryLoading } from "../../components/LoadingState/QueryLoading";
-import { PageContainer } from "../../components/PageContainer/PageContainer";
 import { HookFormFields, useHookFormState } from "./components/HookFormFields";
 import { useDeleteHookMutation, useUpdateHookMutation } from "./mutations";
 import { useHookQuery } from "./queries";
@@ -59,51 +54,76 @@ function HookEditor({ hook }: { hook: Hook }) {
   const name = hook.name ?? hook.id;
 
   return (
-    <Container padding={["300", "350"]}>
-      <PageContainer>
-        <Stack gap="250">
-          <PageBreadcrumb
-            items={[
-              { label: t("registries.title"), href: "/system/registries/hooks" as Route },
-              { label: name },
-            ]}
-            linkComponent={Link as SubNavLinkComponent}
-          />
-
-          <Stack wrap align="center" direction="row" gap="150" justify="between">
-            <Typography type="h1">{name}</Typography>
-            <Stack align="center" direction="row" gap="100">
-              <Button
-                data-testid={HookDetailScreenTestId.Delete}
-                icon="trash"
-                intent="danger"
-                onClick={() => setConfirmDelete(true)}
-                size="sm"
-              >
-                {t("common.delete")}
-              </Button>
-              <Button
-                data-testid={HookDetailScreenTestId.Save}
-                disabled={!form.canSave(false)}
-                icon="check"
-                intent="primary"
-                loading={updateHook.isPending}
-                onClick={() =>
-                  updateHook.mutate({ params: { id: hook.id }, body: form.buildPatch() })
-                }
-                size="sm"
-              >
-                {t("common.save")}
-              </Button>
-            </Stack>
+    <>
+      <DetailLayout
+        actions={
+          <>
+            <Button
+              data-testid={HookDetailScreenTestId.Delete}
+              icon="trash"
+              intent="danger"
+              onClick={() => setConfirmDelete(true)}
+              size="sm"
+            >
+              {t("common.delete")}
+            </Button>
+            <Button
+              data-testid={HookDetailScreenTestId.Save}
+              disabled={!form.canSave(false)}
+              icon="check"
+              intent="primary"
+              loading={updateHook.isPending}
+              onClick={() =>
+                updateHook.mutate({ params: { id: hook.id }, body: form.buildPatch() })
+              }
+              size="sm"
+            >
+              {t("common.save")}
+            </Button>
+          </>
+        }
+        breadcrumb={[
+          { label: t("registries.title"), href: "/system/registries/hooks" as Route },
+          { label: name },
+        ]}
+        description={hook.desc}
+        eyebrow={t("registries.detail.eyebrowHook", { event: hook.event })}
+        icon="bolt"
+        side={
+          <>
+            <RegistryConnectedPanel id={hook.id} kind="hooks" />
+            <RegistryOriginPanel
+              rows={[
+                { label: t("registries.detail.identifier"), value: hook.id, mono: true },
+                { label: t("hooks.commandLabel"), value: hook.command, mono: true },
+              ]}
+            />
+          </>
+        }
+        status={
+          <Stack align="center" direction="row" gap="75">
+            <StatusDot tone={hook.enabled ? "done" : "idle"} />
+            <Typography type="bodySm" variant="secondary">
+              {hook.enabled ? t("registries.status.enabled") : t("registries.status.disabled")}
+            </Typography>
           </Stack>
-
-          <Panel header={t("hooks.detailPanel")} padding="200">
-            <HookFormFields idLocked form={form} />
-          </Panel>
-        </Stack>
-      </PageContainer>
-
+        }
+        tags={
+          <>
+            {hook.matcher ? (
+              <Tag mono>{t("registries.detail.matcher", { matcher: hook.matcher })}</Tag>
+            ) : null}
+            {hook.timeout ? (
+              <Tag mono>{t("registries.detail.timeout", { seconds: hook.timeout })}</Tag>
+            ) : null}
+          </>
+        }
+        title={name}
+      >
+        <Panel header={t("hooks.detailPanel")} padding="200">
+          <HookFormFields idLocked form={form} />
+        </Panel>
+      </DetailLayout>
       {confirmDelete && (
         <ConfirmDeleteDialog
           body={t("hooks.deleteBody", { name })}
@@ -120,6 +140,6 @@ function HookEditor({ hook }: { hook: Hook }) {
           title={t("hooks.deleteTitle")}
         />
       )}
-    </Container>
+    </>
   );
 }

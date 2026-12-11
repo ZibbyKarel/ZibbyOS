@@ -2,10 +2,12 @@
 
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import {
   CommandPalette,
   type CommandPaletteGroup,
   type CommandPaletteItem,
+  type IconName,
   useResolvedTheme,
 } from "@zibby/design-system";
 import { useApprovalsQuery, useApproveMutation } from "../../approvals";
@@ -29,7 +31,28 @@ import { useMemorySearchQuery } from "../../knowledge/queries";
 import { buildCommandPaletteIndex } from "../buildIndex";
 import { groupAndFilterEntries } from "../filterEntries";
 import { useCommandPaletteLabels } from "../hooks/useCommandPaletteLabels";
-import type { CommandPaletteEntry } from "../types";
+import type { CommandPaletteEntry, CommandPaletteEntryKind } from "../types";
+
+/** Leading glyph per row kind. */
+const KIND_ICON: Record<CommandPaletteEntryKind, IconName> = {
+  department: "building",
+  agent: "bot",
+  task: "tasks",
+  goal: "compass",
+  company: "portfolio",
+  team: "users",
+  project: "folder",
+  workflow: "flow",
+  skill: "spark",
+  mcp: "server",
+  hook: "bolt",
+  command: "terminal",
+  automation: "clock",
+  note: "doc",
+  setting: "gear",
+  gate: "shield",
+  action: "play",
+};
 
 export interface CommandPaletteLoadedProps {
   query: string;
@@ -60,6 +83,7 @@ export function CommandPaletteLoaded({
   emptyLabel,
 }: CommandPaletteLoadedProps) {
   const router = useRouter();
+  const t = useTranslations("commandPalette");
   const { open: openNewTask } = useNewTask();
   const labels = useCommandPaletteLabels();
   const { setTheme } = useAppearance();
@@ -154,6 +178,7 @@ export function CommandPaletteLoaded({
         (entry): CommandPaletteItem => ({
           id: entry.id,
           kind: labels.kind[entry.kind],
+          icon: KIND_ICON[entry.kind],
           label: entry.label,
           meta: entry.meta,
           href: entry.href,
@@ -203,8 +228,10 @@ export function CommandPaletteLoaded({
     <CommandPalette
       open
       ariaLabel={ariaLabel}
+      emptyHint={t("emptyHint")}
       emptyLabel={emptyLabel}
       groups={groups}
+      hintLabels={{ select: t("hintSelect"), open: t("hintOpen"), close: t("hintClose") }}
       loading={memoryLoading}
       onOpenChange={onOpenChange}
       onQueryChange={onQueryChange}

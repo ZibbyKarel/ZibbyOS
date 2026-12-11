@@ -11,8 +11,12 @@ import {
   Container,
   DataTable,
   type DataTableColumn,
-  SectionLabel,
+  EntityHeader,
+  IconTile,
+  MetricStrip,
+  Panel,
   Stack,
+  StatusDot,
   Tag,
   Typography,
 } from "@zibby/design-system";
@@ -55,24 +59,44 @@ function errorMessage(error: unknown): string {
   return String(error);
 }
 
+/** One inventory table in a card: sentence-case heading + mono count. */
 function Section({
   testId,
   title,
-  index,
+  count,
   children,
 }: {
   testId: InventoryScreenTestId;
   title: string;
-  index: number;
+  count?: number;
   children: React.ReactNode;
 }) {
   return (
-    <Stack data-testid={testId} gap="100">
-      <SectionLabel index={index}>{title}</SectionLabel>
+    <Panel
+      data-testid={testId}
+      header={title}
+      headerEnd={
+        count != null ? (
+          <Typography mono as="span" type="micro">
+            {count}
+          </Typography>
+        ) : undefined
+      }
+    >
       {children}
-    </Stack>
+    </Panel>
   );
 }
+
+/** Machine data (names, paths, versions) in mono. */
+const mono = (v: string | undefined) =>
+  v ? (
+    <Typography mono truncate as="span" type="code">
+      {v}
+    </Typography>
+  ) : (
+    ""
+  );
 
 function CatalogSection() {
   const t = useTranslations("inventory");
@@ -82,7 +106,7 @@ function CatalogSection() {
   const failedId = install.isError ? install.variables?.params.skillId : undefined;
 
   const columns: DataTableColumn<InventoryCatalogEntry>[] = [
-    { key: "name", label: t("columns.name"), width: "lg", render: (r) => r.name },
+    { key: "name", label: t("columns.name"), width: "lg", render: (r) => mono(r.name) },
     { key: "desc", label: t("columns.description"), width: "flex", render: (r) => r.desc ?? "" },
     {
       key: "status",
@@ -108,7 +132,7 @@ function CatalogSection() {
             </Button>
           )}
           {r.status === "conflict" && (
-            <Typography size="xs" type="note">
+            <Typography type="bodySm" variant="secondary">
               {t("conflictHint")}
             </Typography>
           )}
@@ -142,10 +166,15 @@ function McpSection() {
   const query = useInventoryQuery();
   const rows = query.data?.mcp ?? [];
   const columns: DataTableColumn<InventoryMcpServer>[] = [
-    { key: "name", label: t("columns.name"), width: "lg", render: (r) => r.name },
+    { key: "name", label: t("columns.name"), width: "lg", render: (r) => mono(r.name) },
     { key: "scope", label: t("columns.scope"), width: "sm", render: (r) => r.scope },
-    { key: "transport", label: t("columns.transport"), width: "sm", render: (r) => r.transport },
-    { key: "target", label: t("columns.target"), width: "flex", render: (r) => r.target ?? "" },
+    {
+      key: "transport",
+      label: t("columns.transport"),
+      width: "sm",
+      render: (r) => mono(r.transport),
+    },
+    { key: "target", label: t("columns.target"), width: "flex", render: (r) => mono(r.target) },
     { key: "plugin", label: t("columns.plugin"), width: "md", render: (r) => r.plugin ?? "" },
   ];
   return (
@@ -170,7 +199,7 @@ function SkillsSection() {
       width: "lg",
       render: (r) => (
         <Stack align="center" direction="row" gap="75">
-          <span>{r.name}</span>
+          {mono(r.name)}
           {r.zibbyManaged && <Tag tone="neutral">ZIBBY</Tag>}
         </Stack>
       ),
@@ -207,14 +236,17 @@ function PluginsSection() {
   const query = useInventoryQuery();
   const rows = query.data?.plugins ?? [];
   const columns: DataTableColumn<InventoryPlugin>[] = [
-    { key: "id", label: t("columns.name"), width: "lg", render: (r) => r.id },
-    { key: "version", label: t("columns.version"), width: "sm", render: (r) => r.version ?? "" },
+    { key: "id", label: t("columns.name"), width: "lg", render: (r) => mono(r.id) },
+    { key: "version", label: t("columns.version"), width: "sm", render: (r) => mono(r.version) },
     {
       key: "enabled",
       label: t("columns.status"),
       width: "sm",
       render: (r) => (
-        <Tag tone={r.enabled ? "ok" : "neutral"}>{r.enabled ? t("enabled") : t("disabled")}</Tag>
+        <Stack align="center" direction="row" gap="75">
+          <StatusDot tone={r.enabled ? "done" : "idle"} />
+          {r.enabled ? t("enabled") : t("disabled")}
+        </Stack>
       ),
     },
     {
@@ -239,41 +271,65 @@ function PluginsSection() {
 export function InventoryScreen() {
   const t = useTranslations("inventory");
   const query = useInventoryQuery();
-
+  const data = query.data;
   return (
-    <Container padding={["300", "350"]}>
+    <Container padding={["0", "350", "400", "350"]}>
       <PageContainer>
         <Stack gap="250">
-          <Stack align="baseline" direction="row" gap="150" justify="between">
-            <Typography type="title">{t("title")}</Typography>
-            <Button
-              data-testid={InventoryScreenTestId.Refresh}
-              intent="secondary"
-              loading={query.isFetching}
-              onClick={() => void query.refetch()}
-            >
-              {t("refresh")}
-            </Button>
-          </Stack>
+          <EntityHeader
+            aside={
+              <Button
+                data-testid={InventoryScreenTestId.Refresh}
+                icon="refresh"
+                intent="secondary"
+                loading={query.isFetching}
+                onClick={() => void query.refetch()}
+                size="sm"
+              >
+                {t("refresh")}
+              </Button>
+            }
+            mark={<IconTile glyph="server" radius="default" size="lg" tone="neutral" />}
+            title={t("title")}
+            variant="detail"
+          />
           {query.isError ? (
             <QueryError onRetry={() => void query.refetch()} />
           ) : (
             <>
+              {data ? (
+                <MetricStrip
+                  items={[
+                    { id: "catalog", label: t("sections.catalog"), value: data.catalog.length },
+                    { id: "mcp", label: t("sections.mcp"), value: data.mcp.length },
+                    { id: "skills", label: t("sections.skills"), value: data.skills.length },
+                    { id: "plugins", label: t("sections.plugins"), value: data.plugins.length },
+                  ]}
+                />
+              ) : null}
               <Section
-                index={1}
+                count={data?.catalog.length}
                 testId={InventoryScreenTestId.Catalog}
                 title={t("sections.catalog")}
               >
                 <CatalogSection />
               </Section>
-              <Section index={2} testId={InventoryScreenTestId.Mcp} title={t("sections.mcp")}>
+              <Section
+                count={data?.mcp.length}
+                testId={InventoryScreenTestId.Mcp}
+                title={t("sections.mcp")}
+              >
                 <McpSection />
               </Section>
-              <Section index={3} testId={InventoryScreenTestId.Skills} title={t("sections.skills")}>
+              <Section
+                count={data?.skills.length}
+                testId={InventoryScreenTestId.Skills}
+                title={t("sections.skills")}
+              >
                 <SkillsSection />
               </Section>
               <Section
-                index={4}
+                count={data?.plugins.length}
                 testId={InventoryScreenTestId.Plugins}
                 title={t("sections.plugins")}
               >

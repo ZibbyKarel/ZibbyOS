@@ -34,4 +34,19 @@ describe("EmptyState", () => {
     );
     expect(node).toBeInstanceOf(HTMLDivElement);
   });
+
+  it("renders the icon tile only on the page size", () => {
+    const { rerender } = render(<EmptyState icon="spark" title="Empty" />);
+    expect(screen.getByTestId(EmptyStateTestId.Icon)).toBeInTheDocument();
+    rerender(<EmptyState icon="spark" size="inline" title="Empty" />);
+    expect(screen.queryByTestId(EmptyStateTestId.Icon)).not.toBeInTheDocument();
+  });
+
+  it("inline busy shows a spinner, inline error none", () => {
+    const { rerender } = render(<EmptyState size="inline" title="Loading" tone="busy" />);
+    expect(screen.getByTestId(EmptyStateTestId.Spinner)).toBeInTheDocument();
+    rerender(<EmptyState role="alert" size="inline" title="Failed" tone="error" />);
+    expect(screen.queryByTestId(EmptyStateTestId.Spinner)).not.toBeInTheDocument();
+    expect(screen.getByTestId(EmptyStateTestId.Root)).toHaveRole("alert");
+  });
 });

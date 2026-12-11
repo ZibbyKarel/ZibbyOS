@@ -1,4 +1,10 @@
-import { Button, Card, Container, IconTile, Stack, Typography } from "@zibby/design-system";
+import {
+  Button,
+  EmptyState as DsEmptyState,
+  type EmptyStateProps as DsEmptyStateProps,
+  Stack,
+  Typography,
+} from "@zibby/design-system";
 import type { IconName } from "@zibby/design-system";
 
 export interface EmptyStateProps {
@@ -8,8 +14,10 @@ export interface EmptyStateProps {
   actionLabel?: string;
   onAction?: () => void;
   hint?: string;
+  size?: DsEmptyStateProps["size"];
 }
 
+/** App-flavoured empty state (glyph + primary action + mono path hint) over the DS {@link DsEmptyState}. */
 export function EmptyState({
   glyph,
   title,
@@ -17,32 +25,36 @@ export function EmptyState({
   actionLabel,
   onAction,
   hint,
+  size,
 }: EmptyStateProps) {
+  const button = actionLabel ? (
+    <Button
+      icon="plus"
+      intent={size === "inline" ? "ghost" : "primary"}
+      onClick={onAction}
+      size={size === "inline" ? "sm" : undefined}
+    >
+      {actionLabel}
+    </Button>
+  ) : null;
   return (
-    <Card background="panel" borderStyle="dashed">
-      <Container padding={["500", "300"]} textAlign="center">
-        <Stack align="center" gap="150">
-          <IconTile glyph={glyph} radius="default" size="xl" />
-          <Typography size="3xl" type="title" weight="semibold">
-            {title}
-          </Typography>
-          <Container maxWidth="28rem">
-            <Typography mono leading="relaxed" size="base" type="note" variant="secondary">
-              {description}
-            </Typography>
-          </Container>
-          {actionLabel && (
-            <Button icon="plus" intent="primary" onClick={onAction}>
-              {actionLabel}
-            </Button>
-          )}
-          {hint && (
-            <Typography mono size="sm" type="note" variant="tertiary">
-              {hint}
-            </Typography>
-          )}
-        </Stack>
-      </Container>
-    </Card>
+    <DsEmptyState
+      action={
+        button || hint ? (
+          <Stack align="center" gap="100">
+            {button}
+            {hint && (
+              <Typography mono size="sm" type="note" variant="tertiary">
+                {hint}
+              </Typography>
+            )}
+          </Stack>
+        ) : undefined
+      }
+      body={description}
+      icon={glyph}
+      size={size}
+      title={title}
+    />
   );
 }
