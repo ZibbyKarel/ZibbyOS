@@ -778,7 +778,6 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
           body={tp("deleteBody", { name: project.name })}
           cancelLabel={tk("common.cancel")}
           confirmLabel={tp("delete")}
-          icon="x"
           onCancel={() => setConfirmDelete(false)}
           onConfirm={() =>
             deleteProject.mutate(
