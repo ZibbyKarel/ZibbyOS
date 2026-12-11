@@ -25,16 +25,17 @@ processes start under `sandbox-exec` with a profile that denies `~/.config/zibby
 token-file overrides) to the agent and everything it starts (`apps/api/src/shared/agent-sandbox.ts`; runs,
 remote chat turns, one-shot helpers; not your own interactive chat session). Checked for real: under the
 profile reading the operator token fails with the kernel's refusal, by absolute path, after `cd`, through a
-glob, from a grandchild process and for writes; `claude --version` starts under it.
+glob, from a grandchild process and for writes. A real `claude -p` turn ran a Bash tool call under it (and
+could not read the token); headless Chromium and system Chrome start under it.
 
 What is yours:
 
 1. Turn it on: `launchctl setenv ZIBBY_AGENT_SANDBOX 1` and restart ZibbyOS (the app passes its environment
    to the API), or put it in `apps/api/.env` for the dev server.
-2. Run one ordinary agent run, one workflow that uses a signed-in browser and one Slack-driven turn. It is
-   off by default because a full run under it was never exercised: the CLI's own Bash sandbox and Chrome
-   start their sandboxes inside this one. If something fails, `launchctl unsetenv ZIBBY_AGENT_SANDBOX`.
-3. Once it holds, say so and ZIBBY can make it the default.
+2. Run one workflow that uses a signed-in publishing browser and one Slack-driven turn; those two were not
+   exercised. If something fails, `launchctl unsetenv ZIBBY_AGENT_SANDBOX`.
+3. Once it holds, say so and ZIBBY makes it the default. It stays off until then: switching it on for
+   every run is a behaviour change you have not asked for.
 4. Not covered: one-shot helpers on the opencode engine, the MCP health probe's child, and anything you run
    yourself in an interactive session.
 

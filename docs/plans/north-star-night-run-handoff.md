@@ -472,7 +472,8 @@ running, and each smoke run wrote its own copies into its scratch data dir. What
   the token directories (`apps/api/src/shared/agent-sandbox.ts`; wired into `RunnerCore`, remote chat turns
   and `spawnClaudeCli`). Opt-in, because a full agent run under it was not exercised. Tested against the
   kernel: the token is refused by absolute path, after `cd`, through a glob, from a grandchild and for
-  writes; the real operator token is unreadable under the real profile; `claude --version` starts.
+  writes; the real operator token is unreadable under the real profile; a real `claude -p` turn ran a Bash
+  tool call under it; headless Chromium and system Chrome start under it.
 - **Lead 22.** The release job runs in the environment `release` and a manual run only from `main`. The
   required reviewer and moving the two secrets into the environment are GitHub settings.
 
