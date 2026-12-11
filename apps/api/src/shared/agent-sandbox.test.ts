@@ -1,9 +1,15 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { AGENT_SANDBOX_ENV, agentSandboxProfile, sandboxAgentCommand } from "./agent-sandbox";
+import {
+  AGENT_SANDBOX_ENV,
+  agentSandboxProfile,
+  agentSecretDirs,
+  sandboxAgentCommand,
+  storedSecretDirs,
+} from "./agent-sandbox";
 
 describe("agent sandbox (lead 3)", () => {
   let dir: string | undefined;
@@ -62,6 +68,55 @@ describe("agent sandbox (lead 3)", () => {
       expect(
         execFileSync("/bin/cat", [path.join(secret, "operator-token")], { encoding: "utf8" }),
       ).toBe("s3cret");
+    },
+  );
+  it("denies the token dir and every stored-secret dir (leads 3/8/9), carving out only what it is told", () => {
+    const dirs = agentSecretDirs();
+    expect(storedSecretDirs().map((d) => path.basename(d))).toEqual([
+      "credentials",
+      "mcp-credentials",
+      "ai-providers",
+      "project-secrets",
+      ".secrets",
+      "chat",
+    ]);
+    const profile = agentSandboxProfile(dirs);
+    for (const d of [...storedSecretDirs(), path.join(homedir(), ".config", "zibby")]) {
+      expect(profile).toContain(`(subpath ${JSON.stringify(d)})`);
+    }
+    expect(profile).not.toContain("(allow file-read*");
+    const carved = agentSandboxProfile(["/x/chat"], ["/x/chat/mcp-config_1_ab.json", ""]);
+    expect(carved).toContain('(allow file-read* (literal "/x/chat/mcp-config_1_ab.json"))');
+    expect(carved).toContain('(allow file-read-metadata (literal "/x/chat"))');
+    expect(carved.indexOf("(deny ")).toBeLessThan(carved.indexOf("(allow file-read*"));
+  });
+
+  it.runIf(process.platform === "darwin")(
+    "a carved-out file stays readable (read-only) while the rest of its denied dir does not",
+    () => {
+      dir = realpathSync(mkdtempSync(path.join(tmpdir(), "zibby-sandbox-")));
+      const secret = path.join(dir, "chat");
+      mkdirSync(secret);
+      const config = path.join(secret, "mcp-config_1_ab.json");
+      writeFileSync(config, '{"mcpServers":{}}');
+      writeFileSync(path.join(secret, "mcp-config_2_cd.json"), "other-turn");
+      const profile = agentSandboxProfile([secret], [config]);
+      const node = (script: string) =>
+        spawnSync("/usr/bin/sandbox-exec", ["-p", profile, process.execPath, "-e", script], {
+          encoding: "utf8",
+        });
+      const read = node(
+        `const fs=require("fs");process.stdout.write(fs.readFileSync(fs.realpathSync(${JSON.stringify(config)}),"utf8"))`,
+      );
+      expect(read.status, read.stderr).toBe(0);
+      expect(read.stdout).toBe('{"mcpServers":{}}');
+      for (const script of [
+        `require("fs").readFileSync(${JSON.stringify(path.join(secret, "mcp-config_2_cd.json"))})`,
+        `require("fs").readdirSync(${JSON.stringify(secret)})`,
+        `require("fs").writeFileSync(${JSON.stringify(config)}, "x")`,
+      ]) {
+        expect(node(script).status, script).not.toBe(0);
+      }
     },
   );
 });

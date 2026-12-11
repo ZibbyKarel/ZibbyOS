@@ -122,10 +122,10 @@ export function SystemAutomationRow({
 
           <Stack wrap align="center" direction="row" gap="150" justify="between">
             <Stack wrap align="center" direction="row" gap="150">
-              <Typography mono size="2xs" type="micro" variant="tertiary">
+              <Typography mono={false} size="2xs" type="micro" variant="tertiary">
                 {lastLabel}
               </Typography>
-              <Typography mono size="2xs" type="micro" variant="tertiary">
+              <Typography mono={false} size="2xs" type="micro" variant="tertiary">
                 {nextLabel}
               </Typography>
             </Stack>

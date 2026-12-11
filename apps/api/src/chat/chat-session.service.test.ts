@@ -34,6 +34,7 @@ import {
   TURN_MAX_MS,
   killTurnProcess,
   mergeToolEvent,
+  turnConfigFiles,
 } from "./chat-session.service";
 import type { ChatGateService } from "./chat-gate.service";
 import { ChatToolResultRegistry } from "./chat-tool-result.registry";
@@ -3087,5 +3088,17 @@ describe("durable turns", () => {
       expect(svc.spawns[0]?.cwd).toBe(os.homedir());
       expect((await turnStore.list())[0]?.cwd).toBe(os.homedir());
     });
+  });
+});
+
+describe("turnConfigFiles (the sandbox carve-out of a remote turn)", () => {
+  it("is the turn's own --mcp-config and OPENCODE_CONFIG, nothing else", () => {
+    expect(
+      turnConfigFiles(["-p", "x", "--mcp-config", "/c/mcp-config_1_a.json", "--model", "m"]),
+    ).toEqual(["/c/mcp-config_1_a.json"]);
+    expect(turnConfigFiles(["run"], { OPENCODE_CONFIG: "/c/opencode-chat_1_a.json" })).toEqual([
+      "/c/opencode-chat_1_a.json",
+    ]);
+    expect(turnConfigFiles(["-p", "x"], {})).toEqual([]);
   });
 });

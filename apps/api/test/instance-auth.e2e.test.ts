@@ -203,8 +203,23 @@ describe("Instance auth (e2e)", () => {
     expect(res.body.message).toBe("Missing or malformed Authorization header.");
   });
 
-  it("keeps /api/health open", async () => {
-    await request(app.getHttpServer()).get("/api/health").expect(200);
+  it("keeps /api/health open, but only the token holder gets its detail", async () => {
+    const open = await request(app.getHttpServer()).get("/api/health").expect(200);
+    expect(open.body).toMatchObject({ status: "ok", uptime: 0, claude: { ok: true } });
+    expect(open.body.departments).toEqual([]);
+    expect(open.body.watchers).toEqual([]);
+    expect(open.body).not.toHaveProperty("instance");
+    expect(open.body.claude).not.toHaveProperty("version");
+    const wrong = await request(app.getHttpServer())
+      .get("/api/health")
+      .set("x-zibby-instance-token", "nope")
+      .expect(200);
+    expect(wrong.body.departments).toEqual([]);
+    const full = await request(app.getHttpServer())
+      .get("/api/health")
+      .set("x-zibby-instance-token", TOKEN)
+      .expect(200);
+    expect(full.body.departments.length).toBeGreaterThan(0);
   });
 });
 

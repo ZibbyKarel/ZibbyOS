@@ -96,3 +96,29 @@ Left for you, because it needs the secret values:
   update itself from here") are English.
 - Unused i18n keys `deleteTitle` / `deleteBody` of the five registries that now use undo.
 - On first start the update dialog can open on top of the "Name this computer" dialog.
+
+## 7. Sixth round (2026-12-11): what is left after the reconciliation
+
+The audit work is closed on ZIBBY's side. `main` is ahead of `origin`, not pushed, not released. Left
+for you, in order:
+
+1. **Move the signing secrets** (section 3). Until then any workflow in the repository can read them.
+2. **Push and release when you want** (`pnpm release:minor`). The release waits for your approval in
+   GitHub. It is also the first run of the split build in `desktop-release.yml` (compile, import the
+   key, package, remove the key); if the packaging step fails, the previous single `pnpm desktop:dist`
+   step is in the git history.
+3. **Watch the first real runs under the wider sandbox.** It now also denies `credentials`,
+   `mcp-credentials`, `ai-providers`, `project-secrets`, `.secrets` and `chat` under the data
+   directory. Not exercised: a remote opencode chat turn, a whole workflow with the approval hook, a
+   publishing workflow, a Slack-driven turn. A refused file in a run log points here;
+   `launchctl setenv ZIBBY_AGENT_SANDBOX 0` and a restart switches it off.
+4. **The unlock screen no longer shows the machine name**, because `/api/health` gives no detail
+   without the instance token. Say so if you want the name back (it would need its own open field).
+5. **Decide:** is the instance token meant to be a real boundary against local processes, or only
+   against the network? The audit asked; nothing depends on it today.
+6. **Decide:** the Chrome debugging port of signed-in publishing profiles stays reachable by workflow
+   runs. Closing it means the browser MCP owns the profile without a port; not started.
+7. **A second audit run** for what the first one deferred: inbox PR/diff/CI content flowing into
+   runs, the Slack digest to vault to prompt path, `run-mcp` path arguments, marketplace source
+   schemes, opencode gate parity, `/docs` and CORS, the `activity-view`, `departments` and
+   `project-health` modules, dependency CVEs, a secret scan of the git history, the live deployment.

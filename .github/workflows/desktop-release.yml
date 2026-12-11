@@ -51,6 +51,15 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=desktop-v$VERSION" >> "$GITHUB_OUTPUT"
 
+      # Everything that runs third-party code (install scripts, bundlers) happens here, before
+      # the signing key exists on the runner (security audit run-1, lead 22). Together with the
+      # packaging step below this is `pnpm desktop:dist`, split in two.
+      - name: Stage and compile
+        run: pnpm --filter @zibby/desktop stage:resources && pnpm --filter @zibby/desktop build
+        env:
+          # Baked into build-info.json; the app expands `~` at runtime.
+          ZIBBY_BUILD_SOURCE_ROOT: ~/Workspace/ZibbyOS
+
       # One stable self-signed certificate signs every release, so the code identity (and
       # the macOS privacy grants tied to it) survives updates. See apps/desktop/README.md.
       - name: Import signing certificate
@@ -72,12 +81,15 @@ jobs:
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
           echo "ZIBBY_MAC_SIGN_KEYCHAIN=$KC" >> "$GITHUB_ENV"
 
-      - name: Build ZibbyOS.app
-        run: pnpm desktop:dist
+      - name: Package and sign ZibbyOS.app
+        run: pnpm --filter @zibby/desktop dist
         env:
-          # Baked into build-info.json; the app expands `~` at runtime.
-          ZIBBY_BUILD_SOURCE_ROOT: ~/Workspace/ZibbyOS
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      # The key leaves the runner before anything is checked, uploaded or published.
+      - name: Remove signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/zibby-signing.keychain-db" || true
 
       - name: Checksum
         working-directory: apps/desktop/release
@@ -131,7 +143,3 @@ jobs:
               || { echo "::error::Release $TAG is missing asset $F"; exit 1; }
           done
           gh release edit "$TAG" --draft=false --latest
-
-      - name: Remove signing keychain
-        if: always()
-        run: security delete-keychain "$RUNNER_TEMP/zibby-signing.keychain-db" || true

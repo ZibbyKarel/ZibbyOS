@@ -1,40 +1,97 @@
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { dataDir } from "./data-dir";
 
 /** On by default on macOS; `ZIBBY_AGENT_SANDBOX=0` switches the agent sandbox below off. */
 export const AGENT_SANDBOX_ENV = "ZIBBY_AGENT_SANDBOX";
 const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 
-/** The directories that hold the operator and instance tokens (security audit run-1, lead 3). */
-export function operatorSecretDirs(): string[] {
-  const dirs = [path.join(homedir(), ".config", "zibby")];
+/**
+ * The data-dir directories that hold stored secrets (security audit leads 8/9): integration,
+ * MCP, AI-provider and project credentials, the `.secrets` bearers (KB run token, run-id key)
+ * and the chat dir (live chat MCP bearers). The ONE list: RunnerCore pins it in
+ * `ZIBBY_SECRET_DIRS` for the approval hook and the agent sandbox denies it. Mirrors each
+ * store's own resolver (`resolveCredentialsDir`, `resolveMcpCredentialsDir`, `aiProvidersDir`,
+ * `resolveProjectSecretsDir`, `resolveChatDir`, the KB token file); the module files are not
+ * imported here, which would pull their Nest modules into the runner.
+ */
+export function storedSecretDirs(): string[] {
+  return [
+    process.env.CREDENTIALS_DIR ?? dataDir("credentials"),
+    process.env.MCP_CREDENTIALS_DIR ?? dataDir("mcp-credentials"),
+    process.env.AI_PROVIDERS_DIR ?? dataDir("ai-providers"),
+    process.env.PROJECT_SECRETS_DIR ?? dataDir("project-secrets"),
+    dataDir(".secrets"),
+    process.env.CHAT_DIR ?? dataDir("chat"),
+  ];
+}
+
+/**
+ * `p` as written and as the kernel sees it: the real path of its deepest existing ancestor
+ * plus the rest, so a dir created after the spawn under a symlinked parent still matches.
+ */
+function withRealPath(p: string): string[] {
+  const abs = path.resolve(p);
+  let head = abs;
+  while (!existsSync(head) && path.dirname(head) !== head) head = path.dirname(head);
+  try {
+    return [abs, path.join(realpathSync.native(head), path.relative(head, abs))];
+  } catch {
+    return [abs];
+  }
+}
+
+/** The directories the agent sandbox denies: the operator/instance tokens (lead 3) + {@link storedSecretDirs}. */
+export function agentSecretDirs(): string[] {
+  const dirs = [path.join(homedir(), ".config", "zibby"), ...storedSecretDirs()];
   for (const name of ["ZIBBY_OPERATOR_TOKEN_FILE", "ZIBBY_INSTANCE_TOKEN_FILE"]) {
     const file = process.env[name];
     if (file) dirs.push(path.dirname(path.resolve(file)));
   }
-  // The sandbox matches resolved paths, so name both the path as written and its real path.
-  return [...new Set(dirs.flatMap((d) => (existsSync(d) ? [d, realpathSync(d)] : [d])))];
-}
-
-/** Everything allowed except reading or writing the token directories — an OS-level denial. */
-export function agentSandboxProfile(dirs: string[] = operatorSecretDirs()): string {
-  const paths = dirs.map((d) => `(subpath ${JSON.stringify(d)})`).join(" ");
-  return `(version 1)(allow default)(deny file-read* file-write* ${paths})`;
+  return [...new Set(dirs.flatMap(withRealPath))];
 }
 
 /**
- * Wraps an agent command so the kernel refuses it (and every child it starts) the token
+ * Everything allowed except reading or writing the secret directories — an OS-level denial.
+ * `readable` files (a turn's own `--mcp-config`, which the CLI must read) are carved back out,
+ * read-only: the later rule wins.
+ */
+export function agentSandboxProfile(
+  dirs: string[] = agentSecretDirs(),
+  readable: string[] = [],
+): string {
+  const quote = (kind: string, ps: string[]) =>
+    ps.map((p) => `(${kind} ${JSON.stringify(p)})`).join(" ");
+  const deny = `(deny file-read* file-write* ${quote("subpath", dirs)})`;
+  const files = [...new Set(readable.filter(Boolean).flatMap(withRealPath))];
+  if (!files.length) return `(version 1)(allow default)${deny}`;
+  // A runtime's realpath lstat()s every parent, so the file's own dir gets its metadata
+  // (stat only: listing it is file-read-data, still denied).
+  const parents = [...new Set(files.map((f) => path.dirname(f)))];
+  return (
+    `(version 1)(allow default)${deny}(allow file-read* ${quote("literal", files)})` +
+    `(allow file-read-metadata ${quote("literal", parents)})`
+  );
+}
+
+/**
+ * Wraps an agent command so the kernel refuses it (and every child it starts) the secret
  * directories, whatever tool or path trick it uses. macOS only; {@link AGENT_SANDBOX_ENV}=`0`
  * switches it off, and under vitest it is on only when set to `1` (tests spawn fake commands).
+ * `readable`: files inside those dirs the command itself must read (see {@link agentSandboxProfile}).
  */
 export function sandboxAgentCommand(
   command: string,
   args: string[],
   env: Record<string, string | undefined> = process.env,
+  readable: string[] = [],
 ): { command: string; args: string[] } {
   const flag = env[AGENT_SANDBOX_ENV];
   const on = flag === "1" || (flag !== "0" && !env.VITEST);
   if (!on || process.platform !== "darwin" || !existsSync(SANDBOX_EXEC)) return { command, args };
-  return { command: SANDBOX_EXEC, args: ["-p", agentSandboxProfile(), command, ...args] };
+  return {
+    command: SANDBOX_EXEC,
+    args: ["-p", agentSandboxProfile(agentSecretDirs(), readable), command, ...args],
+  };
 }

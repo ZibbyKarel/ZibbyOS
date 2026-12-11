@@ -5,20 +5,18 @@ import { Typography } from "../Typography/Typography";
 
 export interface StateDotProps extends Omit<HTMLAttributes<HTMLSpanElement>, "className"> {
   state: StateTone;
-  /** Px side of the square dot — DS.md §7's 7–9px range (`StatePill` uses 8,
-   *  `CellStrip` uses the spec's 9). Not a sealed-sizing prop: an internal detail
-   *  of the two DS.md §7 dot consumers, not a general-purpose size knob. */
+  /** Px side of the square dot — DS.md §7's 7–9px range (`StatePill` uses 8).
+   *  Not a sealed-sizing prop: an internal detail of the DS.md §7 dot consumer. */
   px: number;
   className?: string;
 }
 
 /**
  * The shared "square dot filled with the status colour" primitive (DS.md §7's
- * status dot, `zibby.js`'s `dot()`) — `StatePill`'s leading dot and each cell of
- * `CellStrip` are the same mark at two different sizes. Working dots breathe
+ * status dot, `zibby.js`'s `dot()`) — `StatePill`'s leading dot. Working dots breathe
  * (`zb-live`), blocked dots blink (`zb-pulse`); every other state is static.
  * Not part of the public DS surface (not exported from `index.ts`) — reached only
- * via `StatePill`/`CellStrip`.
+ * via `StatePill`.
  */
 export function StateDot({ state, px, className, style, ...rest }: StateDotProps) {
   const color = stateToneVar[state];

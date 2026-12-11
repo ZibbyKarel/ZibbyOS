@@ -483,3 +483,36 @@ running, and each smoke run wrote its own copies into its scratch data dir. What
 What the operator still does for both is in `audit-remaining-operator-handoff.md`. API shared + runner +
 chat suites: 1463 passed, 2 skipped (the existing eval skip), 0 failed.
 
+
+## Sixth audit round (2026-12-11): reconciliation of every finding
+
+An independent read-only pass compared every finding of both audits with these records and with the
+code. All 27 security leads and about 30 design items had their fix in the code; 13 items were partly
+done, stale or had no record. What happened to each:
+
+| Finding | Outcome |
+| --- | --- |
+| Leads 8, 9: secret directories and chat bearers readable by runs | Done. The agent sandbox now denies the stored-secret directories too (`credentials`, `mcp-credentials`, `ai-providers`, `project-secrets`, `.secrets`, `chat`), from the one list the approval hook also gets (`storedSecretDirs()` in `apps/api/src/shared/agent-sandbox.ts`). A remote chat turn's own config file in the chat directory is let back in, read-only. `opencode serve` for remote opencode turns ran outside the sandbox and now runs inside it. |
+| `/api/health` without the instance token | Done. A caller without the token gets a fixed liveness stub; the Claude version, department and watcher notes, the machine id and name need the token. The unlock screen therefore no longer shows the machine name. |
+| Lead 22, second half: key present only around signing | Done in the workflow: install and compile run before the key is imported, and the keychain is removed right after packaging, before the checks and the upload. Not run yet; the first release proves it. |
+| Lead 3 stale rows ("parked") | Superseded: the sandbox is on by default on macOS. |
+| `CellStrip` | Removed (no usages). |
+| `InfoRow` | Removed (no importers). |
+| `Tag` pill shape | Decided: stays `rounded-sm`. `Chip` uses the same radius, so a pill would make the two differ. |
+| GAPS G-005 | Marked obsolete (the app loads Geist and Geist Mono). |
+| Last mono caps label (`FolderView` list header) | Done. |
+| Settings sections flagged for a visual check | `RuntimePanels`, `AccountsSection`, `MachineSection` clean; `SystemAutomationRow` run labels no longer mono. Read against the rules, not looked at in a browser. |
+| Open question 4 (invented copy and sample data in the design pages) | No change: informational, the design pages are references, not shipped screens. |
+| Strength of the instance token (report section 5) | Operator's decision, now listed in the operator handoff. |
+| Chrome debugging port on signed-in profiles | Open. Remote chat turns have no browser; workflow runs still reach the port. Listed in the operator handoff. |
+| Units the audit itself deferred (report section 7) | Not audited, listed in the operator handoff as the scope of a second audit run. |
+
+Checks: `pnpm check:types` 0; API shared/runner/chat/instance-auth/health + e2e 1503 tests, one
+pid-liveness test failed under load and passed alone (137/137); web components 3677/3677; DS Tag,
+FolderView, StatePill 36/36. Real checks by the implementing agent: the seven real directories are
+refused under the real profile (exit codes only), `claude --version` and one real Haiku turn with a Bash
+call and a carved-out `--mcp-config` ran under it.
+
+Not verified: a remote opencode chat turn under the sandbox (whether opencode reads the carved config),
+a whole run with the approval hook under the extended profile, a remote Claude chat turn end to end
+through the API, the release workflow with the split build.

@@ -4,6 +4,7 @@ import { promises as fs, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { promisify } from "node:util";
 import { opencodeBin } from "../runner/ai-engine";
+import { sandboxAgentCommand } from "../shared/agent-sandbox";
 
 export interface OpencodeDeltaFrame {
   messageId: string;
@@ -65,6 +66,8 @@ export interface StartOpencodeEventServerOptions {
   /** Where the server's pid file goes, so {@link sweepOrphanEventServers} can reap it
    *  after an API crash (the server never exits on its own and holds bearer tokens). */
   pidDir?: string;
+  /** A remote (gated) turn: the server runs the turn's tools, so it gets the agent sandbox. */
+  sandboxed?: boolean;
 }
 
 /** `opencode-serve_<api pid>_<server pid>.pid` — the owner pid spares a live sibling API's servers. */
@@ -132,16 +135,17 @@ export function startOpencodeEventServer(
   opts: StartOpencodeEventServerOptions,
 ): Promise<OpencodeEventServer | null> {
   const password = randomBytes(24).toString("base64url");
-  const proc = (opts.spawn ?? nodeSpawn)(
-    opencodeBin(),
-    ["serve", "--port", "0", "--hostname", "127.0.0.1"],
-    {
-      cwd: opts.cwd,
-      detached: true,
-      stdio: ["ignore", "pipe", "ignore"],
-      env: { ...opts.env, OPENCODE_SERVER_PASSWORD: password },
-    },
-  ) as ChildProcess;
+  const serve = ["serve", "--port", "0", "--hostname", "127.0.0.1"];
+  // Its config sits in the (denied) chat dir, so it is carved back out read-only.
+  const cli = opts.sandboxed
+    ? sandboxAgentCommand(opencodeBin(), serve, process.env, [opts.env.OPENCODE_CONFIG ?? ""])
+    : { command: opencodeBin(), args: serve };
+  const proc = (opts.spawn ?? nodeSpawn)(cli.command, cli.args, {
+    cwd: opts.cwd,
+    detached: true,
+    stdio: ["ignore", "pipe", "ignore"],
+    env: { ...opts.env, OPENCODE_SERVER_PASSWORD: password },
+  }) as ChildProcess;
   const pidFile =
     opts.pidDir && proc.pid
       ? path.join(opts.pidDir, `opencode-serve_${process.pid}_${proc.pid}.pid`)

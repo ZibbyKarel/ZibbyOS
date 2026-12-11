@@ -405,10 +405,7 @@ export function FolderView({
       ) : view === "list" ? (
         <>
           <div
-            className={cn(
-              LIST_GRID,
-              "border-b border-line px-3 pb-1.5 font-mono text-[10.5px] uppercase tracking-[0.04em] text-ink-3",
-            )}
+            className={cn(LIST_GRID, "border-b border-line px-3 pb-1.5 text-[10.5px] text-ink-3")}
             data-testid={FolderViewTestId.Header}
           >
             <span>{nameLabel}</span>

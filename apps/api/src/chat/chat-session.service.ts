@@ -163,6 +163,15 @@ const KILL_GRACE_MS = 3_000;
 /** Reply text of an interactive turn whose process vanished without a result. */
 const PROCESS_LOST = "Odpověď byla přerušena — proces se ztratil (process lost).";
 
+/** A turn's own config files the CLI must read: its `--mcp-config` and its `OPENCODE_CONFIG`. */
+export function turnConfigFiles(
+  args: readonly string[],
+  env?: Record<string, string | undefined>,
+): string[] {
+  const i = args.indexOf("--mcp-config");
+  return [i >= 0 ? (args[i + 1] ?? "") : "", env?.OPENCODE_CONFIG ?? ""].filter(Boolean);
+}
+
 /** The per-turn secret configs `writeSecretFile` spills (`<prefix>_<ms>_<hex>.json`). */
 const TURN_SECRET_FILE = /^(mcp-config|opencode-chat)_\d+_[0-9a-f]+\.json$/;
 
@@ -1306,8 +1315,14 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   protected startEventServer(
     env: NodeJS.ProcessEnv,
     cwd: string | undefined,
+    profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
   ): Promise<OpencodeEventServer | null> {
-    return startOpencodeEventServer({ env, cwd: cwd ?? process.cwd(), pidDir: this.chatDir });
+    return startOpencodeEventServer({
+      env,
+      cwd: cwd ?? process.cwd(),
+      pidDir: this.chatDir,
+      sandboxed: profile !== "interactive",
+    });
   }
 
   /** Env of a Claude turn. Interactive keeps CLAUDE.md + auto-memory on (terminal parity). */
@@ -1327,10 +1342,15 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     opts?: ChatSpawnOptions,
     profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
   ): ClaudeProcess {
-    // A remote (gated) turn runs under the opt-in OS sandbox (lead 3); the operator's own
-    // interactive session is their terminal and stays outside it.
+    // A remote (gated) turn runs under the OS sandbox (leads 3/8/9); the operator's own
+    // interactive session is their terminal and stays outside it. The sandbox denies the chat
+    // dir, so the turn's own config file there (its `--mcp-config` / `OPENCODE_CONFIG`) is
+    // carved back out, read-only.
     const command = opts?.command ?? process.env.CLAUDE_BIN ?? "claude";
-    const cli = profile === "interactive" ? { command, args } : sandboxAgentCommand(command, args);
+    const cli =
+      profile === "interactive"
+        ? { command, args }
+        : sandboxAgentCommand(command, args, process.env, turnConfigFiles(args, opts?.env));
     return spawn(cli.command, cli.args, {
       ...(cwd ? { cwd } : {}),
       detached: true,
@@ -1526,7 +1546,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     let proc: ClaudeProcess;
     try {
       eventServer = opencodeTurn
-        ? await this.startEventServer(opencodeTurn.env, tags?.project?.path)
+        ? await this.startEventServer(opencodeTurn.env, tags?.project?.path, profile)
         : null;
       if (eventServer) {
         this.liveEventServers.add(eventServer);

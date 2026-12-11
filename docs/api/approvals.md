@@ -263,22 +263,23 @@ boundary. The same user can still reach the token through a Bash path the hook c
 statically (`cd ~/.config && cat zibby/*`, a glob, a `node -e` one-liner), the browser's
 profile storage (`localStorage`), `ps eww` of the API process when the token is provided via
 env, or a `.env` file in the repo. Prefer the default file over `ZIBBY_OPERATOR_TOKEN` /
-`.env`. Upgrade path: a Claude Code sandbox read-deny on `~/.config/zibby`, or running agents
-as a separate OS user.
+`.env`. The agent sandbox below closes the file paths; the browser profile, `ps eww` and
+`.env` routes remain (upgrade path: running agents as a separate OS user).
 
-**Closing the ceiling: the agent sandbox.** On macOS (unless `ZIBBY_AGENT_SANDBOX=0` is set in the API's environment), agent processes are started through `/usr/bin/sandbox-exec` with a profile that allows everything except reading or writing the token directories (`~/.config/zibby` and the directories of `ZIBBY_OPERATOR_TOKEN_FILE` / `ZIBBY_INSTANCE_TOKEN_FILE`), so the kernel refuses the operator and instance tokens to the agent and to every process it starts, whatever path or tool it uses (`shared/agent-sandbox.ts`). It covers runs (`RunnerCore`), remote chat turns and the one-shot `claude` helpers; the operator's own interactive chat session stays outside it. On by default (operator's decision, 2026-12-11). Exercised under it: a real `claude -p` turn with a Bash tool call, and headless Chromium and system Chrome launches.
+**Closing the ceiling: the agent sandbox.** On macOS (unless `ZIBBY_AGENT_SANDBOX=0` is set in the API's environment), agent processes are started through `/usr/bin/sandbox-exec` with a profile that allows everything except reading or writing the token directories (`~/.config/zibby` and the directories of `ZIBBY_OPERATOR_TOKEN_FILE` / `ZIBBY_INSTANCE_TOKEN_FILE`) and the stored-secret dirs below, so the kernel refuses them to the agent and to every process it starts, whatever path or tool it uses (`shared/agent-sandbox.ts`). A remote chat turn's own config file in the chat dir is carved back out read-only (`docs/api/chat.md`). It covers runs (`RunnerCore`), remote chat turns and the one-shot `claude` helpers; the operator's own interactive chat session stays outside it. On by default (operator's decision, 2026-12-11). Exercised under it: a real `claude -p` turn with a Bash tool call, and headless Chromium and system Chrome launches.
 
 **Stored secrets in the data dir.** The same hook also denies agent runs any Read/Grep/Glob/
 Write/Edit path, Grep/Glob search root, glob pattern or Bash command that reaches the
 integration, MCP, AI-provider and project credential dirs, `<dataDir>/.secrets` (run/KB
 bearers) and the chat dir (live chat MCP bearers). RunnerCore pins their resolved paths in
-`ZIBBY_SECRET_DIRS` (`storedSecretDirs()` in `runner-core.ts`). Bash text is matched on the
+`ZIBBY_SECRET_DIRS` (`storedSecretDirs()` in `shared/agent-sandbox.ts`). Bash text is matched on the
 absolute path and its `~/…`, `$HOME/…`, `${HOME}/…` forms (quotes and backslash escapes
 dropped), plus every word resolved against the call's cwd and through symlinks. Plainly: this
-is command-text matching, so it is a ceiling, not a boundary, until the OS sandbox exists. A
-path built at runtime (a variable, `cd` then a relative name, a script, a recursive Bash search
-started above the data dir) still reads the files, because agents run as the operator's OS
-user. The opencode run gate spawns the same hook with the run's env, so both engines get the same list. Chat turns do not go through RunnerCore and are not covered by this list (the opencode chat gate refuses the whole data dir and the recipes root through `protectedDirs()`).
+is command-text matching, a ceiling, not a boundary. The boundary is the agent sandbox, which
+denies the same list (one list, so it cannot drift): a path built at runtime (a variable, `cd`
+then a relative name, a script, a recursive Bash search started above the data dir) gets
+`Operation not permitted` from the kernel. With the sandbox off (`ZIBBY_AGENT_SANDBOX=0`, or
+not macOS) this hook check is all there is. The opencode run gate spawns the same hook with the run's env, so both engines get the same list. Chat turns do not go through RunnerCore and get no `ZIBBY_SECRET_DIRS` hook list (the opencode chat gate refuses the whole data dir and the recipes root through `protectedDirs()`), but a remote chat turn runs under the same sandbox profile.
 
 ## Agent questions (`ask_operator`)
 

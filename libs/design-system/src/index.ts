@@ -225,9 +225,6 @@ export type { TypingDotsProps } from "./components/TypingDots/TypingDots";
 export { StatePill, StatePillTestId } from "./components/StatePill/StatePill";
 export type { StatePillProps } from "./components/StatePill/StatePill";
 
-export { CellStrip, CellStripTestId } from "./components/CellStrip/CellStrip";
-export type { CellStripProps } from "./components/CellStrip/CellStrip";
-
 export { Toggle, ToggleTestId } from "./components/Toggle/Toggle";
 export type { ToggleProps, ToggleSize } from "./components/Toggle/Toggle";
 export { Tooltip, TooltipTestId } from "./components/Tooltip/Tooltip";

@@ -75,7 +75,7 @@ Companion exports (all from `stateTone.ts`):
 
 - `STATE_ORDER` — canonical iteration order (`STATE_TONES` is a deprecated alias).
 - `stateToneVar[tone]` → the `var(--color-state-…)` string (for CSS/`style`) — used by
-  `StatePill`, `CellStrip`.
+  `StatePill`.
 - `stateToneHex[tone]` → hex fallback mirroring `globals.css`.
 - `resolveStateToneHex(tone)` → the **one** DOM-reading, cached hex resolver for
   non-CSS consumers (a WebGL uniform, a canvas). Accepts `AnyStateTone`. The Chat-UI
@@ -83,12 +83,12 @@ Companion exports (all from `stateTone.ts`):
 
 ### Consumers of the vocabulary (no private palettes)
 
-| Surface                   | Type                                                     | Note                                                                 |
-| ------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------- |
-| `Card.tone`               | `AnyStateTone`                                           | working = violet tint, blocked/error = state hairline, rest neutral  |
-| `StatePill` / `CellStrip` | `StateTone`                                              | ZA-03 — the new canonical-only components, no legacy vocabulary      |
-| approvals `UiTone`        | `Exclude<LegacyStateTone, "run">`                        | unchanged by ZA-01; Part B rewrites it onto the canonical vocabulary |
-| chat `SceneColorToken`    | `Extract<LegacyStateTone, "accent"\|"run"\|"ok"\|"bad">` | the orb has no `warn` state; unchanged by ZA-01                      |
+| Surface                | Type                                                     | Note                                                                 |
+| ---------------------- | -------------------------------------------------------- | -------------------------------------------------------------------- |
+| `Card.tone`            | `AnyStateTone`                                           | working = violet tint, blocked/error = state hairline, rest neutral  |
+| `StatePill`            | `StateTone`                                              | ZA-03 — the new canonical-only components, no legacy vocabulary      |
+| approvals `UiTone`     | `Exclude<LegacyStateTone, "run">`                        | unchanged by ZA-01; Part B rewrites it onto the canonical vocabulary |
+| chat `SceneColorToken` | `Extract<LegacyStateTone, "accent"\|"run"\|"ok"\|"bad">` | the orb has no `warn` state; unchanged by ZA-01                      |
 
 `TagTone`, `StatTone` and `DotTone` are DS-owned _supersets/aliases_ of `AnyStateTone`
 (`Tag` adds the risk categories `payment/deletion/push/send`; `Stat` adds `neutral`;
@@ -142,7 +142,7 @@ per-state sprite.
 ## The one rule
 
 > **Every new "is this alive and in what state" surface uses `StateTone` +
-> `StatusDot pulse` (or `AgentBadge`/`StatePill`/`CellStrip` for the agent-facing ones). It
+> `StatusDot pulse` (or `AgentBadge`/`StatePill` for the agent-facing ones). It
 > does not declare a seventh colour, a second hex table, or a hand-rolled pulse.**
 
 If the six tones genuinely don't fit, that's a design-system conversation (extend

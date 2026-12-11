@@ -116,6 +116,30 @@ describe("startOpencodeEventServer", () => {
     expect(await p).toBeNull();
     expect(child.kill).toHaveBeenCalled();
   });
+
+  it.runIf(process.platform === "darwin")(
+    "a sandboxed (remote-turn) server starts under the agent sandbox, its config carved out",
+    async () => {
+      vi.stubEnv("ZIBBY_AGENT_SANDBOX", "1");
+      try {
+        const { child, spawn, mock } = fakeSpawn();
+        const p = startOpencodeEventServer({
+          env: { ...process.env, OPENCODE_CONFIG: "/x/chat/opencode-chat_1_ab.json" },
+          cwd: "/tmp",
+          spawn,
+          sandboxed: true,
+        });
+        child.emit("exit", 1);
+        await p;
+        const [command, args] = mock.mock.calls[0] as unknown as [string, string[]];
+        expect(command).toBe("/usr/bin/sandbox-exec");
+        expect(args[1]).toContain('(allow file-read* (literal "/x/chat/opencode-chat_1_ab.json"))');
+        expect(args.slice(3)).toEqual(["serve", "--port", "0", "--hostname", "127.0.0.1"]);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
 });
 
 describe("event server pid files (crash-orphan sweep)", () => {

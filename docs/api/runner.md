@@ -320,7 +320,7 @@ Variant-B "release a blocked child" branch (the child is already dead).
 retry-cap and re-drive logic (agent runs have no parked terminal state, so a
 flapped-out limit pause fails to `error` with a readable reason).
 
-**Agent sandbox.** On macOS (unless `ZIBBY_AGENT_SANDBOX=0` is set in the API's environment), agent processes are started through `/usr/bin/sandbox-exec` with a profile that allows everything except reading or writing the token directories (`~/.config/zibby` and the directories of `ZIBBY_OPERATOR_TOKEN_FILE` / `ZIBBY_INSTANCE_TOKEN_FILE`), so the kernel refuses the operator and instance tokens to the agent and to every process it starts, whatever path or tool it uses (`shared/agent-sandbox.ts`). It covers runs (`RunnerCore`), remote chat turns and the one-shot `claude` helpers; the operator's own interactive chat session stays outside it. On by default (operator's decision, 2026-12-11). Exercised under it: a real `claude -p` turn with a Bash tool call, and headless Chromium and system Chrome launches.
+**Agent sandbox.** On macOS (unless `ZIBBY_AGENT_SANDBOX=0` is set in the API's environment), agent processes are started through `/usr/bin/sandbox-exec` with a profile that allows everything except reading or writing the token directories (`~/.config/zibby` and the directories of `ZIBBY_OPERATOR_TOKEN_FILE` / `ZIBBY_INSTANCE_TOKEN_FILE`) and ZIBBY's stored-secret directories (`storedSecretDirs()`: the integration, MCP, AI-provider and project credential dirs, `<dataDir>/.secrets` and the chat dir, each as written and as its real path), so the kernel refuses them to the agent and to every process it starts, whatever path or tool it uses (`shared/agent-sandbox.ts`). It covers runs (`RunnerCore`), remote chat turns and the one-shot `claude` helpers; the operator's own interactive chat session stays outside it. On by default (operator's decision, 2026-12-11). Exercised under it: a real `claude -p` turn with a Bash tool call, and headless Chromium and system Chrome launches.
 
 ## `ClaudeRunCommandService` — the `claude -p` command builder
 
@@ -645,8 +645,8 @@ The same early denial covers the stored secrets in the data dir (security audit 
 cannot clear it) to the credential, MCP-credential, AI-provider and project-secret dirs,
 `<dataDir>/.secrets` and the chat dir; the hook (`pathTouchesStoredSecret`,
 `touchesStoredSecret`) denies any call reaching them, with its own reason. Command-text
-matching only, so a ceiling until the OS sandbox exists — see _Stored secrets in the data dir_
-in `docs/api/approvals.md`.
+matching only, a ceiling; the boundary is the agent sandbox, which denies the same dirs — see
+_Stored secrets in the data dir_ in `docs/api/approvals.md`.
 
 ## Two engines: claude and opencode
 
@@ -811,3 +811,5 @@ title, { model, thinking, resumeSessionId, onRunId })` launches that run (the no
 run (omitted/empty = no flag); the goal director uses it to deny Write, Edit, MultiEdit, NotebookEdit
 and Bash. The director's `request_verification` tool returns at once (the verification runs in the
 background and wakes the instance when done).
+
+**Agent sandbox and secret directories.** The sandbox a run starts under denies the token directories and the stored-secret dirs — the same `storedSecretDirs()` list `agentSpawnEnv` pins in `ZIBBY_SECRET_DIRS` for the hook (one list, now in `shared/agent-sandbox.ts`). Nothing in a run's process tree reads them: a run's `--mcp-config` and system prompt sit in the run sandbox, an opencode run's config and gate log under `<runs dir>/.opencode/`, the hook's ledger/request/decision files in `ZIBBY_INTENT_DIR` (the run sandbox), the GitHub audit in `<dataDir>/logs`, stdio MCP servers get their credentials as env in the config, and browser MCP configs sit in `browser-profiles`. See `docs/api/approvals.md`.

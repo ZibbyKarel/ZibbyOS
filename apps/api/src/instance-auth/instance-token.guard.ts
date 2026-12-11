@@ -24,6 +24,21 @@ export const SKIP_INSTANCE_AUTH = "zibby:skip-instance-auth";
 export const SkipInstanceAuth = (): ClassDecorator & MethodDecorator =>
   SetMetadata(SKIP_INSTANCE_AUTH, true);
 
+/** Set by the guard on an exempt route's request: whether it presented the instance token. */
+export const INSTANCE_AUTHED = "zibbyInstanceAuthed";
+export interface InstanceAuthMark {
+  [INSTANCE_AUTHED]?: boolean;
+}
+
+/**
+ * An exempt route's caller lacks the instance token. `false` only when the guard ran and the
+ * token did not match; without the guard (a test app that skips `applyInstanceAuth`) it is
+ * unknown, and callers treat it as authorized like every other route there.
+ */
+export function lacksInstanceToken(req: InstanceAuthMark): boolean {
+  return req[INSTANCE_AUTHED] === false;
+}
+
 const COOKIE_RE = new RegExp(`(?:^|;\\s*)${INSTANCE_TOKEN_COOKIE}=([^;]*)`);
 
 /** `res.cookie` URL-encodes the value; a raw (desktop-set) value decodes to itself. */
@@ -102,11 +117,16 @@ export class InstanceTokenGuard implements CanActivate {
       context.getHandler(),
       context.getClass(),
     ]);
-    if (skip) return true;
-    const req = context.switchToHttp().getRequest<{ headers: RequestHeaders; method?: string }>();
-    if (!tokensMatch(this.tokens.token(), presentedToken(req.headers))) {
-      throw instanceTokenRequired();
+    const req = context
+      .switchToHttp()
+      .getRequest<{ headers: RequestHeaders; method?: string } & InstanceAuthMark>();
+    const authed = tokensMatch(this.tokens.token(), presentedToken(req.headers));
+    if (skip) {
+      // An exempt route still learns whether the caller holds the token (health detail).
+      req[INSTANCE_AUTHED] = authed;
+      return true;
     }
+    if (!authed) throw instanceTokenRequired();
     // The header token cannot ride a cross-origin form; only the ambient cookie needs the check.
     const viaCookie = typeof req.headers[INSTANCE_TOKEN_HEADER] !== "string";
     if (viaCookie && !cookieWriteAllowed(req.method, req.headers)) {

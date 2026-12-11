@@ -54,3 +54,13 @@ from an absence of data — a broken department shows up as its own named, `down
   operator-given name (`null` until named), from `MachineConfigService.getIdentity()`. The first
   health read may generate the id; a failing config file only drops the field, never the health
   response. Optional so older instances' payloads still parse.
+- **Who gets the detail.** The route is exempt from the instance guard (liveness for the desktop
+  shell's `waitForHealthy`/`isHealthy`, Playwright's `webServer.url` readiness and other
+  instances' online probes, all of which read only the 2xx). The guard still marks whether the
+  request presented the instance token (`lacksInstanceToken(req)` in `instance-token.guard.ts`);
+  without it the controller runs no probe and returns a fixed stub
+  `{ status: "ok", uptime: 0, timestamp, claude: { ok: true }, departments: [], watchers: [] }`
+  — no claude version, department or watcher detail, and no `instance` id/name (security audit
+  run-1). The web sends the token, so the dashboard gets the full payload; an unpaired
+  browser's Unlock screen no longer shows the machine name. In an app built without
+  `applyInstanceAuth` (most e2e suites) the mark is absent and the full payload is served.

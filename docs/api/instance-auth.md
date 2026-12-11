@@ -49,6 +49,9 @@ There is no loopback bypass and no query-string token.
 
 Exempt controllers: `HealthController`, `ChatMcpController`, `ChatGateController`,
 `KbMcpController`, `RunMcpController`, `EntityMcpController`.
+On an exempt route the guard still checks the token and marks the request
+(`INSTANCE_AUTHED`, read with `lacksInstanceToken(req)`); `HealthController` uses it to serve
+its detail only to token holders (`docs/api/health.md`).
 `apps/api/test/instance-auth.e2e.test.ts` walks every registered route and pins the
 exact set that does not answer with the instance 401.
 
@@ -85,7 +88,8 @@ When no token can be resolved they answer `503`, never an empty token or cookie.
 
 ## Pairing a browser or phone
 
-1. Open the web. Unlock shows, with the computer's name from `/api/health`.
+1. Open the web. Unlock shows. (It no longer names the computer: `/api/health` gives an
+   unpaired browser only a liveness stub.)
 2. On the Mac, Settings → Access & notifications → Copy token (Universal Clipboard
    carries it to an iPhone). Or `cat ~/.config/zibby/instance-token`.
 3. Paste it and Unlock. The browser keeps the cookie for a year.

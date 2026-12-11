@@ -2131,8 +2131,10 @@ export function pathTouchesOperatorOnly(value, cwd) {
 // bearers). RunnerCore pins their resolved paths in `ZIBBY_SECRET_DIRS`; without it (tests,
 // non-RunnerCore callers) nothing extra is denied. ponytail: text/path matching, a CEILING,
 // not a boundary — an obfuscated path (a variable, a glob, `cd` then a relative name, a script
-// that builds the path) still reads them, because agents run as the operator's OS user with no
-// OS sandbox. See "Known ceiling" in docs/api/approvals.md.
+// that builds the path) slips past it. The boundary is the macOS agent sandbox
+// (shared/agent-sandbox.ts), which denies the same dirs at the OS level; with it off
+// (`ZIBBY_AGENT_SANDBOX=0`, non-macOS) this check is all there is. See "Known ceiling" in
+// docs/api/approvals.md.
 function secretRoots(env = process.env.ZIBBY_SECRET_DIRS) {
   if (!env) return [];
   const roots = new Set();
