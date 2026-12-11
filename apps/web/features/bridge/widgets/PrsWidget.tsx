@@ -47,7 +47,7 @@ export enum PrsWidgetTestId {
 const MAX_INDENT = 3;
 
 /** CI state -> the colour of its glyph (colour = state only). */
-const CI_TONE: Record<PrCiState, StateGlyphTone> = {
+export const CI_TONE: Record<PrCiState, StateGlyphTone> = {
   passing: "done",
   failing: "error",
   conflict: "blocked",

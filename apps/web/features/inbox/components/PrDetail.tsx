@@ -3,24 +3,29 @@
 import type { InboxPr } from "@zibby/contracts";
 import {
   Button,
-  Card,
-  CardContent,
   Container,
   Divider,
+  IconTile,
+  MetricStrip,
+  type MetricStripItem,
   Row,
   Stack,
   StatePill,
   Tag,
+  type TagTone,
   TextLink,
   Typography,
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
+import { diffFiles } from "../../bridge/state/diffFiles";
 import { ChatAboutButton } from "../../chat/components/ChatAboutButton";
 import { prChatAbout } from "../prChatAbout";
 import { parentPr, prAncestors, prBaseLabel, prChildren, prState, prWaits } from "../inbox";
+import { PrConversation } from "./PrConversation";
 import { PrReviewButton } from "./PrReviewButton";
+import { PrReviewers } from "./PrReviewers";
 import { useInboxPrDiffQuery } from "../queries";
 import { useElapsedLabel } from "../useElapsedLabel";
 import { PrStackPath } from "./PrStackPath";
@@ -37,8 +42,10 @@ export enum PrDetailTestId {
   Retry = "inbox-pr-detail-retry",
   Truncated = "inbox-pr-detail-truncated",
   TooLarge = "inbox-pr-detail-too-large",
-  /** The header card. */
+  /** The header block (no card, no stripe since the design audit; the id stays for callers). */
   Stripe = "inbox-pr-detail-stripe",
+  Branches = "inbox-pr-detail-branches",
+  Info = "inbox-pr-detail-info",
   StateChip = "inbox-pr-detail-state",
   CiChip = "inbox-pr-detail-ci",
   ReviewChip = "inbox-pr-detail-review",
@@ -49,6 +56,13 @@ export enum PrDetailTestId {
 }
 
 const CI_SYMBOL = { passing: "✓", failing: "✗", pending: "…", unknown: "?" } as const;
+/** CI chip colour = its state (rose failing, sky running, emerald passing). */
+const CI_TONE: Record<InboxPr["ci"], TagTone> = {
+  passing: "done",
+  failing: "error",
+  pending: "thinking",
+  unknown: "neutral",
+};
 
 function DiffLoading() {
   const t = useTranslations("inboxPage.prs");
@@ -79,9 +93,12 @@ export interface PrDetailProps {
 }
 
 /**
- * The selected PR: a fixed header card (meta, title, GitHub link; state / CI /
- * review chips + the linked item; for a stacked PR its stack path and what it merges after)
- * above `DIFF · VS base` and the diff, which scrolls on its own at lg+.
+ * The selected PR, the full-page sibling of the Bridge PR sheet: a header (kind glyph +
+ * "Pull request" + mono `#n`, the title linking to GitHub, state / CI / review pills,
+ * `head → base` with the diffstat, an info strip with project, author, age and the linked
+ * item; for a stacked PR its stack path and what it merges after), then hairline-separated
+ * sections — reviewers, review threads, conversation — above `Diff vs base` and the diff,
+ * which scrolls on its own at lg+.
  */
 export function PrDetail({ pr, all, projectName, now, item, onSelect }: PrDetailProps) {
   const t = useTranslations("inboxPage.prs");
@@ -103,6 +120,8 @@ export function PrDetail({ pr, all, projectName, now, item, onSelect }: PrDetail
   const elapsedLabel = useElapsedLabel();
   const [drafts, setDrafts] = useState<Record<string, ThreadDraft>>({});
   const { data, isPending, isError, refetch } = useInboxPrDiffQuery(pr.projectId, pr.number);
+  const tSheet = useTranslations("bridge.sheet");
+  const files = useMemo(() => diffFiles(data?.diff ?? ""), [data]);
 
   const about = useMemo(
     () => prChatAbout(pr, { baseLabel: base, ...(data && { diff: data }) }),
@@ -145,91 +164,86 @@ export function PrDetail({ pr, all, projectName, now, item, onSelect }: PrDetail
       </Stack>
     );
 
+  const info: MetricStripItem[] = [
+    { id: "project", label: tSheet("pr.project"), value: projectName ?? pr.repo },
+    { id: "author", label: tSheet("pr.author"), value: pr.authorName ?? pr.author },
+    ...(item
+      ? [
+          {
+            id: "issue",
+            label: tSheet("pr.issue"),
+            value: (
+              <TextLink data-testid={PrDetailTestId.Item} href={item.href} linkComponent={NavLink}>
+                {t("item", { key: item.key })}
+              </TextLink>
+            ),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <Stack grow minH0 data-testid={PrDetailTestId.Root} gap="200">
       <Container data-testid={PrDetailTestId.Header} shrink={false}>
-        <Card background="panel" bordered={false} data-testid={PrDetailTestId.Stripe} radius="none">
-          <CardContent padding={["225", "300"]}>
-            <Stack gap="150">
-              <Row align="start" gap="200">
-                <Container grow minW0>
-                  <Stack gap="50">
-                    <Typography type="labelSm">
-                      {[
-                        projectName ?? pr.repo,
-                        `#${pr.number}`,
-                        pr.author,
-                        elapsedLabel(pr.createdAt, now),
-                      ].join(" · ")}
-                    </Typography>
-                    {/* Design: 20px — `xl` (21px) is the nearest DS step. */}
-                    <TextLink
-                      data-testid={PrDetailTestId.Title}
-                      href={pr.url}
-                      linkComponent={ExternalAnchor}
-                    >
-                      <Typography wrapAnywhere size="xl" type="h3">
-                        {pr.title}
-                      </Typography>
-                    </TextLink>
-                  </Stack>
-                </Container>
-                <ChatAboutButton about={about} />
-                <PrReviewButton drafts={drafts} onDraftsChange={setDrafts} pr={pr} />
-              </Row>
-              <Row wrap gap="75">
-                <StatePill
-                  data-testid={PrDetailTestId.StateChip}
-                  label={stateLabel(pr)}
-                  state={state.tone === "neutral" ? "idle" : state.tone}
-                />
-                <Tag data-testid={PrDetailTestId.CiChip} tone="neutral">
-                  {t("ci", { symbol: CI_SYMBOL[pr.ci], state: tPage(`ci.${pr.ci}`) })}
-                </Tag>
-                <Tag data-testid={PrDetailTestId.ReviewChip} tone="neutral">
-                  {t("reviewChip", { review: tPage(`review.${pr.review}`) })}
-                </Tag>
-                {item && (
-                  <Container grow textAlign="right">
-                    <TextLink
-                      data-testid={PrDetailTestId.Item}
-                      href={item.href}
-                      linkComponent={NavLink}
-                    >
-                      <Typography type="labelSm">{t("item", { key: item.key })}</Typography>
-                    </TextLink>
-                  </Container>
-                )}
-              </Row>
-              {inStack && <Divider />}
-              {inStack && (
-                <Stack data-testid={PrDetailTestId.Stack} gap="100">
-                  <PrStackPath all={all} onSelect={onSelect} pr={pr} />
-                  <Typography
-                    data-testid={PrDetailTestId.WaitText}
-                    type="bodySm"
-                    variant="secondary"
-                  >
-                    {waitText}
-                  </Typography>
-                </Stack>
-              )}
+        <Stack data-testid={PrDetailTestId.Stripe} gap="150">
+          <Row align="center" gap="100">
+            <IconTile glyph="branch" radius="sm" size="xs" tone="neutral" />
+            <Typography type="label">{tSheet("kind.pr")}</Typography>
+            <Container grow minW0>
+              <Typography mono type="label" variant="primary">
+                #{pr.number} · {elapsedLabel(pr.createdAt, now)}
+              </Typography>
+            </Container>
+            <ChatAboutButton about={about} />
+            <PrReviewButton drafts={drafts} onDraftsChange={setDrafts} pr={pr} />
+          </Row>
+          {/* Design: 19px — `xl` (21px) is the nearest DS step. */}
+          <TextLink data-testid={PrDetailTestId.Title} href={pr.url} linkComponent={ExternalAnchor}>
+            <Typography wrapAnywhere size="xl" type="h3">
+              {pr.title}
+            </Typography>
+          </TextLink>
+          <Row wrap gap="75">
+            <StatePill
+              data-testid={PrDetailTestId.StateChip}
+              label={stateLabel(pr)}
+              state={state.tone === "neutral" ? "idle" : state.tone}
+            />
+            <Tag data-testid={PrDetailTestId.CiChip} tone={CI_TONE[pr.ci]}>
+              {t("ci", { symbol: CI_SYMBOL[pr.ci], state: tPage(`ci.${pr.ci}`) })}
+            </Tag>
+            <Tag data-testid={PrDetailTestId.ReviewChip} tone="neutral">
+              {t("reviewChip", { review: tPage(`review.${pr.review}`) })}
+            </Tag>
+          </Row>
+          <Row wrap data-testid={PrDetailTestId.Branches} gap="75">
+            <Tag mono>{pr.headRef ?? "—"}</Tag>
+            <Typography aria-hidden type="label">
+              →
+            </Typography>
+            <Tag mono>{base}</Tag>
+            {data && !data.truncated ? (
+              <Typography mono type="label">
+                +{files.reduce((n, f) => n + f.added, 0)} −
+                {files.reduce((n, f) => n + f.removed, 0)} ·{" "}
+                {tSheet("pr.files", { count: files.length })}
+              </Typography>
+            ) : null}
+          </Row>
+          <MetricStrip data-testid={PrDetailTestId.Info} items={info} />
+          {inStack && (
+            <Stack data-testid={PrDetailTestId.Stack} gap="100">
+              <PrStackPath all={all} onSelect={onSelect} pr={pr} />
+              <Typography data-testid={PrDetailTestId.WaitText} type="bodySm" variant="secondary">
+                {waitText}
+              </Typography>
             </Stack>
-          </CardContent>
-        </Card>
+          )}
+        </Stack>
       </Container>
-      <PrThreads
-        drafts={drafts}
-        now={now}
-        number={pr.number}
-        onDraftsChange={setDrafts}
-        projectId={pr.projectId}
-      />
-      <Typography data-testid={PrDetailTestId.DiffLabel} type="labelSm">
-        {t("diffVs", { base })}
-      </Typography>
-      {/* At lg the column has a fixed height, so this is the only thing that scrolls;
-          below lg it is content-sized and the page scrolls as usual. */}
+      <Divider />
+      {/* At lg the column has a fixed height, so this is the only thing that scrolls (reviewers,
+          threads, conversation and the diff); below lg it is content-sized and the page scrolls. */}
       <Container
         grow
         aria-label={t("diff.region")}
@@ -239,7 +253,22 @@ export function PrDetail({ pr, all, projectName, now, item, onSelect }: PrDetail
         role="region"
         tabIndex={0}
       >
-        {body}
+        <Stack gap="200">
+          <PrReviewers number={pr.number} projectId={pr.projectId} />
+          <PrThreads
+            drafts={drafts}
+            now={now}
+            number={pr.number}
+            onDraftsChange={setDrafts}
+            projectId={pr.projectId}
+          />
+          <PrConversation now={now} number={pr.number} projectId={pr.projectId} />
+          <Divider />
+          <Typography data-testid={PrDetailTestId.DiffLabel} type="labelSm">
+            {t("diffVs", { base })}
+          </Typography>
+          {body}
+        </Stack>
       </Container>
     </Stack>
   );

@@ -3971,11 +3971,6 @@
       "openOnGithub": "Otevřít na GitHubu",
       "unknownAuthor": "neznámý"
     },
-    "kicker": {
-      "overview": "Inbox — přehled",
-      "issues": "Inbox — issues",
-      "prs": "Inbox — pull requesty"
-    },
     "title": {
       "overview": "Inbox",
       "issues": "Issues",
@@ -4118,17 +4113,17 @@
       "mentioned": "Zmínili vás"
     },
     "overview": {
-      "issuesHeader": "01 — Issues",
+      "issuesHeader": "Issues",
       "issuesSources": "Jira · GitHub",
-      "needYou": "{n} čeká na vás",
-      "prsHeader": "02 — Pull requesty",
+      "prsHeader": "Pull requesty",
       "prsSources": "GitHub",
-      "prSummary": "{toReview} k review · {blocked} blokovaných",
       "toReviewBucket": "K review",
       "mineBlockedBucket": "Moje · blokované",
       "noIssues": "V tomto filtru není co zpracovat.",
       "noPrs": "V tomto filtru nejsou žádné pull requesty.",
-      "openPrs": "Otevřít pull requesty →"
+      "openPrs": "Otevřít pull requesty →",
+      "showing": "Zobrazeno {shown} z {total}",
+      "needYou": "čeká na vás"
     },
     "chain": {
       "on": "↳ navazuje na {label}",
@@ -4308,7 +4303,8 @@
         },
         "commented": "Přidal komentáře",
         "reRequest": "Znovu vyžádat review od {login}"
-      }
+      },
+      "backToList": "← Pull requesty"
     },
     "detail": {
       "back": "← Issues",
@@ -4352,7 +4348,8 @@
       "noTeam": "Bez týmu",
       "why": "Proč tu je",
       "notFoundTitle": "Položka nenalezena",
-      "notFoundBody": "Není ve vašem rozsahu, nebo ji zdroj už nevrací."
+      "notFoundBody": "Není ve vašem rozsahu, nebo ji zdroj už nevrací.",
+      "context": "Kontext"
     }
   },
   "bridge": {

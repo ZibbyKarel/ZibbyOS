@@ -6,12 +6,16 @@ import {
   Button,
   Container,
   CopyableText,
+  type DotTone,
   EmptyState,
   Grid,
   Markdown,
+  MetricStrip,
   Panel,
   Row,
   Stack,
+  StateGlyph,
+  StatePill,
   StatusDot,
   type SubNavLinkComponent,
   Tag,
@@ -30,6 +34,7 @@ import { useNow } from "../../../hooks/useNow";
 import { issueChatAbout } from "../../chat/chatAbout";
 import { ChatAboutButton } from "../../chat/components/ChatAboutButton";
 import { useCompaniesQuery } from "../../companies";
+import { brandSourceIcon } from "../../integrations/kindIcon";
 import { useTeamsQuery } from "../../teams";
 import { ExternalAnchor, NavLink } from "../components/links";
 import { PR_BLOCKER_TONE, ZibbyStatusLabel } from "../components/zibbyStatus";
@@ -66,6 +71,7 @@ export enum InboxItemScreenTestId {
   MetaCompany = "inbox-item-meta-company",
   MetaTeam = "inbox-item-meta-team",
   Scope = "inbox-item-scope",
+  Context = "inbox-item-context",
   NotFound = "inbox-item-not-found",
 }
 
@@ -77,6 +83,8 @@ export interface InboxItemScreenProps {
 interface LogEntry {
   at: string;
   text: string;
+  /** The event's round marker: done emerald, fail rose, info sky. */
+  tone: DotTone;
 }
 
 function MetaRow({
@@ -112,7 +120,8 @@ function MetaRow({
 /**
  * `/dashboard/inbox/issues/[projectId]/[itemId]` — read-only item detail (a page, not a
  * dialog): the source's task (title, description) next to ZIBBY's execution
- * (status, log, linked PR). It never edits the task; "waiting for you" only
+ * (status strip, the execution log as an event chain with round markers, linked PR); a side
+ * column with the context and why the item is in the inbox. Sections are calm cards. It never edits the task; "waiting for you" only
  * shows when the lifecycle says so — a failed run's reason or a PR awaiting merge.
  */
 export function InboxItemScreen({ projectId, itemId }: InboxItemScreenProps) {
@@ -186,11 +195,16 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
     const source = t(`source.${it.source.kind}`);
     const entries: LogEntry[] = [];
     for (const run of it.runs) {
-      entries.push({ at: run.startedAt, text: t("detail.log.started", { task: run.taskId }) });
+      entries.push({
+        at: run.startedAt,
+        text: t("detail.log.started", { task: run.taskId }),
+        tone: "thinking",
+      });
       if (run.prNumber !== undefined) {
         entries.push({
           at: run.finishedAt ?? run.startedAt,
           text: t("detail.log.prOpened", { n: run.prNumber }),
+          tone: "thinking",
         });
       }
       if (run.finishedAt) {
@@ -200,6 +214,7 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
             task: run.taskId,
             outcome: t(`detail.log.outcome.${run.outcome}`),
           }),
+          tone: run.outcome === "failed" ? "error" : run.outcome === "done" ? "done" : "thinking",
         });
       }
     }
@@ -207,6 +222,7 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
       entries.push({
         at: it.updatedAt,
         text: t("detail.log.failure", { reason: it.lastFailureReason }),
+        tone: "error",
       });
     }
     entries.push({
@@ -215,6 +231,7 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
         source,
         scope: (it.scopeReasons ?? []).map((r) => t(`scope.${r}`)).join(", ") || "—",
       }),
+      tone: "thinking",
     });
     return entries.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   }, [it, t]);
@@ -250,15 +267,22 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
             >
               <Typography type="label">{t("detail.back")}</Typography>
             </TextLink>
-            <Typography type="label">
-              <CopyableText
-                copiedLabel={tCommon("copied")}
-                copyFailedLabel={tCommon("copyFailed")}
-                copyLabel={tCommon("copyId")}
-                text={key}
+            <Row gap="75">
+              <StateGlyph
+                icon={brandSourceIcon(it.source.kind)}
+                label={sourceName}
+                tone="neutral"
               />
-              {` · ${[sourceName, it.project.name].join(" · ")}`}
-            </Typography>
+              <Typography type="label">
+                <CopyableText
+                  copiedLabel={tCommon("copied")}
+                  copyFailedLabel={tCommon("copyFailed")}
+                  copyLabel={tCommon("copyId")}
+                  text={key}
+                />
+                {` · ${[sourceName, it.project.name].join(" · ")}`}
+              </Typography>
+            </Row>
             {it.source.url ? (
               <TextLink
                 data-testid={InboxItemScreenTestId.Title}
@@ -303,25 +327,30 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
           </Row>
         </Row>
 
-        <Panel data-testid={InboxItemScreenTestId.Status} padding={["150", "200"]} radius="none">
-          <Grid cols={1} gap="200" sm={3}>
-            <Stack gap="75">
-              <Typography type="label">
-                {t("detail.sourceStatus", { source: sourceName })}
-              </Typography>
-              <Typography type="h3">{it.sourceStatus?.name ?? "—"}</Typography>
-            </Stack>
-            {!isSourceStatusShown(status) && (
-              <Stack gap="75">
-                <Typography type="label">{t("detail.execution")}</Typography>
-                <ZibbyStatusLabel status={status} />
-              </Stack>
-            )}
-            <Stack gap="75">
-              <Typography type="label">{t("detail.lastChange")}</Typography>
-              <Typography type="h3">{elapsedLabel(it.updatedAt, now)}</Typography>
-            </Stack>
-          </Grid>
+        <Panel data-testid={InboxItemScreenTestId.Status} padding={["150", "200"]} radius="lg">
+          <MetricStrip
+            items={[
+              {
+                id: "source",
+                label: t("detail.sourceStatus", { source: sourceName }),
+                value: it.sourceStatus?.name ?? "—",
+              },
+              ...(isSourceStatusShown(status)
+                ? []
+                : [
+                    {
+                      id: "execution",
+                      label: t("detail.execution"),
+                      value: <ZibbyStatusLabel status={status} />,
+                    },
+                  ]),
+              {
+                id: "changed",
+                label: t("detail.lastChange"),
+                value: elapsedLabel(it.updatedAt, now),
+              },
+            ]}
+          />
         </Panel>
 
         {differsFromSource(it) && (
@@ -379,7 +408,7 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
               header={t("detail.description")}
               headerEnd={t("detail.readOnly", { source: sourceName })}
               padding="200"
-              radius="none"
+              radius="lg"
             >
               {it.description.trim() ? (
                 <Markdown escapeHtml source={it.description} />
@@ -400,41 +429,34 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
                   </Button>
                 ) : undefined
               }
-              padding="150"
-              radius="none"
+              padding="200"
+              radius="lg"
             >
-              <Stack gap="75">
+              <Stack gap="100">
                 {log.map((entry, i) => (
-                  <Row align="baseline" gap="150" key={`${entry.at}-${i}`}>
-                    <Container shrink={false} width="7rem">
-                      <Typography mono size="xs" type="note" variant="tertiary">
-                        {elapsedLabel(entry.at, now)}
+                  <Row align="center" gap="150" key={`${entry.at}-${i}`}>
+                    <StatusDot tone={entry.tone} />
+                    <Container grow minW0>
+                      <Typography type="bodySm" variant={i === 0 ? "primary" : "secondary"}>
+                        {entry.text}
                       </Typography>
                     </Container>
-                    <Container grow minW0>
-                      <Typography
-                        mono
-                        size="xs"
-                        type="note"
-                        variant={i === 0 ? "primary" : "secondary"}
-                      >
-                        {entry.text}
+                    <Container shrink={false}>
+                      <Typography mono type="label">
+                        {elapsedLabel(entry.at, now)}
                       </Typography>
                     </Container>
                   </Row>
                 ))}
               </Stack>
             </Panel>
-          </Stack>
-
-          <Stack gap="150">
             {prRef && (
               <Panel
                 data-testid={InboxItemScreenTestId.LinkedPr}
                 header={t("detail.linkedPr", { n: prRef.number })}
                 headerEnd={pr?.repo}
-                padding="150"
-                radius="none"
+                padding="200"
+                radius="lg"
               >
                 <Stack gap="100">
                   <Typography type="body" weight="medium">
@@ -442,10 +464,10 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
                   </Typography>
                   {pr && (
                     <Row wrap gap="75">
-                      <Tag tone={PR_BLOCKER_TONE[pr.blocker]}>
-                        <StatusDot tone={PR_BLOCKER_TONE[pr.blocker]} />
-                        {t(`blocker.${pr.blocker}`)}
-                      </Tag>
+                      <StatePill
+                        label={t(`blocker.${pr.blocker}`)}
+                        state={PR_BLOCKER_TONE[pr.blocker]}
+                      />
                       <Tag tone="neutral">
                         {t("prs.ci", { symbol: "", state: t(`ci.${pr.ci}`) }).trim()} ·{" "}
                         {t(`review.${pr.review}`)}
@@ -454,7 +476,9 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
                   )}
                   <Row wrap gap="75">
                     <TextLink href={prRef.url} linkComponent={ExternalAnchor}>
-                      <Tag tone="neutral">{t("prs.openGithub")} ↗</Tag>
+                      <Typography type="label" variant="primary">
+                        {t("prs.openGithub")} ↗
+                      </Typography>
                     </TextLink>
                     {pr && (
                       <TextLink href={prListHref(prRef.url)} linkComponent={NavLink}>
@@ -465,9 +489,16 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
                 </Stack>
               </Panel>
             )}
+          </Stack>
 
-            <Panel data-testid={InboxItemScreenTestId.Meta} padding="150" radius="none">
-              <Stack gap="100">
+          <Stack gap="150">
+            <Panel
+              data-testid={InboxItemScreenTestId.Context}
+              header={t("detail.context")}
+              padding="200"
+              radius="lg"
+            >
+              <Stack data-testid={InboxItemScreenTestId.Meta} gap="100">
                 <MetaRow
                   href={`/projects/${it.project.id}`}
                   label={t("detail.meta.project")}
@@ -486,17 +517,19 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
                   testId={InboxItemScreenTestId.MetaTeam}
                   value={team?.name ?? t("detail.noTeam")}
                 />
-                <Stack data-testid={InboxItemScreenTestId.Scope} gap="75">
-                  <Typography type="label">{t("detail.why")}</Typography>
-                  <Row wrap gap="75">
-                    {(it.scopeReasons ?? []).map((reason) => (
-                      <Tag key={reason} tone="neutral">
-                        {t(`scope.${reason}`)}
-                      </Tag>
-                    ))}
-                  </Row>
-                </Stack>
               </Stack>
+            </Panel>
+            <Panel
+              data-testid={InboxItemScreenTestId.Scope}
+              header={t("detail.why")}
+              padding="200"
+              radius="lg"
+            >
+              <Row wrap gap="75">
+                {(it.scopeReasons ?? []).map((reason) => (
+                  <Tag key={reason}>{t(`scope.${reason}`)}</Tag>
+                ))}
+              </Row>
             </Panel>
           </Stack>
         </Grid>

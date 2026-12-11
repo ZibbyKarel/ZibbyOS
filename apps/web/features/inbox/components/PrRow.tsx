@@ -2,16 +2,22 @@
 
 import type { InboxPr } from "@zibby/contracts";
 import {
+  Avatar,
+  BoardPill,
   Card,
   CardContent,
   Container,
   Pressable,
   Row,
   Stack,
-  StatusDot,
+  StateGlyph,
+  Tag,
   Typography,
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
+import { prCiState, prReviewState } from "../../bridge/state/prStatus";
+import { CI_ICON } from "../../bridge/widgets/PrFilterControls";
+import { CI_TONE } from "../../bridge/widgets/PrsWidget";
 import { prState } from "../inbox";
 import { useElapsedLabel } from "../useElapsedLabel";
 import { PrActions, hasPrActions } from "./PrActions";
@@ -24,6 +30,7 @@ export enum PrRowTestId {
   On = "inbox-pr-on",
   Waits = "inbox-pr-waits",
   Actions = "inbox-pr-actions",
+  Ci = "inbox-pr-ci",
 }
 
 export interface PrRowProps {
@@ -45,9 +52,11 @@ export interface PrRowProps {
 }
 
 /**
- * One PR card: `#n` + title, PROJECT · AUTHOR · AGE, the state line
- * (state dot + label · ON #parent · WAITS ON …), the action row. A click selects the PR;
- * clicks in the action row (buttons, portalled menus) don't.
+ * One PR row: the round CI glyph, the title, a mono meta line (`#n` · project · avatar + author ·
+ * age), "On #parent · Waits on …", the CI failing / conflict chips, the state word at the right
+ * (an amber pill when the review waits for you) and the action row. The selected row is neutral
+ * (raised surface + stronger hairline), never amber. A click selects the PR; clicks in the action row
+ * (buttons, portalled menus) don't.
  */
 export function PrRow({
   pr,
@@ -61,73 +70,104 @@ export function PrRow({
   stack,
 }: PrRowProps) {
   const t = useTranslations("inboxPage.prs");
+  const tCi = useTranslations("bridge.widgets.prs.ci");
   const elapsedLabel = useElapsedLabel();
   const state = prState(pr);
+  const ci = prCiState(pr);
+  const needsYou = pr.bucket !== "mine" && prReviewState(pr) === "review";
+  const stateLabel = t(`state.${state.key}`, { team: pr.reviewTeam ?? "" });
+  const author = pr.authorName ?? pr.author;
   return (
     <Card
       interactive
+      background={focused ? "raised" : "background"}
+      {...(focused && { borderTone: "line-2" as const })}
+      // `data-rk` lets a stacked parent's `IndentRail variant="stack"` draw this row's elbow tick.
+      data-rk={pr.url}
       data-testid={`${PrRowTestId.Root}-${pr.number}`}
       onClick={() => onSelect(pr)}
-      radius="none"
-      selected={focused === true}
+      radius="lg"
     >
-      <CardContent padding={["150", "175"]}>
-        {/* Content block, then the action row 8px below (design: 12/14/8 + 0/14/12). */}
-        <Stack gap="100">
-          <Stack gap="75">
-            <Row align="baseline" gap="100">
-              <Typography nowrap type="code">
-                #{pr.number}
-              </Typography>
-              <Pressable
-                aria-current={focused ? "true" : undefined}
-                data-testid={PrRowTestId.Title}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelect(pr);
-                }}
-              >
-                <Typography wrapAnywhere type="bodySm" weight="medium">
-                  {pr.title}
-                </Typography>
-              </Pressable>
-            </Row>
-            <Typography data-testid={PrRowTestId.Meta} type="labelSm" variant="secondary">
-              {[projectName ?? pr.repo, pr.author, elapsedLabel(pr.createdAt, now)].join(" · ")}
-            </Typography>
-            <Row wrap align="center" gap="100">
-              <StatusDot tone={state.tone === "neutral" ? "idle" : state.tone} />
-              <Typography
-                data-testid={PrRowTestId.State}
-                type="labelSm"
-                variant="primary"
-                weight="semibold"
-              >
-                {t(`state.${state.key}`, { team: pr.reviewTeam ?? "" })}
-              </Typography>
-              {parent && (
-                <Typography data-testid={PrRowTestId.On} type="labelSm">
-                  {t("on", { base: `#${parent.number}` })}
-                </Typography>
+      <CardContent padding={["150", "150"]}>
+        <Row align="start" gap="150">
+          <StateGlyph
+            data-testid={PrRowTestId.Ci}
+            icon={CI_ICON[ci].name}
+            label={tCi(ci)}
+            spin={ci === "running"}
+            tone={CI_TONE[ci]}
+          />
+          <Container grow minW0>
+            <Stack gap="100">
+              <Stack gap="50">
+                <Pressable
+                  aria-current={focused ? "true" : undefined}
+                  data-testid={PrRowTestId.Title}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelect(pr);
+                  }}
+                >
+                  <Typography wrapAnywhere type="bodySm" weight="medium">
+                    {pr.title}
+                  </Typography>
+                </Pressable>
+                <Row wrap data-testid={PrRowTestId.Meta} gap="75">
+                  <Typography mono type="labelSm" variant="secondary">
+                    #{pr.number}
+                  </Typography>
+                  <Typography type="labelSm" variant="secondary">
+                    · {projectName ?? pr.repo} ·
+                  </Typography>
+                  <Avatar name={author} size="xs" src={pr.authorAvatarUrl} title={author} />
+                  <Typography type="labelSm" variant="secondary">
+                    {author} · {elapsedLabel(pr.createdAt, now)}
+                  </Typography>
+                </Row>
+                {(parent || waits.length > 0) && (
+                  <Row wrap gap="75">
+                    {parent && (
+                      <Typography data-testid={PrRowTestId.On} type="labelSm">
+                        {t("on", { base: `#${parent.number}` })}
+                      </Typography>
+                    )}
+                    {waits.length > 0 && (
+                      <Typography data-testid={PrRowTestId.Waits} type="labelSm">
+                        {t("waitsOn", { prs: waits.map((w) => `#${w.number}`).join(", ") })}
+                      </Typography>
+                    )}
+                  </Row>
+                )}
+                {(ci === "failing" || ci === "conflict") && (
+                  <Row wrap gap="75">
+                    <Tag tone={ci === "failing" ? "error" : "blocked"}>{tCi(ci)}</Tag>
+                  </Row>
+                )}
+              </Stack>
+              {hasPrActions(pr) && (
+                // Its own click zone — buttons / portalled menus never select the row.
+                <Container
+                  cursor="auto"
+                  data-testid={PrRowTestId.Actions}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <PrActions baseLabel={baseLabel} pr={pr} {...(stack ? { stack } : {})} />
+                </Container>
               )}
-              {waits.length > 0 && (
-                <Typography data-testid={PrRowTestId.Waits} type="labelSm">
-                  {t("waitsOn", { prs: waits.map((w) => `#${w.number}`).join(", ") })}
-                </Typography>
-              )}
-            </Row>
-          </Stack>
-          {hasPrActions(pr) && (
-            // Its own click zone — buttons / portalled menus never select the card.
-            <Container
-              cursor="auto"
-              data-testid={PrRowTestId.Actions}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <PrActions baseLabel={baseLabel} pr={pr} {...(stack ? { stack } : {})} />
-            </Container>
-          )}
-        </Stack>
+            </Stack>
+          </Container>
+          <Container shrink={false}>
+            {needsYou ? (
+              <BoardPill data-testid={PrRowTestId.State} tone="you">
+                {stateLabel}
+              </BoardPill>
+            ) : (
+              <Typography data-testid={PrRowTestId.State} type="labelSm" variant="secondary">
+                {stateLabel}
+              </Typography>
+            )}
+          </Container>
+        </Row>
       </CardContent>
     </Card>
   );

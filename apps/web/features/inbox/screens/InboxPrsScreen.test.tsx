@@ -24,6 +24,7 @@ const { hooks, review, merge, rebase } = vi.hoisted(() => ({
     reviewPending: false,
     replace: vi.fn(),
     diffQuery: {} as unknown,
+    phone: false,
   },
   review: vi.fn(),
   merge: vi.fn(),
@@ -34,6 +35,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/inbox/pull-requests",
   useSearchParams: () => new URLSearchParams(hooks.search),
 }));
+vi.mock("../../../hooks/useIsPhone", () => ({ useIsPhone: () => hooks.phone }));
 vi.mock("../queries", () => ({
   useInboxItemsQuery: () => ({
     data: { items: hooks.items, epics: [], syncProjectIds: ["api"], errors: [] },
@@ -43,6 +45,8 @@ vi.mock("../queries", () => ({
   }),
   useInboxPrDiffQuery: () => hooks.diffQuery,
   useInboxPrThreadsQuery: () => ({ data: [], isError: false }),
+  useInboxPrReviewersQuery: () => ({ data: undefined }),
+  useInboxPrConversationQuery: () => ({ data: [] }),
   useInboxPrsQuery: () => ({
     data: { prs: hooks.prs, errors: [] },
     isPending: false,
@@ -133,11 +137,11 @@ describe("InboxPrsScreen list", () => {
     ).toBeNull();
   });
 
-  it("the list header counts the visible PRs, zero-padded", () => {
+  it("the list header counts the visible PRs", () => {
     hooks.prs = [pr(1, {}), pr(2, {})];
     renderWithProviders(<InboxPrsScreen />);
     expect(screen.getByTestId(InboxPrsScreenTestId.List)).toHaveTextContent("Pull requesty");
-    expect(screen.getByTestId(InboxPrsScreenTestId.Count)).toHaveTextContent("02");
+    expect(screen.getByTestId(InboxPrsScreenTestId.Count)).toHaveTextContent("2");
   });
 
   it("a card shows one state label, ON #parent and WAITS ON the unready ancestors", () => {
@@ -167,7 +171,7 @@ describe("InboxPrsScreen list", () => {
     expect(screen.getByTestId(`${InboxPrsScreenTestId.Group}-2`)).toBeInTheDocument();
     const kid = screen.getByTestId(`${PrRowTestId.Root}-2`);
     expect(within(kid).getByTestId(PrRowTestId.On)).toHaveTextContent("#1");
-    expect(screen.getByTestId(InboxPrsScreenTestId.Count)).toHaveTextContent("01");
+    expect(screen.getByTestId(InboxPrsScreenTestId.Count)).toHaveTextContent("1");
   });
 
   it("selects the first group's root when no ?pr= is set, and when ?pr= is unknown", () => {
@@ -267,7 +271,10 @@ describe("InboxPrsScreen master–detail", () => {
       },
     ];
     renderWithProviders(<InboxPrsScreen />);
-    expect(screen.getByTestId(PrDetailTestId.Header)).toHaveTextContent("acme/api · #7 · me");
+    const header = screen.getByTestId(PrDetailTestId.Header);
+    expect(header).toHaveTextContent("#7");
+    expect(screen.getByTestId(PrDetailTestId.Info)).toHaveTextContent("acme/api");
+    expect(screen.getByTestId(PrDetailTestId.Info)).toHaveTextContent("me");
     expect(screen.getByTestId(PrDetailTestId.StateChip)).toHaveTextContent(/ci selhává/i);
     expect(screen.getByTestId(PrDetailTestId.CiChip)).toHaveTextContent("✗");
     expect(screen.getByTestId(PrDetailTestId.ReviewChip)).toHaveTextContent(/požadovány změny/i);
@@ -461,6 +468,31 @@ describe("InboxPrsScreen master–detail", () => {
     renderWithProviders(<InboxPrsScreen />);
     expect(screen.getByTestId(PrDetailTestId.Truncated)).toBeInTheDocument();
     expect(await screen.findByTestId("pr-diff")).toHaveTextContent("x");
+  });
+});
+
+describe("InboxPrsScreen phone", () => {
+  afterEach(() => {
+    hooks.phone = false;
+    hooks.search = "";
+    hooks.replace.mockClear();
+  });
+
+  it("shows the list until a PR is picked, then only its detail with a back button", () => {
+    hooks.phone = true;
+    hooks.prs = [pr(1, {}), pr(2, {})];
+    const first = renderWithProviders(<InboxPrsScreen />);
+    expect(screen.getByTestId(InboxPrsScreenTestId.List)).toBeInTheDocument();
+    expect(screen.queryByTestId(InboxPrsScreenTestId.Back)).toBeNull();
+    expect(screen.queryByTestId(PrDetailTestId.Root)).toBeNull();
+    first.unmount();
+
+    hooks.search = `pr=${encodeURIComponent(urlOf(2))}&project=api`;
+    renderWithProviders(<InboxPrsScreen />);
+    expect(screen.queryByTestId(InboxPrsScreenTestId.List)).toBeNull();
+    expect(screen.getByTestId(PrDetailTestId.Root)).toHaveTextContent("PR 2");
+    fireEvent.click(screen.getByTestId(InboxPrsScreenTestId.Back));
+    expect(hooks.replace).toHaveBeenCalledWith("/inbox/pull-requests?project=api");
   });
 });
 

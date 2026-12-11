@@ -1,11 +1,14 @@
 "use client";
 
-import { Grid, Row, StatusDot, Typography } from "@zibby/design-system";
+import { Grid, Row, StateGlyph, StatusDot, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { QueryError } from "../../../components/LoadError/QueryError";
-import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
-import { InboxPage } from "../components/InboxPage";
+import { prCiState } from "../../bridge/state/prStatus";
+import { CI_ICON } from "../../bridge/widgets/PrFilterControls";
+import { CI_TONE } from "../../bridge/widgets/PrsWidget";
+import { brandSourceIcon } from "../../integrations/kindIcon";
+import { InboxLoading, InboxPage } from "../components/InboxPage";
 import { OverviewPanel, OverviewRow } from "../components/OverviewPanel";
 import { PR_BLOCKER_TONE, ZIBBY_STATUS_TONE } from "../components/zibbyStatus";
 import {
@@ -16,7 +19,6 @@ import {
   isSourceStatusShown,
   itemKey,
   itemScope,
-  pad2,
   passesFilters,
   prListHref,
   splitPrs,
@@ -31,15 +33,18 @@ export enum InboxOverviewScreenTestId {
   Prs = "inbox-overview-prs",
 }
 
-const TOP_ROWS = 3;
+/** Top rows per panel (design: 5 issues, 4 pull requests). */
+const TOP_ISSUES = 5;
+const TOP_PRS = 4;
 
 /**
- * `/dashboard/inbox` — two cards (spec decision 14): the issues that need you and
+ * `/dashboard/inbox` — two calm panels (spec decision 14): the issues that need you and
  * the pull requests to review / blocked of mine, each with its top rows and a link
  * to the sub-page. Both use the shared filters; the sub-nav counters do not.
  */
 export function InboxOverviewScreen() {
   const t = useTranslations("inboxPage");
+  const tCi = useTranslations("bridge.widgets.prs.ci");
   const { filters } = useInboxFilters();
   const itemsQuery = useInboxItemsQuery();
   const prsQuery = useInboxPrsQuery();
@@ -56,7 +61,9 @@ export function InboxOverviewScreen() {
     [prsQuery.data, filters],
   );
   const mineBlocked = mine.filter(isMineBlocked);
-  const topPrs = [...toReview, ...mineBlocked].sort(comparePrs).slice(0, TOP_ROWS);
+  const prRows = [...toReview, ...mineBlocked].sort(comparePrs);
+  const topPrs = prRows.slice(0, TOP_PRS);
+  const topIssues = actionable.slice(0, TOP_ISSUES);
   const count = (status: "new" | "waiting") =>
     actionable.filter((i) => zibbyStatus(i) === status).length;
 
@@ -67,36 +74,44 @@ export function InboxOverviewScreen() {
       status={itemsQuery}
       view="overview"
     >
-      <Grid align="stretch" cols={1} gap="150" lg={2}>
+      <Grid align="start" cols={1} gap="200" lg={2}>
         <OverviewPanel
           buckets={(["new", "waiting"] as const).map((status) => ({
             id: status,
             tone: ZIBBY_STATUS_TONE[status],
             label: t(`status.${status}`),
-            n: pad2(count(status)),
+            n: count(status),
           }))}
           emptyText={t("overview.noIssues")}
           header={t("overview.issuesHeader")}
           headerEnd={t("overview.issuesSources")}
-          headline={t("overview.needYou", { n: pad2(actionable.length) })}
-          rows={actionable.slice(0, TOP_ROWS).map((item) => (
+          metric={{ value: actionable.length, label: t("overview.needYou") }}
+          rows={topIssues.map((item) => (
             <OverviewRow
+              glyph={
+                <StateGlyph
+                  icon={brandSourceIcon(item.source.kind)}
+                  label={t(`source.${item.source.kind}`)}
+                  tone="neutral"
+                />
+              }
               href={issueHref(item)}
               key={item.id}
               lead={itemKey(item)}
+              sub={item.project.name}
               testId={`${InboxOverviewScreenTestId.Issues}-${item.id}`}
               title={item.name}
               trailing={
                 isSourceStatusShown(zibbyStatus(item)) ? (
                   item.sourceStatus && (
-                    <Typography type="label" variant="primary">
+                    <Typography type="label" variant="secondary">
                       {item.sourceStatus.name}
                     </Typography>
                   )
                 ) : (
                   <Row gap="75">
                     <StatusDot tone={ZIBBY_STATUS_TONE[zibbyStatus(item)]} />
-                    <Typography type="label" variant="primary">
+                    <Typography type="label" variant="secondary">
                       {t(`status.${zibbyStatus(item)}`)}
                     </Typography>
                   </Row>
@@ -104,40 +119,43 @@ export function InboxOverviewScreen() {
               }
             />
           ))}
+          showing={t("overview.showing", { shown: topIssues.length, total: actionable.length })}
           testId={InboxOverviewScreenTestId.Issues}
         />
 
-        {prsQuery.isPending ? (
-          <QueryLoading />
-        ) : prsQuery.isError ? (
-          <QueryError onRetry={() => void prsQuery.refetch()} />
-        ) : (
-          <OverviewPanel
-            buckets={[
-              {
-                id: "to-review",
-                tone: "idle",
-                label: t("overview.toReviewBucket"),
-                n: pad2(toReview.length),
-              },
-              {
-                id: "mine-blocked",
-                tone: "error",
-                label: t("overview.mineBlockedBucket"),
-                n: pad2(mineBlocked.length),
-              },
-            ]}
-            emptyText={t("overview.noPrs")}
-            header={t("overview.prsHeader")}
-            headerEnd={t("overview.prsSources")}
-            headline={t("overview.prSummary", {
-              toReview: pad2(toReview.length),
-              blocked: pad2(mineBlocked.length),
-            })}
-            openHref="/dashboard/inbox/pull-requests"
-            openLabel={t("overview.openPrs")}
-            rows={topPrs.map((pr) => (
+        <OverviewPanel
+          buckets={[
+            {
+              id: "to-review",
+              tone: "blocked",
+              label: t("overview.toReviewBucket"),
+              n: toReview.length,
+            },
+            {
+              id: "mine-blocked",
+              tone: "error",
+              label: t("overview.mineBlockedBucket"),
+              n: mineBlocked.length,
+            },
+          ]}
+          emptyText={t("overview.noPrs")}
+          header={t("overview.prsHeader")}
+          headerEnd={t("overview.prsSources")}
+          metric={{ value: toReview.length, label: t("overview.toReviewBucket") }}
+          openHref="/dashboard/inbox/pull-requests"
+          openLabel={t("overview.openPrs")}
+          rows={topPrs.map((pr) => {
+            const ci = prCiState(pr);
+            return (
               <OverviewRow
+                glyph={
+                  <StateGlyph
+                    icon={CI_ICON[ci].name}
+                    label={tCi(ci)}
+                    spin={ci === "running"}
+                    tone={CI_TONE[ci]}
+                  />
+                }
                 href={prListHref(pr.url)}
                 key={pr.number}
                 lead={`#${pr.number}`}
@@ -154,16 +172,24 @@ export function InboxOverviewScreen() {
                 trailing={
                   <Row gap="75">
                     <StatusDot tone={PR_BLOCKER_TONE[pr.blocker]} />
-                    <Typography type="label" variant="primary">
+                    <Typography type="label" variant="secondary">
                       {t(`blocker.${pr.blocker}`)}
                     </Typography>
                   </Row>
                 }
               />
-            ))}
-            testId={InboxOverviewScreenTestId.Prs}
-          />
-        )}
+            );
+          })}
+          showing={t("overview.showing", { shown: topPrs.length, total: prRows.length })}
+          state={
+            prsQuery.isPending ? (
+              <InboxLoading />
+            ) : prsQuery.isError ? (
+              <QueryError onRetry={() => void prsQuery.refetch()} variant="block" />
+            ) : undefined
+          }
+          testId={InboxOverviewScreenTestId.Prs}
+        />
       </Grid>
     </InboxPage>
   );

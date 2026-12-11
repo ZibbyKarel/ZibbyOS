@@ -3971,11 +3971,6 @@
       "openOnGithub": "Open on GitHub",
       "unknownAuthor": "unknown"
     },
-    "kicker": {
-      "overview": "Inbox — overview",
-      "issues": "Inbox — issues",
-      "prs": "Inbox — pull requests"
-    },
     "title": {
       "overview": "Inbox",
       "issues": "Issues",
@@ -4118,17 +4113,17 @@
       "mentioned": "You were mentioned"
     },
     "overview": {
-      "issuesHeader": "01 — Issues",
+      "issuesHeader": "Issues",
       "issuesSources": "Jira · GitHub",
-      "needYou": "{n} need you",
-      "prsHeader": "02 — Pull requests",
+      "prsHeader": "Pull requests",
       "prsSources": "GitHub",
-      "prSummary": "{toReview} to review · {blocked} blocked",
       "toReviewBucket": "To review",
       "mineBlockedBucket": "Mine · blocked",
       "noIssues": "Nothing to process in this filter.",
       "noPrs": "No pull requests in this filter.",
-      "openPrs": "Open pull requests →"
+      "openPrs": "Open pull requests →",
+      "showing": "Showing {shown} of {total}",
+      "needYou": "need you"
     },
     "chain": {
       "on": "↳ on {label}",
@@ -4308,7 +4303,8 @@
         },
         "commented": "Left comments",
         "reRequest": "Re-request review from {login}"
-      }
+      },
+      "backToList": "← Pull requests"
     },
     "detail": {
       "back": "← Issues",
@@ -4352,7 +4348,8 @@
       "noTeam": "No team",
       "why": "Why it is here",
       "notFoundTitle": "Item not found",
-      "notFoundBody": "It is not in your scope, or the source no longer returns it."
+      "notFoundBody": "It is not in your scope, or the source no longer returns it.",
+      "context": "Context"
     }
   },
   "bridge": {

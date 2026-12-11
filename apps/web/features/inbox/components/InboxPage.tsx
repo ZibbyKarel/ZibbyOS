@@ -1,13 +1,12 @@
 "use client";
 
 import type { InboxItemsResponse, InboxSourceError } from "@zibby/contracts";
-import { Button, Container, EmptyState, Stack } from "@zibby/design-system";
+import { Button, Container, EmptyState, Stack, WidgetSkeleton } from "@zibby/design-system";
 import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { QueryError } from "../../../components/LoadError/QueryError";
-import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
 import { InboxBanners } from "./InboxBanners";
 import { InboxFilterBar } from "./InboxFilterBar";
 import { InboxHeader, type InboxView } from "./InboxHeader";
@@ -27,10 +26,17 @@ export interface InboxPageProps {
   children: ReactNode;
 }
 
+/** Grey row-shaped skeleton (`role=status`) — the Inbox loading state, inside the area that loads. */
+export function InboxLoading() {
+  const t = useTranslations("common");
+  return <WidgetSkeleton kind="lines" label={t("loading")} />;
+}
+
 /**
- * The frame every Inbox list page shares: header (title + sync), then — once the
- * body query resolved — the filter bar, the per-integration banners and the body.
- * Loading, whole-request error and "no integrations" replace the body (spec "States").
+ * The frame every Inbox list page shares: header (title + sync), the filter bar, the
+ * per-integration banners and the body. Loading and whole-request error replace only the
+ * body, so the header and the filter never move; "no integrations" replaces everything below
+ * the header.
  */
 export function InboxPage({ view, items, status, errors, children }: InboxPageProps) {
   const t = useTranslations("inboxPage");
@@ -45,11 +51,7 @@ export function InboxPage({ view, items, status, errors, children }: InboxPagePr
           syncedAt={items?.syncedAt}
           view={view}
         />
-        {status.isPending ? (
-          <QueryLoading />
-        ) : status.isError ? (
-          <QueryError onRetry={() => void status.refetch()} />
-        ) : noIntegrations ? (
+        {noIntegrations ? (
           <EmptyState
             action={
               <Button onClick={() => router.push("/projects" as Route)} size="sm">
@@ -64,7 +66,13 @@ export function InboxPage({ view, items, status, errors, children }: InboxPagePr
           <>
             <InboxFilterBar />
             <InboxBanners errors={errors} />
-            {children}
+            {status.isPending ? (
+              <InboxLoading />
+            ) : status.isError ? (
+              <QueryError onRetry={() => void status.refetch()} />
+            ) : (
+              children
+            )}
           </>
         )}
       </Stack>

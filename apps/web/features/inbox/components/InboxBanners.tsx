@@ -12,9 +12,9 @@ export enum InboxBannersTestId {
 }
 
 /**
- * Non-blocking "Jira sync failed for <project>: …" banners (spec "States"): one
- * dismissible `Alert` per failing integration while the rest of the page keeps
- * rendering from the last synced state.
+ * Non-blocking "Jira sync failed for <project>: …" notice bars (spec "States"): one
+ * dismissible error `Alert` (`role=alert`) per failing integration with its one action,
+ * "Reconnect", while the rest of the page keeps rendering from the last synced state.
  */
 export function InboxBanners({ errors }: { errors: InboxSourceError[] }) {
   const t = useTranslations("inboxPage");
@@ -36,20 +36,20 @@ export function InboxBanners({ errors }: { errors: InboxSourceError[] }) {
         const project = projects?.find((p) => p.id === error.projectId)?.name ?? error.projectId;
         return (
           <Alert
-            data-testid={`${InboxBannersTestId.Banner}-${key}`}
-            key={key}
-            onClose={() => setDismissed((prev) => new Set(prev).add(key))}
-            severity="warn"
-            title={t("banner.title", { source: t(`source.${error.source}`), project })}
-          >
-            <Stack gap="50">
-              <Typography type="bodySm">{error.message}</Typography>
+            actions={
               <TextLink href={`/projects/${error.projectId}`} linkComponent={NavLink}>
-                <Typography uppercase size="2xs" type="note">
+                <Typography type="label" variant="primary">
                   {t("banner.reconnect")}
                 </Typography>
               </TextLink>
-            </Stack>
+            }
+            data-testid={`${InboxBannersTestId.Banner}-${key}`}
+            key={key}
+            onClose={() => setDismissed((prev) => new Set(prev).add(key))}
+            severity="error"
+            title={t("banner.title", { source: t(`source.${error.source}`), project })}
+          >
+            {error.message}
           </Alert>
         );
       })}

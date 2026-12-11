@@ -2,6 +2,7 @@
 
 import type { InboxPr } from "@zibby/contracts";
 import {
+  Button,
   Container,
   EmptyState,
   Grid,
@@ -14,6 +15,7 @@ import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useRef } from "react";
+import { useIsPhone } from "../../../hooks/useIsPhone";
 import { useNow } from "../../../hooks/useNow";
 import { InboxPage } from "../components/InboxPage";
 import { useProjectsQuery } from "../../projects";
@@ -24,7 +26,6 @@ import {
   groupPrStacks,
   itemKey,
   linkedPrOf,
-  pad2,
   parentPr,
   passesFilters,
   prAncestors,
@@ -50,6 +51,7 @@ export enum InboxPrsScreenTestId {
   Group = "inbox-prs-group",
   Detail = "inbox-prs-detail",
   Empty = "inbox-prs-empty",
+  Back = "inbox-prs-back",
 }
 
 /**
@@ -57,7 +59,8 @@ export enum InboxPrsScreenTestId {
  * (`groupPrStacks`): each group's root card, its stacked kids indented behind a rail; groups by
  * their most urgent member. Each card carries its state stripe, state line and action row
  * (`PrActions`). Right: the selected PR (`?pr=<url>`, else the first group's root) with its
- * diff. The list refetches every 15 min + on inbox-refresh activity.
+ * diff. On a phone the list and the detail are two screens: an explicit `?pr=` shows only the
+ * detail with a back button to the list, otherwise only the list shows. The list refetches every 15 min + on inbox-refresh activity.
  */
 export function InboxPrsScreen() {
   const t = useTranslations("inboxPage");
@@ -65,6 +68,7 @@ export function InboxPrsScreen() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const now = useNow(60_000);
+  const phone = useIsPhone();
   const { filters } = useInboxFilters();
   const itemsQuery = useInboxItemsQuery();
   const prsQuery = useInboxPrsQuery();
@@ -105,6 +109,15 @@ export function InboxPrsScreen() {
     detailRef.current?.scrollIntoView?.({ block: "start" });
   };
 
+  const backToList = () => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("pr");
+    const query = params.toString();
+    router.replace(`${pathname}${query ? `?${query}` : ""}` as Route);
+  };
+  // Phone: only an explicit `?pr=` opens the detail screen, never the computed default.
+  const phoneDetail = phone && !!focus && !!selected;
+
   const stackOf = (p: InboxPr, list: InboxPr[]) => [
     ...prAncestors(p, list),
     p,
@@ -126,6 +139,54 @@ export function InboxPrsScreen() {
     />
   );
 
+  const list = (
+    <Container overflowY="auto">
+      <Stack data-testid={InboxPrsScreenTestId.List} gap="100">
+        <Row gap="100">
+          <Typography type="h3">{t("prs.listTitle")}</Typography>
+          <Typography mono data-testid={InboxPrsScreenTestId.Count} type="label">
+            {visible.length}
+          </Typography>
+        </Row>
+        {groups.length === 0 && (
+          <EmptyState
+            body={t("prs.emptyBody")}
+            data-testid={InboxPrsScreenTestId.Empty}
+            title={t("prs.emptyTitle")}
+          />
+        )}
+        <Stack gap="25">
+          {groups.map((g) => (
+            <Stack
+              data-testid={`${InboxPrsScreenTestId.Group}-${g.root.number}`}
+              gap="25"
+              key={g.root.url}
+            >
+              {card(g.root)}
+              {g.kids.length > 0 && <IndentRail variant="stack">{g.kids.map(card)}</IndentRail>}
+            </Stack>
+          ))}
+        </Stack>
+      </Stack>
+    </Container>
+  );
+
+  const detail = (
+    <Stack minH0 aria-live="polite" data-testid={InboxPrsScreenTestId.Detail} ref={detailRef}>
+      {selected && (
+        <PrDetail
+          all={all}
+          item={itemByPrUrl.get(selected.url)}
+          key={selected.url}
+          now={now}
+          onSelect={select}
+          pr={selected}
+          projectName={projectNames.get(selected.projectId)}
+        />
+      )}
+    </Stack>
+  );
+
   return (
     <InboxPage
       errors={[...(itemsQuery.data?.errors ?? []), ...(prsQuery.data?.errors ?? [])]}
@@ -133,50 +194,28 @@ export function InboxPrsScreen() {
       status={prsQuery}
       view="prs"
     >
-      <Grid gap="200" lgHeight={PRS_PANE_HEIGHT} sidebar="left-narrow">
-        <Container overflowY="auto">
-          <Stack data-testid={InboxPrsScreenTestId.List} gap="100">
-            <Row justify="between">
-              <Typography type="label">{t("prs.listTitle")}</Typography>
-              <Typography data-testid={InboxPrsScreenTestId.Count} type="label">
-                {pad2(visible.length)}
-              </Typography>
-            </Row>
-            {groups.length === 0 && (
-              <EmptyState
-                body={t("prs.emptyBody")}
-                data-testid={InboxPrsScreenTestId.Empty}
-                title={t("prs.emptyTitle")}
-              />
-            )}
-            <Stack gap="0">
-              {groups.map((g) => (
-                <Stack
-                  data-testid={`${InboxPrsScreenTestId.Group}-${g.root.number}`}
-                  gap="0"
-                  key={g.root.url}
-                >
-                  {card(g.root)}
-                  {g.kids.length > 0 && <IndentRail>{g.kids.map(card)}</IndentRail>}
-                </Stack>
-              ))}
-            </Stack>
-          </Stack>
-        </Container>
-        <Stack minH0 aria-live="polite" data-testid={InboxPrsScreenTestId.Detail} ref={detailRef}>
-          {selected && (
-            <PrDetail
-              all={all}
-              item={itemByPrUrl.get(selected.url)}
-              key={selected.url}
-              now={now}
-              onSelect={select}
-              pr={selected}
-              projectName={projectNames.get(selected.projectId)}
-            />
-          )}
+      {phoneDetail ? (
+        <Stack gap="150">
+          <Container>
+            <Button
+              data-testid={InboxPrsScreenTestId.Back}
+              intent="ghost"
+              onClick={backToList}
+              size="sm"
+            >
+              {t("prs.backToList")}
+            </Button>
+          </Container>
+          {detail}
         </Stack>
-      </Grid>
+      ) : phone ? (
+        list
+      ) : (
+        <Grid gap="200" lgHeight={PRS_PANE_HEIGHT} sidebar="left-narrow">
+          {list}
+          {detail}
+        </Grid>
+      )}
     </InboxPage>
   );
 }
