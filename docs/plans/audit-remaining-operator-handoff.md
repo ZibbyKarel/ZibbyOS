@@ -24,10 +24,13 @@ It needs an OS-level boundary, which is a permission change on your machine (a N
 
 1. Decide the boundary: a separate macOS user for agent processes, or a sandbox profile (`sandbox-exec`) around
    the agent CLI that denies reads of `~/.config/zibby`.
-2. Separate user: create it, move nothing; make `~/.config/zibby` mode `700` owned by you (check with
-   `ls -ld ~/.config/zibby`), and have the runner start agent CLIs as that user. The runner side
-   (`apps/api/src/runner/`, one spawn point in `RunnerCore`) is a code change ZIBBY can make once the user
-   exists and you say how it may switch to it (sudoers rule or a launchd helper).
+2. Separate user: create it, move nothing; make `~/.config/zibby` (it holds `operator-token` and
+   `instance-token`) mode `700` owned by you (check with `ls -ld ~/.config/zibby`), and have ZIBBY start agent
+   CLIs as that user. Agent processes are started in several places, all of which need it:
+   `runner/runner-core.ts` (runs), `chat/chat-session.service.ts` (chat turns), `shared/spawn-claude-cli.ts`
+   and its callers, `workflows/phase-advisor.service.ts`, `memory/vault-ingest.service.ts`,
+   `slack-digest/slack-digest.service.ts`, `runner/claude-preflight.service.ts`. ZIBBY can make that change
+   once the user exists and you say how it may switch to it (a sudoers rule or a launchd helper).
 3. Sandbox profile: ZIBBY can write the profile and wrap the spawn; you only need to approve that the agent CLIs
    run under it, because it changes what they may read.
 4. Check: from an agent run, `cat ~/.config/zibby/<token file>` must fail at the OS, not at the hook.
@@ -42,10 +45,12 @@ repository secrets, so every step of the job, and any workflow someone can dispa
 1. GitHub → repository → Settings → Environments → new environment `release`; add yourself as required
    reviewer; limit deployment branches and tags to `main` and `desktop-v*`.
 2. Add the two secrets to that environment, then delete them from the repository secrets.
-3. Tell ZIBBY it is done. The YAML change is then two lines: `environment: release` on the signing job, and
-   a guard so a manual dispatch only runs from `main`. It was not made today, because without the environment
-   and its secrets the next release would fail.
-4. Check: start a release; the job must wait for your approval before the signing step.
+3. Tell ZIBBY it is done. The workflow has one job, triggered by a `desktop-v*` tag or by hand
+   (`workflow_dispatch`, which builds a draft). The YAML change is then small: `environment: release` on that
+   job and a condition so a manual run only starts from `main`. It was not made today, because without the
+   environment and its secrets the next release would fail.
+4. Check: start a release; the job must wait for your approval before it runs. `pnpm release:*` watches the
+   run, so it will sit at that approval until you give it.
 
 ## 4. Decisions left open
 
@@ -59,6 +64,11 @@ repository secrets, so every step of the job, and any workflow someone can dispa
   cap); that panel shows the refusal as a toast only.
 - **Root `CLAUDE.md`.** The rule "light deletes: undo; heavy deletes: hold-to-confirm" is in
   `docs/web/overview.md`. If you want it in the interaction grammar, add one line to `CLAUDE.md`.
+- **Other ways to widen a cap.** Changing a team's company, or deleting a company, changes projects'
+  effective caps and needs no operator token.
+- **Budgets scope.** The original Budgets design sheet was not on disk; the scope (release, release all,
+  inline cap editing) was taken from the audit's list. "Raise daily limit", OpenAI-limit and threshold editing
+  were left out: there is no global daily cap and no write path for the other two.
 - **Budgets page** lists only projects that already have a cap, so a first cap is still set on the project
   detail. A hook without a name shows an empty name in the registry list.
 
@@ -69,6 +79,12 @@ repository secrets, so every step of the job, and any workflow someone can dispa
   unit tests; the smoke never pressed "Update now".
 - A health probe of a real third-party MCP server; the SSE probe path has no test.
 - Whether Claude Code expands `/zibby:<id>` in `-p` mode, which the command usage count relies on.
+- Lead 19 (a Finder alias is refused): the smoke only checked that a path outside the home directory is
+  refused.
+- `project-health.e2e` returned a 401 once when run together with other e2e files; alone it passes.
+- Usage counters can lose an increment when two API processes (the app and a dev server) share a data dir.
+- Three files in `~/Library/Application Support/ZibbyOS/data/mcp-credentials/` were rewritten at 12:21:51
+  on 2026-12-11, at a moment when no smoke app was running; what did it is not known.
 - Phone widths.
 
 ## 6. Small leftovers

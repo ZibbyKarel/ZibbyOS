@@ -610,12 +610,36 @@ app.on("activate", () => {
   if (!mainWindow && serversUp()) createWindow();
 });
 
+/**
+ * The web holds a delete back while its Undo toast is up and sends it on `pagehide`. Quitting kills
+ * the API before the page ever unloads, so fire that event first and give the request a moment.
+ */
+const QUIT_FLUSH_MS = 700;
+async function flushWebBeforeQuit(): Promise<void> {
+  const contents = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined;
+  if (!contents || contents.isDestroyed()) return;
+  const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  try {
+    await Promise.race([
+      contents.executeJavaScript('window.dispatchEvent(new Event("pagehide"))'),
+      wait(QUIT_FLUSH_MS),
+    ]);
+    await wait(QUIT_FLUSH_MS);
+  } catch {
+    // A page that can't run the script has nothing pending.
+  }
+}
+
 app.on("before-quit", (event) => {
   if (quitting) return;
   quitting = true;
   event.preventDefault();
-  void Promise.all([
-    apiChild ? killChild(apiChild) : Promise.resolve(),
-    webChild ? killChild(webChild) : Promise.resolve(),
-  ]).then(() => app.exit(0));
+  void flushWebBeforeQuit()
+    .then(() =>
+      Promise.all([
+        apiChild ? killChild(apiChild) : Promise.resolve(),
+        webChild ? killChild(webChild) : Promise.resolve(),
+      ]),
+    )
+    .then(() => app.exit(0));
 });

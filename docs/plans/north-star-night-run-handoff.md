@@ -298,12 +298,12 @@ everything that needed no operator decision. Status of every finding that was st
 | Security: recipes in `protectedDirs` | done | `3a140cb60` |
 | Security: web security headers, CSP | headers enforced, CSP report-only (enforce = rename one header, see `docs/ops/security-posture.md`) | `3a140cb60` |
 | Security: Actions pinned by SHA | done | `e27af9dd1` |
-| Security lead 3 (OS sandbox / separate OS user) | operator: system-level change | — |
-| Security lead 22 (GitHub environment for the signing key) | operator: GitHub settings | — |
+| Security lead 3 (OS sandbox / separate OS user) | handed to the operator at their request: `audit-remaining-operator-handoff.md` | — |
+| Security lead 22 (GitHub environment for the signing key) | handed to the operator at their request: `audit-remaining-operator-handoff.md` | — |
 | Security: strength of the instance token, operator token in `localStorage`, Chrome debug port in remote turns | operator: the audit leaves these as decisions | — |
-| Release of held tasks, limit editing on the budgets page, undo instead of confirm | not done on purpose: loosens a limit or removes a confirmation | — |
+| Release of held tasks, limit editing on the budgets page, undo instead of confirm | done in the fifth round, after the operator approved it | `3c634a11c` |
 | Audit's open questions (amber at 80 or 85 %, navigation language, merging approvals / PRs / messages into Inbox, where Patterns and the inventory live, department Overview tab, registry create as modal or page, Inbox view switch, dead redirects, project header extras, undesigned Zibby panels) | operator: the audit asks them as questions | — |
-| Electron smoke of leads 17, 19, 26 and of the new splash / find bar | operator: the app always starts on the live data | — |
+| Electron smoke of leads 17, 19, 26 and of the new splash / find bar | done in the fifth round on isolated data (lead 17, splash, find bar; 19 and 26 not exercised) | — |
 
 Behaviour to look at:
 
@@ -364,15 +364,15 @@ Decided (no code change; the reason is the decision):
 | `CLAUDE.md` line "HUD and Chat-UI share one visual language" | Left | It is the operator's charter and still true in substance (one visual language). |
 | Operator token kept in `localStorage` | Left | Moving it to session storage means typing it after every restart; with the new guard it now protects more, so this is worth a deliberate decision, not a silent change. |
 
-Still blocked, each by a hard limit of the run (not by effort):
+Blocked at the end of the third round (status as of the fifth round in the right column):
 
 | Finding | Limit |
 | --- | --- |
-| Lead 3: agents can read the operator token (OS sandbox or a separate OS user) | Changes OS users and permissions on the operator's machine: "permission changes" is a Never-rule. |
-| Lead 22: protected GitHub environment for the signing key | GitHub repository settings and secrets: credentials and permissions, outside the repository. |
-| Release of held tasks, editing limits on the budgets page, undo instead of confirm | Each loosens a budget, a limit or a confirmation. |
-| Electron smoke (leads 17, 19, 26, splash, find bar) | The app always starts as primary on the live data with Slack connected. |
-| Hook and command usage counts | Every enabled hook runs on every run, so the count is the run count; commands leave no trace per call. |
+| Lead 3: agents can read the operator token (OS sandbox or a separate OS user) | Permission change on the operator's machine; handed to the operator at their request: `audit-remaining-operator-handoff.md`. |
+| Lead 22: protected GitHub environment for the signing key | GitHub settings and secrets; handed to the operator at their request: `audit-remaining-operator-handoff.md`. |
+| Release of held tasks, editing limits on the budgets page, undo instead of confirm | Done in the fifth round (`3c634a11c`). |
+| Electron smoke (leads 17, 19, 26, splash, find bar) | Done in the fifth round on isolated data. |
+| Hook and command usage counts | Done in the fifth round (`3c634a11c`). |
 | Connected-service sign-in also writes an MCP server file with the instance token alone | The command is fixed, not caller-chosen. Left unguarded so the sign-in widget keeps working; worth the operator's look. |
 
 Verification after this round: `pnpm check:types` and `pnpm web:build` clean at `763a859cc`; web-components
@@ -425,8 +425,8 @@ was never started); a probe of a real third-party MCP server; the SSE probe path
   of the operator's own conversations.
 - The update dialog's error text and the native follow-up boxes (runs question, install failure) are
   English.
-- Still blocked: lead 3 (OS sandbox), lead 22 (GitHub settings), anything loosening a limit, the Electron
-  smoke.
+- Leads 3 and 22 went to the operator (`audit-remaining-operator-handoff.md`); the rest of what was blocked
+  here was done in the fifth round.
 
 ## Fifth audit round (2026-12-11): the last findings the operator approved
 
@@ -453,4 +453,16 @@ call on six screens (so the desktop auth header works, lead 17); the update offe
 as the in-app dialog in Czech 10 s after start and "Later" closed it; the find bar opened from the menu;
 `openPath` refused a path outside the home directory. Not exercised: "Update now" and the signer check (lead
 26), a Finder alias (lead 19), remote mode.
+
+The smoke also found that quitting the app while an Undo toast was up lost the delete: the toast said
+"Deleted", the command file was still there after the quit (the shell killed the API before the page
+unloaded). Fixed in the shell: before it stops the API it fires `pagehide` in the page and waits 0.7 s
+(`flushWebBeforeQuit` in `apps/desktop/src/main.ts`); rerun on a rebuilt app, the deleted command was gone
+and the other one stayed.
+
+Isolation check after the runs: nothing newer than the first launch under `~/.config/zibby`, the recipes
+folders, `~/.claude/settings.json` or `~/.claude/commands`. Under `~/Library/Application Support/ZibbyOS`
+nothing was touched during the first two launches; three files in `data/mcp-credentials/` carry the time
+12:21:51, between two launches (the second ended 12:20:26, the third started 12:24), when no smoke app was
+running, and each smoke run wrote its own copies into its scratch data dir. What touched them is not known.
 
