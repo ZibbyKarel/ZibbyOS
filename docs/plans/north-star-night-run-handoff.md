@@ -427,3 +427,30 @@ was never started); a probe of a real third-party MCP server; the SSE probe path
   English.
 - Still blocked: lead 3 (OS sandbox), lead 22 (GitHub settings), anything loosening a limit, the Electron
   smoke.
+
+## Fifth audit round (2026-12-11): the last findings the operator approved
+
+Asked again, the operator approved the limit-loosening items, the usage counts and the Electron smoke, and
+asked for a handoff of what is left: `docs/plans/audit-remaining-operator-handoff.md`.
+
+| Finding | What changed | Commit |
+| --- | --- | --- |
+| Release of held tasks | `POST /api/budget/held/:taskId/release`: operator token, one task per call, refused while paused, no cap changes, `task-released` in the activity log. It approves the task's own spend-past-cap approval, so the existing resume path runs. "Release" and "Release all" on the Budgets page, each behind a confirmation. | `3c634a11c` |
+| Limit editing on the Budgets page | Inline edit of a project's caps through the same `PATCH /api/projects/:id` as the detail. Raising or removing a cap now needs the operator token on projects and companies (it did not before) and asks once with "old → new". | `3c634a11c` |
+| Undo instead of confirm | MCP server, hook, custom skill, command and automation deletes: no dialog, the row hides, a 5 s toast with Undo (and ⌘Z). The DELETE is sent at expiry, on page hide or when the next delete starts; Undo sends nothing. Projects, goals, marketplaces and integration accounts keep hold-to-confirm. | `3c634a11c` |
+| Hook and command usage | Counted when a run's command line is built, into the `registry-usage` data dir. Hooks: "Runs with this hook". Commands: "Used N×" for runs whose task calls `/<id>`. The UI always says since when. | `3c634a11c` |
+| Electron smoke | Done on a local build of `3c634a11c`, on throwaway data (`--user-data-dir` and `ZIBBY_DATA_DIR`), with a local update feed. | — |
+
+Verified: `pnpm check:types` clean; web-components 3677/3677; web 53/53; contracts 1119/1119; API budget,
+runner, shared, hooks, commands, projects, companies and their e2e files 1259/1259. Browser on the isolated
+fixtures: Undo sent no request and the hook stayed; expiry sent one DELETE; closing the page sent the DELETE;
+raising a cap in the Budgets table opened the confirmation.
+
+Electron (ZibbyOS 1.15.0 built from `3c634a11c`, packaged, isolated data; nothing under
+`~/Library/Application Support/ZibbyOS` was touched, the app quit cleanly): native splash, main window after
+5.7 s, the enforced `content-security-policy` header, no "Refused to" message, no page error and no failed API
+call on six screens (so the desktop auth header works, lead 17); the update offer from the local feed appeared
+as the in-app dialog in Czech 10 s after start and "Later" closed it; the find bar opened from the menu;
+`openPath` refused a path outside the home directory. Not exercised: "Update now" and the signer check (lead
+26), a Finder alias (lead 19), remote mode.
+
