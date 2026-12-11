@@ -147,15 +147,15 @@ describe("LoopDetailPanel (27) — open the folded child run log", () => {
     render(<LoopDetailPanel run={running([agentIter(0)] as RunView["iterations"])} />);
     await userEvent.click(logToggles()[0]!);
     expect(useRunLogMock).toHaveBeenCalledWith("maker_0");
-    expect(screen.getByText("log makera")).toBeInTheDocument();
+    expect(screen.getByText("Log makera")).toBeInTheDocument();
   });
 
   it("reveals the claude verifier log + verdict text when expanded", async () => {
     render(<LoopDetailPanel run={running([agentIter(0)] as RunView["iterations"])} />);
     await userEvent.click(logToggles()[0]!);
     expect(useRunLogMock).toHaveBeenCalledWith("verify_0");
-    expect(screen.getByText("log verifieru")).toBeInTheDocument();
-    expect(screen.getByText("verdikt")).toBeInTheDocument();
+    expect(screen.getByText("Log verifieru")).toBeInTheDocument();
+    expect(screen.getByText("Verdikt")).toBeInTheDocument();
   });
 
   it("opens the workflow maker's stage timeline (not a note) when expanded", async () => {
@@ -195,6 +195,6 @@ describe("LoopDetailPanel (27) — open the folded child run log", () => {
     await userEvent.click(logToggles()[1]!);
     expect(useRunLogMock).toHaveBeenCalledWith("maker_1");
     // Only one maker log is mounted at a time.
-    expect(screen.getAllByText("log makera")).toHaveLength(1);
+    expect(screen.getAllByText("Log makera")).toHaveLength(1);
   });
 });

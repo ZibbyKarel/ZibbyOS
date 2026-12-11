@@ -261,7 +261,7 @@ export function RunStageRail({
       <Container padding={["150", "200", "100", "200"]}>
         <Stack align="center" direction="row" justify="between">
           <Typography as="span" type="labelSm">
-            {t("rail.title", { n: String(rows.length).padStart(2, "0") })}
+            {t("rail.title")}
           </Typography>
           <Typography mono as="span" type="labelSm">
             {`${rows.filter((r) => r.stateKey === "done").length} / ${rows.length}`}

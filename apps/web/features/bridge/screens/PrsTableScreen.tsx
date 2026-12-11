@@ -1,13 +1,16 @@
 "use client";
 
 import {
+  Avatar,
   Container,
   DataTable,
   type DataTableColumn,
   EmptyState,
   Icon,
+  Panel,
   Row,
   Stack,
+  StatusDot,
   Typography,
 } from "@zibby/design-system";
 import type { Route } from "next";
@@ -18,7 +21,7 @@ import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
 import { useNow } from "../../../hooks/useNow";
 import { compactAgo } from "../../../utils/time";
-import { pad2, prListHref } from "../../inbox/inbox";
+import { prListHref } from "../../inbox/inbox";
 import { useInboxPrsQuery } from "../../inbox/queries";
 import { type PrNodeVm, type PrRowVm, prTree } from "../state/rows";
 import { useBridgeInboxFilters } from "../state/useBridgeInboxFilters";
@@ -51,11 +54,16 @@ export function PrsTableScreen() {
   const filters = useBridgeInboxFilters();
   const prsQuery = useInboxPrsQuery();
 
-  const { rows, total } = useMemo(() => {
+  const { rows, total, failing } = useMemo(() => {
     const tree = prTree("prs-page", prsQuery.data?.prs ?? [], filters, {}, (iso) =>
       compactAgo(iso, now),
     );
-    return { rows: flatten(tree.nodes), total: tree.total };
+    const flat = flatten(tree.nodes);
+    return {
+      rows: flat,
+      total: tree.total,
+      failing: flat.filter((r) => r.row.ci === "failing").length,
+    };
   }, [prsQuery.data, filters, now]);
 
   const columns: DataTableColumn<FlatPr>[] = [
@@ -65,11 +73,16 @@ export function PrsTableScreen() {
       width: "flex",
       render: ({ row }) => (
         <Stack gap="25">
-          <Typography truncate type="note" variant={row.muted ? "tertiary" : undefined}>
-            {`${row.number} ${row.title}`}
+          <Typography
+            truncate
+            type="note"
+            variant={row.muted ? "tertiary" : undefined}
+            weight="medium"
+          >
+            {row.title}
           </Typography>
           <Typography mono truncate size="2xs" type="note" variant="tertiary">
-            {row.project}
+            {`${row.project} ${row.number}`}
           </Typography>
         </Stack>
       ),
@@ -79,9 +92,12 @@ export function PrsTableScreen() {
       label: t("column.author"),
       width: "lg",
       render: ({ row }) => (
-        <Typography truncate type="note">
-          {row.author}
-        </Typography>
+        <Row gap="75">
+          <Avatar name={row.author} size="sm" />
+          <Typography truncate type="note">
+            {row.author}
+          </Typography>
+        </Row>
       ),
     },
     {
@@ -137,25 +153,40 @@ export function PrsTableScreen() {
   return (
     <Container padding={["300", "350"]}>
       <Stack gap="200">
-        <Row justify="between">
+        <Stack gap="50">
           <Typography type="h1">{t("title")}</Typography>
-          <Typography data-testid={PrsTableScreenTestId.Count} type="label">
-            {pad2(total)}
-          </Typography>
-        </Row>
+          <Row wrap data-testid={PrsTableScreenTestId.Count} gap="75">
+            <Typography as="span" type="label" variant="secondary">
+              {t("open", { n: total })}
+            </Typography>
+            {failing > 0 && (
+              <>
+                <Typography as="span" type="label">
+                  ·
+                </Typography>
+                <StatusDot tone="error" />
+                <Typography as="span" type="label" variant="secondary">
+                  {t("ciFailing", { n: failing })}
+                </Typography>
+              </>
+            )}
+          </Row>
+        </Stack>
         {prsQuery.isPending ? (
           <QueryLoading />
         ) : prsQuery.isError ? (
           <QueryError onRetry={() => void prsQuery.refetch()} />
         ) : (
-          <DataTable
-            columns={columns}
-            empty={<EmptyState body={t("emptyBody")} title={t("emptyTitle")} />}
-            getRowDepth={(r) => r.depth}
-            getRowKey={(r) => r.row.id}
-            onRowClick={(r) => router.push(prListHref(r.row.id) as Route)}
-            rows={rows}
-          />
+          <Panel>
+            <DataTable
+              columns={columns}
+              empty={<EmptyState body={t("emptyBody")} title={t("emptyTitle")} />}
+              getRowDepth={(r) => r.depth}
+              getRowKey={(r) => r.row.id}
+              onRowClick={(r) => router.push(prListHref(r.row.id) as Route)}
+              rows={rows}
+            />
+          </Panel>
         )}
       </Stack>
     </Container>

@@ -207,7 +207,7 @@ export function RunApprovalBanner({
                 <Button
                   block
                   data-testid={RunFeedBannersTestId.Reject}
-                  intent="danger"
+                  intent="ghost"
                   onClick={() => setConfirmReject(true)}
                   size="sm"
                 >
@@ -280,7 +280,7 @@ export function RunApprovalBanner({
             <Stack gap="50">
               <Typography as="span" type="labelSm">
                 {t("banner.wouldPublish", {
-                  files: String(diffstat.files.length).padStart(2, "0"),
+                  files: diffstat.files.length,
                   add: diffstat.additions,
                   del: diffstat.deletions,
                 })}
@@ -406,7 +406,7 @@ export interface RunParkedBannerProps {
 /** PARKED · retries exhausted on a stage. The failure text lives in a file the API does not expose, so no error sentence. */
 export function RunParkedBanner({ run, stage, onSkip, skipping }: RunParkedBannerProps) {
   const t = useTranslations("runs.detail.banner");
-  const attempts = String(run.parked?.attempts ?? stage?.retries ?? 0).padStart(2, "0");
+  const attempts = run.parked?.attempts ?? stage?.retries ?? 0;
   return (
     <Alert
       actions={

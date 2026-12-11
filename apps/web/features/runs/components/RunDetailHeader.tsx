@@ -12,6 +12,7 @@ import {
   MetricStrip,
   Pressable,
   Progress,
+  type ProgressBarTone,
   SegmentedRing,
   Stack,
   StatePill,
@@ -75,6 +76,16 @@ export interface RunDetailHeaderProps {
   /** Open the source issue in place (bridge sheet) instead of navigating to its page. */
   onOpenIssue?: (projectId: string, itemId: string) => void;
 }
+
+/** The progress hairline in the run's state colour (no decorative accent). */
+const PROGRESS_TONE: Record<StateTone, ProgressBarTone> = {
+  working: "run",
+  thinking: "run",
+  blocked: "warn",
+  error: "bad",
+  done: "ok",
+  idle: "ink2",
+};
 
 function Sep() {
   return (
@@ -447,7 +458,7 @@ export function RunDetailHeader({
           data-testid={RunDetailHeaderTestId.Progress}
           height="25"
           label={t("detail.metric.progress")}
-          tone={mode === "running" ? "run" : "accent"}
+          tone={PROGRESS_TONE[MODE_TONE[mode]]}
           value={progressPct}
         />
       )}

@@ -65,7 +65,7 @@ describe("PrsTableScreen (todo-18)", () => {
       pr(3, { headRef: "other", baseRef: "main" }),
     ];
     render(<PrsTableScreen />);
-    expect(screen.getByTestId(PrsTableScreenTestId.Count)).toHaveTextContent("03");
+    expect(screen.getByTestId(PrsTableScreenTestId.Count)).toHaveTextContent("3 otevřené");
     expect(screen.getByTestId(`${DataTableTestId.Cell}-${key(2)}-pr`)).toHaveAttribute(
       "data-depth",
       "1",

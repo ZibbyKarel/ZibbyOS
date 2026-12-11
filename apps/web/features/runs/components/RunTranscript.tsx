@@ -166,7 +166,7 @@ export function RunTranscript({
             ),
           )}
           {live && (
-            <Typography mono data-testid={RunTranscriptTestId.Caret} tone="accent" type="note">
+            <Typography mono data-testid={RunTranscriptTestId.Caret} tone="run" type="note">
               ▍
             </Typography>
           )}
@@ -209,7 +209,7 @@ function Segment({ seg }: { seg: TranscriptSegment }) {
     case "tool":
       return (
         <Stack align="start" data-testid={RunTranscriptTestId.Tool} direction="row" gap="100">
-          <Typography mono size="2xs" tone="accent" type="note">
+          <Typography mono size="2xs" type="note" variant="tertiary">
             ●
           </Typography>
           <Typography mono size="2xs" style={preWrap} type="note" variant="primary">
@@ -265,7 +265,7 @@ function ToolCallSegment({ tool, result, toggleLabel }: ToolCallSegmentProps) {
   if (result === undefined) {
     return (
       <Stack align="start" data-testid={RunTranscriptTestId.Tool} direction="row" gap="100">
-        <Typography mono size="2xs" tone="accent" type="note">
+        <Typography mono size="2xs" type="note" variant="tertiary">
           ●
         </Typography>
         <Typography mono size="2xs" style={preWrap} type="note" variant="primary">
@@ -288,12 +288,12 @@ function ToolCallSegment({ tool, result, toggleLabel }: ToolCallSegmentProps) {
             mono
             data-testid={RunTranscriptTestId.ToolCaret}
             size="2xs"
-            tone="accent"
             type="note"
+            variant="tertiary"
           >
             {expanded ? "▾" : "▸"}
           </Typography>
-          <Typography mono size="2xs" tone="accent" type="note">
+          <Typography mono size="2xs" type="note" variant="tertiary">
             ●
           </Typography>
           <Typography mono size="2xs" style={preWrap} type="note" variant="primary">

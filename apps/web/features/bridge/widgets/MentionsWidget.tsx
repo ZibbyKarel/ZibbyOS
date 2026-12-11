@@ -28,7 +28,7 @@ const GLYPH: Partial<Record<IntegrationKind, IconName>> = {
   slack: "chat",
 };
 
-function mentionGlyph(kind: IntegrationKind) {
+export function mentionGlyph(kind: IntegrationKind) {
   const name = GLYPH[kind];
   return name ? <Icon name={name} size="xs" /> : "@";
 }
@@ -37,7 +37,7 @@ const DAY_MS = 86_400_000;
 const dayStart = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
 
 /** "Today" / "Yesterday" (locale-aware, no catalog key), else a short date. */
-function dayLabel(iso: string, now: number, locale: string): string {
+export function dayLabel(iso: string, now: number, locale: string): string {
   const diff = Math.round((dayStart(now) - dayStart(Date.parse(iso))) / DAY_MS);
   if (diff <= 1 && diff >= 0) {
     const label = new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-diff, "day");

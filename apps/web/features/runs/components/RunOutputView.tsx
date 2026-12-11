@@ -87,8 +87,6 @@ export function useContinueTaskContext(run: RunView): string {
     .join("\n");
 }
 
-const pad2 = (n: number) => String(n).padStart(2, "0");
-
 const open = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
 
 /** The OUTPUT view: title row + actions, a pending notice while the run is not done, then the output body. */
@@ -137,7 +135,7 @@ export function RunOutputView({ run, mode, onOpenFolder, onContinueTask }: RunOu
     title = n ? t("output.prTitle", { n }) : runTitle(run);
     meta = t("output.prMeta", {
       state: t(`mode.${mode}`),
-      files: pad2(diffFiles.length),
+      files: diffFiles.length,
       add: run.diffstat?.additions ?? run.prOutput?.additions ?? 0,
       del: run.diffstat?.deletions ?? run.prOutput?.deletions ?? 0,
     });
@@ -149,7 +147,7 @@ export function RunOutputView({ run, mode, onOpenFolder, onContinueTask }: RunOu
     title = `${run.taskId ?? run.runId}/`;
     if (files) {
       meta = t("output.folderMeta", {
-        n: pad2(files.entries.filter((e) => e.kind === "file").length),
+        n: files.entries.filter((e) => e.kind === "file").length,
       });
     }
     if (onOpenFolder) action = { label: t("output.openFolder"), onClick: onOpenFolder };

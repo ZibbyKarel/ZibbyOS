@@ -2079,7 +2079,7 @@
     "cancelBody": "The task is removed from the queue and will never start.",
     "resumeFresh": "Run again",
     "output": "run output",
-    "liveLog": "live log",
+    "liveLog": "Live log",
     "log": "run log",
     "logMode": {
       "focus": "Focus",
@@ -2168,9 +2168,9 @@
     },
     "loopOpenLog": "log",
     "togglePhaseLog": "show or hide this phase's log",
-    "loopMakerLog": "maker log",
-    "loopVerifierLog": "verifier log",
-    "loopVerifierVerdict": "verdict",
+    "loopMakerLog": "Maker log",
+    "loopVerifierLog": "Verifier log",
+    "loopVerifierVerdict": "Verdict",
     "stageTimeline": "Run stages",
     "stageAttempt": "attempt {n}",
     "stageNoLog": "This stage has no log yet.",
@@ -2245,7 +2245,7 @@
         "skipped": "Skipped"
       },
       "rail": {
-        "title": "Stages · {n}",
+        "title": "Stages",
         "routed": "Routed",
         "switchboard": "Switchboard",
         "defaultModel": "default",
@@ -2436,6 +2436,12 @@
     },
     "operatorTodos": {
       "title": "Left for you ({count}) — from {artifact}"
+    },
+    "outputPage": {
+      "crumbRuns": "Runs",
+      "backToRun": "Back to run",
+      "copy": "Copy",
+      "lines": "{n, plural, one {# line} other {# lines}}"
     }
   },
   "gates": {
@@ -3634,7 +3640,10 @@
       "status": "Status",
       "time": "Time",
       "traceId": "Trace ID",
-      "noStack": "No stack trace was recorded for this error."
+      "noStack": "No stack trace was recorded for this error.",
+      "response": "Server response",
+      "copy": "Copy",
+      "copyTrace": "Copy trace ID"
     },
     "loadMore": "Load older",
     "loadingMore": "Loading…",
@@ -3644,7 +3653,17 @@
       "agent": "Agent",
       "task": "Task",
       "kind": "Kind"
-    }
+    },
+    "live": "Live",
+    "paused": "Paused · {n, plural, one {# new waiting} other {# new waiting}}",
+    "events": "{n, plural, one {# event} other {# events}}",
+    "merged": "{n, plural, one {# merged into groups} other {# merged into groups}}",
+    "pausedNotice": "The listing is frozen. New events keep collecting and appear when you continue.",
+    "detail": "Detail",
+    "mergedTitle": "{n} consecutive events of one kind, merged into one row",
+    "listLabel": "Activity events",
+    "stateError": "Error",
+    "stateEvent": "Event"
   },
   "activityInbox": {
     "title": "Inbox",
@@ -3657,6 +3676,21 @@
       "handling": "Handling",
       "triage": "Category",
       "text": "Preview"
+    },
+    "count": "{n, plural, one {# message} other {# messages}}",
+    "waiting": "{n} waiting for you",
+    "sheet": {
+      "title": "Incoming message",
+      "prev": "Previous message",
+      "next": "Next message",
+      "message": "Message",
+      "triage": "Triage",
+      "summary": "Summary",
+      "did": "What Zibby did",
+      "openTask": "Open task {id}",
+      "reply": "Reply sent {time}",
+      "readOnly": "Read only — Zibby handles incoming messages by your autonomy levels.",
+      "autonomyLink": "Autonomy levels"
     }
   },
   "policy": {
@@ -5232,7 +5266,9 @@
       "review": "Review",
       "conversations": "Threads",
       "updated": "Updated"
-    }
+    },
+    "open": "{n} open",
+    "ciFailing": "CI failing for {n}"
   },
   "aiEngine": {
     "badge": {

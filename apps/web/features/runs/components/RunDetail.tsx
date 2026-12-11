@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Container,
   RailSplit,
   Row,
   Stack,
@@ -142,8 +143,6 @@ export function RunHeaderActions({
   );
 }
 
-const pad2 = (n: number) => String(n).padStart(2, "0");
-
 /**
  * Run detail (spec §5): status row, the one banner, About cards, metrics, then the stage rail beside
  * the LIVE / INPUT / OUTPUT body and the composer. Embedded (sheet): the rail is the LIVE tab's
@@ -277,11 +276,11 @@ export function RunDetail({
     view === "live"
       ? embedded
         ? null
-        : t("view.metaLive", { state: t(`mode.${mode}`), n: pad2(items.length) })
+        : t("view.metaLive", { state: t(`mode.${mode}`), n: items.length })
       : view === "input"
         ? t("view.metaInput", {
             task: run.taskId ?? run.runId,
-            n: pad2(run.attachments?.length ?? 0),
+            n: run.attachments?.length ?? 0,
           })
         : null;
 
@@ -327,8 +326,11 @@ export function RunDetail({
       />
     );
   else if (bannerKind === "limit") banner = <LimitPausedPanel now={now} run={run} />;
-  // What the run left for the operator to do by hand stays visible above everything else.
-  if (run.operatorTodos) {
+  // What the run left for the operator to do by hand: on the full page a card under the stage
+  // rail (the banner slot holds one banner only); in a sheet or on a phone, where the rail is
+  // hidden or scrolls sideways, it stays above the banner.
+  const todosUnderRail = !embedded && !isPhone;
+  if (run.operatorTodos && !todosUnderRail) {
     const todos = <OperatorTodosPanel todos={run.operatorTodos} />;
     banner = banner ? (
       <Stack gap="100">
@@ -382,14 +384,21 @@ export function RunDetail({
         rail={
           // In the sheet the phases are a sidebar of the LIVE tab only; the tabs stay put above it.
           embedded && view !== "live" ? undefined : (
-            <RunStageRail
-              horizontal={isPhone}
-              onOpenFolder={openFolder}
-              onSelect={setSelectedPhaseId}
-              rows={rail}
-              run={run}
-              selectedPhaseId={selected?.phaseId ?? null}
-            />
+            <Stack grow gap="0">
+              <RunStageRail
+                horizontal={isPhone}
+                onOpenFolder={openFolder}
+                onSelect={setSelectedPhaseId}
+                rows={rail}
+                run={run}
+                selectedPhaseId={selected?.phaseId ?? null}
+              />
+              {todosUnderRail && run.operatorTodos?.items.length ? (
+                <Container padding={["0", "200", "150", "200"]}>
+                  <OperatorTodosPanel todos={run.operatorTodos} />
+                </Container>
+              ) : null}
+            </Stack>
           )
         }
         railAbove={isPhone}

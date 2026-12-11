@@ -16,6 +16,13 @@ export const Default: StoryObj<typeof DenseRowList> = {
         title="Synchronizace skills"
         trailing="●"
       />
+      <DenseRow
+        dot="●"
+        hint="dev · coder · TSK-12 · Běhy"
+        lead="10:42"
+        tint="focus"
+        title="Požadavek selhal"
+      />
     </DenseRowList>
   ),
 };

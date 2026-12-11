@@ -82,14 +82,15 @@ function StageLog({
   phaseId: string;
   live: boolean;
 }) {
+  const t = useTranslations("runs");
   return (
     <Panel
       elevated
       header={
         <>
-          <Icon name="pulse" size="sm" tone="accent" />
-          <Typography uppercase size="2xs" type="note" variant="secondary">
-            live log
+          <Icon name="pulse" size="sm" tone={live ? "run" : undefined} />
+          <Typography as="span" type="label" variant="secondary">
+            {t("liveLog")}
           </Typography>
         </>
       }
@@ -359,7 +360,7 @@ export function WorkflowStageTimeline({
                                     ? { boxShadow: `0 0 0 1px ${stateToneVar.working}` }
                                     : undefined
                                 }
-                                tone="accent"
+                                tone="neutral"
                               />
                               <Typography mono truncate size="sm" type="note" weight="semibold">
                                 {agentName}
@@ -456,7 +457,7 @@ export function WorkflowStageTimeline({
                         data-testid={WorkflowStageTimelineTestId.ChildRunLink}
                         href={`/activity/runs/${encodeURIComponent(node.main.childRunId)}` as Route}
                       >
-                        <Typography mono size="2xs" tone="accent" type="note">
+                        <Typography mono size="2xs" type="note" variant="secondary">
                           {t("childRunLink")}
                         </Typography>
                       </Link>
@@ -506,7 +507,7 @@ export function WorkflowStageTimeline({
                                       `/activity/runs/${encodeURIComponent(b.childRunId)}` as Route
                                     }
                                   >
-                                    <Typography mono size="2xs" tone="accent" type="note">
+                                    <Typography mono size="2xs" type="note" variant="secondary">
                                       {t("childRunLink")}
                                     </Typography>
                                   </Link>

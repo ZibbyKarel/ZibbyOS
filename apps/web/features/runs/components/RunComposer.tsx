@@ -98,8 +98,6 @@ function composerRow(run: RunView, mode: RunMode): Row {
   }
 }
 
-const pad2 = (n: number) => String(n).padStart(2, "0");
-
 /** The run's one input: messages the crew, answers a question, resumes or follows up — by mode. */
 export function RunComposer({
   run,
@@ -190,7 +188,7 @@ export function RunComposer({
               onClick={() => setTo("all")}
               pressed={to === "all"}
             >
-              {t("all", { n: pad2(crew.length) })}
+              {t("all", { n: crew.length })}
             </ToggleChip>
             {crew.map((c) => (
               <ToggleChip

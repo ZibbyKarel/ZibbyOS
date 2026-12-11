@@ -3,12 +3,14 @@
 import type { SubtaskSummary } from "@zibby/contracts";
 import { useAgentSymbol } from "../../agents";
 import {
+  AgentBadge,
   ApprovalCard,
   Button,
   ChainRouteStrip,
   type ChainRouteStripStep,
   Container,
   EmptyState,
+  Grid,
   Panel,
   Stack,
   StatePill,
@@ -141,70 +143,72 @@ export function TaskDetailScreen({ taskId }: TaskDetailScreenProps) {
           )}
 
           {(selected || relatedApprovals.length > 0) && (
-            <Stack wrap direction="row" gap="200">
+            <Grid gap="200" sidebar={relatedApprovals.length > 0 ? "right" : undefined}>
               {selected && (
-                <Stack gap="150" style={{ flex: "1 1 480px", minWidth: 0 }}>
-                  <Panel header={t("detail.subtaskHeader", { id: selectedIndex + 1 })}>
-                    <Stack gap="150">
-                      <Stack align="center" direction="row" gap="100">
-                        <StatePill label={t(`state.${selected.state}`)} state={selected.state} />
-                        <Typography type="note">
-                          {selected.department
-                            ? departments.name(selected.department)
-                            : t("detail.unassigned")}
-                        </Typography>
-                        {selected.step != null && (
-                          <Tag tone="neutral">{t("detail.step", { n: selected.step })}</Tag>
-                        )}
-                      </Stack>
-
-                      <Typography mono size="2xs" type="note" variant="tertiary">
-                        {t("detail.roster")}
+                <Grid cols={1} gap="200" md={2}>
+                  <Panel
+                    header={t("detail.subtaskHeader", { id: selectedIndex + 1 })}
+                    padding={["150", "200"]}
+                  >
+                    <Stack wrap align="center" direction="row" gap="100">
+                      <StatePill label={t(`state.${selected.state}`)} state={selected.state} />
+                      <Typography type="note">
+                        {selected.department
+                          ? departments.name(selected.department)
+                          : t("detail.unassigned")}
                       </Typography>
-                      {rosterQuery.data && rosterQuery.data.agents.length > 0 ? (
-                        <Stack wrap direction="row" gap="100">
-                          {rosterQuery.data.agents.map((a) => (
-                            <Tag key={a.id}>{a.name ?? a.id}</Tag>
-                          ))}
-                        </Stack>
-                      ) : (
-                        <Typography size="sm" type="note" variant="tertiary">
-                          {t("detail.noRoster")}
-                        </Typography>
+                      {selected.step != null && (
+                        <Tag tone="neutral">{t("detail.step", { n: selected.step })}</Tag>
                       )}
                     </Stack>
                   </Panel>
-                </Stack>
+                  <Panel header={t("detail.roster")} padding={["150", "200"]}>
+                    {rosterQuery.data && rosterQuery.data.agents.length > 0 ? (
+                      <Stack wrap direction="row" gap="150">
+                        {rosterQuery.data.agents.map((a) => (
+                          <Stack inline align="center" direction="row" gap="75" key={a.id}>
+                            <AgentBadge glyph={symbolOf(a.id).glyph} size="mini" />
+                            <Typography as="span" type="note">
+                              {a.name ?? a.id}
+                            </Typography>
+                          </Stack>
+                        ))}
+                      </Stack>
+                    ) : (
+                      <Typography type="note" variant="tertiary">
+                        {t("detail.noRoster")}
+                      </Typography>
+                    )}
+                  </Panel>
+                </Grid>
               )}
 
               {relatedApprovals.length > 0 && (
-                <Stack gap="150" style={{ flex: "0 1 340px", minWidth: 280 }}>
-                  <Panel header={t("detail.approvalsHeader")}>
-                    <Stack gap="100">
-                      {relatedApprovals.map((a) => (
-                        <ApprovalCard
-                          agentName={a.skill}
-                          density="row"
-                          glyph={symbolOf(a.skill).glyph}
-                          highRisk={a.riskType != null && HIGH_RISK_TYPES.has(a.riskType)}
-                          key={a.id}
-                          meta={a.kind}
-                          onApprove={() => approve.mutate({ params: { id: a.id }, body: {} })}
-                          onDeny={() => reject.mutate({ params: { id: a.id }, body: {} })}
-                          onOpen={() => openApprovalSheet(a.id)}
-                          request={a.detail}
-                          taskRef={a.runId}
-                          waited={formatWaited(a.requestedAt)}
-                        />
-                      ))}
-                    </Stack>
-                  </Panel>
-                </Stack>
+                <Panel header={t("detail.approvalsHeader")} padding="100">
+                  <Stack gap="100">
+                    {relatedApprovals.map((a) => (
+                      <ApprovalCard
+                        agentName={a.skill}
+                        density="row"
+                        glyph={symbolOf(a.skill).glyph}
+                        highRisk={a.riskType != null && HIGH_RISK_TYPES.has(a.riskType)}
+                        key={a.id}
+                        meta={a.kind}
+                        onApprove={() => approve.mutate({ params: { id: a.id }, body: {} })}
+                        onDeny={() => reject.mutate({ params: { id: a.id }, body: {} })}
+                        onOpen={() => openApprovalSheet(a.id)}
+                        request={a.detail}
+                        taskRef={a.runId}
+                        waited={formatWaited(a.requestedAt)}
+                      />
+                    ))}
+                  </Stack>
+                </Panel>
               )}
-            </Stack>
+            </Grid>
           )}
 
-          <Typography mono size="2xs" type="note" variant="tertiary">
+          <Typography type="label">
             {t("detail.created", { time: compactAgo(task.createdAt, now) })}
           </Typography>
 

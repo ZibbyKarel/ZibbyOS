@@ -4,15 +4,23 @@ import { ACTIVITY_GROUPS, DEFAULT_ACTIVITY_VIEW } from "@zibby/contracts";
 import type { ActivityEntry, ActivityGroup } from "@zibby/contracts";
 import { ACTIVITY_GROUP_OF } from "@zibby/contracts";
 import {
+  Alert,
   Button,
   CodeBlock,
   Container,
+  Copyable,
+  CopyableText,
+  DenseRow,
+  DenseRowList,
+  DetailTable,
   Dialog,
+  EmptyState,
   FilterBar,
-  LogStream,
-  type LogStreamLine,
+  Row,
   SelectField,
   Stack,
+  StatusDot,
+  Tag,
   Typography,
 } from "@zibby/design-system";
 import { useLocale, useTranslations } from "next-intl";
@@ -104,35 +112,22 @@ export function ActivityLogScreen() {
   const target = errorTraceId
     ? entries.find((e) => e.kind === "api-error" && e.traceId === errorTraceId)
     : undefined;
-  const lines: LogStreamLine[] = [...rows].reverse().map((row) => {
-    if (row.type === "entry") {
-      const source =
-        (row.entry.refs.department && departments.name(row.entry.refs.department)) ||
-        row.entry.refs.agentId ||
-        row.entry.refs.taskId ||
-        "";
-      return {
-        id: row.key,
-        ts: clockTime(row.entry.at, locale),
-        source,
-        text: row.entry.summary,
-        alert: row.entry.kind === "api-error",
-      };
-    }
-    return {
-      id: row.key,
-      ts: clockTime(row.at, locale),
-      source: "",
-      text: t("activityLog.grouped", {
-        count: row.count,
-        group: t(`settings.activity.groups.${row.group}`),
-      }),
-    };
-  });
+  /** "department · agent · task · kind" — the machine refs of one entry, kind as text. */
+  const metaOf = (e: ActivityEntry) =>
+    [
+      e.refs.department && departments.name(e.refs.department),
+      e.refs.agentId,
+      e.refs.taskId,
+      t(`settings.activity.groups.${ACTIVITY_GROUP_OF[e.kind]}`),
+    ]
+      .filter(Boolean)
+      .join(" · ");
 
-  // The linked error exists but its line isn't shown (filtered / hidden / cleared) — open it directly, once.
+  // The linked error exists but its row isn't shown (filtered / hidden / cleared) — open it directly, once.
   const autoOpened = useRef<string | null>(null);
-  const targetRendered = target ? lines.some((l) => l.id === target.id) : false;
+  const targetRendered = target
+    ? rows.some((r) => r.type === "entry" && r.entry.id === target.id)
+    : false;
   useEffect(() => {
     if (target && !targetRendered && autoOpened.current !== target.id) {
       autoOpened.current = target.id;
@@ -142,6 +137,18 @@ export function ActivityLogScreen() {
   const openError = openErrorId
     ? entries.find((e) => e.id === openErrorId && e.kind === "api-error")
     : undefined;
+  const focusId = targetRendered ? target?.id : undefined;
+  // Scroll the deep-linked row into view once, not on every commit (the ref callback re-runs).
+  const scrolledTo = useRef<string | null>(null);
+  const focusRef = (el: HTMLLIElement | null) => {
+    if (!el || !focusId || scrolledTo.current === focusId) return;
+    scrolledTo.current = focusId;
+    el.scrollIntoView?.({ block: "center" });
+  };
+  const mergedCount = rows.reduce((n, r) => n + (r.type === "group" ? r.count : 0), 0);
+  // New since the pause: live entries newer than the frozen snapshot's newest one.
+  const frozenAt = frozen?.[0]?.at;
+  const waiting = paused && frozenAt ? liveEntries.filter((e) => e.at > frozenAt).length : 0;
 
   const clearUrlParams = useClearUrlParams();
   const hasFilters = Boolean(department || agent || task || group);
@@ -150,23 +157,52 @@ export function ActivityLogScreen() {
   };
 
   return (
-    <Container padding={["300", "350"]}>
-      <Stack gap="200">
-        <Typography type="h1">{t("activityLog.title")}</Typography>
+    <Container padding={["250", "350"]}>
+      <Stack gap="150">
+        <Row wrap align="end" gap="200" justify="between">
+          <Stack gap="50">
+            <Typography type="h1">{t("activityLog.title")}</Typography>
+            <Row wrap gap="75">
+              <StatusDot
+                aria-hidden
+                pulse={!paused}
+                size="100"
+                tone={paused ? "idle" : "working"}
+              />
+              <Typography as="span" type="label" variant="secondary">
+                {paused ? t("activityLog.paused", { n: waiting }) : t("activityLog.live")}
+              </Typography>
+              <Typography as="span" type="label">
+                ·
+              </Typography>
+              <Typography as="span" type="label" variant="secondary">
+                {t("activityLog.events", { n: filtered.length })}
+              </Typography>
+              {mergedCount > 0 && (
+                <>
+                  <Typography as="span" type="label">
+                    ·
+                  </Typography>
+                  <Typography as="span" type="label" variant="secondary">
+                    {t("activityLog.merged", { n: mergedCount })}
+                  </Typography>
+                </>
+              )}
+            </Row>
+          </Stack>
+          <Row gap="75">
+            <Button intent={paused ? "primary" : "secondary"} onClick={togglePause} size="sm">
+              {paused ? t("activityLog.resume") : t("activityLog.pause")}
+            </Button>
+            <Button intent="ghost" onClick={() => setClearedAt(Date.now())} size="sm">
+              {t("activityLog.clear")}
+            </Button>
+          </Row>
+        </Row>
 
-        <FilterBar
-          actions={
-            <Stack direction="row" gap="100">
-              <Button intent={paused ? "primary" : "secondary"} onClick={togglePause} size="sm">
-                {paused ? t("activityLog.resume") : t("activityLog.pause")}
-              </Button>
-              <Button intent="ghost" onClick={() => setClearedAt(Date.now())} size="sm">
-                {t("activityLog.clear")}
-              </Button>
-            </Stack>
-          }
-          onClear={hasFilters ? clearFilters : undefined}
-        >
+        {paused && <Alert severity="info">{t("activityLog.pausedNotice")}</Alert>}
+
+        <FilterBar onClear={hasFilters ? clearFilters : undefined}>
           <SelectField
             label={t("activityLog.filter.department")}
             onValueChange={setDepartment}
@@ -212,42 +248,150 @@ export function ActivityLogScreen() {
           <QueryLoading />
         ) : feed.isError ? (
           <QueryError onRetry={() => void feed.refetch()} />
+        ) : rows.length === 0 ? (
+          <EmptyState title={t("activityLog.empty")} />
         ) : (
-          <>
-            <LogStream
-              empty={t("activityLog.empty")}
-              focusId={targetRendered ? target?.id : undefined}
-              lines={lines}
-              onLineClick={setOpenErrorId}
-              paused={paused}
-            />
-            {feed.hasNextPage && (
-              <Button
-                disabled={feed.isFetchingNextPage}
-                intent="ghost"
-                onClick={() => void feed.fetchNextPage()}
-                size="sm"
-              >
-                {feed.isFetchingNextPage ? t("activityLog.loadingMore") : t("activityLog.loadMore")}
-              </Button>
-            )}
-          </>
+          <Stack gap="0">
+            <DenseRowList
+              aria-label={t("activityLog.listLabel")}
+              aria-live={paused ? "off" : "polite"}
+            >
+              {rows.map((row) =>
+                row.type === "entry" ? (
+                  <DenseRow
+                    dot={
+                      <StatusDot
+                        aria-label={
+                          row.entry.kind === "api-error"
+                            ? t("activityLog.stateError")
+                            : t("activityLog.stateEvent")
+                        }
+                        role="img"
+                        tone={row.entry.kind === "api-error" ? "error" : "idle"}
+                      />
+                    }
+                    hint={metaOf(row.entry)}
+                    key={row.key}
+                    lead={clockTime(row.entry.at, locale)}
+                    onOpen={
+                      row.entry.kind === "api-error"
+                        ? () => setOpenErrorId(row.entry.id)
+                        : undefined
+                    }
+                    ref={row.entry.id === focusId ? focusRef : undefined}
+                    tint={row.entry.id === focusId ? "focus" : undefined}
+                    title={row.entry.summary}
+                    trailing={
+                      row.entry.kind === "api-error" ? (
+                        <Button
+                          icon="warn"
+                          intent="ghost"
+                          onClick={() => setOpenErrorId(row.entry.id)}
+                          size="sm"
+                        >
+                          {t("activityLog.detail")}
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                ) : (
+                  <DenseRow
+                    dot={
+                      <StatusDot aria-label={t("activityLog.stateEvent")} role="img" tone="idle" />
+                    }
+                    key={row.key}
+                    lead={clockTime(row.at, locale)}
+                    title={t(`settings.activity.groups.${row.group}`)}
+                    trailing={
+                      <span title={t("activityLog.mergedTitle", { n: row.count })}>
+                        <Tag mono>{`×${row.count}`}</Tag>
+                      </span>
+                    }
+                  />
+                ),
+              )}
+            </DenseRowList>
+          </Stack>
+        )}
+        {!feed.isPending && !feed.isError && feed.hasNextPage && (
+          <Row justify="center">
+            <Button
+              aria-busy={feed.isFetchingNextPage}
+              disabled={feed.isFetchingNextPage}
+              intent="ghost"
+              loading={feed.isFetchingNextPage}
+              onClick={() => void feed.fetchNextPage()}
+              size="sm"
+            >
+              {feed.isFetchingNextPage ? t("activityLog.loadingMore") : t("activityLog.loadMore")}
+            </Button>
+          </Row>
         )}
       </Stack>
       <Dialog
         onClose={() => setOpenErrorId(null)}
         open={Boolean(openError)}
-        title={openError?.summary ?? t("activityLog.error.title")}
+        title={
+          <Row gap="100">
+            <StatusDot tone="error" />
+            <span>{openError?.summary ?? t("activityLog.error.title")}</span>
+          </Row>
+        }
         width="xl"
       >
         {openError && (
           <Stack gap="150">
-            <Typography type="bodySm" variant="secondary">
-              {t("activityLog.error.request")}: {openError.refs.request ?? "—"} ·{" "}
-              {t("activityLog.error.status")}: {openError.refs.status ?? "—"} ·{" "}
-              {t("activityLog.error.time")}: {clockTime(openError.at, locale)}
-              {openError.traceId && ` · ${t("activityLog.error.traceId")}: ${openError.traceId}`}
-            </Typography>
+            <DetailTable
+              rows={[
+                { cells: [t("activityLog.error.request"), openError.refs.request ?? "—"] },
+                {
+                  cells: [
+                    t("activityLog.error.status"),
+                    openError.refs.status ? (
+                      <Tag mono tone="error">
+                        {openError.refs.status}
+                      </Tag>
+                    ) : (
+                      "—"
+                    ),
+                  ],
+                },
+                { cells: [t("activityLog.error.time"), clockTime(openError.at, locale)] },
+                ...(openError.traceId
+                  ? [
+                      {
+                        cells: [
+                          t("activityLog.error.traceId"),
+                          <CopyableText
+                            copiedLabel={t("common.copied")}
+                            copyFailedLabel={t("common.copyFailed")}
+                            copyLabel={t("activityLog.error.copyTrace")}
+                            key="trace"
+                            text={openError.traceId}
+                          />,
+                        ],
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+            <Row justify="between">
+              <Typography as="span" type="label">
+                {t("activityLog.error.response")}
+              </Typography>
+              {openError.refs.stack && (
+                <Copyable
+                  copiedLabel={t("common.copied")}
+                  copyFailedLabel={t("common.copyFailed")}
+                  copyLabel={t("activityLog.error.copy")}
+                  reveal="always"
+                  text={openError.refs.stack}
+                >
+                  {/* ponytail: empty child = icon-only copy button; a DS `iconOnly` prop if this spreads */}
+                  <></>
+                </Copyable>
+              )}
+            </Row>
             <CodeBlock
               maxHeight="lg"
               text={openError.refs.stack ?? t("activityLog.error.noStack")}

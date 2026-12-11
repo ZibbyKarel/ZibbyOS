@@ -2079,7 +2079,7 @@
     "cancelBody": "Task se odstraní z fronty a nikdy se nespustí.",
     "resumeFresh": "Spustit znovu",
     "output": "výstup běhu",
-    "liveLog": "živý log",
+    "liveLog": "Živý log",
     "log": "log běhu",
     "logMode": {
       "focus": "Podstatné",
@@ -2168,9 +2168,9 @@
     },
     "loopOpenLog": "log",
     "togglePhaseLog": "zobrazit nebo skrýt log této fáze",
-    "loopMakerLog": "log makera",
-    "loopVerifierLog": "log verifieru",
-    "loopVerifierVerdict": "verdikt",
+    "loopMakerLog": "Log makera",
+    "loopVerifierLog": "Log verifieru",
+    "loopVerifierVerdict": "Verdikt",
     "stageTimeline": "Fáze běhu",
     "stageAttempt": "pokus {n}",
     "stageNoLog": "Tato fáze zatím nemá žádný log.",
@@ -2245,7 +2245,7 @@
         "skipped": "Přeskočeno"
       },
       "rail": {
-        "title": "Fáze · {n}",
+        "title": "Fáze",
         "routed": "Směrováno",
         "switchboard": "Switchboard",
         "defaultModel": "výchozí",
@@ -2436,6 +2436,12 @@
     },
     "operatorTodos": {
       "title": "Zbývá na tobě ({count}) — z {artifact}"
+    },
+    "outputPage": {
+      "crumbRuns": "Běhy",
+      "backToRun": "Zpět na běh",
+      "copy": "Kopírovat",
+      "lines": "{n, plural, one {# řádek} few {# řádky} other {# řádků}}"
     }
   },
   "gates": {
@@ -3634,7 +3640,10 @@
       "status": "Stav",
       "time": "Čas",
       "traceId": "Trace ID",
-      "noStack": "K této chybě nebyl zaznamenán žádný stack trace."
+      "noStack": "K této chybě nebyl zaznamenán žádný stack trace.",
+      "response": "Odpověď serveru",
+      "copy": "Kopírovat",
+      "copyTrace": "Kopírovat trace ID"
     },
     "loadMore": "Načíst starší",
     "loadingMore": "Načítám…",
@@ -3644,7 +3653,17 @@
       "agent": "Agent",
       "task": "Úkol",
       "kind": "Druh"
-    }
+    },
+    "live": "Živě",
+    "paused": "Pozastaveno · {n, plural, one {# nová čeká} few {# nové čekají} other {# nových čeká}}",
+    "events": "{n, plural, one {# událost} few {# události} other {# událostí}}",
+    "merged": "{n, plural, one {# sloučena do skupin} few {# sloučeny do skupin} other {# sloučeno do skupin}}",
+    "pausedNotice": "Výpis je zmrazený. Nové události se dál sbírají a objeví se, až budete pokračovat.",
+    "detail": "Detail",
+    "mergedTitle": "{n} po sobě jdoucích událostí jednoho druhu sloučeno do jednoho řádku",
+    "listLabel": "Události aktivity",
+    "stateError": "Chyba",
+    "stateEvent": "Událost"
   },
   "activityInbox": {
     "title": "Příchozí zprávy",
@@ -3657,6 +3676,21 @@
       "handling": "Zpracování",
       "triage": "Kategorie",
       "text": "Náhled"
+    },
+    "count": "{n, plural, one {# zpráva} few {# zprávy} other {# zpráv}}",
+    "waiting": "{n, plural, one {# čeká na vás} few {# čekají na vás} other {# čeká na vás}}",
+    "sheet": {
+      "title": "Příchozí zpráva",
+      "prev": "Předchozí zpráva",
+      "next": "Další zpráva",
+      "message": "Zpráva",
+      "triage": "Třídění",
+      "summary": "Shrnutí",
+      "did": "Co Zibby udělal",
+      "openTask": "Otevřít úkol {id}",
+      "reply": "Odpověď odeslána {time}",
+      "readOnly": "Jen pro čtení — příchozí zprávy Zibby vyřizuje podle vašich úrovní autonomie.",
+      "autonomyLink": "Úrovně autonomie"
     }
   },
   "policy": {
@@ -5232,7 +5266,9 @@
       "review": "Review",
       "conversations": "Konverzace",
       "updated": "Změna"
-    }
+    },
+    "open": "{n, plural, one {# otevřený} few {# otevřené} other {# otevřených}}",
+    "ciFailing": "CI selhává u {n}"
   },
   "aiEngine": {
     "badge": {

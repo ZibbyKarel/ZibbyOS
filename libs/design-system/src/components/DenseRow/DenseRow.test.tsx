@@ -30,4 +30,16 @@ describe("DenseRow", () => {
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByTestId(DenseRowTestId.Title)).toHaveTextContent("Úklid");
   });
+  it("renders a log row: lead time column, tint, live list", () => {
+    render(
+      <DenseRowList aria-label="Log" aria-live="polite">
+        <DenseRow dot="●" hint="dev · coder" lead="10:42" tint="focus" title="Build failed" />
+      </DenseRowList>,
+    );
+    expect(screen.getByTestId(DenseRowTestId.List)).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByTestId(DenseRowTestId.List)).toHaveAccessibleName("Log");
+    expect(screen.getByTestId(DenseRowTestId.Lead)).toHaveTextContent("10:42");
+    expect(screen.getByTestId(DenseRowTestId.Root)).toHaveClass("bg-bad/[0.08]");
+    expect(screen.getByTestId(DenseRowTestId.Title)).toHaveTextContent("Build failed");
+  });
 });

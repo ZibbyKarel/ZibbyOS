@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Container, EmptyState, Panel, Stack, Typography } from "@zibby/design-system";
+import { Button, Container, EmptyState } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { QueryError } from "../../../components/LoadError/QueryError";
@@ -46,15 +46,7 @@ export function ActivityRunDetailScreen({ runId }: ActivityRunDetailScreenProps)
         {isError ? (
           <QueryError onRetry={() => void refetch()} />
         ) : (
-          <Panel padding="500">
-            <Container textAlign="center">
-              <Stack gap="75">
-                <Typography mono size="sm" type="note" variant="secondary">
-                  {t("selectHint")}
-                </Typography>
-              </Stack>
-            </Container>
-          </Panel>
+          <EmptyState title={t("selectHint")} />
         )}
       </Container>
     );

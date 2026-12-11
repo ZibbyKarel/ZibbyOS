@@ -253,7 +253,7 @@ describe("RunParkedBanner", () => {
       parked: { phaseId: "coder", attempts: 3, failureFile: "/x" },
     } satisfies RunView;
     render(<RunParkedBanner run={run} />);
-    expect(screen.getByTestId(RunFeedBannersTestId.Parked)).toHaveTextContent("03/03");
+    expect(screen.getByTestId(RunFeedBannersTestId.Parked)).toHaveTextContent("3/3");
   });
 
   it("offers a Skip phase button only when onSkip is given", async () => {

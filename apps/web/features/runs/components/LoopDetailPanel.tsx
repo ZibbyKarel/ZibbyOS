@@ -83,7 +83,7 @@ export function LoopDetailPanel({ run }: LoopDetailPanelProps) {
               {t("loopIterations", { used, max: maxIterations })}
             </Typography>
           </Stack>
-          <Progress label={t("loopCost")} tone={pct >= 100 ? "warn" : "accent"} value={pct} />
+          <Progress label={t("loopCost")} tone={pct >= 100 ? "warn" : "ink"} value={pct} />
         </Stack>
       </Panel>
 
@@ -95,7 +95,7 @@ export function LoopDetailPanel({ run }: LoopDetailPanelProps) {
             </Typography>
             <Progress
               label={t("loopBudget")}
-              tone={budgetPct >= 100 ? "warn" : "accent"}
+              tone={budgetPct >= 100 ? "warn" : "ink"}
               value={budgetPct}
             />
           </Stack>
@@ -123,11 +123,7 @@ export function LoopDetailPanel({ run }: LoopDetailPanelProps) {
                       {/* The execution kind of this iteration's maker (agent vs workflow)
                           — "what it runs as" lives in the task detail, not a 2nd feed card. */}
                       <Stack align="center" direction="row" gap="50">
-                        <Icon
-                          name={it.makerKind === "agent" ? "bot" : "flow"}
-                          size="xs"
-                          tone="accent"
-                        />
+                        <Icon name={it.makerKind === "agent" ? "bot" : "flow"} size="xs" />
                         <Typography mono size="2xs" type="note" variant="tertiary">
                           {t(`loopMakerKind.${it.makerKind}`)}
                         </Typography>
@@ -166,7 +162,7 @@ export function LoopDetailPanel({ run }: LoopDetailPanelProps) {
                     <Stack gap="100">
                       {it.makerKind === "agent" && it.makerRunRef ? (
                         <Stack gap="50">
-                          <Typography uppercase size="2xs" type="note" variant="tertiary">
+                          <Typography as="span" type="label">
                             {t("loopMakerLog")}
                           </Typography>
                           <RunLogStream
@@ -200,7 +196,7 @@ export function LoopDetailPanel({ run }: LoopDetailPanelProps) {
 
                       {it.verifier.runRef && (
                         <Stack gap="50">
-                          <Typography uppercase size="2xs" type="note" variant="tertiary">
+                          <Typography as="span" type="label">
                             {t("loopVerifierLog")}
                           </Typography>
                           <RunLogStream
@@ -216,7 +212,7 @@ export function LoopDetailPanel({ run }: LoopDetailPanelProps) {
 
                       {it.verifier.output && (
                         <Stack gap="50">
-                          <Typography uppercase size="2xs" type="note" variant="tertiary">
+                          <Typography as="span" type="label">
                             {t("loopVerifierVerdict")}
                           </Typography>
                           <CodeBlock maxHeight="md" text={it.verifier.output} />
