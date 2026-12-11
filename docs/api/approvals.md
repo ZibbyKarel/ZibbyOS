@@ -266,6 +266,8 @@ env, or a `.env` file in the repo. Prefer the default file over `ZIBBY_OPERATOR_
 `.env`. Upgrade path: a Claude Code sandbox read-deny on `~/.config/zibby`, or running agents
 as a separate OS user.
 
+**Closing the ceiling: the agent sandbox (opt-in).** With `ZIBBY_AGENT_SANDBOX=1` in the API's environment (macOS only), agent processes are started through `/usr/bin/sandbox-exec` with a profile that allows everything except reading or writing the token directories (`~/.config/zibby` and the directories of `ZIBBY_OPERATOR_TOKEN_FILE` / `ZIBBY_INSTANCE_TOKEN_FILE`), so the kernel refuses the operator and instance tokens to the agent and to every process it starts, whatever path or tool it uses (`shared/agent-sandbox.ts`). It covers runs (`RunnerCore`), remote chat turns and the one-shot `claude` helpers; the operator's own interactive chat session stays outside it. Off by default: a full agent run under it (the CLI's own Bash sandbox, a browser) has not been exercised yet.
+
 **Stored secrets in the data dir.** The same hook also denies agent runs any Read/Grep/Glob/
 Write/Edit path, Grep/Glob search root, glob pattern or Bash command that reaches the
 integration, MCP, AI-provider and project credential dirs, `<dataDir>/.secrets` (run/KB

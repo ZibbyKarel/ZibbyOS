@@ -1,3 +1,4 @@
+import { sandboxAgentCommand } from "../shared/agent-sandbox";
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
@@ -1739,7 +1740,9 @@ export class RunnerCore<R extends BaseRun> {
       // so Phase 6 can probe/kill the whole group and an orphan survives a crash.
       // `stdin: "ignore"` (= `< /dev/null`) stops `claude -p` from waiting 3s for
       // piped input it will never get — its prompt arrives via `-p`, not stdin.
-      const child = spawn(spec.command, spec.args, {
+      // Opt-in OS sandbox (lead 3): the agent and its children can't read the token files.
+      const cli = sandboxAgentCommand(spec.command, spec.args);
+      const child = spawn(cli.command, cli.args, {
         // A project-targeted stage spawns inside the project checkout (context
         // loads from cwd); everything else spawns in its sandbox.
         cwd: spec.spawnCwd ?? spec.cwd,

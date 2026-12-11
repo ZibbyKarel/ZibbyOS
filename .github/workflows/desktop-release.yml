@@ -19,6 +19,13 @@ permissions:
 
 jobs:
   build:
+    # A manual run only from main: a dispatch from another branch would run that branch's
+    # workflow file with the signing secrets (security audit run-1, lead 22).
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    # The signing secrets are read through this environment. Give it a required reviewer and
+    # move the two MAC_SIGNING_* secrets into it (Settings → Environments → release); until
+    # then GitHub creates it unprotected and the repository secrets keep working.
+    environment: release
     runs-on: macos-15 # arm64 — the only arch the app ships for
     timeout-minutes: 60
     steps:

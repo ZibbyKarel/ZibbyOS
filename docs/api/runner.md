@@ -320,6 +320,8 @@ Variant-B "release a blocked child" branch (the child is already dead).
 retry-cap and re-drive logic (agent runs have no parked terminal state, so a
 flapped-out limit pause fails to `error` with a readable reason).
 
+**Agent sandbox (opt-in).** With `ZIBBY_AGENT_SANDBOX=1` in the API's environment (macOS only), agent processes are started through `/usr/bin/sandbox-exec` with a profile that allows everything except reading or writing the token directories (`~/.config/zibby` and the directories of `ZIBBY_OPERATOR_TOKEN_FILE` / `ZIBBY_INSTANCE_TOKEN_FILE`), so the kernel refuses the operator and instance tokens to the agent and to every process it starts, whatever path or tool it uses (`shared/agent-sandbox.ts`). It covers runs (`RunnerCore`), remote chat turns and the one-shot `claude` helpers; the operator's own interactive chat session stays outside it. Off by default: a full agent run under it (the CLI's own Bash sandbox, a browser) has not been exercised yet.
+
 ## `ClaudeRunCommandService` — the `claude -p` command builder
 
 Builds the full `command`/`args` array for one run from a `ClaudeRunOptions`

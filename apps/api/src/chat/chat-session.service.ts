@@ -1,3 +1,4 @@
+import { sandboxAgentCommand } from "../shared/agent-sandbox";
 import { type ChildProcess, spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import { agentBaseEnv } from "../shared/agent-env";
@@ -1326,7 +1327,11 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     opts?: ChatSpawnOptions,
     profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
   ): ClaudeProcess {
-    return spawn(opts?.command ?? process.env.CLAUDE_BIN ?? "claude", args, {
+    // A remote (gated) turn runs under the opt-in OS sandbox (lead 3); the operator's own
+    // interactive session is their terminal and stays outside it.
+    const command = opts?.command ?? process.env.CLAUDE_BIN ?? "claude";
+    const cli = profile === "interactive" ? { command, args } : sandboxAgentCommand(command, args);
+    return spawn(cli.command, cli.args, {
       ...(cwd ? { cwd } : {}),
       detached: true,
       // opencode's stderr is never read; an unread pipe could stall it.

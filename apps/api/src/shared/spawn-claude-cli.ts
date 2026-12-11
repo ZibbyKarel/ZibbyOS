@@ -1,3 +1,4 @@
+import { sandboxAgentCommand } from "./agent-sandbox";
 import { spawn } from "node:child_process";
 import { agentBaseEnv } from "./agent-env";
 import { Logger } from "@nestjs/common";
@@ -75,7 +76,8 @@ export function spawnClaudeCli(opts: SpawnClaudeCliOptions): Promise<string> {
       : [...ISOLATED_SETTING_SOURCES, ...opts.args];
 
   return new Promise((resolve, reject) => {
-    const child = spawn(opts.bin?.command ?? process.env.CLAUDE_BIN ?? "claude", args, {
+    const cli = sandboxAgentCommand(opts.bin?.command ?? process.env.CLAUDE_BIN ?? "claude", args);
+    const child = spawn(cli.command, cli.args, {
       stdio: ["ignore", "pipe", "pipe"],
       env: opts.bin?.env ?? { ...agentBaseEnv(), ...opts.extraEnv },
       ...(opts.cwd ? { cwd: opts.cwd } : {}),

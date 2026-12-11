@@ -176,3 +176,4 @@ with (the web child inherits it), e.g. `launchctl setenv ZIBBY_CSP_REPORT_ONLY 1
 - `docs/ops/self-development.md` — the companion runbook for the loop engine's
   builder/subject separation; same "accept a documented risk, mitigate the
   realistic exposure" posture.
+- Agent sandbox (`ZIBBY_AGENT_SANDBOX=1`, opt-in, macOS): the kernel refuses the token directories to agent processes; see `docs/api/approvals.md`. The release job runs in the `release` environment and a manual run only from `main`.

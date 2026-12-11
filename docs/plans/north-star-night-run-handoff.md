@@ -466,3 +466,16 @@ nothing was touched during the first two launches; three files in `data/mcp-cred
 12:21:51, between two launches (the second ended 12:20:26, the third started 12:24), when no smoke app was
 running, and each smoke run wrote its own copies into its scratch data dir. What touched them is not known.
 
+## Leads 3 and 22: the repository side (2026-12-11)
+
+- **Lead 3.** `ZIBBY_AGENT_SANDBOX=1` starts agent processes under `sandbox-exec` with a profile that denies
+  the token directories (`apps/api/src/shared/agent-sandbox.ts`; wired into `RunnerCore`, remote chat turns
+  and `spawnClaudeCli`). Opt-in, because a full agent run under it was not exercised. Tested against the
+  kernel: the token is refused by absolute path, after `cd`, through a glob, from a grandchild and for
+  writes; the real operator token is unreadable under the real profile; `claude --version` starts.
+- **Lead 22.** The release job runs in the environment `release` and a manual run only from `main`. The
+  required reviewer and moving the two secrets into the environment are GitHub settings.
+
+What the operator still does for both is in `audit-remaining-operator-handoff.md`. API shared + runner +
+chat suites: 1463 passed, 2 skipped (the existing eval skip), 0 failed.
+

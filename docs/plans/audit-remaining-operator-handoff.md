@@ -20,37 +20,39 @@ pattern in the approval hook (`apps/api/src/runner/claude-approval-hook.mjs`). A
 another way can approve its own actions. Since today the operator token also guards hook / MCP / marketplace
 writes, raising a budget cap and releasing a held task, so this lead now protects more than it did.
 
-It needs an OS-level boundary, which is a permission change on your machine (a Never-rule for ZIBBY):
+The OS-level boundary now exists in the repository, switched off: with `ZIBBY_AGENT_SANDBOX=1` agent
+processes start under `sandbox-exec` with a profile that denies `~/.config/zibby` (and the directories of the
+token-file overrides) to the agent and everything it starts (`apps/api/src/shared/agent-sandbox.ts`; runs,
+remote chat turns, one-shot helpers; not your own interactive chat session). Checked for real: under the
+profile reading the operator token fails with the kernel's refusal, by absolute path, after `cd`, through a
+glob, from a grandchild process and for writes; `claude --version` starts under it.
 
-1. Decide the boundary: a separate macOS user for agent processes, or a sandbox profile (`sandbox-exec`) around
-   the agent CLI that denies reads of `~/.config/zibby`.
-2. Separate user: create it, move nothing; make `~/.config/zibby` (it holds `operator-token` and
-   `instance-token`) mode `700` owned by you (check with `ls -ld ~/.config/zibby`), and have ZIBBY start agent
-   CLIs as that user. Agent processes are started in several places, all of which need it:
-   `runner/runner-core.ts` (runs), `chat/chat-session.service.ts` (chat turns), `shared/spawn-claude-cli.ts`
-   and its callers, `workflows/phase-advisor.service.ts`, `memory/vault-ingest.service.ts`,
-   `slack-digest/slack-digest.service.ts`, `runner/claude-preflight.service.ts`. ZIBBY can make that change
-   once the user exists and you say how it may switch to it (a sudoers rule or a launchd helper).
-3. Sandbox profile: ZIBBY can write the profile and wrap the spawn; you only need to approve that the agent CLIs
-   run under it, because it changes what they may read.
-4. Check: from an agent run, `cat ~/.config/zibby/<token file>` must fail at the OS, not at the hook.
+What is yours:
 
-Until then: treat the operator token as readable by any agent that runs on this machine.
+1. Turn it on: `launchctl setenv ZIBBY_AGENT_SANDBOX 1` and restart ZibbyOS (the app passes its environment
+   to the API), or put it in `apps/api/.env` for the dev server.
+2. Run one ordinary agent run, one workflow that uses a signed-in browser and one Slack-driven turn. It is
+   off by default because a full run under it was never exercised: the CLI's own Bash sandbox and Chrome
+   start their sandboxes inside this one. If something fails, `launchctl unsetenv ZIBBY_AGENT_SANDBOX`.
+3. Once it holds, say so and ZIBBY can make it the default.
+4. Not covered: one-shot helpers on the opencode engine, the MCP health probe's child, and anything you run
+   yourself in an interactive session.
+
+Until it is on: treat the operator token as readable by any agent that runs on this machine.
 
 ## 3. Security lead 22: the update-signing key in the release workflow (P2)
 
-`.github/workflows/desktop-release.yml` reads `MAC_SIGNING_CERT_P12` and `MAC_SIGNING_CERT_PASSWORD` as
-repository secrets, so every step of the job, and any workflow someone can dispatch, can reach them.
+`.github/workflows/desktop-release.yml` read the signing secrets as repository secrets with no gate. The
+workflow side is done: the job runs in the environment `release`, and a manual run starts only from `main`.
+GitHub creates the environment unprotected on the next run and the repository secrets keep working, so the
+release is not broken; the protection itself is in GitHub's settings:
 
-1. GitHub → repository → Settings → Environments → new environment `release`; add yourself as required
+1. Settings → Environments → `release` (create it, or open it after the next run): add yourself as required
    reviewer; limit deployment branches and tags to `main` and `desktop-v*`.
-2. Add the two secrets to that environment, then delete them from the repository secrets.
-3. Tell ZIBBY it is done. The workflow has one job, triggered by a `desktop-v*` tag or by hand
-   (`workflow_dispatch`, which builds a draft). The YAML change is then small: `environment: release` on that
-   job and a condition so a manual run only starts from `main`. It was not made today, because without the
-   environment and its secrets the next release would fail.
-4. Check: start a release; the job must wait for your approval before it runs. `pnpm release:*` watches the
-   run, so it will sit at that approval until you give it.
+2. Add `MAC_SIGNING_CERT_P12` and `MAC_SIGNING_CERT_PASSWORD` to that environment, then delete them from
+   the repository secrets.
+3. Check: start a release; the job must wait for your approval. `pnpm release:*` watches the run, so it will
+   sit at that approval until you give it.
 
 ## 4. Decisions left open
 
