@@ -370,12 +370,8 @@ Still blocked, each by a hard limit of the run (not by effort):
 | --- | --- |
 | Lead 3: agents can read the operator token (OS sandbox or a separate OS user) | Changes OS users and permissions on the operator's machine: "permission changes" is a Never-rule. |
 | Lead 22: protected GitHub environment for the signing key | GitHub repository settings and secrets: credentials and permissions, outside the repository. |
-| Chrome debug port and the logged-in browser in remote chat turns | Removes a capability that Slack-driven turns use today, on a live channel, unattended. Needs the operator to say remote turns may lose the browser. |
-| Enforcing the CSP | Report-only ships. In desktop remote mode the API origin is chosen at run time and is not in the policy; enforcing unattended could lock the operator out of the app. |
-| In-app update flow in the desktop shell | Rewrites the updater's prompt path; cannot be exercised without starting the app on the live data. |
 | Release of held tasks, editing limits on the budgets page, undo instead of confirm | Each loosens a budget, a limit or a confirmation. |
 | Electron smoke (leads 17, 19, 26, splash, find bar) | The app always starts as primary on the live data with Slack connected. |
-| MCP health and tools | Needs every MCP server started just to probe it; nothing records it today. |
 | Hook and command usage counts | Every enabled hook runs on every run, so the count is the run count; commands leave no trace per call. |
 | Connected-service sign-in also writes an MCP server file with the instance token alone | The command is fixed, not caller-chosen. Left unguarded so the sign-in widget keeps working; worth the operator's look. |
 
@@ -386,3 +382,38 @@ intended, registry pages load.
 
 **Operator, note:** adding, changing or removing a hook, an MCP server or a marketplace now needs the
 operator token in Settings → General, like gate rules.
+
+## Fourth audit round (2026-12-11): four blocked findings the operator approved
+
+The operator was asked which of the still-blocked findings to do and chose: the browser out of remote
+turns, enforcing the CSP, the in-app update flow and MCP health. All four are on `main` (local only).
+
+| Finding | What changed | Commit |
+| --- | --- | --- |
+| Logged-in browser in remote chat turns (security §5) | Only an interactive operator session gets `zibby-browser` and the signed-in service browsers (`turnBrowsers` in `chat-session.service.ts`). Slack, inbox, handoff, briefing and run-watch turns get none; the Claude deny list, the opencode gate plugin and `ChatGateService` refuse browser tools there. Workflow runs are untouched. | `8580c21dd` |
+| MCP health and tools | `POST /api/mcp-servers/:id/probe` (operator token): starts the server the way a run would (`mcpLaunchConfig`, shared with the runner), handshake, tool list, kill, 10 s budget, secrets redacted. Last result in the `mcp-state` data dir, shown on the MCP detail ("Health", "Tools", "Check now"). Nothing probes on its own. | `932a65926` |
+| Enforcing the CSP | The policy is built per request in `apps/web/middleware.ts` (`utils/csp.ts`) and sent as `Content-Security-Policy`. Desktop remote mode passes its API origin to the web server as `ZIBBY_DESKTOP_REMOTE_API_URL`. `ZIBBY_CSP_REPORT_ONLY=1` goes back to report-only without a rebuild. | `6a21842e0` |
+| In-app update prompt | The updater publishes its state over IPC and the web shows a dialog (Update now / Later / Skip this version). No answer from the web within 3 s: the native dialog as before. `install.ts` (sha256, signer check) is unchanged; the web sends only one of three intents. | `6a21842e0` |
+
+Verified: `pnpm check:types` and `pnpm web:build` clean; web-components 3652/3652; web 53/53; desktop
+117/117; contracts 1118/1118; API chat + MCP + runner + MCP e2e 1261 passed, 2 skipped (the existing eval
+skip), 0 failed. Browser on the isolated fixtures with the enforced policy: 15 screens, one
+`content-security-policy` header, no "Refused to" message, no page error; "Check now" on `zibby-entities`
+returned OK with its tools. Production build started once with `ZIBBY_DESKTOP_REMOTE_API_URL` set: the
+origin is in the header, three screens load without a refusal.
+
+Not verified: the update dialog and the remote-mode CSP inside Electron (the app was never started); a
+probe of a real third-party MCP server; the SSE probe path (no test); how the real `claude` binary treats
+a deny entry for a server that is not mounted.
+
+**Operator, note:**
+
+- The CSP now blocks images from other hosts in Markdown (chat, notes, PR comments), connected-service
+  icons from other hosts and avatars from a self-hosted GitLab. GitHub, gitlab.com and Gravatar are allowed.
+- A remote Claude turn still loads MCP servers from the operator's own user settings. The usual Playwright
+  ids (`mcp__playwright`, `mcp__plugin_playwright_playwright`) are denied there; a browser server under
+  another name would still be reachable.
+- The update dialog's error text and the native follow-up boxes (runs question, install failure) are
+  English.
+- Still blocked: lead 3 (OS sandbox), lead 22 (GitHub settings), anything loosening a limit, the Electron
+  smoke.
