@@ -18,7 +18,7 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup
       # No --fix in CI: the `lint` npm script mutates files, we only want to fail on violations.
       - run: pnpm exec eslint .
@@ -27,14 +27,14 @@ jobs:
   typecheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup
       - run: pnpm run check:types
 
   cycles:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup
       # Fail the build on any circular import inside apps/web (madge). The app's
       # feature graph is currently acyclic; this keeps it that way.
@@ -43,7 +43,7 @@ jobs:
   test:
     runs-on: ubuntu-24.04 # Playwright has no chromium for ubuntu-latest (26.04) yet
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup
       # vitest run — all 7 workspace projects (design-system, forms, contracts, api, web,
       # web-components, design-match). design-match's own browser project is not among them; see below.
@@ -58,7 +58,7 @@ jobs:
   self-knowledge:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup
       # Fails if the committed self-knowledge fixture note has drifted from the
       # committed `apps/api/data-test` catalog (agents/pipelines/gate-rules) — the
@@ -71,7 +71,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup
       # next build (also runs lint + type-checking by default; the api is ts-node runtime, no build step).
       - run: pnpm run web:build
