@@ -8,6 +8,7 @@ import {
   Divider,
   Tabs as DsTabs,
   EntityHeader,
+  Grid,
   IconTile,
   InlineEditableText,
   Panel,
@@ -18,6 +19,7 @@ import {
   TabList,
   Tag,
   TextInputField,
+  TextLink,
   Toggle,
   Tooltip,
   Typography,
@@ -225,6 +227,10 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
   // only the basics panel renders (the rest needs a persisted project first).
   const isNew = !projectId;
   const id = projectId ?? "";
+
+  // The `secrets` tab id stays (links keep working); it reads "Environment" (design audit).
+  const tabLabel = (key: ProjectTab) =>
+    key === "secrets" ? te("project.tabs.secrets") : t(`tabs.${key}`);
 
   const setTab = (next: ProjectTab) =>
     router.push((next === "overview" ? `/projects/${id}` : `/projects/${id}/${next}`) as Route);
@@ -511,7 +517,7 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
               isNew || tab === "overview"
                 ? { label: isNew ? tp("newProject") : (project?.name ?? "") }
                 : { label: project?.name ?? "", href: `/projects/${id}` },
-              ...(isNew || tab === "overview" ? [] : [{ label: t(`tabs.${tab}`) }]),
+              ...(isNew || tab === "overview" ? [] : [{ label: tabLabel(tab) }]),
             ]}
             linkComponent={Link as SubNavLinkComponent}
           />
@@ -683,12 +689,14 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
                 <TabList>
                   {PROJECT_TABS.map((key) => (
                     <Tab key={key} value={key}>
-                      {key === "secrets" ? te("project.tabs.secrets") : t(`tabs.${key}`)}
+                      {tabLabel(key)}
                     </Tab>
                   ))}
                 </TabList>
               </DsTabs>
 
+              {/* Compact overview (design audit): KPIs, then main | side. Monitoring is a link to
+                  the Environment tab, where the health panel lives. */}
               {tab === "overview" && (
                 <Stack gap="300">
                   <ProjectOverviewKpis
@@ -698,17 +706,29 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
                     }}
                     projectId={id}
                   />
-                  <ProjectPullRequestsPanel projectId={id} />
-                  <ProjectRunSummary projectId={id} />
-                  <ProjectSettingsPanel
-                    categories={categories}
-                    onSave={update}
-                    project={project}
-                    saving={updateProject.isPending}
-                  />
-                  <ProjectCompanyPanel companyId={project.companyId} projectId={id} />
-                  <ProjectTeamPanel projectId={id} teamId={project.teamId} />
-                  <ProjectHealthPanel healthCheck={project.healthCheck} projectId={id} />
+                  <Grid gap="300" sidebar="right">
+                    <Stack gap="300">
+                      <ProjectPullRequestsPanel projectId={id} />
+                      <ProjectRunSummary projectId={id} />
+                      <ProjectSettingsPanel
+                        categories={categories}
+                        onSave={update}
+                        project={project}
+                        saving={updateProject.isPending}
+                      />
+                    </Stack>
+                    <Stack gap="300">
+                      <ProjectCompanyPanel companyId={project.companyId} projectId={id} />
+                      <ProjectTeamPanel projectId={id} teamId={project.teamId} />
+                      <TextLink
+                        data-testid="project-monitoring-link"
+                        href={`/projects/${id}/secrets`}
+                        linkComponent={Link as SubNavLinkComponent}
+                      >
+                        {tp("overview.monitoringLink")}
+                      </TextLink>
+                    </Stack>
+                  </Grid>
                 </Stack>
               )}
 
@@ -722,6 +742,7 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
 
               {tab === "secrets" && (
                 <Stack gap="300">
+                  <ProjectHealthPanel healthCheck={project.healthCheck} projectId={id} />
                   <ProjectSecretsPanel
                     hasSecrets={project.hasSecrets}
                     onClear={() => deleteSecrets.mutate({ params: { id } })}

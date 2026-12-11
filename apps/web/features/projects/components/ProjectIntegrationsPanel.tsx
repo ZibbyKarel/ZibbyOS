@@ -18,6 +18,8 @@ import { IntegrationRoutingEditor } from "./IntegrationRoutingEditor";
 export enum ProjectIntegrationsPanelTestId {
   Root = "project-integrations",
   Row = "project-integration",
+  /** The origin group header ("From company X" / "Personal accounts"); suffixed by the group. */
+  Group = "project-integration-group",
   Source = "project-integration-source",
   Empty = "project-integrations-empty",
   GithubRemote = "project-integration-github-remote",
@@ -34,8 +36,8 @@ export interface ProjectIntegrationsPanelProps {
 
 /**
  * The accounts that serve this project (read-only, the server-resolved set): its company's
- * accounts first, then the operator's personal ones. Each row names where it comes from and
- * links to the account; Jira / Slack carry the project's routing rule (which of the shared
+ * accounts first, then the operator's personal ones, grouped by that origin. Each row links to
+ * the account; Jira / Slack carry the project's routing rule (which of the shared
  * account's items belong HERE), GitHub / GitLab the repo its `gitRemote` resolves to.
  * Accounts are created and edited on the company or in Settings → Accounts.
  */
@@ -60,6 +62,78 @@ export function ProjectIntegrationsPanel({
     });
   }
 
+  const renderAccount = (account: (typeof accounts)[number]) => {
+    const rule = routing.find((r) => r.integrationId === account.id);
+    const githubRepo = githubRepoFor(account, { gitRemote });
+    const gitlabRepo = gitlabRepoFor(account, { gitRemote });
+    return (
+      <Stack
+        data-testid={`${ProjectIntegrationsPanelTestId.Row}-${account.id}`}
+        gap="100"
+        key={account.id}
+      >
+        <Stack wrap align="center" direction="row" gap="100">
+          <Tag>{tk(INTEGRATION_KIND_LABEL_KEY[account.kind])}</Tag>
+          <Link href={accountHref(account)}>
+            <Typography size="sm" type="text">
+              {account.name ?? account.id}
+            </Typography>
+          </Link>
+        </Stack>
+
+        {(account.kind === "jira" || account.kind === "slack") && (
+          <IntegrationRoutingEditor
+            key={JSON.stringify(rule ?? null)}
+            kind={account.kind}
+            onSave={(match) => saveRule(account.id, match)}
+            rule={rule}
+            saving={updateProject.isPending}
+          />
+        )}
+
+        {account.kind === "github" && (
+          <Typography
+            data-testid={ProjectIntegrationsPanelTestId.GithubRemote}
+            size="xs"
+            tone={githubRepo ? undefined : "warn"}
+            type="note"
+            variant="tertiary"
+          >
+            {githubRepo
+              ? t("inherited.githubRoutedBy", { repo: githubRepo })
+              : t("inherited.githubNoRemote")}
+          </Typography>
+        )}
+
+        {account.config.kind === "gitlab" && (
+          <Typography
+            data-testid={ProjectIntegrationsPanelTestId.GitlabRemote}
+            size="xs"
+            tone={gitlabRepo ? undefined : "warn"}
+            type="note"
+            variant="tertiary"
+          >
+            {gitlabRepo
+              ? t("inherited.gitlabRoutedBy", { repo: gitlabRepo })
+              : t("inherited.gitlabNoRemote", { host: account.config.host })}
+          </Typography>
+        )}
+      </Stack>
+    );
+  };
+
+  // Grouped by origin: the company's accounts, then the operator's personal ones.
+  const groups = [
+    {
+      key: "company",
+      label: t("inherited.fromCompany", {
+        name: companyName ?? accounts.find((a) => a.companyId)?.companyId ?? "",
+      }),
+      accounts: accounts.filter((a) => a.companyId),
+    },
+    { key: "personal", label: t("groupPersonal"), accounts: accounts.filter((a) => !a.companyId) },
+  ];
+
   return (
     <Panel data-testid={ProjectIntegrationsPanelTestId.Root} header={t("title")} padding="200">
       <Stack gap="200">
@@ -78,70 +152,20 @@ export function ProjectIntegrationsPanel({
           </Typography>
         )}
 
-        {accounts.map((account) => {
-          const rule = routing.find((r) => r.integrationId === account.id);
-          const githubRepo = githubRepoFor(account, { gitRemote });
-          const gitlabRepo = gitlabRepoFor(account, { gitRemote });
-          return (
+        {groups.map((g) =>
+          g.accounts.length === 0 ? null : (
             <Stack
-              data-testid={`${ProjectIntegrationsPanelTestId.Row}-${account.id}`}
-              gap="100"
-              key={account.id}
+              data-testid={`${ProjectIntegrationsPanelTestId.Group}-${g.key}`}
+              gap="150"
+              key={g.key}
             >
-              <Stack wrap align="center" direction="row" gap="100">
-                <Tag>{tk(INTEGRATION_KIND_LABEL_KEY[account.kind])}</Tag>
-                <Link href={accountHref(account)}>
-                  <Typography size="sm" type="text">
-                    {account.name ?? account.id}
-                  </Typography>
-                </Link>
-                <Tag data-testid={ProjectIntegrationsPanelTestId.Source}>
-                  {account.companyId
-                    ? t("inherited.fromCompany", { name: companyName ?? account.companyId })
-                    : t("inherited.personal")}
-                </Tag>
-              </Stack>
-
-              {(account.kind === "jira" || account.kind === "slack") && (
-                <IntegrationRoutingEditor
-                  key={JSON.stringify(rule ?? null)}
-                  kind={account.kind}
-                  onSave={(match) => saveRule(account.id, match)}
-                  rule={rule}
-                  saving={updateProject.isPending}
-                />
-              )}
-
-              {account.kind === "github" && (
-                <Typography
-                  data-testid={ProjectIntegrationsPanelTestId.GithubRemote}
-                  size="xs"
-                  tone={githubRepo ? undefined : "warn"}
-                  type="note"
-                  variant="tertiary"
-                >
-                  {githubRepo
-                    ? t("inherited.githubRoutedBy", { repo: githubRepo })
-                    : t("inherited.githubNoRemote")}
-                </Typography>
-              )}
-
-              {account.config.kind === "gitlab" && (
-                <Typography
-                  data-testid={ProjectIntegrationsPanelTestId.GitlabRemote}
-                  size="xs"
-                  tone={gitlabRepo ? undefined : "warn"}
-                  type="note"
-                  variant="tertiary"
-                >
-                  {gitlabRepo
-                    ? t("inherited.gitlabRoutedBy", { repo: gitlabRepo })
-                    : t("inherited.gitlabNoRemote", { host: account.config.host })}
-                </Typography>
-              )}
+              <Typography data-testid={ProjectIntegrationsPanelTestId.Source} type="labelSm">
+                {g.label}
+              </Typography>
+              {g.accounts.map(renderAccount)}
             </Stack>
-          );
-        })}
+          ),
+        )}
       </Stack>
     </Panel>
   );

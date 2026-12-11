@@ -1,8 +1,6 @@
 import type { HTMLAttributes, Ref } from "react";
-import type { StateTone } from "../../stateTone";
+import { cn } from "../../utils/cn";
 import { Button } from "../Button/Button";
-import { CellStrip } from "../CellStrip/CellStrip";
-import { Panel } from "../Panel/Panel";
 import { Row } from "../Stack/Stack";
 import { Tag } from "../Tag/Tag";
 import { Typography } from "../Typography/Typography";
@@ -10,22 +8,30 @@ import { Typography } from "../Typography/Typography";
 export enum PatternCardTestId {
   Root = "pattern-card-root",
   Scope = "pattern-card-scope",
+  /** The small line under the number: the evidence label, or the "Accepted" tag. */
   Status = "pattern-card-status",
   Rule = "pattern-card-rule",
+  /** The number column (evidence count). */
   Evidence = "pattern-card-evidence",
+  Refs = "pattern-card-refs",
   Accept = "pattern-card-accept",
   Dismiss = "pattern-card-dismiss",
 }
 
 export interface PatternCardProps extends Omit<HTMLAttributes<HTMLDivElement>, "className"> {
-  /** e.g. `"API · PROPOSED"` — the mock's `{scope} · {status}` eyebrow. */
+  /** Neutral scope tag, e.g. `"project · active"`. */
   scope: string;
   /** The learned rule's one imperative sentence. */
   rule: string;
-  /** One dot per occurrence toward promotion (`done`) vs. the remainder (`error`). */
-  evidence: readonly StateTone[];
-  /** Rendered next to the dots, e.g. `"2 / 2"` or `"NOW A RULE"`. */
-  evidenceLabel: string;
+  /** How many review comments back the rule — the big number. */
+  count: number;
+  /** Under the number, e.g. `"evidence"`. */
+  countLabel: string;
+  /** Promoted: the number is muted and an emerald tag replaces the label. */
+  accepted?: boolean;
+  acceptedLabel?: string;
+  /** Mono references (PR numbers) on the meta line. */
+  refs?: readonly string[];
   /** Present while the rule is still actionable; omitted once accepted/dismissed. */
   onAccept?: () => void;
   onDismiss?: () => void;
@@ -35,17 +41,19 @@ export interface PatternCardProps extends Omit<HTMLAttributes<HTMLDivElement>, "
 }
 
 /**
- * DS.md §8 "Learned patterns" card (ZB-08 `/policy/patterns`) — a review-learning
- * rule presented as a suggestion: its scope/status, the one-sentence rule, a
- * {@link CellStrip} of its occurrence evidence, and accept/dismiss actions.
- * Nothing changes until the operator accepts (Law 1) — this is a presentation
- * shell only, no gate logic of its own.
+ * One learned review pattern as a list row (spec "Patterns"): a 76px number column (evidence
+ * count + label, or muted with an "Accepted" tag), the rule text with a meta line (neutral scope
+ * tag, mono PR references) and the ghost action. Rows stack inside one card with hairlines
+ * between them. Nothing changes until the operator accepts (Law 1) — a presentation shell only.
  */
 export function PatternCard({
   scope,
   rule,
-  evidence,
-  evidenceLabel,
+  count,
+  countLabel,
+  accepted = false,
+  acceptedLabel = "Accepted",
+  refs = [],
   onAccept,
   onDismiss,
   acceptLabel = "Accept as rule",
@@ -54,51 +62,70 @@ export function PatternCard({
   ...rest
 }: PatternCardProps) {
   return (
-    <Panel data-testid={PatternCardTestId.Root} padding="200" ref={ref} {...rest}>
-      <Row align="start" gap="200" justify="between">
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <Row gap="100">
-            <Tag data-testid={PatternCardTestId.Scope} tone="neutral">
-              {scope}
-            </Tag>
-          </Row>
-          <Typography data-testid={PatternCardTestId.Rule} type="bodySm">
-            {rule}
+    <div
+      className="grid grid-cols-[76px_minmax(0,1fr)] items-start gap-x-4 gap-y-2 border-b border-line px-4 py-3.5 last:border-b-0 sm:grid-cols-[76px_minmax(0,1fr)_auto]"
+      data-testid={PatternCardTestId.Root}
+      ref={ref}
+      {...rest}
+    >
+      <div className="flex flex-col items-start gap-1" data-testid={PatternCardTestId.Evidence}>
+        <span
+          className={cn(
+            "text-[26px] leading-none font-light tabular-nums",
+            accepted ? "text-ink-3" : "text-ink",
+          )}
+        >
+          {count}
+        </span>
+        {accepted ? (
+          <Tag data-testid={PatternCardTestId.Status} tone="done">
+            {acceptedLabel}
+          </Tag>
+        ) : (
+          <Typography data-testid={PatternCardTestId.Status} type="labelSm" variant="tertiary">
+            {countLabel}
           </Typography>
-          <Row align="center" gap="100">
-            <span data-testid={PatternCardTestId.Evidence}>
-              <CellStrip cells={evidence} />
-            </span>
-            <Typography data-testid={PatternCardTestId.Status} type="labelSm" variant="tertiary">
-              {evidenceLabel}
-            </Typography>
-          </Row>
-        </div>
-        {(onAccept || onDismiss) && (
-          <Row gap="100">
-            {onAccept && (
-              <Button
-                data-testid={PatternCardTestId.Accept}
-                intent="ghost"
-                onClick={onAccept}
-                size="sm"
-              >
-                {acceptLabel}
-              </Button>
-            )}
-            {onDismiss && (
-              <Button
-                data-testid={PatternCardTestId.Dismiss}
-                intent="secondary"
-                onClick={onDismiss}
-                size="sm"
-              >
-                {dismissLabel}
-              </Button>
-            )}
-          </Row>
         )}
-      </Row>
-    </Panel>
+      </div>
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <Typography data-testid={PatternCardTestId.Rule} type="bodySm">
+          {rule}
+        </Typography>
+        <Row wrap align="center" gap="75">
+          <Tag data-testid={PatternCardTestId.Scope} tone="neutral">
+            {scope}
+          </Tag>
+          {refs.length > 0 && (
+            <Typography mono data-testid={PatternCardTestId.Refs} type="labelSm" variant="tertiary">
+              {refs.join(" · ")}
+            </Typography>
+          )}
+        </Row>
+      </div>
+      {(onAccept || onDismiss) && (
+        <Row gap="100">
+          {onAccept && (
+            <Button
+              data-testid={PatternCardTestId.Accept}
+              intent="ghost"
+              onClick={onAccept}
+              size="sm"
+            >
+              {acceptLabel}
+            </Button>
+          )}
+          {onDismiss && (
+            <Button
+              data-testid={PatternCardTestId.Dismiss}
+              intent="secondary"
+              onClick={onDismiss}
+              size="sm"
+            >
+              {dismissLabel}
+            </Button>
+          )}
+        </Row>
+      )}
+    </div>
   );
 }

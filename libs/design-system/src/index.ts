@@ -427,6 +427,12 @@ export { SubNav, SubNavTestId } from "./components/SubNav/SubNav";
 export type { SubNavItem, SubNavLinkComponent, SubNavProps } from "./components/SubNav/SubNav";
 
 export { PatternCard, PatternCardTestId } from "./components/PatternCard/PatternCard";
+export {
+  RowRevealActions,
+  RowRevealGroup,
+  RowRevealTestId,
+} from "./components/RowReveal/RowReveal";
+export type { RowRevealActionsProps, RowRevealGroupProps } from "./components/RowReveal/RowReveal";
 export type { PatternCardProps } from "./components/PatternCard/PatternCard";
 
 export { ContactRow, ContactRowTestId } from "./components/ContactRow/ContactRow";

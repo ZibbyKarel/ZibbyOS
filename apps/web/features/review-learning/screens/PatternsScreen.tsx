@@ -1,6 +1,5 @@
 "use client";
 
-import type { StateTone } from "@zibby/design-system";
 import {
   Alert,
   Container,
@@ -9,10 +8,13 @@ import {
   MetricStrip,
   Panel,
   PatternCard,
+  Row,
   Stack,
+  ToggleChip,
   Typography,
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
+import { useState } from "react";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
 import { useProjectsQuery } from "../../projects";
@@ -20,6 +22,20 @@ import { usePromoteReviewRuleMutation } from "../mutations";
 import { type ScopedReviewRule, useReviewRulesAllScopesQuery } from "../queries";
 
 const GLOBAL_SCOPE = "_global";
+
+type PatternFilter = "all" | "waiting" | "accepted";
+
+const isAccepted = (r: ScopedReviewRule) => r.scope === "global";
+const isWaiting = (r: ScopedReviewRule) => r.scope === "project" && r.status === "active";
+
+/** Up to three distinct `#n` references from the rule's evidence PR urls. */
+function prRefs(rule: ScopedReviewRule): string[] {
+  const refs = rule.occurrences.map((o) => {
+    const n = /\/(?:pull|merge_requests)\/(\d+)/.exec(o.prUrl)?.[1];
+    return n ? `#${n}` : null;
+  });
+  return [...new Set(refs.filter((r): r is string => r !== null))].slice(0, 3);
+}
 
 /** One promote-mutation instance per row — `promote` needs the rule's OWN
  *  scope key (its project id, never `_global`), so this can't be hoisted to a
@@ -31,26 +47,25 @@ function PatternRow({
   rule: ScopedReviewRule;
   // Loosely typed (not `ReturnType<typeof useTranslations>`) — passing that
   // generic overload through a prop blows up `tsc`'s type-instantiation depth
-  // on the `evidenceCount` call below.
+  // on the `t()` calls below.
   t: (key: string, values?: Record<string, string | number>) => string;
 }) {
   const promote = usePromoteReviewRuleMutation(rule.scopeKey);
-  const evidence: StateTone[] = rule.occurrences.map(() => "done");
-  const canPromote = rule.scope === "project" && rule.status === "active";
+  const canPromote = isWaiting(rule);
   return (
     <PatternCard
-      evidence={evidence}
-      evidenceLabel={
-        rule.scope === "global"
-          ? t("accepted")
-          : t("evidenceCount", { n: rule.occurrences.length, of: rule.occurrences.length })
-      }
+      acceptLabel={t("promote")}
+      accepted={isAccepted(rule)}
+      acceptedLabel={t("overviewAccepted")}
+      count={rule.occurrences.length}
+      countLabel={t("evidence", { count: rule.occurrences.length })}
       onAccept={
         canPromote
           ? () =>
               promote.mutate({ params: { projectId: rule.scopeKey, ruleId: rule.id }, body: {} })
           : undefined
       }
+      refs={prRefs(rule)}
       rule={rule.rule}
       scope={`${rule.scope} · ${rule.status}`}
     />
@@ -59,7 +74,8 @@ function PatternRow({
 
 /**
  * `/governance/patterns` — learned review rules (`libs/contracts/src/review-learning`,
- * O-10: "the same thing as review-learning rules") as `PatternCard`s: every
+ * O-10: "the same thing as review-learning rules") as `PatternCard` rows in one card, with
+ * client-side filter chips (all / waiting for promotion / accepted): every
  * project's scope plus `_global`, flattened. "Accept as rule" calls the one
  * mutation the contract has — `promote` — which widens an already-`active`
  * project rule to global. There is no dismiss/retire endpoint (a rule is born
@@ -73,9 +89,22 @@ export function PatternsScreen() {
   const scopes = [GLOBAL_SCOPE, ...projects.map((p) => p.id)];
   const rulesQuery = useReviewRulesAllScopesQuery(scopes);
 
+  const [filter, setFilter] = useState<PatternFilter>("all");
+
   const rules = rulesQuery.data ?? [];
-  const accepted = rules.filter((r) => r.scope === "global").length;
-  const waiting = rules.filter((r) => r.scope === "project" && r.status === "active").length;
+  const accepted = rules.filter(isAccepted).length;
+  const waiting = rules.filter(isWaiting).length;
+  const shown =
+    filter === "waiting"
+      ? rules.filter(isWaiting)
+      : filter === "accepted"
+        ? rules.filter(isAccepted)
+        : rules;
+  const chips: { key: PatternFilter; label: string; count: number }[] = [
+    { key: "all", label: t("filterAll"), count: rules.length },
+    { key: "waiting", label: t("overviewWaiting"), count: waiting },
+    { key: "accepted", label: t("overviewAccepted"), count: accepted },
+  ];
   const evidence = rules.reduce((sum, r) => sum + r.occurrences.length, 0);
 
   return (
@@ -98,13 +127,36 @@ export function PatternsScreen() {
         ) : (
           <Grid gap="250" sidebar="right">
             <Stack gap="150">
-              {rules.map((rule) => (
-                <PatternRow
-                  key={`${rule.scopeKey}-${rule.id}`}
-                  rule={rule}
-                  t={t as (key: string, values?: Record<string, string | number>) => string}
-                />
-              ))}
+              <Row wrap aria-label={t("filterAria")} gap="75" role="group">
+                {chips.map((c) => (
+                  <ToggleChip
+                    data-testid={`patterns-filter-${c.key}`}
+                    key={c.key}
+                    onClick={() => setFilter(c.key)}
+                    pressed={filter === c.key}
+                  >
+                    {c.label}{" "}
+                    <Typography mono as="span" type="labelSm" variant="tertiary">
+                      {c.count}
+                    </Typography>
+                  </ToggleChip>
+                ))}
+              </Row>
+              {shown.length === 0 ? (
+                <Typography data-testid="patterns-filter-empty" type="bodySm" variant="secondary">
+                  {t("filterEmpty")}
+                </Typography>
+              ) : (
+                <Panel padding="0">
+                  {shown.map((rule) => (
+                    <PatternRow
+                      key={`${rule.scopeKey}-${rule.id}`}
+                      rule={rule}
+                      t={t as (key: string, values?: Record<string, string | number>) => string}
+                    />
+                  ))}
+                </Panel>
+              )}
             </Stack>
             <Stack gap="150">
               <Panel header={t("overview")} padding={["150", "200"]}>

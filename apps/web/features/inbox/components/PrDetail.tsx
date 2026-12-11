@@ -23,6 +23,7 @@ import { diffFiles } from "../../bridge/state/diffFiles";
 import { ChatAboutButton } from "../../chat/components/ChatAboutButton";
 import { prChatAbout } from "../prChatAbout";
 import { parentPr, prAncestors, prBaseLabel, prChildren, prState, prWaits } from "../inbox";
+import { PrChanges } from "./PrChanges";
 import { PrConversation } from "./PrConversation";
 import { PrReviewButton } from "./PrReviewButton";
 import { PrReviewers } from "./PrReviewers";
@@ -97,7 +98,8 @@ export interface PrDetailProps {
  * "Pull request" + mono `#n`, the title linking to GitHub, state / CI / review pills,
  * `head → base` with the diffstat, an info strip with project, author, age and the linked
  * item; for a stacked PR its stack path and what it merges after), then hairline-separated
- * sections — reviewers, review threads, conversation — above `Diff vs base` and the diff,
+ * sections — reviewers, review threads, conversation, the "Changes" file list — above
+ * `Diff vs base` and the diff,
  * which scrolls on its own at lg+.
  */
 export function PrDetail({ pr, all, projectName, now, item, onSelect }: PrDetailProps) {
@@ -263,6 +265,13 @@ export function PrDetail({ pr, all, projectName, now, item, onSelect }: PrDetail
             projectId={pr.projectId}
           />
           <PrConversation now={now} number={pr.number} projectId={pr.projectId} />
+          {files.length > 0 && (
+            <PrChanges
+              files={files}
+              pr={{ projectId: pr.projectId, number: pr.number }}
+              truncated={data?.truncated ?? false}
+            />
+          )}
           <Divider />
           <Typography data-testid={PrDetailTestId.DiffLabel} type="labelSm">
             {t("diffVs", { base })}

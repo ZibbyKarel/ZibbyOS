@@ -2,7 +2,16 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Panel, SelectField, Stack, Typography } from "@zibby/design-system";
+import {
+  Button,
+  DetailTable,
+  Panel,
+  Row,
+  SelectField,
+  Stack,
+  StatusDot,
+  Typography,
+} from "@zibby/design-system";
 import type { Category, PrOpenMode, Project } from "@zibby/contracts";
 import { Controller, FormTextArea, FormTextInput, useFormControls } from "@zibby/forms";
 import { EntityLogoField } from "../../../components/EntityLogoField/EntityLogoField";
@@ -105,6 +114,9 @@ type ProjectEditValues = {
   budgetMonthlyCostCapUsd: string;
 };
 
+/** The `/projects/new` wizard steps, in order; the last one reviews and creates. */
+const WIZARD_STEPS = ["basics", "repository", "limits", "review"] as const;
+
 /** Parse a budget field: a positive integer, or undefined when blank/invalid. */
 function toPositiveInt(raw: string): number | undefined {
   const n = Number.parseInt(raw.trim(), 10);
@@ -120,8 +132,9 @@ function toPositiveFloat(raw: string): number | undefined {
 /**
  * The core-record editor for a project (name, category, description, budget
  * and env vars). Lives on the project detail page — there is
- * no project dialog; the same panel creates a new project (`isNew`) and edits an
- * existing one. Mount with `key={project?.id ?? "new"}` so switching projects
+ * no project dialog; the same panel creates a new project (`isNew`, as a four-step wizard over
+ * the same fields: basics → repository → limits and environment → review) and edits an
+ * existing one (one form). Mount with `key={project?.id ?? "new"}` so switching projects
  * resets the captured form defaults.
  */
 export function ProjectBasicsPanel({
@@ -136,6 +149,8 @@ export function ProjectBasicsPanel({
   const tHealth = useTranslations("projects.health");
   const [envRows, setEnvRows] = useState<KeyValueRow[]>(toRows(project?.env));
   const [logo, setLogo] = useState<string | undefined>(project?.logo);
+  // `/projects/new` is a stepped wizard over the same fields; edit mode stays one form.
+  const [step, setStep] = useState(0);
   const { renderForm, submit, form } = useFormControls<ProjectEditValues>({
     defaultValues: {
       name: project?.name ?? "",
@@ -162,6 +177,19 @@ export function ProjectBasicsPanel({
         project?.budget?.monthlyCostCapUsd != null ? String(project.budget.monthlyCostCapUsd) : "",
     },
     onSubmit: (values) => {
+      const healthUrl = values.healthUrl.trim();
+      const intervalSec = toHealthInterval(values.healthIntervalSec);
+      if (healthUrl && intervalSec == null) {
+        form.setError("healthIntervalSec", { message: tHealth("intervalInvalid") });
+        // The interval field lives on the repository step — go back so the error shows.
+        if (isNew) setStep(WIZARD_STEPS.indexOf("repository"));
+        return;
+      }
+      // Wizard: Next / Enter only advance until the review step; the name gates the first step.
+      if (isNew && step < WIZARD_STEPS.length - 1) {
+        if (values.name.trim()) setStep(step + 1);
+        return;
+      }
       const dailyRuns = toPositiveInt(values.budgetDailyRuns);
       const weeklyRuns = toPositiveInt(values.budgetWeeklyRuns);
       const monthlyRuns = toPositiveInt(values.budgetMonthlyRuns);
@@ -187,12 +215,6 @@ export function ProjectBasicsPanel({
               ...(monthlyCostCapUsd != null ? { monthlyCostCapUsd } : {}),
             }
           : undefined;
-      const healthUrl = values.healthUrl.trim();
-      const intervalSec = toHealthInterval(values.healthIntervalSec);
-      if (healthUrl && intervalSec == null) {
-        form.setError("healthIntervalSec", { message: tHealth("intervalInvalid") });
-        return;
-      }
       const healthCheck = healthUrl
         ? { url: healthUrl, intervalSec: intervalSec ?? HEALTH_INTERVAL_DEFAULT_SEC }
         : project?.healthCheck
@@ -228,6 +250,311 @@ export function ProjectBasicsPanel({
   const watchedName = form.watch("name");
   const canSave = (watchedName ?? "").trim().length > 0;
 
+  const nameField = (
+    <>
+      <FormTextInput<ProjectEditValues>
+        autoFocus
+        label={t("fields.name")}
+        name="name"
+        placeholder={t("fields.namePlaceholder")}
+      />
+    </>
+  );
+  const repoFields = (
+    <>
+      <FormTextInput<ProjectEditValues>
+        hint={t("fields.gitRemoteHint")}
+        label={t("fields.gitRemote")}
+        name="gitRemote"
+        placeholder="git@github.com:org/repo.git"
+      />
+
+      <Controller<ProjectEditValues, "prOpenMode">
+        control={form.control}
+        name="prOpenMode"
+        render={({ field }) => (
+          <SelectField
+            hint={t("fields.prOpenModeHint")}
+            label={t("fields.prOpenMode")}
+            onValueChange={(v) => field.onChange(v === "draft" ? "draft" : "ready")}
+            options={[
+              { value: "ready", label: t("fields.prOpenModeReady") },
+              { value: "draft", label: t("fields.prOpenModeDraft") },
+            ]}
+            value={field.value}
+          />
+        )}
+      />
+
+      <FormTextInput<ProjectEditValues>
+        hint={t("fields.baseBranchHint")}
+        label={t("fields.baseBranch")}
+        name="baseBranch"
+        placeholder="develop"
+      />
+
+      <FormTextArea<ProjectEditValues>
+        hint={t("fields.ciIgnoredChecksHint")}
+        label={t("fields.ciIgnoredChecks")}
+        name="ciIgnoredChecks"
+        rows={3}
+      />
+
+      <Stack direction="row" gap="150">
+        <FormTextInput<ProjectEditValues>
+          hint={tHealth("urlHint")}
+          label={tHealth("urlLabel")}
+          name="healthUrl"
+          placeholder="https://example.com/health"
+        />
+        <FormTextInput<ProjectEditValues>
+          hint={tHealth("intervalHint")}
+          inputMode="numeric"
+          label={tHealth("intervalLabel")}
+          name="healthIntervalSec"
+          placeholder="300"
+        />
+      </Stack>
+    </>
+  );
+  const categoryField = (
+    <>
+      {categories.length > 0 && (
+        <Controller<ProjectEditValues, "category">
+          control={form.control}
+          name="category"
+          render={({ field }) => (
+            <SelectField
+              label={t("fields.category")}
+              onValueChange={(v) => field.onChange(v || undefined)}
+              options={[
+                { value: NO_CATEGORY, label: t("fields.categoryNone") },
+                ...categories.map((c) => ({ value: c.name, label: c.name })),
+              ]}
+              value={field.value ?? NO_CATEGORY}
+            />
+          )}
+        />
+      )}
+    </>
+  );
+  const descField = (
+    <>
+      <FormTextInput<ProjectEditValues>
+        label={t("fields.desc")}
+        name="desc"
+        placeholder={t("fields.descPlaceholder")}
+      />
+    </>
+  );
+  const logoField = (
+    <>
+      <Stack gap="75">
+        <Typography mono size="sm" type="note" variant="secondary">
+          {t("fields.logo")}
+        </Typography>
+        <EntityLogoField
+          fallback={(watchedName ?? "").slice(0, 2)}
+          name={watchedName}
+          onChange={setLogo}
+          value={logo}
+        />
+      </Stack>
+    </>
+  );
+  const budgetFields = (
+    <>
+      <Stack gap="75">
+        <Typography mono size="sm" type="note" variant="secondary">
+          {t("fields.budget")}
+        </Typography>
+        <Typography size="xs" type="note" variant="tertiary">
+          {t("fields.budgetHint")}
+        </Typography>
+        <Stack direction="row" gap="150">
+          <FormTextInput<ProjectEditValues>
+            inputMode="numeric"
+            label={t("fields.budgetDailyRuns")}
+            name="budgetDailyRuns"
+            placeholder="—"
+          />
+          <FormTextInput<ProjectEditValues>
+            inputMode="numeric"
+            label={t("fields.budgetWeeklyRuns")}
+            name="budgetWeeklyRuns"
+            placeholder="—"
+          />
+          <FormTextInput<ProjectEditValues>
+            inputMode="numeric"
+            label={t("fields.budgetMonthlyRuns")}
+            name="budgetMonthlyRuns"
+            placeholder="—"
+          />
+        </Stack>
+        <Stack direction="row" gap="150">
+          <FormTextInput<ProjectEditValues>
+            hint={t("fields.budgetMaxConcurrentHint")}
+            inputMode="numeric"
+            label={t("fields.budgetMaxConcurrent")}
+            name="budgetMaxConcurrent"
+            placeholder="—"
+          />
+        </Stack>
+        <Stack direction="row" gap="150">
+          <FormTextInput<ProjectEditValues>
+            inputMode="decimal"
+            label={t("fields.budgetDailyCostCapUsd")}
+            name="budgetDailyCostCapUsd"
+            placeholder="—"
+          />
+          <FormTextInput<ProjectEditValues>
+            inputMode="decimal"
+            label={t("fields.budgetWeeklyCostCapUsd")}
+            name="budgetWeeklyCostCapUsd"
+            placeholder="—"
+          />
+          <FormTextInput<ProjectEditValues>
+            inputMode="decimal"
+            label={t("fields.budgetMonthlyCostCapUsd")}
+            name="budgetMonthlyCostCapUsd"
+            placeholder="—"
+          />
+        </Stack>
+      </Stack>
+    </>
+  );
+  const envFields = (
+    <>
+      <Stack gap="75">
+        <Typography mono size="sm" type="note" variant="secondary">
+          {t("fields.env")}
+        </Typography>
+        <Typography size="xs" type="note" variant="tertiary">
+          {t("fields.envHint")}
+        </Typography>
+        <KeyValueEditor
+          addLabel={t("fields.envAdd")}
+          keyLabel={t("fields.envKey")}
+          keyPlaceholder="NODE_ENV"
+          onChange={setEnvRows}
+          removeLabel={t("fields.envRemove")}
+          rows={envRows}
+          testIdPrefix="project-env"
+          valueLabel={t("fields.envValue")}
+          valuePlaceholder="production"
+        />
+      </Stack>
+    </>
+  );
+
+  if (isNew) {
+    const v = form.watch();
+    const last = WIZARD_STEPS.length - 1;
+    const budget = [
+      [t("fields.budgetDailyRuns"), v.budgetDailyRuns],
+      [t("fields.budgetWeeklyRuns"), v.budgetWeeklyRuns],
+      [t("fields.budgetMonthlyRuns"), v.budgetMonthlyRuns],
+      [t("fields.budgetMaxConcurrent"), v.budgetMaxConcurrent],
+      [t("fields.budgetDailyCostCapUsd"), v.budgetDailyCostCapUsd],
+      [t("fields.budgetWeeklyCostCapUsd"), v.budgetWeeklyCostCapUsd],
+      [t("fields.budgetMonthlyCostCapUsd"), v.budgetMonthlyCostCapUsd],
+    ]
+      .filter(([, value]) => value?.trim())
+      .map(([label, value]) => `${label}: ${value}`);
+    // Review: what will be created. Env values are never echoed — keys only.
+    const review: [string, string | undefined][] = [
+      [t("fields.name"), v.name],
+      [t("fields.category"), v.category],
+      [t("fields.desc"), v.desc],
+      [t("fields.gitRemote"), v.gitRemote],
+      [
+        t("fields.prOpenMode"),
+        v.prOpenMode === "draft" ? t("fields.prOpenModeDraft") : t("fields.prOpenModeReady"),
+      ],
+      [t("fields.baseBranch"), v.baseBranch],
+      [tHealth("urlLabel"), v.healthUrl],
+      [t("fields.budget"), budget.join(" · ")],
+      [
+        t("fields.env"),
+        envRows
+          .map((r) => r.key.trim())
+          .filter(Boolean)
+          .join(", "),
+      ],
+    ];
+    const stepBody = [
+      <>
+        {nameField}
+        {categoryField}
+        {descField}
+        {logoField}
+      </>,
+      repoFields,
+      <>
+        {budgetFields}
+        {envFields}
+      </>,
+      <DetailTable
+        key="review"
+        rows={review.map(([label, value]) => ({ cells: [label, value?.trim() || "—"] }))}
+      />,
+    ][step];
+    return renderForm(
+      <Panel data-testid="new-project-wizard" header={t("profile.basics.title")} padding="200">
+        <Stack gap="200">
+          <Typography size="sm" type="note" variant="tertiary">
+            {t("profile.basics.newHint")}
+          </Typography>
+          <Row wrap align="center" data-testid="new-project-steps" gap="150">
+            {WIZARD_STEPS.map((key, i) => (
+              <Row align="center" data-current={i === step || undefined} gap="75" key={key}>
+                <StatusDot size="100" tone={i < step ? "done" : i === step ? "blocked" : "idle"} />
+                <Typography size="sm" type="note" variant={i === step ? "primary" : "tertiary"}>
+                  {i + 1} · {t(`wizard.steps.${key}`)}
+                </Typography>
+              </Row>
+            ))}
+          </Row>
+          {stepBody}
+          <Row gap="100" justify="end">
+            {step > 0 && (
+              <Button
+                data-testid="new-project-back"
+                intent="ghost"
+                onClick={() => setStep(step - 1)}
+                size="sm"
+              >
+                {t("wizard.back")}
+              </Button>
+            )}
+            {step < last ? (
+              <Button
+                data-testid="new-project-next"
+                disabled={!canSave}
+                intent="primary"
+                onClick={() => void submit()}
+                size="sm"
+              >
+                {t("wizard.next")}
+              </Button>
+            ) : (
+              <Button
+                data-testid="save-basics"
+                disabled={!canSave || saving}
+                icon="plus"
+                intent="primary"
+                onClick={() => void submit()}
+                size="sm"
+              >
+                {t("create")}
+              </Button>
+            )}
+          </Row>
+        </Stack>
+      </Panel>,
+    );
+  }
+
   return renderForm(
     <Panel
       header={t("profile.basics.title")}
@@ -235,199 +562,26 @@ export function ProjectBasicsPanel({
         <Button
           data-testid="save-basics"
           disabled={!canSave || saving}
-          icon={isNew ? "plus" : "check"}
+          icon="check"
           intent="primary"
           onClick={() => void submit()}
           size="sm"
         >
-          {isNew ? t("create") : t("save")}
+          {t("save")}
         </Button>
       }
       padding="200"
     >
       <Stack gap="200">
-        {isNew && (
-          <Typography size="sm" type="note" variant="tertiary">
-            {t("profile.basics.newHint")}
-          </Typography>
-        )}
+        {nameField}
+        {repoFields}
+        {categoryField}
+        {descField}
+        {logoField}
+        {budgetFields}
+        {envFields}
 
-        <FormTextInput<ProjectEditValues>
-          autoFocus
-          label={t("fields.name")}
-          name="name"
-          placeholder={t("fields.namePlaceholder")}
-        />
-
-        <FormTextInput<ProjectEditValues>
-          hint={t("fields.gitRemoteHint")}
-          label={t("fields.gitRemote")}
-          name="gitRemote"
-          placeholder="git@github.com:org/repo.git"
-        />
-
-        <Controller<ProjectEditValues, "prOpenMode">
-          control={form.control}
-          name="prOpenMode"
-          render={({ field }) => (
-            <SelectField
-              hint={t("fields.prOpenModeHint")}
-              label={t("fields.prOpenMode")}
-              onValueChange={(v) => field.onChange(v === "draft" ? "draft" : "ready")}
-              options={[
-                { value: "ready", label: t("fields.prOpenModeReady") },
-                { value: "draft", label: t("fields.prOpenModeDraft") },
-              ]}
-              value={field.value}
-            />
-          )}
-        />
-
-        <FormTextInput<ProjectEditValues>
-          hint={t("fields.baseBranchHint")}
-          label={t("fields.baseBranch")}
-          name="baseBranch"
-          placeholder="develop"
-        />
-
-        <FormTextArea<ProjectEditValues>
-          hint={t("fields.ciIgnoredChecksHint")}
-          label={t("fields.ciIgnoredChecks")}
-          name="ciIgnoredChecks"
-          rows={3}
-        />
-
-        <Stack direction="row" gap="150">
-          <FormTextInput<ProjectEditValues>
-            hint={tHealth("urlHint")}
-            label={tHealth("urlLabel")}
-            name="healthUrl"
-            placeholder="https://example.com/health"
-          />
-          <FormTextInput<ProjectEditValues>
-            hint={tHealth("intervalHint")}
-            inputMode="numeric"
-            label={tHealth("intervalLabel")}
-            name="healthIntervalSec"
-            placeholder="300"
-          />
-        </Stack>
-
-        {categories.length > 0 && (
-          <Controller<ProjectEditValues, "category">
-            control={form.control}
-            name="category"
-            render={({ field }) => (
-              <SelectField
-                label={t("fields.category")}
-                onValueChange={(v) => field.onChange(v || undefined)}
-                options={[
-                  { value: NO_CATEGORY, label: t("fields.categoryNone") },
-                  ...categories.map((c) => ({ value: c.name, label: c.name })),
-                ]}
-                value={field.value ?? NO_CATEGORY}
-              />
-            )}
-          />
-        )}
-
-        <FormTextInput<ProjectEditValues>
-          label={t("fields.desc")}
-          name="desc"
-          placeholder={t("fields.descPlaceholder")}
-        />
-
-        <Stack gap="75">
-          <Typography mono size="sm" type="note" variant="secondary">
-            {t("fields.logo")}
-          </Typography>
-          <EntityLogoField
-            fallback={(watchedName ?? "").slice(0, 2)}
-            name={watchedName}
-            onChange={setLogo}
-            value={logo}
-          />
-        </Stack>
-
-        <Stack gap="75">
-          <Typography mono size="sm" type="note" variant="secondary">
-            {t("fields.budget")}
-          </Typography>
-          <Typography size="xs" type="note" variant="tertiary">
-            {t("fields.budgetHint")}
-          </Typography>
-          <Stack direction="row" gap="150">
-            <FormTextInput<ProjectEditValues>
-              inputMode="numeric"
-              label={t("fields.budgetDailyRuns")}
-              name="budgetDailyRuns"
-              placeholder="—"
-            />
-            <FormTextInput<ProjectEditValues>
-              inputMode="numeric"
-              label={t("fields.budgetWeeklyRuns")}
-              name="budgetWeeklyRuns"
-              placeholder="—"
-            />
-            <FormTextInput<ProjectEditValues>
-              inputMode="numeric"
-              label={t("fields.budgetMonthlyRuns")}
-              name="budgetMonthlyRuns"
-              placeholder="—"
-            />
-          </Stack>
-          <Stack direction="row" gap="150">
-            <FormTextInput<ProjectEditValues>
-              hint={t("fields.budgetMaxConcurrentHint")}
-              inputMode="numeric"
-              label={t("fields.budgetMaxConcurrent")}
-              name="budgetMaxConcurrent"
-              placeholder="—"
-            />
-          </Stack>
-          <Stack direction="row" gap="150">
-            <FormTextInput<ProjectEditValues>
-              inputMode="decimal"
-              label={t("fields.budgetDailyCostCapUsd")}
-              name="budgetDailyCostCapUsd"
-              placeholder="—"
-            />
-            <FormTextInput<ProjectEditValues>
-              inputMode="decimal"
-              label={t("fields.budgetWeeklyCostCapUsd")}
-              name="budgetWeeklyCostCapUsd"
-              placeholder="—"
-            />
-            <FormTextInput<ProjectEditValues>
-              inputMode="decimal"
-              label={t("fields.budgetMonthlyCostCapUsd")}
-              name="budgetMonthlyCostCapUsd"
-              placeholder="—"
-            />
-          </Stack>
-        </Stack>
-
-        <Stack gap="75">
-          <Typography mono size="sm" type="note" variant="secondary">
-            {t("fields.env")}
-          </Typography>
-          <Typography size="xs" type="note" variant="tertiary">
-            {t("fields.envHint")}
-          </Typography>
-          <KeyValueEditor
-            addLabel={t("fields.envAdd")}
-            keyLabel={t("fields.envKey")}
-            keyPlaceholder="NODE_ENV"
-            onChange={setEnvRows}
-            removeLabel={t("fields.envRemove")}
-            rows={envRows}
-            testIdPrefix="project-env"
-            valueLabel={t("fields.envValue")}
-            valuePlaceholder="production"
-          />
-        </Stack>
-
-        {!isNew && onDelete && (
+        {onDelete && (
           <Stack align="start" direction="row">
             <Button icon="x" intent="danger" onClick={onDelete} size="sm">
               {t("delete")}

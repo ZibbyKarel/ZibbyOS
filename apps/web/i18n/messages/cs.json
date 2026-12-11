@@ -2616,7 +2616,8 @@
         "save": "Uložit pravidlo směrování",
         "clear": "Odebrat pravidlo"
       },
-      "hint": "Účty, které slouží tomuto projektu: nejdřív účty jeho firmy, pak tvé osobní účty GitHub, GitLab, Jira a Sentry. Spravuješ je u firmy nebo v Nastavení → Účty."
+      "hint": "Účty, které slouží tomuto projektu: nejdřív účty jeho firmy, pak tvé osobní účty GitHub, GitLab, Jira a Sentry. Spravuješ je u firmy nebo v Nastavení → Účty.",
+      "groupPersonal": "Osobní účty"
     },
     "fields": {
       "name": "Název projektu",
@@ -2770,6 +2771,20 @@
       "day": "Den",
       "week": "Týden",
       "month": "Měsíc"
+    },
+    "overview": {
+      "recentRuns": "Poslední běhy",
+      "monitoringLink": "Monitoring →"
+    },
+    "wizard": {
+      "steps": {
+        "basics": "Základ",
+        "repository": "Repozitář",
+        "limits": "Limity a prostředí",
+        "review": "Kontrola"
+      },
+      "next": "Další",
+      "back": "Zpět"
     }
   },
   "companies": {
@@ -3832,16 +3847,19 @@
     },
     "patterns": {
       "title": "Politika — Naučené vzory",
-      "accepted": "Teď je to pravidlo",
       "empty": "Zatím žádné naučené vzory.",
-      "evidenceCount": "{n} / {of}",
       "lede": "Vzory, které se ZIBBY naučilo z code review. Povýšený vzor platí jako pravidlo pro všechny projekty.",
       "emptyTitle": "Zatím nic naučeného",
       "overview": "Přehled",
       "overviewWaiting": "Čeká na povýšení",
       "overviewAccepted": "Přijato",
       "overviewEvidence": "Důkazů celkem",
-      "promoteInfo": "Povýšení rozšíří pravidlo z jednoho projektu na všechny. Vzory vznikají z nočního průchodu review a aktivuje je schválení."
+      "promoteInfo": "Povýšení rozšíří pravidlo z jednoho projektu na všechny. Vzory vznikají z nočního průchodu review a aktivuje je schválení.",
+      "filterAll": "Vše",
+      "filterEmpty": "Tomuto filtru nic neodpovídá.",
+      "filterAria": "Filtrovat vzory",
+      "evidence": "{count, plural, one {důkaz} few {důkazy} other {důkazů}}",
+      "promote": "Povýšit na pravidlo"
     }
   },
   "ledgerBudgets": {
@@ -4427,7 +4445,18 @@
         "commented": "Přidal komentáře",
         "reRequest": "Znovu vyžádat review od {login}"
       },
-      "backToList": "← Pull requesty"
+      "backToList": "← Pull requesty",
+      "changes": {
+        "title": "Změny",
+        "more": "Zobrazeno {shown} z {total} souborů. Celý diff je níže.",
+        "partial": "Diff byl zkrácen, v seznamu proto můžou chybět soubory.",
+        "viewedAria": "Označit {path} jako prohlédnutý",
+        "status": {
+          "A": "Přidán",
+          "M": "Upraven",
+          "D": "Smazán"
+        }
+      }
     },
     "detail": {
       "back": "← Issues",

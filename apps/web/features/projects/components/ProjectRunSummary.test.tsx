@@ -2,6 +2,7 @@ import type { TaskRun, TaskRunStatus } from "@zibby/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders as render, screen, within } from "../../../test/render";
 import { StatTestId } from "@zibby/design-system";
+import { EntityRunListTestId } from "../../runs/components/EntityRunList";
 import { ProjectRunSummary } from "./ProjectRunSummary";
 
 // The summary reads the same unified feed the runs screen does; stub it so the
@@ -68,5 +69,28 @@ describe("ProjectRunSummary", () => {
       "href",
       "/activity/runs?project=alpha&filter=queued,scheduled,pending,held,awaiting-approval",
     );
+  });
+
+  it("lists the project's five newest runs under Recent runs", () => {
+    feed = Array.from({ length: 7 }, (_, i) => ({
+      ...run("alpha", "done"),
+      title: `Run ${i}`,
+      startedAt: `2026-07-0${i + 1}T00:00:00.000Z`,
+    }));
+    feed.push({ ...run("beta", "done"), title: "Other", startedAt: "2026-08-01T00:00:00.000Z" });
+    render(<ProjectRunSummary projectId="alpha" />);
+
+    const rows = within(screen.getByTestId("project-recent-runs")).getAllByTestId(
+      EntityRunListTestId.Row,
+    );
+    expect(rows).toHaveLength(5);
+    expect(rows[0]).toHaveTextContent("Run 6");
+    expect(screen.queryByText("Other")).toBeNull();
+  });
+
+  it("shows no Recent runs block without runs", () => {
+    feed = [];
+    render(<ProjectRunSummary projectId="alpha" />);
+    expect(screen.queryByTestId("project-recent-runs")).toBeNull();
   });
 });

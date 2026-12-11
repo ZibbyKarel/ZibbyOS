@@ -14,7 +14,11 @@ import { RunLiveFeedTestId } from "./RunLiveFeed";
 import { RunOutputViewTestId } from "./RunOutputView";
 import { RunStageRailTestId } from "./RunStageRail";
 
-const { remoteRef } = vi.hoisted(() => ({ remoteRef: { current: false } }));
+const { remoteRef, phoneRef } = vi.hoisted(() => ({
+  remoteRef: { current: false },
+  phoneRef: { current: false },
+}));
+vi.mock("../../../hooks/useIsPhone", () => ({ useIsPhone: () => phoneRef.current }));
 vi.mock("../../../state/desktopTarget", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../state/desktopTarget")>()),
   isRemoteMode: () => remoteRef.current,
@@ -115,6 +119,31 @@ const approval = {
 beforeEach(() => {
   queueRef.current = [];
   remoteRef.current = false;
+  phoneRef.current = false;
+});
+
+describe("RunDetail on a phone", () => {
+  it("shows a four-cell summary and pins the primary actions to a bottom bar", () => {
+    phoneRef.current = true;
+    render(<RunDetail run={workflowRun} />);
+    expect(
+      screen
+        .getByTestId(RunDetailHeaderTestId.Metrics)
+        .querySelectorAll("[data-testid^='metric-strip-item-']"),
+    ).toHaveLength(4);
+    const bar = screen.getByTestId(RunDetailTestId.PhoneActionBar);
+    // The same action component (handlers, confirmations) — one Stop, in the bar only.
+    expect(bar).toContainElement(screen.getByTestId(`${RunDetailActionsTestId.Action}-stop`));
+    expect(screen.getAllByTestId(`${RunDetailActionsTestId.Action}-stop`)).toHaveLength(1);
+  });
+
+  it("has no bottom bar on desktop or inside a sheet", () => {
+    render(<RunDetail run={workflowRun} />);
+    expect(screen.queryByTestId(RunDetailTestId.PhoneActionBar)).toBeNull();
+    phoneRef.current = true;
+    render(<RunDetail embedded run={workflowRun} />);
+    expect(screen.queryByTestId(RunDetailTestId.PhoneActionBar)).toBeNull();
+  });
 });
 
 describe("RunDetail", () => {

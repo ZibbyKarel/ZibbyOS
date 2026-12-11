@@ -68,7 +68,7 @@ describe("ProjectIntegrationsPanel", () => {
     render(<ProjectIntegrationsPanel projectId="p1" />);
 
     const sources = screen.getAllByTestId(TestId.Source).map((s) => s.textContent);
-    expect(sources).toEqual(["Z firmy Shoptet", "Osobní účet"]);
+    expect(sources).toEqual(["Z firmy Shoptet", "Osobní účty"]);
     expect(
       within(screen.getByTestId(`${TestId.Row}-jira-shoptet`)).getByRole("link"),
     ).toHaveAttribute("href", "/companies/shoptet/integrations/jira-shoptet");

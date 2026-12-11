@@ -2616,7 +2616,8 @@
         "save": "Save routing rule",
         "clear": "Remove rule"
       },
-      "hint": "Accounts serving this project: its company's first, then your personal GitHub, GitLab, Jira and Sentry accounts. Manage them on the company or in Settings → Accounts."
+      "hint": "Accounts serving this project: its company's first, then your personal GitHub, GitLab, Jira and Sentry accounts. Manage them on the company or in Settings → Accounts.",
+      "groupPersonal": "Personal accounts"
     },
     "fields": {
       "name": "Project name",
@@ -2770,6 +2771,20 @@
       "day": "Day",
       "week": "Week",
       "month": "Month"
+    },
+    "overview": {
+      "recentRuns": "Recent runs",
+      "monitoringLink": "Monitoring →"
+    },
+    "wizard": {
+      "steps": {
+        "basics": "Basics",
+        "repository": "Repository",
+        "limits": "Limits and environment",
+        "review": "Review"
+      },
+      "next": "Next",
+      "back": "Back"
     }
   },
   "companies": {
@@ -3832,16 +3847,19 @@
     },
     "patterns": {
       "title": "Policy — Learned patterns",
-      "accepted": "Now a rule",
       "empty": "No learned patterns yet.",
-      "evidenceCount": "{n} / {of}",
       "lede": "Patterns ZIBBY learned from code review. A promoted pattern applies as a rule to every project.",
       "emptyTitle": "Nothing learned yet",
       "overview": "Overview",
       "overviewWaiting": "Waiting for promotion",
       "overviewAccepted": "Accepted",
       "overviewEvidence": "Total evidence",
-      "promoteInfo": "Promoting widens a rule from one project to all of them. Patterns come from the nightly review pass and an approval activates them."
+      "promoteInfo": "Promoting widens a rule from one project to all of them. Patterns come from the nightly review pass and an approval activates them.",
+      "filterAll": "All",
+      "filterEmpty": "Nothing matches this filter.",
+      "filterAria": "Filter patterns",
+      "evidence": "{count, plural, one {piece of evidence} other {evidence}}",
+      "promote": "Promote to rule"
     }
   },
   "ledgerBudgets": {
@@ -4427,7 +4445,18 @@
         "commented": "Left comments",
         "reRequest": "Re-request review from {login}"
       },
-      "backToList": "← Pull requests"
+      "backToList": "← Pull requests",
+      "changes": {
+        "title": "Changes",
+        "more": "Showing {shown} of {total} files. The full diff is below.",
+        "partial": "The diff was cut short, so this list may be missing files.",
+        "viewedAria": "Mark {path} as viewed",
+        "status": {
+          "A": "Added",
+          "M": "Modified",
+          "D": "Deleted"
+        }
+      }
     },
     "detail": {
       "back": "← Issues",

@@ -4,6 +4,7 @@ import type { Project, ProjectLocalState, ProjectProfile } from "@zibby/contract
 import { ConnectionTileTestId, TabsTestId } from "@zibby/design-system";
 import { renderWithProviders as render, screen } from "../../../test/render";
 import { ProjectDetailScreen } from "./ProjectDetailScreen";
+import { ProjectHealthPanelTestId } from "../components/ProjectHealthPanel";
 import { ProjectIntegrationsPanelTestId } from "../components/ProjectIntegrationsPanel";
 
 const project: Project = {
@@ -145,6 +146,11 @@ beforeEach(() => {
   };
 });
 
+/** Steps the `/projects/new` wizard from basics to its review step. */
+async function throughWizard() {
+  for (let i = 0; i < 3; i++) await userEvent.click(screen.getByTestId("new-project-next"));
+}
+
 describe("ProjectDetailScreen (ZB-06)", () => {
   it("renders the project name from the query", () => {
     render(<ProjectDetailScreen projectId="media-vault" />);
@@ -155,6 +161,21 @@ describe("ProjectDetailScreen (ZB-06)", () => {
     render(<ProjectDetailScreen projectId="media-vault" tab="overview" />);
     await userEvent.click(screen.getByTestId(`${TabsTestId.Tab}-profile`));
     expect(push).toHaveBeenCalledWith("/projects/media-vault/profile");
+  });
+
+  it("labels the secrets tab Environment and links Monitoring there instead of a health panel", () => {
+    render(<ProjectDetailScreen projectId="media-vault" tab="overview" />);
+    expect(screen.getByTestId(`${TabsTestId.Tab}-secrets`)).toHaveTextContent("Prostředí");
+    expect(screen.getByTestId("project-monitoring-link")).toHaveAttribute(
+      "href",
+      "/projects/media-vault/secrets",
+    );
+    expect(screen.queryByTestId(ProjectHealthPanelTestId.Root)).toBeNull();
+  });
+
+  it("shows the health panel on the Environment tab", () => {
+    render(<ProjectDetailScreen projectId="media-vault" tab="secrets" />);
+    expect(screen.getByTestId(ProjectHealthPanelTestId.Root)).toBeInTheDocument();
   });
 
   it("shows the person's name on the profile tab", () => {
@@ -204,9 +225,9 @@ describe("ProjectDetailScreen (ZB-06)", () => {
   });
 
   describe("new project mode", () => {
-    it("shows only the basics panel — no team/integrations until saved", () => {
+    it("shows only the basics wizard — no team/integrations until saved", () => {
       render(<ProjectDetailScreen />);
-      expect(screen.getByTestId("save-basics")).toBeInTheDocument();
+      expect(screen.getByTestId("new-project-wizard")).toBeInTheDocument();
       expect(screen.queryByTestId("save-team")).not.toBeInTheDocument();
     });
 
@@ -214,6 +235,7 @@ describe("ProjectDetailScreen (ZB-06)", () => {
       render(<ProjectDetailScreen />);
       const nameField = screen.getByPlaceholderText("media-vault");
       await userEvent.type(nameField, "Alpha");
+      await throughWizard();
       await userEvent.click(screen.getByTestId("save-basics"));
       expect(createProjectMutate).toHaveBeenCalledWith(
         expect.objectContaining({ body: expect.objectContaining({ id: "alpha", name: "Alpha" }) }),
@@ -230,6 +252,7 @@ describe("ProjectDetailScreen (ZB-06)", () => {
       it("includes the companyId in the create body on save", async () => {
         render(<ProjectDetailScreen />);
         await userEvent.type(screen.getByPlaceholderText("media-vault"), "Alpha");
+        await throughWizard();
         await userEvent.click(screen.getByTestId("save-basics"));
         expect(createProjectMutate).toHaveBeenCalledWith(
           expect.objectContaining({

@@ -2,10 +2,12 @@
 
 import {
   Container,
+  Divider,
   RailSplit,
   Row,
   Stack,
   StatusDot,
+  Surface,
   Tab,
   TabList,
   Tabs,
@@ -61,6 +63,8 @@ export enum RunDetailTestId {
   ViewSwitch = "run-detail-view-switch",
   ViewMeta = "run-detail-view-meta",
   BannerSlot = "run-detail-banner-slot",
+  /** Phone: the run's primary actions pinned to the bottom of the page. */
+  PhoneActionBar = "run-detail-phone-action-bar",
 }
 
 export interface RunDetailProps {
@@ -354,10 +358,18 @@ export function RunDetail({
     <Stack data-testid={RunDetailTestId.Root} gap="0">
       <RunDetailHeader
         // In a sheet the actions sit in the sheet header (`RunHeaderActions`), like every sheet.
-        actions={embedded ? null : <RunHeaderActions run={run} />}
+        // On a phone the header keeps only the ⋯ menu; the primary actions sit in the bottom bar.
+        actions={
+          embedded ? null : isPhone ? (
+            <RunHeaderActions part="more" run={run} />
+          ) : (
+            <RunHeaderActions run={run} />
+          )
+        }
         agent={agent}
         compact={embedded}
-        metrics={metrics}
+        // Phone: four cells — progress already reads from the bar under the header.
+        metrics={isPhone ? metrics.filter((m) => m.key !== "progress") : metrics}
         mode={mode}
         onOpenIssue={onOpenIssue}
         onOpenPr={onOpenPr}
@@ -449,6 +461,21 @@ export function RunDetail({
           />
         )}
       </RailSplit>
+      {isPhone && !embedded && (
+        <Container
+          bottom="0"
+          data-testid={RunDetailTestId.PhoneActionBar}
+          position="sticky"
+          zIndex={10}
+        >
+          <Surface>
+            <Divider />
+            <Container padding={["150", "200"]}>
+              <RunHeaderActions part="primary" run={run} />
+            </Container>
+          </Surface>
+        </Container>
+      )}
     </Stack>
   );
 }

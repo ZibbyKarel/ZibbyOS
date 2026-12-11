@@ -6,35 +6,38 @@ const meta: Meta<typeof PatternCard> = {
   component: PatternCard,
   parameters: { backgrounds: { default: "velin" } },
   args: {
-    scope: "API · PROPOSED",
+    scope: "project · active",
     rule: "Run `pnpm exec eslint --fix` before every push to `fix/*`.",
-    evidence: ["done", "error"],
-    evidenceLabel: "1 / 2",
+    count: 3,
+    countLabel: "evidence",
+    refs: ["#212", "#219"],
   },
 };
 export default meta;
 
 type Story = StoryObj<typeof PatternCard>;
 
+/** Rows stack inside one card, hairlines between them. */
 export const Overview: Story = {
   render: () => (
-    <div className="flex flex-col gap-4 p-12" style={{ maxWidth: 560 }}>
+    <div className="m-12 max-w-[640px] rounded-[12px] border border-line bg-surface">
       <PatternCard
-        evidence={["done", "error"]}
-        evidenceLabel="1 / 2"
+        count={3}
+        countLabel="evidence"
         onAccept={() => {}}
-        onDismiss={() => {}}
+        refs={["#212", "#219"]}
         rule="Run `pnpm exec eslint --fix` before every push to `fix/*`."
-        scope="API · PROPOSED"
+        scope="project · active"
       />
       <PatternCard
-        evidence={["done", "done"]}
-        evidenceLabel="NOW A RULE"
-        rule="Rule accepted."
-        scope="API · ACTIVE"
+        accepted
+        count={5}
+        countLabel="evidence"
+        rule="Never log a token, even masked."
+        scope="global · active"
       />
     </div>
   ),
 };
 
-export const Playground: Story = { args: { onAccept: () => {}, onDismiss: () => {} } };
+export const Playground: Story = { args: { onAccept: () => {} } };

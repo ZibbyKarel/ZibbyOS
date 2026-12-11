@@ -9,6 +9,8 @@ import {
   Container,
   Pressable,
   Row,
+  RowRevealActions,
+  RowRevealGroup,
   Stack,
   StateGlyph,
   Tag,
@@ -19,6 +21,7 @@ import { prCiState, prReviewState } from "../../bridge/state/prStatus";
 import { CI_ICON } from "../../bridge/widgets/PrFilterControls";
 import { CI_TONE } from "../../bridge/widgets/PrsWidget";
 import { prState } from "../inbox";
+import { inFlight, runsOf } from "../state/prActions";
 import { useElapsedLabel } from "../useElapsedLabel";
 import { PrActions, hasPrActions } from "./PrActions";
 
@@ -54,7 +57,8 @@ export interface PrRowProps {
 /**
  * One PR row: the round CI glyph, the title, a mono meta line (`#n` · project · avatar + author ·
  * age), "On #parent · Waits on …", the CI failing / conflict chips, the state word at the right
- * (an amber pill when the review waits for you) and the action row. The selected row is neutral
+ * (an amber pill when the review waits for you) and the action row — revealed on hover / focus,
+ * always shown on touch, on the selected row and while a ZIBBY run reports in it. The selected row is neutral
  * (raised surface + stronger hairline), never amber. A click selects the PR; clicks in the action row
  * (buttons, portalled menus) don't.
  */
@@ -77,6 +81,8 @@ export function PrRow({
   const needsYou = pr.bucket !== "mine" && prReviewState(pr) === "review";
   const stateLabel = t(`state.${state.key}`, { team: pr.reviewTeam ?? "" });
   const author = pr.authorName ?? pr.author;
+  // The action row also reports a running / failed ZIBBY run — that state never hides.
+  const showsRun = runsOf(pr).some((r) => inFlight(r) || r.state === "failed");
   return (
     <Card
       interactive
@@ -89,85 +95,89 @@ export function PrRow({
       radius="lg"
     >
       <CardContent padding={["150", "150"]}>
-        <Row align="start" gap="150">
-          <StateGlyph
-            data-testid={PrRowTestId.Ci}
-            icon={CI_ICON[ci].name}
-            label={tCi(ci)}
-            spin={ci === "running"}
-            tone={CI_TONE[ci]}
-          />
-          <Container grow minW0>
-            <Stack gap="100">
-              <Stack gap="50">
-                <Pressable
-                  aria-current={focused ? "true" : undefined}
-                  data-testid={PrRowTestId.Title}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelect(pr);
-                  }}
-                >
-                  <Typography wrapAnywhere type="bodySm" weight="medium">
-                    {pr.title}
-                  </Typography>
-                </Pressable>
-                <Row wrap data-testid={PrRowTestId.Meta} gap="75">
-                  <Typography mono type="labelSm" variant="secondary">
-                    #{pr.number}
-                  </Typography>
-                  <Typography type="labelSm" variant="secondary">
-                    · {projectName ?? pr.repo} ·
-                  </Typography>
-                  <Avatar name={author} size="xs" src={pr.authorAvatarUrl} title={author} />
-                  <Typography type="labelSm" variant="secondary">
-                    {author} · {elapsedLabel(pr.createdAt, now)}
-                  </Typography>
-                </Row>
-                {(parent || waits.length > 0) && (
-                  <Row wrap gap="75">
-                    {parent && (
-                      <Typography data-testid={PrRowTestId.On} type="labelSm">
-                        {t("on", { base: `#${parent.number}` })}
-                      </Typography>
-                    )}
-                    {waits.length > 0 && (
-                      <Typography data-testid={PrRowTestId.Waits} type="labelSm">
-                        {t("waitsOn", { prs: waits.map((w) => `#${w.number}`).join(", ") })}
-                      </Typography>
-                    )}
+        <RowRevealGroup>
+          <Row align="start" gap="150">
+            <StateGlyph
+              data-testid={PrRowTestId.Ci}
+              icon={CI_ICON[ci].name}
+              label={tCi(ci)}
+              spin={ci === "running"}
+              tone={CI_TONE[ci]}
+            />
+            <Container grow minW0>
+              <Stack gap="100">
+                <Stack gap="50">
+                  <Pressable
+                    aria-current={focused ? "true" : undefined}
+                    data-testid={PrRowTestId.Title}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelect(pr);
+                    }}
+                  >
+                    <Typography wrapAnywhere type="bodySm" weight="medium">
+                      {pr.title}
+                    </Typography>
+                  </Pressable>
+                  <Row wrap data-testid={PrRowTestId.Meta} gap="75">
+                    <Typography mono type="labelSm" variant="secondary">
+                      #{pr.number}
+                    </Typography>
+                    <Typography type="labelSm" variant="secondary">
+                      · {projectName ?? pr.repo} ·
+                    </Typography>
+                    <Avatar name={author} size="xs" src={pr.authorAvatarUrl} title={author} />
+                    <Typography type="labelSm" variant="secondary">
+                      {author} · {elapsedLabel(pr.createdAt, now)}
+                    </Typography>
                   </Row>
-                )}
-                {(ci === "failing" || ci === "conflict") && (
-                  <Row wrap gap="75">
-                    <Tag tone={ci === "failing" ? "error" : "blocked"}>{tCi(ci)}</Tag>
-                  </Row>
+                  {(parent || waits.length > 0) && (
+                    <Row wrap gap="75">
+                      {parent && (
+                        <Typography data-testid={PrRowTestId.On} type="labelSm">
+                          {t("on", { base: `#${parent.number}` })}
+                        </Typography>
+                      )}
+                      {waits.length > 0 && (
+                        <Typography data-testid={PrRowTestId.Waits} type="labelSm">
+                          {t("waitsOn", { prs: waits.map((w) => `#${w.number}`).join(", ") })}
+                        </Typography>
+                      )}
+                    </Row>
+                  )}
+                  {(ci === "failing" || ci === "conflict") && (
+                    <Row wrap gap="75">
+                      <Tag tone={ci === "failing" ? "error" : "blocked"}>{tCi(ci)}</Tag>
+                    </Row>
+                  )}
+                </Stack>
+                {hasPrActions(pr) && (
+                  // Its own click zone — buttons / portalled menus never select the row.
+                  <Container
+                    cursor="auto"
+                    data-testid={PrRowTestId.Actions}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <RowRevealActions always={focused || showsRun}>
+                      <PrActions baseLabel={baseLabel} pr={pr} {...(stack ? { stack } : {})} />
+                    </RowRevealActions>
+                  </Container>
                 )}
               </Stack>
-              {hasPrActions(pr) && (
-                // Its own click zone — buttons / portalled menus never select the row.
-                <Container
-                  cursor="auto"
-                  data-testid={PrRowTestId.Actions}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <PrActions baseLabel={baseLabel} pr={pr} {...(stack ? { stack } : {})} />
-                </Container>
+            </Container>
+            <Container shrink={false}>
+              {needsYou ? (
+                <BoardPill data-testid={PrRowTestId.State} tone="you">
+                  {stateLabel}
+                </BoardPill>
+              ) : (
+                <Typography data-testid={PrRowTestId.State} type="labelSm" variant="secondary">
+                  {stateLabel}
+                </Typography>
               )}
-            </Stack>
-          </Container>
-          <Container shrink={false}>
-            {needsYou ? (
-              <BoardPill data-testid={PrRowTestId.State} tone="you">
-                {stateLabel}
-              </BoardPill>
-            ) : (
-              <Typography data-testid={PrRowTestId.State} type="labelSm" variant="secondary">
-                {stateLabel}
-              </Typography>
-            )}
-          </Container>
-        </Row>
+            </Container>
+          </Row>
+        </RowRevealGroup>
       </CardContent>
     </Card>
   );
