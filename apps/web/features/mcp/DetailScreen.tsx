@@ -12,12 +12,14 @@ import {
   RegistryOriginPanel,
 } from "../registries/components/RegistryDetailSide";
 import { ConfirmDeleteDialog } from "../../components/ConfirmDeleteDialog/ConfirmDeleteDialog";
-import type { McpServer } from "@zibby/contracts";
+import type { McpServerDetail } from "@zibby/contracts";
 import { QueryError } from "../../components/LoadError/QueryError";
 import { QueryLoading } from "../../components/LoadingState/QueryLoading";
 import { McpServerFormFields, useMcpFormState } from "./components/McpServerFormFields";
+import { McpHealthPanels } from "./components/McpHealthPanels";
 import {
   useDeleteMcpServerMutation,
+  useProbeMcpServerMutation,
   useSetMcpCredentialsMutation,
   useUpdateMcpServerMutation,
 } from "./mutations";
@@ -40,7 +42,8 @@ export interface McpDetailScreenProps {
  * {@link McpServerFormFields} the create dialog renders; id + transport locked)
  * and Save/Delete sit top-right; delete asks in a confirm dialog (it used to
  * fire unconfirmed from inside the edit dialog). A freshly entered auth token
- * still rides out-of-band through the separate credentials mutation.
+ * still rides out-of-band through the separate credentials mutation. Health + Tools
+ * come from the last probe, run only by the operator's "Check now".
  */
 export function DetailScreen({ serverId }: McpDetailScreenProps) {
   const query = useMcpServerQuery(serverId);
@@ -51,12 +54,13 @@ export function DetailScreen({ serverId }: McpDetailScreenProps) {
   return <McpServerEditor key={query.data.id} server={query.data} />;
 }
 
-function McpServerEditor({ server }: { server: McpServer }) {
+function McpServerEditor({ server }: { server: McpServerDetail }) {
   const t = useTranslations();
   const router = useRouter();
   const updateServer = useUpdateMcpServerMutation();
   const deleteServer = useDeleteMcpServerMutation();
   const setCredentials = useSetMcpCredentialsMutation();
+  const probe = useProbeMcpServerMutation();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const form = useMcpFormState(server);
 
@@ -147,12 +151,17 @@ function McpServerEditor({ server }: { server: McpServer }) {
         }
         title={name}
       >
-        {[updateServer, deleteServer, setCredentials].some((m) =>
+        {[updateServer, deleteServer, setCredentials, probe].some((m) =>
           isOperatorTokenError(m.error),
         ) && <OperatorTokenNotice />}
         <Panel header={t("mcp.detailPanel")} padding="200">
           <McpServerFormFields idLocked form={form} hasCredentials={server.hasCredentials} />
         </Panel>
+        <McpHealthPanels
+          lastProbe={server.lastProbe}
+          onCheck={() => probe.mutate({ params: { id: server.id } })}
+          pending={probe.isPending}
+        />
       </DetailLayout>
       {confirmDelete && (
         <ConfirmDeleteDialog

@@ -20,12 +20,15 @@ describe("MCP servers API (e2e)", () => {
   let app: INestApplication;
   let mcpDir: string;
   let credsDir: string;
+  let stateDir: string;
 
   beforeAll(async () => {
     mcpDir = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-MCP_DIR-"));
     credsDir = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-MCP_CREDENTIALS_DIR-"));
     process.env.MCP_DIR = mcpDir;
     process.env.MCP_CREDENTIALS_DIR = credsDir;
+    stateDir = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-MCP_STATE_DIR-"));
+    process.env.MCP_STATE_DIR = stateDir;
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -35,7 +38,8 @@ describe("MCP servers API (e2e)", () => {
     await app.close();
     await fs.rm(mcpDir, { recursive: true, force: true });
     await fs.rm(credsDir, { recursive: true, force: true });
-    for (const k of ["MCP_DIR", "MCP_CREDENTIALS_DIR"]) delete process.env[k];
+    await fs.rm(stateDir, { recursive: true, force: true });
+    for (const k of ["MCP_DIR", "MCP_CREDENTIALS_DIR", "MCP_STATE_DIR"]) delete process.env[k];
   });
 
   const op = () => ({
@@ -57,6 +61,13 @@ describe("MCP servers API (e2e)", () => {
     await srv().delete("/api/mcp-servers/context7").expect(401);
     await srv().put("/api/mcp-servers/context7/credentials").send({ authToken: "x" }).expect(401);
     await srv().delete("/api/mcp-servers/context7/credentials").expect(401);
+    // The probe starts the server's command — guarded like a write, with the same error body.
+    const probe = await srv().post("/api/mcp-servers/context7/probe").expect(401);
+    expect(probe.body).toMatchObject({ message: expect.any(String) });
+    await srv()
+      .post("/api/mcp-servers/context7/probe")
+      .set(OPERATOR_TOKEN_HEADER, "wrong-token")
+      .expect(401);
 
     await srv().get("/api/mcp-servers").expect(200);
     await srv().get("/api/mcp-servers/context7").expect(404);
@@ -109,9 +120,22 @@ describe("MCP servers API (e2e)", () => {
     expect(updated.body.enabled).toBe(false);
   });
 
-  it("delete cascades the credentials file", async () => {
+  it("probe: 404 for an unknown id; a disabled server is refused (ok:false) and kept as lastProbe", async () => {
+    await op().post("/api/mcp-servers/nope/probe").expect(404);
+    // context7 was disabled by the previous test, so nothing is contacted.
+    const res = await op().post("/api/mcp-servers/context7/probe").expect(200);
+    expect(res.body).toMatchObject({ ok: false, error: expect.stringContaining("disabled") });
+    const got = await request(app.getHttpServer()).get("/api/mcp-servers/context7").expect(200);
+    expect(got.body.lastProbe).toEqual(res.body);
+    const list = await request(app.getHttpServer()).get("/api/mcp-servers").expect(200);
+    expect(list.body.find((s: { id: string }) => s.id === "context7").lastProbe).toBeUndefined();
+  });
+
+  it("delete cascades the credentials file and the last-probe sidecar", async () => {
+    await fs.access(path.join(stateDir, "context7.json"));
     await op().delete("/api/mcp-servers/context7").expect(200);
     await request(app.getHttpServer()).get("/api/mcp-servers/context7").expect(404);
     await expect(fs.access(path.join(credsDir, "context7.json"))).rejects.toThrow();
+    await expect(fs.access(path.join(stateDir, "context7.json"))).rejects.toThrow();
   });
 });

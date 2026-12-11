@@ -3118,7 +3118,18 @@
     "enabledLabel": "Enabled",
     "detailPanel": "Server configuration",
     "deleteTitle": "Delete MCP server?",
-    "deleteBody": "Really delete server {name}? Stored credentials are deleted too. This cannot be undone."
+    "deleteBody": "Really delete server {name}? Stored credentials are deleted too. This cannot be undone.",
+    "healthTitle": "Health",
+    "healthOk": "OK",
+    "healthFailed": "Failed",
+    "healthNotChecked": "Not checked",
+    "healthChecked": "checked {when}",
+    "healthLatency": "{ms} ms",
+    "healthCheckNow": "Check now",
+    "toolsTitle": "Tools",
+    "toolsEmpty": "Run a check to list the tools.",
+    "toolName": "Name",
+    "toolDescription": "Description"
   },
   "commands": {
     "title": "Commands",
@@ -6359,5 +6370,20 @@
     },
     "canvasOff": "Canvases aren't available in remote mode.",
     "machinePaths": "These paths are on {name}, not on this computer."
+  },
+  "desktopUpdate": {
+    "title": "Update available — ZibbyOS {version}",
+    "install": "Update now",
+    "later": "Later",
+    "skip": "Skip this version",
+    "runsStopped": "{count, plural, one {# run in progress — you will be asked whether to wait for it} other {# runs in progress — you will be asked whether to wait for them}}",
+    "downloadingTitle": "Downloading ZibbyOS {version}",
+    "downloadingBody": "ZibbyOS checks the download and restarts to install it.",
+    "progress": "Downloaded {percent}%",
+    "readyTitle": "ZibbyOS {version} is downloaded",
+    "readyBody": "ZibbyOS restarts to finish the update.",
+    "errorTitle": "Couldn't download ZibbyOS {version}",
+    "errorBody": "The update was not installed: {error}",
+    "errorFallback": "The update was not installed. Try again from Settings."
   }
 }

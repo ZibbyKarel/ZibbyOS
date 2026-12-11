@@ -3118,7 +3118,18 @@
     "enabledLabel": "Aktivní",
     "detailPanel": "Konfigurace serveru",
     "deleteTitle": "Smazat MCP server?",
-    "deleteBody": "Opravdu smazat server {name}? Uložené přihlašovací údaje se smažou také. Tuto akci nelze vrátit."
+    "deleteBody": "Opravdu smazat server {name}? Uložené přihlašovací údaje se smažou také. Tuto akci nelze vrátit.",
+    "healthTitle": "Stav",
+    "healthOk": "V pořádku",
+    "healthFailed": "Selhalo",
+    "healthNotChecked": "Neověřeno",
+    "healthChecked": "ověřeno {when}",
+    "healthLatency": "{ms} ms",
+    "healthCheckNow": "Ověřit teď",
+    "toolsTitle": "Nástroje",
+    "toolsEmpty": "Spusť kontrolu, ať se nástroje vypíšou.",
+    "toolName": "Název",
+    "toolDescription": "Popis"
   },
   "commands": {
     "title": "Příkazy",
@@ -6359,5 +6370,20 @@
     },
     "canvasOff": "Canvasy nejsou v remote režimu dostupné.",
     "machinePaths": "Tyto cesty jsou na stroji {name}, ne na tomto počítači."
+  },
+  "desktopUpdate": {
+    "title": "K dispozici je aktualizace — ZibbyOS {version}",
+    "install": "Aktualizovat teď",
+    "later": "Později",
+    "skip": "Tuto verzi přeskočit",
+    "runsStopped": "{count, plural, one {Běží # běh — před instalací se zeptám, jestli na něj počkat} few {Běží # běhy — před instalací se zeptám, jestli na ně počkat} other {Běží # běhů — před instalací se zeptám, jestli na ně počkat}}",
+    "downloadingTitle": "Stahuji ZibbyOS {version}",
+    "downloadingBody": "ZibbyOS stažení ověří a pro instalaci se restartuje.",
+    "progress": "Staženo {percent} %",
+    "readyTitle": "ZibbyOS {version} je stažený",
+    "readyBody": "ZibbyOS se restartuje a dokončí aktualizaci.",
+    "errorTitle": "ZibbyOS {version} se nepodařilo stáhnout",
+    "errorBody": "Aktualizace se nenainstalovala: {error}",
+    "errorFallback": "Aktualizace se nenainstalovala. Zkuste to znovu v Nastavení."
   }
 }

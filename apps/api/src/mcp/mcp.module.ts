@@ -4,6 +4,7 @@ import { KbAuthModule } from "../kb/kb-auth.module";
 import { dataDir, recipesDir } from "../shared/data-dir";
 import { MCP_CREDENTIALS_DIR, McpCredentialsStore } from "./mcp-credentials.store";
 import { McpExclusiveLocksService } from "./mcp-exclusive-locks.service";
+import { MCP_STATE_DIR, McpProbeService } from "./mcp-probe.service";
 import { McpController } from "./mcp.controller";
 import { MCP_DIR, McpServersStorageService } from "./mcp.storage.service";
 
@@ -15,6 +16,11 @@ export function resolveMcpDir(): string {
 /** Default MCP credentials dir (gitignored), anchored to `apps/api/data/mcp-credentials`. */
 export function resolveMcpCredentialsDir(): string {
   return process.env.MCP_CREDENTIALS_DIR ?? dataDir("mcp-credentials");
+}
+
+/** Last probe results (gitignored runtime state, like the integrations sync sidecar). */
+export function resolveMcpStateDir(): string {
+  return process.env.MCP_STATE_DIR ?? dataDir("mcp-state");
 }
 
 /**
@@ -40,6 +46,8 @@ export function resolveMcpCredentialsDir(): string {
     McpServersStorageService,
     McpCredentialsStore,
     McpExclusiveLocksService,
+    { provide: MCP_STATE_DIR, useFactory: resolveMcpStateDir },
+    McpProbeService,
   ],
   exports: [McpServersStorageService, McpCredentialsStore, McpExclusiveLocksService],
 })

@@ -4,6 +4,8 @@ import { ErrorSchema } from "../common.schema";
 import {
   CreateMcpServerSchema,
   McpCredentialsInputSchema,
+  McpProbeResultSchema,
+  McpServerDetailSchema,
   McpServerIdSchema,
   McpServerSchema,
   UpdateMcpServerSchema,
@@ -20,6 +22,7 @@ const IdParam = z.object({ id: McpServerIdSchema });
  * the transport; rejected with 422). The runner injects enabled servers into every
  * run via `--mcp-config` and widens `--allowedTools` with `mcp__<id>__*`. Every write
  * needs the operator token (401 otherwise): a stdio server's command runs in every run.
+ * `probe` starts that command too, so it is guarded like a write.
  */
 export const mcpContract = c.router(
   {
@@ -40,8 +43,18 @@ export const mcpContract = c.router(
       method: "GET",
       path: "/mcp-servers/:id",
       pathParams: IdParam,
-      responses: { 200: McpServerSchema, 404: ErrorSchema },
-      summary: "Get an MCP server by id",
+      responses: { 200: McpServerDetailSchema, 404: ErrorSchema },
+      summary: "Get an MCP server by id (with its last probe result)",
+    },
+    probeMcpServer: {
+      method: "POST",
+      path: "/mcp-servers/:id/probe",
+      pathParams: IdParam,
+      body: c.noBody(),
+      responses: { 200: McpProbeResultSchema, 401: ErrorSchema, 404: ErrorSchema },
+      summary:
+        "Health-check an MCP server: start it as a run would, initialize + tools/list " +
+        "(operator token; a failed check is 200 with ok:false)",
     },
     updateMcpServer: {
       method: "PATCH",

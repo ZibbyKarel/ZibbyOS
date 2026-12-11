@@ -50,6 +50,28 @@ export const McpServerSchema = z.object({
 export type McpServer = z.infer<typeof McpServerSchema>;
 
 /**
+ * Result of an operator-triggered health probe (`POST /api/mcp-servers/:id/probe`):
+ * initialize → tools/list against the server as a run would launch it. A failed
+ * probe is still a 200 with `ok: false` and a short, secret-stripped `error`. The
+ * last result is kept in a gitignored state sidecar and served as `lastProbe`.
+ */
+export const McpProbeResultSchema = z.object({
+  ok: z.boolean(),
+  checkedAt: z.string().datetime(),
+  latencyMs: z.number().int().nonnegative().optional(),
+  serverInfo: z.object({ name: z.string().optional(), version: z.string().optional() }).optional(),
+  tools: z.array(z.object({ name: z.string(), description: z.string().optional() })).optional(),
+  error: z.string().optional(),
+});
+export type McpProbeResult = z.infer<typeof McpProbeResultSchema>;
+
+/** `GET /api/mcp-servers/:id` — the entity plus its last probe result, if any. */
+export const McpServerDetailSchema = McpServerSchema.extend({
+  lastProbe: McpProbeResultSchema.optional(),
+});
+export type McpServerDetail = z.infer<typeof McpServerDetailSchema>;
+
+/**
  * Create body — id + type + the transport's connection fields. A `stdio` server
  * requires `command`; an `http`/`sse` server requires `url` (enforced by the
  * superRefine, surfaced as 422 by the controller). Status/computed fields are

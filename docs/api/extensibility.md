@@ -69,6 +69,42 @@ wired in).
   inventory, unknown) goes through the approval hook as `mcp.read` (notify) or `mcp.write`
   (ask) — see `docs/api/approvals.md`.
 
+**Health probe.** `POST /api/mcp-servers/:id/probe` (no body) is an explicit operator action — never
+automatic, on page load or on a schedule — and needs the operator token like every other MCP write
+(`401 { message }`); it starts the server's command. `McpProbeService` (`mcp-probe.service.ts`):
+
+- **Response:** `200` `McpProbeResultSchema`:
+  `{ ok, checkedAt, latencyMs?, serverInfo?: { name?, version? }, tools?: { name, description? }[], error? }`.
+  A failed check is still `200` with `ok: false` and a short `error`; `latencyMs` (handshake only,
+  not teardown) is set on success. Unknown id → `404`.
+- **Resolution:** the same launch entry a run gets — `mcpLaunchConfig(server, creds)` from
+  `mcp-launch-config.ts`, shared with the runner's `buildMcpConfig`, credentials from
+  `McpCredentialsStore`.
+- **stdio:** `spawn(command, args, { shell: false, detached: true })` in its own process group, env
+  `agentBaseEnv(creds.env)` (operator/instance tokens stripped, as for a run), cwd a throwaway temp dir
+  (a run uses its sandbox; a probe has none). The SDK `Client` does initialize →
+  `notifications/initialized` → `tools/list` (first page) over a small own stdio transport. Stdout
+  is capped at 4 MiB, stderr at 16 KiB. The child's group always gets `SIGTERM`, then `SIGKILL` after
+  1 s, in a `finally`, on success, crash or timeout.
+- **http / sse:** the SDK streamable-HTTP / SSE transport to the configured URL only, with the
+  configured + secret headers; `redirect: "manual"` and any 3xx fails the check (a followed redirect
+  would carry the secret headers), and a request to another origin is refused.
+- **Bounds:** one 10 s wall-clock budget for the whole check.
+- **Eligibility:** only what a run could use. A disabled server returns `ok: false` (recorded) and
+  starts nothing. An exclusive server whose lock a run holds returns `ok: false` without recording it,
+  so a busy server keeps its last good result. The built-in loopback rows (`zibby-entities`,
+  `zibby-kb`, `zibby-run`) are probed like any http row with their stored run bearer; the probe
+  sends no run id, so it lists their tools but never acts as a run.
+- **Secrets:** every server-originated string (error, stderr excerpt ≤ 300 chars, tool names and
+  descriptions, `serverInfo`) has the stored secret values (`env` / `headers` values, `authToken`)
+  replaced with `***` before it is returned or persisted. Nothing is logged.
+- **Persistence:** the last result goes to a gitignored runtime sidecar
+  `<MCP_STATE_DIR>/<id>.json` (default `<dataDir>/mcp-state`, like the integrations sync sidecar),
+  returned as optional `lastProbe` on `GET /api/mcp-servers/:id` only (not the list), and removed by
+  the server's delete cascade.
+- **UI:** the MCP detail page's _Health_ block (state dot + word, "checked …", latency, error,
+  ghost _Check now_) and _Tools_ table read `lastProbe`.
+
 ## Hooks (`/api/hooks`)
 
 Custom Claude Code lifecycle hooks (PreToolUse/PostToolUse/Stop/…) merged into
@@ -227,6 +263,7 @@ Own skills live at `<recipes>/skills/<id>/SKILL.md` (Claude Code skill layout; t
 | Commands        | `data/commands` (`COMMANDS_DIR`)                                                                     | committed  |
 | MCP servers     | `data/mcp-servers` (`MCP_DIR`)                                                                       | committed  |
 | MCP credentials | `data/mcp-credentials` (`MCP_CREDENTIALS_DIR`)                                                       | gitignored |
+| MCP last probe  | `data/mcp-state` (`MCP_STATE_DIR`)                                                                   | gitignored |
 | Hooks           | `data/hooks` (`HOOKS_DIR`)                                                                           | committed  |
 | Project secrets | `data/project-secrets` (`PROJECT_SECRETS_DIR`)                                                       | gitignored |
 | External skills | `data/skills-external` (`EXTERNAL_SKILLS_DIR`), `data/external-skills.json` (`EXTERNAL_SKILLS_FILE`) | committed  |

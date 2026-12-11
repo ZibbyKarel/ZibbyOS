@@ -488,6 +488,15 @@ claude.ai connectors (Slack, Atlassian, Figma, Gmail, …) do **not** load in ru
 server at all, without it the connectors load (`source: "claudeai"`). Runs keep the
 isolation; there is no connector path on opencode either (they belong to the Claude login).
 
+**One launch-config builder.** How a registry MCP server plus its stored secret becomes a launch entry
+(stdio: command, args, credential `env`; http / sse: url, plain + secret headers, `authToken` as
+`Authorization: Bearer`) lives in `apps/api/src/mcp/mcp-launch-config.ts` (`mcpLaunchConfig(server,
+creds, extraHeaders)`). `buildMcpConfig` calls it and still decides the run-id headers itself
+(`X-Zibby-Run-Id` / `X-Zibby-Run-Sig`, loopback servers only), passing them as `extraHeaders`. The
+operator's MCP health probe (`POST /api/mcp-servers/:id/probe`, see `docs/api/extensibility.md`) calls
+the same function with no extra headers, so a probe starts a server the way a run would but never
+holds a run id. What a run gets is unchanged.
+
 ### Run summary (`run-summary.md`)
 
 Every top-level agent run (`AgentRunnerService`, not workflow stages) gets an instruction appended to its

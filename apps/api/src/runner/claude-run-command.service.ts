@@ -19,6 +19,7 @@ import { type OperatorMcpServer, readOperatorMcpServers } from "../inventory/ope
 import { managedPluginDirs, resolveClaudePluginsDir } from "../marketplaces/marketplace-catalog";
 import { MarketplacesStore } from "../marketplaces/marketplaces.store";
 import { McpCredentialsStore } from "../mcp/mcp-credentials.store";
+import { mcpLaunchConfig } from "../mcp/mcp-launch-config";
 import {
   ENTITY_MCP_SERVER_ID,
   KB_MCP_SERVER_ID,
@@ -1198,37 +1199,21 @@ export class ClaudeRunCommandService {
         continue;
       }
       const creds = await this.mcpCredentials.read(server.id).catch(() => null);
-      if (server.type === "stdio") {
-        mcpServers[server.id] = {
-          type: "stdio",
-          ...(server.command ? { command: server.command } : {}),
-          ...(server.args ? { args: server.args } : {}),
-          ...(creds?.env ? { env: creds.env } : {}),
-        };
-      } else {
-        const headers = {
-          ...(server.headers ?? {}),
-          ...(creds?.headers ?? {}),
-          ...(creds?.authToken ? { Authorization: `Bearer ${creds.authToken}` } : {}),
-          // The run id is an internal capability token — it must reach ONLY
-          // ZIBBY's own in-process http/sse servers, never a third-party MCP
-          // server (context7, playwright, …). Gated on the server's URL host
-          // being loopback (see isInProcessMcpUrl's docblock for why that test,
-          // not an id allow-list, was chosen).
-          ...(runId && isInProcessMcpUrl(server.url)
-            ? {
-                "X-Zibby-Run-Id": runId,
-                // Proves the id: a run gets only its own signature, never the key.
-                ...(this.kbAuth ? { "X-Zibby-Run-Sig": this.kbAuth.signRunId(runId) } : {}),
-              }
-            : {}),
-        };
-        mcpServers[server.id] = {
-          type: server.type,
-          ...(server.url ? { url: server.url } : {}),
-          ...(Object.keys(headers).length > 0 ? { headers } : {}),
-        };
-      }
+      // The run id is an internal capability token — it must reach ONLY
+      // ZIBBY's own in-process http/sse servers, never a third-party MCP
+      // server (context7, playwright, …). Gated on the server's URL host
+      // being loopback (see isInProcessMcpUrl's docblock for why that test,
+      // not an id allow-list, was chosen).
+      const runHeaders: Record<string, string> =
+        server.type !== "stdio" && runId && isInProcessMcpUrl(server.url)
+          ? {
+              "X-Zibby-Run-Id": runId,
+              // Proves the id: a run gets only its own signature, never the key.
+              ...(this.kbAuth ? { "X-Zibby-Run-Sig": this.kbAuth.signRunId(runId) } : {}),
+            }
+          : {};
+      // Shared with the health probe (McpProbeService) so both launch a server alike.
+      mcpServers[server.id] = mcpLaunchConfig(server, creds, runHeaders);
     }
     return { mcpServers };
   }

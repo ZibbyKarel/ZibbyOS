@@ -5,6 +5,7 @@ import { mcpContract } from "@zibby/contracts";
 import { OperatorTokenGuard } from "../approvals/operator-token.guard";
 import { makeErrorMapper } from "../shared/http/error-mapping";
 import { McpCredentialsStore } from "./mcp-credentials.store";
+import { McpProbeService } from "./mcp-probe.service";
 import {
   InvalidMcpServerIdError,
   McpServerConflictError,
@@ -27,6 +28,8 @@ const unprocessable = (message: string) => ({ status: 422 as const, body: { mess
  * is `env`; an http/sse server's is `headers`/`authToken` — a mismatch → 422.
  * Every write needs the operator token (401 otherwise) — a stdio server's command runs
  * inside every run; in-process callers (system-row seeding, the runner) are not affected.
+ * `probe` (initialize + tools/list, see {@link McpProbeService}) starts it too, so it is
+ * guarded the same way; its last result rides the detail GET as `lastProbe`.
  */
 @Controller()
 @UseGuards(OperatorTokenGuard)
@@ -34,6 +37,7 @@ export class McpController {
   constructor(
     private readonly storage: McpServersStorageService,
     private readonly credentials: McpCredentialsStore,
+    private readonly probes: McpProbeService,
   ) {}
 
   /** Layer the read-time `hasCredentials` onto an entity for the wire. */
@@ -62,7 +66,15 @@ export class McpController {
       },
 
       getMcpServer: ({ params: { id } }) =>
-        errors.or404(id, async () => this.withCredentialState(await this.storage.get(id))),
+        errors.or404(id, async () => {
+          const server = await this.withCredentialState(await this.storage.get(id));
+          const lastProbe = await this.probes.last(id);
+          return lastProbe ? { ...server, lastProbe } : server;
+        }),
+
+      // Starts the server's command — guarded like every write (class-level OperatorTokenGuard).
+      probeMcpServer: ({ params: { id } }) =>
+        errors.or404(id, async () => this.probes.probe(await this.storage.get(id))),
 
       updateMcpServer: ({ params: { id }, body }) =>
         errors.or404(id, async () => this.withCredentialState(await this.storage.update(id, body))),
@@ -72,6 +84,7 @@ export class McpController {
           await this.storage.get(id); // 404 before any side effect
           await this.storage.delete(id);
           await this.credentials.remove(id);
+          await this.probes.forget(id);
           return { id };
         }),
 
