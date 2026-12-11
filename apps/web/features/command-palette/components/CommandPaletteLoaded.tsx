@@ -28,6 +28,7 @@ import { useHooksQuery } from "../../hooks/queries";
 import { useCommandsQuery } from "../../commands/queries";
 import { useAutomationsQuery } from "../../automations/queries";
 import { useMemorySearchQuery } from "../../knowledge/queries";
+import { useOptionalChat } from "../../chat";
 import { buildCommandPaletteIndex } from "../buildIndex";
 import { groupAndFilterEntries } from "../filterEntries";
 import { useCommandPaletteLabels } from "../hooks/useCommandPaletteLabels";
@@ -107,6 +108,7 @@ export function CommandPaletteLoaded({
   const { setTheme } = useAppearance();
   // Flip what is on screen, not the raw choice — `system` resolves via the OS.
   const resolvedTheme = useResolvedTheme();
+  const chat = useOptionalChat();
 
   const { data: departments } = useDepartmentsQuery();
   const { data: agents } = useAgentsQuery();
@@ -236,8 +238,29 @@ export function CommandPaletteLoaded({
         out.push({ label: labels.group[group], items });
       }
     }
+    // Last row (the only one when nothing matches): open Zibby with the query as a draft.
+    // Prefill only — sending stays the operator's own action in the composer.
+    const ask = query.trim();
+    if (ask && chat) {
+      out.push({
+        label: t("group.zibby"),
+        items: [
+          {
+            id: "ask-zibby",
+            kind: t("kind.zibby"),
+            icon: "spark",
+            label: t("askZibby", { query: ask }),
+            onSelect: () => {
+              chat.setInitialText(ask);
+              chat.open();
+            },
+          },
+        ],
+      });
+    }
     return out;
   }, [
+    chat,
     t,
     entries,
     query,

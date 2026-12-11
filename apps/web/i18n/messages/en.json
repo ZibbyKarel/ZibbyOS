@@ -2457,7 +2457,11 @@
       "preview": "Preview",
       "source": "Source",
       "viewLabel": "Output view",
-      "lines": "{n, plural, one {# line} other {# lines}}"
+      "lines": "{n, plural, one {# line} other {# lines}}",
+      "files": "Files",
+      "filesTruncated": "Only the first files are listed.",
+      "unreadable": "This file can't be shown here",
+      "unreadableHint": "Open the run folder to see it."
     }
   },
   "gates": {
@@ -3992,7 +3996,8 @@
       "note": "Note",
       "setting": "Setting",
       "gate": "Gate",
-      "action": "Action"
+      "action": "Action",
+      "zibby": "Zibby"
     },
     "group": {
       "goTo": "Go to",
@@ -4009,7 +4014,8 @@
       "automations": "Automations",
       "vault": "Vault",
       "settings": "Settings",
-      "gates": "Gates"
+      "gates": "Gates",
+      "zibby": "Zibby"
     },
     "settingsSection": {
       "general": "General",
@@ -4032,7 +4038,8 @@
     "emptyHint": "Try a shorter term or a different name.",
     "hintSelect": "select",
     "hintOpen": "open",
-    "hintClose": "close"
+    "hintClose": "close",
+    "askZibby": "Ask Zibby: {query}"
   },
   "registries": {
     "title": "Global libraries",

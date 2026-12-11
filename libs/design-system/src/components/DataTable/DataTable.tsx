@@ -24,6 +24,12 @@ export interface DataTableColumn<T> {
   render?: (row: T) => ReactNode;
   /** The header becomes a sort button (needs `onSortChange` on the table). */
   sortable?: boolean;
+  /**
+   * A secondary column dropped below `md` (phone). Once any column hides (or the table
+   * has a single column), it fits the screen instead of scrolling sideways. Never on the first column (it
+   * carries the row link).
+   */
+  hideOnPhone?: boolean;
 }
 
 /** The table's current sort — controlled; the caller sorts `rows` (or the server does). */
@@ -105,17 +111,24 @@ export function DataTable<T>({
   ref,
 }: DataTableProps<T>) {
   // On a phone the columns keep a readable width and the table scrolls sideways in
-  // its own box instead of squeezing every cell to a word per line.
+  // its own box instead of squeezing every cell to a word per line — unless secondary
+  // columns hide there (`hideOnPhone`) or there is only one, then it fits the screen.
+  const fitsPhone = columns.length === 1 || columns.some((col) => col.hideOnPhone);
+  const phoneHidden = (col: DataTableColumn<T>) => col.hideOnPhone && "max-md:hidden";
   return (
     <div className="max-md:overflow-x-auto">
       <table
-        className="w-full table-fixed border-collapse bg-transparent max-md:min-w-[640px]"
+        className={cn(
+          "w-full table-fixed border-collapse bg-transparent",
+          !fitsPhone && "max-md:min-w-[640px]",
+        )}
         data-testid={DataTableTestId.Root}
         ref={ref}
       >
         <colgroup>
           {columns.map((col) => (
             <col
+              className={phoneHidden(col) || undefined}
               key={col.key}
               style={col.width === "flex" ? undefined : { width: columnWidthPx[col.width] }}
             />
@@ -143,6 +156,7 @@ export function DataTable<T>({
                   className={cn(
                     "px-[14px] py-[8px] text-meta font-medium text-ink-3",
                     alignClass[col.align ?? "left"],
+                    phoneHidden(col),
                   )}
                   data-testid={`${DataTableTestId.HeaderCell}-${col.key}`}
                   key={col.key}
@@ -231,6 +245,7 @@ export function DataTable<T>({
                         "relative min-w-0 px-[14px] py-[10px] text-body text-ink",
                         alignClass[col.align ?? "left"],
                         i === 0 && depth > 0 && depthPad[depth],
+                        phoneHidden(col),
                       )}
                       data-depth={i === 0 && depth > 0 ? depth : undefined}
                       data-testid={`${DataTableTestId.Cell}-${rowKey}-${col.key}`}

@@ -2457,7 +2457,11 @@
       "preview": "Náhled",
       "source": "Zdroj",
       "viewLabel": "Zobrazení výstupu",
-      "lines": "{n, plural, one {# řádek} few {# řádky} other {# řádků}}"
+      "lines": "{n, plural, one {# řádek} few {# řádky} other {# řádků}}",
+      "files": "Soubory",
+      "filesTruncated": "Zobrazeny jsou jen první soubory.",
+      "unreadable": "Tento soubor tady zobrazit nejde",
+      "unreadableHint": "Najdete ho ve složce běhu."
     }
   },
   "gates": {
@@ -3992,7 +3996,8 @@
       "note": "Poznámka",
       "setting": "Nastavení",
       "gate": "Brána",
-      "action": "Akce"
+      "action": "Akce",
+      "zibby": "Zibby"
     },
     "group": {
       "goTo": "Přejít na",
@@ -4009,7 +4014,8 @@
       "automations": "Automatizace",
       "vault": "Mozek",
       "settings": "Nastavení",
-      "gates": "Brány"
+      "gates": "Brány",
+      "zibby": "Zibby"
     },
     "settingsSection": {
       "general": "Obecné",
@@ -4032,7 +4038,8 @@
     "emptyHint": "Zkus kratší výraz nebo jiný název.",
     "hintSelect": "vybrat",
     "hintOpen": "otevřít",
-    "hintClose": "zavřít"
+    "hintClose": "zavřít",
+    "askZibby": "Zeptat se Zibbyho: {query}"
   },
   "registries": {
     "title": "Globální knihovny",

@@ -63,6 +63,12 @@ export interface ChatStore {
   dockOpen: boolean;
   setDockOpen: (open: boolean) => void;
   /**
+   * Text to prefill the composer with on its next mount/open (e.g. the palette's "Ask Zibby").
+   * The overlay takes it once as the draft and clears it — it is never sent on its own.
+   */
+  initialText: string | null;
+  setInitialText: (text: string | null) => void;
+  /**
    * The dock's explicit routing scope. `null` = automatic (the classifier routes).
    * A per-turn `@`-mention in the composer still wins over this for that turn.
    */
@@ -188,6 +194,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [conversationId, setConversationId] = useState<string | null>(readStoredConversationId);
   const [messages, setMessages] = useState<ChatMessageType[]>([]);
   const [dockOpen, setDockOpen] = useState(false);
+  const [initialText, setInitialText] = useState<string | null>(null);
   const [dockTarget, setDockTarget] = useState<TaskTarget | null>(null);
   const [model, setModelState] = useState<ChatModel>(DEFAULT_CHAT_MODEL);
   // A canvas belongs to the conversation it was opened in — switching conversations hides it.
@@ -393,6 +400,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       open,
       dockOpen,
       setDockOpen,
+      initialText,
+      setInitialText,
       dockTarget,
       setDockTarget,
       conversationId,
@@ -436,6 +445,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [
       open,
       dockOpen,
+      initialText,
       dockTarget,
       conversationId,
       ensureConversation,

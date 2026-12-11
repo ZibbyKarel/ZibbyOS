@@ -6,4 +6,6 @@ import { getHooksQueryKey } from "../queries/useHooksQuery";
 export const useUpdateHookMutation = makeInvalidatingMutation(
   apiClient.hooks.updateHook.useMutation,
   getHooksQueryKey,
+  // An idempotent save — the error toast may offer Retry.
+  { retryable: true },
 );

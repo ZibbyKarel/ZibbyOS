@@ -7,6 +7,7 @@ import { DetailScreen, IntegrationDetailScreenTestId } from "./DetailScreen";
 import { IntegrationFormTestId } from "./components/IntegrationFormFields";
 import { TokenExpiryLabelTestId } from "./components/TokenExpiryLabel";
 import { holdToConfirm } from "../../test/holdToConfirm";
+import { DetailLayoutTestId } from "../../components/DetailLayout/DetailLayout";
 
 const push = vi.fn();
 const replace = vi.fn();
@@ -60,6 +61,11 @@ describe("integrations DetailScreen (N4h grammar — closes the series)", () => 
     hooks.setCredentials.mockClear();
     hooks.test.mockClear();
     hooks.integration = { data: INTEGRATION, isPending: false, isError: false, refetch: vi.fn() };
+  });
+
+  it("shows no save indicator for the pristine loaded account", () => {
+    render(<DetailScreen integrationId="team-slack" />);
+    expect(screen.queryByTestId(DetailLayoutTestId.SaveState)).not.toBeInTheDocument();
   });
 
   it("shows the GitHub token expiry under the title", () => {

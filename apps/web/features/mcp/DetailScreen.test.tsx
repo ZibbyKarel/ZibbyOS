@@ -5,6 +5,7 @@ import type { McpServer } from "@zibby/contracts";
 import { DetailScreen, McpDetailScreenTestId } from "./DetailScreen";
 import { McpServerFormTestId } from "./components/McpServerFormFields";
 import { holdToConfirm } from "../../test/holdToConfirm";
+import { DetailLayoutTestId } from "../../components/DetailLayout/DetailLayout";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -44,6 +45,11 @@ describe("mcp DetailScreen (N4e grammar)", () => {
     hooks.del.mockClear();
     hooks.setCredentials.mockClear();
     hooks.server = { data: SERVER, isPending: false, isError: false, refetch: vi.fn() };
+  });
+
+  it("shows no save indicator for the pristine loaded server", () => {
+    render(<DetailScreen serverId="github" />);
+    expect(screen.queryByTestId(DetailLayoutTestId.SaveState)).not.toBeInTheDocument();
   });
 
   it("locks the transport and shows top-right actions by accessible name", () => {

@@ -68,6 +68,7 @@ export function ApprovalsScreen() {
     },
   ];
 
+  // Phone: who, the decision and the request; kind, department, task and time drop out.
   const historyColumns: DataTableColumn<DashboardApproval>[] = [
     {
       key: "id",
@@ -95,6 +96,7 @@ export function ApprovalsScreen() {
     },
     {
       key: "kind",
+      hideOnPhone: true,
       label: t("columns.kind"),
       width: "sm",
       render: (a) => (t.has(`kindName.${a.kind}`) ? t(`kindName.${a.kind}`) : a.kind),
@@ -107,13 +109,21 @@ export function ApprovalsScreen() {
     },
     {
       key: "department",
+      hideOnPhone: true,
       label: t("columns.department"),
       width: "sm",
       render: (a) => a.department ?? EMPTY,
     },
-    { key: "task", label: t("columns.task"), width: "md", render: (a) => a.runId },
+    {
+      key: "task",
+      label: t("columns.task"),
+      width: "md",
+      hideOnPhone: true,
+      render: (a) => a.runId,
+    },
     {
       key: "when",
+      hideOnPhone: true,
       label: t("columns.when"),
       width: "sm",
       render: (a) => (a.decidedAt ? formatWaited(a.decidedAt) : EMPTY),

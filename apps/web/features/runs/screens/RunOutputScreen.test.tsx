@@ -11,16 +11,32 @@ vi.mock("../mutations", () => ({
 }));
 
 const { hooks } = vi.hoisted(() => ({
-  hooks: { run: undefined as RunView | undefined, content: "" },
+  hooks: {
+    run: undefined as RunView | undefined,
+    content: "",
+    files: [] as { path: string; kind: "file" | "dir"; size: number; modifiedAt: string }[],
+    artifacts: {} as Record<string, string>,
+  },
 }));
 vi.mock("../queries/useTaskRunQuery", () => ({
   useTaskRunQuery: () => ({ data: hooks.run, isPending: false, isError: false, refetch: vi.fn() }),
 }));
 vi.mock("../queries/useRunArtifactQuery", () => ({
-  useRunArtifactQuery: (_runId: string, _name: string, enabled: boolean) => ({
-    data: enabled ? { content: hooks.content } : undefined,
-    isPending: false,
-    isLoading: false,
+  useRunArtifactQuery: (_runId: string, name: string, enabled: boolean) => {
+    const content = hooks.artifacts[name] ?? hooks.content;
+    // A name outside `artifacts` (when any are set) 404s like an off-allowlist artifact.
+    const missing = Object.keys(hooks.artifacts).length > 0 && !(name in hooks.artifacts);
+    return {
+      data: enabled && !missing ? { content } : undefined,
+      isPending: false,
+      isLoading: false,
+      isError: enabled && missing,
+    };
+  },
+}));
+vi.mock("../queries/useTaskRunFilesQuery", () => ({
+  useTaskRunFilesQuery: (_runId: string, enabled: boolean) => ({
+    data: enabled ? { entries: hooks.files, truncated: false } : undefined,
   }),
 }));
 
@@ -34,7 +50,18 @@ const workflowRun = (outputArtifactName: string) =>
     outputArtifactName,
   }) as RunView;
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  hooks.files = [];
+  hooks.artifacts = {};
+});
+
+const file = (path: string, size = 10) => ({
+  path,
+  kind: "file" as const,
+  size,
+  modifiedAt: "2026-12-01T10:00:00Z",
+});
 
 describe("RunOutputScreen", () => {
   it("switches a Markdown output between preview and line-numbered source", async () => {
@@ -65,5 +92,36 @@ describe("RunOutputScreen", () => {
     expect(click).toHaveBeenCalledTimes(1);
     expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe("out.ts");
     expect(revoke).toHaveBeenCalledWith("blob:x");
+  });
+
+  it("lists the run's files, marks its output and shows a picked file on the right", async () => {
+    hooks.run = workflowRun("report.md");
+    hooks.files = [
+      file("output/report.md"),
+      file("02-plan/plan.md", 2048),
+      file("book/cover.png"),
+      file("notes/data.csv"),
+    ];
+    hooks.artifacts = { "report.md": "# Report", "plan.md": "# The plan" };
+    render(<RunOutputScreen runId="r_1" />);
+    const list = screen.getByTestId(RunOutputScreenTestId.Files);
+    expect(list).toHaveTextContent("2.0 KB");
+    expect(screen.getByRole("heading", { name: "Report" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId(`${RunOutputScreenTestId.File}-02-plan/plan.md`));
+    expect(screen.getByRole("heading", { name: "The plan" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId(`${RunOutputScreenTestId.File}-book/cover.png`));
+    expect(screen.getByTestId(RunOutputScreenTestId.Preview)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId(`${RunOutputScreenTestId.File}-notes/data.csv`));
+    expect(screen.getByTestId(RunOutputScreenTestId.Unreadable)).toBeInTheDocument();
+  });
+
+  it("shows no file list for an agent run", () => {
+    hooks.run = { ...workflowRun("x.md"), kind: "agent" } as RunView;
+    hooks.files = [file("a.md")];
+    render(<RunOutputScreen runId="r_1" />);
+    expect(screen.queryByTestId(RunOutputScreenTestId.Files)).not.toBeInTheDocument();
   });
 });

@@ -1060,6 +1060,22 @@ describe("ZibbyHost — composer & voice", () => {
     expect(screen.getByTestId(ChatMessageTestId.Meta)).toHaveTextContent(/^přepis · /);
   });
 
+  it("a store prefill (palette 'Ask Zibby') lands in the composer once, is cleared and never sent", async () => {
+    renderHost();
+    act(() => {
+      chat.setInitialText("why is ci red");
+      chat.open();
+    });
+    await screen.findByTestId(ZibbyOverlayTestId.Root);
+    await waitFor(() =>
+      expect(screen.getByTestId("stub-injected-text")).toHaveTextContent("why is ci red"),
+    );
+    expect(chat.initialText).toBeNull();
+    expect(engine.send).not.toHaveBeenCalled();
+    act(() => composerProps?.onInjectedTextConsumed?.());
+    expect(screen.getByTestId("stub-injected-text")).toHaveTextContent("");
+  });
+
   it("focuses the composer input every time the overlay opens", async () => {
     const user = userEvent.setup();
     renderHost();

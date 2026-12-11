@@ -11,7 +11,11 @@ import { InstanceAuthGate, relockOnInstanceTokenError } from "../features/instan
 import { BootSplash } from "../components/layout/BootSplash/BootSplash";
 import { BrandFavicon } from "../features/brand/BrandFavicon";
 import { Toaster } from "../components/Toaster/Toaster";
-import { emitMutationError, isInlineErrorMutation } from "../components/Toaster/toastBus";
+import {
+  emitMutationError,
+  isInlineErrorMutation,
+  mutationRetry,
+} from "../components/Toaster/toastBus";
 
 /** `AppearanceProvider` fed the operator's density from the system config. Undefined
  *  until it loads, so `ThemeScript`'s cached value stays on screen meanwhile. */
@@ -38,10 +42,11 @@ export function Providers({ children }: { children: ReactNode }) {
         onError: (error, query) => relockOnInstanceTokenError(queryClient, error, query.queryKey),
       }),
       mutationCache: new MutationCache({
-        onError: (error, _variables, _context, mutation) => {
+        onError: (error, variables, _context, mutation) => {
           relockOnInstanceTokenError(queryClient, error);
           if (isInlineErrorMutation(mutation)) return;
-          emitMutationError(error);
+          // Retry only for a mutation that opts in with `meta: { retryable: true }`.
+          emitMutationError(error, mutationRetry(error, variables, mutation));
         },
       }),
     });

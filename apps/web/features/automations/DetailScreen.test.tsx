@@ -9,6 +9,7 @@ import { AutomationFiresTestId } from "./components/AutomationFires";
 import { AutomationDetailScreenTestId, DetailScreen } from "./DetailScreen";
 import { MarkdownEditorTestId } from "@zibby/design-system";
 import { holdToConfirm } from "../../test/holdToConfirm";
+import { DetailLayoutTestId } from "../../components/DetailLayout/DetailLayout";
 
 /** The Run button opens the shared new-task sheet, so every render needs its provider. */
 const render = (ui: ReactElement) => renderWithProviders(<NewTaskProvider>{ui}</NewTaskProvider>);
@@ -93,6 +94,11 @@ describe("automations DetailScreen (N4f grammar)", () => {
     });
   });
 
+  it("shows no save indicator for the pristine loaded legacy automation", () => {
+    render(<DetailScreen automationId="on-file" />);
+    expect(screen.queryByTestId(DetailLayoutTestId.SaveState)).not.toBeInTheDocument();
+  });
+
   it("renders the fire history panel below the editor (todo-4)", () => {
     render(<DetailScreen automationId="on-file" />);
     expect(screen.getByTestId(AutomationFiresTestId.List)).toBeInTheDocument();
@@ -158,6 +164,11 @@ describe("automations DetailScreen (N4f grammar)", () => {
         isError: false,
         refetch: vi.fn(),
       };
+    });
+
+    it("shows no save indicator for the pristine loaded task automation", () => {
+      render(<DetailScreen automationId="check-prs" />);
+      expect(screen.queryByTestId(DetailLayoutTestId.SaveState)).not.toBeInTheDocument();
     });
 
     it("seeds the Markdown editor with the stored text", () => {

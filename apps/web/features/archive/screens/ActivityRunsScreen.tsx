@@ -164,6 +164,7 @@ export function ActivityRunsScreen() {
   const isPending = itemsPending || countsPending;
   const isError = itemsError || countsError;
 
+  // Phone: the task and its state; processor, start, duration and cost drop out.
   const columns: DataTableColumn<RunView>[] = [
     {
       key: "title",
@@ -188,6 +189,7 @@ export function ActivityRunsScreen() {
     },
     {
       key: "processor",
+      hideOnPhone: true,
       label: t("column.processor"),
       width: "lg",
       render: (row) => (
@@ -220,6 +222,7 @@ export function ActivityRunsScreen() {
     },
     {
       key: "started",
+      hideOnPhone: true,
       label: t("column.started"),
       width: "sm",
       align: "right",
@@ -232,6 +235,7 @@ export function ActivityRunsScreen() {
     },
     {
       key: "duration",
+      hideOnPhone: true,
       label: t("column.duration"),
       width: "sm",
       align: "right",
@@ -244,6 +248,7 @@ export function ActivityRunsScreen() {
     },
     {
       key: "cost",
+      hideOnPhone: true,
       label: t("column.cost"),
       width: "sm",
       align: "right",
@@ -261,7 +266,7 @@ export function ActivityRunsScreen() {
       <Stack gap="200">
         <Stack wrap align="center" direction="row" gap="150" justify="between">
           <Typography type="h1">{t("title")}</Typography>
-          <Container shrink={false} width="320px">
+          <Container maxWidth="100%" shrink={false} width="320px">
             <SearchInput
               ariaLabel={t("searchAriaLabel")}
               count={archivedTotal}

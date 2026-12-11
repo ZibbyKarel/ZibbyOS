@@ -196,6 +196,8 @@ export function ZibbyHost() {
     openCompose,
     closeCompose,
     setCanvasMode,
+    initialText,
+    setInitialText,
   } = useChat();
 
   // ---- overlay state --------------------------------------------------------------------
@@ -313,6 +315,16 @@ export function ZibbyHost() {
   const onCanvasPrefill = useCallback((text: string) => {
     setInjectedText((prev) => (prev ? `${prev}\n\n${text}` : text));
   }, []);
+  // A store prefill (the palette's "Ask Zibby"): taken once into the composer as its draft and
+  // cleared — never sent. Waits for the overlay to be up, since the composer unmounts when closed
+  // and only applies injected text that arrives after its mount.
+  useEffect(() => {
+    if (!initialText || phase === "closed") return;
+    // A one-shot handoff from the chat store (another component's state), not derived state.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setInjectedText((prev) => (prev ? `${prev}\n\n${initialText}` : initialText));
+    setInitialText(null);
+  }, [initialText, phase, setInitialText]);
   /** An approved `propose`: sent as the operator's own typed message. */
   const onCanvasSend = useCallback(
     (text: string) => sendMessage(text, undefined, undefined, "typed"),

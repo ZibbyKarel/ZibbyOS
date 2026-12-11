@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { Button, Panel, Stack, StatusDot, Tag, Typography } from "@zibby/design-system";
 import { DetailLayout } from "../../components/DetailLayout/DetailLayout";
+import { useDetailSaveState } from "../../components/DetailLayout/saveState";
 import {
   RegistryConnectedPanel,
   RegistryOriginPanel,
@@ -59,11 +60,16 @@ function McpServerEditor({ server }: { server: McpServer }) {
 
   const name = server.name ?? server.id;
 
+  // The fresh token is part of "unsaved" (kept in memory only, never rendered).
+  const draft = { patch: form.buildPatch(), token: form.newAuthToken() };
+  const { saveState, markSaved } = useDetailSaveState(draft, updateServer.isPending);
+
   const save = () => {
     updateServer.mutate(
-      { params: { id: server.id }, body: form.buildPatch() },
+      { params: { id: server.id }, body: draft.patch },
       {
         onSuccess: () => {
+          markSaved(draft);
           const token = form.newAuthToken();
           if (token)
             setCredentials.mutate({ params: { id: server.id }, body: { authToken: token } });
@@ -106,6 +112,7 @@ function McpServerEditor({ server }: { server: McpServer }) {
         description={server.desc}
         eyebrow={t("registries.detail.eyebrowMcp", { transport: server.type })}
         icon="server"
+        saveState={saveState}
         side={
           <>
             <RegistryConnectedPanel id={server.id} kind="mcp" />

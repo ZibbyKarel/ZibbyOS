@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { previewFiles, previewKind, runAndChildIds } from "./runFilePreview";
+import { pickRunOutput, previewFiles, previewKind, runAndChildIds } from "./runFilePreview";
 
 describe("previewKind", () => {
   it("detects the kind by extension, case-insensitively", () => {
@@ -44,5 +44,30 @@ describe("runAndChildIds", () => {
         pendingBranches: { branches: [{ childRunId: "c" }, {}] },
       }),
     ).toEqual(["p", "a", "b", "c"]);
+  });
+});
+
+describe("pickRunOutput", () => {
+  const files = [{ path: "out/report.md" }, { path: "a/plan.md" }, { path: "b/plan.md" }];
+  it("keeps the default view for no pick or the run's own output file", () => {
+    expect(pickRunOutput(null, files, "report.md")).toEqual({ kind: "default" });
+    expect(pickRunOutput("out/report.md", files, "report.md")).toEqual({ kind: "default" });
+  });
+  it("previews media through the file route", () => {
+    expect(pickRunOutput("x/cover.PNG", files, undefined)).toEqual({
+      kind: "preview",
+      preview: "image",
+      path: "x/cover.PNG",
+    });
+  });
+  it("reads a unique text file by its bare name; an ambiguous one is unreadable", () => {
+    expect(pickRunOutput("x/notes.md", [...files, { path: "x/notes.md" }], undefined)).toEqual({
+      kind: "artifact",
+      name: "notes.md",
+    });
+    expect(pickRunOutput("a/plan.md", files, undefined)).toEqual({
+      kind: "unreadable",
+      path: "a/plan.md",
+    });
   });
 });

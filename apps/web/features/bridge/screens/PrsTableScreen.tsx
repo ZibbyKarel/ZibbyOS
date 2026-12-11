@@ -66,6 +66,7 @@ export function PrsTableScreen() {
     };
   }, [prsQuery.data, filters, now]);
 
+  // Phone: the PR and its CI state; author, review, threads and age drop out.
   const columns: DataTableColumn<FlatPr>[] = [
     {
       key: "pr",
@@ -89,6 +90,7 @@ export function PrsTableScreen() {
     },
     {
       key: "author",
+      hideOnPhone: true,
       label: t("column.author"),
       width: "lg",
       render: ({ row }) => (
@@ -115,6 +117,7 @@ export function PrsTableScreen() {
     },
     {
       key: "review",
+      hideOnPhone: true,
       label: t("column.review"),
       width: "xl",
       render: ({ row }) => (
@@ -128,6 +131,7 @@ export function PrsTableScreen() {
     },
     {
       key: "conversations",
+      hideOnPhone: true,
       label: t("column.conversations"),
       width: "sm",
       align: "right",
@@ -139,6 +143,7 @@ export function PrsTableScreen() {
     },
     {
       key: "updated",
+      hideOnPhone: true,
       label: t("column.updated"),
       width: "sm",
       align: "right",

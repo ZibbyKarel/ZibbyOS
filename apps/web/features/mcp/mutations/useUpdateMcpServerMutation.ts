@@ -6,4 +6,6 @@ import { getMcpServersQueryKey } from "../queries/useMcpServersQuery";
 export const useUpdateMcpServerMutation = makeInvalidatingMutation(
   apiClient.mcpServers.updateMcpServer.useMutation,
   getMcpServersQueryKey,
+  // An idempotent save — the error toast may offer Retry.
+  { retryable: true },
 );

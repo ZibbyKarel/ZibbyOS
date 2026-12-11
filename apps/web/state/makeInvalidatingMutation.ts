@@ -1,7 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 
-/** A ts-rest route mutation hook narrowed to the one option we set: `onSuccess`. */
-type RouteUseMutation<TResult> = (options: { onSuccess: () => void }) => TResult;
+/** A ts-rest route mutation hook narrowed to the options we set: `onSuccess` and `meta`. */
+type RouteUseMutation<TResult> = (options: {
+  onSuccess: () => void;
+  meta?: Record<string, unknown>;
+}) => TResult;
 
 /**
  * Build a mutation hook whose only success side effect is invalidating one
@@ -24,10 +27,13 @@ type RouteUseMutation<TResult> = (options: { onSuccess: () => void }) => TResult
 export function makeInvalidatingMutation<TResult>(
   useRouteMutation: RouteUseMutation<TResult>,
   getKey: () => readonly unknown[],
+  /** Passed through to `useMutation` — e.g. `{ retryable: true }` for an idempotent save. */
+  meta?: Record<string, unknown>,
 ): () => TResult {
   return function useInvalidatingMutation(): TResult {
     const queryClient = useQueryClient();
     return useRouteMutation({
+      meta,
       onSuccess: () => {
         void queryClient.invalidateQueries({ queryKey: getKey() });
       },

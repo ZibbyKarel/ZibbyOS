@@ -1,4 +1,5 @@
 import { API_URL } from "../../state/api";
+import { fileName } from "../files/fileUrl";
 
 export type PreviewKind = "image" | "pdf" | "model";
 
@@ -68,4 +69,40 @@ export function previewFiles(
     }
   }
   return out;
+}
+
+/** A file size for a listing row (`2.4 KB`). */
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * What the output page shows for a file picked from the run's listing:
+ * - `default` — nothing picked, or the run's own output file: the page's usual content;
+ * - `preview` — an image / PDF / 3D model, streamed by the run file route;
+ * - `artifact` — a text file read through the artifact route, which takes a bare,
+ *   allowlisted name (it may still 404 → shown as unreadable); a name that occurs in
+ *   several phase folders is ambiguous there, so it counts as unreadable up front;
+ * - `unreadable` — no route serves it; the run folder has it.
+ */
+export type RunOutputPick =
+  | { kind: "default" }
+  | { kind: "preview"; preview: PreviewKind; path: string }
+  | { kind: "artifact"; name: string }
+  | { kind: "unreadable"; path: string };
+
+export function pickRunOutput(
+  selected: string | null,
+  files: readonly { path: string }[],
+  outputName: string | undefined,
+): RunOutputPick {
+  if (!selected) return { kind: "default" };
+  const name = fileName(selected);
+  if (name === outputName) return { kind: "default" };
+  const preview = previewKind(selected);
+  if (preview) return { kind: "preview", preview, path: selected };
+  const unique = files.filter((f) => fileName(f.path) === name).length === 1;
+  return unique ? { kind: "artifact", name } : { kind: "unreadable", path: selected };
 }

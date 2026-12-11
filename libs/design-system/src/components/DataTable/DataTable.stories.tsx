@@ -63,3 +63,16 @@ export const SortableAndNested: Story = {
     </div>
   ),
 };
+
+/** On a phone (below `md`) the code and status columns drop out and the task fits the screen. */
+export const PhoneHiddenColumns: Story = {
+  render: () => (
+    <div className="max-w-3xl p-8">
+      <DataTable
+        columns={COLUMNS.map((c) => ({ ...c, hideOnPhone: c.key !== "name" }))}
+        getRowKey={(r) => r.id}
+        rows={ROWS}
+      />
+    </div>
+  ),
+};

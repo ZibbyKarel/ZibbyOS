@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { Button, Panel, Stack, StatusDot, Tag, Typography } from "@zibby/design-system";
 import { DetailLayout } from "../../components/DetailLayout/DetailLayout";
+import { useDetailSaveState } from "../../components/DetailLayout/saveState";
 import {
   RegistryConnectedPanel,
   RegistryOriginPanel,
@@ -52,6 +53,8 @@ function HookEditor({ hook }: { hook: Hook }) {
   const form = useHookFormState(hook);
 
   const name = hook.name ?? hook.id;
+  const patch = form.buildPatch();
+  const { saveState, markSaved } = useDetailSaveState(patch, updateHook.isPending);
 
   return (
     <>
@@ -74,7 +77,10 @@ function HookEditor({ hook }: { hook: Hook }) {
               intent="primary"
               loading={updateHook.isPending}
               onClick={() =>
-                updateHook.mutate({ params: { id: hook.id }, body: form.buildPatch() })
+                updateHook.mutate(
+                  { params: { id: hook.id }, body: patch },
+                  { onSuccess: () => markSaved(patch) },
+                )
               }
               size="sm"
             >
@@ -89,6 +95,7 @@ function HookEditor({ hook }: { hook: Hook }) {
         description={hook.desc}
         eyebrow={t("registries.detail.eyebrowHook", { event: hook.event })}
         icon="bolt"
+        saveState={saveState}
         side={
           <>
             <RegistryConnectedPanel id={hook.id} kind="hooks" />

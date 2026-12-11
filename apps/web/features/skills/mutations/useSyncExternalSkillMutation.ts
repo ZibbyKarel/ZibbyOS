@@ -10,6 +10,8 @@ import { getSkillsQueryKey } from "../queries/useSkillsQuery";
 export function useSyncExternalSkillMutation() {
   const qc = useQueryClient();
   return apiClient.externalSkills.syncExternalSkill.useMutation({
+    // An idempotent write — the error toast may offer Retry (same variables).
+    meta: { retryable: true },
     onSettled: () => void qc.invalidateQueries({ queryKey: getSkillsQueryKey() }),
   });
 }

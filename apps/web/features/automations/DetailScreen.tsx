@@ -19,6 +19,7 @@ import {
   Typography,
 } from "@zibby/design-system";
 import { DetailLayout } from "../../components/DetailLayout/DetailLayout";
+import { useDetailSaveState } from "../../components/DetailLayout/saveState";
 import { SCHEDULE_TIME_ZONE, nextRuns, relativeLabel } from "./schedule";
 import { useNow } from "../../hooks/useNow";
 import { useCronLabel } from "./useCronLabel";
@@ -145,35 +146,33 @@ function AutomationEditor({ automation }: { automation: Automation }) {
   // System AND the legacy schedule-only fallback both persist ONLY the trigger —
   // the target/name (system: server-owned; legacy: no picker to edit it with) never
   // moves through this path.
-  const saveSchedule = () => {
-    updateAutomation.mutate({
-      params: { id: automation.id },
-      body: {
-        trigger: form.buildTrigger(),
-        // A system automation's name/description are server-owned (the server 409s a change).
-        ...(isSystem ? {} : { name: nameDraft.trim(), description: descriptionDraft.trim() }),
-        ...engineBody,
-      },
-    });
+  const scheduleBody = {
+    trigger: form.buildTrigger(),
+    // A system automation's name/description are server-owned (the server 409s a change).
+    ...(isSystem ? {} : { name: nameDraft.trim(), description: descriptionDraft.trim() }),
+    ...engineBody,
   };
-
-  // The `task` automation's own save path: the instruction is edited as Markdown,
+  // The `task` automation's own save body: the instruction is edited as Markdown,
   // and the stored routing target + attachments are preserved as-is.
-  const saveTask = () => {
-    if (target.type !== "task") return;
-    updateAutomation.mutate({
-      params: { id: automation.id },
-      body: {
-        trigger: form.buildTrigger(),
-        name: nameDraft.trim(),
-        description: descriptionDraft.trim(),
-        target: { ...target, text: taskText.trim() },
-        enabled: automation.enabled,
-        approval: form.buildApproval(),
-        ...engineBody,
-      },
-    });
-  };
+  const taskBody =
+    target.type === "task"
+      ? {
+          trigger: form.buildTrigger(),
+          name: nameDraft.trim(),
+          description: descriptionDraft.trim(),
+          target: { ...target, text: taskText.trim() },
+          enabled: automation.enabled,
+          approval: form.buildApproval(),
+          ...engineBody,
+        }
+      : undefined;
+  const body = taskBody ?? scheduleBody;
+  const { saveState, markSaved } = useDetailSaveState(body, updateAutomation.isPending);
+  const save = () =>
+    updateAutomation.mutate(
+      { params: { id: automation.id }, body },
+      { onSuccess: () => markSaved(body) },
+    );
 
   const triggerKind =
     automation.trigger.type === "cron"
@@ -239,7 +238,7 @@ function AutomationEditor({ automation }: { automation: Automation }) {
               icon="check"
               intent="primary"
               loading={updateAutomation.isPending}
-              onClick={isTask ? saveTask : saveSchedule}
+              onClick={save}
               size="sm"
             >
               {t("save")}
@@ -260,6 +259,7 @@ function AutomationEditor({ automation }: { automation: Automation }) {
             />
           </EngineBadge>
         }
+        saveState={saveState}
         side={
           !isSystem ? (
             <Panel header={t("detailsPanel")} padding="200">

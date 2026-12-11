@@ -73,11 +73,29 @@ export function isInlineErrorMutation(mutation: MutationMetaCarrier | undefined)
   return mutation?.options.meta?.inlineError === true;
 }
 
+/**
+ * The toast's Retry for a failed write, or `undefined`. Opt-in only — a mutation
+ * sets `meta: { retryable: true }` (idempotent, non-destructive saves and syncs;
+ * never delete / approve / reject / merge / release / send). A 401 on a guarded
+ * write gets no Retry: it fails the same way until the operator token is set.
+ * A retry that fails again lands in `MutationCache.onError` and toasts anew.
+ */
+export function mutationRetry<V>(
+  error: unknown,
+  variables: V,
+  mutation: (MutationMetaCarrier & { execute: (variables: V) => Promise<unknown> }) | undefined,
+): (() => void) | undefined {
+  if (!mutation || mutation.options.meta?.retryable !== true) return undefined;
+  if (isOperatorTokenError(error)) return undefined;
+  return () => void mutation.execute(variables).catch(() => undefined);
+}
+
 /** `MutationCache.onError`: every failed write toasts; a 401 gets the operator-token copy. */
-export function emitMutationError(error: unknown): void {
+export function emitMutationError(error: unknown, retry?: () => void): void {
   toastBus.emit({
     operatorToken: isOperatorTokenError(error),
     errorTraceId: serverErrorTraceId(error),
+    retry,
   });
 }
 

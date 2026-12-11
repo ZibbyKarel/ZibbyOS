@@ -158,4 +158,26 @@ describe("DataTable", () => {
     expect(links[0]).toHaveAttribute("href", "/tasks/r1");
     expect(screen.getByTestId(`${DataTableTestId.Row}-r1`)).not.toHaveAttribute("role", "button");
   });
+
+  it("hideOnPhone drops a column's header and cells below md and lets the table fit the phone", () => {
+    const columns: DataTableColumn<Row>[] = [
+      { key: "name", label: "Name", width: "flex" },
+      { key: "status", label: "Status", width: "sm", hideOnPhone: true },
+    ];
+    render(<DataTable columns={columns} getRowKey={(r) => r.id} rows={ROWS} />);
+    expect(screen.getByTestId(`${DataTableTestId.HeaderCell}-status`)).toHaveClass("max-md:hidden");
+    expect(screen.getByTestId(`${DataTableTestId.Cell}-r1-status`)).toHaveClass("max-md:hidden");
+    expect(screen.getByTestId(`${DataTableTestId.Cell}-r1-name`)).not.toHaveClass("max-md:hidden");
+    expect(screen.getByTestId(DataTableTestId.Root)).not.toHaveClass("max-md:min-w-[640px]");
+  });
+
+  it("keeps the sideways-scrolling phone width when no column hides", () => {
+    render(<DataTable columns={COLUMNS} getRowKey={(r) => r.id} rows={ROWS} />);
+    expect(screen.getByTestId(DataTableTestId.Root)).toHaveClass("max-md:min-w-[640px]");
+  });
+
+  it("a single-column table fits the phone", () => {
+    render(<DataTable columns={COLUMNS.slice(0, 1)} getRowKey={(r) => r.id} rows={ROWS} />);
+    expect(screen.getByTestId(DataTableTestId.Root)).not.toHaveClass("max-md:min-w-[640px]");
+  });
 });

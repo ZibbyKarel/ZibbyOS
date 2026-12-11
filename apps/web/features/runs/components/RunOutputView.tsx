@@ -20,6 +20,7 @@ import { useTaskRunChangesQuery } from "../queries/useTaskRunChangesQuery";
 import { useTaskRunFilesQuery } from "../queries/useTaskRunFilesQuery";
 import { type RunView, isMarkdownFilename, runOutputHref, runTitle } from "../run";
 import { MODE_TONE, type RunMode } from "../runDetailModel";
+import { formatBytes } from "../runFilePreview";
 import { parseRunSummary } from "../runSummary";
 import { RunOutcomeBadge } from "./RunOutcomeBadge";
 
@@ -287,10 +288,4 @@ export function RunOutputView({ run, mode, onOpenFolder, onContinueTask }: RunOu
       )}
     </Stack>
   );
-}
-
-function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }

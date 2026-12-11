@@ -18,8 +18,11 @@ const { hooks } = vi.hoisted(() => ({
     theme: "light" as "light" | "dark" | "system",
     resolved: "light" as "light" | "dark",
     setTheme: vi.fn(),
+    chat: { open: vi.fn(), setInitialText: vi.fn() },
   },
 }));
+
+vi.mock("../../chat", () => ({ useOptionalChat: () => hooks.chat }));
 
 vi.mock("../../approvals", () => ({
   useApprovalsQuery: () => ({ data: hooks.approvals }),
@@ -160,5 +163,30 @@ describe("CommandPaletteHost", () => {
 
     expect(onOpenApproval).toHaveBeenCalledWith("risky");
     expect(hooks.approve).not.toHaveBeenCalled();
+  });
+
+  it("'Ask Zibby' is the only row when nothing matches and only prefills the chat", async () => {
+    hooks.chat.open.mockClear();
+    hooks.chat.setInitialText.mockClear();
+    const user = userEvent.setup();
+    renderWithProviders(<Harness open />);
+    expect(screen.queryByTestId(`${CommandPaletteTestId.Item}-ask-zibby`)).not.toBeInTheDocument();
+
+    await user.type(screen.getByTestId(CommandPaletteTestId.Input), "why is ci red");
+    const items = screen.getAllByTestId(new RegExp(`^${CommandPaletteTestId.Item}-`));
+    expect(items).toHaveLength(1);
+    expect(items[0]).toHaveTextContent("Zeptat se Zibbyho: why is ci red");
+
+    await user.click(items[0]!);
+    expect(hooks.chat.setInitialText).toHaveBeenCalledWith("why is ci red");
+    expect(hooks.chat.open).toHaveBeenCalledWith();
+  });
+
+  it("'Ask Zibby' trails the matches as the last row", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<Harness open />);
+    await user.type(screen.getByTestId(CommandPaletteTestId.Input), "alice");
+    const items = screen.getAllByTestId(new RegExp(`^${CommandPaletteTestId.Item}-`));
+    expect(items.at(-1)).toHaveAttribute("data-testid", `${CommandPaletteTestId.Item}-ask-zibby`);
   });
 });

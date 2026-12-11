@@ -5,6 +5,7 @@ import type { Hook } from "@zibby/contracts";
 import { DetailScreen, HookDetailScreenTestId } from "./DetailScreen";
 import { HookFormTestId } from "./components/HookFormFields";
 import { holdToConfirm } from "../../test/holdToConfirm";
+import { DetailLayoutTestId } from "../../components/DetailLayout/DetailLayout";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -62,7 +63,20 @@ describe("hooks DetailScreen (N4e grammar)", () => {
         params: { id: "audit-log" },
         body: expect.objectContaining({ command: "./v2.sh", event: "PreToolUse", timeout: 30 }),
       }),
+      expect.anything(),
     );
+  });
+
+  it("shows Unsaved after an edit and Saved once the save succeeds", async () => {
+    hooks.update.mockImplementationOnce((_args, opts?: { onSuccess?: () => void }) =>
+      opts?.onSuccess?.(),
+    );
+    render(<DetailScreen hookId="audit-log" />);
+    expect(screen.queryByTestId(DetailLayoutTestId.SaveState)).not.toBeInTheDocument();
+    await userEvent.type(screen.getByTestId(HookFormTestId.Command), "x");
+    expect(screen.getByTestId(DetailLayoutTestId.SaveState)).toHaveTextContent("Neuložené změny");
+    await userEvent.click(screen.getByTestId(HookDetailScreenTestId.Save));
+    expect(screen.getByTestId(DetailLayoutTestId.SaveState)).toHaveTextContent("Uloženo");
   });
 
   it("Delete asks in a CONFIRM dialog, then deletes and navigates back to /hooks", async () => {

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { Alert, Button, Panel, SelectField, Tag } from "@zibby/design-system";
 import { DetailLayout } from "../../components/DetailLayout/DetailLayout";
+import { useDetailSaveState } from "../../components/DetailLayout/saveState";
 import { ConfirmDeleteDialog } from "../../components/ConfirmDeleteDialog/ConfirmDeleteDialog";
 import type { Integration } from "@zibby/contracts";
 import { QueryError } from "../../components/LoadError/QueryError";
@@ -81,11 +82,16 @@ function IntegrationEditor({ integration }: { integration: Integration }) {
       },
     );
 
+  // The fresh secret is part of "unsaved" (kept in memory only, never rendered).
+  const draft = { patch: form.buildPatch(), secret: form.newSecret() };
+  const { saveState, markSaved } = useDetailSaveState(draft, updateIntegration.isPending);
+
   const save = () => {
     updateIntegration.mutate(
-      { params: { id: integration.id }, body: form.buildPatch() },
+      { params: { id: integration.id }, body: draft.patch },
       {
         onSuccess: () => {
+          markSaved(draft);
           const secret = form.newSecret();
           if (secret) {
             setCredentials.mutate({
@@ -158,6 +164,7 @@ function IntegrationEditor({ integration }: { integration: Integration }) {
         ]}
         eyebrow={t("integrations.detailHero.eyebrow", { kind: integration.kind })}
         icon="plug"
+        saveState={saveState}
         side={
           <Panel header={t("integrations.detailHero.ownerPanel")} padding="200">
             <SelectField
