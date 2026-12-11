@@ -521,9 +521,6 @@ export type {
 export { OptionToggle, OptionToggleTestId } from "./components/OptionToggle/OptionToggle";
 export type { OptionToggleOption, OptionToggleProps } from "./components/OptionToggle/OptionToggle";
 
-export { BudgetMeter, BudgetMeterTestId } from "./components/BudgetMeter/BudgetMeter";
-export type { BudgetMeterProps } from "./components/BudgetMeter/BudgetMeter";
-
 export { LimitBar, LimitBarTestId } from "./components/LimitBar/LimitBar";
 export type { LimitBarProps } from "./components/LimitBar/LimitBar";
 export { UsagePanel, UsagePanelTestId } from "./components/UsagePanel/UsagePanel";

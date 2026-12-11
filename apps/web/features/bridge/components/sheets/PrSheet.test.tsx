@@ -63,6 +63,7 @@ vi.mock("../../../inbox/queries", () => ({
   useInboxItemsQuery: () => ({ data: { items: hooks.items, epics: [] } }),
   useInboxPrsQuery: () => ({ data: { prs: hooks.prs, errors: [] } }),
   useInboxPrThreadsQuery: () => ({ data: hooks.threads }),
+  useInboxPrConversationQuery: () => ({ data: undefined }),
   useInboxPrReviewersQuery: () => ({ data: hooks.reviewers }),
   useInboxPrDiffQuery: () => ({
     data: { diff: hooks.diff, truncated: false },
@@ -436,7 +437,7 @@ describe("PrSheet content", () => {
   it("drops the Issue column when no issue is linked", () => {
     show(pr(33, {}));
     expect(screen.queryByTestId(`${MetricStripTestId.Item}-issue`)).toBeNull();
-    expect(screen.getByTestId(MetricStripTestId.Root)).toHaveClass("grid-cols-4");
+    expect(screen.getByTestId(`${MetricStripTestId.Item}-project`)).toBeInTheDocument();
   });
 
   it("shows review state and checks with status icons", () => {

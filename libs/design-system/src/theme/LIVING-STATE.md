@@ -127,9 +127,7 @@ gets a `--gw` glow (`8px` dark, `0px` light — nothing glows in light, DS.md §
 
 `LivingGlow`, `Card living/edge/corners`, `Corners` and `Panel tone/live` were removed in
 the 2026-12 design audit: no glow, stripes or corner brackets. Live state is a round
-`StatusDot pulse` / `StatePill`; "waiting for you" is an `Alert` banner. The
-`v-glow-idle` / `v-glow-hot` keyframes are still in `globals.css` but have no consumer
-left (ponytail: drop them in the next CSS cleanup).
+`StatusDot pulse` / `StatePill`; "waiting for you" is an `Alert` banner.
 
 ---
 

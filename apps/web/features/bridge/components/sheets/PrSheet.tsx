@@ -45,6 +45,7 @@ import {
 import { PrReviewButton } from "../../../inbox/components/PrReviewButton";
 import {
   chainKey,
+  issueHref,
   itemKey,
   linkedPrOf,
   prBaseLabel,
@@ -52,7 +53,6 @@ import {
   prListHref,
 } from "../../../inbox/inbox";
 import { sourceIcon } from "../../../integrations/kindIcon";
-import { issueHref } from "../../../inbox/components/IssueRow";
 import { isFix, isFixCi, isMine } from "../../../inbox/state/prActions";
 import { EntityRunList, prRunTone } from "../../../runs/components/EntityRunList";
 import { prChatAbout } from "../../../inbox/prChatAbout";

@@ -953,51 +953,6 @@
   }
 }
 
-/* Living glow — tone-parametrized via `--living-color` (defaults to accent, so
- * existing accent-only callers are unchanged). `LivingGlow` sets `--living-color`
- * from a StateTone; both the HUD (Card/HudPanel) and Chat-UI reuse these.
- *
- * Blur radii are expressed as a multiple of `--gw` (DS.md §2.3's glow-radius
- * token: 0px light / 8px dark), not hardcoded px — the canon requires that
- * "in the light theme nothing glows at all" (DS.md §1.2), and a fixed px blur
- * would keep glowing in light regardless of theme. Multipliers reproduce the
- * original dark-theme (`--gw: 8px`) magnitudes exactly. */
-@keyframes v-glow-idle {
-  0%,
-  100% {
-    box-shadow:
-      0 0 calc(var(--gw) * 4.75)
-        color-mix(in srgb, var(--living-color, var(--color-accent)) 12%, transparent),
-      0 0 calc(var(--gw) * 10)
-        color-mix(in srgb, var(--living-color, var(--color-accent)) 6%, transparent);
-  }
-  50% {
-    box-shadow:
-      0 0 calc(var(--gw) * 7.5)
-        color-mix(in srgb, var(--living-color, var(--color-accent)) 26%, transparent),
-      0 0 calc(var(--gw) * 15)
-        color-mix(in srgb, var(--living-color, var(--color-accent)) 12%, transparent);
-  }
-}
-
-@keyframes v-glow-hot {
-  0%,
-  100% {
-    box-shadow:
-      0 0 calc(var(--gw) * 7.5)
-        color-mix(in srgb, var(--living-color, var(--color-accent)) 38%, transparent),
-      0 0 calc(var(--gw) * 15)
-        color-mix(in srgb, var(--living-color, var(--color-accent)) 18%, transparent);
-  }
-  50% {
-    box-shadow:
-      0 0 calc(var(--gw) * 12.5)
-        color-mix(in srgb, var(--living-color, var(--color-accent)) 62%, transparent),
-      0 0 calc(var(--gw) * 25)
-        color-mix(in srgb, var(--living-color, var(--color-accent)) 28%, transparent);
-  }
-}
-
 @keyframes v-ripple {
   0% {
     transform: scale(1);

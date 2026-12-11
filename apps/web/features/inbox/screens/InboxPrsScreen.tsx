@@ -19,11 +19,11 @@ import { useIsPhone } from "../../../hooks/useIsPhone";
 import { useNow } from "../../../hooks/useNow";
 import { InboxPage } from "../components/InboxPage";
 import { useProjectsQuery } from "../../projects";
-import { issueHref } from "../components/IssueRow";
 import { PrDetail } from "../components/PrDetail";
 import { PrRow } from "../components/PrRow";
 import {
   groupPrStacks,
+  issueHref,
   itemKey,
   linkedPrOf,
   parentPr,

@@ -43,7 +43,7 @@ export interface ProgressRingProps extends Omit<HTMLAttributes<HTMLSpanElement>,
  * sanctioned round exceptions (status pod, flow packet) — a circular gauge
  * isn't one of them. Kept compiling for existing callers; slated for deletion
  * in ZB-13. Do not add new call sites — reach for the square `Progress` bar
- * (or `BudgetMeter`/`LimitBar`, ZA-04) instead.
+ * (or `LimitBar`, ZA-04) instead.
  */
 export function ProgressRing({
   value,

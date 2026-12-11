@@ -69,6 +69,11 @@ export function isListable(item: Pick<InboxRoadmapItem, "lifecycle">): boolean {
   return item.lifecycle !== "archived";
 }
 
+/** Where an item's detail page lives. */
+export function issueHref(item: Pick<InboxRoadmapItem, "id" | "project">): string {
+  return `/dashboard/inbox/issues/${item.project.id}/${item.id}`;
+}
+
 /** The source key shown on a row (`KEY-123` / `#21`), falling back to the item id. */
 export function itemKey(item: Pick<InboxRoadmapItem, "id" | "source">): string {
   return item.source.externalKey ?? item.id;

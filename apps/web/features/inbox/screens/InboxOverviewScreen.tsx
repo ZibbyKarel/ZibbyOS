@@ -17,6 +17,7 @@ import {
   isActionable,
   isMineBlocked,
   isSourceStatusShown,
+  issueHref,
   itemKey,
   itemScope,
   passesFilters,
@@ -26,7 +27,6 @@ import {
 } from "../inbox";
 import { useInboxItemsQuery, useInboxPrsQuery } from "../queries";
 import { useInboxFilters } from "../useInboxFilters";
-import { issueHref } from "../components/IssueRow";
 
 export enum InboxOverviewScreenTestId {
   Issues = "inbox-overview-issues",

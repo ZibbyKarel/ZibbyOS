@@ -127,7 +127,7 @@ export const BrainGraph = memo(function BrainGraph({
   const notes = graph.nodes.filter((n) => !n.hub);
   const kbNames = [
     ...new Set(notes.filter((n) => n.sourceId !== "vault").map((n) => n.sourceId)),
-  ].map((id) => sourceName(id).toUpperCase());
+  ].map((id) => sourceName(id));
   const state: EngineState = {
     graph,
     layout,
@@ -138,7 +138,7 @@ export const BrainGraph = memo(function BrainGraph({
     color,
     zoneText: {
       vault: notes.some((n) => n.sourceId === "vault")
-        ? `${t("zoneVault")} · ${sourceName("vault").toUpperCase()}`
+        ? `${t("zoneVault")} · ${sourceName("vault")}`
         : null,
       kb: kbNames.length > 0 ? `${t("zoneKb")} · ${kbNames.join(" · ")}` : null,
       bridge: t("zoneBridge"),

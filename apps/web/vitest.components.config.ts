@@ -35,13 +35,15 @@ export default defineConfig({
       // Feature context providers (React context + browser persistence).
       "features/*/context/**/*.test.{ts,tsx}",
       // Feature screens (page-level composites) and their pure state helpers.
-      "features/*/screens/**/*.test.{ts,tsx}",
+      "features/**/screens/**/*.test.{ts,tsx}",
       "features/*/state/**/*.test.{ts,tsx}",
       // Bridge grid engine (pure layout math).
       "features/*/grid/**/*.test.ts",
       "features/*/widgets/**/*.test.{ts,tsx}",
       // Zibby overlay: shortcut, voice engine, conversation state, host + its sub-components, hooks.
       "features/zibby/**/*.test.{ts,tsx}",
+      // Feature query hooks.
+      "features/*/queries/**/*.test.{ts,tsx}",
       // Feature mutation hooks (TanStack Query mutations; renderHook needs jsdom).
       "features/*/mutations/**/*.test.{ts,tsx}",
       // Shared hooks (generic cross-domain browser-API wrappers).

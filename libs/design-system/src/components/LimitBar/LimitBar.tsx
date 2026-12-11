@@ -18,7 +18,7 @@ export interface LimitBarProps {
   ref?: Ref<HTMLDivElement>;
 }
 
-/** A compact header variant of {@link BudgetMeter} — the top bar's `5H`/`WEEK`
+/** The compact header meter — the top bar's `5H`/`WEEK`
  * rolling-usage readout: one row, label / thin track / percentage — a `LimitBar`
  * pair stacks (`AppShell`'s `useHeaderTrailing`) into the two-row usage
  * readout next to search. */

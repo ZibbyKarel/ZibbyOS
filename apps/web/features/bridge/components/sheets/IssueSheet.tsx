@@ -29,13 +29,13 @@ import {
   canProcessIssue,
   chainKey,
   isSourceStatusShown,
+  issueHref,
   itemKey,
   latestTaskId,
   linkedPrOf,
   prListHref,
   zibbyStatus,
 } from "../../../inbox/inbox";
-import { issueHref } from "../../../inbox/components/IssueRow";
 import { compactAgo } from "../../../../utils/time";
 import { useTeamsQuery } from "../../../teams";
 import { EntityRunList, issueRunTone } from "../../../runs/components/EntityRunList";
