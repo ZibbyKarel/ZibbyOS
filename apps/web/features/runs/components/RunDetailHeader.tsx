@@ -59,8 +59,6 @@ export enum RunDetailHeaderTestId {
 
 export interface RunDetailHeaderProps {
   run: RunView;
-  /** The info message under the about cards (what the run left behind). */
-  artifactInfo?: ReactNode;
   mode: RunMode;
   metrics: RunMetric[];
   progressPct: number;
@@ -69,8 +67,6 @@ export interface RunDetailHeaderProps {
   actions: ReactNode;
   /** Inside a detail sheet: the sheet header already carries breadcrumb and title, no progress hairline. */
   compact?: boolean;
-  /** The run's one banner (`pickRunBanner`), right under the title / state line. */
-  banner?: ReactNode;
   /** Open the source PR in place (bridge sheet) instead of navigating to the PR list. */
   onOpenPr?: (url: string) => void;
   /** Open the source issue in place (bridge sheet) instead of navigating to its page. */
@@ -233,10 +229,8 @@ export function RunDetailHeader({
   agent,
   actions,
   compact,
-  banner,
   onOpenPr,
   onOpenIssue,
-  artifactInfo,
 }: RunDetailHeaderProps) {
   const t = useTranslations("runs");
   const tCommon = useTranslations("common");
@@ -430,7 +424,6 @@ export function RunDetailHeader({
           {actions}
         </Stack>
       </Container>
-      {banner && <Container padding={["0", "300", "150", "300"]}>{banner}</Container>}
       {(about.length > 0 || summary) && (
         <Container data-testid={RunDetailHeaderTestId.About} padding={["0", "300", "150", "300"]}>
           <Stack gap="100">
@@ -451,7 +444,6 @@ export function RunDetailHeader({
           </Stack>
         </Container>
       )}
-      {artifactInfo && <Container padding={["0", "300", "150", "300"]}>{artifactInfo}</Container>}
       {/* In the sheet the PROGRESS metric already says it. */}
       {!compact && (
         <Progress

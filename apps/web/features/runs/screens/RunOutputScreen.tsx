@@ -2,6 +2,7 @@
 
 import {
   Button,
+  Card,
   CodeBlock,
   Container,
   Copyable,
@@ -10,6 +11,8 @@ import {
   Markdown,
   Panel,
   Row,
+  SegmentedControl,
+  SourceEditor,
   Stack,
   type SubNavLinkComponent,
   Typography,
@@ -18,6 +21,7 @@ import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useState } from "react";
 import { PageBreadcrumb } from "../../../components/layout/PageBreadcrumb";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
@@ -32,6 +36,8 @@ export enum RunOutputScreenTestId {
   Head = "run-output-head",
   BackToRun = "run-output-back",
   OpenFolder = "run-output-open-folder",
+  Download = "run-output-download",
+  ViewSwitch = "run-output-view-switch",
 }
 
 export interface RunOutputScreenProps {
@@ -58,6 +64,8 @@ export function RunOutputScreen({ runId }: RunOutputScreenProps) {
   // An agent run's output is its engine-written summary.md (the outcome line is only an excerpt).
   const isAgent = run?.kind === "agent";
   const summaryFile = useRunArtifactQuery(runId, "summary.md", isAgent);
+  // Markdown reads as a document; "source" shows the raw text with line numbers.
+  const [view, setView] = useState<"preview" | "source">("preview");
 
   if (isPending || (artifactName && artifact.isPending) || (isAgent && summaryFile.isLoading)) {
     return (
@@ -85,6 +93,17 @@ export function RunOutputScreen({ runId }: RunOutputScreenProps) {
   const backToRun = () => router.push(runHref as Route);
   // The run folder lives on the other computer in remote mode.
   const canOpenFolder = run.kind === "workflow" && !isRemoteMode();
+  // A client-side save of the content already on the page (no new request).
+  const download = (text: string) => {
+    const url = URL.createObjectURL(
+      new Blob([text], { type: markdown ? "text/markdown" : "text/plain" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = artifactName ?? (markdown ? "summary.md" : "output.txt");
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <Container padding={["250", "350"]}>
@@ -132,6 +151,16 @@ export function RunOutputScreen({ runId }: RunOutputScreenProps) {
                 <></>
               </Copyable>
             )}
+            {content && (
+              <Button
+                data-testid={RunOutputScreenTestId.Download}
+                intent="ghost"
+                onClick={() => download(content)}
+                size="sm"
+              >
+                {t("outputPage.download")}
+              </Button>
+            )}
             {canOpenFolder && (
               <Button
                 data-testid={RunOutputScreenTestId.OpenFolder}
@@ -159,13 +188,39 @@ export function RunOutputScreen({ runId }: RunOutputScreenProps) {
             title={t("outputEmpty")}
           />
         ) : markdown ? (
-          <Panel padding={["300", "350"]}>
-            <Stack align="center">
-              <Container maxWidth="720px" width="100%">
-                <Markdown escapeHtml source={content} />
-              </Container>
-            </Stack>
-          </Panel>
+          <Stack gap="100">
+            <Container data-testid={RunOutputScreenTestId.ViewSwitch}>
+              <SegmentedControl
+                ariaLabel={t("outputPage.viewLabel")}
+                items={[
+                  { value: "preview", label: t("outputPage.preview") },
+                  { value: "source", label: t("outputPage.source") },
+                ]}
+                onChange={(v) => setView(v as "preview" | "source")}
+                value={view}
+              />
+            </Container>
+            {view === "source" ? (
+              <Card>
+                <Container height="70vh">
+                  <SourceEditor
+                    readOnly
+                    ariaLabel={title}
+                    onChange={() => undefined}
+                    value={content}
+                  />
+                </Container>
+              </Card>
+            ) : (
+              <Panel padding={["300", "350"]}>
+                <Stack align="center">
+                  <Container maxWidth="720px" width="100%">
+                    <Markdown escapeHtml source={content} />
+                  </Container>
+                </Stack>
+              </Panel>
+            )}
+          </Stack>
         ) : (
           <CodeBlock maxHeight="none" text={content} />
         )}

@@ -501,6 +501,10 @@
       "source": "Source"
     },
     "detail": {
+      "tabTask": "Task",
+      "colSubtask": "Subtask",
+      "colAssigned": "Assigned",
+      "colStep": "Step",
       "back": "← Back to tasks",
       "subtaskHeader": "Subtask {id}",
       "unassigned": "Unassigned",
@@ -2171,6 +2175,7 @@
       "workflow": "workflow"
     },
     "loopOpenLog": "log",
+    "loopOpenMakerRun": "Open the maker run",
     "togglePhaseLog": "show or hide this phase's log",
     "loopMakerLog": "Maker log",
     "loopVerifierLog": "Verifier log",
@@ -2179,7 +2184,6 @@
     "stageAttempt": "attempt {n}",
     "stageNoLog": "This stage has no log yet.",
     "stageNone": "This run has no stages yet.",
-    "stageLoading": "Loading maker stages…",
     "stageWaitingLabel": "waiting",
     "stageWaitingBody": "waiting for earlier phases to finish",
     "stageRetryAttempt": "attempt {n}/{max}",
@@ -2445,6 +2449,10 @@
       "crumbRuns": "Runs",
       "backToRun": "Back to run",
       "copy": "Copy",
+      "download": "Download",
+      "preview": "Preview",
+      "source": "Source",
+      "viewLabel": "Output view",
       "lines": "{n, plural, one {# line} other {# lines}}"
     }
   },

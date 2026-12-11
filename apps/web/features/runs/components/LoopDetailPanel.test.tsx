@@ -2,7 +2,7 @@ import { renderWithProviders as render, screen } from "../../../test/render";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import type { RunView } from "../run";
-import { LoopDetailPanel } from "./LoopDetailPanel";
+import { LoopDetailPanel, LoopDetailPanelTestId } from "./LoopDetailPanel";
 
 const mutate = vi.fn();
 vi.mock("../../loops/mutations", () => ({
@@ -17,18 +17,8 @@ const { useRunLogMock } = vi.hoisted(() => ({
 }));
 vi.mock("../useRunLog", () => ({ useRunLog: useRunLogMock }));
 
-// Phase 29: a workflow-maker iteration fetches the maker run (useWorkflowRunQuery) and
-// renders its stage timeline. Stub both — the timeline itself is unit-tested separately;
-// here we only assert the loop panel wires the right maker run id into it.
-const { workflowRunMock } = vi.hoisted(() => ({
-  workflowRunMock: vi.fn(() => ({ data: undefined as unknown })),
-}));
-vi.mock("../../workflows/queries", () => ({ useWorkflowRunQuery: workflowRunMock }));
-vi.mock("./WorkflowStageTimeline", () => ({
-  WorkflowStageTimeline: (p: { workflowRunId: string; owner: string }) => (
-    <div data-testid="stage-timeline">{`${p.workflowRunId}:${p.owner}`}</div>
-  ),
-}));
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 // One stored loop: maxIterations 5, a daily run-budget of 2.
 vi.mock("../../loops/queries", () => ({
@@ -110,8 +100,6 @@ describe("LoopDetailPanel (14.1)", () => {
 describe("LoopDetailPanel (27) — open the folded child run log", () => {
   beforeEach(() => {
     useRunLogMock.mockClear();
-    workflowRunMock.mockClear();
-    workflowRunMock.mockReturnValue({ data: undefined });
   });
 
   // A running loop (no parked panel, so the only buttons are the per-row log toggles).
@@ -158,17 +146,7 @@ describe("LoopDetailPanel (27) — open the folded child run log", () => {
     expect(screen.getByText("Verdikt")).toBeInTheDocument();
   });
 
-  it("opens the workflow maker's stage timeline (not a note) when expanded", async () => {
-    workflowRunMock.mockReturnValue({
-      // useWorkflowRunQuery now returns a unified TaskRun: `owner` is the workflow id.
-      data: {
-        runId: "delivery_run_0",
-        owner: "delivery",
-        currentStage: null,
-        status: "done",
-        stageRuns: [],
-      },
-    });
+  it("links a workflow maker to its own run (its stages live in that run's rail)", async () => {
     const pipeIter = {
       index: 0,
       makerKind: "workflow" as const,
@@ -179,8 +157,8 @@ describe("LoopDetailPanel (27) — open the folded child run log", () => {
     };
     render(<LoopDetailPanel run={running([pipeIter] as RunView["iterations"])} />);
     await userEvent.click(logToggles()[0]!);
-    // The maker run id + its workflow definition id are wired into the timeline.
-    expect(screen.getByTestId("stage-timeline")).toHaveTextContent("delivery_run_0:delivery");
+    await userEvent.click(screen.getByTestId(LoopDetailPanelTestId.OpenMakerRun));
+    expect(push).toHaveBeenCalledWith("/activity/runs/delivery_run_0");
     // A workflow maker mounts no agent-log stream.
     expect(useRunLogMock).not.toHaveBeenCalled();
   });

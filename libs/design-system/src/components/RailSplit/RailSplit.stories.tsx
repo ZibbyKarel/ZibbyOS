@@ -40,3 +40,12 @@ export const Overview: Story = {
 export const Playground: Story = {
   args: { rail, children: lines },
 };
+
+/** A detail sheet whose host renders the tabs itself: stacked, no toolbar. */
+export const StackedWithoutToolbar: Story = {
+  render: () => (
+    <RailSplit stacked rail={rail}>
+      {lines}
+    </RailSplit>
+  ),
+};

@@ -60,10 +60,16 @@ export function RailSplit({
         stacked
           ? cn(
               "grid h-[70vh] min-h-[480px] border-b border-border",
+              // Stacked rows: the toolbar (when given), the rail when it sits above, then the body.
               rail && railAbove
-                ? "grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)]"
+                ? cn(
+                    "grid-cols-1",
+                    toolbar
+                      ? "grid-rows-[auto_auto_minmax(0,1fr)]"
+                      : "grid-rows-[auto_minmax(0,1fr)]",
+                  )
                 : cn(
-                    "grid-rows-[auto_minmax(0,1fr)]",
+                    toolbar ? "grid-rows-[auto_minmax(0,1fr)]" : "grid-rows-[minmax(0,1fr)]",
                     rail ? "grid-cols-[220px_minmax(0,1fr)]" : "grid-cols-1",
                   ),
             )
@@ -72,7 +78,8 @@ export function RailSplit({
       data-testid={RailSplitTestId.Root}
       ref={ref}
     >
-      {stacked && toolbarNode}
+      {/* Stacked without a toolbar: no placeholder, or it would take the rail's grid cell. */}
+      {stacked && toolbar ? toolbarNode : null}
       {rail ? (
         <div
           className={

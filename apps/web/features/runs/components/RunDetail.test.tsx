@@ -209,6 +209,43 @@ describe("RunDetail", () => {
   it("a running run has no banner", () => {
     render(<RunDetail run={workflowRun} />);
     expect(screen.queryAllByTestId(/^run-banner-/)).toHaveLength(0);
+    expect(screen.queryByTestId(RunDetailTestId.BannerSlot)).not.toBeInTheDocument();
+  });
+
+  it("renders the banner in the one banner slot and a five-cell summary strip", () => {
+    render(
+      <RunDetail
+        run={{
+          ...workflowRun,
+          status: "parked",
+          parked: { phaseId: "build", attempts: 3, failureFile: "/x" },
+        }}
+      />,
+    );
+    expect(screen.getByTestId(RunDetailTestId.BannerSlot)).toContainElement(
+      screen.getByTestId(RunFeedBannersTestId.Parked),
+    );
+    expect(
+      screen
+        .getByTestId(RunDetailHeaderTestId.Metrics)
+        .querySelectorAll("[data-testid^='metric-strip-item-']"),
+    ).toHaveLength(5);
+  });
+
+  it("keeps the operator's todos in the rail column on the sheet's OUTPUT tab", () => {
+    render(
+      <RunDetail
+        embedded
+        run={{
+          ...workflowRun,
+          status: "done",
+          operatorTodos: { phase: "build", artifact: "handoff.md", items: ["Rotate the key"] },
+        }}
+      />,
+    );
+    expect(screen.getByTestId("rail-split-rail")).toContainElement(
+      screen.getByTestId("operator-todos"),
+    );
   });
 
   it("a paused run offers RESUME", () => {

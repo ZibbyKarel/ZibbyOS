@@ -50,9 +50,9 @@ const run: RunView = {
   stageRuns: [],
 };
 
-const metrics: RunMetric[] = (
-  ["progress", "elapsed", "stage", "retries", "cost", "confidence"] as const
-).map((key) => ({ key, value: "—" }));
+const metrics: RunMetric[] = (["progress", "elapsed", "stage", "retries", "cost"] as const).map(
+  (key) => ({ key, value: "—" }),
+);
 
 function renderHeader(over: Partial<RunView> = {}, compact = false) {
   render(
@@ -107,7 +107,7 @@ describe("RunDetailHeader", () => {
     expect(screen.queryByTestId(RunDetailHeaderTestId.Engine)).not.toBeInTheDocument();
   });
 
-  it("renders title, state, actions slot and 6 metrics", () => {
+  it("renders title, state, actions slot and the 5-cell summary strip", () => {
     renderHeader();
     expect(screen.getByTestId(RunDetailHeaderTestId.Title)).toHaveTextContent("Fix login");
     expect(
@@ -115,7 +115,7 @@ describe("RunDetailHeader", () => {
     ).toHaveTextContent("Běží");
     expect(screen.getByTestId("actions-slot")).toBeInTheDocument();
     const strip = screen.getByTestId(RunDetailHeaderTestId.Metrics);
-    expect(within(strip).getAllByTestId(new RegExp(`^${MetricStripTestId.Item}-`))).toHaveLength(6);
+    expect(within(strip).getAllByTestId(new RegExp(`^${MetricStripTestId.Item}-`))).toHaveLength(5);
   });
 
   it("shows the outcome badge from run.runOutcome, none without it", () => {

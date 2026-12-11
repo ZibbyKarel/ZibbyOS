@@ -6,64 +6,68 @@ import {
   AgentBadge,
   ApprovalCard,
   Button,
-  ChainRouteStrip,
-  type ChainRouteStripStep,
   Container,
+  DataTable,
+  type DataTableColumn,
   EmptyState,
+  EntityHeader,
   Grid,
+  IconTile,
+  Markdown,
   Panel,
   Stack,
   StatePill,
+  StatusDot,
+  Tab,
+  TabList,
+  Tabs,
   Tag,
   Typography,
 } from "@zibby/design-system";
 import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
 import { compactAgo } from "../../../utils/time";
 import { useApprovalsQuery, useApproveMutation, useRejectMutation } from "../../approvals";
 import { HIGH_RISK_TYPES, formatWaited } from "../../approvals/approval";
 import { useDepartmentRosterQuery } from "../../departments/queries";
-import { type DepartmentLookup } from "../../departments/departmentLookup";
 import { useDepartmentLookup } from "../../departments/useDepartmentLookup";
-import { RunDetail } from "../../runs/components/RunDetail";
+import { RunDetail, type RunDetailView, RunHeaderActions } from "../../runs/components/RunDetail";
 import { useTaskRunQuery } from "../../runs/queries/useTaskRunQuery";
+import { approvalForRun } from "../../runs/run";
+import { MODE_TONE, deriveRunMode } from "../../runs/runDetailModel";
 import { useTaskQuery } from "../queries";
 
-function stepFor(
-  subtask: SubtaskSummary,
-  index: number,
-  departments: DepartmentLookup,
-): ChainRouteStripStep {
-  return {
-    code: (subtask.department ?? "?").toUpperCase(),
-    name: subtask.department ? departments.name(subtask.department) : `Sub ${index + 1}`,
-    state: subtask.state,
-  };
+export enum TaskDetailScreenTestId {
+  Tabs = "task-detail-tabs",
+  Subtasks = "task-detail-subtasks",
 }
+
+/** The Task tab, or one of the selected run's own views (hosted here, not inside the run). */
+type TaskView = "task" | RunDetailView;
 
 export interface TaskDetailScreenProps {
   taskId: string;
 }
 
 /**
- * `/work/tasks/[id]` — ZB-04b: a full `ChainRouteStrip` over the task's
- * subtasks (click a step to select it), the selected subtask's department +
- * roster + its dispatched run (reusing {@link RunDetail} verbatim, same
- * pattern as `features/archive/Screen.tsx`), pending approvals for it, and the
- * task's attachments. ZB-05a hasn't wired chain dispatch yet, so a single-step
- * "chain" of just the parent itself is the common case today.
+ * `/work/tasks/[id]` — the run page's skeleton for a task: the shared detail header, then
+ * tabs. "Task" holds the brief, the subtasks as a dense table (click a row to select it),
+ * the selected subtask's department team and its pending approvals; Live / Input / Output
+ * are the selected subtask's run ({@link RunDetail}), present only once it has one.
  */
 export function TaskDetailScreen({ taskId }: TaskDetailScreenProps) {
   const t = useTranslations("tasksWork");
+  const tRun = useTranslations("runs.detail.view");
   const symbolOf = useAgentSymbol();
   const departments = useDepartmentLookup();
   const router = useRouter();
   const pathname = usePathname();
   const [now] = useState(() => Date.now());
+  const [view, setView] = useState<TaskView>("task");
 
   const { data: task, isPending, isError, refetch } = useTaskQuery(taskId);
   const { data: approvals = [] } = useApprovalsQuery();
@@ -72,11 +76,6 @@ export function TaskDetailScreen({ taskId }: TaskDetailScreenProps) {
   const openApprovalSheet = (id: string) => router.push(`${pathname}?approval=${id}` as Route);
 
   const [selectedIndex, setSelectedIndex] = useState(0);
-
-  const steps = useMemo(
-    () => (task ? task.subtasks.map((s, i) => stepFor(s, i, departments)) : []),
-    [task, departments],
-  );
   const selected: SubtaskSummary | undefined = task?.subtasks[selectedIndex];
 
   const selectedRunRef = selected?.runRef ?? (task?.subtasks.length ? undefined : task?.runRef);
@@ -109,59 +108,117 @@ export function TaskDetailScreen({ taskId }: TaskDetailScreenProps) {
     );
   }
 
+  const title = task.title || task.text.slice(0, 120);
+  // A run view without a run falls back to the Task tab (e.g. another subtask got selected).
+  const shown: TaskView = selectedRun ? view : "task";
+
+  const columns: DataTableColumn<SubtaskSummary>[] = [
+    {
+      key: "subtask",
+      label: t("detail.colSubtask"),
+      width: "flex",
+      render: (s) => (
+        <Typography type="note" weight={s === selected ? "semibold" : undefined}>
+          {t("detail.subtaskHeader", { id: task.subtasks.indexOf(s) + 1 })}
+        </Typography>
+      ),
+    },
+    {
+      key: "state",
+      label: t("filter.state"),
+      width: "md",
+      render: (s) => <StatePill label={t(`state.${s.state}`)} state={s.state} />,
+    },
+    {
+      key: "assigned",
+      label: t("detail.colAssigned"),
+      width: "lg",
+      render: (s) => (
+        <Typography truncate type="note" variant={s.department ? undefined : "tertiary"}>
+          {s.department ? departments.name(s.department) : t("detail.unassigned")}
+        </Typography>
+      ),
+    },
+    {
+      key: "step",
+      label: t("detail.colStep"),
+      width: "sm",
+      align: "right",
+      render: (s) => (s.step != null ? <Tag>{t("detail.step", { n: s.step })}</Tag> : null),
+    },
+  ];
+
+  const runBody = !selectedRunRef ? (
+    <EmptyState body={t("detail.noRunBody")} title={t("detail.noRunTitle")} />
+  ) : runPending ? (
+    <QueryLoading />
+  ) : runError || !selectedRun ? (
+    <QueryError />
+  ) : null;
+
   return (
-    <Stack>
-      {!selectedRunRef ? (
-        <Container padding={["300", "350"]}>
+    <Container padding={["0", "350", "300", "350"]}>
+      <Stack gap="200">
+        <EntityHeader
+          actions={selectedRun ? <RunHeaderActions run={selectedRun} /> : undefined}
+          lede={
+            <Typography type="label">
+              {t("detail.created", { time: compactAgo(task.createdAt, now) })}
+            </Typography>
+          }
+          mark={<IconTile glyph="flow" size="lg" tone="neutral" />}
+          title={title}
+          variant="detail"
+        />
+
+        <Container data-testid={TaskDetailScreenTestId.Tabs}>
+          <Tabs onValueChange={(v) => setView(v as TaskView)} value={shown}>
+            <TabList>
+              <Tab value="task">{t("detail.tabTask")}</Tab>
+              {selectedRun && (
+                <Tab value="live">
+                  {/* The run's state stays visible from the Task tab, as on the run page. */}
+                  <Stack inline align="center" direction="row" gap="75">
+                    <StatusDot
+                      size="75"
+                      tone={
+                        MODE_TONE[
+                          deriveRunMode(selectedRun, approvalForRun(approvals, selectedRun))
+                        ]
+                      }
+                    />
+                    {tRun("live")}
+                  </Stack>
+                </Tab>
+              )}
+              {selectedRun && <Tab value="input">{tRun("input")}</Tab>}
+              {selectedRun && <Tab value="output">{tRun("output")}</Tab>}
+            </TabList>
+          </Tabs>
+        </Container>
+
+        {shown !== "task" && selectedRun ? (
+          <RunDetail embedded onViewChange={setView} run={selectedRun} view={shown} />
+        ) : (
           <Stack gap="200">
-            <Typography type="h1">{task.title || task.text.slice(0, 120)}</Typography>
-            <EmptyState body={t("detail.noRunBody")} title={t("detail.noRunTitle")} />
-          </Stack>
-        </Container>
-      ) : runPending ? (
-        <Container padding={["300", "350"]}>
-          <QueryLoading />
-        </Container>
-      ) : runError || !selectedRun ? (
-        <Container padding={["300", "350"]}>
-          <QueryError />
-        </Container>
-      ) : (
-        <RunDetail run={selectedRun} />
-      )}
+            {task.text && task.text !== title && <Markdown escapeHtml source={task.text} />}
 
-      <Container padding={["300", "350"]}>
-        <Stack gap="200">
-          {steps.length > 0 && (
-            <Panel padding="300">
-              <ChainRouteStrip
-                onStepClick={setSelectedIndex}
-                size="full"
-                steps={steps.map((s, i) => ({ ...s, selected: i === selectedIndex }))}
-              />
-            </Panel>
-          )}
+            {task.subtasks.length > 0 && (
+              <Container data-testid={TaskDetailScreenTestId.Subtasks}>
+                <DataTable
+                  columns={columns}
+                  getRowKey={(s) => s.taskId}
+                  onRowClick={(s) => setSelectedIndex(task.subtasks.indexOf(s))}
+                  rows={task.subtasks}
+                />
+              </Container>
+            )}
 
-          {(selected || relatedApprovals.length > 0) && (
-            <Grid gap="200" sidebar={relatedApprovals.length > 0 ? "right" : undefined}>
-              {selected && (
-                <Grid cols={1} gap="200" md={2}>
-                  <Panel
-                    header={t("detail.subtaskHeader", { id: selectedIndex + 1 })}
-                    padding={["150", "200"]}
-                  >
-                    <Stack wrap align="center" direction="row" gap="100">
-                      <StatePill label={t(`state.${selected.state}`)} state={selected.state} />
-                      <Typography type="note">
-                        {selected.department
-                          ? departments.name(selected.department)
-                          : t("detail.unassigned")}
-                      </Typography>
-                      {selected.step != null && (
-                        <Tag tone="neutral">{t("detail.step", { n: selected.step })}</Tag>
-                      )}
-                    </Stack>
-                  </Panel>
+            {runBody}
+
+            {(selected || relatedApprovals.length > 0) && (
+              <Grid cols={1} gap="200" md={2}>
+                {selected && (
                   <Panel header={t("detail.roster")} padding={["150", "200"]}>
                     {rosterQuery.data && rosterQuery.data.agents.length > 0 ? (
                       <Stack wrap direction="row" gap="150">
@@ -180,43 +237,41 @@ export function TaskDetailScreen({ taskId }: TaskDetailScreenProps) {
                       </Typography>
                     )}
                   </Panel>
-                </Grid>
-              )}
+                )}
 
-              {relatedApprovals.length > 0 && (
-                <Panel header={t("detail.approvalsHeader")} padding="100">
-                  <Stack gap="100">
-                    {relatedApprovals.map((a) => (
-                      <ApprovalCard
-                        agentName={a.skill}
-                        density="row"
-                        glyph={symbolOf(a.skill).glyph}
-                        highRisk={a.riskType != null && HIGH_RISK_TYPES.has(a.riskType)}
-                        key={a.id}
-                        meta={a.kind}
-                        onApprove={() => approve.mutate({ params: { id: a.id }, body: {} })}
-                        onDeny={() => reject.mutate({ params: { id: a.id }, body: {} })}
-                        onOpen={() => openApprovalSheet(a.id)}
-                        request={a.detail}
-                        taskRef={a.runId}
-                        waited={formatWaited(a.requestedAt)}
-                      />
-                    ))}
-                  </Stack>
-                </Panel>
-              )}
-            </Grid>
-          )}
+                {relatedApprovals.length > 0 && (
+                  <Panel header={t("detail.approvalsHeader")} padding="100">
+                    <Stack gap="100">
+                      {relatedApprovals.map((a) => (
+                        <ApprovalCard
+                          agentName={a.skill}
+                          density="row"
+                          glyph={symbolOf(a.skill).glyph}
+                          highRisk={a.riskType != null && HIGH_RISK_TYPES.has(a.riskType)}
+                          key={a.id}
+                          meta={a.kind}
+                          onApprove={() => approve.mutate({ params: { id: a.id }, body: {} })}
+                          onDeny={() => reject.mutate({ params: { id: a.id }, body: {} })}
+                          onOpen={() => openApprovalSheet(a.id)}
+                          request={a.detail}
+                          taskRef={a.runId}
+                          waited={formatWaited(a.requestedAt)}
+                        />
+                      ))}
+                    </Stack>
+                  </Panel>
+                )}
+              </Grid>
+            )}
+          </Stack>
+        )}
 
-          <Typography type="label">
-            {t("detail.created", { time: compactAgo(task.createdAt, now) })}
-          </Typography>
-
+        <Stack direction="row">
           <Button intent="ghost" onClick={() => router.push("/activity/runs" as Route)} size="sm">
             {t("detail.back")}
           </Button>
         </Stack>
-      </Container>
-    </Stack>
+      </Stack>
+    </Container>
   );
 }

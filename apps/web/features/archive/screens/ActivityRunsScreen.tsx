@@ -61,10 +61,10 @@ function departmentName(
   return departments.name(id);
 }
 
-/** Total wall-clock duration for a finished run, formatted mono — `""` when
+/** Total wall-clock duration for a finished run, formatted mono — an em dash when
  * the task never wrote back a finish time (nothing to show, not a guess). */
 function durationLabel(run: RunView): string {
-  if (!run.taskOutcomeFinishedAt) return "";
+  if (!run.taskOutcomeFinishedAt) return "—";
   return formatDuration(Date.parse(run.taskOutcomeFinishedAt) - Date.parse(run.startedAt));
 }
 
@@ -175,7 +175,7 @@ export function ActivityRunsScreen() {
           <Typography truncate type="note">
             {runTitle(row)}
           </Typography>
-          <Typography mono truncate size="2xs" type="note" variant="tertiary">
+          <Typography truncate size="2xs" type="note" variant="tertiary">
             {[
               departmentName(archiveDepartmentFilterId(row, ownerMaps), t, departments),
               row.project,
@@ -195,7 +195,7 @@ export function ActivityRunsScreen() {
           <Typography truncate type="note">
             {row.processor?.name ?? row.owner}
           </Typography>
-          <Typography mono size="2xs" type="note" variant="tertiary">
+          <Typography truncate size="2xs" type="note" variant="tertiary">
             {[tRuns(`kind.${row.kind}`), formatEngine(row.engine, row.engineModel)]
               .filter(Boolean)
               .join(" · ")}
@@ -250,7 +250,7 @@ export function ActivityRunsScreen() {
       sortable: true,
       render: (row) => (
         <Typography mono size="2xs" type="note" variant="tertiary">
-          {row.costUsd != null ? formatCostUsd(row.costUsd) : ""}
+          {row.costUsd != null ? formatCostUsd(row.costUsd) : "—"}
         </Typography>
       ),
     },

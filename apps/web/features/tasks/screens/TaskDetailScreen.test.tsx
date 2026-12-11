@@ -1,9 +1,9 @@
-import { ChainRouteStripTestId } from "@zibby/design-system";
+import { DataTableTestId, TabsTestId } from "@zibby/design-system";
 import type { SubtaskSummary, TaskDetail } from "@zibby/contracts";
 import { fireEvent } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders as render, screen } from "../../../test/render";
-import { TaskDetailScreen } from "./TaskDetailScreen";
+import { TaskDetailScreen, TaskDetailScreenTestId } from "./TaskDetailScreen";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -46,8 +46,13 @@ vi.mock("../../departments/queries", () => ({
 vi.mock("../../runs/queries/useRunsQuery", () => ({
   useRunGlyphMap: () => new Map(),
 }));
+const { runRef } = vi.hoisted(() => ({ runRef: { current: undefined as unknown } }));
 vi.mock("../../runs/queries/useTaskRunQuery", () => ({
-  useTaskRunQuery: () => ({ data: undefined, isPending: false, isError: false }),
+  useTaskRunQuery: () => ({ data: runRef.current, isPending: false, isError: false }),
+}));
+vi.mock("../../runs/components/RunDetail", () => ({
+  RunDetail: ({ view }: { view: string }) => <div data-testid="run-detail">{view}</div>,
+  RunHeaderActions: () => <div data-testid="run-header-actions" />,
 }));
 vi.mock("../../runs/useRunActions", () => ({
   useRunActions: () => ({
@@ -85,21 +90,39 @@ describe("TaskDetailScreen (ZB-04b)", () => {
     hooks.task = undefined;
     hooks.isPending = false;
     hooks.isError = false;
+    runRef.current = undefined;
     push.mockClear();
     refetch.mockClear();
   });
 
-  it("renders the task title only once and no subtask strip without subtasks", () => {
+  it("renders the task title only once and no subtask table without subtasks", () => {
     hooks.task = task();
     render(<TaskDetailScreen taskId="t_1" />);
     expect(screen.getAllByText("Ship the release")).toHaveLength(1);
-    expect(screen.queryByTestId(ChainRouteStripTestId.Root)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(TaskDetailScreenTestId.Subtasks)).not.toBeInTheDocument();
+    // No run yet: only the Task tab.
+    expect(screen.queryByTestId(`${TabsTestId.Tab}-live`)).not.toBeInTheDocument();
   });
 
-  it("renders a chain route strip and selects a subtask on click", () => {
-    hooks.task = task({ subtasks: [subtask({ department: "dev" })] });
+  it("lists subtasks as a dense table and selects one on row click", () => {
+    hooks.task = task({
+      subtasks: [subtask({ department: "dev", step: 1 }), subtask({ taskId: "sub_2" })],
+    });
     render(<TaskDetailScreen taskId="t_1" />);
-    expect(screen.getByTestId(ChainRouteStripTestId.Root)).toBeInTheDocument();
+    const table = screen.getByTestId(TaskDetailScreenTestId.Subtasks);
+    expect(table.querySelectorAll(`[data-testid^='${DataTableTestId.Row}']`)).toHaveLength(2);
+    expect(screen.getByText("Krok 1")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Podúkol 2"));
+    expect(screen.getByText("Podúkol 2").className).toMatch(/semibold|font-semibold|600/);
+  });
+
+  it("hosts the run's Live / Input / Output views as tabs once a run exists", () => {
+    runRef.current = { runId: "r_1", kind: "agent", status: "running" };
+    hooks.task = task({ runRef: "r_1" } as Partial<TaskDetail>);
+    render(<TaskDetailScreen taskId="t_1" />);
+    expect(screen.getByTestId("run-header-actions")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId(`${TabsTestId.Tab}-output`));
+    expect(screen.getByTestId("run-detail")).toHaveTextContent("output");
   });
 
   it("navigates back to the tasks list", () => {

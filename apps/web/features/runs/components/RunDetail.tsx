@@ -60,6 +60,7 @@ export enum RunDetailTestId {
   Root = "run-detail",
   ViewSwitch = "run-detail-view-switch",
   ViewMeta = "run-detail-view-meta",
+  BannerSlot = "run-detail-banner-slot",
 }
 
 export interface RunDetailProps {
@@ -71,9 +72,13 @@ export interface RunDetailProps {
   /** Bridge sheet: open the run's PR / source issue in place. */
   onOpenPr?: (url: string) => void;
   onOpenIssue?: (projectId: string, itemId: string) => void;
+  /** Controlled view: the host renders the LIVE / INPUT / OUTPUT tabs itself (the task page). */
+  view?: RunDetailView;
+  onViewChange?: (view: RunDetailView) => void;
 }
 
-type View = "live" | "input" | "output";
+export type RunDetailView = "live" | "input" | "output";
+type View = RunDetailView;
 
 /**
  * The run's mode-dependent action buttons + ··· menu, self-wired (mode, mutations, current
@@ -154,6 +159,8 @@ export function RunDetail({
   onOpenApproval,
   onOpenPr,
   onOpenIssue,
+  view: hostView,
+  onViewChange,
 }: RunDetailProps) {
   const t = useTranslations("runs.detail");
   const router = useRouter();
@@ -167,7 +174,8 @@ export function RunDetail({
   const approval = approvalForRun(queue, run);
   const mode = deriveRunMode(run, approval);
   const terminal = mode === "done" || mode === "stopped" || mode === "error";
-  const view: View = picked ?? (terminal ? "output" : "live");
+  const view: View = hostView ?? picked ?? (terminal ? "output" : "live");
+  const pick = (v: View) => (onViewChange ? onViewChange(v) : setPicked(v));
   // The PR is shown once, in the header's result card — not as a banner action.
   const output = useRunArtifacts(run).find((a) => a.kind !== "pr");
 
@@ -217,8 +225,8 @@ export function RunDetail({
   const selected = pickSelectedRow(rail, selectedPhaseId);
   const maxRetries = workflowDef?.phases.find((p) => p.id === current?.phaseId)?.loop?.maxRetries;
   const allMetrics = buildRunMetrics(run, ownRail, maxRetries, now);
-  // Spec §5: a metric shows only when the run has the data for it.
-  const metrics = allMetrics.filter((m) => m.value !== "—");
+  // The summary strip: always the same five cells (an em dash where the run has no value).
+  const metrics = allMetrics.filter((m) => m.key !== "confidence");
   const progressPct = Number.parseInt(allMetrics[0]?.value ?? "0", 10) || 0;
 
   const workflow = run.kind === "workflow";
@@ -326,21 +334,21 @@ export function RunDetail({
       />
     );
   else if (bannerKind === "limit") banner = <LimitPausedPanel now={now} run={run} />;
-  // What the run left for the operator to do by hand: on the full page a card under the stage
-  // rail (the banner slot holds one banner only); in a sheet or on a phone, where the rail is
-  // hidden or scrolls sideways, it stays above the banner.
-  const todosUnderRail = !embedded && !isPhone;
-  if (run.operatorTodos && !todosUnderRail) {
-    const todos = <OperatorTodosPanel todos={run.operatorTodos} />;
-    banner = banner ? (
-      <Stack gap="100">
-        {todos}
-        {banner}
-      </Stack>
-    ) : (
-      todos
-    );
-  }
+  // The one banner slot: the mode banner (approval > question > error > parked > limit),
+  // else — only a finished run has it — the info line about what the run left behind.
+  const slot =
+    banner ??
+    (mode === "done" ? (
+      <RunArtifactInfo done onOpenFile={openFile} onOpenFolder={openFolder} run={run} />
+    ) : null);
+  // In the sheet the stage rail belongs to the LIVE tab only; the operator's todos stay in the
+  // rail column on every tab so a finished run (opens on OUTPUT) still shows them.
+  const showStages = !(embedded && view !== "live");
+  const todos = run.operatorTodos?.items.length ? (
+    <Container padding={["0", "200", "150", "200"]}>
+      <OperatorTodosPanel todos={run.operatorTodos} />
+    </Container>
+  ) : null;
 
   return (
     <Stack data-testid={RunDetailTestId.Root} gap="0">
@@ -348,15 +356,6 @@ export function RunDetail({
         // In a sheet the actions sit in the sheet header (`RunHeaderActions`), like every sheet.
         actions={embedded ? null : <RunHeaderActions run={run} />}
         agent={agent}
-        artifactInfo={
-          <RunArtifactInfo
-            done={mode === "done"}
-            onOpenFile={openFile}
-            onOpenFolder={openFolder}
-            run={run}
-          />
-        }
-        banner={banner}
         compact={embedded}
         metrics={metrics}
         mode={mode}
@@ -365,6 +364,11 @@ export function RunDetail({
         progressPct={progressPct}
         run={run}
       />
+      {slot && (
+        <Container data-testid={RunDetailTestId.BannerSlot} padding={["0", "300", "150", "300"]}>
+          {slot}
+        </Container>
+      )}
       <RailSplit
         bodyRef={bodyRef}
         footer={
@@ -375,64 +379,63 @@ export function RunDetail({
             }
             currentStageName={workflow ? current?.name : undefined}
             mode={mode}
-            onSent={() => setPicked("live")}
+            onSent={() => pick("live")}
             resume={actions.resume}
             resuming={actions.resuming}
             run={run}
           />
         }
         rail={
-          // In the sheet the phases are a sidebar of the LIVE tab only; the tabs stay put above it.
-          embedded && view !== "live" ? undefined : (
+          showStages || todos ? (
             <Stack grow gap="0">
-              <RunStageRail
-                horizontal={isPhone}
-                onOpenFolder={openFolder}
-                onSelect={setSelectedPhaseId}
-                rows={rail}
-                run={run}
-                selectedPhaseId={selected?.phaseId ?? null}
-              />
-              {todosUnderRail && run.operatorTodos?.items.length ? (
-                <Container padding={["0", "200", "150", "200"]}>
-                  <OperatorTodosPanel todos={run.operatorTodos} />
-                </Container>
-              ) : null}
+              {showStages && (
+                <RunStageRail
+                  horizontal={isPhone}
+                  onOpenFolder={openFolder}
+                  onSelect={setSelectedPhaseId}
+                  rows={rail}
+                  run={run}
+                  selectedPhaseId={selected?.phaseId ?? null}
+                />
+              )}
+              {todos}
             </Stack>
-          )
+          ) : undefined
         }
         railAbove={isPhone}
         stacked={embedded || isPhone}
         toolbar={
-          <Stack align="center" direction="row" gap="150" justify="between">
-            <Stack data-testid={RunDetailTestId.ViewSwitch}>
-              <Tabs onValueChange={(v) => setPicked(v as View)} value={view}>
-                <TabList>
-                  <Tab value="live">
-                    <Stack inline align="center" direction="row" gap="75">
-                      <StatusDot size="75" tone={MODE_TONE[mode]} />
-                      {t("view.live")}
-                    </Stack>
-                  </Tab>
-                  <Tab value="input">{t("view.input")}</Tab>
-                  <Tab value="output">
-                    <Stack inline align="center" direction="row" gap="75">
-                      {mode === "done" && <StatusDot size="75" tone="done" />}
-                      {t("view.output")}
-                    </Stack>
-                  </Tab>
-                </TabList>
-              </Tabs>
-            </Stack>
-            {viewMeta && (
-              <Stack inline align="center" direction="row" gap="75">
-                {view === "live" && <StatusDot size="75" tone={MODE_TONE[mode]} />}
-                <Typography as="span" data-testid={RunDetailTestId.ViewMeta} type="labelSm">
-                  {viewMeta}
-                </Typography>
+          hostView ? undefined : (
+            <Stack align="center" direction="row" gap="150" justify="between">
+              <Stack data-testid={RunDetailTestId.ViewSwitch}>
+                <Tabs onValueChange={(v) => pick(v as View)} value={view}>
+                  <TabList>
+                    <Tab value="live">
+                      <Stack inline align="center" direction="row" gap="75">
+                        <StatusDot size="75" tone={MODE_TONE[mode]} />
+                        {t("view.live")}
+                      </Stack>
+                    </Tab>
+                    <Tab value="input">{t("view.input")}</Tab>
+                    <Tab value="output">
+                      <Stack inline align="center" direction="row" gap="75">
+                        {mode === "done" && <StatusDot size="75" tone="done" />}
+                        {t("view.output")}
+                      </Stack>
+                    </Tab>
+                  </TabList>
+                </Tabs>
               </Stack>
-            )}
-          </Stack>
+              {viewMeta && (
+                <Stack inline align="center" direction="row" gap="75">
+                  {view === "live" && <StatusDot size="75" tone={MODE_TONE[mode]} />}
+                  <Typography as="span" data-testid={RunDetailTestId.ViewMeta} type="labelSm">
+                    {viewMeta}
+                  </Typography>
+                </Stack>
+              )}
+            </Stack>
+          )
         }
       >
         {view === "live" && <RunLiveFeed items={items} run={run} />}

@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import type { Route } from "next";
 import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
 import {
   Alert,
   Button,
@@ -14,10 +16,12 @@ import {
   Typography,
 } from "@zibby/design-system";
 import { useLoopsQuery, useResumeLoopRunMutation } from "../../loops";
-import { useWorkflowRunQuery } from "../../workflows";
 import type { RunView } from "../run";
-import { WorkflowStageTimeline } from "./WorkflowStageTimeline";
 import { RunLogStream } from "./RunLogStream";
+
+export enum LoopDetailPanelTestId {
+  OpenMakerRun = "loop-detail-open-maker-run",
+}
 
 export interface LoopDetailPanelProps {
   run: RunView;
@@ -31,6 +35,7 @@ export interface LoopDetailPanelProps {
  */
 export function LoopDetailPanel({ run }: LoopDetailPanelProps) {
   const t = useTranslations("runs");
+  const router = useRouter();
   const { data: loops = [] } = useLoopsQuery();
   const resume = useResumeLoopRunMutation();
   const [note, setNote] = useState("");
@@ -40,12 +45,6 @@ export function LoopDetailPanel({ run }: LoopDetailPanelProps) {
   const [openLog, setOpenLog] = useState<number | null>(null);
 
   const iterations = run.iterations ?? [];
-  // Phase 29: when the *open* iteration's maker is a workflow, fetch that maker run's
-  // aggregate so its stage timeline can render inline (one query — only the open row).
-  const openIter = iterations.find((it) => it.index === openLog);
-  const openMakerWorkflowId =
-    openIter?.makerKind === "workflow" ? (openIter.makerRunRef ?? null) : null;
-  const { data: makerWorkflow } = useWorkflowRunQuery(openMakerWorkflowId);
   const loop = loops.find((g) => g.id === run.loopId);
   const maxIterations = loop?.maxIterations ?? iterations.length;
   const used = iterations.length;
@@ -175,23 +174,22 @@ export function LoopDetailPanel({ run }: LoopDetailPanelProps) {
                           />
                         </Stack>
                       ) : it.makerKind === "workflow" && it.makerRunRef ? (
-                        // Phase 29: the workflow maker's own stage timeline, inline (its
-                        // child run was folded out of the feed in Phase 26).
-                        makerWorkflow ? (
-                          <WorkflowStageTimeline
-                            currentStage={makerWorkflow.currentStage}
-                            live={makerWorkflow.status === "running"}
-                            owner={makerWorkflow.owner}
-                            parked={makerWorkflow.parked}
-                            pendingBranches={makerWorkflow.pendingBranches}
-                            stageRuns={makerWorkflow.stageRuns}
-                            workflowRunId={it.makerRunRef}
-                          />
-                        ) : (
-                          <Typography mono size="2xs" type="note" variant="tertiary">
-                            {t("stageLoading")}
-                          </Typography>
-                        )
+                        // The workflow maker's stages live once, in its own run's stage rail.
+                        <Stack direction="row">
+                          <Button
+                            data-testid={LoopDetailPanelTestId.OpenMakerRun}
+                            icon="flow"
+                            intent="ghost"
+                            onClick={() =>
+                              router.push(
+                                `/activity/runs/${encodeURIComponent(it.makerRunRef ?? "")}` as Route,
+                              )
+                            }
+                            size="sm"
+                          >
+                            {t("loopOpenMakerRun")}
+                          </Button>
+                        </Stack>
                       ) : null}
 
                       {it.verifier.runRef && (

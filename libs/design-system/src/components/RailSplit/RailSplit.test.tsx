@@ -61,4 +61,15 @@ describe("RailSplit", () => {
     );
     expect(screen.getByTestId(RailSplitTestId.Root).className).toContain("220px");
   });
+
+  it("stacked without a toolbar renders no placeholder cell before the rail", () => {
+    render(
+      <RailSplit stacked rail="r">
+        b
+      </RailSplit>,
+    );
+    const root = screen.getByTestId(RailSplitTestId.Root);
+    expect(root.firstElementChild).toBe(screen.getByTestId(RailSplitTestId.Rail));
+    expect(root.className).toContain("grid-rows-[minmax(0,1fr)]");
+  });
 });

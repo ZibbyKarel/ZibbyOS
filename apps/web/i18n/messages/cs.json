@@ -501,6 +501,10 @@
       "source": "Zdroj"
     },
     "detail": {
+      "tabTask": "Úkol",
+      "colSubtask": "Podúkol",
+      "colAssigned": "Přiřazeno",
+      "colStep": "Krok",
       "back": "← Zpět na úkoly",
       "subtaskHeader": "Podúkol {id}",
       "unassigned": "Nepřiřazeno",
@@ -2171,6 +2175,7 @@
       "workflow": "workflow"
     },
     "loopOpenLog": "log",
+    "loopOpenMakerRun": "Otevřít běh makera",
     "togglePhaseLog": "zobrazit nebo skrýt log této fáze",
     "loopMakerLog": "Log makera",
     "loopVerifierLog": "Log verifieru",
@@ -2179,7 +2184,6 @@
     "stageAttempt": "pokus {n}",
     "stageNoLog": "Tato fáze zatím nemá žádný log.",
     "stageNone": "Tento běh zatím nemá žádné fáze.",
-    "stageLoading": "Načítám fáze makera…",
     "stageWaitingLabel": "čeká",
     "stageWaitingBody": "čeká na dokončení předchozích fází",
     "stageRetryAttempt": "pokus {n}/{max}",
@@ -2445,6 +2449,10 @@
       "crumbRuns": "Běhy",
       "backToRun": "Zpět na běh",
       "copy": "Kopírovat",
+      "download": "Stáhnout",
+      "preview": "Náhled",
+      "source": "Zdroj",
+      "viewLabel": "Zobrazení výstupu",
       "lines": "{n, plural, one {# řádek} few {# řádky} other {# řádků}}"
     }
   },
