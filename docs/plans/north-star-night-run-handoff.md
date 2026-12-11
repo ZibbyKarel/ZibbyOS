@@ -215,19 +215,8 @@ before (`PrSheet.test.tsx`, DS `density` / `darkTheme`). **Look at the screens b
 
 ### Parked from the design audit
 
-- Anything needing new data or API: engine mark on run avatars, held-tasks list, budget reset times,
-  per-model usage, department activity panel, filtered registry lists on department tabs, per-plugin update
-  version, run Log tab.
-- Anything that would loosen a limit or drop a confirmation: release of held tasks, limit editing on the
-  budgets page, "undo instead of confirm" deletes.
-- IA / navigation: Inbox view switch as a segmented control, department Overview tab, Patterns under
-  Governance, machine inventory position, modal → page for "add to registry", merging Inbox screens.
-- Larger restyles not attempted: run page skeleton with the 5-cell summary strip and feed restyle, phone
-  layouts of run / activity pages, log filter pills, PR detail file list with "viewed", `PatternCard` rework,
-  row actions on hover.
-- Electron native windows (update / fatal error dialogs, find bar) — `apps/desktop` untouched by the design pass.
-- Cleanup: `IssueRow.tsx` / `ChainLinks.tsx` (dead, only `issueHref` used), `BudgetMeter` (no users),
-  `v-glow-*` keyframes, `ActivityInboxScreen.test.tsx` matches no vitest project and never runs.
+Superseded: the second audit round closed most of this list. The current status of every finding is in
+the table under "Second audit round" at the end of this file.
 
 ### Last design pass (feedback parts and registry details)
 
@@ -241,8 +230,7 @@ before (`PrSheet.test.tsx`, DS `density` / `darkTheme`). **Look at the screens b
 - Registry details (skill, MCP, hook, command), integration account, machine inventory and automation detail
   share one template (hero + main column + side cards "Connected to" / "Origin"). Automation detail lists the
   next seven runs. Forms, switches, confirmations and the autonomy control are the existing ones.
-- Parked here: health / tools / usage numbers, scopes and token lifetime bar, engines and CLI table (no data),
-  hold-to-confirm deletes, unsaved/saved indicator, palette "Go to" merge and "Ask Zibby" row, bell bottom sheet.
+- What was parked here is tracked in the "Second audit round" table.
 
 ## Final verification (2026-12-11, before the release)
 
@@ -280,17 +268,17 @@ everything that needed no operator decision. Status of every finding that was st
 | Brain graph zone labels in caps | done | `1c033206e` |
 | Run page: 5-cell summary, one banner slot, todos in the rail, one timeline | done | `8404d3db5`, `ae4af0bed` |
 | Task page: shared header, tabs, subtask table | done | `8404d3db5` |
-| Run output: download, Markdown preview / source | done; list of all outputs has no data | `8404d3db5` |
+| Run output: download, Markdown preview / source, list of all outputs (chips on phone) | done; the list exists for workflow runs only, and files the artifact route does not serve open in the folder | `8404d3db5`, `577037d53` |
 | Rose stripe on the retry block | done (component removed) | `8404d3db5` |
 | `/activity/runs` row language | done | `8404d3db5` |
 | Remaining caps labels (app + DS), `SectionLabel` caps variant | done | `9b9f8b76b` |
 | Live log filter pills | done | `9b9f8b76b` |
 | Approvals history: raw ids, untranslated kinds | done | `9b9f8b76b` |
-| Hold-to-confirm on deletes (tightens) | done | `9b9f8b76b` |
+| Hold-to-confirm on deletes (tightens) | done, incl. project delete; clicked through in Chromium | `9b9f8b76b`, `89ba4c325` |
 | Palette "Go to" group | done | `9b9f8b76b` |
-| Palette "Ask Zibby" row | blocked: the chat cannot be opened with a prefilled text; needs a chat-store field | — |
-| Error toast Retry | capability done; no call site wired (the mutation cache cannot re-run a mutation) | `9b9f8b76b` |
-| Unsaved / Saved indicator | done for skills and commands; MCP, hooks, integrations, automations have no dirty state | `9b9f8b76b` |
+| Palette "Ask Zibby" row | done: prefills the chat, never sends | `577037d53` |
+| Error toast Retry | done, opt-in (`meta.retryable`): MCP update, hook update, skill sync; never on delete / approve / merge | `577037d53` |
+| Unsaved / Saved indicator | done on all six registry details | `9b9f8b76b`, `577037d53` |
 | Bell as bottom sheet on phone | done | `9b9f8b76b` |
 | Stale DS docs, `GAPS.md` rows | done | `9b9f8b76b` |
 | `CLAUDE.md` "HUD and Chat-UI share one visual language" | operator: the charter is the operator's text | — |
@@ -299,10 +287,10 @@ everything that needed no operator decision. Status of every finding that was st
 | PR detail "Changes" list with Viewed | done | `bd153b8b4` |
 | Pattern rows, filter chips, evidence links | done | `bd153b8b4`, `d3868dc3e` |
 | Row actions on hover | done for inbox PR rows; department and registry rows have no row actions | `bd153b8b4` |
-| Phone layouts | run page done; activity lists and output chips not done | `bd153b8b4` |
+| Phone layouts | done: run page, activity tables (secondary columns hidden), output chips | `bd153b8b4`, `577037d53` |
 | Desktop splash, find bar, fatal error texts | done, never seen running | `816634057` |
 | Desktop in-app update flow | not done: needs a desktop-to-web contract and cannot be tried unattended | — |
-| Department tabs with real rows, runs / spend today, activity panel | done (Hooks tab has no data) | `e62fcc513`, `d3868dc3e` |
+| Department tabs with real rows, runs / spend today, activity panel | done; Hooks tab stays a stub: the runner applies every hook to every run, so no hook belongs to a department | `e62fcc513`, `d3868dc3e` |
 | Held tasks card, window reset captions | done, read-only | `d3868dc3e` |
 | Spend ledger, series, breakdown by engine / project | done, computed in the browser | `d3868dc3e` |
 | Run Log tab, engine marks, plugin update tag, token expiry, engines table | done | `d3868dc3e`, `c1e49478b` |
@@ -323,15 +311,23 @@ Behaviour to look at:
 - The run page and the Bridge run sheet no longer show Confidence. From a loop run the maker's stages are a link.
 - The task page opens on the Task tab; the run is on Live / Log / Input / Output.
 - The project health panel moved from Overview to Environment. A new project is created in four steps.
-- Gated (remote) chat turns can no longer write into the recipes directory through the shell.
+- Gated (remote) chat turns: a shell call that names the recipes directory is denied (reads through the
+  read tool still work).
+- Mutations marked retryable show Retry on their error toast. A new project is created in four steps.
 - `X-Frame-Options` is `SAMEORIGIN`, not `DENY`: the app frames its own pages.
 
-Verification of this round (my own runs, after the last commit): `pnpm check:types` and `pnpm web:build`
-clean; web-components 3611/3611; DS 1549/1551 (the same 2 density tests + `darkTheme` file); desktop
-107/107; contracts 1118/1118; the touched API suites green. The full API suite was not rerun. Browser
-smoke on fixture data over 17 screens: no page errors, no CSP report in the console, headers present;
-the only failed requests are `GET /api/briefing/day` 503 and `GET …/changes` 404 for a run without a
-worktree. Screenshots: mozek `projects/ZibbyOS/audits/design-smoke-2026-12-11/round-2/`.
+Verification of this round (my own runs): `pnpm check:types` and `pnpm web:build` clean at `577037d53`;
+web-components 3630/3630; DS 1552/1554 (the same 2 density tests + `darkTheme` file); desktop 107/107 and
+contracts 1118/1118 (run before the last web-only batch); the touched API suites green. The full API suite
+was not rerun. en and cs catalogs have the same 5005 keys.
+
+Browser, isolated fixture data: 17 screens rendered with no page errors and no CSP report in the console,
+security headers present; the only failed requests are `GET /api/briefing/day` 503 and `GET …/changes` 404
+for a run without a worktree. Clicked through: the new-project wizard creates a project (201), a plain
+click on the delete confirm does nothing, a held press deletes it (200), and the "Ask Zibby" row opens the
+chat with the text prefilled and unsent. Not seen: phone widths, the app in Czech, real PRs / budgets /
+patterns (fixtures are mostly empty), the Electron shell. The SHA-pinned workflows have not run in CI yet.
+Screenshots: mozek `projects/ZibbyOS/audits/design-smoke-2026-12-11/round-2/`.
 
 While this round ran, another session committed `a051d2282` (static halo for the Automat Zibby section)
 on the same `main`; it is not part of this round.
