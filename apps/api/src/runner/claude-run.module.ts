@@ -20,6 +20,7 @@ import {
 import { MCP_CREDENTIALS_DIR, McpCredentialsStore } from "../mcp/mcp-credentials.store";
 import { MCP_DIR, McpServersStorageService } from "../mcp/mcp.storage.service";
 import { dataDir, recipesDir } from "../shared/data-dir";
+import { commandUsageProvider, hookUsageProvider } from "../shared/registry-usage.store";
 import { SKILLS_DIR, SkillsStorageService } from "../skills/skills.storage.service";
 import { ClaudePreflightService } from "./claude-preflight.service";
 import { ClaudeRunCommandService } from "./claude-run-command.service";
@@ -77,6 +78,9 @@ import { RunMcpController } from "./run-mcp.controller";
     // Re-read per call, so this second instance always sees MarketplacesModule's writes.
     { provide: MARKETPLACES_FILE, useFactory: resolveMarketplacesFile },
     MarketplacesStore,
+    // Usage counters (B11): stateless file stores, so a second instance is harmless.
+    hookUsageProvider,
+    commandUsageProvider,
     ClaudeRunCommandService,
     ClaudePreflightService,
     CommandMaterializerService,

@@ -2,16 +2,25 @@
 
 import type { Route } from "next";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
-import { type DepartmentId, type ProjectBudgetStatus, type TaskRun } from "@zibby/contracts";
+import { type ReactNode, useState } from "react";
+import {
+  type DepartmentId,
+  type Project,
+  type ProjectBudget,
+  type ProjectBudgetStatus,
+  type TaskRun,
+} from "@zibby/contracts";
 import {
   Alert,
+  Button,
   Container,
   DataTable,
   type DataTableColumn,
+  Dialog,
   EmptyState,
   Grid,
   Icon,
+  InlineEditableText,
   Meter,
   MetricStrip,
   Monogram,
@@ -22,6 +31,13 @@ import {
   Typography,
 } from "@zibby/design-system";
 import { useDepartmentLookup } from "../../departments/useDepartmentLookup";
+import { toastBus } from "../../../components/Toaster/toastBus";
+import { isOperatorTokenError } from "../../../state/operatorToken";
+import { OperatorTokenNotice } from "../../ai-providers";
+import { withCap } from "../../entity/budgetPatch";
+import { useEntityT } from "../../entity/useEntityT";
+import { useUpdateProjectMutation } from "../../projects/mutations";
+import { useReleaseHeldTaskMutation } from "../mutations";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
 import { formatResetIn } from "../../../components/layout/LimitsRings/formatResetIn";
@@ -42,6 +58,12 @@ export enum LedgerBudgetsScreenTestId {
   DepartmentTable = "ledger-budgets-department-table",
   AiUsage = "ledger-budgets-ai-usage",
   HeldTasks = "ledger-budgets-held-tasks",
+  /** Suffixed `-<taskId>`. */
+  Release = "ledger-budgets-release",
+  ReleaseAll = "ledger-budgets-release-all",
+  /** Suffixed `-<projectId>-<daily|weekly|monthly>`. */
+  Cap = "ledger-budgets-cap",
+  Confirm = "ledger-budgets-confirm",
 }
 
 interface WindowUsage {
@@ -124,12 +146,27 @@ interface TableRow {
 
 type T = ReturnType<typeof useTranslations<"ledgerBudgets">>;
 
-/** One window cell: mono `used / cap` over a 4px bar, or `used / —` with no cap. */
-function WindowCell({ usage, label }: { usage: WindowUsage; label: string }) {
+/** The three run-count windows a Budgets row edits; the same keys the project detail edits. */
+const CAP_KEYS = { daily: "dailyRuns", weekly: "weeklyRuns", monthly: "monthlyRuns" } as const;
+type CapWindow = keyof typeof CAP_KEYS;
+
+/** A raise waiting for its confirmation (old → new). Lowering or adding saves directly. */
+interface PendingRaise {
+  projectId: string;
+  name: string;
+  label: string;
+  from: number;
+  to: number | undefined;
+  budget: ProjectBudget;
+}
+
+/** One window cell: mono `used / cap` over a 4px bar, or `used / —` with no cap. `cap` replaces
+ *  the cap number (a project row's in-place editor). */
+function WindowCell({ usage, label, cap }: { usage: WindowUsage; label: string; cap?: ReactNode }) {
   if (usage.cap == null) {
     return (
       <Typography mono type="note" variant="tertiary">
-        {`${usage.used} / —`}
+        {usage.used} / {cap ?? "—"}
       </Typography>
     );
   }
@@ -140,8 +177,60 @@ function WindowCell({ usage, label }: { usage: WindowUsage; label: string }) {
       label=""
       pct={pctOf(usage)}
       tone={toneOf(usage)}
-      value={`${usage.used} / ${usage.cap}`}
+      value={
+        <>
+          {usage.used} / {cap ?? usage.cap}
+        </>
+      }
     />
+  );
+}
+
+/** A confirmation for a step that spends past a limit (release, raise): small dialog, ghost
+ *  Cancel, one primary confirm. Dialogs are for confirming only — the edit itself is inline. */
+function ConfirmSpendDialog({
+  title,
+  body,
+  confirmLabel,
+  cancelLabel,
+  pending,
+  onConfirm,
+  onCancel,
+}: {
+  title: string;
+  body: string;
+  confirmLabel: string;
+  cancelLabel: string;
+  pending: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <Dialog
+      open
+      actions={
+        <>
+          <Button intent="ghost" onClick={onCancel}>
+            {cancelLabel}
+          </Button>
+          <Button
+            data-testid={LedgerBudgetsScreenTestId.Confirm}
+            intent="primary"
+            loading={pending}
+            onClick={onConfirm}
+          >
+            {confirmLabel}
+          </Button>
+        </>
+      }
+      onClose={onCancel}
+      title={title}
+      width="sm"
+    >
+      <Typography size="base" type="note" variant="secondary">
+        {body}
+      </Typography>
+    </Dialog>
   );
 }
 
@@ -204,11 +293,69 @@ function WindowColumn({
   );
 }
 
-/** Held tasks (over a cap): read-only. Each row links to its spend-past-cap approval, or to
- *  the run when there is none — releasing happens there, never from this list. */
+/** Held tasks (over a cap). Each row links to its spend-past-cap approval (or the run) and has a
+ *  Release behind a confirmation: the operator lets THAT task start once past today's limit
+ *  (`POST /api/budget/held/:taskId/release`, one call per task — "Release all" just loops it).
+ *  No cap changes. */
 function HeldTasksPanel({ runs, t }: { runs: TaskRun[]; t: T }) {
+  const tc = useTranslations("common");
+  const release = useReleaseHeldTaskMutation();
+  // The tasks the open confirmation would release (one row, or every held one).
+  const [confirm, setConfirm] = useState<TaskRun[] | null>(null);
+  const [failed, setFailed] = useState<unknown>(null);
+
+  async function releaseAll(targets: TaskRun[]) {
+    setFailed(null);
+    for (const run of targets) {
+      try {
+        await release.mutateAsync({ params: { taskId: run.runId } });
+      } catch (error) {
+        // Stop at the first refusal (no token, paused, no longer held): say why, keep the rest.
+        setFailed(error);
+        break;
+      }
+    }
+    setConfirm(null);
+  }
+
   return (
-    <Panel data-testid={LedgerBudgetsScreenTestId.HeldTasks} header={t("heldTitle")}>
+    <Panel
+      data-testid={LedgerBudgetsScreenTestId.HeldTasks}
+      header={t("heldTitle")}
+      headerEnd={
+        runs.length > 1 ? (
+          <Button
+            data-testid={LedgerBudgetsScreenTestId.ReleaseAll}
+            intent="ghost"
+            onClick={() => setConfirm(runs)}
+            size="sm"
+          >
+            {t("releaseAll")}
+          </Button>
+        ) : undefined
+      }
+    >
+      {failed != null &&
+        (isOperatorTokenError(failed) ? (
+          <OperatorTokenNotice />
+        ) : (
+          <Alert severity="warn">{t("releaseFailed")}</Alert>
+        ))}
+      {confirm && (
+        <ConfirmSpendDialog
+          body={
+            confirm.length === 1
+              ? t("releaseBody", { task: confirm[0]?.title || confirm[0]?.runId || "" })
+              : t("releaseAllBody", { n: confirm.length })
+          }
+          cancelLabel={tc("cancel")}
+          confirmLabel={confirm.length === 1 ? t("release") : t("releaseAll")}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => void releaseAll(confirm)}
+          pending={release.isPending}
+          title={confirm.length === 1 ? t("releaseTitle") : t("releaseAllTitle")}
+        />
+      )}
       <DataTable
         columns={[
           {
@@ -229,6 +376,22 @@ function HeldTasksPanel({ runs, t }: { runs: TaskRun[]; t: T }) {
               </Stack>
             ),
           },
+          {
+            key: "release",
+            label: "",
+            width: "sm",
+            align: "right",
+            render: (r) => (
+              <Button
+                data-testid={`${LedgerBudgetsScreenTestId.Release}-${r.runId}`}
+                intent="ghost"
+                onClick={() => setConfirm([r])}
+                size="sm"
+              >
+                {t("release")}
+              </Button>
+            ),
+          },
         ]}
         getRowKey={(r) => r.runId}
         rowHref={(r) =>
@@ -246,11 +409,18 @@ function HeldTasksPanel({ runs, t }: { runs: TaskRun[]; t: T }) {
  * ZB-10 / `/governance/budgets` — the run-cap windows summed over every project (from the
  * existing `GET /api/budget` readout), one companies-and-projects table and the department
  * overview (runs/spend today, rolled up client-side from the unified run feed — O-06; the caps
- * column is "—", per-department caps aren't built). Read-only: a row links to the company or
- * project detail, where its caps are edited. Nothing here releases a held task.
+ * column is "—", per-department caps aren't built). A row links to the company or project
+ * detail; a project row's run caps also edit in place here (same write as the detail, raising
+ * asks first and needs the operator token). Held tasks can be released one by one, each behind
+ * a confirmation.
  */
 export function LedgerBudgetsScreen() {
   const t = useTranslations("ledgerBudgets");
+  const tc = useTranslations("common");
+  const te = useEntityT();
+  // The same write the project detail uses (PATCH /api/projects/:id, raising needs the token).
+  const updateProject = useUpdateProjectMutation();
+  const [raise, setRaise] = useState<PendingRaise | null>(null);
   const departments = useDepartmentLookup();
   const budget = useBudgetQuery();
   const companies = useCompaniesQuery();
@@ -265,6 +435,48 @@ export function LedgerBudgetsScreen() {
   const projectList = projects.data ?? [];
 
   const companyIdByProject = new Map(projectList.map((p) => [p.id, p.companyId ?? undefined]));
+  const projectById = new Map<string, Project>(projectList.map((p) => [p.id, p]));
+
+  /** Save one cap of a project's OWN budget (validation as on the detail: `withCap`). The cell
+   *  shows the effective cap, so "raise" compares against that; a raise or a removal asks first. */
+  function saveCap(row: TableRow, window: CapWindow, label: string, raw: string) {
+    const project = projectById.get(row.id);
+    if (!project) return false;
+    const next = withCap(project.budget, CAP_KEYS[window], raw, "int");
+    if (!next) {
+      toastBus.emit({ message: te("inline.capInvalid") });
+      return false;
+    }
+    const from = row.row[window].cap;
+    // A cleared override falls back to the company default (the effective cap the row shows).
+    const company = companyList.find((c) => c.id === project.companyId);
+    const to = next[CAP_KEYS[window]] ?? company?.budget?.[CAP_KEYS[window]];
+    if (from != null && (to === undefined || to > from)) {
+      setRaise({ projectId: project.id, name: row.name, label, from, to, budget: next });
+      return undefined;
+    }
+    // The row reads the effective caps from GET /api/budget: refresh it after the write.
+    return updateProject
+      .mutateAsync({ params: { id: project.id }, body: { budget: next } })
+      .then(() => budget.refetch());
+  }
+
+  function capEditor(row: TableRow, window: CapWindow, label: string) {
+    if (row.kind !== "project" || !projectById.has(row.id)) return undefined;
+    const cap = row.row[window].cap;
+    return (
+      <InlineEditableText
+        mono
+        ariaLabel={`${row.name} · ${label}`}
+        data-testid={`${LedgerBudgetsScreenTestId.Cap}-${row.id}-${window}`}
+        disabled={updateProject.isPending}
+        inputMode="numeric"
+        onSave={(raw) => saveCap(row, window, label, raw)}
+        placeholder="—"
+        value={cap == null ? "" : String(cap)}
+      />
+    );
+  }
   const knownCompanies = new Set(companyList.map((c) => c.id));
 
   const global = rollup(projectRows);
@@ -327,19 +539,37 @@ export function LedgerBudgetsScreen() {
       key: "today",
       label: t("column.today"),
       width: "lg",
-      render: (r) => <WindowCell label={t("cap.day")} usage={r.row.daily} />,
+      render: (r) => (
+        <WindowCell
+          cap={capEditor(r, "daily", t("cap.day"))}
+          label={t("cap.day")}
+          usage={r.row.daily}
+        />
+      ),
     },
     {
       key: "week",
       label: t("column.week"),
       width: "lg",
-      render: (r) => <WindowCell label={t("cap.week")} usage={r.row.weekly} />,
+      render: (r) => (
+        <WindowCell
+          cap={capEditor(r, "weekly", t("cap.week"))}
+          label={t("cap.week")}
+          usage={r.row.weekly}
+        />
+      ),
     },
     {
       key: "month",
       label: t("column.month"),
       width: "lg",
-      render: (r) => <WindowCell label={t("cap.month")} usage={r.row.monthly} />,
+      render: (r) => (
+        <WindowCell
+          cap={capEditor(r, "monthly", t("cap.month"))}
+          label={t("cap.month")}
+          usage={r.row.monthly}
+        />
+      ),
     },
     {
       key: "spend",
@@ -465,6 +695,31 @@ export function LedgerBudgetsScreen() {
             <Grid gap="250" sidebar="right">
               <Stack gap="250">
                 <Panel header={t("sectionCompaniesProjects")}>
+                  {isOperatorTokenError(updateProject.error) && <OperatorTokenNotice />}
+                  {raise && (
+                    <ConfirmSpendDialog
+                      body={t("raiseBody", {
+                        label: raise.label,
+                        name: raise.name,
+                        from: raise.from,
+                        to: raise.to ?? t("noCap"),
+                      })}
+                      cancelLabel={tc("cancel")}
+                      confirmLabel={t("raiseConfirm")}
+                      onCancel={() => setRaise(null)}
+                      onConfirm={() =>
+                        updateProject.mutate(
+                          { params: { id: raise.projectId }, body: { budget: raise.budget } },
+                          {
+                            onSuccess: () => void budget.refetch(),
+                            onSettled: () => setRaise(null),
+                          },
+                        )
+                      }
+                      pending={updateProject.isPending}
+                      title={t("raiseTitle")}
+                    />
+                  )}
                   {tableRows.length === 0 ? (
                     <EmptyState
                       body={t("emptyProjects")}

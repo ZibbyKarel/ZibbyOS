@@ -1,10 +1,10 @@
 import { renderWithProviders as render, screen } from "../../test/render";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPendingDelete } from "../../components/Toaster/undoableDelete";
 import type { McpServer } from "@zibby/contracts";
 import { DetailScreen, McpDetailScreenTestId } from "./DetailScreen";
 import { McpServerFormTestId } from "./components/McpServerFormFields";
-import { holdToConfirm } from "../../test/holdToConfirm";
 import { DetailLayoutTestId } from "../../components/DetailLayout/DetailLayout";
 import { OperatorTokenNoticeTestId } from "../ai-providers";
 import { McpHealthTestId } from "./components/McpHealthPanels";
@@ -36,11 +36,12 @@ const { hooks } = vi.hoisted(() => ({
 
 vi.mock("./queries", () => ({
   useMcpServerQuery: () => hooks.server,
+  getMcpServersQueryKey: () => ["mcp-servers"],
 }));
 vi.mock("./mutations", () => ({
   useUpdateMcpServerMutation: () => ({ mutate: hooks.update, isPending: false }),
   useDeleteMcpServerMutation: () => ({
-    mutate: hooks.del,
+    mutateAsync: hooks.del,
     isPending: false,
     error: hooks.deleteError,
   }),
@@ -62,15 +63,6 @@ describe("mcp DetailScreen (N4e grammar)", () => {
     hooks.probeError = null;
     hooks.deleteError = null;
     hooks.server = { data: SERVER, isPending: false, isError: false, refetch: vi.fn() };
-  });
-
-  it("a delete refused for a missing operator token shows the operator-token notice", () => {
-    hooks.deleteError = {
-      status: 401,
-      body: { message: "This operator action requires the operator token." },
-    };
-    render(<DetailScreen serverId="context7" />);
-    expect(screen.getByTestId(OperatorTokenNoticeTestId.Root)).toBeInTheDocument();
   });
 
   it("shows no save indicator for the pristine loaded server", () => {
@@ -109,20 +101,18 @@ describe("mcp DetailScreen (N4e grammar)", () => {
     });
   });
 
-  it("Delete asks in a CONFIRM dialog, then deletes and navigates back to /mcp", async () => {
-    hooks.del.mockImplementation((_args, opts?: { onSuccess?: () => void }) => opts?.onSuccess?.());
+  it("Delete needs no dialog: back to the list at once, the DELETE deferred to the undo window", async () => {
+    hooks.del.mockResolvedValue({ status: 204 });
     render(<DetailScreen serverId="github" />);
     await userEvent.click(screen.getByTestId(McpDetailScreenTestId.Delete));
-    expect(screen.getByText("Smazat MCP server?")).toBeInTheDocument();
-    const confirm = screen
-      .getAllByRole("button", { name: "Smazat" })
-      .find((b) => b !== screen.getByTestId(McpDetailScreenTestId.Delete));
-    holdToConfirm(confirm!);
-    expect(hooks.del).toHaveBeenCalledWith(
-      { params: { id: "github" } },
-      expect.objectContaining({ onSuccess: expect.any(Function) }),
-    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(push).toHaveBeenCalledWith("/system/registries/mcp");
+    expect(hooks.del).not.toHaveBeenCalled();
+    flushPendingDelete();
+    expect(hooks.del).toHaveBeenCalledWith({
+      params: { id: "github" },
+      fetchOptions: { keepalive: true },
+    });
   });
 
   describe("Health + Tools (last probe)", () => {

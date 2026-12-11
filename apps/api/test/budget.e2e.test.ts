@@ -54,7 +54,7 @@ describe("Budget API (e2e)", () => {
   const scheduled = async (id: string) => {
     const res = await request(server()).get("/api/tasks/scheduled");
     return (res.body as Array<{ id: string }>).find((t) => t.id === id) as
-      | { id: string; status: string; approvalId?: string; projectId?: string }
+      | { id: string; status: string; approvalId?: string; projectId?: string; heldReason?: string }
       | undefined;
   };
 
@@ -198,6 +198,115 @@ describe("Budget API (e2e)", () => {
       (t) => t?.status === "cancelled",
     );
     expect(cancelled?.status).toBe("cancelled");
+  });
+
+  it("releases ONE held task from the Budgets route: token, pause and not-held refusals, cap untouched, logged", async () => {
+    const res = await request(server()).post("/api/tasks").send({ text: "another alpha fix" });
+    const taskId = res.body.task.id as string;
+    const held = await poll(
+      () => scheduled(taskId),
+      (t) => t?.status === "held",
+    );
+    expect(held?.status).toBe("held");
+    const release = () => request(server()).post(`/api/budget/held/${taskId}/release`);
+
+    // No operator token → 401, the task stays held.
+    await release().expect(401);
+    expect((await scheduled(taskId))?.status).toBe("held");
+
+    // Paused → refused with a plain sentence, still held.
+    await request(server()).put("/api/autopilot").send({ paused: true }).expect(200);
+    const paused = await withOperator(release());
+    expect(paused.status).toBe(409);
+    expect(paused.body.message).toMatch(/paused/);
+    expect((await scheduled(taskId))?.status).toBe("held");
+    await withOperator(request(server()).put("/api/autopilot")).send({ paused: false }).expect(200);
+
+    // Released: its own approval is approved and it dispatches once past the cap.
+    const ok = await withOperator(release());
+    expect(ok.status).toBe(200);
+    expect(ok.body.taskId).toBe(taskId);
+    const approval = (
+      await withOperator(request(server()).get(`/api/approvals/${held?.approvalId}`))
+    ).body as { status: string };
+    expect(approval.status).toBe("approved");
+    const dispatched = await poll(
+      () => scheduled(taskId),
+      (t) => t?.status === "dispatched",
+    );
+    expect(dispatched?.status).toBe("dispatched");
+
+    // The cap is unchanged (record and readout).
+    expect((await request(server()).get("/api/projects/alpha")).body.budget).toEqual({
+      dailyRuns: 1,
+    });
+    const budget = (await request(server()).get("/api/budget")).body;
+    expect(
+      budget.projects.find((p: { projectId: string }) => p.projectId === "alpha").daily.cap,
+    ).toBe(1);
+
+    // Logged as an operator action with the task and the hold it bypassed.
+    const entries = await poll(
+      async () =>
+        (await request(server()).get("/api/activity")).body as Array<{
+          kind: string;
+          refs?: { taskId?: string; status?: string };
+        }>,
+      (list) => list.some((e) => e.kind === "task-released"),
+    );
+    const entry = entries.find((e) => e.kind === "task-released");
+    expect(entry?.refs?.taskId).toBe(taskId);
+    expect(held?.heldReason).toBeTruthy();
+    expect(entry?.refs?.status).toBe(held?.heldReason);
+
+    // Not held any more → refused; unknown task → 404.
+    const again = await withOperator(release());
+    expect(again.status).toBe(409);
+    expect(again.body.message).toMatch(/not held/);
+    await withOperator(request(server()).post("/api/budget/held/nope/release")).expect(404);
+  });
+
+  it("raising or removing a project or company cap needs the operator token; lowering/adding stays open", async () => {
+    const patchProject = (budget: object) =>
+      request(server()).patch("/api/projects/alpha").send({ budget });
+    await patchProject({ dailyRuns: 5 }).expect(401);
+    await patchProject({}).expect(401);
+    await patchProject({ dailyRuns: 1, weeklyRuns: 10 }).expect(200);
+    await patchProject({ dailyRuns: 1, weeklyRuns: 8 }).expect(200);
+    // Unrelated fields with the same budget stay open.
+    await request(server())
+      .patch("/api/projects/alpha")
+      .send({ desc: "x", budget: { dailyRuns: 1, weeklyRuns: 8 } })
+      .expect(200);
+    await withOperator(request(server()).patch("/api/projects/alpha"))
+      .send({ budget: { dailyRuns: 1 } })
+      .expect(200);
+
+    const company = await request(server())
+      .post("/api/companies")
+      .send({ id: "acme", name: "Acme", budget: { dailyRuns: 4 } });
+    expect(company.status).toBe(201);
+    const patchCompany = (budget: object) =>
+      request(server()).patch("/api/companies/acme").send({ budget });
+    await patchCompany({ dailyRuns: 6 }).expect(401);
+    await patchCompany({ dailyRuns: 3 }).expect(200);
+    await withOperator(request(server()).patch("/api/companies/acme"))
+      .send({ budget: { dailyRuns: 6 } })
+      .expect(200);
+
+    // A project override above its company's default raises the EFFECTIVE cap → token.
+    await request(server())
+      .post("/api/projects")
+      .send({ id: "beta", name: "Beta", path: dirs.projects, companyId: "acme" })
+      .expect(201);
+    await request(server())
+      .patch("/api/projects/beta")
+      .send({ budget: { dailyRuns: 9 } })
+      .expect(401);
+    await request(server())
+      .patch("/api/projects/beta")
+      .send({ budget: { dailyRuns: 2 } })
+      .expect(200);
   });
 
   it("exposes the global ceiling config via GET/PUT /api/budget/config", async () => {

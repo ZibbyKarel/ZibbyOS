@@ -24,8 +24,9 @@ export interface ConfirmDeleteDialogProps {
 }
 
 /**
- * The one confirm-delete dialog (NC1) — grammar: dialogs confirm; deletes always
- * ask. Extracted from the 8 byte-identical copies the N4 detail pages grew
+ * The one confirm-delete dialog (NC1) — grammar: heavy deletes (children, files or
+ * history that cannot come back) hold to confirm here; light registry-row deletes use
+ * `useUndoableDelete` instead (no dialog, deferred commit with Undo). Extracted from the 8 byte-identical copies the N4 detail pages grew
  * (agents, skills, commands, hooks, mcp, automations, integrations, projects):
  * a small Dialog with a ghost Cancel and a hold-to-confirm Confirm, closing = cancelling.
  */

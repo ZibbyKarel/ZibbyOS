@@ -326,7 +326,9 @@
     "back": "Back",
     "skipToContent": "Skip to content",
     "copied": "Copied",
-    "copyFailed": "Copy failed"
+    "copyFailed": "Copy failed",
+    "deletedUndo": "Deleted “{name}”",
+    "undo": "Undo"
   },
   "tasks": {
     "dialogTitle": "New task",
@@ -3927,7 +3929,7 @@
       "spendMonth": "Spend this month",
       "task": "Task"
     },
-    "lede": "Run caps per day, week and month across companies and projects. Caps are edited on the company or project detail.",
+    "lede": "Run caps per day, week and month across companies and projects. A project’s caps edit in place here or on its detail; a company’s on the company detail.",
     "remaining": "{n} left",
     "exhaustedCaption": "Exhausted",
     "noCap": "No cap",
@@ -3939,7 +3941,17 @@
     "exhaustedNoticeNoHeld": "The daily limit is exhausted. New tasks over the cap will wait for approval.",
     "resetsIn": "resets in {time}",
     "heldTitle": "Held tasks",
-    "heldWaiting": "Over the cap, waits for approval"
+    "heldWaiting": "Over the cap, waits for approval",
+    "release": "Release",
+    "releaseAll": "Release all",
+    "releaseTitle": "Release this task?",
+    "releaseBody": "“{task}” starts now and runs past today’s limit. The limit itself stays as it is.",
+    "releaseAllTitle": "Release all held tasks?",
+    "releaseAllBody": "{n, plural, one {# held task starts} other {# held tasks start}} now and run past today’s limit. The limits themselves stay as they are.",
+    "releaseFailed": "The task could not be released: it may no longer be held, or ZIBBY is paused.",
+    "raiseTitle": "Raise the cap?",
+    "raiseBody": "{label} for {name}: {from} → {to}.",
+    "raiseConfirm": "Raise"
   },
   "ledgerSpend": {
     "state": {
@@ -4144,6 +4156,24 @@
       "eyebrowCommand": "Command",
       "timeout": "timeout {seconds} s",
       "matcher": "on: {matcher}"
+    },
+    "usage": {
+      "title": {
+        "hooks": "Runs with this hook",
+        "commands": "Usage"
+      },
+      "used": {
+        "hooks": "{count, plural, one {# run} other {# runs}} · last {when} · counted since {since}",
+        "commands": "Used {count}× · last {when} · counted since {since}"
+      },
+      "none": {
+        "hooks": "No runs since {since}",
+        "commands": "Not used since {since}"
+      },
+      "column": {
+        "hooks": "Runs with this hook: {count}",
+        "commands": "Used {count}×"
+      }
     }
   },
   "notifications": {

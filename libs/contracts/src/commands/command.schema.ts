@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AgentIdSchema } from "../agents/agent.schema";
+import { RegistryUsageSchema } from "../common.schema";
 
 /**
  * A command's `id` IS the slash-command name (`/<id>`). It doubles as the on-disk
@@ -44,3 +45,12 @@ export type CreateCommandInput = z.infer<typeof CreateCommandSchema>;
 /** Body accepted by `updateCommand` — every field optional (partial), id excluded. */
 export const UpdateCommandSchema = CommandSchema.omit({ id: true }).partial();
 export type UpdateCommandInput = z.infer<typeof UpdateCommandSchema>;
+
+/**
+ * A command as GET returns it: plus `usage` — how many runs were started with `/<id>`
+ * (or `/zibby:<id>`) as their prompt. Response-only.
+ */
+export const CommandWithUsageSchema = CommandSchema.extend({
+  usage: RegistryUsageSchema.optional(),
+});
+export type CommandWithUsage = z.infer<typeof CommandWithUsageSchema>;

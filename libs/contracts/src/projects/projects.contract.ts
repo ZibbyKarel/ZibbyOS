@@ -66,8 +66,9 @@ export const projectsContract = c.router(
       path: "/projects/:id",
       pathParams: z.object({ id: ProjectIdSchema }),
       body: UpdateProjectSchema,
-      responses: { 200: ProjectSchema, 404: ErrorSchema },
-      summary: "Partially update an existing project",
+      responses: { 200: ProjectSchema, 401: ErrorSchema, 404: ErrorSchema },
+      summary:
+        "Partially update an existing project; changing its budget caps needs the operator token",
     },
     deleteProject: {
       method: "DELETE",

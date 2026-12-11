@@ -1,9 +1,10 @@
-import { Controller, UseGuards } from "@nestjs/common";
+import { Controller, Inject, UseGuards } from "@nestjs/common";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
 import { hooksContract } from "@zibby/contracts";
 import { OperatorTokenGuard } from "../approvals/operator-token.guard";
 import { makeErrorMapper } from "../shared/http/error-mapping";
 import { HookConflictError, HookNotFoundError, InvalidHookIdError } from "./hooks.errors";
+import { HOOK_USAGE, RegistryUsageStore } from "../shared/registry-usage.store";
 import { HooksStorageService } from "./hooks.storage.service";
 
 const errors = makeErrorMapper("Hook", {
@@ -21,16 +22,29 @@ const errors = makeErrorMapper("Hook", {
 @Controller()
 @UseGuards(OperatorTokenGuard)
 export class HooksController {
-  constructor(private readonly storage: HooksStorageService) {}
+  constructor(
+    private readonly storage: HooksStorageService,
+    @Inject(HOOK_USAGE) private readonly usage: RegistryUsageStore,
+  ) {}
 
   @TsRestHandler(hooksContract)
   handler() {
     return tsRestHandler(hooksContract, {
       createHook: ({ body }) => errors.created(() => this.storage.create(body)),
 
-      listHooks: async () => ({ status: 200, body: await this.storage.list() }),
+      listHooks: async () => {
+        const [items, usage] = await Promise.all([this.storage.list(), this.usage.all()]);
+        return {
+          status: 200,
+          body: items.map((item) => ({ ...item, usage: RegistryUsageStore.of(usage, item.id) })),
+        };
+      },
 
-      getHook: ({ params: { id } }) => errors.or404(id, () => this.storage.get(id)),
+      getHook: ({ params: { id } }) =>
+        errors.or404(id, async () => {
+          const [item, usage] = await Promise.all([this.storage.get(id), this.usage.all()]);
+          return { ...item, usage: RegistryUsageStore.of(usage, id) };
+        }),
 
       updateHook: ({ params: { id }, body }) =>
         errors.or404(id, () => this.storage.update(id, body)),
@@ -38,6 +52,7 @@ export class HooksController {
       deleteHook: ({ params: { id } }) =>
         errors.or404(id, async () => {
           await this.storage.delete(id);
+          await this.usage.remove(id);
           return { id };
         }),
     });

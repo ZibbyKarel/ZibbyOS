@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPendingDelete } from "../../components/Toaster/undoableDelete";
 import type { Automation } from "@zibby/contracts";
 import userEvent from "@testing-library/user-event";
 import { AutomationRunFormTestId } from "./components/AutomationRunForm";
@@ -8,7 +9,6 @@ import { renderWithProviders, screen } from "../../test/render";
 import { AutomationFiresTestId } from "./components/AutomationFires";
 import { AutomationDetailScreenTestId, DetailScreen } from "./DetailScreen";
 import { MarkdownEditorTestId } from "@zibby/design-system";
-import { holdToConfirm } from "../../test/holdToConfirm";
 import { DetailLayoutTestId } from "../../components/DetailLayout/DetailLayout";
 
 /** The Run button opens the shared new-task sheet, so every render needs its provider. */
@@ -62,11 +62,12 @@ const { hooks } = vi.hoisted(() => ({
 
 vi.mock("./queries", () => ({
   useAutomationQuery: () => hooks.automation,
+  getAutomationsQueryKey: () => ["automations"],
   useAutomationFiresQuery: () => ({ data: [], isPending: false }),
 }));
 vi.mock("./mutations", () => ({
   useUpdateAutomationMutation: () => ({ mutate: hooks.update, isPending: false }),
-  useDeleteAutomationMutation: () => ({ mutate: hooks.del, isPending: false }),
+  useDeleteAutomationMutation: () => ({ mutateAsync: hooks.del, isPending: false }),
   useTriggerAutomationMutation: () => ({ mutate: hooks.trigger, isPending: false }),
 }));
 describe("automations DetailScreen (N4f grammar)", () => {
@@ -114,20 +115,18 @@ describe("automations DetailScreen (N4f grammar)", () => {
     );
   });
 
-  it("Delete asks in a CONFIRM dialog, then deletes and navigates back to /automations", async () => {
-    hooks.del.mockImplementation((_args, opts?: { onSuccess?: () => void }) => opts?.onSuccess?.());
+  it("Delete needs no dialog: back to the list at once, the DELETE deferred to the undo window", async () => {
+    hooks.del.mockResolvedValue({ status: 204 });
     render(<DetailScreen automationId="on-file" />);
     await userEvent.click(screen.getByTestId(AutomationDetailScreenTestId.Delete));
-    expect(screen.getByText("Smazat automatizaci?")).toBeInTheDocument();
-    const confirm = screen
-      .getAllByRole("button", { name: "Smazat" })
-      .find((b) => b !== screen.getByTestId(AutomationDetailScreenTestId.Delete));
-    holdToConfirm(confirm!);
-    expect(hooks.del).toHaveBeenCalledWith(
-      { params: { id: "on-file" } },
-      expect.objectContaining({ onSuccess: expect.any(Function) }),
-    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(push).toHaveBeenCalledWith("/work/automations");
+    expect(hooks.del).not.toHaveBeenCalled();
+    flushPendingDelete();
+    expect(hooks.del).toHaveBeenCalledWith({
+      params: { id: "on-file" },
+      fetchOptions: { keepalive: true },
+    });
   });
 
   describe("system automation", () => {

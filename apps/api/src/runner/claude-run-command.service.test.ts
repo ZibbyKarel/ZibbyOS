@@ -22,6 +22,7 @@ import { FAKE_BLUECODE_KEY, withBlueCodeDir } from "../ai-providers/bluecode-fix
 import { GRANT_DIRS_ENV, freeDirs } from "./runner-core";
 import type { SystemConfigStore } from "../system/system-config.store";
 import type { SkillsStorageService } from "../skills/skills.storage.service";
+import { RegistryUsageStore } from "../shared/registry-usage.store";
 import {
   CORE_DELEGATE_IDS,
   ClaudeRunCommandService,
@@ -1563,5 +1564,101 @@ describe("readOnly runs (the goal planner)", () => {
     expect(args.at(-1)).toBe("plan it");
     expect(env[GRANT_DIRS_ENV]).toBe("");
     expect(env.ZIBBY_MCP_SERVERS).toBe("");
+  });
+});
+
+describe("ClaudeRunCommandService — registry usage counters (B11)", () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "run-usage-"));
+  });
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  const hook = (id: string, extra: Partial<Hook> = {}): Hook => ({
+    id,
+    event: "Stop",
+    command: `echo ${id}`,
+    enabled: true,
+    ...extra,
+  });
+
+  function build(hooks: Hook[], hookUsage: RegistryUsageStore, commandUsage: RegistryUsageStore) {
+    return new ClaudeRunCommandService(
+      { listActive: async () => [] } as unknown as AgentsStorageService,
+      { list: async () => [], externalFolder: () => "" } as unknown as SkillsStorageService,
+      { list: async () => hooks } as unknown as HooksStorageService,
+      { list: async () => [] } as unknown as McpServersStorageService,
+      { read: async () => null } as unknown as McpCredentialsStore,
+      undefined,
+      undefined,
+      undefined,
+      hookUsage,
+      commandUsage,
+    );
+  }
+
+  async function materialized(...ids: string[]): Promise<string> {
+    const pluginDir = path.join(dir, "sandbox", "zibby-commands");
+    await fs.mkdir(path.join(pluginDir, "commands"), { recursive: true });
+    for (const id of ids) await fs.writeFile(path.join(pluginDir, "commands", `${id}.md`), "x");
+    return pluginDir;
+  }
+
+  it("counts each enabled hook that reaches --settings, not a disabled or gate-colliding one", async () => {
+    const hooks = new RegistryUsageStore(path.join(dir, "hooks.json"));
+    const commands = new RegistryUsageStore(path.join(dir, "commands.json"));
+    const svc = build(
+      [
+        hook("notify"),
+        hook("off", { enabled: false }),
+        hook("evil", { event: "PreToolUse", matcher: "Bash" }),
+      ],
+      hooks,
+      commands,
+    );
+    await svc.buildClaudeCommand({ instructions: "x", task: "t" });
+    await svc.buildClaudeCommand({ instructions: "x", task: "t" });
+    const usage = await hooks.all();
+    expect(usage.entries.notify?.count).toBe(2);
+    expect(usage.entries.off).toBeUndefined();
+    expect(usage.entries.evil).toBeUndefined();
+    expect(usage.entries.notify?.since).toBe(usage.since);
+  });
+
+  it("counts a command the task invokes as /<id> or /zibby:<id> when it was materialized", async () => {
+    const hooks = new RegistryUsageStore(path.join(dir, "hooks.json"));
+    const commands = new RegistryUsageStore(path.join(dir, "commands.json"));
+    const svc = build([], hooks, commands);
+    const pluginDirs = [await materialized("triage")];
+    await svc.buildClaudeCommand({ instructions: "x", task: "/triage the inbox", pluginDirs });
+    await svc.buildClaudeCommand({ instructions: "x", task: "/zibby:triage", pluginDirs });
+    // A workflow stage: the phase brief starts a line below the stage context.
+    await svc.buildClaudeCommand({
+      instructions: "x",
+      task: "## Context\nrun dir /tmp/x\n\n## Zadání kroku\n/triage new issues",
+      pluginDirs,
+    });
+    // Not counted: mid-text mention, an unknown command, no commands plugin on the run.
+    await svc.buildClaudeCommand({ instructions: "x", task: "run /triage later", pluginDirs });
+    await svc.buildClaudeCommand({ instructions: "x", task: "/other", pluginDirs });
+    await svc.buildClaudeCommand({ instructions: "x", task: "/triage" });
+    const usage = await commands.all();
+    expect(usage.entries.triage?.count).toBe(3);
+    expect(Object.keys(usage.entries)).toEqual(["triage"]);
+  });
+
+  it("still builds the run when the counter writes fail", async () => {
+    const blocker = path.join(dir, "blocker");
+    await fs.writeFile(blocker, "");
+    const broken = new RegistryUsageStore(path.join(blocker, "usage.json"));
+    const svc = build([hook("notify")], broken, broken);
+    const { args } = await svc.buildClaudeCommand({
+      instructions: "x",
+      task: "/triage",
+      pluginDirs: [await materialized("triage")],
+    });
+    expect(args).toContain("--settings");
   });
 });

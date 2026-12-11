@@ -299,7 +299,7 @@ POST   /projects                        create
 GET    /projects                         list
 GET    /projects/search?q=                free-text search (before :id)
 GET    /projects/:id                      get one
-PATCH  /projects/:id                      partial update
+PATCH  /projects/:id                      partial update (raising/removing a budget cap: operator token)
 DELETE /projects/:id                      delete (registry record only)
 PUT    /projects/:id/secrets              set run secrets (write-only)
 DELETE /projects/:id/secrets              remove secrets
@@ -315,6 +315,8 @@ POST   /projects/:id/prs/:number/merge    operator-triggered merge only
 Plus `project-categories.controller.ts`'s `GET/POST/PUT/DELETE /projects/categories[/:name]`,
 mounted **before** `ProjectsController` so its static routes don't get
 captured by `GET /projects/:id`.
+
+**Budget caps and the operator token.** A PATCH that raises or removes a budget cap (`budgetCapsWiden` in `projects/resolved-project.helpers.ts`) needs the operator token (`x-zibby-operator-token`, 401 otherwise); lowering a cap or changing anything else stays as before. For a project the comparison is made on the effective budget (company defaults merged with the project's own).
 
 ## Module graph
 

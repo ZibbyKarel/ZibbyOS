@@ -37,6 +37,8 @@ import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
 import { PageContainer } from "../../../components/PageContainer/PageContainer";
 import { slug } from "../../../utils/slug";
+import { isOperatorTokenError } from "../../../state/operatorToken";
+import { OperatorTokenNotice } from "../../ai-providers";
 import { useCompaniesQuery } from "../../companies";
 import { useEntityT } from "../../entity/useEntityT";
 import { accountHref } from "../../integrations/accountHref";
@@ -716,6 +718,8 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
                         project={project}
                         saving={updateProject.isPending}
                       />
+                      {/* Raising or removing a cap needs the operator token (401 → where to set it). */}
+                      {isOperatorTokenError(updateProject.error) && <OperatorTokenNotice />}
                     </Stack>
                     <Stack gap="300">
                       <ProjectCompanyPanel companyId={project.companyId} projectId={id} />

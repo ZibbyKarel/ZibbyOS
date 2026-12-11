@@ -1,4 +1,4 @@
-import { Controller } from "@nestjs/common";
+import { Controller, Inject } from "@nestjs/common";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
 import { commandsContract } from "@zibby/contracts";
 import { makeErrorMapper } from "../shared/http/error-mapping";
@@ -7,6 +7,7 @@ import {
   CommandNotFoundError,
   InvalidCommandIdError,
 } from "./commands.errors";
+import { COMMAND_USAGE, RegistryUsageStore } from "../shared/registry-usage.store";
 import { CommandsStorageService } from "./commands.storage.service";
 
 const errors = makeErrorMapper("Command", {
@@ -21,16 +22,29 @@ const errors = makeErrorMapper("Command", {
  */
 @Controller()
 export class CommandsController {
-  constructor(private readonly storage: CommandsStorageService) {}
+  constructor(
+    private readonly storage: CommandsStorageService,
+    @Inject(COMMAND_USAGE) private readonly usage: RegistryUsageStore,
+  ) {}
 
   @TsRestHandler(commandsContract)
   handler() {
     return tsRestHandler(commandsContract, {
       createCommand: ({ body }) => errors.created(() => this.storage.create(body)),
 
-      listCommands: async () => ({ status: 200, body: await this.storage.list() }),
+      listCommands: async () => {
+        const [items, usage] = await Promise.all([this.storage.list(), this.usage.all()]);
+        return {
+          status: 200,
+          body: items.map((item) => ({ ...item, usage: RegistryUsageStore.of(usage, item.id) })),
+        };
+      },
 
-      getCommand: ({ params: { id } }) => errors.or404(id, () => this.storage.get(id)),
+      getCommand: ({ params: { id } }) =>
+        errors.or404(id, async () => {
+          const [item, usage] = await Promise.all([this.storage.get(id), this.usage.all()]);
+          return { ...item, usage: RegistryUsageStore.of(usage, id) };
+        }),
 
       updateCommand: ({ params: { id }, body }) =>
         errors.or404(id, () => this.storage.update(id, body)),
@@ -38,6 +52,7 @@ export class CommandsController {
       deleteCommand: ({ params: { id } }) =>
         errors.or404(id, async () => {
           await this.storage.delete(id);
+          await this.usage.remove(id);
           return { id };
         }),
     });

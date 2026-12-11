@@ -70,6 +70,22 @@ export function mergePeople(
  * `undefined` + `undefined` → `undefined` (no budget at all, same as today for a
  * company-less project with no budget of its own).
  */
+/**
+ * Does `next` raise or remove a cap of `before` (a project's or company's own budget)?
+ * Adding a cap or lowering one is tightening; only widening needs the operator token.
+ * `next === undefined` means the patch leaves the budget alone.
+ */
+export function budgetCapsWiden(
+  before: ProjectBudget | undefined,
+  next: ProjectBudget | undefined,
+): boolean {
+  if (next === undefined) return false;
+  return Object.entries(before ?? {}).some(([key, was]) => {
+    const now = next[key as keyof ProjectBudget];
+    return was !== undefined && (now === undefined || now > was);
+  });
+}
+
 export function mergeBudget(
   companyBudget: ProjectBudget | undefined,
   projectBudget: ProjectBudget | undefined,

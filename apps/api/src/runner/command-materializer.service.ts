@@ -7,7 +7,7 @@ import { CommandsStorageService } from "../commands/commands.storage.service";
 import { writeFileAtomic } from "../shared/file-storage";
 
 /** Name of the ZIBBY-owned commands plugin dir inside a run's sandbox. */
-const PLUGIN_DIR_NAME = "zibby-commands";
+export const PLUGIN_DIR_NAME = "zibby-commands";
 
 /**
  * Materializes the enabled command catalog as a ZIBBY-owned Claude Code plugin in

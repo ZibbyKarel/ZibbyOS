@@ -141,6 +141,10 @@ export const ActivityKindSchema = z.enum([
   // (below the hard `pauseAt*` — dispatches keep flowing). Non-blocking, so it never
   // rides `approval-requested`; the Ledger spend meter is the durable read.
   "budget-warn",
+  // The operator released ONE budget-held task from the Budgets page (operator token):
+  // its spend-past-cap approval was approved so it starts once past the cap; no cap
+  // changed. Rides `taskId`, `approvalId`, `projectId` and `status` = the bypassed hold.
+  "task-released",
   // todo-16 (PR automation heartbeat, Tier-1 — silent + recorded). The heartbeat started a
   // PR-inbox code review (`autoReview`) or "Address review comments" (`autoAddressComments`)
   // on its own. Rides `projectId`, `taskId` and `itemId` = `<repo>#<n>`. Posting the review

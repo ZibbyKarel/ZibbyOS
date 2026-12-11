@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { recipesDir } from "../shared/data-dir";
+import { commandUsageProvider } from "../shared/registry-usage.store";
 import { CommandsController } from "./commands.controller";
 import { COMMANDS_DIR, CommandsStorageService } from "./commands.storage.service";
 
@@ -16,7 +17,11 @@ export function resolveCommandsDir(): string {
  */
 @Module({
   controllers: [CommandsController],
-  providers: [{ provide: COMMANDS_DIR, useFactory: resolveCommandsDir }, CommandsStorageService],
+  providers: [
+    { provide: COMMANDS_DIR, useFactory: resolveCommandsDir },
+    CommandsStorageService,
+    commandUsageProvider,
+  ],
   exports: [CommandsStorageService],
 })
 export class CommandsModule {}

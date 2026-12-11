@@ -1,6 +1,9 @@
 import { Controller } from "@nestjs/common";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
 import { companiesContract } from "@zibby/contracts";
+import { requireOperatorTokenIf } from "../approvals/operator-token.guard";
+import { OperatorTokenService } from "../approvals/operator-token.service";
+import { budgetCapsWiden } from "../projects/resolved-project.helpers";
 import { makeErrorMapper } from "../shared/http/error-mapping";
 import { CompanyConflictError, CompanyNotFoundError } from "./companies.errors";
 import { CompaniesStorageService } from "./companies.storage.service";
@@ -18,7 +21,10 @@ const errors = makeErrorMapper("Company", {
  */
 @Controller()
 export class CompaniesController {
-  constructor(private readonly storage: CompaniesStorageService) {}
+  constructor(
+    private readonly storage: CompaniesStorageService,
+    private readonly tokens: OperatorTokenService,
+  ) {}
 
   @TsRestHandler(companiesContract)
   handler() {
@@ -34,8 +40,18 @@ export class CompaniesController {
 
       getCompany: ({ params: { id } }) => errors.or404(id, () => this.storage.get(id)),
 
-      updateCompany: ({ params: { id }, body }) =>
-        errors.or404(id, () => this.storage.update(id, body)),
+      updateCompany: ({ params: { id }, body, headers }) =>
+        errors.or404(id, async () => {
+          // Raising or removing a default cap needs the operator token; lowering stays open.
+          const before = await this.storage.get(id);
+          requireOperatorTokenIf(
+            budgetCapsWiden(before.budget, body.budget),
+            this.tokens,
+            headers,
+            "Raising or removing a budget cap",
+          );
+          return this.storage.update(id, body);
+        }),
 
       deleteCompany: ({ params: { id } }) =>
         errors.or404(id, async () => {

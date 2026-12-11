@@ -54,8 +54,9 @@ export const companiesContract = c.router(
       path: "/companies/:id",
       pathParams: z.object({ id: CompanyIdSchema }),
       body: UpdateCompanySchema,
-      responses: { 200: CompanySchema, 404: ErrorSchema },
-      summary: "Partially update an existing company",
+      responses: { 200: CompanySchema, 401: ErrorSchema, 404: ErrorSchema },
+      summary:
+        "Partially update an existing company; changing its budget caps needs the operator token",
     },
     deleteCompany: {
       method: "DELETE",

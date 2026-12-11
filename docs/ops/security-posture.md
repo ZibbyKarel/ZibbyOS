@@ -166,6 +166,8 @@ with (the web child inherits it), e.g. `launchctl setenv ZIBBY_CSP_REPORT_ONLY 1
 
 ## Related
 
+- Budget caps: raising or removing a project or company cap (`PATCH /projects/:id`, `PATCH /companies/:id`)
+  and releasing a budget-held task (`POST /budget/held/:taskId/release`) need the operator token (`docs/api/budget.md`).
 - Chat turns from a remote channel (Slack, operator inbox, handoffs, briefings) get no browser: the
   logged-in, CDP-listening Chrome is mounted for interactive operator sessions only (`docs/api/chat.md`).
 - `apps/api/scripts/backup.sh` — rsync preflight guard added phase 20.2 (fails fast,

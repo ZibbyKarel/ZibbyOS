@@ -66,13 +66,15 @@ GET    /companies             list all companies
 GET    /companies/search?q=   free-text search (id, name, desc) — declared
                                BEFORE getCompany so it isn't captured by :id
 GET    /companies/:id         get one company
-PATCH  /companies/:id         partial update
+PATCH  /companies/:id         partial update (raising/removing a budget cap: operator token)
 DELETE /companies/:id         delete (allowed with linked projects — no cascade)
 ```
 
 `CompaniesController` mirrors `ProjectsController` in shape: `deleteCompany`
 reads the company first (`storage.get(id)`) so a 404 surfaces before any side
 effect, then deletes.
+
+**Budget caps and the operator token.** A PATCH that raises or removes a budget cap (`budgetCapsWiden` in `projects/resolved-project.helpers.ts`) needs the operator token (`x-zibby-operator-token`, 401 otherwise); lowering a cap or changing anything else stays as before.
 
 ## Wired into the rest of the system
 

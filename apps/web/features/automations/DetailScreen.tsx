@@ -23,7 +23,7 @@ import { useDetailSaveState } from "../../components/DetailLayout/saveState";
 import { SCHEDULE_TIME_ZONE, nextRuns, relativeLabel } from "./schedule";
 import { useNow } from "../../hooks/useNow";
 import { useCronLabel } from "./useCronLabel";
-import { ConfirmDeleteDialog } from "../../components/ConfirmDeleteDialog/ConfirmDeleteDialog";
+import { useUndoableDelete } from "../../components/Toaster/undoableDelete";
 import { type AiEngine, type Automation, automationTakesPrompt } from "@zibby/contracts";
 import { QueryError } from "../../components/LoadError/QueryError";
 import { QueryLoading } from "../../components/LoadingState/QueryLoading";
@@ -37,7 +37,7 @@ import {
   useTriggerAutomationMutation,
   useUpdateAutomationMutation,
 } from "./mutations";
-import { useAutomationQuery } from "./queries";
+import { getAutomationsQueryKey, useAutomationQuery } from "./queries";
 import { useAutomationEngineBadge } from "./useAutomationEngineBadge";
 import { useQuickActionsQuery } from "../quick-actions/queries";
 import { useUpdateQuickActions } from "../quick-actions/useUpdateQuickActions";
@@ -70,8 +70,9 @@ export interface AutomationDetailScreenProps {
  * - anything else (a legacy `agent`/`workflow`/`briefing` target predating
  *   `task`): a minimal schedule-only fallback so the page never crashes,
  *   without rebuilding the retired target/prompt pickers.
- * Every action sits top-right: Run now (the trigger mutation) and Delete
- * behind a confirm dialog. A system automation offers no Delete (the server
+ * Every action sits top-right: Run now (the trigger mutation) and Delete, a
+ * light delete: no dialog, back to the list with a 5 s "Undo" pill, the DELETE only sent when it expires.
+ * A system automation offers no Delete (the server
  * 409s it anyway).
  */
 export function DetailScreen({ automationId }: AutomationDetailScreenProps) {
@@ -94,7 +95,7 @@ function AutomationEditor({ automation }: { automation: Automation }) {
   const updateAutomation = useUpdateAutomationMutation();
   const deleteAutomation = useDeleteAutomationMutation();
   const triggerAutomation = useTriggerAutomationMutation();
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const removeWithUndo = useUndoableDelete();
   const { open: openNewTask } = useNewTask();
   const quickActions = useQuickActionsQuery().data;
   const { update: updateQuickActions, pending: pinPending } = useUpdateQuickActions(
@@ -222,7 +223,19 @@ function AutomationEditor({ automation }: { automation: Automation }) {
                 data-testid={AutomationDetailScreenTestId.Delete}
                 icon="trash"
                 intent="danger"
-                onClick={() => setConfirmDelete(true)}
+                onClick={() => {
+                  removeWithUndo({
+                    id: automation.id,
+                    listKey: getAutomationsQueryKey(),
+                    message: tk("common.deletedUndo", { name }),
+                    commit: () =>
+                      deleteAutomation.mutateAsync({
+                        params: { id: automation.id },
+                        fetchOptions: { keepalive: true },
+                      }),
+                  });
+                  router.push("/work/automations");
+                }}
                 size="sm"
               >
                 {tk("common.delete")}
@@ -346,22 +359,6 @@ function AutomationEditor({ automation }: { automation: Automation }) {
           <AutomationFires automationId={automation.id} />
         </Panel>
       </DetailLayout>
-      {confirmDelete && (
-        <ConfirmDeleteDialog
-          body={t("deleteBody", { name })}
-          cancelLabel={tk("common.cancel")}
-          confirmLabel={tk("common.delete")}
-          onCancel={() => setConfirmDelete(false)}
-          onConfirm={() =>
-            deleteAutomation.mutate(
-              { params: { id: automation.id } },
-              { onSuccess: () => router.push("/work/automations") },
-            )
-          }
-          pending={deleteAutomation.isPending}
-          title={t("deleteTitle")}
-        />
-      )}
     </>
   );
 }

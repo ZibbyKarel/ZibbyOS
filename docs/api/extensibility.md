@@ -25,6 +25,15 @@ ships them as a plugin.
   materialized commands. Confirmed in `claude-run-command.service.ts` —
   `Skill` (not `SlashCommand`) is the tool name the model uses to call a
   filesystem command, alongside its normal role of invoking catalog skills.
+- **Usage (`usage` on `GET` list/detail):** `{ count, lastUsedAt?, since }` — the runs
+  whose task has `/<id>` or `/zibby:<id>` at the start of a line (an agent run's prompt, a
+  workflow phase's brief) while that command was materialized into the run's plugin. Counted in `ClaudeRunCommandService.buildClaudeCommand` (every
+  agent run and workflow stage on claude builds there; an approval→resume replays the
+  stored args and is not counted again). Not seen: a command the model invokes mid-run
+  through the `Skill` tool (its `zibby:` namespace is shared with the operator's plugin
+  of that name, so a name match would be unfaithful), and chat turns (the chat composer
+  offers `~/.claude/commands` and the project's, not this registry). An unused command
+  gets `{ count: 0, since }`. Deleting a command drops its counter.
 
 ## MCP servers (`/api/mcp-servers`)
 
@@ -123,6 +132,22 @@ Custom Claude Code lifecycle hooks (PreToolUse/PostToolUse/Stop/…) merged into
   `Bash`/`Task`/an MCP tool (`mcp` in the matcher, or an empty matcher) is **dropped**. No stored hook can bypass
   or weaken the gate this way. Other events are added normally. Fail-open onto
   approval-only.
+- **Usage (`usage` on `GET` list/detail):** `{ count, lastUsedAt?, since }` — the claude runs
+  started with this hook in their `--settings` (enabled and not dropped by the gate check),
+  counted in `ClaudeRunCommandService.buildClaudeCommand`. The engine fires hooks, ZibbyOS
+  never sees a firing, so this is "runs with this hook", not "fired". opencode and
+  read-only runs carry no custom hooks and are not counted. Deleting a hook drops its counter.
+
+### Usage counters (hooks + commands)
+
+`apps/api/src/shared/registry-usage.store.ts` — one JSON file per registry in the RUNTIME
+data dir, `data/registry-usage/{hooks,commands}.json` (`REGISTRY_USAGE_DIR`), never the
+recipe files: `{ since, entries: { <id>: { count, lastUsedAt, since } } }`. `since` is
+stamped once (first read or write) and is the date counting began. Read-modify-writes are
+serialized per file (shared by every store instance) and written atomically; a failing
+write is logged and swallowed, so it never fails a run. No write route — `usage` is
+response-only (`HookWithUsageSchema`, `CommandWithUsageSchema`) and never lands in a
+recipe file.
 
 ## Per-project env/secrets (`/api/projects/:id/secrets`)
 
@@ -264,6 +289,7 @@ Own skills live at `<recipes>/skills/<id>/SKILL.md` (Claude Code skill layout; t
 | MCP servers     | `data/mcp-servers` (`MCP_DIR`)                                                                       | committed  |
 | MCP credentials | `data/mcp-credentials` (`MCP_CREDENTIALS_DIR`)                                                       | gitignored |
 | MCP last probe  | `data/mcp-state` (`MCP_STATE_DIR`)                                                                   | gitignored |
+| Registry usage  | `data/registry-usage` (`REGISTRY_USAGE_DIR`)                                                         | gitignored |
 | Hooks           | `data/hooks` (`HOOKS_DIR`)                                                                           | committed  |
 | Project secrets | `data/project-secrets` (`PROJECT_SECRETS_DIR`)                                                       | gitignored |
 | External skills | `data/skills-external` (`EXTERNAL_SKILLS_DIR`), `data/external-skills.json` (`EXTERNAL_SKILLS_FILE`) | committed  |

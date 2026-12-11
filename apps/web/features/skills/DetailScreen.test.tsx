@@ -3,9 +3,9 @@ import { EntityHeaderTestId } from "@zibby/design-system";
 import { RegistryDetailSideTestId } from "../registries/components/RegistryDetailSide";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPendingDelete } from "../../components/Toaster/undoableDelete";
 import type { Skill } from "@zibby/contracts";
 import { DetailScreen, SkillDetailScreenTestId } from "./DetailScreen";
-import { holdToConfirm } from "../../test/holdToConfirm";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -41,7 +41,7 @@ vi.mock("./queries", async (importOriginal) => ({
 }));
 vi.mock("./mutations", () => ({
   useUpdateSkillMutation: () => ({ mutate: hooks.update, isPending: false }),
-  useDeleteSkillMutation: () => ({ mutate: hooks.del, isPending: false }),
+  useDeleteSkillMutation: () => ({ mutateAsync: hooks.del, isPending: false }),
   useSyncExternalSkillMutation: () => ({ mutate: hooks.sync, isPending: false }),
   useUninstallExternalSkillMutation: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
 }));
@@ -84,20 +84,18 @@ describe("skills DetailScreen (N4d grammar)", () => {
     });
   });
 
-  it("Delete asks in a CONFIRM dialog, then deletes and navigates back to /skills", async () => {
-    hooks.del.mockImplementation((_args, opts?: { onSuccess?: () => void }) => opts?.onSuccess?.());
+  it("Delete needs no dialog: back to the list at once, the DELETE deferred to the undo window", async () => {
+    hooks.del.mockResolvedValue({ status: 204 });
     render(<DetailScreen skillId="deploy" />);
     await userEvent.click(screen.getByTestId(SkillDetailScreenTestId.Delete));
-    expect(screen.getByText("Smazat skill?")).toBeInTheDocument();
-    const confirm = screen
-      .getAllByRole("button", { name: "Smazat" })
-      .find((b) => b !== screen.getByTestId(SkillDetailScreenTestId.Delete));
-    holdToConfirm(confirm!);
-    expect(hooks.del).toHaveBeenCalledWith(
-      { params: { id: "deploy" } },
-      expect.objectContaining({ onSuccess: expect.any(Function) }),
-    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(push).toHaveBeenCalledWith("/system/registries/skills");
+    expect(hooks.del).not.toHaveBeenCalled();
+    flushPendingDelete();
+    expect(hooks.del).toHaveBeenCalledWith({
+      params: { id: "deploy" },
+      fetchOptions: { keepalive: true },
+    });
   });
 
   it("an external skill is read-only: no Save/Delete, sync + uninstall instead", async () => {

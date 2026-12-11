@@ -1,6 +1,7 @@
 import { ApprovalsModule } from "../approvals/approvals.module";
 import { Module } from "@nestjs/common";
 import { recipesDir } from "../shared/data-dir";
+import { hookUsageProvider } from "../shared/registry-usage.store";
 import { HooksController } from "./hooks.controller";
 import { HOOKS_DIR, HooksStorageService } from "./hooks.storage.service";
 
@@ -18,7 +19,11 @@ export function resolveHooksDir(): string {
   // The operator-token guard on every write.
   imports: [ApprovalsModule],
   controllers: [HooksController],
-  providers: [{ provide: HOOKS_DIR, useFactory: resolveHooksDir }, HooksStorageService],
+  providers: [
+    { provide: HOOKS_DIR, useFactory: resolveHooksDir },
+    HooksStorageService,
+    hookUsageProvider,
+  ],
   exports: [HooksStorageService],
 })
 export class HooksModule {}

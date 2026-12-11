@@ -19,6 +19,12 @@ describe("budgetContract", () => {
     expect(budgetContract.updateBudgetConfig.method).toBe("PUT");
     expect(budgetContract.updateBudgetConfig.path).toBe("/api/budget/config");
   });
+
+  it("releases one held task per call under POST /api/budget/held/:taskId/release", () => {
+    expect(budgetContract.releaseHeldTask.method).toBe("POST");
+    expect(budgetContract.releaseHeldTask.path).toBe("/api/budget/held/:taskId/release");
+    expect(Object.keys(budgetContract.releaseHeldTask.responses)).toContain("401");
+  });
 });
 
 describe("GlobalBudgetSchema", () => {

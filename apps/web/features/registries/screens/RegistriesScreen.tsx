@@ -1,6 +1,11 @@
 "use client";
 
-import type { Command, Hook, McpServer, RegistryBindings } from "@zibby/contracts";
+import type {
+  CommandWithUsage,
+  HookWithUsage,
+  McpServer,
+  RegistryBindings,
+} from "@zibby/contracts";
 import { type DepartmentId } from "@zibby/contracts";
 import {
   Button,
@@ -58,7 +63,7 @@ import { useSkillCategoriesQuery, useSkillsQuery } from "../../skills/queries";
 import { useUpdateMarketplaceMutation } from "../../marketplaces/mutations";
 import { useMarketplaceSkillsQuery, useMarketplacesQuery } from "../../marketplaces/queries";
 import { useRegistryBindingsQuery } from "../queries";
-import { DEPARTMENT_TAB } from "../components/RegistryDetailSide";
+import { DEPARTMENT_TAB, RegistryUsageCount } from "../components/RegistryDetailSide";
 import { type RegistryKindParam, registryHref } from "../registryKinds";
 import { useUrlSearch } from "../../useUrlParam";
 
@@ -602,7 +607,7 @@ function McpList({ query, rows, bindings, search, add }: KindListProps<McpServer
   );
 }
 
-function HooksList({ query, rows, bindings, search, add }: KindListProps<Hook>) {
+function HooksList({ query, rows, bindings, search, add }: KindListProps<HookWithUsage>) {
   const t = useTranslations("registries");
   const router = useRouter();
   const total = useHooksQuery().data?.length ?? 0;
@@ -619,6 +624,7 @@ function HooksList({ query, rows, bindings, search, add }: KindListProps<Hook>) 
       <RegistryList>
         {rows.map((h) => (
           <RegistryRow
+            aside={<RegistryUsageCount kind="hooks" usage={h.usage} />}
             key={h.id}
             lead={
               <Stack align="center" direction="row" gap="100">
@@ -641,7 +647,7 @@ function HooksList({ query, rows, bindings, search, add }: KindListProps<Hook>) 
   );
 }
 
-function CommandsList({ query, rows, bindings, search, add }: KindListProps<Command>) {
+function CommandsList({ query, rows, bindings, search, add }: KindListProps<CommandWithUsage>) {
   const t = useTranslations("registries");
   const router = useRouter();
   const total = useCommandsQuery().data?.length ?? 0;
@@ -658,6 +664,7 @@ function CommandsList({ query, rows, bindings, search, add }: KindListProps<Comm
       <RegistryList dashed terminalTitle={t("list.terminalTitle")}>
         {rows.map((c) => (
           <RegistryRow
+            aside={<RegistryUsageCount kind="commands" usage={c.usage} />}
             key={c.id}
             lead={
               <Typography mono type="note" variant="tertiary">

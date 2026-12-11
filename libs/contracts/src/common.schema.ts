@@ -176,3 +176,14 @@ export const DiffstatSchema = z.object({
   deletions: z.number().int().nonnegative(),
 });
 export type Diffstat = z.infer<typeof DiffstatSchema>;
+
+/**
+ * How often a registry entry (hook, slash command) was used, counted by the API since
+ * `since` (when counting began). Response-only: never stored in the recipe file.
+ */
+export const RegistryUsageSchema = z.object({
+  count: z.number().int().nonnegative(),
+  lastUsedAt: z.string().optional(),
+  since: z.string(),
+});
+export type RegistryUsage = z.infer<typeof RegistryUsageSchema>;

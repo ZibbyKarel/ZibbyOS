@@ -12,6 +12,13 @@ import {
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { type Toast, toastBus } from "./toastBus";
+import {
+  type PendingDelete,
+  UNDO_DELETE_MS,
+  flushPendingDelete,
+  undoPendingDelete,
+  usePendingDelete,
+} from "./undoableDelete";
 
 const OK_MS = 5000;
 const ERROR_MS = 10000;
@@ -26,9 +33,15 @@ export enum ToasterTestId {
  * which the `QueryClient`'s `MutationCache` `onError` emits to — so a failed write
  * (delete / create / toggle / approve …) is never silent. Bottom-centre stack, newest at
  * the bottom, at most three; success pills stay 5 s, errors 10 s and pause on hover/focus.
+ * The pending light delete ("Deleted … · Undo", see `undoableDelete`) renders below the
+ * stack, outside the three-toast eviction, so its deferred commit can never be stranded.
  */
 export function Toaster() {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const pendingDelete = usePendingDelete();
+
+  // The app is going away: send the deferred delete now rather than lose it.
+  useEffect(() => flushPendingDelete, []);
 
   // Keep only the newest three — an evicted toast is gone, it never comes back with a fresh timer.
   useEffect(
@@ -41,7 +54,7 @@ export function Toaster() {
     [],
   );
 
-  if (toasts.length === 0) return null;
+  if (toasts.length === 0 && !pendingDelete) return null;
 
   return (
     // Fixed viewport overlay: `position` is a typed Container prop; the offsets go
@@ -55,6 +68,7 @@ export function Toaster() {
         {toasts.map((toast) => (
           <ToastItem key={toast.id} onDismiss={dismiss} toast={toast} />
         ))}
+        {pendingDelete ? <UndoToast key={pendingDelete.key} pending={pendingDelete} /> : null}
       </Stack>
     </Container>
   );
@@ -114,6 +128,65 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       tone={isError ? "error" : "ok"}
+    />
+  );
+}
+
+/** ⌘Z / Ctrl+Z belongs to the field while focus is in one. */
+function isEditable(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])") !==
+      null
+  );
+}
+
+/**
+ * The design's inverted ink pill "Deleted … · Undo" (5 s, ⌘Z / Ctrl+Z). Expiry or close
+ * commits the delete; Undo sends nothing. The timer pauses on hover and focus.
+ */
+function UndoToast({ pending }: { pending: PendingDelete }) {
+  const t = useTranslations("common");
+  const [paused, setPaused] = useState(false);
+  const remaining = useRef(UNDO_DELETE_MS);
+  const startedAt = useRef(0);
+
+  useEffect(() => {
+    if (paused) return;
+    startedAt.current = performance.now();
+    const id = setTimeout(flushPendingDelete, remaining.current);
+    return () => {
+      clearTimeout(id);
+      remaining.current -= performance.now() - startedAt.current;
+    };
+  }, [paused]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "z" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) {
+        return;
+      }
+      if (isEditable(e.target)) return;
+      e.preventDefault();
+      undoPendingDelete();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <ZibbyToast
+      actionLabel={t("undo")}
+      closeLabel={t("close")}
+      durationMs={UNDO_DELETE_MS}
+      message={pending.message}
+      onAction={undoPendingDelete}
+      onBlur={() => setPaused(false)}
+      onClose={flushPendingDelete}
+      onFocus={() => setPaused(true)}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      tone="plain"
     />
   );
 }

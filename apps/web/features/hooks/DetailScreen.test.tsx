@@ -1,10 +1,10 @@
 import { renderWithProviders as render, screen } from "../../test/render";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPendingDelete } from "../../components/Toaster/undoableDelete";
 import type { Hook } from "@zibby/contracts";
 import { DetailScreen, HookDetailScreenTestId } from "./DetailScreen";
 import { HookFormTestId } from "./components/HookFormFields";
-import { holdToConfirm } from "../../test/holdToConfirm";
 import { DetailLayoutTestId } from "../../components/DetailLayout/DetailLayout";
 import { OperatorTokenNoticeTestId } from "../ai-providers";
 
@@ -32,6 +32,7 @@ const { hooks } = vi.hoisted(() => ({
 
 vi.mock("./queries", () => ({
   useHookQuery: () => hooks.hook,
+  getHooksQueryKey: () => ["hooks"],
 }));
 vi.mock("./mutations", () => ({
   useUpdateHookMutation: () => ({
@@ -39,7 +40,7 @@ vi.mock("./mutations", () => ({
     isPending: false,
     error: hooks.updateError,
   }),
-  useDeleteHookMutation: () => ({ mutate: hooks.del, isPending: false }),
+  useDeleteHookMutation: () => ({ mutateAsync: hooks.del, isPending: false }),
 }));
 
 describe("hooks DetailScreen (N4e grammar)", () => {
@@ -95,19 +96,17 @@ describe("hooks DetailScreen (N4e grammar)", () => {
     expect(screen.getByTestId(DetailLayoutTestId.SaveState)).toHaveTextContent("Uloženo");
   });
 
-  it("Delete asks in a CONFIRM dialog, then deletes and navigates back to /hooks", async () => {
-    hooks.del.mockImplementation((_args, opts?: { onSuccess?: () => void }) => opts?.onSuccess?.());
+  it("Delete needs no dialog: back to the list at once, the DELETE deferred to the undo window", async () => {
+    hooks.del.mockResolvedValue({ status: 204 });
     render(<DetailScreen hookId="audit-log" />);
     await userEvent.click(screen.getByTestId(HookDetailScreenTestId.Delete));
-    expect(screen.getByText("Smazat hook?")).toBeInTheDocument();
-    const confirm = screen
-      .getAllByRole("button", { name: "Smazat" })
-      .find((b) => b !== screen.getByTestId(HookDetailScreenTestId.Delete));
-    holdToConfirm(confirm!);
-    expect(hooks.del).toHaveBeenCalledWith(
-      { params: { id: "audit-log" } },
-      expect.objectContaining({ onSuccess: expect.any(Function) }),
-    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(push).toHaveBeenCalledWith("/system/registries/hooks");
+    expect(hooks.del).not.toHaveBeenCalled();
+    flushPendingDelete();
+    expect(hooks.del).toHaveBeenCalledWith({
+      params: { id: "audit-log" },
+      fetchOptions: { keepalive: true },
+    });
   });
 });

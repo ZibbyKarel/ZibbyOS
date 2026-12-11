@@ -7,7 +7,7 @@ import type {
   ResolvedProjectContext,
 } from "@zibby/contracts";
 import { projectsContract } from "@zibby/contracts";
-import { hasOperatorToken } from "../approvals/operator-token.guard";
+import { hasOperatorToken, requireOperatorTokenIf } from "../approvals/operator-token.guard";
 import { OperatorTokenService } from "../approvals/operator-token.service";
 import { makeErrorMapper } from "../shared/http/error-mapping";
 import { ProjectLocalService } from "./project-local.service";
@@ -24,6 +24,7 @@ import {
   ProjectNotFoundError,
 } from "./projects.errors";
 import { ProjectsStorageService } from "./projects.storage.service";
+import { budgetCapsWiden, mergeBudget } from "./resolved-project.helpers";
 import { ResolvedProjectService } from "./resolved-project.service";
 
 const errors = makeErrorMapper("Project", {
@@ -83,6 +84,18 @@ export class ProjectsController {
     return { ...context, companyId: companyRef?.id, companyName: companyRef?.name };
   }
 
+  /** Does the patched project's effective budget raise or remove a cap of the current one? */
+  private async capsWiden(before: Project, next: Project): Promise<boolean> {
+    const [was, now] = await Promise.all([
+      this.resolvedProjects.resolveCompany(before),
+      this.resolvedProjects.resolveCompany(next),
+    ]);
+    return budgetCapsWiden(
+      mergeBudget(was?.budget, before.budget),
+      mergeBudget(now?.budget, next.budget) ?? {},
+    );
+  }
+
   @TsRestHandler(projectsContract)
   handler() {
     return tsRestHandler(projectsContract, {
@@ -106,8 +119,19 @@ export class ProjectsController {
       getProject: ({ params: { id } }) =>
         errors.or404(id, async () => this.withSecretState(await this.storage.get(id))),
 
-      updateProject: ({ params: { id }, body }) =>
+      updateProject: ({ params: { id }, body, headers }) =>
         errors.or404(id, async () => {
+          // Raising or removing a cap needs the operator token (the Budgets page and the
+          // project detail share this write); lowering or adding one stays open. Compared on
+          // the EFFECTIVE (company-merged) caps, so an override above the company default or a
+          // move to a looser company counts as raising too.
+          const before = await this.storage.get(id);
+          requireOperatorTokenIf(
+            await this.capsWiden(before, { ...before, ...body } as Project),
+            this.tokens,
+            headers,
+            "Raising or removing a budget cap",
+          );
           const updated = await this.storage.update(id, body);
           void this.vault.write(updated);
           return this.withSecretState(updated);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AGENT_ID_REGEX } from "../agents/agent.schema";
+import { RegistryUsageSchema } from "../common.schema";
 
 /**
  * Allowed shape of a hook `id` — the same restrictive pattern agents/skills use
@@ -63,3 +64,10 @@ export type CreateHookInput = z.infer<typeof CreateHookSchema>;
 /** Body accepted by `updateHook` — every field optional (partial), id excluded. */
 export const UpdateHookSchema = HookSchema.omit({ id: true }).partial();
 export type UpdateHookInput = z.infer<typeof UpdateHookSchema>;
+
+/**
+ * A hook as GET returns it: plus `usage` — how many runs were spawned with this hook in
+ * their `--settings` (the engine fires it; ZibbyOS can't see each firing). Response-only.
+ */
+export const HookWithUsageSchema = HookSchema.extend({ usage: RegistryUsageSchema.optional() });
+export type HookWithUsage = z.infer<typeof HookWithUsageSchema>;

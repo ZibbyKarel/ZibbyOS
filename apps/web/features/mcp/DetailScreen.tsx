@@ -1,7 +1,6 @@
 "use client";
 
 import type { Route } from "next";
-import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { Button, Panel, Stack, StatusDot, Tag, Typography } from "@zibby/design-system";
@@ -11,7 +10,7 @@ import {
   RegistryConnectedPanel,
   RegistryOriginPanel,
 } from "../registries/components/RegistryDetailSide";
-import { ConfirmDeleteDialog } from "../../components/ConfirmDeleteDialog/ConfirmDeleteDialog";
+import { useUndoableDelete } from "../../components/Toaster/undoableDelete";
 import type { McpServerDetail } from "@zibby/contracts";
 import { QueryError } from "../../components/LoadError/QueryError";
 import { QueryLoading } from "../../components/LoadingState/QueryLoading";
@@ -23,7 +22,7 @@ import {
   useSetMcpCredentialsMutation,
   useUpdateMcpServerMutation,
 } from "./mutations";
-import { useMcpServerQuery } from "./queries";
+import { getMcpServersQueryKey, useMcpServerQuery } from "./queries";
 import { isOperatorTokenError } from "../../state/operatorToken";
 import { OperatorTokenNotice } from "../ai-providers";
 
@@ -40,8 +39,8 @@ export interface McpDetailScreenProps {
  * The `/mcp/:id` detail page (N4e, on the N4c template) — the card's Configure
  * action NAVIGATES here, the page IS the edit surface (the same
  * {@link McpServerFormFields} the create dialog renders; id + transport locked)
- * and Save/Delete sit top-right; delete asks in a confirm dialog (it used to
- * fire unconfirmed from inside the edit dialog). A freshly entered auth token
+ * and Save/Delete sit top-right. Delete is a light delete: no dialog, back to the list
+ * with a 5 s "Undo" pill, the DELETE only sent when it expires. A freshly entered auth token
  * still rides out-of-band through the separate credentials mutation. Health + Tools
  * come from the last probe, run only by the operator's "Check now".
  */
@@ -61,7 +60,7 @@ function McpServerEditor({ server }: { server: McpServerDetail }) {
   const deleteServer = useDeleteMcpServerMutation();
   const setCredentials = useSetMcpCredentialsMutation();
   const probe = useProbeMcpServerMutation();
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const removeWithUndo = useUndoableDelete();
   const form = useMcpFormState(server);
 
   const name = server.name ?? server.id;
@@ -93,7 +92,19 @@ function McpServerEditor({ server }: { server: McpServerDetail }) {
               data-testid={McpDetailScreenTestId.Delete}
               icon="trash"
               intent="danger"
-              onClick={() => setConfirmDelete(true)}
+              onClick={() => {
+                removeWithUndo({
+                  id: server.id,
+                  listKey: getMcpServersQueryKey(),
+                  message: t("common.deletedUndo", { name }),
+                  commit: () =>
+                    deleteServer.mutateAsync({
+                      params: { id: server.id },
+                      fetchOptions: { keepalive: true },
+                    }),
+                });
+                router.push("/system/registries/mcp");
+              }}
               size="sm"
             >
               {t("common.delete")}
@@ -151,9 +162,10 @@ function McpServerEditor({ server }: { server: McpServerDetail }) {
         }
         title={name}
       >
-        {[updateServer, deleteServer, setCredentials, probe].some((m) =>
-          isOperatorTokenError(m.error),
-        ) && <OperatorTokenNotice />}
+        {/* A 401 on the deferred delete surfaces in the toast: the page is gone by then. */}
+        {[updateServer, setCredentials, probe].some((m) => isOperatorTokenError(m.error)) && (
+          <OperatorTokenNotice />
+        )}
         <Panel header={t("mcp.detailPanel")} padding="200">
           <McpServerFormFields idLocked form={form} hasCredentials={server.hasCredentials} />
         </Panel>
@@ -163,26 +175,6 @@ function McpServerEditor({ server }: { server: McpServerDetail }) {
           pending={probe.isPending}
         />
       </DetailLayout>
-      {confirmDelete && (
-        <ConfirmDeleteDialog
-          body={t("mcp.deleteBody", { name })}
-          cancelLabel={t("common.cancel")}
-          confirmLabel={t("common.delete")}
-          onCancel={() => setConfirmDelete(false)}
-          onConfirm={() =>
-            deleteServer.mutate(
-              { params: { id: server.id } },
-              {
-                onSuccess: () => router.push("/system/registries/mcp"),
-                // Close so the page's operator-token notice is visible.
-                onError: (e) => isOperatorTokenError(e) && setConfirmDelete(false),
-              },
-            )
-          }
-          pending={deleteServer.isPending}
-          title={t("mcp.deleteTitle")}
-        />
-      )}
     </>
   );
 }

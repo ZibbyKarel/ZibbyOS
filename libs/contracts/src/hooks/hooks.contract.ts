@@ -1,7 +1,13 @@
 import { initContract } from "@ts-rest/core";
 import { z } from "zod";
 import { ErrorSchema } from "../common.schema";
-import { CreateHookSchema, HookIdSchema, HookSchema, UpdateHookSchema } from "./hook.schema";
+import {
+  CreateHookSchema,
+  HookIdSchema,
+  HookSchema,
+  HookWithUsageSchema,
+  UpdateHookSchema,
+} from "./hook.schema";
 
 const c = initContract();
 
@@ -26,14 +32,14 @@ export const hooksContract = c.router(
     listHooks: {
       method: "GET",
       path: "/hooks",
-      responses: { 200: z.array(HookSchema) },
+      responses: { 200: z.array(HookWithUsageSchema) },
       summary: "List all hooks",
     },
     getHook: {
       method: "GET",
       path: "/hooks/:id",
       pathParams: IdParam,
-      responses: { 200: HookSchema, 404: ErrorSchema },
+      responses: { 200: HookWithUsageSchema, 404: ErrorSchema },
       summary: "Get a single hook by id",
     },
     updateHook: {

@@ -4,6 +4,7 @@ import { DeleteResponseSchema, ErrorSchema } from "../common.schema";
 import {
   CommandIdSchema,
   CommandSchema,
+  CommandWithUsageSchema,
   CreateCommandSchema,
   UpdateCommandSchema,
 } from "./command.schema";
@@ -31,14 +32,14 @@ export const commandsContract = c.router(
     listCommands: {
       method: "GET",
       path: "/commands",
-      responses: { 200: z.array(CommandSchema) },
+      responses: { 200: z.array(CommandWithUsageSchema) },
       summary: "List all commands",
     },
     getCommand: {
       method: "GET",
       path: "/commands/:id",
       pathParams: IdParam,
-      responses: { 200: CommandSchema, 404: ErrorSchema },
+      responses: { 200: CommandWithUsageSchema, 404: ErrorSchema },
       summary: "Get a single command by id",
     },
     updateCommand: {

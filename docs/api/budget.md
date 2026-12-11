@@ -28,13 +28,44 @@ would be wrong.
 - `PUT /budget/config` — replace them. Raising or removing a threshold (or rewriting an
   unreadable `budget.json`) needs the operator token (401 otherwise); lowering or adding one
   stays open.
+- `POST /budget/held/:taskId/release` (no body) — the operator's release of ONE held task.
+  Returns `{ taskId, status }` (the task's status right after: `dispatched`, or still
+  `queued`/`scheduled` when it waits for a run slot or a usage-limit reset). `401` without the
+  operator token, `404` for an unknown task, `409` with a plain sentence while ZIBBY is paused,
+  when the task is not `held` any more, or when its approval was already decided.
 
 There is deliberately **no write path for per-project caps** here — those live on the
-project record itself (`PATCH /projects/:id`), the single source of truth for an
+project record itself (`PATCH /projects/:id`; the company default on `PATCH /companies/:id`;
+raising or removing a cap needs the operator token, see `projects.md`), the single source of truth for an
 engagement's `dailyRuns`/`weeklyRuns`/`monthlyRuns`/
 `dailyCostCapUsd`/`weeklyCostCapUsd`/`monthlyCostCapUsd`. See
 `docs/ops/environment.md`'s budgets & caps section for the full field reference and
 `pauseAtRollingPct`/`pauseAtWeeklyPct` semantics.
+
+**Held tasks.** The Budgets page lists held tasks and lets the operator release one at a time
+(each behind a confirmation; "Release all" is the same route called once per task after one
+confirmation that names the count — there is no bulk API). Invariants of the release:
+
+- It never changes a cap. It approves the task's own `spend-past-cap` approval
+  (`ApprovalsService.approve`), the same resume path as approving it in the approvals queue: the
+  kind-`task` runner calls `TaskSchedulerService.releaseHeld`, which dispatches that one task with
+  `skipBudget: true`. The decided approval on disk is the per-task override; every other task,
+  and this task's next run, still meets the budget check.
+- The run still passes everything else: the usage-limit deferral, the run-slot queue, every gate,
+  Never-rule and autonomy level.
+- Refused while ZIBBY is paused (`AutopilotService.isPaused()`) and when the task is not held.
+- Only this HTTP route (operator token) and the existing approve route reach it. The chat
+  self-API denies the whole `budget` and `approvals` routers, no MCP tool or heartbeat approves
+  a kind-`task` approval (the `decidedBy: "autopilot"` callers approve only the approvals they
+  just created themselves, none of kind `task`), and nothing re-dispatches a held task at a
+  window reset.
+- Logged as a `task-released` activity entry (`refs.taskId`, `approvalId`, `projectId`,
+  `status` = the hold it bypassed, the task's `heldReason`), next to the `approval-approved`
+  entry the decision writes.
+
+Known limit: the "released once" mark that lets a released task wait in the run-slot queue
+without being held again is in memory. After a restart such a task is held again behind a new
+approval (fails closed).
 
 ## Flow
 

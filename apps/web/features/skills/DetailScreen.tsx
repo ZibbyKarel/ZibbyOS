@@ -10,7 +10,7 @@ import {
   RegistryConnectedPanel,
   RegistryOriginPanel,
 } from "../registries/components/RegistryDetailSide";
-import { ConfirmDeleteDialog } from "../../components/ConfirmDeleteDialog/ConfirmDeleteDialog";
+import { useUndoableDelete } from "../../components/Toaster/undoableDelete";
 import type { Skill, SkillSource } from "@zibby/contracts";
 import { useFormControls, zodResolver } from "@zibby/forms";
 import { z } from "zod";
@@ -25,7 +25,7 @@ import {
   useSyncExternalSkillMutation,
   useUpdateSkillMutation,
 } from "./mutations";
-import { skillFile, useSkillCategoriesQuery, useSkillQuery } from "./queries";
+import { getSkillsQueryKey, skillFile, useSkillCategoriesQuery, useSkillQuery } from "./queries";
 
 export enum SkillDetailScreenTestId {
   Save = "skill-detail-save",
@@ -50,7 +50,8 @@ export interface SkillDetailScreenProps {
  * grammar-conformant replacement for the modal's edit mode: a tile click
  * NAVIGATES here, the page IS the edit surface (the same
  * {@link SkillFormFields} body the create dialog renders) and Save/Delete sit
- * top-right; delete asks in a confirm dialog (it used to fire unconfirmed).
+ * top-right; delete is a
+ * light delete: no dialog, back to the list with a 5 s "Undo" pill, the DELETE only sent when it expires.
  */
 export function DetailScreen({ skillId }: SkillDetailScreenProps) {
   const query = useSkillQuery(skillId);
@@ -64,7 +65,6 @@ export function DetailScreen({ skillId }: SkillDetailScreenProps) {
 }
 
 function SkillEditor({ skill }: { skill: Skill }) {
-  const t = useTranslations("skills");
   const tf = useTranslations("forms.skill");
   const tk = useTranslations();
   const router = useRouter();
@@ -73,7 +73,7 @@ function SkillEditor({ skill }: { skill: Skill }) {
   const deleteSkill = useDeleteSkillMutation();
 
   const [glyph, setGlyph] = useState<IconName>((skill.glyph as IconName | undefined) ?? "spark");
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const removeWithUndo = useUndoableDelete();
 
   const name = skill.name ?? skill.id;
 
@@ -124,7 +124,19 @@ function SkillEditor({ skill }: { skill: Skill }) {
               data-testid={SkillDetailScreenTestId.Delete}
               icon="trash"
               intent="danger"
-              onClick={() => setConfirmDelete(true)}
+              onClick={() => {
+                removeWithUndo({
+                  id: skill.id,
+                  listKey: getSkillsQueryKey(),
+                  message: tk("common.deletedUndo", { name }),
+                  commit: () =>
+                    deleteSkill.mutateAsync({
+                      params: { id: skill.id },
+                      fetchOptions: { keepalive: true },
+                    }),
+                });
+                router.push("/system/registries/skills");
+              }}
               size="sm"
             >
               {tk("common.delete")}
@@ -176,22 +188,6 @@ function SkillEditor({ skill }: { skill: Skill }) {
           />
         </Panel>
       </DetailLayout>
-      {confirmDelete && (
-        <ConfirmDeleteDialog
-          body={t("deleteBody", { name, file: skillFile(skill.id) })}
-          cancelLabel={tk("common.cancel")}
-          confirmLabel={tk("common.delete")}
-          onCancel={() => setConfirmDelete(false)}
-          onConfirm={() =>
-            deleteSkill.mutate(
-              { params: { id: skill.id } },
-              { onSuccess: () => router.push("/system/registries/skills") },
-            )
-          }
-          pending={deleteSkill.isPending}
-          title={t("deleteTitle")}
-        />
-      )}
     </>,
   );
 }

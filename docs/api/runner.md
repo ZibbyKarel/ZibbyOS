@@ -746,6 +746,14 @@ Commands are namespaced `/zibby:<id>`; the Skill tool still resolves a bare
 `null` (writes nothing) when no command is enabled. Fail-open throughout — a
 materialization hiccup never blocks the run.
 
+**Usage counters (B11).** At the end of `buildClaudeCommand` (not the read-only build) the
+service bumps the registry usage counters: every enabled custom hook that made it into
+`--settings` ("runs with this hook"), and every registry command the task invokes as
+`/<id>` / `/zibby:<id>` at the start of a line when `commands/<id>.md` exists in the run's
+`zibby-commands` plugin dir. The stores are optional constructor deps (absent in unit
+tests) and swallow their own errors, so counting never fails a run. See
+`docs/api/extensibility.md` → Usage counters.
+
 ## Wired into the rest of the system
 
 Four callers each own their own `RunnerCore` instance and runs directory:

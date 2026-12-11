@@ -326,7 +326,9 @@
     "back": "Zpět",
     "skipToContent": "Přeskočit na obsah",
     "copied": "Zkopírováno",
-    "copyFailed": "Kopírování selhalo"
+    "copyFailed": "Kopírování selhalo",
+    "deletedUndo": "Smazáno „{name}“",
+    "undo": "Vrátit"
   },
   "tasks": {
     "dialogTitle": "Nový task",
@@ -3927,7 +3929,7 @@
       "spendMonth": "Útrata za měsíc",
       "task": "Úkol"
     },
-    "lede": "Limity běhů za den, týden a měsíc napříč firmami a projekty. Limity se upravují v detailu firmy nebo projektu.",
+    "lede": "Limity běhů za den, týden a měsíc napříč firmami a projekty. Limity projektu upravíš přímo tady nebo v jeho detailu, limity firmy v detailu firmy.",
     "remaining": "zbývá {n}",
     "exhaustedCaption": "Vyčerpáno",
     "noCap": "Bez limitu",
@@ -3939,7 +3941,17 @@
     "exhaustedNoticeNoHeld": "Denní limit je vyčerpaný. Nové úlohy nad limitem budou čekat na schválení.",
     "resetsIn": "obnoví se za {time}",
     "heldTitle": "Pozdržené úkoly",
-    "heldWaiting": "Nad limitem, čeká na schválení"
+    "heldWaiting": "Nad limitem, čeká na schválení",
+    "release": "Uvolnit",
+    "releaseAll": "Uvolnit vše",
+    "releaseTitle": "Uvolnit tento úkol?",
+    "releaseBody": "„{task}“ se spustí hned a poběží nad dnešní limit. Samotný limit se nemění.",
+    "releaseAllTitle": "Uvolnit všechny pozdržené úkoly?",
+    "releaseAllBody": "{n, plural, one {# pozdržený úkol se spustí} few {# pozdržené úkoly se spustí} other {# pozdržených úkolů se spustí}} hned a poběží nad dnešní limit. Samotné limity se nemění.",
+    "releaseFailed": "Úkol se nepodařilo uvolnit: možná už není pozdržený, nebo je ZIBBY pozastavený.",
+    "raiseTitle": "Zvýšit limit?",
+    "raiseBody": "{label} pro {name}: {from} → {to}.",
+    "raiseConfirm": "Zvýšit"
   },
   "ledgerSpend": {
     "state": {
@@ -4144,6 +4156,24 @@
       "eyebrowCommand": "Příkaz",
       "timeout": "timeout {seconds} s",
       "matcher": "na: {matcher}"
+    },
+    "usage": {
+      "title": {
+        "hooks": "Běhy s tímto hookem",
+        "commands": "Použití"
+      },
+      "used": {
+        "hooks": "{count, plural, one {# běh} few {# běhy} other {# běhů}} · naposledy {when} · počítáno od {since}",
+        "commands": "Použito {count}× · naposledy {when} · počítáno od {since}"
+      },
+      "none": {
+        "hooks": "Žádný běh od {since}",
+        "commands": "Nepoužito od {since}"
+      },
+      "column": {
+        "hooks": "Běhy s tímto hookem: {count}",
+        "commands": "Použito {count}×"
+      }
     }
   },
   "notifications": {

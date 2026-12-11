@@ -74,6 +74,7 @@ type ActivityKind =
   | "task-dead-lettered" // a task's dispatch exhausted its retry budget
   | "automation-dispatched" // a signal-triggered automation dispatched (refs.automationId)
   | "budget-warn" // ZB-10/O-08: account usage crossed a warn (non-blocking) threshold
+  | "task-released" // operator released ONE budget-held task (POST /api/budget/held/:taskId/release)
   | "pr-review-skipped" // review-scope: the PR heartbeat skipped a review — no changed file is owned by the operator's teams (refs.projectId, itemId = "<repo>#<n>")
   | "pr-automation-started" // todo-16: the PR heartbeat auto-started a review / address-comments run (refs.projectId, taskId, itemId = "<repo>#<n>")
   | "initiative-finding" // Initiative I1: a new OSV finding, one raw note (refs.noteId, itemId = watch item, status = severity, decision = "alert" | "vault-only", projectId when one project)

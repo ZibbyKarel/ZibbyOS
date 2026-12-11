@@ -1,9 +1,9 @@
 import { renderWithProviders as render, screen } from "../../test/render";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPendingDelete } from "../../components/Toaster/undoableDelete";
 import type { Command } from "@zibby/contracts";
 import { CommandDetailScreenTestId, DetailScreen } from "./DetailScreen";
-import { holdToConfirm } from "../../test/holdToConfirm";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -31,10 +31,11 @@ const { hooks } = vi.hoisted(() => ({
 
 vi.mock("./queries", () => ({
   useCommandQuery: () => hooks.command,
+  getCommandsQueryKey: () => ["commands"],
 }));
 vi.mock("./mutations", () => ({
   useUpdateCommandMutation: () => ({ mutate: hooks.update, isPending: false }),
-  useDeleteCommandMutation: () => ({ mutate: hooks.del, isPending: false }),
+  useDeleteCommandMutation: () => ({ mutateAsync: hooks.del, isPending: false }),
 }));
 
 describe("commands DetailScreen (N4d grammar)", () => {
@@ -71,19 +72,17 @@ describe("commands DetailScreen (N4d grammar)", () => {
     });
   });
 
-  it("Delete asks in a CONFIRM dialog, then deletes and navigates back to /commands", async () => {
-    hooks.del.mockImplementation((_args, opts?: { onSuccess?: () => void }) => opts?.onSuccess?.());
+  it("Delete needs no dialog: back to the list at once, the DELETE deferred to the undo window", async () => {
+    hooks.del.mockResolvedValue({ status: 204 });
     render(<DetailScreen commandId="orchestrate" />);
     await userEvent.click(screen.getByTestId(CommandDetailScreenTestId.Delete));
-    expect(screen.getByText("Smazat příkaz?")).toBeInTheDocument();
-    const confirm = screen
-      .getAllByRole("button", { name: "Smazat" })
-      .find((b) => b !== screen.getByTestId(CommandDetailScreenTestId.Delete));
-    holdToConfirm(confirm!);
-    expect(hooks.del).toHaveBeenCalledWith(
-      { params: { id: "orchestrate" } },
-      expect.objectContaining({ onSuccess: expect.any(Function) }),
-    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(push).toHaveBeenCalledWith("/system/registries/commands");
+    expect(hooks.del).not.toHaveBeenCalled();
+    flushPendingDelete();
+    expect(hooks.del).toHaveBeenCalledWith({
+      params: { id: "orchestrate" },
+      fetchOptions: { keepalive: true },
+    });
   });
 });

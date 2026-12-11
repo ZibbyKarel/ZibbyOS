@@ -1,6 +1,15 @@
 import { initContract } from "@ts-rest/core";
+import { z } from "zod";
 import { ErrorSchema } from "../common.schema";
+import { ScheduledTaskStatusSchema } from "../tasks/task.schema";
 import { BudgetStatusSchema, GlobalBudgetSchema } from "./budget.schema";
+
+/** What a release did: the task's status right after (it may still wait for a run slot or the usage window). */
+export const ReleaseHeldTaskResultSchema = z.object({
+  taskId: z.string(),
+  status: ScheduledTaskStatusSchema,
+});
+export type ReleaseHeldTaskResult = z.infer<typeof ReleaseHeldTaskResultSchema>;
 
 const c = initContract();
 
@@ -33,6 +42,20 @@ export const budgetContract = c.router(
       responses: { 200: GlobalBudgetSchema, 401: ErrorSchema },
       summary:
         "Replace the global pause thresholds (data/budget.json); raising or removing one needs the operator token",
+    },
+    releaseHeldTask: {
+      method: "POST",
+      path: "/budget/held/:taskId/release",
+      pathParams: z.object({ taskId: z.string().min(1) }),
+      body: c.noBody(),
+      responses: {
+        200: ReleaseHeldTaskResultSchema,
+        401: ErrorSchema,
+        404: ErrorSchema,
+        409: ErrorSchema,
+      },
+      summary:
+        "Operator release of ONE budget-held task: approves its spend-past-cap approval so it starts once past the cap; never changes a cap (operator token; refused while paused or when not held)",
     },
   },
   { pathPrefix: "/api", strictStatusCodes: true },

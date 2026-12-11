@@ -1,7 +1,6 @@
 "use client";
 
 import type { Route } from "next";
-import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { Button, Panel, Tag, Typography } from "@zibby/design-system";
@@ -9,9 +8,10 @@ import { DetailLayout } from "../../components/DetailLayout/DetailLayout";
 import {
   RegistryConnectedPanel,
   RegistryOriginPanel,
+  RegistryUsagePanel,
 } from "../registries/components/RegistryDetailSide";
-import { ConfirmDeleteDialog } from "../../components/ConfirmDeleteDialog/ConfirmDeleteDialog";
-import type { Command } from "@zibby/contracts";
+import { useUndoableDelete } from "../../components/Toaster/undoableDelete";
+import type { CommandWithUsage } from "@zibby/contracts";
 import { useFormControls, zodResolver } from "@zibby/forms";
 import { z } from "zod";
 import { QueryError } from "../../components/LoadError/QueryError";
@@ -19,7 +19,7 @@ import { QueryLoading } from "../../components/LoadingState/QueryLoading";
 import { parseTools } from "./components/AddCommandModal/AddCommandModal";
 import { CommandFormFields, type CommandFormValues } from "./components/CommandFormFields";
 import { useDeleteCommandMutation, useUpdateCommandMutation } from "./mutations";
-import { useCommandQuery } from "./queries";
+import { getCommandsQueryKey, useCommandQuery } from "./queries";
 
 export enum CommandDetailScreenTestId {
   Save = "command-detail-save",
@@ -45,8 +45,8 @@ export interface CommandDetailScreenProps {
  * The `/commands/:id` detail page (N4d, on the N4c agents template) — a tile
  * click NAVIGATES here, the page IS the edit surface (the same
  * {@link CommandFormFields} body the create dialog renders, with the `/<id>`
- * locked — it names the backing file) and Save/Delete sit top-right; delete
- * asks in a confirm dialog (it used to fire unconfirmed).
+ * locked — it names the backing file) and Save/Delete sit top-right; delete is a
+ * light delete: no dialog, back to the list with a 5 s "Undo" pill, the DELETE only sent when it expires.
  */
 export function DetailScreen({ commandId }: CommandDetailScreenProps) {
   const query = useCommandQuery(commandId);
@@ -57,14 +57,13 @@ export function DetailScreen({ commandId }: CommandDetailScreenProps) {
   return <CommandEditor command={query.data} key={query.data.id} />;
 }
 
-function CommandEditor({ command }: { command: Command }) {
-  const t = useTranslations("commands");
+function CommandEditor({ command }: { command: CommandWithUsage }) {
   const tf = useTranslations("forms.command");
   const tk = useTranslations();
   const router = useRouter();
   const updateCommand = useUpdateCommandMutation();
   const deleteCommand = useDeleteCommandMutation();
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const removeWithUndo = useUndoableDelete();
 
   const { renderForm, submit, form } = useFormControls<CommandFormValues>({
     defaultValues: {
@@ -119,7 +118,19 @@ function CommandEditor({ command }: { command: Command }) {
               data-testid={CommandDetailScreenTestId.Delete}
               icon="trash"
               intent="danger"
-              onClick={() => setConfirmDelete(true)}
+              onClick={() => {
+                removeWithUndo({
+                  id: command.id,
+                  listKey: getCommandsQueryKey(),
+                  message: tk("common.deletedUndo", { name }),
+                  commit: () =>
+                    deleteCommand.mutateAsync({
+                      params: { id: command.id },
+                      fetchOptions: { keepalive: true },
+                    }),
+                });
+                router.push("/system/registries/commands");
+              }}
               size="sm"
             >
               {tk("common.delete")}
@@ -147,6 +158,7 @@ function CommandEditor({ command }: { command: Command }) {
         saveState={saveState}
         side={
           <>
+            <RegistryUsagePanel kind="commands" usage={command.usage} />
             <RegistryConnectedPanel id={command.id} kind="commands" />
             <RegistryOriginPanel
               rows={[
@@ -172,22 +184,6 @@ function CommandEditor({ command }: { command: Command }) {
           <CommandFormFields idLocked />
         </Panel>
       </DetailLayout>
-      {confirmDelete && (
-        <ConfirmDeleteDialog
-          body={t("deleteBody", { id: command.id })}
-          cancelLabel={tk("common.cancel")}
-          confirmLabel={tk("common.delete")}
-          onCancel={() => setConfirmDelete(false)}
-          onConfirm={() =>
-            deleteCommand.mutate(
-              { params: { id: command.id } },
-              { onSuccess: () => router.push("/system/registries/commands") },
-            )
-          }
-          pending={deleteCommand.isPending}
-          title={t("deleteTitle")}
-        />
-      )}
     </>,
   );
 }

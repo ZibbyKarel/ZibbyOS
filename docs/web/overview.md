@@ -96,6 +96,26 @@ The `MutationCache.onError` hook (`state/toastBus`) surfaces every failed
 mutation — network, server, or contract-schema-drift errors — as a toast, so a
 failed create/delete/toggle is never silent.
 
+### Deletes: light ones undo, heavy ones hold
+
+One delete semantics per call site:
+
+- **Light deletes: undo.** A simple registry row (MCP server, hook, skill, command,
+  automation) is deleted without a dialog. `useUndoableDelete`
+  (`components/Toaster/undoableDelete.ts`) hides the row from the cached list at once,
+  the Toaster shows the inverted ink pill "Deleted “X” · Undo" (5 s, pauses on hover and
+  focus, ⌘Z / Ctrl+Z outside text fields), and the real DELETE is a deferred commit:
+  sent only when the pill expires or is closed, when another undoable delete starts,
+  on `pagehide` / `beforeunload` (with `keepalive`), or when the Toaster unmounts. Undo
+  sends nothing. A failed commit puts the row back and toasts the error (a 401 shows the
+  operator-token copy). Never delete-then-recreate.
+- **Heavy deletes: hold-to-confirm.** Anything with children, files or history that
+  cannot be restored (project, goal, integration account, marketplace) keeps
+  `ConfirmDeleteDialog` with its hold button. Company and team use the two-click
+  `ConfirmDeleteButton`; agent, workflow and connected-service deletes still use their own
+  plain danger dialogs (not yet on the hold).
+- Non-delete confirmations (stop, reject, close PR, unlink) keep their plain dialog.
+
 ## Dashboard layout (`(dashboard)/layout.tsx`)
 
 Server component — renders `AppShell` with children.

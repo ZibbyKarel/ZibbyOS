@@ -7,14 +7,18 @@ import { OPERATOR_TOKEN_HEADER } from "@zibby/contracts";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { RegistryUsageStore } from "../src/shared/registry-usage.store";
 import { withOperator } from "./operator-token";
 
 describe("Hooks API (e2e)", () => {
   let app: INestApplication;
+  let usageDir: string;
   let hooksDir: string;
 
   beforeAll(async () => {
     hooksDir = await fs.mkdtemp(path.join(os.tmpdir(), "hooks-e2e-"));
+    usageDir = await fs.mkdtemp(path.join(os.tmpdir(), "hooks-usage-e2e-"));
+    process.env.REGISTRY_USAGE_DIR = usageDir;
     process.env.HOOKS_DIR = hooksDir;
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -26,6 +30,8 @@ describe("Hooks API (e2e)", () => {
     await app.close();
     await fs.rm(hooksDir, { recursive: true, force: true });
     delete process.env.HOOKS_DIR;
+    delete process.env.REGISTRY_USAGE_DIR;
+    await fs.rm(usageDir, { recursive: true, force: true });
   });
 
   const server = () => app.getHttpServer();
@@ -77,5 +83,30 @@ describe("Hooks API (e2e)", () => {
       .post("/api/hooks")
       .send({ id: "dupe", event: "PostToolUse", command: "echo hi" })
       .expect(409);
+  });
+
+  it("exposes usage on list and detail, and drops the counter on delete", async () => {
+    await op()
+      .post("/api/hooks")
+      .send({ id: "counted", event: "Stop", command: "echo hi" })
+      .expect(201);
+    const fresh = await request(app.getHttpServer()).get("/api/hooks/counted").expect(200);
+    expect(fresh.body.usage.count).toBe(0);
+    expect(typeof fresh.body.usage.since).toBe("string");
+
+    // What the runner writes at its dispatch point (see claude-run-command.service.ts).
+    await new RegistryUsageStore(path.join(usageDir, "hooks.json")).record(["counted"]);
+    const list = await request(app.getHttpServer()).get("/api/hooks").expect(200);
+    const row = list.body.find((h: { id: string }) => h.id === "counted");
+    expect(row.usage).toMatchObject({ count: 1, since: fresh.body.usage.since });
+    expect(typeof row.usage.lastUsedAt).toBe("string");
+
+    await op().delete("/api/hooks/counted").expect(200);
+    await op()
+      .post("/api/hooks")
+      .send({ id: "counted", event: "Stop", command: "echo hi" })
+      .expect(201);
+    const again = await request(app.getHttpServer()).get("/api/hooks/counted").expect(200);
+    expect(again.body.usage.count).toBe(0);
   });
 });

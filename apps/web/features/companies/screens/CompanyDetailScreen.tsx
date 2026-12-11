@@ -31,6 +31,8 @@ import { PageBreadcrumb } from "../../../components/layout/PageBreadcrumb";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
 import { slug } from "../../../utils/slug";
+import { isOperatorTokenError } from "../../../state/operatorToken";
+import { OperatorTokenNotice } from "../../ai-providers";
 import { runsListHref } from "../../archive/runsListFilters";
 import { useRunsQuery } from "../../runs";
 import { useTeamsQuery } from "../../teams/queries";
@@ -411,6 +413,8 @@ export function CompanyDetailScreen({ companyId }: CompanyDetailScreenProps) {
                   t={te}
                   usage={usage}
                 />
+                {/* Raising or removing a cap needs the operator token (401 → where to set it). */}
+                {isOperatorTokenError(updateCompany.error) && <OperatorTokenNotice />}
                 <CompanyAboutPanel
                   onOpenTasks={() => router.push(runsListHref({ company: id }) as Route)}
                   slug={id}

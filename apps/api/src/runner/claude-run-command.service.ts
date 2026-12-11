@@ -1,6 +1,6 @@
 import { KbMcpAuthService } from "../kb/kb-mcp-auth.service";
 import { externalSkillPrompt } from "../external-skills/skill-repo";
-import { Injectable, Optional } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
   type Agent,
   type Hook,
@@ -26,6 +26,7 @@ import {
   McpServersStorageService,
   RUN_MCP_SERVER_ID,
 } from "../mcp/mcp.storage.service";
+import { COMMAND_USAGE, HOOK_USAGE, RegistryUsageStore } from "../shared/registry-usage.store";
 import { ISOLATED_SETTING_SOURCES } from "../shared/spawn-claude-cli";
 import { SkillsStorageService } from "../skills/skills.storage.service";
 import { SystemConfigStore } from "../system/system-config.store";
@@ -37,6 +38,7 @@ import {
   resolveRunEngine,
 } from "./ai-engine";
 import { mapTools, toSubagentTools } from "./claude-tools";
+import { PLUGIN_DIR_NAME } from "./command-materializer.service";
 import { GRANT_DIRS_ENV } from "./runner-core";
 
 /**
@@ -673,6 +675,9 @@ export class ClaudeRunCommandService {
     @Optional() private readonly systemConfig?: SystemConfigStore,
     // Signs the run id for ZIBBY's own MCP servers; absent (tests) sends it unsigned.
     @Optional() private readonly kbAuth?: KbMcpAuthService,
+    // Usage counters (B11); absent (tests) counts nothing.
+    @Optional() @Inject(HOOK_USAGE) private readonly hookUsage?: RegistryUsageStore,
+    @Optional() @Inject(COMMAND_USAGE) private readonly commandUsage?: RegistryUsageStore,
   ) {}
 
   /**
@@ -976,12 +981,49 @@ export class ClaudeRunCommandService {
     // real `claude` CLI. The command/args are always the real claude shape.
     // Read live per run so a Settings change applies to the next spawn.
     const pct = this.systemConfig?.current().autoCompactPct?.claude ?? DEFAULT_AUTO_COMPACT_PCT;
+    await this.recordUsage(customHooks, opts.task, pluginDirs);
     return {
       command: process.env.CLAUDE_BIN ?? "claude",
       args,
       catalogAgentIds,
       env: { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: String(pct) },
     };
+  }
+
+  /**
+   * B11 usage counters, bumped once per built (= spawned) claude run — every agent run and
+   * workflow stage builds here; an approval→resume replays the persisted args and is not
+   * counted again. Hooks: each enabled hook that made it into `--settings` (the engine fires
+   * it, ZibbyOS never sees a firing, so this is "runs with this hook"). Commands: the
+   * registry command the task invokes as its leading `/<id>` or `/zibby:<id>` token, when it
+   * was materialized into this run's commands plugin. A model-chosen mid-run `Skill` call is
+   * not seen. The stores swallow their own errors, so this never fails a run.
+   */
+  private async recordUsage(
+    customHooks: readonly Hook[],
+    task: string,
+    pluginDirs: ReadonlySet<string>,
+  ): Promise<void> {
+    const hookIds = customHooks.filter((h) => !collidesWithApprovalGate(h)).map((h) => h.id);
+    await this.hookUsage?.record(hookIds);
+    const pluginDir = [...pluginDirs].find((dir) => path.basename(dir) === PLUGIN_DIR_NAME);
+    if (!pluginDir || !this.commandUsage) return;
+    // Line-start, so a workflow phase brief (appended under the stage context) counts too.
+    const ids = [...task.matchAll(/^[ \t]*\/(?:zibby:)?([\w.-]+)(?=\s|$)/gm)].flatMap((m) =>
+      m[1] ? [m[1]] : [],
+    );
+    const used: string[] = [];
+    for (const id of new Set(ids)) {
+      const file = path.join(pluginDir, "commands", `${id}.md`);
+      if (
+        await fs.access(file).then(
+          () => true,
+          () => false,
+        )
+      )
+        used.push(id);
+    }
+    await this.commandUsage.record(used);
   }
 
   /**

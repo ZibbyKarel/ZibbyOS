@@ -1,7 +1,6 @@
 "use client";
 
 import type { Route } from "next";
-import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { Button, Panel, Stack, StatusDot, Tag, Typography } from "@zibby/design-system";
@@ -10,14 +9,15 @@ import { useDetailSaveState } from "../../components/DetailLayout/saveState";
 import {
   RegistryConnectedPanel,
   RegistryOriginPanel,
+  RegistryUsagePanel,
 } from "../registries/components/RegistryDetailSide";
-import { ConfirmDeleteDialog } from "../../components/ConfirmDeleteDialog/ConfirmDeleteDialog";
-import type { Hook } from "@zibby/contracts";
+import { useUndoableDelete } from "../../components/Toaster/undoableDelete";
+import type { HookWithUsage } from "@zibby/contracts";
 import { QueryError } from "../../components/LoadError/QueryError";
 import { QueryLoading } from "../../components/LoadingState/QueryLoading";
 import { HookFormFields, useHookFormState } from "./components/HookFormFields";
 import { useDeleteHookMutation, useUpdateHookMutation } from "./mutations";
-import { useHookQuery } from "./queries";
+import { getHooksQueryKey, useHookQuery } from "./queries";
 import { isOperatorTokenError } from "../../state/operatorToken";
 import { OperatorTokenNotice } from "../ai-providers";
 
@@ -34,8 +34,8 @@ export interface HookDetailScreenProps {
  * The `/hooks/:id` detail page (N4e, on the N4c template) — the card's
  * Configure action NAVIGATES here, the page IS the edit surface (the same
  * {@link HookFormFields} the create dialog renders, id locked) and Save/Delete
- * sit top-right; delete asks in a confirm dialog (it used to fire unconfirmed
- * from inside the edit dialog).
+ * sit top-right. Delete is a light delete: no dialog, the page returns to the list with
+ * a 5 s "Undo" pill and the DELETE is only sent when that expires (`useUndoableDelete`).
  */
 export function DetailScreen({ hookId }: HookDetailScreenProps) {
   const query = useHookQuery(hookId);
@@ -46,12 +46,12 @@ export function DetailScreen({ hookId }: HookDetailScreenProps) {
   return <HookEditor hook={query.data} key={query.data.id} />;
 }
 
-function HookEditor({ hook }: { hook: Hook }) {
+function HookEditor({ hook }: { hook: HookWithUsage }) {
   const t = useTranslations();
   const router = useRouter();
   const updateHook = useUpdateHookMutation();
   const deleteHook = useDeleteHookMutation();
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const removeWithUndo = useUndoableDelete();
   const form = useHookFormState(hook);
 
   const name = hook.name ?? hook.id;
@@ -67,7 +67,19 @@ function HookEditor({ hook }: { hook: Hook }) {
               data-testid={HookDetailScreenTestId.Delete}
               icon="trash"
               intent="danger"
-              onClick={() => setConfirmDelete(true)}
+              onClick={() => {
+                removeWithUndo({
+                  id: hook.id,
+                  listKey: getHooksQueryKey(),
+                  message: t("common.deletedUndo", { name }),
+                  commit: () =>
+                    deleteHook.mutateAsync({
+                      params: { id: hook.id },
+                      fetchOptions: { keepalive: true },
+                    }),
+                });
+                router.push("/system/registries/hooks");
+              }}
               size="sm"
             >
               {t("common.delete")}
@@ -100,6 +112,7 @@ function HookEditor({ hook }: { hook: Hook }) {
         saveState={saveState}
         side={
           <>
+            <RegistryUsagePanel kind="hooks" usage={hook.usage} />
             <RegistryConnectedPanel id={hook.id} kind="hooks" />
             <RegistryOriginPanel
               rows={[
@@ -129,33 +142,12 @@ function HookEditor({ hook }: { hook: Hook }) {
         }
         title={name}
       >
-        {(isOperatorTokenError(updateHook.error) || isOperatorTokenError(deleteHook.error)) && (
-          <OperatorTokenNotice />
-        )}
+        {/* A 401 on the deferred delete surfaces in the toast: the page is gone by then. */}
+        {isOperatorTokenError(updateHook.error) && <OperatorTokenNotice />}
         <Panel header={t("hooks.detailPanel")} padding="200">
           <HookFormFields idLocked form={form} />
         </Panel>
       </DetailLayout>
-      {confirmDelete && (
-        <ConfirmDeleteDialog
-          body={t("hooks.deleteBody", { name })}
-          cancelLabel={t("common.cancel")}
-          confirmLabel={t("common.delete")}
-          onCancel={() => setConfirmDelete(false)}
-          onConfirm={() =>
-            deleteHook.mutate(
-              { params: { id: hook.id } },
-              {
-                onSuccess: () => router.push("/system/registries/hooks"),
-                // Close so the page's operator-token notice is visible.
-                onError: (e) => isOperatorTokenError(e) && setConfirmDelete(false),
-              },
-            )
-          }
-          pending={deleteHook.isPending}
-          title={t("hooks.deleteTitle")}
-        />
-      )}
     </>
   );
 }

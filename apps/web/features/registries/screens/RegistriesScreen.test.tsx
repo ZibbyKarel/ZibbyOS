@@ -4,6 +4,7 @@ import {
   DataTableTestId,
   EntityCardTestId,
   ListHeaderTestId,
+  RegistryRowTestId,
   SkillTileTestId,
   SubNavTestId,
 } from "@zibby/design-system";
@@ -110,15 +111,19 @@ vi.mock("../../mcp/mutations", () => ({
   useUpdateMcpServerMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
+const { registryRows } = vi.hoisted(() => ({
+  registryRows: { hooks: [] as unknown[], commands: [] as unknown[] },
+}));
+
 vi.mock("../../hooks/queries", () => ({
-  useHooksQuery: () => ({ data: [], isPending: false, isError: false }),
+  useHooksQuery: () => ({ data: registryRows.hooks, isPending: false, isError: false }),
 }));
 vi.mock("../../hooks/mutations", () => ({
   useCreateHookMutation: () => ({ mutate: vi.fn(), isPending: false, error: createHook.error }),
 }));
 
 vi.mock("../../commands/queries", () => ({
-  useCommandsQuery: () => ({ data: [], isPending: false, isError: false }),
+  useCommandsQuery: () => ({ data: registryRows.commands, isPending: false, isError: false }),
 }));
 vi.mock("../../commands/mutations", () => ({
   useCreateCommandMutation: () => ({ mutate: vi.fn(), isPending: false }),
@@ -137,6 +142,8 @@ vi.mock("../../agents/queries", () => ({
 beforeEach(() => {
   push.mockReset();
   replace.mockReset();
+  registryRows.hooks = [];
+  registryRows.commands = [];
 });
 
 describe("RegistriesScreen — /system/registries/[kind]", () => {
@@ -283,6 +290,34 @@ describe("URL-persisted filters (todo-20)", () => {
     render(<RegistriesScreen kind="skills" />);
     expect(within(screen.getByTestId(ListToolbarTestId.Search)).getByRole("textbox")).toHaveValue(
       "zzz",
+    );
+  });
+
+  it("hook and command rows carry a mono N× usage column in the phone-hidden aside (B11)", () => {
+    const usage = {
+      count: 3,
+      lastUsedAt: "2026-12-10T10:00:00.000Z",
+      since: "2026-12-01T00:00:00.000Z",
+    };
+    registryRows.hooks = [
+      { id: "notify", event: "Stop", command: "echo hi", enabled: true, usage },
+    ];
+    registryRows.commands = [
+      { id: "triage", instructions: "x", enabled: true, usage: { ...usage, count: 0 } },
+    ];
+
+    const { unmount } = render(<RegistriesScreen kind="hooks" />);
+    const hookAside = screen.getByTestId(RegistryRowTestId.Aside);
+    expect(hookAside).toHaveTextContent("3×");
+    expect(within(hookAside).getByText("3×")).toHaveAttribute("title", "Běhy s tímto hookem: 3");
+    unmount();
+
+    render(<RegistriesScreen kind="commands" />);
+    // Unused: a dash titled with the since date, never a bare 0.
+    const commandAside = screen.getByTestId(RegistryRowTestId.Aside);
+    expect(commandAside).not.toHaveTextContent("0×");
+    expect(within(commandAside).getByText("–").getAttribute("title")).toMatch(
+      /^Nepoužito od .*2026$/,
     );
   });
 });
