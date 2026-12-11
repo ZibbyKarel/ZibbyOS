@@ -235,6 +235,14 @@ function hiddenBuiltinTools(keep: readonly string[]): string {
 }
 
 /**
+ * Browser server rules (every tool of each) denied on a remote turn as defence in depth: the chat
+ * browser, plus the usual ids of a Playwright server from the operator's own user settings, which
+ * a remote Claude turn still loads natively.
+ */
+export const CHAT_BROWSER_SERVER =
+  "mcp__zibby-browser,mcp__playwright,mcp__plugin_playwright_playwright";
+
+/**
  * A30 — the Claude chat turn loads the operator's user-level setup (`--setting-sources
  * user`: claude.ai connectors, user MCP servers, enabled plugins' MCP servers) but none
  * of the context it would inject into the butler: `disableAllHooks` stops every hook
@@ -924,11 +932,14 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         : [
             "--disallowedTools",
             // Inline delegation, not a run: an `@agent` turn may read, but never spawn a task.
+            // Remote: no browser is mounted (turnBrowsers); denied too, in case one loads anyway.
             interactive
               ? "mcp__zibby__create_task"
-              : agent
-                ? `${hiddenBuiltinTools(chatAgentReadTools(agent))},mcp__zibby__create_task`
-                : CHAT_HIDDEN_BUILTIN_TOOLS,
+              : `${
+                  agent
+                    ? `${hiddenBuiltinTools(chatAgentReadTools(agent))},mcp__zibby__create_task`
+                    : CHAT_HIDDEN_BUILTIN_TOOLS
+                },${CHAT_BROWSER_SERVER}`,
           ]),
       // Persona (tone) is operator-selectable and read live from SystemConfig; the
       // answer/ask/act governor inside is constant across personas.
@@ -948,7 +959,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       interactive ? "bypassPermissions" : "auto",
     ];
     if (sessionId) args.push("--resume", sessionId);
-    args.push(...(await this.toolArgs(conversationId, teamId, turnToken, text)));
+    args.push(...(await this.toolArgs(conversationId, teamId, turnToken, text, profile)));
     return args;
   }
 
@@ -1107,16 +1118,11 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     teamId?: string,
     turnToken?: string,
     text = "",
+    profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
   ): Promise<string[]> {
-    // Signed-in service browsers the message mentions (by name, id or site), as on opencode.
-    const serviceBrowsers = await this.connectedServiceBrowsers(text);
+    const browsers = await this.turnBrowsers(profile, text);
     const config = {
-      mcpServers: {
-        ...this.mcpServers(conversationId, teamId, turnToken),
-        ...serviceBrowsers,
-        // Headless browser the side panel mirrors live (todo 63); both engines (opencode: opencodeTurnServers).
-        "zibby-browser": chatBrowserMcpServer(this.chatDir),
-      },
+      mcpServers: { ...this.mcpServers(conversationId, teamId, turnToken), ...browsers },
     };
     const file = await this.writeSecretFile("mcp-config", config);
     return [
@@ -1129,10 +1135,27 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         "mcp__zibby__*",
         "mcp__zibby-kb__*",
         ...CHAT_SLACK_TOOLS,
-        "mcp__zibby-browser__*",
-        ...Object.keys(serviceBrowsers).map((id) => `mcp__${id}__*`),
+        ...Object.keys(browsers).map((id) => `mcp__${id}__*`),
       ].join(","),
     ];
+  }
+
+  /**
+   * The browsers a turn mounts (both engines): the signed-in service browsers the message
+   * mentions (`zibby-browser-<id>`) and the chat's own `zibby-browser`, which the side panel
+   * mirrors live (todo 63). Interactive turns only: a remote (gated) turn works on untrusted
+   * inbound content, so it gets no browser and no logged-in profile at all (security audit
+   * run-1 §5). No browser server = no Chrome and no CDP port for that turn.
+   */
+  private async turnBrowsers(
+    profile: ChatTurnProfile,
+    text: string,
+  ): Promise<Record<string, Record<string, unknown>>> {
+    if (profile !== "interactive") return {};
+    return {
+      ...(await this.connectedServiceBrowsers(text)),
+      "zibby-browser": chatBrowserMcpServer(this.chatDir),
+    };
   }
 
   /**
@@ -1186,7 +1209,14 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     const agent = await this.turnAgent(conversationId);
     const prompt = await this.buildPrompt(conversationId, agent, tags);
     const cwd = tags?.project?.path ?? (profile === "interactive" ? os.homedir() : process.cwd());
-    const servers = await this.opencodeTurnServers(conversationId, cwd, teamId, turnToken, text);
+    const servers = await this.opencodeTurnServers(
+      conversationId,
+      cwd,
+      profile,
+      teamId,
+      turnToken,
+      text,
+    );
     // Inline delegation, not a run: an `@agent` turn never spawns a task (as on Claude).
     // Denied by the config AND by the chat gate plugin (defence in depth).
     const denyTools = agent ? ["zibby_create_task"] : [];
@@ -1221,13 +1251,15 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
    * the OAuth remotes ({@link OPENCODE_CHAT_REMOTE_SERVERS}), the operator's own Claude
    * Code servers (user scope + enabled plugins, minus the ones disabled for `cwd` and
    * {@link OPENCODE_CHAT_EXCLUDED_SERVERS} and the operator's Playwright servers), the
-   * headless browsers of the signed-in connected services the message mentions (`zibby-browser-<id>`), then ZibbyOS's
-   * own `zibby` / `zibby-kb` / `zibby-browser`, which nothing may shadow. The chat gate plugin judges the operator's calls (reads
-   * run, writes are refused with "delegate via create_task").
+   * turn's browsers ({@link turnBrowsers}: interactive only), then ZibbyOS's own `zibby` /
+   * `zibby-kb`, which nothing may shadow. An operator server under a `zibby-browser*` name is
+   * never mounted (so a remote turn cannot get one back that way). The chat gate plugin judges
+   * the operator's calls (reads run, writes are refused with "delegate via create_task").
    */
   private async opencodeTurnServers(
     conversationId: string,
     cwd: string,
+    profile: ChatTurnProfile,
     teamId?: string,
     turnToken?: string,
     text = "",
@@ -1239,13 +1271,14 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         operator
           .filter(
             (s) =>
-              !OPENCODE_CHAT_EXCLUDED_SERVERS.has(s.id) && !isPlaywrightMcpServer(s.id, s.config),
+              !OPENCODE_CHAT_EXCLUDED_SERVERS.has(s.id) &&
+              !s.id.startsWith("zibby-browser") &&
+              !isPlaywrightMcpServer(s.id, s.config),
           )
           .map((s) => [s.id, s.config]),
       ),
-      ...(await this.connectedServiceBrowsers(text)),
+      ...(await this.turnBrowsers(profile, text)),
       ...this.mcpServers(conversationId, teamId, turnToken),
-      "zibby-browser": chatBrowserMcpServer(this.chatDir),
     };
   }
 

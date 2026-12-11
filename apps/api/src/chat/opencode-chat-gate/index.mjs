@@ -15,8 +15,9 @@
 //    interpreter code, mutating curl …) adds a `shell.opaque` intent: always a card, never silent.
 //  - `read` / `grep` / `glob` / `list`: run, unless the path is the operator token dir.
 //  - MCP tools of the mounted servers (`ZIBBY_CHAT_MCP_SERVERS`): ZibbyOS's own `zibby` /
-//    `zibby-kb` / `zibby-browser` run; an operator server's call (and a signed-in service's
-//    `zibby-browser-<id>`) is judged like any other (`mcp.read` runs, writes get a card).
+//    `zibby-kb` run; an operator server's call is judged like any other (`mcp.read` runs,
+//    writes get a card). Browser tools (`zibby-browser*`, `*_browser_*`) are refused: this
+//    plugin only runs on remote turns, which get no browser.
 //  - everything else (write, edit, patch, `execute`, `question`, `skill`, `task`, web,
 //    `opencode_*`, …) is refused. Tools named in `ZIBBY_CHAT_DENY_TOOLS` are refused too.
 //
@@ -42,7 +43,16 @@ import { startsNestedAgent, toClaudeEvents } from "../../runner/opencode-gate-pl
 const RESERVED_MCP_IDS = new Set(["opencode", "browser"]);
 
 /** ZibbyOS's own servers — their tools are the chat's own surface, never classified. */
-const OWN_MCP_IDS = new Set(["zibby", "zibby-kb", "zibby-browser"]);
+const OWN_MCP_IDS = new Set(["zibby", "zibby-kb"]);
+
+/**
+ * A browser tool (`zibby-browser[-<service>]_*`, any `<server>_browser_*`). This plugin runs on
+ * remote (gated) turns only, which never get a browser (security audit run-1 §5): refused.
+ */
+export const isBrowserTool = (tool) => /^zibby-browser|(^|_)browser_/.test(String(tool ?? ""));
+
+export const CHAT_BROWSER_REASON =
+  "a turn from a remote channel has no browser (the logged-in browser is only for the operator's own chat session). Do not retry; tell the operator what you would open.";
 
 /** The intent of an ungated shell call: the API only runs its protected-dir checks. */
 export const CHAT_PATH_CHECK = "shell.path_check";
@@ -165,6 +175,7 @@ function touchesOperator(e, workdir) {
  */
 export function chatGateReason(tool, input, env = process.env) {
   const name = String(tool ?? "");
+  if (isBrowserTool(name)) return { reason: CHAT_BROWSER_REASON };
   if (!isAllowedChatTool(name, env)) return { reason: CHAT_DENY_REASON };
   const server = mountedServerOf(name, env);
   if (server && OWN_MCP_IDS.has(server)) return null;

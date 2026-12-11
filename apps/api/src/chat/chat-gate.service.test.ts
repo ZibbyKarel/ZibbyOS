@@ -178,6 +178,23 @@ describe("ChatGateService", () => {
     expect(r.decision).toBe("deny");
   });
 
+  it("denies a browser tool call (remote turns get no browser), even under an allow rule", async () => {
+    evaluation = { decision: "allow", ruleId: "r" };
+    for (const tool of [
+      "zibby-browser_browser_navigate",
+      "zibby-browser-kdp_browser_click",
+      "playwright_browser_snapshot",
+    ]) {
+      const r = await service.check(
+        CONV,
+        body({ tool, input: { url: "https://x" }, intent: { action: "mcp.write" } }),
+      );
+      expect(r).toMatchObject({ decision: "deny", reason: expect.stringMatching(/no browser/) });
+    }
+    expect(await approvals.list()).toHaveLength(0);
+    expect(widgets).toHaveLength(0);
+  });
+
   it("denies a hash mismatch", async () => {
     const r = await service.check(CONV, { ...body(), hash: "0".repeat(64) });
     expect(r.decision).toBe("deny");

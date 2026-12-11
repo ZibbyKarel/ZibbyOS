@@ -17,7 +17,7 @@ import { GateEvaluatorService, actionInClass } from "../gates/gate-evaluator.ser
 import { intentApprovalDetail } from "../gates/intent-approval-detail";
 import { dataDir, resolveRecipesRoot } from "../shared/data-dir";
 import { isPrimaryInstance } from "../shared/instance-role";
-import { CHAT_NEVER_ACTIONS } from "./chat-opencode";
+import { CHAT_NEVER_ACTIONS, isChatBrowserTool } from "./chat-opencode";
 import { ChatToolResultRegistry } from "./chat-tool-result.registry";
 
 export { CHAT_APPROVAL_WAIT_MS };
@@ -273,6 +273,12 @@ export class ChatGateService implements OnModuleInit, OnModuleDestroy {
       return deny("No chat turn is in flight to ask the operator in.");
     }
     if (chatGateHash(tool, input) !== body.hash) return deny("The call does not match its hash.");
+    // Only remote (gated) turns reach this gate, and they get no browser (security audit run-1 §5).
+    if (isChatBrowserTool(tool)) {
+      return deny(
+        "A turn from a remote channel has no browser; the logged-in browser is only for the operator's own chat session.",
+      );
+    }
     const cmd = rawCommand(body);
     if (intents.some((i) => i.action === "unclassified"))
       return deny("The ZIBBY gate could not classify this call.");

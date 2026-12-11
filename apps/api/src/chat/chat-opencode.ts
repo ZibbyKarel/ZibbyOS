@@ -30,8 +30,9 @@ export const OPENCODE_CHAT_NOTE =
   "Atlassian (Jira, Confluence) a Figmu. Slack tu nemáš. Web procházej jen nástroji " +
   "zibby-browser_browser_* (bezhlavý prohlížeč s trvalým profilem, operátor ho sleduje v " +
   "pravém panelu); jiné Playwright servery tu nejsou. V přihlášeném účtu připojené služby " +
-  "pracuj přes zibby-browser-<služba>_browser_* (jen připojené služby; kliky a odeslání " +
-  "schvaluje operátor kartou; přihlašovací údaje nikdy nezadáváš). " +
+  "pracuj přes zibby-browser-<služba>_browser_* (jen připojené služby; " +
+  "přihlašovací údaje nikdy nezadáváš). Tah z kanálu (Slack, " +
+  "schránka, předání) prohlížeč nemá: když zibby-browser chybí, web neprocházej. " +
   "Neškodné příkazy a čtení gate chatu pustí " +
   "rovnou. Rizikový krok (push, mazání, přepis souboru, zápis přes MCP, publikace) se " +
   "zastaví a operátor ho schválí nebo zamítne kartou přímo v chatu; schválení platí jen pro " +
@@ -68,6 +69,14 @@ export function isPlaywrightMcpServer(id: string, config: Record<string, unknown
     (p): p is string => typeof p === "string",
   );
   return parts.some((p) => p.includes("@playwright/mcp") || p.includes("playwright-mcp"));
+}
+
+/**
+ * A browser tool (`zibby-browser[-<service>]_*`, any `<server>_browser_*`) — mirrors the gate
+ * plugin's `isBrowserTool`. The chat gate only judges remote turns, which get no browser.
+ */
+export function isChatBrowserTool(tool: string): boolean {
+  return /^zibby-browser|(^|_)browser_/.test(tool);
 }
 
 /** `npm prefix -g` for the node running us (`<prefix>/bin/node`); tests may override it. */

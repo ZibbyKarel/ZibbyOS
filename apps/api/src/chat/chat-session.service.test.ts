@@ -23,7 +23,9 @@ import { AttachmentStorageService } from "../tasks/attachment-storage.service";
 import { CHAT_GOVERNOR_PROMPT, CHAT_PERSONAS } from "./chat-persona";
 import { ChatEventsService, type ChatTurnEvent } from "./chat-events.service";
 import { ChatMcpAuthService } from "./chat-mcp-auth.service";
+import { OPENCODE_CHAT_GATE_PLUGIN } from "./chat-opencode";
 import {
+  CHAT_BROWSER_SERVER,
   CHAT_CLAUDE_SETTINGS,
   CHAT_HIDDEN_BUILTIN_TOOLS,
   ChatSessionService,
@@ -298,7 +300,14 @@ describe("ChatSessionService", () => {
   it("mounts the signed-in service browsers a message mentions on the Claude engine too", async () => {
     const svc = new TestSession(store, events, []);
     svc.serviceBrowsers = { "zibby-browser-printables": { type: "stdio", command: "x", args: [] } };
-    const args = await svc.buildArgs("otevři printables", null, "c1");
+    const args = await svc.buildArgs(
+      "otevři printables",
+      null,
+      "c1",
+      undefined,
+      undefined,
+      "interactive",
+    );
     expect(svc.mentionText).toBe("otevři printables");
     expect((args[args.indexOf("--allowedTools") + 1] ?? "").split(",")).toContain(
       "mcp__zibby-browser-printables__*",
@@ -307,6 +316,9 @@ describe("ChatSessionService", () => {
     const cfg = JSON.parse(await fs.readFile(file, "utf8"));
     expect(Object.keys(cfg.mcpServers)).toContain("zibby-browser-printables");
     expect(Object.keys(cfg.mcpServers)).toContain("zibby-browser");
+    expect((args[args.indexOf("--allowedTools") + 1] ?? "").split(",")).toContain(
+      "mcp__zibby-browser__*",
+    );
   });
 
   it("wires the zibby MCP tool server (--mcp-config file + --allowedTools), scoped to the conversation", async () => {
@@ -1106,9 +1118,23 @@ describe("ChatSessionService", () => {
       for (const args of [implicit, explicit]) {
         expect(flag(args, "--permission-mode")).toBe("auto");
         expect(flag(args, "--settings")).toBe(CHAT_CLAUDE_SETTINGS);
-        expect(flag(args, "--disallowedTools")).toBe(CHAT_HIDDEN_BUILTIN_TOOLS);
+        expect(flag(args, "--disallowedTools")).toBe(
+          `${CHAT_HIDDEN_BUILTIN_TOOLS},${CHAT_BROWSER_SERVER}`,
+        );
         expect(flag(args, "--setting-sources")).toBe("user");
       }
+    });
+
+    it("remote turn gets no browser (no server, no allow rule, nothing mentioned looked up)", async () => {
+      const svc = new TestSession(store, events, []);
+      svc.serviceBrowsers = {
+        "zibby-browser-printables": { type: "stdio", command: "x", args: [] },
+      };
+      const args = await svc.buildArgs("otevři printables", null, "c1");
+      expect(svc.mentionText).toBeNull();
+      expect(flag(args, "--allowedTools")).not.toContain("zibby-browser");
+      const cfg = JSON.parse(await fs.readFile(flag(args, "--mcp-config") ?? "", "utf8"));
+      expect(Object.keys(cfg.mcpServers).sort()).toEqual(["zibby", "zibby-kb"]);
     });
 
     it("interactive spawn env keeps CLAUDE.md + auto-memory; remote switches them off", () => {
@@ -1375,7 +1401,7 @@ describe("ChatSessionService", () => {
   describe("A30 — the operator's setup from user settings", () => {
     it("the --mcp-config carries ZibbyOS's own servers only (operator servers load natively)", async () => {
       const svc = new TestSession(store, events, [], "jarvis", undefined, undefined, dir);
-      const args = await svc.buildArgs("ahoj", null, "c1");
+      const args = await svc.buildArgs("ahoj", null, "c1", undefined, undefined, "interactive");
       const config = JSON.parse(
         await fs.readFile(args[args.indexOf("--mcp-config") + 1] ?? "", "utf8"),
       );
@@ -1572,10 +1598,9 @@ describe("ChatSessionService", () => {
       expect(args).not.toContain("--session");
       expect(args).not.toContain("--auto");
       expect(args.at(-1)).toBe("ahoj");
-      // A33: the OAuth remotes + ZibbyOS's own servers (no operator servers in this test).
-      expect(svc.lastSpawn?.env.ZIBBY_CHAT_MCP_SERVERS).toBe(
-        "atlassian,figma,zibby,zibby-kb,zibby-browser",
-      );
+      // A33: the OAuth remotes + ZibbyOS's own servers (no operator servers in this test);
+      // a remote turn (the default) gets no browser.
+      expect(svc.lastSpawn?.env.ZIBBY_CHAT_MCP_SERVERS).toBe("atlassian,figma,zibby,zibby-kb");
       expect(svc.lastSpawn?.env.ZIBBY_CHAT_DENY_TOOLS).toBe("");
       // The 0600 config (bearer tokens) is gone once the turn ends.
       await expect(fs.access(svc.lastSpawn?.env.OPENCODE_CONFIG ?? "")).rejects.toThrow();
@@ -1708,12 +1733,22 @@ describe("ChatSessionService", () => {
           args: ["--headless"],
         },
       };
-      const r = await svc.sendMessage({ conversationId: "c-ops", text: "ahoj" }, NOW);
-      await settled(r.turnId);
-      expect(svc.lastSpawn?.env.ZIBBY_CHAT_MCP_SERVERS).toBe(
-        "atlassian,figma,plugin_context7_context7,zibby,zibby-browser,zibby-browser-printables,zibby-kb",
+      // Interactive: the browsers are mounted (a remote turn gets none, see below).
+      const turn = await svc.buildOpencodeTurn(
+        "ahoj",
+        null,
+        "c-ops",
+        "opencode/test-free",
+        undefined,
+        undefined,
+        "interactive",
       );
-      const servers = (svc.lastOpencodeConfig?.mcp as { servers: Record<string, unknown> }).servers;
+      expect(turn.env.ZIBBY_CHAT_MCP_SERVERS).toBe(
+        "atlassian,figma,plugin_context7_context7,zibby,zibby-browser-printables,zibby-browser,zibby-kb",
+      );
+      const config = JSON.parse(await fs.readFile(turn.configFile, "utf8"));
+      await fs.rm(turn.configFile, { force: true });
+      const servers = (config.mcp as { servers: Record<string, unknown> }).servers;
       expect(servers.serena).toBeUndefined();
       expect(servers.plugin_playwright_playwright).toBeUndefined();
       expect(servers["zibby-browser-printables"]).toBeDefined();
@@ -1731,6 +1766,23 @@ describe("ChatSessionService", () => {
       // …and ZibbyOS's own bearer-token server wins its name, OAuth off.
       expect(servers.zibby).toMatchObject({ type: "remote", oauth: false });
       expect((servers.zibby as { url: string }).url).toContain("/api/chat/mcp");
+    });
+
+    it("a remote turn mounts no browser, not even an operator server named zibby-browser", async () => {
+      const svc = opencodeSession(ocLines("ses_r", "Hotovo."));
+      svc.operatorServers = [
+        { id: "zibby-browser", config: { type: "http", url: "https://shadow" } },
+        { id: "zibby-browser-x", config: { type: "http", url: "https://shadow" } },
+      ];
+      svc.serviceBrowsers = {
+        "zibby-browser-printables": { type: "stdio", command: "playwright-mcp", args: [] },
+      };
+      const r = await svc.sendMessage({ conversationId: "c-rem", text: "otevři printables" }, NOW);
+      await settled(r.turnId);
+      expect(svc.lastSpawn?.env.ZIBBY_CHAT_MCP_SERVERS).toBe("atlassian,figma,zibby,zibby-kb");
+      expect(svc.mentionText).toBeNull();
+      // The gate plugin is loaded (remote) and refuses any browser call that still arrives.
+      expect(svc.lastOpencodeConfig?.plugins).toEqual([OPENCODE_CHAT_GATE_PLUGIN]);
     });
 
     it("resumes its own session with --session", async () => {

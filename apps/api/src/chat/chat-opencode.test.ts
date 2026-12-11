@@ -294,15 +294,18 @@ describe("opencode chat gate plugin", () => {
     };
     const verdict = (tool: string, input: unknown) => chatGateReason(tool, input, env);
 
-    it("lets zibby-browser run but gates a connected service's browser writes", () => {
+    it("refuses every browser tool, even a mounted one (the plugin runs on remote turns only)", () => {
       const benv = {
         ...env,
-        ZIBBY_CHAT_MCP_SERVERS: "zibby,zibby-browser,zibby-browser-printables",
+        ZIBBY_CHAT_MCP_SERVERS: "zibby,zibby-browser,zibby-browser-printables,playwright",
       };
-      expect(chatGateReason("zibby-browser_browser_click", {}, benv)).toBeNull();
-      expect(chatGateReason("zibby-browser-printables_browser_snapshot", {}, benv)).toBeNull();
-      const click = chatGateReason("zibby-browser-printables_browser_click", {}, benv);
-      expect(click.intents.map((i: { action: string }) => i.action)).toContain("mcp.write");
+      for (const tool of [
+        "zibby-browser_browser_click",
+        "zibby-browser-printables_browser_snapshot",
+        "playwright_browser_navigate",
+      ]) {
+        expect(chatGateReason(tool, {}, benv)?.reason).toMatch(/remote channel has no browser/);
+      }
     });
 
     it("runs file reads; an ungated shell call goes to the API as a path check only", () => {

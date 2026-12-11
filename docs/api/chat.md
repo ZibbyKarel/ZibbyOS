@@ -205,7 +205,7 @@ opencode model comes from `opencodeTierModels` (`resolveTierModel`, an agent's
 ```
 opencode run --standalone --format json -m <provider/model> --agent zibby [--session <id>] -- <msg>
   env: OPENCODE_CONFIG=<0600 file, deleted after the turn>, OPENCODE_DISABLE_PROJECT_CONFIG=1,
-       PWD=<turn cwd>, ZIBBY_CHAT_MCP_SERVERS=atlassian,figma,<operator ids…>,zibby,zibby-kb,zibby-browser(,zibby-browser-<id>),
+       PWD=<turn cwd>, ZIBBY_CHAT_MCP_SERVERS=atlassian,figma,<operator ids…>,(zibby-browser-<id>,zibby-browser: interactive only,)zibby,zibby-kb,
        ZIBBY_CHAT_DENY_TOOLS=<zibby_create_task in an @agent turn, else empty>,
        ZIBBY_CHAT_GATE_URL / ZIBBY_CHAT_GATE_TOKEN / ZIBBY_CHAT_GATE_DEADLINE_S=<inline approval gate, see below>  (no inherited OPENCODE_*)
 ```
@@ -227,9 +227,10 @@ of every pid file whose API is gone and whose command line still reads `opencode
   (`https://mcp.atlassian.com/v1/mcp`) and `figma` (`https://mcp.figma.com/mcp`); the
   operator's own servers from `readOperatorMcpServers` for the turn cwd (user scope +
   enabled plugins as `plugin_<plugin>_<server>`, minus the ones disabled for that cwd, and
-  never `serena` and never a Playwright server); the headless `zibby-browser-<id>` of each message-mentioned
-  signed-in connected service (by id, name or site hostname; the Claude engine mounts them too, `mcp__zibby-browser-<id>__*`); then ZibbyOS's `zibby` + `zibby-kb` (bearer header,
-  `oauth: false`) and `zibby-browser` (headless, profile `chat`).
+  never `serena`, a Playwright server or anything named `zibby-browser*`); on an interactive turn only, the
+  headless `zibby-browser-<id>` of each message-mentioned signed-in connected service (by id, name or site
+  hostname; the Claude engine mounts them too, `mcp__zibby-browser-<id>__*`) and `zibby-browser` (headless,
+  profile `chat`); then ZibbyOS's `zibby` + `zibby-kb` (bearer header, `oauth: false`).
   A remote without its own headers keeps opencode's OAuth auto-detection. No Slack (see
   below).
 - **Login is the operator's, once.** opencode stores an MCP OAuth credential in
@@ -902,11 +903,20 @@ changing its owner (`companyId`) stays operator-only.
 
 ### Chat browser — `zibby-browser` (todo-63)
 
-Every chat turn gets an extra MCP server `zibby-browser` (headless `playwright-mcp`, persistent profile
-`chat`, live-view CDP config). Claude: in its `--mcp-config`, `mcp__zibby-browser__*` allowed. opencode:
-mounted by `opencodeTurnServers` (tools `zibby-browser_*`, one of the gate's own servers, so no card), the
-operator's Playwright servers are left out, and each signed-in connected service adds a headless
-`zibby-browser-<id>` (gate-judged, writes get a card). The persona steers web browsing to it. The first
+Every **interactive** chat turn (the operator's own composer) gets an extra MCP server `zibby-browser`
+(headless `playwright-mcp`, persistent profile `chat`, live-view CDP config). Claude: in its `--mcp-config`,
+`mcp__zibby-browser__*` allowed. opencode: mounted by `opencodeTurnServers` (tools `zibby-browser_*`), the
+operator's Playwright servers are left out, and each signed-in connected service the message mentions adds a
+headless `zibby-browser-<id>`. Both engines take the browsers from one place, `turnBrowsers(profile, text)`.
+
+**Remote turns get no browser** (security audit run-1 §5). A `remote` turn (operator channel, inbound
+handoff, briefing sink, run-watch continuation) works on untrusted inbound content, so `turnBrowsers` returns
+nothing for it: no `zibby-browser` / `zibby-browser-<id>` server, no `mcp__zibby-browser*` allow rule, no
+Chrome started and so no `--remote-debugging-port` for that turn. Defence in depth: Claude's remote
+`--disallowedTools` also carries `mcp__zibby-browser`; on opencode the chat gate plugin (remote turns only)
+refuses any `zibby-browser*` / `*_browser_*` tool, and `POST /api/chat/gate` denies the same names. The
+persona tells a remote turn it has no browser. Workflow and background runs are not chat turns and keep the
+browsers their recipes mount (for example `mcp__playwright-kdp__*` on the publisher agent). The first
 `browser_*` tool event of a turn opens the browser card in the side panel, which streams the page via
 `docs/api/browser-live.md`.
 
