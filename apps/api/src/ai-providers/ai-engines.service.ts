@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from "node:util";
 import { Injectable } from "@nestjs/common";
 import type { AiEngineModel, AiEngines, AiProvidersUsage, AiUsage } from "@zibby/contracts";
 import { promises as fs, constants as fsConstants } from "node:fs";
@@ -46,7 +47,7 @@ export class AiEnginesService {
         {
           id: "opencode",
           available,
-          ...(version ? { version: version.trim() } : {}),
+          ...(version ? { version: cleanVersion(version) } : {}),
           ...(opencodePath ? { path: opencodePath } : {}),
           ...(available
             ? {
@@ -236,3 +237,11 @@ const num = (v: unknown): number => (typeof v === "number" && v > 0 ? v : 0);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** `--version` output as one plain line: no ANSI colour codes, first non-empty line only. */
+export function cleanVersion(raw: string): string {
+  const line = stripVTControlCharacters(raw)
+    .split("\n")
+    .find((l) => l.trim());
+  return (line ?? "").trim();
+}

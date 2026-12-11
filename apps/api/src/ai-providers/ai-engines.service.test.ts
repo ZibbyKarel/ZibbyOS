@@ -161,3 +161,11 @@ describe("markFree", () => {
     ]);
   });
 });
+
+describe("cleanVersion", () => {
+  it("drops ANSI codes and keeps the first non-empty line", async () => {
+    const { cleanVersion } = await import("./ai-engines.service");
+    expect(cleanVersion("\n\u001b[1mopencode\u001b[0m 1.2.3\nmore\n")).toBe("opencode 1.2.3");
+    expect(cleanVersion("0.9.1\n")).toBe("0.9.1");
+  });
+});
