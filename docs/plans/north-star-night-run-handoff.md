@@ -333,6 +333,5 @@ smoke on fixture data over 17 screens: no page errors, no CSP report in the cons
 the only failed requests are `GET /api/briefing/day` 503 and `GET …/changes` 404 for a run without a
 worktree. Screenshots: mozek `projects/ZibbyOS/audits/design-smoke-2026-12-11/round-2/`.
 
-While this round ran, somebody else changed `ZibbySection.tsx`, its test and `globals.css` in the same
-working tree (static halo instead of the animated glow). Those three files are not part of this round and
-were left uncommitted.
+While this round ran, another session committed `a051d2282` (static halo for the Automat Zibby section)
+on the same `main`; it is not part of this round.
