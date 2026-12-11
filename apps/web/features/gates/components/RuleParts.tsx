@@ -106,10 +106,7 @@ export function ResolveChips({
               {mode === "all" ? "AND" : "OR"}
             </Typography>
           )}
-          <Tag
-            size="sm"
-            tone={leaf.kind === "check" ? "ok" : leaf.kind === "agent" ? "accent" : "neutral"}
-          >
+          <Tag size="sm" tone={leaf.kind === "check" ? "ok" : "neutral"}>
             <Stack inline align="center" as="span" direction="row" gap="50">
               <Icon
                 name={leaf.kind === "agent" ? "bot" : leaf.kind === "check" ? "check" : "shield"}

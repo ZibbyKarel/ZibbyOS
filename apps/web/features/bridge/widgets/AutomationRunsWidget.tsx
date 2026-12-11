@@ -15,7 +15,7 @@ import { useNow } from "../../../hooks/useNow";
 import { useAutomationsQuery } from "../../automations/queries";
 import { SCHEDULE_TIME_ZONE, nextCronRun, relativeLabel } from "../../automations/schedule";
 import { useCronLabel } from "../../automations/useCronLabel";
-import { useLiveRuns } from "../../runs/components/TasksDockPanel";
+import { useLiveRuns } from "../../runs/useLiveRuns";
 import { useRunsQuery } from "../../runs/queries/useRunsQuery";
 import type { RunView } from "../../runs/run";
 import { runRows } from "../state/rows";

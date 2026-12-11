@@ -37,7 +37,7 @@ const badgeRows = [
     <Tag key="think" tone="neutral">
       ◇ medium
     </Tag>,
-    <Tag key="usage" tone="accent">
+    <Tag key="usage">
       <Icon name="flow" size="xs" /> 3 workflows
     </Tag>,
   ],

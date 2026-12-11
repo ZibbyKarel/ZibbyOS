@@ -363,7 +363,6 @@ export const RUN_STATE: Record<FeedStatus, RunStateMeta> = {
  * read this narrower tone so "what color is this state" is decided exactly once.
  */
 const BADGE_TO_STATE_TONE: Partial<Record<TagTone, LegacyStateTone>> = {
-  accent: "accent",
   ok: "ok",
   warn: "warn",
   bad: "bad",

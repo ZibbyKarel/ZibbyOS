@@ -916,33 +916,6 @@
     "ownerPersonal": "Personal (you)",
     "ownerHint": "Move the account to a company or to your personal accounts."
   },
-  "release": {
-    "title": "Merge queue",
-    "merge": {
-      "hold": "Hold to merge #{number}",
-      "armed": "Confirm merge again",
-      "done": "Merged",
-      "openInGithub": "Open in GitHub",
-      "blockedReason": "Checks {check}, review {review}"
-    },
-    "queueState": {
-      "ready": "Ready",
-      "blocked": "Blocked",
-      "stale": "Stale"
-    },
-    "check": {
-      "passing": "passing",
-      "failing": "failing",
-      "pending": "pending",
-      "unknown": "unknown"
-    },
-    "review": {
-      "approved": "approved",
-      "changes_requested": "changes requested",
-      "review_required": "review required",
-      "unknown": "unknown"
-    }
-  },
   "autonomyLevel": {
     "manual": "Manual",
     "semi": "Semi-auto",
@@ -1989,9 +1962,9 @@
       "systemHint": "The daemon that runs agents on this host.",
       "nominal": "Nominal",
       "degraded": "Degraded",
-      "nominalWord": "NOMINAL",
-      "degradedWord": "DEGRADED",
-      "offlineWord": "OFFLINE",
+      "nominalWord": "Nominal",
+      "degradedWord": "Degraded",
+      "offlineWord": "Offline",
       "watchersHint": "Background loops from Runtime › Schedulers and when each last ticked.",
       "colWatcher": "Watcher",
       "colEvery": "Every",
@@ -3634,19 +3607,8 @@
     "newTask": "New task",
     "active": "active",
     "needsYou": "Needs you",
-    "dockPinned": "Pinned",
-    "dockRunning": "Running and queued",
-    "dockDone": "Done",
-    "dockDoneEmpty": "Nothing finished yet",
-    "dockArchiveLink": "Show archive",
-    "runningEmpty": "Nothing is running",
-    "runningStop": "Stop",
-    "runningRestart": "Restart",
     "themeToDark": "Switch to dark mode",
     "themeToLight": "Switch to light mode",
-    "pinnedEmpty": "Pin any page with the pin button in the sub-menu.",
-    "pinnedKindPage": "Page",
-    "pinnedUnpinAria": "Unpin {name}",
     "pagePinAria": "Pin page",
     "pageUnpinAria": "Unpin page",
     "newMenu": "New",

@@ -40,7 +40,7 @@ export function HookCard({ hook, onConfigure }: HookCardProps) {
         </Stack>
       }
       aside={
-        <Tag tone={hook.enabled ? "accent" : "neutral"}>
+        <Tag>
           <StatusDot size="75" tone={hook.enabled ? "ok" : "idle"} />
           {hook.enabled ? t("hooks.enabledShort") : t("hooks.disabledShort")}
         </Tag>

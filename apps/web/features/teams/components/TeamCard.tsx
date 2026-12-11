@@ -49,9 +49,7 @@ export function TeamCard({ team, companyName, onOpen }: TeamCardProps) {
       </Stack>
       {hasKnowledgeBase && (
         <Stack direction="row">
-          <Tag icon="book" tone="accent">
-            {t("hasKnowledgeBase")}
-          </Tag>
+          <Tag icon="book">{t("hasKnowledgeBase")}</Tag>
         </Stack>
       )}
     </ListCard>

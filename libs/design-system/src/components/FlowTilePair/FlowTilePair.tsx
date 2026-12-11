@@ -1,5 +1,7 @@
 import type { ReactNode, Ref } from "react";
 import { Icon } from "../Icon/Icon";
+import { captionClass } from "../SectionLabel/SectionLabel";
+import { cn } from "../../utils/cn";
 
 export enum FlowTilePairTestId {
   Root = "flow-tile-pair-root",
@@ -11,7 +13,7 @@ export enum FlowTilePairTestId {
 export interface FlowTile {
   /** Glyph or avatar in the left square. */
   icon: ReactNode;
-  /** Small uppercase label ("KDY", "AGENT"). */
+  /** Small sentence-case caption ("Kdy", "Agent"). */
   kicker: string;
   title: string;
   /** Mono sub-line (cron expression, event name). */
@@ -39,9 +41,7 @@ function Tile({ tile, testId }: { tile: FlowTile; testId: string }) {
         {tile.icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="mb-px block text-[10.5px] tracking-[0.06em] text-ink-3 uppercase">
-          {tile.kicker}
-        </span>
+        <span className={cn("mb-px block", captionClass)}>{tile.kicker}</span>
         <span
           className="block truncate text-[13px] leading-[1.3] font-medium text-ink"
           data-testid={tile.testId}

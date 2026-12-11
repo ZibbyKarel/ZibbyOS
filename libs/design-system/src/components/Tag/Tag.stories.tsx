@@ -11,11 +11,11 @@ const meta: Meta<typeof Tag> = {
       control: "select",
       options: [
         "neutral",
-        "accent",
         "ok",
         "warn",
         "bad",
         "run",
+        "thinking",
         "payment",
         "deletion",
         "push",
@@ -23,15 +23,15 @@ const meta: Meta<typeof Tag> = {
       ],
     },
     size: { control: "radio", options: ["sm", "md"] },
-    solid: { control: "boolean" },
+    mono: { control: "boolean" },
   },
-  args: { children: "hotovo", tone: "accent" },
+  args: { children: "hotovo", tone: "neutral" },
 };
 export default meta;
 
 type Story = StoryObj<typeof Tag>;
 
-const tones: TagTone[] = ["neutral", "accent", "ok", "warn", "bad", "run"];
+const tones: TagTone[] = ["neutral", "ok", "warn", "bad", "run", "thinking"];
 const risks: RiskKind[] = ["payment", "deletion", "push", "send"];
 
 export const Overview: Story = {
@@ -51,14 +51,12 @@ export const Overview: Story = {
       </div>
       <div className="flex flex-col gap-2">
         <Typography mono type="subtitle" variant="tertiary">
-          solid
+          mono (machine data only)
         </Typography>
         <div className="flex flex-wrap gap-2">
-          {tones.map((tone) => (
-            <Tag solid key={tone} tone={tone}>
-              {tone}
-            </Tag>
-          ))}
+          <Tag mono>feat/retry-budget</Tag>
+          <Tag mono>a1b2c3d</Tag>
+          <Tag mono>0 7 * * 1-5</Tag>
         </div>
       </div>
       <div className="flex flex-col gap-2">

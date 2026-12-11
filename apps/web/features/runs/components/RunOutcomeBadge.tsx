@@ -22,12 +22,7 @@ export interface RunOutcomeBadgeProps {
 export function RunOutcomeBadge({ outcome, size = "sm" }: RunOutcomeBadgeProps) {
   const t = useTranslations("runs.outcome");
   return (
-    <Tag
-      uppercase
-      data-testid={RunOutcomeBadgeTestId.Root}
-      size={size}
-      tone={OUTCOME_TONE[outcome]}
-    >
+    <Tag data-testid={RunOutcomeBadgeTestId.Root} size={size} tone={OUTCOME_TONE[outcome]}>
       {t(outcome)}
     </Tag>
   );

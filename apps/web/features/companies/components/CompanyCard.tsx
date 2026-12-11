@@ -109,7 +109,7 @@ export function CompanyCard({ company, summary, onOpen }: CompanyCardProps) {
             </Typography>
           </Typography>
         )}
-        {cap == null && company.budget != null && <Tag tone="accent">{t("hasBudget")}</Tag>}
+        {cap == null && company.budget != null && <Tag>{t("hasBudget")}</Tag>}
       </Stack>
     </ListCard>
   );

@@ -6,7 +6,6 @@ export { pinHrefFor } from "./pinHrefFor";
 export { defaultPinLabelFor } from "./defaultPinLabelFor";
 export { PinButton } from "./components/PinButton";
 export { PinPageDialog, PinPageDialogTestId } from "./components/PinPageDialog";
-export { PinnedRail, PinnedRailTestId } from "./components/PinnedRail";
 export {
   SubnavPinButton,
   SubnavPinButtonTestId,

@@ -70,12 +70,7 @@ export function DiffView({ hunks, unified, stat, ref }: DiffViewProps) {
   return (
     <div className="flex flex-col gap-2" data-testid={DiffViewTestId.Root} ref={ref}>
       {stat && (
-        <Typography
-          data-testid={DiffViewTestId.Stat}
-          tracking="wider"
-          type="labelSm"
-          variant="tertiary"
-        >
+        <Typography data-testid={DiffViewTestId.Stat} type="label">
           {stat.files} {stat.files === 1 ? "file" : "files"} ·{" "}
           <span className="text-foreground">+{stat.additions}</span>{" "}
           <span className="text-foreground-faint">-{stat.deletions}</span>

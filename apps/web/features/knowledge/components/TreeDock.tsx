@@ -65,9 +65,7 @@ export function TreeDock({ open, onToggle, children }: TreeDockProps) {
       <Stack>
         <Container padding={["100", "100", "100", "175"]}>
           <Stack align="center" direction="row" justify="between">
-            <Typography mono uppercase size="2xs" type="note" variant="tertiary">
-              {t("rail")}
-            </Typography>
+            <Typography type="label">{t("rail")}</Typography>
             <Button
               aria-label={t("closeTree")}
               data-testid={TreeDockTestId.Close}

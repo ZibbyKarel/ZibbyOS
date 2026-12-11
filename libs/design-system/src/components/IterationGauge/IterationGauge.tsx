@@ -1,4 +1,5 @@
 import type { ReactNode, Ref } from "react";
+import { captionClass } from "../SectionLabel/SectionLabel";
 
 export enum IterationGaugeTestId {
   Root = "iteration-gauge-root",
@@ -105,7 +106,7 @@ export function IterationGauge({
         </text>
       </svg>
       <div className="flex min-w-0 flex-col gap-[2px]" data-testid={IterationGaugeTestId.Caption}>
-        <span className="text-meta text-ink-3">{label}</span>
+        <span className={captionClass}>{label}</span>
         {caption ? <span className="text-body text-ink-2">{caption}</span> : null}
       </div>
     </div>

@@ -8,6 +8,7 @@ import { Icon } from "../Icon/Icon";
 import { StateDot } from "../StatePill/StatePill";
 import { type SheetPresentation, useSheetPresentation } from "./sheetPresentation";
 import type { SheetTone } from "./sheetTone";
+import { captionClass } from "../SectionLabel/SectionLabel";
 
 export enum AnchoredSheetTestId {
   Overlay = "anchored-sheet-overlay",
@@ -444,7 +445,7 @@ export function AnchoredSheet({
               </span>
             ) : null}
             <span
-              className="whitespace-nowrap font-sans text-[11px] font-medium uppercase tracking-[.07em] text-ink-3"
+              className={cn("whitespace-nowrap", captionClass)}
               data-testid={AnchoredSheetTestId.Kind}
             >
               {kind}
@@ -610,7 +611,7 @@ export function AnchoredSheet({
             <div className="flex flex-wrap gap-[6px]">
               {chips.map((c) => (
                 <span
-                  className="rounded-sm border border-line-2 px-[8px] py-[4px] font-sans uppercase tracking-wider text-[10px] text-ink-2"
+                  className="rounded-sm border border-line-2 px-[8px] py-[4px] font-sans text-[11.5px] text-ink-2"
                   data-testid={AnchoredSheetTestId.Chip}
                   key={c}
                 >

@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { useState } from "react";
 import { DetailTable } from "../DetailTable/DetailTable";
-import { NeedsYouCard } from "../NeedsYouCard/NeedsYouCard";
 import { StackCrumbs } from "../StackCrumbs/StackCrumbs";
 import { StatCell, StatCellGrid } from "../StatCell/StatCell";
 import { AnchoredSheet } from "./AnchoredSheet";
@@ -13,18 +12,18 @@ const meta: Meta<typeof AnchoredSheet> = {
   parameters: { layout: "fullscreen" },
   decorators: [(Story) => <div className="relative h-[640px] w-full">{Story()}</div>],
   args: {
-    kind: "PULL REQUEST · #214",
-    stateLabel: "CHANGES REQUESTED",
+    kind: "Pull request · #214",
+    stateLabel: "Changes requested",
     hint: "J / K · ESC",
     title: "Add retry budget to the runner",
-    chips: ["ZIBBY/API", "FEAT → MAIN", "BY YOU"],
+    chips: ["zibby/api", "feat → main", "By you"],
     trail: (
       <StackCrumbs
         crumbs={[
           { id: "1", label: "#212", tone: "done", onSelect: () => {} },
           { id: "2", label: "#214", tone: "blocked", current: true },
         ]}
-        label="STACK"
+        label="Stack"
       />
     ),
     tone: "blocked",
@@ -44,27 +43,17 @@ type Story = StoryObj<typeof AnchoredSheet>;
 
 const body = (
   <>
-    <NeedsYouCard
-      approveLabel="APPROVE"
-      denyLabel="DENY"
-      diff={["@@ -1,2 +1,2 @@", "-retries: 1", "+retries: 3"]}
-      heading="NEEDS YOU · PUSH"
-      onApprove={() => {}}
-      onDeny={() => {}}
-      text="Push the branch to origin?"
-      wait="WAITING 2H"
-    />
     <StatCellGrid>
-      <StatCell label="REVIEW" tone="blocked" value="CHANGES REQUESTED" />
-      <StatCell label="CHECKS" tone="working" value="4 / 4" />
-      <StatCell label="CHANGES" tone="faint" value="+120 −14" />
+      <StatCell label="Review" tone="blocked" value="Changes requested" />
+      <StatCell label="Checks" tone="working" value="4 / 4" />
+      <StatCell label="Changes" tone="faint" value="+120 −14" />
     </StatCellGrid>
     <SheetSection>
-      <SheetBlock label="DESCRIPTION">
+      <SheetBlock label="Description">
         <SheetText lines={["Adds a bounded retry budget so a flaky step cannot loop forever."]} />
       </SheetBlock>
-      <SheetBlock label="DETAILS">
-        <DetailTable rows={[{ cells: ["EPIC", "ZB-12 · Runner"] }, { cells: ["TEAM", "Core"] }]} />
+      <SheetBlock label="Details">
+        <DetailTable rows={[{ cells: ["Epic", "ZB-12 · Runner"] }, { cells: ["Team", "Core"] }]} />
       </SheetBlock>
     </SheetSection>
   </>
@@ -80,7 +69,7 @@ export const Overview: Story = {
           <SheetAction intent="primary">MERGE</SheetAction>
         </>
       }
-      footerNote="NEEDS APPROVAL"
+      footerNote="Needs approval"
     >
       {body}
     </AnchoredSheet>

@@ -33,9 +33,7 @@ export function NoteNeighbourhood({ title, center, neighbours, onSelect }: NoteN
   if (shown.length === 0) return null;
   return (
     <Container data-testid={NoteNeighbourhoodTestId.Root}>
-      <Typography uppercase size="2xs" type="note" variant="tertiary">
-        {title}
-      </Typography>
+      <Typography type="label">{title}</Typography>
       <Container height={`${H}px`} overflow="hidden" width="100%">
         <svg aria-label={title} height="100%" role="group" viewBox={`0 0 ${W} ${H}`} width="100%">
           <rect

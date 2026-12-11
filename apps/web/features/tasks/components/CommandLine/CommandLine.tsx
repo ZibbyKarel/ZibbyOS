@@ -1669,21 +1669,8 @@ export function CommandLine({
                               </Typography>
                             </Stack>
                           ) : (
-                            <Tag
-                              icon={result.glyph}
-                              tone={
-                                result.kind === "agent"
-                                  ? "accent"
-                                  : result.kind === "workflow"
-                                    ? "push"
-                                    : result.kind === "skill" || result.kind === "command"
-                                      ? "neutral"
-                                      : // a `#` scope row — WHAT a turn sees, not WHO runs it
-                                        "send"
-                              }
-                            >
-                              {result.name}
-                            </Tag>
+                            // Neutral for every kind — the glyph tells agent / workflow / skill / scope apart.
+                            <Tag icon={result.glyph}>{result.name}</Tag>
                           )}
                           <Typography mono size="xs" type="note" variant="tertiary">
                             {result.command?.available === false

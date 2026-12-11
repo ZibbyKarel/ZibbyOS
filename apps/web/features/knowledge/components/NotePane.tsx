@@ -196,9 +196,7 @@ export function NotePane({
           {top.length > 0 && (
             <Container maxWidth="340px" padding={["200", "0"]} width="100%">
               <Stack gap="75">
-                <Typography uppercase size="2xs" type="note" variant="tertiary">
-                  {t("popular")}
-                </Typography>
+                <Typography type="label">{t("popular")}</Typography>
                 {top.map((n) => (
                   <Pressable key={n.id} onClick={() => onSelect(n.id)}>
                     <Stack align="center" direction="row" gap="75" justify="between">
@@ -263,9 +261,7 @@ export function NotePane({
         <Stack gap="150">
           {questions.length > 0 && (
             <Stack data-testid={NotePaneTestId.OpenQuestions} gap="50">
-              <Typography uppercase size="2xs" type="note" variant="tertiary">
-                {t("openQuestions")}
-              </Typography>
+              <Typography type="label">{t("openQuestions")}</Typography>
               {questions.map((q) => (
                 <Chip dot key={q.text} tone="wait">
                   {q.text}

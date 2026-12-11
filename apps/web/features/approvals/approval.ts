@@ -171,7 +171,7 @@ export const RISK_META: Record<RiskType, RiskMeta> = {
   push: {
     label: "push",
     glyph: "branch",
-    tone: "accent",
+    tone: "push",
     uiTone: "accent",
     cssVar: "var(--color-accent)",
   },

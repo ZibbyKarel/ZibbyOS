@@ -4,6 +4,7 @@ import type { AnchorHTMLAttributes } from "react";
 import { cn } from "../../utils/cn";
 import { focusRing } from "../../utils/focus";
 import { Icon, type IconName } from "../Icon/Icon";
+import { captionClass } from "../SectionLabel/SectionLabel";
 
 export enum SettingsLayoutTestId {
   Root = "settings-layout-root",
@@ -64,8 +65,7 @@ const DefaultLink: SettingsLayoutLinkComponent = ({ children, ...rest }) => (
   <a {...rest}>{children}</a>
 );
 
-const railTitle =
-  "px-[10px] pt-[2px] pb-2 text-[11px] font-medium tracking-[0.06em] text-ink-3 uppercase";
+const railTitle = `px-[10px] pt-[2px] pb-2 ${captionClass}`;
 const selectClass =
   "h-[34px] w-full appearance-none rounded-[8px] border border-line-2 bg-bg px-3 pr-9 text-[13px] text-ink outline-none focus:border-ink-2";
 
@@ -229,9 +229,7 @@ export function SettingsLayout({
           className="sticky top-7 hidden flex-col border-l border-line min-[1100px]:flex"
           data-testid={SettingsLayoutTestId.Anchors}
         >
-          <div className="px-3 pt-[2px] pb-2 text-[11px] font-medium tracking-[0.06em] text-ink-3 uppercase">
-            {anchorsTitle}
-          </div>
+          <div className={cn("px-3 pt-[2px] pb-2", captionClass)}>{anchorsTitle}</div>
           {anchors.map((a) => {
             const on = a.id === active;
             return (

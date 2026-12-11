@@ -53,11 +53,7 @@ export function EntityRunList({ rows, onOpen }: EntityRunListProps) {
                 {t("auto")}
               </Typography>
             ) : null}
-            {i === 0 ? (
-              <Tag data-testid={EntityRunListTestId.Latest} tone="accent">
-                {t("latest")}
-              </Tag>
-            ) : null}
+            {i === 0 ? <Tag data-testid={EntityRunListTestId.Latest}>{t("latest")}</Tag> : null}
             <Typography as="span" type="labelSm" variant="secondary">
               {compactAgo(r.startedAt, now)}
             </Typography>

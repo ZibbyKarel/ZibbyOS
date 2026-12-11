@@ -19,7 +19,7 @@ export function PhaseThumb({ labels, mine }: { labels: string[]; mine: number[] 
               →
             </Typography>
           )}
-          <Tag tone={mine.includes(i) ? "accent" : "neutral"}>{label}</Tag>
+          <Tag tone={mine.includes(i) ? "neutral" : "idle"}>{label}</Tag>
         </Stack>
       ))}
     </Stack>

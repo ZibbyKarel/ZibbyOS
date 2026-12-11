@@ -17,7 +17,7 @@ export const Overview: Story = {
   render: () => (
     <div className="flex items-center gap-6">
       <Pressable aria-label="Změnit model" onClick={() => {}}>
-        <Tag tone="accent">opus</Tag>
+        <Tag>opus</Tag>
       </Pressable>
       <Pressable onClick={() => {}}>
         <Typography type="text">Detailní zobrazení</Typography>
@@ -43,7 +43,7 @@ export const Playground: Story = {
   },
   args: {
     "aria-label": "Změnit model",
-    children: <Tag tone="accent">opus</Tag>,
+    children: <Tag>opus</Tag>,
     onClick: () => {},
   },
 };

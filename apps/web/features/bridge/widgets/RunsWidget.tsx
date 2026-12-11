@@ -23,10 +23,7 @@ import { useApprovalsQuery, useApproveMutation, useRejectMutation } from "../../
 import type { DashboardApproval } from "../../approvals/approval";
 import { useApprovalMachineName } from "../../approvals/useApprovalMachineName";
 import { relativeLabel } from "../../automations/schedule";
-import {
-  useInvalidateOnTerminalRun,
-  useLiveRunsSnapshot,
-} from "../../runs/components/TasksDockPanel";
+import { useInvalidateOnTerminalRun, useLiveRunsSnapshot } from "../../runs/useLiveRuns";
 import { type RunActions, useRunActions } from "../../runs/useRunActions";
 import { useRecentArchivedRunsQuery } from "../../runs/queries/useRecentArchivedRunsQuery";
 import {

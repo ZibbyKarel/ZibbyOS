@@ -180,9 +180,7 @@ export function MaintenanceScreen() {
                             })
                           : t("distill.neverRun")}
                       </Typography>
-                      <Typography uppercase size="2xs" type="note" variant="tertiary">
-                        {t("distill.log")}
-                      </Typography>
+                      <Typography type="label">{t("distill.log")}</Typography>
                       <Panel padding="150">
                         <Stack gap="75">
                           {log
@@ -238,17 +236,13 @@ export function MaintenanceScreen() {
             <Stack gap="200">
               {showVault && (
                 <Stack gap="100">
-                  <Typography uppercase size="2xs" type="note" variant="tertiary">
-                    {t("distill.selfModel.title")}
-                  </Typography>
+                  <Typography type="label">{t("distill.selfModel.title")}</Typography>
                   <SelfKnowledgeSection />
                 </Stack>
               )}
               {shownKbs.map((kb) => (
                 <Stack data-testid={MaintenanceScreenTestId.Ingest} gap="100" key={kb.id}>
-                  <Typography uppercase size="2xs" type="note" variant="tertiary">
-                    {tm("ingest", { name: kb.name })}
-                  </Typography>
+                  <Typography type="label">{tm("ingest", { name: kb.name })}</Typography>
                   <TeamKbIngest teamId={kb.id} />
                 </Stack>
               ))}

@@ -96,9 +96,7 @@ export function TeamKbIngest({ teamId }: { teamId: string }) {
         <Typography size="sm" type="note" variant="secondary">
           {t("description")}
         </Typography>
-        <Typography uppercase size="2xs" type="note" variant="tertiary">
-          {t("log")}
-        </Typography>
+        <Typography type="label">{t("log")}</Typography>
         <Stack data-testid={TeamKbIngestTestId.Log} gap="75">
           {log.length === 0 ? (
             <Typography mono size="xs" type="note" variant="tertiary">

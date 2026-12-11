@@ -14,7 +14,7 @@ import { runsListHref } from "../../archive/runsListFilters";
 import { passesFilters } from "../../inbox/inbox";
 import { useInboxPrsQuery } from "../../inbox/queries";
 import { useBudgetQuery } from "../../projects/queries";
-import { useLiveRuns } from "../../runs/components/TasksDockPanel";
+import { useLiveRuns } from "../../runs/useLiveRuns";
 import { parkedRunsWithoutApproval } from "../../runs/run";
 import { REVIEW_PRESET } from "../grid/presets";
 import { prCiState, prReviewState } from "../state/prStatus";

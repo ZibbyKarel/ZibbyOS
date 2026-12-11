@@ -1,4 +1,5 @@
 import type { ReactNode, Ref } from "react";
+import { captionClass } from "../SectionLabel/SectionLabel";
 
 export enum ConnectionStripTestId {
   Root = "connection-strip-root",
@@ -37,9 +38,7 @@ export function ConnectionStrip({
       ref={ref}
     >
       <div className="mb-[12px] flex flex-wrap items-center gap-[12px] text-[12.5px] text-ink-2">
-        <span className="text-[11px] font-medium tracking-[0.08em] text-ink-3 uppercase">
-          {label}
-        </span>
+        <span className={captionClass}>{label}</span>
         {summary && <span>{summary}</span>}
         <span className="flex-1" />
         {(ownLabel || inheritedLabel) && (

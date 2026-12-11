@@ -24,7 +24,7 @@ vi.mock("../../runs/useRunActions", () => ({
   }),
 }));
 
-vi.mock("../../runs/components/TasksDockPanel", () => ({
+vi.mock("../../runs/useLiveRuns", () => ({
   useLiveRunsSnapshot: () => ({ runs: d.live, updatedAt: d.liveAt }),
   useInvalidateOnTerminalRun: () => undefined,
 }));

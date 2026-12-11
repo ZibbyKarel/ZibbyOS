@@ -6,10 +6,7 @@ import type { ChatWidget } from "@zibby/contracts";
 import type { StateTone } from "@zibby/design-system";
 import { useNow } from "../../../hooks/useNow";
 import { compactAgo } from "../../../utils/time";
-import {
-  useInvalidateOnTerminalRun,
-  useLiveRunsSnapshot,
-} from "../../runs/components/TasksDockPanel";
+import { useInvalidateOnTerminalRun, useLiveRunsSnapshot } from "../../runs/useLiveRuns";
 import { useRecentArchivedRunsQuery } from "../../runs/queries/useRecentArchivedRunsQuery";
 import { useRunsQuery } from "../../runs/queries/useRunsQuery";
 import type { RunView } from "../../runs/run";

@@ -38,6 +38,7 @@ describe("AnchoredSheet", () => {
       </AnchoredSheet>,
     );
     expect(screen.getByTestId(AnchoredSheetTestId.Kind)).toHaveTextContent("PULL REQUEST · #1");
+    expect(screen.getByTestId(AnchoredSheetTestId.Kind)).not.toHaveClass("uppercase");
     expect(screen.getByTestId(AnchoredSheetTestId.State)).toHaveTextContent("CI FAILING");
     expect(screen.getByTestId(AnchoredSheetTestId.Hint)).toHaveTextContent("J / K · ESC");
     expect(screen.getByTestId(AnchoredSheetTestId.Title)).toHaveTextContent("Fix it");

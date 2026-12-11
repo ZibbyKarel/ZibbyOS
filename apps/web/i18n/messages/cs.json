@@ -916,33 +916,6 @@
     "ownerPersonal": "Osobní (ty)",
     "ownerHint": "Přesuň účet k firmě nebo mezi své osobní účty."
   },
-  "release": {
-    "title": "Fronta ke sloučení",
-    "merge": {
-      "hold": "Podržte pro sloučení #{number}",
-      "armed": "Znovu potvrďte sloučení",
-      "done": "Sloučeno",
-      "openInGithub": "Otevřít na GitHubu",
-      "blockedReason": "Kontroly {check}, revize {review}"
-    },
-    "queueState": {
-      "ready": "Připraveno",
-      "blocked": "Blokováno",
-      "stale": "Zastaralé"
-    },
-    "check": {
-      "passing": "prochází",
-      "failing": "selhává",
-      "pending": "čeká",
-      "unknown": "neznámé"
-    },
-    "review": {
-      "approved": "schváleno",
-      "changes_requested": "vyžadovány úpravy",
-      "review_required": "vyžadována revize",
-      "unknown": "neznámé"
-    }
-  },
   "autonomyLevel": {
     "manual": "Ručně",
     "semi": "Poloautomat",
@@ -1989,9 +1962,9 @@
       "systemHint": "Daemon, který na tomto hostiteli spouští agenty.",
       "nominal": "V pořádku",
       "degraded": "Zhoršený",
-      "nominalWord": "V POŘÁDKU",
-      "degradedWord": "ZHORŠENÝ",
-      "offlineWord": "OFFLINE",
+      "nominalWord": "V pořádku",
+      "degradedWord": "Zhoršený",
+      "offlineWord": "Offline",
       "watchersHint": "Smyčky na pozadí z Runtime › Plánovače a kdy naposledy tikly.",
       "colWatcher": "Hlídač",
       "colEvery": "Každých",
@@ -3634,19 +3607,8 @@
     "newTask": "Nový úkol",
     "active": "aktivních",
     "needsYou": "Potřebuje tě",
-    "dockPinned": "Připnuté",
-    "dockRunning": "Běží a ve frontě",
-    "dockDone": "Hotové",
-    "dockDoneEmpty": "Zatím nic nedokončeno",
-    "dockArchiveLink": "Zobrazit archiv",
-    "runningEmpty": "Nic neběží",
-    "runningStop": "Zastavit",
-    "runningRestart": "Spustit znovu",
     "themeToDark": "Přepnout na tmavý režim",
     "themeToLight": "Přepnout na světlý režim",
-    "pinnedEmpty": "Připni libovolnou stránku tlačítkem špendlíku v podmenu.",
-    "pinnedKindPage": "Stránka",
-    "pinnedUnpinAria": "Odepnout {name}",
     "pagePinAria": "Připnout stránku",
     "pageUnpinAria": "Odepnout stránku",
     "newMenu": "Nový",

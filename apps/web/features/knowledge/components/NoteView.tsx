@@ -214,7 +214,6 @@ export function NoteView({
               data-testid={NoteViewTestId.DepartmentBadge}
               size="sm"
               title={t("departmentBadge")}
-              tone="accent"
             >
               {note.department}
             </Tag>
@@ -225,7 +224,7 @@ export function NoteView({
 
         {bare && note.backlinks && note.backlinks.length > 0 && (
           <Stack gap="75">
-            <Typography uppercase size="2xs" type="note" variant="tertiary">
+            <Typography type="label">
               {tk("knowledge.brain.note.linksIn")}{" "}
               <Typography mono as="span" size="2xs" type="note" variant="secondary">
                 {note.backlinks.length}
@@ -243,7 +242,7 @@ export function NoteView({
 
         {note.links.length > 0 && (
           <Stack gap="75">
-            <Typography uppercase size="2xs" type="note" variant="tertiary">
+            <Typography type="label">
               {bare ? tk("knowledge.brain.note.linksOut") : t("noteLinks")}
               {bare && (
                 <>
@@ -266,9 +265,7 @@ export function NoteView({
 
         {!bare && note.backlinks && note.backlinks.length > 0 && (
           <Stack gap="50">
-            <Typography uppercase size="2xs" type="note" variant="tertiary">
-              {t("noteBacklinks")}
-            </Typography>
+            <Typography type="label">{t("noteBacklinks")}</Typography>
             <LinkChips ids={note.backlinks} kind="backlink" onSelect={onSelect} />
           </Stack>
         )}

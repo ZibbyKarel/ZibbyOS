@@ -166,7 +166,7 @@ export function ApprovalCard({
               {waited}
             </Typography>
             {highRisk && (
-              <Tag uppercase data-testid={ApprovalCardTestId.HighRisk} icon="warn" tone="blocked">
+              <Tag data-testid={ApprovalCardTestId.HighRisk} icon="warn" tone="blocked">
                 {highRiskLabel}
               </Tag>
             )}
@@ -198,7 +198,7 @@ export function ApprovalCard({
         ) : (
           <>
             {highRisk && (
-              <Tag uppercase data-testid={ApprovalCardTestId.HighRisk} icon="warn" tone="blocked">
+              <Tag data-testid={ApprovalCardTestId.HighRisk} icon="warn" tone="blocked">
                 {highRiskLabel}
               </Tag>
             )}

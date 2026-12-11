@@ -95,7 +95,7 @@ export function ProjectIntegrationsPanel({
                     {account.name ?? account.id}
                   </Typography>
                 </Link>
-                <Tag data-testid={ProjectIntegrationsPanelTestId.Source} tone="accent">
+                <Tag data-testid={ProjectIntegrationsPanelTestId.Source}>
                   {account.companyId
                     ? t("inherited.fromCompany", { name: companyName ?? account.companyId })
                     : t("inherited.personal")}

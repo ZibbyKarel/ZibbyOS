@@ -52,6 +52,12 @@ describe("LoopDiagramNode", () => {
       />,
     );
     expect(screen.getByTestId(LoopDiagramNodeTestId.Kicker)).toHaveTextContent("Maker");
+    // Sentence-case caption (SectionLabel style), not a caps label.
+    expect(screen.getByTestId(LoopDiagramNodeTestId.Kicker)).toHaveClass(
+      "text-[12px]",
+      "text-ink-3",
+    );
+    expect(screen.getByTestId(LoopDiagramNodeTestId.Kicker)).not.toHaveClass("uppercase");
     expect(screen.getByTestId(LoopDiagramNodeTestId.Title)).toHaveTextContent("Writer Dev");
     expect(screen.getByTestId(LoopDiagramNodeTestId.Subtitle)).toHaveTextContent("agent · sonnet");
     expect(screen.getByTestId(LoopDiagramNodeTestId.Line)).toHaveTextContent("Changing auth");

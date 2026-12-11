@@ -3,6 +3,7 @@ import { cn } from "../../utils/cn";
 import { focusRing } from "../../utils/focus";
 import { Icon } from "../Icon/Icon";
 import type { IconName } from "../../assets/icons";
+import { captionTypeClass } from "../SectionLabel/SectionLabel";
 
 export enum ConnectionRibbonTestId {
   Root = "connection-ribbon-root",
@@ -45,9 +46,7 @@ export function ConnectionRibbon({ items, ariaLabel, ref }: ConnectionRibbonProp
         const inner = (
           <>
             <Icon name={it.icon} size="xs" />
-            <span className="font-mono text-[9.5px] tracking-[0.08em] uppercase opacity-75">
-              {it.kind}
-            </span>
+            <span className={cn(captionTypeClass, "opacity-75")}>{it.kind}</span>
             {it.label}
           </>
         );

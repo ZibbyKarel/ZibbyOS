@@ -58,7 +58,7 @@ function pr(number: number, over: Partial<InboxPr>): InboxPr {
   };
 }
 
-/** Drive the HoldButton's rAF loop to completion (same harness as MergeQueueCard.test). */
+/** Drive the HoldButton's rAF loop to completion. */
 function mockFrames(frameTime: number) {
   let now = 0;
   let firstFrame = true;

@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import { cn } from "../../utils/cn";
+import { captionClass } from "../SectionLabel/SectionLabel";
 
 export enum LoopDiagramTestId {
   Root = "loop-diagram-root",
@@ -256,10 +257,7 @@ export function LoopDiagramNode({
 }: LoopDiagramNodeProps) {
   const body = (
     <>
-      <span
-        className="text-[11px] font-medium tracking-[0.06em] text-ink-3 uppercase"
-        data-testid={LoopDiagramNodeTestId.Kicker}
-      >
+      <span className={captionClass} data-testid={LoopDiagramNodeTestId.Kicker}>
         {kicker}
       </span>
       <span className="flex items-center gap-[10px]">

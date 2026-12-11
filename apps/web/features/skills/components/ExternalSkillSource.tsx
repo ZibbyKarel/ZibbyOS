@@ -50,7 +50,7 @@ export function ExternalSkillSource({ source }: ExternalSkillSourceProps) {
           {t("updated", { when: format.relativeTime(new Date(source.updatedAt), now) })}
         </Typography>
         {hasUpdate && (
-          <Tag data-testid={ExternalSkillSourceTestId.UpdateBadge} size="sm" tone="accent">
+          <Tag data-testid={ExternalSkillSourceTestId.UpdateBadge} size="sm" tone="thinking">
             {t("updateAvailable")}
           </Tag>
         )}

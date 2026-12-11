@@ -15,18 +15,19 @@ export type RiskKind = "payment" | "deletion" | "push" | "send";
 type CanonicalTagTone = StateTone | "neutral" | RiskKind;
 
 /** {@link CanonicalTagTone}, plus the legacy vocabulary (see {@link AnyStateTone}) —
- *  the public prop type. */
-export type TagTone = AnyStateTone | "neutral" | RiskKind;
+ *  the public prop type. The legacy `accent` is excluded: a decorative amber tag is
+ *  not a state (colour = state only), so it reads as `neutral` instead. */
+export type TagTone = Exclude<AnyStateTone, "accent"> | "neutral" | RiskKind;
 
-// Keyed by the canonical `StateTone` (+ `neutral` + risk kinds) — legacy classes
-// reused where the color is identical (LEGACY_TONE_MAP). See `Tag()` for the resolve
-// step; cva matches `tone` against these keys directly, so the resolve must happen
-// before `tag()` is called.
-// Bridge `.chip` look: a state-tinted fill, no visible border. `thinking` keeps the
-// legacy amber (`accent`) reading here; amber text uses `accent-fg`.
+// Keyed by the canonical `StateTone` (+ `neutral` + risk kinds) — see `Tag()` for the
+// resolve step; cva matches `tone` against these keys directly, so the resolve must
+// happen before `tag()` is called. Bridge `.chip` look: a tinted fill, no border.
+// `neutral` is the default; a state tone only when the tag carries state:
+// done = ok (emerald), blocked = warn (amber), error = err (rose),
+// working = vio (violet), thinking = sky.
 const toneClass: Record<CanonicalTagTone, string> = {
   neutral: "text-ink-2 bg-ink/[0.045]",
-  thinking: "text-accent-fg bg-accent/[0.12]",
+  thinking: "text-state-think bg-state-think/10",
   done: "text-ok bg-ok/[0.09]",
   blocked: "text-accent-fg bg-warn/[0.12]",
   error: "text-bad bg-bad/10",
@@ -39,8 +40,7 @@ const toneClass: Record<CanonicalTagTone, string> = {
 };
 
 const tag = cva(
-  "inline-flex items-center gap-1 font-sans text-[11.5px] font-medium " +
-    "rounded-sm border border-transparent whitespace-nowrap",
+  "inline-flex items-center gap-1 text-[11.5px] font-medium rounded-sm whitespace-nowrap",
   {
     variants: {
       tone: toneClass,
@@ -48,27 +48,10 @@ const tag = cva(
         sm: "h-[20px] px-[7px]",
         md: "h-[24px] px-2",
       },
-      solid: { true: "", false: "" },
-      // Sentence case everywhere (Bridge): kept for API compatibility, renders as-is.
-      uppercase: { true: "", false: "" },
+      // Machine data only (ids, branches, SHAs, cron) — everything else stays Geist sans.
+      mono: { true: "font-mono", false: "font-sans" },
     },
-    compoundVariants: [
-      { tone: "neutral", solid: true, className: "bg-ink text-on-ink border-transparent" },
-      {
-        tone: "thinking",
-        solid: true,
-        className: "bg-accent text-accent-contrast border-transparent",
-      },
-      { tone: "done", solid: true, className: "bg-ok text-on-status border-transparent" },
-      {
-        tone: "blocked",
-        solid: true,
-        className: "bg-warn text-accent-contrast border-transparent",
-      },
-      { tone: "error", solid: true, className: "bg-bad text-on-status border-transparent" },
-      { tone: "working", solid: true, className: "bg-run text-on-status border-transparent" },
-    ],
-    defaultVariants: { tone: "neutral", solid: false, size: "sm" },
+    defaultVariants: { tone: "neutral", size: "sm", mono: false },
   },
 );
 
@@ -99,16 +82,15 @@ export interface TagProps
 }
 
 /**
- * Angular label badge — a glyph + text tinted by `tone`. The "shape = category"
- * half of the badge family (the rounded {@link Chip} is the "color = state"
- * half). Toned by default; `solid` fills it. `uppercase` is a deprecated no-op —
- * the Bridge language keeps labels in sentence case.
+ * Rounded label tag (Bridge `.chip`): radius 6, 20px tall, a tinted fill, no border,
+ * sentence case. Neutral by default; a state `tone` only when the tag carries state;
+ * `mono` only for machine data. Never truncates its text.
  */
-export function Tag({ tone, solid, size, uppercase, icon, children, ref, ...props }: TagProps) {
+export function Tag({ tone, size, mono, icon, children, ref, ...props }: TagProps) {
   const resolvedTone = tone ? normalizeToneLike(tone) : undefined;
   return (
     <span
-      className={cn(tag({ tone: resolvedTone, solid, size, uppercase }))}
+      className={cn(tag({ tone: resolvedTone, size, mono }))}
       data-testid={TagTestId.Root}
       ref={ref}
       {...props}

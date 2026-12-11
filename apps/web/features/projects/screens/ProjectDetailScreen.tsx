@@ -426,7 +426,7 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
                   })
                 }
               >
-                <Tag tone={effectiveAutonomy.respond_as === val ? "accent" : "neutral"}>
+                <Tag tone={effectiveAutonomy.respond_as === val ? "neutral" : "idle"}>
                   {respondAsLabels[val]}
                 </Tag>
               </Pressable>
@@ -671,7 +671,7 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
           {isNew ? (
             <Stack gap="300">
               {linkCompanyId && (
-                <Tag data-testid="new-project-linked-to" tone="accent">
+                <Tag data-testid="new-project-linked-to">
                   {t("newProjectLinkedTo", { company: linkCompanyName ?? linkCompanyId })}
                 </Tag>
               )}

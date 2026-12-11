@@ -40,7 +40,7 @@ export function ProjectSecretsPanel({
     <Panel
       header={t("fields.secrets")}
       headerEnd={
-        <Tag tone={hasSecrets ? "accent" : "neutral"}>
+        <Tag>
           <StatusDot size="75" tone={hasSecrets ? "ok" : "idle"} />
           {hasSecrets ? t("fields.secretsStored") : t("fields.secretsNone")}
         </Tag>

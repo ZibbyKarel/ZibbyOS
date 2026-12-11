@@ -575,12 +575,6 @@ export type { AppFrameProps } from "./components/AppFrame/AppFrame";
 export { AppHeader, AppHeaderTestId } from "./components/AppHeader/AppHeader";
 export type { AppHeaderProps } from "./components/AppHeader/AppHeader";
 
-export { ActivityDock, ActivityDockTestId } from "./components/ActivityDock/ActivityDock";
-export type { ActivityDockItem, ActivityDockProps } from "./components/ActivityDock/ActivityDock";
-
-export { Rail, RailTestId } from "./components/Rail/Rail";
-export type { RailProps } from "./components/Rail/Rail";
-
 export { ChatDock, ChatDockTestId } from "./components/ChatDock/ChatDock";
 export type { ChatDockProps } from "./components/ChatDock/ChatDock";
 export { ChatBubble, ChatBubbleTestId } from "./components/ChatBubble/ChatBubble";
@@ -741,8 +735,6 @@ export { SheetPresentationContext } from "./components/AnchoredSheet/sheetPresen
 export type { SheetPresentation } from "./components/AnchoredSheet/sheetPresentation";
 export { StatCell, StatCellGrid, StatCellTestId } from "./components/StatCell/StatCell";
 export type { StatCellGridProps, StatCellProps } from "./components/StatCell/StatCell";
-export { NeedsYouCard, NeedsYouCardTestId } from "./components/NeedsYouCard/NeedsYouCard";
-export type { NeedsYouCardProps } from "./components/NeedsYouCard/NeedsYouCard";
 export { DetailTable, DetailTableTestId } from "./components/DetailTable/DetailTable";
 export type {
   DetailTableProps,

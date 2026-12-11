@@ -2,6 +2,8 @@ import type { HTMLAttributes, ReactNode, Ref } from "react";
 import { type StateTone, stateToneVar } from "../../stateTone";
 import { Avatar } from "../Avatar/Avatar";
 import { SegmentedRing } from "../SegmentedRing/SegmentedRing";
+import { captionClass } from "../SectionLabel/SectionLabel";
+import { cn } from "../../utils/cn";
 
 export enum GoalLoopCardTestId {
   Root = "goal-loop-card-root",
@@ -20,7 +22,7 @@ export enum GoalLoopCardTestId {
 
 export interface GoalLoopCardParty {
   name: string;
-  /** Small uppercase role label above the name (`"Maker"`, `"Rozsah"`). */
+  /** Small sentence-case role caption above the name (`"Maker"`, `"Rozsah"`). */
   role: string;
   /** Initial avatar before the name; default `true`. Off for a party that is not a person. */
   avatar?: boolean;
@@ -124,9 +126,7 @@ function Party({ party, testId }: { party: GoalLoopCardParty; testId: string }) 
     <span className="flex min-w-0 items-center gap-[7px]" data-testid={testId}>
       {party.avatar !== false && <Avatar name={party.name} size="md" />}
       <span className="min-w-0 text-[12.5px] text-ink">
-        <small className="block text-[10px] leading-[1.2] tracking-[0.06em] text-ink-3 uppercase">
-          {party.role}
-        </small>
+        <small className={cn("block", captionClass)}>{party.role}</small>
         <span className="block truncate">{party.name}</span>
       </span>
     </span>

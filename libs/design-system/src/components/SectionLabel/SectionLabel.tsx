@@ -12,6 +12,15 @@ export enum SectionLabelTestId {
   Rule = "section-label-rule",
 }
 
+/** The caption type of {@link SectionLabel} (= `Typography type="label"`: 12 / 16 / 500,
+ *  Geist, sentence case, no letter-spacing) without its colour — for a caption that
+ *  inherits its colour (e.g. on an inverted pill). */
+export const captionTypeClass = "font-sans text-[12px] leading-[16px] font-medium";
+
+/** The one small-caption style: identical to the {@link SectionLabel} text (ink-3). Use it
+ *  for eyebrows / kicker / group labels inside DS components instead of caps labels. */
+export const captionClass = `${captionTypeClass} text-ink-3`;
+
 export interface SectionLabelProps extends Omit<HTMLAttributes<HTMLDivElement>, "className"> {
   /** Zero-padded ordinal rendered before the label — `index={3}` → `"03 — "`
    *  (DS.md §8's `"03 — ORG MAP"` section header). */

@@ -45,7 +45,7 @@ export function AgentPortraitCard({
       ariaLabel={t("openAria", { name })}
       chips={
         workflowCount > 0 ? (
-          <Tag tone="accent">
+          <Tag>
             <Icon name="flow" size="xs" /> {t("workflowUsage", { count: workflowCount })}
           </Tag>
         ) : undefined

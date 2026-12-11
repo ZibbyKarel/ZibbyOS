@@ -41,7 +41,7 @@ export function ProjectPrCountBadge({ projectId }: ProjectPrCountBadgeProps) {
   const count = data?.length ?? 0;
   if (count === 0) return null;
   return (
-    <Tag data-testid={ProjectPrCountBadgeTestId.Badge} icon="branch" tone="accent">
+    <Tag data-testid={ProjectPrCountBadgeTestId.Badge} icon="branch">
       {t("count", { count })}
     </Tag>
   );

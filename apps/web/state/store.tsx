@@ -3,7 +3,8 @@
 import { type ReactNode, createContext, useCallback, useContext, useMemo, useState } from "react";
 import type { Skill, Workflow } from "../domain";
 import { slug } from "../utils/slug";
-import type { EntityFormValues } from "../components/EntityFormModal/EntityFormModal";
+/** Field values of a create form, keyed by field name. */
+type EntityFormValues = Record<string, string>;
 
 /**
  * In-memory catalog store for the entities that have no backend yet — skills and

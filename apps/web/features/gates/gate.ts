@@ -9,8 +9,9 @@ import type { IconName, IconTone, TagTone } from "@zibby/design-system";
  */
 
 export interface DecisionMeta {
-  /** Valid as both a Tag and an Icon tone (the gates board tints column headers with it). */
-  tone: Extract<TagTone, IconTone>;
+  /** Valid as both a Tag and an Icon tone (the gates board tints column headers with it).
+   *  Omitted = neutral: `notify` carries no state colour (amber is reserved for `ask`). */
+  tone?: Extract<TagTone, IconTone>;
   icon: IconName;
   cssVar: string;
 }
@@ -18,7 +19,7 @@ export interface DecisionMeta {
 /** allow=quiet, notify=log, ask=GATED (pause→ask), deny=never. */
 export const DECISION_META: Record<Decision, DecisionMeta> = {
   allow: { tone: "ok", icon: "check", cssVar: "var(--color-ok)" },
-  notify: { tone: "accent", icon: "pulse", cssVar: "var(--color-accent)" },
+  notify: { icon: "pulse", cssVar: "var(--color-accent)" },
   ask: { tone: "warn", icon: "shield", cssVar: "var(--color-warn)" },
   deny: { tone: "bad", icon: "x", cssVar: "var(--color-bad)" },
 };

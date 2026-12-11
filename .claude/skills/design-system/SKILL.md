@@ -100,7 +100,7 @@ second colour enum or a hand-rolled pulse for a new stateful surface.
   resolver — never a private hex table.
 - **`LivingGlow`** is the animated half: a `tone`-tinted, `intensity` (`idle`/`hot`)
   pulse reusing the `v-glow-idle`/`v-glow-hot`/`v-breath` keyframes. Turn it on via
-  `Card living` / `HudPanel live`; the Chat-UI orb draws from the same tokens.
+  `Card living` / `Panel tone live`; the Chat-UI orb draws from the same tokens.
 - **Matte by default; animate only what's genuinely in flight** (running / awaiting /
   streaming / erroring).
 
@@ -156,15 +156,22 @@ The `Theme` object is available in context for the rare case where a raw JS valu
 
 Never hardcode token values — always use Tailwind classes or `var(--)`.
 
-### Type voices — the caps rule (Zibby 2.0)
+### Type voices — sentence case (Bridge)
 
-- **Caps labels** (eyebrows, section/column headers, metric labels, status words, tags) are
-  `font-sans font-semibold uppercase tracking-wider` (.1em) — never mono. `Typography` enforces
-  it: `uppercase` drops `mono` and ignores a caller's `tracking`.
-- **Mono** is for machine data only (IDs, numbers, hashes, paths, durations) and is never caps.
+- **No caps labels.** Eyebrows, section/group headers, kickers, metric labels and status
+  words are sentence case. Small captions use the one caption style — `SectionLabel`'s
+  text (`Typography type="label"`: 12 / 500 / ink-3, Geist, no letter-spacing); inside DS
+  components reuse `captionClass` (or `captionTypeClass` when the colour is inherited)
+  from `SectionLabel.tsx` instead of repeating values. (`Typography uppercase` and
+  `SectionLabel caps` still exist for legacy callers; do not use them in new UI.)
+- **Mono** is for machine data only (IDs, numbers, hashes, paths, durations, cron) and is never caps.
 - **Controls** (buttons, segmented items, menus, breadcrumbs) are sentence-case sans.
-- **Catalog strings are sentence case.** Caps come from CSS, never from an ALL-CAPS i18n value
-  or a JS `.toUpperCase()` on display text (codes like department `DEV` / `TSK-…` excepted).
+- **Catalog strings are sentence case.** Never an ALL-CAPS i18n value or a JS `.toUpperCase()`
+  on display text (codes like department `DEV` / `TSK-…`, acronyms and the `ZIBBY` name excepted).
+- **Tag** is the rounded neutral tag (radius 6, 20px, tinted fill, no border). Neutral by
+  default; a state `tone` (`ok`, `warn`, `bad`, `run` = violet, `thinking` = sky) only when
+  the tag carries state; `mono` only for machine data. There is no `solid`, no `uppercase`
+  and no decorative `accent` tone — amber (`warn`) only where something waits for the operator.
 
 ---
 
@@ -278,7 +285,7 @@ Full list: `Text`, `Heading`, `Divider`, `Badge`, `Chip`, `Kbd`, `Alert`, `Card`
 (`CardHeader`/`CardContent`/`CardFooter`/`CardActions`), `Dialog` (`DialogBody`),
 `Tabs` (`TabList`/`Tab`/`TabPanel`), `Accordion` (`AccordionSummary`/`AccordionDetails`),
 `Button`, `Icon`, `Progress`, `StatusDot`, `Stat`, `Sparkline`, `EmptyState`, `SectionLabel`,
-`HudPanel`, `Corners`, `EntityFormModal`, `Field` family,
+`Corners`, `Field` family,
 `ButtonGroup`, `List`, `TopBar`
 
 ---

@@ -1,4 +1,4 @@
-import { AnchoredSheetTestId, NeedsYouCardTestId } from "@zibby/design-system";
+import { AnchoredSheetTestId } from "@zibby/design-system";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, renderWithProviders, screen } from "../../../../test/render";
@@ -91,7 +91,6 @@ describe("RunSheet", () => {
   it("embeds the run detail without the phase output, with no second approval card", () => {
     renderWithProviders(<RunSheet anchor={anchor} id="wf_1" onClose={() => {}} />);
     expect(screen.getByTestId(AnchoredSheetTestId.Title)).toHaveTextContent("Book");
-    expect(screen.queryByTestId(NeedsYouCardTestId.Root)).not.toBeInTheDocument();
     expect(screen.getByTestId("run-detail")).toHaveTextContent("wf_1 embedded");
     expect(screen.getByTestId("run-detail")).not.toHaveTextContent("Audit report");
   });

@@ -19,7 +19,7 @@ const run = (id: string, status: RunView["status"], projectId = "alpha"): RunVie
   }) as RunView;
 
 const { live, archived } = vi.hoisted(() => ({ live: vi.fn(), archived: vi.fn() }));
-vi.mock("../../runs/components/TasksDockPanel", () => ({
+vi.mock("../../runs/useLiveRuns", () => ({
   useLiveRunsSnapshot: live,
   useInvalidateOnTerminalRun: () => undefined,
 }));

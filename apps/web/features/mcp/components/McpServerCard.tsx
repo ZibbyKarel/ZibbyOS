@@ -41,7 +41,7 @@ export function McpServerCard({ server, onConfigure }: McpServerCardProps) {
         </Stack>
       }
       aside={
-        <Tag tone={server.enabled ? "accent" : "neutral"}>
+        <Tag>
           <StatusDot size="75" tone={server.enabled ? "ok" : "idle"} />
           {server.type}
         </Tag>

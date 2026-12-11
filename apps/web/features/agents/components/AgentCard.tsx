@@ -30,7 +30,7 @@ export function AgentCard({ agent, workflowCount = 0, onClick }: AgentCardProps)
           />,
           <ThinkBadge key="think" level={agent.thinking ?? "medium"} />,
           workflowCount > 0 ? (
-            <Tag key="usage" tone="accent">
+            <Tag key="usage">
               <Icon name="flow" size="xs" /> {t("workflowUsage", { count: workflowCount })}
             </Tag>
           ) : null,

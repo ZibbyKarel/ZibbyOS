@@ -18,7 +18,7 @@ const d = vi.hoisted(() => ({
   automations: [] as AutomationView[],
 }));
 
-vi.mock("../../runs/components/TasksDockPanel", () => ({ useLiveRuns: () => d.live }));
+vi.mock("../../runs/useLiveRuns", () => ({ useLiveRuns: () => d.live }));
 vi.mock("../../runs/queries/useRunsQuery", () => ({ useRunsQuery: () => ({ runs: d.runs }) }));
 vi.mock("../../automations/queries", () => ({
   useAutomationsQuery: () => ({ data: d.automations, isPending: false }),

@@ -24,9 +24,7 @@ export function ModelBadge({
 }) {
   const t = useTranslations("phase");
   return (
-    <Tag title={t("modelTitle")} tone={provider === "openai" ? "working" : "accent"}>
-      {label ?? (provider ? `${provider} · ${model}` : model)}
-    </Tag>
+    <Tag title={t("modelTitle")}>{label ?? (provider ? `${provider} · ${model}` : model)}</Tag>
   );
 }
 

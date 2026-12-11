@@ -31,7 +31,7 @@ export interface AppFrameProps {
   /** The section `SubNav` strip, rendered above the page content, right of
    *  the rail. */
   subnav?: ReactNode;
-  /** The left rail (the `ActivityDock`), rendered inline in a content-sized
+  /** The optional left rail, rendered inline in a content-sized
    *  column at every width — the child decides its own width. */
   rail?: ReactNode;
   /** The `ChatDock`, floated bottom-right over the content. */
@@ -53,7 +53,7 @@ export interface AppFrameProps {
 /**
  * The ZibbyOS app shell — DS.md §5's grid: a 52px header row over a
  * `auto | 1fr` body (rail + main) — the rail column is as wide as its child
- * (the `ActivityDock`: 50px bar, plus its body when open) — content spanning the
+ * — content spanning the
  * full width over the 24px grid background. At 390px nothing
  * overflows horizontally. A skip link (jumping straight to the `<main>` landmark) is
  * built in — this replaces the app's standalone `SkipLink` mount once wired

@@ -32,15 +32,21 @@ describe("Tag", () => {
     expect(screen.getByTestId(TagTestId.Root)).toHaveClass("text-run");
   });
 
-  it("applies a solid tone variant", () => {
-    render(
-      <Tag solid tone="accent">
-        work
-      </Tag>,
-    );
+  it("is a borderless rounded tag, neutral by default", () => {
+    render(<Tag>plain</Tag>);
     const root = screen.getByTestId(TagTestId.Root);
-    expect(root).toHaveClass("text-accent-contrast");
-    expect(root).toHaveClass("border-transparent");
+    expect(root).toHaveClass("rounded-sm", "h-[20px]", "text-ink-2", "font-sans");
+    expect(root.className).not.toMatch(/\bborder\b/);
+  });
+
+  it("renders thinking as sky", () => {
+    render(<Tag tone="thinking">přemýšlí</Tag>);
+    expect(screen.getByTestId(TagTestId.Root)).toHaveClass("text-state-think");
+  });
+
+  it("uses mono only when asked (machine data)", () => {
+    render(<Tag mono>a1b2c3d</Tag>);
+    expect(screen.getByTestId(TagTestId.Root)).toHaveClass("font-mono");
   });
 
   it("renders a risk tone palette", () => {
@@ -64,18 +70,7 @@ describe("Tag", () => {
     expect(screen.queryByTestId(TagTestId.Icon)).not.toBeInTheDocument();
   });
 
-  it("keeps sentence case even when uppercase is requested (deprecated no-op)", () => {
-    render(
-      <Tag uppercase tone="run">
-        běží
-      </Tag>,
-    );
-    const root = screen.getByTestId(TagTestId.Root);
-    expect(root).not.toHaveClass("uppercase");
-    expect(root).toHaveTextContent("běží");
-  });
-
-  it("omits the uppercase class by default", () => {
+  it("never renders caps", () => {
     render(<Tag tone="run">běží</Tag>);
     expect(screen.getByTestId(TagTestId.Root)).not.toHaveClass("uppercase");
   });

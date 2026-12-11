@@ -468,7 +468,7 @@ function SkillsList({
               </Typography>
             )}
             {hasUpdate && (
-              <Tag size="sm" tone="accent">
+              <Tag size="sm" tone="thinking">
                 {t("list.updateAvailable")}
               </Tag>
             )}
@@ -667,7 +667,7 @@ function CommandsList({ query, rows, bindings, search, add }: KindListProps<Comm
             trailing={
               <Stack align="center" direction="row" gap="150">
                 {boundIn("commands", bindings?.[c.id])}
-                <Tag tone={c["disable-model-invocation"] ? "neutral" : "accent"}>
+                <Tag tone={c["disable-model-invocation"] ? "idle" : "neutral"}>
                   {c["disable-model-invocation"]
                     ? t("commandScope.manual")
                     : t("commandScope.auto")}

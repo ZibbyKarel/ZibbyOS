@@ -64,7 +64,7 @@ vi.mock("../../inbox/queries", () => ({
 vi.mock("../../tasks/queries", () => ({
   useTaskParentsInfiniteQuery: () => ({ data: d.tasks, isPending: d.pending }),
 }));
-vi.mock("../../runs/components/TasksDockPanel", () => ({
+vi.mock("../../runs/useLiveRuns", () => ({
   useLiveRuns: () => d.runs,
   useLiveRunsSnapshot: () => ({ runs: d.runs, updatedAt: 0 }),
   useInvalidateOnTerminalRun: () => undefined,
