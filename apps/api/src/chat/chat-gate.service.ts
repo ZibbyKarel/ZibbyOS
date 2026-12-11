@@ -15,7 +15,7 @@ import { ActivityLogService } from "../activity/activity-log.service";
 import { AutopilotService } from "../autopilot/autopilot.service";
 import { GateEvaluatorService, actionInClass } from "../gates/gate-evaluator.service";
 import { intentApprovalDetail } from "../gates/intent-approval-detail";
-import { dataDir } from "../shared/data-dir";
+import { dataDir, resolveRecipesRoot } from "../shared/data-dir";
 import { isPrimaryInstance } from "../shared/instance-role";
 import { CHAT_NEVER_ACTIONS } from "./chat-opencode";
 import { ChatToolResultRegistry } from "./chat-tool-result.registry";
@@ -185,11 +185,18 @@ function denyNeedsBranch(
   );
 }
 
-/** The ZibbyOS data dir and the dirs holding the gate rules / autonomy actions / approvals. */
-export function protectedDirs(): string[] {
+/**
+ * The ZibbyOS data dir, the dirs holding the gate rules / autonomy actions / approvals and, for
+ * the chat gate, the recipes root (agents, workflows, skills, hooks, MCP server config: a gated
+ * turn must not rewrite what later runs execute). `recipes: false` leaves the recipes root out,
+ * for the operator's own file panel, which may show and organise recipe files.
+ */
+export function protectedDirs({ recipes = true }: { recipes?: boolean } = {}): string[] {
   const dirs = new Set<string>();
   for (const d of [
     dataDir(),
+    // Same resolver as every recipe store; falls back to the data root (deduplicated here).
+    recipes ? resolveRecipesRoot() : undefined,
     process.env.GATE_RULES_DIR,
     // `autonomy-actions.json`, the truth behind the system rules' decisions.
     process.env.AUTOPILOT_DIR,
@@ -280,7 +287,7 @@ export class ChatGateService implements OnModuleInit, OnModuleDestroy {
     const dirs = protectedDirs();
     if (dirs.some((d) => haystack.includes(d)) || cdIntoProtected(body, dirs, haystack)) {
       return deny(
-        "Touches the ZIBBY data directory (gate rules and approvals), which the chat may not change.",
+        "Touches the ZIBBY data directory (gate rules, approvals) or the recipes, which the chat may not change.",
       );
     }
     if (!gated.length) return { decision: "allow" };

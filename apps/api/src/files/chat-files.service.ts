@@ -414,7 +414,8 @@ export class ChatFilesService {
   }
 
   private protectedRoots(): string[] {
-    return protectedDirs().flatMap((d) => [d, realOrSelf(d)]);
+    // The operator's file panel keeps showing recipe files; only the chat gate shields them.
+    return protectedDirs({ recipes: false }).flatMap((d) => [d, realOrSelf(d)]);
   }
 
   async resolve(fileId: string): Promise<string | null> {

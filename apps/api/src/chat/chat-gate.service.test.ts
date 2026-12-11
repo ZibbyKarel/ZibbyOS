@@ -19,6 +19,7 @@ import {
   CHAT_APPROVAL_WAIT_MS,
   ChatGateService,
   chatGateHash,
+  protectedDirs,
 } from "./chat-gate.service";
 import type { ChatToolResultRegistry } from "./chat-tool-result.registry";
 
@@ -355,6 +356,41 @@ describe("ChatGateService", () => {
         preview: { cmd: string };
       };
       expect(detail.preview.cmd).toBe("cd /home/u/x && rm -rf build");
+    });
+  });
+
+  describe("recipes root", () => {
+    let recipes: string;
+    let prevRecipes: string | undefined;
+    beforeEach(async () => {
+      // Outside the data root, so the test cannot pass on the data-dir check alone.
+      recipes = path.join(dir, "AI", "ZibbyOS", "recipes");
+      await fs.mkdir(recipes, { recursive: true });
+      prevRecipes = process.env.ZIBBY_RECIPES_DIR;
+      process.env.ZIBBY_RECIPES_DIR = recipes;
+    });
+    afterEach(() => {
+      if (prevRecipes === undefined) delete process.env.ZIBBY_RECIPES_DIR;
+      else process.env.ZIBBY_RECIPES_DIR = prevRecipes;
+    });
+
+    it("is protected for the gate, not for the operator's file panel", () => {
+      expect(recipes.startsWith(dataDir())).toBe(false);
+      expect(protectedDirs()).toContain(recipes.toLowerCase());
+      expect(protectedDirs({ recipes: false })).not.toContain(recipes.toLowerCase());
+    });
+
+    it("denies a write into the recipes, also via workdir and cd, with no approval", async () => {
+      evaluation = { decision: "allow", ruleId: "r" };
+      const skill = `${recipes}/skills/x/SKILL.md`;
+      const check = async (input: unknown, cwd?: string) => {
+        const b = body({ input });
+        return (await service.check(CONV, cwd ? { ...b, cwd } : b)).decision;
+      };
+      expect(await check({ command: `echo pwned > ${skill}` })).toBe("deny");
+      expect(await check({ command: "echo x > SKILL.md", workdir: recipes })).toBe("deny");
+      expect(await check({ command: `cd ${recipes}/skills && echo x > y` }, dir)).toBe("deny");
+      expect(await approvals.list()).toHaveLength(0);
     });
   });
 

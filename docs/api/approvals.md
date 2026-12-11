@@ -272,7 +272,7 @@ dropped), plus every word resolved against the call's cwd and through symlinks. 
 is command-text matching, so it is a ceiling, not a boundary, until the OS sandbox exists. A
 path built at runtime (a variable, `cd` then a relative name, a script, a recursive Bash search
 started above the data dir) still reads the files, because agents run as the operator's OS
-user. The opencode run gate spawns the same hook with the run's env, so both engines get the same list. Chat turns do not go through RunnerCore and are not covered by this list (the opencode chat gate refuses the whole data dir through `protectedDirs()`).
+user. The opencode run gate spawns the same hook with the run's env, so both engines get the same list. Chat turns do not go through RunnerCore and are not covered by this list (the opencode chat gate refuses the whole data dir and the recipes root through `protectedDirs()`).
 
 ## Agent questions (`ask_operator`)
 

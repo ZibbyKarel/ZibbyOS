@@ -100,6 +100,48 @@ denylist as complete.
 
 ---
 
+## 4. Web app security headers; CSP in report-only mode
+
+**What:** `apps/web/next.config.mjs` `headers()` sends these on every web route:
+
+| Header                                | Value                              | Mode        |
+| ------------------------------------- | ---------------------------------- | ----------- |
+| `X-Content-Type-Options`              | `nosniff`                          | enforced    |
+| `Referrer-Policy`                     | `no-referrer`                      | enforced    |
+| `X-Frame-Options`                     | `SAMEORIGIN`                       | enforced    |
+| `Content-Security-Policy-Report-Only` | built by `contentSecurityPolicy()` | report-only |
+
+`X-Frame-Options` is `SAMEORIGIN`, not `DENY`: the chat page panel (`ZibbyPagePanel`) frames
+the app's own pages. The desktop shell loads the UI top-level in a `BrowserWindow`; its
+`WebContentsView`s (side-panel browser, find bar) load other URLs, never the web UI.
+
+The CSP's backend origins come from the same build-time env the client uses:
+`NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_REMOTE_API_URL` (fetch, SSE, images, audio, file/PDF
+previews), the canvas listener (`NEXT_PUBLIC_CANVAS_URL`, else the API port + 1, plus its
+`*.canvas.localhost:<port>` hosts) and `NEXT_PUBLIC_REMOTE_CANVAS_URL`. Blank values are
+skipped. The policy keeps `'unsafe-inline'` for scripts (App Router inline bootstrap, no
+nonce) and styles (DS inline style attributes); `'unsafe-eval'` only under `next dev`. It
+also sets `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`,
+`frame-ancestors 'self'`. There is no report endpoint: violations show in the browser
+console (DevTools in the desktop app).
+
+**Build time, not runtime:** Next evaluates `headers()` at `next build` and writes it into
+`routes-manifest.json`. The packaged desktop app runs the standalone `server.js`, which
+applies it, with the staging env from `apps/desktop/scripts/stage-resources.mjs` (API 4333,
+canvas 4334, remote URLs blank). Changing a `NEXT_PUBLIC_*` URL needs a rebuild, the same as
+for the client bundle.
+
+**Why report-only:** an enforced CSP that misses one origin would break the running app
+with nobody watching. Known gap: in desktop **remote mode** (todo-40) the API URL is picked
+at runtime, so its requests are not in the policy and will log violations; that has to be
+solved (for example a `connect-src` widened from the remote target) before enforcing.
+
+**To enforce:** in `apps/web/next.config.mjs` rename the header key
+`Content-Security-Policy-Report-Only` to `Content-Security-Policy`, after a clean console
+across dev, desktop and the tailnet page.
+
+---
+
 ## Related
 
 - `apps/api/scripts/backup.sh` — rsync preflight guard added phase 20.2 (fails fast,

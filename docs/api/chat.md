@@ -288,8 +288,12 @@ of every pid file whose API is gone and whose command line still reads `opencode
   - **deny** (no card, no approval record, no Slack ping): no turn in flight for the
     `conversationId` (checked first, so a forged check creates nothing), hash mismatch,
     autopilot paused, an unclassified or gate-denied action anywhere in the chain (merge,
-    deploy, ...), a command over 20,000 characters, or a call that names the ZibbyOS data dir
-    (gate rules, policy, approvals). The data-dir match runs on the card text
+    deploy, ...), a command over 20,000 characters, or a call that names a protected dir
+    (`protectedDirs()`): the ZibbyOS data dir (gate rules, policy, approvals) and the recipes
+    root (`resolveRecipesRoot()`: agents, workflows, skills, hooks, MCP server config), so a
+    gated turn cannot rewrite what later runs execute; reading recipes with the `read` tool
+    still works, a shell call naming the path is denied. Interactive (operator) turns get no
+    gate env and are unaffected. The protected-dir match runs on the card text
     (`cd <workdir> && <cmd>`), the JSON input and, when the call sets a workdir, `cwd`, all
     normalised first: quotes and backslashes dropped (`Application\ Support`), `~` / `$HOME` /
     `${HOME}` expanded, and lower-cased (APFS is case-insensitive). The command's `cd` /
@@ -443,7 +447,8 @@ reject, "fix it") is the operator's click and goes through the normal gated endp
 sha256 of the realpath). Only registered ids are served. `register(path)` resolves the
 realpath and refuses it (`fileDenial`) when it is outside the home dir, has any
 dot-segment (`.ssh`, `.env`, `.git`, …), sits in a protected dir (`protectedDirs()` from
-`chat-gate.service.ts`: the ZibbyOS data dir and the gate-rules / policy / approvals dirs),
+`chat-gate.service.ts` with `{ recipes: false }`: the ZibbyOS data dir and the gate-rules /
+policy / approvals dirs; the recipes root stays visible in the operator's file panel),
 or has a secret-looking basename (`*.pem|key|p12|pfx`, `id_*`, `*credential*`, `*secret*`,
 `*token*`), or is not a regular file. `resolve(fileId)` re-runs every check at read time and
 requires the realpath to be unchanged, so a file later swapped for a symlink to a secret is
