@@ -94,13 +94,13 @@ second colour enum or a hand-rolled pulse for a new stateful surface.
 
 - **`StateTone`** (`src/stateTone.ts`, exported from `@zibby/design-system`) is the
   canonical five-value palette: `accent | ok | warn | bad | run`. `Card.tone`,
-  `CornersTone`, the approvals `UiTone`, and the chat `SceneColorToken` all derive
+  the approvals `UiTone`, and the chat `SceneColorToken` all derive
   from it. `TagTone`/`DotTone` are DS supersets of it, not rivals. For non-CSS
   consumers (WebGL/canvas) use `resolveStateToneHex(tone)` — the one cached hex
   resolver — never a private hex table.
-- **`LivingGlow`** is the animated half: a `tone`-tinted, `intensity` (`idle`/`hot`)
-  pulse reusing the `v-glow-idle`/`v-glow-hot`/`v-breath` keyframes. Turn it on via
-  `Card living` / `Panel tone live`; the Chat-UI orb draws from the same tokens.
+- **No glow, stripes or corner brackets.** State is a round `StatusDot` (`pulse` for
+  what is in flight) or a `StatePill`; "waiting for you" is an `Alert` banner (tinted
+  surface + dot + actions). `Card tone` only tints a running card / hairlines a blocked one.
 - **Matte by default; animate only what's genuinely in flight** (running / awaiting /
   streaming / erroring).
 
@@ -116,7 +116,6 @@ All DS component props that control visual size use semantic tokens, never raw n
 | `stroke`  | `IconStroke`  | `Icon` — thin/default/medium/bold                     |
 | `size`    | `Spacing`     | `StatusDot` — diameter token, default "100" (8px)     |
 | `height`  | `Spacing`     | `Progress` — track height token, default "75" (6px)   |
-| `inset`   | `Spacing`     | `Corners` — corner bracket offset, default "75" (6px) |
 | `padding` | `Padding`     | `CardContent` — content padding, default "200" (16px) |
 | `padding` | `Padding`     | `Container` — accepts Spacing token(s) only           |
 | `width`   | `DialogWidth` | `Dialog` — sm/md/lg/xl/2xl preset widths              |
@@ -278,14 +277,13 @@ import { Text } from "../Text/Text";
 
 Good candidates to reach for: `Stack`, `Row`, `Container`, `Text`, `Heading`, `Icon`, `Card`, `Badge`, `Divider`, `Spacer`.
 
-`Corners` has a `tone` prop of type `StateTone` (`accent | ok | warn | bad | run`, default `"accent"`).
 `Chip` has a `size` prop: `"sm"` (default, compact) or `"md"` (larger, for labels/context tags).
 
 Full list: `Text`, `Heading`, `Divider`, `Badge`, `Chip`, `Kbd`, `Alert`, `Card`
 (`CardHeader`/`CardContent`/`CardFooter`/`CardActions`), `Dialog` (`DialogBody`),
 `Tabs` (`TabList`/`Tab`/`TabPanel`), `Accordion` (`AccordionSummary`/`AccordionDetails`),
 `Button`, `Icon`, `Progress`, `StatusDot`, `Stat`, `Sparkline`, `EmptyState`, `SectionLabel`,
-`Corners`, `Field` family,
+`Field` family,
 `ButtonGroup`, `List`, `TopBar`
 
 ---

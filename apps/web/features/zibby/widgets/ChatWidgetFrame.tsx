@@ -134,11 +134,10 @@ export function ChatWidgetFrame({
         background="panel"
         borderTone="line-2"
         data-testid={rootTestId}
-        edge={tone}
-        edgeSize="sm"
         radius="xl"
         role="region"
         shadow="card"
+        tone={tone}
       >
         <Stack direction="col">
           <Container

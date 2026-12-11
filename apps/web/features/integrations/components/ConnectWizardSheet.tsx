@@ -248,7 +248,7 @@ export function ConnectWizardSheet({
                   key={kind}
                   onClick={() => pick(kind)}
                 >
-                  <Panel padding="150" tone={undefined}>
+                  <Panel padding="150">
                     <Row align="start" gap="150">
                       <IconTile
                         alt=""

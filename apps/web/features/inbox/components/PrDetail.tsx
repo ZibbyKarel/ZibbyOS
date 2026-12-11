@@ -9,6 +9,7 @@ import {
   Divider,
   Row,
   Stack,
+  StatePill,
   Tag,
   TextLink,
   Typography,
@@ -36,7 +37,7 @@ export enum PrDetailTestId {
   Retry = "inbox-pr-detail-retry",
   Truncated = "inbox-pr-detail-truncated",
   TooLarge = "inbox-pr-detail-too-large",
-  /** The header card (4px state stripe across the top). */
+  /** The header card. */
   Stripe = "inbox-pr-detail-stripe",
   StateChip = "inbox-pr-detail-state",
   CiChip = "inbox-pr-detail-ci",
@@ -78,7 +79,7 @@ export interface PrDetailProps {
 }
 
 /**
- * The selected PR: a fixed header card (4px state stripe; meta, title, GitHub link; state / CI /
+ * The selected PR: a fixed header card (meta, title, GitHub link; state / CI /
  * review chips + the linked item; for a stacked PR its stack path and what it merges after)
  * above `DIFF · VS base` and the diff, which scrolls on its own at lg+.
  */
@@ -147,15 +148,7 @@ export function PrDetail({ pr, all, projectName, now, item, onSelect }: PrDetail
   return (
     <Stack grow minH0 data-testid={PrDetailTestId.Root} gap="200">
       <Container data-testid={PrDetailTestId.Header} shrink={false}>
-        <Card
-          background="panel"
-          bordered={false}
-          data-testid={PrDetailTestId.Stripe}
-          edge={state.tone}
-          edgeSide="top"
-          edgeSize="lg"
-          radius="none"
-        >
+        <Card background="panel" bordered={false} data-testid={PrDetailTestId.Stripe} radius="none">
           <CardContent padding={["225", "300"]}>
             <Stack gap="150">
               <Row align="start" gap="200">
@@ -185,7 +178,11 @@ export function PrDetail({ pr, all, projectName, now, item, onSelect }: PrDetail
                 <PrReviewButton drafts={drafts} onDraftsChange={setDrafts} pr={pr} />
               </Row>
               <Row wrap gap="75">
-                <Tag data-testid={PrDetailTestId.StateChip}>{stateLabel(pr)}</Tag>
+                <StatePill
+                  data-testid={PrDetailTestId.StateChip}
+                  label={stateLabel(pr)}
+                  state={state.tone === "neutral" ? "idle" : state.tone}
+                />
                 <Tag data-testid={PrDetailTestId.CiChip} tone="neutral">
                   {t("ci", { symbol: CI_SYMBOL[pr.ci], state: tPage(`ci.${pr.ci}`) })}
                 </Tag>

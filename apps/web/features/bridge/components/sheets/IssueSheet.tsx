@@ -198,7 +198,7 @@ export function IssueSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
       }
     >
       <Container data-testid={IssueSheetTestId.Summary} padding={["150", "300", "0", "300"]}>
-        <MetricStrip columns={summary.length === 4 ? 4 : 3} items={summary} />
+        <MetricStrip items={summary} />
       </Container>
       <SheetSection>
         {runRows.length > 0 ? (

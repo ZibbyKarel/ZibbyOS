@@ -8,6 +8,7 @@ import {
   Pressable,
   Row,
   Stack,
+  StatusDot,
   Typography,
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
@@ -44,8 +45,8 @@ export interface PrRowProps {
 }
 
 /**
- * One PR card: 4px state stripe, `#n` + title, PROJECT · AUTHOR · AGE, the state line
- * (one state label · ON #parent · WAITS ON …), the action row. A click selects the PR;
+ * One PR card: `#n` + title, PROJECT · AUTHOR · AGE, the state line
+ * (state dot + label · ON #parent · WAITS ON …), the action row. A click selects the PR;
  * clicks in the action row (buttons, portalled menus) don't.
  */
 export function PrRow({
@@ -66,8 +67,6 @@ export function PrRow({
     <Card
       interactive
       data-testid={`${PrRowTestId.Root}-${pr.number}`}
-      edge={state.tone}
-      edgeSize="lg"
       onClick={() => onSelect(pr)}
       radius="none"
       selected={focused === true}
@@ -96,7 +95,8 @@ export function PrRow({
             <Typography data-testid={PrRowTestId.Meta} type="labelSm" variant="secondary">
               {[projectName ?? pr.repo, pr.author, elapsedLabel(pr.createdAt, now)].join(" · ")}
             </Typography>
-            <Row wrap gap="100">
+            <Row wrap align="center" gap="100">
+              <StatusDot tone={state.tone === "neutral" ? "idle" : state.tone} />
               <Typography
                 data-testid={PrRowTestId.State}
                 type="labelSm"

@@ -46,7 +46,7 @@ export function ApprovalsScreen() {
           <ApprovalCard
             agentName={a.skill}
             density="row"
-            {...symbolOf(a.skill)}
+            glyph={symbolOf(a.skill).glyph}
             highRisk={a.riskType != null && HIGH_RISK_TYPES.has(a.riskType)}
             meta={a.kind}
             onApprove={() => approve.mutate({ params: { id: a.id }, body: {} })}

@@ -1,5 +1,5 @@
 import type { Agent, Department } from "@zibby/contracts";
-import { Icon, PortraitCard, StatusDot, Tag } from "@zibby/design-system";
+import { Icon, PortraitCard, StatePill, Tag } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { agentSymbol } from "../agentSymbol";
 import { useEngineBadge, useTierLabel } from "../../ai-providers";
@@ -54,7 +54,6 @@ export function AgentPortraitCard({
       engine={badge.engine}
       engineLabel={badge.label}
       glyph={agentSymbol(agent, department ? [department] : []).glyph}
-      hue={department?.color}
       model={agent.engineModel ?? tierLabel(agent.model ?? "sonnet", agent.engine)}
       name={name}
       now={task ? { text: t("list.now", { task }), tone: "run" } : undefined}
@@ -77,13 +76,9 @@ export function AgentPortraitCard({
       }
       status={
         presence === "working" ? (
-          <Tag tone="working">
-            <StatusDot tone="working" /> {t("list.statusWorking")}
-          </Tag>
+          <StatePill label={t("list.statusWorking")} state="working" />
         ) : presence === "error" ? (
-          <Tag tone="error">
-            <StatusDot tone="error" /> {t("list.statusError")}
-          </Tag>
+          <StatePill label={t("list.statusError")} state="error" />
         ) : undefined
       }
       tag={department?.code}

@@ -3,78 +3,14 @@ import { cn } from "../../utils/cn";
 import { focusRing } from "../../utils/focus";
 import { Container } from "../Container/Container";
 import { Row } from "../Stack/Stack";
-import { type Padding, type Spacing, spacingToPx } from "../../tokens";
+import type { Padding } from "../../tokens";
 import { type AnyStateTone, type StateTone, normalizeStateTone } from "../../stateTone";
-import { LivingGlow } from "../LivingGlow/LivingGlow";
 
 export enum CardTestId {
   Root = "card-root",
   Header = "card-header",
   Content = "card-content",
   Footer = "card-footer",
-  Edge = "card-edge",
-  Corner = "card-corner",
-}
-
-/** The bracket tone — accepts both the canonical vocabulary and the legacy one
- *  (see {@link AnyStateTone}); resolved via {@link normalizeStateTone}. */
-export type CornersTone = AnyStateTone;
-
-/** Keyed by the canonical `StateTone` — legacy classes reused where the color is
- * identical (LEGACY_TONE_MAP): thinking→accent, blocked→warn, error→bad, done→ok,
- * working→run. `idle` renders in plain `--ink` (DS.md §6) — the generic framing
- * device for a focus object with no particular live state, not a dimmed tone. */
-const cornersToneClass: Record<StateTone, string> = {
-  thinking: "border-accent",
-  blocked: "border-warn",
-  error: "border-bad",
-  done: "border-ok",
-  working: "border-run",
-  idle: "border-ink",
-};
-
-export interface CornersProps {
-  inset?: Spacing;
-  tone?: CornersTone;
-}
-
-/**
- * DS.md §6 corner brackets — four 8–10px L-shaped marks, `1px solid --ink` by
- * default, tone-tinted only for genuinely live objects (a running task's hero,
- * a `Panel live`). The signature framing device for a focus object.
- */
-export function Corners({ inset = "100", tone = "idle" }: CornersProps) {
-  const px = spacingToPx(inset);
-  const resolvedTone = normalizeStateTone(tone);
-  const base = cn("pointer-events-none absolute h-2 w-2", cornersToneClass[resolvedTone]);
-  return (
-    <>
-      <span
-        aria-hidden="true"
-        className={cn(base, "border-t border-l")}
-        data-testid={CardTestId.Corner}
-        style={{ top: px, left: px }}
-      />
-      <span
-        aria-hidden="true"
-        className={cn(base, "border-t border-r")}
-        data-testid={CardTestId.Corner}
-        style={{ top: px, right: px }}
-      />
-      <span
-        aria-hidden="true"
-        className={cn(base, "border-b border-l")}
-        data-testid={CardTestId.Corner}
-        style={{ bottom: px, left: px }}
-      />
-      <span
-        aria-hidden="true"
-        className={cn(base, "border-b border-r")}
-        data-testid={CardTestId.Corner}
-        style={{ bottom: px, right: px }}
-      />
-    </>
-  );
 }
 
 export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, "className"> {
@@ -90,12 +26,10 @@ export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, "classNa
   radius?: "none" | "sm" | "default" | "lg" | "xl";
   shadow?: "none" | "card" | "dropdown" | "modal";
   animate?: "none" | "fade" | "scale";
-  corners?: boolean;
-  /** Toned emphasis: colours the border, corners and adds a faint ring glow. */
+  /** State hairline (design language: colour = state only, no glow). `working` also gets
+   *  the faint violet surface tint of a running card; `blocked` is the amber "needs you"
+   *  hairline; `error` a rose hairline; every other state stays neutral (a pill carries it). */
   tone?: AnyStateTone;
-  /** Make the tone emphasis *live*: swap the static ring for the shared animated
-   *  {@link LivingGlow} pulse (same primitive the Chat-UI orb reuses). Requires `tone`. */
-  living?: boolean;
   /** Render as a selectable button (forwards onClick / aria-pressed). */
   as?: "div" | "button";
   /** Only meaningful with `as="button"` — defaults to `"button"` so the card
@@ -107,19 +41,6 @@ export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, "classNa
    *  the org map's focus panel, which a selected department's connector stub
    *  visually continues into (DS.md §8). */
   borderTone?: "ink" | "line-2";
-  /**
-   * A solid 3px accent bar on the left edge, tinted by state — the runs-feed task
-   * card's "state at a glance" marker (Phase 29). Deliberately independent of
-   * `tone` (full-border tint + optional `living` glow) and `corners` (HUD
-   * brackets): `edge` alone is always matte — a done/error card still reads its
-   * state at a glance without claiming to be "live". Combine with `tone` +
-   * `living` on a genuinely in-flight card for the glow on top of the bar.
-   */
-  edge?: AnyStateTone | "neutral";
-  /** Which side the edge bar sits on — `left` (default) or across the `top`. */
-  edgeSide?: "left" | "top";
-  /** Edge thickness — `md` 3px (default) or `lg` 4px. */
-  edgeSize?: "sm" | "md" | "lg";
   header?: ReactNode;
   footer?: ReactNode;
   ref?: Ref<HTMLDivElement>;
@@ -157,38 +78,18 @@ const animateClasses: Record<NonNullable<CardProps["animate"]>, string> = {
   scale: "animate-scale-in",
 };
 
-// All three maps below are keyed by the canonical `StateTone` — `tone`/`edge`
-// are normalized via `normalizeStateTone` before indexing (see `Card()`). Legacy
-// classes are reused where the color is identical (LEGACY_TONE_MAP): thinking→
-// accent, blocked→warn, error→bad, done→ok, working→run. Only `idle` needed a
-// new class (no legacy tone mapped to it).
-const toneBorder: Record<StateTone, string> = {
-  thinking: "border-accent/30",
-  done: "border-ok/30",
-  blocked: "border-warn/30",
+// Keyed by the canonical `StateTone` (`tone` is normalized first). Only the states the
+// operator must notice tint the frame; done/thinking/idle fall through to the neutral
+// border chain (`borderTone` / `elevated`) — a pill carries their state.
+const toneBorder: Partial<Record<StateTone, string>> = {
+  blocked: "border-warn/35",
   error: "border-bad/30",
-  working: "border-run/30",
-  idle: "border-state-idle/30",
+  working: "border-run/[0.28]",
 };
 
-const toneGlow: Record<StateTone, string> = {
-  thinking: "shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-accent)_12%,transparent)]",
-  done: "shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-ok)_12%,transparent)]",
-  blocked: "shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-warn)_12%,transparent)]",
-  error: "shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-bad)_12%,transparent)]",
-  working: "shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-run)_12%,transparent)]",
-  idle: "shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-state-idle)_12%,transparent)]",
-};
-
-const edgeClass: Record<StateTone | "neutral", string> = {
-  neutral: "bg-border-strong",
-  thinking: "bg-accent",
-  done: "bg-ok",
-  blocked: "bg-warn",
-  error: "bg-bad",
-  working: "bg-run",
-  idle: "bg-state-idle",
-};
+/** The running card's faint violet surface (8 % fading out). */
+const workingTint =
+  "bg-[linear-gradient(180deg,color-mix(in_srgb,var(--color-run)_8%,transparent),transparent)]";
 
 export function Card({
   background = "surface",
@@ -200,16 +101,11 @@ export function Card({
   radius = "default",
   shadow = "none",
   animate = "none",
-  corners = false,
   tone,
-  living = false,
   as: Tag = "div",
   type,
   selected = false,
   borderTone,
-  edge,
-  edgeSide = "left",
-  edgeSize = "md",
   header,
   footer,
   children,
@@ -217,7 +113,6 @@ export function Card({
   ...rest
 }: CardProps) {
   const resolvedTone = tone ? normalizeStateTone(tone) : undefined;
-  const resolvedEdge = edge === "neutral" ? "neutral" : edge ? normalizeStateTone(edge) : undefined;
   return (
     <Tag
       data-testid={CardTestId.Root}
@@ -235,17 +130,16 @@ export function Card({
         animateClasses[animate],
         clip && "overflow-hidden",
         bordered &&
-          (resolvedTone
-            ? toneBorder[resolvedTone]
-            : borderTone === "ink"
-              ? "border border-ink"
-              : borderTone === "line-2"
-                ? "border border-line-2"
-                : elevated
-                  ? "border border-line-2"
-                  : "border border-line"),
-        bordered && resolvedTone && "border",
-        resolvedTone && !living && toneGlow[resolvedTone],
+          cn(
+            "border",
+            (resolvedTone && toneBorder[resolvedTone]) ??
+              (borderTone === "ink"
+                ? "border-ink"
+                : borderTone === "line-2" || elevated
+                  ? "border-line-2"
+                  : "border-line"),
+          ),
+        resolvedTone === "working" && workingTint,
         borderStyle === "dashed" && "border-dashed",
         Tag === "button" && cn("w-full text-left cursor-pointer", focusRing),
         interactive &&
@@ -255,29 +149,6 @@ export function Card({
       ref={ref as Ref<HTMLDivElement & HTMLButtonElement>}
       type={Tag === "button" ? (type ?? "button") : undefined}
     >
-      {resolvedTone && living && (
-        <LivingGlow radius={radius === "xl" ? "lg" : radius} tone={resolvedTone} />
-      )}
-      {corners && <Corners inset="100" tone={resolvedTone ?? "idle"} />}
-      {resolvedEdge && (
-        <span
-          aria-hidden
-          className={cn(
-            "pointer-events-none absolute",
-            edgeSide === "top"
-              ? cn(
-                  "inset-x-0 top-0 rounded-t-[inherit]",
-                  edgeSize === "lg" ? "h-[4px]" : edgeSize === "sm" ? "h-[2px]" : "h-[3px]",
-                )
-              : cn(
-                  "inset-y-0 left-0 rounded-l-[inherit]",
-                  edgeSize === "lg" ? "w-[4px]" : edgeSize === "sm" ? "w-[2px]" : "w-[3px]",
-                ),
-            edgeClass[resolvedEdge],
-          )}
-          data-testid={CardTestId.Edge}
-        />
-      )}
       {header && <CardHeader>{header}</CardHeader>}
       {children}
       {footer && <CardFooter>{footer}</CardFooter>}

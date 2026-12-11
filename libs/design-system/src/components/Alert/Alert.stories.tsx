@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import { Button } from "../Button/Button";
 import { Typography } from "../Typography/Typography";
 import { Alert } from "./Alert";
 
@@ -40,6 +41,14 @@ export const Overview: Story = {
         </Typography>
         <Alert onClose={() => undefined} severity="warn" title="Zavíratelný">
           Kvóta je z 80 % vyčerpána.
+        </Alert>
+      </div>
+      <div className="flex flex-col gap-2">
+        <Typography type="subtitle" variant="tertiary">
+          With actions (wrap under the text on a phone)
+        </Typography>
+        <Alert actions={<Button size="sm">Odpovědět</Button>} severity="warn" title="Čeká na tebe">
+          Agent se ptá, kterou větev použít.
         </Alert>
       </div>
     </div>

@@ -7,7 +7,8 @@ export enum SparklineTestId {
   Line = "sparkline-line",
 }
 
-const toneVar: Record<ProgressTone, string> = {
+const toneVar: Record<ProgressTone | "neutral", string> = {
+  neutral: "var(--color-ink-3)",
   accent: "var(--color-accent)",
   ok: "var(--color-ok)",
   warn: "var(--color-warn)",
@@ -21,8 +22,9 @@ export interface SparklineProps extends Omit<
 > {
   /** Series values. */
   data: number[];
-  /** Line/fill tone — matches the sibling gauges' tone vocabulary. */
-  tone?: ProgressTone;
+  /** Line/fill tone — matches the sibling gauges' tone vocabulary; `neutral` = ink-3
+   *  (a plain trend that carries no state). */
+  tone?: ProgressTone | "neutral";
   ref?: React.Ref<SVGSVGElement>;
 }
 

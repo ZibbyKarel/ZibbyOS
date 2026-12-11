@@ -13,7 +13,7 @@ export interface CountGridItem {
   id: string;
   label: ReactNode;
   value: number | string;
-  /** Colour of the 7px square before the label; omit for none. */
+  /** State colour of the round 7px dot before the label; omit for none. */
   tone?: SegmentedBarTone;
   href?: string;
   testId?: string;
@@ -34,7 +34,7 @@ const SQ: Record<SegmentedBarTone, string> = {
   idle: "bg-ink-3",
 };
 
-/** 3-column label/number grid whose cells deep-link (design `.pj-c`). */
+/** Counts by state: dot + sentence-case label + mono number on one line, in a 3-column grid whose cells deep-link (design `.pj-c`). */
 export function CountGrid({ items, linkComponent, ref }: CountGridProps) {
   const Link = linkComponent ?? "a";
   return (
@@ -47,7 +47,9 @@ export function CountGrid({ items, linkComponent, ref }: CountGridProps) {
         const body = (
           <>
             <span className="inline-flex items-center gap-[5px] overflow-hidden whitespace-nowrap">
-              {it.tone && <i className={cn("size-[7px] shrink-0 rounded-[2px]", SQ[it.tone])} />}
+              {it.tone && (
+                <i aria-hidden className={cn("size-[7px] shrink-0 rounded-full", SQ[it.tone])} />
+              )}
               {it.label}
             </span>
             <b

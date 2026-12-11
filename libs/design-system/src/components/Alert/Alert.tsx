@@ -1,38 +1,38 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "../../utils/cn";
-import { Stack } from "../Stack/Stack";
 import { Pressable } from "../Pressable/Pressable";
+import { StatusDot } from "../StatusDot/StatusDot";
 
 export type AlertSeverity = "info" | "ok" | "warn" | "error";
 
 export enum AlertTestId {
   Root = "alert-root",
+  Dot = "alert-dot",
   Title = "alert-title",
+  Actions = "alert-actions",
   CloseButton = "alert-close-button",
 }
 
 export interface AlertProps extends Omit<HTMLAttributes<HTMLDivElement>, "title" | "className"> {
   severity?: AlertSeverity;
   title?: ReactNode;
+  /** Buttons on the right; on a phone they wrap under the text. */
+  actions?: ReactNode;
   onClose?: () => void;
-  children: ReactNode;
+  children?: ReactNode;
 }
 
-// Bridge banner (`.park`/`.sug`): an opaque state-tinted surface with a soft state
-// border; body text stays ink-2, only the title carries the state colour.
+// The state banner (Bridge `.park`/`.sug`): an opaque surface with 8 % of the state
+// colour and a 30 % state hairline, a round state dot, a bold ink title and ink-2 text.
+// Opaque (mixed into the panel), so it reads the same over toasts and overlays.
 const severityClasses: Record<AlertSeverity, string> = {
-  info: "bg-run-solid border-run/25",
-  ok: "bg-ok-solid border-ok/25",
-  warn: "bg-warn-solid border-warn/25",
-  error: "bg-bad-solid border-bad/25",
+  info: "bg-[color-mix(in_srgb,var(--color-state-think)_8%,var(--color-panel))] border-state-think/30",
+  ok: "bg-[color-mix(in_srgb,var(--color-ok)_8%,var(--color-panel))] border-ok/30",
+  warn: "bg-[color-mix(in_srgb,var(--color-warn)_8%,var(--color-panel))] border-warn/30",
+  error: "bg-[color-mix(in_srgb,var(--color-bad)_8%,var(--color-panel))] border-bad/30",
 };
 
-const titleClasses: Record<AlertSeverity, string> = {
-  info: "text-run",
-  ok: "text-ok",
-  warn: "text-accent-fg",
-  error: "text-bad",
-};
+const dotTone = { info: "thinking", ok: "done", warn: "blocked", error: "error" } as const;
 
 /** Severities that interrupt/warn get the assertive `alert` role; informational
  *  ones get the polite `status` role — screen readers announce `alert` content
@@ -44,32 +44,48 @@ const roleBySeverity: Record<AlertSeverity, "alert" | "status"> = {
   error: "alert",
 };
 
-export function Alert({ severity = "info", title, onClose, children, ...rest }: AlertProps) {
+export function Alert({
+  severity = "info",
+  title,
+  actions,
+  onClose,
+  children,
+  ...rest
+}: AlertProps) {
   return (
     <div
       data-testid={AlertTestId.Root}
       {...rest}
-      className={cn("px-[14px] py-[10px] rounded border text-ink-2", severityClasses[severity])}
+      className={cn(
+        "flex flex-wrap items-start gap-x-3 gap-y-2 rounded-[10px] border px-3 py-2.5 text-ink-2",
+        severityClasses[severity],
+      )}
       role={roleBySeverity[severity]}
     >
-      <Stack direction="row" gap="150">
-        <div className="flex-1 text-[12.5px] leading-relaxed">
-          {title && (
-            <div
-              className={cn("font-medium mb-0.5", titleClasses[severity])}
-              data-testid={AlertTestId.Title}
-            >
-              {title}
-            </div>
-          )}
-          {children}
-        </div>
-        {onClose && (
-          <Pressable aria-label="Dismiss" data-testid={AlertTestId.CloseButton} onClick={onClose}>
-            ✕
-          </Pressable>
+      <span className="mt-[6px] flex" data-testid={AlertTestId.Dot}>
+        <StatusDot tone={dotTone[severity]} />
+      </span>
+      <div className="min-w-[min(100%,14rem)] flex-1 text-[12.5px] leading-relaxed">
+        {title && (
+          <div className="mb-0.5 font-semibold text-ink" data-testid={AlertTestId.Title}>
+            {title}
+          </div>
         )}
-      </Stack>
+        {children}
+      </div>
+      {actions && (
+        <div
+          className="flex flex-wrap items-center gap-2 max-sm:basis-full max-sm:pl-5"
+          data-testid={AlertTestId.Actions}
+        >
+          {actions}
+        </div>
+      )}
+      {onClose && (
+        <Pressable aria-label="Dismiss" data-testid={AlertTestId.CloseButton} onClick={onClose}>
+          ✕
+        </Pressable>
+      )}
     </div>
   );
 }

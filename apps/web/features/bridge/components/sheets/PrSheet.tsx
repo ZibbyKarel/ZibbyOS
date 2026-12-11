@@ -13,7 +13,6 @@ import {
   Markdown,
   MenuButton,
   MetricStrip,
-  type MetricStripColumns,
   type MetricStripItem,
   Pressable,
   Row,
@@ -572,10 +571,7 @@ export function PrSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
         <Row wrap align="start" gap="300">
           {/* At least 340px: on a phone the strip takes the full width and Reviewers wrap below. */}
           <Container grow minWidth="min(100%, 340px)">
-            <MetricStrip
-              columns={Math.min(6, Math.max(4, summary.length)) as MetricStripColumns}
-              items={summary}
-            />
+            <MetricStrip items={summary} />
           </Container>
           {hasReviewers ? <PrReviewers number={pr.number} projectId={pr.projectId} /> : null}
         </Row>

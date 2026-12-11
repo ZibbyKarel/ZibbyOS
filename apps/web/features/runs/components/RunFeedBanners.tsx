@@ -2,14 +2,13 @@
 
 import type { Diffstat } from "@zibby/contracts";
 import {
+  Alert,
   Button,
   Card,
   Container,
   DiffstatList,
   Divider,
   HoldButton,
-  IconTile,
-  Panel,
   Pressable,
   Stack,
   StatusDot,
@@ -105,11 +104,13 @@ export function RunApprovalBanner({
 
   return (
     <Card
+      background="accent"
       data-testid={RunFeedBannersTestId.Approval}
-      edge="blocked"
-      edgeSize="lg"
       interactive={Boolean(onOpenDetail)}
       onClick={onOpenDetail}
+      radius="lg"
+      role="alert"
+      tone="blocked"
     >
       <Container padding={["150", "200"]}>
         <Stack direction="row" gap="250">
@@ -315,50 +316,46 @@ export function RunQuestionBanner({ question, agentName, approvalId }: RunQuesti
     );
   };
   return (
-    <Card data-testid={RunFeedBannersTestId.Question} edge="blocked" edgeSize="lg">
-      <Container padding={["150", "200"]}>
-        <Stack gap="100">
-          <Stack align="center" direction="row" gap="100">
-            <StatusDot tone="blocked" />
-            <Typography as="span" type="labelSm" variant="primary">
-              {t("questionHead", { agent: agentName })}
-            </Typography>
+    <Alert
+      data-testid={RunFeedBannersTestId.Question}
+      severity="warn"
+      title={t("questionHead", { agent: agentName })}
+    >
+      <Stack gap="100">
+        <Typography type="bodyLg">{question}</Typography>
+        {approvalId && (
+          <Stack align="end" direction="row" gap="75">
+            <Container grow minW0>
+              <TextInputField
+                hideLabel
+                data-testid={RunFeedBannersTestId.Answer}
+                label={tComposer("inputLabel")}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    submit();
+                  }
+                }}
+                placeholder={tComposer("ph.question", { agent: agentName })}
+                value={text}
+              />
+            </Container>
+            <Button
+              data-testid={RunFeedBannersTestId.AnswerSend}
+              disabled={!trimmed || answer.isPending}
+              intent="primary"
+              onClick={submit}
+            >
+              {tComposer("send.answer")}
+            </Button>
           </Stack>
-          <Typography type="bodyLg">{question}</Typography>
-          {approvalId && (
-            <Stack align="end" direction="row" gap="75">
-              <Container grow minW0>
-                <TextInputField
-                  hideLabel
-                  data-testid={RunFeedBannersTestId.Answer}
-                  label={tComposer("inputLabel")}
-                  onChange={(e) => setText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      submit();
-                    }
-                  }}
-                  placeholder={tComposer("ph.question", { agent: agentName })}
-                  value={text}
-                />
-              </Container>
-              <Button
-                data-testid={RunFeedBannersTestId.AnswerSend}
-                disabled={!trimmed || answer.isPending}
-                intent="primary"
-                onClick={submit}
-              >
-                {tComposer("send.answer")}
-              </Button>
-            </Stack>
-          )}
-          <Typography as="span" type="labelSm">
-            {t("questionHint")}
-          </Typography>
-        </Stack>
-      </Container>
-    </Card>
+        )}
+        <Typography as="span" type="labelSm">
+          {t("questionHint")}
+        </Typography>
+      </Stack>
+    </Alert>
   );
 }
 
@@ -375,32 +372,26 @@ export function RunErrorBanner({ reason, onRerun, rerunning }: RunErrorBannerPro
   const t = useTranslations("runs.detail.banner");
   const tActions = useTranslations("runs.detail.action");
   return (
-    <Card data-testid={RunFeedBannersTestId.Error} edge="error" edgeSize="lg">
-      <Container padding={["150", "200"]}>
-        <Stack gap="100">
-          <Stack align="center" direction="row" gap="100">
-            <StatusDot size="75" tone="error" />
-            <Typography as="span" type="labelSm" variant="primary">
-              {t("errorHead")}
-            </Typography>
-          </Stack>
-          {reason && <Typography type="bodyLg">{reason}</Typography>}
-          {onRerun && (
-            <Stack direction="row">
-              <Button
-                data-testid={RunFeedBannersTestId.Rerun}
-                intent="primary"
-                loading={rerunning}
-                onClick={onRerun}
-                size="sm"
-              >
-                {tActions("rerun")}
-              </Button>
-            </Stack>
-          )}
-        </Stack>
-      </Container>
-    </Card>
+    <Alert
+      actions={
+        onRerun && (
+          <Button
+            data-testid={RunFeedBannersTestId.Rerun}
+            intent="primary"
+            loading={rerunning}
+            onClick={onRerun}
+            size="sm"
+          >
+            {tActions("rerun")}
+          </Button>
+        )
+      }
+      data-testid={RunFeedBannersTestId.Error}
+      severity="error"
+      title={t("errorHead")}
+    >
+      {reason}
+    </Alert>
   );
 }
 
@@ -417,38 +408,30 @@ export function RunParkedBanner({ run, stage, onSkip, skipping }: RunParkedBanne
   const t = useTranslations("runs.detail.banner");
   const attempts = String(run.parked?.attempts ?? stage?.retries ?? 0).padStart(2, "0");
   return (
-    <Card data-testid={RunFeedBannersTestId.Parked} edge="blocked" edgeSize="lg">
-      <Container padding={["150", "200"]}>
-        <Stack gap="75">
-          <Stack align="center" direction="row" gap="100">
-            <StatusDot size="75" tone="blocked" />
-            <Typography as="span" type="labelSm" variant="primary">
-              {t("parkedHead", {
-                n: stage?.n ?? "—",
-                name: stage?.name ?? run.parked?.phaseId ?? "",
-                att: `${attempts}/${attempts}`,
-              })}
-            </Typography>
-          </Stack>
-          <Typography as="span" type="labelSm">
-            {t("parkedHint")}
-          </Typography>
-          {onSkip && (
-            <Stack direction="row">
-              <Button
-                data-testid={RunFeedBannersTestId.SkipPhase}
-                disabled={skipping}
-                intent="secondary"
-                onClick={onSkip}
-                size="sm"
-              >
-                {t("skipPhase")}
-              </Button>
-            </Stack>
-          )}
-        </Stack>
-      </Container>
-    </Card>
+    <Alert
+      actions={
+        onSkip && (
+          <Button
+            data-testid={RunFeedBannersTestId.SkipPhase}
+            disabled={skipping}
+            intent="secondary"
+            onClick={onSkip}
+            size="sm"
+          >
+            {t("skipPhase")}
+          </Button>
+        )
+      }
+      data-testid={RunFeedBannersTestId.Parked}
+      severity="warn"
+      title={t("parkedHead", {
+        n: stage?.n ?? "—",
+        name: stage?.name ?? run.parked?.phaseId ?? "",
+        att: `${attempts}/${attempts}`,
+      })}
+    >
+      {t("parkedHint")}
+    </Alert>
   );
 }
 
@@ -462,23 +445,13 @@ export function LimitPausedPanel({ run, now }: { run: RunView; now?: number }) {
   // Without a ticking parent clock, the ETA is computed from mount time.
   const [mountedAt] = useState(Date.now);
   return (
-    <Panel padding="300" tone="warn">
-      <Stack align="start" direction="row" gap="150">
-        <IconTile glyph="pause" size="md" />
-        <Stack gap="50">
-          <Typography type="note" weight="semibold">
-            {t("limitPausedTitle")}
-          </Typography>
-          <Typography leading="snug" size="sm" type="text" variant="secondary">
-            {t("limitPausedBody", { eta: resumeEta(run.resumeAt, now ?? mountedAt, locale) })}
-          </Typography>
-          {run.limitResumeCycles != null && run.limitResumeCycles > 0 && (
-            <Typography mono size="2xs" type="note" variant="tertiary">
-              {t("limitResumeCycles", { n: run.limitResumeCycles })}
-            </Typography>
-          )}
-        </Stack>
-      </Stack>
-    </Panel>
+    <Alert severity="warn" title={t("limitPausedTitle")}>
+      {t("limitPausedBody", { eta: resumeEta(run.resumeAt, now ?? mountedAt, locale) })}
+      {run.limitResumeCycles != null && run.limitResumeCycles > 0 && (
+        <Typography mono size="2xs" type="note" variant="tertiary">
+          {t("limitResumeCycles", { n: run.limitResumeCycles })}
+        </Typography>
+      )}
+    </Alert>
   );
 }

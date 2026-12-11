@@ -14,7 +14,7 @@ type Story = StoryObj<typeof MetricStrip>;
 const THREE: MetricStripItem[] = [
   { label: "Runs", value: "128" },
   { label: "Avg cost", value: "$0.34" },
-  { label: "Success", value: "97%" },
+  { label: "Success", value: "97", unit: "%", trend: [90, 94, 92, 97] },
 ];
 
 const FOUR: MetricStripItem[] = [
@@ -36,13 +36,13 @@ const SIX: MetricStripItem[] = [
 export const Overview: Story = {
   render: () => (
     <div className="flex max-w-4xl flex-col gap-8 p-8">
-      <MetricStrip columns={3} items={THREE} />
-      <MetricStrip columns={4} items={FOUR} />
-      <MetricStrip columns={6} items={SIX} />
+      <MetricStrip items={THREE} size="hero" />
+      <MetricStrip items={FOUR} />
+      <MetricStrip items={SIX} />
     </div>
   ),
 };
 
 export const Playground: Story = {
-  args: { columns: 3, items: THREE },
+  args: { items: THREE },
 };

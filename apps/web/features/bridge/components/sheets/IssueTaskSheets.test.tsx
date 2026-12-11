@@ -130,7 +130,9 @@ describe("IssueSheet", () => {
     hooks.items = [{ ...item("todo"), sourceStatus: { name: "To Do", done: false } }];
     renderWithProviders(<IssueSheet anchor={anchor} id="p/i1" onClose={() => {}} />);
     expect(screen.queryByTestId(`${MetricStripTestId.Item}-zibby`)).toBeNull();
-    expect(screen.getByTestId(MetricStripTestId.Root)).toHaveClass("grid-cols-3");
+    expect(
+      within(screen.getByTestId(MetricStripTestId.Root)).getAllByTestId(/^metric-strip-item-/),
+    ).toHaveLength(3);
   });
 
   it("new item without source status shows no state tag", () => {

@@ -403,7 +403,6 @@ export function ApprovalSheet({
       )}
 
       <MetricStrip
-        columns={3}
         items={[
           { label: t("metric.action"), value: approval.action },
           {

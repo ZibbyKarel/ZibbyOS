@@ -1,10 +1,10 @@
 "use client";
 
 import type { InboxPr } from "@zibby/contracts";
-import { Card, CardContent, Container, Row, Typography } from "@zibby/design-system";
+import { Card, CardContent, Container, Row, StatusDot, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { Fragment } from "react";
-import { prAncestors, prChildren, prState } from "../inbox";
+import { type PrStateTone, prAncestors, prChildren, prState } from "../inbox";
 
 export enum PrStackPathTestId {
   Root = "inbox-pr-stack",
@@ -22,6 +22,8 @@ export interface PrStackPathProps {
   onSelect: (url: string) => void;
 }
 
+const dotTone = (tone: PrStateTone) => (tone === "neutral" ? "idle" : tone);
+
 /**
  * `MAIN ← #a ← #b` (current marked) + `NEXT ON TOP: #c` — the selected PR's place in its
  * stack. Steps select that PR. App-local composite: the stack path is inbox-only.
@@ -33,7 +35,7 @@ export function PrStackPath({ pr, all, onSelect }: PrStackPathProps) {
   const bottomBase = path[0]?.baseRef ?? "";
   return (
     <Row wrap data-testid={PrStackPathTestId.Root} gap="75">
-      <Card data-testid={PrStackPathTestId.Base} radius="none">
+      <Card data-testid={PrStackPathTestId.Base} radius="lg">
         <CardContent padding={["50", "100"]}>
           <Typography type="label">{bottomBase}</Typography>
         </CardContent>
@@ -49,16 +51,18 @@ export function PrStackPath({ pr, all, onSelect }: PrStackPathProps) {
               interactive
               aria-current={p === pr ? "true" : undefined}
               as="button"
+              background={p === pr ? "raised" : "surface"}
               data-testid={`${PrStackPathTestId.Step}-${p.number}`}
-              edge={prState(p).tone}
               onClick={() => onSelect(p.url)}
-              radius="none"
-              selected={p === pr}
+              radius="lg"
             >
               <CardContent padding={["50", "100"]}>
-                <Typography type="code" variant="primary">
-                  #{p.number}
-                </Typography>
+                <Row align="center" gap="50">
+                  <StatusDot tone={dotTone(prState(p).tone)} />
+                  <Typography type="code" variant="primary">
+                    #{p.number}
+                  </Typography>
+                </Row>
               </CardContent>
             </Card>
           </Container>
@@ -75,7 +79,7 @@ export function PrStackPath({ pr, all, onSelect }: PrStackPathProps) {
                 borderStyle="dashed"
                 data-testid={`${PrStackPathTestId.Next}-${k.number}`}
                 onClick={() => onSelect(k.url)}
-                radius="none"
+                radius="lg"
               >
                 <CardContent padding={["50", "100"]}>
                   <Typography type="code">#{k.number}</Typography>

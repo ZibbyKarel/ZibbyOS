@@ -177,9 +177,6 @@ export {
 } from "./components/Card/Card";
 export type { CardProps } from "./components/Card/Card";
 
-export { LivingGlow, LivingGlowTestId } from "./components/LivingGlow/LivingGlow";
-export type { LivingGlowIntensity, LivingGlowProps } from "./components/LivingGlow/LivingGlow";
-
 export { FloatingPanel, FloatingPanelTestId } from "./components/FloatingPanel/FloatingPanel";
 export type { FloatingPanelProps } from "./components/FloatingPanel/FloatingPanel";
 
@@ -241,9 +238,6 @@ export type { PanelProps } from "./components/Panel/Panel";
 
 export { CodeBlock, CodeBlockTestId } from "./components/CodeBlock/CodeBlock";
 export type { CodeBlockHeight, CodeBlockProps } from "./components/CodeBlock/CodeBlock";
-
-export { Corners } from "./components/Card/Card";
-export type { CornersProps, CornersTone } from "./components/Card/Card";
 
 export { Stat, StatTestId } from "./components/Stat/Stat";
 export type { StatProps, StatTone } from "./components/Stat/Stat";
@@ -462,7 +456,7 @@ export type {
 
 export { MetricStrip, MetricStripTestId } from "./components/MetricStrip/MetricStrip";
 export type {
-  MetricStripColumns,
+  MetricStripSize,
   MetricStripItem,
   MetricStripProps,
 } from "./components/MetricStrip/MetricStrip";
@@ -704,8 +698,6 @@ export { DecisionCard, DecisionCardTestId } from "./components/DecisionCard/Deci
 export type { DecisionCardProps } from "./components/DecisionCard/DecisionCard";
 export { PipelineChips, PipelineChipsTestId } from "./components/PipelineChips/PipelineChips";
 export type { PipelineChip, PipelineChipsProps } from "./components/PipelineChips/PipelineChips";
-export { KpiStrip, KpiStripTestId } from "./components/KpiStrip/KpiStrip";
-export type { Kpi, KpiStripProps } from "./components/KpiStrip/KpiStrip";
 export { BriefingHero, BriefingHeroTestId } from "./components/BriefingHero/BriefingHero";
 export type {
   BriefingHeroCounter,
@@ -1077,7 +1069,6 @@ export {
   UnsavedBarTestId,
   type UnsavedBarProps,
 } from "./components/UnsavedBar/UnsavedBar";
-export { KpiTile, KpiTileTestId, type KpiTileProps } from "./components/KpiTile/KpiTile";
 export {
   ListHeader,
   ListHeaderTestId,
@@ -1146,7 +1137,6 @@ export {
   type SegmentedBarProps,
 } from "./components/SegmentedBar/SegmentedBar";
 export { CountGrid, CountGridTestId, type CountGridProps } from "./components/CountGrid/CountGrid";
-export { StatCells, StatCellsTestId, type StatCellsProps } from "./components/StatCells/StatCells";
 export { OrgChart, OrgChartTestId, type OrgChartProps } from "./components/OrgChart/OrgChart";
 export { CodeTile, CodeTileTestId, type CodeTileProps } from "./components/CodeTile/CodeTile";
 export {
@@ -1164,7 +1154,6 @@ export type { AvatarStackItem } from "./components/AvatarStack/AvatarStack";
 export type { MiniTreeRow } from "./components/MiniTree/MiniTree";
 export type { SegmentedBarSegment, SegmentedBarTone } from "./components/SegmentedBar/SegmentedBar";
 export type { CountGridItem } from "./components/CountGrid/CountGrid";
-export type { StatCellsItem } from "./components/StatCells/StatCells";
 
 export {
   ConnectionTile,
@@ -1209,7 +1198,7 @@ export {
 export {
   Monogram,
   MonogramTestId,
-  monogramHue,
+  type MonogramSize,
   monogramInitials,
   type MonogramProps,
 } from "./components/Monogram/Monogram";

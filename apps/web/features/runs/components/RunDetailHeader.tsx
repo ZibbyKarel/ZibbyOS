@@ -10,7 +10,6 @@ import {
   Icon,
   type IconName,
   MetricStrip,
-  type MetricStripColumns,
   Pressable,
   Progress,
   SegmentedRing,
@@ -23,7 +22,6 @@ import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
-import { useIsPhone } from "../../../hooks/useIsPhone";
 import { useAgentSymbol } from "../../agents";
 import { useDepartmentLookup } from "../../departments/useDepartmentLookup";
 import { prListHref } from "../../inbox/inbox";
@@ -68,7 +66,7 @@ export interface RunDetailHeaderProps {
   agent?: { id: string; name: string; role?: string; state: StateTone };
   /** The `RunDetailActions` slot, right of the title block. */
   actions: ReactNode;
-  /** Inside a detail sheet: the sheet header already carries breadcrumb and title, metrics fold to 3 columns, no progress hairline. */
+  /** Inside a detail sheet: the sheet header already carries breadcrumb and title, no progress hairline. */
   compact?: boolean;
   /** The run's one banner (`pickRunBanner`), right under the title / state line. */
   banner?: ReactNode;
@@ -249,11 +247,6 @@ export function RunDetailHeader({
     ? `#${outputPr.url.match(/\/(?:pull|merge_requests)\/(\d+)/)?.[1] ?? "PR"}`
     : "";
   const issueLabel = run.roadmapItemLabel ?? run.roadmapItemId ?? "";
-  const isPhone = useIsPhone();
-  const columns = Math.max(
-    2,
-    Math.min(metrics.length, isPhone ? 2 : compact ? 5 : 6),
-  ) as MetricStripColumns;
   const about = [
     run.goalId ? <GoalAbout goalId={run.goalId} key="goal" /> : null,
     projectId && run.roadmapItemId ? (
@@ -361,7 +354,7 @@ export function RunDetailHeader({
                   underline="hover"
                 >
                   <Stack inline align="center" direction="row" gap="75">
-                    <AgentBadge {...symbolOf(agent.id)} size="xs" state={agent.state} />
+                    <AgentBadge glyph={symbolOf(agent.id).glyph} size="snug" state={agent.state} />
                     <Typography as="span" type="label" variant="primary">
                       {agent.role ? `${agent.name} · ${agent.role}` : agent.name}
                     </Typography>
@@ -460,7 +453,6 @@ export function RunDetailHeader({
       )}
       <Container data-testid={RunDetailHeaderTestId.Metrics} padding={["0", "300"]}>
         <MetricStrip
-          columns={columns}
           items={metrics.map((m) => ({ label: t(`detail.metric.${m.key}`), value: m.value }))}
         />
       </Container>

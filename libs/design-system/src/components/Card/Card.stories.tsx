@@ -57,52 +57,18 @@ export const Overview: Story = {
         </Card>
       </div>
       <div className="flex flex-col gap-2">
-        <Typography mono type="subtitle" variant="tertiary">
-          corners (HUD style)
+        <Typography type="subtitle" variant="tertiary">
+          State tone: running gets a violet tint, needs-you an amber hairline, done stays neutral
         </Typography>
-        <Card corners>
-          <CardContent>Karta s HUD rohovými závorkami</CardContent>
-        </Card>
-      </div>
-      <div className="flex flex-col gap-2">
-        <Typography mono type="subtitle" variant="tertiary">
-          living (animated tone glow — the shared orb/HUD pulse)
-        </Typography>
-        <div className="flex gap-4">
-          <Card corners living tone="run">
-            <CardContent>Běžící úloha</CardContent>
-          </Card>
-          <Card corners living tone="warn">
-            <CardContent>Čeká na schválení</CardContent>
-          </Card>
-        </div>
-      </div>
-      <div className="flex flex-col gap-2">
-        <Typography mono type="subtitle" variant="tertiary">
-          edge (matte left accent bar — a runs-feed task card&apos;s state at a glance; independent
-          of tone/living, never glows)
-        </Typography>
-        <div className="flex flex-col gap-2 w-64">
-          <Card edge="run">
+        <div className="flex w-64 flex-col gap-2">
+          <Card tone="working">
             <CardContent>Běží</CardContent>
           </Card>
-          <Card edge="warn">
+          <Card tone="blocked">
             <CardContent>Čeká na tebe</CardContent>
           </Card>
-          <Card edge="ok">
+          <Card tone="done">
             <CardContent>Hotovo</CardContent>
-          </Card>
-          <Card edge="bad">
-            <CardContent>Chyba</CardContent>
-          </Card>
-          <Card edge="neutral">
-            <CardContent>Draft (neutral)</CardContent>
-          </Card>
-          <Card edge="ok" edgeSize="lg">
-            <CardContent>edgeSize lg (4px)</CardContent>
-          </Card>
-          <Card edge="run" edgeSide="top" edgeSize="lg">
-            <CardContent>edgeSide top, lg</CardContent>
           </Card>
         </div>
       </div>

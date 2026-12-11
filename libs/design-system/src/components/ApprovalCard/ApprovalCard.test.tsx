@@ -6,12 +6,9 @@ import { IconTileTestId } from "../IconTile/IconTile";
 import { ApprovalCard, ApprovalCardTestId } from "./ApprovalCard";
 
 describe("ApprovalCard", () => {
-  it("tints the symbol with the given color", () => {
-    render(
-      <ApprovalCard agentName="K" color="#5b8def" glyph="code" meta="m" request="r" waited="w" />,
-    );
-    // The department colour fills the tile; the glyph is cut out in the panel colour.
-    expect(screen.getByTestId(IconTileTestId.Root).style.backgroundColor).toBe("rgb(91, 141, 239)");
+  it("renders the agent symbol as a neutral tile (no department colour)", () => {
+    render(<ApprovalCard agentName="K" glyph="code" meta="m" request="r" waited="w" />);
+    expect(screen.getByTestId(IconTileTestId.Root).className).toContain("bg-panel-2");
   });
 
   it("renders identity, meta, wait and request text (card density)", () => {

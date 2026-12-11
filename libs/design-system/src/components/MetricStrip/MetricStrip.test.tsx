@@ -10,40 +10,42 @@ const ITEMS: MetricStripItem[] = [
 ];
 
 describe("MetricStrip", () => {
-  it("renders one column per item", () => {
-    render(<MetricStrip columns={3} items={ITEMS} />);
+  it("renders one metric per item", () => {
+    render(<MetricStrip items={ITEMS} />);
     expect(screen.getAllByTestId(MetricStripTestId.Label)).toHaveLength(3);
     expect(screen.getAllByTestId(MetricStripTestId.Value)).toHaveLength(3);
   });
 
   it("renders label and value text", () => {
-    render(<MetricStrip columns={3} items={ITEMS} />);
+    render(<MetricStrip items={ITEMS} />);
     expect(screen.getByTestId(`${MetricStripTestId.Item}-0`)).toHaveTextContent("Projects");
     expect(screen.getByTestId(`${MetricStripTestId.Item}-0`)).toHaveTextContent("04");
   });
 
   it("renders the hint only for items that specify one", () => {
-    render(<MetricStrip columns={3} items={ITEMS} />);
+    render(<MetricStrip items={ITEMS} />);
     expect(screen.getAllByTestId(MetricStripTestId.Hint)).toHaveLength(1);
     expect(screen.getByTestId(MetricStripTestId.Hint)).toHaveTextContent("3 blocked");
   });
 
-  it("supports a 4-column layout", () => {
-    render(<MetricStrip columns={4} items={ITEMS} />);
-    expect(screen.getByTestId(MetricStripTestId.Root)).toHaveClass("grid-cols-4");
+  it("sizes the value: compact by default, hero on request", () => {
+    const { rerender } = render(<MetricStrip items={ITEMS} />);
+    expect(screen.getAllByTestId(MetricStripTestId.Value)[0]).toHaveClass("text-[22px]");
+    rerender(<MetricStrip items={ITEMS} size="hero" />);
+    expect(screen.getAllByTestId(MetricStripTestId.Value)[0]).toHaveClass("text-[42px]");
   });
 
-  it("supports a 6-column layout", () => {
-    const six = Array.from({ length: 6 }, (_, i) => ({ label: `L${i}`, value: i }));
-    render(<MetricStrip columns={6} items={six} />);
-    expect(screen.getByTestId(MetricStripTestId.Root)).toHaveClass("grid-cols-6");
-    expect(screen.getByTestId(`${MetricStripTestId.Item}-5`)).toBeInTheDocument();
+  it("renders the unit and a trend sparkline only when given", () => {
+    render(
+      <MetricStrip items={[{ label: "Success", value: "96", unit: "%", trend: [1, 2, 3] }]} />,
+    );
+    expect(screen.getByTestId(MetricStripTestId.Unit)).toHaveTextContent("%");
+    expect(screen.getByTestId(MetricStripTestId.Trend)).toBeInTheDocument();
   });
 
   it("keys a column by its id and renders a node value plus an action", () => {
     render(
       <MetricStrip
-        columns={5}
         items={[
           {
             id: "state",
@@ -54,7 +56,6 @@ describe("MetricStrip", () => {
         ]}
       />,
     );
-    expect(screen.getByTestId(MetricStripTestId.Root)).toHaveClass("grid-cols-5");
     const item = screen.getByTestId(`${MetricStripTestId.Item}-state`);
     expect(item).toHaveTextContent("Draft");
     expect(screen.getByTestId(MetricStripTestId.Action)).toHaveTextContent("Ready");
@@ -65,7 +66,7 @@ describe("MetricStrip", () => {
   });
 
   it("renders no action slot when an item has none", () => {
-    render(<MetricStrip columns={3} items={ITEMS} />);
+    render(<MetricStrip items={ITEMS} />);
     expect(screen.queryByTestId(MetricStripTestId.Action)).toBeNull();
   });
 });

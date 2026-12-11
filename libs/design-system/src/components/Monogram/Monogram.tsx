@@ -1,24 +1,25 @@
 import type { Ref } from "react";
+import { cn } from "../../utils/cn";
 
 export enum MonogramTestId {
   Root = "monogram-root",
 }
 
-export interface MonogramProps {
-  /** Full name — the initials and the stable pastel hue derive from it. */
-  name: string;
-  /** Px side of the square. */
-  size?: number;
-  /** `soft` = rounded square (an agent), `round` = circle (a person). */
-  shape?: "soft" | "round";
-  ref?: Ref<HTMLSpanElement>;
-}
+export type MonogramSize = "xs" | "sm" | "md" | "lg";
 
-/** Stable 0-359 hue for a name (design `hue()`), so one agent keeps one colour everywhere. */
-export function monogramHue(name: string): number {
-  let h = 0;
-  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360;
-  return h;
+/** xs 18 (inline mentions) · sm 24 (rows, breadcrumbs) · md 36 (tile) · lg 64 (portrait). */
+const sizeClass: Record<MonogramSize, string> = {
+  xs: "size-[18px] rounded-[5px] text-[8px]",
+  sm: "size-[24px] rounded-[7px] text-[10px]",
+  md: "size-[36px] rounded-[10px] text-[12px]",
+  lg: "size-[64px] rounded-[16px] text-[20px]",
+};
+
+export interface MonogramProps {
+  /** Full name — the initials derive from it. */
+  name: string;
+  size?: MonogramSize;
+  ref?: Ref<HTMLSpanElement>;
 }
 
 /** First letter plus the next lowercase letter of the first word, or two initials of a two-word name. */
@@ -29,22 +30,18 @@ export function monogramInitials(name: string): string {
   return first.charAt(0).toUpperCase() + first.charAt(1).toLowerCase();
 }
 
-/** A pastel monogram tile (design `.ls-av`): initials on a name-derived hue, scaled to `size`. */
-export function Monogram({ name, size = 24, shape = "soft", ref }: MonogramProps) {
-  const hue = monogramHue(name);
+/** A neutral monogram tile (design `.mono2`): ink-2 initials on p2 with a hairline — no
+ *  name-derived colour (colour is state only). */
+export function Monogram({ name, size = "md", ref }: MonogramProps) {
   return (
     <span
       aria-hidden="true"
-      className={`inline-grid shrink-0 place-items-center font-semibold leading-none tracking-[-0.02em] ${shape === "round" ? "rounded-full" : "rounded-[30%]"}`}
+      className={cn(
+        "inline-grid shrink-0 place-items-center border border-line bg-panel-2 leading-none font-semibold tracking-[-0.02em] text-ink-2",
+        sizeClass[size],
+      )}
       data-testid={MonogramTestId.Root}
       ref={ref}
-      style={{
-        width: size,
-        height: size,
-        fontSize: Math.round(size * 0.38),
-        background: `hsl(${hue} 38% 66%)`,
-        color: `hsl(${hue} 30% 16%)`,
-      }}
       title={name}
     >
       {monogramInitials(name)}

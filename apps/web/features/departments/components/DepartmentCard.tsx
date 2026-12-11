@@ -4,8 +4,8 @@ import type { DepartmentWithStatus } from "@zibby/contracts";
 import {
   CodeTile,
   ListCard,
+  MetricStrip,
   Stack,
-  StatCells,
   StatePill,
   TextLink,
   Typography,
@@ -27,7 +27,7 @@ export interface DepartmentCardProps {
 
 /**
  * Department "door-plate" card (design Seznamy "Oddělení"): mono code tile, name, status
- * pill while something is going on, mandate, a KPI strip (open subtasks, agents — runs
+ * pill while something is going on, mandate, a compact metric row (open subtasks, agents — runs
  * and spend today have no per-department source yet) and links to the detail tabs.
  */
 export function DepartmentCard({ department, agentCount, onOpen }: DepartmentCardProps) {
@@ -53,7 +53,7 @@ export function DepartmentCard({ department, agentCount, onOpen }: DepartmentCar
       <Typography leading="snug" size="sm" type="note" variant="secondary">
         {department.mandate}
       </Typography>
-      <StatCells
+      <MetricStrip
         items={[
           { id: "subtasks", label: t("kpiOpenSubtasks"), value: subtasks.isPending ? "…" : open },
           { id: "agents", label: t("kpiAgents"), value: agentCount },

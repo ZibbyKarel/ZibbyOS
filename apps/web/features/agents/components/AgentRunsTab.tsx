@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { useDetailT } from "../useDetailT";
-import { DataTable, Grid, KpiTile, Stack, Tag, Typography } from "@zibby/design-system";
+import { DataTable, MetricStrip, Stack, Tag, Typography } from "@zibby/design-system";
 import type { RunView } from "../../runs/run";
 import { type AgentRunStats, formatDuration, formatUsd, runDurationMs } from "../agentRunStats";
 import { AgentDetailScreenTestId as TestId } from "../agentTestIds";
@@ -14,7 +14,7 @@ export interface AgentRunsTabProps {
   loading?: boolean;
 }
 
-/** "Runs & stats": five KPI tiles with sparklines and the latest runs (client-side aggregation). */
+/** "Runs & stats": a hero metric row with neutral trend lines and the latest runs (client-side aggregation). */
 export function AgentRunsTab({ stats, loading }: AgentRunsTabProps) {
   const t = useDetailT();
   const when = useMemo(
@@ -23,27 +23,25 @@ export function AgentRunsTab({ stats, loading }: AgentRunsTabProps) {
   );
   return (
     <Stack data-testid={TestId.RunsTab} gap="200">
-      <Grid cols={2} gap="150" lg={5} md={3}>
-        <KpiTile label={t("kpiRuns")} trend={stats.series.runs} value={String(stats.runs)} />
-        <KpiTile
-          label={t("kpiSuccess")}
-          trend={stats.series.successRate}
-          trendTone="ok"
-          unit={stats.successRate === null ? undefined : "%"}
-          value={stats.successRate === null ? "—" : String(Math.round(stats.successRate))}
-        />
-        <KpiTile
-          label={t("kpiCost")}
-          trend={stats.series.avgCost}
-          value={formatUsd(stats.avgCost)}
-        />
-        <KpiTile
-          label={t("kpiDuration")}
-          trend={stats.series.avgDurationMs}
-          value={formatDuration(stats.avgDurationMs)}
-        />
-        <KpiTile label={t("kpiSpend")} trend={stats.series.spend} value={formatUsd(stats.spend)} />
-      </Grid>
+      <MetricStrip
+        items={[
+          { label: t("kpiRuns"), trend: stats.series.runs, value: String(stats.runs) },
+          {
+            label: t("kpiSuccess"),
+            trend: stats.series.successRate,
+            unit: stats.successRate === null ? undefined : "%",
+            value: stats.successRate === null ? "—" : String(Math.round(stats.successRate)),
+          },
+          { label: t("kpiCost"), trend: stats.series.avgCost, value: formatUsd(stats.avgCost) },
+          {
+            label: t("kpiDuration"),
+            trend: stats.series.avgDurationMs,
+            value: formatDuration(stats.avgDurationMs),
+          },
+          { label: t("kpiSpend"), trend: stats.series.spend, value: formatUsd(stats.spend) },
+        ]}
+        size="hero"
+      />
       <Stack gap="75">
         <DataTable<RunView>
           columns={[

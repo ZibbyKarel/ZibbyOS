@@ -159,7 +159,7 @@ export function RunStageRail({
         meta={
           <>
             <span>{t(`rail.who.${tense}`)}</span>
-            <AgentBadge {...symbolOf(agentOf(row.phaseId))} size="xs" />
+            <AgentBadge glyph={symbolOf(agentOf(row.phaseId)).glyph} size="mini" />
             <Typography as="span" size="xs" type="note" variant="secondary" weight="semibold">
               {agentName}
             </Typography>

@@ -50,14 +50,23 @@ describe("Alert", () => {
   });
 
   it.each([
-    ["info", "bg-run-solid"],
-    ["ok", "bg-ok-solid"],
-    ["warn", "bg-warn-solid"],
-    ["error", "bg-bad-solid"],
-  ] as const)("uses an opaque background for %s", (severity, bg) => {
-    render(<Alert severity={severity}>Zpráva</Alert>);
-    const root = screen.getByTestId(AlertTestId.Root);
-    expect(root).toHaveClass(bg);
-    expect(root.className).not.toMatch(/bg-\S+\/\d+/);
+    ["info", "state-think"],
+    ["ok", "ok"],
+    ["warn", "warn"],
+    ["error", "bad"],
+  ] as const)(
+    "tints the %s banner with an opaque 8 %% state surface and a state hairline",
+    (severity, c) => {
+      render(<Alert severity={severity}>Zpráva</Alert>);
+      const root = screen.getByTestId(AlertTestId.Root);
+      expect(root.className).toContain(`var(--color-${c})_8%,var(--color-panel)`);
+      expect(root).toHaveClass(`border-${c}/30`);
+      expect(screen.getByTestId(AlertTestId.Dot)).toBeInTheDocument();
+    },
+  );
+
+  it("renders actions beside the text", () => {
+    render(<Alert actions={<button type="button">Go</button>}>Zpráva</Alert>);
+    expect(screen.getByTestId(AlertTestId.Actions)).toHaveTextContent("Go");
   });
 });

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Alert,
   Container,
   Panel,
   Splitter,
@@ -351,11 +352,9 @@ export function BrainScreen() {
             data-testid={BrainScreenTestId.FailedBanner}
             padding={["0", "200", "100", "200"]}
           >
-            <Panel padding="100" tone="warn">
-              <Typography size="sm" type="note">
-                {t("failedBanner", { names: failedSources.map((s) => s.name).join(", ") })}
-              </Typography>
-            </Panel>
+            <Alert severity="warn">
+              {t("failedBanner", { names: failedSources.map((s) => s.name).join(", ") })}
+            </Alert>
           </Container>
         )}
         {quickCapturing && (

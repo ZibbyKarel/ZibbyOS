@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Grid, KpiTile, Panel, Row, Sparkline, Stack, Typography } from "@zibby/design-system";
+import { MetricStrip, Panel, Row, Sparkline, Stack, Typography } from "@zibby/design-system";
 import { formatUsd } from "../../companies/components/CompanyCapsPanel";
 import { useEntityT } from "../../entity/useEntityT";
 import { useRunsQuery } from "../../runs";
@@ -29,28 +29,30 @@ export function ProjectOverviewKpis({ projectId, integrations }: ProjectOverview
   const s = projectRunStats(runs, projectId, now);
   const spend = budget?.monthlyCost;
   return (
-    <Grid cols={2} data-testid={ProjectOverviewKpisTestId.Strip} gap="150" lg={5}>
-      <KpiTile label={t("project.kpi.runs")} trend={s.trend14d} value={String(s.runs30d)} />
-      <KpiTile
-        label={t("project.kpi.success")}
-        trendTone="ok"
-        unit={s.successPct === null ? undefined : "%"}
-        value={s.successPct === null ? "—" : String(s.successPct)}
-      />
-      <KpiTile
-        label={t("project.kpi.spend")}
-        unit={spend?.capUsd ? `/ ${formatUsd(spend.capUsd)}` : undefined}
-        value={formatUsd(spend?.spentUsd ?? 0)}
-      />
-      <KpiTile label={t("project.kpi.prs")} value={String(prs.length)} />
-      <KpiTile
-        label={t("project.kpi.integrations")}
-        unit={
-          integrations.down > 0 ? t("project.kpi.down", { count: integrations.down }) : undefined
-        }
-        value={String(integrations.total)}
-      />
-    </Grid>
+    <MetricStrip
+      data-testid={ProjectOverviewKpisTestId.Strip}
+      items={[
+        { label: t("project.kpi.runs"), trend: s.trend14d, value: String(s.runs30d) },
+        {
+          label: t("project.kpi.success"),
+          unit: s.successPct === null ? undefined : "%",
+          value: s.successPct === null ? "—" : String(s.successPct),
+        },
+        {
+          label: t("project.kpi.spend"),
+          unit: spend?.capUsd ? `/ ${formatUsd(spend.capUsd)}` : undefined,
+          value: formatUsd(spend?.spentUsd ?? 0),
+        },
+        { label: t("project.kpi.prs"), value: String(prs.length) },
+        {
+          label: t("project.kpi.integrations"),
+          unit:
+            integrations.down > 0 ? t("project.kpi.down", { count: integrations.down }) : undefined,
+          value: String(integrations.total),
+        },
+      ]}
+      size="hero"
+    />
   );
 }
 

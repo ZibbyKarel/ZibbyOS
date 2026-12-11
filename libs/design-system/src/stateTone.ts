@@ -4,7 +4,7 @@
  * ZibbyOS (ZA-01) redefines the vocabulary to the six states an agent's work can be
  * in, in canonical order: `working → thinking → blocked → error → done → idle`. Every
  * "is this alive and in what state" surface — `AgentBadge`, `StatePill`, `CellStrip`,
- * the HUD `Card`/`Corners`/`StatusDot`/`Tag`/`Stat`, the approvals gate, and the
+ * the HUD `Card`/`StatusDot`/`Tag`/`Stat`, the approvals gate, and the
  * Chat-UI orb — resolves from this one type instead of re-declaring its own parallel
  * palette. See DS.md §2.2 and `theme/LIVING-STATE.md`.
  *
@@ -63,7 +63,7 @@ export type AnyStateTone = StateTone | LegacyStateTone;
 /**
  * Collapses a {@link LegacyStateTone} onto the canonical vocabulary; a canonical name
  * passes through unchanged. The one normalization point every DS component boundary
- * (`Card`, `LivingGlow`, `Stat`, `StatusDot`, `Tag`) calls before resolving a
+ * (`Card`, `Stat`, `StatusDot`, `Tag`) calls before resolving a
  * Tailwind class or CSS var — see `theme/LIVING-STATE.md`.
  */
 export function normalizeStateTone(tone: AnyStateTone): StateTone {
@@ -90,7 +90,7 @@ export function normalizeToneLike<T extends string>(
 }
 
 /** Each tone's CSS custom property — the theme var a `style`/canvas consumer resolves
- * from (`LivingGlow`'s `--living-color`, `StatePill`, `CellStrip`). */
+ * from (`StatePill`, `CellStrip`). */
 export const stateToneVar: Record<StateTone, string> = {
   working: "var(--color-state-work)",
   thinking: "var(--color-state-think)",

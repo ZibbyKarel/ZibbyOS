@@ -19,8 +19,8 @@ export interface FloatingPanelProps {
  * pixels of vertical drift. Reuses the shared `zt-float` keyframe
  * (`libs/design-system/src/theme/globals.css`), staggered per `index` so
  * multiple panels never move in unison. Honours `prefers-reduced-motion`
- * via Tailwind's `motion-reduce:` variant — the same mechanism
- * {@link LivingGlow} uses, rather than a separate animation-toggle switch.
+ * via Tailwind's `motion-reduce:` variant rather than a separate
+ * animation-toggle switch.
  */
 export function FloatingPanel({ children, index = 0 }: FloatingPanelProps) {
   const style: CSSProperties = {

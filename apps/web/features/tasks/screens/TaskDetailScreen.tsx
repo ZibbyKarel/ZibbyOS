@@ -185,7 +185,7 @@ export function TaskDetailScreen({ taskId }: TaskDetailScreenProps) {
                         <ApprovalCard
                           agentName={a.skill}
                           density="row"
-                          {...symbolOf(a.skill)}
+                          glyph={symbolOf(a.skill).glyph}
                           highRisk={a.riskType != null && HIGH_RISK_TYPES.has(a.riskType)}
                           key={a.id}
                           meta={a.kind}

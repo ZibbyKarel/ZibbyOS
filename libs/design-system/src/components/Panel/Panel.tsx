@@ -1,6 +1,6 @@
 import type { HTMLAttributes, ReactNode, Ref } from "react";
 import { Container } from "../Container/Container";
-import { Card, type CardProps, Corners, type CornersTone } from "../Card/Card";
+import { Card, type CardProps } from "../Card/Card";
 import type { Padding } from "../../tokens";
 import { cn } from "../../utils/cn";
 
@@ -19,18 +19,6 @@ export interface PanelProps extends Omit<HTMLAttributes<HTMLDivElement>, "classN
   headerRule?: boolean;
   /** Body padding token; omit to let the body content own its spacing. */
   padding?: Padding;
-  /** Live panel: corner brackets in the live color; reserve for running/awaiting content. */
-  live?: boolean;
-  /** Bracket color of a live panel — only meaningful without `tone`, which drives its
-   *  own corners. */
-  liveTone?: CornersTone;
-  /**
-   * Toned emphasis: tints the border, always renders the corner brackets, and glows —
-   * combined with `live`, the glow animates ({@link LivingGlow}) instead of sitting
-   * static. Reserve for genuinely live content (running, awaiting approval, a system
-   * alert); panels are matte by default.
-   */
-  tone?: CornersTone;
   /** Elevated panel: one step above surface, with the elevation shadow. */
   elevated?: boolean;
   /** Surface step — lets a panel nested inside another panel sit one shade darker
@@ -45,18 +33,15 @@ export interface PanelProps extends Omit<HTMLAttributes<HTMLDivElement>, "classN
 }
 
 /**
- * The single titled surface (design `ZtPanel`): a clipped {@link Card} with a
- * matte default; corner brackets mark live panels only ("light only on what's
- * alive").
+ * The single titled surface (design `ZtPanel`): a clipped, matte {@link Card}. State
+ * never tints the panel itself — put a `StatePill`/`StatusDot` in the header or an
+ * `Alert` banner in the body.
  */
 export function Panel({
   header,
   headerEnd,
   headerRule = true,
   padding,
-  live = false,
-  liveTone = "run",
-  tone,
   elevated = false,
   background,
   radius,
@@ -70,16 +55,12 @@ export function Panel({
       clip
       background={background}
       borderTone={borderTone}
-      corners={Boolean(tone)}
       data-testid={PanelTestId.Root}
       elevated={elevated}
-      living={Boolean(tone) && live}
       radius={radius}
       ref={ref}
-      tone={tone}
       {...rest}
     >
-      {!tone && live && <Corners inset="100" tone={liveTone} />}
       {(header || headerEnd) && (
         <div
           className={cn(

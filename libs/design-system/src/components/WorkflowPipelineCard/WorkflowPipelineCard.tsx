@@ -142,7 +142,7 @@ export function WorkflowPipelineCard({
                   <span className="truncate text-[13px] font-medium text-ink">{n.name}</span>
                   {n.who && (
                     <span className="flex min-w-0 items-center gap-[6px]">
-                      <Monogram name={n.who} size={18} />
+                      <Monogram name={n.who} size="xs" />
                       <span className="min-w-0 flex-1 truncate text-[11.5px] text-ink-2">
                         {n.who}
                       </span>

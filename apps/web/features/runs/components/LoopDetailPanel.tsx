@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import {
+  Alert,
   Button,
   CodeBlock,
   Icon,
@@ -231,21 +232,12 @@ export function LoopDetailPanel({ run }: LoopDetailPanelProps) {
       </Panel>
 
       {run.status === "parked" && run.loopParked && (
-        <Panel header={t("parkedContext")} padding="250" tone="warn">
+        <Panel header={t("parkedContext")} padding="250">
           <Stack gap="200">
-            <Stack gap="50">
-              <Typography mono size="xs" type="note" variant="secondary" weight="semibold">
-                {t(`loopParkedReason.${parkedReason}`)}
-              </Typography>
-              <Typography mono size="2xs" type="note" variant="tertiary">
-                {t("loopParkedSummary", { attempts: run.loopParked.attempts })}
-              </Typography>
-              {parkedHint && (
-                <Typography mono size="2xs" type="note" variant="tertiary">
-                  {parkedHint}
-                </Typography>
-              )}
-            </Stack>
+            <Alert severity="warn" title={t(`loopParkedReason.${parkedReason}`)}>
+              {t("loopParkedSummary", { attempts: run.loopParked.attempts })}
+              {parkedHint && <div>{parkedHint}</div>}
+            </Alert>
             {iterations.length > 0 && iterations[iterations.length - 1]?.verifier.output && (
               <CodeBlock maxHeight="md" text={iterations[iterations.length - 1]!.verifier.output} />
             )}

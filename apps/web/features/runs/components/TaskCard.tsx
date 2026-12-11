@@ -27,10 +27,10 @@ export interface TaskCardProps {
 
 /**
  * One row in the task feed (master list). Task-first: what the user asked for is
- * the headline; the routed agent/workflow is only a glyph tile. The left edge is
- * a solid accent bar in the run's state color (matte — only a running/awaiting-approval
- * card additionally glows via `tone`+`living`); a state-tinted progress bar sits
- * between the task-origin line and the state chip.
+ * the headline; the routed agent/workflow is only a glyph tile. State is the pill at
+ * the bottom; a running card gets the violet tint, an awaiting-approval one the amber
+ * hairline (`Card tone`). A state-tinted progress bar sits between the task-origin
+ * line and the state pill.
  */
 export function TaskCard({
   run,
@@ -72,24 +72,22 @@ export function TaskCard({
   return (
     <Card
       as="button"
-      edge={tone}
-      living={live}
       onClick={() => onSelect(run.runId)}
       selected={selected}
-      tone={live ? (run.status === "running" ? "run" : "warn") : undefined}
+      tone={live ? (run.status === "running" ? "working" : "blocked") : undefined}
     >
       <Container padding="200">
         <Stack gap="100">
           <Container grow minW0>
             <Stack align="center" direction="row" gap="100">
               <IconTile glyph={glyph} size="sm" />
-              <Typography mono truncate type="note" weight="bold">
+              <Typography truncate type="note" weight="semibold">
                 {headline}
               </Typography>
             </Stack>
           </Container>
           {taskLine && (
-            <Typography mono truncate size="2xs" type="note" variant="tertiary">
+            <Typography truncate size="2xs" type="note" variant="tertiary">
               {t("metaTask")} · {taskLine}
             </Typography>
           )}
@@ -121,7 +119,7 @@ export function TaskCard({
             </Stack>
 
             {footer && (
-              <Typography mono size="2xs" type="note" variant="tertiary">
+              <Typography size="2xs" type="note" variant="tertiary">
                 {footer}
               </Typography>
             )}

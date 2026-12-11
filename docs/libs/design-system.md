@@ -153,16 +153,15 @@ a cron string is the app's job (`apps/web/features/automations/schedule.ts`:
 
 ### Feedback
 
-| Component      | Purpose                                                                                                                                                                                                                                     |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Alert`        | Informational / warning / error banner                                                                                                                                                                                                      |
-| `StatusDot`    | Status indicator (color + optional pulsing)                                                                                                                                                                                                 |
-| `Progress`     | Linear progress bar                                                                                                                                                                                                                         |
-| `ProgressRing` | Circular progress                                                                                                                                                                                                                           |
-| `Sparkline`    | Miniature chart                                                                                                                                                                                                                             |
-| `Stat`         | Number + label + trend                                                                                                                                                                                                                      |
-| `OrbitLoader`  | Loading indicator (orbiting dot + label, sizes sm/md/lg)                                                                                                                                                                                    |
-| `LivingGlow`   | Shared "this is alive and in `tone` state" primitive — an absolutely positioned, animated glow shell tinted by a `StateTone`; the animated half of the living-state contract (the static half is the tone border on `Card`/`Corners`/`Tag`) |
+| Component      | Purpose                                                  |
+| -------------- | -------------------------------------------------------- |
+| `Alert`        | Informational / warning / error banner                   |
+| `StatusDot`    | Status indicator (color + optional pulsing)              |
+| `Progress`     | Linear progress bar                                      |
+| `ProgressRing` | Circular progress                                        |
+| `Sparkline`    | Miniature chart                                          |
+| `Stat`         | Number + label + trend                                   |
+| `OrbitLoader`  | Loading indicator (orbiting dot + label, sizes sm/md/lg) |
 
 ### Navigation and data
 

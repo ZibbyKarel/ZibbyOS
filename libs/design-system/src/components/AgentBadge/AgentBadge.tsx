@@ -1,84 +1,53 @@
 import type { ReactNode } from "react";
-import { type StateTone, normalizeToneLike } from "../../stateTone";
-import { cn } from "../../utils/cn";
+import { normalizeToneLike } from "../../stateTone";
 import type { IconName } from "../Icon/Icon";
 import { IconTile, type IconTileSize } from "../IconTile/IconTile";
-import type { DotTone } from "../StatusDot/StatusDot";
+import { type DotTone, StatusDot } from "../StatusDot/StatusDot";
 import { Typography } from "../Typography/Typography";
 
 export enum AgentBadgeTestId {
   Root = "agent-badge-root",
-  /** The state frame drawn around the tile — present only when `state` is set. */
+  /** The state dot in the tile's corner — present only when `state` is set. */
   State = "agent-badge-state",
   Label = "agent-badge-label",
 }
 
-/** Frame colour per state — the same hues `StatusDot` paints. */
-const stateRing: Record<StateTone | "wait", string> = {
-  thinking: "ring-state-think",
-  done: "ring-ok",
-  blocked: "ring-warn",
-  error: "ring-bad",
-  working: "ring-run",
-  idle: "ring-state-idle",
-  wait: "ring-warn",
-};
-
-/** Living frames: `working` breathes, `blocked`/`wait` blink (DS.md §7/§9) — the rest stay matte. */
-const stateAnimation: Partial<Record<StateTone | "wait", string>> = {
-  working: "animate-zb-live",
-  blocked: "animate-zb-pulse",
-  wait: "animate-zb-pulse",
-};
-
 export interface AgentBadgeProps {
   /** Agent symbol — a DS icon name (agent glyph → department icon → `bot`). */
   glyph?: IconName;
-  /** Hex colour filling the tile (the agent's department colour). */
-  color?: string;
-  /** Run state — renders as a coloured frame around the tile. Omit for none. */
+  /** Run state — a round dot in the tile's corner. Omit for none. */
   state?: DotTone;
   /** Name shown beside the tile. */
   label?: ReactNode;
   size?: IconTileSize;
-  /** Let the state frame animate (live run). */
+  /** Let the state dot animate (live run). */
   pulse?: boolean;
 }
 
 /**
- * The agent symbol: an {@link IconTile} filled with the department colour, the
- * glyph cut out in the panel colour, and the run state as a frame around it.
+ * The agent symbol: a neutral avatar tile (no department colour — colour is state
+ * only) with the glyph, and the run state as a round dot in its corner.
  */
 export function AgentBadge({
   glyph = "bot",
-  color,
   state,
   label,
   size = "sm",
   pulse = false,
 }: AgentBadgeProps) {
-  const fill = color ?? "var(--color-ink-3)";
   const tone = state && normalizeToneLike(state);
   return (
     <span className="inline-flex min-w-0 items-center gap-2" data-testid={AgentBadgeTestId.Root}>
       <span className="relative inline-flex shrink-0">
-        <IconTile
-          glyph={glyph}
-          size={size}
-          style={{ backgroundColor: fill, borderColor: fill, color: "var(--color-panel)" }}
-        />
+        <IconTile glyph={glyph} size={size} tone="neutral" />
         {tone && (
           <span
-            aria-hidden
-            className={cn(
-              "pointer-events-none absolute inset-0 rounded-sm ring-2 ring-offset-1 ring-offset-panel",
-              stateRing[tone],
-              pulse && stateAnimation[tone],
-              pulse && "motion-reduce:animate-none",
-            )}
+            className="absolute -right-[3px] -bottom-[3px] flex rounded-full bg-panel p-[2px]"
             data-state={tone}
             data-testid={AgentBadgeTestId.State}
-          />
+          >
+            <StatusDot pulse={pulse} size="75" tone={tone} />
+          </span>
         )}
       </span>
       {label != null && (

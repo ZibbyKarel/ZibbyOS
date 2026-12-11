@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import type { GoalInstance } from "@zibby/contracts";
-import { Button, Panel, Stack, Typography } from "@zibby/design-system";
+import { Button, Panel, Stack, StatePill, Typography } from "@zibby/design-system";
 import { GoalInstanceStatus } from "./GoalInstanceStatus";
 
 export enum GoalWaitingCardTestId {
@@ -32,12 +32,11 @@ export function GoalWaitingCard({
   return (
     <Panel
       data-testid={`${GoalWaitingCardTestId.Root}-${instanceKey}`}
-      header={t("status.needs-you")}
+      header={<StatePill label={t("status.needs-you")} state="blocked" />}
       headerEnd={project}
       headerRule={false}
       padding="200"
       role="status"
-      tone="warn"
     >
       <Stack gap="150">
         <GoalInstanceStatus instance={instance} instanceKey={instanceKey} />

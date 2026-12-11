@@ -110,7 +110,7 @@ function ProjectRow({
         project.logo ? (
           <IconTile alt="" glyph="code" size="sm" src={project.logo} />
         ) : (
-          <Monogram name={project.name} size={26} />
+          <Monogram name={project.name} size="sm" />
         )
       }
       onClick={() => onOpen({ kind: "project", id: project.id, widgetId, key })}

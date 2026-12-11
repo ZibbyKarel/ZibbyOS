@@ -7,11 +7,12 @@ import {
   Chip,
   Container,
   Icon,
-  type LegacyStateTone,
   MenuButton,
   type MenuButtonItem,
   Pressable,
   Stack,
+  type StateTone,
+  StatusDot,
   Tooltip,
   Typography,
 } from "@zibby/design-system";
@@ -41,7 +42,7 @@ export enum RoadmapCardTestId {
 export interface RoadmapCardProps {
   item: RoadmapItem;
   /** This item's readiness column — drives the edge tone (a `failed` item still
-   * carries a distinct red edge on top of it; see {@link edgeToneFor}). */
+   * carries a distinct error dot; see {@link stateToneFor}). */
   column: BoardColumn;
   /**
    * This item's own epic, passed only in all-tasks mode (126c/D2) — renders the
@@ -63,23 +64,21 @@ export interface RoadmapCardProps {
   onSelectDependency: (itemId: string) => void;
 }
 
-/** IN PROGRESS = run; DONE = ok; TO DO = accent, UNLESS the item is `failed` — a
- * failed item stays in TO DO (D-004) but must never read as ordinary un-started
- * work, so it gets the same red as an error state regardless of column.
+/** The card's state dot: in progress = working, done = done, to do = idle, UNLESS the item
+ * is `failed` — a failed item stays in TO DO (D-004) but must never read as ordinary
+ * un-started work, so it gets the error dot regardless of column.
  *
- * A blocked item deliberately gets NO edge of its own: it now shares TO DO with
- * everything else there, and the operator's call was that blocking is carried by
- * the badge alone. Position in the column (blocked items sort last) is the second
- * signal; a third would only compete with `failed` for the same 2px of edge. */
-function edgeToneFor(column: BoardColumn, item: RoadmapItem): LegacyStateTone | "neutral" {
-  if (item.lifecycle === "failed") return "bad";
+ * A blocked item deliberately gets NO dot colour of its own: the operator's call was
+ * that blocking is carried by the badge alone. */
+function stateToneFor(column: BoardColumn, item: RoadmapItem): StateTone {
+  if (item.lifecycle === "failed") return "error";
   switch (column) {
     case "in-progress":
-      return "run";
+      return "working";
     case "done":
-      return "ok";
+      return "done";
     case "ready":
-      return "neutral";
+      return "idle";
   }
 }
 
@@ -164,7 +163,6 @@ export function RoadmapCard({
     <Card
       background="surface"
       data-testid={RoadmapCardTestId.Root}
-      edge={edgeToneFor(column, item)}
       onMouseEnter={() => onHoverChange(true)}
       onMouseLeave={() => onHoverChange(false)}
       radius="default"
@@ -173,31 +171,34 @@ export function RoadmapCard({
       <Container padding="150">
         <Stack gap="100">
           <Stack align="center" direction="row" justify="between">
-            {hasExternalLink ? (
-              <a
-                data-testid={RoadmapCardTestId.ExternalLink}
-                href={item.source.url}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                <Stack align="center" direction="row" gap="50">
-                  <Typography mono size="xs" type="note" variant="secondary">
-                    {item.source.externalKey}
-                  </Typography>
-                  <Icon aria-hidden name="arrow" size="xs" tone="faint" />
-                </Stack>
-              </a>
-            ) : (
-              <Typography
-                mono
-                data-testid={RoadmapCardTestId.ExternalKey}
-                size="xs"
-                type="note"
-                variant="tertiary"
-              >
-                {item.source.externalKey ?? item.id}
-              </Typography>
-            )}
+            <Stack align="center" direction="row" gap="75">
+              <StatusDot tone={stateToneFor(column, item)} />
+              {hasExternalLink ? (
+                <a
+                  data-testid={RoadmapCardTestId.ExternalLink}
+                  href={item.source.url}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  <Stack align="center" direction="row" gap="50">
+                    <Typography mono size="xs" type="note" variant="secondary">
+                      {item.source.externalKey}
+                    </Typography>
+                    <Icon aria-hidden name="arrow" size="xs" tone="faint" />
+                  </Stack>
+                </a>
+              ) : (
+                <Typography
+                  mono
+                  data-testid={RoadmapCardTestId.ExternalKey}
+                  size="xs"
+                  type="note"
+                  variant="tertiary"
+                >
+                  {item.source.externalKey ?? item.id}
+                </Typography>
+              )}
+            </Stack>
             {item.lifecycle === "failed" ? (
               <MenuButton ariaLabel={t("card.actionsLabel")} items={failedActions} size="sm" />
             ) : item.lifecycle === "todo" ? (

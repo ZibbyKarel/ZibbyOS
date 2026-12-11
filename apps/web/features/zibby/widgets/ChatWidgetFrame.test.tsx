@@ -1,7 +1,6 @@
 import { renderWithProviders as render, screen } from "../../../test/render";
 import { describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { CardTestId } from "@zibby/design-system";
 import {
   ChatWidgetFrame,
   ChatWidgetFrameTestId,
@@ -48,8 +47,7 @@ describe("ChatWidgetFrame", () => {
         <ChatWidgetRow itemKey="a" statusLabel="s" title="R" tone="working" />
       </ChatWidgetFrame>,
     );
-    const stripe = screen.getByTestId(CardTestId.Edge);
-    expect(stripe).toHaveClass("bg-warn", "w-[2px]");
+    expect(screen.getByTestId(ChatWidgetFrameTestId.Root).className).toContain("border-warn/35");
     expect(screen.getByTestId(ChatWidgetFrameTestId.Icon)).toBeInTheDocument();
     expect(screen.getByTestId(ChatWidgetFrameTestId.HeaderBar)).toHaveStyle({
       height: "42px",
@@ -58,7 +56,7 @@ describe("ChatWidgetFrame", () => {
     expect(screen.getByTestId(ChatWidgetFrameTestId.Footer)).toHaveTextContent("pata");
     expect(screen.getByTestId(ChatWidgetFrameTestId.Footer).style.background).toContain("panel-2");
     rerender(<ChatWidgetFrame emptyText="e" status="ready" title="K" />);
-    expect(screen.queryByTestId(CardTestId.Edge)).not.toBeInTheDocument();
+    expect(screen.getByTestId(ChatWidgetFrameTestId.Root).className).not.toContain("border-warn");
     expect(screen.queryByTestId(ChatWidgetFrameTestId.Footer)).not.toBeInTheDocument();
   });
 

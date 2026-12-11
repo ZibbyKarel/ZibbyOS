@@ -97,49 +97,13 @@ describe("Card", () => {
     expect(screen.getByTestId(CardTestId.Root)).not.toHaveAttribute("type");
   });
 
-  it("renders a state-tinted left edge bar when `edge` is set", () => {
-    render(<Card edge="run">x</Card>);
-    const root = screen.getByTestId(CardTestId.Root);
-    const edge = screen.getByTestId(CardTestId.Edge);
-    expect(root).toContainElement(edge);
-    expect(edge).toHaveClass("bg-run");
-  });
-
-  it("edgeSize sm is 2px; radius xl and borderTone line-2 resolve", () => {
-    render(<Card borderTone="line-2" edge="blocked" edgeSize="sm" radius="xl" />);
-    expect(screen.getByTestId(CardTestId.Edge)).toHaveClass("w-[2px]");
-    expect(screen.getByTestId(CardTestId.Root)).toHaveClass("rounded-xl", "border-line-2");
-  });
-
-  it("edge defaults to a 3px left bar; edgeSize lg is 4px; edgeSide top spans the top", () => {
-    const { rerender } = render(<Card edge="working" />);
-    expect(screen.getByTestId(CardTestId.Edge)).toHaveClass("left-0", "w-[3px]");
-    rerender(<Card edge="working" edgeSide="top" edgeSize="lg" />);
-    expect(screen.getByTestId(CardTestId.Edge)).toHaveClass("top-0", "h-[4px]");
-  });
-
-  it("edge neutral uses the strong-border colour", () => {
-    render(<Card edge="neutral" />);
-    expect(screen.getByTestId(CardTestId.Edge)).toHaveClass("bg-border-strong");
-  });
-
-  it("omits the edge bar by default", () => {
-    render(<Card>x</Card>);
-    expect(screen.queryByTestId(CardTestId.Edge)).not.toBeInTheDocument();
-  });
-
-  it("renders decorative corner marks hidden from assistive tech when `corners` is set", () => {
-    render(<Card corners>x</Card>);
-    const corners = screen.getAllByTestId(CardTestId.Corner);
-    expect(corners).toHaveLength(4);
-    for (const corner of corners) {
-      expect(corner).toHaveAttribute("aria-hidden", "true");
-    }
-  });
-
-  it("omits corner marks by default", () => {
-    render(<Card>x</Card>);
-    expect(screen.queryByTestId(CardTestId.Corner)).not.toBeInTheDocument();
+  it("tints a running card violet and a blocked one with an amber hairline; done stays neutral", () => {
+    const { rerender } = render(<Card tone="working">x</Card>);
+    expect(screen.getByTestId(CardTestId.Root).className).toContain("border-run/[0.28]");
+    rerender(<Card tone="blocked">x</Card>);
+    expect(screen.getByTestId(CardTestId.Root).className).toContain("border-warn/35");
+    rerender(<Card tone="done">x</Card>);
+    expect(screen.getByTestId(CardTestId.Root).className).toContain("border-line");
   });
 
   it("CardActions renders its children via CardFooter", () => {

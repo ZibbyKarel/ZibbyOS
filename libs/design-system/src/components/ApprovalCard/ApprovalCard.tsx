@@ -29,9 +29,8 @@ export enum ApprovalCardTestId {
 }
 
 export interface ApprovalCardProps extends Omit<HTMLAttributes<HTMLDivElement>, "className"> {
-  /** Requesting agent's symbol (DS icon) and department colour. */
+  /** Requesting agent's symbol (DS icon). */
   glyph?: IconName;
-  color?: string;
   agentName: string;
   /** Secondary line — e.g. `"TASK · DEV"` (kind · department). */
   meta: string;
@@ -78,7 +77,6 @@ export interface ApprovalCardProps extends Omit<HTMLAttributes<HTMLDivElement>, 
  */
 export function ApprovalCard({
   glyph,
-  color,
   agentName,
   meta,
   waited,
@@ -138,7 +136,7 @@ export function ApprovalCard({
       >
         <div className={cn("flex items-center gap-2.5", density === "row" && "min-w-0 flex-1")}>
           <span data-testid={ApprovalCardTestId.Glyph}>
-            <AgentBadge color={color} glyph={glyph} size={glyphSize} state={state} />
+            <AgentBadge glyph={glyph} size={glyphSize} state={state} />
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <Typography

@@ -336,12 +336,10 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
         <Grid cols={1} gap="200" sidebar="right">
           <Stack gap="200">
             {(waitingFailed || waitingMerge) && (
-              <Panel
+              <Alert
                 data-testid={InboxItemScreenTestId.Waiting}
-                header={t("detail.waiting")}
-                padding="200"
-                radius="none"
-                tone="blocked"
+                severity="warn"
+                title={t("detail.waiting")}
               >
                 <Stack gap="150">
                   <Typography type="body">
@@ -373,7 +371,7 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
                     )}
                   </Row>
                 </Stack>
-              </Panel>
+              </Alert>
             )}
 
             <Panel

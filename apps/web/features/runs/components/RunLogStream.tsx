@@ -2,11 +2,11 @@ import { useTranslations } from "next-intl";
 import {
   Container,
   Divider,
-  Icon,
   Panel,
   Progress,
   type ProgressTone,
   Stack,
+  StatusDot,
   Typography,
 } from "@zibby/design-system";
 import { useRunLog } from "../useRunLog";
@@ -67,8 +67,8 @@ export function RunLogStream({
     <Panel
       header={
         <>
-          <Icon name="pulse" size="sm" tone={live ? "accent" : "faint"} />
-          <Typography uppercase size="2xs" type="note" variant="secondary">
+          <StatusDot pulse={live} tone={live ? "working" : "idle"} />
+          <Typography size="xs" type="note" variant="secondary">
             {live ? liveLabel : logLabel}
           </Typography>
         </>
@@ -81,7 +81,6 @@ export function RunLogStream({
           </Typography>
         </Stack>
       }
-      live={live}
     >
       <RunTranscript
         live={live && !done}

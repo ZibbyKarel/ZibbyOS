@@ -56,10 +56,8 @@ describe("PortraitCard", () => {
     expect(within(avatar).queryByTestId(IconTestId.Root)).toBeNull();
   });
 
-  it("keeps the whole avatar inside the band", () => {
-    render(<PortraitCard name="Kodér" />);
-    const avatar = screen.getByTestId(PortraitCardTestId.Avatar);
-    expect(screen.getByTestId(PortraitCardTestId.Band)).toContainElement(avatar);
-    expect(avatar.className).not.toContain("bottom-[-38px]");
+  it("shows the department as a neutral tag", () => {
+    render(<PortraitCard name="Kodér" tag="ENG" />);
+    expect(screen.getByTestId(PortraitCardTestId.Tag)).toHaveTextContent("ENG");
   });
 });

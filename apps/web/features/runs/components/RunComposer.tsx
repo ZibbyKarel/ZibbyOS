@@ -196,7 +196,13 @@ export function RunComposer({
               <ToggleChip
                 data-testid={`${RunComposerTestId.Recipient}-${c.key}`}
                 key={c.key}
-                leading={<AgentBadge {...symbolOf(c.name)} size="xs" state={c.state ?? "idle"} />}
+                leading={
+                  <AgentBadge
+                    glyph={symbolOf(c.name).glyph}
+                    size="compact"
+                    state={c.state ?? "idle"}
+                  />
+                }
                 onClick={() => setTo(c.key)}
                 pressed={to === c.key}
               >

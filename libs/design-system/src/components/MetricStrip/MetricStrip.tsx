@@ -1,80 +1,95 @@
 import type { HTMLAttributes, ReactNode, Ref } from "react";
-import { Typography } from "../Typography/Typography";
+import { cn } from "../../utils/cn";
+import { Sparkline } from "../Sparkline/Sparkline";
 
 export interface MetricStripItem {
   label: string;
   /** A string / number, or a node for composed values (icon + text, coloured parts, a link). */
   value: ReactNode;
-  /** Small caption beneath the value (e.g. a delta or a unit note). */
+  /** Small suffix after the value, e.g. "%" or "/ $50". */
+  unit?: string;
+  /** Small mono note under the label (a delta, a trend, an id). */
   hint?: string;
+  /** Trend series drawn as a neutral sparkline under the label. */
+  trend?: number[];
   /** An action on the value's row (e.g. a small button acting on this metric). */
   action?: ReactNode;
-  /** Stable id: the column's test id becomes `metric-strip-item-<id>` instead of its index. */
+  /** Stable id: the item's test id becomes `metric-strip-item-<id>` instead of its index. */
   id?: string;
 }
 
 export enum MetricStripTestId {
   Root = "metric-strip-root",
-  /** Each column is suffixed with its `id` or index, e.g. `metric-strip-item-0`. */
+  /** Each item is suffixed with its `id` or index, e.g. `metric-strip-item-0`. */
   Item = "metric-strip-item",
   Label = "metric-strip-label",
   ValueRow = "metric-strip-value-row",
   Value = "metric-strip-value",
+  Unit = "metric-strip-unit",
   Hint = "metric-strip-hint",
+  Trend = "metric-strip-trend",
   Action = "metric-strip-action",
 }
 
-export type MetricStripColumns = 2 | 3 | 4 | 5 | 6;
+/** `hero` 42/300 (department, project, agent headers) · `compact` 22/300 (sheets, run header). */
+export type MetricStripSize = "hero" | "compact";
 
 export interface MetricStripProps extends Omit<HTMLAttributes<HTMLDivElement>, "className"> {
   items: MetricStripItem[];
-  /** Fixed column count (DS.md §8 Inspector's "metric strip: 3 columns"). */
-  columns: MetricStripColumns;
+  size?: MetricStripSize;
   ref?: Ref<HTMLDivElement>;
 }
 
-/** In a narrow container (phone sheet) wider strips re-flow to 2 / 3 columns so values stay readable. */
-const gridColsClass: Record<MetricStripColumns, string> = {
-  2: "grid-cols-2",
-  3: "grid-cols-3",
-  4: "grid-cols-4 @max-[520px]:grid-cols-2",
-  5: "grid-cols-5 @max-[520px]:grid-cols-3",
-  6: "grid-cols-6 @max-[520px]:grid-cols-3",
+const valueClass: Record<MetricStripSize, string> = {
+  hero: "text-[42px] leading-[1.05]",
+  compact: "text-[22px] leading-[1.2]",
 };
 
-/** DS.md §8 Inspector metric strip — N equal columns of label/value pairs,
- * bounded top and bottom by a hairline. Recurs across department headers,
- * profiles, approvals, runs, and the PR / issue detail summaries. */
-export function MetricStrip({ items, columns, ref, ...rest }: MetricStripProps) {
-  // Every cell draws its own left + top hairline; the grid is pulled 1px up/left under the clipped
-  // frame, so only the inner dividers show — whatever the (re-flowed) column count.
+const unitClass: Record<MetricStripSize, string> = {
+  hero: "text-[14px]",
+  compact: "text-[12px]",
+};
+
+/**
+ * The one metric row: a light number (tabular nums, optional small unit), the label in
+ * sentence case under it, an optional mono note or neutral trend. No frame, cells or
+ * dividers. In a narrow container (a phone, a sheet) the row wraps into two columns.
+ */
+export function MetricStrip({ items, size = "compact", ref, ...rest }: MetricStripProps) {
   return (
-    <div className="@container overflow-hidden rounded-[10px] border border-line bg-ink/[0.015]">
+    <div className="@container">
       <div
-        className={`-ml-px -mt-px grid ${gridColsClass[columns]} [&>div]:border-l [&>div]:border-t [&>div]:border-line`}
+        className="grid grid-cols-2 gap-x-6 gap-y-3 @min-[520px]:flex @min-[520px]:flex-wrap @min-[520px]:gap-x-8"
         data-testid={MetricStripTestId.Root}
         ref={ref}
         {...rest}
       >
         {items.map((item, i) => (
           <div
-            className="flex min-w-0 flex-col gap-[3px] px-[12px] py-[9px]"
+            className="flex min-w-0 flex-col gap-[2px]"
             data-testid={`${MetricStripTestId.Item}-${item.id ?? i}`}
             key={item.id ?? i}
           >
-            <Typography data-testid={MetricStripTestId.Label} type="labelSm">
-              {item.label}
-            </Typography>
             <div
-              className="flex min-w-0 flex-wrap items-center gap-[6px]"
+              className="flex min-w-0 flex-wrap items-baseline gap-[6px]"
               data-testid={MetricStripTestId.ValueRow}
             >
-              {/* Bridge `.strip .v`: 13 px, one line, ellipsis (the 20 px `.big` look is opt-in). */}
               <div
-                className="flex min-w-0 items-center gap-[6px] truncate whitespace-nowrap text-body text-ink"
+                className={cn(
+                  "flex min-w-0 items-baseline gap-[6px] truncate font-light tracking-[-0.03em] whitespace-nowrap text-ink tabular-nums",
+                  valueClass[size],
+                )}
                 data-testid={MetricStripTestId.Value}
               >
                 {item.value}
+                {item.unit && (
+                  <small
+                    className={cn("tracking-normal text-ink-3", unitClass[size])}
+                    data-testid={MetricStripTestId.Unit}
+                  >
+                    {item.unit}
+                  </small>
+                )}
               </div>
               {item.action ? (
                 <div className="flex flex-wrap gap-1" data-testid={MetricStripTestId.Action}>
@@ -82,10 +97,21 @@ export function MetricStrip({ items, columns, ref, ...rest }: MetricStripProps) 
                 </div>
               ) : null}
             </div>
+            <span className="text-[12px] text-ink-3" data-testid={MetricStripTestId.Label}>
+              {item.label}
+            </span>
             {item.hint && (
-              <Typography data-testid={MetricStripTestId.Hint} type="caption" variant="secondary">
+              <span
+                className="font-mono text-[11px] text-ink-3"
+                data-testid={MetricStripTestId.Hint}
+              >
                 {item.hint}
-              </Typography>
+              </span>
+            )}
+            {item.trend && item.trend.length > 1 && (
+              <div className="mt-[4px] max-w-[160px]" data-testid={MetricStripTestId.Trend}>
+                <Sparkline data={item.trend} tone="neutral" />
+              </div>
             )}
           </div>
         ))}

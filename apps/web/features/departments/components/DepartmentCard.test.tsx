@@ -1,7 +1,7 @@
 import { renderWithProviders as render, screen } from "../../../test/render";
 import { describe, expect, it, vi } from "vitest";
 import type { DepartmentWithStatus } from "@zibby/contracts";
-import { StatCellsTestId, StatePillTestId } from "@zibby/design-system";
+import { MetricStripTestId, StatePillTestId } from "@zibby/design-system";
 import { DepartmentCard } from "./DepartmentCard";
 
 vi.mock("../queries", () => ({
@@ -17,9 +17,8 @@ const dept = (state: DepartmentWithStatus["state"]) =>
 describe("DepartmentCard", () => {
   it("shows open subtasks and agent count in the KPI strip", () => {
     render(<DepartmentCard agentCount={4} department={dept("idle")} />);
-    const cells = screen.getAllByTestId(StatCellsTestId.Cell);
-    expect(cells[0]).toHaveTextContent("2");
-    expect(cells[1]).toHaveTextContent("4");
+    expect(screen.getByTestId(`${MetricStripTestId.Item}-subtasks`)).toHaveTextContent("2");
+    expect(screen.getByTestId(`${MetricStripTestId.Item}-agents`)).toHaveTextContent("4");
   });
 
   it("shows the status pill only while the department is active", () => {

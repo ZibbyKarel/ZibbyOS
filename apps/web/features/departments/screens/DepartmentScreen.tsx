@@ -107,7 +107,7 @@ export function DepartmentScreen({ departmentId, tab }: DepartmentScreenProps) {
             </Typography>
           </Stack>
 
-          <MetricStrip columns={4} items={kpis} />
+          <MetricStrip items={kpis} size="hero" />
 
           <Tabs
             onChange={(next) => router.push(`/workforce/departments/${departmentId}/${next}`)}
