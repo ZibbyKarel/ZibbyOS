@@ -1,7 +1,8 @@
 # North Star night run — handoff (2026-12-10)
 
-Plan and evidence: `docs/plans/north-star-gap-analysis.md`. All work is on `main`, local only
-(nothing pushed, no release, no version bump).
+Plan and evidence: `docs/plans/north-star-gap-analysis.md`. All work is on `main`. The North Star run itself
+ended local only; the audits that followed (second half of this file) end with a minor release, which
+pushes `main`.
 
 ## Before the run
 
@@ -132,3 +133,134 @@ What each layer changed, in one line:
    it goals cannot be enabled or widened, gate rules and the mandate cannot be changed).
 3. `curl -s localhost:3333/api/receipts/verify` after the first PR ZIBBY opens: `ok: true`.
 4. Decide items 1, 2 and 6 above.
+
+---
+
+# Audits (same night, after the North Star run)
+
+The operator asked for the findings of the security audit and the design audit in the mozek
+(`projects/ZibbyOS/audits/`) to be worked in, then a minor release.
+
+## Security audit `audits/security/run-1` (27 leads, none had been executed)
+
+Each lead got a failing test at HEAD first; all reproduced except the three desktop leads, which
+were fixed from the code reading and are **unsmoked**.
+
+| Lead | Status | Commit |
+| ---- | ------ | ------ |
+| 1, 2, 7 run hook | fixed in the North Star run | `9e0b049fc` |
+| 4 triage text as instruction | fixed in the North Star run | `3dea957a5` |
+| 11 pause ignored by channels | reply `611edf03c`, dispatch `8b9e0186b` | |
+| 13 push of any branch | fixed in the North Star run | `93e15956a` |
+| 23, 24 engine / budget without the operator token | fixed in the North Star run | `79f03936d` |
+| 8, 9 secrets and chat bearers readable by runs | hook denies the secret dirs (text matching: a ceiling until the OS sandbox) | `8b9e0186b` |
+| 10 persona via chat | denied in the self-API | `8b9e0186b` |
+| 12 auto-reply on a sender-picked project | parks for approval | `8b9e0186b` |
+| 16 attachments inline | `CSP: sandbox`, `nosniff`, only png/jpeg/gif/webp inline | `8b9e0186b` |
+| 18 open-folder launches `.app` | refused | `8b9e0186b` |
+| 25 secret files world-readable | 0600 files, 0700 dirs | `8b9e0186b` |
+| 27 KB bearer tracked in git | untracked and ignored (still in history; it matches no live token) | `cf29ee94b` |
+| 5 raw HTML in Markdown | `escapeHtml` defaults to true | `569e1ffe9` |
+| 6 cookie write from a foreign origin | Origin check on cookie-authenticated writes, form parser removed | `a4d18eabc` |
+| 14 chat MCP bearer not bound | per-turn token bound to the conversation | `a4d18eabc` |
+| 15 run identity from a header | run id signed with a server-only key | `a4d18eabc` |
+| 20 plugin hooks / MCP servers | such plugins are dropped from runs | `a4d18eabc` |
+| 21 silent skill replacement | weekly sync only records "update available" | `a4d18eabc` |
+| 17 desktop token cookie | header for the exact API origin (unsmoked) | `9362f2ac3` |
+| 19 Finder alias files | refused (unsmoked) | `9362f2ac3` |
+| 26 updater signer check | refuses an unreadable or ad-hoc signer (unsmoked) | `9362f2ac3` |
+| 3 operator token readable by agents | **parked**: needs the OS sandbox or a separate OS user | |
+| 22 release workflow signing key | **parked**: GitHub environment / repo settings, operator's to change | |
+
+Hardening notes done: API binds `127.0.0.1` + `::1` (`ZIBBY_API_HOST` overrides), `/docs` needs
+the instance token, `@playwright/mcp` pinned, attachment set ids `.`/`..` refused. Not done: CSP
+for the web app, tokens in `localStorage`, Chrome debugging port, GitHub Actions pinned by SHA.
+
+What changes for the operator:
+
+- Accounts without routing rules no longer auto-reply (the reply parks). Add a routing rule.
+- Raw HTML in chat and vault notes shows as text (`details`, `kbd`, `br`).
+- Non-image attachments download instead of opening.
+- A direct `http://100.x` remote stops working; use `tailscale serve` (already the documented way).
+- The weekly external-skills job no longer installs updates; sync a skill by hand.
+- Runs started before the upgrade lose their KB / director tools until they end.
+
+## Design audit `audits/design-audit-2026-12-10.md`
+
+Source of the target look: the shared design artifact (read by the orchestrator only; condensed into specs
+for the implementing agents). Presentational work only. Nothing was checked in a browser: every pass was
+verified with `tsc` (DS + web) and the scoped vitest projects, where the only reds are the ones that were red
+before (`PrSheet.test.tsx`, DS `density` / `darkTheme`). **Look at the screens before trusting them.**
+
+| Commit | What |
+| --- | --- |
+| `413c70081` | DS part 1: retired `NeedsYouCard`, `ActivityDock`, `Rail`, `MergeQueueCard`, `EntityFormModal`, `PinnedRail`, `TasksDockPanel` and the unused `features/release`; `Tag` is neutral by default (`tone/size/mono/icon`, no `solid`/`uppercase`/`accent`); sentence-case captions |
+| `db2d1369e` | DS part 2: `Card` without edge/corners/glow, `Panel` without tone, `Alert` is the one state banner (info is sky now, restyles every Alert), neutral `AgentBadge` / `Monogram` / `PortraitCard`, `MetricStrip` is the one metric row; `KpiTile`, `KpiStrip`, `StatCells`, `LivingGlow` deleted |
+| `b72eb11ff` | Inbox: overview panels, PR list rows with CI glyph and the amber "waiting for you" pill, PR detail header + reviewers + conversation, issue detail; on a phone the PR list and detail are two screens |
+| `b69336b7e` | Run detail / output / task pages, live log (now newest first), incoming messages with a read-only detail sheet, PR table |
+| `3d7d05665` | Budgets / spend / patterns, department detail and new-department dialog without colour, marketplace plugins as one table |
+
+### Behaviour-adjacent changes worth a look
+
+- Approval banner on the run page: **Reject is a ghost button** now (hold-to-approve is the single primary).
+  The reject confirm dialog is unchanged.
+- Budgets page: bars turn **amber at 85 %** (the Bridge's `HOT_PCT`) and never rose; before, the page went amber
+  at 60 % and rose at 85 %. Display only, no limit changed. The 80 vs 85 question stays open.
+- Budgets rollup: an uncapped project no longer pushes the summed ratio towards "exhausted" (display bug,
+  covered by a test).
+- Incoming-message detail sheet shows the full sanitized message as inert plain text (no Markdown).
+- Message state colours: ignored = idle ring (was rose), triaged = amber, needs-draft = violet.
+- Marketplace table shows counts only; the per-plugin lists of skill / agent / command / MCP names are gone.
+- New department dialog has no colour field; the contract still gets the default colour silently.
+
+### Parked from the design audit
+
+- Anything needing new data or API: engine mark on run avatars, held-tasks list, budget reset times,
+  per-model usage, department activity panel, filtered registry lists on department tabs, per-plugin update
+  version, run Log tab.
+- Anything that would loosen a limit or drop a confirmation: release of held tasks, limit editing on the
+  budgets page, "undo instead of confirm" deletes.
+- IA / navigation: Inbox view switch as a segmented control, department Overview tab, Patterns under
+  Governance, machine inventory position, modal → page for "add to registry", merging Inbox screens.
+- Larger restyles not attempted: run page skeleton with the 5-cell summary strip and feed restyle, phone
+  layouts of run / activity pages, log filter pills, PR detail file list with "viewed", `PatternCard` rework,
+  row actions on hover.
+- Electron native windows (update / fatal error dialogs, find bar) — `apps/desktop` untouched by the design pass.
+- Cleanup: `IssueRow.tsx` / `ChainLinks.tsx` (dead, only `issueHref` used), `BudgetMeter` (no users),
+  `v-glow-*` keyframes, `ActivityInboxScreen.test.tsx` matches no vitest project and never runs.
+
+### Last design pass (feedback parts and registry details)
+
+- One renderer for empty / error / loading states (DS `EmptyState`, new `size="inline"` and `tone`); no dashed
+  card, no mono prose; page loading is a skeleton. Page-size `LoadError` now has `role="alert"`.
+- Toaster: bottom-centre stack (max three), ink pill for success/info (5 s), rose-outlined card for errors
+  (10 s, pauses on hover and focus) with the trace link. No retry button (the toast bus has no callback).
+- Notification bell: rows grouped by severity (unreachable projects, integration tokens, failed runs);
+  "Mark all as read" is always shown and disabled when nothing is unread.
+- Command palette: icon, bold match, kind on the right, key hints, a real "no results" text.
+- Registry details (skill, MCP, hook, command), integration account, machine inventory and automation detail
+  share one template (hero + main column + side cards "Connected to" / "Origin"). Automation detail lists the
+  next seven runs. Forms, switches, confirmations and the autonomy control are the existing ones.
+- Parked here: health / tools / usage numbers, scopes and token lifetime bar, engines and CLI table (no data),
+  hold-to-confirm deletes, unsaved/saved indicator, palette "Go to" merge and "Ask Zibby" row, bell bottom sheet.
+
+## Final verification (2026-12-11, before the release)
+
+- `pnpm check:types` and `pnpm web:build`: clean.
+- vitest: desktop 107/107; DS 1551/1553 (the 2 density tests + `darkTheme` file, red before the run);
+  web-components 3550/3591 (all 41 in `PrSheet.test.tsx`, red before the run); web 44/44.
+- API suite: nondeterministic under the parallel run — one run had 1 failure, the next 5 different ones
+  (scheduler, canvas-server, runner-core, hooks.e2e, skill-categories.e2e) plus the known `workflows.e2e`
+  fixture; those five files pass 142/142 when run alone.
+- Browser smoke (Playwright, isolated `.e2e-data`, fake engines): 24 screens + a department detail rendered
+  with **no instance cookie and the token only as a header on API-origin requests** — the desktop's new auth
+  path (lead 17). About 900 API calls incl. the live stream, no 401/403, no page errors; the only 5xx is
+  `GET /api/briefing/day` 503 in the fixture data. Screenshots:
+  `mozek projects/ZibbyOS/audits/design-smoke-2026-12-11/`.
+- **Not done:** the Electron app itself was not launched (it always runs as primary on the live data with
+  Slack connected, which the night run must not start). So the header injection in Electron's session, the
+  alias-file refusal (19) and the updater signer check (26) are covered by unit tests and the emulation above
+  only. If the dashboard shows the Unlock screen after the update, paste the instance token there
+  (`~/.config/zibby/instance-token`); if a later update is refused by the signer check, install the DMG by hand.
+- The smoke ran on fixture data, so screens that need real PRs, runs or budgets were seen mostly in their
+  empty states.
