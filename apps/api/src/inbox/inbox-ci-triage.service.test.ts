@@ -82,7 +82,7 @@ describe("InboxCiTriageService", () => {
   let requestApproval: ReturnType<typeof vi.fn>;
   let dropPrsCache: ReturnType<typeof vi.fn>;
   let record: ReturnType<typeof vi.fn>;
-  let autopilotOn: boolean;
+  let autonomyOn: boolean;
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(tmpdir(), "zibby-inbox-ci-triage-"));
@@ -101,7 +101,7 @@ describe("InboxCiTriageService", () => {
       { id: 14, status: "completed", conclusion: "timed_out" },
     ];
     rerunStatus = {};
-    autopilotOn = false;
+    autonomyOn = false;
     const target = { kind: "workflow", id: "pr-ci-triage", name: "pr-ci-triage" } as const;
     createTask = vi.fn(async (input: { text: string }, _now: number, projectId: string) => ({
       outcome: "dispatched",
@@ -147,7 +147,7 @@ describe("InboxCiTriageService", () => {
           reviews: false,
           comments: false,
           communication: false,
-          ci: autopilotOn,
+          ci: autonomyOn,
         }),
       } as never,
       { record } as never,
@@ -201,14 +201,14 @@ describe("InboxCiTriageService", () => {
     });
   });
 
-  it("start stamps autopilotAt and passes ignored checks into the brief", async () => {
+  it("start stamps autonomyAt and passes ignored checks into the brief", async () => {
     await service.start({
       ...input,
       ignoredChecks: ["review/approved"],
-      autopilotAt: [{ companyId: "c" }],
+      autonomyAt: [{ companyId: "c" }],
     });
     expect(createTask.mock.calls[0]?.[0].text).toContain("`review/approved`");
-    expect((await storage.get("task_t1")).prCiTriage?.autopilotAt).toEqual([{ companyId: "c" }]);
+    expect((await storage.get("task_t1")).prCiTriage?.autonomyAt).toEqual([{ companyId: "c" }]);
   });
 
   it("start refuses a moved head, a foreign repo, an unknown project and a fork", async () => {
@@ -241,8 +241,8 @@ describe("InboxCiTriageService", () => {
     expect(createTask).toHaveBeenCalledTimes(3);
   });
 
-  it("rerun with Autopilot on POSTs rerun-failed-jobs for failed/timed-out runs only", async () => {
-    autopilotOn = true;
+  it("rerun with Autonomy on POSTs rerun-failed-jobs for failed/timed-out runs only", async () => {
+    autonomyOn = true;
     const id = await triaged();
     expect(await service.rerun(id)).toBe("rerun");
     expect(requestApproval).not.toHaveBeenCalled();
@@ -266,7 +266,7 @@ describe("InboxCiTriageService", () => {
     expect(dropPrsCache).toHaveBeenCalled();
   });
 
-  it("rerun with Autopilot off parks a pr-ci-rerun approval and POSTs nothing", async () => {
+  it("rerun with Autonomy off parks a pr-ci-rerun approval and POSTs nothing", async () => {
     const id = await triaged();
     expect(await service.rerun(id)).toBe("awaiting-approval");
     expect(requestApproval).toHaveBeenCalledWith(
@@ -288,7 +288,7 @@ describe("InboxCiTriageService", () => {
   });
 
   it("rerun only works from triaged", async () => {
-    autopilotOn = true;
+    autonomyOn = true;
     const { taskId } = await start(); // still running
     expect(await service.rerun(taskId)).toBe("failed");
     expect(posts()).toHaveLength(0);
@@ -320,7 +320,7 @@ describe("InboxCiTriageService", () => {
   });
 
   it("a 403 on every POST → failed with the status and an Actions-write hint", async () => {
-    autopilotOn = true;
+    autonomyOn = true;
     rerunStatus = { 11: 403, 14: 403 };
     const id = await triaged();
     expect(await service.rerun(id)).toBe("failed");
@@ -333,14 +333,14 @@ describe("InboxCiTriageService", () => {
   });
 
   it("one POST ok among failures still counts as rerun", async () => {
-    autopilotOn = true;
+    autonomyOn = true;
     rerunStatus = { 11: 403 };
     const id = await triaged();
     expect(await service.rerun(id)).toBe("rerun");
   });
 
   it("no failed Actions run → failed", async () => {
-    autopilotOn = true;
+    autonomyOn = true;
     runs = [{ id: 12, status: "completed", conclusion: "success" }];
     const id = await triaged();
     expect(await service.rerun(id)).toBe("failed");
@@ -351,7 +351,7 @@ describe("InboxCiTriageService", () => {
   });
 
   it("a failing run listing → failed with the HTTP status", async () => {
-    autopilotOn = true;
+    autonomyOn = true;
     fetchImpl.mockImplementation(async (url: string) =>
       String(url).includes("/actions/runs?") ? new Response("no", { status: 500 }) : json(pull),
     );

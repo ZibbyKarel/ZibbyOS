@@ -19,10 +19,10 @@ import {
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService, type ResumableRunner } from "../approvals/approvals.service";
 import {
-  type AutopilotAt,
-  type AutopilotLocation,
-  AutopilotService,
-} from "../autopilot/autopilot.service";
+  type AutonomyAt,
+  type AutonomyLocation,
+  AutonomyService,
+} from "../autonomy/autonomy.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { CommsService } from "../comms/comms.service";
 import { NO_CREDENTIALS, needsStoredCredential } from "../integrations/credential-kind";
@@ -150,8 +150,8 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
     // flow seam. Optional so the unit tests' manual construction still works; absent
     // moduleRef simply means `sweepDrafts()` is a no-op.
     @Optional() private readonly moduleRef?: ModuleRef,
-    // Phase 4 — ZIBBY (autopilot) sends a parked concrete draft itself at `auto`. Optional: absence = off.
-    @Optional() private readonly autopilot?: AutopilotService,
+    // Phase 4 — ZIBBY (autonomy) sends a parked concrete draft itself at `auto`. Optional: absence = off.
+    @Optional() private readonly autonomy?: AutonomyService,
   ) {
     this.log = logger.child(ChannelTriageFlowService.name);
   }
@@ -302,7 +302,7 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
 
     // Paused ZIBBY starts nothing new: the item waits on the reply path for the operator.
     const dispatchAllowed =
-      this.allowed(mandate, item.integrationId, "dispatch") && !this.autopilot?.isPaused();
+      this.allowed(mandate, item.integrationId, "dispatch") && !this.autonomy?.isPaused();
 
     if (verdict.tier === 1 && verdict.actionable && dispatchAllowed) {
       return this.dispatchTier1(triaged, verdict);
@@ -529,7 +529,7 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
     // researcher read: that draft never goes out without the operator's click (lead 12).
     const replyAllowed =
       this.allowed(mandate, item.integrationId, "reply") &&
-      !this.autopilot?.isPaused() &&
+      !this.autonomy?.isPaused() &&
       !(await this.projectPickedBySender(item));
 
     // NS2 F6a — evidence-based graduation: a confident, NATURALLY-Tier-3 verdict on a
@@ -570,15 +570,15 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
       }
     }
 
-    // Phase 4 — autopilot may send a parked draft only when the tier alone parked it:
+    // Phase 4 — autonomy may send a parked draft only when the tier alone parked it:
     // actionable, confident, reply allowed by the mandate, and no ask/deny on the reply gate.
-    const autopilotEligible =
+    const autonomyEligible =
       verdict.actionable &&
       verdict.confidence >= TRIAGE_CONFIDENCE_FLOOR &&
       replyAllowed &&
       ["allow", "notify"].includes(decision ?? (await this.evaluateReply(item)));
 
-    return this.parkForApproval(withDraft, verdict, draft, autopilotEligible);
+    return this.parkForApproval(withDraft, verdict, draft, autonomyEligible);
   }
 
   /**
@@ -623,15 +623,15 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
   }
 
   /**
-   * Where a reply acts for autopilot: the item's project (with its company), else the account's
+   * Where a reply acts for autonomy: the item's project (with its company), else the account's
    * company (none for a personal account = global levels only), with the project's own team
    * between them (project > team > company). A personal account's item attributed to a project it does NOT serve (text
    * match only) stays at global levels: inbound text must never borrow a company's autonomy.
    */
-  private async autopilotLocation(
+  private async autonomyLocation(
     item: ChannelItem,
     integration: Integration | null,
-  ): Promise<AutopilotLocation> {
+  ): Promise<AutonomyLocation> {
     // An unreadable account cannot be checked for "personal": global levels only (Law 4).
     if (!integration) return {};
     const project = item.projectId
@@ -652,20 +652,20 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
   }
 
   /**
-   * Where a reply's actions resolve: the {@link autopilotLocation} plus the project's own team.
+   * Where a reply's actions resolve: the {@link autonomyLocation} plus the project's own team.
    * An unresolved account or project is the strictest of every node; a personal account's item
    * attributed to a project it does not serve takes the stricter of the root and that project,
    * so inbound text can neither borrow nor shed a project's autonomy.
    */
-  private async actionAt(item: ChannelItem): Promise<AutopilotAt> {
-    const all = this.autopilot?.allActionPlaces() ?? {};
+  private async actionAt(item: ChannelItem): Promise<AutonomyAt> {
+    const all = this.autonomy?.allActionPlaces() ?? {};
     const integration = await this.integrations.get(item.integrationId).catch(() => null);
     if (!integration) return all;
-    const loc = await this.autopilotLocation(item, integration);
+    const loc = await this.autonomyLocation(item, integration);
     if (!item.projectId) return loc;
     const project = await this.projects.get(item.projectId).catch(() => null);
     // The shared helper: a missing project or a failed team→company lookup is the strictest.
-    const place = (await this.autopilot?.actionAt(item.projectId, project, loc.companyId)) ?? {};
+    const place = (await this.autonomy?.actionAt(item.projectId, project, loc.companyId)) ?? {};
     return loc.projectId ? place : [{}, ...(Array.isArray(place) ? place : [place])];
   }
 
@@ -676,7 +676,7 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
     item: ChannelItem,
     verdict: TriageVerdict,
     draft: string,
-    autopilotEligible = false,
+    autonomyEligible = false,
   ): Promise<ChannelItem> {
     const integration = await this.integrations.get(item.integrationId).catch(() => null);
     const approval = await this.approvals.requestApproval({
@@ -712,23 +712,23 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
       outcome: "pending",
       approvalId: approval.id,
     });
-    // Phase 4 — autopilot removes the click on a concrete draft (a parked approval always
+    // Phase 4 — autonomy removes the click on a concrete draft (a parked approval always
     // carries one) that parked only for its tier; approving routes through resume() like
     // the operator's approve.
-    if (autopilotEligible) {
+    if (autonomyEligible) {
       try {
         // `communication` is `auto` at the item's place (the reply's gate decision was checked above).
         if (
           !(await this.gates.autoApproves(
             "communication",
-            await this.autopilotLocation(item, integration),
+            await this.autonomyLocation(item, integration),
           ))
         )
           return parked;
         await this.approvals.approve(approval.id, { decidedBy: "autopilot" });
         return (await this.store.get(item.integrationId, item.id)) ?? parked;
       } catch (error) {
-        this.log.warn("autopilot channel reply failed — the approval stays for the operator", {
+        this.log.warn("autonomy channel reply failed — the approval stays for the operator", {
           itemId: item.id,
           err: error instanceof Error ? error.message : String(error),
         });
@@ -753,7 +753,7 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
       this.log.warn("channel approval resume: no draft on the item, not sending", { runId });
       return;
     }
-    // A click on the approval card is the operator; an autopilot approval is ZIBBY.
+    // A click on the approval card is the operator; an autonomy approval is ZIBBY.
     await this.sendReply(
       item,
       draft,
@@ -761,7 +761,7 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
     );
     // NS2 F6a — the parked draft was approved UNEDITED and sent: patch the ledger
     // entry (this is the graduation streak's only positive signal). Best-effort.
-    // Phase 4 — an autopilot approval is not the operator's judgment, so it never
+    // Phase 4 — an autonomy approval is not the operator's judgment, so it never
     // feeds the graduation streak.
     if (approval?.decidedBy !== "autopilot") this.recordLedgerDecision(item, "approved");
   }

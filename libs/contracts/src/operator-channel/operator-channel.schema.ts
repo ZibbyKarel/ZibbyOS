@@ -25,7 +25,7 @@ export const OperatorEventKindSchema = z.enum([
   "ci-red",
   /** Tier-2 — the daily briefing was generated (the optional digest). */
   "briefing",
-  /** Tier-2 — autopilot let a covered action through, or was turned on/off (Phase 4). */
+  /** Tier-2 — autonomy let a covered action through, or was turned on/off (Phase 4). */
   "autopilot-action",
   /** Tier-3 — a goal instance parked (deadline, budget, failed, …). */
   "goal-parked",

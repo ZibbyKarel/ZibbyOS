@@ -147,7 +147,7 @@ describe("CI services on a GitLab project", () => {
   let requestApproval: ReturnType<typeof vi.fn>;
   let record: ReturnType<typeof vi.fn>;
   let dropPrsCache: ReturnType<typeof vi.fn>;
-  let autopilotOn: boolean;
+  let autonomyOn: boolean;
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(tmpdir(), "zibby-inbox-ci-gl-"));
@@ -170,7 +170,7 @@ describe("CI services on a GitLab project", () => {
     requestApproval = vi.fn(async () => ({ id: "appr_1" }));
     record = vi.fn(async () => undefined);
     dropPrsCache = vi.fn();
-    autopilotOn = true;
+    autonomyOn = true;
   });
   afterEach(async () => {
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
@@ -210,7 +210,7 @@ describe("CI services on a GitLab project", () => {
           reviews: false,
           comments: false,
           communication: false,
-          ci: autopilotOn,
+          ci: autonomyOn,
         }),
       } as never,
       { record } as never,
@@ -265,7 +265,7 @@ describe("CI services on a GitLab project", () => {
     return taskId;
   };
 
-  it("rerun with Autopilot on retries the head pipeline and records it", async () => {
+  it("rerun with Autonomy on retries the head pipeline and records it", async () => {
     const { client, exec } = fakeGlab(mrRoutes());
     const service = triage(client);
     const id = await triaged(service);
@@ -293,8 +293,8 @@ describe("CI services on a GitLab project", () => {
     expect(record).not.toHaveBeenCalled();
   });
 
-  it("rerun with Autopilot off parks a gitlab.pipeline.retry approval and retries nothing", async () => {
-    autopilotOn = false;
+  it("rerun with Autonomy off parks a gitlab.pipeline.retry approval and retries nothing", async () => {
+    autonomyOn = false;
     const { client, exec } = fakeGlab(mrRoutes());
     const service = triage(client);
     const id = await triaged(service);

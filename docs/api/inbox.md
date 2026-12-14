@@ -399,7 +399,7 @@ refreshes the whole `["inbox"]` query family (the PR list and an open PR's threa
 diff), not only the list: right after the decision, again 5 s later (GitHub read lag),
 and when `/api/events` carries the `approvals` scope for that `pr-*` kind. That event
 is emitted once the post / push / thread replies actually finished, so a decision taken
-anywhere (web, autopilot, operator channel) shows up without a reload.
+anywhere (web, autonomy, operator channel) shows up without a reload.
 
 ## State (`/api/inbox/state`)
 
@@ -474,7 +474,7 @@ the author agreed to) a separate ticket gets the `followup: <what + what was agr
 (`PrThreadOutcome.kind = "followup"`); its reply draft carries `{{ISSUE}}` in the body plus
 `followUp: "<issue brief>"` (also on `OperatorThreadReply`, editable on the approval card; clearing
 it = no issue, and a body that still holds `{{ISSUE}}` is never posted). Any follow-up keeps the
-push gate (like `question`: no auto-push, no autopilot). Filing is the recipe's conditional `file` phase
+push gate (like `question`: no auto-push, no autonomy). Filing is the recipe's conditional `file` phase
 (`when` on `zibby-pr-replies.json` holding a non-empty `"followUp"`), which runs after the in-run gate
 below and writes `zibby-pr-followups.json`; the `deliver` phase (`InboxAddressCommentsService.fileFollowUps`) turns it into issues (Jira when a Jira account serves the project — the Jira project is the
 project's team `board`, else the account's `config.projectKey`; else GitHub `POST /repos/{repo}/issues` / GitLab `POST projects/:id/issues`),
@@ -485,7 +485,7 @@ placeholder replies are dropped and `followUps.note` says so.
 **In-run gate and lifecycle** (recipe `describe` phase has `approval: ask`). The workflow runner's gate presenter
 (`TaskSchedulerService.presentAddressCommentsGate`, registered with `WorkflowRunnerService.setGatePresenter`) handles a parked run whose task has
 `prAddressComments.state === "running"`: it runs `parkPrAddressComments` with the live run's report / replies / description and records the same
-`pr-address-comments` approval and card (same autoPush / autopilot rules) plus `prAddressComments.gateRunId`. No report, no worktree or nothing
+`pr-address-comments` approval and card (same autoPush / autonomy rules) plus `prAddressComments.gateRunId`. No report, no worktree or nothing
 to approve → `failed` → the presenter answers `fail` and the run fails. Approve (`InboxAddressCommentsService.approve`) claims
 `awaiting-approval` → `approved` atomically with the operator's replies, rewrites `zibby-pr-replies.json` in the run
 (`replaceArtifact`, so the `file` phase and its `when` see the edits) and calls `decideGate(approved)`; nothing is pushed yet.
@@ -527,8 +527,8 @@ The HTTP route never starts an auto run: the body schema is strict, so `{ …, a
 
 `PrAutomationService` (`apps/api/src/inbox/pr-automation.service.ts`) is a heartbeat that starts
 the two actions above on its own, per the autonomy levels `autoReview` and
-`autoAddressComments` (`./autopilot.md` — project > team > company table, no default row (unset = `manual`), capped
-by ZIBBY's mode, via `AutopilotService.automationFor`: an effective `semi` or `auto` starts the
+`autoAddressComments` (`./autonomy.md` — project > team > company table, no default row (unset = `manual`), capped
+by ZIBBY's mode, via `AutonomyService.automationFor`: an effective `semi` or `auto` starts the
 work; all `false` while ZIBBY is paused or in mode `manual`). It shares the roadmap heartbeat
 knob `systemConfig.roadmapTickMs` (read live, `0` disables; no separate knob) and reports on
 `/api/health` as watcher `pr-automation`.
@@ -539,9 +539,9 @@ the configured team whose code owner id (`Team.slug`) the PR's review was reques
 when any of them has the toggle on. `Project.teamId` is never used: several teams work in one
 project. A PR of no configured team gets the project/company level (`manual` when neither has a cell); a team without a
 `slug` never matches a PR. Every place also carries the PR's `projectId`, and the project cell
-beats the team's: a project `manual` keeps a team `auto` from starting anything there. The task it starts is stamped with those places (`prReview.autopilotAt` /
-`prAddressComments.autopilotAt`), so autopilot later signs off its approvals at the same teams /
-company, never at an empty place, which is always `manual` (`./autopilot.md`).
+beats the team's: a project `manual` keeps a team `auto` from starting anything there. The task it starts is stamped with those places (`prReview.autonomyAt` /
+`prAddressComments.autonomyAt`), so autonomy later signs off its approvals at the same teams /
+company, never at an empty place, which is always `manual` (`./autonomy.md`).
 
 Each tick first resolves every project's and every team's effective config; when none has
 `autoReview` or `autoAddressComments` on, it ends there and never queries GitHub. Otherwise it reads
@@ -667,7 +667,7 @@ The flow is triage -> rerun or fix -> park:
 1. **Triage.** `InboxCiTriageService.start` (`apps/api/src/inbox/inbox-ci-triage.service.ts`; no HTTP
    endpoint) creates a task with the explicit read-only `pr-ci-triage` workflow target and stamps
    `prCiTriage { repo, number, url, head, headSha, failingChecks, ciCompletedAt?, state: "running",
-autopilotAt? }`. It refuses (`PrRefusedError`) when the head moved off the `headSha` the heartbeat
+autonomyAt? }`. It refuses (`PrRefusedError`) when the head moved off the `headSha` the heartbeat
    saw, or when a triage of the PR is `running` / `triaged` / `awaiting-approval` and not dead. The agent
    (`devops-incident-responder`) classifies each failing check and writes `zibby-pr-ci-triage.md`,
    whose first non-empty line is `Triage: flaky|infra|code|unclear` (`parseCiTriageVerdict`).
@@ -686,7 +686,7 @@ autopilotAt? }`. It refuses (`PrRefusedError`) when the head moved off the `head
    fix attempt. Approve claims `awaiting-approval` atomically; reject -> `discarded`.
 3. **code / unclear -> fix.** The heartbeat starts `pr-fix-ci` through `InboxFixCiService.start(input,
 { auto: true, triageTaskId })` and calls `markFixStarted` (`fix-started`, `fixTaskId`). `prFixCi.auto`
-   means nobody clicked: `Fixed: all` is never pushed by the click rule. Under Autopilot the usual
+   means nobody clicked: `Fixed: all` is never pushed by the click rule. Under Autonomy the usual
    push path still pushes onto the operator's own PR; otherwise the push waits as a `pr-fix-ci` approval.
 4. **Park.** `park(taskId, note)` -> `parked`, activity `pr-ci-autofix-parked` ("CI auto-fix gave up
    on <repo>#<n>: <note>"), forwarded to the operator channel as a `run-parked` event.

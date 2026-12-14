@@ -20,7 +20,7 @@ import type {
 import type { IntendedAction } from "@zibby/contracts";
 import { AgentsStorageService } from "./agents.storage.service";
 import { ApprovalsService } from "../approvals/approvals.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import type { SlotGate } from "../run-slots/run-slots.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { LimitsService } from "../limits/limits.service";
@@ -133,7 +133,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
     private readonly trace: TraceContextService,
     private readonly projectLocal: ProjectLocalService,
     // Optional so bare test instances work: absence = the `SYSTEM_RULES` fallback decisions.
-    @Optional() private readonly autopilot?: AutopilotService,
+    @Optional() private readonly autonomy?: AutonomyService,
     // Optional: absent = the built-in run-summary instruction (see runSummaryInstruction).
     @Optional() private readonly skills?: SkillsStorageService,
   ) {
@@ -788,11 +788,8 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       // agents carry no rules of their own, so delegation inside the orchestrator's process
       // (or the goal director's) needs no per-agent union either.
       const agent = this.syntheticAgent(rec.agentId) ?? (await this.agents.get(rec.agentId));
-      // The run's place: its project's company › team › project (see AutopilotService.actionAt).
-      const at = await this.autopilot?.actionAt(
-        rec.project,
-        await this.resolveProject(rec.project),
-      );
+      // The run's place: its project's company › team › project (see AutonomyService.actionAt).
+      const at = await this.autonomy?.actionAt(rec.project, await this.resolveProject(rec.project));
       const evaluation = await this.gates.evaluateAt(action, at);
       const decision = evaluation.decision;
       this.log.info("evaluating mid-run intent", {

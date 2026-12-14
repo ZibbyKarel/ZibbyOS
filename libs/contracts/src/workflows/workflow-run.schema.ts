@@ -265,7 +265,7 @@ export const WorkflowRunSchema = z.object({
   /**
    * The project ref the run was started with (caller-named or the workflow's binding) when it
    * did not resolve. The stage gate then evaluates the autonomy actions at the strictest place
-   * (`AutopilotService.actionAt`), never the root.
+   * (`AutonomyService.actionAt`), never the root.
    */
   unresolvedProject: z.string().optional(),
   /**

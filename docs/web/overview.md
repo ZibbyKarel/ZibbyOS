@@ -126,12 +126,12 @@ Client component (`"use client"`):
 
 **Current shell (2026-10-30, supersedes the rail notes below).** There is no side
 rail: the Pinned / Needs-you / Tasks dock is gone, and those live on their pages and
-bridge widgets. The `AutopilotToggle` icon sits in the top bar on every page. Phones
+bridge widgets. The `AutonomyToggle` icon sits in the top bar on every page. Phones
 (`useIsPhone`, below `md`) get a different chrome:
 
 - `MobileToolbar` replaces `AppHeader`. The `MobileMenu` hamburger is on the left: a
   left `Sheet` with the sections as an expandable tree of sub-pages. On the right are
-  the page actions slot, autopilot, pin, new task and notifications. On the
+  the page actions slot, autonomy, pin, new task and notifications. On the
   dashboard, the page actions slot holds the manage-layouts button.
 - There is no sub-nav row.
 - Zibby (the chat overlay, below) is `compact`: an icon-only orb chip in the toolbar opens it full screen, with the large round push-to-talk button.

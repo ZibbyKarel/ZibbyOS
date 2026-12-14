@@ -1,13 +1,13 @@
 import { Injectable, Optional } from "@nestjs/common";
 import type {
-  AutopilotScopeKey,
+  AutonomyScopeKey,
   GateEvaluation,
   GateRule,
   IntendedAction,
   MatchCondition,
 } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
-import { type AutopilotAt, AutopilotService } from "../autopilot/autopilot.service";
+import { type AutonomyAt, AutonomyService } from "../autonomy/autonomy.service";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import { DECISION_RANK } from "./decision-rank";
 import { PolicyStorageService } from "./policy.storage.service";
@@ -41,13 +41,13 @@ export class GateEvaluatorService {
     // Optional for the same reason; the global ActivityLogModule supplies it live.
     @Optional() private readonly activity?: ActivityLogService,
     // Only for `autoApproves` (the capability table). Optional: absence = ZIBBY never approves itself.
-    @Optional() private readonly autopilot?: AutopilotService,
+    @Optional() private readonly autonomy?: AutonomyService,
   ) {
     this.log = logger?.child(GateEvaluatorService.name);
   }
 
   /** The floor at the place an intent happens (none = the root, several = the strictest). */
-  floor(at?: AutopilotAt): Promise<GateRule[]> {
+  floor(at?: AutonomyAt): Promise<GateRule[]> {
     return this.policy.floor(at);
   }
 
@@ -59,7 +59,7 @@ export class GateEvaluatorService {
   }
 
   /** Evaluate an action against the floor at `at` (what every runner does). */
-  async evaluateAt(action: IntendedAction, at?: AutopilotAt): Promise<GateEvaluation> {
+  async evaluateAt(action: IntendedAction, at?: AutonomyAt): Promise<GateEvaluation> {
     return this.evaluate(await this.floor(at), action);
   }
 
@@ -72,12 +72,12 @@ export class GateEvaluatorService {
    * records its own `autopilot-action`. Throws when the policy is unreadable: callers fail closed.
    */
   async autoApproves(
-    scope: AutopilotScopeKey,
-    at: AutopilotAt,
+    scope: AutonomyScopeKey,
+    at: AutonomyAt,
     intent?: IntendedAction,
-    gateAt: AutopilotAt = at,
+    gateAt: AutonomyAt = at,
   ): Promise<boolean> {
-    if (!this.autopilot?.scope(at)[scope]) return false;
+    if (!this.autonomy?.scope(at)[scope]) return false;
     if (!intent) return true;
     const { decision } = this.matchOnce(await this.floor(gateAt), intent);
     return decision === "allow" || decision === "notify";

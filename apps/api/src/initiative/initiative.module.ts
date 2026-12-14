@@ -15,7 +15,7 @@ export function resolveInitiativeDir(): string {
 
 /**
  * Initiative engine I1 (read-only watchlist). Reads the vault (MemoryModule), the registered
- * projects (ProjectsModule) and the Autopilot level (global); nothing imports this module back.
+ * projects (ProjectsModule) and the Autonomy level (global); nothing imports this module back.
  */
 @Module({
   imports: [MemoryModule, ProjectsModule],

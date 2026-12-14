@@ -1,7 +1,7 @@
 import { Injectable, type OnModuleInit } from "@nestjs/common";
 import type { AutomationToggles, GoalAction, TaskTarget } from "@zibby/contracts";
 import { AgentsStorageService } from "../agents/agents.storage.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { InboxAddressCommentsService } from "../inbox/inbox-address-comments.service";
 import { InboxFixCiService } from "../inbox/inbox-fix-ci.service";
 import { InboxReviewService } from "../inbox/inbox-review.service";
@@ -24,7 +24,7 @@ import { PrFactsSource } from "./goal-facts-sources";
 
 type PrAction = Extract<GoalAction, { type: "pr-action" }>;
 
-/** The Autopilot automation toggle that lets each PR op start on its own at a place. */
+/** The Autonomy automation toggle that lets each PR op start on its own at a place. */
 const PR_OP_TOGGLE: Record<PrAction["op"], keyof AutomationToggles> = {
   review: "autoReview",
   "address-comments": "autoAddressComments",
@@ -42,7 +42,7 @@ const PR_OP_TOGGLE: Record<PrAction["op"], keyof AutomationToggles> = {
  *   no project at all), stamped `source: "goal"` + `goalId`.
  * - `pr-action` runs only on a PR in the inbox, inside the instance's scope, on a PR that op's
  *   toggle covers (`wantsReview` / `wantsAddressing` / my own for CI, a fresh head) and only
- *   where the place's Autopilot automation toggle starts that op on its own (as
+ *   where the place's Autonomy automation toggle starts that op on its own (as
  *   `PrAutomationService` checks); otherwise it is a report. The goal's ceiling never raises
  *   a level.
  */
@@ -57,7 +57,7 @@ export class GoalWorkHandlers implements OnModuleInit {
     private readonly reviews: InboxReviewService,
     private readonly addressComments: InboxAddressCommentsService,
     private readonly fixCi: InboxFixCiService,
-    private readonly autopilot: AutopilotService,
+    private readonly autonomy: AutonomyService,
     private readonly projects: ProjectsStorageService,
     private readonly resolvedProjects: ResolvedProjectService,
     private readonly teams: TeamsStorageService,
@@ -134,11 +134,11 @@ export class GoalWorkHandlers implements OnModuleInit {
     // a `_` instance only on one of the operator's own PRs. The planner cannot widen it.
     const inScope = ctx.projectId ? a.projectId === ctx.projectId : pr.bucket === "mine";
     if (!inScope) return notDone("outside the goal's scope");
-    // Eligibility: the PRs each Autopilot toggle covers, exactly as PrAutomationService checks
+    // Eligibility: the PRs each Autonomy toggle covers, exactly as PrAutomationService checks
     // them — the toggle is not a blanket permission for any PR.
     if (a.op === "review" || a.op === "address-comments") {
       const eligible = a.op === "review" ? wantsReview(pr) && !!pr.headSha : wantsAddressing(pr);
-      if (!eligible) return notDone("this PR is not one Autopilot does that for");
+      if (!eligible) return notDone("this PR is not one Autonomy does that for");
       const runs = runsOf(await this.tasks.list(), (t) =>
         a.op === "review" ? t.prReview : t.prAddressComments,
       );
@@ -153,10 +153,10 @@ export class GoalWorkHandlers implements OnModuleInit {
       ),
     );
     const toggle = PR_OP_TOGGLE[a.op];
-    if (!places.some((at) => this.autopilot.automationFor(at)[toggle])) {
+    if (!places.some((at) => this.autonomy.automationFor(at)[toggle])) {
       return reportFromGoal(
         ctx,
-        `${a.op} ${ref}: připraveno, čeká na tebe (Autopilot tu ${a.op} sám nespouští).`,
+        `${a.op} ${ref}: připraveno, čeká na tebe (Autonomy tu ${a.op} sám nespouští).`,
       );
     }
     const input = {
@@ -170,10 +170,10 @@ export class GoalWorkHandlers implements OnModuleInit {
         ? await this.reviews.start(input, {
             auto: true,
             ...(pr.headSha ? { headSha: pr.headSha } : {}),
-            autopilotAt: places,
+            autonomyAt: places,
           })
         : a.op === "address-comments"
-          ? await this.addressComments.start(input, { auto: true, autopilotAt: places })
+          ? await this.addressComments.start(input, { auto: true, autonomyAt: places })
           : await this.fixCi.start(input, { auto: true });
     await ctx.recordTask(taskId, a.actionId);
     ctx.timeline("task-started", `Started ${a.op} on ${ref}: task ${taskId} (${a.actionId}).`, {

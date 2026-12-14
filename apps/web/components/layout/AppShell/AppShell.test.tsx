@@ -17,7 +17,7 @@ import {
   ZibbySectionTestId,
 } from "@zibby/design-system";
 import { renderWithProviders, screen, waitFor, within } from "../../../test/render";
-import { ZibbyModeControlTestId } from "../../../features/autopilot";
+import { ZibbyModeControlTestId } from "../../../features/autonomy";
 import { PinPageDialogTestId } from "../../../features/pins";
 import { SECTIONS } from "../../../state/config";
 import { AppShell, AppShellTestId } from "./AppShell";
@@ -30,9 +30,9 @@ const openMenuOf = async (slot: AppHeaderTestId) =>
 
 let mockPath = "/chat";
 let mockPaused: boolean | undefined;
-vi.mock("../../../features/autopilot", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../../features/autopilot")>()),
-  useAutopilotQuery: () => ({
+vi.mock("../../../features/autonomy", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../features/autonomy")>()),
+  useAutonomyQuery: () => ({
     data: mockPaused === undefined ? undefined : { paused: mockPaused, pendingApprovals: 0 },
   }),
 }));
@@ -215,7 +215,7 @@ describe("AppShell", () => {
       </AppShell>,
     );
     expect(screen.getByTestId(ZibbySectionTestId.StatusButton)).toBeInTheDocument();
-    expect(screen.getByTestId(AppHeaderTestId.Root)).not.toHaveAttribute("data-autopilot");
+    expect(screen.getByTestId(AppHeaderTestId.Root)).not.toHaveAttribute("data-autonomy");
   });
 
   it("opens the pin dialog for the current page from the sub-nav pin button", async () => {

@@ -15,7 +15,7 @@ export interface SegmentedControlItem {
   dot?: StateTone;
   /** Leading glyph (e.g. an orb) shown before the label. */
   leading?: ReactNode;
-  /** Tints the selected item instead of the neutral fill: violet (work) or amber (autopilot). */
+  /** Tints the selected item instead of the neutral fill: violet (work) or amber (autonomy). */
   tone?: "violet" | "amber";
   disabled?: boolean;
 }

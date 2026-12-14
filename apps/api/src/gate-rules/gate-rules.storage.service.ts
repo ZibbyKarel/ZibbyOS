@@ -6,7 +6,7 @@ import {
   actionDecision,
   resolveActionLevel,
 } from "@zibby/contracts";
-import { type AutopilotAt, AutopilotService } from "../autopilot/autopilot.service";
+import { type AutonomyAt, AutonomyService } from "../autonomy/autonomy.service";
 
 /**
  * The compiled branch rules' id prefix: one `floor-git.push.branch-<sanitized>` per
@@ -18,21 +18,21 @@ const BRANCH_RULE_PREFIX = "floor-git.push.branch-";
  * The gate rules, computed on every read from the autonomy actions at a place: the built-in
  * {@link SYSTEM_RULES} with their decision at that place plus one rule per `pushBranches` entry.
  * Nothing is stored or read from disk: `gate-rules.json` is no longer consulted at runtime (only
- * the autopilot service's one-shot migration reads it, once, when `autonomy-actions.json` is
- * missing). Without an injected autopilot (bare unit tests) the system rules keep their fallback
+ * the autonomy service's one-shot migration reads it, once, when `autonomy-actions.json` is
+ * missing). Without an injected autonomy (bare unit tests) the system rules keep their fallback
  * decisions and there are no branch rules.
  */
 @Injectable()
 export class GateRulesStorageService {
-  constructor(@Optional() private readonly autopilot?: AutopilotService) {}
+  constructor(@Optional() private readonly autonomy?: AutonomyService) {}
 
   /** The whole list at `at` (none = the root, several = the strictest). */
-  async list(at: AutopilotAt = {}): Promise<GlobalGateRule[]> {
+  async list(at: AutonomyAt = {}): Promise<GlobalGateRule[]> {
     return this.computed(at);
   }
 
-  private computed(at: AutopilotAt): GlobalGateRule[] {
-    const actions = this.autopilot?.actions();
+  private computed(at: AutonomyAt): GlobalGateRule[] {
+    const actions = this.autonomy?.actions();
     const system = SYSTEM_RULES.map((rule): GlobalGateRule => {
       const action = ACTION_OF_RULE[rule.id];
       if (!actions || !action) return { ...rule, system: true };

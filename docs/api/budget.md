@@ -53,7 +53,7 @@ confirmation that names the count — there is no bulk API). Invariants of the r
   and this task's next run, still meets the budget check.
 - The run still passes everything else: the usage-limit deferral, the run-slot queue, every gate,
   Never-rule and autonomy level.
-- Refused while ZIBBY is paused (`AutopilotService.isPaused()`) and when the task is not held.
+- Refused while ZIBBY is paused (`AutonomyService.isPaused()`) and when the task is not held.
 - Only this HTTP route (operator token) and the existing approve route reach it. The chat
   self-API denies the whole `budget` and `approvals` routers, no MCP tool or heartbeat approves
   a kind-`task` approval (the `decidedBy: "autopilot"` callers approve only the approvals they

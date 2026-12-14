@@ -12,7 +12,7 @@ import {
   goalExpired,
   verbsAllow,
 } from "@zibby/contracts";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { type GoalFacts, isTaskInFlight, taskFactsOf } from "./goal-facts";
 
 type ParkedReason = NonNullable<GoalInstance["parkedReason"]>;
@@ -274,7 +274,7 @@ export class GoalActionExecutor {
   private readonly handlers = new Map<GoalActionType, GoalActionHandler<GoalActionType>>();
 
   /** Optional so unit tests can `new` it; the module always provides it. */
-  constructor(@Optional() private readonly autopilot?: AutopilotService) {
+  constructor(@Optional() private readonly autonomy?: AutonomyService) {
     this.register("note", (a, ctx) => ctx.timeline("note", a.text));
     this.register("report", (a, ctx) => reportFromGoal(ctx, a.text));
     this.register("wait", (a, ctx) => {
@@ -357,9 +357,9 @@ export class GoalActionExecutor {
             ? `Not started (Manual): ${action.type}${startingWhat(action)} — raise Starting and deciding goals to Semi-auto or Auto to let it start.`
             : `Not started (${LEVEL_LABEL[ctx.autonomy]}): ${action.type}${startingWhat(action)} — do it yourself or raise Starting and deciding goals to Auto.`,
         );
-      } else if (SPENDING_ACTIONS.has(action.type) && this.autopilot?.isPaused()) {
-        // A plan that was running when Autopilot was paused starts no paid work.
-        reportFromGoal(ctx, `Not done: ${action.type} — Autopilot is paused.`);
+      } else if (SPENDING_ACTIONS.has(action.type) && this.autonomy?.isPaused()) {
+        // A plan that was running when Autonomy was paused starts no paid work.
+        reportFromGoal(ctx, `Not done: ${action.type} — Autonomy is paused.`);
       } else if (SPENDING_ACTIONS.has(action.type) && ctx.budgetExhausted) {
         reportFromGoal(ctx, `Not done: ${action.type} — the cycle's budget is used up.`);
       } else if (!handler) {

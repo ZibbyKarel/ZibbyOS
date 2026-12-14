@@ -21,7 +21,7 @@ GET    /api/gate-rules           list every rule (all flagged `system: true`), a
 
 There is no create/update/delete: the list is computed on every read by
 `GateRulesStorageService.list(at?)` from the autonomy actions and nothing is stored.
-`gate-rules.json` is **no longer read at runtime**; only the autopilot service's one-shot
+`gate-rules.json` is **no longer read at runtime**; only the autonomy service's one-shot
 migration reads it, once, when `autonomy-actions.json` is missing (`docs/api/autopilot.md`).
 A leftover file (it may hold the old operator rules) is ignored; remove it by hand if you like.
 A rule (`GlobalGateRule`) is `id`, an optional `name`/`desc`, `match`, `decision`, `resolve` and
@@ -34,7 +34,7 @@ the `system` flag.
   `manual` → `deny`, `semi` → `ask` (human), `auto` → `allow`. `notify` is no longer
   produced. In runs, `allow` and `notify` behave the same: both proceed, and both record a
   `gate-decision` when a rule fired. The stored `SYSTEM_RULES.decision` is only the fallback
-  when no `AutopilotService` is injected (bare unit tests). See `docs/api/autopilot.md`
+  when no `AutonomyService` is injected (bare unit tests). See `docs/api/autopilot.md`
   (_Autonomy actions_) for the actions, the resolution and the raise check.
 - **Push branches.** Each `pushBranches` entry compiles to one more floor rule,
   `floor-git.push.branch-<branch>` with every character outside `[a-zA-Z0-9._-]` turned
@@ -45,7 +45,7 @@ the `system` flag.
   tighten a push. `push: manual` with `main: auto` still denies a push to main.
 - **Place.** `list(at)`, `PolicyStorageService.floor(at)` and the evaluator's
   `floor` / `evaluateAt` take an optional `at` (one place or several). No place is the root, and several places take the
-  strictest. `AutopilotService.actionAt(ref,
+  strictest. `AutonomyService.actionAt(ref,
 project, companyId?)` builds the place for the callers:
   - No project ref (the chat, an agent proposal, a projectless run) is the root, by design.
   - A ref that does not resolve (or the runners' `"unregistered"` stand-in) is the strictest
@@ -64,7 +64,7 @@ project, companyId?)` builds the place for the callers:
     account's item attributed to a project it does not serve gets the stricter of the root
     and that project;
   - the budget guard (`spend-past-cap`, record-only), at the task's project via
-    `AutopilotService.actionAt`, so a team's company counts too.
+    `AutonomyService.actionAt`, so a team's company counts too.
 
 - **The floor is the only bucket.** `PolicyStorageService.floor(at)` serves the computed rules
   as locked `source: "system"` `GateRule`s. The **strictest** matching rule wins, so order

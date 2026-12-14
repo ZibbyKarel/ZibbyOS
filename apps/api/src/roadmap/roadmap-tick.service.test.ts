@@ -28,7 +28,7 @@ describe("RoadmapTickService", () => {
   };
   let activity: { record: ReturnType<typeof vi.fn> };
   let company: Company | undefined;
-  let autopilotOn: boolean;
+  let autonomyOn: boolean;
   let globalToggles: Partial<AutomationToggles>;
   let companyToggles: Record<string, Partial<AutomationToggles>>;
   let teamToggles: Record<string, Partial<AutomationToggles>>;
@@ -37,7 +37,7 @@ describe("RoadmapTickService", () => {
     get: async (id: string) => ({ id, name: id, path: `/repos/${id}`, teamId: "team-1" }),
   };
   const resolvedProjects = { resolveCompany: async () => company };
-  const autopilot = {
+  const autonomy = {
     automationFor: ({
       companyId,
       teamId,
@@ -48,7 +48,7 @@ describe("RoadmapTickService", () => {
       projectId?: string;
     }) => {
       const off = { autoImplement: false, autoReview: false, autoAddressComments: false };
-      if (!autopilotOn) return off;
+      if (!autonomyOn) return off;
       return {
         ...off,
         ...globalToggles,
@@ -67,7 +67,7 @@ describe("RoadmapTickService", () => {
       { register: () => {} } as never,
       projects as never,
       resolvedProjects as never,
-      autopilot as never,
+      autonomy as never,
       fakeLogger as never,
     );
 
@@ -76,7 +76,7 @@ describe("RoadmapTickService", () => {
     store = new RoadmapStore(dir);
     await store.onModuleInit();
     company = undefined;
-    autopilotOn = true;
+    autonomyOn = true;
     globalToggles = {};
     companyToggles = {};
     teamToggles = {};
@@ -104,7 +104,7 @@ describe("RoadmapTickService", () => {
     expect(gate.autoPickup).not.toHaveBeenCalled();
   });
 
-  it("picks up work when autopilot is on and the global autoImplement is true", async () => {
+  it("picks up work when autonomy is on and the global autoImplement is true", async () => {
     await store.writeConfig("acme", {});
     globalToggles = { autoImplement: true };
 
@@ -113,10 +113,10 @@ describe("RoadmapTickService", () => {
     expect(gate.autoPickup).toHaveBeenCalledWith("acme");
   });
 
-  it("does NOT pick up while autopilot is off, even with the tree saying true", async () => {
+  it("does NOT pick up while autonomy is off, even with the tree saying true", async () => {
     await store.writeConfig("acme", {});
     globalToggles = { autoImplement: true };
-    autopilotOn = false;
+    autonomyOn = false;
 
     await makeTick().tick();
 
@@ -214,7 +214,7 @@ describe("RoadmapTickService", () => {
   it("a project whose toggle resolution throws never blocks another project's tick", async () => {
     await store.writeConfig("broken", {});
     await store.writeConfig("fine", {});
-    const spy = vi.spyOn(autopilot, "automationFor");
+    const spy = vi.spyOn(autonomy, "automationFor");
     spy.mockImplementationOnce(() => {
       throw new Error("unreadable");
     });

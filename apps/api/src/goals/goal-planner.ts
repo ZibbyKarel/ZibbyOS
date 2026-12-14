@@ -17,7 +17,7 @@ export interface GoalPlannerContext {
   nudges: GoalState["nudges"];
   /**
    * The effective `autoCommunicate` at the instance's place: `auto` sends messages at once,
-   * `semi`/`manual` drafts them for approval, `paused` = Autopilot paused (approval).
+   * `semi`/`manual` drafts them for approval, `paused` = Autonomy paused (approval).
    */
   autoCommunicate?: "manual" | "semi" | "auto" | "paused";
   /**
@@ -32,7 +32,7 @@ export interface GoalPlannerContext {
   /**
    * The effective `autoDecideGoals` (directional goals): `auto` starts the top candidate
    * itself, `semi` raises an approval, `manual` only reports; `reason` says why it is not the
-   * stored level (Autopilot paused, a tier1 ceiling). Enforced by the engine, not the prompt.
+   * stored level (Autonomy paused, a tier1 ceiling). Enforced by the engine, not the prompt.
    */
   autoDecide?: { level: "manual" | "semi" | "auto"; reason: "level" | "paused" | "ceiling" };
   decisionsThisMonth: GoalState["decisionsThisMonth"];

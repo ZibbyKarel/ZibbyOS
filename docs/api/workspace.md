@@ -44,7 +44,7 @@ apps/api/src` turns up only those call sites, never a route).
    (`[A-Z][A-Z0-9]+-\d+`), the branch is instead `<KEY>-<title-slug>` with no `zibby/`
    prefix (`jiraBranchName`; the title is the text after the key up to the first URL or
    newline, slug capped at 90 chars); if that branch already exists it becomes
-   `<KEY>-<runId>`. Autopilot recognises only `zibby/*` branches as ZIBBY's own, so
+   `<KEY>-<runId>`. Autonomy recognises only `zibby/*` branches as ZIBBY's own, so
    pushes to Jira-named branches wait for the operator. Returns the `Workspace` record
    (`{ branch, path, baseRef }`) that gets stored on the run aggregate. Throws
    `WorkspaceSetupError` on any git failure — the caller fails the run rather

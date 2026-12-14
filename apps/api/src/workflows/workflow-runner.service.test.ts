@@ -9,7 +9,7 @@ import {
 } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResumableRunner } from "../approvals/approvals.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { ProjectLocalUnresolvedError } from "../projects/projects.errors";
 import { clearOpencodeCache } from "../runner/ai-engine";
 import { RunNotFoundError } from "../runner/runner-core";
@@ -243,9 +243,9 @@ describe("WorkflowRunnerService — stage intent place (todo-32)", () => {
       path.join(dir, "autonomy-actions.json"),
       JSON.stringify({ companies: { c: { push: "manual" } } }),
     );
-    const autopilot = new AutopilotService(dir);
-    await autopilot.onModuleInit();
-    Object.assign(h.service as unknown as Record<string, unknown>, { autopilot });
+    const autonomy = new AutonomyService(dir);
+    await autonomy.onModuleInit();
+    Object.assign(h.service as unknown as Record<string, unknown>, { autonomy });
   });
   afterEach(async () => {
     await fs.rm(dir, { recursive: true, force: true });
@@ -370,7 +370,7 @@ describe("WorkflowRunnerService — runFilePath", () => {
   });
 });
 
-describe("WorkflowRunnerService — autopilot pr-review gate (Phase 4)", () => {
+describe("WorkflowRunnerService — autonomy pr-review gate (Phase 4)", () => {
   let dir: string;
   let h: Harness;
   let approve: ReturnType<typeof vi.fn>;
@@ -381,7 +381,7 @@ describe("WorkflowRunnerService — autopilot pr-review gate (Phase 4)", () => {
   };
 
   beforeEach(async () => {
-    dir = await fs.mkdtemp(path.join(os.tmpdir(), "pipe-runner-autopilot-"));
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "pipe-runner-autonomy-"));
     h = await makeHarness(dir);
     approve = vi.fn(async () => undefined);
     autoApproves = vi.fn(async () => true);

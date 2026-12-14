@@ -17,11 +17,11 @@ proposals and self-PRs, experiments) are not built.
 
 ## Turning it on
 
-The engine follows the Autopilot capability `initiative` ([autopilot.md](./autopilot.md)), which
+The engine follows the Autonomy capability `initiative` ([autonomy.md](./autonomy.md)), which
 defaults to `manual` everywhere: the engine then does nothing. `semi` and `auto` both mean
 "observe and report" in I1, because there is nothing to approve yet.
 
-The capability has no place of its own. The engine reads `AutopilotService.levelsAnywhere()`:
+The capability has no place of its own. The engine reads `AutonomyService.levelsAnywhere()`:
 the highest `initiative` cell anywhere in the table, capped by the mode. The root place `{}`
 always resolves to `manual` (the table has no default row), so to turn it on:
 

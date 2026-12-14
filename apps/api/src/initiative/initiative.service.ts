@@ -15,7 +15,7 @@ import {
   WatchlistSchema,
 } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { pragueDate } from "../budget/ledger.store";
 import { WatcherHealthRegistry } from "../health/watcher-health.registry";
 import { placementFor } from "../memory/vault-layout";
@@ -58,7 +58,7 @@ export class InitiativeService extends TickingWatcherBase implements OnModuleIni
   private exhaustedDay: string | undefined;
 
   constructor(
-    private readonly autopilot: AutopilotService,
+    private readonly autonomy: AutonomyService,
     private readonly vault: VaultService,
     private readonly store: InitiativeStore,
     private readonly dependencies: ProjectDependencies,
@@ -101,7 +101,7 @@ export class InitiativeService extends TickingWatcherBase implements OnModuleIni
   /** The effective `initiative` level: the highest cell anywhere (mode-capped). Errors → manual. */
   level(): AutomationLevel {
     try {
-      return AutomationLevelSchema.parse(this.autopilot.levelsAnywhere().initiative);
+      return AutomationLevelSchema.parse(this.autonomy.levelsAnywhere().initiative);
     } catch {
       return "manual";
     }
@@ -140,7 +140,7 @@ export class InitiativeService extends TickingWatcherBase implements OnModuleIni
 
   /** One engine pass; returns how many findings were recorded. Directly callable in tests. */
   async tick(now: Date = new Date()): Promise<number> {
-    if (this.level() === "manual" || this.autopilot.isPaused()) return 0;
+    if (this.level() === "manual" || this.autonomy.isPaused()) return 0;
     const { watchlist } = await this.loadWatchlist();
     if (!watchlist) return 0;
     const items = watchlist.items.filter((i) => i.enabled);
@@ -354,7 +354,7 @@ export class InitiativeService extends TickingWatcherBase implements OnModuleIni
     const seen = await this.store.readSeen().catch((): SeenState | null => null);
     return {
       level: this.level(),
-      paused: this.autopilot.isPaused(),
+      paused: this.autonomy.isPaused(),
       watchlist: { items: watchlist?.items ?? [], ...(error ? { error } : {}) },
       budget: {
         usedToday: await this.store.usedToday(now).catch(() => null),

@@ -28,7 +28,7 @@ import type {
 import { WORKFLOW_COMPLEXITY_ORDER, isCompanyArmed } from "@zibby/contracts";
 import { ORCHESTRATOR_TARGET } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
-import { AutopilotService, actionPlace } from "../autopilot/autopilot.service";
+import { AutonomyService, actionPlace } from "../autonomy/autonomy.service";
 import type { AttachmentSetRefProvider } from "./attachment-set-ref-provider";
 import { ATTACHMENT_SET_REF_PROVIDER } from "./attachment-set-ref-provider";
 import { summaryBody, summaryLine } from "../agents/agent-run-summary";
@@ -279,7 +279,7 @@ export class TaskSchedulerService
     /** Exclusive MCP servers (a persistent browser profile): one run at a time. */
     @Optional() private readonly mcpLocks?: McpExclusiveLocksService,
     /** The budget guard's place (`actionAt`: the company may come through the team). */
-    @Optional() private readonly autopilot?: AutopilotService,
+    @Optional() private readonly autonomy?: AutonomyService,
   ) {
     super();
     this.log = logger.child(TaskSchedulerService.name);
@@ -537,7 +537,7 @@ export class TaskSchedulerService
       resolvedInput.immediate = true;
     }
     // Only the interactive dialog/composer path (`background`) is the operator's own
-    // hand-made task; server flows (inbox, autopilot, roadmap, retries) pass `false`.
+    // hand-made task; server flows (inbox, autonomy, roadmap, retries) pass `false`.
     const manual =
       background && (resolvedInput.source === "operator" || resolvedInput.source === "department");
     const project = trustedProjectId
@@ -1323,9 +1323,9 @@ export class TaskSchedulerService
     // Phase 12: a dollar-cap hold rides its costUsd/capUsd as metrics so a `threshold`
     // floor rule can read them (IntendedActionSchema.metrics already supported this).
     // Record-only (the approval below is raised whatever the decision). The place is the one every
-    // gate caller uses (`actionAt`); bare unit tests without autopilot use the project's own.
-    const at = this.autopilot
-      ? await this.autopilot.actionAt(task.projectId, project)
+    // gate caller uses (`actionAt`); bare unit tests without autonomy use the project's own.
+    const at = this.autonomy
+      ? await this.autonomy.actionAt(task.projectId, project)
       : actionPlace(project);
     this.gates.evaluate(await this.gates.floor(at), {
       action: SPEND_PAST_CAP,

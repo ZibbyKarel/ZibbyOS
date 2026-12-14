@@ -105,7 +105,7 @@ export class GapDetectorService {
 
     const tally = new Map<string, AutomationGap>();
     for (const entry of entries) {
-      // Only hand-made tasks are a gap — an automation, channel, autopilot or inbox
+      // Only hand-made tasks are a gap — an automation, channel, autonomy or inbox
       // flow (review, address comments, rebase…) already runs without the operator.
       if (entry.kind !== "task-created" || entry.refs.manual !== true) continue;
       const key = normalize(entry.summary);

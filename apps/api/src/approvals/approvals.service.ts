@@ -281,7 +281,7 @@ export class ApprovalsService {
     if (opts.decidedBy === "autopilot") {
       void this.activity?.record({
         kind: "autopilot-action",
-        summary: `autopilot approved: ${approval.skill} · ${approval.action}`,
+        summary: `autonomy approved: ${approval.skill} · ${approval.action}`,
         refs: {
           approvalId: id,
           runRef: approval.runId,

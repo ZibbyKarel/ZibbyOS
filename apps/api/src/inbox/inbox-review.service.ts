@@ -1,7 +1,7 @@
 import { composePrompt } from "../shared/text/compose-prompt";
 import { Injectable, type OnModuleInit, Optional } from "@nestjs/common";
 import type {
-  AutopilotLocation,
+  AutonomyLocation,
   PrReviewEvent,
   PrReviewLevel,
   Project,
@@ -236,7 +236,7 @@ export class InboxReviewService implements OnModuleInit {
    */
   async start(
     input: ReviewInboxPrInput,
-    opts: { auto?: boolean; headSha?: string; autopilotAt?: AutopilotLocation[] } = {},
+    opts: { auto?: boolean; headSha?: string; autonomyAt?: AutonomyLocation[] } = {},
   ): Promise<ReviewInboxPrResult> {
     const { project, link } = await this.projectLink(input.projectId, input.repo);
     // The url is derived, never taken from the client.
@@ -304,7 +304,7 @@ export class InboxReviewService implements OnModuleInit {
       state: "running",
       ...(headSha ? { headSha } : {}),
       ...(opts.auto ? { auto: true as const } : {}),
-      ...(opts.autopilotAt ? { autopilotAt: opts.autopilotAt } : {}),
+      ...(opts.autonomyAt ? { autonomyAt: opts.autonomyAt } : {}),
     }));
     this.log?.info("pr review task started", {
       taskId: result.task.id,

@@ -47,7 +47,7 @@ function build(
       return { decision: over.decision ?? "ask" };
     }),
   };
-  const autopilot = { actionAt: vi.fn(async () => ({ projectId: "p1" })) };
+  const autonomy = { actionAt: vi.fn(async () => ({ projectId: "p1" })) };
   const projects = { get: vi.fn(async () => ({ id: "p1" })) };
   const svc = new JiraIssueFlowService(
     approvals as never,
@@ -57,10 +57,10 @@ function build(
     logger as never,
     adapter as never,
     over.decision || over.gateThrows ? (gates as never) : undefined,
-    autopilot as never,
+    autonomy as never,
     projects as never,
   );
-  return { svc, approvals, adapter, activity, credentials, gates, autopilot };
+  return { svc, approvals, adapter, activity, credentials, gates, autonomy };
 }
 
 class IntegrationNotFound extends Error {
@@ -165,12 +165,12 @@ describe("JiraIssueFlowService", () => {
     const req = { integrationId: "acme-jira", summary: "Login crash", projectId: "p1" };
 
     it("ask parks an approval", async () => {
-      const { svc, approvals, adapter, gates, autopilot } = build({ decision: "ask" });
+      const { svc, approvals, adapter, gates, autonomy } = build({ decision: "ask" });
       const res = await svc.file(req);
       expect(res.outcome).toBe("parked");
       expect(approvals.requestApproval).toHaveBeenCalledTimes(1);
       expect(adapter.createIssue).not.toHaveBeenCalled();
-      expect(autopilot.actionAt).toHaveBeenCalledWith("p1", { id: "p1" });
+      expect(autonomy.actionAt).toHaveBeenCalledWith("p1", { id: "p1" });
       expect(gates.evaluateAt).toHaveBeenCalledWith(
         expect.objectContaining({ action: "jira.create_issue" }),
         { projectId: "p1" },

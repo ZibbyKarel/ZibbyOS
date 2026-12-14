@@ -23,7 +23,7 @@ import type { Subscription } from "rxjs";
 import { ActivityEventsService } from "../activity/activity-events.service";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService } from "../approvals/approvals.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { BudgetLedgerStore } from "../budget/ledger.store";
 import { WatcherHealthRegistry } from "../health/watcher-health.registry";
 import { MachineConfigStore } from "../machine/machine-config.store";
@@ -126,7 +126,7 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     /** Optional so engine tests without messaging can `new` it; the module always provides it. */
     @Optional() private readonly messages?: GoalMessageService,
     @Optional() private readonly decisions?: GoalDecisionService,
-    @Optional() private readonly autopilot?: AutopilotService,
+    @Optional() private readonly autonomy?: AutonomyService,
     /** Multi-company arming filter; absent = every company armed. */
     @Optional() private readonly machineConfig?: MachineConfigStore,
     /** Judges a planner `done` against the goal's predicate; absent = `done` is trusted. */
@@ -173,9 +173,9 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
   }
 
   async tick(now: Date = new Date()): Promise<void> {
-    // Autopilot paused: nothing new starts — no plan, no park, no failure count. The dirty
+    // Autonomy paused: nothing new starts — no plan, no park, no failure count. The dirty
     // refs stay queued and every goal simply continues on the first tick after resume.
-    if (this.autopilot?.isPaused()) return;
+    if (this.autonomy?.isPaused()) return;
     const dirty = new Set(this.dirtyRefs);
     this.dirtyRefs.clear();
     // Sources that fetch once per tick (the PR inbox) drop their per-tick memo here.
@@ -945,7 +945,7 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
    * {@link GoalActionContext} (facts, live budget, autonomy at the instance's place, task
    * persistence) through the same {@link GoalActionExecutor} (ceiling, level, budget, idempotency,
    * step and handler checks), then the working copy is stored and the effects flushed. Nothing is
-   * decided here: an instance that is held (Manual), parked, done, or a paused Autopilot refuses
+   * decided here: an instance that is held (Manual), parked, done, or a paused Autonomy refuses
    * the action up front. The text is what the executor did or refused to do.
    */
   async applyDirectorAction(
@@ -958,7 +958,7 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     if (!goal) return refuse(`Goal ${goalId} not found.`);
     if (!goal.enabled) return refuse("The goal is disabled.");
     if (goalExpired(goal)) return refuse(`The goal's mandate expired at ${goal.expiresAt}.`);
-    if (this.autopilot?.isPaused()) return refuse("Autopilot is paused: nothing new starts.");
+    if (this.autonomy?.isPaused()) return refuse("Autonomy is paused: nothing new starts.");
     const state = await this.store.read(goal.id, goal.createdAt);
     const before = state.instances[key];
     if (!before) return refuse(`Instance ${key} not found.`);

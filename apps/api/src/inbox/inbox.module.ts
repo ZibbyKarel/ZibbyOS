@@ -56,7 +56,7 @@ export function resolveInboxStateFile(): string {
     InboxPrDiffService,
     InboxPrThreadsService,
     PrReplyRewriteService,
-    // todo-16 — the PR automation heartbeat. AutopilotService (automation tree), SystemConfigStore,
+    // todo-16 — the PR automation heartbeat. AutonomyService (automation tree), SystemConfigStore,
     // WatcherHealthRegistry and ActivityLogService are all @Global — no new import, no cycle.
     PrAutomationService,
   ],

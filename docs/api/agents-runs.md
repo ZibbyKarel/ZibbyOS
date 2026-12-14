@@ -279,3 +279,5 @@ The director process is launched with `--disallowedTools Write Edit MultiEdit No
 `goal_act`. The `Agent` tool is for research and analysis sub-agents only; the deny list is
 session-wide, so those sub-agents cannot edit files or run a shell either. Other runs are unchanged. Mid-run intents are evaluated like the orchestrator's (strictest union with the catalog); `rerun`
 resolves the agent through the same built-in lookup.
+
+<!-- 2026-12-14: reviewed after the autopilot → autonomy rename (code identifiers only); no change needed. -->

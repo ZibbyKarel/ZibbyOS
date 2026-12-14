@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApprovalAlreadyDecidedError, ApprovalNotFoundError } from "../approvals/approvals.errors";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { ApprovalsStorageService } from "../approvals/approvals.storage.service";
-import type { AutopilotService } from "../autopilot/autopilot.service";
+import type { AutonomyService } from "../autonomy/autonomy.service";
 import type { GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { dataDir } from "../shared/data-dir";
 import {
@@ -75,8 +75,8 @@ describe("ChatGateService", () => {
       getMentions: vi.fn(() => mentions),
       hasTurn: vi.fn(() => turnInFlight),
     } as unknown as ChatToolResultRegistry;
-    const autopilot = { isPaused: () => paused } as unknown as AutopilotService;
-    service = new ChatGateService(approvals, gates, registry, autopilot);
+    const autonomy = { isPaused: () => paused } as unknown as AutonomyService;
+    service = new ChatGateService(approvals, gates, registry, autonomy);
   });
 
   afterEach(async () => {

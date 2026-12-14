@@ -7,7 +7,7 @@ import { MakerRefSchema, VerifierSpecSchema } from "../loops/loop.schema";
 import { ProjectIdSchema } from "../projects/project.schema";
 import { DepartmentIdSchema } from "../departments/department.schema";
 import { TeamIdSchema } from "../teams/team.schema";
-import { AutopilotLocationSchema } from "../autopilot/autopilot.schema";
+import { AutonomyLocationSchema } from "../autonomy/autonomy.schema";
 
 /**
  * Metadata for one uploaded attachment. The bytes live on disk under the set's dir
@@ -946,8 +946,8 @@ export const ScheduledTaskSchema = z.object({
        * Server-written only; posting stays behind the same `pr-review` approval gate.
        */
       auto: z.literal(true).optional(),
-      /** Where the PR sits in the autopilot tree (its teams, or its company): the review's autopilot sign-off resolves here. */
-      autopilotAt: z.array(AutopilotLocationSchema).max(50).optional(),
+      /** Where the PR sits in the autonomy tree (its teams, or its company): the review's autonomy sign-off resolves here. */
+      autonomyAt: z.array(AutonomyLocationSchema).max(50).optional(),
     })
     .optional(),
   /**
@@ -1002,7 +1002,7 @@ export const ScheduledTaskSchema = z.object({
       head: z.string().min(1),
       base: z.string().min(1),
       headSha: z.string().min(1),
-      /** The PR author is the operator — autopilot may then push onto any head, not only `zibby/*`. */
+      /** The PR author is the operator — autonomy may then push onto any head, not only `zibby/*`. */
       ownPr: z.boolean().optional(),
       state: PrAddressCommentsStateSchema,
       report: z.string().optional(),
@@ -1052,8 +1052,8 @@ export const ScheduledTaskSchema = z.object({
        * push approval (Tier 3 — nobody clicked).
        */
       auto: z.literal(true).optional(),
-      /** Where the PR sits in the autopilot tree (its teams, or its company): the autopilot push/replies resolve here. */
-      autopilotAt: z.array(AutopilotLocationSchema).max(50).optional(),
+      /** Where the PR sits in the autonomy tree (its teams, or its company): the autonomy push/replies resolve here. */
+      autonomyAt: z.array(AutonomyLocationSchema).max(50).optional(),
     })
     .optional(),
   /**
@@ -1082,13 +1082,13 @@ export const ScheduledTaskSchema = z.object({
       /**
        * Started by the PR automation heartbeat (`autoFixCi`), not an operator click. Server-written
        * only. Such a run is never auto-pushed by the "click" rule: even `Fixed: all` parks the push
-       * approval, unless Autopilot is on (the `byAutopilot` path) and it is the operator's own PR.
+       * approval, unless Autonomy is on (the `byAutonomy` path) and it is the operator's own PR.
        */
       auto: z.literal(true).optional(),
       /** The `pr-ci-triage` task that led to this fix, when the heartbeat started it. */
       triageTaskId: z.string().optional(),
-      /** Where the PR sits in the autopilot tree: the fix's push approval resolves its level here. */
-      autopilotAt: z.array(AutopilotLocationSchema).max(50).optional(),
+      /** Where the PR sits in the autonomy tree: the fix's push approval resolves its level here. */
+      autonomyAt: z.array(AutonomyLocationSchema).max(50).optional(),
     })
     .optional(),
   /**
@@ -1100,7 +1100,7 @@ export const ScheduledTaskSchema = z.object({
    * Set on a `pr-ci-triage` task (the cheap read-only first step of the CI auto-fix). Server-written.
    * - `running` — the triage agent is working;
    * - `triaged` — the verdict was parsed, the heartbeat decides what follows;
-   * - `awaiting-approval` — a CI rerun waits for the operator (Autopilot off);
+   * - `awaiting-approval` — a CI rerun waits for the operator (Autonomy off);
    * - `rerun` — the failed GitHub Actions jobs were re-run;
    * - `fix-started` — handed to `pr-fix-ci` (`fixTaskId`);
    * - `parked` — the automation gave up and told the operator;
@@ -1125,8 +1125,8 @@ export const ScheduledTaskSchema = z.object({
       rerunAt: IsoDateTimeSchema.optional(),
       fixTaskId: z.string().optional(),
       note: z.string().optional(),
-      /** Where the PR sits in the autopilot tree: the rerun's Autopilot check resolves here. */
-      autopilotAt: z.array(AutopilotLocationSchema).max(50).optional(),
+      /** Where the PR sits in the autonomy tree: the rerun's Autonomy check resolves here. */
+      autonomyAt: z.array(AutonomyLocationSchema).max(50).optional(),
     })
     .optional(),
   /** Set once dispatched: the started agent-run / workflow-run id. */

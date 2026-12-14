@@ -2,7 +2,7 @@ import { composePrompt } from "../shared/text/compose-prompt";
 import { Injectable, type OnModuleInit, Optional } from "@nestjs/common";
 import type {
   AddressInboxPrCommentsInput,
-  AutopilotLocation,
+  AutonomyLocation,
   Integration,
   JiraConfig,
   OperatorThreadReply,
@@ -169,7 +169,7 @@ export class InboxAddressCommentsService implements OnModuleInit {
    */
   async start(
     input: AddressInboxPrCommentsInput,
-    opts: { auto?: boolean; autopilotAt?: AutopilotLocation[] } = {},
+    opts: { auto?: boolean; autonomyAt?: AutonomyLocation[] } = {},
   ): Promise<ReviewInboxPrResult> {
     const project = await this.projects.get(input.projectId); // ProjectNotFoundError → 404
     const link = await resolveGitHostLink(this.resolvedProjects, this.credentials, project);
@@ -237,7 +237,7 @@ export class InboxAddressCommentsService implements OnModuleInit {
       ownPr,
       state: "running",
       ...(opts.auto ? { auto: true as const } : {}),
-      ...(opts.autopilotAt ? { autopilotAt: opts.autopilotAt } : {}),
+      ...(opts.autonomyAt ? { autonomyAt: opts.autonomyAt } : {}),
     }));
     this.log?.info("pr address-comments task started", {
       taskId: result.task.id,

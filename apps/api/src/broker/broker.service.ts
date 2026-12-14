@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import type { ReceiptActor, ReceiptOrigin } from "@zibby/contracts";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { collisionResistantId } from "../shared/file-storage/file-utils";
 import { ReceiptLogService } from "./receipt-log.service";
 
@@ -14,7 +14,7 @@ export interface BrokerAction {
   /** `operator` = the operator acting in person (a token-guarded click); else ZIBBY. */
   actor: ReceiptActor;
   origin?: ReceiptOrigin;
-  /** The mandate it runs under (a goal id, an Autopilot place), when the caller knows it. */
+  /** The mandate it runs under (a goal id, an Autonomy place), when the caller knows it. */
   mandate?: string;
   /** How to take it back, when that is known before acting. */
   undo?: string;
@@ -49,7 +49,7 @@ export class BrokerService {
 
   constructor(
     private readonly receipts: ReceiptLogService,
-    private readonly autopilot: AutopilotService,
+    private readonly autonomy: AutonomyService,
   ) {}
 
   /**
@@ -64,7 +64,7 @@ export class BrokerService {
     const actionId = collisionResistantId("act");
     const base = { actionId, ...action };
 
-    if (action.actor !== "operator" && this.autopilot.isPaused()) {
+    if (action.actor !== "operator" && this.autonomy.isPaused()) {
       const reason = "ZIBBY is paused";
       await this.receipts
         .append({ ...base, phase: "refused", error: reason })

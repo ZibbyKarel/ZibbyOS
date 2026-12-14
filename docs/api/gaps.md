@@ -12,7 +12,7 @@ and drafts "I noticed X — automate it?" suggestions for the morning briefing.
 
 1. `detect()` reads 30 days of activity (`ActivityLogService.readRange`) and keeps the
    `task-created` entries with `refs.manual: true` — tasks the operator made by hand
-   (New Task dialog, composer, quick action). Tasks from autopilot, the PR inbox flows
+   (New Task dialog, composer, quick action). Tasks from autonomy, the PR inbox flows
    (review, address comments, rebase, fix-CI), automations, channels, the roadmap and
    retries carry no flag and never count: they already run without the operator.
 2. Each summary is normalised (lowercase, punctuation→space, collapsed, capped 80 chars)

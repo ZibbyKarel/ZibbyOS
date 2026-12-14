@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { IsoDateTimeSchema } from "../common.schema";
-import { AutomationLevelSchema } from "../autopilot/automation-level";
+import { AutomationLevelSchema } from "../autonomy/automation-level";
 
 /** Severity vocabulary of the Initiative engine (OSV `database_specific.severity`, lowercased). */
 export const InitiativeSeveritySchema = z.enum(["low", "moderate", "high", "critical"]);

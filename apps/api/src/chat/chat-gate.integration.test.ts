@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ApprovalsService } from "../approvals/approvals.service";
 import type { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsStorageService } from "../approvals/approvals.storage.service";
-import type { AutopilotService } from "../autopilot/autopilot.service";
+import type { AutonomyService } from "../autonomy/autonomy.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { PolicyStorageService } from "../gates/policy.storage.service";
@@ -32,7 +32,7 @@ const CONV = "conv_int";
 /**
  * The chat gate end to end on the server side: the real plugin classifier (`chatGateReason`)
  * feeds `ChatGateService.check`, judged by the real `GateEvaluatorService` over the real
- * `SYSTEM_RULES`, computed from a stub autopilot's actions (with `pushBranches.main = semi`,
+ * `SYSTEM_RULES`, computed from a stub autonomy's actions (with `pushBranches.main = semi`,
  * the migrated live `gr-push-main`). No evaluator fake.
  */
 describe("ChatGateService with the real gate evaluator and SYSTEM_RULES", () => {
@@ -50,7 +50,7 @@ describe("ChatGateService with the real gate evaluator and SYSTEM_RULES", () => 
     actions = { ...structuredClone(NO_ACTION_OVERRIDES), pushBranches: { main: "semi" } };
     catalog = new GateRulesStorageService({
       actions: () => actions,
-    } as unknown as AutopilotService);
+    } as unknown as AutonomyService);
     evaluator = new GateEvaluatorService(new PolicyStorageService(catalog));
     approvals = new ApprovalsService(new ApprovalsStorageService(path.join(dir, "approvals")));
     const registry = new ChatToolResultRegistry();

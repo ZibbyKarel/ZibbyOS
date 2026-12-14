@@ -81,7 +81,7 @@ No controller, no contract — purely a background daemon (Phase 9.2).
    `systemConfig.limitResumeTickMs` (default 60 s; `0` disables it, which is
    what tests do to drive `tick()` directly with a fake clock). It re-arms
    live on `systemConfig.onChange`.
-2. **Autopilot pause.** While `AutopilotService.isPaused()` the tick does nothing (no
+2. **Autonomy pause.** While `AutonomyService.isPaused()` the tick does nothing (no
    resume, park or fail), like the goal engine; due runs wait for the first tick after
    the operator resumes. An unreadable or invalid `autopilot.json` boots paused (fail
    closed).

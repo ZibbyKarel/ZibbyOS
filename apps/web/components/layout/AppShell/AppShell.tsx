@@ -40,8 +40,8 @@ import {
   ApprovalNotifier,
   ZibbyModeChange,
   ZibbyModeControl,
-  useAutopilotQuery,
-} from "../../../features/autopilot";
+  useAutonomyQuery,
+} from "../../../features/autonomy";
 import {
   PinPageDialog,
   SubnavPinButton,
@@ -296,9 +296,9 @@ function AppShellChrome({ children }: { children: ReactNode }) {
   const tShell = useTranslations("shell");
   const tNav = useTranslations("nav");
   const pathname = usePathname();
-  const { data: autopilot } = useAutopilotQuery();
+  const { data: autonomy } = useAutonomyQuery();
   const remote = useIsRemoteMode();
-  const paused = autopilot?.paused === true;
+  const paused = autonomy?.paused === true;
   const phone = useIsPhone();
   const searchParams = useSearchParams();
   const active = sectionForPath(pathname);

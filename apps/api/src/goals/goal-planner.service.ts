@@ -201,7 +201,7 @@ export function buildGoalPlanPrompt(ctx: GoalPlannerContext, input: GoalPlanProm
     `Decisions this month: ${ctx.decisionsThisMonth.month}: ${ctx.decisionsThisMonth.count}`,
     ...(goal.directional
       ? [
-          `Decisions (autoDecideGoals): ${ctx.autoDecide?.level ?? "unknown"}${ctx.autoDecide && ctx.autoDecide.reason !== "level" ? ` (limited: ${ctx.autoDecide.reason === "paused" ? "Autopilot is paused" : "the goal's ceiling is tier1"})` : ""}; cap ${goal.directional.maxDecisionsPerMonth} per month. You only propose: manual = the ranked report, semi = the operator approves, auto = the engine starts the top candidate while the cap allows, otherwise asks. Rank candidates best first; size is small only for work one delivery loop finishes.`,
+          `Decisions (autoDecideGoals): ${ctx.autoDecide?.level ?? "unknown"}${ctx.autoDecide && ctx.autoDecide.reason !== "level" ? ` (limited: ${ctx.autoDecide.reason === "paused" ? "Autonomy is paused" : "the goal's ceiling is tier1"})` : ""}; cap ${goal.directional.maxDecisionsPerMonth} per month. You only propose: manual = the ranked report, semi = the operator approves, auto = the engine starts the top candidate while the cap allows, otherwise asks. Rank candidates best first; size is small only for work one delivery loop finishes.`,
           `Checklist (tick an item with update-checklist only when you verified it): ${stripPlanTags(JSON.stringify(goal.directional.checklist))}`,
           ...(goal.directional.matrixNoteId
             ? [
@@ -237,7 +237,7 @@ export function buildGoalPlanPrompt(ctx: GoalPlannerContext, input: GoalPlanProm
     "- start-task, run-loop, pr-action and message carry an actionId: a short stable name for that piece",
     "  of work (letters, digits, . _ : -, max 64). Keep the same id when you restate the same",
     "  work in a later plan; the engine skips an id it already applied this cycle.",
-    "- A pr-action runs only where Autopilot starts that action on its own; elsewhere the",
+    "- A pr-action runs only where Autonomy starts that action on its own; elsewhere the",
     "  engine reports it as prepared for the operator. It must name the PR's projectId.",
     "- message asks a colleague for something, as the operator. Its text is the full, concrete",
     "  message (no placeholders) and mentions nobody but the recipient. Recipients are closed: a",

@@ -1,7 +1,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { Stack, TypingDots, ZibbyBubble, ZibbyOrb } from "@zibby/design-system";
 import type { ChatMessage as ChatMessageType, ChatToolEvent } from "@zibby/contracts";
-import { useModeOrbState } from "../../autopilot/useModeOrbState";
+import { useModeOrbState } from "../../autonomy/useModeOrbState";
 import { ChatMessage, type ChatMessageOrigin } from "./ChatMessage";
 
 export enum ChatTranscriptTestId {

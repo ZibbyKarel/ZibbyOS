@@ -11,7 +11,7 @@ import {
   type TaskTarget,
 } from "@zibby/contracts";
 import { z } from "zod";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { CanvasStore, CanvasStoreError, codeVersionOf } from "../canvas/canvas.store";
 import { registerDownloadTools } from "../downloads/download-mcp-tools";
 import { DownloadToolsService } from "../downloads/download-tools.service";
@@ -129,7 +129,7 @@ export class ChatMcpController {
     private readonly runWatches: ChatRunWatchService,
     private readonly chatSession: ChatSessionService,
     private readonly downloads: DownloadToolsService,
-    @Optional() private readonly autopilot?: AutopilotService,
+    @Optional() private readonly autonomy?: AutonomyService,
   ) {}
 
   @Post("api/chat/mcp")
@@ -838,20 +838,20 @@ export class ChatMcpController {
         this.toolResults.pushWidget(conversationId, { kind: "downloads", batchId }),
     });
 
-    // Phase 4 — anyone in the operator chat may switch autopilot OFF. There is
+    // Phase 4 — anyone in the operator chat may switch autonomy OFF. There is
     // deliberately no "on" tool: turning it on needs the operator token (the UI).
     server.registerTool(
       "autopilot_off",
       {
         description:
           "Pause ZIBBY: nothing new starts and nothing is sent until the operator resumes it. " +
-          "Call when the operator asks to stop autopilot or pause ZIBBY. There is no way to resume " +
+          "Call when the operator asks to stop autonomy or pause ZIBBY. There is no way to resume " +
           "from chat — tell the operator to use the dashboard switch for that.",
         inputSchema: {},
       },
       async () => {
-        if (!this.autopilot) return errorText("Autopilot is not available.");
-        const status = await this.autopilot.set({ paused: true }, "chat");
+        if (!this.autonomy) return errorText("Autonomy is not available.");
+        const status = await this.autonomy.set({ paused: true }, "chat");
         return text(
           `ZIBBY is paused. Pending approvals waiting for the operator: ${status.pendingApprovals}.`,
         );

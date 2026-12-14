@@ -59,7 +59,7 @@ import { MachineConfigModule } from "../machine/machine-config.module";
     SignalBusModule,
     SkillsModule,
     WorkspaceModule,
-    // Phase 4 — a leaf store: autopilot reads the run's task (pr-review gate sign-off).
+    // Phase 4 — a leaf store: autonomy reads the run's task (pr-review gate sign-off).
     ScheduledTasksStorageModule,
   ],
   // WorkflowRunsController is declared before WorkflowsController so its static

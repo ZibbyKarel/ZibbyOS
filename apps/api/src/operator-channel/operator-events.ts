@@ -134,7 +134,7 @@ export async function toOperatorEvent(
         });
       }
       const approval = await lookups.approval(refs.approvalId);
-      // Phase 4 — autopilot already decided it; its own `autopilot-action` reports it.
+      // Phase 4 — autonomy already decided it; its own `autopilot-action` reports it.
       if (approval?.decidedBy === "autopilot") return null;
       const target = refs.approvalId;
       if (refs.status === "pr-review") {

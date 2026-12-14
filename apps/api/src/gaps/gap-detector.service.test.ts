@@ -62,7 +62,7 @@ function makeService(
 }
 
 describe("GapDetectorService", () => {
-  it("ignores tasks not created by hand (autopilot, inbox flows, automations)", async () => {
+  it("ignores tasks not created by hand (autonomy, inbox flows, automations)", async () => {
     const { svc } = makeService([
       taskCreated("Address review comments: acme#1", 1, 1, false),
       taskCreated("Address review comments: acme#1", 2, 2, false),

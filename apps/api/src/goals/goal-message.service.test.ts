@@ -61,7 +61,7 @@ describe("GoalMessageService (the `message` action)", () => {
   };
   let slack: { userInfo: ReturnType<typeof vi.fn>; postMessage: ReturnType<typeof vi.fn> };
   let prThreads: { reviewers: ReturnType<typeof vi.fn>; comment: ReturnType<typeof vi.fn> };
-  let autopilot: {
+  let autonomy: {
     paused: boolean;
     level: "manual" | "semi" | "auto";
     /** `autoDecideGoals` ("starting and deciding goals"); `auto` unless a test says otherwise. */
@@ -81,12 +81,12 @@ describe("GoalMessageService (the `message` action)", () => {
       new GoalStateStore(dir),
       new GoalsStorageService(dir),
       {
-        isPaused: () => autopilot.paused,
+        isPaused: () => autonomy.paused,
         levelsAt: () => ({
-          autoCommunicate: autopilot.level,
-          autoDecideGoals: autopilot.goals ?? "auto",
+          autoCommunicate: autonomy.level,
+          autoDecideGoals: autonomy.goals ?? "auto",
         }),
-        levelsAnywhere: () => ({ autoDecideGoals: autopilot.goals ?? "auto" }),
+        levelsAnywhere: () => ({ autoDecideGoals: autonomy.goals ?? "auto" }),
       } as never,
       { get: (id: string) => projectGet(id) } as never,
       {
@@ -160,7 +160,7 @@ describe("GoalMessageService (the `message` action)", () => {
       reviewers: vi.fn(async () => ({ users: [{ login: "bob" }], teams: [] })),
       comment: vi.fn(async () => undefined),
     };
-    autopilot = { paused: false, level: "semi" };
+    autonomy = { paused: false, level: "semi" };
     projectGet = async (id) => ({ id });
     extraSources = [];
     prBucket = "mine";
@@ -213,7 +213,7 @@ describe("GoalMessageService (the `message` action)", () => {
   });
 
   it("auto: sends at once as a DM, records the reply ref, the nudge and the activity", async () => {
-    autopilot.level = "auto";
+    autonomy.level = "auto";
     await create();
     planOnce(slackMsg("ask-bob"));
     await engine.tick(NOW);
@@ -230,7 +230,7 @@ describe("GoalMessageService (the `message` action)", () => {
   });
 
   it("auto: the send goes through the broker as ZIBBY under the goal's mandate", async () => {
-    autopilot.level = "auto";
+    autonomy.level = "auto";
     await create();
     planOnce(slackMsg("ask-bob"));
     await engine.tick(NOW);
@@ -252,7 +252,7 @@ describe("GoalMessageService (the `message` action)", () => {
       },
     } as unknown as typeof broker;
     build();
-    autopilot.level = "auto";
+    autonomy.level = "auto";
     await create();
     planOnce(slackMsg("ask-bob"));
     await engine.tick(NOW);
@@ -261,8 +261,8 @@ describe("GoalMessageService (the `message` action)", () => {
   });
 
   it("autoCommunicate auto + known recipient sends even when autoDecideGoals is semi", async () => {
-    autopilot.level = "auto";
-    autopilot.goals = "semi";
+    autonomy.level = "auto";
+    autonomy.goals = "semi";
     await create();
     planOnce(slackMsg("ask-bob"));
     await engine.tick(NOW);
@@ -271,8 +271,8 @@ describe("GoalMessageService (the `message` action)", () => {
   });
 
   it("autoCommunicate semi asks even when autoDecideGoals is auto", async () => {
-    autopilot.level = "semi";
-    autopilot.goals = "auto";
+    autonomy.level = "semi";
+    autonomy.goals = "auto";
     await create();
     planOnce(slackMsg("ask-bob"));
     await engine.tick(NOW);
@@ -281,19 +281,19 @@ describe("GoalMessageService (the `message` action)", () => {
   });
 
   it("goalStartLevel resolves at the place and fails closed", async () => {
-    autopilot.goals = "semi";
+    autonomy.goals = "semi";
     expect(await messages.goalStartLevel("_")).toBe("semi");
     expect(await messages.goalStartLevel("p1")).toBe("semi");
     projectGet = async () => {
       throw new Error("unreadable");
     };
     expect(await messages.goalStartLevel("p1")).toBe("manual");
-    autopilot.goals = "bogus" as never;
+    autonomy.goals = "bogus" as never;
     expect(await messages.goalStartLevel("_")).toBe("manual");
   });
 
   it("auto + a workspace member the goal does not know: an approval, nothing sent", async () => {
-    autopilot.level = "auto";
+    autonomy.level = "auto";
     await create();
     planOnce({ ...slackMsg("ask-eve"), to: { kind: "slack-user", ref: "U999" } } as GoalAction);
     await engine.tick(NOW);
@@ -304,7 +304,7 @@ describe("GoalMessageService (the `message` action)", () => {
 
   /** Bob is messaged first (auto, known); then the replies facts carry `replyRef` from U777. */
   const replyFrom = async (replyRef: string) => {
-    autopilot.level = "auto";
+    autonomy.level = "auto";
     extraSources = [
       {
         name: "replies",
@@ -341,7 +341,7 @@ describe("GoalMessageService (the `message` action)", () => {
   });
 
   it("an id only inside remote text (reply or channel message) is not known: an approval", async () => {
-    autopilot.level = "auto";
+    autonomy.level = "auto";
     extraSources = [
       {
         name: "replies",
@@ -469,8 +469,8 @@ describe("GoalMessageService (the `message` action)", () => {
     expect((await state()).messages).toBeUndefined();
   });
 
-  it("paused Autopilot: an auto level still drafts an approval", async () => {
-    autopilot = { paused: true, level: "auto" };
+  it("paused Autonomy: an auto level still drafts an approval", async () => {
+    autonomy = { paused: true, level: "auto" };
     await create();
     planOnce(slackMsg("ask-bob"));
     await engine.tick(NOW);
@@ -480,7 +480,7 @@ describe("GoalMessageService (the `message` action)", () => {
   });
 
   it("tier1 ceiling + auto: the ceiling refuses it, nothing is sent or drafted", async () => {
-    autopilot.level = "auto";
+    autonomy.level = "auto";
     await create({ ceiling: "tier1" });
     planOnce(slackMsg("ask-bob"));
     await engine.tick(NOW);
@@ -489,7 +489,7 @@ describe("GoalMessageService (the `message` action)", () => {
   });
 
   it("the third message to one person in a cycle is a report, not a send", async () => {
-    autopilot.level = "auto";
+    autonomy.level = "auto";
     await create();
     planOnce(slackMsg("a1"), slackMsg("a2"), slackMsg("a3"));
     await engine.tick(NOW);
@@ -586,7 +586,7 @@ describe("GoalMessageService (the `message` action)", () => {
   });
 
   it("PR: comments mentioning a reviewer; a non-reviewer or a foreign @mention is refused", async () => {
-    autopilot.level = "auto";
+    autonomy.level = "auto";
     await create({ scope: { kind: "projects", projectIds: ["p1"] } });
     planOnce(
       prMsg("x1", "carol"),

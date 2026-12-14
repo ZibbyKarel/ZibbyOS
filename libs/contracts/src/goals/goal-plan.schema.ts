@@ -63,7 +63,7 @@ export const GoalActionSchema = z.discriminatedUnion("type", [
     text: z.string().min(1).max(8000),
     stepId: z.string().min(1).max(64).optional(),
   }),
-  /** A PR-inbox action with `auto: true`, only where the place's Autopilot level runs it. */
+  /** A PR-inbox action with `auto: true`, only where the place's Autonomy level runs it. */
   z.object({
     type: z.literal("pr-action"),
     actionId: GoalActionIdSchema,

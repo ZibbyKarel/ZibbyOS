@@ -97,7 +97,7 @@ export function GateRulesSection() {
             type="text"
             variant="secondary"
           >
-            {tk("autopilot.gov.gatesReadOnly")}
+            {tk("autonomy.gov.gatesReadOnly")}
           </Typography>
         </Row>
         <Button
@@ -106,7 +106,7 @@ export function GateRulesSection() {
           onClick={() => router.push("/governance/autonomy" as Route)}
           size="sm"
         >
-          {tk("autopilot.gov.gatesLink")}
+          {tk("autonomy.gov.gatesLink")}
         </Button>
       </Row>
       <LaneMatrix

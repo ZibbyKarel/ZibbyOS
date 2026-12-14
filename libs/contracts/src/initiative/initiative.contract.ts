@@ -5,7 +5,7 @@ const c = initContract();
 
 /**
  * Initiative engine I1 — a read-only watchlist. One read endpoint so the operator can see what it
- * does; there are no write endpoints (the watchlist is a vault note, the level is an Autopilot
+ * does; there are no write endpoints (the watchlist is a vault note, the level is an Autonomy
  * capability).
  */
 export const initiativeContract = c.router(

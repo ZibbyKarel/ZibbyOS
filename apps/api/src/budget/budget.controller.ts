@@ -10,7 +10,7 @@ import {
 import { ApprovalsService } from "../approvals/approvals.service";
 import { requireOperatorTokenIf } from "../approvals/operator-token.guard";
 import { OperatorTokenService } from "../approvals/operator-token.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import {
   ScheduledTaskNotFoundError,
   ScheduledTasksStorageService,
@@ -53,7 +53,7 @@ export class BudgetController {
     private readonly tokens: OperatorTokenService,
     private readonly tasks: ScheduledTasksStorageService,
     private readonly approvals: ApprovalsService,
-    private readonly autopilot: AutopilotService,
+    private readonly autonomy: AutonomyService,
     private readonly activity: ActivityLogService,
   ) {}
 
@@ -115,7 +115,7 @@ export class BudgetController {
 
   /** Why a release is refused (a plain sentence), or null when it may go ahead. */
   private releaseRefusal(task: ScheduledTask): string | null {
-    if (this.autopilot.isPaused())
+    if (this.autonomy.isPaused())
       return "ZIBBY is paused: nothing new starts, so a held task cannot be released.";
     if (task.status !== "held") return "This task is not held any more.";
     if (!task.approvalId) return "This held task has no spend-past-cap approval to release.";

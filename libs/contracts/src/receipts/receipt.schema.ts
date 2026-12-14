@@ -47,7 +47,7 @@ export const ReceiptSchema = z.object({
   summary: z.string(),
   actor: ReceiptActorSchema,
   origin: ReceiptOriginSchema.optional(),
-  /** The mandate the action ran under (a goal id, an Autopilot place), when known. */
+  /** The mandate the action ran under (a goal id, an Autonomy place), when known. */
   mandate: z.string().optional(),
   /** `failed` / `refused` only: why. */
   error: z.string().optional(),

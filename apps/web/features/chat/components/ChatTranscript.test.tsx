@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ChatTranscript } from "./ChatTranscript";
 
 let status: { paused: boolean; mode: string } = { paused: false, mode: "auto" };
-vi.mock("../../autopilot/queries", () => ({ useAutopilotQuery: () => ({ data: status }) }));
+vi.mock("../../autonomy/queries", () => ({ useAutonomyQuery: () => ({ data: status }) }));
 vi.mock("next-intl", () => ({
   useLocale: () => "en",
   useTranslations: () => (key: string) => key,

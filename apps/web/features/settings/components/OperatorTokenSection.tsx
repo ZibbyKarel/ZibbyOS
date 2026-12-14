@@ -22,7 +22,7 @@ export enum OperatorTokenSectionTestId {
 }
 
 /** What the operator token unlocks in this browser (guarded writes send it). */
-const USED_BY = ["approvals", "autopilot", "engine", "push"] as const;
+const USED_BY = ["approvals", "autonomy", "engine", "push"] as const;
 
 const META_KEY = "zibby.operatorToken.meta";
 

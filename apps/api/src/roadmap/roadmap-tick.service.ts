@@ -1,6 +1,6 @@
 import { Injectable, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import type { AutomationToggles } from "@zibby/contracts";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { WatcherHealthRegistry } from "../health/watcher-health.registry";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { ResolvedProjectService } from "../projects/resolved-project.service";
@@ -31,7 +31,7 @@ import { RoadmapStore } from "./roadmap.store";
  * opted in — dispatches implementation work onto its own branch. It never
  * merges, never pushes to a shared branch, never deploys: the PR is where it
  * stops, exactly as when the operator clicks Play. A dispatch here is a
- * Tier-1/2 act with the operator's standing consent (the Autopilot
+ * Tier-1/2 act with the operator's standing consent (the Autonomy
  * `autoImplement` toggle), not an autonomous commit to the outside world.
  *
  * Per-project AND per-step try/catch: one project's failure never blocks
@@ -59,7 +59,7 @@ export class RoadmapTickService
     private readonly watcherHealthRegistry: WatcherHealthRegistry,
     private readonly projects: ProjectsStorageService,
     private readonly resolvedProjects: ResolvedProjectService,
-    private readonly autopilot: AutopilotService,
+    private readonly autonomy: AutonomyService,
     logger: LoggerService,
   ) {
     super();
@@ -117,14 +117,14 @@ export class RoadmapTickService
   }
 
   /**
-   * The project's Autopilot automation toggles (project > team > company; all `false` while
-   * Autopilot is off). The team is the project's own `teamId`. The legacy `_config.json` /
+   * The project's Autonomy automation toggles (project > team > company; all `false` while
+   * Autonomy is off). The team is the project's own `teamId`. The legacy `_config.json` /
    * `roadmapDefaults` are not read.
    */
   private async effectiveConfig(projectId: string): Promise<AutomationToggles> {
     const project = await this.projects.get(projectId).catch(() => null);
     const company = project ? await this.resolvedProjects.resolveCompany(project) : undefined;
-    return this.autopilot.automationFor({
+    return this.autonomy.automationFor({
       companyId: company?.id,
       ...(project?.teamId ? { teamId: project.teamId } : {}),
       projectId,

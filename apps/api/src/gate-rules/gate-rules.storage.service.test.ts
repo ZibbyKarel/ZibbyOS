@@ -8,7 +8,7 @@ import {
   SYSTEM_RULES,
 } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { AutopilotService } from "../autopilot/autopilot.service";
+import type { AutonomyService } from "../autonomy/autonomy.service";
 import { GateRulesStorageService } from "./gate-rules.storage.service";
 
 describe("GateRulesStorageService", () => {
@@ -36,7 +36,7 @@ describe("GateRulesStorageService", () => {
   describe("computed from the autonomy actions", () => {
     let actions: AutonomyActions;
     const withActions = () =>
-      new GateRulesStorageService({ actions: () => actions } as unknown as AutopilotService);
+      new GateRulesStorageService({ actions: () => actions } as unknown as AutonomyService);
     beforeEach(() => {
       actions = structuredClone(NO_ACTION_OVERRIDES);
     });

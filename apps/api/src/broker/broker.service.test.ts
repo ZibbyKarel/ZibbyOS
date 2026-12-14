@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AutopilotService } from "../autopilot/autopilot.service";
+import type { AutonomyService } from "../autonomy/autonomy.service";
 import { type BrokerAction, BrokerRefusedError, BrokerService } from "./broker.service";
 import { ReceiptLogService } from "./receipt-log.service";
 
@@ -23,7 +23,7 @@ describe("ReceiptLogService + BrokerService", () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "receipts-"));
     receipts = new ReceiptLogService(dir);
     paused = false;
-    broker = new BrokerService(receipts, { isPaused: () => paused } as AutopilotService);
+    broker = new BrokerService(receipts, { isPaused: () => paused } as AutonomyService);
   });
   afterEach(() => fs.rm(dir, { recursive: true, force: true }));
 

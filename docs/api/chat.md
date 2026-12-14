@@ -150,7 +150,7 @@ claude -p <msg> [--resume <sid>] \
   it is also on `--allowedTools`, so it runs without a prompt. ZIBBY chat is a conversational butler,
   not a coding agent — it may only act through the `zibby` MCP tools
   (`create_task` delegates the work to a workflow; `autopilot_off` pauses ZIBBY, see
-  [autopilot.md](./autopilot.md) — there is no tool that resumes it). Without this, the model tries
+  [autonomy.md](./autonomy.md) — there is no tool that resumes it). Without this, the model tries
   to build the app itself via Bash/Write instead of dispatching. (Verified with a
   live eval.) It is a denylist rather than `--tools ""` because a `--tools` value
   also dropped the operator's claude.ai connectors (verified 2026-10-26, not re-checked
@@ -288,7 +288,7 @@ of every pid file whose API is gone and whose command line still reads `opencode
     `ChatGateService.check` answers:
   - **deny** (no card, no approval record, no Slack ping): no turn in flight for the
     `conversationId` (checked first, so a forged check creates nothing), hash mismatch,
-    autopilot paused, an unclassified or gate-denied action anywhere in the chain (merge,
+    autonomy paused, an unclassified or gate-denied action anywhere in the chain (merge,
     deploy, ...), a command over 20,000 characters, or a call that names a protected dir
     (`protectedDirs()`): the ZibbyOS data dir (gate rules, policy, approvals) and the recipes
     root (`resolveRecipesRoot()`: agents, workflows, skills, hooks, MCP server config), so a
@@ -316,7 +316,7 @@ of every pid file whose API is gone and whose command line still reads `opencode
     move / force push / deploy / merge / `shell.opaque`, else `medium`; summary
     "Actions: a, b"; `detail` keeps the FULL raw command, prefixed `cd <workdir> &&` when the
     call sets a workdir) and pushes the `{kind:"approval", approvalId}` widget into the chat.
-    Autopilot never auto-approves it. A high-risk card approves with a hold, and says so
+    Autonomy never auto-approves it. A high-risk card approves with a hold, and says so
     next to the button ("Hold to approve"); a failed decision (e.g. a 409 because it already
     expired) shows an error and the card refetches either way.
     While pending the plugin polls `GET /api/chat/gate/:approvalId` every 1 s and holds the

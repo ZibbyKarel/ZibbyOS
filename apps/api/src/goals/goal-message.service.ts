@@ -3,7 +3,7 @@ import {
   type Approval,
   type AutomationLevel,
   AutomationLevelSchema,
-  type AutopilotLocation,
+  type AutonomyLocation,
   type Goal,
   type GoalAction,
   type GoalMessage,
@@ -16,7 +16,7 @@ import {
 } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService, type ResumableRunner } from "../approvals/approvals.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { BrokerService } from "../broker/broker.service";
 import { AdapterRegistry } from "../channels/adapters/adapter-registry";
 import { InboxPrThreadsService } from "../inbox/inbox-pr-threads.service";
@@ -44,7 +44,7 @@ type Target = GoalMessage["target"];
 
 /** Anti-nagging: messages per person per goal cycle (sent + pending drafts). */
 export const MESSAGES_PER_PERSON = 2;
-/** The effective `autoCommunicate` the planner is told: `paused` = Autopilot paused. */
+/** The effective `autoCommunicate` the planner is told: `paused` = Autonomy paused. */
 export type CommunicationLevel = "manual" | "semi" | "auto" | "paused";
 
 const SLACK_USER_ID = /^[UW][A-Z0-9]{2,}$/;
@@ -79,7 +79,7 @@ const PERMANENT_SLACK =
  *   with `wakeAt` and NOT recorded as applied (re-planned then); at most
  *   {@link MESSAGES_PER_PERSON} per person per cycle, pending drafts included, else a report.
  * - **Tier:** sent at once (act, then report) only when `autoCommunicate` is `auto` at the
- *   instance's place, the goal pass runs at `auto` ("starting and deciding goals"), Autopilot is
+ *   instance's place, the goal pass runs at `auto` ("starting and deciding goals"), Autonomy is
  *   not paused, and the recipient is known to the goal (a PR
  *   author/reviewer, or a Slack id named in the goal definition or in this instance's own
  *   facts); otherwise a `goal-message` approval. The goal's ceiling (tier2, checked by the
@@ -98,7 +98,7 @@ export class GoalMessageService implements OnModuleInit, ResumableRunner, GoalFa
     private readonly approvals: ApprovalsService,
     private readonly store: GoalStateStore,
     private readonly goals: GoalsStorageService,
-    private readonly autopilot: AutopilotService,
+    private readonly autonomy: AutonomyService,
     private readonly projects: ProjectsStorageService,
     private readonly resolvedProjects: ResolvedProjectService,
     private readonly integrations: IntegrationsStorageService,
@@ -120,8 +120,8 @@ export class GoalMessageService implements OnModuleInit, ResumableRunner, GoalFa
 
   /** The effective `autoCommunicate` at the instance's place (`_` → global). */
   async communicationLevel(goal: Goal, instanceKey: string): Promise<CommunicationLevel> {
-    if (this.autopilot.isPaused()) return "paused";
-    return this.autopilot.levelsAt(await this.placeOf(instanceKey)).autoCommunicate;
+    if (this.autonomy.isPaused()) return "paused";
+    return this.autonomy.levelsAt(await this.placeOf(instanceKey)).autoCommunicate;
   }
 
   /**
@@ -133,18 +133,18 @@ export class GoalMessageService implements OnModuleInit, ResumableRunner, GoalFa
       // `placeOf` falls back to no place (manual) for an unreadable project: no borrowed autonomy.
       // A goal without a project has no place: it may act as far as any table cell allows.
       if (instanceKey === "_") {
-        return AutomationLevelSchema.parse(this.autopilot.levelsAnywhere().autoDecideGoals);
+        return AutomationLevelSchema.parse(this.autonomy.levelsAnywhere().autoDecideGoals);
       }
       await this.projects.get(instanceKey);
       const at = await this.placeOf(instanceKey);
-      return AutomationLevelSchema.parse(this.autopilot.levelsAt(at).autoDecideGoals);
+      return AutomationLevelSchema.parse(this.autonomy.levelsAt(at).autoDecideGoals);
     } catch {
       return "manual";
     }
   }
 
-  /** The Autopilot place of an instance (`_` → global), with the project's own team. */
-  async placeOf(instanceKey: string): Promise<AutopilotLocation> {
+  /** The Autonomy place of an instance (`_` → global), with the project's own team. */
+  async placeOf(instanceKey: string): Promise<AutonomyLocation> {
     if (instanceKey === "_") return {};
     const project = await this.projects.get(instanceKey).catch(() => null);
     return prLocationOf(
@@ -515,7 +515,7 @@ export class GoalMessageService implements OnModuleInit, ResumableRunner, GoalFa
       await this.note(goal, cycle, instance, text, "report");
       return this.report(goal, instance, text, "report");
     }
-    // A click on the approval card is the operator; an autopilot approval is ZIBBY.
+    // A click on the approval card is the operator; an autonomy approval is ZIBBY.
     const sent = await this.deliver(
       goal,
       message,

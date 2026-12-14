@@ -30,7 +30,7 @@ import { QueryLoading } from "../../../../components/LoadingState/QueryLoading";
 import { useNow } from "../../../../hooks/useNow";
 import { clockTime } from "../../../../utils/time";
 import { useApprovalsQuery } from "../../../approvals";
-import { TierLevelLabel } from "../../../autopilot/components/TierLevelLabel";
+import { TierLevelLabel } from "../../../autonomy/components/TierLevelLabel";
 import { dayLabel, mentionGlyph } from "../../../bridge/widgets/MentionsWidget";
 import { useChannelItemsQuery } from "../../../integrations/queries";
 

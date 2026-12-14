@@ -49,7 +49,7 @@ export const API_MODULE_DOC_MAP = {
   limits: "docs/api/limits.md",
   "operator-channel": "docs/api/operator-channel.md",
   "web-push": "docs/api/web-push.md",
-  autopilot: "docs/api/autopilot.md",
+  autonomy: "docs/api/autonomy.md",
   "ai-providers": "docs/api/ai-providers.md",
   arch: "docs/api/departments.md",
   inbox: "docs/api/inbox.md",

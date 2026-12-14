@@ -7,7 +7,7 @@ import type { TaskTarget } from "@zibby/contracts";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { CanvasStore, CanvasStoreError } from "../canvas/canvas.store";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { DownloadToolsService } from "../downloads/download-tools.service";
 import { ChatFilesService } from "../files/chat-files.service";
 import { ChatMcpAuthGuard } from "./chat-mcp-auth.guard";
@@ -29,7 +29,7 @@ const proposeRename = vi.fn();
 const proposeOpenMaps = vi.fn();
 const proposeOpenFolder = vi.fn();
 const capturePersonalNote = vi.fn<() => Promise<string>>();
-const autopilotSet = vi.fn();
+const autonomySet = vi.fn();
 const canvasPublish = vi.fn();
 const canvasSetParams = vi.fn();
 const canvasGet = vi.fn();
@@ -73,7 +73,7 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
           provide: SelfApiExecutor,
           useValue: { list: selfApiList, describe: selfApiDescribe, call: selfApiCall },
         },
-        { provide: AutopilotService, useValue: { set: autopilotSet } },
+        { provide: AutonomyService, useValue: { set: autonomySet } },
         {
           provide: CanvasStore,
           useValue: {
@@ -272,7 +272,7 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
   });
 
   it("Phase 4: autopilot_off pauses ZIBBY as `chat`; there is no on tool", async () => {
-    autopilotSet.mockResolvedValue({ paused: true, pendingApprovals: 2 });
+    autonomySet.mockResolvedValue({ paused: true, pendingApprovals: 2 });
     const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/api/chat/mcp`), {
       requestInit: { headers: { Authorization: `Bearer ${auth.bearerToken}` } },
     });
@@ -285,7 +285,7 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
     const result = await client.callTool({ name: "autopilot_off", arguments: {} });
     const content = (result as { content: Array<{ type: "text"; text: string }> }).content;
     expect(content[0]?.text).toContain("2");
-    expect(autopilotSet).toHaveBeenCalledWith({ paused: true }, "chat");
+    expect(autonomySet).toHaveBeenCalledWith({ paused: true }, "chat");
     await client.close();
   });
 

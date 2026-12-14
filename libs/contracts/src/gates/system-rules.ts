@@ -22,7 +22,7 @@ const notify = (action: string, name: string, desc: string): GlobalGateRule => (
  * from the autonomy actions (`AUTONOMY_ACTIONS`, `ACTION_OF_RULE`): the gate-rules storage
  * computes each one's decision from its action's level at the intent's place on every read,
  * and they are never stored, edited or deleted as rules. The `decision` below is only the
- * fallback when no autopilot is injected (bare unit tests); it matches the built-in action
+ * fallback when no autonomy is injected (bare unit tests); it matches the built-in action
  * defaults except `pr.merge` (deny here, Manual there: the same decision) and the `notify`
  * entries (`allow` at Auto: both proceed and record). The `floor-` ids are kept stable:
  * approvals and the activity feed reference them.

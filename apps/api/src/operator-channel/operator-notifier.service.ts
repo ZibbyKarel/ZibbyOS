@@ -8,7 +8,7 @@ import type {
 } from "@zibby/contracts";
 import type { Subscription } from "rxjs";
 import { ActivityEventsService } from "../activity/activity-events.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import {
   type MessageRef,
@@ -55,7 +55,7 @@ export function inQuietHours(q: QuietHours | undefined, now: Date): boolean {
  * every existing emit point already feeds), maps each entry via
  * {@link toOperatorEvent} (unmapped = Tier-1 = never sent), then:
  *
- * 0. **autopilot** — with autopilot off nothing is pushed, except into a thread the
+ * 0. **autonomy** — with autonomy off nothing is pushed, except into a thread the
  *    operator already has open (a task started or announced on Slack); listening is
  *    unaffected;
  * 1. **toggle** — the kind must be in `notify.events`, the channel `enabled`;
@@ -96,7 +96,7 @@ export class OperatorNotifier implements OnModuleInit, OnModuleDestroy {
     private readonly channel: OperatorChannelService,
     @Inject(OPERATOR_EVENT_LOOKUPS) private readonly lookups: OperatorEventLookups,
     logger: LoggerService,
-    private readonly autopilot: AutopilotService,
+    private readonly autonomy: AutonomyService,
   ) {
     this.log = logger.child(OperatorNotifier.name);
   }
@@ -137,12 +137,12 @@ export class OperatorNotifier implements OnModuleInit, OnModuleDestroy {
       if (!settings.enabled) return;
       const event = await toOperatorEvent(entry, this.lookups);
       if (!event) return;
-      // A merge under a merge grant is always told: no toggle and no Autopilot state hides it.
+      // A merge under a merge grant is always told: no toggle and no Autonomy state hides it.
       const always = entry.kind === "goal-merged";
       if (!always && !settings.notify.events.includes(event.kind)) return;
       if (
         !always &&
-        !this.autopilot.isOn() &&
+        !this.autonomy.isOn() &&
         !(event.taskId && (await this.store.threads.forTask(event.taskId)))
       )
         return;

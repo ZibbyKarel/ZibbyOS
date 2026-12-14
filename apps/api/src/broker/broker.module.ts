@@ -10,7 +10,7 @@ export function resolveReceiptsDir(): string {
 }
 
 /**
- * The broker and its receipt log. `@Global` like the activity log and Autopilot (whose
+ * The broker and its receipt log. `@Global` like the activity log and Autonomy (whose
  * pause it reads): every module with an outside effect injects {@link BrokerService}, and
  * it imports nothing back.
  */

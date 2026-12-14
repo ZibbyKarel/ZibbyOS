@@ -15,7 +15,7 @@ export enum RadioCardTestId {
   Hint = "radio-card-hint",
 }
 
-/** Tint of the checked card: `neutral` ink, `violet` (work/think), `amber` (the autopilot colour). */
+/** Tint of the checked card: `neutral` ink, `violet` (work/think), `amber` (the autonomy colour). */
 export type RadioCardTone = "neutral" | "violet" | "amber";
 
 export interface RadioCardGroupProps {

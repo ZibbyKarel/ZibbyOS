@@ -3,7 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { NO_ACTION_OVERRIDES } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { AutopilotService } from "../autopilot/autopilot.service";
+import type { AutonomyService } from "../autonomy/autonomy.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
 import { PolicyStorageService } from "./policy.storage.service";
 
@@ -40,7 +40,7 @@ describe("PolicyStorageService", () => {
   it("passes the place through to the computed system rules", async () => {
     const actions = { ...structuredClone(NO_ACTION_OVERRIDES), projects: { p: { push: "auto" } } };
     const policy = new PolicyStorageService(
-      new GateRulesStorageService({ actions: () => actions } as unknown as AutopilotService),
+      new GateRulesStorageService({ actions: () => actions } as unknown as AutonomyService),
     );
     expect(decisionFor(await policy.floor(), "floor-git.push")).toBe("ask");
     expect(decisionFor(await policy.floor({ projectId: "p" }), "floor-git.push")).toBe("allow");

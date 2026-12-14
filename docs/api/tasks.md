@@ -153,8 +153,8 @@ error outcome (a run that ends while the task is still `approved`, i.e. the `del
 `docs/api/inbox.md`). `auto: true` (todo-16, server-written by `PrAutomationService` only) marks
 a heartbeat-started run: its push is never approved on the spot, even after `Addressed: all`.
 `prReview.auto: true` marks a heartbeat-started review the same way (posting is gated as always).
-A heartbeat-started review or address-comments task also carries `autopilotAt`: the PR's places in
-the autopilot tree (one `{ companyId, teamId, projectId }` per team, or just the company and project) where autopilot
+A heartbeat-started review or address-comments task also carries `autonomyAt`: the PR's places in
+the autonomy tree (one `{ companyId, teamId, projectId }` per team, or just the company and project) where autonomy
 resolves its approvals (`docs/api/autopilot.md`; an empty place has no cell and is always `manual`).
 
 **`prFixCi`** ("Fix CI") mirrors `prAddressComments` without replies: stamped by
@@ -545,7 +545,7 @@ Before every dispatch (immediate or from the scheduler):
 3. Over the cap → the task moves to the **held** state:
    - A `task`-kind `Approval` is created with `action: "spend-past-cap"`. The hold is
      recorded against the gate floor at the task's project, resolved through
-     `AutopilotService.actionAt` (company › team › project, including a team's company),
+     `AutonomyService.actionAt` (company › team › project, including a team's company),
      so the record carries the same decision the autonomy page shows for that project
    - The operator approves it via the generic approvals surface
      (`POST /api/approvals/:id/approve` — see [approvals.md](./approvals.md)), which

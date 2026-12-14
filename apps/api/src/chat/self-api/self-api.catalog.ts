@@ -221,8 +221,8 @@ const DENIED_ROUTERS = new Set([
   "mandate",
   "budget",
   "approvals",
-  // Phase 4 — autopilot ON is operator-token only; OFF has its own chat tool.
-  "autopilot",
+  // Phase 4 — autonomy ON is operator-token only; OFF has its own chat tool.
+  "autonomy",
   "self",
   "selfKnowledge",
   "mcpServers",

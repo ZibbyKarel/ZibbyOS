@@ -20,7 +20,7 @@ import { RateLimitedError } from "./operator-channel.port";
 import { OperatorChannelService } from "./operator-channel.service";
 import { OperatorChannelStore } from "./operator-channel.store";
 import type { OperatorEventLookups } from "./operator-events";
-import type { AutopilotService } from "../autopilot/autopilot.service";
+import type { AutonomyService } from "../autonomy/autonomy.service";
 import { OperatorNotifier, inQuietHours } from "./operator-notifier.service";
 import { SlackOperatorChannel } from "./slack-operator-channel";
 
@@ -115,14 +115,14 @@ interface Harness {
 let dir: string;
 
 beforeEach(async () => {
-  autopilotOn = true;
+  autonomyOn = true;
   dir = await fs.mkdtemp(path.join(os.tmpdir(), "operator-notifier-"));
 });
 afterEach(async () => {
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-let autopilotOn = true;
+let autonomyOn = true;
 
 async function harness(settings: OperatorChannelSettingsInput = {}): Promise<Harness> {
   const store = new OperatorChannelStore(dir);
@@ -154,7 +154,7 @@ async function harness(settings: OperatorChannelSettingsInput = {}): Promise<Har
     service,
     lookups,
     logger,
-    { isOn: () => autopilotOn } as unknown as AutopilotService,
+    { isOn: () => autonomyOn } as unknown as AutonomyService,
   );
   notifier.coalesceMs = 0;
   notifier.minIntervalMs = 0;
@@ -181,7 +181,7 @@ describe("OperatorNotifier — mapping", () => {
     expect(logged).toMatchObject({ kind, status: "sent" });
   });
 
-  it("an autopilot on/off switch is not pushed to the channel", async () => {
+  it("an autonomy on/off switch is not pushed to the channel", async () => {
     const h = await harness();
     await feed(h, entry("autopilot-changed", { status: "full", decision: "operator" }));
     await feed(h, entry("autopilot-changed", { status: "off", decision: "chat" }));
@@ -218,7 +218,7 @@ describe("OperatorNotifier — mapping", () => {
       entry("workflow-parked", { runRef: "wr-gate", status: "parked" }),
       // a PR-review task's outcome reports through its approval
       entry("task-outcome", { taskId: "t-review", status: "done" }),
-      // Phase 4 — an approval autopilot decided reports as autopilot-action, not "waiting"
+      // Phase 4 — an approval autonomy decided reports as autopilot-action, not "waiting"
       entry("approval-requested", { approvalId: "ap-auto", action: "ship", status: "channel" }),
     );
     expect(h.service.fake.sent).toHaveLength(0);
@@ -334,10 +334,10 @@ describe("OperatorNotifier — thread bindings (Phase 3)", () => {
   });
 });
 
-describe("OperatorNotifier — autopilot gate", () => {
-  it("a merge under a grant is delivered even with goal kinds toggled off and Autopilot off", async () => {
+describe("OperatorNotifier — autonomy gate", () => {
+  it("a merge under a grant is delivered even with goal kinds toggled off and Autonomy off", async () => {
     const h = await harness({ notify: { events: ["ci-red"] } });
-    autopilotOn = false;
+    autonomyOn = false;
     await feed(h, entry("goal-done", { goalId: "g", itemId: "p1" }));
     expect(h.service.fake.sent).toHaveLength(0);
     await feed(h, entry("goal-merged", { goalId: "g", itemId: "p1" }));
@@ -349,19 +349,19 @@ describe("OperatorNotifier — autopilot gate", () => {
     });
   });
 
-  it("autopilot off: nothing is pushed", async () => {
+  it("autonomy off: nothing is pushed", async () => {
     const h = await harness();
-    autopilotOn = false;
+    autonomyOn = false;
     await feed(h, MAPPED[0]![1]);
     expect(h.service.fake.sent).toHaveLength(0);
   });
 
-  it("autopilot off: a task with an open Slack thread is still answered there", async () => {
+  it("autonomy off: a task with an open Slack thread is still answered there", async () => {
     const h = await harness();
     await feed(h, MAPPED[0]![1]);
     const parent = h.service.fake.sent[0]!.ref;
     await h.store.threads.addFollowUp(parent.channel, parent.ts, "t-plain");
-    autopilotOn = false;
+    autonomyOn = false;
     await feed(h, MAPPED[1]![1]);
     expect(h.service.fake.sent[1]?.notification).toMatchObject({ threadTs: parent.ts });
   });

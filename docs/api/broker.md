@@ -3,7 +3,7 @@
 The broker is the one door an action with an outside effect goes through (North Star
 chapter 11). `BrokerService.perform(action, act)` in `apps/api/src/broker/` does three things:
 
-1. **Pause.** While ZIBBY is paused (`AutopilotService.isPaused()`), an action whose `actor`
+1. **Pause.** While ZIBBY is paused (`AutonomyService.isPaused()`), an action whose `actor`
    is `zibby` is refused: a `refused` receipt is written, `BrokerRefusedError` is thrown and
    `act` never runs. An action with `actor: "operator"` (the operator acting in person, behind
    the operator token) is not stopped by the pause.
@@ -24,13 +24,13 @@ in its callers.
 | `pr.open`      | `WorkspaceService.openPr` (push + `gh pr create` / `glab mr create`)                                            | `zibby`                                                                                                                        |
 | `git.push`     | `WorkspaceService.pushRebased` (force-with-lease), `WorkspaceService.pushFastForward`                           | `zibby`                                                                                                                        |
 | `pr.merge`     | `ProjectPrService.merge` (GitHub and GitLab)                                                                    | caller's `actor`: goal merge grant `zibby` (mandate `goal:<id>`); the projects merge route `operator` (operator-token guarded) |
-| `message.send` | `ChannelTriageFlowService.sendReply`                                                                            | auto-reply `zibby`; send after an approval click `operator` (an Autopilot approval is `zibby`)                                 |
-| `message.send` | `GoalMessageService.send` (Slack DM)                                                                            | goal auto-send `zibby`; send after an approval click `operator` (Autopilot approval `zibby`)                                   |
+| `message.send` | `ChannelTriageFlowService.sendReply`                                                                            | auto-reply `zibby`; send after an approval click `operator` (an Autonomy approval is `zibby`)                                  |
+| `message.send` | `GoalMessageService.send` (Slack DM)                                                                            | goal auto-send `zibby`; send after an approval click `operator` (Autonomy approval `zibby`)                                    |
 | `pr.comment`   | `InboxPrThreadsService.comment` (goal PR message)                                                               | `zibby` (goal mandate), or the caller's actor                                                                                  |
 | `pr.comment`   | `InboxPrThreadsService.reply` / `requestReview` (operator click, token guarded)                                 | `operator`                                                                                                                     |
-| `pr.comment`   | `InboxAddressCommentsService.postFollowUp` (replies, resolves, description, review requests; GitHub and GitLab) | `operator` after an approval click, `zibby` after an Autopilot approval or via the gate path                                   |
+| `pr.comment`   | `InboxAddressCommentsService.postFollowUp` (replies, resolves, description, review requests; GitHub and GitLab) | `operator` after an approval click, `zibby` after an Autonomy approval or via the gate path                                    |
 | `pr.review`    | `InboxPrThreadsService.submitReview` (operator click)                                                           | `operator`                                                                                                                     |
-| `pr.review`    | `InboxReviewService.post` (approved ZIBBY review)                                                               | `operator` after an approval click, `zibby` after an Autopilot approval                                                        |
+| `pr.review`    | `InboxReviewService.post` (approved ZIBBY review)                                                               | `operator` after an approval click, `zibby` after an Autonomy approval                                                         |
 
 `BrokerRefusedError` means nothing was done; callers that soft-fail today (`openPr`) end as
 "nothing pushed", the others surface it as their usual failure note.

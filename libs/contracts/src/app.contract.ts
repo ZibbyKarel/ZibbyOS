@@ -37,7 +37,7 @@ import { departmentsContract } from "./departments/departments.contract";
 import { notificationsContract } from "./notifications/notifications.contract";
 import { operatorChannelContract } from "./operator-channel/operator-channel.contract";
 import { webPushContract } from "./web-push/web-push.contract";
-import { autopilotContract } from "./autopilot/autopilot.contract";
+import { autonomyContract } from "./autonomy/autonomy.contract";
 import { initiativeContract } from "./initiative/initiative.contract";
 import { selfContract } from "./self/self.contract";
 import { selfKnowledgeContract } from "./self-knowledge/self-knowledge.contract";
@@ -118,7 +118,7 @@ const appRoutes: AppContract = {
   notifications: notificationsContract,
   operatorChannel: operatorChannelContract,
   webPush: webPushContract,
-  autopilot: autopilotContract,
+  autonomy: autonomyContract,
   initiative: initiativeContract,
   self: selfContract,
   selfKnowledge: selfKnowledgeContract,

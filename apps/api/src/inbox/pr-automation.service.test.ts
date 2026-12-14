@@ -9,7 +9,7 @@ import {
   type SystemConfig,
 } from "@zibby/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { fakeSystemConfigStore } from "../system/system-config.fixture";
 import { ReviewOutOfScopeError } from "./inbox-review.service";
 import { PR_AUTOMATION_MAX_STARTS_PER_TICK, PrAutomationService } from "./pr-automation.service";
@@ -110,18 +110,18 @@ describe("PrAutomationService (todo-16)", () => {
   let companyTree: Record<string, Partial<AutomationToggles>>;
   let companyByProject: Record<string, Company>;
   let company: Company | undefined;
-  let autopilotOn: boolean;
+  let autonomyOn: boolean;
   let inbox: { listPrs: ReturnType<typeof vi.fn> };
   let review: { start: ReturnType<typeof vi.fn>; listPrFiles: ReturnType<typeof vi.fn> };
   let address: { start: ReturnType<typeof vi.fn> };
   let activity: { record: ReturnType<typeof vi.fn> };
   let taskCounter: number;
 
-  const autopilot = {
+  const autonomy = {
     automationFor: ({ companyId, teamId }: { companyId?: string; teamId?: string }) => {
       if (teamId === "broken") throw new Error("unsafe id");
       const off = { autoImplement: false, autoReview: false, autoAddressComments: false };
-      if (!autopilotOn) return off;
+      if (!autonomyOn) return off;
       return {
         ...off,
         ...(companyId ? companyTree[companyId] : {}),
@@ -130,7 +130,7 @@ describe("PrAutomationService (todo-16)", () => {
     },
   };
 
-  const make = (sys: Partial<SystemConfig> = {}, ap: unknown = autopilot) =>
+  const make = (sys: Partial<SystemConfig> = {}, ap: unknown = autonomy) =>
     new PrAutomationService(
       inbox as never,
       review as never,
@@ -159,7 +159,7 @@ describe("PrAutomationService (todo-16)", () => {
     company = undefined;
     companyTree = {};
     companyByProject = {};
-    autopilotOn = true;
+    autonomyOn = true;
     taskCounter = 0;
     inbox = { listPrs: vi.fn(async () => ({ prs, errors: [] })) };
     review = {
@@ -170,13 +170,13 @@ describe("PrAutomationService (todo-16)", () => {
     activity = { record: vi.fn(async () => {}) };
   });
 
-  describe("project layer (real AutopilotService)", () => {
-    const realAutopilot = async (
+  describe("project layer (real AutonomyService)", () => {
+    const realAutonomy = async (
       teams: Record<string, { autoReview: "manual" | "semi" | "auto" }>,
       projects: Record<string, { autoReview: "manual" | "semi" | "auto" }>,
     ) => {
       const dir = await fs.mkdtemp(path.join(os.tmpdir(), "pr-auto-project-"));
-      const svc = new AutopilotService(dir);
+      const svc = new AutonomyService(dir);
       await svc.onModuleInit();
       await svc.set(
         {
@@ -195,7 +195,7 @@ describe("PrAutomationService (todo-16)", () => {
     it("a project manual beats a team auto at every team place of the PR", async () => {
       configs = { p1: {}, p2: {} };
       prs = [pr({ reviewTeams: ["acme/p1-team", "acme/p2-team"] })];
-      const ap = await realAutopilot(
+      const ap = await realAutonomy(
         { p1: { autoReview: "auto" }, p2: { autoReview: "auto" } },
         { p1: { autoReview: "manual" } },
       );
@@ -204,12 +204,12 @@ describe("PrAutomationService (todo-16)", () => {
     });
 
     it("a project auto starts a review with no team or company exception", async () => {
-      const ap = await realAutopilot({}, { p1: { autoReview: "auto" } });
+      const ap = await realAutonomy({}, { p1: { autoReview: "auto" } });
       expect(await make({}, ap).tick()).toEqual({ started: 1 });
       expect(review.start).toHaveBeenCalledWith(expect.anything(), {
         auto: true,
         headSha: A,
-        autopilotAt: [{ teamId: "p1", projectId: "p1" }],
+        autonomyAt: [{ teamId: "p1", projectId: "p1" }],
       });
     });
   });
@@ -224,7 +224,7 @@ describe("PrAutomationService (todo-16)", () => {
       expect(review.listPrFiles).toHaveBeenCalledWith("p1", "acme/app", 7);
       expect(review.start).toHaveBeenCalledWith(
         { projectId: "p1", repo: "acme/app", number: 7, title: "Add thing", level: "browser" },
-        { auto: true, headSha: A, autopilotAt: [{ teamId: "p1", projectId: "p1" }] },
+        { auto: true, headSha: A, autonomyAt: [{ teamId: "p1", projectId: "p1" }] },
       );
     });
 
@@ -274,7 +274,7 @@ describe("PrAutomationService (todo-16)", () => {
       expect(review.start).not.toHaveBeenCalled();
     });
 
-    it("inherits autoReview from the company's Autopilot override", async () => {
+    it("inherits autoReview from the company's Autonomy override", async () => {
       configs = { p1: {} };
       company = { id: "co", name: "Co" };
       companyTree = { co: { autoReview: true } };
@@ -518,8 +518,8 @@ describe("PrAutomationService (todo-16)", () => {
     expect(inbox.listPrs).toHaveBeenCalledTimes(1);
   });
 
-  it("autopilot off → every toggle false: GitHub is not queried even with a stored tree", async () => {
-    autopilotOn = false;
+  it("autonomy off → every toggle false: GitHub is not queried even with a stored tree", async () => {
+    autonomyOn = false;
     expect(await make().tick()).toEqual({ started: 0 });
     expect(inbox.listPrs).not.toHaveBeenCalled();
   });
@@ -737,7 +737,7 @@ describe("PrAutomationService — autoFixCi (Automatická oprava CI mých PRs)",
     expect(await make().tick()).toEqual({ started: 1 });
     expect(fixCi.start).toHaveBeenCalledWith(
       expect.objectContaining({ repo: "acme/app", number: 7 }),
-      { auto: true, triageTaskId: "t_ci_triaged", autopilotAt: expect.any(Array) },
+      { auto: true, triageTaskId: "t_ci_triaged", autonomyAt: expect.any(Array) },
     );
     expect(ciTriage.markFixStarted).toHaveBeenCalledWith("t_ci_triaged", "t_fx");
   });
@@ -793,7 +793,7 @@ describe("PrAutomationService — autoFixCi (Automatická oprava CI mých PRs)",
       expect(await make().tick()).toEqual({ started: 1 });
       expect(fixCi.start).toHaveBeenCalledWith(
         expect.objectContaining({ repo: "grp/sub/app", number: 7 }),
-        { auto: true, triageTaskId: "t_ci_triaged", autopilotAt: expect.any(Array) },
+        { auto: true, triageTaskId: "t_ci_triaged", autonomyAt: expect.any(Array) },
       );
     });
 

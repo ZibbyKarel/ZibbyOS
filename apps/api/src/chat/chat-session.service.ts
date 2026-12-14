@@ -46,7 +46,7 @@ import { browserProfilesDir, chatBrowserMcpServer } from "../browser-live/browse
 import { connectedServiceBrowsers } from "../connected-services/connected-services.service";
 import { type OperatorMcpServer, readOperatorMcpServers } from "../inventory/operator-mcp-servers";
 import { KbMcpAuthService } from "../kb/kb-mcp-auth.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { ProjectLocalService } from "../projects/project-local.service";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { resolveSkills } from "../skills/resolve-skills";
@@ -368,7 +368,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     private readonly agents: AgentsStorageService,
     // The turn runs inside the project's local checkout (path or `<cloneRoot>/<id>`).
     private readonly projectLocal?: ProjectLocalService,
-    @Optional() private readonly autopilot?: AutopilotService,
+    @Optional() private readonly autonomy?: AutonomyService,
     // Inline approvals: rejects the turn's pending chat approvals when it ends.
     @Optional() private readonly chatGate?: ChatGateService,
     // Durable interactive turns (records on disk); required to run an interactive turn.

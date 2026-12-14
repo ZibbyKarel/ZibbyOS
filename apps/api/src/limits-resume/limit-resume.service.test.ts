@@ -49,7 +49,7 @@ function makeService(over: {
 }
 
 describe("LimitResumeService", () => {
-  it("does nothing while Autopilot is paused: no resume, no park", async () => {
+  it("does nothing while Autonomy is paused: no resume, no park", async () => {
     const { service, agentRunner, workflowRunner } = makeService({
       paused: true,
       agentPaused: [{ runId: "a1", resumeAt: PAST, limitResumeCycles: 99 }],

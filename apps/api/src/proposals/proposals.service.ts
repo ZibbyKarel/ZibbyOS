@@ -177,7 +177,7 @@ export class ProposalsService {
 
   /**
    * Expire every OPEN `source` proposal whose key the producer no longer reports
-   * (e.g. a gap that stopped recurring, or one now handled by autopilot), so it
+   * (e.g. a gap that stopped recurring, or one now handled by autonomy), so it
    * leaves the list on this run instead of lingering for {@link PROPOSAL_TTL_DAYS}.
    */
   async expireUnseen(

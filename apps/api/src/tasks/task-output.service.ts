@@ -3,7 +3,7 @@ import path from "node:path";
 import { Injectable, type OnModuleInit, Optional } from "@nestjs/common";
 import {
   type AgentRun,
-  type AutopilotScopeKey,
+  type AutonomyScopeKey,
   type IntendedAction,
   type PrCiTriageVerdict,
   type PrOutput,
@@ -18,7 +18,7 @@ import {
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { AgentsStorageService } from "../agents/agents.storage.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { DuplicateNoteError, VaultService } from "../memory/vault.service";
 import { resolveGitlabLink } from "../git-host/gitlab-link";
@@ -243,8 +243,8 @@ export class TaskOutputService implements OnModuleInit {
     private readonly activity: ActivityLogService,
     logger: LoggerService,
     // Phase 4 — ZIBBY approves its own PR outcomes at `auto`. Optional: absence = off.
-    @Optional() private readonly autopilot?: AutopilotService,
-    // Phase 4 — the gate is consulted before autopilot approves (absent = never approves).
+    @Optional() private readonly autonomy?: AutonomyService,
+    // Phase 4 — the gate is consulted before autonomy approves (absent = never approves).
     @Optional() private readonly gates?: GateEvaluatorService,
     @Optional() private readonly agents?: AgentsStorageService,
     @Optional() private readonly workflows?: WorkflowsStorageService,
@@ -261,21 +261,21 @@ export class TaskOutputService implements OnModuleInit {
    * the capability `scope` is `auto` at the PR's stamped place(s) and the autonomy table allows
    * `intent` there. Anything it can't establish (no evaluator, a failed check) is false.
    */
-  private async autopilotApproves(
+  private async autonomyApproves(
     task: ScheduledTask,
-    scope: AutopilotScopeKey,
+    scope: AutonomyScopeKey,
     intent: IntendedAction,
   ): Promise<boolean> {
     // Where the PR sits in the tree (its teams / company); none stamped = no place (the root).
     const at =
-      task.prReview?.autopilotAt ??
-      task.prAddressComments?.autopilotAt ??
-      task.prFixCi?.autopilotAt ??
+      task.prReview?.autonomyAt ??
+      task.prAddressComments?.autonomyAt ??
+      task.prFixCi?.autonomyAt ??
       {};
     try {
       return (await this.gates?.autoApproves(scope, at, intent)) ?? false;
     } catch (error) {
-      this.log.warn("autopilot: gate check failed — leaving the approval for the operator", {
+      this.log.warn("autonomy: gate check failed — leaving the approval for the operator", {
         taskId: task.id,
         err: error instanceof Error ? error.message : String(error),
       });
@@ -398,16 +398,16 @@ export class TaskOutputService implements OnModuleInit {
       ref,
       approvalId: approval.id,
     });
-    // Phase 4 — autopilot posts a fresh review itself (as COMMENT: no review-type pick).
-    const byAutopilot =
+    // Phase 4 — autonomy posts a fresh review itself (as COMMENT: no review-type pick).
+    const byAutonomy =
       !signedOffAtGate &&
-      (await this.autopilotApproves(task, "reviews", { action: "gh.pr_comment" }));
-    if (signedOffAtGate || byAutopilot) {
+      (await this.autonomyApproves(task, "reviews", { action: "gh.pr_comment" }));
+    if (signedOffAtGate || byAutonomy) {
       // A failed post already marks the review `failed` with the GitHub error.
       const posted = await this.approvals
         .approve(approval.id, {
           ...(reviewEvent ? { reviewEvent } : {}),
-          ...(byAutopilot ? { decidedBy: "autopilot" as const } : {}),
+          ...(byAutonomy ? { decidedBy: "autopilot" as const } : {}),
         })
         .then(
           () => true,
@@ -421,7 +421,7 @@ export class TaskOutputService implements OnModuleInit {
         );
       return {
         summary: posted
-          ? `Code review ${ref} odesláno na GitHub${byAutopilot ? " (autopilot)" : ""}`
+          ? `Code review ${ref} odesláno na GitHub${byAutonomy ? " (zibby)" : ""}`
           : `Code review ${ref}: odeslání na GitHub selhalo`,
       };
     }
@@ -605,12 +605,12 @@ export class TaskOutputService implements OnModuleInit {
         replies.some((r) => r.followUp?.trim()) || outcomes.some((o) => o.kind === "followup");
       if (
         !filesIssues &&
-        (await this.autopilotApproves(task, "comments", { action: "gh.pr_comment" }))
+        (await this.autonomyApproves(task, "comments", { action: "gh.pr_comment" }))
       ) {
         const posted = await this.approvals.approve(approval.id, { decidedBy: "autopilot" }).then(
           () => true,
           (error: unknown) => {
-            this.log.warn("pr address-comments replies by autopilot failed", {
+            this.log.warn("pr address-comments replies by autonomy failed", {
               taskId: task.id,
               err: error instanceof Error ? error.message : String(error),
             });
@@ -618,7 +618,7 @@ export class TaskOutputService implements OnModuleInit {
           },
         );
         return {
-          summary: `Review komentáře ${ref}: ${posted ? (gateRunId ? "schváleno (autopilot), run pokračuje" : "odpovědi odeslány (autopilot)") : "odeslání odpovědí selhalo"}`,
+          summary: `Review komentáře ${ref}: ${posted ? (gateRunId ? "schváleno (zibby), run pokračuje" : "odpovědi odeslány (zibby)") : "odeslání odpovědí selhalo"}`,
         };
       }
       return { summary: `Review komentáře ${ref}: odpovědi čekají na schválení` };
@@ -684,17 +684,17 @@ export class TaskOutputService implements OnModuleInit {
     );
     // Phase 4 — ZIBBY pushes onto the operator's own PR when the `push` row allows that branch; a
     // `question` still waits.
-    const byAutopilot =
+    const byAutonomy =
       !autoPush &&
       fix.ownPr === true &&
       !outcomes.some((o) => o.kind === "question" || o.kind === "followup") &&
-      (await this.autopilotApproves(task, "comments", { action: "git.push", branch: fix.head }));
-    if (!autoPush && !byAutopilot) {
+      (await this.autonomyApproves(task, "comments", { action: "git.push", branch: fix.head }));
+    if (!autoPush && !byAutonomy) {
       return { summary: `Review komentáře ${ref}: push oprav čeká na schválení` };
     }
     // A failed push already marks the task `failed` with git's reason (the runner).
     const pushed = await (
-      byAutopilot
+      byAutonomy
         ? this.approvals.approve(approval.id, { decidedBy: "autopilot" })
         : this.approvals.approve(approval.id)
     ).then(
@@ -757,7 +757,7 @@ export class TaskOutputService implements OnModuleInit {
     if (facts.sha === fix.headSha) {
       return fail(`no new commits — ${report.split("\n", 1)[0] ?? ""}`.slice(0, 300));
     }
-    // `auto` = the heartbeat started it, nobody clicked: only the Autopilot path below may push.
+    // `auto` = the heartbeat started it, nobody clicked: only the Autonomy path below may push.
     const autoPush = isAutoPushFixCi(report) && fix.ownPr === true && !fix.auto;
     const approval = await this.approvals.requestApproval({
       runId: task.id,
@@ -784,16 +784,16 @@ export class TaskOutputService implements OnModuleInit {
     );
     // Phase 4 — ZIBBY pushes onto the operator's own PR (ZIBBY's PRs carry the operator's login)
     // when the `push` row allows that branch. `ownPr` is a content guard: never someone else's code.
-    const byAutopilot =
+    const byAutonomy =
       !autoPush &&
       fix.ownPr === true &&
-      (await this.autopilotApproves(task, "ci", { action: "git.push", branch: fix.head }));
-    if (!autoPush && !byAutopilot) {
+      (await this.autonomyApproves(task, "ci", { action: "git.push", branch: fix.head }));
+    if (!autoPush && !byAutonomy) {
       return { summary: `Oprava CI ${ref}: push opravy čeká na schválení` };
     }
     // A failed push already marks the task `failed` with git's reason (the runner).
     const pushed = await (
-      byAutopilot
+      byAutonomy
         ? this.approvals.approve(approval.id, { decidedBy: "autopilot" })
         : this.approvals.approve(approval.id)
     ).then(

@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Agent, IntendedAction } from "@zibby/contracts";
 import type { AgentsStorageService } from "./agents.storage.service";
 import type { HooksStorageService } from "../hooks/hooks.storage.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { PolicyStorageService } from "../gates/policy.storage.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
@@ -519,7 +519,7 @@ describe("AgentRunnerService.evaluateIntent — classifier-fallback orchestrator
 describe("AgentRunnerService.evaluateIntent — the run's place (todo-32)", () => {
   let dir: string;
   let gates: GateEvaluatorService;
-  let autopilot: AutopilotService;
+  let autonomy: AutonomyService;
 
   const setup = async (
     actions: Partial<AutonomyActions>,
@@ -530,10 +530,10 @@ describe("AgentRunnerService.evaluateIntent — the run's place (todo-32)", () =
       join(dir, "autonomy-actions.json"),
       JSON.stringify({ ...NO_ACTION_OVERRIDES, ...actions }),
     );
-    autopilot = new AutopilotService(dir, undefined, undefined, undefined, teams as never);
-    await autopilot.onModuleInit();
+    autonomy = new AutonomyService(dir, undefined, undefined, undefined, teams as never);
+    await autonomy.onModuleInit();
     gates = new GateEvaluatorService(
-      new PolicyStorageService(new GateRulesStorageService(autopilot)),
+      new PolicyStorageService(new GateRulesStorageService(autonomy)),
     );
   };
   afterEach(async () => {
@@ -550,7 +550,7 @@ describe("AgentRunnerService.evaluateIntent — the run's place (todo-32)", () =
       },
       list: async () => (found ? [found] : []),
     };
-    Object.assign(runner as unknown as Record<string, unknown>, { gates, autopilot, projects });
+    Object.assign(runner as unknown as Record<string, unknown>, { gates, autonomy, projects });
     await (runner as unknown as { evaluateIntent: EvaluateIntent }).evaluateIntent(
       rec.runId,
       action,
@@ -616,7 +616,7 @@ describe("AgentRunnerService.evaluateIntent — the run's place (todo-32)", () =
       get: async () => project,
       list: async () => [project],
     };
-    Object.assign(runner as unknown as Record<string, unknown>, { gates, autopilot, projects });
+    Object.assign(runner as unknown as Record<string, unknown>, { gates, autonomy, projects });
     await (runner as unknown as { evaluateIntent: EvaluateIntent }).evaluateIntent(rec.runId, {
       action: "overwrite",
     });

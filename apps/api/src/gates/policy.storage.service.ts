@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import type { GateRule } from "@zibby/contracts";
-import type { AutopilotAt } from "../autopilot/autopilot.service";
+import type { AutonomyAt } from "../autonomy/autonomy.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
 import { dataDir } from "../shared/data-dir";
 
@@ -23,7 +23,7 @@ export class PolicyStorageService implements OnModuleInit {
   }
 
   /** The rules at `at` (none = the root, several = the strictest), as locked `GateRule`s. */
-  async floor(at?: AutopilotAt): Promise<GateRule[]> {
+  async floor(at?: AutonomyAt): Promise<GateRule[]> {
     return (await this.catalog.list(at)).map((r) => ({
       id: r.id,
       source: "system",

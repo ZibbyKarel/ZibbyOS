@@ -12,7 +12,7 @@ import {
   chatApprovalExpired,
 } from "../approvals/approvals.service";
 import { ActivityLogService } from "../activity/activity-log.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { GateEvaluatorService, actionInClass } from "../gates/gate-evaluator.service";
 import { intentApprovalDetail } from "../gates/intent-approval-detail";
 import { dataDir, resolveRecipesRoot } from "../shared/data-dir";
@@ -199,6 +199,7 @@ export function protectedDirs({ recipes = true }: { recipes?: boolean } = {}): s
     recipes ? resolveRecipesRoot() : undefined,
     process.env.GATE_RULES_DIR,
     // `autonomy-actions.json`, the truth behind the system rules' decisions.
+    process.env.AUTONOMY_DIR,
     process.env.AUTOPILOT_DIR,
     process.env.APPROVALS_DIR,
   ]) {
@@ -228,7 +229,7 @@ export class ChatGateService implements OnModuleInit, OnModuleDestroy {
     private readonly approvals: ApprovalsService,
     private readonly gates: GateEvaluatorService,
     private readonly toolResults: ChatToolResultRegistry,
-    @Optional() private readonly autopilot?: AutopilotService,
+    @Optional() private readonly autonomy?: AutonomyService,
     // Optional so bare tests work; the global ActivityLogModule supplies it live.
     @Optional() private readonly activity?: ActivityLogService,
   ) {}
@@ -287,7 +288,7 @@ export class ChatGateService implements OnModuleInit, OnModuleDestroy {
     if (gated.length && cmd.length > CHAT_GATE_MAX_COMMAND_CHARS) {
       return deny("Too large to review in the chat; split it into smaller steps.");
     }
-    if (gated.length && this.autopilot?.isPaused()) return deny("ZIBBY is paused.");
+    if (gated.length && this.autonomy?.isPaused()) return deny("ZIBBY is paused.");
     const workdirText = workdirOf(tool, input) ? (body.cwd ?? "") : "";
     const haystack = normalizePathText(`${cmd}\n${JSON.stringify(input) ?? ""}\n${workdirText}`);
     const dirs = protectedDirs();

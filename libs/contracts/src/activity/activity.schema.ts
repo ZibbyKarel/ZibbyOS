@@ -3,6 +3,14 @@ import { IsoDateTimeSchema } from "../common.schema";
 import { DepartmentIdSchema } from "../departments/department.schema";
 
 /**
+ * Stored wire values of the two autonomy activity kinds. They predate the rename of "autopilot" to
+ * ZIBBY's autonomy and stay: they sit in activity logs already on disk and drive older desktop
+ * builds, the briefing and the operator channel.
+ */
+export const AUTONOMY_ACTION_KIND = "autopilot-action" as const;
+export const AUTONOMY_CHANGED_KIND = "autopilot-changed" as const;
+
+/**
  * The closed vocabulary of recordable activity (Phase 6.1). One kind per real,
  * operator-relevant event in the autonomy machinery — the roadmap's list
  * (dispatch, gate decision, channel action, run transitions, briefing) and nothing
@@ -159,13 +167,13 @@ export const ActivityKindSchema = z.enum([
   // of its changed files is owned (CODEOWNERS of the base branch) by the operator or their teams.
   // No task, no approval. Rides `projectId` and `itemId` = `<repo>#<n>`.
   "pr-review-skipped",
-  // Phase 4 (Autopilot, Tier-2 — act, then report). ZIBBY approved a freshly parked
+  // Phase 4 (Autonomy, Tier-2 — act, then report). ZIBBY approved a freshly parked
   // approval itself (capability `auto`, the autonomy table allows the action), no operator click;
   // rides `action` and `approvalId`. Old entries may carry a gate rule id in `status`.
-  "autopilot-action",
-  // Phase 4. The operator turned autopilot on or off (`status` = the new level,
+  AUTONOMY_ACTION_KIND,
+  // Phase 4. The operator turned autonomy on or off (`status` = the new level,
   // `decision` = who: operator | chat).
-  "autopilot-changed",
+  AUTONOMY_CHANGED_KIND,
   // Initiative engine I1 (Tier 1 — recorded, not announced). A new OSV vulnerability matched a
   // watched package@version: one raw finding note was written (`noteId`). `status` = the
   // severity, `decision` = `alert` (at/above the item's minSeverity: a briefing alert line) or
@@ -231,7 +239,7 @@ export const ActivityRefsSchema = z
     department: DepartmentIdSchema.optional(),
     /**
      * `task-created`: the operator created the task by hand (the New Task dialog /
-     * composer / a quick action) — not an automation, channel, autopilot or inbox
+     * composer / a quick action) — not an automation, channel, autonomy or inbox
      * flow. `GapDetectorService` only counts these as recurring manual work.
      */
     manual: z.boolean().optional(),

@@ -4,12 +4,12 @@ import * as path from "node:path";
 import {
   type ActivityRefs,
   type AutomationLevel,
-  type AutopilotAutomation,
-  type AutopilotMode,
+  type AutonomyAutomation,
+  type AutonomyMode,
   type CreateGoalInput,
   type ScheduledTask,
   emptyGoalState,
-  resolveAutopilotLevels,
+  resolveAutonomyLevels,
 } from "@zibby/contracts";
 import { Subject } from "rxjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -54,7 +54,7 @@ describe("GoalEngineService", () => {
   beforeEach(async () => {
     paused = false;
     startLevel = async () => "auto";
-    const autopilot = { isPaused: () => paused };
+    const autonomy = { isPaused: () => paused };
     const messages = {
       goalStartLevel: (key: string) => startLevel(key),
       communicationLevel: async () => "manual",
@@ -69,7 +69,7 @@ describe("GoalEngineService", () => {
     planner = { plan: vi.fn(async () => ({ plan: "", feasibility: "ok", actions: [] })) };
     activity = { record: vi.fn(async () => undefined) };
     systemConfig = fakeSystemConfigStore();
-    executor = new GoalActionExecutor(autopilot as never);
+    executor = new GoalActionExecutor(autonomy as never);
     const taskStore = {
       get: async (id: string) => {
         const t = tasks.get(id);
@@ -94,7 +94,7 @@ describe("GoalEngineService", () => {
         fakeLogger as never,
         messages as never,
         undefined,
-        autopilot as never,
+        autonomy as never,
         undefined,
         verifier as never,
       );
@@ -545,7 +545,7 @@ describe("GoalEngineService", () => {
     expect(recorded("goal-parked")).toHaveLength(2);
   });
 
-  it("while Autopilot is paused nothing plans, parks or counts a failure; resume continues", async () => {
+  it("while Autonomy is paused nothing plans, parks or counts a failure; resume continues", async () => {
     await create({ deadline: later(60).toISOString() });
     await engine.tick(NOW);
     expect(planner.plan).toHaveBeenCalledTimes(1);
@@ -566,7 +566,7 @@ describe("GoalEngineService", () => {
     expect(s.instances._?.parkedReason).toBe("deadline");
   });
 
-  it("resumed Autopilot: a waiting instance plans again on the next tick", async () => {
+  it("resumed Autonomy: a waiting instance plans again on the next tick", async () => {
     await create();
     await engine.tick(NOW);
     paused = true;
@@ -578,7 +578,7 @@ describe("GoalEngineService", () => {
     expect(planner.plan).toHaveBeenCalledTimes(2);
   });
 
-  it("a plan finishing after Autopilot was paused starts no spending action", async () => {
+  it("a plan finishing after Autonomy was paused starts no spending action", async () => {
     const handler = vi.fn();
     executor.register("start-task", handler);
     await create();
@@ -593,7 +593,7 @@ describe("GoalEngineService", () => {
     await engine.tick(NOW);
     expect(handler).not.toHaveBeenCalled();
     expect(recorded("goal-acted").map((e) => e.summary)).toEqual([
-      expect.stringContaining("Not done: start-task — Autopilot is paused."),
+      expect.stringContaining("Not done: start-task — Autonomy is paused."),
     ]);
   });
 
@@ -850,14 +850,14 @@ describe("GoalEngineService", () => {
     });
 
     it("mode manual (the master switch) holds a goal even where its project cell is auto", async () => {
-      let mode: AutopilotMode = "manual";
-      const automation: AutopilotAutomation = {
+      let mode: AutonomyMode = "manual";
+      const automation: AutonomyAutomation = {
         companies: {},
         teams: {},
         projects: { web: { autoDecideGoals: "auto" } },
       };
       startLevel = async (key) =>
-        resolveAutopilotLevels({ mode, automation }, key === "_" ? {} : { projectId: key })
+        resolveAutonomyLevels({ mode, automation }, key === "_" ? {} : { projectId: key })
           .autoDecideGoals;
       projectList = [{ id: "web" }];
       await create({ scope: { kind: "projects", projectIds: ["web"] } });
@@ -1698,14 +1698,14 @@ describe("GoalEngineService", () => {
         {
           auto: true,
           headSha: "a".repeat(40),
-          autopilotAt: [{ companyId: "acme", projectId: "web" }],
+          autonomyAt: [{ companyId: "acme", projectId: "web" }],
         },
       );
       expect((await state()).instances.web?.taskIds).toEqual(["rev-1"]);
       expect(addressComments).not.toHaveBeenCalled();
     });
 
-    it("pr-action where Autopilot does not start that op is reported as prepared, never forced", async () => {
+    it("pr-action where Autonomy does not start that op is reported as prepared, never forced", async () => {
       await create({ scope: { kind: "projects", projectIds: ["web"] } });
       prs = [prRow({ bucket: "mine", unresolvedThreads: 2, awaitingThreads: 2 })];
       plan({
@@ -1791,7 +1791,7 @@ describe("GoalEngineService", () => {
       expect(addressComments).not.toHaveBeenCalled();
       expect(review).not.toHaveBeenCalled();
       expect(fixCi).not.toHaveBeenCalled();
-      expect(acted()).toContainEqual(expect.stringContaining("not one Autopilot does that for"));
+      expect(acted()).toContainEqual(expect.stringContaining("not one Autonomy does that for"));
       expect(acted()).toContainEqual(expect.stringContaining("not in the PR inbox"));
       expect(acted()).toContainEqual(expect.stringContaining("operator's own PRs"));
     });
@@ -1838,7 +1838,7 @@ describe("GoalEngineService", () => {
       const input = { projectId: "web", repo: "o/web", number: 7, title: "T" };
       expect(addressComments).toHaveBeenCalledWith(input, {
         auto: true,
-        autopilotAt: [{ companyId: "acme", projectId: "web" }],
+        autonomyAt: [{ companyId: "acme", projectId: "web" }],
       });
       expect(fixCi).toHaveBeenCalledWith(input, { auto: true });
       expect((await state()).instances.web?.taskIds).toEqual(["ac-1", "ci-1"]);

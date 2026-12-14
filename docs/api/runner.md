@@ -815,3 +815,5 @@ and Bash. The director's `request_verification` tool returns at once (the verifi
 background and wakes the instance when done).
 
 **Agent sandbox and secret directories.** The sandbox a run starts under denies the token directories and the stored-secret dirs — the same `storedSecretDirs()` list `agentSpawnEnv` pins in `ZIBBY_SECRET_DIRS` for the hook (one list, now in `shared/agent-sandbox.ts`). Nothing in a run's process tree reads them: a run's `--mcp-config` and system prompt sit in the run sandbox, an opencode run's config and gate log under `<runs dir>/.opencode/`, the hook's ledger/request/decision files in `ZIBBY_INTENT_DIR` (the run sandbox), the GitHub audit in `<dataDir>/logs`, stdio MCP servers get their credentials as env in the config, and browser MCP configs sit in `browser-profiles`. See `docs/api/approvals.md`.
+
+<!-- 2026-12-14: reviewed after the autopilot → autonomy rename (code identifiers only); no change needed. -->

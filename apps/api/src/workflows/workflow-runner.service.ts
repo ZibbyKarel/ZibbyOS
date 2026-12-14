@@ -44,7 +44,7 @@ import { resolveSkills, skillsPromptSection } from "../skills/resolve-skills";
 import { SkillNotFoundError } from "../skills/skills.errors";
 import { SkillsStorageService } from "../skills/skills.storage.service";
 import { ApprovalsService } from "../approvals/approvals.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { SignalBusService } from "../automations/signal-bus.service";
 import { ArtifactsStorageService, artifactRecordId } from "../artifacts/artifacts.storage.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
@@ -385,8 +385,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     private readonly signalBus: SignalBusService,
     // A phase's `/skill` (own or external) is resolved per stage.
     private readonly skills: SkillsStorageService,
-    // Phase 4 — autopilot signs off a pr-review comment gate at creation.
-    @Optional() private readonly autopilot?: AutopilotService,
+    // Phase 4 — autonomy signs off a pr-review comment gate at creation.
+    @Optional() private readonly autonomy?: AutonomyService,
     // Phase 4 — the run's task, so only a real pr-review task's gate is signed off.
     @Optional() private readonly tasks?: ScheduledTasksStorageService,
     // Global AI provider keys (OPENAI_API_KEY), lowest-precedence stage env.
@@ -2861,11 +2861,11 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       ...approval,
       ...(department ? { department } : {}),
     });
-    // Phase 4 — a covered gate (the pr-review sign-off) is approved by autopilot at
-    // creation, posted as COMMENT (autopilot never picks APPROVE / REQUEST_CHANGES).
-    if (await this.autopilotSignsOffGate(run, parked)) {
+    // Phase 4 — a covered gate (the pr-review sign-off) is approved by autonomy at
+    // creation, posted as COMMENT (autonomy never picks APPROVE / REQUEST_CHANGES).
+    if (await this.autonomySignsOffGate(run, parked)) {
       void this.approvals.approve(parked.id, { decidedBy: "autopilot" }).catch((err: unknown) =>
-        this.log.warn("autopilot gate approve failed — left pending", {
+        this.log.warn("autonomy gate approve failed — left pending", {
           approvalId: parked.id,
           error: err instanceof Error ? err.message : String(err),
         }),
@@ -2885,17 +2885,17 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
    * nothing), when `reviews` is `auto` at the PR's place and the table allows the comment.
    * Anything it can't establish → false (the gate waits).
    */
-  private async autopilotSignsOffGate(run: WorkflowRun, parked: Approval): Promise<boolean> {
+  private async autonomySignsOffGate(run: WorkflowRun, parked: Approval): Promise<boolean> {
     if (parked.suggestedReviewEvent === undefined || !run.taskId || !this.tasks) return false;
     try {
       const prReview = (await this.tasks.get(run.taskId)).prReview;
       if (!prReview) return false;
       // Where the PR sits in the tree (its teams / company); none stamped = global.
-      return await this.gates.autoApproves("reviews", prReview.autopilotAt ?? {}, {
+      return await this.gates.autoApproves("reviews", prReview.autonomyAt ?? {}, {
         action: "gh.pr_comment",
       });
     } catch (error) {
-      this.log.warn("autopilot gate check failed — left pending", {
+      this.log.warn("autonomy gate check failed — left pending", {
         approvalId: parked.id,
         error: error instanceof Error ? error.message : String(error),
       });
@@ -3620,7 +3620,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       const agent = await this.agents.get(phase.agent);
       // A ref that failed to resolve at start (`unresolvedProject`, or the workflow's own
       // binding) is the strictest place, never the root.
-      const at = await this.autopilot?.actionAt(
+      const at = await this.autonomy?.actionAt(
         run.projectPath ?? run.unresolvedProject ?? workflow.project,
         run.projectPath ? await this.projectForRun(run) : null,
       );

@@ -371,7 +371,7 @@ describe("GoalDecisionService (directional goals, autoDecideGoals)", () => {
     expect(started).toHaveLength(1);
   });
 
-  it("paused Autopilot caps auto at semi", async () => {
+  it("paused Autonomy caps auto at semi", async () => {
     level = () => "auto";
     paused = true;
     await create();

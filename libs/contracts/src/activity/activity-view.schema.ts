@@ -118,7 +118,7 @@ export const ACTIVITY_GROUP_OF: Record<ActivityKind, ActivityGroup> = {
   "pr-automation-started": "integrations",
   "pr-review-skipped": "integrations",
   "pr-ci-autofix-parked": "integrations",
-  // Phase 4: autopilot's let-through decisions and its on/off switch read with the
+  // Phase 4: autonomy's let-through decisions and its on/off switch read with the
   // other gate decisions.
   "autopilot-action": "approvals",
   "autopilot-changed": "approvals",

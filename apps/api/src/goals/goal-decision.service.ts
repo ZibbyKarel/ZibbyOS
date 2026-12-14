@@ -10,7 +10,7 @@ import {
 } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService, type ResumableRunner } from "../approvals/approvals.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { BudgetLedgerStore } from "../budget/ledger.store";
 import {
   GoalActionContext,
@@ -47,7 +47,7 @@ export function pragueMonth(at: Date): string {
  *
  * `propose` handling by the pass's level (the engine's `autoDecideGoals` at the instance's place,
  * project > company > global, `_` = global, under the master switch; a held `manual`
- * instance never plans, so `manual` here means a `tier1` ceiling; Autopilot paused forces at
+ * instance never plans, so `manual` here means a `tier1` ceiling; Autonomy paused forces at
  * most `semi`): `manual` writes the ranked report; `semi` raises a `goal-decision` approval
  * (approve = the top candidate, an `answer` naming a candidate id = that one); `auto` starts the
  * top candidate through the ordinary `start-task` path (budget, ceiling, `actionId` skip) while
@@ -62,7 +62,7 @@ export class GoalDecisionService implements OnModuleInit, ResumableRunner {
     private readonly approvals: ApprovalsService,
     private readonly store: GoalStateStore,
     private readonly goals: GoalsStorageService,
-    private readonly autopilot: AutopilotService,
+    private readonly autonomy: AutonomyService,
     private readonly ledger: BudgetLedgerStore,
     private readonly activity: ActivityLogService,
   ) {}
@@ -79,7 +79,7 @@ export class GoalDecisionService implements OnModuleInit, ResumableRunner {
    */
   decisionLevel(goal: Goal, level: AutomationLevel): DecisionLevel {
     if (!ceilingAllows(goal.ceiling, "start-task")) return { level: "manual", reason: "ceiling" };
-    if (this.autopilot.isPaused() && level === "auto") return { level: "semi", reason: "paused" };
+    if (this.autonomy.isPaused() && level === "auto") return { level: "semi", reason: "paused" };
     return { level, reason: "level" };
   }
 

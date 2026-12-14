@@ -50,7 +50,7 @@ describe("GoalEngineService with engine: director", () => {
       resetCycle: vi.fn(async () => undefined),
     };
     activity = { record: vi.fn(async () => undefined) };
-    const autopilot = { isPaused: () => false };
+    const autonomy = { isPaused: () => false };
     engine = new GoalEngineService(
       goals,
       store,
@@ -63,7 +63,7 @@ describe("GoalEngineService with engine: director", () => {
         } as never),
       ]),
       planner as never,
-      new GoalActionExecutor(autopilot as never),
+      new GoalActionExecutor(autonomy as never),
       new BudgetLedgerStore(path.join(dir, "ledger")),
       activity as never,
       new ActivityEventsService(),
@@ -77,7 +77,7 @@ describe("GoalEngineService with engine: director", () => {
         rejectStale: async () => undefined,
       } as never,
       undefined,
-      autopilot as never,
+      autonomy as never,
       undefined,
       undefined,
       director as never,

@@ -22,7 +22,7 @@ export interface MobileToolbarProps {
   title?: ReactNode;
   /** Right-aligned row of icon-only controls. */
   actions?: ReactNode;
-  /** Autopilot band under the bar (amber): the message, e.g. "Autopilot on - agents act
+  /** Autonomy band under the bar (amber): the message, e.g. "Autonomy on - agents act
    *  without asking". Omit for no band. */
   banner?: ReactNode;
   /** Right end of the band, e.g. a "Change" link/button. */
@@ -33,7 +33,7 @@ export interface MobileToolbarProps {
 /**
  * The phone's replacement for `AppHeader`: a `LAYOUT.headerHeight` (52px) bar -
  * menu, brand knot, section title, then a right-aligned row of icon actions -
- * with an optional amber Autopilot band beneath it.
+ * with an optional amber Autonomy band beneath it.
  */
 export function MobileToolbar({
   leading,

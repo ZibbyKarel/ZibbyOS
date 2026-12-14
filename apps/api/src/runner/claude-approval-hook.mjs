@@ -19,7 +19,7 @@
 //        - moves: `mv`;
 //        - git publish: `git push` (→ git.push) and force variants (→ git.force_push);
 //        - package / image publish (`npm|pnpm|yarn publish`, `cargo publish`, `gem push`,
-//          `twine upload`, `docker|podman push`) → deploy (never autopilot-covered, no
+//          `twine upload`, `docker|podman push`) → deploy (never autonomy-covered, no
 //          branch, no ledger exemption; `--dry-run` stays unclassified);
 //        - remote destroy: `kubectl … delete`, `aws … delete-*|terminate-*|remove-*`,
 //          `aws s3 rb` (and `aws s3 rm` via the rm token) → delete;
@@ -325,7 +325,7 @@ function classifyGit(tokens) {
   // Positional args after `push` are `[remote?, refspec…]` (`--repo=` names the remote,
   // so then every positional is a refspec). `branches` is every destination ref (the part
   // after `:`, `+` and `refs/heads/` stripped) so a branch rule (a `pushBranches` entry) sees all
-  // of them. `branch` — the one autopilot may cover — is set only for exactly one plain
+  // of them. `branch` — the one autonomy may cover — is set only for exactly one plain
   // refspec and no flag that changes what gets pushed (`--all`/`--mirror`/`--tags`/
   // `--delete`, a `:dst` delete); anything else leaves it unset (fails closed).
   const positionals = rest.filter((t) => !t.startsWith("-"));
@@ -463,7 +463,7 @@ const PR_COMMENT_PATH =
 
 /**
  * A POST that only adds a comment gets its own `gh.pr_comment` intent (the narrow class
- * autopilot may let through). Reviews (`/pulls/<n>/reviews`) are not here at all: a
+ * autonomy may let through). Reviews (`/pulls/<n>/reviews`) are not here at all: a
  * review carries a verdict, and ZIBBY posts its reviews server-side through the
  * pr-review flow. An `--input` body can't be inspected, so it stays `gh.api_write`.
  */
@@ -698,7 +698,7 @@ function classifyGlab(tokens) {
 
 /**
  * Package / image publish CLIs → `deploy` (operator decision, A28a): shipping an artifact
- * to a registry is a release. Autopilot never covers `deploy`, it carries no branch, and
+ * to a registry is a release. Autonomy never covers `deploy`, it carries no branch, and
  * it is not a file action the ownership ledger could lift.
  * Subcommand = the first non-flag word (`pnpm -r publish` yes, `pnpm --filter x publish`
  * no — best-effort); any `--dry-run` leaves it unclassified.

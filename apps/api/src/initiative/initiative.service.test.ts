@@ -64,14 +64,14 @@ describe("InitiativeService", () => {
   let deps: ProjectDependency[];
   let activity: { record: ReturnType<typeof vi.fn> };
 
-  const autopilot = {
+  const autonomy = {
     levelsAnywhere: () => ({ initiative: level }),
     isPaused: () => paused,
   };
 
   const build = (http: OsvHttp) =>
     new InitiativeService(
-      autopilot as never,
+      autonomy as never,
       vault,
       store,
       { list: async () => deps } as never,
@@ -132,7 +132,7 @@ describe("InitiativeService", () => {
     await writeWatchlist(DEPS_ITEM);
     const osv = fakeOsv({});
     const svc = build(osv.http);
-    vi.spyOn(autopilot, "levelsAnywhere").mockImplementationOnce(() => {
+    vi.spyOn(autonomy, "levelsAnywhere").mockImplementationOnce(() => {
       throw new Error("boom");
     });
     expect(await svc.tick(NOW)).toBe(0);

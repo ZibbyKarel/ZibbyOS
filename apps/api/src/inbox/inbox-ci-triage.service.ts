@@ -1,9 +1,9 @@
 import { composePrompt } from "../shared/text/compose-prompt";
 import { Injectable, Optional } from "@nestjs/common";
-import type { AutopilotLocation, ScheduledTask, TaskTarget } from "@zibby/contracts";
+import type { AutonomyLocation, ScheduledTask, TaskTarget } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService } from "../approvals/approvals.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { resolveGitHostLink } from "../git-host/git-host-link";
 import { parsePrUrl, prWebUrl } from "../git-host/git-host-url";
 import { GitlabClient } from "../git-host/gitlab-client";
@@ -107,12 +107,12 @@ export interface StartCiTriageInput {
   failingChecks: string[];
   ciCompletedAt?: string;
   ignoredChecks?: string[];
-  autopilotAt?: AutopilotLocation[];
+  autonomyAt?: AutonomyLocation[];
 }
 
 /**
  * CI auto-fix, step one — the cheap read-only `pr-ci-triage` run and what follows a flaky/infra
- * verdict: re-running the failed GitHub Actions jobs (directly while Autopilot is on, else behind
+ * verdict: re-running the failed GitHub Actions jobs (directly while Autonomy is on, else behind
  * a `pr-ci-rerun` approval). Called by `PrAutomationService` only; no HTTP surface.
  */
 @Injectable()
@@ -129,7 +129,7 @@ export class InboxCiTriageService {
     private readonly tasks: ScheduledTasksStorageService,
     private readonly approvals: ApprovalsService,
     private readonly inbox: InboxService,
-    private readonly autopilot: AutopilotService,
+    private readonly autonomy: AutonomyService,
     @Optional() private readonly activity?: ActivityLogService,
     @Optional() logger?: LoggerService,
     @Optional() fetchImpl?: typeof fetch,
@@ -209,7 +209,7 @@ export class InboxCiTriageService {
       failingChecks: input.failingChecks.slice(0, 100),
       ...(input.ciCompletedAt ? { ciCompletedAt: input.ciCompletedAt } : {}),
       state: "running",
-      ...(input.autopilotAt ? { autopilotAt: input.autopilotAt } : {}),
+      ...(input.autonomyAt ? { autonomyAt: input.autonomyAt } : {}),
     }));
     this.log?.info("pr ci-triage task started", { taskId: result.task.id, repo: link.repo, head });
     return { taskId: result.task.id };
@@ -224,7 +224,7 @@ export class InboxCiTriageService {
     const triage = task.prCiTriage;
     if (triage?.state !== "triaged") return "failed";
     // ponytail: the rerun carries no tree location, so `auto` CI anywhere covers it; pass the PR's place if it matters.
-    if (this.autopilot.scopeAnywhere().ci) {
+    if (this.autonomy.scopeAnywhere().ci) {
       return (await this.doRerun(task, "triaged")) ? "rerun" : "failed";
     }
     const gitlab = isGitlabUrl(triage.url);

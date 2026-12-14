@@ -115,10 +115,10 @@ the briefing and the events channel read the stores without the engine's depende
 each open instance parks once with `parkedReason: "expired"` (timeline `parked` + a
 `goal-parked` activity), and an operator resume is re-parked on the next tick. A plan's `park`
 action cannot use `expired`. While
-Autopilot is paused the tick does nothing at all (no bookkeeping, no plan, no park, no failure
+Autonomy is paused the tick does nothing at all (no bookkeeping, no plan, no park, no failure
 count); the queued dirty refs stay and the next tick after resume picks them up. A plan that
 finishes after the pause starts no spending action (`start-task`, `run-loop`, `pr-action`: a
-report "Not done: <type> — Autopilot is paused."). Paused goals can miss a deadline silently: nothing
+report "Not done: <type> — Autonomy is paused."). Paused goals can miss a deadline silently: nothing
 is written while paused, a one-off goal parks on the first tick after resume, and a standing goal
 whose cycle ended is rolled to the current cycle without a deadline park.
 
@@ -127,8 +127,8 @@ stopped, the instance goes `waiting` with `limitedUntil` (the window's reset) an
 run happens before then, whatever changes. An operator wake or resume clears it.
 
 **Autonomy ("starting and deciding goals", `autoDecideGoals`).** Every instance runs under the
-effective `autoDecideGoals` at its place (the lower of the Autopilot mode and the project > team > company
-cell, the team being the project's own `teamId`; no cell = `manual`; a `_` instance has no place, so it takes the highest `autoDecideGoals` cell anywhere in the table, mode-capped: `AutopilotService.levelsAnywhere()`), read by
+effective `autoDecideGoals` at its place (the lower of the Autonomy mode and the project > team > company
+cell, the team being the project's own `teamId`; no cell = `manual`; a `_` instance has no place, so it takes the highest `autoDecideGoals` cell anywhere in the table, mode-capped: `AutonomyService.levelsAnywhere()`), read by
 `GoalMessageService.goalStartLevel` with the same place helper as `autoCommunicate`. It fails
 closed: an unreadable project, a missing service or an unknown level is `manual`. Pause wins
 over all of it.
@@ -324,7 +324,7 @@ work nor separates the two. The executor skips an action whose id is already in
 `appliedActionIds` (timeline "Skipped <type> <id>: already applied this cycle."), so a retried
 tick or a re-plan restating the same work starts it once. A new cycle clears the list. The
 prompt shows the applied ids and asks the planner to keep an id stable. A refused action (scope,
-Autopilot, error) records no id.
+Autonomy, error) records no id.
 
 **Work handlers** (`GoalWorkHandlers`, registered in `onModuleInit`):
 
@@ -345,10 +345,10 @@ now, <instance's project> ?? null, target, false)`, exactly as any task: gates, 
   for that head (`isFresh`); `address-comments` needs `wantsAddressing` (my PR with unresolved
   threads) and `isFresh`; `fix-ci` only on my own PR. Anything else is a report. Then the place, as
   `PrAutomationService` resolves it (`prLocationOf`: company + the PR's teams + project): when no
-  place's Autopilot automation toggle (`autoReview` / `autoAddressComments` / `autoFixCi`) starts
+  place's Autonomy automation toggle (`autoReview` / `autoAddressComments` / `autoFixCi`) starts
   that op, the action is a report "<op> <repo#n>: připraveno, čeká na tebe" — the goal's
   ceiling never raises a level. Otherwise `InboxReviewService.start` (level `quick`, the PR's
-  head, `autopilotAt`), `InboxAddressCommentsService.start` (`autopilotAt`) or
+  head, `autonomyAt`), `InboxAddressCommentsService.start` (`autonomyAt`) or
   `InboxFixCiService.start`, all with `auto: true`; posting and pushing stay behind their
   approvals.
 
@@ -385,7 +385,7 @@ colleague for something, sent as the operator. In order:
 5. **Tier.** Sent at once (act, then report: `message-sent` timeline + `goal-acted` activity
    with `action: message`) only when `autoCommunicate` resolves to `auto` at the instance's place (the goal pass's
    `autoDecideGoals` level does not matter: a goal message is outbound communication like any other)
-   (`prLocationOf`; `_` = global), Autopilot is not paused, **and the recipient is known to the
+   (`prLocationOf`; `_` = global), Autonomy is not paused, **and the recipient is known to the
    goal**, read from structural fields only, never from remote or planner-written text: a `pr`
    recipient always is (author/requested reviewer); a Slack id only when the operator wrote it
    into the goal (`name`, `outcome`, `predicate`, checklist `title`/`acceptance`; no stored goal
@@ -457,7 +457,7 @@ A goal with `directional` (`checklist`, `maxDecisionsPerMonth`, optional `matrix
 planner `propose` ranked candidates. A non-directional goal's `propose` is a report. The
 level is the pass's (the engine's `autoDecideGoals` at the instance's place, see "Autonomy"
 above; an operator wake on a held instance: `semi`) and is stored on the instance as
-`autoDecide: { level, reason }` (shown on the detail page and given to the planner): Autopilot
+`autoDecide: { level, reason }` (shown on the detail page and given to the planner): Autonomy
 paused caps `auto` at `semi` (`paused`); a `tier1` ceiling means `manual` (`ceiling`). The planner never decides: the handler enforces the level. `propose` runs
 at `tier1` so that a tier1 goal still gets the ranked report.
 
@@ -521,7 +521,7 @@ no gate plugin, no granted dirs, no directive. Its output only counts through
   `loop`, `propose`/`update-checklist` only on a directional goal, `merge` only under an
   unexpired grant listing the instance's project. The mandate line says whether this instance has
   a merge grant and until when. The rules explain `actionId` (stable per piece of work) and
-  list the cycle's `appliedActionIds`, and say a `pr-action` runs only where Autopilot starts it.
+  list the cycle's `appliedActionIds`, and say a `pr-action` runs only where Autonomy starts it.
   Steps: the current steps sit in their own `<untrusted-data name="steps">` section and the
   output block may carry `steps`. The rules ask for one step per deliverable on the first plan
   with stable ids and Czech titles, independent steps started in parallel (`stepId` on each
@@ -584,7 +584,7 @@ Activity kinds (group `goals`): `goal-started`, `goal-woke`, `goal-acted`, `goal
 `goal-done`, `goal-merged`, with refs `goalId`, `itemId` (instance key) and `projectId`. The
 operator channel sends `goal-parked` (Tier 3) and `goal-done` / `goal-merged` / report `goal-acted`
 as `goal-update` (Tier 2), see `docs/api/operator-channel.md`. `goal-merged` is always sent,
-regardless of the notify toggles and of whether Autopilot is on. Parked instances are briefing
+regardless of the notify toggles and of whether Autonomy is on. Parked instances are briefing
 needs-you items, acting/waiting ones a watching line (`docs/api/briefing.md`). Every state write
 and timeline append emits the SSE scope `goals` (`docs/api/events.md`).
 
@@ -597,7 +597,7 @@ action is always a `report` "ready to merge".
 - `MergeGrant { projectIds, until, grantedAt }` on the goal. Written only by
   `PUT /goals/:id/merge-grant` (set; `grantedAt` stamped by the server) and
   `DELETE /goals/:id/merge-grant` (revoke), both behind the operator token (`hasOperatorToken`,
-  the same check as the Autopilot raise/resume). Never accepted by create/update, never written by
+  the same check as the Autonomy raise/resume). Never accepted by create/update, never written by
   the engine or the planner, never derived from inbound content.
 - Set only on a goal with ceiling `tier3`; `until` at most 24 h ahead (`MERGE_GRANT_MAX_HOURS`);
   `projectIds` non-empty and within the goal's scope (a `none` scope cannot have one; for
@@ -612,7 +612,7 @@ action is always a `report` "ready to merge".
      the project, with `grantedAt` not in the future and both `until - grantedAt` and
      `until - now` at most 24 h (the file is hand-editable, so the cap is re-checked here from
      both ends; a missing or unparseable date fails); a revoke during the tick wins;
-  3. Autopilot is not paused, and "starting and deciding goals" is `auto` both for this pass and
+  3. Autonomy is not paused, and "starting and deciding goals" is `auto` both for this pass and
      freshly at the instance's place (a `semi` pass or a wake on a held instance never merges);
   4. read live from GitHub (`ProjectPrService.mergeState`, never from the facts snapshot or the
      plan): the PR belongs to the project's repo, is open, not a draft, not yet merged; no
@@ -795,7 +795,7 @@ Guarantees, all enforced server-side:
   `GoalEngineService.applyDirectorAction`, which builds the same `GoalActionContext` as a
   planner tick (facts, live budget, autonomy level at the instance's place) and runs the same
   `GoalActionExecutor`: expiry, ceiling, verbs, level, budget, idempotency, step and handler
-  checks. A disabled or expired goal, or a held (Manual), parked, done or Autopilot-paused
+  checks. A disabled or expired goal, or a held (Manual), parked, done or Autonomy-paused
   instance, refuses up front. The brief states the mandate's allowed verbs and its expiry. A missing `actionId` is
   generated (`dir-<turn>-<n>`); the action and its outcome are journaled.
 - `criteria_define` adds criteria or rewords unpassed ones, never touches `passes`, never

@@ -263,7 +263,7 @@ describe("GoalMergeService (the `merge` action under a merge grant)", () => {
       merge(),
     ));
 
-  it("Autopilot paused → report", () =>
+  it("Autonomy paused → report", () =>
     refused(/pozastavený/, async () => {
       await create();
       paused = true;

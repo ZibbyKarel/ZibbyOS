@@ -1751,7 +1751,7 @@
         "budget-cap": "Dosažený rozpočtový limit",
         "ci-red": "Červené CI (opravuje se)",
         "briefing": "Denní briefing",
-        "autopilot-action": "Akce autopilota",
+        "autopilot-action": "Autonomní akce Zibbyho",
         "goal-parked": "Zaparkovaný cíl",
         "goal-update": "Novinky cílů (splněno, hlášení)"
       }
@@ -2022,7 +2022,7 @@
       "usedBy": "Používá",
       "usedByItem": {
         "approvals": "Schválení",
-        "autopilot": "Autopilot",
+        "autonomy": "Autonomie",
         "engine": "Přepínání enginu",
         "push": "Push"
       },
@@ -5336,7 +5336,7 @@
     "state": "Stav",
     "updateTo": "aktualizace → v{version}"
   },
-  "autopilot": {
+  "autonomy": {
     "companyAll": "Všechny firmy",
     "companyMany": "{count, plural, one {# firma} few {# firmy} other {# firem}}",
     "companyUnknown": "Neznámá firma",
@@ -6234,7 +6234,7 @@
       "why": {
         "manual": "úroveň je Ručně",
         "semi": "úroveň je Poloautomat",
-        "paused": "Autopilot je pozastavený",
+        "paused": "Zibby je pozastavený",
         "ceiling": "strop cíle je tier1",
         "unknown": "ještě neplánováno"
       }
@@ -6243,7 +6243,7 @@
       "title": "Merge grant",
       "needsTier3": "Merge grant jde udělit jen cíli se stropem tier3.",
       "noProjects": "Cíl nemá v rozsahu žádný projekt, merge grant nejde udělit.",
-      "intro": "Jediný povolený autonomní merge: ZIBBY smí mergnout PR v těchto projektech do zvolené doby, jen když je PR schválené na aktuálním commitu, CI je zelené a Autopilot běží. Nejvýš 24 h.",
+      "intro": "Jediný povolený autonomní merge: ZIBBY smí mergnout PR v těchto projektech do zvolené doby, jen když je PR schválené na aktuálním commitu, CI je zelené a Zibby není pozastavený. Nejvýš 24 h.",
       "active": "Platí do {until} pro: {projects}",
       "expired": "Předchozí grant vypršel {until}.",
       "projects": "Projekty",

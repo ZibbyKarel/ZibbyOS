@@ -7,7 +7,7 @@ import { AgentsModule } from "./agents/agents.module";
 import { ApprovalsModule } from "./approvals/approvals.module";
 import { ArtifactsModule } from "./artifacts/artifacts.module";
 import { CanvasModule } from "./canvas/canvas.module";
-import { AutopilotModule } from "./autopilot/autopilot.module";
+import { AutonomyModule } from "./autonomy/autonomy.module";
 import { AutomationsModule } from "./automations/automations.module";
 import { BriefingModule } from "./briefing/briefing.module";
 import { BriefingTranscriptSinkModule } from "./briefing/briefing-transcript-sink.module";
@@ -100,7 +100,7 @@ import { InstanceLockReleaser } from "./shared/instance-role";
     InboxModule,
     ActivityLogModule,
     BrokerModule,
-    AutopilotModule,
+    AutonomyModule,
     ActivityViewModule,
     AgentsModule,
     SkillsModule,

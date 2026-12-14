@@ -109,7 +109,7 @@ export const ApprovalRunKindSchema = z.enum([
   "pr-fix-ci",
   // CI auto-fix — re-run the failed GitHub Actions jobs of the operator's own PR after the
   // `pr-ci-triage` workflow called the failure flaky/infra (runId = the triage taskId; action
-  // `github.actions.rerun`; `detail` = verdict + report). Approved by Autopilot instead of
+  // `github.actions.rerun`; `detail` = verdict + report). Approved by Autonomy instead of
   // queued when it is on; rejecting discards.
   "pr-ci-rerun",
   // A goal's message to a colleague, sent as the operator (runId = `<goalId>/<instance>/<cycle>/<actionId>`;
@@ -156,6 +156,13 @@ export type PrReviewEvent = z.infer<typeof PrReviewEventSchema>;
  * polling and a backend restart. Phase 3.5 generalises this into the gate engine's
  * richer `PendingApproval` (with `steps[]`); this stays the single-human-step case.
  */
+/**
+ * Stored wire value of `decidedBy` when ZIBBY approved itself. The literal predates the rename
+ * of "autopilot" to ZIBBY's autonomy and stays: it sits in approvals already on disk and is read
+ * by older desktop builds.
+ */
+export const APPROVAL_DECIDED_BY_ZIBBY = "autopilot" as const;
+
 export const ApprovalSchema = z.object({
   id: z.string().min(1),
   runId: z.string().min(1),
@@ -219,7 +226,7 @@ export const ApprovalSchema = z.object({
   /** The folder the operator changed the batch to (download-batch only). */
   destination: DownloadSelectionSchema.shape.destination,
   /** Phase 4 — set to `"autopilot"` when ZIBBY approved it itself (no operator click); kept for stored approvals. */
-  decidedBy: z.literal("autopilot").optional(),
+  decidedBy: z.literal(APPROVAL_DECIDED_BY_ZIBBY).optional(),
 });
 export type Approval = z.infer<typeof ApprovalSchema>;
 

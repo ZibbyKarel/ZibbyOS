@@ -1,6 +1,6 @@
 import { Injectable, type OnModuleDestroy, type OnModuleInit, Optional } from "@nestjs/common";
 import {
-  type AutopilotLocation,
+  type AutonomyLocation,
   type InboxPr,
   type PrReviewLevel,
   type ScheduledTask,
@@ -8,7 +8,7 @@ import {
   teamSlugMatches,
 } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { WatcherHealthRegistry } from "../health/watcher-health.registry";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { ResolvedProjectService } from "../projects/resolved-project.service";
@@ -37,7 +37,7 @@ const errMsg = (error: unknown): string => (error instanceof Error ? error.messa
  * todo-16 — the PR automation heartbeat (docs/api/inbox.md "Automatic review & comment
  * handling"). Shares `systemConfig.roadmapTickMs` with the roadmap heartbeat (read live, `0`
  * disables; tests drive {@link tick} directly). Each tick reads the PR inbox and, per PR, the
- * PR's EFFECTIVE Autopilot automation toggles (project > team > company > global; all off while Autopilot is off).
+ * PR's EFFECTIVE Autonomy automation toggles (project > team > company > global; all off while Autonomy is off).
  * The team is the PR's own — a configured team whose code owner id the review was requested from
  * or whose member wrote it ({@link teamsOfPr}) — never the project's: one repo serves many teams.
  *
@@ -82,7 +82,7 @@ export class PrAutomationService
     private readonly projects: ProjectsStorageService,
     private readonly resolvedProjects: ResolvedProjectService,
     private readonly teams: TeamsStorageService,
-    private readonly autopilot: AutopilotService,
+    private readonly autonomy: AutonomyService,
     private readonly activity: ActivityLogService,
     private readonly systemConfig: SystemConfigStore,
     private readonly watcherHealthRegistry: WatcherHealthRegistry,
@@ -117,7 +117,7 @@ export class PrAutomationService
   }
 
   async tick(): Promise<{ started: number }> {
-    const locations = new Map<string, Promise<AutopilotLocation>>();
+    const locations = new Map<string, Promise<AutonomyLocation>>();
     let teams: Team[];
     try {
       teams = await this.teams.list();
@@ -158,7 +158,7 @@ export class PrAutomationService
             return place;
           }),
         );
-        const resolved = places.map((at) => this.autopilot.automationFor(at));
+        const resolved = places.map((at) => this.autonomy.automationFor(at));
         const effective = {
           autoReview: resolved.some((c) => c.autoReview),
           autoAddressComments: resolved.some((c) => c.autoAddressComments),
@@ -207,10 +207,10 @@ export class PrAutomationService
     const resolved = await Promise.all(
       [
         ...projects.map(async (project) =>
-          this.autopilot.automationFor(await this.locationOf(project.id)),
+          this.autonomy.automationFor(await this.locationOf(project.id)),
         ),
         ...teams.map(async (team) =>
-          this.autopilot.automationFor({ companyId: team.companyId, teamId: team.id }),
+          this.autonomy.automationFor({ companyId: team.companyId, teamId: team.id }),
         ),
       ].map((config) => config.catch(() => null)),
     );
@@ -220,7 +220,7 @@ export class PrAutomationService
   }
 
   /** False when the review was skipped: none of the PR's files is owned by the operator's teams. */
-  private async startReview(pr: InboxPr, at: AutopilotLocation[]): Promise<boolean> {
+  private async startReview(pr: InboxPr, at: AutonomyLocation[]): Promise<boolean> {
     const byContent: PrReviewLevel = await this.reviews
       .listPrFiles(pr.projectId, pr.repo, pr.number)
       .then(selectReviewLevel)
@@ -241,7 +241,7 @@ export class PrAutomationService
     try {
       ({ taskId } = await this.reviews.start(
         { projectId: pr.projectId, repo: pr.repo, number: pr.number, title: pr.title, level },
-        { auto: true, headSha: pr.headSha, autopilotAt: at },
+        { auto: true, headSha: pr.headSha, autonomyAt: at },
       ));
     } catch (error) {
       if (!(error instanceof ReviewOutOfScopeError)) throw error;
@@ -261,10 +261,10 @@ export class PrAutomationService
     return true;
   }
 
-  private async startAddressing(pr: InboxPr, at: AutopilotLocation[]): Promise<void> {
+  private async startAddressing(pr: InboxPr, at: AutonomyLocation[]): Promise<void> {
     const { taskId } = await this.addressComments.start(
       { projectId: pr.projectId, repo: pr.repo, number: pr.number, title: pr.title },
-      { auto: true, autopilotAt: at },
+      { auto: true, autonomyAt: at },
     );
     this.record(pr, taskId, `auto address comments ${pr.repo}#${pr.number}`);
   }
@@ -275,7 +275,7 @@ export class PrAutomationService
    */
   private async stepCiAutofix(
     pr: InboxPr,
-    at: AutopilotLocation[],
+    at: AutonomyLocation[],
     triages: CiTriageRun[] = [],
     fixes: CiFixRun[] = [],
   ): Promise<boolean> {
@@ -297,7 +297,7 @@ export class PrAutomationService
           failingChecks: [...(pr.ciFailingChecks ?? [])],
           ...(pr.ciCompletedAt ? { ciCompletedAt: pr.ciCompletedAt } : {}),
           ...(project.ciIgnoredChecks?.length ? { ignoredChecks: project.ciIgnoredChecks } : {}),
-          autopilotAt: at,
+          autonomyAt: at,
         });
         this.record(pr, taskId, `auto CI triage ${pr.repo}#${pr.number}`);
         return true;
@@ -310,7 +310,7 @@ export class PrAutomationService
       case "fix": {
         const { taskId } = await fixCi.start(
           { projectId: pr.projectId, repo: pr.repo, number: pr.number, title: pr.title },
-          { auto: true, triageTaskId: step.triageTaskId, autopilotAt: at },
+          { auto: true, triageTaskId: step.triageTaskId, autonomyAt: at },
         );
         await ciTriage.markFixStarted(step.triageTaskId, taskId);
         this.record(pr, taskId, `auto CI fix ${pr.repo}#${pr.number}`);
@@ -330,13 +330,13 @@ export class PrAutomationService
     });
   }
 
-  private locationOf(projectId: string, teamId?: string): Promise<AutopilotLocation> {
+  private locationOf(projectId: string, teamId?: string): Promise<AutonomyLocation> {
     return prLocationOf(this.projects, this.resolvedProjects, projectId, teamId);
   }
 }
 
 /**
- * Where a PR of a project (and `teamId`) sits in the autopilot tree: the project's company +
+ * Where a PR of a project (and `teamId`) sits in the autonomy tree: the project's company +
  * the team + the project. Shared with the goal engine's `pr-action`.
  */
 export async function prLocationOf(
@@ -344,7 +344,7 @@ export async function prLocationOf(
   resolvedProjects: Pick<ResolvedProjectService, "resolveCompany">,
   projectId: string,
   teamId?: string,
-): Promise<AutopilotLocation> {
+): Promise<AutonomyLocation> {
   const project = await projects.get(projectId).catch(() => null);
   const company = project ? await resolvedProjects.resolveCompany(project) : undefined;
   // The project node is the most specific: a project `manual` beats the PR's team `auto`.

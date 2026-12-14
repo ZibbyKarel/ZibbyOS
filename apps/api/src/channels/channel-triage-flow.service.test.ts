@@ -13,7 +13,7 @@ import type {
   TriageVerdict,
 } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { PolicyStorageService } from "../gates/policy.storage.service";
@@ -80,23 +80,23 @@ describe("ChannelTriageFlowService", () => {
     /** Company the resolver gives every project (`resolveCompany`). */
     projectCompanyId?: string;
     /** Where the capability is `auto` (defaults to everywhere). */
-    autopilotCovers?: (at: { companyId?: string; projectId?: string }) => boolean;
+    autonomyCovers?: (at: { companyId?: string; projectId?: string }) => boolean;
     /** NS2 F6a — a stubbed CommsService (graduation + ledger seam). */
     comms?: {
       isGraduated: ReturnType<typeof vi.fn>;
       recordProposal: ReturnType<typeof vi.fn>;
       recordDecision: ReturnType<typeof vi.fn>;
     };
-    /** Phase 4 — autopilot on: parked approvals are approved through resume(). */
-    autopilot?: boolean;
-    /** ZIBBY paused (Autopilot): nothing new starts and nothing is sent. */
+    /** Phase 4 — autonomy on: parked approvals are approved through resume(). */
+    autonomy?: boolean;
+    /** ZIBBY paused (Autonomy): nothing new starts and nothing is sent. */
     paused?: boolean;
     broker?: BrokerService;
     /** Real gate services instead of the decision stub (todo-32: the place-aware floor). */
     realGates?: {
       gates: GateEvaluatorService;
       gateRules: GateRulesStorageService;
-      autopilot?: AutopilotService;
+      autonomy?: AutonomyService;
     };
   }) {
     createTask = vi.fn(async () => ({
@@ -121,7 +121,7 @@ describe("ChannelTriageFlowService", () => {
       evaluate: () => ({ decision: opts.decision ?? "notify" }),
       // The one auto-approve rule (cell auto at the place, not paused) — stubbed by location.
       autoApproves: async (_scope: string, at: { companyId?: string; projectId?: string } = {}) =>
-        opts.autopilot === true && !opts.paused && (opts.autopilotCovers?.(at) ?? true),
+        opts.autonomy === true && !opts.paused && (opts.autonomyCovers?.(at) ?? true),
     };
     const integrations = {
       get: async () => {
@@ -153,7 +153,7 @@ describe("ChannelTriageFlowService", () => {
     const registry = {
       resolve: () => ({ send, ...(opts.readOnly ? { readOnly: true as const } : {}) }),
     };
-    if (opts.autopilot)
+    if (opts.autonomy)
       requestApproval.mockImplementation(async (input: object) => ({ id: "appr_1", ...input }));
     const approvals = {
       register,
@@ -184,21 +184,21 @@ describe("ChannelTriageFlowService", () => {
       jiraFlow as never,
       opts.comms as never,
       undefined,
-      (opts.realGates?.autopilot ??
+      (opts.realGates?.autonomy ??
         (opts.paused
           ? {
-              isOn: () => opts.autopilot === true,
+              isOn: () => opts.autonomy === true,
               isPaused: () => true,
               allActionPlaces: () => [{}],
-              actionAt: AutopilotService.prototype.actionAt,
+              actionAt: AutonomyService.prototype.actionAt,
             }
           : undefined) ??
-        (opts.autopilot
+        (opts.autonomy
           ? {
               isOn: () => true,
               isPaused: () => false,
               allActionPlaces: () => [{}],
-              actionAt: AutopilotService.prototype.actionAt,
+              actionAt: AutonomyService.prototype.actionAt,
             }
           : undefined)) as never,
     );
@@ -443,7 +443,7 @@ describe("ChannelTriageFlowService", () => {
       expect(out.projectId).toBe("side");
     });
 
-    it("autopilot: a personal account's item text-matched to a company project stays at global levels", async () => {
+    it("autonomy: a personal account's item text-matched to a company project stays at global levels", async () => {
       const personalSlack: Integration = { ...integration, companyId: undefined };
       const acme: Project = { id: "acme", name: "Acme", path: "/work/acme", companyId: "co" };
       const flow = makeFlow({
@@ -452,8 +452,8 @@ describe("ChannelTriageFlowService", () => {
         projects: [acme],
         projectCompanyId: "co",
         serving: [], // the personal Slack serves no project
-        autopilot: true,
-        autopilotCovers: (at) => at.companyId === "co", // only the company is on auto
+        autonomy: true,
+        autonomyCovers: (at) => at.companyId === "co", // only the company is on auto
       });
       const out = await researched(flow, item({ text: "Acme: can you check this?" }), "an answer");
       expect(out.projectId).toBe("acme");
@@ -461,7 +461,7 @@ describe("ChannelTriageFlowService", () => {
       expect(send).not.toHaveBeenCalled();
     });
 
-    it("autopilot: a personal account's text match never borrows the project's own cells either", async () => {
+    it("autonomy: a personal account's text match never borrows the project's own cells either", async () => {
       const personalSlack: Integration = { ...integration, companyId: undefined };
       const acme: Project = { id: "acme", name: "Acme", path: "/work/acme", companyId: "co" };
       const flow = makeFlow({
@@ -470,15 +470,15 @@ describe("ChannelTriageFlowService", () => {
         projects: [acme],
         projectCompanyId: "co",
         serving: [],
-        autopilot: true,
-        autopilotCovers: (at) => at.projectId === "acme", // only the project is on auto
+        autonomy: true,
+        autonomyCovers: (at) => at.projectId === "acme", // only the project is on auto
       });
       const out = await researched(flow, item({ text: "Acme: can you check this?" }), "an answer");
       expect(out.projectId).toBe("acme");
       expect(send).not.toHaveBeenCalled();
     });
 
-    it("autopilot: an unreadable account never borrows a project's or company's autonomy", async () => {
+    it("autonomy: an unreadable account never borrows a project's or company's autonomy", async () => {
       const acme: Project = { id: "acme", name: "Acme", path: "/work/acme", companyId: "co" };
       const covers = vi.fn<(at: { companyId?: string; projectId?: string }) => boolean>(() => true);
       const flow = makeFlow({
@@ -486,8 +486,8 @@ describe("ChannelTriageFlowService", () => {
         integrationUnreadable: true,
         projects: [acme],
         projectCompanyId: "co",
-        autopilot: true,
-        autopilotCovers: covers,
+        autonomy: true,
+        autonomyCovers: covers,
       });
       const out = await researched(
         flow,
@@ -501,7 +501,7 @@ describe("ChannelTriageFlowService", () => {
       for (const [at] of covers.mock.calls) expect(at).toEqual({});
     });
 
-    it("autopilot: a company account's item acts at its project's levels", async () => {
+    it("autonomy: a company account's item acts at its project's levels", async () => {
       // Routed by the account's rules: a text-matched project never auto-sends (lead 12).
       const acme: Project = {
         id: "acme",
@@ -515,14 +515,14 @@ describe("ChannelTriageFlowService", () => {
         projects: [acme],
         inheriting: [acme],
         projectCompanyId: "co",
-        autopilot: true,
-        autopilotCovers: (at) => at.projectId === "acme" && at.companyId === "co",
+        autonomy: true,
+        autonomyCovers: (at) => at.projectId === "acme" && at.companyId === "co",
       });
       await researched(flow, item({ text: "Acme: can you check this?" }), "an answer");
       expect(send).toHaveBeenCalledTimes(1);
     });
 
-    it("autopilot: a company account's item on its company's project acts at the company's levels", async () => {
+    it("autonomy: a company account's item on its company's project acts at the company's levels", async () => {
       // Routed by the account's rules: a text-matched project never auto-sends (lead 12).
       const acme: Project = {
         id: "acme",
@@ -536,8 +536,8 @@ describe("ChannelTriageFlowService", () => {
         projects: [acme],
         inheriting: [acme],
         projectCompanyId: "co",
-        autopilot: true,
-        autopilotCovers: (at) => at.companyId === "co",
+        autonomy: true,
+        autonomyCovers: (at) => at.companyId === "co",
       });
       await researched(flow, item({ text: "Acme: can you check this?" }), "an answer");
       expect(send).toHaveBeenCalledTimes(1);
@@ -561,21 +561,21 @@ describe("ChannelTriageFlowService", () => {
         projects: { acme: { channelReply: "auto" } },
         pushBranches: {},
       };
-      const autopilot = {
+      const autonomy = {
         actions: () => actions,
         allActionPlaces: () => [{}],
         isOn: () => false,
         isPaused: () => false,
-        actionAt: AutopilotService.prototype.actionAt,
-      } as unknown as AutopilotService;
-      const gateRules = new GateRulesStorageService(autopilot);
+        actionAt: AutonomyService.prototype.actionAt,
+      } as unknown as AutonomyService;
+      const gateRules = new GateRulesStorageService(autonomy);
       const gates = new GateEvaluatorService(new PolicyStorageService(gateRules));
       const flow = makeFlow({
         verdict: question,
         projects: [acme],
         inheriting: [acme],
         projectCompanyId: "co",
-        realGates: { gates, gateRules, autopilot },
+        realGates: { gates, gateRules, autonomy },
       });
       await researched(flow, item({ text: "Acme: can you check this?", projectId: "acme" }), "ok");
       expect(send).toHaveBeenCalledTimes(1);
@@ -592,18 +592,18 @@ describe("ChannelTriageFlowService", () => {
       let rulesDir: string;
       let actions: AutonomyActions;
       const real = () => {
-        const autopilot = {
+        const autonomy = {
           actions: () => actions,
           allActionPlaces: () => [{}, { companyId: "co" }, { projectId: "acme" }],
           isOn: () => false,
           isPaused: () => false,
-          actionAt: AutopilotService.prototype.actionAt,
-        } as unknown as AutopilotService;
-        const gateRules = new GateRulesStorageService(autopilot);
+          actionAt: AutonomyService.prototype.actionAt,
+        } as unknown as AutonomyService;
+        const gateRules = new GateRulesStorageService(autonomy);
         return {
           gates: new GateEvaluatorService(new PolicyStorageService(gateRules)),
           gateRules,
-          autopilot,
+          autonomy,
         };
       };
       beforeEach(async () => {
@@ -928,7 +928,7 @@ describe("ChannelTriageFlowService", () => {
   });
 
   it("paused: a Tier-2 reply is parked for the operator, never sent (lead 11)", async () => {
-    const flow = makeFlow({ verdict: question, decision: "notify", paused: true, autopilot: true });
+    const flow = makeFlow({ verdict: question, decision: "notify", paused: true, autonomy: true });
     const out = await researched(flow, item(), "the real answer");
     expect(send).not.toHaveBeenCalled();
     expect(requestApproval).toHaveBeenCalledTimes(1);
@@ -937,16 +937,16 @@ describe("ChannelTriageFlowService", () => {
 
   it("a project the sender picked by name never gets an auto-sent reply (lead 12)", async () => {
     const bravo: Project = { id: "bravo", name: "Bravo", path: "/work/bravo" };
-    for (const autopilot of [false, true]) {
+    for (const autonomy of [false, true]) {
       const flow = makeFlow({
         verdict: question,
         decision: "notify",
         projects: [bravo],
-        autopilot,
+        autonomy,
       });
       const out = await researched(
         flow,
-        item({ id: `C1-${autopilot ? 201 : 200}`, text: "quick question about bravo .env" }),
+        item({ id: `C1-${autonomy ? 201 : 200}`, text: "quick question about bravo .env" }),
         "DUMMY_SECRET=marker123",
       );
       expect(out.projectId).toBe("bravo");
@@ -1215,9 +1215,9 @@ describe("ChannelTriageFlowService", () => {
     expect(comms.recordDecision).toHaveBeenCalledWith("C1-200", "team", "request", "rejected");
   });
 
-  it("autopilot sends a parked concrete draft without the click and keeps it out of the graduation streak", async () => {
+  it("autonomy sends a parked concrete draft without the click and keeps it out of the graduation streak", async () => {
     const comms = makeHerald(false);
-    const flow = makeFlow({ verdict: scope, comms, autopilot: true });
+    const flow = makeFlow({ verdict: scope, comms, autonomy: true });
     const out = await researched(flow, item(), "the real answer");
     expect(requestApproval).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledTimes(1);
@@ -1225,15 +1225,15 @@ describe("ChannelTriageFlowService", () => {
     expect(comms.recordDecision).not.toHaveBeenCalled();
   });
 
-  it("autopilot never makes a missing draft sendable", async () => {
-    const flow = makeFlow({ verdict: scope, autopilot: true });
+  it("autonomy never makes a missing draft sendable", async () => {
+    const flow = makeFlow({ verdict: scope, autonomy: true });
     const out = await researched(flow, item(), null);
     expect(requestApproval).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
     expect(out.state).toBe("triaged");
   });
 
-  describe("autopilot never sends a draft that parked for another reason", () => {
+  describe("autonomy never sends a draft that parked for another reason", () => {
     const cases: Array<[string, Parameters<typeof makeFlow>[0], Partial<ChannelItem>?]> = [
       ["mandate reply:false", { verdict: scope, mandate: MANDATE_NO_REPLY }],
       ["actionable:false", { verdict: { ...scope, actionable: false } }],
@@ -1244,7 +1244,7 @@ describe("ChannelTriageFlowService", () => {
     ];
     for (const [name, opts, over] of cases) {
       it(name, async () => {
-        const flow = makeFlow({ ...opts, autopilot: true });
+        const flow = makeFlow({ ...opts, autonomy: true });
         const out = await researched(flow, item(over), "the real answer");
         expect(requestApproval).toHaveBeenCalledTimes(1);
         expect(send).not.toHaveBeenCalled();

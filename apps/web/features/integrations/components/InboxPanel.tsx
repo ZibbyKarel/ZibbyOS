@@ -1,7 +1,7 @@
 import { useTranslations } from "next-intl";
 import { Container, Panel, Stack, Tag, Typography } from "@zibby/design-system";
 import type { ChannelItem, ChannelItemState } from "@zibby/contracts";
-import { TierLevelLabel } from "../../autopilot/components/TierLevelLabel";
+import { TierLevelLabel } from "../../autonomy/components/TierLevelLabel";
 import { useChannelItemsQuery } from "../queries";
 
 /** Display tone for each item state — the single source for the inbox chip. */

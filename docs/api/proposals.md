@@ -132,3 +132,5 @@ off, its empty state says "Návrhy jsou vypnuté: <names>" with a per-producer "
 automation update call) — the operator decides.
 
 Accepting a goal proposal whose preset id is already taken derives a free id (`<id>-2`, `-3`, …).
+
+<!-- 2026-12-14: reviewed after the autopilot → autonomy rename (code identifiers only); no change needed. -->

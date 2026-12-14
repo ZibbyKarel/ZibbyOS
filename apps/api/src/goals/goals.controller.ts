@@ -61,7 +61,7 @@ const NO_TOKEN = {
 /**
  * Implements `goalsContract`: definitions via the storage service, state via the state store.
  * The merge grant is written only by `setGoalMergeGrant` / `clearGoalMergeGrant`, both behind
- * the operator token (the same check as the Autopilot raise/resume). Creating an enabled goal
+ * the operator token (the same check as the Autonomy raise/resume). Creating an enabled goal
  * and a widening PATCH ({@link goalPatchWidens}) need it too; narrowing stays open.
  */
 @Controller()

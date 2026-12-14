@@ -5,7 +5,7 @@ import {
   NO_ACTION_OVERRIDES,
 } from "@zibby/contracts";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { AutopilotService } from "../autopilot/autopilot.service";
+import type { AutonomyService } from "../autonomy/autonomy.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
 import { GateEvaluatorService } from "./gate-evaluator.service";
 import { PolicyStorageService } from "./policy.storage.service";
@@ -14,7 +14,7 @@ import { PolicyStorageService } from "./policy.storage.service";
 const evaluatorFor = (actions: () => AutonomyActions, ...rest: unknown[]) =>
   new GateEvaluatorService(
     new PolicyStorageService(
-      new GateRulesStorageService({ actions } as unknown as AutopilotService),
+      new GateRulesStorageService({ actions } as unknown as AutonomyService),
     ),
     ...(rest as []),
   );
@@ -247,7 +247,7 @@ describe("GateEvaluatorService", () => {
     });
 
     it("an unreadable autonomy-actions file means every action is manual: all system rules deny", async () => {
-      // AutopilotService fails closed to allManual(); the floor then denies every system action.
+      // AutonomyService fails closed to allManual(); the floor then denies every system action.
       actions.defaults = { push: "manual", deploy: "manual", delete: "manual", merge: "manual" };
       for (const action of ["git.push", "deploy", "delete", "pr.merge"])
         expect(await decide({ action }), action).toBe("deny");

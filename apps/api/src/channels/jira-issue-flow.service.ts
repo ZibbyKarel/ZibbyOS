@@ -3,7 +3,7 @@ import { Injectable, type OnModuleInit, Optional } from "@nestjs/common";
 import type { Approval } from "@zibby/contracts";
 import { ApprovalsService, type ResumableRunner } from "../approvals/approvals.service";
 import { ActivityLogService } from "../activity/activity-log.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { CredentialsStore } from "../integrations/credentials.store";
 import { IntegrationsStorageService } from "../integrations/integrations.storage.service";
@@ -59,7 +59,7 @@ export class JiraIssueFlowService implements OnModuleInit, ResumableRunner {
     @Optional() adapter?: JiraChannelAdapter,
     // Optional: absent (bare unit tests) = every create parks.
     @Optional() private readonly gates?: GateEvaluatorService,
-    @Optional() private readonly autopilot?: AutopilotService,
+    @Optional() private readonly autonomy?: AutonomyService,
     @Optional() private readonly projects?: ProjectsStorageService,
   ) {
     this.log = logger.child(JiraIssueFlowService.name);
@@ -81,7 +81,7 @@ export class JiraIssueFlowService implements OnModuleInit, ResumableRunner {
         const project = req.projectId
           ? await this.projects?.get(req.projectId).catch(() => null)
           : null;
-        const at = (await this.autopilot?.actionAt(req.projectId, project ?? null)) ?? {};
+        const at = (await this.autonomy?.actionAt(req.projectId, project ?? null)) ?? {};
         const intent = { action: "jira.create_issue", context: req.integrationId };
         decision = (await this.gates.evaluateAt(intent, at)).decision;
       }

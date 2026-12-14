@@ -9,7 +9,7 @@ import {
   type Workspace,
 } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { PolicyStorageService } from "../gates/policy.storage.service";
@@ -1210,12 +1210,12 @@ describe("TaskOutputService", () => {
     });
   });
 
-  describe("autopilot (Phase 4)", () => {
+  describe("autonomy (Phase 4)", () => {
     const A = "a".repeat(40);
     const B = "b".repeat(40);
     let on: TaskOutputService;
     let catalog: GateRulesStorageService;
-    let autopilot: AutopilotService;
+    let autonomy: AutonomyService;
     beforeEach(async () => {
       approvals.requestApproval.mockImplementation(async (input: object) => ({
         id: "appr_1",
@@ -1224,9 +1224,9 @@ describe("TaskOutputService", () => {
       workspace.rebaseFacts.mockResolvedValue({ sha: B, log: "b1 fix", stat: " a.ts | 2 +-" });
       const gatesDir = path.join(dir, "gates");
       await fs.mkdir(gatesDir, { recursive: true });
-      autopilot = new AutopilotService(gatesDir);
-      await autopilot.onModuleInit();
-      await autopilot.set(
+      autonomy = new AutonomyService(gatesDir);
+      await autonomy.onModuleInit();
+      await autonomy.set(
         {
           paused: false,
           mode: "auto",
@@ -1252,12 +1252,12 @@ describe("TaskOutputService", () => {
         },
         "operator",
       );
-      catalog = new GateRulesStorageService(autopilot);
+      catalog = new GateRulesStorageService(autonomy);
       const gates = new GateEvaluatorService(
         new PolicyStorageService(catalog),
         undefined,
         undefined,
-        autopilot,
+        autonomy,
       );
       const agents = {
         get: async (id: string) => {
@@ -1273,7 +1273,7 @@ describe("TaskOutputService", () => {
         projects as never,
         { record: vi.fn() } as never,
         fakeLogger as never,
-        autopilot,
+        autonomy,
         gates,
         agents as never,
       );
@@ -1291,12 +1291,12 @@ describe("TaskOutputService", () => {
         "p1",
       );
 
-    it("posts a fresh PR review without the click, marked decidedBy autopilot", async () => {
+    it("posts a fresh PR review without the click, marked decidedBy autonomy", async () => {
       const task = await create("t_r");
-      await storage.setPrReview(task.id, () => ({ ...pr, state: "running", autopilotAt: AT }));
+      await storage.setPrReview(task.id, () => ({ ...pr, state: "running", autonomyAt: AT }));
       const delivered = await on.parkPrReview(await storage.get("t_r"), "looks fine");
       expect(approvals.approve).toHaveBeenCalledWith("appr_1", { decidedBy: "autopilot" });
-      expect(delivered.summary).toMatch(/odesláno na GitHub \(autopilot\)/);
+      expect(delivered.summary).toMatch(/odesláno na GitHub \(zibby\)/);
     });
 
     it("pushes address-comments fixes only onto the operator's own PR, and never past a question", async () => {
@@ -1310,7 +1310,7 @@ describe("TaskOutputService", () => {
           ownPr,
           state: "running",
           auto: true,
-          autopilotAt: AT,
+          autonomyAt: AT,
         }));
       };
       await on.parkPrAddressComments(
@@ -1346,7 +1346,7 @@ describe("TaskOutputService", () => {
           headSha: A,
           ownPr,
           state: "running",
-          autopilotAt: AT,
+          autonomyAt: AT,
         }));
       };
       await on.parkPrFixCi(await seed("c1", "zibby/run-1-x", true), "Fixed: partial", "/wt");
@@ -1355,7 +1355,7 @@ describe("TaskOutputService", () => {
       await on.parkPrFixCi(await seed("c3", "feat", true), "Fixed: partial", "/wt");
       expect(approvals.approve).toHaveBeenCalledTimes(1);
       approvals.approve.mockClear();
-      // heartbeat-started (auto) run: the Autopilot path still pushes on the operator's own PR
+      // heartbeat-started (auto) run: the Autonomy path still pushes on the operator's own PR
       approvals.approve.mockClear();
       const auto = await storage.setPrFixCi((await seed("c5", "feat", true)).id, (c) =>
         c ? { ...c, auto: true } : c,
@@ -1374,13 +1374,13 @@ describe("TaskOutputService", () => {
         await storage.setPrReview(task.id, () => ({
           ...pr,
           state: "running",
-          ...(at ? { autopilotAt: at } : {}),
+          ...(at ? { autonomyAt: at } : {}),
         }));
         return storage.get("t_g");
       };
 
       it("(b) cell auto but the push row is semi → the push stays pending", async () => {
-        await autopilot.set({ actions: structuredClone(NO_ACTION_OVERRIDES) }, "operator");
+        await autonomy.set({ actions: structuredClone(NO_ACTION_OVERRIDES) }, "operator");
         await create("t_s");
         const task = await storage.setPrFixCi("t_s", () => ({
           ...pr,
@@ -1389,14 +1389,14 @@ describe("TaskOutputService", () => {
           headSha: A,
           ownPr: true,
           state: "running",
-          autopilotAt: AT,
+          autonomyAt: AT,
         }));
         await on.parkPrFixCi(task, "Fixed: partial", "/wt");
         expect(approvals.approve).not.toHaveBeenCalled();
       });
 
       it("(c) cell semi → pending", async () => {
-        await autopilot.set(
+        await autonomy.set(
           {
             automation: {
               companies: { co: { autoReview: "semi" } },
@@ -1412,7 +1412,7 @@ describe("TaskOutputService", () => {
       });
 
       it("(d) paused → pending", async () => {
-        await autopilot.set({ paused: true }, "chat");
+        await autonomy.set({ paused: true }, "chat");
         await on.parkPrReview(await reviewTask(), "looks fine");
         expect(approvals.approve).not.toHaveBeenCalled();
       });
@@ -1422,12 +1422,12 @@ describe("TaskOutputService", () => {
       const reviewTask = async () => {
         const task = await create("t_g");
         // Placed under an `auto` cell, so only the gate check can keep it pending.
-        await storage.setPrReview(task.id, () => ({ ...pr, state: "running", autopilotAt: AT }));
+        await storage.setPrReview(task.id, () => ({ ...pr, state: "running", autonomyAt: AT }));
         return storage.get("t_g");
       };
 
       it("a GitHub write action set to manual (deny) keeps the review pending", async () => {
-        await autopilot.set(
+        await autonomy.set(
           {
             actions: {
               ...structuredClone(NO_ACTION_OVERRIDES),
@@ -1442,7 +1442,7 @@ describe("TaskOutputService", () => {
       });
 
       it("a push branch entry on the exact branch keeps the push pending", async () => {
-        await autopilot.set(
+        await autonomy.set(
           {
             actions: {
               ...structuredClone(NO_ACTION_OVERRIDES),

@@ -106,7 +106,7 @@ and the operator answers it themselves. A courtesy phrase behind an approval cos
 a decision and sends noise under the operator's name; an approval queue is only
 worth reading if every row is a real answer awaiting a yes. Binds every channel.
 
-A reply's Autopilot place (`ChannelTriageFlowService.autopilotLocation`) is the item's project
+A reply's Autonomy place (`ChannelTriageFlowService.autonomyLocation`) is the item's project
 with its company and the project's own team (project > team > company), else the account's
 company; see `docs/api/autopilot.md`.
 
