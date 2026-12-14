@@ -1148,6 +1148,6 @@ The `TERMINAL_AGENT` / `TERMINAL_WORKFLOW` / `TERMINAL_LOOP` terminal-status set
 
 ## Gate inputs (2026-12-14)
 
-The autopilot approval check behind `pr-review`, `pr-address-comments` and `pr-fix-ci`
+The auto-approve check (`GateEvaluatorService.autoApproves`) behind `pr-review`, `pr-address-comments` and `pr-fix-ci`
 evaluates the intent at the task's stamped place only. A task's target agents and
 departments no longer contribute rules: gate decisions come only from the autonomy table.

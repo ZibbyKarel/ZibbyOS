@@ -244,7 +244,6 @@ describe("GateEvaluatorService", () => {
         },
       } as never);
       await expect(broken.evaluateAt({ action: "git.push" })).rejects.toThrow("EACCES");
-      await expect(broken.autopilotDecides({ action: "git.push" })).rejects.toThrow("EACCES");
     });
 
     it("an unreadable autonomy-actions file means every action is manual: all system rules deny", async () => {

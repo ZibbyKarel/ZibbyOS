@@ -38,7 +38,7 @@ export const SYSTEM_RULES: GlobalGateRule[] = [
     "Zápis přes GitHub API (labely, nastavení…) potřebuje souhlas.",
   ),
   // Phase 4 — the narrow comment/review class split out of gh.api_write (same default),
-  // so autopilot can cover PR comments without touching the rest of the GitHub API.
+  // so a PR comment can be set apart from the rest of the GitHub API.
   ask(
     "gh.pr_comment",
     "Komentář na GitHubu",

@@ -7,9 +7,9 @@ cell**; the table has no default row, and a place without a cell is `manual`.
 - `manual` — ZIBBY doesn't do it; the operator handles it.
 - `semi` (Poloautomat) — ZIBBY picks the work up and prepares it; the outcome waits for the
   operator's approval.
-- `auto` (Automat) — ZIBBY also approves its own outcome and reports it (Tier 2). A short
-  allowlist of gate `ask` classes is lifted for it; never-rules and merge are not affected by
-  capability levels (merge is its own action, see _Autonomy actions_).
+- `auto` (Automat) — ZIBBY also approves its own outcome and reports it (Tier 2), provided the
+  autonomy action table allows the underlying action (see _What it covers_). A capability level
+  never changes a gate decision; never-rules and merge are action rows, see _Autonomy actions_.
 
 **UI naming.** The web UI never shows "Tier 1/2/3": it shows the autonomy level name in that level's colour
 (`AutonomyLevelLabel`, `TierLevelLabel`; colours match the levels table headers, Ručně grey). Display only, tiers
@@ -105,15 +105,14 @@ auto-approved and `isOn()` is false. A place with no cell stays `manual` even in
 `AutopilotService.isOn()` = not paused AND mode `auto` AND some node has an `auto` cell of a capability
 other than `autoDecideGoals` and `initiative`.
 `autoDecideGoals` ("starting and deciding goals") obeys the same rule as every other capability.
-It never turns `isOn()` true (no gate class, so a goals-only `auto` cell does not wake the
-`zibby/*` push overlay). The pause stops goals too (see [goals.md](./goals.md)).
+It never turns `isOn()` true (no gate class, so a goals-only `auto` cell never counts). The pause stops goals too (see [goals.md](./goals.md)).
 **Raising:** `PUT /autopilot` needs the operator token to raise the `mode` (manual < semi < auto)
 or any cell; lowering and pausing are open. `automationRaises` compares the stored _cells_
 (`resolveAutopilotCells`), not the mode-capped levels, so the table cannot be raised tokenless while
 the mode is `manual`. `AutopilotService.set` takes `paused`, `mode` and `automation` (each omitted =
 keep), writes nothing when none changed, and its `autopilot-changed` activity names the mode.
 Configured automations don't go through this tree and keep running. The pill is greyed (muted
-tone, sleeping orb) in `Ručně` as while paused. The gate
+tone, sleeping orb) in `Ručně` as while paused. The auto-approve
 class follows the same tree (`AUTOPILOT_SCOPE_TOGGLE`, `AutopilotService.scope(at)`;
 `levelsAt(at)` returns the stored levels at a place without the pause, e.g. the goal engine's
 `message` reads `autoCommunicate` there and checks `isPaused()` itself; its `goal-message`
@@ -128,22 +127,16 @@ matching none of the operator's teams gets no team cell, and for a PR of several
 place per team, each with the same `projectId`: a project `manual` beats every team `auto`. A review or address-comments task the PR
 automation starts is stamped with the places it resolved at (`prReview.autopilotAt` /
 `prAddressComments.autopilotAt`: one `{ companyId, teamId, projectId }` per team of the PR, or
-just the company and project). Stamps written before `projectId` resolve as before. Its approvals, the pr-review workflow sign-off and the gate check behind them
-(`AutopilotContext.at`) resolve there, covered when any of the places is `auto`. Other
+just the company and project). Stamps written before `projectId` resolve as before. Its approvals, the pr-review workflow sign-off and the table check behind them
+resolve there, auto when any of the places is `auto` (the table check takes the strictest). Other
 approvals from tasks and workflow gates (a review the operator started, say) have no place and
 resolve as `manual`. A CI fix the heartbeat starts is stamped too (`prFixCi.autopilotAt`).
 A flaky-CI rerun carries no place, so `auto` CI anywhere covers it (`scopeAnywhere`).
 
-Hook intents carry no project (nor company or team): the gate evaluator's hook path checks
-them as covered where any node is (`scopeAnywhere`, mode applied), or at the `AutopilotContext.at`
-a caller hands it. Project cells therefore apply
-only where a caller passes a place: the PR automation, the roadmap tick, channel replies and the
-approvals and gate checks of the tasks they stamp.
-
-A hook `git.push` onto `zibby/*` is covered while the overlay is on at all (`isOn()`: not paused,
-mode `auto` and some cell of a capability other than `autoDecideGoals` and `initiative` is `auto` anywhere, project cells
-included). The file is read once at boot and cached, because the gate
-evaluator is synchronous. Use the API to change it: a hand edit only takes effect after a restart.
+Hook intents carry no project (nor company or team) and are decided by the table at the root
+(or the strictest place); capability cells play no part in them. The file is read once at boot and
+cached, because the gate evaluator is synchronous. Use the API to change it: a hand edit only takes
+effect after a restart.
 
 ## Autonomy actions
 
@@ -205,7 +198,7 @@ partial action → level map, `pushBranches` (root only) a branch → level map.
 project the two trees know (each also absent), so an override that only shows under another node
 is never missed, and asks for the token when any rises (raising a project cell included); pausing and lowering return `200` without it.
 Setting the same state again is a no-op (the file isn't written). Slack notifications are only
-sent while the overlay is on; changing the table is never pushed to Slack. The per-project
+sent while `isOn()` (mode `auto`, some cell `auto`); changing the table is never pushed to Slack. The per-project
 `_config.json` toggles and `Company.roadmapDefaults` are deprecated and no longer read.
 
 The chat MCP tool `autopilot_off` pauses ZIBBY (`by: "chat"`). There is no tool that resumes it
@@ -214,94 +207,63 @@ it either.
 
 ## What it covers
 
-The allowlist is matched in two places, and both are hard-coded in `autopilot.service.ts`.
+There is **no gate overlay**: the gate is the autonomy action table only (`push`, `githubWrite`,
+`channelReply`, ... at the place, plus `pushBranches`). No capability cell changes a gate decision,
+and a hook intent is never lifted. What a capability at `auto` does is let ZIBBY approve its own
+freshly parked outcome. The single rule is `GateEvaluatorService.autoApproves(scope, at, intent?,
+gateAt?)` (`gate-evaluator.service.ts`). It is true iff ALL hold:
 
-**Gate side** (`AUTOPILOT_COVERED_RULES`). This applies only to a **locked system rule** that
-has these ids. The intent itself is also checked, so editing a rule's match can never widen
-the overlay:
+1. ZIBBY is not paused;
+2. the capability of the approval's class (`scope`: `reviews`, `comments`, `communication`, `ci`
+   per `AUTOPILOT_SCOPE_TOGGLE`) is effectively `auto` at the task's stamped place(s) (the lower of
+   mode and cell, any of several places; `AutopilotService.scope(at)`);
+3. the gate evaluation of the intent the approval stands for at that place is `allow` or
+   `notify`, i.e. the table allows the action (strictest of several places; `ask` and `deny`
+   leave the approval pending). No intent means there is no table question to ask.
 
-- `floor-gh.pr_comment` for intent `gh.pr_comment`. The hook classifies a `gh api` POST as
-  this when it targets a PR review comment, a comment reply, or an issue/PR comment, with
-  its fields given inline. Reviews (`/pulls/<n>/reviews`) are never `gh.pr_comment`: every
-  review POST, whatever its `event`, stays `gh.api_write` (ZIBBY posts its own reviews
-  server-side through the `pr-review` flow). An `--input` body (a file or `-`) can't be
-  inspected, so it stays `gh.api_write` too, as do PATCH and DELETE.
-- `floor-gh.api_write`, but only for intent `gh.pr_comment`. `gh.pr_comment` is a subclass
-  of `gh.api_write`, so a rule on action `gh.api_write` also matches a comment. The system
-  `gh.api_write` rule therefore also hits a comment, and its `ask` is lifted only for that
-  comment. If the operator moved it to `deny`, or any other rule on `gh.api_write` asks or
-  denies, that still wins.
-- `floor-git.push` for intent `git.push`, but only onto a `zibby/<…>` branch (ZIBBY's own run
-  branches), or onto the head of a PR the operator authored when the caller passes it as
-  `ownedBranch` (approval side only, see below; ZIBBY opens its PRs with the operator's token,
-  so those count too). The ownership is never part of `IntendedAction`, so a hook intent can't
-  claim it: a hook push onto a non-`zibby/*` branch still asks. The hook names that `branch` only for a push with exactly one refspec, with
-  `src:dst` and `refs/heads/` normalised (`HEAD:zibby/x` counts). These are not covered:
-  several refspecs, a `:dst` delete refspec, `--all`, `--mirror`, `--tags`, `--delete`/`-d`,
-  push options (`-o`/`--push-option`), `--repo`, any flag other than `-u`/`-q`/`-v`, no
-  refspec at all, and every force push (`-f`, `--force*`, a `+` refspec, which is
-  `git.force_push`). For those pushes the hook lists every destination in `branches`
-  instead, and a branch rule (a `pushBranches` entry) matches if any of them is its branch.
+Every park site calls it right after raising an approval, then adds only conditions about the
+content, never about permissions. A match approves with `decidedBy: "autopilot"` (the value stays
+for stored approvals and activity). Approvals already pending are never touched.
 
-A covered hit resolves as `notify` and carries `via: "autopilot"`. The evaluator picks the
-strictest result across the matching floor rules, so another matching `ask`/`deny` on the same
-intent (a `pushBranches` entry, say) still wins.
+| Approval kind         | Scope           | Intent asked of the table           | Content conditions (park site)                                                                                          |
+| --------------------- | --------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `pr-review`           | `reviews`       | `gh.pr_comment`                     | Posted as `COMMENT`; ZIBBY never picks a review event                                                                   |
+| `workflow-gate`       | `reviews`       | `gh.pr_comment`                     | carries `suggestedReviewEvent` and the run's task carries `prReview` (artifact name alone is not enough)                |
+| `pr-address-comments` | `comments`      | `gh.pr_comment` (replies)           | no follow-up issue to file                                                                                              |
+| `pr-address-comments` | `comments`      | `git.push` onto the head            | the PR is the operator's own (`ownPr`); no open `question` or `followup`                                                |
+| `pr-fix-ci`           | `ci`            | `git.push` onto the head            | the PR is the operator's own (`prFixCi.ownPr`)                                                                          |
+| `channel`             | `communication` | none (the reply gate was evaluated) | actionable verdict, confidence floor, mandate allows, not forced to Tier 3, reply gate `allow`/`notify`, concrete draft |
 
-**Approval side** (`autopilotCoversApproval`). A park site checks this right after it raises
-a fresh approval. A match alone is not enough: the park site then builds the gate intent the
-approval stands for (`autopilotIntentFor`: `gh.pr_comment` for a review or replies, or
-`git.push` with the exact head branch) and asks `GateEvaluatorService.autopilotDecides` with an
-`AutopilotContext` (`autopilotContextFor`: the approval's scope toggle, and `ownedBranch` when
-the task's `ownPr` says the operator authored the PR). That
-call evaluates the intent on the floor at the approval's place (agents and departments play no
-part). It approves, with `decidedBy: "autopilot"`, only when the evaluation resolves through the
-overlay (`via: "autopilot"`). A stricter matching `ask`/`deny` or a missing intent leaves the
-approval pending.
+`ownPr` is a content guard, kept because the table says nothing about whose code is pushed: ZIBBY
+never auto-pushes onto a colleague's PR. ZIBBY opens its PRs with the operator's token, so its own
+count as the operator's.
 
-| Approval kind         | Covered when                                                                                                                |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `pr-review`           | action `github.pr.review`. Posted as `COMMENT`; autopilot never picks a review event                                        |
-| `workflow-gate`       | it carries `suggestedReviewEvent` and the run's task carries `prReview` (a real pr-review task). Posted as `COMMENT`        |
-| `pr-address-comments` | action `github.pr.comment` (replies), or a `git.push` onto a `zibby/*` head or the operator's own PR, with no open question |
-| `pr-fix-ci`           | a `git.push` onto the head of the operator's own PR (`prFixCi.ownPr`)                                                       |
-| `channel`             | action `channel-reply`, and the draft is autopilot-eligible (below)                                                         |
+**Channel replies.** `parkOrSurface` computes the eligibility flag from the content conditions
+above; the reply gate (`channel-reply`, plus `send_email` for email) is part of it. A parked reply
+always has a concrete draft; no draft means no approval.
 
-A workflow gate is never covered by its artifact name alone: a workflow whose last phase
-writes `zibby-pr-review.md` but whose run has no pr-review task keeps its operator checkpoint.
-
-**Channel replies.** A parked reply is sent by autopilot only when the tier alone parked it.
-`parkOrSurface` computes an explicit eligibility flag, and the park site approves only with it.
-The flag is set only when all of these hold:
-
-- the verdict is actionable and its confidence is at least the triage floor;
-- the mandate allows a reply for the integration;
-- the project policy didn't force Tier 3 (`respond_as: "draft_only"`, or a VIP sender with
-  `vip_escalation`);
-- the reply gate (`channel-reply`, plus `send_email` for email) resolves to `allow` or
-  `notify`, with no `ask` or `deny`.
-
-A parked reply always has a concrete draft; no draft means no approval.
-
-Everything else is not covered: merge, deploy, payments, spend past cap, deletes, force push
-and rebase, `gh.api_write` other than a comment, email, operator questions, PR opening sign-off, Jira creates,
-graduations, and so on.
+With the built-in defaults `push` and `githubWrite` are `semi` (`ask`), so a capability at `auto`
+alone no longer auto-approves a push or a comment: raise those rows (the operator's table has
+them `auto`) to get that. Merge, deploy, payments, spend past cap, deletes, force push, rebase,
+email, operator questions, PR opening sign-off, Jira creates and graduations have no auto-approve
+path.
 
 ## Guarantees
 
-- **Overlay only.** Stored gate rules are never modified, and pausing (or lowering a cell from
-  `auto`) restores the exact previous evaluation (`gate-evaluator.autopilot.test.ts`).
-- **Never-rules hold.** A `deny` stays `deny`, and every non-covered `ask` stays `ask` (same test).
+- **Gate untouched.** Stored rules and gate decisions never depend on a capability cell, the mode
+  or the pause (`gate-evaluator.autopilot.test.ts`).
+- **Never-rules hold.** A `deny` (merge, a `manual` row) stays `deny` and an `ask` stays `ask`.
 - **Pending stays pending.** Only park sites that raise a new approval call `approve`.
   Approvals already waiting when a cell is raised to `auto` are left alone, and the change
   notice reports how many there are.
-- **Comms graduation isn't fed.** A channel reply that autopilot sends is not recorded as an
+- **Fail closed.** No evaluator, an unreadable policy or an unresolved place is "not approved".
+- **Comms graduation isn't fed.** A channel reply that ZIBBY sends is not recorded as an
   operator decision in the graduation ledger.
 
 ## Accountability
 
-- Every action the overlay lets through records an `autopilot-action` activity entry. Gate
-  hits record the action, branch and rule. Approvals record `decidedBy: "autopilot"` on the
-  record and the approval id.
+- Every approval ZIBBY decides itself records an `autopilot-action` activity entry (action and
+  approval id) and `decidedBy: "autopilot"` on the record. Older entries may name a gate rule.
 - Every change (pause, resume, levels) records `autopilot-changed`. The summary names the
   classes now on `auto` and the pending count.
 - Only `autopilot-action` maps to the operator-channel event `autopilot-action` (Tier 2, on by

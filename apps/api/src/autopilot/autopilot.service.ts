@@ -6,7 +6,6 @@ import {
   AUTOMATION_LEVEL_RANK,
   AUTONOMY_ACTION_IDS,
   AUTOPILOT_SCOPE_TOGGLE,
-  type Approval,
   type AutomationLevel,
   AutomationLevelSchema,
   type AutomationToggles,
@@ -22,7 +21,6 @@ import {
   type AutopilotState,
   AutopilotStateSchema,
   type AutopilotStatus,
-  type IntendedAction,
   NO_ACTION_OVERRIDES,
   type Project,
   actionsFromGateRules,
@@ -37,9 +35,8 @@ import { ensureDir, safeJson, writeFileAtomic } from "../shared/file-storage";
 import { TeamsStorageService } from "../teams/teams.storage.service";
 
 /**
- * The capabilities whose `auto` cell turns the gate overlay on. `autoDecideGoals` and `initiative`
- * have no gate class, so a goals- or initiative-only `auto` cell never wakes the push overlay (the
- * master switch still covers it: the mode cap, see `isOn`).
+ * The capabilities `isOn` looks at. `autoDecideGoals` and `initiative` have no outbound class, so
+ * a goals- or initiative-only `auto` cell does not count (the mode cap still applies).
  */
 const OVERLAY_KEYS = AUTOMATION_KEYS.filter((k) => k !== "autoDecideGoals" && k !== "initiative");
 
@@ -120,144 +117,8 @@ export function readActions(raw: unknown): AutonomyActions | null {
   };
 }
 
-/** ZIBBY's own run branches (`WorkspaceService`: `zibby/<runId>-<slug>`). */
-export function isZibbyBranch(branch: string | undefined): boolean {
-  return !!branch && branch.startsWith("zibby/") && branch.length > "zibby/".length;
-}
-
-/**
- * What a caller established about the intent, beyond the intent itself. Never part of
- * `IntendedAction`, so a hook-posted intent can't claim it.
- * - `ownedBranch` — the head of a PR the operator authored (ZIBBY opens its PRs with the
- *   operator's token, so this is "ZIBBY's or the operator's" branch); a push onto it is
- *   covered like a `zibby/*` one.
- * - `scope` — the class the caller acts for; a hook intent (none given) counts as `comments`.
- * - `at` — where in the tree the class is read (any of several = covered); none = any node (a hook intent).
- */
-export interface AutopilotContext {
-  ownedBranch?: string;
-  scope?: AutopilotScopeKey;
-  at?: AutopilotAt;
-}
-
 /** One place, or several (a PR of several teams: covered when any of them has the toggle on). */
 export type AutopilotAt = AutopilotLocation | readonly AutopilotLocation[];
-
-/** A push target autopilot covers: a `zibby/*` branch, or the given operator-owned PR head. */
-function isOwnBranch(branch: string | undefined, ownedBranch?: string): boolean {
-  return isZibbyBranch(branch) || (!!branch && branch === ownedBranch);
-}
-
-/**
- * Gate side of the allowlist: the system rule ids whose `ask` autopilot may turn into
- * act-then-report, each with the intent it covers (checked too, so a rule whose match
- * was edited never widens the overlay). Everything else — merge, deploy, payments,
- * spend past cap, deletes, force push, the generic `gh.api_write`, a push to a branch
- * that is neither ZIBBY's nor the operator's, operator questions — is not here and is untouched.
- */
-export const AUTOPILOT_COVERED_RULES: Readonly<
-  Record<string, (action: IntendedAction, context: AutopilotContext) => boolean>
-> = {
-  "floor-gh.pr_comment": (a) => a.action === "gh.pr_comment",
-  // A comment also matches its parent class's system rule (`gh.pr_comment` ⊂ `gh.api_write`);
-  // only that rule's `ask` is lifted, and only for a comment — a deny there still wins.
-  "floor-gh.api_write": (a) => a.action === "gh.pr_comment",
-  "floor-git.push": (a, c) => a.action === "git.push" && isOwnBranch(a.branch, c.ownedBranch),
-};
-
-/** The scope toggle an approval kind falls under; `null` = covered whenever autopilot is on. */
-export function autopilotScopeFor(kind: Approval["kind"]): AutopilotScopeKey | null {
-  switch (kind) {
-    case "pr-review":
-    case "workflow-gate":
-      return "reviews";
-    case "pr-address-comments":
-      return "comments";
-    case "channel":
-    case "goal-message":
-      return "communication";
-    case "pr-fix-ci":
-    case "pr-ci-rerun":
-      return "ci";
-    default:
-      return null;
-  }
-}
-
-/**
- * Approval side of the allowlist: the approvals ZIBBY's own outbound flows raise for
- * the covered classes. Approved by autopilot at creation (never one already pending).
- * `headBranch` is the PR head a push approval would push to; `ownPr` = the operator
- * authored that PR. Scope toggles are the service's ({@link AutopilotService.coversApproval}).
- *
- * - `pr-review` "github.pr.review" — post a finished code review (as COMMENT);
- * - `workflow-gate` carrying `suggestedReviewEvent` — the pr-review workflow's sign-off gate;
- * - `pr-address-comments` "github.pr.comment" — post review-thread replies;
- * - `pr-address-comments` / `pr-fix-ci` "git.push" — only onto a `zibby/*` head or the operator's own PR;
- * - `channel` "channel-reply" — send a researched (concrete) reply draft.
- */
-export function autopilotCoversApproval(
-  approval: Pick<Approval, "kind" | "action" | "suggestedReviewEvent">,
-  headBranch?: string,
-  ownPr?: boolean,
-): boolean {
-  const ownPush =
-    approval.action === "git.push" &&
-    (isZibbyBranch(headBranch) || (ownPr === true && !!headBranch));
-  switch (approval.kind) {
-    case "pr-review":
-      return approval.action === "github.pr.review";
-    case "workflow-gate":
-      return approval.suggestedReviewEvent !== undefined;
-    case "pr-address-comments":
-      return approval.action === "github.pr.comment" || ownPush;
-    case "pr-fix-ci":
-      return ownPush;
-    case "channel":
-      return approval.action === "channel-reply";
-    default:
-      return false;
-  }
-}
-
-/**
- * The gate intent a covered approval stands for, so the approval side can ask the gate
- * evaluator the same question the hook side does (operator, agent and department rules
- * included). `null` → no intent can be built, and autopilot leaves the approval alone.
- */
-export function autopilotIntentFor(
-  approval: Pick<Approval, "kind" | "action">,
-  headBranch?: string,
-  ownPr?: boolean,
-): IntendedAction | null {
-  if (approval.action === "git.push") {
-    return headBranch && (isZibbyBranch(headBranch) || ownPr === true)
-      ? { action: "git.push", branch: headBranch }
-      : null;
-  }
-  if (approval.kind === "pr-review" || approval.kind === "workflow-gate") {
-    return { action: "gh.pr_comment" };
-  }
-  if (approval.kind === "pr-address-comments" && approval.action === "github.pr.comment") {
-    return { action: "gh.pr_comment" };
-  }
-  return null;
-}
-
-/** The {@link AutopilotContext} the gate check of a covered approval runs with. */
-export function autopilotContextFor(
-  approval: Pick<Approval, "kind">,
-  headBranch?: string,
-  ownPr?: boolean,
-  at?: AutopilotAt,
-): AutopilotContext {
-  const scope = autopilotScopeFor(approval.kind);
-  return {
-    ...(scope ? { scope } : {}),
-    ...(ownPr === true && headBranch ? { ownedBranch: headBranch } : {}),
-    ...(at ? { at } : {}),
-  };
-}
 
 export type { AutopilotLocation };
 
@@ -418,9 +279,9 @@ export interface AutopilotChange {
  * boot and cached, because the gate evaluator asks synchronously on every intent.
  * ponytail: a hand edit of the file applies on the next restart; the API is the way to switch.
  *
- * The overlay itself lives with its callers (the gate evaluator for intents, the
- * approval park sites for approvals); this service only answers "is it on, and is
- * this covered" and records the switch.
+ * It holds the mode, pause and capability table (what ZIBBY picks up and, at `auto`, may approve
+ * itself: `GateEvaluatorService.autoApproves`) and records the switch. It never changes a gate
+ * decision: the gate is the autonomy action table only.
  */
 @Injectable()
 export class AutopilotService implements OnModuleInit {
@@ -534,7 +395,7 @@ export class AutopilotService implements OnModuleInit {
     return actionPlace(project, team.companyId);
   }
 
-  /** Whether the mode is `auto`, nothing is paused and some cell is `auto`: the overlay can act at all. */
+  /** Whether the mode is `auto`, nothing is paused and some cell is `auto`: ZIBBY can act on its own anywhere. */
   isOn(): boolean {
     const a = this.state.automation;
     if (this.state.paused || this.state.mode !== "auto" || !a) return false;
@@ -568,7 +429,7 @@ export class AutopilotService implements OnModuleInit {
   }
 
   /**
-   * The classes the overlay covers at a place (global when `at` is empty): the class's
+   * The classes ZIBBY may approve itself at a place (global when `at` is empty): the class's
    * capability is `auto` there (any of several places), and nothing is paused.
    */
   scope(at: AutopilotAt = {}): AutopilotScope {
@@ -609,31 +470,6 @@ export class AutopilotService implements OnModuleInit {
   /** Which capabilities start work at a place (`semi` or `auto`); all false while paused. */
   automationFor(at: AutopilotLocation): AutomationToggles {
     return resolveAutopilotAutomation(this.state, at);
-  }
-
-  /** Whether the overlay turns this system rule's `ask` into act-then-report right now. */
-  coversRule(ruleId: string, action: IntendedAction, context: AutopilotContext = {}): boolean {
-    if (!this.isOn()) return false;
-    // A PR comment belongs to whichever class posts it; a push is never toggled off.
-    // A hook-posted intent has no place of its own: it counts as covered where any node is.
-    const scope = context.at ? this.scope(context.at) : this.scopeAnywhere();
-    if (action.action === "gh.pr_comment" && !scope[context.scope ?? "comments"]) {
-      return false;
-    }
-    return AUTOPILOT_COVERED_RULES[ruleId]?.(action, context) ?? false;
-  }
-
-  /** Whether autopilot approves this freshly requested approval right now (`at` = where it acts). */
-  coversApproval(
-    approval: Pick<Approval, "kind" | "action" | "suggestedReviewEvent">,
-    headBranch?: string,
-    ownPr?: boolean,
-    at: AutopilotAt = {},
-  ): boolean {
-    if (!this.isOn()) return false;
-    const key = autopilotScopeFor(approval.kind);
-    if (key && !this.scope(at)[key]) return false;
-    return autopilotCoversApproval(approval, headBranch, ownPr);
   }
 
   async status(): Promise<AutopilotStatus> {

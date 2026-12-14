@@ -159,9 +159,9 @@ export const ActivityKindSchema = z.enum([
   // of its changed files is owned (CODEOWNERS of the base branch) by the operator or their teams.
   // No task, no approval. Rides `projectId` and `itemId` = `<repo>#<n>`.
   "pr-review-skipped",
-  // Phase 4 (Autopilot, Tier-2 — act, then report). The autopilot overlay let a covered
-  // `ask` through without the operator click (a gate intent or an approval it approved,
-  // riding `action` and `approvalId`/`status` = the gate rule id).
+  // Phase 4 (Autopilot, Tier-2 — act, then report). ZIBBY approved a freshly parked
+  // approval itself (capability `auto`, the autonomy table allows the action), no operator click;
+  // rides `action` and `approvalId`. Old entries may carry a gate rule id in `status`.
   "autopilot-action",
   // Phase 4. The operator turned autopilot on or off (`status` = the new level,
   // `decision` = who: operator | chat).

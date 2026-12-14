@@ -231,7 +231,7 @@ export class ApprovalsService {
 
   /**
    * Approve a pending approval and resume its gated run. `reviewEvent` — todo-10, the
-   * operator's PR-review pick. `decidedBy: "autopilot"` (Phase 4) — the autopilot overlay
+   * operator's PR-review pick. `decidedBy: "autopilot"` (Phase 4) — ZIBBY
    * approved it with no operator click: stamped on the record and reported as
    * `autopilot-action`. Only server-side park sites pass it; the HTTP route never does.
    */

@@ -9,7 +9,7 @@ import {
   type Workspace,
 } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AutopilotService, autopilotCoversApproval } from "../autopilot/autopilot.service";
+import { AutopilotService } from "../autopilot/autopilot.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { PolicyStorageService } from "../gates/policy.storage.service";
@@ -1230,6 +1230,11 @@ describe("TaskOutputService", () => {
         {
           paused: false,
           mode: "auto",
+          // The operator's table: pushes and GitHub writes `auto` (the built-in default is semi).
+          actions: {
+            ...structuredClone(NO_ACTION_OVERRIDES),
+            defaults: { push: "auto", githubWrite: "auto" },
+          },
           automation: {
             companies: {
               co: {
@@ -1294,14 +1299,15 @@ describe("TaskOutputService", () => {
       expect(delivered.summary).toMatch(/odesláno na GitHub \(autopilot\)/);
     });
 
-    it("pushes address-comments fixes only onto a zibby/* head, and never past a question", async () => {
-      const seed = async (id: string, head: string) => {
+    it("pushes address-comments fixes only onto the operator's own PR, and never past a question", async () => {
+      const seed = async (id: string, head: string, ownPr = true) => {
         await create(id);
         return storage.setPrAddressComments(id, () => ({
           ...pr,
           head,
           base: "main",
           headSha: A,
+          ownPr,
           state: "running",
           auto: true,
           autopilotAt: AT,
@@ -1315,7 +1321,7 @@ describe("TaskOutputService", () => {
       expect(approvals.approve).toHaveBeenCalledWith("appr_1", { decidedBy: "autopilot" });
       approvals.approve.mockClear();
       const other = await on.parkPrAddressComments(
-        await seed("t_f", "feat"),
+        await seed("t_f", "feat", false),
         "Addressed: partial",
         "/wt",
       );
@@ -1360,6 +1366,56 @@ describe("TaskOutputService", () => {
       await on.parkPrFixCi(await seed("c2", "zibby/run-1-x", false), "Fixed: partial", "/wt");
       await on.parkPrFixCi(await seed("c4", "feat", false), "Fixed: partial", "/wt");
       expect(approvals.approve).not.toHaveBeenCalled();
+    });
+
+    describe("the one auto-approve rule", () => {
+      const reviewTask = async (at: object[] | undefined = AT) => {
+        const task = await create("t_g");
+        await storage.setPrReview(task.id, () => ({
+          ...pr,
+          state: "running",
+          ...(at ? { autopilotAt: at } : {}),
+        }));
+        return storage.get("t_g");
+      };
+
+      it("(b) cell auto but the push row is semi → the push stays pending", async () => {
+        await autopilot.set({ actions: structuredClone(NO_ACTION_OVERRIDES) }, "operator");
+        await create("t_s");
+        const task = await storage.setPrFixCi("t_s", () => ({
+          ...pr,
+          head: "feat",
+          base: "main",
+          headSha: A,
+          ownPr: true,
+          state: "running",
+          autopilotAt: AT,
+        }));
+        await on.parkPrFixCi(task, "Fixed: partial", "/wt");
+        expect(approvals.approve).not.toHaveBeenCalled();
+      });
+
+      it("(c) cell semi → pending", async () => {
+        await autopilot.set(
+          {
+            automation: {
+              companies: { co: { autoReview: "semi" } },
+              teams: {},
+              projects: {},
+            },
+          },
+          "operator",
+        );
+        const delivered = await on.parkPrReview(await reviewTask(), "looks fine");
+        expect(approvals.approve).not.toHaveBeenCalled();
+        expect(delivered.summary).toMatch(/čeká na schválení/);
+      });
+
+      it("(d) paused → pending", async () => {
+        await autopilot.set({ paused: true }, "chat");
+        await on.parkPrReview(await reviewTask(), "looks fine");
+        expect(approvals.approve).not.toHaveBeenCalled();
+      });
     });
 
     describe("consults the gate first", () => {
@@ -1421,10 +1477,6 @@ describe("TaskOutputService", () => {
         await on.parkPrReview(await storage.get("t_x"), "looks fine");
         expect(approvals.approve).not.toHaveBeenCalled();
       });
-    });
-
-    it("leaves the force-push rebase approval alone", () => {
-      expect(autopilotCoversApproval({ kind: "pr-rebase", action: "git.force_push" })).toBe(false);
     });
   });
 });

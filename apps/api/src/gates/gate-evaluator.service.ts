@@ -1,11 +1,13 @@
 import { Injectable, Optional } from "@nestjs/common";
-import type { GateEvaluation, GateRule, IntendedAction, MatchCondition } from "@zibby/contracts";
+import type {
+  AutopilotScopeKey,
+  GateEvaluation,
+  GateRule,
+  IntendedAction,
+  MatchCondition,
+} from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
-import {
-  type AutopilotAt,
-  type AutopilotContext,
-  AutopilotService,
-} from "../autopilot/autopilot.service";
+import { type AutopilotAt, AutopilotService } from "../autopilot/autopilot.service";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import { DECISION_RANK } from "./decision-rank";
 import { PolicyStorageService } from "./policy.storage.service";
@@ -38,7 +40,7 @@ export class GateEvaluatorService {
     @Optional() logger?: LoggerService,
     // Optional for the same reason; the global ActivityLogModule supplies it live.
     @Optional() private readonly activity?: ActivityLogService,
-    // Phase 4 — the autopilot overlay. Optional: absence = autopilot off.
+    // Only for `autoApproves` (the capability table). Optional: absence = ZIBBY never approves itself.
     @Optional() private readonly autopilot?: AutopilotService,
   ) {
     this.log = logger?.child(GateEvaluatorService.name);
@@ -62,19 +64,28 @@ export class GateEvaluatorService {
   }
 
   /**
-   * Phase 4 — the approval-side autopilot check: true only when `action` resolves through
-   * the autopilot overlay (and nothing stricter) at the place in `context.at`. A silent
-   * probe: the approval it gates records its own `autopilot-action`.
+   * THE one rule for ZIBBY approving a freshly parked approval itself (no operator click): not
+   * paused, the capability `scope` is `auto` at `at` (mode and cell, any of several places), and
+   * the autonomy table allows the underlying `intent` at `gateAt` (default `at`): `allow` or
+   * `notify`. No intent = nothing to ask the table (the caller already did). Content conditions
+   * (open question, confidence, own PR…) stay with the park site. A silent probe: the approve
+   * records its own `autopilot-action`. Throws when the policy is unreadable: callers fail closed.
    */
-  async autopilotDecides(action: IntendedAction, context?: AutopilotContext): Promise<boolean> {
-    return this.matchOnce(await this.floor(context?.at), action, context).via === "autopilot";
+  async autoApproves(
+    scope: AutopilotScopeKey,
+    at: AutopilotAt,
+    intent?: IntendedAction,
+    gateAt: AutopilotAt = at,
+  ): Promise<boolean> {
+    if (!this.autopilot?.scope(at)[scope]) return false;
+    if (!intent) return true;
+    const { decision } = this.matchOnce(await this.floor(gateAt), intent);
+    return decision === "allow" || decision === "notify";
   }
 
   /**
    * Pure rule matching, no logging/activity side effects. Every matching rule competes and the
-   * strictest wins (the first one on a tie). Phase 4: a matching rule on the autopilot allowlist
-   * that asks is lifted to act-then-report (`notify`, `via: "autopilot"`); the stored rule is
-   * never touched, and any other matching `ask`/`deny` still wins over it.
+   * strictest wins (the first one on a tie). No capability cell changes a decision.
    *
    * When NO rule matches, the action is genuinely unknown — fail closed to `ask`, not `allow`:
    * an unrecognized action must surface for a human, not silently proceed. `agent.delegate`
@@ -82,21 +93,15 @@ export class GateEvaluatorService {
    * `auto`, not via this fallback — see `SYSTEM_RULES` and the autonomy actions in
    * `@zibby/contracts`.
    */
-  private matchOnce(
-    rules: GateRule[],
-    action: IntendedAction,
-    autopilotContext?: AutopilotContext,
-  ): GateEvaluation {
+  private matchOnce(rules: GateRule[], action: IntendedAction): GateEvaluation {
     let best: GateEvaluation | null = null;
     for (const rule of rules) {
       if (!rule.match.every((cond) => this.matches(cond, action))) continue;
-      let hit: GateEvaluation = {
+      const hit: GateEvaluation = {
         decision: rule.decision,
         ruleId: rule.id,
         resolve: rule.resolve,
       };
-      if (hit.decision === "ask" && this.autopilot?.coversRule(rule.id, action, autopilotContext))
-        hit = { decision: "notify", ruleId: rule.id, via: "autopilot" };
       if (!best || DECISION_RANK[hit.decision] > DECISION_RANK[best.decision]) best = hit;
     }
     return best ?? { decision: "ask", resolve: { type: "human" } };
@@ -118,14 +123,6 @@ export class GateEvaluatorService {
       void this.activity?.record({
         kind: "gate-decision",
         summary: `gate ${evaluation.decision} on ${action.action}`,
-        refs: { action: action.action, decision: evaluation.decision, status: evaluation.ruleId },
-      });
-    }
-    // Phase 4 — every action the overlay let through is reported (Tier 2).
-    if (evaluation.via === "autopilot") {
-      void this.activity?.record({
-        kind: "autopilot-action",
-        summary: `autopilot let ${action.action}${action.branch ? ` (${action.branch})` : ""} through without asking`,
         refs: { action: action.action, decision: evaluation.decision, status: evaluation.ruleId },
       });
     }

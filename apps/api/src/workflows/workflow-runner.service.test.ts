@@ -9,7 +9,7 @@ import {
 } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResumableRunner } from "../approvals/approvals.service";
-import { AutopilotService, autopilotCoversApproval } from "../autopilot/autopilot.service";
+import { AutopilotService } from "../autopilot/autopilot.service";
 import { ProjectLocalUnresolvedError } from "../projects/projects.errors";
 import { clearOpencodeCache } from "../runner/ai-engine";
 import { RunNotFoundError } from "../runner/runner-core";
@@ -374,7 +374,7 @@ describe("WorkflowRunnerService — autopilot pr-review gate (Phase 4)", () => {
   let dir: string;
   let h: Harness;
   let approve: ReturnType<typeof vi.fn>;
-  let autopilotDecides: ReturnType<typeof vi.fn>;
+  let autoApproves: ReturnType<typeof vi.fn>;
   const tasks: Record<string, { id: string; prReview?: object }> = {
     t_review: { id: "t_review", prReview: { repo: "o/r", number: 7, state: "running" } },
     t_plain: { id: "t_plain" },
@@ -384,16 +384,15 @@ describe("WorkflowRunnerService — autopilot pr-review gate (Phase 4)", () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "pipe-runner-autopilot-"));
     h = await makeHarness(dir);
     approve = vi.fn(async () => undefined);
-    autopilotDecides = vi.fn(async () => true);
+    autoApproves = vi.fn(async () => true);
     h.approvals.requestApproval.mockImplementation(async (input: object) => ({
       id: "g1",
       kind: "workflow-gate",
       ...input,
     }));
     Object.assign(h.approvals, { approve });
-    Object.assign(h.gates, { autopilotDecides });
+    Object.assign(h.gates, { autoApproves });
     Object.assign(h.service as object, {
-      autopilot: { coversApproval: autopilotCoversApproval, isOn: () => true },
       tasks: {
         get: async (id: string) => {
           const t = tasks[id];
@@ -433,12 +432,9 @@ describe("WorkflowRunnerService — autopilot pr-review gate (Phase 4)", () => {
     await new Promise((r) => setTimeout(r, 0));
   };
 
-  it("signs off the gate of a real pr-review task when the gate resolves via autopilot", async () => {
+  it("signs off the gate of a real pr-review task when ZIBBY auto-approves it", async () => {
     await parkReviewGate("t_review");
-    expect(autopilotDecides).toHaveBeenCalledWith(
-      { action: "gh.pr_comment" },
-      { scope: "reviews", at: {} },
-    );
+    expect(autoApproves).toHaveBeenCalledWith("reviews", {}, { action: "gh.pr_comment" });
     expect(approve).toHaveBeenCalledWith("g1", { decidedBy: "autopilot" });
   });
 
@@ -448,8 +444,8 @@ describe("WorkflowRunnerService — autopilot pr-review gate (Phase 4)", () => {
     expect(approve).not.toHaveBeenCalled();
   });
 
-  it("leaves the gate pending when a stricter rule asks or denies", async () => {
-    autopilotDecides.mockResolvedValue(false);
+  it("leaves the gate pending when the rule says no (cell not auto, table asks, paused)", async () => {
+    autoApproves.mockResolvedValue(false);
     await parkReviewGate("t_review");
     expect(approve).not.toHaveBeenCalled();
   });

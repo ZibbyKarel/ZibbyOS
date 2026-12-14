@@ -150,7 +150,7 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
     // flow seam. Optional so the unit tests' manual construction still works; absent
     // moduleRef simply means `sweepDrafts()` is a no-op.
     @Optional() private readonly moduleRef?: ModuleRef,
-    // Phase 4 — the autopilot overlay sends a parked concrete draft itself. Optional: absence = off.
+    // Phase 4 — ZIBBY (autopilot) sends a parked concrete draft itself at `auto`. Optional: absence = off.
     @Optional() private readonly autopilot?: AutopilotService,
   ) {
     this.log = logger.child(ChannelTriageFlowService.name);
@@ -595,7 +595,6 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
     // actionable, confident, reply allowed by the mandate, not forced to Tier 3 by the
     // project policy (draft_only / VIP), and no ask/deny on the reply gate.
     const autopilotEligible =
-      this.autopilot?.isOn() === true &&
       verdict.actionable &&
       verdict.confidence >= TRIAGE_CONFIDENCE_FLOOR &&
       replyAllowed &&
@@ -753,16 +752,16 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
     // Phase 4 — autopilot removes the click on a concrete draft (a parked approval always
     // carries one) that parked only for its tier; approving routes through resume() like
     // the operator's approve.
-    if (
-      autopilotEligible &&
-      this.autopilot?.coversApproval(
-        approval,
-        undefined,
-        undefined,
-        await this.autopilotLocation(item, integration),
-      )
-    ) {
+    if (autopilotEligible) {
       try {
+        // `communication` is `auto` at the item's place (the reply's gate decision was checked above).
+        if (
+          !(await this.gates.autoApproves(
+            "communication",
+            await this.autopilotLocation(item, integration),
+          ))
+        )
+          return parked;
         await this.approvals.approve(approval.id, { decidedBy: "autopilot" });
         return (await this.store.get(item.integrationId, item.id)) ?? parked;
       } catch (error) {

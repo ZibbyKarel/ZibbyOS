@@ -218,7 +218,7 @@ export const ApprovalSchema = z.object({
   selectedItemIds: DownloadSelectionSchema.shape.selectedItemIds,
   /** The folder the operator changed the batch to (download-batch only). */
   destination: DownloadSelectionSchema.shape.destination,
-  /** Phase 4 — set when the autopilot overlay approved it (no operator click). */
+  /** Phase 4 — set to `"autopilot"` when ZIBBY approved it itself (no operator click); kept for stored approvals. */
   decidedBy: z.literal("autopilot").optional(),
 });
 export type Approval = z.infer<typeof ApprovalSchema>;

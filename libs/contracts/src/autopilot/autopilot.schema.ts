@@ -38,7 +38,7 @@ export type AutopilotScopeKey = keyof AutopilotScope;
  * it and the outcome waits for the operator, `auto` = in Automat it also sends it (Tier 2). There
  * is no default row: a place without a cell (inherited company -> team -> project) is `manual`.
  * `semi` and `auto` start the work (`autoReview` / `autoAddressComments` / `autoImplement` /
- * `autoFixCi`); only `auto` also lets the gate overlay act on its outcome. `autoCommunicate`
+ * `autoFixCi`); only `auto` also lets ZIBBY approve its outcome itself (when the autonomy table allows the action). `autoCommunicate`
  * starts nothing (channel items arrive on their own). `autoDecideGoals` ("starting and deciding
  * goals") is read by the goal engine: `manual` = an enabled goal starts nothing on its own,
  * `semi` = it starts tasks and loops, outward actions wait for the operator, `auto` = it also acts
@@ -70,7 +70,7 @@ export const NO_AUTOMATION = Object.fromEntries(
   AUTOMATION_KEYS.map((k) => [k, "manual"]),
 ) as AutomationLevels;
 
-/** The capability whose `auto` level each gate-overlay class follows. */
+/** The capability whose `auto` level each auto-approval class follows. */
 export const AUTOPILOT_SCOPE_TOGGLE: Readonly<Record<AutopilotScopeKey, AutomationKey>> = {
   reviews: "autoReview",
   comments: "autoAddressComments",

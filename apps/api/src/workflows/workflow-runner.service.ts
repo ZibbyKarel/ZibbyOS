@@ -44,11 +44,7 @@ import { resolveSkills, skillsPromptSection } from "../skills/resolve-skills";
 import { SkillNotFoundError } from "../skills/skills.errors";
 import { SkillsStorageService } from "../skills/skills.storage.service";
 import { ApprovalsService } from "../approvals/approvals.service";
-import {
-  AutopilotService,
-  autopilotContextFor,
-  autopilotIntentFor,
-} from "../autopilot/autopilot.service";
+import { AutopilotService } from "../autopilot/autopilot.service";
 import { SignalBusService } from "../automations/signal-bus.service";
 import { ArtifactsStorageService, artifactRecordId } from "../artifacts/artifacts.storage.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
@@ -2884,25 +2880,20 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Phase 4 — autopilot signs off a pr-review gate only for a real pr-review task (the
-   * run's task carries `prReview`; the artifact name alone proves nothing) and only when
-   * the gate resolves a PR comment
-   * through the overlay. Anything it can't establish → false (the gate waits).
+   * Phase 4 — ZIBBY signs off a pr-review gate (one carrying `suggestedReviewEvent`) only for a
+   * real pr-review task (the run's task carries `prReview`; the artifact name alone proves
+   * nothing), when `reviews` is `auto` at the PR's place and the table allows the comment.
+   * Anything it can't establish → false (the gate waits).
    */
   private async autopilotSignsOffGate(run: WorkflowRun, parked: Approval): Promise<boolean> {
-    if (!this.autopilot?.isOn() || !run.taskId || !this.tasks) return false;
-    const intent = autopilotIntentFor(parked);
-    if (!intent) return false;
+    if (parked.suggestedReviewEvent === undefined || !run.taskId || !this.tasks) return false;
     try {
       const prReview = (await this.tasks.get(run.taskId)).prReview;
       if (!prReview) return false;
       // Where the PR sits in the tree (its teams / company); none stamped = global.
-      const at = prReview.autopilotAt ?? {};
-      if (!this.autopilot.coversApproval(parked, undefined, undefined, at)) return false;
-      return await this.gates.autopilotDecides(
-        intent,
-        autopilotContextFor(parked, undefined, undefined, at),
-      );
+      return await this.gates.autoApproves("reviews", prReview.autopilotAt ?? {}, {
+        action: "gh.pr_comment",
+      });
     } catch (error) {
       this.log.warn("autopilot gate check failed — left pending", {
         approvalId: parked.id,

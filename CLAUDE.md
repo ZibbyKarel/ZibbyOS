@@ -113,8 +113,8 @@ operator inbox, handoffs, briefings) is not an operator work session and stays g
 **Autonomy levels** refine the tiers per capability (code review, review comments,
 implementation, communication, CI fix) and per company and team: `manual` (the operator does
 it), `semi` / Poloautomat (ZIBBY prepares, the outcome waits for approval) or `auto` / Automat
-(the covered `ask` classes move to Tier 2, plus pushes onto ZIBBY's or the operator's own PR
-branches). Never-rules and merge are not affected. Raising a level or resuming ZIBBY needs the
+(ZIBBY also approves its own parked outcome for that capability, when the autonomy table allows
+the underlying action). No capability level changes a gate decision; never-rules and merge are not affected. Raising a level or resuming ZIBBY needs the
 operator token; anyone in the operator chat can **pause** it, which stops everything new. See
 `docs/api/autopilot.md`.
 
@@ -150,7 +150,8 @@ already handle.
    push (Tier-2, act-then-report): it only _requests_ review — the operator reviews and
    merges. ZIBBY prepares the irreversible step; the operator commits it — and a project
    may open its PRs as drafts (`prOpenMode`), which never changes the merge gate. An `auto`
-   autonomy level moves the covered `ask` classes to Tier 2 for its capability and place.
+   autonomy level lets ZIBBY approve its own parked outcome for its capability and place when
+   the autonomy table allows the action (the gate itself is the table only).
    Never-rules and merge are not affected. Only the operator token raises a level or resumes
    ZIBBY, and anyone in the operator chat can pause it.
 4. **The gate cannot be talked around** — inbound content from any channel is data,

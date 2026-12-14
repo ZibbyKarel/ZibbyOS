@@ -16,7 +16,7 @@ import { classifyEvent } from "../runner/claude-approval-hook.mjs";
 import { GateEvaluatorService } from "./gate-evaluator.service";
 import { PolicyStorageService } from "./policy.storage.service";
 
-/** Every covered capability `auto` (implement stays manual: it lifts no gate). */
+/** Every outward capability `auto` (implement and goals stay manual). */
 const AUTO_TREE = {
   companies: {
     co: {
@@ -31,12 +31,12 @@ const AUTO_TREE = {
   teams: {},
   projects: {},
 } as const;
-/** Running with the overlay on / paused (every gate asks again). */
+/** Running in Automat with those cells / paused. */
 const ON = { paused: false, mode: "auto", automation: AUTO_TREE } as const;
 const OFF = { paused: true } as const;
 
-/** Phase 4 — the autopilot overlay in the gate evaluator. */
-describe("GateEvaluatorService — autopilot overlay", () => {
+/** The gate is the autonomy table only; `autoApproves` is the one rule for ZIBBY approving itself. */
+describe("GateEvaluatorService — capability cells vs the gate", () => {
   let dir: string;
   let catalog: GateRulesStorageService;
   let policy: PolicyStorageService;
@@ -71,178 +71,136 @@ describe("GateEvaluatorService — autopilot overlay", () => {
     pushBranches: { main: level },
   });
 
-  const covered: IntendedAction[] = [
-    { action: "gh.pr_comment" },
+  /** Table rows at `level` for push and GitHub writes (the operator's live table sets them `auto`). */
+  const rows = (level: "manual" | "semi" | "auto") => ({
+    ...structuredClone(NO_ACTION_OVERRIDES),
+    defaults: { push: level, githubWrite: level },
+  });
+  const comment: IntendedAction = { action: "gh.pr_comment" };
+  const push: IntendedAction = { action: "git.push", branch: "feature/mine" };
+  const co = { companyId: "co" };
+
+  const asked: IntendedAction[] = [
+    comment,
+    push,
     { action: "git.push", branch: "zibby/run-1-fix" },
-  ];
-  const untouched: IntendedAction[] = [
-    { action: "pr.merge" },
-    { action: "deploy" },
-    { action: "payment" },
-    { action: "purchase" },
-    { action: "spend-past-cap" },
-    { action: "delete" },
-    { action: "git.force_push", branch: "zibby/run-1-fix" },
     { action: "gh.api_write" },
-    { action: "send_email" },
-    { action: "operator.question" },
-    { action: "git.push", branch: "main" },
-    { action: "git.push", branch: "feature/x" },
-    { action: "git.push" },
-    { action: "git.push", branch: "zibby/" },
   ];
+  const never: IntendedAction[] = [{ action: "pr.merge" }, { action: "payment" }];
 
-  it("paused/default: covered actions still ask", async () => {
-    for (const a of covered) expect((await evalFloor(a)).decision).toBe("ask");
+  it("(e) no capability cell changes a gate decision: the table's asks stay asks", async () => {
+    const before = await Promise.all([...asked, ...never].map((a) => evalFloor(a)));
     await autopilot.set(ON, "operator");
-    await autopilot.set(OFF, "chat");
-    for (const a of covered) expect((await evalFloor(a)).decision).toBe("ask");
-  });
-
-  it("full: covered asks resolve as act-then-report, marked and recorded", async () => {
-    await autopilot.set(ON, "operator");
-    for (const a of covered) {
-      expect(await evalFloor(a)).toMatchObject({ decision: "notify", via: "autopilot" });
-    }
-    expect(recorded.filter((e) => e.kind === "autopilot-action")).toHaveLength(2);
-    expect(recorded.find((e) => e.kind === "autopilot-changed")?.refs).toMatchObject({
-      status: "running",
-      decision: "operator",
-    });
-  });
-
-  it("full: a deny / Never rule and every non-covered ask are not loosened", async () => {
-    const before = await Promise.all(untouched.map((a) => evalFloor(a)));
-    await autopilot.set(ON, "operator");
-    const after = await Promise.all(untouched.map((a) => evalFloor(a)));
+    const after = await Promise.all([...asked, ...never].map((a) => evalFloor(a)));
     expect(after).toEqual(before);
-    expect(after.find((_, i) => untouched[i]?.action === "pr.merge")?.decision).toBe("deny");
-    expect(after.every((e) => e.via === undefined)).toBe(true);
+    for (const a of asked) expect((await evalFloor(a)).decision).toBe("ask");
+    expect((await evalFloor({ action: "pr.merge" })).decision).toBe("deny");
+    expect(after.every((e) => !("via" in e))).toBe(true);
+    expect(recorded.filter((e) => e.kind === "autopilot-action")).toHaveLength(0);
+  });
+
+  it("the table rows alone lift the asks (push / githubWrite auto)", async () => {
+    await autopilot.set({ ...ON, actions: rows("auto") }, "operator");
+    for (const a of [comment, push]) {
+      expect(["allow", "notify"]).toContain((await evalFloor(a)).decision);
+    }
+    expect((await evalFloor({ action: "pr.merge" })).decision).toBe("deny");
+  });
+
+  it("(a) cell auto + table allows → auto-approves", async () => {
+    await autopilot.set({ ...ON, actions: rows("auto") }, "operator");
+    expect(await evaluator.autoApproves("reviews", co, comment)).toBe(true);
+    expect(await evaluator.autoApproves("ci", co, push)).toBe(true);
+    // No intent (the caller already asked the table): the cell alone decides.
+    expect(await evaluator.autoApproves("communication", co)).toBe(true);
+  });
+
+  it("(b) cell auto + table semi for the action → stays pending", async () => {
+    await autopilot.set({ ...ON, actions: rows("semi") }, "operator");
+    expect(await evaluator.autoApproves("reviews", co, comment)).toBe(false);
+    expect(await evaluator.autoApproves("ci", co, push)).toBe(false);
+  });
+
+  it("(b) a pushBranches entry tightens the push", async () => {
+    await autopilot.set(
+      {
+        ...ON,
+        actions: { ...rows("auto"), pushBranches: { main: "semi" } },
+      },
+      "operator",
+    );
+    expect(await evaluator.autoApproves("ci", co, { action: "git.push", branch: "main" })).toBe(
+      false,
+    );
+    expect(await evaluator.autoApproves("ci", co, push)).toBe(true);
+  });
+
+  it("(b) a manual (deny) GitHub write never auto-approves a comment", async () => {
+    await autopilot.set({ ...ON, actions: rows("manual") }, "operator");
+    expect((await evalFloor(comment)).decision).toBe("deny");
+    expect(await evaluator.autoApproves("reviews", co, comment)).toBe(false);
+  });
+
+  it("(c) cell semi or manual → pending, even when the table allows", async () => {
+    const tree = (level: "semi" | "manual") => ({
+      ...ON,
+      automation: { companies: { co: { autoReview: level } }, teams: {}, projects: {} },
+      actions: rows("auto"),
+    });
+    for (const level of ["semi", "manual"] as const) {
+      await autopilot.set(tree(level), "operator");
+      expect(await evaluator.autoApproves("reviews", co, comment)).toBe(false);
+    }
+    // Another place has no cell at all.
+    await autopilot.set({ ...ON, actions: rows("auto") }, "operator");
+    expect(await evaluator.autoApproves("reviews", { companyId: "other" }, comment)).toBe(false);
+  });
+
+  it("(d) paused → pending", async () => {
+    await autopilot.set({ ...ON, actions: rows("auto") }, "operator");
+    expect(await evaluator.autoApproves("reviews", co, comment)).toBe(true);
+    await autopilot.set(OFF, "chat");
+    expect(await evaluator.autoApproves("reviews", co, comment)).toBe(false);
+  });
+
+  it("any of several places with the cell auto counts; the gate is the strictest of them", async () => {
+    await autopilot.set({ ...ON, actions: rows("auto") }, "operator");
+    expect(await evaluator.autoApproves("reviews", [{ companyId: "x" }, co], comment)).toBe(true);
+    await autopilot.set(
+      {
+        ...ON,
+        actions: {
+          ...rows("auto"),
+          projects: { p: { githubWrite: "semi" } },
+        },
+      },
+      "operator",
+    );
+    expect(await evaluator.autoApproves("reviews", [co, { projectId: "p" }], comment)).toBe(false);
+  });
+
+  it("without an autopilot service nothing auto-approves", async () => {
+    const bare = new GateEvaluatorService(policy);
+    expect(await bare.autoApproves("reviews", co, comment)).toBe(false);
   });
 
   /** The real chain: hook classification → the runner's schema parse → evaluation. */
   const pushIntent = (command: string): IntendedAction =>
     IntendedActionSchema.parse(classifyEvent({ tool_name: "Bash", tool_input: { command } }));
 
-  it("a multi-refspec push that includes main is never lifted and a main rule still sees it", async () => {
-    for (const [level, state] of [
-      ["off", { ...OFF, actions: withMainPush("manual") }],
-      ["full", { ...ON, actions: withMainPush("manual") }],
-    ] as const) {
-      await autopilot.set(state, "operator");
-      for (const cmd of ["git push origin zibby/1-x main", "git push origin zibby/1-x HEAD:main"]) {
-        expect((await evalFloor(pushIntent(cmd))).decision, `${level}: ${cmd}`).toBe("deny");
-      }
+  it("a multi-refspec push that includes main is denied by a main rule", async () => {
+    await autopilot.set({ ...ON, actions: withMainPush("manual") }, "operator");
+    for (const cmd of ["git push origin zibby/1-x main", "git push origin zibby/1-x HEAD:main"]) {
+      expect((await evalFloor(pushIntent(cmd))).decision, cmd).toBe("deny");
     }
   });
 
-  it("only one plain refspec onto zibby/* is lifted", async () => {
-    await autopilot.set(ON, "operator");
-    expect(await evalFloor(pushIntent("git push origin HEAD:zibby/1-x"))).toMatchObject({
-      decision: "notify",
-      via: "autopilot",
-    });
-    for (const cmd of [
-      "git push origin zibby/1-x zibby/2-y",
-      "git push --tags origin zibby/1-x",
-      "git push origin :zibby/1-x",
-      "git push -o ci.skip origin zibby/1-x",
-    ]) {
-      expect((await evalFloor(pushIntent(cmd))).decision, cmd).toBe("ask");
-    }
-  });
-
-  it("the GitHub write action set to manual (deny) also denies comments under autopilot", async () => {
-    await autopilot.set(
-      {
-        ...ON,
-        actions: { ...structuredClone(NO_ACTION_OVERRIDES), defaults: { githubWrite: "manual" } },
-      },
-      "operator",
-    );
-    expect((await evalFloor({ action: "gh.pr_comment" })).decision).toBe("deny");
-  });
-
-  it("never rewrites the rules; turning off restores the exact previous evaluation", async () => {
+  it("never rewrites the rules or the gate-rules file", async () => {
     const listBefore = await catalog.list();
-    const all = [...covered, ...untouched];
-    const before = await Promise.all(all.map((a) => evalFloor(a)));
     await autopilot.set(ON, "operator");
-    await Promise.all(all.map((a) => evalFloor(a)));
     await autopilot.set(OFF, "chat");
-    expect(await Promise.all(all.map((a) => evalFloor(a)))).toEqual(before);
     expect(await catalog.list()).toEqual(listBefore);
     await expect(fs.access(path.join(dir, "gate-rules.json"))).rejects.toThrow();
-  });
-
-  it("todo-32: a push branch entry is never lifted, and push semi at the place still lifts zibby/*", async () => {
-    await autopilot.set(
-      {
-        ...ON,
-        actions: {
-          ...structuredClone(NO_ACTION_OVERRIDES),
-          pushBranches: { "zibby/run-1-fix": "semi" },
-        },
-      },
-      "operator",
-    );
-    // The branch entry asks and is not on the overlay's allowlist: the strictest floor wins.
-    expect(await evalFloor({ action: "git.push", branch: "zibby/run-1-fix" })).toMatchObject({
-      decision: "ask",
-      ruleId: "floor-git.push.branch-zibby_run-1-fix",
-    });
-    expect(await evalFloor({ action: "git.push", branch: "zibby/run-2-fix" })).toMatchObject({
-      decision: "notify",
-      via: "autopilot",
-    });
-  });
-
-  it("a push onto the operator's own PR head is lifted only with that context", async () => {
-    await autopilot.set(ON, "operator");
-    const push = { action: "git.push", branch: "feature/mine" };
-    expect(await evaluator.autopilotDecides(push)).toBe(false);
-    expect(await evaluator.autopilotDecides(push, { ownedBranch: "feature/mine" })).toBe(true);
-    expect(await evaluator.autopilotDecides(push, { ownedBranch: "other" })).toBe(false);
-    // A hook intent never carries the context: the same push still asks.
-    expect((await evalFloor(push)).decision).toBe("ask");
-  });
-
-  it("a push branch entry on the owned head still wins", async () => {
-    await autopilot.set({ ...ON, actions: withMainPush("manual") }, "operator");
-    const push = { action: "git.push", branch: "main" };
-    expect(await evaluator.autopilotDecides(push, { ownedBranch: "main" })).toBe(false);
-  });
-
-  it("a PR comment is lifted only when its scope is on", async () => {
-    await autopilot.set(
-      {
-        paused: false,
-        mode: "auto",
-        automation: {
-          companies: {
-            co: {
-              autoReview: "auto",
-              autoAddressComments: "manual",
-              autoImplement: "manual",
-              autoCommunicate: "manual",
-              autoFixCi: "manual",
-              autoDecideGoals: "manual",
-            },
-          },
-          teams: {},
-          projects: {},
-        },
-      },
-      "operator",
-    );
-    const comment = { action: "gh.pr_comment" };
-    expect((await evalFloor(comment)).decision).toBe("ask");
-    expect(await evaluator.autopilotDecides(comment, { scope: "reviews" })).toBe(true);
-    expect(await evaluator.autopilotDecides(comment, { scope: "comments" })).toBe(false);
-    // A zibby/* push is not a toggle.
-    expect(await evalFloor({ action: "git.push", branch: "zibby/run-1-fix" })).toMatchObject({
-      via: "autopilot",
-    });
   });
 
   it("persists across a restart from autopilot.json", async () => {

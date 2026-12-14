@@ -16,7 +16,6 @@ import { BUILTIN_MCP_SERVERS, isReadOnlyMcpTool } from "./claude-approval-hook.m
 import { registryServers } from "./claude-approval-hook.mjs";
 // @ts-expect-error — same untyped seam (chat gate: every action, opaque forms).
 import { classifyAll, opaqueShell } from "./claude-approval-hook.mjs";
-import { AUTOPILOT_COVERED_RULES, autopilotCoversApproval } from "../autopilot/autopilot.service";
 import {
   ENTITY_MCP_SERVER_ID,
   KB_MCP_SERVER_ID,
@@ -1732,22 +1731,6 @@ describe("classify — publish / remote-destroy / jira CLIs", () => {
     expect(c?.summary).toBe("Publikovat balíček nebo image do registru (npm publish)");
     // outranks a push in a chain
     expect(classify("git push origin main && npm publish")?.action).toBe("deploy");
-  });
-
-  it("autopilot cannot waive a publish (`deploy`), whatever branch it owns", () => {
-    const intent = { action: "deploy", branch: "zibby/x" };
-    for (const covers of Object.values(AUTOPILOT_COVERED_RULES)) {
-      expect(covers(intent, { ownedBranch: "zibby/x" })).toBe(false);
-    }
-    for (const kind of [
-      "agent",
-      "workflow-stage",
-      "pr-fix-ci",
-      "pr-address-comments",
-      "channel",
-    ] as const) {
-      expect(autopilotCoversApproval({ kind, action: "deploy" }, "zibby/x", true)).toBe(false);
-    }
   });
 
   it("the ownership ledger / free zone never lifts a publish (hook process)", async () => {

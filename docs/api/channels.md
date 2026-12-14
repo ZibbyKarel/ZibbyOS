@@ -392,7 +392,7 @@ Called by `ReplyDraftSweeperService` once research finishes, **never** from
   Never while ZIBBY is paused, and never when the item's project was not chosen by the
   account's routing rules (the text matcher picked it from the sender's own message, or the
   account is unreadable): the sender would have chosen which repo the researcher read, so
-  that draft always parks for the operator and autopilot does not approve it either
+  that draft always parks for the operator and ZIBBY does not auto-approve it either
   (security audit lead 12; re-derived from the stored item like the Tier-3 escalation).
 - otherwise → park a kind-`channel` approval carrying the researched draft
   (`channel-approval`), which the operator approves to send or rejects to ignore.

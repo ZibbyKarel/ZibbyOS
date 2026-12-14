@@ -42,7 +42,7 @@ the `system` flag.
   tighten a push. `push: manual` with `main: auto` still denies a push to main.
 - **Place.** `list(at)`, `PolicyStorageService.floor(at)` and the evaluator's
   `floor` / `evaluateAt` take an optional `at` (one place or several). No place is the root, and several places take the
-  strictest. `autopilotDecides` reads the floor at `context.at`. `AutopilotService.actionAt(ref,
+  strictest. `AutopilotService.actionAt(ref,
 project, companyId?)` builds the place for the callers:
   - No project ref (the chat, an agent proposal, a projectless run) is the root, by design.
   - A ref that does not resolve (or the runners' `"unregistered"` stand-in) is the strictest
@@ -115,7 +115,7 @@ project, companyId?)` builds the place for the callers:
   or `merge_request.auto_merge` (bare or with any value other than `=false`) → `pr.merge`,
   and so does `git --config-env=push.pushOption=<ENV> push` (the value is hidden). Any other
   push option keeps `git.push`/`git.force_push` but leaves `branch`/`branches` unset, so a
-  branch-scoped allow rule (autopilot's own-branch push included) can never cover it.
+  branch-scoped allow rule can never cover it.
   `git config … push.pushOption …` that writes (set/add/unset, any scope, also
   `git config set`) → `gh.api_write`; reads (`--get*`, `get`, `--list`/`-l`, `list`) stay
   ungated. A push option hand-written into `.git/config` is not seen.
@@ -136,16 +136,13 @@ project, companyId?)` builds the place for the callers:
   exemption recipe.
 - Publish / destroy CLIs in Bash (A28 amendment): `npm|pnpm|yarn publish`, `cargo publish`,
   `gem push`, `twine upload`, `docker|podman push` raise `deploy` (system rule
-  `floor-deploy`, default **ask**; autopilot never covers it, the ownership ledger never
+  `floor-deploy`, default **ask**; nothing auto-approves it, the ownership ledger never
   lifts it); `kubectl … delete`,
   `aws … delete-*|terminate-*|remove-*`, `aws s3 rb` raise `delete`; `jira issue create` /
   `jira create` raise `jira.create_issue`. A raw `curl -X POST|DELETE` is not caught.
-- **Autopilot overlay** (`docs/api/autopilot.md`). While ZIBBY isn't paused and its mode is
-  `auto`, a matching `ask` from `floor-gh.pr_comment` (when its class's capability cell is `auto`
-  at that place), or from `floor-git.push`
-  onto a `zibby/*` branch (or, approval side only, the operator's own PR head), resolves as `notify` with `via: "autopilot"`. The overlay applies only to these rules
-  and never touches anything stored; any other matching `ask`/`deny` still wins through the
-  strictest pick.
+- **No overlay.** No capability cell, mode or pause changes a decision: `push`, `githubWrite` and
+  the other action rows decide, and a `pushBranches` entry only tightens. (ZIBBY approving its own
+  parked approval is a separate rule, `autoApproves`, see `docs/api/autopilot.md`.)
 
 **Removed layers.** Agents carry no `gates`, `requires_approval` or `gateRuleIds` (old agent
 files that still have them load fine: the keys are ignored and dropped on the next write;
@@ -211,8 +208,9 @@ evaluateAt(action, at?)   = evaluate(floor(at), action)
 evaluate(rules, action)   strictest matching rule wins (deny > ask > notify > allow; first on a tie)
 ```
 
-`autopilotDecides(action, context?)` is the approval-side overlay probe: true only when the
-action resolves through the overlay (and nothing stricter) at `context.at`.
+`autoApproves(scope, at, intent?, gateAt?)` is the park sites' one question: not paused, the
+capability `scope` is `auto` at `at`, and `intent` resolves `allow`/`notify` on the floor at
+`gateAt` (silent, no activity record). The gate itself never reads a capability cell.
 
 ### Default decision
 

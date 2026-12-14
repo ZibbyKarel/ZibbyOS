@@ -73,14 +73,15 @@ describe("Autopilot API (e2e)", () => {
     expect([400, 422]).toContain(res.status);
   });
 
-  it("an auto cell with the token lifts a covered gate; pause needs no token and restores it", async () => {
+  it("an auto cell with the token never changes a gate decision; pause needs no token", async () => {
     expect((await evalComment()).decision).toBe("ask");
 
     const on = await withOperator(request(server()).put("/api/autopilot"))
       .send({ mode: "auto", automation: AUTO_TREE })
       .expect(200);
     expect(on.body).toMatchObject({ paused: false, mode: "auto", by: "operator" });
-    expect(await evalComment()).toMatchObject({ decision: "notify", via: "autopilot" });
+    // The gate is the autonomy table only: the cell does not lift the ask.
+    expect((await evalComment()).decision).toBe("ask");
     expect(JSON.parse(await fs.readFile(path.join(dir, "autopilot.json"), "utf8"))).toMatchObject({
       paused: false,
     });
@@ -94,7 +95,7 @@ describe("Autopilot API (e2e)", () => {
     await request(server()).put("/api/autopilot").send({ paused: false }).expect(401);
     expect((await request(server()).get("/api/autopilot")).body.paused).toBe(true);
     await withOperator(request(server()).put("/api/autopilot")).send({ paused: false }).expect(200);
-    expect((await evalComment()).via).toBe("autopilot");
+    expect((await evalComment()).decision).toBe("ask");
   });
 
   it("lowering a cell is open; raising one is not", async () => {

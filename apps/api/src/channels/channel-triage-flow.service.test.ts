@@ -13,7 +13,7 @@ import type {
   TriageVerdict,
 } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AutopilotService, autopilotCoversApproval } from "../autopilot/autopilot.service";
+import { AutopilotService } from "../autopilot/autopilot.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { PolicyStorageService } from "../gates/policy.storage.service";
@@ -79,7 +79,7 @@ describe("ChannelTriageFlowService", () => {
     board?: string;
     /** Company the resolver gives every project (`resolveCompany`). */
     projectCompanyId?: string;
-    /** Autopilot coverage by location (defaults to the real rule, location-blind). */
+    /** Where the capability is `auto` (defaults to everywhere). */
     autopilotCovers?: (at: { companyId?: string; projectId?: string }) => boolean;
     /** NS2 F6a — a stubbed CommsService (graduation + ledger seam). */
     comms?: {
@@ -119,6 +119,9 @@ describe("ChannelTriageFlowService", () => {
     const gates = opts.realGates?.gates ?? {
       floor: async () => [],
       evaluate: () => ({ decision: opts.decision ?? "notify" }),
+      // The one auto-approve rule (cell auto at the place, not paused) — stubbed by location.
+      autoApproves: async (_scope: string, at: { companyId?: string; projectId?: string } = {}) =>
+        opts.autopilot === true && !opts.paused && (opts.autopilotCovers?.(at) ?? true),
     };
     const integrations = {
       get: async () => {
@@ -188,7 +191,6 @@ describe("ChannelTriageFlowService", () => {
               isPaused: () => true,
               allActionPlaces: () => [{}],
               actionAt: AutopilotService.prototype.actionAt,
-              coversApproval: () => true,
             }
           : undefined) ??
         (opts.autopilot
@@ -197,14 +199,6 @@ describe("ChannelTriageFlowService", () => {
               isPaused: () => false,
               allActionPlaces: () => [{}],
               actionAt: AutopilotService.prototype.actionAt,
-              coversApproval: (
-                approval: Parameters<typeof autopilotCoversApproval>[0],
-                head?: string,
-                own?: boolean,
-                at: { companyId?: string; projectId?: string } = {},
-              ) =>
-                (opts.autopilotCovers?.(at) ?? true) &&
-                autopilotCoversApproval(approval, head, own),
             }
           : undefined)) as never,
     );

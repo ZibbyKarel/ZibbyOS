@@ -2,7 +2,6 @@ import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
-  type Approval,
   type AutonomyActions,
   type AutopilotAutomation,
   type AutopilotMode,
@@ -17,56 +16,8 @@ import {
   actionPlace,
   actionsRaise,
   automationRaises,
-  autopilotCoversApproval,
 } from "./autopilot.service";
 
-type Covered = Pick<Approval, "kind" | "action" | "suggestedReviewEvent">;
-
-describe("autopilotCoversApproval — the approval allowlist", () => {
-  it.each<[Covered, string | undefined, boolean]>([
-    [{ kind: "pr-review", action: "github.pr.review" }, undefined, true],
-    [
-      { kind: "workflow-gate", action: "stage-approval", suggestedReviewEvent: "APPROVE" },
-      undefined,
-      true,
-    ],
-    [{ kind: "workflow-gate", action: "stage-approval" }, undefined, false],
-    [{ kind: "workflow-gate", action: "spend-past-cap" }, undefined, false],
-    [{ kind: "pr-address-comments", action: "github.pr.comment" }, undefined, true],
-    [{ kind: "pr-address-comments", action: "git.push" }, "zibby/run-1-x", true],
-    [{ kind: "pr-address-comments", action: "git.push" }, "feature/x", false],
-    [{ kind: "pr-fix-ci", action: "git.push" }, "zibby/run-1-x", true],
-    [{ kind: "pr-fix-ci", action: "git.push" }, "main", false],
-    [{ kind: "pr-fix-ci", action: "git.push" }, "feature/mine", false],
-    [{ kind: "channel", action: "channel-reply" }, undefined, true],
-    [{ kind: "pr-rebase", action: "git.force_push" }, "zibby/run-1-x", false],
-    [{ kind: "workflow-output", action: "pr.open" }, undefined, false],
-    [{ kind: "task", action: "spend-past-cap" }, undefined, false],
-    [{ kind: "jira-issue", action: "jira.create" }, undefined, false],
-    [{ kind: "comms-graduation", action: "graduate" }, undefined, false],
-    // Goal decisions and messages answer to autoDecideGoals and the goal ceiling, never the allowlist.
-    [{ kind: "goal-decision", action: "goal.decide" }, undefined, false],
-    [{ kind: "goal-message", action: "message.send" }, undefined, false],
-    [{ kind: "download-batch", action: "downloads.start" }, undefined, false],
-  ])("%o on %s → %s", (approval, head, expected) => {
-    expect(autopilotCoversApproval(approval, head)).toBe(expected);
-  });
-
-  it("covers a push onto any head of the operator's own PR", () => {
-    expect(
-      autopilotCoversApproval({ kind: "pr-fix-ci", action: "git.push" }, "feature/mine", true),
-    ).toBe(true);
-    expect(
-      autopilotCoversApproval({ kind: "pr-address-comments", action: "git.push" }, "fix/x", true),
-    ).toBe(true);
-    expect(
-      autopilotCoversApproval({ kind: "pr-fix-ci", action: "git.push" }, undefined, true),
-    ).toBe(false);
-    expect(
-      autopilotCoversApproval({ kind: "pr-rebase", action: "git.force_push" }, "fix/x", true),
-    ).toBe(false);
-  });
-});
 type Cells = NonNullable<AutopilotAutomation["companies"][string]>;
 
 const treeOf = (
@@ -190,14 +141,14 @@ describe("AutopilotService", () => {
     expect(svc.isOn()).toBe(false);
     expect(svc.isPaused()).toBe(true);
     expect(svc.mode()).toBe("manual");
-    expect(svc.coversApproval({ kind: "channel", action: "channel-reply" })).toBe(false);
+    expect(svc.scope().communication).toBe(false);
     await fs.rm(path.join(dir, "autopilot.json"));
     await fs.mkdir(path.join(dir, "autopilot.json"));
     svc = await boot();
     expect(svc.isPaused()).toBe(true);
   });
 
-  it("initiative: raising it is a raise (operator token); an initiative-only auto never wakes the overlay", async () => {
+  it("initiative: raising it is a raise (operator token); an initiative-only auto never counts as on", async () => {
     expect(automationRaises(treeOf(), treeOf({ co: { initiative: "semi" } }))).toBe(true);
     expect(automationRaises(treeOf({ co: { initiative: "auto" } }), treeOf())).toBe(false);
     const svc = await boot();
@@ -233,22 +184,16 @@ describe("AutopilotService", () => {
     expect(approve.calls).toBe(0);
   });
 
-  it("the tree's auto cells drive the overlay in auto mode; ci covers the fix-ci push", async () => {
+  it("the tree's auto cells set the scope per class in auto mode", async () => {
     const svc = await boot();
     await run(svc, treeOf({ co: { autoAddressComments: "auto" } }));
-    const pr = (kind: "pr-review" | "pr-address-comments" | "pr-fix-ci") =>
-      kind === "pr-review"
-        ? ({ kind, action: "github.pr.review" } as const)
-        : kind === "pr-fix-ci"
-          ? ({ kind, action: "git.push" } as const)
-          : ({ kind, action: "github.pr.comment" } as const);
-    expect(svc.coversApproval(pr("pr-review"), undefined, undefined, co)).toBe(false);
-    expect(svc.coversApproval(pr("pr-address-comments"), undefined, undefined, co)).toBe(true);
-    // No cell = manual: the same approval elsewhere is not covered.
-    expect(svc.coversApproval(pr("pr-address-comments"))).toBe(false);
-    expect(svc.coversApproval(pr("pr-fix-ci"), "f/x", true, co)).toBe(false);
+    expect(svc.scope(co).reviews).toBe(false);
+    expect(svc.scope(co).comments).toBe(true);
+    // No cell = manual: the same class elsewhere is not auto.
+    expect(svc.scope().comments).toBe(false);
+    expect(svc.scope(co).ci).toBe(false);
     await run(svc, treeOf({ co: { autoFixCi: "auto" } }));
-    expect(svc.coversApproval(pr("pr-fix-ci"), "f/x", true, co)).toBe(true);
+    expect(svc.scope(co).ci).toBe(true);
     const reloaded = await boot();
     expect(reloaded.mode()).toBe("auto");
     expect(reloaded.scope(co)).toEqual({
@@ -259,18 +204,10 @@ describe("AutopilotService", () => {
     });
   });
 
-  it("semi cells do not cover the overlay but start work", async () => {
+  it("semi cells are not auto but start work", async () => {
     const svc = await boot();
     await run(svc, treeOf({ co: { autoReview: "semi", autoImplement: "semi" } }));
     expect(svc.scope(co).reviews).toBe(false);
-    expect(
-      svc.coversApproval(
-        { kind: "pr-review", action: "github.pr.review" },
-        undefined,
-        undefined,
-        co,
-      ),
-    ).toBe(false);
     expect(svc.automationFor(co)).toMatchObject({ autoReview: true, autoImplement: true });
     expect(svc.isOn()).toBe(false);
   });
@@ -321,41 +258,27 @@ describe("AutopilotService", () => {
     expect(svc.mode()).toBe("semi");
   });
 
-  it("resolves the overlay where the approval acts (team > company)", async () => {
+  it("resolves the scope where the approval acts (team > company)", async () => {
     const svc = await boot();
     await run(
       svc,
       treeOf({ co: { autoCommunicate: "auto" } }, { quiet: { autoCommunicate: "manual" } }),
     );
-    const reply = { kind: "channel", action: "channel-reply" } as const;
-    expect(svc.coversApproval(reply)).toBe(false);
-    expect(svc.coversApproval(reply, undefined, undefined, co)).toBe(true);
-    expect(
-      svc.coversApproval(reply, undefined, undefined, { companyId: "co", teamId: "quiet" }),
-    ).toBe(false);
+    expect(svc.scope().communication).toBe(false);
+    expect(svc.scope(co).communication).toBe(true);
+    expect(svc.scope({ companyId: "co", teamId: "quiet" }).communication).toBe(false);
   });
 
-  it("a team-only tree covers a PR of that team, at both the approval and the gate check", async () => {
+  it("a team-only tree is auto for a PR of that team (any of several places)", async () => {
     const svc = await boot();
     await run(svc, treeOf({}, { devrel: { autoReview: "auto", autoAddressComments: "auto" } }));
-    const review = { kind: "pr-review", action: "github.pr.review" } as const;
     const devrelPr = [
       { companyId: "co", teamId: "other" },
       { companyId: "co", teamId: "devrel" },
     ];
-    expect(svc.coversApproval(review)).toBe(false);
-    expect(svc.coversApproval(review, undefined, undefined, devrelPr)).toBe(true);
-    expect(svc.coversApproval(review, undefined, undefined, [{ teamId: "other" }])).toBe(false);
-    const comment = { action: "gh.pr_comment" } as const;
-    expect(
-      svc.coversRule("floor-gh.pr_comment", comment, {
-        scope: "reviews",
-        at: [{ teamId: "other" }],
-      }),
-    ).toBe(false);
-    expect(svc.coversRule("floor-gh.pr_comment", comment, { scope: "reviews", at: devrelPr })).toBe(
-      true,
-    );
+    expect(svc.scope().reviews).toBe(false);
+    expect(svc.scope(devrelPr).reviews).toBe(true);
+    expect(svc.scope([{ teamId: "other" }]).reviews).toBe(false);
   });
 
   it("isOn: auto mode, not paused and some cell anywhere is auto", async () => {
@@ -370,7 +293,7 @@ describe("AutopilotService", () => {
     expect(svc.isPaused()).toBe(true);
   });
 
-  it("isOn: a project-only auto cell turns the overlay on, and covers only that project", async () => {
+  it("isOn: a project-only auto cell turns isOn on, and is auto only at that project", async () => {
     const svc = await boot();
     await run(svc, treeOf(CO, {}, { p: { autoAddressComments: "auto" } }));
     expect(svc.isOn()).toBe(true);
@@ -537,7 +460,7 @@ describe("AutopilotService", () => {
     expect(svc.automation()).toBeUndefined();
   });
 
-  it("a goals cell resolves per place and never turns the overlay on", async () => {
+  it("a goals cell resolves per place and never turns isOn on", async () => {
     const svc = await boot();
     const devrel = { companyId: "co", teamId: "devrel" };
     await run(
