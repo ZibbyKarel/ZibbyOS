@@ -220,8 +220,9 @@ export class GoalMessageService implements OnModuleInit, ResumableRunner, GoalFa
       createdAt: ctx.now.toISOString(),
     };
     const level = await this.communicationLevel(ctx.goal, ctx.instanceKey);
-    // Sent at once only when both levels are `auto`: a `semi` goal pass always asks first.
-    if (level !== "auto" || ctx.autonomy !== "auto" || !knownRecipient(ctx, target, state)) {
+    // Sent at once only when `autoCommunicate` is `auto` at the place, like any outbound message;
+    // the goal pass's own `autoDecideGoals` level does not matter.
+    if (level !== "auto" || !knownRecipient(ctx, target, state)) {
       const approval = await this.approvals.requestApproval({
         runId: `${ctx.goal.id}/${message.id}`,
         kind: "goal-message",

@@ -33,7 +33,7 @@ Web: the header's Zibby pill shows what ZIBBY may do on its own (`Ručně` / `Po
 while paused, the "Obnovit autonomii" button (needs the operator token). The page at
 `/governance/autonomy` (tab „Úrovně autonomie“) is a company › team › project tree on the left
 (search, a badge with each node's own override count) and the selected node's settings on the
-right: the 19 actions in five groups plus, below the root, the six capabilities („Práce“), each
+right: the 19 actions in five groups (`money`: payment; `agents`: delegate, new agent, question to the operator, ...) plus, below the root, the six capabilities („Práce“), each
 Dědit / Ručně / Poloautomat / Automat (the root has no Dědit) with the inherited source shown,
 a „Jen přepsané“ filter, the push branches on the root's push row and the Běží / Pozastaveno
 switch in the header. Every change saves at once (toast with undo); a raise without the operator
@@ -115,8 +115,10 @@ Configured automations don't go through this tree and keep running. The pill is 
 tone, sleeping orb) in `Ručně` as while paused. The auto-approve
 class follows the same tree (`AUTOPILOT_SCOPE_TOGGLE`, `AutopilotService.scope(at)`;
 `levelsAt(at)` returns the stored levels at a place without the pause, e.g. the goal engine's
-`message` reads `autoCommunicate` there and checks `isPaused()` itself; its `goal-message`
-approvals sit under the `communication` scope and are never auto-approved; `autoDecideGoals` is read the same way by the goal engine (`GoalMessageService.goalStartLevel`, fail closed), and no Autopilot level approves its `goal-decision` approvals, nor a `download-batch`): a
+`message` reads `autoCommunicate` there and checks `isPaused()` itself, and nothing else (a goal
+message is outbound communication like any other; the goal pass's `autoDecideGoals` does not
+matter); its `goal-message`
+approvals sit under the `communication` scope and are never auto-approved; `autoDecideGoals` is read the same way by the goal engine (`GoalMessageService.goalStartLevel`, fail closed), and no Autopilot level approves its `goal-decision` approvals): a
 `channel` reply resolves at the item's project (with its company), or the integration's company.
 A personal account's item that is only text-matched to a project it does not serve has no place
 (manual): inbound text borrows neither the company's nor the project's cells.
@@ -270,3 +272,17 @@ path.
   default, toggled in `notify.events`). A change of the table (`autopilot-changed`) stays in the
   activity log and is not pushed to Slack. An approval that autopilot decided does not also send an
   `approval-waiting` ping.
+
+## Outside the table
+
+A few approvals always wait for the operator and are not table rows; the autonomy page lists
+them in one note (`autopilot.gov.alwaysAskNote`): a rule learned from a review
+(`review-rule`), an unclear roadmap routing (`routing-proposal`), actions on the operator's
+computer (`machine`: rename a file, open a URL or a map) and promoting a channel to automatic
+replies (`comms-graduation`). Goals add their own anti-nagging limits (`MESSAGES_PER_PERSON` = 2
+per person per cycle, working hours). There is no per-project policy any more: the removed
+`autonomy_policy` (`respond_as`, `vip_escalation`, `always_ask`, `can_do_alone`) is dropped on
+read; a VIP sender is only flagged (`vip: true`) on the channel item. `autoDecideGoals` is the
+only gate on a goal's `propose` (plus the goal's own `maxDecisionsPerMonth`, ceiling and pause),
+and `jiraIssue` / `newAgent` decide Jira issues and proposed agents directly: `ask` parks,
+`allow`/`notify` act at once and are recorded (`autopilot-action`), `deny` discards.

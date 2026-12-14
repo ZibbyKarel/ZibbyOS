@@ -549,3 +549,15 @@ describe("Project.web (TODO 13 — web-project marker)", () => {
     expect(UpdateProjectSchema.parse({ web }).web).toEqual(web);
   });
 });
+
+describe("removed autonomy_policy", () => {
+  it("a stored project that still carries it loads and the key is dropped", () => {
+    const stored = {
+      id: "alpha",
+      name: "Alpha",
+      autonomy_policy: { respond_as: "draft_only", vip_escalation: true, always_ask: ["reply"] },
+    };
+    expect("autonomy_policy" in ProjectSchema.parse(stored)).toBe(false);
+    expect("autonomy_policy" in UpdateProjectSchema.parse(stored)).toBe(false);
+  });
+});

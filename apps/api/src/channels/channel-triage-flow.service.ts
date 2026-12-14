@@ -162,12 +162,11 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
   }
 
   /**
-   * File a gated Jira issue for a bug report (the finished-day autonomous path).
+   * File a Jira issue for a bug report per the `jiraIssue` autonomy row (create / park / deny) (the finished-day autonomous path).
    * Targets the enabled Jira account that serves the item's project, on the project's
    * board (team board → account key); with no project, the first enabled Jira account
    * (the old global fallback). A project no Jira account serves files nothing — never
-   * another company's Jira. `propose` only PARKS a
-   * `jira-issue` approval, so this is Tier-3-safe. Best-effort — any failure (no Jira
+   * another company's Jira. Best-effort — any failure (no Jira
    * configured, network) is logged and swallowed so it never blocks the triage tick.
    */
   private async maybeFileJiraBug(item: ChannelItem): Promise<void> {
@@ -194,14 +193,15 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
         return;
       }
       const summary = item.text.length > 120 ? `${item.text.slice(0, 119)}…` : item.text;
-      await this.jiraFlow.propose({
+      await this.jiraFlow.file({
         integrationId: jira.id,
         summary: `Bug from ${item.integrationId}: ${summary}`,
         description: `Reported via ${item.kind} (${item.integrationId})${item.from ? ` by ${item.from}` : ""}:\n\n${item.text}`,
         ...(item.url ? { sourceUrl: item.url } : {}),
         ...(projectKey ? { projectKey } : {}),
+        ...(item.projectId ? { projectId: item.projectId } : {}),
       });
-      this.log.info("bug report filed as a gated Jira issue", { itemId: item.id, jira: jira.id });
+      this.log.info("bug report handled by the jiraIssue row", { itemId: item.id, jira: jira.id });
     } catch (err) {
       this.log.warn("failed to file bug as Jira issue (continuing)", {
         itemId: item.id,
@@ -243,30 +243,25 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
             text: `${item.text} ${integration?.name ?? item.integrationId}`,
           })
         : routed;
-    // Enforce per-project autonomy policy (M2): VIP escalation and respond_as.
     // Phase 70: VIP status is checked against the project's EFFECTIVE roster (its
-    // company's canonical people merged with its own) — a company VIP escalates
+    // company's canonical people merged with its own) — a company VIP is flagged
     // for every linked project, not just one with its own local `people` entry. A
     // company-less project (or a dangling `companyId`) resolves to its own raw
     // `identity.people` unchanged.
     const isVip = matched ? await this.isVipSender(item.from, matched) : false;
-    const forceT3 = matched ? this.forcesTier3(matched, isVip) : false;
-    const effectiveVerdict: TriageVerdict = forceT3
-      ? { ...verdict, tier: 3, reason: `${verdict.reason} (policy: forced tier 3)` }
-      : verdict;
     const triaged: ChannelItem = {
       ...item,
-      triage: effectiveVerdict,
+      triage: verdict,
       ...(matched ? { projectId: matched.id } : {}),
       ...(isVip ? { vip: true } : {}),
     };
     void this.activity.record({
       kind: "channel-triage",
-      summary: `triaged ${effectiveVerdict.category} (tier ${effectiveVerdict.tier}) from ${item.integrationId}${isVip ? " [VIP]" : ""}`,
+      summary: `triaged ${verdict.category} (tier ${verdict.tier}) from ${item.integrationId}${isVip ? " [VIP]" : ""}`,
       refs: {
         itemId: item.id,
         integrationId: item.integrationId,
-        status: effectiveVerdict.category,
+        status: verdict.category,
         ...(matched ? { projectId: matched.id } : {}),
         ...(isVip ? { vip: true } : {}),
       },
@@ -277,13 +272,13 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
     // a one-line summary they can act on — inbound mail is data to be triaged for
     // attention, not a command to execute (the autonomy contract: surface and wait).
     if (unroutable || this.isNotifyOnly(item.kind)) {
-      return this.handleNotifyOnly(triaged, effectiveVerdict, degraded);
+      return this.handleNotifyOnly(triaged, verdict, degraded);
     }
 
     // Finished-day "a bug report arrives — ZIBBY ... creates a Jira task": a bug
     // verdict also files a GATED Jira issue (propose only parks an approval — never
     // creates autonomously). Best-effort: a failure here never blocks triage.
-    if (effectiveVerdict.category === "bug" && effectiveVerdict.actionable) {
+    if (verdict.category === "bug" && verdict.actionable) {
       await this.maybeFileJiraBug(triaged);
     }
 
@@ -295,7 +290,7 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
       this.log.info("read-only channel: item noted", { itemId: item.id, kind: item.kind });
       void this.activity.record({
         kind: "channel-noted",
-        summary: `noted ${effectiveVerdict.category} from ${item.integrationId}`,
+        summary: `noted ${verdict.category} from ${item.integrationId}`,
         refs: {
           itemId: item.id,
           integrationId: item.integrationId,
@@ -309,16 +304,16 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
     const dispatchAllowed =
       this.allowed(mandate, item.integrationId, "dispatch") && !this.autopilot?.isPaused();
 
-    if (effectiveVerdict.tier === 1 && effectiveVerdict.actionable && dispatchAllowed) {
-      return this.dispatchTier1(triaged, effectiveVerdict);
+    if (verdict.tier === 1 && verdict.actionable && dispatchAllowed) {
+      return this.dispatchTier1(triaged, verdict);
     }
 
     // Every reply-bearing path now defers: the draft is researched by
     // ReplyDraftSweeperService, and the tier/gate decision runs afterwards in
     // parkOrSurface(). No approval exists in `needs-draft`, so nothing is sendable.
     // `forceT3` is intentionally NOT consulted here — it is already baked into
-    // `effectiveVerdict.tier`, which is what the post-research stage reads.
-    return this.awaitDraft(triaged, effectiveVerdict);
+    // `verdict.tier`, which is what the post-research stage reads.
+    return this.awaitDraft(triaged, verdict);
   }
 
   /**
@@ -457,19 +452,6 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
     return people.some((p) => p.vip && lower.includes(p.name.toLowerCase()));
   }
 
-  /**
-   * Returns true when the project's autonomy policy requires forcing Tier 3:
-   * `respond_as: draft_only` always, VIP sender + `vip_escalation` flag.
-   */
-  private forcesTier3(
-    project: { autonomy_policy?: { respond_as?: string; vip_escalation?: boolean } },
-    isVip: boolean,
-  ): boolean {
-    if (project.autonomy_policy?.respond_as === "draft_only") return true;
-    if (isVip && project.autonomy_policy?.vip_escalation) return true;
-    return false;
-  }
-
   // ---- Tier 1: dispatch a delivery task (silent) -------------------------------
 
   private async dispatchTier1(item: ChannelItem, verdict: TriageVerdict): Promise<ChannelItem> {
@@ -551,9 +533,7 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
       !(await this.projectPickedBySender(item));
 
     // NS2 F6a — evidence-based graduation: a confident, NATURALLY-Tier-3 verdict on a
-    // graduated (integrationId, category) pair is promoted to the Tier-2 path. Never
-    // when the project policy forced Tier 3 (that escalation stands — re-derived from
-    // the item here because this stage runs a tick or more after triage), never below
+    // graduated (integrationId, category) pair is promoted to the Tier-2 path. Never below
     // the confidence floor, and ALWAYS through the gate below: a hardened `ask` rule
     // still parks. Best-effort — a graduation read failure just parks.
     const graduated =
@@ -561,7 +541,6 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
       verdict.actionable &&
       verdict.confidence >= TRIAGE_CONFIDENCE_FLOOR &&
       this.comms !== undefined &&
-      !(await this.forcedTier3(item)) &&
       (await this.comms.isGraduated(item.integrationId, verdict.category).catch(() => false));
 
     const effective: TriageVerdict = graduated
@@ -592,13 +571,11 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
     }
 
     // Phase 4 — autopilot may send a parked draft only when the tier alone parked it:
-    // actionable, confident, reply allowed by the mandate, not forced to Tier 3 by the
-    // project policy (draft_only / VIP), and no ask/deny on the reply gate.
+    // actionable, confident, reply allowed by the mandate, and no ask/deny on the reply gate.
     const autopilotEligible =
       verdict.actionable &&
       verdict.confidence >= TRIAGE_CONFIDENCE_FLOOR &&
       replyAllowed &&
-      !(await this.forcedTier3(item)) &&
       ["allow", "notify"].includes(decision ?? (await this.evaluateReply(item)));
 
     return this.parkForApproval(withDraft, verdict, draft, autopilotEligible);
@@ -635,7 +612,7 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
   /**
    * Re-derive how `handle()` attributed the item: true when it carries a project that the
    * account's routing rules did not choose (the text matcher did, or the account is
-   * unreadable). Like {@link forcedTier3}, recomputed from the stored item a tick later.
+   * unreadable). Recomputed from the stored item a tick later.
    */
   private async projectPickedBySender(item: ChannelItem): Promise<boolean> {
     if (!item.projectId) return false;
@@ -643,20 +620,6 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
     if (!integration) return true;
     const routed = await this.routeByRules(item, integration).catch(() => null);
     return routed?.id !== item.projectId;
-  }
-
-  /**
-   * Re-derive the project-policy Tier-3 escalation from the stored item. `handle()`
-   * computed it a tick (or a restart) earlier and folded it into the verdict's tier;
-   * the graduation check needs to know it happened, so it is recomputed from the
-   * item's own `projectId` + `vip` stamp rather than smuggled through the verdict.
-   */
-  private async forcedTier3(item: ChannelItem): Promise<boolean> {
-    if (!item.projectId) return false;
-    const projects = await this.projects.list().catch(() => []);
-    const project = projects.find((p) => p.id === item.projectId);
-    if (!project) return false;
-    return this.forcesTier3(project, item.vip === true);
   }
 
   /**

@@ -51,8 +51,8 @@ export function pragueMonth(at: Date): string {
  * most `semi`): `manual` writes the ranked report; `semi` raises a `goal-decision` approval
  * (approve = the top candidate, an `answer` naming a candidate id = that one); `auto` starts the
  * top candidate through the ordinary `start-task` path (budget, ceiling, `actionId` skip) while
- * the monthly cap allows and the candidate is `small`, otherwise falls back to `semi` and says
- * why. Candidates come from the stored proposal, matched by id: a channel reply or PR comment is
+ * the goal's own monthly cap allows, otherwise falls back to `semi` and says why (the candidate's
+ * size does not matter: the autonomy row decides). Candidates come from the stored proposal, matched by id: a channel reply or PR comment is
  * a fact, never a selection. `update-checklist` ticks an item; all done finishes the instance.
  */
 @Injectable()
@@ -113,8 +113,6 @@ export class GoalDecisionService implements OnModuleInit, ResumableRunner {
       const used = state.decisionsThisMonth.month === month ? state.decisionsThisMonth.count : 0;
       if (used >= directional.maxDecisionsPerMonth) {
         why = `Měsíční limit rozhodnutí (${directional.maxDecisionsPerMonth}) je vyčerpán.`;
-      } else if (top.size !== "small") {
-        why = `Nejlepší kandidát ${top.id} je velký.`;
       } else {
         return this.startTop(ctx, cycle, top, month, used);
       }

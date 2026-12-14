@@ -260,15 +260,24 @@ describe("GoalMessageService (the `message` action)", () => {
     expect((await state()).messages).toMatchObject([{ status: "failed" }]);
   });
 
-  it("autoCommunicate auto + known recipient, but goals on semi: still an approval, nothing sent", async () => {
+  it("autoCommunicate auto + known recipient sends even when autoDecideGoals is semi", async () => {
     autopilot.level = "auto";
     autopilot.goals = "semi";
     await create();
     planOnce(slackMsg("ask-bob"));
     await engine.tick(NOW);
+    expect(slack.postMessage).toHaveBeenCalledTimes(1);
+    expect(approvals.requestApproval).not.toHaveBeenCalled();
+  });
+
+  it("autoCommunicate semi asks even when autoDecideGoals is auto", async () => {
+    autopilot.level = "semi";
+    autopilot.goals = "auto";
+    await create();
+    planOnce(slackMsg("ask-bob"));
+    await engine.tick(NOW);
     expect(slack.postMessage).not.toHaveBeenCalled();
     expect(approvals.requestApproval).toHaveBeenCalledTimes(1);
-    expect((await state()).messages).toMatchObject([{ status: "pending" }]);
   });
 
   it("goalStartLevel resolves at the place and fails closed", async () => {

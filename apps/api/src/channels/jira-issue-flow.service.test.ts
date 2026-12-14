@@ -16,7 +16,14 @@ const jiraIntegration: Integration = {
   hasCredentials: true,
 };
 
-function build(over: { integration?: Integration | null; creds?: unknown } = {}) {
+function build(
+  over: {
+    integration?: Integration | null;
+    creds?: unknown;
+    decision?: string;
+    gateThrows?: boolean;
+  } = {},
+) {
   const approvals = {
     register: vi.fn(),
     requestApproval: vi.fn(async (input: { runId: string }) => ({ id: `ap-${input.runId}` })),
@@ -34,6 +41,14 @@ function build(over: { integration?: Integration | null; creds?: unknown } = {})
   const activity = { record: vi.fn().mockResolvedValue(undefined) };
   const adapter = { createIssue: vi.fn(async () => "BUG-9") };
   const logger = { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn() }) };
+  const gates = {
+    evaluateAt: vi.fn(async () => {
+      if (over.gateThrows) throw new Error("policy unreadable");
+      return { decision: over.decision ?? "ask" };
+    }),
+  };
+  const autopilot = { actionAt: vi.fn(async () => ({ projectId: "p1" })) };
+  const projects = { get: vi.fn(async () => ({ id: "p1" })) };
   const svc = new JiraIssueFlowService(
     approvals as never,
     integrations as never,
@@ -41,8 +56,11 @@ function build(over: { integration?: Integration | null; creds?: unknown } = {})
     activity as never,
     logger as never,
     adapter as never,
+    over.decision || over.gateThrows ? (gates as never) : undefined,
+    autopilot as never,
+    projects as never,
   );
-  return { svc, approvals, adapter, activity, credentials };
+  return { svc, approvals, adapter, activity, credentials, gates, autopilot };
 }
 
 class IntegrationNotFound extends Error {
@@ -141,5 +159,55 @@ describe("JiraIssueFlowService", () => {
     const runId = approvals.requestApproval.mock.calls[0]![0].runId;
     await svc.resume(runId);
     expect(adapter.createIssue).not.toHaveBeenCalled();
+  });
+
+  describe("file (the jiraIssue autonomy row)", () => {
+    const req = { integrationId: "acme-jira", summary: "Login crash", projectId: "p1" };
+
+    it("ask parks an approval", async () => {
+      const { svc, approvals, adapter, gates, autopilot } = build({ decision: "ask" });
+      const res = await svc.file(req);
+      expect(res.outcome).toBe("parked");
+      expect(approvals.requestApproval).toHaveBeenCalledTimes(1);
+      expect(adapter.createIssue).not.toHaveBeenCalled();
+      expect(autopilot.actionAt).toHaveBeenCalledWith("p1", { id: "p1" });
+      expect(gates.evaluateAt).toHaveBeenCalledWith(
+        expect.objectContaining({ action: "jira.create_issue" }),
+        { projectId: "p1" },
+      );
+    });
+
+    it.each(["allow", "notify"])("%s creates at once and records it", async (decision) => {
+      const { svc, approvals, adapter, activity } = build({ decision });
+      const res = await svc.file(req);
+      expect(res).toEqual({ outcome: "created", key: "BUG-9" });
+      expect(adapter.createIssue).toHaveBeenCalledTimes(1);
+      expect(approvals.requestApproval).not.toHaveBeenCalled();
+      expect(activity.record).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "autopilot-action" }),
+      );
+    });
+
+    it("deny creates nothing, parks nothing and records why", async () => {
+      const { svc, approvals, adapter, activity } = build({ decision: "deny" });
+      expect((await svc.file(req)).outcome).toBe("denied");
+      expect(adapter.createIssue).not.toHaveBeenCalled();
+      expect(approvals.requestApproval).not.toHaveBeenCalled();
+      expect(activity.record).toHaveBeenCalledWith(
+        expect.objectContaining({ summary: expect.stringContaining("not created") }),
+      );
+    });
+
+    it("an unreadable policy fails closed to a park", async () => {
+      const { svc, adapter } = build({ gateThrows: true });
+      expect((await svc.file(req)).outcome).toBe("parked");
+      expect(adapter.createIssue).not.toHaveBeenCalled();
+    });
+
+    it("no credentials on an allowed create falls back to a park", async () => {
+      const { svc, adapter } = build({ decision: "allow", creds: null });
+      expect((await svc.file(req)).outcome).toBe("parked");
+      expect(adapter.createIssue).not.toHaveBeenCalled();
+    });
   });
 });

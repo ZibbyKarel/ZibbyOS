@@ -5,9 +5,9 @@ import { MatcherText } from "./RuleParts";
 
 export interface RuleTooltipContentProps {
   decision: Decision;
-  /** The catalog rule; absent for a project's `always_ask` verb. */
+  /** The catalog rule; absent when only a verb is known. */
   rule?: GlobalGateRule;
-  /** The matched action when there is no rule (an `always_ask` verb). */
+  /** The matched action when there is no rule (no rule). */
   verb?: string;
 }
 

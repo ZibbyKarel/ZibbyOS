@@ -18,7 +18,7 @@ const rule: GlobalGateRule = {
 const { hooks } = vi.hoisted(() => ({
   hooks: {
     rules: { data: [] as GlobalGateRule[], isPending: false, isError: false, refetch: vi.fn() },
-    projects: [] as { id: string; name: string; autonomy_policy?: { always_ask?: string[] } }[],
+    projects: [] as { id: string; name: string }[],
   },
 }));
 
@@ -89,11 +89,10 @@ describe("GateRulesSection — matrix", () => {
   });
 
   it("shows the defaults only: one Výchozí row and no project rows (per-node values live in autonomy)", () => {
-    hooks.projects = [{ id: "p1", name: "Alpha", autonomy_policy: { always_ask: ["reply"] } }];
+    hooks.projects = [{ id: "p1", name: "Alpha" }];
     render(<GateRulesSection />);
     expect(screen.getByTestId("lane-matrix-row-head-global")).toHaveTextContent("Výchozí");
     expect(screen.queryByTestId("lane-matrix-row-project-p1")).toBeNull();
-    expect(screen.queryByText("reply")).toBeNull();
   });
 
   it("has no department rows: every rule is in the single Výchozí row", () => {

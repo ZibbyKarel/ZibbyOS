@@ -28,6 +28,7 @@ function makeService(opts: {
   floor?: GateRule[];
   evaluateDecision?: "allow" | "ask" | "deny" | "notify";
   storedAgents?: Record<string, Agent>;
+  activity?: { record: ReturnType<typeof vi.fn> };
 }) {
   const stored = new Map<string, Agent>(Object.entries(opts.storedAgents ?? {}));
   const approvals = {
@@ -63,6 +64,7 @@ function makeService(opts: {
     gate as never,
     agents as never,
     logger as never,
+    opts.activity as never,
   );
   return { svc, approvals, gate, agents, stored };
 }
@@ -127,6 +129,23 @@ describe("AgentProposalFlowService", () => {
       expect(approvals.requestApproval).not.toHaveBeenCalled();
       expect(agents.delete).toHaveBeenCalledWith("auto-deploy-staging");
     });
+  });
+
+  describe("autonomy row allow / notify", () => {
+    it.each(["allow", "notify"] as const)(
+      "%s activates the candidate directly and records it, no approval",
+      async (evaluateDecision) => {
+        const activity = { record: vi.fn().mockResolvedValue(undefined) };
+        const { svc, agents, approvals } = makeService({ evaluateDecision, activity });
+        expect(await svc.propose(CANDIDATE)).toBeNull();
+        expect(approvals.requestApproval).not.toHaveBeenCalled();
+        expect(agents.update).toHaveBeenCalledWith("auto-deploy-staging", { status: "active" });
+        expect(agents.delete).not.toHaveBeenCalled();
+        expect(activity.record).toHaveBeenCalledWith(
+          expect.objectContaining({ kind: "autopilot-action" }),
+        );
+      },
+    );
   });
 
   describe("resume (approve)", () => {

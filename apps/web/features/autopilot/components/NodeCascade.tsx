@@ -351,6 +351,10 @@ export function NodeCascade({
         result={isRoot ? undefined : { small: t("gov.resultSmall"), label: t("gov.resultLabel") }}
       />
 
+      <Typography size="sm" type="text" variant="secondary">
+        {t("gov.alwaysAskNote")}
+      </Typography>
+
       {isRoot ? null : (
         <Typography size="sm" type="text" variant="secondary">
           {t("gov.stageApprovalNote")}

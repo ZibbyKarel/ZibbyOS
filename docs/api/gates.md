@@ -7,7 +7,10 @@ before it executes. It is not config, and it cannot be turned off by conversatio
 autonomie“ page (`autonomy-actions.json`: the 19 actions plus `pushBranches`, compiled into the
 `floor-*` system rules and the push-branch rules below). There are no other layers: no
 department tier default, no department-tagged rules, no agent `gates` / `requires_approval`, no
-operator rules. The evaluation of any intent is: the floor at the run's place, the strictest
+operator rules. Approval flows that are not an agent intent follow their table row too: a goal's `message` the
+`autoCommunicate` capability, `propose` `autoDecideGoals`, a Jira issue `jiraIssue`, a proposed
+agent `newAgent`; none has a second, hidden gate. What always waits for the operator
+without a row is listed in `docs/api/autopilot.md` ("Outside the table"). The evaluation of any intent is: the floor at the run's place, the strictest
 matching rule wins, no match fails closed to `ask`.
 
 ## The rules (computed, read-only)

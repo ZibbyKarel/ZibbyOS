@@ -118,29 +118,12 @@ export const ProjectIdentitySchema = z.object({
 export type ProjectIdentity = z.infer<typeof ProjectIdentitySchema>;
 
 /**
- * Per-project autonomy policy. Can only **harden** the global floor (tighten rules)
- * — the gate engine enforces 422 on any attempt to relax a floor rule.
- */
-export const ProjectAutonomyPolicySchema = z.object({
-  /** Action verbs ZIBBY may perform without asking (e.g. "reply", "create_task"). */
-  can_do_alone: z.array(z.string()).optional(),
-  /** Action verbs that always require operator approval in this project. */
-  always_ask: z.array(z.string()).optional(),
-  /** When true, any message from a VIP person forces Tier-3 escalation. */
-  vip_escalation: z.boolean().optional(),
-  /** autonomous = act on tier policy; draft_only = always draft, never send. */
-  respond_as: z.enum(["autonomous", "draft_only"]).optional(),
-});
-export type ProjectAutonomyPolicy = z.infer<typeof ProjectAutonomyPolicySchema>;
-
-/**
  * The operational profile of a project — who is involved, what ZIBBY may do
  * autonomously, and when the operator expects to be active. Nested inside the
  * full Project entity as optional fields.
  */
 export const ProjectProfileSchema = z.object({
   identity: ProjectIdentitySchema.optional(),
-  autonomy_policy: ProjectAutonomyPolicySchema.optional(),
 });
 export type ProjectProfile = z.infer<typeof ProjectProfileSchema>;
 
@@ -242,11 +225,12 @@ export type ProjectHealthCheck = z.infer<typeof ProjectHealthCheckSchema>;
  * are untouched. `category` links to the project taxonomy by name (free-form, the
  * closed set lives in the web app) and `path` is the root on the host system.
  *
- * The operational profile fields (`identity`, `autonomy_policy`)
- * are also stored in the registry and mirrored to a vault note so agents can
+ * The operational profile field `identity`
+ * is also stored in the registry and mirrored to a vault note so agents can
  * ground on the project context.
  */
 export const ProjectSchema = z.object({
+  // A stored project may still carry the removed `autonomy_policy`: the object is not strict, so it is dropped on parse.
   id: ProjectIdSchema,
   name: z.string().min(1),
   /**
@@ -341,8 +325,6 @@ export const ProjectSchema = z.object({
   // --- Operational profile (M1) ---
   /** Team members, clients, and stakeholders associated with this project. */
   identity: ProjectIdentitySchema.optional(),
-  /** Per-project autonomy policy (can only harden the global gate floor). */
-  autonomy_policy: ProjectAutonomyPolicySchema.optional(),
 
   /**
    * Optional link to a `Company` (Phase 68) — standalone projects (no company)

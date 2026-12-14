@@ -150,9 +150,9 @@ over all of it.
   through the ordinary auto path (same budget, ceiling, `actionId` idempotency and executor
   checks as `auto`). What reaches outward still waits: `pr-action` and `merge` become a report
   "Not started (Semi-auto): <type> (<title / text / repo#n>) — do it yourself or raise Starting
-  and deciding goals to Auto." (never recorded as applied, nothing to approve); `message` always
-  becomes a `goal-message` approval, even to a known recipient with `autoCommunicate` `auto`;
-  `propose` raises a `goal-decision` approval.
+  and deciding goals to Auto." (never recorded as applied, nothing to approve); `message` follows
+  `autoCommunicate` alone (see "Tier" below: sent at once only at `auto` to a known recipient,
+  otherwise a `goal-message` approval); `propose` raises a `goal-decision` approval.
 - `auto`: unchanged (ceiling, budget, merge grant, Never rules).
 - **Re-check after the plan:** the planner can run for minutes, so the level is read again once
   the plan returns and the actions run at the stricter of the two. A level lowered to `manual`
@@ -383,7 +383,8 @@ colleague for something, sent as the operator. In order:
    goal: a person reachable as both `slack:<id>` and `pr:<login>` has two counters, and another
    goal counts separately.
 5. **Tier.** Sent at once (act, then report: `message-sent` timeline + `goal-acted` activity
-   with `action: message`) only when `autoCommunicate` resolves to `auto` at the instance's place
+   with `action: message`) only when `autoCommunicate` resolves to `auto` at the instance's place (the goal pass's
+   `autoDecideGoals` level does not matter: a goal message is outbound communication like any other)
    (`prLocationOf`; `_` = global), Autopilot is not paused, **and the recipient is known to the
    goal**, read from structural fields only, never from remote or planner-written text: a `pr`
    recipient always is (author/requested reviewer); a Slack id only when the operator wrote it
@@ -474,9 +475,9 @@ at `tier1` so that a tier1 goal still gets the ranked report.
   cycle drops the proposals and rejects their pending approvals.
 - `auto`: the top candidate starts at once through the ordinary `start-task` path (budget,
   ceiling, `actionId` `dec-<cycle>-<candidateId>`) when `decisionsThisMonth.count <
-maxDecisionsPerMonth` and its `size` is `small`; then `decisionsThisMonth`
+maxDecisionsPerMonth` (the candidate's `size` does not matter: the autonomy row decides); then `decisionsThisMonth`
   (`{ month: "YYYY-MM", count }`, Europe/Prague, per goal) is incremented. Otherwise it falls back
-  to `semi` and the approval text says why (cap reached / large candidate). Approved starts are
+  to `semi` and the approval text says why (cap reached). Approved starts are
   the operator's call and not counted.
 
 `update-checklist { id, done }` rewrites that item in the goal definition; when every item is

@@ -163,7 +163,7 @@ describe("ChannelTriageFlowService", () => {
         await flow.resume(runId, { decidedBy: o.decidedBy } as never);
       }),
     };
-    const jiraFlow = opts.jiraPropose ? { propose: opts.jiraPropose } : undefined;
+    const jiraFlow = opts.jiraPropose ? { file: opts.jiraPropose } : undefined;
 
     const flow: ChannelTriageFlowService = new ChannelTriageFlowService(
       triage as never,
@@ -1126,47 +1126,6 @@ describe("ChannelTriageFlowService", () => {
     expect((await store.get("team", "C1-100"))?.outcome).toEqual(outcome);
   });
 
-  // ---- M2: project autonomy policy enforcement --------------------------------
-
-  it("VIP sender + vip_escalation forces Tier 3 even when triage says Tier 1", async () => {
-    const project: Project = {
-      id: "alpha",
-      name: "Alpha",
-      path: "/work/alpha",
-      identity: { people: [{ name: "alice", role: "CEO", vip: true }] },
-      autonomy_policy: { vip_escalation: true },
-    };
-    const flow = makeFlow({ verdict: bug, projects: [project] });
-    const out = await researched(
-      flow,
-      item({ text: "alpha bug report", from: "alice@corp.com" }),
-      "an answer",
-    );
-    // Tier-1 dispatch was suppressed; approval queued instead.
-    expect(createTask).not.toHaveBeenCalled();
-    expect(requestApproval).toHaveBeenCalledTimes(1);
-    expect(out.state).toBe("triaged");
-    expect(out.vip).toBe(true);
-  });
-
-  it("respond_as=draft_only forces Tier 3 even when triage says Tier 2", async () => {
-    const project: Project = {
-      id: "beta",
-      name: "Beta",
-      path: "/work/beta",
-      autonomy_policy: { respond_as: "draft_only" },
-    };
-    const flow = makeFlow({ verdict: question, projects: [project] });
-    const out = await researched(
-      flow,
-      item({ text: "beta question", integrationId: "team" }),
-      "an answer",
-    );
-    expect(send).not.toHaveBeenCalled();
-    expect(requestApproval).toHaveBeenCalledTimes(1);
-    expect(out.state).toBe("triaged");
-  });
-
   // ---- NS2 F6a: Comms graduation (the 5 binding safety invariants) ------------
 
   const makeHerald = (graduated: boolean) => ({
@@ -1217,25 +1176,6 @@ describe("ChannelTriageFlowService", () => {
     expect(send).not.toHaveBeenCalled();
     expect(requestApproval).toHaveBeenCalledTimes(1);
     expect(out.state).toBe("triaged");
-  });
-
-  it("invariant b: forceT3 (draft_only) on a graduated channel is NOT promoted", async () => {
-    const project: Project = {
-      id: "beta",
-      name: "Beta",
-      path: "/work/beta",
-      autonomy_policy: { respond_as: "draft_only" },
-    };
-    const comms = makeHerald(true);
-    // A Tier-2 verdict forced to T3 by policy — graduation must not undo it.
-    const flow = makeFlow({ verdict: question, comms, projects: [project] });
-    const out = await researched(flow, item({ text: "beta question" }), "an answer");
-    expect(send).not.toHaveBeenCalled();
-    expect(requestApproval).toHaveBeenCalledTimes(1);
-    expect(out.state).toBe("triaged");
-    // The policy escalation is re-derived at the post-research stage from the item's
-    // own projectId/vip stamp — graduation is never even consulted.
-    expect(comms.isGraduated).not.toHaveBeenCalled();
   });
 
   it("invariants c+d: a hardened channel-reply=ask on a graduated channel still parks (gate wins)", async () => {
@@ -1294,29 +1234,8 @@ describe("ChannelTriageFlowService", () => {
   });
 
   describe("autopilot never sends a draft that parked for another reason", () => {
-    // The company Slack account routes channel C1 to acme-app.
-    const acme = (policy: Project["autonomy_policy"], people?: Project["identity"]): Project => ({
-      id: "acme-app",
-      name: "Acme",
-      path: "/work/acme",
-      autonomy_policy: policy,
-      integrationRouting: [{ integrationId: "team", match: { kind: "slack", channels: ["C1"] } }],
-      ...(people ? { identity: people } : {}),
-    });
-    const routed = (project: Project) => ({ projects: [project], inheriting: [project] });
     const cases: Array<[string, Parameters<typeof makeFlow>[0], Partial<ChannelItem>?]> = [
       ["mandate reply:false", { verdict: scope, mandate: MANDATE_NO_REPLY }],
-      ["respond_as draft_only", { verdict: scope, ...routed(acme({ respond_as: "draft_only" })) }],
-      [
-        "VIP escalation",
-        {
-          verdict: scope,
-          ...routed(
-            acme({ vip_escalation: true }, { people: [{ name: "bob", role: "CEO", vip: true }] }),
-          ),
-        },
-        { from: "bob@corp.com" },
-      ],
       ["actionable:false", { verdict: { ...scope, actionable: false } }],
       ["below the confidence floor", { verdict: { ...scope, confidence: 0.3 } }],
       ["gate ask on channel-reply", { verdict: scope, decision: "ask" }],
@@ -1335,15 +1254,13 @@ describe("ChannelTriageFlowService", () => {
     }
   });
 
-  it("VIP sender without vip_escalation flag does NOT force Tier 3", async () => {
+  it("a VIP sender is flagged but no project policy forces Tier 3: the Tier-1 verdict still dispatches", async () => {
     const project: Project = {
       id: "gamma",
       name: "Gamma",
       path: "/work/gamma",
       identity: { people: [{ name: "bob", role: "PM", vip: true }] },
-      autonomy_policy: { vip_escalation: false },
     };
-    // Tier-1 verdict — should still dispatch (vip_escalation is false)
     const flow = makeFlow({ verdict: bug, projects: [project] });
     const out = await flow.handle(item({ text: "gamma issue", from: "bob@corp.com" }));
     expect(createTask).toHaveBeenCalledTimes(1);

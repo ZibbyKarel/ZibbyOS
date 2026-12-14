@@ -1,19 +1,16 @@
 "use client";
 
-import type { ProjectAutonomyPolicy, ProjectPerson, UpdateProjectInput } from "@zibby/contracts";
+import type { ProjectPerson, UpdateProjectInput } from "@zibby/contracts";
 import {
   Alert,
   Button,
   Container,
-  Divider,
   Tabs as DsTabs,
   EntityHeader,
   Grid,
   IconTile,
   InlineEditableText,
   Panel,
-  Pressable,
-  SelectField,
   Stack,
   Tab,
   TabList,
@@ -79,42 +76,6 @@ import {
   useProjectQuery,
   useResolvedProjectQuery,
 } from "../queries";
-
-// ---------------------------------------------------------------------------
-// Autonomy action vocabulary
-// ---------------------------------------------------------------------------
-
-/**
- * Curated action-verb vocabulary offered in the autonomy policy multi-selects.
- * Mirrors the gate's ask-floor actions plus the routine verbs ZIBBY can handle on
- * its own. The schema stores free-form strings, so a project's already-saved custom
- * verbs are unioned in at render time (see {@link actionOptions}) — never dropped.
- */
-const AUTONOMY_ACTIONS = [
-  "reply",
-  "create_task",
-  "summarize",
-  "investigate",
-  "draft",
-  "run_workflow",
-  "post_status",
-  "send_email",
-  "pr.open",
-  "git.push",
-  "git.force_push",
-  "pr.merge",
-  "gh.api_write",
-  "delete",
-  "purchase",
-  "payment",
-  "jira.create_issue",
-] as const;
-
-/** Curated verbs first, then any custom values already on the policy, de-duped. */
-function actionOptions(current: string[]): { value: string; label: string }[] {
-  const values = Array.from(new Set<string>([...AUTONOMY_ACTIONS, ...current]));
-  return values.map((value) => ({ value, label: value }));
-}
 
 // ---------------------------------------------------------------------------
 // Person row editor
@@ -256,9 +217,6 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
   const [people, setPeople] = useState<ProjectPerson[] | null>(null);
   const effectivePeople: ProjectPerson[] = people ?? profileQ.data?.identity?.people ?? [];
 
-  const [autonomy, setAutonomy] = useState<ProjectAutonomyPolicy | null>(null);
-  const effectiveAutonomy: ProjectAutonomyPolicy = autonomy ?? profileQ.data?.autonomy_policy ?? {};
-
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const isSaving = updateProfile.isPending;
@@ -309,30 +267,6 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
       { onSuccess: () => setPeople(null) },
     );
   }
-
-  function saveAutonomy() {
-    const canDoAlone = (effectiveAutonomy.can_do_alone ?? []).filter(Boolean);
-    const alwaysAsk = (effectiveAutonomy.always_ask ?? []).filter(Boolean);
-    updateProfile.mutate(
-      {
-        params: { id },
-        body: {
-          autonomy_policy: {
-            ...effectiveAutonomy,
-            can_do_alone: canDoAlone.length > 0 ? canDoAlone : undefined,
-            always_ask: alwaysAsk.length > 0 ? alwaysAsk : undefined,
-          },
-        },
-      },
-      { onSuccess: () => setAutonomy(null) },
-    );
-  }
-
-  // Explicit label map avoids dynamic key interpolation (not supported by next-intl types).
-  const respondAsLabels: Record<"autonomous" | "draft_only", string> = {
-    autonomous: t("autonomy.autonomous"),
-    draft_only: t("autonomy.draftOnly"),
-  };
 
   // The core record — also the only thing `/projects/new` shows.
   const basicsPanel = (
@@ -396,101 +330,6 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
           >
             {t("team.add")}
           </Button>
-        </Stack>
-      </Stack>
-    </Panel>
-  );
-
-  const autonomyPanel = (
-    <Panel
-      header={t("autonomy.title")}
-      headerEnd={
-        <Button
-          data-testid="save-autonomy"
-          disabled={isSaving}
-          icon="check"
-          intent="primary"
-          onClick={saveAutonomy}
-          size="sm"
-        >
-          {tk("common.save")}
-        </Button>
-      }
-      padding="200"
-    >
-      <Stack gap="200">
-        <Stack gap="75">
-          <Typography mono size="sm" type="note" variant="secondary">
-            {t("autonomy.respondAs")}
-          </Typography>
-          <Stack direction="row" gap="75">
-            {(["autonomous", "draft_only"] as const).map((val) => (
-              <Pressable
-                key={val}
-                onClick={() =>
-                  setAutonomy({
-                    ...effectiveAutonomy,
-                    respond_as: effectiveAutonomy.respond_as === val ? undefined : val,
-                  })
-                }
-              >
-                <Tag tone={effectiveAutonomy.respond_as === val ? "neutral" : "idle"}>
-                  {respondAsLabels[val]}
-                </Tag>
-              </Pressable>
-            ))}
-          </Stack>
-        </Stack>
-
-        <Stack align="center" direction="row" gap="150">
-          <Toggle
-            checked={effectiveAutonomy.vip_escalation ?? false}
-            data-testid="vip-escalation"
-            label={t("autonomy.vipEscalation")}
-            onChange={(checked) =>
-              setAutonomy({ ...effectiveAutonomy, vip_escalation: checked || undefined })
-            }
-            size="sm"
-          />
-          <Typography mono size="sm" type="note" variant="secondary">
-            {t("autonomy.vipEscalation")}
-          </Typography>
-        </Stack>
-
-        <Stack gap="75">
-          <Typography size="xs" type="note" variant="tertiary">
-            {t("autonomy.canDoAloneHint")}
-          </Typography>
-          <SelectField
-            multi
-            showSelectAll
-            deselectAllLabel={t("autonomy.deselectAll")}
-            label={t("autonomy.canDoAlone")}
-            onValueChange={(can_do_alone) => setAutonomy({ ...effectiveAutonomy, can_do_alone })}
-            options={actionOptions(effectiveAutonomy.can_do_alone ?? [])}
-            placeholder={t("autonomy.actionsPlaceholder")}
-            removeLabel={t("autonomy.removeAction")}
-            selectAllLabel={t("autonomy.selectAll")}
-            value={effectiveAutonomy.can_do_alone ?? []}
-          />
-        </Stack>
-
-        <Stack gap="75">
-          <Typography size="xs" type="note" variant="tertiary">
-            {t("autonomy.alwaysAskHint")}
-          </Typography>
-          <SelectField
-            multi
-            showSelectAll
-            deselectAllLabel={t("autonomy.deselectAll")}
-            label={t("autonomy.alwaysAsk")}
-            onValueChange={(always_ask) => setAutonomy({ ...effectiveAutonomy, always_ask })}
-            options={actionOptions(effectiveAutonomy.always_ask ?? [])}
-            placeholder={t("autonomy.actionsPlaceholder")}
-            removeLabel={t("autonomy.removeAction")}
-            selectAllLabel={t("autonomy.selectAll")}
-            value={effectiveAutonomy.always_ask ?? []}
-          />
         </Stack>
       </Stack>
     </Panel>
@@ -736,13 +575,7 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
                 </Stack>
               )}
 
-              {tab === "profile" && (
-                <Stack gap="300">
-                  {teamPanel}
-                  <Divider />
-                  {autonomyPanel}
-                </Stack>
-              )}
+              {tab === "profile" && <Stack gap="300">{teamPanel}</Stack>}
 
               {tab === "secrets" && (
                 <Stack gap="300">

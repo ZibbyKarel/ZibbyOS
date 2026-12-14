@@ -119,7 +119,7 @@ export const SELF_API_ALLOWLIST: SelfApiAllowlist = {
     getResolvedProject: "read",
     getProjectLocalState: "read",
     getProjectPrs: "read",
-    // Not allowed: autonomy_policy, budget, env, plugins, prOpenMode.
+    // Not allowed: budget, env, plugins, prOpenMode.
     createProject: {
       tier: "write",
       allowKeys: ["id", "path", "gitRemote", "companyId", ...PROJECT_SAFE_KEYS],
@@ -129,7 +129,7 @@ export const SELF_API_ALLOWLIST: SelfApiAllowlist = {
       tier: "write",
       allowKeys: PROJECT_SAFE_KEYS,
       // `identity` is replaced whole on update: merged onto the current one, and `people`
-      // (whose `vip` flag forces Tier-3 escalation) stays the operator's.
+      // (whose `vip` flag marks inbox items) stays the operator's.
       denyPaths: ["identity.people"],
       mergeOnto: ["identity"],
       currentOp: "projects.getProject",

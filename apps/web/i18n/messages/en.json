@@ -2723,25 +2723,10 @@
         "namePlaceholder": "Jane Smith",
         "role": "Role",
         "rolePlaceholder": "Product Manager",
-        "vip": "VIP — forces escalation",
+        "vip": "VIP — flagged in the inbox",
         "commsStyle": "Comms style",
         "commsStyleHelp": "How to communicate with this person — tone and form (e.g. terse, formal, bullet points). ZIBBY follows it when writing to or replying to them.",
         "commsStylePlaceholder": "Terse, prefers bullet points"
-      },
-      "autonomy": {
-        "title": "Autonomy policy",
-        "respondAs": "Respond as",
-        "autonomous": "Autonomous",
-        "draftOnly": "Draft only",
-        "vipEscalation": "Escalate messages from VIPs (force Manual)",
-        "canDoAlone": "Can do alone",
-        "canDoAloneHint": "Action verbs ZIBBY may perform without asking.",
-        "alwaysAsk": "Always ask",
-        "alwaysAskHint": "Action verbs that always require approval in this project.",
-        "actionsPlaceholder": "Pick actions…",
-        "removeAction": "Remove action",
-        "selectAll": "Select all items",
-        "deselectAll": "Clear all items"
       },
       "integrationActivity": {
         "title": "Integration activity",
@@ -2848,7 +2833,7 @@
       "namePlaceholder": "Jane Doe",
       "role": "Role",
       "rolePlaceholder": "Product manager",
-      "vip": "VIP — forces escalation",
+      "vip": "VIP — flagged in the inbox",
       "commsStyle": "Communication style",
       "commsStyleHelp": "How to communicate with this person — tone and form (e.g. terse, formal, bullet points). ZIBBY follows this when writing to or replying to them.",
       "commsStylePlaceholder": "Terse, prefers bullet points"
@@ -5414,6 +5399,7 @@
       "chatAlwaysAsks": "In the interactive chat this action always asks with an inline card, whatever the level.",
       "ownershipNote": "A file the agent created itself in this run is its own scratch: overwriting, moving or deleting it is never asked. The same goes for paths inside the run's free zone. Other existing files follow the level in the table.",
       "branchInherited": "A branch rule from the defaults still tightens the push: {rules} (from defaults)",
+      "alwaysAskNote": "Outside the table these always wait for you: a rule learned from a review, an unclear roadmap routing, actions on your computer (renaming a file, opening a URL or a map) and promoting a channel to automatic replies. Goals also have built-in anti-nagging limits: at most 2 messages per person per cycle, and only during working hours.",
       "stageApprovalNote": "A workflow can also ask for a stage approval itself (e.g. the PR review sign-off). It is not one of the actions above and is set in the workflow definition.",
       "group_money": "Money",
       "group_git": "Git & code",
@@ -5910,7 +5896,7 @@
         "teams": "{count, plural, one {# team} other {# teams}}",
         "projects": "{count, plural, one {# project} other {# projects}}"
       },
-      "vipNote": "VIP: Zibby always escalates their messages to you",
+      "vipNote": "VIP: their messages are flagged in the inbox",
       "projects": {
         "title": "Projects",
         "project": "Project",

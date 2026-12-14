@@ -30,7 +30,7 @@ export interface GoalPlannerContext {
   /** A report-only pass (a `manual` goal woken by the operator): nothing starts, all become reports. */
   reportOnly?: boolean;
   /**
-   * The effective `autoDecideGoals` (directional goals): `auto` starts a small top candidate
+   * The effective `autoDecideGoals` (directional goals): `auto` starts the top candidate
    * itself, `semi` raises an approval, `manual` only reports; `reason` says why it is not the
    * stored level (Autopilot paused, a tier1 ceiling). Enforced by the engine, not the prompt.
    */

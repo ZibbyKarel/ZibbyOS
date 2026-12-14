@@ -74,10 +74,10 @@ Deterministic — **no LLM call**, fully unit-testable.
    (`status: "proposed"`), then evaluates the floor-gated action
    `agent.propose_new` through `GateEvaluatorService`:
    - `deny` → the candidate file is deleted immediately, nothing is parked.
-   - anything other than `ask` (should the floor's own guarantee ever weaken)
-     → logs a warning and parks anyway — Tier 3 is a floor commitment, never a
-     soft default.
-   - otherwise (the expected path) → `ApprovalsService.requestApproval` parks
+   - `allow` / `notify` (the `newAgent` row set to Automat) → the candidate is
+     activated directly (`status: "active"`) and an `autopilot-action` activity
+     is recorded (Tier 2, reported in the briefing); nothing is parked.
+   - `ask` (the default) → `ApprovalsService.requestApproval` parks
      a Tier-3 `agent-proposal` approval, `risk: "medium"`, with a
      `FrontmatterPreview`-shaped `detail` (a diff-style preview of the
      candidate's frontmatter for the approval card).
@@ -88,7 +88,7 @@ Deterministic — **no LLM call**, fully unit-testable.
    record itself remains as the durable trace of the decision.
 
 `propose()` returns the parked `Approval` (or `null` when the gate discarded the
-candidate).
+candidate or activated it directly).
 
 ## Structured proposals (TODO 14)
 
@@ -118,7 +118,7 @@ automation's ref. Deterministic — no `claude` run, same posture as
 - **`automations`** — the nightly (or configured-cadence) trigger.
 - **`approvals`** — the Tier-3 gate every candidate parks behind; approve/reject
   routes through `ResumableRunner.resume`/`cancel`.
-- **`gates`** — the locked floor rule for `agent.propose_new` (guarantees `ask`).
+- **`gates`** — the `newAgent` autonomy row (`floor-agent.propose_new`, default `ask`).
 - **`agents`** — the storage service candidates are written to/read from
   (`status: "proposed"` vs `"active"`); `runner`'s `ClaudeRunCommandService`
   reads only `listActive()` when building a run's delegation catalog, so a

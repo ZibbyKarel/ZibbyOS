@@ -109,6 +109,12 @@ describe("NodeCascade on a project", () => {
     expect(screen.getByText(/schválení fáze/)).toBeInTheDocument();
   });
 
+  it("lists what always waits for the operator outside the table", () => {
+    const note = screen.getByText(/Mimo tabulku vždy čeká na tebe/);
+    expect(note).toHaveTextContent("naučené pravidlo z review");
+    expect(note).toHaveTextContent("nejvýše 2 zprávy na člověka");
+  });
+
   it("edits the column's own node, not the selected one", async () => {
     await userEvent.click(within(cell("merge", "company:c1")).getByRole("button"));
     await userEvent.click(screen.getByTestId(`${CascadeMatrixTestId.LevelOption}-semi`));

@@ -82,6 +82,14 @@ describe("AUTONOMY_ACTIONS catalog", () => {
     const locked = AUTONOMY_ACTION_IDS.filter((id) => AUTONOMY_ACTIONS[id].ceiling);
     expect(locked).toEqual(["payment", "operatorQuestion"]);
   });
+
+  it("files operatorQuestion under agents (money holds only payment); its ceiling stays semi", () => {
+    expect(AUTONOMY_ACTIONS.operatorQuestion.group).toBe("agents");
+    expect(AUTONOMY_ACTIONS.operatorQuestion.ceiling).toBe("semi");
+    expect(AUTONOMY_ACTION_IDS.filter((id) => AUTONOMY_ACTIONS[id].group === "money")).toEqual([
+      "payment",
+    ]);
+  });
 });
 
 describe("resolveActionLevel", () => {

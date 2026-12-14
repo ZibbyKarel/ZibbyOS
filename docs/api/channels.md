@@ -189,14 +189,17 @@ company; see `docs/api/autopilot.md`.
   from data already in hand, no extra request.
 - Send: adds a comment on the issue (`/rest/api/3/issue/{key}/comment`)
 - **Create ("creates a Jira task"):** `createIssue` (POST `/rest/api/3/issue`)
-  always sits behind approval — floor `jira.create_issue → ask` plus
-  `JiraIssueFlowService` (a `ResumableRunner`): `propose` parks a `jira-issue`
-  approval; the create only runs on `resume` (approve). Endpoint
+  follows the `jiraIssue` autonomy row (`jira.create_issue`) at the item's project, else the
+  root: `JiraIssueFlowService.file` creates nothing on `deny` (recorded), parks on `ask` and
+  creates at once on `allow`/`notify` (an `autopilot-action` activity, so it reaches the briefing).
+  `JiraIssueFlowService` is a `ResumableRunner`: `propose` parks a `jira-issue`
+  approval; the parked create only runs on `resume` (approve). The operator's own
+  `POST` below always parks. Endpoint
   `POST /api/channels/integrations/:id/jira-issue` → `202 {approvalId}`.
 - Bug reports detected on any channel can also be auto-filed as a Jira issue
   (`ChannelTriageFlowService.maybeFileJiraBug`) — best-effort against the
-  operator's first enabled Jira integration, and still Tier-3-safe: it only
-  calls `propose`, never creates directly. It is skipped for Jira items and for
+  operator's first enabled Jira integration, through `JiraIssueFlowService.file`, i.e.
+  the `jiraIssue` row decides (see Create above). It is skipped for Jira items and for
   text that already names a Jira key (`<projectKey>-<n>`) — no duplicates. The
   approval's `detail` is an enrichment envelope whose `message` preview carries
   the full issue description, so the operator sees what they approve.
@@ -363,8 +366,9 @@ done — deciding earlier would let Tier 2 fire with nothing to send.
 0. A GitHub **pull request** skips triage entirely and is noted `handled` — a PR
    is an artifact of work described elsewhere, never a bug/question/request.
 1. Classify the item (actionable / informational / spam / question)
-2. Attribute it to a project, apply the project autonomy policy (VIP escalation,
-   `respond_as: draft_only`) — both fold into the verdict's `tier`
+2. Attribute it to a project and flag a VIP sender (`vip: true`, a notification
+   marker only). Replies are governed solely by the `autoCommunicate` capability and
+   the `channelReply` / `email` autonomy actions — there is no per-project policy
 3. Act only on what needs no draft:
    - **Tier 1** (actionable, `mandate.dispatch`) — silent processing; dispatched
      through the normal task scheduler and reconciled back onto the item once the
@@ -384,8 +388,7 @@ Called by `ReplyDraftSweeperService` once research finishes, **never** from
 - **`draft === null`** → the item is surfaced (`triaged`) with **no approval at
   all** and a `channel-needs-attention` activity line. No courtesy phrase is ever
   substituted (see _No filler drafts_).
-- **Tier 2**, or a Comms-**graduated** Tier 3 (confident, not policy-forced —
-  the escalation is re-derived from the item's stored `projectId`/`vip`), with
+- **Tier 2**, or a Comms-**graduated** Tier 3 (confident), with
   `mandate.reply` on and the `channel-reply` gate (the floor at the item's place; an email reply
   also evaluates `send_email`, the stricter wins) resolving below `ask` → send
   the researched reply and persist it. `deny` ignores the item; `ask` parks.
@@ -393,7 +396,7 @@ Called by `ReplyDraftSweeperService` once research finishes, **never** from
   account's routing rules (the text matcher picked it from the sender's own message, or the
   account is unreadable): the sender would have chosen which repo the researcher read, so
   that draft always parks for the operator and ZIBBY does not auto-approve it either
-  (security audit lead 12; re-derived from the stored item like the Tier-3 escalation).
+  (security audit lead 12).
 - otherwise → park a kind-`channel` approval carrying the researched draft
   (`channel-approval`), which the operator approves to send or rejects to ignore.
 

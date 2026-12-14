@@ -58,7 +58,7 @@ export const AUTONOMY_ACTIONS: Readonly<Record<AutonomyActionId, AutonomyActionD
     ceiling: "semi",
   },
   operatorQuestion: {
-    group: "money",
+    group: "agents",
     ruleIds: ["floor-operator.question"],
     default: "semi",
     ceiling: "semi",

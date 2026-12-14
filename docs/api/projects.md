@@ -56,7 +56,6 @@ company-merged "effective" context.
   hasSecrets?: boolean;        // computed at read time from ProjectSecretsStore
   logo?: Avatar;                // data URI or bundled /-path; externalized on disk
   identity?: { people?: ProjectPerson[] };
-  autonomy_policy?: ProjectAutonomyPolicy;  // can only HARDEN the gate floor
   companyId?: string;           // Phase 68 link — see resolved-project.service.ts
   gitRemote?: string;           // Phase 76 clone source, validated (see below)
   baseBranch?: string;           // integration branch: runs are cut from origin/<it>, PRs/MRs target it; absent = remote default; PATCH `null` clears
@@ -234,7 +233,7 @@ none of its members reaches back through a fourth file. See
 Fire-and-forget: every `create`/`update` writes (and every `delete` removes) a
 Markdown note at `vault/projects/<id>.md`, frontmatter-tagged `project: <id>`
 so grounding's ownership filter scopes it correctly. Renders the project's own
-**raw** `identity.people`/`autonomy_policy` — deliberately **not** the
+**raw** `identity.people` — deliberately **not** the
 company-merged effective roster (documented as a Phase 70 DEFERRED decision:
 this is a synchronous side effect of a plain mutation, and threading an async
 company lookup through it for advisory grounding text isn't worth it yet).

@@ -1,6 +1,7 @@
-import { Injectable, type OnModuleInit } from "@nestjs/common";
+import { Injectable, type OnModuleInit, Optional } from "@nestjs/common";
 import type { Agent, Approval } from "@zibby/contracts";
 import { AgentsStorageService } from "../agents/agents.storage.service";
+import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService, type ResumableRunner } from "../approvals/approvals.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
@@ -67,10 +68,9 @@ function buildEnrichment(agent: Agent): FrontmatterPreview {
  * template applied to the Agent Factory. `propose()` writes the candidate agent
  * file (`status: "proposed"`, so it never enters a dispatchable catalog —
  * `AgentsStorageService.listActive`/Phase 4c), then evaluates `agent.propose_new`
- * through the gate. The locked floor rule (Phase 4d) guarantees `ask`, so this
- * always parks a Tier-3 approval; a `deny` (a stricter rule, should one ever
- * apply here) discards the candidate outright rather than parking it — the
- * evaluator's verdict is trusted, never bypassed. `resume()` on approve flips
+ * through the gate. The `newAgent` autonomy row decides: `ask` parks a
+ * Tier-3 approval, `deny` discards the candidate outright, `allow`/`notify` activate it
+ * directly (Tier 2, recorded) — the evaluator's verdict is trusted, never bypassed. `resume()` on approve flips
  * the file to `status: "active"` (visible immediately — read-through storage,
  * Fáze 2's Zjištění 2); `cancel()` on reject deletes the candidate file, leaving
  * the approval record itself as the durable trace.
@@ -84,6 +84,7 @@ export class AgentProposalFlowService implements OnModuleInit, ResumableRunner {
     private readonly gate: GateEvaluatorService,
     private readonly agents: AgentsStorageService,
     logger: LoggerService,
+    @Optional() private readonly activity?: ActivityLogService,
   ) {
     this.log = logger.child(AgentProposalFlowService.name);
   }
@@ -93,8 +94,9 @@ export class AgentProposalFlowService implements OnModuleInit, ResumableRunner {
   }
 
   /**
-   * Write the candidate `.md`, gate it, and park a Tier-3 approval (or discard on
-   * deny). Returns the parked approval, or null when the gate discarded the candidate.
+   * Write the candidate `.md`, gate it, and park a Tier-3 approval, discard it on deny or
+   * activate it on allow. Returns the parked approval, or null when nothing is pending
+   * (discarded or already active).
    */
   async propose(candidate: Agent): Promise<Approval | null> {
     // The engine is the operator's (token-guarded) choice — an LLM-drafted candidate
@@ -115,14 +117,16 @@ export class AgentProposalFlowService implements OnModuleInit, ResumableRunner {
       this.log.info("agent proposal denied by gate; candidate discarded", { id: written.id });
       return null;
     }
-    if (evaluation.decision !== "ask") {
-      // The locked floor guarantees `ask` for `agent.propose_new` — reaching a
-      // weaker decision would be a structural regression. Park anyway rather
-      // than silently activate: Tier 3 is a floor commitment, never a soft default.
-      this.log.warn("agent.propose_new resolved weaker than the floor's ask — parking anyway", {
-        id: written.id,
-        decision: evaluation.decision,
+    if (evaluation.decision === "allow" || evaluation.decision === "notify") {
+      // The `newAgent` row says Automat: activate directly (Tier 2, reported in the briefing).
+      await this.agents.update(written.id, { status: "active" });
+      void this.activity?.record({
+        kind: "autopilot-action",
+        summary: `activated the proposed agent "${written.name ?? written.id}" without asking (New agent is Automat)`,
+        refs: { action: PROPOSE_ACTION, decision: "allow", status: written.id },
       });
+      this.log.info("agent proposal activated by the autonomy table", { id: written.id });
+      return null;
     }
 
     const approval = await this.approvals.requestApproval({

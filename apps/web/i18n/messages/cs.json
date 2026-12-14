@@ -2723,25 +2723,10 @@
         "namePlaceholder": "Jana Nováková",
         "role": "Role",
         "rolePlaceholder": "Produktový manažer",
-        "vip": "VIP — vynutí eskalaci",
+        "vip": "VIP — označí zprávy v doručené poště",
         "commsStyle": "Styl komunikace",
         "commsStyleHelp": "Jak s tímto člověkem komunikovat — tón a forma (např. stručně, formálně, odrážky). ZIBBY se tím řídí, když mu píše nebo odpovídá.",
         "commsStylePlaceholder": "Stručně, preferuje odrážky"
-      },
-      "autonomy": {
-        "title": "Zásady autonomie",
-        "respondAs": "Odpovídat jako",
-        "autonomous": "Autonomně",
-        "draftOnly": "Jen návrh",
-        "vipEscalation": "Eskalovat zprávy od VIP (vynutit Ručně)",
-        "canDoAlone": "Může sám",
-        "canDoAloneHint": "Akce, které ZIBBY smí provést bez ptaní.",
-        "alwaysAsk": "Vždy ptát se",
-        "alwaysAskHint": "Akce, které vždy vyžadují schválení v tomto projektu.",
-        "actionsPlaceholder": "Vyber akce…",
-        "removeAction": "Odebrat akci",
-        "selectAll": "Vybrat všechny položky",
-        "deselectAll": "Zrušit všechny položky"
       },
       "integrationActivity": {
         "title": "Aktivita integrací",
@@ -2848,7 +2833,7 @@
       "namePlaceholder": "Jana Nováková",
       "role": "Role",
       "rolePlaceholder": "Produktový manažer",
-      "vip": "VIP — vynutí eskalaci",
+      "vip": "VIP — označí zprávy v doručené poště",
       "commsStyle": "Styl komunikace",
       "commsStyleHelp": "Jak s tímto člověkem komunikovat — tón a forma (např. stručně, formálně, odrážky). ZIBBY se tím řídí, když mu píše nebo odpovídá.",
       "commsStylePlaceholder": "Stručně, preferuje odrážky"
@@ -5414,6 +5399,7 @@
       "chatAlwaysAsks": "V interaktivním chatu se tato akce vždy ptá inline kartou, bez ohledu na úroveň.",
       "ownershipNote": "Soubor, který agent v tomto běhu sám vytvořil, je jeho vlastní pracovní kopie: jeho přepis, přesun ani smazání se nikdy nevyžaduje. Totéž platí pro cesty ve volné zóně běhu. Ostatní existující soubory se řídí úrovní v tabulce.",
       "branchInherited": "Pravidlo větve z výchozích dál zpřísňuje push: {rules} (z výchozích)",
+      "alwaysAskNote": "Mimo tabulku vždy čeká na tebe: naučené pravidlo z review, nejasné směrování položky roadmapy, akce na tvém počítači (přejmenování souboru, otevření URL nebo mapy) a povýšení kanálu na automatické odpovědi. Cíle mají navíc vlastní ochranu proti otravování: nejvýše 2 zprávy na člověka za cyklus a jen v pracovní době.",
       "stageApprovalNote": "Workflow může navíc samo žádat schválení fáze (např. potvrzení review PR). Není to jedna z akcí výše a nastavuje se v definici workflow.",
       "group_money": "Peníze",
       "group_git": "Git a kód",
@@ -5910,7 +5896,7 @@
         "teams": "{count, plural, one {# tým} few {# týmy} other {# týmů}}",
         "projects": "{count, plural, one {# projekt} few {# projekty} other {# projektů}}"
       },
-      "vipNote": "VIP: Zibby jejich zprávy vždy eskaluje vám",
+      "vipNote": "VIP: jejich zprávy jsou v doručené poště označené",
       "projects": {
         "title": "Projekty",
         "project": "Projekt",

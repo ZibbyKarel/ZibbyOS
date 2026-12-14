@@ -59,14 +59,13 @@ function serialize(project: Project): string {
     ...(project.path ? { path: project.path } : {}),
     ...(project.desc ? { desc: project.desc } : {}),
     ...(project.category ? { category: project.category } : {}),
-    ...(project.autonomy_policy ? { autonomy_policy: project.autonomy_policy } : {}),
   };
 
   const lines: string[] = [`# ${project.name}`, ""];
   if (project.desc) lines.push(`> ${project.desc}`, "");
 
   // Phase 70 DEFERRED: this grounding-note mirror renders the project's own raw
-  // `identity.people` (and, above, its own raw `autonomy_policy`) — NOT the
+  // `identity.people` — NOT the
   // company-merged effective roster. `serialize`/`write` are synchronous
   // fire-and-forget side effects of a plain project mutation, so resolving the
   // company here would mean threading an async company lookup through every
@@ -83,16 +82,6 @@ function serialize(project: Project): string {
     for (const person of people) {
       lines.push(`| ${person.name} | ${person.role} | ${person.vip ? "✓" : ""} |`);
     }
-    lines.push("");
-  }
-
-  if (project.autonomy_policy) {
-    const p = project.autonomy_policy;
-    lines.push("## Autonomy Policy", "");
-    if (p.respond_as) lines.push(`- **respond_as**: ${p.respond_as}`);
-    if (p.vip_escalation) lines.push(`- **vip_escalation**: true`);
-    if (p.can_do_alone?.length) lines.push(`- **can_do_alone**: ${p.can_do_alone.join(", ")}`);
-    if (p.always_ask?.length) lines.push(`- **always_ask**: ${p.always_ask.join(", ")}`);
     lines.push("");
   }
 

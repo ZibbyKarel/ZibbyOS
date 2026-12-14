@@ -363,13 +363,12 @@ describe("GoalDecisionService (directional goals, autoDecideGoals)", () => {
     expect((await state()).decisionsThisMonth).toEqual({ month: "2026-11", count: 1 });
   });
 
-  it("auto: a large top candidate falls back to an approval that says why", async () => {
+  it("auto: a large top candidate is started too (size no longer downgrades auto)", async () => {
     level = () => "auto";
     await create();
     planOnce(propose(cand("x", "large"), cand("y")));
     await engine.tick(NOW);
-    expect(started).toEqual([]);
-    expect(pendingApproval().detail).toContain("velký");
+    expect(started).toHaveLength(1);
   });
 
   it("paused Autopilot caps auto at semi", async () => {

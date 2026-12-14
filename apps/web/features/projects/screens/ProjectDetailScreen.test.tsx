@@ -17,7 +17,6 @@ let projectOverride: Partial<Project> = {};
 
 const profile: ProjectProfile = {
   identity: { people: [{ name: "Jana", role: "PM", vip: true }] },
-  autonomy_policy: { can_do_alone: ["reply"], respond_as: "draft_only" },
 };
 
 const updateMutate = vi.fn();

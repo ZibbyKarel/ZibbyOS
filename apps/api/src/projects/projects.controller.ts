@@ -36,7 +36,6 @@ const errors = makeErrorMapper("Project", {
 function toProfile(project: Project): ProjectProfile {
   return {
     ...(project.identity ? { identity: project.identity } : {}),
-    ...(project.autonomy_policy ? { autonomy_policy: project.autonomy_policy } : {}),
   };
 }
 
