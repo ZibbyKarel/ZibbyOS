@@ -79,8 +79,8 @@ function bodyText(source: Buffer | undefined): string {
  *
  * Outbound: an email reply is structurally approval-gated — the triage flow
  * evaluates BOTH `channel-reply` and the `send_email` ask-floor and takes the
- * stricter decision, which `validateHardenOnly` forbids softening. So this `send`
- * only ever runs after an explicit human approval (Law 3 applied to outbound mail).
+ * stricter decision, and `send_email` defaults to `ask` in the autonomy levels. So this `send`
+ * by default only runs after an explicit human approval (Law 3 applied to outbound mail).
  */
 export class EmailChannelAdapter implements ChannelAdapter {
   readonly kind = "email" as const;

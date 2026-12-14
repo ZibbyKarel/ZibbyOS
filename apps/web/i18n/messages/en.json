@@ -682,7 +682,6 @@
     "notInWorkflow": "Not in any workflow yet — free to use.",
     "phaseCount": "{count, plural, one {# phase} other {# phases}}",
     "allowedTools": "Allowed tools",
-    "tabRules": "Rules",
     "newAgent": "New agent",
     "create": "Create agent",
     "save": "Save changes",
@@ -771,11 +770,7 @@
       "plugins": "Plugins",
       "risk": "Risk",
       "riskValue": "risk {risk}",
-      "needsApproval": "asks first",
-      "noApproval": "no approval",
       "pluginCount": "{count, plural, =0 {no plugins} one {# plugin} other {# plugins}}",
-      "requiresApproval": "Requires approval",
-      "requiresApprovalHint": "Every run of this agent asks you first",
       "tabInstructions": "Instructions",
       "tabSettings": "Settings",
       "tabUsage": "Usage",
@@ -2556,8 +2551,7 @@
     "resolveCheck": "Check",
     "rowGlobal": "Default",
     "tableName": "Rules",
-    "tableCaption": "Approval rules by decision: deny, ask, notify, allow",
-    "rowDepartment": "Department {department}"
+    "tableCaption": "Approval rules by decision: deny, ask, notify, allow"
   },
   "projects": {
     "title": "Projects",
@@ -3479,14 +3473,6 @@
       "fallbackLabel": "Classifier fallback",
       "fallbackPrimary": "Primary agent",
       "fallbackOrchestrator": "Orchestrator",
-      "tierLabel": "Default gate",
-      "tier": {
-        "none": "none",
-        "ask": "ask",
-        "deny": "deny",
-        "allow": "allow",
-        "notify": "notify"
-      },
       "addButton": "New department"
     }
   },
@@ -5424,7 +5410,11 @@
       "search": "Search a company, team or project",
       "overrides": "{count, plural, one {# overridden action} other {# overridden actions}}",
       "inherit": "Inherit",
-      "ceilingHint": "Locked ceiling: never goes past Poloautomat.",
+      "ceilingHint": "Locked ceiling: never goes past Poloautomat, Automat cannot be chosen here.",
+      "chatAlwaysAsks": "In the interactive chat this action always asks with an inline card, whatever the level.",
+      "ownershipNote": "A file the agent created itself in this run is its own scratch: overwriting, moving or deleting it is never asked. The same goes for paths inside the run's free zone. Other existing files follow the level in the table.",
+      "branchInherited": "A branch rule from the defaults still tightens the push: {rules} (from defaults)",
+      "stageApprovalNote": "A workflow can also ask for a stage approval itself (e.g. the PR review sign-off). It is not one of the actions above and is set in the workflow definition.",
       "group_money": "Money",
       "group_git": "Git & code",
       "group_integrations": "Integrations",

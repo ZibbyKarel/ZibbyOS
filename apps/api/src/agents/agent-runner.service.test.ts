@@ -433,98 +433,55 @@ const baseRec = (over: Partial<AgentRunRecord> = {}): AgentRunRecord =>
 
 const delegateAction: IntendedAction = { action: "agent.delegate", scope: "cleaner" };
 
-describe("AgentRunnerService.evaluateIntent (Fáze 2b — orchestrator strictest union)", () => {
-  let policyDir: string;
+describe("AgentRunnerService.evaluateIntent — the floor alone decides (agents carry no rules)", () => {
   let gates: GateEvaluatorService;
 
-  beforeEach(async () => {
-    policyDir = mkdtempSync(join(tmpdir(), "zibby-policy-"));
-    const policy = new PolicyStorageService(new GateRulesStorageService(policyDir));
-
-    gates = new GateEvaluatorService(policy);
-  });
-  afterEach(async () => {
-    await fs.rm(policyDir, { recursive: true, force: true });
+  beforeEach(() => {
+    gates = new GateEvaluatorService(new PolicyStorageService(new GateRulesStorageService()));
   });
 
-  it("a non-orchestrator run evaluates on its OWN agent alone (unchanged behaviour)", async () => {
-    const rec = baseRec({ agentId: "coder" });
-    const coder: Agent = {
-      id: "coder",
-      instructions: "x",
-      gates: [{ match: [{ type: "action", action: "agent.delegate" }], decision: "deny" }],
-    };
-    const { runner, core } = makeIntentHarness(rec, [coder]);
-    Object.assign(runner as unknown as Record<string, unknown>, { gates });
-    await (runner as unknown as { evaluateIntent: EvaluateIntent }).evaluateIntent(
+  const evaluate = async (agentId: string, agents: Agent[], action: IntendedAction) => {
+    const rec = baseRec({ agentId });
+    const harness = makeIntentHarness(rec, agents);
+    Object.assign(harness.runner as unknown as Record<string, unknown>, { gates });
+    await (harness.runner as unknown as { evaluateIntent: EvaluateIntent }).evaluateIntent(
       rec.runId,
-      delegateAction,
+      action,
     );
-    expect(core.denyIntent).toHaveBeenCalledWith(rec.runId);
-  });
+    return { ...harness, rec };
+  };
 
-  it("an orchestrator run with no catalog rules falls through to the (default-allow) floor", async () => {
-    const rec = baseRec({ agentId: ORCHESTRATOR_ID, catalogAgentIds: ["cleaner"] });
-    const cleaner: Agent = { id: "cleaner", instructions: "x" };
-    const { runner, core } = makeIntentHarness(rec, [cleaner]);
-    Object.assign(runner as unknown as Record<string, unknown>, { gates });
-    await (runner as unknown as { evaluateIntent: EvaluateIntent }).evaluateIntent(
-      rec.runId,
+  it("a named agent's run is allowed on an allowed floor action (delegate)", async () => {
+    const { core, rec } = await evaluate(
+      "coder",
+      [{ id: "coder", instructions: "x" }],
       delegateAction,
     );
     expect(core.allowIntent).toHaveBeenCalledWith(rec.runId);
   });
 
-  it("an orchestrator run inherits a catalog subagent's OWN deny rule (mitigates Zjištění 3a's dropped hardening)", async () => {
-    const rec = baseRec({ agentId: ORCHESTRATOR_ID, catalogAgentIds: ["cleaner"] });
-    const cleaner: Agent = {
-      id: "cleaner",
-      instructions: "x",
-      // The subagent's own hardening: never delegate to it without a human.
-      gates: [{ match: [{ type: "action", action: "agent.delegate" }], decision: "deny" }],
-    };
-    const { runner, core } = makeIntentHarness(rec, [cleaner]);
-    Object.assign(runner as unknown as Record<string, unknown>, { gates });
-    await (runner as unknown as { evaluateIntent: EvaluateIntent }).evaluateIntent(
-      rec.runId,
-      delegateAction,
-    );
-    // Evaluated under the ORCHESTRATOR's identity, yet the subagent's own rule still
-    // fires — this is the strictest-union mitigation, not the orchestrator's rules.
-    expect(core.denyIntent).toHaveBeenCalledWith(rec.runId);
-    expect(core.allowIntent).not.toHaveBeenCalled();
+  it("an orchestrator run evaluates on the floor alone: delegate is allowed", async () => {
+    const { core, rec } = await evaluate(ORCHESTRATOR_ID, [], delegateAction);
+    expect(core.allowIntent).toHaveBeenCalledWith(rec.runId);
   });
 
-  it("takes the strictest of orchestrator + several catalog agents (ask beats allow, deny beats ask)", async () => {
-    const rec = baseRec({
-      agentId: ORCHESTRATOR_ID,
-      catalogAgentIds: ["quiet-one", "asks-first"],
-    });
-    const quietOne: Agent = { id: "quiet-one", instructions: "x" };
-    const asksFirst: Agent = { id: "asks-first", instructions: "x", requires_approval: true };
-    const { runner, core, approvals } = makeIntentHarness(rec, [quietOne, asksFirst]);
-    Object.assign(runner as unknown as Record<string, unknown>, { gates });
-    await (runner as unknown as { evaluateIntent: EvaluateIntent }).evaluateIntent(
-      rec.runId,
-      delegateAction,
-    );
+  it("a floor ask still pauses an orchestrator run (delete)", async () => {
+    const { core, rec, approvals } = await evaluate(ORCHESTRATOR_ID, [], { action: "delete" });
     expect(core.holdForApproval).toHaveBeenCalledWith(rec.runId);
     expect(approvals.requestApproval).toHaveBeenCalledTimes(1);
-    expect(core.denyIntent).not.toHaveBeenCalled();
     expect(core.allowIntent).not.toHaveBeenCalled();
   });
 
-  it("a deleted catalog agent is skipped tolerantly, not a hard failure", async () => {
-    const rec = baseRec({ agentId: ORCHESTRATOR_ID, catalogAgentIds: ["gone"] });
-    const { runner, core } = makeIntentHarness(rec, []); // "gone" is not in storage
-    Object.assign(runner as unknown as Record<string, unknown>, { gates });
-    await (runner as unknown as { evaluateIntent: EvaluateIntent }).evaluateIntent(
-      rec.runId,
-      delegateAction,
-    );
-    // No agent's rules to inherit → falls through to the default-allow floor, same
-    // as an orchestrator run with an empty catalog — never a thrown/failed run.
+  it("a legacy requires_approval / gates key on a stored agent changes nothing", async () => {
+    const legacy = {
+      id: "coder",
+      instructions: "x",
+      requires_approval: true,
+      gates: [{ match: [{ type: "action", action: "agent.delegate" }], decision: "deny" }],
+    } as Agent;
+    const { core, rec } = await evaluate("coder", [legacy], delegateAction);
     expect(core.allowIntent).toHaveBeenCalledWith(rec.runId);
+    expect(core.denyIntent).not.toHaveBeenCalled();
   });
 });
 
@@ -539,11 +496,11 @@ describe("AgentRunnerService.evaluateIntent (Fáze 2b — orchestrator strictest
 describe("AgentRunnerService.evaluateIntent — classifier-fallback orchestrator run is gated identically", () => {
   it("gates a run whose agentId is the reserved ORCHESTRATOR_ID exactly like a named-agent run", async () => {
     const policyDir = mkdtempSync(join(tmpdir(), "zibby-policy-"));
-    const policy = new PolicyStorageService(new GateRulesStorageService(policyDir));
+    const policy = new PolicyStorageService(new GateRulesStorageService());
 
     const gates = new GateEvaluatorService(policy);
     try {
-      const rec = baseRec({ agentId: ORCHESTRATOR_ID, catalogAgentIds: [] });
+      const rec = baseRec({ agentId: ORCHESTRATOR_ID });
       const { runner, core } = makeIntentHarness(rec, []);
       Object.assign(runner as unknown as Record<string, unknown>, { gates });
       // A floor action (delete) still pauses for approval even with an empty catalog —
@@ -576,7 +533,7 @@ describe("AgentRunnerService.evaluateIntent — the run's place (todo-32)", () =
     autopilot = new AutopilotService(dir, undefined, undefined, undefined, teams as never);
     await autopilot.onModuleInit();
     gates = new GateEvaluatorService(
-      new PolicyStorageService(new GateRulesStorageService(dir, autopilot)),
+      new PolicyStorageService(new GateRulesStorageService(autopilot)),
     );
   };
   afterEach(async () => {
@@ -641,32 +598,46 @@ describe("AgentRunnerService.evaluateIntent — the run's place (todo-32)", () =
     expect(core.denyIntent).toHaveBeenCalledWith("run-1");
   });
 
-  it("a multi-department agent's intent is checked against every department, not only the first", async () => {
+  it("a multi-department agent is gated by the autonomy table alone: overwrite resolves to floor-overwrite (allow)", async () => {
+    // Regression: builder sits in dev, rel, ops, inc, sec and `inc` had a tier default of ask,
+    // so every overwrite asked although floor-overwrite resolves to allow.
     await setup({});
-    const rec = baseRec({ agentId: "builder", project: "" });
+    const project: Project = { id: "p", name: "P", path: "/p", companyId: "c" };
+    const rec = baseRec({ agentId: "builder", project: "p" });
     const { runner, core } = makeIntentHarness(rec, [
-      { id: "builder", instructions: "x", departments: ["dev", "sec"] },
+      {
+        id: "builder",
+        instructions: "x",
+        departments: ["dev", "rel", "ops", "inc", "sec"],
+      },
     ]);
-    const spy = vi.spyOn(gates, "rulesForAgentInDepartment");
-    Object.assign(runner as unknown as Record<string, unknown>, { gates, autopilot });
+    const spy = vi.spyOn(gates, "evaluateAt");
+    const projects = {
+      get: async () => project,
+      list: async () => [project],
+    };
+    Object.assign(runner as unknown as Record<string, unknown>, { gates, autopilot, projects });
     await (runner as unknown as { evaluateIntent: EvaluateIntent }).evaluateIntent(rec.runId, {
-      action: "git.push",
-      branch: "x",
+      action: "overwrite",
     });
-    expect(spy.mock.calls.map((c) => c[1])).toEqual(["dev", "sec"]);
-    expect(core.holdForApproval).toHaveBeenCalledWith("run-1");
+    expect(core.allowIntent).toHaveBeenCalledWith("run-1");
+    expect(core.holdForApproval).not.toHaveBeenCalled();
+    expect(await spy.mock.results[0]?.value).toMatchObject({
+      decision: "allow",
+      ruleId: "floor-overwrite",
+    });
+    expect(spy).toHaveBeenCalledWith({ action: "overwrite" }, { companyId: "c", projectId: "p" });
   });
 
   it("a run whose project has a merge override is evaluated at that place", async () => {
     await setup({ projects: { p: { merge: "auto" } } });
-    const spy = vi.spyOn(gates, "rulesForAgentInDepartment");
+    const spy = vi.spyOn(gates, "evaluateAt");
     const project: Project = { id: "p", name: "P", path: "/p", companyId: "c", teamId: "t" };
     const core = await run("p", project, { action: "pr.merge" });
-    expect(spy).toHaveBeenCalledWith(expect.anything(), undefined, {
-      companyId: "c",
-      teamId: "t",
-      projectId: "p",
-    });
+    expect(spy).toHaveBeenCalledWith(
+      { action: "pr.merge" },
+      { companyId: "c", teamId: "t", projectId: "p" },
+    );
     expect(core.allowIntent).toHaveBeenCalledWith("run-1");
   });
 });
@@ -898,11 +869,9 @@ describe("AgentRunnerService.startDirector", () => {
 
   it("evaluates the director's mid-run intents like the orchestrator (no stored agent needed)", async () => {
     const policyDir = mkdtempSync(join(tmpdir(), "zibby-policy-"));
-    const gates = new GateEvaluatorService(
-      new PolicyStorageService(new GateRulesStorageService(policyDir)),
-    );
+    const gates = new GateEvaluatorService(new PolicyStorageService(new GateRulesStorageService()));
     try {
-      const rec = baseRec({ agentId: GOAL_DIRECTOR_ID, catalogAgentIds: [] });
+      const rec = baseRec({ agentId: GOAL_DIRECTOR_ID });
       const { runner, core } = makeIntentHarness(rec, []);
       Object.assign(runner as unknown as Record<string, unknown>, { gates });
       await (runner as unknown as { evaluateIntent: EvaluateIntent }).evaluateIntent(rec.runId, {

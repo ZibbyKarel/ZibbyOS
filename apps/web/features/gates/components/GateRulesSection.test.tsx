@@ -96,14 +96,11 @@ describe("GateRulesSection — matrix", () => {
     expect(screen.queryByText("reply")).toBeNull();
   });
 
-  it("puts department-tagged rules in their own row, not in Výchozí", () => {
-    setRules([rule, { ...rule, id: "dev-push", name: "Dev push", department: "dev" }]);
+  it("has no department rows: every rule is in the single Výchozí row", () => {
+    setRules([rule, { ...rule, id: "dev-push", name: "Dev push" }]);
     render(<GateRulesSection />);
-    expect(screen.getByTestId("lane-matrix-row-head-department-dev")).toHaveTextContent(
-      "Oddělení dev",
-    );
-    expect(within(cell("department-dev", "ask")).getByText("Dev push")).toBeInTheDocument();
-    expect(within(cell("global", "ask")).queryByText("Dev push")).toBeNull();
+    expect(screen.queryByTestId("lane-matrix-row-head-department-dev")).toBeNull();
+    expect(within(cell("global", "ask")).getByText("Dev push")).toBeInTheDocument();
   });
 });
 

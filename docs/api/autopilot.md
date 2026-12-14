@@ -171,7 +171,7 @@ partial action → level map, `pushBranches` (root only) a branch → level map.
 - **Gate:** the engine compiles the actions into the floor at the intent's place. Each system
   rule's decision is its action's level mapped (`manual` → `deny`, `semi` → `ask`, `auto` →
   `allow`), and each `pushBranches` entry adds a `floor-git.push.branch-*` rule that can only
-  tighten a push. See `docs/api/gates.md` (_Global rules_). The mode and the pause do not cap
+  tighten a push. See `docs/api/gates.md` (_The rules_). The mode and the pause do not cap
   action levels.
 - **Migration:** at boot, when the file is missing (and only then), `actionsFromGateRules` turns the
   raw `<GATE_RULES_DIR>/gate-rules.json` into actions and writes the file, so it runs once. No
@@ -243,11 +243,9 @@ the overlay:
   `git.force_push`). For those pushes the hook lists every destination in `branches`
   instead, and a branch rule (a `pushBranches` entry) matches if any of them is its branch.
 
-A covered hit resolves as `notify` and carries `via: "autopilot"`. It is folded into the
-floor bucket only when it is strictly stricter than what is already there. The evaluator
-then picks the strictest result across the agent's own rules, the department rules and the
-floor. This means another global `ask` on the same intent still wins. An agent's or
-department's `ask`, `deny` or `requires_approval` also still wins: agent tightening holds.
+A covered hit resolves as `notify` and carries `via: "autopilot"`. The evaluator picks the
+strictest result across the matching floor rules, so another matching `ask`/`deny` on the same
+intent (a `pushBranches` entry, say) still wins.
 
 **Approval side** (`autopilotCoversApproval`). A park site checks this right after it raises
 a fresh approval. A match alone is not enough: the park site then builds the gate intent the
@@ -255,11 +253,10 @@ approval stands for (`autopilotIntentFor`: `gh.pr_comment` for a review or repli
 `git.push` with the exact head branch) and asks `GateEvaluatorService.autopilotDecides` with an
 `AutopilotContext` (`autopilotContextFor`: the approval's scope toggle, and `ownedBranch` when
 the task's `ownPr` says the operator authored the PR). That
-call evaluates the intent for the run's own agents and department (an agent target: that
-agent and ALL its `departments`, strictest across them; a workflow target: every phase agent and the workflow's department). It approves, with
-`decidedBy: "autopilot"`, only when every evaluation resolves through the overlay
-(`via: "autopilot"`). An operator, agent or department `ask`/`deny`, a department
-`tierDefault: ask`, an unresolvable target or a missing intent leave the approval pending.
+call evaluates the intent on the floor at the approval's place (agents and departments play no
+part). It approves, with `decidedBy: "autopilot"`, only when the evaluation resolves through the
+overlay (`via: "autopilot"`). A stricter matching `ask`/`deny` or a missing intent leaves the
+approval pending.
 
 | Approval kind         | Covered when                                                                                                                |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------- |

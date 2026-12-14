@@ -50,7 +50,7 @@ describe("Autopilot API (e2e)", () => {
   const server = () => app.getHttpServer();
   const evalComment = async () => {
     const gates = app.get(GateEvaluatorService);
-    return gates.evaluate(await gates.rulesForAgent({}), { action: "gh.pr_comment" });
+    return gates.evaluateAt({ action: "gh.pr_comment" });
   };
 
   it("defaults to running with nothing on, and the pending count", async () => {
@@ -219,6 +219,6 @@ describe("Autopilot API (e2e)", () => {
     expect(after.find((r) => r.id === "floor-git.push.branch-main")?.decision).toBe("deny");
     await withOperator(request(server()).put("/api/gate-rules/floor-git.push.branch-main"))
       .send({ match: [{ type: "action", action: "git.push", branch: "main" }], decision: "allow" })
-      .expect(409);
+      .expect(404);
   });
 });

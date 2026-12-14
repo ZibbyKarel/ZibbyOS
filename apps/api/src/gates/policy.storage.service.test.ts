@@ -7,18 +7,14 @@ import type { AutopilotService } from "../autopilot/autopilot.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
 import { PolicyStorageService } from "./policy.storage.service";
 
-/**
- * The floor bucket is the untagged half of the gate-rules list (system rules + the
- * operator's own).
- */
+/** The floor is the computed gate-rules list (system rules + `pushBranches` rules). */
 describe("PolicyStorageService", () => {
   let dir: string;
   let catalog: GateRulesStorageService;
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "policy-storage-"));
-    catalog = new GateRulesStorageService(dir);
-    await catalog.onModuleInit();
+    catalog = new GateRulesStorageService();
   });
   afterEach(async () => {
     await fs.rm(dir, { recursive: true, force: true });
@@ -41,25 +37,10 @@ describe("PolicyStorageService", () => {
     expect(floor.every((r) => r.locked && r.source === "system")).toBe(true);
   });
 
-  it("includes the operator's untagged rules, but not department-tagged ones", async () => {
-    const global = await catalog.create({
-      match: [{ type: "action", action: "tweet" }],
-      decision: "deny",
-    });
-    const dept = await catalog.create({
-      match: [{ type: "action", action: "tweet" }],
-      decision: "deny",
-      department: "dev",
-    });
-    const ids = (await new PolicyStorageService(catalog).floor()).map((r) => r.id);
-    expect(ids).toContain(global.id);
-    expect(ids).not.toContain(dept.id);
-  });
-
   it("passes the place through to the computed system rules", async () => {
     const actions = { ...structuredClone(NO_ACTION_OVERRIDES), projects: { p: { push: "auto" } } };
     const policy = new PolicyStorageService(
-      new GateRulesStorageService(dir, { actions: () => actions } as unknown as AutopilotService),
+      new GateRulesStorageService({ actions: () => actions } as unknown as AutopilotService),
     );
     expect(decisionFor(await policy.floor(), "floor-git.push")).toBe("ask");
     expect(decisionFor(await policy.floor({ projectId: "p" }), "floor-git.push")).toBe("allow");

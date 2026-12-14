@@ -15,14 +15,10 @@ export type DepartmentId = z.infer<typeof DepartmentIdSchema>;
 export const DepartmentFallbackSchema = z.enum(["primary", "orchestrator"]);
 export type DepartmentFallback = z.infer<typeof DepartmentFallbackSchema>;
 
-/** Default gate decision for a department's actions (was `DEPARTMENT_TIER_DEFAULT`). */
-export const DepartmentTierDefaultSchema = z.enum(["ask", "deny", "allow", "notify"]).nullable();
-export type DepartmentTierDefault = z.infer<typeof DepartmentTierDefaultSchema>;
-
 /**
  * A department: org-chart `code`, English `name`, Czech `tagline`/`mandate`, a
  * brand `color` (drives the live orb), plus the per-department policy that used
- * to live in three closed `Record` maps — `icon`, `fallback`, `tierDefault`.
+ * to live in closed `Record` maps — `icon`, `fallback`.
  * It carries NO portrait (the Velín-D design settles identity on the orb).
  */
 export const DepartmentSchema = z
@@ -42,8 +38,12 @@ export const DepartmentSchema = z
     icon: z.string().min(1).default("folder"),
     /** Stage-2 classifier terminal fallback (was DEPARTMENT_FALLBACK). */
     fallback: DepartmentFallbackSchema.default("primary"),
-    /** Default gate decision for this department's actions (was DEPARTMENT_TIER_DEFAULT). */
-    tierDefault: DepartmentTierDefaultSchema.default(null),
+    // Removed (gates come only from the autonomy actions): old department files still carry it;
+    // accepted and DROPPED on read.
+    tierDefault: z
+      .unknown()
+      .transform(() => undefined)
+      .optional(),
     createdAt: z.string().datetime().optional(),
   })
   .strict();
@@ -73,7 +73,6 @@ export const DEPARTMENT_SEED: readonly Department[] = [
     color: "#5b8def",
     icon: "code",
     fallback: "primary",
-    tierDefault: null,
   },
   {
     id: "ops",
@@ -84,7 +83,6 @@ export const DEPARTMENT_SEED: readonly Department[] = [
     color: "#f2749e",
     icon: "pulse",
     fallback: "primary",
-    tierDefault: null,
   },
   {
     id: "sec",
@@ -95,7 +93,6 @@ export const DEPARTMENT_SEED: readonly Department[] = [
     color: "#34c9bd",
     icon: "shield",
     fallback: "primary",
-    tierDefault: null,
   },
   {
     id: "rel",
@@ -106,7 +103,6 @@ export const DEPARTMENT_SEED: readonly Department[] = [
     color: "#e0a83c",
     icon: "checkpoint",
     fallback: "primary",
-    tierDefault: null,
   },
   {
     id: "inc",
@@ -117,7 +113,6 @@ export const DEPARTMENT_SEED: readonly Department[] = [
     color: "#f4785c",
     icon: "warn",
     fallback: "orchestrator",
-    tierDefault: "ask",
   },
   {
     id: "rnd",
@@ -128,7 +123,6 @@ export const DEPARTMENT_SEED: readonly Department[] = [
     color: "#46cf8b",
     icon: "compass",
     fallback: "primary",
-    tierDefault: null,
   },
   {
     id: "com",
@@ -139,7 +133,6 @@ export const DEPARTMENT_SEED: readonly Department[] = [
     color: "#56c4d6",
     icon: "link",
     fallback: "primary",
-    tierDefault: null,
   },
   {
     id: "qa",
@@ -150,7 +143,6 @@ export const DEPARTMENT_SEED: readonly Department[] = [
     color: "#b07cff",
     icon: "search",
     fallback: "primary",
-    tierDefault: null,
   },
   {
     id: "knw",
@@ -161,7 +153,6 @@ export const DEPARTMENT_SEED: readonly Department[] = [
     color: "#c56fd4",
     icon: "brain",
     fallback: "primary",
-    tierDefault: null,
   },
   {
     id: "fin",
@@ -172,7 +163,6 @@ export const DEPARTMENT_SEED: readonly Department[] = [
     color: "#a9c23e",
     icon: "dollar",
     fallback: "orchestrator",
-    tierDefault: null,
   },
   {
     id: "per",
@@ -184,7 +174,6 @@ export const DEPARTMENT_SEED: readonly Department[] = [
     color: "#d9694a",
     icon: "coffee",
     fallback: "primary",
-    tierDefault: null,
   },
 ];
 

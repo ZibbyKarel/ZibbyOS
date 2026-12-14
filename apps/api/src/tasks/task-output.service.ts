@@ -19,7 +19,6 @@ import { ApprovalsService } from "../approvals/approvals.service";
 import { AgentsStorageService } from "../agents/agents.storage.service";
 import {
   AutopilotService,
-  autopilotActors,
   autopilotContextFor,
   autopilotIntentFor,
 } from "../autopilot/autopilot.service";
@@ -262,9 +261,8 @@ export class TaskOutputService implements OnModuleInit {
 
   /**
    * Phase 4 — whether autopilot approves this fresh approval: it is on the allowlist AND
-   * the gate, evaluated for the run's own agents and department, resolves the matching
-   * intent through the overlay (no operator/agent/department ask or deny). Anything it
-   * can't establish — no intent, no evaluator, an unresolvable target — is false.
+   * the gate resolves the matching intent through the overlay at the PR's place (nothing
+   * stricter matches). Anything it can't establish — no intent, no evaluator — is false.
    */
   private async autopilotApproves(
     task: ScheduledTask,
@@ -280,16 +278,10 @@ export class TaskOutputService implements OnModuleInit {
       {};
     if (!this.autopilot?.coversApproval(approval, headBranch, ownPr, at)) return false;
     const intent = autopilotIntentFor(approval, headBranch, ownPr);
-    if (!intent || !this.gates || !this.agents) return false;
+    if (!intent || !this.gates) return false;
     try {
-      const actors = await autopilotActors(task.target, {
-        agents: this.agents,
-        workflows: this.workflows,
-      });
       return await this.gates.autopilotDecides(
         intent,
-        actors.agents,
-        actors.departments,
         autopilotContextFor(approval, headBranch, ownPr, at),
       );
     } catch (error) {

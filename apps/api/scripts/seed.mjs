@@ -247,7 +247,6 @@ async function seedSkills() {
     if (SKILL_CATEGORY[s.id]) fm.category = SKILL_CATEGORY[s.id];
     if (s.approval) fm.requires_approval = true;
     if (s.risk) fm.risk = s.risk;
-    if (s.gateRuleIds) fm.gateRuleIds = s.gateRuleIds;
     await writeFile(dir("skills", s.id, "SKILL.md"), md(skillBody(s), fm));
   }
   // Skill categories manifest — only when absent (see `writeJsonIfAbsent`).
@@ -482,10 +481,8 @@ async function seedAgents() {
       // Required by the F9 invariant — no free agents (see the AGENTS docblock).
       departments: [a.owner],
     };
-    if (a.approval) fm.requires_approval = true;
+    // Agents carry no gate rules (`approval` / `gates` / `gateRuleIds` in the data below are legacy and not written).
     if (a.risk) fm.risk = a.risk;
-    if (a.gates) fm.gates = a.gates;
-    if (a.gateRuleIds) fm.gateRuleIds = a.gateRuleIds;
     // A hand-written body (Cleaner) wins; everyone else gets the generic template.
     await writeFile(dir("agents", `${a.id}.md`), md(a.body ?? agentBody(a), fm));
   }

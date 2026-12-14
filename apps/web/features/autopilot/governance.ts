@@ -139,7 +139,7 @@ const BUCKET = {
   project: "projects",
 } as const satisfies Record<Exclude<GovKind, "root">, Bucket>;
 
-const lower = (a: AutomationLevel, b: AutomationLevel): AutomationLevel =>
+export const lower = (a: AutomationLevel, b: AutomationLevel): AutomationLevel =>
   AUTOMATION_LEVEL_RANK[b] < AUTOMATION_LEVEL_RANK[a] ? b : a;
 
 /** Where an inherited value comes from: a node id, or `builtin` (the catalog's default). */

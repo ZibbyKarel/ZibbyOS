@@ -6,7 +6,6 @@ import {
   AUTOMATION_LEVEL_RANK,
   AUTONOMY_ACTION_IDS,
   AUTOPILOT_SCOPE_TOGGLE,
-  type Agent,
   type Approval,
   type AutomationLevel,
   AutomationLevelSchema,
@@ -23,11 +22,9 @@ import {
   type AutopilotState,
   AutopilotStateSchema,
   type AutopilotStatus,
-  type DepartmentId,
   type IntendedAction,
   NO_ACTION_OVERRIDES,
   type Project,
-  type Workflow,
   actionsFromGateRules,
   resolveActionLevel,
   resolveAutopilotAutomation,
@@ -53,7 +50,7 @@ const FILE = "autopilot.json";
 
 /**
  * DI token for the directory holding `gate-rules.json`, the one-shot migration's input. Provided
- * by `AutopilotModule` (same env as the gate-rules module) so autopilot never imports gate-rules.
+ * by `AutopilotModule` (the `GATE_RULES_DIR` env) so autopilot never imports gate-rules.
  */
 export const AUTOPILOT_GATE_RULES_DIR = "AUTOPILOT_GATE_RULES_DIR";
 
@@ -263,42 +260,6 @@ export function autopilotContextFor(
 }
 
 export type { AutopilotLocation };
-
-/** The gate rules of a run's acting unit: its agents' own rules and every department involved. */
-export interface AutopilotActors {
-  agents: Pick<Agent, "gates" | "requires_approval">[];
-  /** Every department whose rules apply; the gate check takes the strictest over all. */
-  departments: DepartmentId[];
-}
-
-/**
- * Resolve the agents and departments a task target acts as: an agent (its own rules and
- * all its departments, as its mid-run gate check uses them) or a workflow (every phase
- * agent and the workflow's own department — a stage's gate check uses the workflow's
- * department, not the shared phase agent's). Any other target, or a missing
- * agent/workflow, throws — the caller then fails closed.
- */
-export async function autopilotActors(
-  target: { kind: string; id?: string } | undefined,
-  stores: {
-    agents: { get(id: string): Promise<Agent> };
-    workflows?: { get(id: string): Promise<Workflow> };
-  },
-): Promise<AutopilotActors> {
-  if (target?.kind === "agent" && target.id) {
-    const agent = await stores.agents.get(target.id);
-    return { agents: [agent], departments: agent.departments ?? [] };
-  }
-  if (target?.kind === "workflow" && target.id && stores.workflows) {
-    const workflow = await stores.workflows.get(target.id);
-    const ids = workflow.phases.flatMap((p) => (p.agent ? [p.agent] : []));
-    return {
-      agents: await Promise.all(ids.map((id) => stores.agents.get(id))),
-      departments: workflow.department ? [workflow.department] : [],
-    };
-  }
-  throw new Error(`autopilot: no gate actors for a ${target?.kind ?? "missing"} target`);
-}
 
 /** A company › team › project tree: the capability table or the action modes. */
 interface PlaceTree {

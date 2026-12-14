@@ -6,8 +6,6 @@ import {
   type Approval,
   type ChannelItem,
   type Decision,
-  type GateRule,
-  type GlobalGateRule,
   type Integration,
   type Mandate,
   type Project,
@@ -26,7 +24,6 @@ import {
   AutopilotService,
 } from "../autopilot/autopilot.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
-import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
 import { CommsService } from "../comms/comms.service";
 import { NO_CREDENTIALS, needsStoredCredential } from "../integrations/credential-kind";
 import { CredentialsStore } from "../integrations/credentials.store";
@@ -128,7 +125,6 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
     private readonly tasks: TaskSchedulerService,
     private readonly scheduledTasks: ScheduledTasksStorageService,
     private readonly gates: GateEvaluatorService,
-    private readonly gateRules: GateRulesStorageService,
     private readonly integrations: IntegrationsStorageService,
     private readonly projects: ProjectsStorageService,
     private readonly resolved: ResolvedProjectService,
@@ -936,24 +932,20 @@ export class ChannelTriageFlowService implements ChannelTriageFlow, ResumableRun
   }
 
   /**
-   * Evaluate the reply against the operator gate rules + the floor. An email reply
+   * Evaluate the reply against the floor. An email reply
    * is BOTH a `channel-reply` AND a `send_email` — it hits the `send_email`
    * ask-floor too — so it evaluates both actions and takes the STRICTER decision
-   * (decision 14). With `send_email` at `ask` on the locked floor (and
-   * validateHardenOnly forbidding softening it), email replies are *structurally*
-   * approval-gated: Law 3 applied to outbound mail.
+   * (decision 14). With `send_email` at `ask` (its default; the operator sets it in the
+   * autonomy levels), email replies are approval-gated: Law 3 applied to outbound mail.
    */
   private async evaluateReply(item: ChannelItem): Promise<Decision> {
     const { integrationId, kind } = item;
-    // One place for both lists: a root copy of a system rule in the non-floor bucket would
-    // otherwise beat a project's raise.
     const at = await this.actionAt(item);
     const floor = await this.gates.floor(at);
-    const rules = [...(await this.gateRules.list(at)).map(toGateRule), ...floor];
     const actions =
       kind === "email" ? [CHANNEL_REPLY_ACTION, "send_email"] : [CHANNEL_REPLY_ACTION];
     const decisions = actions.map(
-      (action) => this.gates.evaluate(rules, { action, context: integrationId }).decision,
+      (action) => this.gates.evaluate(floor, { action, context: integrationId }).decision,
     );
     // Stricter (higher rank) wins.
     return decisions.reduce((a, b) => (DECISION_RANK[b] > DECISION_RANK[a] ? b : a));
@@ -992,16 +984,4 @@ function stripUnresearchedReply(verdict: TriageVerdict): TriageVerdict {
   const classified: TriageVerdict = { ...verdict };
   delete classified.suggestedReply;
   return classified;
-}
-
-/** A global gate rule projected to the evaluator's `GateRule` shape (agent-source, unlocked). */
-function toGateRule(rule: GlobalGateRule): GateRule {
-  return {
-    id: rule.id,
-    source: "agent",
-    locked: false,
-    match: rule.match,
-    decision: rule.decision,
-    ...(rule.resolve ? { resolve: rule.resolve } : {}),
-  };
 }

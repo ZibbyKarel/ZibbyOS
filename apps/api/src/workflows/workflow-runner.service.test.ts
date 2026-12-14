@@ -60,9 +60,7 @@ interface Harness {
     cancelPendingForRun: ReturnType<typeof vi.fn>;
   };
   gates: {
-    rulesForAgent: ReturnType<typeof vi.fn>;
-    rulesForAgentInDepartment: ReturnType<typeof vi.fn>;
-    evaluate: ReturnType<typeof vi.fn>;
+    evaluateAt: ReturnType<typeof vi.fn>;
   };
   runs: Map<string, WorkflowRun>;
   registered: Map<string, ResumableRunner>;
@@ -82,11 +80,8 @@ async function makeHarness(dir: string): Promise<Harness> {
     cancelPendingForRun: vi.fn(async () => {}),
   };
   const gates = {
-    rulesForAgent: vi.fn(async () => []),
-    // NS2 F3a — stage intents now assemble rules via the department-aware path
-    // (workflow.department picks the bucket; undefined = two-bucket).
-    rulesForAgentInDepartment: vi.fn(async () => []),
-    evaluate: vi.fn(() => ({ decision: "ask", ruleId: "rule-1" })),
+    // Stage intents evaluate on the floor at the run's place: `evaluateAt(action, at)`.
+    evaluateAt: vi.fn(async () => ({ decision: "ask", ruleId: "rule-1" })),
   };
   const workflows = {
     get: vi.fn(async () => ({
@@ -258,7 +253,7 @@ describe("WorkflowRunnerService — stage intent place (todo-32)", () => {
 
   const placeOf = async () => {
     await fireIntent(h);
-    return h.gates.rulesForAgentInDepartment.mock.calls.at(-1)?.[2 as never];
+    return h.gates.evaluateAt.mock.calls.at(-1)?.[1 as never];
   };
 
   it("no project ref by design is the root", async () => {
@@ -442,8 +437,6 @@ describe("WorkflowRunnerService — autopilot pr-review gate (Phase 4)", () => {
     await parkReviewGate("t_review");
     expect(autopilotDecides).toHaveBeenCalledWith(
       { action: "gh.pr_comment" },
-      [expect.objectContaining({ id: "writer" })],
-      [],
       { scope: "reviews", at: {} },
     );
     expect(approve).toHaveBeenCalledWith("g1", { decidedBy: "autopilot" });
@@ -455,7 +448,7 @@ describe("WorkflowRunnerService — autopilot pr-review gate (Phase 4)", () => {
     expect(approve).not.toHaveBeenCalled();
   });
 
-  it("leaves the gate pending when an agent/department/operator rule asks or denies", async () => {
+  it("leaves the gate pending when a stricter rule asks or denies", async () => {
     autopilotDecides.mockResolvedValue(false);
     await parkReviewGate("t_review");
     expect(approve).not.toHaveBeenCalled();
@@ -476,7 +469,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
   });
 
   it("ask: holds the stage, parks the aggregate, and raises a workflow-stage approval", async () => {
-    h.gates.evaluate.mockReturnValue({ decision: "ask", ruleId: "rule-1" });
+    h.gates.evaluateAt.mockResolvedValue({ decision: "ask", ruleId: "rule-1" });
     await fireIntent(h);
 
     expect(h.core.holdForApproval).toHaveBeenCalledWith(STAGE_RUN_ID);
@@ -504,7 +497,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     (
       h.service as unknown as { workspace: { diffStats: ReturnType<typeof vi.fn> } }
     ).workspace.diffStats.mockResolvedValue(stats);
-    h.gates.evaluate.mockReturnValue({ decision: "ask", ruleId: "rule-1" });
+    h.gates.evaluateAt.mockResolvedValue({ decision: "ask", ruleId: "rule-1" });
     await (
       h.service as unknown as { onStageIntent(id: string, a: IntendedAction): Promise<void> }
     ).onStageIntent(STAGE_RUN_ID, { action: "pr.open" });
@@ -516,7 +509,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
   });
 
   it("deny: refuses the intent without parking", async () => {
-    h.gates.evaluate.mockReturnValue({ decision: "deny", ruleId: "rule-d" });
+    h.gates.evaluateAt.mockResolvedValue({ decision: "deny", ruleId: "rule-d" });
     await fireIntent(h);
     expect(h.core.denyIntent).toHaveBeenCalledWith(STAGE_RUN_ID);
     expect(h.runs.get(WORKFLOW_RUN_ID)?.status).toBe("running");
@@ -524,15 +517,13 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
   });
 
   it("allow: releases the intent immediately", async () => {
-    h.gates.evaluate.mockReturnValue({ decision: "allow" });
+    h.gates.evaluateAt.mockResolvedValue({ decision: "allow" });
     await fireIntent(h);
     expect(h.core.allowIntent).toHaveBeenCalledWith(STAGE_RUN_ID);
   });
 
   it("fails safe to deny when the evaluation blows up", async () => {
-    h.gates.evaluate.mockImplementation(() => {
-      throw new Error("boom");
-    });
+    h.gates.evaluateAt.mockRejectedValue(new Error("boom"));
     await fireIntent(h);
     expect(h.core.denyIntent).toHaveBeenCalledWith(STAGE_RUN_ID);
   });

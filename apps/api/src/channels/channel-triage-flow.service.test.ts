@@ -120,7 +120,6 @@ describe("ChannelTriageFlowService", () => {
       floor: async () => [],
       evaluate: () => ({ decision: opts.decision ?? "notify" }),
     };
-    const gateRules = opts.realGates?.gateRules ?? { list: async () => [] };
     const integrations = {
       get: async () => {
         if (opts.integrationUnreadable) throw new Error("unreadable");
@@ -169,7 +168,6 @@ describe("ChannelTriageFlowService", () => {
       tasks as never,
       scheduledTasks as never,
       gates as never,
-      gateRules as never,
       integrations as never,
       projects as never,
       resolved as never,
@@ -576,7 +574,7 @@ describe("ChannelTriageFlowService", () => {
         isPaused: () => false,
         actionAt: AutopilotService.prototype.actionAt,
       } as unknown as AutopilotService;
-      const gateRules = new GateRulesStorageService(rulesDir, autopilot);
+      const gateRules = new GateRulesStorageService(autopilot);
       const gates = new GateEvaluatorService(new PolicyStorageService(gateRules));
       const flow = makeFlow({
         verdict: question,
@@ -607,7 +605,7 @@ describe("ChannelTriageFlowService", () => {
           isPaused: () => false,
           actionAt: AutopilotService.prototype.actionAt,
         } as unknown as AutopilotService;
-        const gateRules = new GateRulesStorageService(rulesDir, autopilot);
+        const gateRules = new GateRulesStorageService(autopilot);
         return {
           gates: new GateEvaluatorService(new PolicyStorageService(gateRules)),
           gateRules,

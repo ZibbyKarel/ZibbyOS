@@ -22,7 +22,7 @@ import { AgentsStorageService } from "./agents.storage.service";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { AutopilotService } from "../autopilot/autopilot.service";
 import type { SlotGate } from "../run-slots/run-slots.service";
-import { type AgentPolicyInput, GateEvaluatorService } from "../gates/gate-evaluator.service";
+import { GateEvaluatorService } from "../gates/gate-evaluator.service";
 import { LimitsService } from "../limits/limits.service";
 import { type ResolvedSkill, resolveSkills, skillsPromptSection } from "../skills/resolve-skills";
 import { SkillsStorageService } from "../skills/skills.storage.service";
@@ -680,7 +680,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       engine,
       skills,
     );
-    const { command, args, catalogAgentIds } = built;
+    const { command, args } = built;
     // Per-project env + secrets injected into this run's process (Phase D), then the
     // opencode run's own config env on top.
     const projectEnv = await this.resolveProjectEnv(resolved);
@@ -710,10 +710,6 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
         taskId,
         traceId: this.trace.getTraceId(),
         workspace,
-        // Fáze 2b: the curated delegation catalog, persisted so an orchestrator
-        // run's mid-run intent evaluation can pull each subagent's own gates back
-        // in (strictest-union) instead of evaluating on the orchestrator alone.
-        catalogAgentIds,
       },
     };
 
@@ -758,8 +754,8 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
   /**
    * Variant B mid-run gate. A live run announced an external-effect `action` and is
    * now blocking on its decision file. The core is entity-agnostic, so re-load the
-   * agent from this run's id, evaluate the action against its rules (with legacy
-   * `requires_approval` desugar) plus the locked floor, and steer the child:
+   * agent from this run's id, evaluate the action against the floor at the run's place
+   * (agents carry no rules of their own), and steer the child:
    *
    * - `deny`   → write a deny decision; the child aborts → run `interrupted`.
    * - `ask`    → hold the run at `awaiting-approval` and raise an approval; the
@@ -788,43 +784,16 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
   private async evaluateIntent(runId: string, action: IntendedAction): Promise<void> {
     try {
       const rec = this.core.get(runId);
-      // The orchestrator is synthetic (not in storage); its own gates/
-      // requires_approval are empty, so on its own it evaluates on the floor alone.
-      // The goal director delegates inside its own process too: same strictest-union path.
-      const synthetic = this.syntheticAgent(rec.agentId);
-      const isOrchestrator = synthetic !== undefined;
-      const agent = synthetic ?? (await this.agents.get(rec.agentId));
-      const agentInput: AgentPolicyInput = {
-        gates: agent.gates,
-        requires_approval: agent.requires_approval,
-      };
-      // Fáze 2b — strictest union: delegation runs entirely inside the orchestrator's
-      // own `claude -p` process, so the backend never sees the delegate's identity —
-      // a subagent's own hardening would otherwise be silently dropped for a
-      // delegated action (Zjištění 3a). For an orchestrator run, evaluate against the
-      // orchestrator's rules PLUS every catalog subagent's own rules and take the
-      // strictest decision; a non-orchestrator run is unchanged.
-      // NS2 F3a — a non-orchestrator run evaluates with the catalog-rule bucket of
-      // EVERY department the agent sits in (`agent.departments`, not the task
-      // classification), strictest across them — a superset of whichever department
-      // routed the task, so a shared agent never sees fewer rules than that
-      // department's own agent did. The
-      // orchestrator path stays two-bucket: it is synthetic/unowned, and its
-      // strictest-union already probes every catalog agent — a documented F3a
-      // scope boundary, not an oversight.
+      // The orchestrator is synthetic (not in storage). Every agent evaluates on the floor alone:
+      // agents carry no rules of their own, so delegation inside the orchestrator's process
+      // (or the goal director's) needs no per-agent union either.
+      const agent = this.syntheticAgent(rec.agentId) ?? (await this.agents.get(rec.agentId));
       // The run's place: its project's company › team › project (see AutopilotService.actionAt).
       const at = await this.autopilot?.actionAt(
         rec.project,
         await this.resolveProject(rec.project),
       );
-      const evaluation = isOrchestrator
-        ? await this.gates.evaluateForOrchestrator(
-            agentInput,
-            await this.catalogAgentInputs(rec.catalogAgentIds),
-            action,
-            at,
-          )
-        : await this.gates.evaluateInDepartments(agentInput, agent.departments ?? [], action, at);
+      const evaluation = await this.gates.evaluateAt(action, at);
       const decision = evaluation.decision;
       this.log.info("evaluating mid-run intent", {
         agentId: rec.agentId,
@@ -874,21 +843,6 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       });
       await this.core.denyIntent(runId).catch(() => {});
     }
-  }
-
-  /**
-   * Fáze 2b: resolve a run's persisted `catalogAgentIds` back to each agent's own
-   * policy input (`gates`/`requires_approval`), for the orchestrator strictest-union
-   * evaluation. Tolerant — an id for an agent deleted since the run spawned is
-   * simply skipped (its hardening can no longer be recovered; the orchestrator's own
-   * rules + the locked floor still apply).
-   */
-  private async catalogAgentInputs(ids?: readonly string[]): Promise<AgentPolicyInput[]> {
-    if (!ids || ids.length === 0) return [];
-    const agents = await Promise.all(ids.map((id) => this.agents.get(id).catch(() => null)));
-    return agents
-      .filter((a): a is Agent => a !== null)
-      .map((a) => ({ gates: a.gates, requires_approval: a.requires_approval }));
   }
 
   /** Running runs, plus any finished within the retention window; newest first. */
@@ -1068,7 +1022,6 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
   ): Promise<{
     command: string;
     args: string[];
-    catalogAgentIds: string[];
     env?: Record<string, string>;
     opencodeConfig?: string;
   }> {
@@ -1133,10 +1086,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       ...(sandboxCwd ? { systemPromptDir: sandboxCwd } : {}),
     };
     if (engine.engine === "opencode") {
-      return {
-        ...(await this.claude.buildOpencodeCommand(opts, engine.model ?? "")),
-        catalogAgentIds: [],
-      };
+      return await this.claude.buildOpencodeCommand(opts, engine.model ?? "");
     }
     return this.claude.buildClaudeCommand(opts);
   }

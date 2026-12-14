@@ -23,7 +23,6 @@ import {
   FormSelect,
   FormTextArea,
   FormTextInput,
-  FormToggle,
   useWatch,
 } from "@zibby/forms";
 import { AiEngineModelPicker, useAiEnginesQuery, useThinkingHint } from "../../ai-providers";
@@ -328,13 +327,12 @@ export function toolChips(current: readonly string[]): string[] {
 /** Tools: toggle chips plus an Advanced disclosure for the fields the agent schema carries. */
 export function ToolsCard({ control, dirty }: AgentSideCardProps) {
   const t = useDetailT();
-  const [tools, plugins, risk, requiresApproval] = useWatch({
+  const [tools, plugins, risk] = useWatch({
     control,
-    name: ["tools", "plugins", "risk", "requiresApproval"],
+    name: ["tools", "plugins", "risk"],
   });
   const advSummary = [
     t("riskValue", { risk: risk || "low" }),
-    requiresApproval ? t("needsApproval") : t("noApproval"),
     t("pluginCount", { count: plugins.length }),
   ].join(" · ");
 
@@ -399,12 +397,6 @@ export function ToolsCard({ control, dirty }: AgentSideCardProps) {
             { value: "medium", label: "medium" },
             { value: "high", label: "high" },
           ]}
-        />
-        <FormToggle<AgentEditValues>
-          hint={t("requiresApprovalHint")}
-          label={t("requiresApproval")}
-          labelCase="normal"
-          name="requiresApproval"
         />
       </InspectorSection>
     </SideCard>

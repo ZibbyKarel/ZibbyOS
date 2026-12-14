@@ -682,7 +682,6 @@
     "notInWorkflow": "Zatím v žádném workflow — volný k použití.",
     "phaseCount": "{count, plural, one {# fáze} few {# fáze} other {# fází}}",
     "allowedTools": "Povolené nástroje",
-    "tabRules": "Pravidla",
     "newAgent": "Nový agent",
     "create": "Vytvořit agenta",
     "save": "Uložit změny",
@@ -771,11 +770,7 @@
       "plugins": "Pluginy",
       "risk": "Riziko",
       "riskValue": "riziko {risk}",
-      "needsApproval": "ptá se předem",
-      "noApproval": "bez schvalování",
       "pluginCount": "{count, plural, =0 {bez pluginů} one {# plugin} few {# pluginy} other {# pluginů}}",
-      "requiresApproval": "Vyžaduje schválení",
-      "requiresApprovalHint": "Každý běh tohoto agenta se tě nejdřív zeptá",
       "tabInstructions": "Instrukce",
       "tabSettings": "Nastavení",
       "tabUsage": "Využití",
@@ -2556,8 +2551,7 @@
     "resolveCheck": "Kontrola",
     "rowGlobal": "Výchozí",
     "tableName": "Pravidla",
-    "tableCaption": "Pravidla schvalování podle rozhodnutí: deny, ask, notify, allow",
-    "rowDepartment": "Oddělení {department}"
+    "tableCaption": "Pravidla schvalování podle rozhodnutí: deny, ask, notify, allow"
   },
   "projects": {
     "title": "Projekty",
@@ -3479,14 +3473,6 @@
       "fallbackLabel": "Záloha klasifikátoru",
       "fallbackPrimary": "Primární agent",
       "fallbackOrchestrator": "Orchestrátor",
-      "tierLabel": "Výchozí brána",
-      "tier": {
-        "none": "žádná",
-        "ask": "ptát se",
-        "deny": "zamítnout",
-        "allow": "povolit",
-        "notify": "oznámit"
-      },
       "addButton": "Nové oddělení"
     }
   },
@@ -5424,7 +5410,11 @@
       "search": "Hledat firmu, tým nebo projekt",
       "overrides": "{count, plural, one {# přepsaná akce} few {# přepsané akce} other {# přepsaných akcí}}",
       "inherit": "Dědit",
-      "ceilingHint": "Zamčený strop: nikdy nepřekročí Poloautomat.",
+      "ceilingHint": "Zamčený strop: nikdy nepřekročí Poloautomat, Automat tu nejde zvolit.",
+      "chatAlwaysAsks": "V interaktivním chatu se tato akce vždy ptá inline kartou, bez ohledu na úroveň.",
+      "ownershipNote": "Soubor, který agent v tomto běhu sám vytvořil, je jeho vlastní pracovní kopie: jeho přepis, přesun ani smazání se nikdy nevyžaduje. Totéž platí pro cesty ve volné zóně běhu. Ostatní existující soubory se řídí úrovní v tabulce.",
+      "branchInherited": "Pravidlo větve z výchozích dál zpřísňuje push: {rules} (z výchozích)",
+      "stageApprovalNote": "Workflow může navíc samo žádat schválení fáze (např. potvrzení review PR). Není to jedna z akcí výše a nastavuje se v definici workflow.",
       "group_money": "Peníze",
       "group_git": "Git a kód",
       "group_integrations": "Integrace",

@@ -31,8 +31,6 @@ export interface Skill {
   category?: string;
   /** Path to the backing SKILL.md on disk. */
   file: string;
-  /** Ids of linked global gate rules (the "Pravidla schvalování" catalog). */
-  gateRuleIds?: string[];
   /** Set for a skill installed from a GitHub repo (read-only in the library). */
   source?: SkillSource;
 }

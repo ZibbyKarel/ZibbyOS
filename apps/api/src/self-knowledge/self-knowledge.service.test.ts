@@ -26,8 +26,7 @@ async function makeService(
   await agents.onModuleInit();
   const workflows = new WorkflowsStorageService(path.join(dir, "workflows"));
   await workflows.onModuleInit();
-  const gateRules = new GateRulesStorageService(path.join(dir, "gate-rules"));
-  await gateRules.onModuleInit();
+  const gateRules = new GateRulesStorageService();
   const vault = new VaultService(path.join(dir, "vault"));
   await vault.onModuleInit();
 

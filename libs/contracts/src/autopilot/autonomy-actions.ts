@@ -1,10 +1,6 @@
 import { z } from "zod";
-import {
-  type Decision,
-  type GlobalGateRule,
-  GlobalGateRuleSchema,
-  type Resolve,
-} from "../gates/gate.schema";
+import { DepartmentIdSchema } from "../departments/department.schema";
+import { type Decision, GlobalGateRuleSchema, type Resolve } from "../gates/gate.schema";
 import {
   AUTOMATION_LEVEL_RANK,
   type AutomationLevel,
@@ -96,7 +92,7 @@ export const ACTION_OF_RULE: Readonly<Record<string, AutonomyActionId>> = Object
 );
 
 /**
- * Starter rules dropped on migration and filtered on every read: they never fired (`gr-merge`,
+ * Starter rules dropped on migration: they never fired (`gr-merge`,
  * `gr-feature-push`), duplicate a floor rule (`gr-deploy-work`), are covered by the payment
  * ceiling (`gr-big-purchase`) or became `pushBranches.main` (`gr-push-main`).
  */
@@ -107,38 +103,6 @@ export const RETIRED_RULE_IDS: ReadonlySet<string> = new Set([
   "gr-feature-push",
   "gr-push-main",
 ]);
-
-/** The shipped decision and match of each starter rule that is retired only while unedited. */
-const RETIRED_STOCK: Readonly<Record<string, { decision: string; match: unknown[] }>> = {
-  "gr-merge": { decision: "ask", match: [{ type: "action", action: "merge" }] },
-  "gr-deploy-work": { decision: "ask", match: [{ type: "action", action: "deploy" }] },
-  "gr-feature-push": { decision: "notify", match: [{ type: "scope", scope: "feature/*" }] },
-  "gr-big-purchase": {
-    decision: "ask",
-    match: [{ type: "threshold", metric: "purchase.amount", op: "gt", value: 500 }],
-  },
-};
-
-/** JSON with sorted object keys, so a parsed match compares equal to the stock one. */
-const canonical = (v: unknown): string =>
-  JSON.stringify(v, (_k, x: unknown) =>
-    x && typeof x === "object" && !Array.isArray(x)
-      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b)))
-      : x,
-  );
-
-/**
- * Whether a stored rule is a retired starter rule to drop. `gr-push-main` always is (it became
- * `pushBranches`, at its own decision when it was stricter). The others only while their decision
- * and match are still the shipped ones: an operator's edit stays as an operator rule, so a
- * retirement can never loosen it.
- */
-export function isRetiredRule(rule: { id: string; decision: string; match: unknown[] }): boolean {
-  if (!RETIRED_RULE_IDS.has(rule.id)) return false;
-  const stock = RETIRED_STOCK[rule.id];
-  if (!stock) return true;
-  return rule.decision === stock.decision && canonical(rule.match) === canonical(stock.match);
-}
 
 /** One node's explicit choices; an absent action inherits from the node above. */
 export const AutonomyActionOverrideSchema = z
@@ -233,11 +197,17 @@ const LEVEL_OF_DECISION: Readonly<Record<string, AutomationLevel>> = {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** A raw `gate-rules.json` entry: the computed rule shape plus the since-removed department tag. */
+const LegacyStoredRuleSchema = GlobalGateRuleSchema.and(
+  z.object({ department: DepartmentIdSchema.optional() }),
+);
+type LegacyStoredRule = z.infer<typeof LegacyStoredRuleSchema>;
+
 /**
  * A system rule's stock matcher: `[{ action: <id without floor-> }]`, any branch, untagged. A
  * department-tagged copy only loads for that department's runs, so it never sets the global level.
  */
-function isStockMatch(rule: GlobalGateRule): boolean {
+function isStockMatch(rule: LegacyStoredRule): boolean {
   const [m, ...rest] = rule.match;
   return (
     rule.department === undefined &&
@@ -276,7 +246,7 @@ export function actionsFromGateRules(raw: unknown): AutonomyActions {
     if (!isRecord(item) || typeof item.id !== "string") continue;
     if (item.id === "gr-push-main") {
       // A branch entry can only tighten push, so a schema-invalid one still maps to `main` at semi.
-      const parsed = GlobalGateRuleSchema.safeParse(item);
+      const parsed = LegacyStoredRuleSchema.safeParse(item);
       const level = (parsed.success && LEVEL_OF_DECISION[parsed.data.decision]) || "semi";
       const branches = (parsed.success ? parsed.data.match : []).flatMap((m) =>
         m.type === "action" && m.action === "git.push" && m.branch ? [m.branch] : [],
@@ -289,7 +259,7 @@ export function actionsFromGateRules(raw: unknown): AutonomyActions {
     const action = ACTION_OF_RULE[item.id];
     if (!action) continue;
     const def = AUTONOMY_ACTIONS[action];
-    const parsed = GlobalGateRuleSchema.safeParse(item);
+    const parsed = LegacyStoredRuleSchema.safeParse(item);
     if (!parsed.success) {
       note(item.id, def.default);
       continue;

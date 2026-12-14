@@ -888,14 +888,6 @@ export class ClaudeRunCommandService {
   async buildClaudeCommand(opts: ClaudeRunOptions): Promise<{
     command: string;
     args: string[];
-    /**
-     * The agent ids in this run's curated `--agents` catalog (Fáze 2b) — every
-     * subagent this session could delegate to via the `Task` tool. Persisted on the
-     * run record at spawn so a later orchestrator-run intent evaluation can pull each
-     * one's `gates`/`requires_approval` back in (strictest-union), since delegation
-     * inside a single `claude -p` process otherwise loses the delegate's own identity.
-     */
-    catalogAgentIds: string[];
     /** Per-run env the caller merges over the project env (compaction threshold). */
     env: Record<string, string>;
   }> {
@@ -903,7 +895,7 @@ export class ClaudeRunCommandService {
     // Their tools widen the session allow-list (see buildCatalog) and their
     // connection config rides `--mcp-config`.
     const { servers: mcpServers, operatorConfigs } = await this.enabledMcpServers(opts);
-    const { catalog, allowedTools, catalogAgentIds } = await this.buildCatalog(
+    const { catalog, allowedTools } = await this.buildCatalog(
       opts.tools,
       mcpServers,
       opts.delegates,
@@ -985,7 +977,6 @@ export class ClaudeRunCommandService {
     return {
       command: process.env.CLAUDE_BIN ?? "claude",
       args,
-      catalogAgentIds,
       env: { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: String(pct) },
     };
   }
@@ -1059,7 +1050,6 @@ export class ClaudeRunCommandService {
     return {
       command: process.env.CLAUDE_BIN ?? "claude",
       args,
-      catalogAgentIds: [],
       env: { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: String(pct) },
     };
   }
@@ -1149,8 +1139,6 @@ export class ClaudeRunCommandService {
   ): Promise<{
     catalog: Record<string, CatalogEntry>;
     allowedTools: string[];
-    /** The curated agent ids folded into `catalog` (skills excluded — see Fáze 2b). */
-    catalogAgentIds: string[];
   }> {
     // Phase 4c: the delegation catalog is dispatchable by construction — a
     // `status: "proposed"` candidate awaiting its `agent-proposal` approval must
@@ -1208,11 +1196,7 @@ export class ClaudeRunCommandService {
         ...(tools ? { tools } : {}),
       };
     }
-    return {
-      catalog,
-      allowedTools: [...allowed],
-      catalogAgentIds: agents.map((a) => a.id),
-    };
+    return { catalog, allowedTools: [...allowed] };
   }
 
   /**

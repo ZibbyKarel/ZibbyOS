@@ -190,6 +190,36 @@ describe("AgentsStorageService", () => {
     });
   });
 
+  describe("removed gate keys (agents carry no rules)", () => {
+    it("loads a file with gates / requires_approval / gateRuleIds, ignoring them, and drops them on the next write", async () => {
+      await fs.writeFile(
+        fileFor(dir, "old"),
+        matter.stringify("Do the work.\n", {
+          name: "old",
+          gates: [{ match: [{ type: "action", action: "deploy" }], decision: "deny" }],
+          requires_approval: true,
+          gateRuleIds: ["gr_x"],
+        }),
+        "utf8",
+      );
+      const agent = await service.get("old");
+      expect(agent).toMatchObject({ id: "old", instructions: "Do the work." });
+      for (const key of ["gates", "requires_approval", "gateRuleIds"])
+        expect(agent).not.toHaveProperty(key);
+      // A malformed legacy `gates` must not brick the agent either.
+      await fs.writeFile(
+        fileFor(dir, "bad"),
+        matter.stringify("Do the work.\n", { name: "bad", gates: [{ nonsense: 1 }] }),
+        "utf8",
+      );
+      expect((await service.get("bad")).id).toBe("bad");
+      await service.update("old", { description: "d" });
+      const data = matter(await fs.readFile(fileFor(dir, "old"), "utf8")).data;
+      for (const key of ["gates", "requires_approval", "gateRuleIds"])
+        expect(data).not.toHaveProperty(key);
+    });
+  });
+
   describe("get", () => {
     it("reads back a stored agent", async () => {
       const created = await service.create(sampleInput);

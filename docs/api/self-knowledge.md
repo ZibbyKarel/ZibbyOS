@@ -44,8 +44,9 @@ is operator-owned and untouched by a merge. Block order = render order:
    almost continuously, defeating the signal).
    Reviewed 2026-09-29 (D-021): `Department` gained a required `division`
    field; the composer does not render it, so the block is unchanged.
-5. **GATES** — the global gate rules (`gate-rules.json`), split into built-in system
-   rules and operator rules, each rule rendered as `match → decision`. The heading
+5. **GATES** — the system gate rules computed from the autonomy actions (one
+   "System rules" group; there are no operator rules any more), each rule rendered
+   as `match → decision`. The heading
    reads `## Gate rules — defaults (n)`: the block lists the root defaults
    (`gateRules.list()` with no place); a company, team or project may set its own
    autonomy actions on `/governance/autonomy`, which the note does not render.

@@ -73,16 +73,20 @@ memoised per process.
 Whether an id _exists_ is a runtime check against the store, not a schema fact.
 
 Each entry: `{ id, code, name, tagline, mandate, color, icon, fallback,
-tierDefault, createdAt? }`. `name` is the English display name, `tagline` a short
+createdAt? }`. `name` is the English display name, `tagline` a short
 Czech epithet, `mandate` the one-line Czech mandate, `code` an org-chart code
-(`^[A-Z0-9]{2,6}$`). Three fields replace
+(`^[A-Z0-9]{2,6}$`). Two fields replace
 the former closed `Record` maps:
 
-| Field         | Values                                    | Was                       | Meaning                                        |
-| ------------- | ----------------------------------------- | ------------------------- | ---------------------------------------------- |
-| `icon`        | DS icon name, default `"folder"`          | `DEPARTMENT_GLYPH`        | icon on the org map and chips                  |
-| `fallback`    | `"primary"` (default) \| `"orchestrator"` | `DEPARTMENT_FALLBACK`     | stage-2 classifier terminal fallback           |
-| `tierDefault` | `"ask"\|"deny"\|"allow"\|"notify"\|null`  | `DEPARTMENT_TIER_DEFAULT` | default gate decision for its actions (`null`) |
+| Field      | Values                                    | Was                   | Meaning                              |
+| ---------- | ----------------------------------------- | --------------------- | ------------------------------------ |
+| `icon`     | DS icon name, default `"folder"`          | `DEPARTMENT_GLYPH`    | icon on the org map and chips        |
+| `fallback` | `"primary"` (default) \| `"orchestrator"` | `DEPARTMENT_FALLBACK` | stage-2 classifier terminal fallback |
+
+**No gate settings.** A department decides nothing at the gate: there is no tier default and no
+department-tagged rule, every gate decision comes from the autonomy table (`docs/api/gates.md`).
+The former `tierDefault` key is gone; an old department file (or a `POST`/`PATCH` body) that still
+carries it is accepted, the value is ignored and dropped on the next write.
 
 Departments list in org-chart order: seeded ones in seed order, later ones by
 `createdAt`, then id.

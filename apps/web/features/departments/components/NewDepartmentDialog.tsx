@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { z } from "zod";
 import { type CreateDepartmentInput, CreateDepartmentInputSchema } from "@zibby/contracts";
 import {
   Button,
@@ -40,10 +39,7 @@ export enum NewDepartmentDialogTestId {
  *  state only), so every new department silently gets this default. */
 const DEFAULT_COLOR = "#5b8def";
 
-/** The form edits `tierDefault` as a string ("none" = null); mapped on submit. */
-const TIERS = ["none", "ask", "deny", "allow", "notify"] as const;
-const FormSchema = CreateDepartmentInputSchema.extend({ tierDefault: z.enum(TIERS) });
-type FormValues = z.infer<typeof FormSchema>;
+type FormValues = CreateDepartmentInput;
 
 export interface NewDepartmentDialogProps {
   onClose: () => void;
@@ -54,8 +50,7 @@ export interface NewDepartmentDialogProps {
 
 /**
  * The CREATE-ONLY department dialog (D-022) — departments are data now, so the
- * operator can add one. Fields mirror the contract; `tierDefault` "none" maps to
- * `null`.
+ * operator can add one. Fields mirror the contract.
  */
 export function NewDepartmentDialog({ onClose, onCreate, pending }: NewDepartmentDialogProps) {
   const t = useTranslations("departments.create");
@@ -70,13 +65,12 @@ export function NewDepartmentDialog({ onClose, onCreate, pending }: NewDepartmen
       color: DEFAULT_COLOR,
       icon: "grid",
       fallback: "primary",
-      tierDefault: "none",
     },
-    resolver: zodResolver(FormSchema),
+    resolver: zodResolver(CreateDepartmentInputSchema),
     mode: "onChange",
-    onSubmit: ({ tierDefault, ...values }) => {
+    onSubmit: (values) => {
       if (pending) return;
-      onCreate({ ...values, tierDefault: tierDefault === "none" ? null : tierDefault });
+      onCreate(values);
     },
   });
 
@@ -149,11 +143,6 @@ export function NewDepartmentDialog({ onClose, onCreate, pending }: NewDepartmen
               { value: "orchestrator", label: t("fallbackOrchestrator") },
             ]}
           />
-          <FormSegmentPicker<FormValues>
-            label={t("tierLabel")}
-            name="tierDefault"
-            options={TIERS.map((v) => ({ value: v, label: t(`tier.${v}`) }))}
-          />
         </Stack>
         <DepartmentPreview />
       </Grid>
@@ -164,10 +153,10 @@ export function NewDepartmentDialog({ onClose, onCreate, pending }: NewDepartmen
 /** Live preview: the neutral code plate, name, id and slogan as the operator types. */
 function DepartmentPreview() {
   const t = useTranslations("departments.create");
-  const [code, name, id, tagline, fallback, tierDefault] = useWatch<
+  const [code, name, id, tagline, fallback] = useWatch<
     FormValues,
-    ["code", "name", "id", "tagline", "fallback", "tierDefault"]
-  >({ name: ["code", "name", "id", "tagline", "fallback", "tierDefault"] });
+    ["code", "name", "id", "tagline", "fallback"]
+  >({ name: ["code", "name", "id", "tagline", "fallback"] });
   return (
     <div data-testid={NewDepartmentDialogTestId.Preview}>
       <Panel padding="200">
@@ -188,7 +177,6 @@ function DepartmentPreview() {
             <Tag>
               {fallback === "orchestrator" ? t("fallbackOrchestrator") : t("fallbackPrimary")}
             </Tag>
-            <Tag>{t(`tier.${tierDefault}`)}</Tag>
           </Stack>
         </Stack>
       </Panel>

@@ -74,7 +74,7 @@ async function makeService(
     { materialize: vi.fn(async () => {}) } as never,
     { assertAvailable: vi.fn(), probe: vi.fn() } as never,
     approvals as never,
-    { rulesForAgent: vi.fn(async () => []), evaluate: vi.fn() } as never,
+    { evaluateAt: vi.fn(), evaluate: vi.fn() } as never,
     { get: vi.fn(async () => null), list: vi.fn(async () => []) } as never,
     workspace as never,
     { compose: vi.fn(async () => "") } as never,

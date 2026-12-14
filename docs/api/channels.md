@@ -386,7 +386,8 @@ Called by `ReplyDraftSweeperService` once research finishes, **never** from
   substituted (see _No filler drafts_).
 - **Tier 2**, or a Comms-**graduated** Tier 3 (confident, not policy-forced —
   the escalation is re-derived from the item's stored `projectId`/`vip`), with
-  `mandate.reply` on and the `channel-reply` gate resolving below `ask` → send
+  `mandate.reply` on and the `channel-reply` gate (the floor at the item's place; an email reply
+  also evaluates `send_email`, the stricter wins) resolving below `ask` → send
   the researched reply and persist it. `deny` ignores the item; `ask` parks.
   Never while ZIBBY is paused, and never when the item's project was not chosen by the
   account's routing rules (the text matcher picked it from the sender's own message, or the

@@ -39,10 +39,9 @@ export enum GateRulesSectionTestId {
 
 /**
  * `/governance/gates` — a read-only overview of the gate rules as a matrix: columns deny / ask /
- * notify / allow, one „Výchozí“ row (the untagged rules at the root, the system rules at their
- * computed default decisions) and one row per department with tagged rules. A badge is the
- * rule's name and a glyph for what it concerns. Per-node values are set and shown in the autonomy
- * tree (`/governance/autonomy`, linked top-right); custom and department rules come from the API.
+ * notify / allow and one „Výchozí“ row (the system rules at the root, at their computed default
+ * decisions). A badge is the rule's name and a glyph for what it concerns. Per-node values are set
+ * and shown in the autonomy tree (`/governance/autonomy`, linked top-right).
  */
 export function GateRulesSection() {
   const t = useTranslations("gates");
@@ -65,17 +64,12 @@ export function GateRulesSection() {
     </Tooltip>
   );
 
-  const row = (
-    key: string,
-    label: string,
-    list: GlobalGateRule[],
-    nested = false,
-  ): LaneMatrixRow => ({
+  const row = (key: string, label: string, list: GlobalGateRule[]): LaneMatrixRow => ({
     key,
-    ...(nested ? { nested: true } : { tinted: true }),
+    tinted: true,
     header: (
       <Row align="start" gap="100">
-        <IconTile glyph={nested ? "users" : "shield"} size="sm" tone="neutral" />
+        <IconTile glyph="shield" size="sm" tone="neutral" />
         <Typography type="label" variant="primary">
           {label}
         </Typography>
@@ -89,23 +83,8 @@ export function GateRulesSection() {
   });
 
   // The API lists the rules at the root (no place), so this is the defaults only; per-node
-  // values live in the autonomy tree. A department's tagged rules apply only to its runs.
-  const departments = [...new Set(rules.flatMap((r) => (r.department ? [r.department] : [])))];
-  const rows: LaneMatrixRow[] = [
-    row(
-      "global",
-      t("rowGlobal"),
-      rules.filter((r) => !r.department),
-    ),
-    ...departments.map((dep) =>
-      row(
-        `department-${dep}`,
-        t("rowDepartment", { department: dep }),
-        rules.filter((r) => r.department === dep),
-        true,
-      ),
-    ),
-  ];
+  // values live in the autonomy tree.
+  const rows: LaneMatrixRow[] = [row("global", t("rowGlobal"), rules)];
 
   return (
     <Stack data-testid={GateRulesSectionTestId.Root} gap="200">

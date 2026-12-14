@@ -13,7 +13,7 @@ const tree = buildGovernanceTree(
   [{ id: "p1", name: "Site", companyId: "c1", teamId: "t1" }],
 );
 const actions: AutonomyActions = {
-  defaults: { deploy: "auto" },
+  defaults: { deploy: "auto", payment: "auto" },
   companies: { c1: { merge: "auto" } },
   teams: { t1: { merge: "manual" } },
   projects: {},
@@ -90,6 +90,23 @@ describe("NodeCascade on a project", () => {
     const row = screen.getByTestId(`${CascadeMatrixTestId.Row}-payment`);
     expect(row).toHaveTextContent("Platba / nákup");
     expect(within(row).getByLabelText(/nikdy nepřekročí Poloautomat/)).toBeInTheDocument();
+  });
+
+  it("never shows Automat on a ceiling row, even when one is stored", () => {
+    expect(chipOf(cell("payment", "root"))).toHaveAttribute("data-level", "semi");
+    const result = screen.getByTestId(`${CascadeMatrixTestId.Result}-payment`);
+    expect(within(result).getByTestId(LevelChipTestId.Root)).toHaveAttribute("data-level", "semi");
+  });
+
+  it("explains the chat, ownership, push-branch and stage-approval behaviour", () => {
+    const row = (k: string) => screen.getByTestId(`${CascadeMatrixTestId.Row}-${k}`);
+    expect(within(row("delete")).getByLabelText(/sám vytvořil/)).toBeInTheDocument();
+    expect(within(row("delete")).getByLabelText(/interaktivním chatu/)).toBeInTheDocument();
+    expect(within(row("mcpWrite")).getByLabelText(/interaktivním chatu/)).toBeInTheDocument();
+    expect(
+      within(row("push")).getByLabelText(/release\/\*: Ručně.*z výchozích/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/schválení fáze/)).toBeInTheDocument();
   });
 
   it("edits the column's own node, not the selected one", async () => {

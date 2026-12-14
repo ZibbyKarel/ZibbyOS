@@ -24,11 +24,9 @@ export const SkillSchema = z.object({
    * is — the closed set lives in the web app, so the API won't 400 on a new value.
    */
   category: z.string().optional(),
-  /** Phase 3 approval gate (see {@link AgentSchema}); `risk` is a display hint. */
+  /** Display-only flag (never read by the gate); `risk` is a display hint. */
   requires_approval: z.boolean().optional(),
   risk: RiskSchema.optional(),
-  /** Ids of linked global rules (the "Pravidla schvalování" catalog); see {@link AgentSchema}. */
-  gateRuleIds: z.array(z.string()).optional(),
   instructions: z.string().min(1),
   /** Set only on a skill installed from a GitHub repo — such a skill is read-only. */
   source: SkillSourceSchema.optional(),

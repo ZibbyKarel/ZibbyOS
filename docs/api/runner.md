@@ -327,10 +327,9 @@ flapped-out limit pause fails to `error` with a readable reason).
 Builds the full `command`/`args` array for one run from a `ClaudeRunOptions`
 (instructions, task, tools, model, thinking, grantDirs, streamTranscript,
 grounding, resumeContext, resumeSessionId, runId, delegates, systemPromptDir,
-toolGrants). Returns `{ command, args, catalogAgentIds }` — `catalogAgentIds`
-is persisted on the run record so a later orchestrator-run intent evaluation
-can pull each delegated subagent's own `gates`/`requires_approval` back in
-(see `docs/api/gates.md`'s "Orchestrátorská delegace — strictest union").
+toolGrants). Returns `{ command, args, env }`. Delegated subagents have no rules of
+their own, so an orchestrator run's intents evaluate on the floor alone
+(see `docs/api/gates.md`, "Orchestrator delegation").
 
 Key assembled pieces:
 

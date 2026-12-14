@@ -4,8 +4,6 @@ import type {
   AgentThinking,
   AiEngine,
   DepartmentId,
-  GateRuleInput,
-  GlobalGateRule,
   Risk,
 } from "@zibby/contracts";
 
@@ -33,33 +31,26 @@ export type AgentEditValues = {
   instructions: string;
   /** NS2 F1: the departments that own this agent (at least one; the API requires one). */
   departments: DepartmentId[];
-  /** The agent's own approval-gate rules (frontmatter `gates`). */
-  gates: GateRuleInput[];
-  /** Ids of linked global catalog rules (frontmatter `gateRuleIds`). */
-  gateRuleIds: string[];
   /** Advanced tools: the ceiling of tool/MCP ids grantable per run. */
   optionalTools: string[];
   /** Advanced tools: Claude Code plugin directories the runs load. */
   plugins: string[];
   /** Display-only risk hint; `""` = never set. */
   risk: Risk | "";
-  /** Legacy approval sugar — every run asks first. */
-  requiresApproval: boolean;
 };
 
 /** Routing reads only the first 512 characters of `description` (the schema's max). */
 export const ROUTING_LIMIT = 512;
 
 /** The form's cards, in the order the unsaved bar lists them. */
-export type AgentSection = "instructions" | "identity" | "routing" | "engine" | "tools" | "rules";
+export type AgentSection = "instructions" | "identity" | "routing" | "engine" | "tools";
 
 const SECTION_FIELDS: Record<AgentSection, ReadonlyArray<keyof AgentEditValues>> = {
   instructions: ["instructions"],
   identity: ["name", "displayName", "title", "category", "departments", "glyph"],
   routing: ["description"],
   engine: ["model", "thinking", "engine", "engineModel"],
-  tools: ["tools", "optionalTools", "plugins", "risk", "requiresApproval"],
-  rules: ["gates", "gateRuleIds"],
+  tools: ["tools", "optionalTools", "plugins", "risk"],
 };
 
 /** Which cards differ between the saved values and the current form values. */
@@ -85,22 +76,9 @@ export function toFormValues(agent: Agent): AgentEditValues {
     category: agent.category ?? "",
     instructions: agent.instructions,
     departments: agent.departments?.length ? [...agent.departments] : ["dev"],
-    gates: agent.gates ?? [],
-    gateRuleIds: agent.gateRuleIds ?? [],
     optionalTools: agent.optionalTools ?? [],
     plugins: agent.plugins ?? [],
     risk: agent.risk ?? "",
-    requiresApproval: agent.requires_approval ?? false,
-  };
-}
-
-/** Convert an own rule into the shape `RuleModal` prefills from (a global rule). */
-export function ownRuleToInitial(gate: GateRuleInput): GlobalGateRule {
-  return {
-    id: "own",
-    match: gate.match,
-    decision: gate.decision,
-    ...(gate.resolve ? { resolve: gate.resolve } : {}),
   };
 }
 
@@ -121,14 +99,10 @@ export function applyFormValues(agent: Agent, values: AgentEditValues): Agent {
     category: values.category || undefined,
     instructions: values.instructions,
     departments: values.departments,
-    gates: values.gates,
-    gateRuleIds: values.gateRuleIds,
     risk: values.risk || undefined,
   };
   // A dropped key means "unchanged" on a partial update, so these go out as explicit
-  // `false` / `[]` — but only where the agent already carried the field or it is now set.
-  if (values.requiresApproval || agent.requires_approval !== undefined)
-    out.requires_approval = values.requiresApproval;
+  // `[]` — but only where the agent already carried the field or it is now set.
   if (values.plugins.length || agent.plugins) out.plugins = values.plugins;
   if (values.optionalTools.length || agent.optionalTools) out.optionalTools = values.optionalTools;
   return out;
@@ -150,10 +124,6 @@ export function frontmatterPreview(v: AgentEditValues): string {
     ...scalar("engine", v.engine),
     ...scalar("engineModel", v.engineModel),
     ...list("tools", v.tools),
-    ...list("gateRuleIds", v.gateRuleIds),
-    ...(v.gates.length
-      ? [`gates: ${v.gates.length} own rule${v.gates.length === 1 ? "" : "s"}`]
-      : []),
     "---",
   ].join("\n");
 }

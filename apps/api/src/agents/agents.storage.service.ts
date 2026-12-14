@@ -10,7 +10,6 @@ import {
   AiEngineSchema,
   type CreateAgentInput,
   DepartmentIdSchema,
-  GateRuleInputSchema,
   RiskSchema,
   type UpdateAgentInput,
 } from "@zibby/contracts";
@@ -187,16 +186,12 @@ export class AgentsStorageService extends MarkdownEntityStore<Agent> {
     if (AiEngineSchema.safeParse(data.engine).success) candidate.engine = data.engine;
     if (typeof data.engineModel === "string" && data.engineModel)
       candidate.engineModel = data.engineModel;
-    if (typeof data.requires_approval === "boolean")
-      candidate.requires_approval = data.requires_approval;
     if (RiskSchema.safeParse(data.risk).success) candidate.risk = data.risk;
-    // Drop the whole gates field if any rule is malformed (don't silently apply a
-    // partially-parsed policy); a single bad rule shouldn't weaken the gate.
-    const gates = GateRuleInputSchema.array().safeParse(data.gates);
-    if (gates.success) candidate.gates = gates.data;
+    // Legacy `requires_approval` / `gates` / `gateRuleIds` keys are never read: agents carry no
+    // gate rules (every decision comes from the autonomy levels). They drop on the next write.
     if (data.status === "proposed" || data.status === "active") candidate.status = data.status;
     // Legacy single `department: d` reads as `departments: [d]` (prepended, deduped):
-    // dropping it would silently strip the agent's department gate rules.
+    // dropping it would silently strip the agent's department membership.
     const departments = DepartmentIdSchema.array().safeParse(
       typeof data.department === "string"
         ? [
@@ -226,9 +221,7 @@ export class AgentsStorageService extends MarkdownEntityStore<Agent> {
     if (agent.tools !== undefined) data.tools = agent.tools;
     if (agent.plugins !== undefined) data.plugins = agent.plugins;
     if (agent.category !== undefined) data.category = agent.category;
-    if (agent.requires_approval !== undefined) data.requires_approval = agent.requires_approval;
     if (agent.risk !== undefined) data.risk = agent.risk;
-    if (agent.gates !== undefined) data.gates = agent.gates;
     if (agent.status !== undefined) data.status = agent.status;
     if (agent.departments !== undefined) data.departments = agent.departments;
     return data;

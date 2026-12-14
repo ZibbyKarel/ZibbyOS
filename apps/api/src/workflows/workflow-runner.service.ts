@@ -46,7 +46,6 @@ import { SkillsStorageService } from "../skills/skills.storage.service";
 import { ApprovalsService } from "../approvals/approvals.service";
 import {
   AutopilotService,
-  autopilotActors,
   autopilotContextFor,
   autopilotIntentFor,
 } from "../autopilot/autopilot.service";
@@ -2887,7 +2886,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
   /**
    * Phase 4 — autopilot signs off a pr-review gate only for a real pr-review task (the
    * run's task carries `prReview`; the artifact name alone proves nothing) and only when
-   * the gate, evaluated for this workflow's agents and department, resolves a PR comment
+   * the gate resolves a PR comment
    * through the overlay. Anything it can't establish → false (the gate waits).
    */
   private async autopilotSignsOffGate(run: WorkflowRun, parked: Approval): Promise<boolean> {
@@ -2900,14 +2899,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       // Where the PR sits in the tree (its teams / company); none stamped = global.
       const at = prReview.autopilotAt ?? {};
       if (!this.autopilot.coversApproval(parked, undefined, undefined, at)) return false;
-      const actors = await autopilotActors(
-        { kind: "workflow", id: run.workflowId },
-        { agents: this.agents, workflows: this.workflows },
-      );
       return await this.gates.autopilotDecides(
         intent,
-        actors.agents,
-        actors.departments,
         autopilotContextFor(parked, undefined, undefined, at),
       );
     } catch (error) {
@@ -3610,8 +3603,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Variant B gate for workflow stages. A live stage announced an external-effect
-   * action and is blocking on its decision file: evaluate it against the phase
-   * agent's rules (plus the locked floor) and steer the child. `ask` parks the
+   * action and is blocking on its decision file: evaluate it against the floor
+   * at the run's place and steer the child. `ask` parks the
    * whole workflow run (the driver's await rides through the pause) and raises a
    * `workflow-stage` approval keyed by the STAGE run id. Failures fail safe to deny.
    */
@@ -3634,23 +3627,13 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       // agent-less phase here is a malformed signal; the catch denies it.
       if (!phase.agent) throw new Error(`Phase "${rec.phaseId}" carries no agent`);
       const agent = await this.agents.get(phase.agent);
-      // NS2 F3a — a workflow stage evaluates with the WORKFLOW's owning
-      // department's catalog-rule bucket (the executing unit is the authoritative
-      // actor; the phase agent may be shared across departments).
-      const rules = await this.gates.rulesForAgentInDepartment(
-        {
-          gates: agent.gates,
-          requires_approval: agent.requires_approval,
-        },
-        workflow.department,
-        // A ref that failed to resolve at start (`unresolvedProject`, or the workflow's own
-        // binding) is the strictest place, never the root.
-        await this.autopilot?.actionAt(
-          run.projectPath ?? run.unresolvedProject ?? workflow.project,
-          run.projectPath ? await this.projectForRun(run) : null,
-        ),
+      // A ref that failed to resolve at start (`unresolvedProject`, or the workflow's own
+      // binding) is the strictest place, never the root.
+      const at = await this.autopilot?.actionAt(
+        run.projectPath ?? run.unresolvedProject ?? workflow.project,
+        run.projectPath ? await this.projectForRun(run) : null,
       );
-      const evaluation = this.gates.evaluate(rules, action);
+      const evaluation = await this.gates.evaluateAt(action, at);
       this.log.info("evaluating mid-run stage intent", {
         workflowRunId: run.workflowRunId,
         phaseId: rec.phaseId,

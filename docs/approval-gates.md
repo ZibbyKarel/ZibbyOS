@@ -1,5 +1,11 @@
 # Approval Gates
 
+> **Outdated in parts.** Agents no longer carry their own rules (`gates`, `requires_approval`,
+> `PUT /api/agents/:id/gates`, `validateHardenOnly`), departments no longer carry a tier default or
+> tagged rules, and operator rules are gone. Gate decisions come only from the autonomy table. The
+> rule-assembly and harden-only sections below describe the removed layers; the current engine is
+> in `docs/api/gates.md`.
+
 ## Who evaluates, and when
 
 **The evaluator is `GateEvaluatorService`** (`apps/api/src/gates/gate-evaluator.service.ts`). It's a NestJS service — a pure class with no side effects that just takes rules and an action and returns a decision.

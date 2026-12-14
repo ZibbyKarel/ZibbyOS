@@ -6,11 +6,9 @@ import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.servic
 import { dataDir } from "../shared/data-dir";
 
 /**
- * The global rule bucket the gate evaluator calls "the floor": every untagged rule
- * of the gate-rules list (the system rules computed from the autonomy actions at a
- * place, the compiled `pushBranches` rules and the operator's own), served as locked
- * `source: "system"` `GateRule`s. Agents can only tighten it (the evaluator takes the
- * strictest bucket). Department-tagged rules are not part of it — they form their own bucket.
+ * The rules the gate evaluator decides with, "the floor": the system rules computed from the
+ * autonomy actions at a place plus the compiled `pushBranches` rules, served as locked
+ * `source: "system"` `GateRule`s. It is the only rule source.
  */
 @Injectable()
 export class PolicyStorageService implements OnModuleInit {
@@ -24,17 +22,15 @@ export class PolicyStorageService implements OnModuleInit {
       );
   }
 
-  /** The global rules (untagged) at `at` (none = the root, several = the strictest), as locked floor-bucket `GateRule`s. */
+  /** The rules at `at` (none = the root, several = the strictest), as locked `GateRule`s. */
   async floor(at?: AutopilotAt): Promise<GateRule[]> {
-    return (await this.catalog.list(at))
-      .filter((r) => !r.department)
-      .map((r) => ({
-        id: r.id,
-        source: "system",
-        locked: true,
-        match: r.match,
-        decision: r.decision,
-        ...(r.resolve ? { resolve: r.resolve } : {}),
-      }));
+    return (await this.catalog.list(at)).map((r) => ({
+      id: r.id,
+      source: "system",
+      locked: true,
+      match: r.match,
+      decision: r.decision,
+      ...(r.resolve ? { resolve: r.resolve } : {}),
+    }));
   }
 }

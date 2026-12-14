@@ -465,15 +465,13 @@ describe("ClaudeRunCommandService.buildClaudeCommand", () => {
       status: "proposed",
     };
     const svc = makeService([CODER, candidate], []);
-    const { args, catalogAgentIds } = await svc.buildClaudeCommand({
+    const { args } = await svc.buildClaudeCommand({
       instructions: "x",
       task: "t",
     });
     const catalog = JSON.parse(flagValue(args, "--agents") ?? "{}");
     expect(catalog).not.toHaveProperty("auto-deploy-staging");
-    expect(catalogAgentIds).not.toContain("auto-deploy-staging");
-    // The union of --allowedTools also never widens to the proposed candidate's tools.
-    expect(catalogAgentIds).toEqual(["coder"]);
+    expect(Object.keys(catalog)).toEqual(["coder"]);
   });
 
   it("degrades to an empty catalog when listing fails", async () => {
@@ -518,41 +516,6 @@ describe("ClaudeRunCommandService.buildClaudeCommand", () => {
     const settings = JSON.parse(flagValue(args, "--settings") ?? "{}");
     expect(settings.hooks.PreToolUse).toHaveLength(1);
     expect(settings.hooks.PreToolUse[0].hooks[0].command).toContain("claude-approval-hook.mjs");
-  });
-
-  it("surfaces the curated catalog's agent ids as catalogAgentIds (Fáze 2b)", async () => {
-    // A small library under the cap passes through unchanged (see the "no curation"
-    // test above) — catalogAgentIds must mirror exactly what landed in --agents.
-    const svc = makeService([CODER], [WRITER_SKILL]);
-    const { catalogAgentIds } = await svc.buildClaudeCommand({
-      instructions: "x",
-      task: "t",
-    });
-    expect(catalogAgentIds).toEqual(["coder"]);
-    // Skills share the --agents catalog but are NOT agent ids (they carry no
-    // gates/requires_approval for the strictest-union composition to read).
-    expect(catalogAgentIds).not.toContain("task-spec-writer");
-  });
-
-  it("curates catalogAgentIds down with the same cap/relevance rules as --agents", async () => {
-    const library: Agent[] = [
-      { id: "architekt", instructions: "Architekt." },
-      { id: "koder", instructions: "Kodér." },
-      { id: "research-analyst", instructions: "Relevant delegate." },
-      ...Array.from(
-        { length: 200 },
-        (_, i): Agent => ({ id: `lib-${i}`, instructions: `lib ${i}` }),
-      ),
-    ];
-    const svc = makeService(library, []);
-    const { catalogAgentIds } = await svc.buildClaudeCommand({
-      instructions: "x",
-      task: "t",
-      delegates: ["research-analyst"],
-    });
-    expect(catalogAgentIds.length).toBeLessThanOrEqual(MAX_CATALOG_AGENTS);
-    expect(catalogAgentIds).toContain("research-analyst");
-    expect(catalogAgentIds.some((id) => id.startsWith("lib-"))).toBe(false);
   });
 
   it("orders the gate timeouts fail-closed: hook denies before Claude Code can kill it", async () => {
@@ -1519,7 +1482,7 @@ describe("readOnly runs (the goal planner)", () => {
 
   it("claude: no tools, dontAsk, deny list, no MCP/catalog/plugins/dirs/directive/contract", async () => {
     const svc = makeService([CODER], [WRITER_SKILL], busy);
-    const { args, catalogAgentIds } = await svc.buildClaudeCommand(opts);
+    const { args } = await svc.buildClaudeCommand(opts);
     expect(flagValue(args, "-p")).toBe("plan it");
     expect(flagValue(args, "--permission-mode")).toBe("dontAsk");
     expect(flagValue(args, "--tools")).toBe("");
@@ -1537,7 +1500,6 @@ describe("readOnly runs (the goal planner)", () => {
     ]) {
       expect(args).not.toContain(flag);
     }
-    expect(catalogAgentIds).toEqual([]);
     const system = flagValue(args, "--append-system-prompt") ?? "";
     expect(system).toContain("GROUND");
     expect(system).toContain("PLAN ONLY");

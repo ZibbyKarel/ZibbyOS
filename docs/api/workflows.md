@@ -970,3 +970,9 @@ candidate dirs, absolute path of the first existing file, else `null`) — the s
 The terminal `pr` output of a GitLab-linked project opens a merge request via `glab mr create` (see `workspace.md`).
 
 <!-- Last reviewed 2026-11-27: `resolveForRun` returns `path: null` for an abstract project (no path, no gitRemote); runs go sandbox-only instead of failing. -->
+
+## Mid-run gate
+
+A phase's announced intent is evaluated with `GateEvaluatorService.evaluateAt(action, at)`:
+the system rules computed from the autonomy table at the run's place, nothing else. Phase
+agents and the workflow's department add no rules of their own (removed 2026-12-14).

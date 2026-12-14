@@ -23,7 +23,7 @@ export function resolveAutopilotDir(): string {
   controllers: [AutopilotController],
   providers: [
     { provide: AUTOPILOT_DIR, useFactory: resolveAutopilotDir },
-    // The one-shot actions migration reads `gate-rules.json` here; same env as GateRulesModule.
+    // The one-shot actions migration reads `gate-rules.json` here; same env var the chat gate protects.
     {
       provide: AUTOPILOT_GATE_RULES_DIR,
       useFactory: () => process.env.GATE_RULES_DIR ?? dataDir(),

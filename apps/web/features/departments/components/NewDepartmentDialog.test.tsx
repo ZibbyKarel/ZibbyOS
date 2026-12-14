@@ -5,7 +5,7 @@ import { renderWithProviders as render, screen, waitFor } from "../../../test/re
 import { NewDepartmentDialog, NewDepartmentDialogTestId as TestId } from "./NewDepartmentDialog";
 
 describe("NewDepartmentDialog", () => {
-  it("submits a contract-valid department with tierDefault mapped to null", async () => {
+  it("submits a contract-valid department", async () => {
     const onCreate = vi.fn();
     render(<NewDepartmentDialog onClose={vi.fn()} onCreate={onCreate} />);
 
@@ -23,7 +23,6 @@ describe("NewDepartmentDialog", () => {
       code: "PUB",
       icon: "grid",
       fallback: "primary",
-      tierDefault: null,
       // Colour is no longer asked for; the contract still gets the silent default.
       color: "#5b8def",
     });

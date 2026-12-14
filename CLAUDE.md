@@ -138,9 +138,10 @@ already handle.
 ## Laws (non-negotiable)
 
 1. **Approval-first is structural** — wired into the global gate rules, not a setting an
-   agent's config can weaken. The built-in system rules can't be deleted; only the operator
-   can move one to another decision tier on the gates page (moving it to `allow` switches
-   it off). Agent rules can only tighten them. This binds ZIBBY's own actions; an
+   agent's config can weaken. Gate decisions come only from the autonomy table (the
+   „Úrovně autonomie“ page); agents, departments and operator rules carry no gate rules of
+   their own. The built-in system rules can't be deleted; only the operator can move one
+   to another decision tier there (moving it to `allow` switches it off). This binds ZIBBY's own actions; an
    interactive operator work session (see the autonomy contract) is not gated.
 2. **Files are the source of truth** — including memory, which is index-first markdown
    in the vault.

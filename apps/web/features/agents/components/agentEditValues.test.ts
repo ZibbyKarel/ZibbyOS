@@ -15,7 +15,6 @@ describe("dirtySections", () => {
       ...saved,
       instructions: "Changed",
       tools: ["read", "git"],
-      requiresApproval: true,
       model: "opus" as const,
       displayName: "R",
     };
@@ -42,20 +41,19 @@ describe("departments", () => {
 describe("applyFormValues", () => {
   it("leaves absent advanced fields out", () => {
     const out = applyFormValues(AGENT, toFormValues(AGENT));
-    expect(out).not.toHaveProperty("requires_approval");
+    for (const gone of ["requires_approval", "gates", "gateRuleIds"])
+      expect(out).not.toHaveProperty(gone);
     expect(out).not.toHaveProperty("plugins");
     expect(out.risk).toBeUndefined();
   });
 
-  it("sends explicit false / [] to clear fields the agent had", () => {
-    const had: Agent = { ...AGENT, requires_approval: true, plugins: ["/p"], optionalTools: ["a"] };
+  it("sends explicit [] to clear fields the agent had", () => {
+    const had: Agent = { ...AGENT, plugins: ["/p"], optionalTools: ["a"] };
     const out = applyFormValues(had, {
       ...toFormValues(had),
-      requiresApproval: false,
       plugins: [],
       optionalTools: [],
     });
-    expect(out.requires_approval).toBe(false);
     expect(out.plugins).toEqual([]);
     expect(out.optionalTools).toEqual([]);
   });

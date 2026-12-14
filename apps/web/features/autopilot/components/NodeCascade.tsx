@@ -25,6 +25,7 @@ import {
   Stack,
   Tag,
   TextInputField,
+  Tooltip,
   Typography,
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
@@ -33,6 +34,7 @@ import {
   type GovNode,
   effectiveAction,
   effectiveCapability,
+  lower,
   overrideCount,
   ownAction,
   ownCapability,
@@ -69,6 +71,8 @@ interface RowSpec {
   key: string;
   label: string;
   ceiling: boolean;
+  /** Tooltip next to the label (a gate behaviour the table does not configure). */
+  hint?: string;
   own: (n: GovNode) => AutomationLevel | undefined;
   result: AutomationLevel;
   /** What the Všude column shows: the built-in or default for an action, a fixed manual for work. */
@@ -105,10 +109,26 @@ export function NodeCascade({
   const nameOf = (n: GovNode) => (n.kind === "root" ? t("gov.root") : n.label);
   const own = overrideCount(node, actions, automation);
 
+  const chatNote = t("gov.chatAlwaysAsks");
+  const ownerNote = t("gov.ownershipNote");
+  // Defaults' push-branch rules tighten the push on every level, but are only listed on the root.
+  const branchRules = Object.entries(actions.pushBranches)
+    .map(([name, level]) => `${name}: ${tl(level)}`)
+    .join(", ");
+  const hintOf = (id: AutonomyActionId): { hint?: string } => {
+    if (id === "delete" || id === "overwrite" || id === "move")
+      return { hint: `${ownerNote} ${chatNote}` };
+    if (id === "mcpRead" || id === "mcpWrite" || id === "opaqueShell") return { hint: chatNote };
+    if (id === "push" && !isRoot && branchRules)
+      return { hint: t("gov.branchInherited", { rules: branchRules }) };
+    return {};
+  };
+
   const actionSpec = (id: AutonomyActionId): RowSpec => ({
     key: id,
     label: t(`gov.action_${id}`),
     ceiling: AUTONOMY_ACTIONS[id].ceiling !== undefined,
+    ...hintOf(id),
     own: (n) => ownAction(actions, n, id),
     result: effectiveAction(actions, chain, id).level,
     rootValue: actions.defaults[id] ?? AUTONOMY_ACTIONS[id].default,
@@ -161,7 +181,9 @@ export function NodeCascade({
   });
 
   const toRow = (spec: RowSpec) => {
-    const own_ = chain.map((n) => (spec.skip(n) ? undefined : spec.own(n)));
+    // A ceiling caps what is shown too: a stored `auto` is inert and must not look effective.
+    const cap = (v: AutomationLevel | undefined) => (v && spec.ceiling ? lower(v, "semi") : v);
+    const own_ = chain.map((n) => (spec.skip(n) ? undefined : cap(spec.own(n))));
     // carry[i] = the level leaving column i; sourceName[i] = who set it ("Všude" when nobody did).
     const carry: AutomationLevel[] = [];
     const source: string[] = [];
@@ -172,7 +194,7 @@ export function NodeCascade({
     const cells: CascadeCell[] = chain.map((n, i) => {
       // The root has no result column, so its one column shows what applies (own or built-in).
       // Otherwise the Všude column always shows its chip: the default, struck once a later column sets one.
-      const value = isRoot ? spec.result : i === 0 ? spec.rootValue : own_[i];
+      const value = isRoot ? spec.result : i === 0 ? cap(spec.rootValue) : own_[i];
       const current = i === chain.length - 1;
       const editable = !spec.ceiling && !spec.skip(n);
       const inherited = carry[i - 1];
@@ -203,7 +225,16 @@ export function NodeCascade({
     });
     const row: CascadeRow = {
       key: spec.key,
-      label: spec.label,
+      label: spec.hint ? (
+        <Row align="center" gap="50">
+          <span>{spec.label}</span>
+          <Tooltip content={spec.hint} size="lg">
+            <Button aria-label={spec.hint} icon="help" intent="ghost" size="sm" />
+          </Tooltip>
+        </Row>
+      ) : (
+        spec.label
+      ),
       ...(spec.ceiling ? { lockedHint: t("gov.ceilingHint") } : {}),
       cells,
       ...(isRoot ? {} : { result: spec.result }),
@@ -319,6 +350,12 @@ export function NodeCascade({
         levelLabels={labels}
         result={isRoot ? undefined : { small: t("gov.resultSmall"), label: t("gov.resultLabel") }}
       />
+
+      {isRoot ? null : (
+        <Typography size="sm" type="text" variant="secondary">
+          {t("gov.stageApprovalNote")}
+        </Typography>
+      )}
 
       {isRoot ? (
         <CascadeMatrix

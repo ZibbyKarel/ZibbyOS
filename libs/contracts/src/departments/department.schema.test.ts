@@ -31,9 +31,9 @@ describe("DepartmentIdSchema (open id, D-022)", () => {
 });
 
 describe("DepartmentSchema", () => {
-  it("applies defaults for icon, fallback, tierDefault", () => {
+  it("applies defaults for icon and fallback", () => {
     const parsed = DepartmentSchema.parse(minimal);
-    expect(parsed).toMatchObject({ icon: "folder", fallback: "primary", tierDefault: null });
+    expect(parsed).toMatchObject({ icon: "folder", fallback: "primary" });
   });
 
   it("is strict", () => {
@@ -56,10 +56,19 @@ describe("legacy division key", () => {
   });
 });
 
+describe("legacy tierDefault key", () => {
+  it("is accepted and dropped on read (an old department file never fails to parse)", () => {
+    for (const tierDefault of ["ask", null, "allow"]) {
+      const parsed = DepartmentSchema.parse({ ...minimal, tierDefault });
+      expect(parsed).not.toHaveProperty("tierDefault", expect.anything());
+      expect(JSON.parse(JSON.stringify(parsed))).not.toHaveProperty("tierDefault");
+    }
+  });
+});
+
 describe("seeds", () => {
-  it("parse, have 11 departments, only inc asks", () => {
+  it("parse and have 11 departments", () => {
     expect(DEPARTMENT_SEED).toHaveLength(11);
     for (const d of DEPARTMENT_SEED) expect(DepartmentSchema.safeParse(d).success).toBe(true);
-    expect(DEPARTMENT_SEED.filter((d) => d.tierDefault !== null).map((d) => d.id)).toEqual(["inc"]);
   });
 });

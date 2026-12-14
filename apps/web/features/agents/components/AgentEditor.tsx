@@ -25,7 +25,7 @@ import {
   Typography,
   UnsavedBar,
 } from "@zibby/design-system";
-import type { Agent, GateRuleInput } from "@zibby/contracts";
+import type { Agent } from "@zibby/contracts";
 import { useFormControls } from "@zibby/forms";
 import { PageContainer } from "../../../components/PageContainer/PageContainer";
 import { useIsPhone } from "../../../hooks/useIsPhone";
@@ -34,7 +34,6 @@ import { isOperatorTokenError } from "../../../state/operatorToken";
 import { slug } from "../../../utils/slug";
 import { OperatorTokenNotice, useEngineBadge } from "../../ai-providers";
 import { useDepartmentLookup } from "../../departments/useDepartmentLookup";
-import { RuleModal } from "../../gates/components/RuleModal";
 import { PinButton } from "../../pins";
 import { useRunsQuery } from "../../runs";
 import { useNewTask } from "../../tasks";
@@ -52,7 +51,6 @@ import { useAgentsQuery, useCategoriesQuery } from "../queries";
 import { AgentDeleteDialog } from "./AgentDeleteDialog";
 import { AgentHero } from "./AgentHero";
 import { AgentInstructionsCard } from "./AgentInstructionsCard";
-import { AgentRulesSection } from "./AgentRulesSection";
 import { AgentRunsTab } from "./AgentRunsTab";
 import { EngineCard, IdentityCard, RoutingCard, ToolsCard } from "./AgentSideCards";
 import { AgentUsedInTab } from "./AgentUsedInTab";
@@ -64,7 +62,6 @@ import {
   applyFormValues,
   dirtySections,
   frontmatterPreview,
-  ownRuleToInitial,
   toFormValues,
 } from "./agentEditValues";
 
@@ -89,11 +86,11 @@ export interface AgentEditorProps {
 
 /**
  * The agent profile, shared by `/workforce/agents/:id` and `/workforce/agents/new`: hero,
- * instructions as the main column, four sticky settings cards, and tabs below (Rules,
- * Used in workflows, Runs & stats). One react-hook-form instance owns every field; the
+ * instructions as the main column, four sticky settings cards, and tabs below (Used in
+ * workflows, Runs & stats). One react-hook-form instance owns every field; the
  * unsaved bar, dirty dots, Cmd+S and the leave guard all derive from comparing it with the
  * last saved values. Below the `md` breakpoint it collapses to Instructions / Settings /
- * Rules / Usage tabs.
+ * Usage tabs.
  */
 export function AgentEditor({ agent, isNew = false }: AgentEditorProps) {
   const t = useTranslations("agents");
@@ -115,9 +112,7 @@ export function AgentEditor({ agent, isNew = false }: AgentEditorProps) {
   /** The API refused the save with 401 (engine writes need the operator token). */
   const [tokenRefused, setTokenRefused] = useState(false);
   const [saveError, setSaveError] = useState<string | undefined>();
-  /** The own-rule being edited: an index, "new", or null when the editor is closed. */
-  const [editingRule, setEditingRule] = useState<number | "new" | null>(null);
-  const [tab, setTab] = useState("rules");
+  const [tab, setTab] = useState("used");
   const [phoneTab, setPhoneTab] = useState("instructions");
   /** Bumped on Discard so uncontrolled-by-form widgets (CSV drafts, editor) remount clean. */
   const [formKey, setFormKey] = useState(0);
@@ -232,17 +227,6 @@ export function AgentEditor({ agent, isNew = false }: AgentEditorProps) {
     setTokenRefused(false);
   };
 
-  const gates = values.gates ?? [];
-  const setGates = (next: GateRuleInput[]) => form.setValue("gates", next, { shouldDirty: true });
-  const saveRule = (gate: GateRuleInput) => {
-    setGates(
-      editingRule === "new"
-        ? [...gates, gate]
-        : gates.map((g, i) => (i === editingRule ? gate : g)),
-    );
-    setEditingRule(null);
-  };
-
   const id = agent.id;
   const uses = useMemo(
     () => workflowsUsingAgent(workflows, { id, name: agent.name }),
@@ -302,18 +286,6 @@ export function AgentEditor({ agent, isNew = false }: AgentEditorProps) {
     </Stack>
   );
 
-  const rulesCount = gates.length + values.gateRuleIds.length;
-  const rules = (
-    <AgentRulesSection
-      agentName={title || t("newAgent")}
-      gateRuleIds={values.gateRuleIds}
-      gates={gates}
-      onAddRule={() => setEditingRule("new")}
-      onDeleteRule={(i) => setGates(gates.filter((_, j) => j !== i))}
-      onEditRule={(i) => setEditingRule(i)}
-      onLinkedChange={(ids) => form.setValue("gateRuleIds", ids, { shouldDirty: true })}
-    />
-  );
   const used = <AgentUsedInTab uses={uses} />;
   const runsTab = <AgentRunsTab loading={runsPending} stats={stats} />;
 
@@ -329,13 +301,11 @@ export function AgentEditor({ agent, isNew = false }: AgentEditorProps) {
       <TabList>
         <Tab value="instructions">{td("tabInstructions")}</Tab>
         <Tab value="settings">{td("tabSettings")}</Tab>
-        <Tab value="rules">{label(t("tabRules"), rulesCount)}</Tab>
         {!isNew && <Tab value="usage">{td("tabUsage")}</Tab>}
       </TabList>
       <Container padding={["150", "0", "0", "0"]}>
         <TabPanel value="instructions">{instructions}</TabPanel>
         <TabPanel value="settings">{settings}</TabPanel>
-        <TabPanel value="rules">{rules}</TabPanel>
         <TabPanel value="usage">
           <Stack gap="250">
             {used}
@@ -352,18 +322,18 @@ export function AgentEditor({ agent, isNew = false }: AgentEditorProps) {
           {settings}
         </Container>
       </Grid>
-      <Tabs onValueChange={setTab} value={tab}>
-        <TabList>
-          <Tab value="rules">{label(t("tabRules"), rulesCount)}</Tab>
-          {!isNew && <Tab value="used">{label(t("usedInWorkflows"), uses.length)}</Tab>}
-          {!isNew && <Tab value="runs">{label(td("tabRuns"), stats.runs)}</Tab>}
-        </TabList>
-        <Container padding={["200", "0", "0", "0"]}>
-          <TabPanel value="rules">{rules}</TabPanel>
-          <TabPanel value="used">{used}</TabPanel>
-          <TabPanel value="runs">{runsTab}</TabPanel>
-        </Container>
-      </Tabs>
+      {!isNew && (
+        <Tabs onValueChange={setTab} value={tab}>
+          <TabList>
+            <Tab value="used">{label(t("usedInWorkflows"), uses.length)}</Tab>
+            <Tab value="runs">{label(td("tabRuns"), stats.runs)}</Tab>
+          </TabList>
+          <Container padding={["200", "0", "0", "0"]}>
+            <TabPanel value="used">{used}</TabPanel>
+            <TabPanel value="runs">{runsTab}</TabPanel>
+          </Container>
+        </Tabs>
+      )}
     </Stack>
   );
 
@@ -509,22 +479,6 @@ export function AgentEditor({ agent, isNew = false }: AgentEditorProps) {
             {td("leaveBody", { count: sections.length })}
           </Typography>
         </Dialog>
-      )}
-
-      {editingRule !== null && (
-        <RuleModal
-          initial={
-            typeof editingRule === "number" ? ownRuleToInitial(gates[editingRule]!) : undefined
-          }
-          onClose={() => setEditingRule(null)}
-          onSave={(rule) =>
-            saveRule({
-              match: rule.match,
-              decision: rule.decision,
-              ...(rule.resolve ? { resolve: rule.resolve } : {}),
-            })
-          }
-        />
       )}
     </Container>,
   );

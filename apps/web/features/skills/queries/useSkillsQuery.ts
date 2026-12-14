@@ -27,7 +27,6 @@ function selectSkills(response: { body: ContractSkill[] }): Skill[] {
     desc: s.desc ?? "",
     category: s.category,
     file: skillFile(s.id),
-    gateRuleIds: s.gateRuleIds,
     source: s.source,
   }));
 }

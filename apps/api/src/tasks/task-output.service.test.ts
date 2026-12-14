@@ -1,7 +1,13 @@
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { AgentRun, ScheduledTask, TaskOutput, Workspace } from "@zibby/contracts";
+import {
+  type AgentRun,
+  NO_ACTION_OVERRIDES,
+  type ScheduledTask,
+  type TaskOutput,
+  type Workspace,
+} from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AutopilotService, autopilotCoversApproval } from "../autopilot/autopilot.service";
 import { GateRulesStorageService } from "../gate-rules/gate-rules.storage.service";
@@ -1209,8 +1215,7 @@ describe("TaskOutputService", () => {
     const B = "b".repeat(40);
     let on: TaskOutputService;
     let catalog: GateRulesStorageService;
-    /** The task's agent `a` (its own gates + department), read by the approval-side gate check. */
-    let agentA: { id: string; gates?: unknown[]; departments?: string[] };
+    let autopilot: AutopilotService;
     beforeEach(async () => {
       approvals.requestApproval.mockImplementation(async (input: object) => ({
         id: "appr_1",
@@ -1219,9 +1224,7 @@ describe("TaskOutputService", () => {
       workspace.rebaseFacts.mockResolvedValue({ sha: B, log: "b1 fix", stat: " a.ts | 2 +-" });
       const gatesDir = path.join(dir, "gates");
       await fs.mkdir(gatesDir, { recursive: true });
-      catalog = new GateRulesStorageService(gatesDir);
-      await catalog.onModuleInit();
-      const autopilot = new AutopilotService(gatesDir);
+      autopilot = new AutopilotService(gatesDir);
       await autopilot.onModuleInit();
       await autopilot.set(
         {
@@ -1244,19 +1247,17 @@ describe("TaskOutputService", () => {
         },
         "operator",
       );
+      catalog = new GateRulesStorageService(autopilot);
       const gates = new GateEvaluatorService(
         new PolicyStorageService(catalog),
         undefined,
         undefined,
-        catalog,
-        undefined,
         autopilot,
       );
-      agentA = { id: "a" };
       const agents = {
         get: async (id: string) => {
           if (id !== "a") throw new Error(`agent ${id} not found`);
-          return agentA;
+          return { id: "a" };
         },
       };
       on = new TaskOutputService(
@@ -1361,80 +1362,39 @@ describe("TaskOutputService", () => {
       expect(approvals.approve).not.toHaveBeenCalled();
     });
 
-    describe("consults the gate for the run's agent and department first", () => {
+    describe("consults the gate first", () => {
       const reviewTask = async () => {
         const task = await create("t_g");
         // Placed under an `auto` cell, so only the gate check can keep it pending.
         await storage.setPrReview(task.id, () => ({ ...pr, state: "running", autopilotAt: AT }));
         return storage.get("t_g");
       };
-      const own = (action: string, decision: "ask" | "deny") => [
-        {
-          match: [{ type: "action", action }],
-          decision,
-          ...(decision === "ask" ? { resolve: { type: "human" } } : {}),
-        },
-      ];
 
-      it("an agent's own deny / ask on gh.pr_comment (or gh.api_write) keeps the review pending", async () => {
-        for (const gates of [
-          own("gh.pr_comment", "deny"),
-          own("gh.pr_comment", "ask"),
-          own("gh.api_write", "ask"),
-        ]) {
-          agentA.gates = gates;
-          const delivered = await on.parkPrReview(await reviewTask(), "looks fine");
-          expect(approvals.approve).not.toHaveBeenCalled();
-          expect(delivered.summary).toMatch(/čeká na schválení/);
-        }
-      });
-
-      it("a department ask keeps the review pending", async () => {
-        await catalog.create({
-          name: "Dev asks on comments",
-          match: [{ type: "action", action: "gh.pr_comment" }],
-          decision: "ask",
-          resolve: { type: "human" },
-          department: "dev",
-        });
-        agentA.departments = ["dev"];
-        await on.parkPrReview(await reviewTask(), "looks fine");
+      it("a GitHub write action set to manual (deny) keeps the review pending", async () => {
+        await autopilot.set(
+          {
+            actions: {
+              ...structuredClone(NO_ACTION_OVERRIDES),
+              defaults: { githubWrite: "manual" },
+            },
+          },
+          "operator",
+        );
+        const delivered = await on.parkPrReview(await reviewTask(), "looks fine");
         expect(approvals.approve).not.toHaveBeenCalled();
+        expect(delivered.summary).toMatch(/čeká na schválení/);
       });
 
-      it("an ask in ANY of the agent's departments keeps the review pending (not only the first)", async () => {
-        await catalog.create({
-          name: "Security asks on comments",
-          match: [{ type: "action", action: "gh.pr_comment" }],
-          decision: "ask",
-          resolve: { type: "human" },
-          department: "sec",
-        });
-        agentA.departments = ["dev", "rel", "ops", "inc", "sec"];
-        await on.parkPrReview(await reviewTask(), "looks fine");
-        expect(approvals.approve).not.toHaveBeenCalled();
-      });
-
-      it("an ask in a department the agent is not in does not block the review", async () => {
-        await catalog.create({
-          name: "Security asks on comments",
-          match: [{ type: "action", action: "gh.pr_comment" }],
-          decision: "ask",
-          resolve: { type: "human" },
-          department: "sec",
-        });
-        agentA.departments = ["dev", "qa"];
-        await on.parkPrReview(await reviewTask(), "looks fine");
-        expect(approvals.approve).toHaveBeenCalledWith("appr_1", { decidedBy: "autopilot" });
-      });
-
-      it("an operator ask on the exact push branch keeps the push pending", async () => {
-        await catalog.create({
-          name: "Ask on this branch",
-          match: [{ type: "action", action: "git.push", branch: "zibby/run-1-x" }],
-          decision: "ask",
-          resolve: { type: "human" },
-        });
+      it("a push branch entry on the exact branch keeps the push pending", async () => {
+        await autopilot.set(
+          {
+            actions: {
+              ...structuredClone(NO_ACTION_OVERRIDES),
+              pushBranches: { "zibby/run-1-x": "semi" },
+            },
+          },
+          "operator",
+        );
         await create("t_p");
         const task = await storage.setPrFixCi("t_p", () => ({
           ...pr,

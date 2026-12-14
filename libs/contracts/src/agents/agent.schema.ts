@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { AiEngineSchema, ModelTierSchema } from "../ai-providers/ai-providers.schema";
 import { AvatarSchema, RiskSchema } from "../common.schema";
-import { GateRuleInputSchema } from "../gates/gate.schema";
 import { DepartmentIdSchema } from "../departments/department.schema";
 
 /**
@@ -83,26 +82,11 @@ export const AgentSchema = z.object({
   plugins: z.array(z.string().min(1)).optional(),
   category: z.string().max(64).optional(),
   /**
-   * Approval gate flag. `risk` is a display hint. The `gates` policy engine is the
-   * general mechanism; `requires_approval: true` is kept as legacy sugar that
-   * desugars to a catch-all `ask:human` rule (so every external-effect action the
-   * agent announces mid-run pauses for approval — Variant B). See the runner's
-   * `onIntent` and `docs/aproval-gates.md`.
+   * `risk` is a display hint. Agents carry NO gate rules of their own: every decision comes
+   * from the autonomy levels. Old files with `requires_approval` / `gates` / `gateRuleIds`
+   * still load (unknown keys are ignored on read and dropped on the next write).
    */
-  requires_approval: z.boolean().optional(),
   risk: RiskSchema.optional(),
-  /**
-   * Phase 3.5 gate policy. An agent's own rules (harden-only over the system
-   * floor). `requires_approval` is legacy sugar that desugars to a catch-all
-   * `ask:human` rule when `gates` is absent.
-   */
-  gates: z.array(GateRuleInputSchema).optional(),
-  /**
-   * Ids of global rules (the "Pravidla schvalování" catalog) linked to this agent.
-   * The shared middle policy layer: edited once on the catalog page, applied
-   * everywhere it is linked. Distinct from `gates`, which are this agent's own rules.
-   */
-  gateRuleIds: z.array(z.string()).optional(),
   /**
    * Phase 4c (Agent Factory). `"proposed"` marks a machine-generated candidate
    * agent awaiting the `agent-proposal` Tier-3 approval — absent (or `"active"`)

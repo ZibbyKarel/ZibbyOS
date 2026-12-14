@@ -48,10 +48,9 @@ describe("ChatGateService with the real gate evaluator and SYSTEM_RULES", () => 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "chat-gate-int-"));
     actions = { ...structuredClone(NO_ACTION_OVERRIDES), pushBranches: { main: "semi" } };
-    catalog = new GateRulesStorageService(path.join(dir, "rules"), {
+    catalog = new GateRulesStorageService({
       actions: () => actions,
     } as unknown as AutopilotService);
-    await catalog.onModuleInit();
     evaluator = new GateEvaluatorService(new PolicyStorageService(catalog));
     approvals = new ApprovalsService(new ApprovalsStorageService(path.join(dir, "approvals")));
     const registry = new ChatToolResultRegistry();

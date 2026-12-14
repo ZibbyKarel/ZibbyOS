@@ -53,7 +53,6 @@ const department: Department = {
   color: "#f97316",
   icon: "code",
   fallback: "primary",
-  tierDefault: null,
 };
 
 const catalogRule: GlobalGateRule = {
@@ -171,7 +170,6 @@ describe("composeSelfKnowledge", () => {
         color: "#f59e0b",
         icon: "warn",
         fallback: "orchestrator",
-        tierDefault: "ask",
       };
       const { markdown, sections } = composeSelfKnowledge(
         baseInput({ departments: [incident, department] }),

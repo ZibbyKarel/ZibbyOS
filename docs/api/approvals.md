@@ -349,11 +349,10 @@ operator's Claude Code inventory (A27) and to any MCP tool the run did not get f
 registry. Registering a server is the trust decision; to gate one again, remove it from the
 registry and grant it from the inventory instead.
 
-**Per-server exemption** (for inventory servers). The global bucket takes the strictest matching rule and an agent's
-own rules can only tighten, so a single server can't be allowed on top of an `ask` floor.
-The operator moves `floor-mcp.write` to `allow` and adds global `ask` rules for the servers
-that must still ask (`[{action: "mcp.write"}, {scope: "claude_ai_*"}]`, a trailing `*` is a
-prefix match). Proven in `gate-evaluator.service.test.ts`.
+**No per-server exemption.** The floor takes the strictest matching rule and the only rule
+source is the autonomy table, so a single server can't be allowed on top of an `ask` floor and
+there are no operator rules to add a server-scoped `ask`. `floor-mcp.write` is one level per
+place (`mcpWrite` in the autonomy levels); to trust a server, register it in the MCP registry.
 
 ## Surfaced in the UI
 

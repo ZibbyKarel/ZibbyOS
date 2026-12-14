@@ -55,26 +55,21 @@ describe("GateEvaluatorService — autopilot overlay", () => {
     autopilot = new AutopilotService(dir, undefined, activity);
     await autopilot.onModuleInit();
     // The system rules' decisions come from the autopilot's (empty → built-in) actions.
-    catalog = new GateRulesStorageService(dir, autopilot);
+    catalog = new GateRulesStorageService(autopilot);
     policy = new PolicyStorageService(catalog);
-    await catalog.onModuleInit();
-    evaluator = new GateEvaluatorService(
-      policy,
-      undefined,
-      activity,
-      catalog,
-      undefined,
-      autopilot,
-    );
+    evaluator = new GateEvaluatorService(policy, undefined, activity, autopilot);
   });
   afterEach(async () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
-  const evalFloor = async (
-    action: IntendedAction,
-    own: Parameters<typeof evaluator.ownRules>[0] = {},
-  ) => evaluator.evaluate(await evaluator.rulesForAgent(own), action);
+  const evalFloor = (action: IntendedAction) => evaluator.evaluateAt(action);
+
+  /** `pushBranches.main` at `level`, compiled to a floor rule that can only tighten push. */
+  const withMainPush = (level: "manual" | "semi") => ({
+    ...structuredClone(NO_ACTION_OVERRIDES),
+    pushBranches: { main: level },
+  });
 
   const covered: IntendedAction[] = [
     { action: "gh.pr_comment" },
@@ -130,14 +125,9 @@ describe("GateEvaluatorService — autopilot overlay", () => {
     IntendedActionSchema.parse(classifyEvent({ tool_name: "Bash", tool_input: { command } }));
 
   it("a multi-refspec push that includes main is never lifted and a main rule still sees it", async () => {
-    await catalog.create({
-      name: "No push to main",
-      match: [{ type: "action", action: "git.push", branch: "main" }],
-      decision: "deny",
-    });
     for (const [level, state] of [
-      ["off", OFF],
-      ["full", ON],
+      ["off", { ...OFF, actions: withMainPush("manual") }],
+      ["full", { ...ON, actions: withMainPush("manual") }],
     ] as const) {
       await autopilot.set(state, "operator");
       for (const cmd of ["git push origin zibby/1-x main", "git push origin zibby/1-x HEAD:main"]) {
@@ -162,93 +152,6 @@ describe("GateEvaluatorService — autopilot overlay", () => {
     }
   });
 
-  it("another matching global ask on the same push still wins (strictest global)", async () => {
-    await catalog.create({
-      name: "Push zibby/x",
-      match: [{ type: "action", action: "git.push", branch: "zibby/run-1-fix" }],
-      decision: "ask",
-      resolve: { type: "human" },
-    });
-    await autopilot.set(ON, "operator");
-    expect((await evalFloor({ action: "git.push", branch: "zibby/run-1-fix" })).decision).toBe(
-      "ask",
-    );
-  });
-
-  it("an agent's own ask / deny / legacy requires_approval still wins", async () => {
-    await autopilot.set(ON, "operator");
-    const action = { action: "gh.pr_comment" };
-    const ask = {
-      gates: [
-        {
-          match: [{ type: "action" as const, action: "gh.pr_comment" }],
-          decision: "ask" as const,
-          resolve: { type: "human" as const },
-        },
-      ],
-    };
-    const deny = {
-      gates: [
-        {
-          match: [{ type: "action" as const, action: "gh.pr_comment" }],
-          decision: "deny" as const,
-        },
-      ],
-    };
-    expect((await evalFloor(action, ask)).decision).toBe("ask");
-    expect((await evalFloor(action, deny)).decision).toBe("deny");
-    expect((await evalFloor(action, { requires_approval: true })).decision).toBe("ask");
-    // An agent allow doesn't become stricter or weaker: autopilot's notify stands.
-    const allow = {
-      gates: [
-        {
-          match: [{ type: "action" as const, action: "gh.pr_comment" }],
-          decision: "allow" as const,
-        },
-      ],
-    };
-    expect(await evalFloor(action, allow)).toMatchObject({ decision: "notify", via: "autopilot" });
-  });
-
-  it("an existing gh.api_write rule still hits a comment POST (gh.pr_comment is its subclass)", async () => {
-    const rule = await catalog.create({
-      name: "No GitHub writes",
-      match: [{ type: "action", action: "gh.api_write" }],
-      decision: "deny",
-    });
-    for (const [level, state] of [
-      ["off", OFF],
-      ["full", ON],
-    ] as const) {
-      await autopilot.set(state, "operator");
-      expect((await evalFloor({ action: "gh.pr_comment" })).decision, level).toBe("deny");
-    }
-    await catalog.update(rule.id, {
-      name: rule.name,
-      match: rule.match,
-      decision: "ask",
-      resolve: { type: "human" },
-    });
-    for (const [level, state] of [
-      ["off", OFF],
-      ["full", ON],
-    ] as const) {
-      await autopilot.set(state, "operator");
-      expect((await evalFloor({ action: "gh.pr_comment" })).decision, level).toBe("ask");
-    }
-    // An agent's own gh.api_write ask also still covers comments.
-    const own = {
-      gates: [
-        {
-          match: [{ type: "action" as const, action: "gh.api_write" }],
-          decision: "ask" as const,
-          resolve: { type: "human" as const },
-        },
-      ],
-    };
-    expect((await evalFloor({ action: "gh.pr_comment" }, own)).decision).toBe("ask");
-  });
-
   it("the GitHub write action set to manual (deny) also denies comments under autopilot", async () => {
     await autopilot.set(
       {
@@ -258,19 +161,6 @@ describe("GateEvaluatorService — autopilot overlay", () => {
       "operator",
     );
     expect((await evalFloor({ action: "gh.pr_comment" })).decision).toBe("deny");
-  });
-
-  it("a department's own ask still wins", async () => {
-    await catalog.create({
-      name: "Dev asks on comments",
-      match: [{ type: "action", action: "gh.pr_comment" }],
-      decision: "ask",
-      resolve: { type: "human" },
-      department: "dev",
-    });
-    await autopilot.set(ON, "operator");
-    const rules = await evaluator.rulesForAgentInDepartment({}, "dev");
-    expect(evaluator.evaluate(rules, { action: "gh.pr_comment" }).decision).toBe("ask");
   });
 
   it("never rewrites the rules; turning off restores the exact previous evaluation", async () => {
@@ -310,28 +200,17 @@ describe("GateEvaluatorService — autopilot overlay", () => {
   it("a push onto the operator's own PR head is lifted only with that context", async () => {
     await autopilot.set(ON, "operator");
     const push = { action: "git.push", branch: "feature/mine" };
-    expect(await evaluator.autopilotDecides(push, [])).toBe(false);
-    expect(
-      await evaluator.autopilotDecides(push, [], undefined, { ownedBranch: "feature/mine" }),
-    ).toBe(true);
-    expect(await evaluator.autopilotDecides(push, [], undefined, { ownedBranch: "other" })).toBe(
-      false,
-    );
+    expect(await evaluator.autopilotDecides(push)).toBe(false);
+    expect(await evaluator.autopilotDecides(push, { ownedBranch: "feature/mine" })).toBe(true);
+    expect(await evaluator.autopilotDecides(push, { ownedBranch: "other" })).toBe(false);
     // A hook intent never carries the context: the same push still asks.
     expect((await evalFloor(push)).decision).toBe("ask");
   });
 
-  it("a branch rule on the owned head still wins", async () => {
-    await catalog.create({
-      name: "No push to main",
-      match: [{ type: "action", action: "git.push", branch: "main" }],
-      decision: "deny",
-    });
-    await autopilot.set(ON, "operator");
+  it("a push branch entry on the owned head still wins", async () => {
+    await autopilot.set({ ...ON, actions: withMainPush("manual") }, "operator");
     const push = { action: "git.push", branch: "main" };
-    expect(await evaluator.autopilotDecides(push, [], undefined, { ownedBranch: "main" })).toBe(
-      false,
-    );
+    expect(await evaluator.autopilotDecides(push, { ownedBranch: "main" })).toBe(false);
   });
 
   it("a PR comment is lifted only when its scope is on", async () => {
@@ -358,12 +237,8 @@ describe("GateEvaluatorService — autopilot overlay", () => {
     );
     const comment = { action: "gh.pr_comment" };
     expect((await evalFloor(comment)).decision).toBe("ask");
-    expect(await evaluator.autopilotDecides(comment, [], undefined, { scope: "reviews" })).toBe(
-      true,
-    );
-    expect(await evaluator.autopilotDecides(comment, [], undefined, { scope: "comments" })).toBe(
-      false,
-    );
+    expect(await evaluator.autopilotDecides(comment, { scope: "reviews" })).toBe(true);
+    expect(await evaluator.autopilotDecides(comment, { scope: "comments" })).toBe(false);
     // A zibby/* push is not a toggle.
     expect(await evalFloor({ action: "git.push", branch: "zibby/run-1-fix" })).toMatchObject({
       via: "autopilot",

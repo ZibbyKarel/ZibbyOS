@@ -7,7 +7,6 @@ import { DEPARTMENT_SEED } from "@zibby/contracts";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
-import { withOperator } from "./operator-token";
 
 /** Env vars this suite pins to its own isolated temp dir (never the shared `data-test` seed). */
 const ISOLATED_ENV_VARS = [
@@ -141,7 +140,6 @@ describe("Departments API (e2e)", () => {
       color: "#22aa88",
       icon: "book",
       fallback: "primary",
-      tierDefault: null,
     };
     const created = await request(app.getHttpServer()).post("/api/departments").send(body);
     expect(created.status).toBe(201);
@@ -180,22 +178,13 @@ describe("Departments API (e2e)", () => {
   it("D-022: PATCH /api/departments/:id edits fields (id immutable), 404 unknown", async () => {
     const ok = await request(app.getHttpServer())
       .patch("/api/departments/pub")
-      .send({ name: "Publishing House", tierDefault: "ask" });
+      .send({ name: "Publishing House", tierDefault: "ask" }); // legacy key: accepted, dropped
     expect(ok.status).toBe(200);
-    expect(ok.body).toMatchObject({ id: "pub", name: "Publishing House", tierDefault: "ask" });
+    expect(ok.body).toMatchObject({ id: "pub", name: "Publishing House" });
+    expect(ok.body).not.toHaveProperty("tierDefault");
     const missing = await request(app.getHttpServer())
       .patch("/api/departments/ghost")
       .send({ name: "x" });
     expect(missing.status).toBe(404);
-  });
-
-  it("D-022: a gate rule tagged with an unknown department is 422", async () => {
-    const res = await withOperator(request(app.getHttpServer()).post("/api/gate-rules")).send({
-      name: "x",
-      match: [{ type: "action", action: "deploy" }],
-      decision: "deny",
-      department: "ghost-dept",
-    });
-    expect(res.status).toBe(422);
   });
 });

@@ -1,12 +1,11 @@
 import { z } from "zod";
-import { DepartmentIdSchema } from "../departments/department.schema";
 
 /**
  * Risk is a property of (action, arguments/target, context), not of an entity —
  * `git push` to `feature/*` is harmless, `git push --force main` is not. A gate
  * rule is the unit of decision: a set of AND-ed match conditions → a decision
- * (→ a resolve tree, only for `ask`). The system floor (`POLICY.md`) is locked and
- * may only be *hardened* by an agent's own rules.
+ * (→ a resolve tree, only for `ask`). Every rule is computed from the autonomy actions
+ * (the "Úrovně autonomie" table); nothing else gates.
  */
 
 /** One match condition. A rule's `match` array is AND-ed (all must hold). */
@@ -75,24 +74,11 @@ function refineResolve(
   }
 }
 
-/** What a caller supplies — the server fills in `id`/`source`/`locked`. */
-export const GateRuleInputSchema = z
-  .object({
-    match: z.array(MatchConditionSchema).min(1),
-    decision: DecisionSchema,
-    resolve: ResolveSchema.optional(),
-  })
-  .superRefine(refineResolve);
-export type GateRuleInput = z.infer<typeof GateRuleInputSchema>;
-
-/** A stored rule: the input plus provenance. `locked` system rules are the floor.
- * `source: "department"` (NS2 F3a) marks a rule loaded from the global catalog on
- * behalf of the acting unit's owning department — a middle evaluation bucket
- * between the agent's own rules and the locked floor. */
+/** An evaluated rule: always a computed system rule (`locked`, the floor). */
 export const GateRuleSchema = z
   .object({
     id: z.string().min(1),
-    source: z.enum(["system", "agent", "department"]),
+    source: z.literal("system"),
     locked: z.boolean(),
     match: z.array(MatchConditionSchema).min(1),
     decision: DecisionSchema,
@@ -129,31 +115,14 @@ export const GateEvaluationSchema = z.object({
 });
 export type GateEvaluation = z.infer<typeof GateEvaluationSchema>;
 
-/** The inherited (locked) floor + an agent's own rules, for the editor. */
-export const AgentGatesSchema = z.object({
-  inherited: z.array(GateRuleSchema),
-  own: z.array(GateRuleSchema),
-});
-export type AgentGates = z.infer<typeof AgentGatesSchema>;
-
-/** Why a `replaceAgentGates` was rejected — an agent rule tried to weaken the floor. */
-export const PolicyViolationSchema = z.object({
-  message: z.string(),
-  ruleIndex: z.number().int(),
-  reason: z.string(),
-});
-export type PolicyViolation = z.infer<typeof PolicyViolationSchema>;
-
 /**
- * The global gate rules (the gates board) — one list that holds both the built-in
- * system rules (the former `POLICY.md` floor, `system: true`) and the operator's own.
- * Untagged rules apply to every run as the global bucket (strictest matching rule
- * wins, so their order doesn't matter); department-tagged ones only to that
- * department's runs. A rule is the same decision core as a gate rule plus display
- * metadata (`name`/`desc`); agents and skills may also link one by `id` (`gateRuleIds`).
+ * The global gate rules (the gates overview): the system rules computed from the autonomy
+ * actions at a place (`system: true`) plus one compiled rule per `pushBranches` entry.
+ * Read-only: they are set in the autonomy levels. A rule is the same decision core as a gate
+ * rule plus display metadata (`name`/`desc`).
  */
 
-/** Allowed shape of a catalog rule `id` — filename-safe, no path separators/traversal. */
+/** Allowed shape of a rule `id` — filename-safe, no path separators/traversal. */
 export const GATE_RULE_ID_REGEX = /^[a-zA-Z0-9._-]+$/;
 export const GateRuleIdSchema = z
   .string()
@@ -161,38 +130,19 @@ export const GateRuleIdSchema = z
   .max(128)
   .regex(GATE_RULE_ID_REGEX, "id may only contain letters, numbers, '.', '_' and '-'");
 
-/** The editable core of a catalog rule (no provenance id) — what a caller supplies. */
-const GlobalGateRuleBaseSchema = z.object({
-  /** Optional human label shown in the catalog (e.g. "Push do main"). */
-  name: z.string().min(1).optional(),
-  /** Optional one-line description under the matcher. */
-  desc: z.string().optional(),
-  match: z.array(MatchConditionSchema).min(1),
-  decision: DecisionSchema,
-  resolve: ResolveSchema.optional(),
-  /**
-   * Scoping to a department of the federation (Phase 87 introduced it as a
-   * filter/auto-tag lens; NS2 F3a made it LOAD-BEARING). A tagged rule is loaded
-   * by the gate evaluator as a third "department" bucket — between the acting
-   * agent's own rules and the locked system floor — for runs of units OWNED by
-   * that department (`agent.department` / `workflow.department`), and
-   * only for those runs. Tagging a rule therefore CAN change what a run of that
-   * department decides (strictest-of-buckets, so it can only tighten — never
-   * weaken the floor). Absent is legitimate — untagged rules stay global/unowned
-   * and are never loaded into any department bucket.
-   */
-  department: DepartmentIdSchema.optional(),
-});
-
-/** Body accepted by `createGateRule` / `updateGateRule` — the server assigns the `id`. */
-export const GlobalGateRuleInputSchema = GlobalGateRuleBaseSchema.superRefine(refineResolve);
-export type GlobalGateRuleInput = z.infer<typeof GlobalGateRuleInputSchema>;
-
-/** A stored catalog rule: the input plus its stable `id` (referenced by `gateRuleIds`). */
-export const GlobalGateRuleSchema = GlobalGateRuleBaseSchema.extend({
-  id: GateRuleIdSchema,
-  /** A rule computed from the autonomy actions (a built-in system rule or a `pushBranches`
-   *  entry): read-only here, set in the autonomy levels. Derived by the server, never stored. */
-  system: z.boolean().optional(),
-}).superRefine(refineResolve);
+/** A computed rule with its stable `id`. */
+export const GlobalGateRuleSchema = z
+  .object({
+    id: GateRuleIdSchema,
+    /** Optional human label (e.g. "Push do main"). */
+    name: z.string().min(1).optional(),
+    /** Optional one-line description under the matcher. */
+    desc: z.string().optional(),
+    match: z.array(MatchConditionSchema).min(1),
+    decision: DecisionSchema,
+    resolve: ResolveSchema.optional(),
+    /** Computed from the autonomy actions (always true now); kept for the web's read-only badge. */
+    system: z.boolean().optional(),
+  })
+  .superRefine(refineResolve);
 export type GlobalGateRule = z.infer<typeof GlobalGateRuleSchema>;

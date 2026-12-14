@@ -2,7 +2,7 @@
 
 ## Agent — definition
 
-An agent is a Markdown file with YAML frontmatter at `<recipes>/agents/<id>.md`. Ownership is `departments:` (a list of department ids; a legacy on-disk `department: d` still reads as `departments: [d, …]`, prepended and deduped). Attribution-only consumers (memory shelf, approvals, activity/notification owner) use the first entry; roster/classifier membership uses `departments.includes(id)`; gate checks and autopilot use EVERY entry, strictest across them (see `gates.md`).
+An agent is a Markdown file with YAML frontmatter at `<recipes>/agents/<id>.md`. Ownership is `departments:` (a list of department ids; a legacy on-disk `department: d` still reads as `departments: [d, …]`, prepended and deduped). Attribution-only consumers (memory shelf, approvals, activity/notification owner) use the first entry; roster/classifier membership uses `departments.includes(id)`; gate checks do not look at departments at all: every decision comes from the autonomy table at the run's place (see `gates.md`).
 
 An agent task target (`TaskTarget` kind `agent`) may carry `skills: [id, …]` (max 8): `AgentRunnerService.start` resolves them with the shared `resolveSkills` (unknown id → `SkillNotFoundError` before anything spawns) and appends them to the run's task as `## Skill /<name>` blocks, in order — the same shape as a workflow phase; an external skill's folder is added to the run's `--add-dir` grants. The stored run `prompt` stays the operator's own text.
 
@@ -21,15 +21,6 @@ tools: # tools allowed for the claude CLI
   - edit
   - read
 risk: medium # low | medium | high (display hint)
-gates: # custom gate rules (inline)
-  - match:
-      - type: action
-        action: git.push
-    decision: ask
-    resolve:
-      type: human
-gateRuleIds: # references into the global catalog
-  - push-to-main
 plugins: # Claude Code plugin dirs (optional), one --plugin-dir each
   - /abs/path/to/pinned-plugin
 engine: opencode # claude | opencode (optional; absent = global SystemConfig.aiEngine)

@@ -3,25 +3,26 @@
 The gate system is a **structural** safety layer — every agent intent is evaluated
 before it executes. It is not config, and it cannot be turned off by conversation.
 
-## One list of global rules, plus an agent's own
+**One rule source.** Gate decisions come only from the autonomy table on the „Úrovně
+autonomie“ page (`autonomy-actions.json`: the 19 actions plus `pushBranches`, compiled into the
+`floor-*` system rules and the push-branch rules below). There are no other layers: no
+department tier default, no department-tagged rules, no agent `gates` / `requires_approval`, no
+operator rules. The evaluation of any intent is: the floor at the run's place, the strictest
+matching rule wins, no match fails closed to `ask`.
 
-### 1. Global rules (`gate-rules.json`)
+## The rules (computed, read-only)
 
 ```
-GET    /api/gate-rules           list every rule (computed rules flagged `system: true`)
-POST   /api/gate-rules           add a rule
-PUT    /api/gate-rules/:id       edit a rule in place (409 for a computed rule)
-DELETE /api/gate-rules/:id       remove a rule (409 for a computed rule)
+GET    /api/gate-rules           list every rule (all flagged `system: true`), at the root place
 ```
 
-Every write (`POST`/`PUT`/`DELETE`) needs the operator token (`OperatorTokenGuard`, 401
-otherwise); in-process writers of `GateRulesStorageService` (e.g. an approved pattern
-proposal) are not affected.
-
-File: `gate-rules.json` at the API data root (`GATE_RULES_DIR` overrides it). It holds
-only the **operator's own rules** (custom and department-tagged). `list(at?)` puts the
-**computed rules** in front of them. A rule (`GlobalGateRule`) is a `GateRuleInput` plus
-`id`, an optional `name`/`desc`, an optional `department` and the derived `system` flag.
+There is no create/update/delete: the list is computed on every read by
+`GateRulesStorageService.list(at?)` from the autonomy actions and nothing is stored.
+`gate-rules.json` is **no longer read at runtime**; only the autopilot service's one-shot
+migration reads it, once, when `autonomy-actions.json` is missing (`docs/api/autopilot.md`).
+A leftover file (it may hold the old operator rules) is ignored; remove it by hand if you like.
+A rule (`GlobalGateRule`) is `id`, an optional `name`/`desc`, `match`, `decision`, `resolve` and
+the `system` flag.
 
 - **System rules are computed from the autonomy actions** (todo-32). `SYSTEM_RULES`
   (`libs/contracts/src/gates/system-rules.ts`, ids `floor-*`, kept stable because approvals
@@ -40,8 +41,7 @@ only the **operator's own rules** (custom and department-tagged). `list(at?)` pu
   next to `floor-git.push`, where the strictest match wins, so a branch entry can only
   tighten a push. `push: manual` with `main: auto` still denies a push to main.
 - **Place.** `list(at)`, `PolicyStorageService.floor(at)` and the evaluator's
-  `floor` / `rulesForAgent` / `rulesForAgentInDepartment` / `evaluateForOrchestrator` take an
-  optional `at` (one place or several). No place is the root, and several places take the
+  `floor` / `evaluateAt` take an optional `at` (one place or several). No place is the root, and several places take the
   strictest. `autopilotDecides` reads the floor at `context.at`. `AutopilotService.actionAt(ref,
 project, companyId?)` builds the place for the callers:
   - No project ref (the chat, an agent proposal, a projectless run) is the root, by design.
@@ -57,39 +57,22 @@ project, companyId?)` builds the place for the callers:
   - the workflow stage gate, from `run.projectPath` via `projectForRun`. A ref that did not
     resolve at start, caller-named or the workflow's binding, is kept on the run as
     `unresolvedProject`, so the stage resolves at the strictest place, never the root;
-  - channel triage, whose `evaluateReply` passes the same place to `gateRules.list(at)`
-    and `floor(at)`. Otherwise the root copy in its non-floor bucket would beat a
-    project's raise. An unreadable account or project gives the strictest. A personal
+  - channel triage, whose `evaluateReply` evaluates the floor at the item's place. An unreadable account or project gives the strictest. A personal
     account's item attributed to a project it does not serve gets the stricter of the root
     and that project;
   - the budget guard (`spend-past-cap`, record-only), at the task's project via
     `AutopilotService.actionAt`, so a team's company counts too.
 
-- **Untagged rules apply to every run.** `PolicyStorageService.floor(at)` serves them as
-  the locked `source: "system"` bucket the evaluator has always called "the floor".
-  Within that bucket the **strictest** matching rule wins, so their order doesn't matter.
-- **Computed rules are read-only here.** `update`/`remove` of a system id or a
-  `floor-git.push.branch-*` id throws `SystemGateRuleError`, which is a 409 over HTTP. That
-  closes the tokenless `PUT /api/gate-rules/floor-pr.merge` loosening: the decision is
-  set in the autonomy levels, whose raise needs the operator token. A stored copy of a
-  computed id, or of a retired starter id (`RETIRED_RULE_IDS`: `gr-merge`, `gr-deploy-work`,
-  `gr-big-purchase`, `gr-feature-push`, `gr-push-main`), is ignored on every read and dropped
-  on the next write. An older build that re-adds them changes nothing, and
-  `autonomy-actions.json` stays the truth. Nothing is seeded: a fresh install starts with
-  an empty operator list, and the starter catalog is gone.
-- **Department-tagged rules** form the department bucket (see _Per-department bucket_
-  below) and are not part of the global bucket. Order matters there (first match wins).
+- **The floor is the only bucket.** `PolicyStorageService.floor(at)` serves the computed rules
+  as locked `source: "system"` `GateRule`s. The **strictest** matching rule wins, so order
+  doesn't matter.
+- **Computed rules are not editable here.** The decision is set in the autonomy levels, whose
+  raise needs the operator token.
 - `/governance/gates` (tab „Přehled pravidel“) is a **read-only overview**. Every rule is a
-  badge (name + glyph) in a decision column of a matrix (deny / ask / notify / allow); the
-  "Global rules" row holds them all with the system rules at their computed root decisions,
-  and project rows inherit them (plus the project's `autonomy_policy.always_ask` verbs in the
-  ask column). Badges only explain (tooltip); there is no editor, add or delete on the page.
-  A line and a top-right link („Nastavit v Úrovních autonomie“) send the operator to
-  `/governance/autonomy`, where the action levels behind the system rules are set. The
-  `/api/gate-rules` CRUD for operator (custom and department) rules stays for API callers;
-  the web no longer has mutations for it. On an operator rule, a decision of **allow** is how
-  it is switched off: it still matches, so the fail-closed `ask` never kicks in, and own or
-  department rules can still harden it.
+  badge (name + glyph) in a decision column of a matrix (deny / ask / notify / allow); the single
+  „Výchozí“ row holds the system rules at their computed root decisions. Badges only explain
+  (tooltip). A line and a top-right link („Nastavit v Úrovních autonomie“) send the operator to
+  `/governance/autonomy`, where the action levels behind the rules are set.
 - File effects from the approval hook: `floor-delete` (ask), `floor-overwrite` (**allow**
   by default, since agents mostly rewrite files they made themselves; this also covers a
   Write/Edit outside the free zone, which is classified as `overwrite`) and `floor-move`
@@ -160,35 +143,14 @@ project, companyId?)` builds the place for the callers:
 - **Autopilot overlay** (`docs/api/autopilot.md`). While ZIBBY isn't paused and its mode is
   `auto`, a matching `ask` from `floor-gh.pr_comment` (when its class's capability cell is `auto`
   at that place), or from `floor-git.push`
-  onto a `zibby/*` branch (or, approval side only, the operator's own PR head), resolves as `notify` with `via: "autopilot"`. The overlay applies only to these locked
-  system rules and never touches the stored file. Own and department rules, and every
-  other global `ask`/`deny`, still win through the strictest-bucket pick.
-- Agents and skills can carry `gateRuleIds: [...]` naming rules by id. This is
-  **composed on the client** only, and the evaluator never reads `gateRuleIds`.
+  onto a `zibby/*` branch (or, approval side only, the operator's own PR head), resolves as `notify` with `via: "autopilot"`. The overlay applies only to these rules
+  and never touches anything stored; any other matching `ask`/`deny` still wins through the
+  strictest pick.
 
-**Migration.** The legacy `POLICY.md` migration and `POLICY_DIR` are gone. The decisions it
-carried over long ago already sit in `gate-rules.json`, which the one-shot autonomy-actions
-migration reads (`docs/api/autopilot.md`).
-
-### 2. An agent's own rules
-
-Defined in the agent's frontmatter (`gates: [...]`):
-
-```yaml
-gates:
-  - match:
-      - type: action
-        action: git.push
-        branch: main
-    decision: ask
-    resolve:
-      type: human
-```
-
-An agent's own rules are their own bucket (first match wins inside it). They can
-harden the global rules, never weaken them: the strictest bucket decides. If an own
-rule would weaken a **system** rule for the same action, the write fails with
-`PolicyViolation` (422).
+**Removed layers.** Agents carry no `gates`, `requires_approval` or `gateRuleIds` (old agent
+files that still have them load fine: the keys are ignored and dropped on the next write;
+`PUT /api/agents/:id/gates` is gone). Departments carry no `tierDefault` (old department files
+load fine, the key is dropped). The `POLICY.md` migration and `POLICY_DIR` are gone too.
 
 ## Rule schema (GateRule)
 
@@ -238,80 +200,30 @@ A resolver tree — `ask` without `resolve` is a validation error.
 
 **File:** `apps/api/src/gates/gate-evaluator.service.ts`
 
-Pure with respect to entities — it reads only the global rules (the "floor" bucket,
-via `PolicyStorageService`), the department-tagged rules (NS2 F3a, via
-`GateRulesStorageService`, read-only) and whatever rules a caller hands it, so it
-has no dependency on the agents store.
+The only rule source is the floor (`PolicyStorageService.floor(at)`): the system rules computed
+from the autonomy actions at the place plus the compiled push-branch rules. It knows nothing
+about agents or departments.
 
 ### Rule priority
 
 ```
-rulesForAgent(input, at?)                        = [...ownRules(input), ...floor(at)]
-rulesForAgentInDepartment(input, department?, at?) = [...ownRules(input), ...departmentRules(department), ...floor(at)]
+evaluateAt(action, at?)   = evaluate(floor(at), action)
+evaluate(rules, action)   strictest matching rule wins (deny > ask > notify > allow; first on a tie)
 ```
 
-Matching buckets the list into own / department / floor. Own and department take the
-first match inside the bucket, and the floor (the global rules) takes its strictest
-match. Then the **strictest** bucket winner decides (`deny > ask > notify > allow`), so
-an agent or a department rule can harden the global rules, never weaken them.
-`departmentId` absent degrades to exactly the two-bucket `rulesForAgent` result.
-
-An agent sits in several departments (`agent.departments`, e.g. `builder` = dev, rel, ops,
-inc, sec). `evaluateInDepartments(input, departmentIds, action, at?)` evaluates the intent
-once per department (own + that department's bucket + floor, exactly as a single-department
-agent was) and keeps the **strictest** result; no departments = own + floor. Every
-department's catalog rules and `tierDefault` therefore still apply to a shared agent — one
-department's catch-all can never shadow another's stricter rule, and the result is never
-looser than for any single department it sits in. `autopilotDecides(action, agents,
-departmentIds, context)` likewise requires the overlay to win for every agent in every
-department.
-
-### Per-department bucket (NS2 F3a)
-
-`departmentRules(id)` = every catalog rule tagged `department === id`
-(re-sourced `source: "department"`, never locked), plus the department's static
-tier-default catch-all from `DEPARTMENT_TIER_DEFAULT` (contracts): all `null`
-except `incident → ask` (its mandate IS Tier-3 surface-and-wait), appended as a
-`{type: "context", context: "*"}` rule. The bucket applies **only** to runs of
-units owned by that department — the acting department derives from the owned unit
-(every entry of `agent.departments` for a non-orchestrator agent run, strictest across them,
-`workflow.department` for a workflow stage), never from the task
-classification. Out of scope by decision: `evaluateForOrchestrator` (the
-orchestrator is synthetic/unowned) and the floor-only call sites
-(agent-proposal, task-scheduler budget guard). There is no write-time 422 for a
-weakening department-tagged catalog rule (the evaluator sits downstream of the
-gate-rules module; injecting it back would cycle) — `matchOnce`'s
-strictest-of-buckets makes a weakening rule inert at eval time, which is the
-actual security boundary.
+`autopilotDecides(action, context?)` is the approval-side overlay probe: true only when the
+action resolves through the overlay (and nothing stricter) at `context.at`.
 
 ### Default decision
 
 If no rule in any bucket matches → fail closed to `ask` (`resolve: human`).
 
-### Unreadable rules fail closed
+### Fail closed
 
-A missing `gate-rules.json` is a fresh install: no operator rules, the computed system
-rules only. A file that exists but can't be read, isn't a JSON array, or holds a single
-invalid rule is **corrupt**: `GateRulesStorageService.list()` serves the computed rules plus
-one computed catch-all `floor-gate-rules-unreadable` (`context: "*"`, `ask`, `resolve:
-human`) in place of the stored rules, and logs the reason once per failure state. It sits
-in the strictest-wins global bucket, so every action asks unless a system rule already
-denies it; the Autopilot overlay never lifts it (not on its allowlist), and the chat gate,
-channel replies and `autopilotDecides` all see it. `create`/`update`/`remove` throw
-(`GateRulesUnreadableError`, a 500 on the gates page) so the corrupt file is never
-overwritten; fix or delete it by hand. The list endpoint still answers, showing the
-catch-all with the reason in `desc`.
-
-A department lookup that **errors** (the catalog or the department store, not a
-department that doesn't exist) also fails closed: `departmentRules` returns a single
-locked catch-all `ask` (`department-unreadable-<id>`) for that department. Caveat: a
-department file that exists but doesn't parse still reads as "no such department" (the
-entity store maps corrupt to not-found), so its `tierDefault` is skipped.
-
-`evaluateForOrchestrator` seeds its strictest-of fold with `allow`; that seed never decides
-anything (the loop always runs for the orchestrator, `matchOnce` never returns below `ask`
-on no match, and only a strictly stricter result replaces it), it only drops the `ruleId`
-when every agent's result is a matched `allow`.
+- No rule matches → `ask` (`resolve: human`), never `allow`.
+- An unreadable `autonomy-actions.json` makes every action `manual` (deny), see
+  `docs/api/autopilot.md`.
+- A floor lookup that throws makes `evaluateAt` reject; every runner then fails safe to a deny.
 
 ### Evaluation
 
@@ -323,41 +235,17 @@ Returns `{ decision, ruleId?, resolve? }`. Every rule that actually fires (a rea
 decision, not the silent default allow) is recorded to the activity log as a
 `gate-decision` entry, scoped to the active run via `AsyncLocalStorage`.
 
-### `validateHardenOnly`
+## Orchestrator delegation
 
-Called on `PUT /api/agents/:id/gates` (replacing an agent's own rules):
-
-- Walks every proposed rule against the built-in system rules (not the operator's
-  own global rules: a broad scope-only `notify` would otherwise reject every unrelated
-  agent `allow`; the runtime strictest-of-buckets still covers all of them)
-- If a rule would weaken a system rule for the same action → `PolicyViolation`
-
-## Orchestrátorská delegace — strictest union (Fáze 2)
-
-Delegace (subagent přes `Task`/Agent tool) probíhá uvnitř jednoho spawnutého
-`claude -p` procesu — backend nevidí jednotlivé handoffy jinak než přes
-`PreToolUse` hook s matcherem `Bash|Task` (viz `docs/api/extensibility.md`).
-Hook klasifikuje `Task` volání na intent `{ action: "agent.delegate", scope:
-<subagent_type>, context: <zkrácený prompt> }` a pošle ho stejným
-`intent-request.json` protokolem jako Bash. Systémové pravidlo
-`floor-agent.delegate` se počítá z autonomní akce `delegate` (výchozí Automat =
-`allow`); operátor ji nastavuje na stránce `/governance/autonomy` (na kořeni, firmě,
-týmu nebo projektu), nebo přidá přísnější globální pravidlo (`gate-rules.json`,
-`action: agent.delegate`), které se okamžitě uplatní.
-
-Protože delegovaný subagent běží pod identitou orchestrátoru (`AgentRunnerService.
-evaluateIntent` resolvuje pravidla podle `rec.agentId`, což je `ORCHESTRATOR_ID`),
-subagentovo vlastní zpřísnění (`gates`/`requires_approval`) by se jinak ztratilo.
-Mitigace: `ClaudeRunCommandService.buildClaudeCommand` vrací `catalogAgentIds` —
-id všech agentů v kurátorovaném `--agents` katalogu (bez skillů) — persistované
-na run recordu (`AgentRunRecord.catalogAgentIds`, interní pole, není v HTTP
-kontraktu). Pro orchestrátorský běh `evaluateIntent` vyhodnotí akci přes
-`GateEvaluatorService.evaluateForOrchestrator(orchestrator, catalogAgents, action)`:
-zvlášť pro orchestrátora a pro KAŽDÉHO katalogového agenta (vlastní pravidla +
-floor), a vrátí **nejpřísnější** rozhodnutí napříč množinou (`deny > ask > notify
-
-> allow`). Zaloguje/zaznamená se jen výsledné rozhodnutí (ne jedno per agenta).
-Neorchestrátorský běh je beze změny (`rulesForAgent`+`evaluate`, jako dřív).
+Delegation (a subagent via the `Task`/Agent tool) runs inside one spawned `claude -p` process,
+so the backend sees it only through the `PreToolUse` hook (matcher `Bash|Task`, see
+`docs/api/extensibility.md`). The hook classifies a `Task` call as `{ action: "agent.delegate",
+scope: <subagent_type>, context: <truncated prompt> }` and sends it through the same
+`intent-request.json` protocol as Bash. The system rule `floor-agent.delegate` is computed from
+the autonomy action `delegate` (default Automat = `allow`); the operator sets it on
+`/governance/autonomy` (root, company, team or project). Agents carry no rules of their own, so
+there is nothing to union over the delegation catalog: the orchestrator evaluates on the floor
+alone, exactly like any other run.
 
 ## IntendedAction
 
@@ -378,24 +266,6 @@ What an agent/runner declares before every action:
 ## Gate API endpoints
 
 ```
-GET  /api/gates/policy          the global (untagged) rules as the locked floor bucket
-POST /api/gates/evaluate        one-off dry-run evaluation (for testing/debugging)
-GET  /api/agents/:id/gates      an agent's inherited (floor) + own rules
-PUT  /api/agents/:id/gates      replace an agent's own rules (validateHardenOnly)
-```
-
-## Legacy backwards compatibility
-
-`requires_approval: true` in frontmatter with no `gates` deserializes to a single
-catch-all rule:
-
-```typescript
-{
-  id: "legacy-requires-approval",
-  source: "agent",
-  locked: false,
-  match: [{ type: "context", context: "*" }],
-  decision: "ask",
-  resolve: { type: "human" }
-}
+GET  /api/gates/policy          the floor (root place) as locked rules
+POST /api/gates/evaluate        one-off dry-run evaluation at the root place (body: { action })
 ```

@@ -43,7 +43,7 @@ export interface SelfKnowledgeComposerInput {
   /** Static department identities (`@zibby/contracts` `DEPARTMENTS`) — name + mandate
    *  only, NEVER live state/tier2Count/tier3Count (decision 3, phase-105 master plan). */
   departments: Department[];
-  /** The global gate rules (built-in system rules flagged `system`, plus the operator's). */
+  /** The computed gate rules (system rules at the root plus the `pushBranches` rules). */
   gateRules: GlobalGateRule[];
   /** Kinds of channel adapter ZIBBY knows how to speak (e.g. "slack", "email"). */
   channelKinds: string[];
@@ -188,19 +188,13 @@ function renderGates(rules: GlobalGateRule[]): string {
     `## Gate rules — defaults (${rules.length})`,
     "_The root defaults; a company, team or project may set its own autonomy actions on `/governance/autonomy`._",
   ];
-  const groups: [string, GlobalGateRule[]][] = [
-    ["System rules", rules.filter((r) => r.system)],
-    ["Operator rules", rules.filter((r) => !r.system)],
-  ];
-  for (const [title, group] of groups) {
-    lines.push("", `### ${title} (${group.length})`);
-    if (group.length === 0) lines.push("_None._");
-    for (const rule of [...group].sort(ascendingById)) {
-      const label = rule.name
-        ? `${escapeAutoBoundaryMarkers(rule.name)} (\`${rule.id}\`)`
-        : `\`${rule.id}\``;
-      lines.push(`- ${label}: ${describeMatch(rule.match)} → **${rule.decision}**`);
-    }
+  lines.push("", `### System rules (${rules.length})`);
+  if (rules.length === 0) lines.push("_None._");
+  for (const rule of [...rules].sort(ascendingById)) {
+    const label = rule.name
+      ? `${escapeAutoBoundaryMarkers(rule.name)} (\`${rule.id}\`)`
+      : `\`${rule.id}\``;
+    lines.push(`- ${label}: ${describeMatch(rule.match)} → **${rule.decision}**`);
   }
   return lines.join("\n");
 }
