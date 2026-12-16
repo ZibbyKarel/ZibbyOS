@@ -7,7 +7,7 @@ export const item = (patch: Partial<DownloadItem> = {}): DownloadItem => ({
   providerId: "webshare",
   url: "https://webshare.cz/#/file/abc/film",
   name: "film.mkv",
-  size: 1024 * 1024 * 100,
+  size: 100_000_000,
   state: "queued",
   acceptedAt: AT,
   receivedBytes: 0,
@@ -41,8 +41,8 @@ export const proposal = (patch: Partial<DownloadBatch> = {}): DownloadBatch =>
     startedAt: null,
     expiresAt: "2026-12-02T10:00:00.000Z",
     items: [
-      item({ id: "i1", name: "one.mkv", state: "proposed", acceptedAt: null, size: 1024 * 1024 }),
-      item({ id: "i2", name: "two.mkv", state: "proposed", acceptedAt: null, size: 1024 * 1024 }),
+      item({ id: "i1", name: "one.mkv", state: "proposed", acceptedAt: null, size: 1_000_000 }),
+      item({ id: "i2", name: "two.mkv", state: "proposed", acceptedAt: null, size: 1_000_000 }),
     ],
     ...patch,
   });

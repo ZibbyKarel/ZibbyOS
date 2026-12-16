@@ -82,6 +82,8 @@ describe("ApprovalSheet (ZB-08 / D-014)", () => {
     render(<ApprovalSheet approvalId="appr-1" onClose={onClose} />);
     expect(screen.getByTestId("download-batch")).toHaveTextContent("run-1");
     expect(screen.queryByRole("button", { name: "Schválit" })).toBeNull();
+    // The form lists the files; the server's text would repeat them.
+    expect(screen.queryByText("Push to main")).toBeNull();
   });
 
   it("names the machine the decision lands on (todo-40)", () => {

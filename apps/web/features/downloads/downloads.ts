@@ -85,11 +85,12 @@ export const STATE_TONE: Record<DownloadItemState, DotTone> = {
 
 const UNITS = ["B", "kB", "MB", "GB", "TB"] as const;
 
+/** Decimal units, like the server's approval text and the agent tools. */
 export function formatBytes(bytes: number, locale: string): string {
   let value = bytes;
   let unit = 0;
-  while (value >= 1024 && unit < UNITS.length - 1) {
-    value /= 1024;
+  while (value >= 1000 && unit < UNITS.length - 1) {
+    value /= 1000;
     unit += 1;
   }
   const digits = unit === 0 || value >= 100 ? 0 : 1;

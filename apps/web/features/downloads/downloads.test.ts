@@ -61,8 +61,8 @@ describe("download lists", () => {
   });
 
   it("formats sizes and durations", () => {
-    expect(formatBytes(1536, "en")).toBe("1.5 kB");
-    expect(formatBytes(3 * 1024 ** 3, "cs")).toBe("3 GB");
+    expect(formatBytes(1500, "en")).toBe("1.5 kB");
+    expect(formatBytes(3_000_000_000, "cs")).toBe("3 GB");
     expect(formatDuration(65)).toBe("1 min 5 s");
     expect(formatDuration(3700)).toBe("1 h 1 min");
   });

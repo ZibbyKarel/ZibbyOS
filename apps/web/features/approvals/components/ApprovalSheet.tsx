@@ -397,7 +397,7 @@ export function ApprovalSheet({
       {gatedRun?.kind === "workflow" && <RunFilePreviews enabled run={gatedRun} />}
 
       {/* Plain-text detail is the whole description — shown in full, line breaks kept. */}
-      {approval.text != null && (
+      {approval.text != null && !(isDownload && approval.status === "pending") && (
         <Container maxHeight="50vh" overflow="auto">
           <Typography leading="relaxed" style={{ whiteSpace: "pre-wrap" }} type="text">
             {approval.text}

@@ -139,8 +139,8 @@ describe("DownloadsWidgetCard: running and finished", () => {
           item({
             id: "d",
             state: "downloading",
-            receivedBytes: 1024 * 1024 * 50,
-            bytesPerSec: 1024 * 1024,
+            receivedBytes: 50_000_000,
+            bytesPerSec: 1_000_000,
           }),
           item({ id: "q1" }),
           item({ id: "q2", providerId: "fastshare" }),
