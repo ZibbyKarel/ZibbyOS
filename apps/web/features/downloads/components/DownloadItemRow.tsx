@@ -14,7 +14,7 @@ import {
   Typography,
 } from "@zibby/design-system";
 import { useNow } from "../../../hooks/useNow";
-import { apiErrorMessage } from "../../../state/apiErrorMessage";
+import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
 import {
   type DownloadEntry,
@@ -245,7 +245,11 @@ export function DownloadItemRow({
           >
             {isOperatorTokenError(error)
               ? tApprovals("operatorTokenMissing")
-              : (apiErrorMessage(error) ?? t("row.failed"))}
+              : apiErrorStatus(error) === 409
+                ? t("row.conflict")
+                : apiErrorStatus(error) === 404
+                  ? t("row.missing")
+                  : t("row.failed")}
           </Typography>
         ) : null}
       </Stack>

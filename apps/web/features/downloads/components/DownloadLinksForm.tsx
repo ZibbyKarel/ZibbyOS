@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { MAX_BATCH_ITEMS } from "@zibby/contracts";
 import { Button, Stack, TextAreaField, TextInputField, Typography } from "@zibby/design-system";
-import { apiErrorMessage } from "../../../state/apiErrorMessage";
+import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
 import { useCreateDownloadBatchMutation } from "../mutations";
 
@@ -39,7 +39,11 @@ export function DownloadLinksForm() {
       : create.isError
         ? isOperatorTokenError(create.error)
           ? tApprovals("operatorTokenMissing")
-          : (apiErrorMessage(create.error) ?? t("failed"))
+          : apiErrorStatus(create.error) === 422
+            ? t("refused")
+            : apiErrorStatus(create.error) === 409
+              ? t("notPrimary")
+              : t("failed")
         : null;
 
   const submit = () =>

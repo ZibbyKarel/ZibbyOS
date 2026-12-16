@@ -6474,7 +6474,7 @@
       "expires": "Platí do {when}",
       "approve": "Stáhnout",
       "reject": "Zamítnout",
-      "refused": "Tuhle volbu nelze použít: {message}",
+      "refused": "Tuhle složku nebo výběr nelze použít. Složka musí ležet v domovském adresáři, nesmí být skrytá a nesmí to být systémová složka ani složka ZIBBY.",
       "decided": "O návrhu už bylo rozhodnuto nebo vypršel.",
       "failed": "Rozhodnutí se nepodařilo odeslat.",
       "settled": "O tomhle návrhu už je rozhodnuto.",
@@ -6498,7 +6498,9 @@
       "resume": "Pokračovat",
       "cancel": "Zrušit",
       "retry": "Zkusit znovu",
-      "failed": "Akci se nepodařilo provést."
+      "failed": "Akci se nepodařilo provést.",
+      "conflict": "V tomhle stavu to už nejde. Zobrazuje se aktuální stav.",
+      "missing": "Tohle stahování už neexistuje."
     },
     "card": {
       "empty": "Nic se nestahuje ani nečeká na schválení.",
@@ -6524,7 +6526,17 @@
       "submit": "Navrhnout stažení",
       "tooMany": "Najednou jde nejvýš {max} odkazů.",
       "notLinks": "Některý řádek není odkaz (musí začínat http:// nebo https://).",
-      "failed": "Návrh se nepodařilo vytvořit."
+      "failed": "Návrh se nepodařilo vytvořit.",
+      "refused": "Návrh server odmítl. Některý odkaz žádný poskytovatel nepodporuje, nebo do zadané složky nelze ukládat.",
+      "notPrimary": "Stahování spravuje jiná, hlavní instance ZibbyOS."
+    },
+    "approval": {
+      "agent": "Stahování",
+      "kind": "Schválení stahování",
+      "action": "Spustit stahování",
+      "request": "Stáhnout soubory ({count}) do složky {destination}",
+      "requestUnknown": "Stáhnout navržené soubory",
+      "notification": "Navržené stahování čeká na tvé schválení."
     }
   }
 }

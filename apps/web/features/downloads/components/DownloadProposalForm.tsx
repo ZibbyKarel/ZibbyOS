@@ -12,7 +12,7 @@ import {
   TextInputField,
   Typography,
 } from "@zibby/design-system";
-import { apiErrorMessage } from "../../../state/apiErrorMessage";
+import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
 import { formatBytes, totalSize } from "../downloads";
 import { useApproveDownloadBatchMutation, useRejectDownloadBatchMutation } from "../mutations";
@@ -37,9 +37,6 @@ export interface DownloadProposalFormProps {
   /** The surrounding card already shows the batch title. */
   hideTitle?: boolean;
 }
-
-const statusOf = (error: unknown) =>
-  typeof error === "object" && error !== null && "status" in error ? error.status : undefined;
 
 /**
  * A proposed batch waiting for the operator: which files, into which folder. Approving here is
@@ -69,7 +66,7 @@ export function DownloadProposalForm({
   const approvalId = batch.approvalId;
 
   const failed = (error: unknown) => {
-    const status = statusOf(error);
+    const status = apiErrorStatus(error);
     // Decided or expired elsewhere: show what is true now.
     if (status === 409) invalidateDownloads(queryClient);
     setProblem(
@@ -78,7 +75,7 @@ export function DownloadProposalForm({
         : status === 409
           ? t("proposal.decided")
           : status === 422
-            ? t("proposal.refused", { message: apiErrorMessage(error) ?? "" })
+            ? t("proposal.refused")
             : t("proposal.failed"),
     );
   };

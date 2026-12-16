@@ -20,6 +20,9 @@ vi.mock("../../downloads/components/DownloadBatchApproval", () => ({
     <div data-testid="download-batch">{batchId}</div>
   ),
 }));
+vi.mock("../../downloads/queries", () => ({
+  useDownloadBatchesQuery: () => ({ data: [] }),
+}));
 const machine = vi.hoisted(() => ({ name: null as string | null }));
 vi.mock("../../approvals/useApprovalMachineName", () => ({
   useApprovalMachineName: () => machine.name,

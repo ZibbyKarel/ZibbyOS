@@ -46,6 +46,11 @@ vi.mock("../queries", () => ({
   useApprovalsQuery: () => hooks.queue,
   useApprovalHistoryQuery: () => hooks.history,
 }));
+vi.mock("../../downloads/queries", () => ({
+  useDownloadBatchesQuery: () => ({
+    data: [{ id: "run-1", destination: "/home/op/Films", items: [{ acceptedAt: null }] }],
+  }),
+}));
 vi.mock("../mutations", () => ({
   useApproveMutation: () => ({ mutate: hooks.approve, isPending: false }),
   useRejectMutation: () => ({ mutate: hooks.reject, isPending: false }),
@@ -78,6 +83,19 @@ describe("ApprovalsScreen (ZB-08)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Approve" }));
     expect(hooks.approve).not.toHaveBeenCalled();
     expect(push).toHaveBeenCalledWith(`${pathname}?approval=appr-1`);
+  });
+
+  it("words a download approval in the operator's language", () => {
+    const download = { kind: "download-batch", skill: "downloads", text: "Download 1 file(s)" };
+    hooks.queue = { ...hooks.queue, data: [{ ...QUEUED, ...download } as DashboardApproval] };
+    hooks.history = {
+      data: [{ ...DECIDED, ...download } as DashboardApproval],
+      isPending: false,
+    };
+    render(<ApprovalsScreen />);
+    expect(screen.getByText("Schválení stahování")).toBeInTheDocument();
+    expect(screen.getByText(/do složky \/home\/op\/Films/)).toBeInTheDocument();
+    expect(screen.queryByText(/download-batch|Download 1 file/)).not.toBeInTheDocument();
   });
 
   it("opening a queue row sets the shell-level ?approval= search param", async () => {

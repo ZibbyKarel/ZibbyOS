@@ -105,6 +105,6 @@ describe("DownloadsScreen", () => {
   it("shows why the API refused the links", () => {
     api.error = { status: 422, body: { message: "Unsupported link" } };
     render(<DownloadsScreen />);
-    expect(screen.getByTestId(Links.Problem)).toHaveTextContent("Unsupported link");
+    expect(screen.getByTestId(Links.Problem)).toHaveTextContent("Návrh server odmítl");
   });
 });

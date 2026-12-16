@@ -113,7 +113,10 @@ describe("DownloadsWidgetCard: proposal", () => {
     show(proposal());
     await userEvent.click(screen.getByRole("checkbox", { name: "two.mkv" }));
     await userEvent.click(screen.getByTestId(Form.Approve));
-    expect(screen.getByTestId(Form.Problem)).toHaveTextContent("the folder is not allowed");
+    expect(screen.getByTestId(Form.Problem)).toHaveTextContent(
+      "Tuhle složku nebo výběr nelze použít",
+    );
+    expect(screen.getByTestId(Form.Problem)).not.toHaveTextContent("the folder is not allowed");
     expect(screen.getByRole("checkbox", { name: "two.mkv" })).not.toBeChecked();
     expect(api.invalidate).not.toHaveBeenCalled();
   });
