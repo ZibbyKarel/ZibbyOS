@@ -9,7 +9,6 @@ import {
   DownloadProviderIdSchema,
   DownloadProviderInfoSchema,
   DownloadSearchHitSchema,
-  StartDownloadBatchSchema,
 } from "./download.schema";
 
 const c = initContract();
@@ -17,11 +16,17 @@ const c = initContract();
 const batchParams = z.object({ id: DownloadIdSchema });
 const itemParams = z.object({ id: DownloadIdSchema, itemId: DownloadIdSchema });
 /** 409 = the state does not allow it, or this instance is not the primary one. */
-const itemResponses = { 200: DownloadItemSchema, 404: ErrorSchema, 409: ErrorSchema };
+const itemResponses = {
+  200: DownloadItemSchema,
+  401: ErrorSchema,
+  404: ErrorSchema,
+  409: ErrorSchema,
+};
 
 /**
- * Downloads from file hosters. Creating a batch only proposes it; nothing is transferred
- * until `startBatch` is called for it.
+ * Downloads from file hosters. Creating a batch only proposes it and parks a `download-batch`
+ * approval; there is deliberately no start route: approving is the only way to start
+ * (`approveApproval` with `selectedItemIds` / `destination`). Every POST here needs the operator token.
  */
 export const downloadsContract = c.router(
   {
@@ -58,29 +63,26 @@ export const downloadsContract = c.router(
       method: "POST",
       path: "/downloads/batches",
       body: CreateDownloadBatchSchema,
-      responses: { 201: DownloadBatchSchema, 409: ErrorSchema, 422: ErrorSchema },
-      summary: "Propose a batch of downloads (nothing starts)",
-    },
-    startBatch: {
-      method: "POST",
-      path: "/downloads/batches/:id/start",
-      pathParams: batchParams,
-      body: StartDownloadBatchSchema,
       responses: {
-        200: DownloadBatchSchema,
-        404: ErrorSchema,
+        201: DownloadBatchSchema,
+        401: ErrorSchema,
         409: ErrorSchema,
         422: ErrorSchema,
       },
-      summary: "Start a proposed batch, or only the selected items",
+      summary: "Propose a batch of downloads for approval (nothing starts)",
     },
     cancelBatch: {
       method: "POST",
       path: "/downloads/batches/:id/cancel",
       pathParams: batchParams,
       body: EmptyBodySchema,
-      responses: { 200: DownloadBatchSchema, 404: ErrorSchema, 409: ErrorSchema },
-      summary: "Cancel every unfinished item of a batch",
+      responses: {
+        200: DownloadBatchSchema,
+        401: ErrorSchema,
+        404: ErrorSchema,
+        409: ErrorSchema,
+      },
+      summary: "Cancel every unfinished item of a batch (an undecided proposal is rejected)",
     },
     pauseItem: {
       method: "POST",

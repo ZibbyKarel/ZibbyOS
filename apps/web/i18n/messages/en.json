@@ -3795,6 +3795,7 @@
         "pr-ci-rerun": "PR CI rerun",
         "goal-message": "Goal message",
         "goal-decision": "Goal decision",
+        "download-batch": "Downloads",
         "chat": "Chat"
       },
       "columns": {

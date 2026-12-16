@@ -358,6 +358,14 @@ describe("ChatWidgetSchema", () => {
     );
   });
 
+  it("accepts a downloads widget with and without a batch", () => {
+    expect(ChatWidgetSchema.safeParse({ kind: "downloads" }).success).toBe(true);
+    expect(ChatWidgetSchema.safeParse({ kind: "downloads", batchId: "dl_1_ab" }).success).toBe(
+      true,
+    );
+    expect(ChatWidgetSchema.safeParse({ kind: "downloads", batchId: "../x" }).success).toBe(false);
+  });
+
   it("rejects an unknown kind and an oversized limit", () => {
     expect(ChatWidgetSchema.safeParse({ kind: "budget" }).success).toBe(false);
     expect(ChatWidgetSchema.safeParse({ kind: "runs", limit: 99 }).success).toBe(false);

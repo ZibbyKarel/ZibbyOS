@@ -3795,6 +3795,7 @@
         "pr-ci-rerun": "Opakování CI u PR",
         "goal-message": "Zpráva k cíli",
         "goal-decision": "Rozhodnutí o cíli",
+        "download-batch": "Stahování",
         "chat": "Chat"
       },
       "columns": {

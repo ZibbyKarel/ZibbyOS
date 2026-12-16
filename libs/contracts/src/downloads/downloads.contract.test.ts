@@ -1,19 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { appContract } from "../app.contract";
+import { ApprovalRunKindSchema } from "../approvals/approval.schema";
 import { SystemConfigSchema } from "../system/system.schema";
 import {
   CreateDownloadBatchSchema,
   DownloadDirSchema,
   DownloadIdSchema,
   MAX_BATCH_ITEMS,
-  StartDownloadBatchSchema,
 } from "./download.schema";
 import { downloadsContract } from "./downloads.contract";
 
 describe("downloads contract", () => {
   it("is mounted on the app contract under /api", () => {
-    expect(appContract.downloads.startBatch.path).toBe("/api/downloads/batches/:id/start");
-    expect(downloadsContract.createBatch.method).toBe("POST");
+    expect(appContract.downloads.createBatch.path).toBe("/api/downloads/batches");
+  });
+
+  it("has no start route: approving is the only way to start", () => {
+    expect(Object.keys(downloadsContract).filter((k) => /start|approve/i.test(k))).toEqual([]);
+    const body = appContract.approvals.approveApproval.body;
+    const parsed = body.parse({ selectedItemIds: ["1"], destination: "~/Movies" });
+    expect(parsed).toEqual({ selectedItemIds: ["1"], destination: "~/Movies" });
+    expect(body.safeParse({ selectedItemIds: [] }).success).toBe(false);
+    expect(body.safeParse({ destination: "../x" }).success).toBe(false);
+    expect(ApprovalRunKindSchema.safeParse("download-batch").success).toBe(true);
   });
 
   it("refuses ids that could leave the data folder", () => {
@@ -30,8 +39,6 @@ describe("downloads contract", () => {
     );
     expect(CreateDownloadBatchSchema.safeParse({ urls: [] }).success).toBe(false);
     expect(CreateDownloadBatchSchema.safeParse({ urls: urls(1), start: true }).success).toBe(false);
-    expect(StartDownloadBatchSchema.safeParse({}).success).toBe(true);
-    expect(StartDownloadBatchSchema.safeParse({ itemIds: [] }).success).toBe(false);
   });
 
   it("takes only absolute or home-relative folders", () => {

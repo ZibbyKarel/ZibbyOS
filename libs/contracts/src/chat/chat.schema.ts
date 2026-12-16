@@ -12,6 +12,7 @@ import { ApprovalStatusSchema } from "../approvals/approval.schema";
 import { IntendedActionSchema } from "../gates/gate.schema";
 import { CanvasIdSchema } from "../canvas/canvas.schema";
 import { CompanyIdSchema } from "../companies/company.schema";
+import { DownloadIdSchema } from "../downloads/download.schema";
 import { ProjectIdSchema } from "../projects/project.schema";
 import { SkillIdSchema } from "../skills/skill.schema";
 import { TeamIdSchema } from "../teams/team.schema";
@@ -83,6 +84,7 @@ export const CHAT_WIDGET_KINDS = [
   "pr-replies",
   "canvas",
   "web",
+  "downloads",
 ] as const;
 export const ChatWidgetKindSchema = z.enum(CHAT_WIDGET_KINDS);
 export type ChatWidgetKind = z.infer<typeof ChatWidgetKindSchema>;
@@ -176,6 +178,15 @@ export const ChatWidgetSchema = z.discriminatedUnion("kind", [
    * absent = the card offers a project select.
    */
   z.object({ kind: z.literal("todo"), ...widgetList }),
+  /**
+   * File downloads: one batch (selection, folder and approve while it is a proposal, progress after
+   * that), or without `batchId` the recent ones. Dropped by `propose_downloads`.
+   */
+  z.object({
+    kind: z.literal("downloads"),
+    batchId: DownloadIdSchema.optional(),
+    ...widgetBase,
+  }),
   /**
    * Replies ZIBBY proposes on a PR's review threads. The one widget that carries data, not
    * only a reference: the drafts ARE the proposal. The threads themselves load live; the

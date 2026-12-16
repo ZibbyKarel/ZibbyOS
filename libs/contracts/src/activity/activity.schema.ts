@@ -100,6 +100,8 @@ export const ActivityKindSchema = z.enum([
   // N5a: an approved machine action was executed (or failed) — the gate's
   // act-then-report line; the proposal itself rides approval-requested.
   "machine-action",
+  // A download batch was started after the operator's approval, or could not be. Rides `runRef` = batch id.
+  "download-batch",
   // M8 (hardening). A task's dispatch exhausted its retry budget and was dead-lettered —
   // surfaced in the briefing's needs-you so a repeatedly-failing task never fails silently.
   "task-dead-lettered",

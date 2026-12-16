@@ -2,17 +2,17 @@ import { z } from "zod";
 import { IsoDateTimeSchema } from "../common.schema";
 
 /** Most links one batch may hold. */
-export const MAX_BATCH_ITEMS = 100;
+export const MAX_BATCH_ITEMS = 50;
 
 /** Ids are path segments and (for a batch) a file name: no dots, no separators. */
 export const DownloadIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
 export const DownloadProviderIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/);
 
 /**
- * - `proposed`: known but not started; only an explicit batch start moves it on.
+ * - `proposed`: known but not started; only the operator's approval of the batch moves it on.
  * - `queued`: waits for a slot.
  * - `resolving` / `downloading`: holds a slot.
- * - `waiting`: retries by itself at `wait.until`.
+ * - `waiting`: continues by itself at `wait.until`, or once ZIBBY is resumed (`zibby-paused`).
  * - `paused` / `needs-operator` / `failed` / `cancelled`: stays until the operator acts.
  */
 export const DownloadItemStateSchema = z.enum([
@@ -49,6 +49,16 @@ export const DownloadReasonSchema = z.enum([
   "no-space",
   "destination-denied",
   "write-failed",
+  /** ZIBBY is paused: no new transfer starts until the operator resumes it. */
+  "zibby-paused",
+  /** Why an item that never started was cancelled: the operator rejected the batch, … */
+  "rejected",
+  /** … nobody decided within {@link DOWNLOAD_APPROVAL_TTL_MS}, … */
+  "expired",
+  /** … the operator approved the batch without this item, … */
+  "not-selected",
+  /** … or the approved batch could not be started. */
+  "start-failed",
 ]);
 export type DownloadReason = z.infer<typeof DownloadReasonSchema>;
 
@@ -61,16 +71,25 @@ export const DownloadItemSchema = z.object({
   /** Size in bytes as the provider reports it; `null` = unknown. */
   size: z.number().int().nonnegative().nullable(),
   state: DownloadItemStateSchema,
-  /** When an explicit start accepted the item; `null` = still only a proposal. */
+  /** When the operator's approval accepted the item; `null` = it was never started. */
   acceptedAt: IsoDateTimeSchema.nullable(),
   receivedBytes: z.number().int().nonnegative(),
   /** Current speed, only while `downloading`. */
   bytesPerSec: z.number().int().nonnegative().nullable(),
   /** Set only while `waiting`. */
-  wait: z.object({ until: IsoDateTimeSchema, reason: DownloadReasonSchema }).nullable(),
-  /** Last problem: the cause of `failed` / `needs-operator`, or what a retry is recovering from. */
+  wait: z
+    .object({
+      /** `null` = no known end (`zibby-paused`). */
+      until: IsoDateTimeSchema.nullable(),
+      reason: DownloadReasonSchema,
+    })
+    .nullable(),
+  /**
+   * Last problem: the cause of `failed` / `needs-operator`, why a proposal was `cancelled`, or what a
+   * retry is recovering from.
+   */
   error: z.object({ reason: DownloadReasonSchema, message: z.string() }).nullable(),
-  /** Automatic retries used since the last explicit start / retry. */
+  /** Automatic retries used since the last start / retry. */
   retries: z.number().int().nonnegative(),
   /** The unfinished `.part` file this item owns. */
   partPath: z.string().nullable(),
@@ -88,11 +107,18 @@ export const DownloadBatchSchema = z.object({
   /** Absolute destination folder. */
   destination: z.string().min(1),
   createdAt: IsoDateTimeSchema,
-  /** First explicit start; `null` = the whole batch is a proposal. */
+  /** When the approved batch was started; `null` = it is a proposal (or a cancelled one). */
   startedAt: IsoDateTimeSchema.nullable(),
+  /** The `download-batch` approval deciding this batch; `null` = nothing in it could be proposed. */
+  approvalId: z.string().min(1).nullable(),
+  /** When an undecided proposal is cancelled. */
+  expiresAt: IsoDateTimeSchema.nullable(),
   items: z.array(DownloadItemSchema).min(1),
 });
 export type DownloadBatch = z.infer<typeof DownloadBatchSchema>;
+
+/** How long a proposed batch waits for the operator. */
+export const DOWNLOAD_APPROVAL_TTL_MS = 24 * 60 * 60_000;
 
 /** A folder: absolute, or `~` / `~/…`. Where it may point is checked server-side. */
 export const DownloadDirSchema = z
@@ -114,15 +140,14 @@ export const CreateDownloadBatchSchema = z
   .strict();
 export type CreateDownloadBatch = z.infer<typeof CreateDownloadBatchSchema>;
 
-export const StartDownloadBatchSchema = z
-  .object({
-    /** Absent = every proposed item; the rest stay `proposed`. */
-    itemIds: z.array(DownloadIdSchema).min(1).max(MAX_BATCH_ITEMS).optional(),
-    /** Overrides the batch folder; only before its first start. */
-    destination: DownloadDirSchema.optional(),
-  })
-  .strict();
-export type StartDownloadBatch = z.infer<typeof StartDownloadBatchSchema>;
+/** What the operator approves: part of the `approveApproval` body for a `download-batch`. */
+export const DownloadSelectionSchema = z.object({
+  /** Absent = every proposed item; the unselected ones are cancelled (`not-selected`). */
+  selectedItemIds: z.array(DownloadIdSchema).min(1).max(MAX_BATCH_ITEMS).optional(),
+  /** Absent = the proposed folder. */
+  destination: DownloadDirSchema.optional(),
+});
+export type DownloadSelection = z.infer<typeof DownloadSelectionSchema>;
 
 export const DownloadProviderInfoSchema = z.object({
   id: DownloadProviderIdSchema,

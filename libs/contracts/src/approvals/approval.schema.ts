@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IsoDateTimeSchema, RiskSchema } from "../common.schema";
+import { DownloadSelectionSchema } from "../downloads/download.schema";
 import { OperatorThreadReplySchema } from "../tasks/task.schema";
 import { DepartmentIdSchema } from "../departments/department.schema";
 
@@ -125,6 +126,11 @@ export const ApprovalRunKindSchema = z.enum([
   // rejecting or the wait deadline refuses it. No runner: the chat plugin polls the record. Never
   // auto-approved.
   "chat",
+  // A batch of file downloads waiting for the operator (runId = the batch id; `detail` lists name, size
+  // and provider per file plus the folder; the live data is `GET /api/downloads/batches/:id`). Approving
+  // starts the selected files once, rejecting or 24 h without a decision cancels the batch. Never
+  // auto-approved.
+  "download-batch",
 ]);
 export type ApprovalRunKind = z.infer<typeof ApprovalRunKindSchema>;
 
@@ -208,6 +214,10 @@ export const ApprovalSchema = z.object({
   messageText: z.string().max(4000).optional(),
   /** The thread replies the operator approved (pr-address-comments push approval). */
   replies: z.array(OperatorThreadReplySchema).max(100).optional(),
+  /** The files the operator picked (download-batch only); absent = every proposed one. */
+  selectedItemIds: DownloadSelectionSchema.shape.selectedItemIds,
+  /** The folder the operator changed the batch to (download-batch only). */
+  destination: DownloadSelectionSchema.shape.destination,
   /** Phase 4 — set when the autopilot overlay approved it (no operator click). */
   decidedBy: z.literal("autopilot").optional(),
 });

@@ -54,6 +54,9 @@ export function ChatWidgetCard({ widget, onPrompt }: ChatWidgetCardProps) {
       return <CanvasWidgetCard widget={widget} />;
     case "web":
       return <WebWidgetCard widget={widget} />;
+    // Placeholder: the downloads card is the next step of the download manager.
+    case "downloads":
+      return null;
     case "approval":
       return <ChatApprovalWidgetCard widget={widget} />;
     case "file":

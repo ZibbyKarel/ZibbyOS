@@ -88,6 +88,7 @@ export const ACTIVITY_GROUP_OF: Record<ActivityKind, ActivityGroup> = {
   // watcher discoveries (monitor-alert) rather than a new group for one kind.
   "department-scan": "integrations",
   "machine-action": "approvals",
+  "download-batch": "approvals",
   // TODO 14: the operator's review decision on an automation proposal — reads with
   // the other operator decisions.
   "proposal-decided": "approvals",
