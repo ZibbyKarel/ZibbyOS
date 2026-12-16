@@ -39,6 +39,8 @@ vi.mock("../../downloads/queries", () => ({
   useDownloadProvidersQuery: () => ({ data: PROVIDERS }),
 }));
 vi.mock("../../downloads/mutations", () => ({
+  useApproveDownloadBatchMutation: mutation(api.approve),
+  useRejectDownloadBatchMutation: mutation(api.reject),
   usePauseDownloadMutation: mutation(api.pause),
   useResumeDownloadMutation: mutation(api.resume),
   useCancelDownloadMutation: mutation(api.cancel),
@@ -47,10 +49,6 @@ vi.mock("../../downloads/mutations", () => ({
 }));
 vi.mock("../../downloads/mutations/invalidateDownloads", () => ({
   invalidateDownloads: api.invalidate,
-}));
-vi.mock("../../approvals/mutations", () => ({
-  useApproveMutation: mutation(api.approve),
-  useRejectMutation: mutation(api.reject),
 }));
 
 const show = (...batches: DownloadBatch[]) => {

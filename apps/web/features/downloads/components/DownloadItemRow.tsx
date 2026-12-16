@@ -105,7 +105,8 @@ export function DownloadItemRow({
             : []),
         ]
       : []),
-    ...(showBatch ? [batch.title] : []),
+    // A single-file batch is titled by its file, which the row already names.
+    ...(showBatch && batch.title !== item.name ? [batch.title] : []),
   ];
 
   let detail: string | null = null;

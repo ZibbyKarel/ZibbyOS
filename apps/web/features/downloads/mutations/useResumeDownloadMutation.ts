@@ -6,6 +6,8 @@ import { invalidateDownloads } from "./invalidateDownloads";
 export function useResumeDownloadMutation() {
   const queryClient = useQueryClient();
   return apiClient.downloads.resumeItem.useMutation({
+    // The caller shows the problem next to its button.
+    meta: { inlineError: true },
     // Also on an error: a 409 means the card shows a state that is no longer true.
     onSettled: () => invalidateDownloads(queryClient),
   });

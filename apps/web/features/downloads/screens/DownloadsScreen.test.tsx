@@ -27,6 +27,8 @@ vi.mock("../queries", () => ({
   useDownloadProvidersQuery: () => ({ data: PROVIDERS }),
 }));
 vi.mock("../mutations", () => ({
+  useApproveDownloadBatchMutation: mutation,
+  useRejectDownloadBatchMutation: mutation,
   usePauseDownloadMutation: mutation,
   useResumeDownloadMutation: mutation,
   useCancelDownloadMutation: mutation,
@@ -37,10 +39,6 @@ vi.mock("../mutations", () => ({
     isError: api.error !== null,
     error: api.error,
   }),
-}));
-vi.mock("../../approvals/mutations", () => ({
-  useApproveMutation: mutation,
-  useRejectMutation: mutation,
 }));
 
 beforeEach(() => {

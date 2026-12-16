@@ -14,8 +14,8 @@ import {
 } from "@zibby/design-system";
 import { apiErrorMessage } from "../../../state/apiErrorMessage";
 import { isOperatorTokenError } from "../../../state/operatorToken";
-import { useApproveMutation, useRejectMutation } from "../../approvals/mutations";
 import { formatBytes, totalSize } from "../downloads";
+import { useApproveDownloadBatchMutation, useRejectDownloadBatchMutation } from "../mutations";
 import { invalidateDownloads } from "../mutations/invalidateDownloads";
 
 export enum DownloadProposalFormTestId {
@@ -55,8 +55,8 @@ export function DownloadProposalForm({
   const tApprovals = useTranslations("approvals");
   const locale = useLocale();
   const queryClient = useQueryClient();
-  const approve = useApproveMutation();
-  const reject = useRejectMutation();
+  const approve = useApproveDownloadBatchMutation();
+  const reject = useRejectDownloadBatchMutation();
   const [unchecked, setUnchecked] = useState<ReadonlySet<string>>(new Set());
   const [destination, setDestination] = useState(batch.destination);
   const [problem, setProblem] = useState<string | null>(null);

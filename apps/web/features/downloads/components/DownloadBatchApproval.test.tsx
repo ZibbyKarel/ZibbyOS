@@ -12,9 +12,9 @@ vi.mock("../queries", () => ({
   useDownloadBatchQuery: () => ({ data: api.data, isError: false, refetch: vi.fn() }),
   useDownloadProvidersQuery: () => ({ data: [] }),
 }));
-vi.mock("../../approvals/mutations", () => ({
-  useApproveMutation: mutation,
-  useRejectMutation: mutation,
+vi.mock("../mutations", () => ({
+  useApproveDownloadBatchMutation: mutation,
+  useRejectDownloadBatchMutation: mutation,
 }));
 
 beforeEach(() => {
