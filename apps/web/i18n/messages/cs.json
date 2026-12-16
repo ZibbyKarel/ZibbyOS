@@ -1974,7 +1974,14 @@
         "roadmapHint": "Znovu importuje roadmapy auto-sync projektů a kontroluje mergnutá PR.",
         "goalEngine": "Cíle",
         "goalEngineHint": "Jak často ZIBBY projde cíle a naplánuje ty, na které přišla řada."
-      }
+      },
+      "maxDownloads": "Max. souběžných stahování",
+      "maxDownloadsHint": "Kolik souborů se smí stahovat najednou, přes všechny poskytovatele. Vlastní limit poskytovatele může být nižší.",
+      "providerLimits": "Bez účtu: {providerLimits}.",
+      "providerLimit": "{name} {count}",
+      "downloadDir": "Výchozí složka pro stahování",
+      "downloadDirHint": "Absolutní cesta nebo ~/… Jde změnit u každého návrhu.",
+      "downloadDirInvalid": "Složka musí začínat / nebo ~/."
     },
     "statusPanels": {
       "versionTitle": "Verze a aktualizace",

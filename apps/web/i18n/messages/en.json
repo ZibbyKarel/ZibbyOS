@@ -1974,7 +1974,14 @@
         "roadmapHint": "Re-imports roadmaps of auto-sync projects and checks merged PRs.",
         "goalEngine": "Goals",
         "goalEngineHint": "How often ZIBBY walks the goals and plans the ones that are due."
-      }
+      },
+      "maxDownloads": "Max simultaneous downloads",
+      "maxDownloadsHint": "How many files may download at once, over all providers. A provider's own limit may be lower.",
+      "providerLimits": "Without an account: {providerLimits}.",
+      "providerLimit": "{name} {count}",
+      "downloadDir": "Default download folder",
+      "downloadDirHint": "An absolute path or ~/… You can change it for each proposal.",
+      "downloadDirInvalid": "The folder must start with / or ~/."
     },
     "statusPanels": {
       "versionTitle": "Version & updates",
