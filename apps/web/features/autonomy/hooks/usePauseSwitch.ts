@@ -1,6 +1,6 @@
 "use client";
 
-import type { AutonomyAutomation, AutonomyMode } from "@zibby/contracts";
+import type { AutonomyAutomation } from "@zibby/contracts";
 import { useState } from "react";
 import { isOperatorTokenError } from "../../../state/operatorToken";
 import { EMPTY_AUTOMATION } from "../autonomy";
@@ -18,12 +18,10 @@ export function usePauseSwitch() {
   const set = useSetAutonomyMutation();
   const [error, setError] = useState<PauseError>(null);
   const paused = data?.paused ?? false;
-  const mode: AutonomyMode = data?.mode ?? "manual";
   const automation: AutonomyAutomation = data?.automation ?? EMPTY_AUTOMATION;
 
   return {
     paused,
-    mode,
     automation,
     pendingApprovals: data?.pendingApprovals ?? 0,
     /** Lift the pause: always sends `paused: false`, so a retry after the state changed never re-pauses. */
@@ -33,6 +31,11 @@ export function usePauseSwitch() {
         { body: { paused: false } },
         { onError: (e) => setError(isOperatorTokenError(e) ? "token" : "failed") },
       );
+    },
+    /** Pause: tokenless. */
+    pause: () => {
+      setError(null);
+      set.mutate({ body: { paused: true } }, { onError: () => setError("failed") });
     },
     pending: set.isPending,
     error,

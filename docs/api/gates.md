@@ -10,7 +10,7 @@ department tier default, no department-tagged rules, no agent `gates` / `require
 operator rules. Approval flows that are not an agent intent follow their table row too: a goal's `message` the
 `autoCommunicate` capability, `propose` `autoDecideGoals`, a Jira issue `jiraIssue`, a proposed
 agent `newAgent`; none has a second, hidden gate. What always waits for the operator
-without a row is listed in `docs/api/autopilot.md` ("Outside the table"). The evaluation of any intent is: the floor at the run's place, the strictest
+without a row is listed in `docs/api/autonomy.md` ("Outside the table"). The evaluation of any intent is: the floor at the run's place, the strictest
 matching rule wins, no match fails closed to `ask`.
 
 ## The rules (computed, read-only)
@@ -22,7 +22,7 @@ GET    /api/gate-rules           list every rule (all flagged `system: true`), a
 There is no create/update/delete: the list is computed on every read by
 `GateRulesStorageService.list(at?)` from the autonomy actions and nothing is stored.
 `gate-rules.json` is **no longer read at runtime**; only the autonomy service's one-shot
-migration reads it, once, when `autonomy-actions.json` is missing (`docs/api/autopilot.md`).
+migration reads it, once, when `autonomy-actions.json` is missing (`docs/api/autonomy.md`).
 A leftover file (it may hold the old operator rules) is ignored; remove it by hand if you like.
 A rule (`GlobalGateRule`) is `id`, an optional `name`/`desc`, `match`, `decision`, `resolve` and
 the `system` flag.
@@ -34,7 +34,7 @@ the `system` flag.
   `manual` → `deny`, `semi` → `ask` (human), `auto` → `allow`. `notify` is no longer
   produced. In runs, `allow` and `notify` behave the same: both proceed, and both record a
   `gate-decision` when a rule fired. The stored `SYSTEM_RULES.decision` is only the fallback
-  when no `AutonomyService` is injected (bare unit tests). See `docs/api/autopilot.md`
+  when no `AutonomyService` is injected (bare unit tests). See `docs/api/autonomy.md`
   (_Autonomy actions_) for the actions, the resolution and the raise check.
 - **Push branches.** Each `pushBranches` entry compiles to one more floor rule,
   `floor-git.push.branch-<branch>` with every character outside `[a-zA-Z0-9._-]` turned
@@ -145,7 +145,7 @@ project, companyId?)` builds the place for the callers:
   `jira create` raise `jira.create_issue`. A raw `curl -X POST|DELETE` is not caught.
 - **No overlay.** No capability cell, mode or pause changes a decision: `push`, `githubWrite` and
   the other action rows decide, and a `pushBranches` entry only tightens. (ZIBBY approving its own
-  parked approval is a separate rule, `autoApproves`, see `docs/api/autopilot.md`.)
+  parked approval is a separate rule, `autoApproves`, see `docs/api/autonomy.md`.)
 
 **Removed layers.** Agents carry no `gates`, `requires_approval` or `gateRuleIds` (old agent
 files that still have them load fine: the keys are ignored and dropped on the next write;
@@ -223,7 +223,7 @@ If no rule in any bucket matches → fail closed to `ask` (`resolve: human`).
 
 - No rule matches → `ask` (`resolve: human`), never `allow`.
 - An unreadable `autonomy-actions.json` makes every action `manual` (deny), see
-  `docs/api/autopilot.md`.
+  `docs/api/autonomy.md`.
 - A floor lookup that throws makes `evaluateAt` reject; every runner then fails safe to a deny.
 
 ### Evaluation

@@ -15,7 +15,6 @@ import {
   type AutonomyActor,
   type AutonomyAutomation,
   type AutonomyLocation,
-  type AutonomyMode,
   type AutonomyScope,
   type AutonomyScopeKey,
   type AutonomyState,
@@ -36,7 +35,7 @@ import { TeamsStorageService } from "../teams/teams.storage.service";
 
 /**
  * The capabilities `isOn` looks at. `autoDecideGoals` and `initiative` have no outbound class, so
- * a goals- or initiative-only `auto` cell does not count (the mode cap still applies).
+ * a goals- or initiative-only `auto` cell does not count (pause still applies).
  */
 const OVERLAY_KEYS = AUTOMATION_KEYS.filter((k) => k !== "autoDecideGoals" && k !== "initiative");
 
@@ -192,7 +191,7 @@ export function automationRaises(
   const places = placesOf(prev, next);
   if (!places) return true;
   return places.some((at) => {
-    // Cells, not effective levels: the mode cap must not hide a raise of the stored table.
+    // Cells, not effective levels: a pause must not hide a raise of the stored table.
     const before = resolveAutonomyCells({ automation: prev }, at);
     const after = resolveAutonomyCells({ automation: next }, at);
     return AUTOMATION_KEYS.some(
@@ -269,7 +268,6 @@ export function actionPlace(
 /** A `set` change; omitted keeps the stored value, a present `actions` replaces the whole tree. */
 export interface AutonomyChange {
   paused?: boolean;
-  mode?: AutonomyMode;
   automation?: AutonomyAutomation;
   actions?: AutonomyActions;
 }
@@ -279,13 +277,13 @@ export interface AutonomyChange {
  * boot and cached, because the gate evaluator asks synchronously on every intent.
  * ponytail: a hand edit of the file applies on the next restart; the API is the way to switch.
  *
- * It holds the mode, pause and capability table (what ZIBBY picks up and, at `auto`, may approve
+ * It holds the pause and capability table (what ZIBBY picks up and, at `auto`, may approve
  * itself: `GateEvaluatorService.autoApproves`) and records the switch. It never changes a gate
  * decision: the gate is the autonomy action table only.
  */
 @Injectable()
 export class AutonomyService implements OnModuleInit {
-  private state: AutonomyState = { paused: false, mode: "manual" };
+  private state: AutonomyState = { paused: false };
   /** `autonomy-actions.json`, kept apart from {@link state} so `autopilot.json` keeps its shape. */
   private actionTree: AutonomyActions = emptyActions();
   private readonly log = new Logger(AutonomyService.name);
@@ -308,13 +306,13 @@ export class AutonomyService implements OnModuleInit {
     const parsed =
       raw === null || raw instanceof Error ? null : AutonomyStateSchema.safeParse(safeJson(raw));
     if (raw === null) {
-      this.state = { paused: false, mode: "manual" };
+      this.state = { paused: false };
     } else if (parsed?.success) {
       this.state = parsed.data;
     } else {
       // Fail closed: a pause state that can't be read is a pause (resuming rewrites the file).
       this.log.error(`${FILE} is unreadable or invalid: ZIBBY starts paused until resumed`);
-      this.state = { paused: true, mode: "manual" };
+      this.state = { paused: true };
     }
     this.actionTree = await this.loadActions();
   }
@@ -395,10 +393,10 @@ export class AutonomyService implements OnModuleInit {
     return actionPlace(project, team.companyId);
   }
 
-  /** Whether the mode is `auto`, nothing is paused and some cell is `auto`: ZIBBY can act on its own anywhere. */
+  /** Whether nothing is paused and some cell is `auto`: ZIBBY can act on its own anywhere. */
   isOn(): boolean {
     const a = this.state.automation;
-    if (this.state.paused || this.state.mode !== "auto" || !a) return false;
+    if (this.state.paused || !a) return false;
     return [
       ...Object.values(a.companies),
       ...Object.values(a.teams),
@@ -409,11 +407,6 @@ export class AutonomyService implements OnModuleInit {
   /** {@link scope} at any node of the tree — for an action that has no location of its own. */
   scopeAnywhere(): AutonomyScope {
     return this.scope(nodesOf(this.state.automation));
-  }
-
-  /** ZIBBY's mode, the TopBar switch (manual is the master off). */
-  mode(): AutonomyMode {
-    return this.state.mode;
   }
 
   isPaused(): boolean {
@@ -454,7 +447,7 @@ export class AutonomyService implements OnModuleInit {
 
   /**
    * The highest effective level of every capability at any node of the table, for work that has
-   * no place of its own (a goal without a project). Mode-capped like {@link levelsAt}.
+   * no place of its own (a goal without a project). Resolved like {@link levelsAt}.
    */
   levelsAnywhere(): ReturnType<typeof resolveAutonomyLevels> {
     const out = resolveAutonomyLevels(this.state, {});
@@ -478,8 +471,8 @@ export class AutonomyService implements OnModuleInit {
   }
 
   /**
-   * Switch pause / mode / table. Authorization is the caller's: only the operator-token route
-   * may raise the mode or a cell. A no-op (no file write) only when nothing changed.
+   * Switch pause / table. Authorization is the caller's: only the operator-token route
+   * may raise a cell. A no-op (no file write) only when nothing changed.
    * On/off is never pushed to Slack.
    */
   /** The stored tree, for the controller's raise check. */
@@ -514,11 +507,9 @@ export class AutonomyService implements OnModuleInit {
   private async apply(change: AutonomyChange, by: AutonomyActor): Promise<AutonomyStatus> {
     // Omitted keeps the stored value; a present `actions` replaces the whole tree.
     const paused = change.paused ?? this.state.paused;
-    const mode = change.mode ?? this.state.mode;
     const nextAutomation = change.automation ?? this.state.automation;
     const stateChanged =
       paused !== this.state.paused ||
-      mode !== this.state.mode ||
       JSON.stringify(nextAutomation) !== JSON.stringify(this.state.automation);
     const actionDiff = change.actions ? actionChanges(this.actionTree, change.actions) : [];
     if (!stateChanged && !actionDiff.length) return this.status();
@@ -534,7 +525,6 @@ export class AutonomyService implements OnModuleInit {
     if (stateChanged) {
       const next: AutonomyState = {
         paused,
-        mode,
         since: new Date().toISOString(),
         by,
         ...(nextAutomation ? { automation: nextAutomation } : {}),
@@ -555,7 +545,7 @@ export class AutonomyService implements OnModuleInit {
         ? `autonomy actions changed (${by})${actionsNote}`
         : paused
           ? `ZIBBY paused (${by}) — nothing new starts or is sent${actionsNote}`
-          : `autonomy changed (${by}; mode: ${mode}; auto: ${auto.length ? auto.join(", ") : "none"}${actionsNote}) — ${status.pendingApprovals} approvals still pending, not auto-decided`,
+          : `autonomy changed (${by}; auto: ${auto.length ? auto.join(", ") : "none"}${actionsNote}) — ${status.pendingApprovals} approvals still pending, not auto-decided`,
       refs: { status: paused ? "paused" : "running", decision: by },
     });
     return status;

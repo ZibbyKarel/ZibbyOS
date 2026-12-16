@@ -180,7 +180,6 @@ describe("PrAutomationService (todo-16)", () => {
       await svc.onModuleInit();
       await svc.set(
         {
-          mode: "auto",
           automation: {
             companies: {},
             teams,

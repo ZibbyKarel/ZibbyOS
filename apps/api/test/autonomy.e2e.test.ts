@@ -55,7 +55,8 @@ describe("Autonomy API (e2e)", () => {
 
   it("defaults to running with nothing on, and the pending count", async () => {
     const res = await request(server()).get("/api/autopilot").expect(200);
-    expect(res.body).toMatchObject({ paused: false, mode: "manual" });
+    expect(res.body).toMatchObject({ paused: false });
+    expect(res.body).not.toHaveProperty("mode");
     expect(typeof res.body.pendingApprovals).toBe("number");
   });
 
@@ -77,9 +78,9 @@ describe("Autonomy API (e2e)", () => {
     expect((await evalComment()).decision).toBe("ask");
 
     const on = await withOperator(request(server()).put("/api/autopilot"))
-      .send({ mode: "auto", automation: AUTO_TREE })
+      .send({ automation: AUTO_TREE })
       .expect(200);
-    expect(on.body).toMatchObject({ paused: false, mode: "auto", by: "operator" });
+    expect(on.body).toMatchObject({ paused: false, by: "operator" });
     // The gate is the autonomy table only: the cell does not lift the ask.
     expect((await evalComment()).decision).toBe("ask");
     expect(JSON.parse(await fs.readFile(path.join(dir, "autopilot.json"), "utf8"))).toMatchObject({
@@ -137,14 +138,9 @@ describe("Autonomy API (e2e)", () => {
     await request(server()).put("/api/autopilot").send({ paused: true }).expect(200);
   });
 
-  it("raising the mode needs the operator token; lowering it is open", async () => {
-    await request(server()).put("/api/autopilot").send({ mode: "manual" }).expect(200);
-    await request(server()).put("/api/autopilot").send({ mode: "semi" }).expect(401);
-    expect((await request(server()).get("/api/autopilot")).body.mode).toBe("manual");
-    await withOperator(request(server()).put("/api/autopilot")).send({ mode: "auto" }).expect(200);
-    const down = await request(server()).put("/api/autopilot").send({ mode: "semi" }).expect(200);
-    expect(down.body.mode).toBe("semi");
-    await request(server()).put("/api/autopilot").send({ mode: "manual" }).expect(200);
+  it("the global mode is gone: the body rejects a `mode` key", async () => {
+    const res = await withOperator(request(server()).put("/api/autopilot")).send({ mode: "auto" });
+    expect([400, 422]).toContain(res.status);
   });
 
   it("a tokenless request cannot plant a raised tree, and the stored one stays", async () => {

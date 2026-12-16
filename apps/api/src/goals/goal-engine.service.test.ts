@@ -5,7 +5,6 @@ import {
   type ActivityRefs,
   type AutomationLevel,
   type AutonomyAutomation,
-  type AutonomyMode,
   type CreateGoalInput,
   type ScheduledTask,
   emptyGoalState,
@@ -849,23 +848,26 @@ describe("GoalEngineService", () => {
       expect((await state()).instances).toEqual({});
     });
 
-    it("mode manual (the master switch) holds a goal even where its project cell is auto", async () => {
-      let mode: AutonomyMode = "manual";
-      const automation: AutonomyAutomation = {
-        companies: {},
-        teams: {},
-        projects: { web: { autoDecideGoals: "auto" } },
-      };
+    it("a manual project cell holds a goal until the cell is raised", async () => {
+      let cell: "manual" | "auto" = "manual";
       startLevel = async (key) =>
-        resolveAutonomyLevels({ mode, automation }, key === "_" ? {} : { projectId: key })
-          .autoDecideGoals;
+        resolveAutonomyLevels(
+          {
+            automation: {
+              companies: {},
+              teams: {},
+              projects: { web: { autoDecideGoals: cell } },
+            } satisfies AutonomyAutomation,
+          },
+          key === "_" ? {} : { projectId: key },
+        ).autoDecideGoals;
       projectList = [{ id: "web" }];
       await create({ scope: { kind: "projects", projectIds: ["web"] } });
       await engine.tick(NOW);
       expect(planner.plan).not.toHaveBeenCalled();
       expect((await state()).instances.web?.held).toBe("autonomy-manual");
-      // Raising the mode lets the project cell apply.
-      mode = "auto";
+      // Raising the cell lets the goal start.
+      cell = "auto";
       await engine.tick(later(1));
       expect(planner.plan).toHaveBeenCalledTimes(1);
     });

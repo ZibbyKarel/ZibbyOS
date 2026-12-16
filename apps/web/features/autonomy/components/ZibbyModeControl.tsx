@@ -19,7 +19,6 @@ import { useTeamsQuery } from "../../teams";
 import { useZibbyLive } from "../../zibby/live/ZibbyLiveContext";
 import { formatShortcut } from "../../zibby/shortcut/shortcut";
 import { useShortcutPlatform, useZibbyShortcut } from "../../zibby/shortcut/useZibbyShortcut";
-import type { AutomationLevel } from "@zibby/contracts";
 import {
   PILL_ORB,
   buildScopes,
@@ -29,8 +28,6 @@ import {
   pillTone,
 } from "../autonomy";
 import { usePauseSwitch } from "../hooks/usePauseSwitch";
-import type { SaveResult } from "../hooks/useSaveAutomation";
-import { useSaveMode } from "../hooks/useSaveMode";
 import { ActiveCompanyControl } from "./ActiveCompanyControl";
 import { ModePopover } from "./ModePopover";
 import { ZibbyModePanel } from "./ZibbyModePanel";
@@ -39,7 +36,7 @@ export enum ZibbyModeControlTestId {
   Root = "zibby-mode-control",
 }
 
-/** Shared state of every status control: the pause switch and who deviates from the default Ručně. */
+/** Shared state of every status control: the pause switch and who deviates from the default level. */
 function useStatusUi() {
   const sw = usePauseSwitch();
   const { data: companies = [] } = useCompaniesQuery();
@@ -48,19 +45,12 @@ function useStatusUi() {
   const exceptionNames = exceptionsOf(sw.automation, buildScopes(companies, teams, projects)).map(
     (s) => s.label,
   );
-  const saveMode = useSaveMode();
-  const [autoResult, setAutoResult] = useState<SaveResult | null>(null);
-  const setLevel = async (next: AutomationLevel) => {
-    setAutoResult(await saveMode(next));
-  };
   const panel = (sheet: boolean, close: () => void) => (
     <ZibbyModePanel
-      autoResult={autoResult}
       exceptions={exceptionNames}
-      level={sw.mode}
       onNavigate={close}
+      onPause={() => sw.pause()}
       onResume={() => sw.resume()}
-      onSetLevel={(next) => void setLevel(next)}
       paused={sw.paused}
       resumeError={sw.error}
       resumePending={sw.pending}
@@ -77,10 +67,9 @@ export interface ZibbyModeControlProps {
 
 /**
  * The header's Zibby section: the orb button (opens Zibby) and the status button that opens the
- * status popover, or on the phone a bottom sheet, then the active-company segment. Zibby is always on: the pill never says it runs,
- * it names what Zibby may do on its own (Ručně / Poloautomat / Automat) or that autonomy
- * is paused. Tone: violet, amber with a speaking orb in full Automat (re-introduced by the operator
- * on 2026-11-19), grey with a sleeping orb while paused (pause wins over amber).
+ * status popover, or on the phone a bottom sheet, then the active-company segment. The pill says
+ * whether Zibby is on duty (amber glow, speaking orb) or off duty (autonomy paused: grey, sleeping orb).
+ * The levels themselves live in the autonomy table.
  */
 export function ZibbyModeControl({ variant = "section" }: ZibbyModeControlProps) {
   const t = useTranslations("autonomy");
@@ -94,7 +83,7 @@ export function ZibbyModeControl({ variant = "section" }: ZibbyModeControlProps)
   const [popoverOpen, setPopoverOpen] = useState(false);
   const compact = variant === "toolbar";
 
-  const key = pillKey(sw.paused, sw.mode);
+  const key = pillKey(sw.paused);
   // Aggregate across all chats. Approvals aren't attributable to a chat, so any pending one counts
   // as "waiting on the operator". The sessions query is always on (it is otherwise dock-only).
   const { data: sessions = [] } = useChatSessionsQuery();

@@ -3,7 +3,7 @@ import { ZibbyOrbTestId } from "@zibby/design-system";
 import { describe, expect, it, vi } from "vitest";
 import { ChatTranscript } from "./ChatTranscript";
 
-let status: { paused: boolean; mode: string } = { paused: false, mode: "auto" };
+let status: { paused: boolean } = { paused: false };
 vi.mock("../../autonomy/queries", () => ({ useAutonomyQuery: () => ({ data: status }) }));
 vi.mock("next-intl", () => ({
   useLocale: () => "en",
@@ -12,11 +12,9 @@ vi.mock("next-intl", () => ({
 
 describe("ChatTranscript message orb", () => {
   it.each([
-    [{ paused: false, mode: "auto" }, "speak"],
-    [{ paused: false, mode: "semi" }, "think"],
-    [{ paused: false, mode: "manual" }, "sleep"],
-    [{ paused: true, mode: "auto" }, "sleep"],
-  ])("shows the mode's state for %o", (next, expected) => {
+    [{ paused: false }, "speak"],
+    [{ paused: true }, "sleep"],
+  ])("shows the duty state for %o", (next, expected) => {
     status = next;
     render(<ChatTranscript thinking messages={[]} />);
     expect(screen.getByTestId(ZibbyOrbTestId.Root)).toHaveAttribute("data-state", expected);

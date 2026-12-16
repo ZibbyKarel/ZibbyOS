@@ -22,10 +22,10 @@ defaults to `manual` everywhere: the engine then does nothing. `semi` and `auto`
 "observe and report" in I1, because there is nothing to approve yet.
 
 The capability has no place of its own. The engine reads `AutonomyService.levelsAnywhere()`:
-the highest `initiative` cell anywhere in the table, capped by the mode. The root place `{}`
+the highest `initiative` cell anywhere in the table. The root place `{}`
 always resolves to `manual` (the table has no default row), so to turn it on:
 
-1. set ZIBBY's mode to `semi` or `auto`;
+1. ZIBBY is on (not paused);
 2. set `initiative` to `semi` on any company, team or project cell.
 
 Both raises need the operator token, as for every capability. Pause wins: while ZIBBY is paused

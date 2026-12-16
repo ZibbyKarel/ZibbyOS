@@ -130,7 +130,7 @@ describe("Operator channel API (e2e)", () => {
   it("an existing activity event reaches the operator DM exactly once", async () => {
     // Outbound pushes only go out while autonomy is on (f87e9ec2a).
     await withOperator(request(server()).put("/api/autopilot"))
-      .send({ paused: false, mode: "auto", automation: AUTO_TREE })
+      .send({ paused: false, automation: AUTO_TREE })
       .expect(200);
     const fake = app.get(OperatorChannelService).fake;
     const before = fake.sent.length;

@@ -1229,7 +1229,6 @@ describe("TaskOutputService", () => {
       await autonomy.set(
         {
           paused: false,
-          mode: "auto",
           // The operator's table: pushes and GitHub writes `auto` (the built-in default is semi).
           actions: {
             ...structuredClone(NO_ACTION_OVERRIDES),

@@ -527,9 +527,8 @@ The HTTP route never starts an auto run: the body schema is strict, so `{ …, a
 
 `PrAutomationService` (`apps/api/src/inbox/pr-automation.service.ts`) is a heartbeat that starts
 the two actions above on its own, per the autonomy levels `autoReview` and
-`autoAddressComments` (`./autonomy.md` — project > team > company table, no default row (unset = `manual`), capped
-by ZIBBY's mode, via `AutonomyService.automationFor`: an effective `semi` or `auto` starts the
-work; all `false` while ZIBBY is paused or in mode `manual`). It shares the roadmap heartbeat
+`autoAddressComments` (`./autonomy.md` — project > team > company table, no default row (unset = `manual`), via `AutonomyService.automationFor`: an effective `semi` or `auto` starts the
+work; all `false` while ZIBBY is paused). It shares the roadmap heartbeat
 knob `systemConfig.roadmapTickMs` (read live, `0` disables; no separate knob) and reports on
 `/api/health` as watcher `pr-automation`.
 

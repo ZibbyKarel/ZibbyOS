@@ -10,6 +10,7 @@ import {
   SetAutonomyInputSchema,
   migrateGlobalRowAutonomyState,
   migrateLegacyAutonomyState,
+  migrateModeAutonomyState,
   resolveAutonomyAutomation,
   resolveAutonomyCells,
   resolveAutonomyLevels,
@@ -22,30 +23,14 @@ const tree: AutonomyAutomation = {
 };
 
 describe("the table has no default row", () => {
-  it("a place without a cell is manual, whatever the mode", () => {
-    for (const mode of ["manual", "semi", "auto"] as const) {
-      expect(resolveAutonomyLevels({ mode, automation: tree }, {})).toEqual(NO_AUTOMATION);
-      expect(resolveAutonomyLevels({ mode, automation: tree }, { teamId: "gone" })).toEqual(
-        NO_AUTOMATION,
-      );
-    }
-  });
-
-  it("rejects a global row in the table and unknown keys", () => {
-    expect(
-      SetAutonomyInputSchema.safeParse({ automation: { global: NO_AUTOMATION } }).success,
-    ).toBe(false);
-  });
-
-  it("without a tree, cells and levels are a fresh all-manual object", () => {
-    const a = resolveAutonomyLevels({}, {});
-    expect(a).toEqual(NO_AUTOMATION);
-    expect(a).not.toBe(NO_AUTOMATION);
+  it("a place without a cell is manual", () => {
+    expect(resolveAutonomyLevels({ automation: tree }, {})).toEqual(NO_AUTOMATION);
+    expect(resolveAutonomyLevels({ automation: tree }, { teamId: "gone" })).toEqual(NO_AUTOMATION);
     expect(resolveAutonomyCells({}, {})).toEqual(NO_AUTOMATION);
   });
 });
 
-describe("effective level = the lower of the mode and the cell", () => {
+describe("effective level = the table cell", () => {
   const automation: AutonomyAutomation = {
     companies: { co: { autoReview: "auto", autoImplement: "semi", autoFixCi: "manual" } },
     teams: {},
@@ -53,51 +38,32 @@ describe("effective level = the lower of the mode and the cell", () => {
   };
   const at = { companyId: "co" };
 
-  it("mode auto: the cell applies as stored", () => {
-    expect(resolveAutonomyLevels({ mode: "auto", automation }, at)).toMatchObject({
+  it("the cell applies as stored, nothing caps it", () => {
+    expect(resolveAutonomyLevels({ automation }, at)).toMatchObject({
       autoReview: "auto",
       autoImplement: "semi",
       autoFixCi: "manual",
     });
-  });
-
-  it("mode semi caps auto cells at semi, never raises", () => {
-    expect(resolveAutonomyLevels({ mode: "semi", automation }, at)).toMatchObject({
-      autoReview: "semi",
-      autoImplement: "semi",
-      autoFixCi: "manual",
-    });
-  });
-
-  it("mode manual (or absent) is the master off, but the cells stay readable", () => {
-    expect(resolveAutonomyLevels({ mode: "manual", automation }, at)).toEqual(NO_AUTOMATION);
-    expect(resolveAutonomyLevels({ automation }, at)).toEqual(NO_AUTOMATION);
-    expect(resolveAutonomyCells({ automation }, at).autoReview).toBe("auto");
-  });
-
-  it("an unset place stays manual even in auto mode", () => {
-    expect(resolveAutonomyLevels({ mode: "auto", automation }, { companyId: "other" })).toEqual(
-      NO_AUTOMATION,
+    expect(resolveAutonomyLevels({ automation }, at)).toEqual(
+      resolveAutonomyCells({ automation }, at),
     );
   });
 
-  it("goals cells follow the same rule (no exception to the master switch)", () => {
+  it("an unset place stays manual", () => {
+    expect(resolveAutonomyLevels({ automation }, { companyId: "other" })).toEqual(NO_AUTOMATION);
+  });
+
+  it("goals cells follow the same rule", () => {
     const goals: AutonomyAutomation = {
       companies: { co: { autoDecideGoals: "semi" } },
       teams: { devrel: { autoDecideGoals: "auto" } },
       projects: { p: { autoDecideGoals: "auto" } },
     };
     const place = { companyId: "co", teamId: "devrel", projectId: "p" };
-    expect(resolveAutonomyLevels({ mode: "manual", automation: goals }, place)).toEqual(
-      NO_AUTOMATION,
+    expect(resolveAutonomyLevels({ automation: goals }, place).autoDecideGoals).toBe("auto");
+    expect(resolveAutonomyLevels({ automation: goals }, { companyId: "co" }).autoDecideGoals).toBe(
+      "semi",
     );
-    expect(resolveAutonomyLevels({ mode: "auto", automation: goals }, place).autoDecideGoals).toBe(
-      "auto",
-    );
-    expect(
-      resolveAutonomyLevels({ mode: "auto", automation: goals }, { companyId: "co" })
-        .autoDecideGoals,
-    ).toBe("semi");
   });
 });
 
@@ -113,9 +79,7 @@ describe("resolveAutonomyAutomation", () => {
   const automation: AutonomyAutomation = { companies: { co: cells }, teams: {}, projects: {} };
 
   it("is not-manual per effective level: semi and auto both start work", () => {
-    expect(
-      resolveAutonomyAutomation({ paused: false, mode: "auto", automation }, { companyId: "co" }),
-    ).toEqual({
+    expect(resolveAutonomyAutomation({ paused: false, automation }, { companyId: "co" })).toEqual({
       autoImplement: true,
       autoReview: true,
       autoAddressComments: true,
@@ -126,24 +90,18 @@ describe("resolveAutonomyAutomation", () => {
     });
   });
 
-  it("is all false while paused, the mode is manual, or there is no tree", () => {
+  it("is all false while paused or when there is no tree", () => {
     const at = { companyId: "co" };
     const none = (v: object) => Object.values(v).some(Boolean);
-    expect(none(resolveAutonomyAutomation({ paused: true, mode: "auto", automation }, at))).toBe(
-      false,
-    );
-    expect(none(resolveAutonomyAutomation({ paused: false, mode: "manual", automation }, at))).toBe(
-      false,
-    );
-    expect(none(resolveAutonomyAutomation({ paused: false, mode: "auto" }, at))).toBe(false);
+    expect(none(resolveAutonomyAutomation({ paused: true, automation }, at))).toBe(false);
+    expect(none(resolveAutonomyAutomation({ paused: false }, at))).toBe(false);
     // The pause does not touch the levels themselves.
-    expect(resolveAutonomyLevels({ mode: "auto", automation }, at).autoReview).toBe("auto");
+    expect(resolveAutonomyLevels({ automation }, at).autoReview).toBe("auto");
   });
 
   it("applies project > team > company", () => {
     const s = {
       paused: false,
-      mode: "auto" as const,
       automation: {
         companies: { shoptet: { autoReview: "auto" as const, autoFixCi: "semi" as const } },
         teams: { devrel: { autoReview: "semi" as const, autoFixCi: "auto" as const } },
@@ -169,7 +127,6 @@ describe("resolveAutonomyAutomation", () => {
     }));
     const s = {
       paused: false,
-      mode: "auto" as const,
       automation: {
         companies: {},
         teams: {
@@ -208,26 +165,19 @@ describe("cell defaults", () => {
 });
 
 describe("autonomy state + input schemas", () => {
-  it("parses a new state, defaulting mode to manual and the maps to empty", () => {
-    expect(AutonomyStateSchema.parse({ paused: false })).toEqual({
-      paused: false,
-      mode: "manual",
-    });
-    const parsed = AutonomyStateSchema.parse({ paused: true, mode: "semi", automation: {} });
-    expect(parsed.mode).toBe("semi");
+  it("parses a new state, defaulting the maps to empty", () => {
+    expect(AutonomyStateSchema.parse({ paused: false })).toEqual({ paused: false });
+    const parsed = AutonomyStateSchema.parse({ paused: true, automation: {} });
+    expect(parsed).not.toHaveProperty("mode");
     expect(parsed.automation).toEqual({ companies: {}, teams: {}, projects: {} });
   });
 
-  it("the input takes an optional mode, the status carries it", () => {
-    expect(SetAutonomyInputSchema.safeParse({ mode: "auto" }).success).toBe(true);
-    expect(SetAutonomyInputSchema.safeParse({ mode: "full" }).success).toBe(false);
+  it("the input and status no longer carry a mode", () => {
+    expect(SetAutonomyInputSchema.safeParse({ mode: "auto" }).success).toBe(false);
     expect(SetAutonomyInputSchema.safeParse({}).success).toBe(true);
     expect(AutonomyStatusSchema.safeParse({ paused: false, pendingApprovals: 0 }).success).toBe(
-      false,
+      true,
     );
-    expect(
-      AutonomyStatusSchema.safeParse({ paused: false, mode: "semi", pendingApprovals: 0 }).success,
-    ).toBe(true);
   });
 
   it("an old file without projects parses with an empty map, and stamps without projectId stay valid", () => {
@@ -244,11 +194,11 @@ describe("autonomy state + input schemas", () => {
   });
 });
 
-describe("global-row migration (table with a default row -> mode)", () => {
+describe("global-row migration (table with a default row -> mode -> pause/clamp)", () => {
   const row = (level: "manual" | "semi" | "auto") =>
     Object.fromEntries(AUTOMATION_KEYS.map((k) => [k, level]));
 
-  it("the live file: a uniform semi row becomes mode semi, the three maps stay intact", () => {
+  it("the live file: a uniform semi row clamps every auto cell to semi, nothing is raised", () => {
     const live = {
       paused: false,
       since: "2026-11-30T12:25:32.279Z",
@@ -283,37 +233,72 @@ describe("global-row migration (table with a default row -> mode)", () => {
       },
     };
     const parsed = AutonomyStateSchema.parse(live);
-    expect(parsed.mode).toBe("semi");
+    expect(parsed).not.toHaveProperty("mode");
     expect(parsed.paused).toBe(false);
     expect(parsed.since).toBe("2026-11-30T12:25:32.279Z");
     expect(parsed.by).toBe("operator");
     expect(parsed.automation).not.toHaveProperty("global");
     expect(parsed.automation).toEqual({
       companies: live.automation.companies,
-      teams: live.automation.teams,
-      projects: live.automation.projects,
+      teams: {
+        devrel: {
+          autoReview: "semi",
+          autoAddressComments: "semi",
+          autoCommunicate: "manual",
+          autoFixCi: "semi",
+        },
+      },
+      projects: {
+        publishing: {
+          autoReview: "semi",
+          autoAddressComments: "semi",
+          autoCommunicate: "semi",
+          autoFixCi: "semi",
+          autoDecideGoals: "semi",
+        },
+      },
     });
   });
 
-  it("a uniform auto / manual row becomes that mode", () => {
-    for (const level of ["auto", "manual"] as const) {
-      const parsed = AutonomyStateSchema.parse({
-        paused: false,
-        automation: { global: row(level), companies: {}, teams: {} },
-      });
-      expect(parsed.mode).toBe(level);
-    }
+  it("a uniform auto row keeps the cells; a manual row pauses, cells untouched", () => {
+    const cells = { companies: { co: { autoReview: "auto" } }, teams: {}, projects: {} };
+    const auto = AutonomyStateSchema.parse({
+      paused: false,
+      automation: { global: row("auto"), ...cells },
+    });
+    expect(auto.paused).toBe(false);
+    expect(auto.automation).toEqual(cells);
+    const manual = AutonomyStateSchema.parse({
+      paused: false,
+      automation: { global: row("manual"), ...cells },
+    });
+    expect(manual.paused).toBe(true);
+    expect(manual.automation).toEqual(cells);
   });
 
   it("a mixed row becomes its lowest level, so nothing gains autonomy", () => {
     const mixed = { ...row("auto"), autoFixCi: "semi", autoDecideGoals: "manual" };
-    expect(AutonomyStateSchema.parse({ paused: false, automation: { global: mixed } }).mode).toBe(
-      "manual",
-    );
+    expect(
+      migrateGlobalRowAutonomyState({ paused: false, automation: { global: mixed } }),
+    ).toMatchObject({
+      mode: "manual",
+    });
     const semiAuto = { ...row("auto"), autoFixCi: "semi" };
     expect(
-      AutonomyStateSchema.parse({ paused: false, automation: { global: semiAuto } }).mode,
-    ).toBe("semi");
+      migrateGlobalRowAutonomyState({ paused: false, automation: { global: semiAuto } }),
+    ).toMatchObject({
+      mode: "semi",
+    });
+    // Through the whole chain: the lowest-level row clamps an auto cell, never raises a semi one.
+    const parsed = AutonomyStateSchema.parse({
+      paused: false,
+      automation: {
+        global: semiAuto,
+        companies: { co: { autoReview: "auto", autoImplement: "semi" } },
+      },
+    });
+    expect(parsed.paused).toBe(false);
+    expect(parsed.automation?.companies.co).toEqual({ autoReview: "semi", autoImplement: "semi" });
   });
 
   it("an existing mode wins; the row is only dropped", () => {
@@ -322,7 +307,8 @@ describe("global-row migration (table with a default row -> mode)", () => {
       mode: "auto",
       automation: { global: row("manual"), companies: {}, teams: {} },
     });
-    expect(parsed.mode).toBe("auto");
+    expect(parsed.paused).toBe(false);
+    expect(parsed).not.toHaveProperty("mode");
     expect(parsed.automation).not.toHaveProperty("global");
   });
 
@@ -346,16 +332,15 @@ describe("legacy (level off|full) migration", () => {
     teams: {},
   });
 
-  it("level full: true -> auto, false -> manual; the old row becomes the (lowest) mode", () => {
+  it("level full: true -> auto, false -> manual; the old row (lowest level) pauses", () => {
     const s = AutonomyStateSchema.parse({ level: "full", automation: legacyTree(true) });
-    expect(s.paused).toBe(false);
     expect(s.automation).not.toHaveProperty("global");
     expect(s.automation?.companies).toEqual({ shoptet: { autoReview: "manual" } });
-    // The row mixed auto and manual: lowest = manual.
-    expect(s.mode).toBe("manual");
+    // The row mixed auto and manual: lowest = manual, which pauses.
+    expect(s.paused).toBe(true);
   });
 
-  it("level full with an all-true row is mode auto; level off with an all-true row is mode semi", () => {
+  it("level full with an all-true row keeps auto; level off with an all-true row stays semi", () => {
     const allTrue = {
       autoReview: true,
       autoAddressComments: true,
@@ -366,10 +351,10 @@ describe("legacy (level off|full) migration", () => {
     };
     const body = { global: allTrue, companies: { co: { autoReview: true } }, teams: {} };
     const full = AutonomyStateSchema.parse({ level: "full", automation: body });
-    expect(full.mode).toBe("auto");
+    expect(full.paused).toBe(false);
     expect(full.automation?.companies).toEqual({ co: { autoReview: "auto" } });
     const off = AutonomyStateSchema.parse({ level: "off", automation: body });
-    expect(off.mode).toBe("semi");
+    expect(off.paused).toBe(false);
     expect(off.automation?.companies).toEqual({ co: { autoReview: "semi" } });
   });
 
@@ -387,12 +372,12 @@ describe("legacy (level off|full) migration", () => {
         scope: { reviews: true, comments: true, communication: true },
         automation: { global, companies: {}, teams: {} },
       });
-    // communication true joins an otherwise all-true row, so the mode is uniform.
-    expect(mk("full").mode).toBe("auto");
-    expect(mk("off").mode).toBe("semi");
+    // communication true joins an otherwise all-true row, so the row is uniform: nothing pauses.
+    expect(mk("full").paused).toBe(false);
+    expect(mk("off").paused).toBe(false);
   });
 
-  it("keeps since/by, and a legacy state without a tree has no tree and mode manual", () => {
+  it("keeps since/by, and a legacy state without a tree has no tree", () => {
     const s = AutonomyStateSchema.parse({
       level: "full",
       scope: { reviews: true, comments: true, communication: true },
@@ -401,7 +386,6 @@ describe("legacy (level off|full) migration", () => {
     });
     expect(s).toEqual({
       paused: false,
-      mode: "manual",
       since: "2026-01-01T00:00:00.000Z",
       by: "operator",
     });
@@ -412,5 +396,54 @@ describe("legacy (level off|full) migration", () => {
     const fresh = { paused: true };
     expect(migrateLegacyAutonomyState(fresh)).toBe(fresh);
     expect(migrateLegacyAutonomyState("garbage")).toBe("garbage");
+  });
+});
+
+describe("mode migration (the old global cap -> pause/clamp, never raises)", () => {
+  const live =
+    '{"paused":false,"mode":"auto","since":"2026-12-16T12:40:46.773Z","by":"operator","automation":{"companies":{"zibby-corp":{"autoReview":"semi"}},"teams":{},"projects":{"publishing":{"autoReview":"auto","initiative":"semi"}}}}';
+  const cells = {
+    companies: { co: { autoReview: "auto", autoImplement: "semi" } },
+    teams: { t: { autoFixCi: "auto" } },
+    projects: { p: { initiative: "auto", autoReview: "manual" } },
+  };
+
+  it("the live file comes out identical minus mode", () => {
+    const { mode, ...rest } = JSON.parse(live);
+    expect(mode).toBe("auto");
+    expect(AutonomyStateSchema.parse(JSON.parse(live))).toEqual(rest);
+  });
+
+  it("no mode key: unchanged", () => {
+    const fresh = { paused: false, automation: cells };
+    expect(migrateModeAutonomyState(fresh)).toBe(fresh);
+    expect(migrateModeAutonomyState("garbage")).toBe("garbage");
+  });
+
+  it("auto: just drops the key", () => {
+    const s = AutonomyStateSchema.parse({ paused: false, mode: "auto", automation: cells });
+    expect(s.paused).toBe(false);
+    expect(s).not.toHaveProperty("mode");
+    expect(s.automation).toEqual(cells);
+  });
+
+  it("semi: clamps every auto cell to semi, leaves the rest, drops the key", () => {
+    const s = AutonomyStateSchema.parse({ paused: false, mode: "semi", automation: cells });
+    expect(s.paused).toBe(false);
+    expect(s).not.toHaveProperty("mode");
+    expect(s.automation).toEqual({
+      companies: { co: { autoReview: "semi", autoImplement: "semi" } },
+      teams: { t: { autoFixCi: "semi" } },
+      projects: { p: { initiative: "semi", autoReview: "manual" } },
+    });
+  });
+
+  it("manual or an unknown value: pauses, cells untouched, key dropped", () => {
+    for (const mode of ["manual", "bogus"]) {
+      const s = AutonomyStateSchema.parse({ paused: false, mode, automation: cells });
+      expect(s.paused).toBe(true);
+      expect(s).not.toHaveProperty("mode");
+      expect(s.automation).toEqual(cells);
+    }
   });
 });

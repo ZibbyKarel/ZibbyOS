@@ -116,7 +116,7 @@ it), `semi` / Poloautomat (ZIBBY prepares, the outcome waits for approval) or `a
 (ZIBBY also approves its own parked outcome for that capability, when the autonomy table allows
 the underlying action). No capability level changes a gate decision; never-rules and merge are not affected. Raising a level or resuming ZIBBY needs the
 operator token; anyone in the operator chat can **pause** it, which stops everything new. See
-`docs/api/autopilot.md`.
+`docs/api/autonomy.md`.
 
 ---
 

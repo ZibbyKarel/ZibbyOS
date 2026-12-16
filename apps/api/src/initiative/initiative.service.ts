@@ -42,7 +42,7 @@ interface Target extends PackagePin {
 
 /**
  * Initiative engine, phase I1 — a READ-ONLY watchlist (Observe → Record → Brief). No LLM, no
- * action, no proposal. Each tick: the `initiative` level (highest cell anywhere, mode-capped; any
+ * action, no proposal. Each tick: the `initiative` level (highest cell anywhere; any
  * error = manual) → pause → the operator's `watchlist` note → per enabled, due item within the
  * daily curiosity budget: reserve a ledger line, query OSV, write one raw note per new finding
  * (Tier 1) and one `initiative-finding` activity entry; findings at/above the item's
@@ -98,7 +98,7 @@ export class InitiativeService extends TickingWatcherBase implements OnModuleIni
       : h;
   }
 
-  /** The effective `initiative` level: the highest cell anywhere (mode-capped). Errors → manual. */
+  /** The effective `initiative` level: the highest cell anywhere. Errors → manual. */
   level(): AutomationLevel {
     try {
       return AutomationLevelSchema.parse(this.autonomy.levelsAnywhere().initiative);

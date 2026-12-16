@@ -4,34 +4,29 @@ import {
   Button,
   Row,
   Stack,
-  StepSlider,
   TextInputField,
+  ToggleField,
   Typography,
   ZibbyOrb,
   ZibbyStatusLink,
   ZibbyStatusMenu,
 } from "@zibby/design-system";
-import type { AutomationLevel } from "@zibby/contracts";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { EngineFamilyMenu } from "../../ai-providers/components/EngineFamilyMenu";
 import type { PauseError } from "../hooks/usePauseSwitch";
-import type { SaveResult } from "../hooks/useSaveAutomation";
 import { saveOperatorToken } from "../hooks/useHasOperatorToken";
-import { LEVEL_ORB, PILL_ORB, pillKey, pillTone } from "../autonomy";
+import { PILL_ORB, pillKey, pillTone } from "../autonomy";
 
 export enum ZibbyModePanelTestId {
   Levels = "zibby-mode-panel-levels",
-  AutoError = "zibby-mode-panel-auto-error",
   TokenInput = "zibby-mode-panel-token-input",
   TokenSave = "zibby-mode-panel-token-save",
-  Resume = "zibby-mode-panel-resume",
+  Duty = "zibby-mode-panel-duty",
   ResumeError = "zibby-mode-panel-resume-error",
 }
-
-const LEVELS = ["manual", "semi", "auto"] as const;
 
 export const AUTONOMY_HREF = "/governance/autonomy";
 
@@ -39,12 +34,8 @@ export interface ZibbyModePanelProps {
   paused: boolean;
   /** Names of the companies/teams that override something; empty = "no exceptions". */
   exceptions: string[];
-  /** ZIBBY's mode. */
-  level: AutomationLevel;
-  /** Switch ZIBBY to this mode. */
-  onSetLevel: (level: AutomationLevel) => void;
-  /** Last result of that save; `locked` = raising needs the operator token. */
-  autoResult: SaveResult | null;
+  /** Put Zibby off duty (pause, tokenless). */
+  onPause: () => void;
   /** Lift the autonomy pause (needs the operator token: a 401 comes back as `resumeError: "token"`). */
   onResume: () => void;
   resumeError: PauseError;
@@ -55,13 +46,11 @@ export interface ZibbyModePanelProps {
   sheet?: boolean;
 }
 
-/** Body of the status popover (desktop) and bottom sheet (phone): status, the autonomy slider, links. */
+/** Body of the status popover (desktop) and bottom sheet (phone): status, the on/off duty toggle, links. */
 export function ZibbyModePanel({
   paused,
   exceptions,
-  level,
-  onSetLevel,
-  autoResult,
+  onPause,
   onNavigate,
   onResume,
   resumeError,
@@ -74,13 +63,8 @@ export function ZibbyModePanel({
     router.push(href as Route);
     onNavigate();
   };
-  const key = pillKey(paused, level);
+  const key = pillKey(paused);
   const [typed, setTyped] = useState("");
-  const [wanted, setWanted] = useState<AutomationLevel | null>(null);
-  const pick = (next: AutomationLevel) => {
-    setWanted(next);
-    onSetLevel(next);
-  };
   return (
     <ZibbyStatusMenu
       description={t(`pillDesc_${key}`)}
@@ -92,71 +76,60 @@ export function ZibbyModePanel({
       title={t(`pill_${key}`)}
     >
       <Stack gap="25">
-        {paused ? (
-          <Stack gap="50">
-            <Button
-              data-testid={ZibbyModePanelTestId.Resume}
-              disabled={resumePending}
-              icon="play"
-              intent="primary"
-              onClick={onResume}
-            >
-              {t("resumeAutonomy")}
-            </Button>
-            {resumeError ? (
-              <Typography
-                data-testid={ZibbyModePanelTestId.ResumeError}
-                size="xs"
-                tone="bad"
-                type="note"
-              >
-                {resumeError === "token" ? t("resumeNeedsToken") : t("failed")}
-              </Typography>
-            ) : null}
-          </Stack>
-        ) : null}
-        <StepSlider
-          ariaLabel={t("levelSliderLabel")}
-          onChange={(v) => pick(v as AutomationLevel)}
-          steps={LEVELS.map((l) => ({
-            value: l,
-            label: t(`levelStep_${l}`),
-            icon: <ZibbyOrb size={26} state={LEVEL_ORB[l]} />,
-          }))}
-          value={level}
+        <ToggleField
+          checked={!paused}
+          data-testid={ZibbyModePanelTestId.Duty}
+          disabled={resumePending}
+          label={t("onDutyToggle")}
+          labelCase="normal"
+          onChange={(on) => (on ? onResume() : onPause())}
         />
-        {autoResult === "locked" || autoResult === "failed" ? (
-          <Typography data-testid={ZibbyModePanelTestId.AutoError} size="xs" tone="bad" type="note">
-            {autoResult === "locked" ? t("saveLocked") : t("failed")}
+        {resumeError && resumeError !== "token" ? (
+          <Typography
+            data-testid={ZibbyModePanelTestId.ResumeError}
+            size="xs"
+            tone="bad"
+            type="note"
+          >
+            {t("failed")}
           </Typography>
         ) : null}
-        {autoResult === "locked" || resumeError === "token" ? (
-          <Row align="center" gap="100">
-            <TextInputField
-              hideLabel
-              autoComplete="off"
-              data-testid={ZibbyModePanelTestId.TokenInput}
-              label={t("operatorToken")}
-              onChange={(e) => setTyped(e.target.value)}
-              placeholder="zby_op_…"
-              type="password"
-              value={typed}
-            />
-            <Button
-              data-testid={ZibbyModePanelTestId.TokenSave}
-              disabled={typed.trim() === ""}
-              intent="primary"
-              onClick={() => {
-                saveOperatorToken(typed);
-                setTyped("");
-                if (resumeError === "token") onResume();
-                else if (wanted) onSetLevel(wanted);
-              }}
-              size="sm"
+        {resumeError === "token" ? (
+          <Stack gap="50">
+            <Typography
+              data-testid={ZibbyModePanelTestId.ResumeError}
+              size="xs"
+              tone="bad"
+              type="note"
             >
-              {t("unlock")}
-            </Button>
-          </Row>
+              {t("resumeNeedsToken")}
+            </Typography>
+            <Row align="center" gap="100">
+              <TextInputField
+                hideLabel
+                autoComplete="off"
+                data-testid={ZibbyModePanelTestId.TokenInput}
+                label={t("operatorToken")}
+                onChange={(e) => setTyped(e.target.value)}
+                placeholder="zby_op_…"
+                type="password"
+                value={typed}
+              />
+              <Button
+                data-testid={ZibbyModePanelTestId.TokenSave}
+                disabled={typed.trim() === ""}
+                intent="primary"
+                onClick={() => {
+                  saveOperatorToken(typed);
+                  setTyped("");
+                  onResume();
+                }}
+                size="sm"
+              >
+                {t("unlock")}
+              </Button>
+            </Row>
+          </Stack>
         ) : null}
         <ZibbyStatusLink
           data-testid={ZibbyModePanelTestId.Levels}

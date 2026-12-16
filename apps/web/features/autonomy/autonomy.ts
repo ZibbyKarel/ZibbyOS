@@ -1,5 +1,4 @@
 import {
-  type AutomationLevel,
   type AutomationOverride,
   type AutonomyAutomation,
   type Company,
@@ -8,27 +7,16 @@ import {
 } from "@zibby/contracts";
 import type { ZibbyOrbState, ZibbyStatus } from "@zibby/design-system";
 
-/** Orb state per level on the autonomy slider (matches the pill: manual grey, semi violet, auto amber). */
-export const LEVEL_ORB = { manual: "sleep", semi: "think", auto: "speak" } as const;
+/** What the TopBar pill shows: on duty, or off duty (paused). */
+export type ZibbyPillKey = "paused" | "on";
 
-/** What the TopBar pill shows: ZIBBY's mode, or the pause. */
-export type ZibbyPillKey = "paused" | AutomationLevel;
+export const pillKey = (paused: boolean): ZibbyPillKey => (paused ? "paused" : "on");
 
-/** Paused wins over the mode. */
-export const pillKey = (paused: boolean, mode: AutomationLevel): ZibbyPillKey =>
-  paused ? "paused" : mode;
+/** The DS tone of the pill (a colour, never shown as text): grey off duty, amber on duty. */
+export const pillTone = (key: ZibbyPillKey): ZibbyStatus => (key === "paused" ? "paused" : "auto");
 
-/** The DS tone of the pill (a colour, never shown as text): grey paused or manual, amber auto, else violet. */
-export const pillTone = (key: ZibbyPillKey): ZibbyStatus =>
-  key === "paused" || key === "manual" ? "paused" : key === "auto" ? "auto" : "run";
-
-/** Orb state of the pill and the menu head per key (matches `LEVEL_ORB`). */
-export const PILL_ORB: Record<ZibbyPillKey, ZibbyOrbState> = {
-  paused: "sleep",
-  manual: "sleep",
-  semi: "think",
-  auto: "speak",
-};
+/** Orb state of the pill and the menu head per key. */
+export const PILL_ORB: Record<ZibbyPillKey, ZibbyOrbState> = { paused: "sleep", on: "speak" };
 
 /**
  * One orb + label for the topbar across all chats: waiting on the operator beats working beats the mode.

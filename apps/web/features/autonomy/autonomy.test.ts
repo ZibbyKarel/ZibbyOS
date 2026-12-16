@@ -6,6 +6,7 @@ import {
   buildScopes,
   deriveTopbarOrbState,
   exceptionsOf,
+  pillKey,
   pillTone,
 } from "./autonomy";
 
@@ -48,11 +49,13 @@ describe("autonomy tree helpers", () => {
 });
 
 describe("PILL_ORB", () => {
-  it("pause and manual sleep (greyed pill); semi and auto stay lit", () => {
+  it("off duty sleeps on a grey pill; on duty speaks on an amber one", () => {
+    expect(pillKey(true)).toBe("paused");
+    expect(pillKey(false)).toBe("on");
     expect(PILL_ORB.paused).toBe("sleep");
-    expect(PILL_ORB.manual).toBe("sleep");
-    expect(pillTone("manual")).toBe("paused");
-    expect(pillTone("semi")).toBe("run");
+    expect(PILL_ORB.on).toBe("speak");
+    expect(pillTone("paused")).toBe("paused");
+    expect(pillTone("on")).toBe("auto");
   });
 });
 

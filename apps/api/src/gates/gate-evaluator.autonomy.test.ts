@@ -32,7 +32,7 @@ const AUTO_TREE = {
   projects: {},
 } as const;
 /** Running in Automat with those cells / paused. */
-const ON = { paused: false, mode: "auto", automation: AUTO_TREE } as const;
+const ON = { paused: false, automation: AUTO_TREE } as const;
 const OFF = { paused: true } as const;
 
 /** The gate is the autonomy table only; `autoApproves` is the one rule for ZIBBY approving itself. */

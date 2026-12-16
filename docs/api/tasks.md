@@ -155,7 +155,7 @@ a heartbeat-started run: its push is never approved on the spot, even after `Add
 `prReview.auto: true` marks a heartbeat-started review the same way (posting is gated as always).
 A heartbeat-started review or address-comments task also carries `autonomyAt`: the PR's places in
 the autonomy tree (one `{ companyId, teamId, projectId }` per team, or just the company and project) where autonomy
-resolves its approvals (`docs/api/autopilot.md`; an empty place has no cell and is always `manual`).
+resolves its approvals (`docs/api/autonomy.md`; an empty place has no cell and is always `manual`; while ZIBBY is off, i.e. paused, nothing is auto-approved anywhere).
 
 **`prFixCi`** ("Fix CI") mirrors `prAddressComments` without replies: stamped by
 `InboxFixCiService.start` via `setPrFixCi` (`repo, number, url, head, base, headSha, ownPr,

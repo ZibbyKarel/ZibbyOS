@@ -8,7 +8,7 @@ import { NodeCascadeTestId } from "../components/NodeCascade";
 import { renderAutonomy } from "../test/renderAutonomy";
 import { AutonomyScreen, AutonomyScreenTestId } from "./AutonomyScreen";
 
-let status: AutonomyStatus = { paused: false, mode: "manual", pendingApprovals: 0 };
+let status: AutonomyStatus = { paused: false, pendingApprovals: 0 };
 const saveActions = vi.fn();
 const saveGovernance = vi.fn();
 
@@ -36,7 +36,6 @@ beforeEach(() => {
   localStorage.setItem(OPERATOR_TOKEN_STORAGE_KEY, "zby_op_x");
   status = {
     paused: false,
-    mode: "manual",
     pendingApprovals: 0,
     automation: { companies: { shoptet: { autoReview: "auto" } }, teams: {}, projects: {} },
     actions: {

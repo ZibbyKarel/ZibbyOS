@@ -45,7 +45,7 @@ export type AutonomyScopeKey = keyof AutonomyScope;
  * outward within its ceiling and budget. `initiative` is read by the Initiative engine (I1 read-only
  * watchlist): `manual` = it observes nothing, `semi` and `auto` both = observe the watchlist and
  * report findings (there is nothing to approve in I1). It has no place of its own: the engine reads
- * the highest cell anywhere in the table (mode-capped, pause wins).
+ * the highest cell anywhere in the table (pause wins).
  */
 export const AutomationLevelsSchema = z
   .object({
@@ -102,13 +102,6 @@ export const AutonomyAutomationSchema = z
   })
   .strict();
 export type AutonomyAutomation = z.infer<typeof AutonomyAutomationSchema>;
-
-/**
- * ZIBBY's mode, the TopBar switch: `manual` (ZIBBY does nothing on its own), `semi` (Poloautomat)
- * or `auto` (Automat). A capability acts at a place at the lower of the mode and its table cell.
- */
-export const AutonomyModeSchema = AutomationLevelSchema;
-export type AutonomyMode = AutomationLevel;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -174,13 +167,41 @@ export function migrateGlobalRowAutonomyState(raw: unknown): unknown {
   return { ...raw, mode: raw.mode ?? lowestLevel(global), automation: tree };
 }
 
+/**
+ * Read a state written while ZIBBY had a global `mode` (the old TopBar cap, effective level =
+ * min(mode, cell)), without ever raising autonomy: `auto` just drops the key, `semi` clamps every
+ * `auto` cell to `semi`, `manual` (or anything unknown) pauses ZIBBY with the cells untouched.
+ */
+export function migrateModeAutonomyState(raw: unknown): unknown {
+  if (!isRecord(raw) || !("mode" in raw)) return raw;
+  const { mode, ...rest } = raw;
+  if (mode === "auto") return rest;
+  if (mode !== "semi") return { ...rest, paused: true };
+  const node = (n: unknown) =>
+    isRecord(n)
+      ? Object.fromEntries(Object.entries(n).map(([k, v]) => [k, v === "auto" ? "semi" : v]))
+      : n;
+  const map = (m: unknown) =>
+    isRecord(m) ? Object.fromEntries(Object.entries(m).map(([k, v]) => [k, node(v)])) : m;
+  const tree = rest.automation;
+  if (!isRecord(tree)) return rest;
+  return {
+    ...rest,
+    automation: {
+      ...tree,
+      companies: map(tree.companies),
+      teams: map(tree.teams),
+      projects: map(tree.projects),
+    },
+  };
+}
+
 /** `autopilot.json` — the on-disk state. Absent / garbage reads as `{ paused: false }` (all manual). */
 export const AutonomyStateSchema = z.preprocess(
-  (raw) => migrateGlobalRowAutonomyState(migrateLegacyAutonomyState(raw)),
+  (raw) => migrateModeAutonomyState(migrateGlobalRowAutonomyState(migrateLegacyAutonomyState(raw))),
   z
     .object({
       paused: z.boolean(),
-      mode: AutonomyModeSchema.default("manual"),
       since: IsoDateTimeSchema.optional(),
       by: AutonomyActorSchema.optional(),
       automation: AutonomyAutomationSchema.optional(),
@@ -203,7 +224,7 @@ export const AutonomyLocationSchema = z
   .strict();
 export type AutonomyLocation = z.infer<typeof AutonomyLocationSchema>;
 
-/** The table cells at a place, mode not applied: manual <- company <- team <- project. */
+/** The table cells at a place: manual <- company <- team <- project. */
 export function resolveAutonomyCells(
   state: Pick<AutonomyState, "automation">,
   at: AutonomyLocation,
@@ -226,26 +247,14 @@ export function resolveAutonomyCells(
 }
 
 /**
- * The effective level of every capability at a place: the lower of ZIBBY's mode and the table
- * cell. Mode `manual` (or absent) is the master off; the cells stay stored and apply again once
- * the mode is raised. Pause is not applied here (check `paused`).
+ * The effective level of every capability at a place: the table cell, nothing else caps it.
+ * Pause is not applied here (check `paused`).
  */
-export function resolveAutonomyLevels(
-  state: Pick<AutonomyState, "automation"> & { mode?: AutonomyMode },
-  at: AutonomyLocation,
-): AutomationLevels {
-  const cells = resolveAutonomyCells(state, at);
-  const cap = AUTOMATION_LEVEL_RANK[state.mode ?? "manual"];
-  const out = { ...cells };
-  for (const k of AUTOMATION_KEYS) {
-    if (AUTOMATION_LEVEL_RANK[cells[k]] > cap) out[k] = state.mode ?? "manual";
-  }
-  return out;
-}
+export const resolveAutonomyLevels = resolveAutonomyCells;
 
 /** Which capabilities start work at a place: the effective level is `semi` or `auto`, not paused. */
 export function resolveAutonomyAutomation(
-  state: Pick<AutonomyState, "paused" | "automation"> & { mode?: AutonomyMode },
+  state: Pick<AutonomyState, "paused" | "automation">,
   at: AutonomyLocation,
 ): AutomationToggles {
   const levels = resolveAutonomyLevels(state, at);
@@ -257,7 +266,6 @@ export function resolveAutonomyAutomation(
 /** `GET/PUT /api/autopilot` — the state plus how many approvals are still pending (never auto-decided). */
 export const AutonomyStatusSchema = z.object({
   paused: z.boolean(),
-  mode: AutonomyModeSchema,
   since: IsoDateTimeSchema.optional(),
   by: AutonomyActorSchema.optional(),
   automation: AutonomyAutomationSchema.optional(),
@@ -271,8 +279,6 @@ export const SetAutonomyInputSchema = z
   .object({
     /** Omitted = keep. Pausing never needs the token; resuming does. */
     paused: z.boolean().optional(),
-    /** Omitted = keep. Raising the mode needs the operator token; lowering never does. */
-    mode: AutonomyModeSchema.optional(),
     /** Omitted = keep the stored tree. Raising any cell needs the operator token. */
     automation: AutonomyAutomationSchema.optional(),
     /**

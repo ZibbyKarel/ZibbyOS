@@ -160,7 +160,7 @@ describe("Operator channel inbound (e2e)", () => {
       .expect(200);
     // Outbound pushes (run outcome, PR opened) only go out while autonomy is on (f87e9ec2a).
     await withOperator(request(app.getHttpServer()).put("/api/autopilot"))
-      .send({ paused: false, mode: "auto", automation: AUTO_TREE })
+      .send({ paused: false, automation: AUTO_TREE })
       .expect(200);
   });
 

@@ -296,7 +296,6 @@ describe("schemas", () => {
     const a = { defaults: { merge: "auto" }, pushBranches: { main: "semi" } };
     const status = AutonomyStatusSchema.parse({
       paused: false,
-      mode: "semi",
       pendingApprovals: 0,
       actions: a,
     });

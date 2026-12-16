@@ -4,7 +4,6 @@ import * as path from "node:path";
 import {
   type AutonomyActions,
   type AutonomyAutomation,
-  type AutonomyMode,
   NO_ACTION_OVERRIDES,
   resolveActionLevel,
 } from "@zibby/contracts";
@@ -119,12 +118,9 @@ describe("AutonomyService", () => {
     await svc.onModuleInit();
     return svc;
   };
-  /** Mode `auto` plus a table: the dashboard's "Automat" with these cells. */
-  const run = async (
-    svc: AutonomyService,
-    automation: AutonomyAutomation,
-    mode: AutonomyMode = "auto",
-  ) => svc.set({ mode, automation }, "operator");
+  /** Store a table as the operator. */
+  const run = async (svc: AutonomyService, automation: AutonomyAutomation) =>
+    svc.set({ automation }, "operator");
 
   const co = { companyId: "co" };
 
@@ -132,7 +128,6 @@ describe("AutonomyService", () => {
     const svc = await boot();
     expect(svc.isOn()).toBe(false);
     expect(svc.isPaused()).toBe(false);
-    expect(svc.mode()).toBe("manual");
   });
 
   it("a malformed or unreadable file fails closed: paused, manual, covers nothing", async () => {
@@ -140,7 +135,6 @@ describe("AutonomyService", () => {
     let svc = await boot();
     expect(svc.isOn()).toBe(false);
     expect(svc.isPaused()).toBe(true);
-    expect(svc.mode()).toBe("manual");
     expect(svc.scope().communication).toBe(false);
     await fs.rm(path.join(dir, "autopilot.json"));
     await fs.mkdir(path.join(dir, "autopilot.json"));
@@ -152,21 +146,21 @@ describe("AutonomyService", () => {
     expect(automationRaises(treeOf(), treeOf({ co: { initiative: "semi" } }))).toBe(true);
     expect(automationRaises(treeOf({ co: { initiative: "auto" } }), treeOf())).toBe(false);
     const svc = await boot();
-    await run(svc, treeOf({ co: { initiative: "auto" } }), "auto");
+    await run(svc, treeOf({ co: { initiative: "auto" } }));
     expect(svc.isOn()).toBe(false);
     expect(svc.levelsAnywhere().initiative).toBe("auto");
     expect(svc.levelsAt({}).initiative).toBe("manual");
   });
 
-  it("levelsAnywhere is the highest cell anywhere, capped by the mode", async () => {
+  it("levelsAnywhere is the highest cell anywhere", async () => {
     const svc = await boot();
-    await run(svc, treeOf({ co: { autoDecideGoals: "auto" } }), "semi");
-    expect(svc.levelsAnywhere().autoDecideGoals).toBe("semi");
+    await run(svc, treeOf({ co: { autoDecideGoals: "auto" } }));
+    expect(svc.levelsAnywhere().autoDecideGoals).toBe("auto");
     expect(svc.levelsAnywhere().autoReview).toBe("manual");
     expect(svc.levelsAt({}).autoDecideGoals).toBe("manual");
   });
 
-  it("reports the pending count and mode but never decides a pending approval", async () => {
+  it("reports the pending count but never decides a pending approval", async () => {
     const approve = { calls: 0 };
     const approvals = {
       list: async () => [{ id: "a1" }, { id: "a2" }],
@@ -178,13 +172,12 @@ describe("AutonomyService", () => {
     await svc.onModuleInit();
     expect(await run(svc, treeOf({ co: { autoReview: "auto" } }))).toMatchObject({
       paused: false,
-      mode: "auto",
       pendingApprovals: 2,
     });
     expect(approve.calls).toBe(0);
   });
 
-  it("the tree's auto cells set the scope per class in auto mode", async () => {
+  it("the tree's auto cells set the scope per class ", async () => {
     const svc = await boot();
     await run(svc, treeOf({ co: { autoAddressComments: "auto" } }));
     expect(svc.scope(co).reviews).toBe(false);
@@ -195,7 +188,6 @@ describe("AutonomyService", () => {
     await run(svc, treeOf({ co: { autoFixCi: "auto" } }));
     expect(svc.scope(co).ci).toBe(true);
     const reloaded = await boot();
-    expect(reloaded.mode()).toBe("auto");
     expect(reloaded.scope(co)).toEqual({
       reviews: false,
       comments: false,
@@ -212,24 +204,21 @@ describe("AutonomyService", () => {
     expect(svc.isOn()).toBe(false);
   });
 
-  it("effective level = the lower of the mode and the cell; an unset place is manual even in auto", async () => {
+  it("effective level is the cell; an unset place is manual", async () => {
     const svc = await boot();
-    await run(svc, treeOf({ co: { autoReview: "auto", autoImplement: "semi" } }), "semi");
-    expect(svc.levelsAt(co)).toMatchObject({ autoReview: "semi", autoImplement: "semi" });
-    expect(svc.isOn()).toBe(false);
-    await svc.set({ mode: "auto" }, "operator");
+    await run(svc, treeOf({ co: { autoReview: "auto", autoImplement: "semi" } }));
     expect(svc.levelsAt(co)).toMatchObject({ autoReview: "auto", autoImplement: "semi" });
     expect(svc.levelsAt({ companyId: "unset" }).autoReview).toBe("manual");
     expect(svc.levelsAt({}).autoReview).toBe("manual");
     expect(svc.isOn()).toBe(true);
   });
 
-  it("mode manual is the master off: cells stay stored and apply again once raised", async () => {
+  it("pausing is the master off: cells stay stored and apply again once resumed", async () => {
     const svc = await boot();
     const devrel = { companyId: "co", teamId: "devrel" };
     const tree = treeOf({ co: { autoFixCi: "auto" } }, { devrel: { autoReview: "auto" } });
     await run(svc, tree);
-    await svc.set({ mode: "manual" }, "chat");
+    await svc.set({ paused: true }, "chat");
     expect(svc.isOn()).toBe(false);
     expect(Object.values(svc.automationFor(devrel)).some(Boolean)).toBe(false);
     expect(svc.scopeAnywhere()).toEqual({
@@ -239,23 +228,23 @@ describe("AutonomyService", () => {
       ci: false,
     });
     expect((await svc.status()).automation).toEqual(tree);
-    await svc.set({ mode: "auto" }, "operator");
+    await svc.set({ paused: false }, "operator");
     expect(svc.scope(devrel).reviews).toBe(true);
   });
 
-  it("set(): omitted mode is kept, an unchanged mode is a no-op, the summary names the mode", async () => {
+  it("set(): an unchanged state is a no-op, the summary names the auto classes", async () => {
     const recorded: string[] = [];
     const activity = {
       record: async (e: { summary: string }) => void recorded.push(e.summary),
     } as never;
     const svc = new AutonomyService(dir, undefined, activity);
     await svc.onModuleInit();
-    await svc.set({ mode: "semi" }, "operator");
-    expect(recorded.at(-1)).toContain("mode: semi");
-    await svc.set({ mode: "semi" }, "operator");
+    await svc.set({ automation: treeOf({ co: { autoReview: "auto" } }) }, "operator");
+    expect(recorded.at(-1)).toContain("auto: reviews");
+    await svc.set({ automation: treeOf({ co: { autoReview: "auto" } }) }, "operator");
     expect(recorded).toHaveLength(1);
     await svc.set({ paused: true }, "chat");
-    expect(svc.mode()).toBe("semi");
+    expect(svc.isPaused()).toBe(true);
   });
 
   it("resolves the scope where the approval acts (team > company)", async () => {
@@ -281,7 +270,7 @@ describe("AutonomyService", () => {
     expect(svc.scope([{ teamId: "other" }]).reviews).toBe(false);
   });
 
-  it("isOn: auto mode, not paused and some cell anywhere is auto", async () => {
+  it("isOn: not paused and some cell anywhere is auto", async () => {
     const svc = await boot();
     expect(svc.isOn()).toBe(false);
     await run(svc, treeOf(CO, { t: { autoReview: "auto" } }));
@@ -331,7 +320,7 @@ describe("AutonomyService", () => {
     expect((await boot()).isOn()).toBe(true);
   });
 
-  it("migrates a legacy (level full) file on read: toggles to auto, mode from the old row", async () => {
+  it("migrates a legacy (level full) file on read: toggles to auto, a mixed old row pauses", async () => {
     await fs.writeFile(
       path.join(dir, "autopilot.json"),
       JSON.stringify({
@@ -344,13 +333,13 @@ describe("AutonomyService", () => {
       }),
     );
     const svc = await boot();
-    // The old global row is mixed (manual present): the lowest level becomes the mode.
-    expect(svc.mode()).toBe("manual");
+    // The old global row is mixed (manual present): the lowest level (manual) pauses.
+    expect(svc.isPaused()).toBe(true);
     expect(svc.automation()?.companies.co).toEqual({ autoReview: "auto", autoCommunicate: "auto" });
     expect(svc.automation()).not.toHaveProperty("global");
   });
 
-  it("a uniform legacy full row becomes mode auto", async () => {
+  it("a uniform legacy full row keeps the cells", async () => {
     await fs.writeFile(
       path.join(dir, "autopilot.json"),
       JSON.stringify({
@@ -369,7 +358,7 @@ describe("AutonomyService", () => {
       }),
     );
     const svc = await boot();
-    expect(svc.mode()).toBe("auto");
+    expect(svc.isPaused()).toBe(false);
     expect(svc.scope(co).reviews).toBe(true);
   });
 
@@ -385,7 +374,7 @@ describe("AutonomyService", () => {
     expect(svc.isOn()).toBe(false);
   });
 
-  it("a legacy off file starts work (semi mode) but covers nothing", async () => {
+  it("a legacy off file starts work (semi cells) but covers nothing", async () => {
     await fs.writeFile(
       path.join(dir, "autopilot.json"),
       JSON.stringify({
@@ -404,7 +393,7 @@ describe("AutonomyService", () => {
       }),
     );
     const svc = await boot();
-    expect(svc.mode()).toBe("semi");
+    expect(svc.isPaused()).toBe(false);
     expect(svc.automationFor(co).autoImplement).toBe(true);
     expect(svc.scopeAnywhere().reviews).toBe(false);
     expect(svc.isOn()).toBe(false);
@@ -413,7 +402,6 @@ describe("AutonomyService", () => {
   it("re-setting the current state is a no-op (no file write)", async () => {
     const svc = await boot();
     await svc.set({ paused: false }, "chat");
-    await svc.set({ mode: "manual" }, "chat");
     await expect(fs.readFile(path.join(dir, "autopilot.json"), "utf8")).rejects.toThrow();
   });
 
@@ -425,7 +413,7 @@ describe("AutonomyService", () => {
     expect(svc.automationFor(co).autoImplement).toBe(true);
     const onDisk = JSON.parse(await fs.readFile(path.join(dir, "autopilot.json"), "utf8"));
     expect(onDisk.automation).toEqual(tree);
-    expect(onDisk.mode).toBe("auto");
+    expect(onDisk).not.toHaveProperty("mode");
 
     await svc.set({ paused: true }, "chat");
     expect(svc.automationFor(co).autoImplement).toBe(false);
@@ -456,7 +444,6 @@ describe("AutonomyService", () => {
     );
     const svc = await boot();
     expect(svc.isOn()).toBe(false);
-    expect(svc.mode()).toBe("manual");
     expect(svc.automation()).toBeUndefined();
   });
 
@@ -478,8 +465,8 @@ describe("AutonomyService", () => {
     expect(svc.scope(devrel).ci).toBe(false);
   });
 
-  it("raising the table is judged on the cells, not the mode cap: a dormant cell is still a raise", () => {
-    // Mode manual would cap both to manual, but the stored table is raised all the same.
+  it("raising the table is judged on the cells, not the effective levels: a dormant cell is still a raise", () => {
+    // A pause would hide both, but the stored table is raised all the same.
     expect(automationRaises(treeOf(), treeOf({}, {}, { p: { autoDecideGoals: "semi" } }))).toBe(
       true,
     );

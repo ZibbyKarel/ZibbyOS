@@ -1,8 +1,8 @@
 # ZIBBY's autonomy (levels)
 
-ZIBBY's autonomy has two parts: a **mode** (the header switch) and a **table** of cells (one level per
-capability, per company, team and project). A capability acts at a place at the **lower of the mode and the
-cell**; the table has no default row, and a place without a cell is `manual`.
+ZIBBY's autonomy is one **table** of cells (one level per capability, per company, team and project).
+A capability acts at a place at exactly its cell; the table has no default row, and a place without a
+cell is `manual`. There is no global mode: the header switch is only ON/OFF, the `paused` flag.
 
 - `manual` — ZIBBY doesn't do it; the operator handles it.
 - `semi` (Poloautomat) — ZIBBY picks the work up and prepares it; the outcome waits for the
@@ -17,20 +17,17 @@ stay in the gate, contracts and stored data. Mapping: Tier 1 (act silently) = Au
 Poloautomat, Tier 3 (surface and wait) = Ručně / Manual. Goal ceilings keep their own labels (`tier1`..`tier3`): a ceiling is an upper bound, not an action's tier,
 so renaming it would invert its meaning.
 
-- **Mode** (`mode`, `Ručně` / `Poloautomat` / `Automat`) is the master switch: `manual` = nothing acts on its
-  own whatever the cells say (the cells stay stored and apply again once the mode is raised), `semi` = at
-  most `semi` anywhere, `auto` = the cells as stored.
-- **Table** (`automation`: `companies` / `teams` / `projects`) says up to which level a capability may
-  run at that place. Only the table sets per-place levels; the mode never rewrites it.
-
-ZIBBY itself is always on and cannot be switched off. What can be paused is its autonomy: while **paused** nothing new starts and nothing is sent.
-Pending approvals and unfinished work wait. Resuming, and raising the mode or any cell (manual <
-semi < auto), needs the operator token. Pausing and lowering never do, so the operator chat can pause.
+- **Table** (`automation`: `companies` / `teams` / `projects`) is the only source of levels: it says
+  up to which level a capability may run at that place.
+- **The switch** (header, `Ve službě` / `Mimo službu`) is the `paused` flag: `Mimo službu` = paused.
+  While **paused** nothing new starts and nothing is sent (the cells stay stored and apply again on
+  resume). Pending approvals and unfinished work wait. Resuming, and raising any cell (manual <
+  semi < auto), needs the operator token. Pausing and lowering never do, so the operator chat
+  (`autopilot_off`) can pause. ZIBBY itself keeps running; only its autonomy is paused.
 
 Code: `apps/api/src/autonomy/`. Contract: `libs/contracts/src/autonomy/`.
-Web: the header's Zibby pill shows what ZIBBY may do on its own (`Ručně` / `Poloautomat` /
-`Automat` / `Smíšené`, or `Autonomie pozastavena`) and opens a menu with the mode switch (it sets `mode` only) and,
-while paused, the "Obnovit autonomii" button (needs the operator token). The page at
+Web: the header's Zibby pill shows `Ve službě` / `Mimo službu` and opens a menu with the on/off switch (it sets `paused` only;
+switching on needs the operator token). The page at
 `/governance/autonomy` (tab „Úrovně autonomie“) is a company › team › project tree on the left
 (search, a badge with each node's own override count) and the selected node's settings on the
 right: the 19 actions in five groups (`money`: payment; `agents`: delegate, new agent, question to the operator, ...) plus, below the root, the six capabilities („Práce“), each
@@ -39,8 +36,8 @@ a „Jen přepsané“ filter, the push branches on the root's push row and the 
 switch in the header. Every change saves at once (toast with undo); a raise without the operator
 token is refused (401). A project nests under its team when that team is in its company; a
 project on another company's team still resolves its actions and capabilities through that team,
-as the engine does. The result column („Platí“) is the rightmost set value, not capped by the mode
-(the header pill shows the mode). The Gates page is a read-only overview of the computed rules. `ApprovalNotifier`
+as the engine does. The result column („Platí“) is the rightmost set value, not affected by the pause
+(the header pill shows it). The Gates page is a read-only overview of the computed rules. `ApprovalNotifier`
 pops a system notification for every new approval (`approval-requested` activity event).
 
 ## State
@@ -50,7 +47,6 @@ pops a system notification for every new approval (`approval-requested` activity
 ```json
 {
   "paused": false,
-  "mode": "semi",
   "since": "2026-11-19T12:00:00.000Z",
   "by": "operator",
   "automation": {
@@ -61,12 +57,16 @@ pops a system notification for every new approval (`approval-requested` activity
 }
 ```
 
-`by` is `operator` or `chat`. A missing or malformed file counts as not paused, mode `manual`, no cells.
-`mode` defaults to `manual`. A file written while the table had a default row
-(`automation.global`, which the old switch rewrote as a whole) is migrated on read
-(`migrateGlobalRowAutonomyState`): the row becomes the `mode` (a uniform row is that level, a mixed
-one its lowest, so nothing gains autonomy) and is dropped; a state that already has a `mode` only drops
-the row. A pre-redesign file A pre-redesign file (`level: off|full` with boolean toggles) goes through
+`by` is `operator` or `chat`. A missing file counts as not paused with no cells; an unreadable or invalid
+one starts paused. A file written while ZIBBY still had a global `mode` (the old cap, effective level =
+min(mode, cell)) is migrated on read so that autonomy is never raised (`migrateModeAutonomyState`, last
+step of the preprocess chain, after `migrateGlobalRowAutonomyState`): no `mode` key is left as is; `auto`
+only drops the key; `semi` clamps every `auto` cell in companies/teams/projects to `semi` and drops the
+key; `manual` (or any unknown value) sets `paused: true`, leaves the cells alone and drops the key. A
+file written while the table had a default row (`automation.global`) first goes through
+`migrateGlobalRowAutonomyState`: the row becomes a `mode` (a uniform row is that level, a mixed one its
+lowest) and is dropped; a state that already has a `mode` only drops the row. The mode step then
+applies as above. A pre-redesign file (`level: off|full` with boolean toggles) goes through
 `migrateLegacyAutonomyState` first, then the row migration: `false` -> `manual`; `true` -> `auto` when the level was
 `full`, else `semi`; a tree without `autoCommunicate` takes it from the stored
 `scope.communication`. A legacy state without a tree starts nothing. A tree written before the
@@ -89,30 +89,28 @@ The goal engine's use of `autoDecideGoals` and `autoCommunicate`, and the one sa
 merge (the operator-token merge grant on a goal), are in [goals.md](./goals.md).
 
 `initiative` (Initiative engine I1) is global in meaning: the engine has no place of its own and
-reads `levelsAnywhere().initiative`, the highest cell anywhere, capped by the mode (the root place
-`{}` always resolves to `manual`). Turning it on = mode `semi`+ and `initiative: semi` on any
-company, team or project cell, both with the operator token. Pause stops it. Like
+reads `levelsAnywhere().initiative`, the highest cell anywhere, (the root place
+`{}` always resolves to `manual`). Turning it on = ZIBBY not paused and `initiative: semi` on any
+company, team or project cell (raising needs the operator token). Pause stops it. Like
 `autoDecideGoals`, it never turns `isOn()` true (`OVERLAY_KEYS` excludes both). A stored tree
 written before it reads as `manual` (the schema default; override nodes are partial).
 
 `companies` / `teams` / `projects` are keyed by id and hold only the cells the node overrides.
 Precedence is project > team > company (`resolveAutonomyCells` merges them, a missing cell is
-`manual`). `resolveAutonomyLevels` is the effective level: the **lower of `state.mode` and that
-cell**; `resolveAutonomyAutomation` / `AutonomyService.automationFor` turn it into "starts" flags,
-all false while paused. Mode `manual` is the master off (it replaces the old all-manual global row,
-`isGlobalManual`): every cell resolves to `manual`, project ones included, so nothing is picked up or
-auto-approved and `isOn()` is false. A place with no cell stays `manual` even in `auto` mode.
-`AutonomyService.isOn()` = not paused AND mode `auto` AND some node has an `auto` cell of a capability
+`manual`). `resolveAutonomyLevels` (an alias of `resolveAutonomyCells`) is the effective level: the cell, nothing
+caps it; `resolveAutonomyAutomation` / `AutonomyService.automationFor` turn it into "starts" flags,
+all false while paused. A place with no cell stays `manual`.
+`AutonomyService.isOn()` = not paused AND some node has an `auto` cell of a capability
 other than `autoDecideGoals` and `initiative`.
 `autoDecideGoals` ("starting and deciding goals") obeys the same rule as every other capability.
 It never turns `isOn()` true (no gate class, so a goals-only `auto` cell never counts). The pause stops goals too (see [goals.md](./goals.md)).
-**Raising:** `PUT /autonomy` needs the operator token to raise the `mode` (manual < semi < auto)
-or any cell; lowering and pausing are open. `automationRaises` compares the stored _cells_
-(`resolveAutonomyCells`), not the mode-capped levels, so the table cannot be raised tokenless while
-the mode is `manual`. `AutonomyService.set` takes `paused`, `mode` and `automation` (each omitted =
-keep), writes nothing when none changed, and its `autopilot-changed` activity names the mode.
+**Raising:** `PUT /autonomy` needs the operator token to resume or raise any cell (manual < semi <
+auto); lowering and pausing are open. `automationRaises` compares the stored _cells_
+(`resolveAutonomyCells`), so the table cannot be raised tokenless while ZIBBY is paused.
+`AutonomyService.set` takes `paused`, `automation` and `actions` (each omitted = keep), writes
+nothing when none changed, and its `autopilot-changed` activity names the auto classes.
 Configured automations don't go through this tree and keep running. The pill is greyed (muted
-tone, sleeping orb) in `Ručně` as while paused. The auto-approve
+tone, sleeping orb) while paused. The auto-approve
 class follows the same tree (`AUTONOMY_SCOPE_TOGGLE`, `AutonomyService.scope(at)`;
 `levelsAt(at)` returns the stored levels at a place without the pause, e.g. the goal engine's
 `message` reads `autoCommunicate` there and checks `isPaused()` itself, and nothing else (a goal
@@ -166,7 +164,7 @@ partial action → level map, `pushBranches` (root only) a branch → level map.
 - **Gate:** the engine compiles the actions into the floor at the intent's place. Each system
   rule's decision is its action's level mapped (`manual` → `deny`, `semi` → `ask`, `auto` →
   `allow`), and each `pushBranches` entry adds a `floor-git.push.branch-*` rule that can only
-  tighten a push. See `docs/api/gates.md` (_The rules_). The mode and the pause do not cap
+  tighten a push. See `docs/api/gates.md` (_The rules_). The pause does not cap
   action levels.
 - **Migration:** at boot, when the file is missing (and only then), `actionsFromGateRules` turns the
   raw `<GATE_RULES_DIR>/gate-rules.json` into actions and writes the file, so it runs once. No
@@ -200,7 +198,7 @@ partial action → level map, `pushBranches` (root only) a branch → level map.
 project the two trees know (each also absent), so an override that only shows under another node
 is never missed, and asks for the token when any rises (raising a project cell included); pausing and lowering return `200` without it.
 Setting the same state again is a no-op (the file isn't written). Slack notifications are only
-sent while `isOn()` (mode `auto`, some cell `auto`); changing the table is never pushed to Slack. The per-project
+sent while `isOn()` (some cell `auto`); changing the table is never pushed to Slack. The per-project
 `_config.json` toggles and `Company.roadmapDefaults` are deprecated and no longer read.
 
 The chat MCP tool `autopilot_off` pauses ZIBBY (`by: "chat"`). There is no tool that resumes it
@@ -217,8 +215,8 @@ gateAt?)` (`gate-evaluator.service.ts`). It is true iff ALL hold:
 
 1. ZIBBY is not paused;
 2. the capability of the approval's class (`scope`: `reviews`, `comments`, `communication`, `ci`
-   per `AUTONOMY_SCOPE_TOGGLE`) is effectively `auto` at the task's stamped place(s) (the lower of
-   mode and cell, any of several places; `AutonomyService.scope(at)`);
+   per `AUTONOMY_SCOPE_TOGGLE`) is effectively `auto` at the task's stamped place(s) (not paused and
+   the cell is `auto`, any of several places; `AutonomyService.scope(at)`);
 3. the gate evaluation of the intent the approval stands for at that place is `allow` or
    `notify`, i.e. the table allows the action (strictest of several places; `ask` and `deny`
    leave the approval pending). No intent means there is no table question to ask.
@@ -252,7 +250,7 @@ path.
 
 ## Guarantees
 
-- **Gate untouched.** Stored rules and gate decisions never depend on a capability cell, the mode
+- **Gate untouched.** Stored rules and gate decisions never depend on a capability cell,
   or the pause (`gate-evaluator.autonomy.test.ts`).
 - **Never-rules hold.** A `deny` (merge, a `manual` row) stays `deny` and an `ask` stays `ask`.
 - **Pending stays pending.** Only park sites that raise a new approval call `approve`.
