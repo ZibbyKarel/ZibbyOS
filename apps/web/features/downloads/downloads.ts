@@ -27,12 +27,21 @@ export function entriesOf(batches: readonly DownloadBatch[]): DownloadEntry[] {
 }
 
 /**
+ * Waiting for its turn, not for its own timer (a retry, a provider's quiet hours): such an item
+ * counts down instead, and others overtake it.
+ */
+const inQueue = (item: DownloadItem) =>
+  item.state === "queued" ||
+  (item.state === "waiting" &&
+    (!item.wait || item.wait.reason === "slots" || item.wait.reason === "zibby-paused"));
+
+/**
  * The place of every item that waits for its turn, 1-based. The queue starts items in the order
  * they were approved (`acceptedAt`), then as listed in their batch.
  */
 export function queuePositions(batches: readonly DownloadBatch[]): Map<string, number> {
   const waiting = entriesOf(batches)
-    .filter(({ item }) => item.state === "queued" || item.state === "waiting")
+    .filter(({ item }) => inQueue(item))
     .sort((a, b) => (a.item.acceptedAt ?? "").localeCompare(b.item.acceptedAt ?? ""));
   return new Map(waiting.map((entry, i) => [entryKey(entry), i + 1]));
 }
@@ -50,15 +59,16 @@ const RANK: Record<DownloadItemState, number> = {
   cancelled: 4,
 };
 
-/** Unfinished items: running first, then the queue in its order, then the ones that stand still. */
+/** Unfinished items: running, the queue in its order, those on a timer, those standing still. */
 export function activeEntries(batches: readonly DownloadBatch[]): DownloadEntry[] {
   const positions = queuePositions(batches);
+  const rank = ({ item }: DownloadEntry) =>
+    item.state === "waiting" && !inQueue(item) ? 1.5 : RANK[item.state];
   return entriesOf(batches)
     .filter(({ item }) => !isFinished(item))
     .sort(
       (a, b) =>
-        RANK[a.item.state] - RANK[b.item.state] ||
-        (positions.get(entryKey(a)) ?? 0) - (positions.get(entryKey(b)) ?? 0),
+        rank(a) - rank(b) || (positions.get(entryKey(a)) ?? 0) - (positions.get(entryKey(b)) ?? 0),
     );
 }
 

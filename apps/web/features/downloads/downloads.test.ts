@@ -55,6 +55,18 @@ describe("download lists", () => {
     expect(historyEntries(batches).map((e) => e.item.id)).toEqual(["x"]);
   });
 
+  it("does not number an item that waits for its own timer", () => {
+    const resting = item({
+      id: "rest",
+      state: "waiting",
+      wait: { until: late, reason: "temporarily-unavailable" },
+      acceptedAt: early,
+    });
+    const list = [batch({ items: [resting, queued("next", late)] })];
+    expect([...queuePositions(list)]).toEqual([["b1/next", 1]]);
+    expect(activeEntries(list).map((e) => e.item.id)).toEqual(["next", "rest"]);
+  });
+
   it("leaves proposals out", () => {
     const proposal = batch({ startedAt: null, items: [item({ state: "proposed" })] });
     expect(activeEntries([proposal])).toEqual([]);

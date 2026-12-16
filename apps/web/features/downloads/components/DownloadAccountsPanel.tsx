@@ -166,49 +166,51 @@ function AccountPanel({ account }: { account: DownloadAccountStatus }) {
         </SettingsRow>
       )}
       <SettingsRow stack label={stored ? t("replace") : t("add")}>
-        <form autoComplete="off" onSubmit={save}>
-          <Stack direction="col" gap="100">
-            <TextInputField
-              autoComplete="off"
-              data-testid={DownloadAccountsPanelTestId.Username}
-              disabled={busy || readOnly}
-              label={t("username")}
-              onChange={(e) => setUsername(e.target.value)}
-              value={username}
-            />
-            <TextInputField
-              autoComplete="new-password"
-              data-testid={DownloadAccountsPanelTestId.Password}
-              disabled={busy || readOnly}
-              label={t("password")}
-              onChange={(e) => setPassword(e.target.value)}
-              type="password"
-              value={password}
-            />
-            <Stack direction="row">
-              <Button
-                data-testid={DownloadAccountsPanelTestId.Save}
-                disabled={busy || readOnly || !username.trim() || !password}
-                intent="primary"
-                loading={set.isPending}
-                size="sm"
-                type="submit"
-              >
-                {t("save")}
-              </Button>
+        <Stack direction="col" gap="100">
+          <form autoComplete="off" onSubmit={save}>
+            <Stack direction="col" gap="100">
+              <TextInputField
+                autoComplete="off"
+                data-testid={DownloadAccountsPanelTestId.Username}
+                disabled={busy || readOnly}
+                label={t("username")}
+                onChange={(e) => setUsername(e.target.value)}
+                value={username}
+              />
+              <TextInputField
+                autoComplete="new-password"
+                data-testid={DownloadAccountsPanelTestId.Password}
+                disabled={busy || readOnly}
+                label={t("password")}
+                onChange={(e) => setPassword(e.target.value)}
+                type="password"
+                value={password}
+              />
+              <Stack direction="row">
+                <Button
+                  data-testid={DownloadAccountsPanelTestId.Save}
+                  disabled={busy || readOnly || !username.trim() || !password}
+                  intent="primary"
+                  loading={set.isPending}
+                  size="sm"
+                  type="submit"
+                >
+                  {t("save")}
+                </Button>
+              </Stack>
             </Stack>
-          </Stack>
-        </form>
-        {problem ? (
-          <Typography
-            data-testid={DownloadAccountsPanelTestId.Problem}
-            role="alert"
-            tone="bad"
-            type="note"
-          >
-            {problem}
-          </Typography>
-        ) : null}
+          </form>
+          {problem ? (
+            <Typography
+              data-testid={DownloadAccountsPanelTestId.Problem}
+              role="alert"
+              tone="bad"
+              type="note"
+            >
+              {problem}
+            </Typography>
+          ) : null}
+        </Stack>
       </SettingsRow>
       <SettingsNote>{t("digest", { name })}</SettingsNote>
       {confirming && (
