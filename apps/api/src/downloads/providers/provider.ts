@@ -5,6 +5,8 @@ export interface ProviderMode {
   maxParallel: number;
   /** Whether an interrupted transfer can continue with a Range request. */
   resumable: boolean;
+  /** Replaces the provider's `transferHosts` in this mode. */
+  transferHosts?: readonly RegExp[];
 }
 
 export interface ProviderCapabilities {
@@ -17,10 +19,22 @@ export interface ProviderCapabilities {
   slotReleaseMs: number;
 }
 
-/** Signed-in access. Nothing stores or passes one yet; providers only have to accept it. */
+/** A live login. `credentials` (a session token) stays in memory and is never logged. */
 export interface ProviderAccount {
   id: string;
   credentials: Readonly<Record<string, string>>;
+}
+
+/**
+ * How to log in at a provider. Methods throw `AccountError` when the provider says no, and a
+ * `DownloadError` when it cannot be reached. No message may contain a credential.
+ */
+export interface ProviderLogin {
+  /** Turn what the operator typed into what is stored; the password itself must not be in it. */
+  prepare(username: string, password: string): Promise<Record<string, string>>;
+  login(secret: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<ProviderAccount>;
+  /** The kind of account, or `null` when the login is not valid any more. */
+  check(account: ProviderAccount, signal?: AbortSignal): Promise<"free" | "premium" | null>;
 }
 
 export interface ProviderFailure {
@@ -52,6 +66,8 @@ export interface DownloadProvider {
   probe(url: string, signal?: AbortSignal): Promise<ProbeResult>;
   /** A fresh transfer link; called once per attempt. */
   resolve(url: string, account?: ProviderAccount, signal?: AbortSignal): Promise<ResolveResult>;
+  /** Absent = the provider works only without an account. */
+  readonly login?: ProviderLogin;
   search?(query: string, signal?: AbortSignal): Promise<DownloadSearchHit[]>;
 }
 

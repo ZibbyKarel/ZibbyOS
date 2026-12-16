@@ -15,6 +15,7 @@ The web has no downloads card or page yet.
 | Names, folders  | `apps/api/src/downloads/destination.ts`                                            |
 | Providers       | `apps/api/src/downloads/providers/` (`index.ts` is the list)                       |
 | State           | `apps/api/src/downloads/downloads.store.ts`: `<data>/downloads/<batchId>.json`     |
+| Accounts        | `apps/api/src/downloads/accounts/`; secrets in `<data>/download-credentials/`      |
 
 ## Endpoints
 
@@ -95,6 +96,38 @@ running transfers finish, and the queue continues after the resume.
   secret-looking name. The file must pass it too, except for the words "secret", "token" and "credential": a new file
   from outside cannot leak anything. Key files (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_*`) stay refused.
 
+## Accounts
+
+Only Webshare has one. `GET /api/downloads/accounts` returns the status; every change needs the operator token and works
+only on the primary instance (409 elsewhere).
+
+- `PUT /api/downloads/accounts/:provider/credentials` `{ username, password }` logs in first and stores only a working
+  account (422 refused, 502 provider unreachable; what was stored before stays).
+- `DELETE /api/downloads/accounts/:provider/credentials` forgets it, `POST /api/downloads/accounts/:provider/test` logs in
+  once with what is stored.
+
+Login follows https://webshare.cz/apidoc/: `salt`, then `login` with SHA1(MD5_CRYPT(password, salt)), then `user_data`
+for the account type. The user name and that digest are stored in `<data>/download-credentials/webshare.json` (0600), not
+the password; the digest still opens the account, so the folder is in `storedSecretDirs()`. The session token lives in
+memory. Nothing of this is returned, logged or reachable through the self-API.
+
+A login is checked again after 10 minutes of use. An expired one logs in again once. Refused credentials
+(`invalid-credentials`, `account-disabled`, `session-rejected`) are not tried again until the operator sets or tests
+them; meanwhile downloads run anonymously and the status says so: `mode: "anonymous"` with `lastError`. After an
+unclear provider answer the next login waits 5 minutes. An unreachable provider fails the attempt, not the account.
+
+**Resume.** In account mode an interrupted file continues with a Range request. Only a 206 with the matching
+`Content-Range` and the unchanged total size counts; anything else drops the partial file and starts over, without using
+up a retry. `resume` is `unverified` until one file was really continued (`verified`) or refused (`rejected`, then no
+more attempts until a new login test). Do not promise resume before `verified`.
+
+Not verified live, because ZIBBY's tests never see real credentials: the login itself, the name of the token parameter
+(`wst`; the documentation does not say it), the transfer hosts and parallel limit of an account, and resume. To check:
+
+1. Set the account. Expected: `state: "logged-in"`, `accountType: "free"`.
+2. Download a file of at least 100 MB. If it fails with `host-not-allowed`, accounts use other transfer hosts.
+3. Pause it halfway and resume. `resume` becomes `verified` or `rejected`, and the file must open either way.
+
 ## FastShare
 
 Free mode only, observed live on 2026-12-16. The site states its limits for free downloads: one IP, one download at a
@@ -119,8 +152,8 @@ slot, every attempt starts at byte 0, and a captcha is never solved (`needs-oper
 ## Adding a provider
 
 Implement `DownloadProvider` (`providers/provider.ts`) and add it to `providers/index.ts`. Report expected outcomes as
-values: `ready`, `wait`, `needs-operator` or `failed`. `resolve` already takes an optional account, but nothing stores
-one yet.
+values: `ready`, `wait`, `needs-operator` or `failed`. For accounts, add `login`
+(`ProviderLogin`) and an `account` mode to the capabilities.
 
 ## Tests
 

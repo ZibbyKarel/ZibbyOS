@@ -1,6 +1,9 @@
 import { Module } from "@nestjs/common";
 import { ApprovalsModule } from "../approvals/approvals.module";
 import { dataDir } from "../shared/data-dir";
+import { DOWNLOAD_CREDENTIALS_DIR, DownloadAccountStore } from "./accounts/download-account.store";
+import { DownloadAccountsController } from "./accounts/download-accounts.controller";
+import { DownloadAccountsService } from "./accounts/download-accounts.service";
 import { DownloadApprovalService } from "./download-approval.service";
 import { DownloadEventsService } from "./download-events.service";
 import {
@@ -20,9 +23,14 @@ import { DOWNLOADS_STATE_DIR, DownloadsStore } from "./downloads.store";
 import { DOWNLOAD_PROVIDER_FACTORIES } from "./providers";
 import { DOWNLOAD_PROVIDERS } from "./providers/provider";
 
+/** Also listed in `storedSecretDirs()` (shared/agent-sandbox), which denies it to agents. */
+export function resolveDownloadCredentialsDir(): string {
+  return process.env.DOWNLOAD_CREDENTIALS_DIR ?? dataDir("download-credentials");
+}
+
 @Module({
   imports: [ApprovalsModule],
-  controllers: [DownloadsController],
+  controllers: [DownloadsController, DownloadAccountsController],
   providers: [
     { provide: DOWNLOADS_STATE_DIR, useFactory: () => dataDir("downloads") },
     { provide: DOWNLOADS_OPTIONS, useValue: DEFAULT_DOWNLOADS_OPTIONS },
@@ -37,6 +45,9 @@ import { DOWNLOAD_PROVIDERS } from "./providers/provider";
       inject: [DownloadHttp],
       useFactory: (http: DownloadHttp) => DOWNLOAD_PROVIDER_FACTORIES.map((make) => make(http)),
     },
+    { provide: DOWNLOAD_CREDENTIALS_DIR, useFactory: resolveDownloadCredentialsDir },
+    DownloadAccountStore,
+    DownloadAccountsService,
     DownloadEventsService,
     DownloadsStore,
     DownloadsService,

@@ -114,7 +114,10 @@ describe("buildSelfApiCatalog", () => {
 
   it("keeps every download operation out of reach, even if someone allowlists it", () => {
     const names = [...buildSelfApiCatalog().keys()];
-    expect(names.filter((n) => n.startsWith("downloads."))).toEqual([]);
+    expect(names.filter((n) => /^download/.test(n))).toEqual([]);
+    expect(() =>
+      buildSelfApiCatalog(undefined, { downloadAccounts: { listAccounts: "read" } }),
+    ).toThrow(/denied/);
     for (const route of ["createBatch", "retryItem", "listBatches"])
       expect(() => buildSelfApiCatalog(undefined, { downloads: { [route]: "write" } })).toThrow(
         /denied/,

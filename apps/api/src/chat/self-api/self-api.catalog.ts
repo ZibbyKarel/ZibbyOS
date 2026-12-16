@@ -220,6 +220,8 @@ const DENIED_ROUTERS = new Set([
   // Downloads start only through the operator's approval; the chat proposes and lists them with its
   // own tools (`propose_downloads`, `list_downloads`).
   "downloads",
+  // Credentials of download providers.
+  "downloadAccounts",
   // The instance token itself (todo-39): the chat must never read or mint it.
   "instanceAuth",
 ]);

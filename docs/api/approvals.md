@@ -274,7 +274,7 @@ env, or a `.env` file in the repo. Prefer the default file over `ZIBBY_OPERATOR_
 
 **Stored secrets in the data dir.** The same hook also denies agent runs any Read/Grep/Glob/
 Write/Edit path, Grep/Glob search root, glob pattern or Bash command that reaches the
-integration, MCP, AI-provider and project credential dirs, `<dataDir>/.secrets` (run/KB
+integration, MCP, AI-provider, project and download-provider credential dirs, `<dataDir>/.secrets` (run/KB
 bearers) and the chat dir (live chat MCP bearers). RunnerCore pins their resolved paths in
 `ZIBBY_SECRET_DIRS` (`storedSecretDirs()` in `shared/agent-sandbox.ts`). Bash text is matched on the
 absolute path and its `~/…`, `$HOME/…`, `${HOME}/…` forms (quotes and backslash escapes
