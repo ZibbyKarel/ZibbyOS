@@ -1,0 +1,145 @@
+import { z } from "zod";
+import { IsoDateTimeSchema } from "../common.schema";
+
+/** Most links one batch may hold. */
+export const MAX_BATCH_ITEMS = 100;
+
+/** Ids are path segments and (for a batch) a file name: no dots, no separators. */
+export const DownloadIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
+export const DownloadProviderIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/);
+
+/**
+ * - `proposed`: known but not started; only an explicit batch start moves it on.
+ * - `queued`: waits for a slot.
+ * - `resolving` / `downloading`: holds a slot.
+ * - `waiting`: retries by itself at `wait.until`.
+ * - `paused` / `needs-operator` / `failed` / `cancelled`: stays until the operator acts.
+ */
+export const DownloadItemStateSchema = z.enum([
+  "proposed",
+  "queued",
+  "resolving",
+  "downloading",
+  "waiting",
+  "paused",
+  "done",
+  "failed",
+  "needs-operator",
+  "cancelled",
+]);
+export type DownloadItemState = z.infer<typeof DownloadItemStateSchema>;
+
+/** Why an item waits, failed or needs the operator. Codes, so a client can translate them. */
+export const DownloadReasonSchema = z.enum([
+  /** The provider's parallel-download slots are taken. */
+  "slots",
+  "temporarily-unavailable",
+  "not-found",
+  "password-protected",
+  "not-public",
+  "captcha",
+  "provider-error",
+  "network",
+  /** Not the file: a redirect, an error page or an unexpected status. */
+  "bad-response",
+  "size-mismatch",
+  /** The remote file is no longer the one that was proposed. */
+  "file-changed",
+  "host-not-allowed",
+  "no-space",
+  "destination-denied",
+  "write-failed",
+]);
+export type DownloadReason = z.infer<typeof DownloadReasonSchema>;
+
+export const DownloadItemSchema = z.object({
+  id: DownloadIdSchema,
+  providerId: DownloadProviderIdSchema,
+  url: z.string().url(),
+  /** Sanitised file name; the saved file may carry a numeric suffix (see `path`). */
+  name: z.string().min(1),
+  /** Size in bytes as the provider reports it; `null` = unknown. */
+  size: z.number().int().nonnegative().nullable(),
+  state: DownloadItemStateSchema,
+  /** When an explicit start accepted the item; `null` = still only a proposal. */
+  acceptedAt: IsoDateTimeSchema.nullable(),
+  receivedBytes: z.number().int().nonnegative(),
+  /** Current speed, only while `downloading`. */
+  bytesPerSec: z.number().int().nonnegative().nullable(),
+  /** Set only while `waiting`. */
+  wait: z.object({ until: IsoDateTimeSchema, reason: DownloadReasonSchema }).nullable(),
+  /** Last problem: the cause of `failed` / `needs-operator`, or what a retry is recovering from. */
+  error: z.object({ reason: DownloadReasonSchema, message: z.string() }).nullable(),
+  /** Automatic retries used since the last explicit start / retry. */
+  retries: z.number().int().nonnegative(),
+  /** The unfinished `.part` file this item owns. */
+  partPath: z.string().nullable(),
+  /** The finished file. */
+  path: z.string().nullable(),
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+  finishedAt: IsoDateTimeSchema.nullable(),
+});
+export type DownloadItem = z.infer<typeof DownloadItemSchema>;
+
+export const DownloadBatchSchema = z.object({
+  id: DownloadIdSchema,
+  title: z.string().min(1).max(200),
+  /** Absolute destination folder. */
+  destination: z.string().min(1),
+  createdAt: IsoDateTimeSchema,
+  /** First explicit start; `null` = the whole batch is a proposal. */
+  startedAt: IsoDateTimeSchema.nullable(),
+  items: z.array(DownloadItemSchema).min(1),
+});
+export type DownloadBatch = z.infer<typeof DownloadBatchSchema>;
+
+/** A folder: absolute, or `~` / `~/…`. Where it may point is checked server-side. */
+export const DownloadDirSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(1024)
+  .refine((p) => p === "~" || p.startsWith("~/") || p.startsWith("/"), {
+    message: "folder must be absolute or start with ~/",
+  });
+
+export const CreateDownloadBatchSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200).optional(),
+    urls: z.array(z.string().url().max(2048)).min(1).max(MAX_BATCH_ITEMS),
+    /** Absent = `systemConfig.defaultDownloadDir`. */
+    destination: DownloadDirSchema.optional(),
+  })
+  .strict();
+export type CreateDownloadBatch = z.infer<typeof CreateDownloadBatchSchema>;
+
+export const StartDownloadBatchSchema = z
+  .object({
+    /** Absent = every proposed item; the rest stay `proposed`. */
+    itemIds: z.array(DownloadIdSchema).min(1).max(MAX_BATCH_ITEMS).optional(),
+    /** Overrides the batch folder; only before its first start. */
+    destination: DownloadDirSchema.optional(),
+  })
+  .strict();
+export type StartDownloadBatch = z.infer<typeof StartDownloadBatchSchema>;
+
+export const DownloadProviderInfoSchema = z.object({
+  id: DownloadProviderIdSchema,
+  name: z.string().min(1),
+  canSearch: z.boolean(),
+  /** Parallel downloads without an account. */
+  maxParallel: z.number().int().positive(),
+  /** Whether an interrupted download can continue without an account. */
+  resumable: z.boolean(),
+});
+export type DownloadProviderInfo = z.infer<typeof DownloadProviderInfoSchema>;
+
+/** One search hit. `name` is remote, untrusted text. */
+export const DownloadSearchHitSchema = z.object({
+  url: z.string().url(),
+  name: z.string(),
+  size: z.number().int().nonnegative().nullable(),
+  passwordProtected: z.boolean(),
+});
+export type DownloadSearchHit = z.infer<typeof DownloadSearchHitSchema>;

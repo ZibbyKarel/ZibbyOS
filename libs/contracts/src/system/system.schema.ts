@@ -7,6 +7,7 @@ import {
 } from "../ai-providers/ai-providers.schema";
 import { AgentIdSchema } from "../agents/agent.schema";
 import { ChatPersonaSchema, CustomPersonaSchema } from "../chat/chat.schema";
+import { DownloadDirSchema } from "../downloads/download.schema";
 import { ProjectIdSchema } from "../projects/project.schema";
 import { TeamIdSchema } from "../teams/team.schema";
 
@@ -274,6 +275,14 @@ export const SystemConfigSchema = z
      * (`SystemConfigStore`).
      */
     maxConcurrentRuns: z.number().int().positive().default(3),
+    /**
+     * Most file downloads in flight at once, over all providers (each provider has its own,
+     * usually lower, cap beneath it). Read live by the download queue: raising it starts queued
+     * items at once, lowering it lets running transfers finish.
+     */
+    maxConcurrentDownloads: z.number().int().positive().default(3),
+    /** Folder a download batch is saved to unless it names its own. `~/` = the home folder. */
+    defaultDownloadDir: DownloadDirSchema.default("~/Downloads"),
     /**
      * Roadmap gate-poll heartbeat (ms, 125h) — each tick drives, for every project
      * with a roadmap, `RoadmapGateService.reconcileRunning`/`reconcileAwaitingMerge`

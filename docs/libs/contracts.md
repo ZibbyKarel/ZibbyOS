@@ -65,6 +65,7 @@ excluding the composite `app.contract.ts` and the shared `common.schema.ts`):
 | `proposals/`          | `ProposalSchema`, `ProposalSourceSchema`, `ProposalConfidenceSchema`, `ProposalStatusSchema`, `DecideProposalInputSchema`         | Structured automation proposals — list / dismiss / edit (TODO 14, see `docs/api/proposals.md`)                            |
 | `quick-actions/`      | `QuickActionSchema`                                                                                                               | Bridge one-click task definitions (see `docs/api/quick-actions.md`)                                                       |
 | `browser-live/`       | `BrowserLiveEventSchema`                                                                                                          | Live read-only view of Zibby's headless chat browser (see `docs/api/browser-live.md`)                                     |
+| `downloads/`          | `DownloadBatchSchema`, `DownloadItemSchema`, `DownloadProviderInfoSchema`                                                         | File hoster downloads: propose, start, pause / cancel / retry (see `docs/api/downloads.md`)                               |
 | `connected-services/` | `ConnectedServiceSchema`                                                                                                          | Services ZIBBY signs in to via per-service Chrome profiles (see `docs/api/connected-services.md`)                         |
 | `marketplaces/`       | `MarketplaceSchema`, `MarketplaceDetailSchema`, `MarketplaceSkillSchema`                                                          | Connected Claude Code plugin marketplaces (see `docs/api/marketplaces.md`)                                                |
 | `roadmap/`            | `RoadmapItemSchema`, `RoutingProposalSchema`                                                                                      | Per-project delivery roadmap (Phase 125) + the global level-mapping table + NS2 F10's parked Tier-3 routing question      |
@@ -255,6 +256,7 @@ export const appContract = c.router({
   taskRuns: taskRunsContract, // unified run surface: /api/tasks/runs/*
   system: systemContract,
   pins: pinsContract,
+  downloads: downloadsContract,
   projectHealth: projectHealthContract,
   quickActions: quickActionsContract,
   activity: activityContract,

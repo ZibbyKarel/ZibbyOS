@@ -94,6 +94,8 @@ export * from "./notes/notes.contract";
 export * from "./browser-live/browser-live.schema";
 export * from "./connected-services/connected-service.schema";
 export * from "./connected-services/connected-services.contract";
+export * from "./downloads/download.schema";
+export * from "./downloads/downloads.contract";
 export * from "./pins/pin.schema";
 export * from "./pins/pins.contract";
 export * from "./quick-actions/quick-action.schema";
