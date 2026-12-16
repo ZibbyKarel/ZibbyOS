@@ -6,6 +6,7 @@ import { AgentRunnerService } from "../agents/agent-runner.service";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { AutomationFiresStore } from "../automations/automation-fires.store";
 import { ChannelEventsService } from "../channels/channel-events.service";
+import { DownloadEventsService } from "../downloads/download-events.service";
 import { GoalStateStore } from "../goals/goal-state.store";
 import { LoopRunnerService } from "../loops/loop-runner.service";
 import { WorkflowRunnerService } from "../workflows/workflow-runner.service";
@@ -31,6 +32,7 @@ export class EventsController {
     private readonly approvals: ApprovalsService,
     private readonly fires: AutomationFiresStore,
     private readonly goalStates: GoalStateStore,
+    private readonly downloads: DownloadEventsService,
   ) {}
 
   @Sse("api/events")
@@ -89,6 +91,12 @@ export class EventsController {
       new Observable<MessageEvent>((subscriber) =>
         this.goalStates.onChange((goalId) =>
           subscriber.next({ data: JSON.stringify({ scope: "goals", goalId }) }),
+        ),
+      ),
+      // A download batch changed state, or its progress moved (at most once a second per batch).
+      new Observable<MessageEvent>((subscriber) =>
+        this.downloads.onChange((batchId) =>
+          subscriber.next({ data: JSON.stringify({ scope: "downloads", batchId }) }),
         ),
       ),
       heartbeats(),

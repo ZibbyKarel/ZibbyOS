@@ -14,11 +14,11 @@ ts-rest models.
 
 ## Pieces
 
-| Piece        | File                                       | Role                                                                                                                                                  |
-| ------------ | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Controller   | `apps/api/src/events/events.controller.ts` | the `@Sse("api/events")` handler; merges every scope's `Observable<MessageEvent>`                                                                     |
-| Module       | `apps/api/src/events/events.module.ts`     | imports `AgentsModule`, `WorkflowsModule`, `LoopsModule`, `ChannelsModule`, `ApprovalsModule`, `GoalsModule` for their exported runner/event services |
-| SSE plumbing | `apps/api/src/shared/sse/sse.ts`           | `fromRunStatus()` (run-status → SSE event), `heartbeats()` (keep-alive ping)                                                                          |
+| Piece        | File                                       | Role                                                                                                                                                                     |
+| ------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Controller   | `apps/api/src/events/events.controller.ts` | the `@Sse("api/events")` handler; merges every scope's `Observable<MessageEvent>`                                                                                        |
+| Module       | `apps/api/src/events/events.module.ts`     | imports `AgentsModule`, `WorkflowsModule`, `LoopsModule`, `ChannelsModule`, `ApprovalsModule`, `GoalsModule`, `DownloadsModule` for their exported runner/event services |
+| SSE plumbing | `apps/api/src/shared/sse/sse.ts`           | `fromRunStatus()` (run-status → SSE event), `heartbeats()` (keep-alive ping)                                                                                             |
 
 ## Flow
 
@@ -48,6 +48,9 @@ ts-rest models.
 - **`goals`** (goals-mandates) — `{ scope, goalId }` from `GoalStateStore.onChange`, on
   every state write and timeline append. The web invalidates the `["goals"]` query prefix
   (list, detail, state and timeline).
+- **`downloads`**: `{ scope, batchId }` from `DownloadEventsService.onChange`, on every state change of
+  a batch item and at most once a second per batch while bytes arrive (see [downloads.md](./downloads.md)).
+  The web has no query for it yet and ignores the scope.
 - A merged **heartbeat** (`heartbeats()`) so the connection survives idle periods
   through intermediary proxies.
 

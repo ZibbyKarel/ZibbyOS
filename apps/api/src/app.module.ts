@@ -56,6 +56,7 @@ import { LoggingModule } from "./shared/logging/logging.module";
 import { InboxModule } from "./inbox/inbox.module";
 import { NotesModule } from "./notes/notes.module";
 import { ConnectedServicesModule } from "./connected-services/connected-services.module";
+import { DownloadsModule } from "./downloads/downloads.module";
 import { PinsModule } from "./pins/pins.module";
 import { QuickActionsModule } from "./quick-actions/quick-actions.module";
 import { ExternalSkillsModule } from "./external-skills/external-skills.module";
@@ -90,6 +91,7 @@ import { InstanceLockReleaser } from "./shared/instance-role";
     NotesModule,
     PinsModule,
     ConnectedServicesModule,
+    DownloadsModule,
     BrowserLiveModule,
     QuickActionsModule,
     MarketplacesModule,
