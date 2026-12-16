@@ -9,6 +9,7 @@ import {
   resolveExternalSkillsDir,
   resolveExternalSkillsFile,
 } from "../external-skills/external-skills.store";
+import { DownloadsModule } from "../downloads/downloads.module";
 import { HOOKS_DIR, HooksStorageService } from "../hooks/hooks.storage.service";
 import { KbAuthModule } from "../kb/kb-auth.module";
 import { KbMcpAuthGuard } from "../kb/kb-mcp-auth.guard";
@@ -52,7 +53,7 @@ import { RunMcpController } from "./run-mcp.controller";
  * module, so importing it here closes no cycle.
  */
 @Module({
-  imports: [KbAuthModule, ApprovalsModule],
+  imports: [KbAuthModule, ApprovalsModule, DownloadsModule],
   controllers: [RunMcpController],
   providers: [
     KbMcpAuthGuard,

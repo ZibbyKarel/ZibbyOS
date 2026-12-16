@@ -7,6 +7,7 @@ import type { Approval } from "@zibby/contracts";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApprovalsService } from "../approvals/approvals.service";
+import { DownloadToolsService } from "../downloads/download-tools.service";
 import { KbMcpAuthGuard } from "../kb/kb-mcp-auth.guard";
 import { KbMcpAuthService } from "../kb/kb-mcp-auth.service";
 import { PHASE_ADVISOR, RunMcpController } from "./run-mcp.controller";
@@ -39,6 +40,7 @@ describe("POST /api/runs/mcp — RunMcpController (ask_operator)", () => {
       providers: [
         { provide: ApprovalsService, useValue: { list } },
         { provide: PHASE_ADVISOR, useValue: { ask: advise } },
+        { provide: DownloadToolsService, useValue: {} },
         KbMcpAuthService,
         KbMcpAuthGuard,
       ],
@@ -184,6 +186,7 @@ describe("RunMcpController without a phase advisor", () => {
       controllers: [RunMcpController],
       providers: [
         { provide: ApprovalsService, useValue: { list } },
+        { provide: DownloadToolsService, useValue: {} },
         KbMcpAuthService,
         KbMcpAuthGuard,
       ],

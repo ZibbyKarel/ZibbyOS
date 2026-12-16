@@ -801,6 +801,9 @@ automatic rotation: delete the file and restart the API to rotate (running child
 the old token until they end, so their MCP calls fail until then). The chat token stays
 per-boot and in memory.
 
+`zibby-run` also offers `search_downloads`, `propose_downloads` and `list_downloads` to every run with a verified
+run id (`docs/api/downloads.md`); proposing only parks an approval.
+
 `zibby-run` also hosts the goal director's tools (`goal_get` … `finish_turn`, see
 `docs/api/goals.md` — Director tools). They appear only for a run whose `X-Zibby-Run-Id` the
 goal engine's `GoalDirectorRunRegistry` knows. `AgentRunnerService.startDirector(prompt, project,

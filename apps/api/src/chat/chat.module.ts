@@ -8,6 +8,7 @@ import { MachineModule } from "../machine/machine.module";
 import { CanvasModule } from "../canvas/canvas.module";
 import { BriefingModule } from "../briefing/briefing.module";
 import { CompaniesModule } from "../companies/companies.module";
+import { DownloadsModule } from "../downloads/downloads.module";
 import { FilesModule } from "../files/files.module";
 import { KbReaderService } from "../kb/kb-reader.service";
 import { KbModule } from "../kb/kb.module";
@@ -90,6 +91,8 @@ export function resolveChatDir(): string {
     GatesModule,
     // Inline chat approvals: `kind:"chat"` approvals for held tool calls (no runner registered).
     ApprovalsModule,
+    // `propose_downloads` / `search_downloads` / `list_downloads`.
+    DownloadsModule,
   ],
   controllers: [ChatController, ChatMcpController, ChatGateController],
   providers: [

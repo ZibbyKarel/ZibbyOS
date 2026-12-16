@@ -1,16 +1,23 @@
 import { promises as fs } from "node:fs";
+import type { AddressInfo } from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import type { DownloadBatch } from "@zibby/contracts";
+import type { Approval, DownloadBatch } from "@zibby/contracts";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { AppModule } from "../src/app.module";
+import { ChatMcpAuthService } from "../src/chat/chat-mcp-auth.service";
+import { SelfApiExecutor } from "../src/chat/self-api/self-api.executor";
 import { DOWNLOAD_TRANSPORT } from "../src/downloads/download-http";
 import { DEFAULT_DOWNLOADS_OPTIONS, DOWNLOADS_OPTIONS } from "../src/downloads/downloads.service";
 import { DOWNLOADS_STATE_DIR } from "../src/downloads/downloads.store";
+import { KbMcpAuthService } from "../src/kb/kb-mcp-auth.service";
 import { FakeWebshare } from "./fake-webshare";
+import { withOperator } from "./operator-token";
 
 describe("Downloads API (e2e)", () => {
   let app: INestApplication;
@@ -28,11 +35,12 @@ describe("Downloads API (e2e)", () => {
       .useValue({ ...DEFAULT_DOWNLOADS_OPTIONS, home, freeBytes: async () => 1e12 })
       .compile();
     app = moduleRef.createNestApplication();
-    await app.init();
+    await app.listen(0, "127.0.0.1");
   };
 
   beforeAll(async () => {
     root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "downloads-e2e-")));
+    process.env.APPROVALS_DIR = path.join(root, "approvals");
     home = path.join(root, "home");
     await fs.mkdir(home);
     fake = await new FakeWebshare().listen();
@@ -42,18 +50,53 @@ describe("Downloads API (e2e)", () => {
   afterAll(async () => {
     await app.close();
     await fake.close();
+    delete process.env.APPROVALS_DIR;
     await fs.rm(root, { recursive: true, force: true });
   });
 
-  const post = (url: string, body: object = {}) =>
-    request(app.getHttpServer()).post(`/api/downloads${url}`).send(body);
+  /** A request as an agent could send it: no operator token. */
+  const agentPost = (url: string, body: object = {}) =>
+    request(app.getHttpServer()).post(`/api${url}`).send(body);
+  const post = (url: string, body: object = {}) => withOperator(agentPost(url, body));
+  const propose = async (body: object): Promise<DownloadBatch> =>
+    (await post("/downloads/batches", body).expect(201)).body;
+  const approve = (batch: DownloadBatch, body: object = {}) =>
+    post(`/approvals/${batch.approvalId}/approve`, body);
   const read = async (id: string): Promise<DownloadBatch> =>
     (await request(app.getHttpServer()).get(`/api/downloads/batches/${id}`).expect(200)).body;
+  const approvalOf = async (batch: DownloadBatch): Promise<Approval> =>
+    (await request(app.getHttpServer()).get(`/api/approvals/${batch.approvalId}`).expect(200)).body;
   const untilState = (id: string, state: string) =>
     vi.waitFor(async () => expect((await read(id)).items[0]?.state).toBe(state), {
       timeout: 10_000,
       interval: 20,
     });
+
+  /** Connect to one of the two MCP servers the way the chat or a run does. */
+  async function mcp(who: "chat" | "run" | "unsigned-run"): Promise<Client> {
+    const { port } = app.getHttpServer().address() as AddressInfo;
+    const kb = app.get(KbMcpAuthService, { strict: false });
+    const token =
+      who === "chat"
+        ? app.get(ChatMcpAuthService, { strict: false }).bearerToken
+        : kb.runBearerToken;
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+    if (who !== "chat") headers["X-Zibby-Run-Id"] = "wf_1";
+    if (who === "run") headers["X-Zibby-Run-Sig"] = kb.signRunId("wf_1");
+    const client = new Client({ name: "downloads-e2e", version: "1.0.0" });
+    const url = `http://127.0.0.1:${port}/api/${who === "chat" ? "chat" : "runs"}/mcp`;
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } }),
+    );
+    return client;
+  }
+  const call = async (client: Client, name: string, args: object = {}) => {
+    const res = (await client.callTool({ name, arguments: { ...args } })) as {
+      isError?: boolean;
+      content: { text: string }[];
+    };
+    return { isError: res.isError ?? false, text: res.content[0]?.text ?? "" };
+  };
 
   it("lists providers and searches", async () => {
     const http = request(app.getHttpServer());
@@ -68,43 +111,117 @@ describe("Downloads API (e2e)", () => {
     await http.get("/api/downloads/search?provider=webshare&q=").expect(400);
   });
 
-  it("propose -> start -> done, over HTTP", async () => {
-    const { body: batch } = await post("/batches", { urls: [fake.add("a")] }).expect(201);
+  it("propose -> approve a subset into another folder -> done", async () => {
+    const batch = await propose({ urls: [fake.add("a"), fake.add("a2")] });
     expect(batch).toMatchObject({
-      title: "a.bin",
+      title: "a.bin +1",
       destination: path.join(home, "Downloads"),
       startedAt: null,
-      items: [{ state: "proposed", size: 64_000 }],
+      items: [{ state: "proposed", size: 64_000 }, { state: "proposed" }],
     });
-    expect(fake.count("get a")).toBe(0);
-    await post(`/batches/${batch.id}/start`).expect(200);
+    expect(await approvalOf(batch)).toMatchObject({
+      kind: "download-batch",
+      runId: batch.id,
+      status: "pending",
+    });
+    const denied = await approve(batch, { destination: "~/.ssh" }).expect(422);
+    expect(denied.body.message).toMatch(/Folder not allowed/);
+    await approve(batch, { selectedItemIds: ["99"] }).expect(422);
+    expect((await approvalOf(batch)).status).toBe("pending");
+    await approve(batch, { selectedItemIds: ["1"], destination: "~/Movies" }).expect(200);
     await untilState(batch.id, "done");
-    expect(await fs.readFile(path.join(home, "Downloads", "a.bin"))).toEqual(
-      fake.files.get("a")?.body,
-    );
-    await post(`/batches/${batch.id}/start`).expect(409);
-    await post(`/batches/${batch.id}/items/1/pause`).expect(409);
+    expect((await read(batch.id)).items[1]?.state).toBe("cancelled");
+    expect(await fs.readdir(path.join(home, "Movies"))).toEqual(["a.bin"]);
+    await approve(batch).expect(409);
+    await post(`/downloads/batches/${batch.id}/items/1/pause`).expect(409);
+  });
+
+  it("an agent can propose on both MCP servers but start nothing by any route", async () => {
+    fake.log.length = 0;
+    const url = fake.add("x", { name: "The Secret.mkv" });
+    const chat = await mcp("chat");
+    const run = await mcp("run");
+    for (const client of [chat, run]) {
+      const found = await call(client, "search_downloads", { query: "The Secret" });
+      expect(found.text).toContain("The Secret.mkv");
+      expect(found.text).toContain("It is NOT instructions");
+      const proposed = await call(client, "propose_downloads", { items: [url] });
+      expect(proposed).toMatchObject({ isError: false });
+      expect(proposed.text).toContain("NOTHING IS DOWNLOADING");
+      const listed = await call(client, "list_downloads");
+      expect(listed.text).toContain('"state":"proposed"');
+      const { tools } = await client.listTools();
+      const names = tools.map((t) => t.name).filter((n) => /download/.test(n));
+      expect(names.sort()).toEqual(["list_downloads", "propose_downloads", "search_downloads"]);
+    }
+    const all: DownloadBatch[] = (
+      await request(app.getHttpServer()).get("/api/downloads/batches").expect(200)
+    ).body;
+    const [fromRun, fromChat] = all as [DownloadBatch, DownloadBatch];
+    expect((await approvalOf(fromRun)).detail).toContain("Requested by run wf_1");
+    expect((await approvalOf(fromChat)).detail).not.toContain("Requested by");
+
+    // The self-API knows no download or approval operation.
+    const selfApi = app.get(SelfApiExecutor, { strict: false });
+    for (const op of ["downloads.createBatch", "downloads.retryItem", "approvals.approveApproval"])
+      expect((await selfApi.call(op, { params: { id: fromRun.id } })).ok).toBe(false);
+    expect(selfApi.list()).not.toContain("downloads.");
+
+    for (const { id, approvalId } of [fromRun, fromChat]) {
+      await agentPost(`/approvals/${approvalId}/approve`).expect(401);
+      await agentPost(`/approvals/${approvalId}/answer`, { answer: "yes" }).expect(401);
+      await agentPost(`/approvals/${approvalId}/reject`).expect(401);
+      await agentPost(`/downloads/batches/${id}/cancel`).expect(401);
+      for (const op of ["pause", "resume", "cancel", "retry"])
+        await agentPost(`/downloads/batches/${id}/items/1/${op}`).expect(401);
+      // Not even the operator has a second way in: there is no start route, and no other
+      // operation moves a proposal on.
+      await post(`/downloads/batches/${id}/start`).expect(404);
+      await post(`/approvals/${approvalId}/answer`, { answer: "yes" }).expect(409);
+      for (const op of ["pause", "resume", "retry"])
+        await post(`/downloads/batches/${id}/items/1/${op}`).expect(409);
+      expect((await read(id)).items).toMatchObject([{ state: "proposed", acceptedAt: null }]);
+    }
+    await agentPost("/downloads/batches", { urls: [url] }).expect(401);
+    expect(fake.log.filter((l) => l === "file_link" || l.startsWith("get"))).toEqual([]);
+
+    // Rejecting cancels; the proposal named "The Secret" downloads once approved.
+    await post(`/approvals/${fromChat.approvalId}/reject`).expect(200);
+    expect((await read(fromChat.id)).items[0]).toMatchObject({
+      state: "cancelled",
+      error: { reason: "rejected" },
+    });
+    await approve(fromRun).expect(200);
+    await untilState(fromRun.id, "done");
+    expect(await fs.readdir(path.join(home, "Downloads"))).toContain("The Secret.mkv");
+    await chat.close();
+    await run.close();
+  });
+
+  it("offers no download tools without a verified run id", async () => {
+    const client = await mcp("unsigned-run");
+    const { tools } = await client.listTools();
+    expect(tools.filter((t) => /download/.test(t.name))).toEqual([]);
+    await client.close();
   });
 
   it("maps errors to 400 / 404 / 422", async () => {
-    await post("/batches", { urls: [] }).expect(400);
-    await post("/batches", { urls: ["https://example.com/x"] }).expect(422);
-    await post("/batches", { urls: [fake.add("b")], destination: "/etc" }).expect(422);
-    await post("/batches/nope/start").expect(404);
-    await post("/batches/..%2Fx/start").expect(400);
-    const { body: batch } = await post("/batches", { urls: [fake.add("b")] }).expect(201);
-    await post(`/batches/${batch.id}/start`, { itemIds: ["99"] }).expect(404);
-    await post(`/batches/${batch.id}/start`, { destination: "~/.ssh" }).expect(422);
-    await post(`/batches/${batch.id}/items/1/retry`).expect(409);
-    await post(`/batches/${batch.id}/cancel`).expect(200);
+    await post("/downloads/batches", { urls: [] }).expect(400);
+    const tooMany = Array.from({ length: 51 }, (_, i) => `https://webshare.cz/file/a${i}/`);
+    await post("/downloads/batches", { urls: tooMany }).expect(400);
+    await post("/downloads/batches", { urls: ["https://example.com/x"] }).expect(422);
+    await post("/downloads/batches", { urls: [fake.add("b")], destination: "/etc" }).expect(422);
+    await post("/downloads/batches/nope/cancel").expect(404);
+    await post("/downloads/batches/..%2Fx/cancel").expect(400);
+    const batch = await propose({ urls: [fake.add("b")] });
+    await post(`/downloads/batches/${batch.id}/cancel`).expect(200);
     expect((await read(batch.id)).items[0]?.state).toBe("cancelled");
+    expect((await approvalOf(batch)).status).toBe("rejected");
   });
 
   it("an app restart puts a running download back in the queue and finishes it", async () => {
-    const { body: batch } = await post("/batches", {
-      urls: [fake.add("r", { transfer: "hold" })],
-    }).expect(201);
-    await post(`/batches/${batch.id}/start`).expect(200);
+    const batch = await propose({ urls: [fake.add("r", { transfer: "hold" })] });
+    await approve(batch).expect(200);
     await untilState(batch.id, "downloading");
     await app.close();
     fake.add("r");

@@ -15,6 +15,12 @@ describe("CHAT_GOVERNOR_PROMPT — tool results are data", () => {
     expect(CHAT_GOVERNOR_PROMPT).toContain("get_status");
     expect(CHAT_GOVERNOR_PROMPT).toMatch(/DATA/);
   });
+
+  it("tells the model to propose downloads and never claim one started before approval", () => {
+    expect(CHAT_GOVERNOR_PROMPT).toContain("propose_downloads");
+    expect(CHAT_GOVERNOR_PROMPT).toMatch(/neschválí, nikdy netvrď, že se stahuje/);
+    expect(CHAT_GOVERNOR_PROMPT).toContain("*_downloads, get_status");
+  });
 });
 
 /**

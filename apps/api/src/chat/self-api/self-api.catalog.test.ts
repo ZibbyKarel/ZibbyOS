@@ -112,6 +112,15 @@ describe("buildSelfApiCatalog", () => {
     ).toThrow(/denyPaths/);
   });
 
+  it("keeps every download operation out of reach, even if someone allowlists it", () => {
+    const names = [...buildSelfApiCatalog().keys()];
+    expect(names.filter((n) => n.startsWith("downloads."))).toEqual([]);
+    for (const route of ["createBatch", "retryItem", "listBatches"])
+      expect(() => buildSelfApiCatalog(undefined, { downloads: { [route]: "write" } })).toThrow(
+        /denied/,
+      );
+  });
+
   it("throws at build time when the allowlist names a denied route", () => {
     expect(() =>
       buildSelfApiCatalog(undefined, { projects: { updateProjectProfile: "write" } }),

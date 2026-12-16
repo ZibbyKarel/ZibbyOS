@@ -6,6 +6,8 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { type Approval, OPERATOR_QUESTION_ACTION } from "@zibby/contracts";
 import { z } from "zod";
 import { ApprovalsService } from "../approvals/approvals.service";
+import { registerDownloadTools } from "../downloads/download-mcp-tools";
+import { DownloadToolsService } from "../downloads/download-tools.service";
 import type { KbAuthedRequest } from "../kb/kb-mcp-auth.guard";
 import { KbMcpAuthGuard } from "../kb/kb-mcp-auth.guard";
 import { RUN_MCP_SERVER_ID } from "../mcp/mcp.storage.service";
@@ -90,6 +92,7 @@ export class RunMcpController {
   constructor(
     private readonly approvals: ApprovalsService,
     private readonly moduleRef: ModuleRef,
+    private readonly downloads: DownloadToolsService,
   ) {}
 
   private advisor(): PhaseAdvisorPort | null {
@@ -188,6 +191,8 @@ export class RunMcpController {
         return { content: [{ type: "text", text }] };
       },
     );
+    // Proposing only parks an approval, so no gate rule is involved; a verified run id is required.
+    if (runId) registerDownloadTools(server, this.downloads, { requestedBy: runId });
     this.registerDirectorTools(server, runId);
     return server;
   }
