@@ -6450,7 +6450,7 @@
       "not-found": "The file is no longer on the server",
       "password-protected": "The file is password protected",
       "not-public": "The file is not public",
-      "captcha": "The server wants proof that you are not a robot",
+      "captcha": "The server asks for a code from a picture (captcha). ZIBBY does not solve it; download the file by hand on its page.",
       "provider-error": "The provider returned an error",
       "network": "Network error",
       "bad-response": "The server sent something other than the file",
@@ -6465,7 +6465,8 @@
       "expired": "The proposal expired without a decision",
       "not-selected": "The file was not selected for download",
       "start-failed": "The approved download could not be started",
-      "operator": "Cancelled by you"
+      "operator": "Cancelled by you",
+      "provider-changed": "The provider's site has changed and ZIBBY no longer understands it. Downloading from it needs an update."
     },
     "proposal": {
       "destination": "Destination folder",

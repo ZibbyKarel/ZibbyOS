@@ -48,6 +48,7 @@ import { goalsContract } from "./goals/goals.contract";
 import { loopsContract } from "./loops/loops.contract";
 import { notesContract } from "./notes/notes.contract";
 import { connectedServicesContract } from "./connected-services/connected-services.contract";
+import { downloadAccountsContract } from "./downloads/download-accounts.contract";
 import { downloadsContract } from "./downloads/downloads.contract";
 import { pinsContract } from "./pins/pins.contract";
 import { projectHealthContract } from "./project-health/project-health.contract";
@@ -128,6 +129,7 @@ export const appContract = c.router({
   pins: pinsContract,
   connectedServices: connectedServicesContract,
   downloads: downloadsContract,
+  downloadAccounts: downloadAccountsContract,
   projectHealth: projectHealthContract,
   projectCi: projectCiContract,
   inventory: inventoryContract,

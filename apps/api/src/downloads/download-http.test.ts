@@ -65,7 +65,7 @@ describe("DownloadHttp guards", () => {
     expect(await reason(answering(200, big).postForm("https://a.example/", {}, form))).toBe(
       "provider-error",
     );
-    const moved = answering(302, Readable.from(["x"]));
+    const moved = answering(302, Readable.from([Buffer.from("x")]));
     expect(await reason(moved.postForm("https://a.example/", {}, form))).toBe("provider-error");
   });
 });

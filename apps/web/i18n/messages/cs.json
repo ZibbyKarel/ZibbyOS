@@ -6450,7 +6450,7 @@
       "not-found": "Soubor už na serveru není",
       "password-protected": "Soubor je chráněný heslem",
       "not-public": "Soubor není veřejný",
-      "captcha": "Server chce ověřit, že nejsi robot",
+      "captcha": "Server chce opsat kód z obrázku (captcha). ZIBBY ho neřeší, soubor stáhni ručně na jeho stránce.",
       "provider-error": "Poskytovatel vrátil chybu",
       "network": "Chyba sítě",
       "bad-response": "Server místo souboru poslal něco jiného",
@@ -6465,7 +6465,8 @@
       "expired": "Návrh vypršel bez rozhodnutí",
       "not-selected": "Soubor nebyl vybrán ke stažení",
       "start-failed": "Schválené stahování se nepodařilo spustit",
-      "operator": "Zrušeno ručně"
+      "operator": "Zrušeno ručně",
+      "provider-changed": "Web poskytovatele se změnil a ZIBBY mu už nerozumí. Stahování z něj potřebuje aktualizaci."
     },
     "proposal": {
       "destination": "Cílová složka",

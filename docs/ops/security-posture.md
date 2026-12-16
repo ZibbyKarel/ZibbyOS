@@ -16,7 +16,8 @@ that were deliberately left in place.
 **What:** `CredentialsStore` (`apps/api/src/integrations/credentials.store.ts`) and
 `McpCredentialsStore` (`apps/api/src/mcp/mcp-credentials.store.ts`) persist
 integration/MCP secrets (tokens, passwords) as unencrypted JSON files under
-`ZIBBY_DATA_DIR/credentials` and `ZIBBY_DATA_DIR/mcp-credentials`.
+`ZIBBY_DATA_DIR/credentials` and `ZIBBY_DATA_DIR/mcp-credentials`. `DownloadAccountStore` does the same
+in `ZIBBY_DATA_DIR/download-credentials`, with a login digest instead of the password.
 
 **Why it's contained today:**
 
@@ -176,5 +177,5 @@ with (the web child inherits it), e.g. `launchctl setenv ZIBBY_CSP_REPORT_ONLY 1
 - `docs/ops/self-development.md` — the companion runbook for the loop engine's
   builder/subject separation; same "accept a documented risk, mitigate the
   realistic exposure" posture.
-- Agent sandbox (macOS, on by default; `ZIBBY_AGENT_SANDBOX=0` switches it off): the kernel refuses the token directories and the stored-secret dirs (integration, MCP, AI-provider and project credentials, `.secrets`, the chat dir; audit leads 3/8/9) to agent processes, including a remote opencode chat turn's `opencode serve`; see `docs/api/approvals.md`.
+- Agent sandbox (macOS, on by default; `ZIBBY_AGENT_SANDBOX=0` switches it off): the kernel refuses the token directories and the stored-secret dirs (integration, MCP, AI-provider, project and download-provider credentials, `.secrets`, the chat dir; audit leads 3/8/9) to agent processes, including a remote opencode chat turn's `opencode serve`; see `docs/api/approvals.md`.
 - `/api/health` stays open for liveness, but without the instance token it returns a fixed stub (no claude version, department/watcher detail or machine id/name); see `docs/api/health.md`. The release job runs in the `release` environment and a manual run only from `main`.

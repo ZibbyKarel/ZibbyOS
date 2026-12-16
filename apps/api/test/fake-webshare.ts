@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   type IncomingMessage,
   type Server,
@@ -7,6 +8,7 @@ import {
 } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { DownloadTransport } from "../src/downloads/download-http";
+import { md5Crypt } from "../src/downloads/md5-crypt";
 
 export interface FakeFile {
   name: string;
@@ -47,6 +49,21 @@ export class FakeWebshare {
   readonly ranges: (string | undefined)[] = [];
   /** Runs while an API call is being answered. */
   onApi: (api: string) => Promise<unknown> | void = () => undefined;
+  /** The one account: {@link addUser}. */
+  private user: { name: string; digest: string; vip: boolean } | null = null;
+  private readonly tokens = new Set<string>();
+  /** `login` refuses with this code although the digest is right. */
+  loginError: string | null = null;
+  /** New tokens are dead on arrival. */
+  rejectTokens = false;
+  /** API calls that carried a live token. */
+  readonly authed: string[] = [];
+  /**
+   * Answer to a Range request: `serve` a 206, `redirect` (what anonymous mode does live), `ignore` it
+   * with a 200, a 206 with the bytes of a `wrong` offset,
+   * or `busy` with a 503.
+   */
+  range: "serve" | "redirect" | "ignore" | "wrong" | "busy" = "serve";
   running = 0;
   peak = 0;
   private slots = 0;
@@ -73,6 +90,16 @@ export class FakeWebshare {
   release(ident: string): void {
     this.held.get(ident)?.();
     this.held.delete(ident);
+  }
+
+  addUser(name: string, password: string, vip = false): void {
+    const digest = createHash("sha1").update(md5Crypt(password, "AbCd1234")).digest("hex");
+    this.user = { name, digest, vip };
+  }
+
+  /** All logins end, as after a long time. */
+  expireTokens(): void {
+    this.tokens.clear();
   }
 
   count(entry: string): number {
@@ -115,6 +142,23 @@ export class FakeWebshare {
   private api(api: string, form: URLSearchParams): string {
     const fatal = (code: string) => xml({ status: "FATAL", code, message: "no" });
     const ident = form.get("ident") ?? "";
+    const live = this.tokens.has(form.get("wst") ?? "");
+    if (live) this.authed.push(api);
+    if (api === "salt")
+      return form.get("username_or_email") === this.user?.name
+        ? xml({ status: "OK", salt: "AbCd1234" })
+        : fatal("SALT_FATAL_1");
+    if (api === "login") {
+      if (this.loginError) return fatal(this.loginError);
+      if (form.get("password") !== this.user?.digest) return fatal("LOGIN_FATAL_1");
+      const token = `token-${this.count("login")}-abcdef`;
+      if (!this.rejectTokens) this.tokens.add(token);
+      return xml({ status: "OK", token });
+    }
+    if (api === "user_data")
+      return live
+        ? xml({ status: "OK", username: this.user?.name ?? "", vip: this.user?.vip ? "1" : "0" })
+        : fatal("GET_USER_DATA_1");
     if (api === "search") {
       const hits = [...this.files].filter(([, f]) => f.name.includes(form.get("what") ?? ""));
       return (
@@ -149,7 +193,12 @@ export class FakeWebshare {
     const file = this.files.get(ident) as FakeFile;
     this.log.push(`get ${ident}`);
     this.ranges.push(req.headers.range);
-    const mode = file.transfer ?? "ok";
+    if (req.headers.range && this.range === "busy") {
+      res.writeHead(503, { "content-length": 0 });
+      return void res.end();
+    }
+    const mode =
+      req.headers.range && this.range === "redirect" ? "redirect" : (file.transfer ?? "ok");
     if (mode === "redirect") {
       res.writeHead(302, { location: "https://webshare.cz/error" });
       return void res.end();
@@ -166,14 +215,22 @@ export class FakeWebshare {
       this.running -= 1;
       setTimeout(() => (this.slots -= 1), this.releaseDelayMs);
     });
-    const offset = Number(/^bytes=(\d+)-$/.exec(req.headers.range ?? "")?.[1] ?? 0);
-    const body = file.body.subarray(offset);
+    const asked = Number(/^bytes=(\d+)-$/.exec(req.headers.range ?? "")?.[1] ?? 0);
+    const offset = this.range === "ignore" ? 0 : asked;
+    // Right length, wrong place: only the Content-Range gives it away.
+    const shift = this.range === "wrong" ? 1 : 0;
+    const body = file.body.subarray(
+      offset - Math.min(shift, offset),
+      file.body.length - (offset ? shift : 0),
+    );
     res.writeHead(offset > 0 ? 206 : 200, {
       "content-type": "application/octet-stream",
       "accept-ranges": "bytes",
       "content-length": body.length - (mode === "wrong-size" ? 1 : 0),
       ...(offset > 0
-        ? { "content-range": `bytes ${offset}-${file.body.length - 1}/${file.body.length}` }
+        ? {
+            "content-range": `bytes ${offset - shift}-${file.body.length - 1 - shift}/${file.body.length}`,
+          }
         : {}),
     });
     if (mode === "wrong-size") return void res.end(body.subarray(1));

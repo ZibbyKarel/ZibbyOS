@@ -26,6 +26,7 @@ import { collisionResistantId } from "../shared/file-storage";
 import { isPrimaryInstance } from "../shared/instance-role";
 import { SystemConfigStore } from "../system/system-config.store";
 import { assertWritableFile, prepareFolder, resolveFolder, sanitizeFileName } from "./destination";
+import { DownloadAccountsService } from "./accounts/download-accounts.service";
 import { DownloadError } from "./download-error";
 import { DownloadEventsService } from "./download-events.service";
 import { DownloadHttp, toNetworkError } from "./download-http";
@@ -36,7 +37,13 @@ import {
 } from "./downloads.errors";
 import { DownloadsStore } from "./downloads.store";
 import { DOWNLOAD_PROVIDERS, type DownloadProvider } from "./providers/provider";
-import { type FreeBytes, diskFreeBytes, removePart, transfer } from "./transfer";
+import {
+  type FreeBytes,
+  ResumeRejectedError,
+  diskFreeBytes,
+  removePart,
+  transfer,
+} from "./transfer";
 
 export interface DownloadsOptions {
   /** The home folder every destination must lie in. */
@@ -138,11 +145,14 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     private readonly approvals: ApprovalsService,
     // Optional for bare unit tests; the global AutopilotModule supplies it live.
     @Optional() private readonly autopilot?: AutopilotService,
+    // Optional likewise: without it every download is anonymous.
+    @Optional() private readonly accounts?: DownloadAccountsService,
   ) {}
 
   /** Load the state; the queue itself starts once every module is ready. */
   async onModuleInit(): Promise<void> {
     if (!isPrimaryInstance()) return;
+    await this.accounts?.load();
     for (const batch of await this.store.readAll()) {
       this.batches.set(batch.id, batch);
       let changed = false;
@@ -427,7 +437,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   /** Delete the partial file unless a later attempt can continue it. */
   private async dropPart(item: DownloadItem): Promise<void> {
-    const resumable = this.provider(item.providerId)?.capabilities.anonymous.resumable ?? false;
+    const resumable =
+      this.provider(item.providerId)?.capabilities.anonymous.resumable ||
+      this.accounts?.canResume(item.providerId);
     const keep = resumable && item.state !== "cancelled" && item.state !== "failed";
     if (keep && item.partPath !== null) return;
     const { partPath } = item;
@@ -503,7 +515,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const found = await provider.probe(item.url, signal);
     if (found.kind === "failed")
       throw new DownloadError(found.reason, found.message, found.retryable);
-    if (item.size !== null && found.size !== item.size)
+    if (item.size !== null && found.size !== null && found.size !== item.size)
       throw new DownloadError("file-changed", "the file changed since it was proposed", false);
     if (item.size === null)
       this.set(item, { name: sanitizeFileName(found.name), size: found.size });
@@ -581,10 +593,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private hasSlot(provider: DownloadProvider, now: number): boolean {
     if ((this.holds.get(provider.id)?.until ?? 0) > now) return false;
     const inUse = [...this.active.values()].filter((a) => a.item.providerId === provider.id);
-    return (
-      inUse.length + this.coolingSlots(provider, now).length <
-      provider.capabilities.anonymous.maxParallel
-    );
+    const { anonymous, account } = provider.capabilities;
+    const mode = (this.accounts?.isUsed(provider.id) && account) || anonymous;
+    return inUse.length + this.coolingSlots(provider, now).length < mode.maxParallel;
   }
 
   private run(batch: DownloadBatch, item: DownloadItem, provider: DownloadProvider): void {
@@ -601,7 +612,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     attempt.settled = this.attempt(attempt, provider)
       .catch(async (error: unknown) => {
         // Aborted: pause, cancel or shutdown already decided the state.
-        if (!attempt.abort.signal.aborted) this.fail(item, toNetworkError(error));
+        if (!attempt.abort.signal.aborted) {
+          // Not a failure: the same item simply starts over, without its partial file.
+          if (error instanceof ResumeRejectedError) this.set(item, { state: "queued" });
+          else this.fail(item, toNetworkError(error));
+        }
         await this.dropPart(item);
       })
       .catch((error: unknown) => this.logger.error(`Download attempt failed: ${String(error)}`))
@@ -618,7 +633,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const { signal } = abort;
     await this.probe(item, provider, batch.destination, signal);
     signal.throwIfAborted();
-    const link = await provider.resolve(item.url, undefined, signal);
+    const account = (await this.accounts?.acquire(provider.id, signal)) ?? undefined;
+    signal.throwIfAborted();
+    const link = await provider.resolve(item.url, account, signal);
     signal.throwIfAborted();
     if (link.kind === "failed") throw new DownloadError(link.reason, link.message, link.retryable);
     if (link.kind === "needs-operator") {
@@ -643,7 +660,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       http: this.http,
       url: link.url,
       headers: link.headers,
-      hosts: provider.capabilities.transferHosts,
+      hosts:
+        (account && provider.capabilities.account?.transferHosts) ??
+        provider.capabilities.transferHosts,
       resumable: link.resumable,
       size: item.size,
       folder: batch.destination,
@@ -658,6 +677,15 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         this.save(batch);
       },
       onBytes: this.meter(attempt),
+      onSize: (size) => this.set(item, { size }),
+      onResume: (worked) => {
+        if (account)
+          this.accounts
+            ?.recordResume(provider.id, worked)
+            .catch((error: unknown) =>
+              this.logger.warn(`Could not store the resume result: ${String(error)}`),
+            );
+      },
     });
     this.set(item, {
       state: "done",

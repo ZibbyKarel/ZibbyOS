@@ -24,7 +24,7 @@ export function registerDownloadTools(
         provider: z
           .string()
           .default("webshare")
-          .describe("Provider id; `webshare` is the only one."),
+          .describe("Provider id: `webshare` or `fastshare`."),
         query: z.string().trim().min(1).max(200).describe("Words from the file name."),
       },
     },

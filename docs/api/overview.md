@@ -133,6 +133,7 @@ data/
 ├── proposals/            discovery proposals inbox (parked candidates, not scheduled)
 ├── mandate.json          operator autonomy scope
 ├── downloads/            download batches, one JSON each
+├── download-credentials/ logins of download providers (secret)
 ├── pins.json             quick-launch pins
 ├── system-config.json   file-backed runtime system config
 └── POLICY.md             locked system policy floor (data root, not under gates/)

@@ -1,6 +1,9 @@
+import { createHash } from "node:crypto";
 import type { DownloadSearchHit } from "@zibby/contracts";
+import { AccountError } from "../accounts/account-error";
 import { DownloadError } from "../download-error";
 import type { DownloadHttp } from "../download-http";
+import { md5Crypt } from "../md5-crypt";
 import { type XmlNode, childText, parseXml } from "../xml";
 import type {
   DownloadProvider,
@@ -8,6 +11,7 @@ import type {
   ProviderAccount,
   ProviderCapabilities,
   ProviderFailure,
+  ProviderLogin,
   ResolveResult,
 } from "./provider";
 
@@ -35,9 +39,21 @@ function parseSize(raw: string | undefined): number | null {
   return size !== null && Number.isSafeInteger(size) ? size : null;
 }
 
+const tokenOf = (account: ProviderAccount) => ({ wst: account.credentials.wst ?? "" });
+
 /**
- * Webshare.cz through its official API (https://webshare.cz/apidoc/), anonymous mode.
- * Limits measured 2026-12-16: 2 parallel downloads per IP, a slot frees ~1.5 s after a transfer
+ * A refused `salt` or `login`. An unknown code counts as wrong credentials too: that stops further
+ * logins until the operator acts, instead of repeating them.
+ */
+function refused(code: string | undefined): AccountError {
+  return code === "LOGIN_FATAL_2" || code === "LOGIN_FATAL_3"
+    ? new AccountError("account-disabled", "Webshare does not let this account log in")
+    : new AccountError("invalid-credentials", "Webshare refused the user name or password");
+}
+
+/**
+ * Webshare.cz through its official API (https://webshare.cz/apidoc/), anonymously or with an account.
+ * Anonymous limits measured 2026-12-16: 2 parallel downloads per IP, a slot frees ~1.5 s after a transfer
  * ends, and a Range request ends in an HTML error page although the server advertises ranges.
  */
 export class WebshareProvider implements DownloadProvider {
@@ -45,6 +61,14 @@ export class WebshareProvider implements DownloadProvider {
   readonly name = "Webshare";
   readonly capabilities: ProviderCapabilities = {
     anonymous: { maxParallel: 2, resumable: false },
+    // Not measured: a free account gets the anonymous slot limit, and a resume counts only once it
+    // worked (`DownloadAccountStatus.resume`). Any subdomain of the download zone, since accounts
+    // may be served from other machines than `free.N`.
+    account: {
+      maxParallel: 2,
+      resumable: true,
+      transferHosts: [/^[a-z]{2,10}\.\d+\.dl\.(webshare|wsfiles)\.cz$/],
+    },
     transferHosts: [/^free\.\d+\.dl\.(webshare|wsfiles)\.cz$/],
     slotReleaseMs: 2_000,
   };
@@ -73,12 +97,17 @@ export class WebshareProvider implements DownloadProvider {
 
   async resolve(
     url: string,
-    _account?: ProviderAccount,
+    account?: ProviderAccount,
     signal?: AbortSignal,
   ): Promise<ResolveResult> {
     const reply = await this.call(
       "file_link",
-      { ident: this.ident(url), download_type: "file_download", force_https: "1" },
+      {
+        ident: this.ident(url),
+        download_type: "file_download",
+        force_https: "1",
+        ...(account ? tokenOf(account) : {}),
+      },
       signal,
     );
     const link = childText(reply, "link");
@@ -87,7 +116,7 @@ export class WebshareProvider implements DownloadProvider {
         kind: "ready",
         url: link,
         headers: {},
-        resumable: this.capabilities.anonymous.resumable,
+        resumable: (account && this.capabilities.account?.resumable) ?? false,
       };
     const code = childText(reply, "code");
     switch (code) {
@@ -136,6 +165,44 @@ export class WebshareProvider implements DownloadProvider {
       });
   }
 
+  /**
+   * The documented login: `salt`, then `login` with SHA1(MD5_CRYPT(password, salt)). Only that
+   * digest is stored. The API documentation names no parameter for the token; `wst` is what its
+   * "WST" is sent as.
+   */
+  readonly login: ProviderLogin = {
+    prepare: async (username, password) => {
+      const reply = await this.call("salt", { username_or_email: username });
+      if (childText(reply, "status") !== "OK") throw refused(childText(reply, "code"));
+      const salt = childText(reply, "salt") ?? "";
+      if (!/^[./0-9A-Za-z]{1,16}$/.test(salt))
+        throw new AccountError("provider-error", "Webshare sent an unusable password salt");
+      const digest = createHash("sha1").update(md5Crypt(password, salt)).digest("hex");
+      return { username, digest };
+    },
+
+    login: async ({ username = "", digest = "" }, signal) => {
+      const reply = await this.call(
+        "login",
+        { username_or_email: username, password: digest, keep_logged_in: "0" },
+        signal,
+      );
+      if (childText(reply, "status") !== "OK") throw refused(childText(reply, "code"));
+      const wst = childText(reply, "token") ?? "";
+      if (!/^[\w.~+/=-]{8,512}$/.test(wst))
+        throw new AccountError("provider-error", "Webshare sent no usable login token");
+      return { id: this.id, credentials: { wst } };
+    },
+
+    check: async (account, signal) => {
+      const reply = await this.call("user_data", tokenOf(account), signal);
+      if (childText(reply, "status") === "OK")
+        return childText(reply, "vip") === "1" ? "premium" : "free";
+      if (childText(reply, "code") === "GET_USER_DATA_1") return null;
+      throw new AccountError("provider-error", "Webshare did not tell the account status");
+    },
+  };
+
   private ident(url: string): string {
     const ident = URL.canParse(url) ? webshareIdent(new URL(url)) : null;
     if (!ident) throw new DownloadError("not-found", "not a Webshare file address", false);
@@ -152,7 +219,7 @@ export class WebshareProvider implements DownloadProvider {
   }
 
   private async call(
-    name: "search" | "file_info" | "file_link",
+    name: "search" | "file_info" | "file_link" | "salt" | "login" | "user_data",
     form: Record<string, string>,
     signal?: AbortSignal,
   ): Promise<XmlNode> {

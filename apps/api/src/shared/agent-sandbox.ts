@@ -9,11 +9,11 @@ const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 
 /**
  * The data-dir directories that hold stored secrets (security audit leads 8/9): integration,
- * MCP, AI-provider and project credentials, the `.secrets` bearers (KB run token, run-id key)
+ * MCP, AI-provider, project and download-provider credentials, the `.secrets` bearers (KB run token, run-id key)
  * and the chat dir (live chat MCP bearers). The ONE list: RunnerCore pins it in
  * `ZIBBY_SECRET_DIRS` for the approval hook and the agent sandbox denies it. Mirrors each
  * store's own resolver (`resolveCredentialsDir`, `resolveMcpCredentialsDir`, `aiProvidersDir`,
- * `resolveProjectSecretsDir`, `resolveChatDir`, the KB token file); the module files are not
+ * `resolveProjectSecretsDir`, `resolveDownloadCredentialsDir`, `resolveChatDir`, the KB token file); the module files are not
  * imported here, which would pull their Nest modules into the runner.
  */
 export function storedSecretDirs(): string[] {
@@ -22,6 +22,7 @@ export function storedSecretDirs(): string[] {
     process.env.MCP_CREDENTIALS_DIR ?? dataDir("mcp-credentials"),
     process.env.AI_PROVIDERS_DIR ?? dataDir("ai-providers"),
     process.env.PROJECT_SECRETS_DIR ?? dataDir("project-secrets"),
+    process.env.DOWNLOAD_CREDENTIALS_DIR ?? dataDir("download-credentials"),
     dataDir(".secrets"),
     process.env.CHAT_DIR ?? dataDir("chat"),
   ];

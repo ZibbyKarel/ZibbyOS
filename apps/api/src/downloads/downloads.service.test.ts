@@ -12,11 +12,14 @@ import os from "node:os";
 import path from "node:path";
 import type { DownloadBatch, DownloadItem } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FakeWebshare } from "../../test/fake-webshare";
+import { type FakeFile, FakeWebshare } from "../../test/fake-webshare";
+import { FakeFastshare, type FakeReply, fakeSite, filePage } from "../../test/fake-fastshare";
 import { fakeSystemConfigStore } from "../system/system-config.fixture";
 import type { ApprovalsService } from "../approvals/approvals.service";
 import { AutopilotService } from "../autopilot/autopilot.service";
 import * as instanceRole from "../shared/instance-role";
+import { DownloadAccountStore } from "./accounts/download-account.store";
+import { DownloadAccountsService } from "./accounts/download-accounts.service";
 import { DownloadEventsService } from "./download-events.service";
 import { DownloadHttp } from "./download-http";
 import {
@@ -26,11 +29,13 @@ import {
 } from "./downloads.service";
 import { DownloadsStore } from "./downloads.store";
 import type { DownloadProvider } from "./providers/provider";
+import { FastshareProvider } from "./providers/fastshare.provider";
 import { WebshareProvider } from "./providers/webshare.provider";
 
 class FastWebshare extends WebshareProvider {
   override readonly capabilities = {
     anonymous: { maxParallel: 2, resumable: false },
+    account: { maxParallel: 2, resumable: true },
     transferHosts: [/^free\.\d+\.dl\.(webshare|wsfiles)\.cz$/],
     slotReleaseMs: 60,
   };
@@ -91,16 +96,24 @@ describe("DownloadsService", () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  async function boot(max = 3, options: Partial<DownloadsOptions> = {}) {
+  async function boot(
+    max = 3,
+    options: Partial<DownloadsOptions> = {},
+    custom?: {
+      http: DownloadHttp;
+      providers: DownloadProvider[];
+      accounts?: DownloadAccountsService;
+    },
+  ) {
     const config = fakeSystemConfigStore({ maxConcurrentDownloads: max });
-    const http = new DownloadHttp(fake.transport);
+    const http = custom?.http ?? new DownloadHttp(fake.transport);
     const events = new DownloadEventsService();
     const service = new DownloadsService(
       new DownloadsStore(path.join(root, "state")),
       config,
       events,
       http,
-      [new FastWebshare(http), otherProvider(fake)],
+      custom?.providers ?? [new FastWebshare(http), otherProvider(fake)],
       {
         ...DEFAULT_DOWNLOADS_OPTIONS,
         home,
@@ -110,6 +123,7 @@ describe("DownloadsService", () => {
       },
       { requestApproval, cancelPendingForRun } as unknown as ApprovalsService,
       autopilot,
+      custom?.accounts,
     );
     await service.onModuleInit();
     service.onApplicationBootstrap();
@@ -294,6 +308,48 @@ describe("DownloadsService", () => {
       // Three links for three files: nobody ran into "no free slot".
       expect(fake.count("file_link")).toBe(3);
     });
+  });
+
+  it("FastShare: one at a time, size learned from the transfer", async () => {
+    class FastFastshare extends FastshareProvider {
+      override readonly capabilities = {
+        anonymous: { maxParallel: 1, resumable: false },
+        transferHosts: [/^data\d{1,3}\.fastshare\.cloud$/],
+        slotReleaseMs: 20,
+      };
+    }
+    const site = new FakeFastshare();
+    const http = new DownloadHttp(site.site.transport);
+    const { service } = await boot(5, {}, { http, providers: [new FastFastshare(http)] });
+    const batch = await service.propose({
+      urls: ["1", "2", "3"].map((id) => `https://fastshare.cloud/${id}/f`),
+    });
+    expect(batch.items.map((i) => [i.state, i.size])).toEqual(Array(3).fill(["proposed", null]));
+    await service.start(batch.id, {});
+    await untilStates(service, batch.id, ["done", "done", "done"]);
+    expect([site.peak, site.transfers]).toEqual([1, 3]);
+    expect((await first(service, batch.id)).size).toBe(2_000);
+    expect((await readdir(dir)).sort()).toEqual(["file-1.bin", "file-2.bin", "file-3.bin"]);
+    // No cookies travel to the data host.
+    const data = site.site.requests.filter((r) => r.url.startsWith("https://data3."));
+    expect(data.every((r) => r.headers.cookie === undefined)).toBe(true);
+  });
+
+  it("a web page instead of a file of unknown size is an error", async () => {
+    const site = fakeSite(
+      (url, req): FakeReply =>
+        url.hostname.startsWith("data")
+          ? { headers: { "content-type": "text/html", "content-length": "4" }, body: "<p>x" }
+          : req.method === "POST"
+            ? { status: 302, headers: { location: "https://data1.fastshare.cloud/x" } }
+            : { body: filePage("1", "a.bin") },
+    );
+    const http = new DownloadHttp(site.transport);
+    const { service } = await boot(3, {}, { http, providers: [new FastshareProvider(http)] });
+    const id = await startAll(service, ["https://fastshare.cloud/1/a"]);
+    await untilStates(service, id, ["failed"]);
+    expect((await first(service, id)).error?.reason).toBe("bad-response");
+    expect(await readdir(dir)).toEqual([]);
   });
 
   describe("no free slot (FATAL_5)", () => {
@@ -581,6 +637,110 @@ describe("DownloadsService", () => {
       expect(fake.count("get a")).toBe(0);
       await service.cancelItem(id, "1");
       expect(await states(service, id)).toEqual(["cancelled"]);
+    });
+  });
+
+  describe("with a Webshare account", () => {
+    async function bootWithAccount() {
+      fake.addUser("op", "pw");
+      const http = new DownloadHttp(fake.transport);
+      const providers = [new FastWebshare(http)];
+      const accounts = new DownloadAccountsService(
+        new DownloadAccountStore(path.join(root, "credentials")),
+        providers,
+      );
+      await accounts.load();
+      const again = accounts.list()[0]?.state === "unchecked";
+      if (!again) await accounts.set("webshare", { username: "op", password: "pw" });
+      const { service } = await boot(3, {}, { http, providers, accounts });
+      return { service, accounts, resume: () => accounts.list()[0]?.resume };
+    }
+    /** Start `a`, pause it halfway and let the hoster send it normally from then on. */
+    async function pausedHalfway(service: DownloadsService) {
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await until(async () => expect((await first(service, id)).receivedBytes).toBe(32_000));
+      await service.pauseItem(id, "1");
+      fake.files.set("a", { ...(fake.files.get("a") as FakeFile), transfer: "ok" });
+      return id;
+    }
+    const saved = () => readFile(path.join(dir, "a.bin"));
+
+    it("sends the login with the link request and continues a paused file", async () => {
+      const { service, resume } = await bootWithAccount();
+      const id = await pausedHalfway(service);
+      expect(fake.authed).toContain("file_link");
+      expect(await readdir(dir)).toEqual(["a.bin.part"]);
+      expect(resume()).toBe("unverified");
+      await service.resumeItem(id, "1");
+      await untilStates(service, id, ["done"]);
+      expect(fake.ranges[1]).toMatch(/^bytes=[1-9]\d*-$/);
+      expect(await saved()).toEqual(fake.files.get("a")?.body);
+      await until(() => expect(resume()).toBe("verified"));
+    });
+
+    it.each(["redirect", "wrong", "ignore"] as const)(
+      "a range answered with %s starts over from byte 0 without using up a retry",
+      async (range) => {
+        fake.range = range;
+        const { service, resume } = await bootWithAccount();
+        const id = await pausedHalfway(service);
+        await service.resumeItem(id, "1");
+        await untilStates(service, id, ["done"]);
+        expect((await first(service, id)).retries).toBe(0);
+        expect(fake.ranges.at(-1)).toEqual(
+          range === "ignore" ? expect.stringMatching(/^bytes=/) : undefined,
+        );
+        expect(await saved()).toEqual(fake.files.get("a")?.body);
+        expect(resume()).toBe("rejected");
+      },
+    );
+
+    it("a 503 starts over too, but says nothing about resume", async () => {
+      fake.range = "busy";
+      const { service, resume } = await bootWithAccount();
+      const id = await pausedHalfway(service);
+      await service.resumeItem(id, "1");
+      await untilStates(service, id, ["done"]);
+      expect(fake.ranges.at(-1)).toBeUndefined();
+      expect(resume()).toBe("unverified");
+    });
+
+    it("does not continue a file whose size changed", async () => {
+      const { service } = await bootWithAccount();
+      const id = await pausedHalfway(service);
+      fake.add("a", { body: Buffer.alloc(70_000, "z") });
+      await service.resumeItem(id, "1");
+      await untilStates(service, id, ["failed"]);
+      expect((await first(service, id)).error?.reason).toBe("file-changed");
+      expect(await readdir(dir)).toEqual([]);
+    });
+
+    it("continues after a restart, too", async () => {
+      const one = await bootWithAccount();
+      const id = await startAll(one.service, [fake.add("a", { transfer: "hold" })]);
+      await until(async () => expect((await first(one.service, id)).receivedBytes).toBe(32_000));
+      await one.service.onModuleDestroy();
+      expect(await readdir(dir)).toEqual(["a.bin.part"]);
+      fake.files.set("a", { ...(fake.files.get("a") as FakeFile), transfer: "ok" });
+      const two = await bootWithAccount();
+      await untilStates(two.service, id, ["done"]);
+      expect(fake.ranges.at(-1)).toMatch(/^bytes=/);
+      expect(await saved()).toEqual(fake.files.get("a")?.body);
+    });
+
+    it("refused credentials fall back to anonymous mode and the file still arrives", async () => {
+      await (await bootWithAccount()).service.onModuleDestroy();
+      fake.loginError = "LOGIN_FATAL_1";
+      const { service, accounts } = await bootWithAccount();
+      fake.authed.length = 0;
+      const id = await startAll(service, [fake.add("a"), fake.add("b")]);
+      await untilStates(service, id, ["done", "done"]);
+      expect(fake.authed).toEqual([]);
+      expect(fake.count("login")).toBe(2);
+      expect(accounts.list()[0]).toMatchObject({
+        state: "invalid-credentials",
+        mode: "anonymous",
+      });
     });
   });
 

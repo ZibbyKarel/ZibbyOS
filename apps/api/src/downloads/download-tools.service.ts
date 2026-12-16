@@ -81,6 +81,7 @@ export class DownloadToolsService {
         url: h.url,
         name: shorten(h.name),
         size: h.size,
+        ...(h.sizeApproximate ? { sizeApproximate: true } : {}),
         ...(h.passwordProtected ? { passwordProtected: true } : {}),
       }));
       return { text: `${hits.length} file(s) found:\n${listing("search results", rows)}` };
