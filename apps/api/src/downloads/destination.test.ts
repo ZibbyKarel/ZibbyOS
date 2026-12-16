@@ -1,0 +1,84 @@
+import { mkdir, mkdtemp, realpath, rm, stat, symlink } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { numberedName, prepareFolder, resolveFolder, sanitizeFileName } from "./destination";
+
+describe("sanitizeFileName", () => {
+  it.each([
+    ["movie.mkv", "movie.mkv"],
+    ["../../etc/passwd", "_.._etc_passwd".replace("..", ".")],
+    ["..\\..\\x.txt", "_._x.txt"],
+    [".zshrc", "zshrc"],
+    ["a\0b\n.txt", "ab.txt"],
+    ["photo‮gpj.exe", "photogpj.exe"],
+    ["a:b?.txt", "a_b_.txt"],
+    ["  spaced   out .txt ", "spaced out.txt"],
+    ["..", "download"],
+    ["", "download"],
+    ["Příliš žluťoučký.mkv", "Příliš žluťoučký.mkv"],
+  ])("%j -> %j", (remote, safe) => {
+    expect(sanitizeFileName(remote)).toBe(safe);
+  });
+
+  it("keeps long names under the limit with their extension and whole characters", () => {
+    const name = sanitizeFileName(`${"ž".repeat(400)}.mkv`);
+    expect(Buffer.byteLength(name)).toBeLessThanOrEqual(200);
+    expect(name).toMatch(/^ž+\.mkv$/);
+  });
+
+  it("numbers names before the extension", () => {
+    expect([0, 1, 12].map((n) => numberedName("a.tar.gz", n))).toEqual([
+      "a.tar.gz",
+      "a.tar (1).gz",
+      "a.tar (12).gz",
+    ]);
+  });
+});
+
+describe("destination folders", () => {
+  let root: string;
+  let home: string;
+  beforeEach(async () => {
+    root = await realpath(await mkdtemp(path.join(os.tmpdir(), "dl-dest-")));
+    home = path.join(root, "home");
+    await mkdir(path.join(home, "Downloads"), { recursive: true });
+    await mkdir(path.join(root, "outside"));
+  });
+  afterEach(() => rm(root, { recursive: true, force: true }));
+
+  it("expands ~/ and accepts a folder that does not exist yet", async () => {
+    const folder = await resolveFolder("~/Downloads/new/deep", home);
+    expect(folder).toBe(path.join(home, "Downloads/new/deep"));
+    await prepareFolder(folder, home);
+    expect((await stat(folder)).isDirectory()).toBe(true);
+  });
+
+  it.each(["~", "/etc", "~/../outside", "~/.ssh", "~/Library/x", "~/a/.hidden/b", "relative"])(
+    "refuses %s",
+    async (folder) => {
+      await expect(resolveFolder(folder, home)).rejects.toMatchObject({
+        reason: "destination-denied",
+      });
+    },
+  );
+
+  it("refuses links that leave home, also below a missing folder", async () => {
+    await symlink(path.join(root, "outside"), path.join(home, "link"));
+    await symlink(path.join(root, "nowhere"), path.join(home, "dangling"));
+    for (const folder of ["~/link", "~/link/new", "~/dangling", "~/dangling/new"])
+      await expect(resolveFolder(folder, home), folder).rejects.toMatchObject({
+        reason: "destination-denied",
+      });
+  });
+
+  it("refuses a checked folder that was swapped for a link", async () => {
+    const folder = await resolveFolder("~/Downloads", home);
+    await rm(folder, { recursive: true });
+    await mkdir(path.join(home, "other"));
+    await symlink(path.join(home, "other"), folder);
+    await expect(prepareFolder(folder, home)).rejects.toMatchObject({
+      reason: "destination-denied",
+    });
+  });
+});

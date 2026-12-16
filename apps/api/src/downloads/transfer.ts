@@ -1,0 +1,219 @@
+import { constants } from "node:fs";
+import { type FileHandle, lstat, open, realpath, rename, rm, stat, statfs } from "node:fs/promises";
+import path from "node:path";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { assertWritable, numberedName, prepareFolder } from "./destination";
+import { DownloadError } from "./download-error";
+import { type DownloadHttp, type TransportResponse, toNetworkError } from "./download-http";
+
+/** Never fill the disk to the last byte. */
+export const FREE_SPACE_MARGIN = 256 * 1024 * 1024;
+const MAX_NAME_TRIES = 1000;
+
+/** Free bytes for a normal user on the volume of `dir`. */
+export type FreeBytes = (dir: string) => Promise<number>;
+export const diskFreeBytes: FreeBytes = async (dir) => {
+  const fs = await statfs(dir);
+  return fs.bavail * fs.bsize;
+};
+
+export interface TransferOptions {
+  http: DownloadHttp;
+  url: string;
+  headers: Record<string, string>;
+  hosts: readonly RegExp[];
+  resumable: boolean;
+  /** Size the provider announced; the file must have exactly this many bytes. */
+  size: number | null;
+  /** Real path of the destination folder. */
+  folder: string;
+  home: string;
+  name: string;
+  /** Partial file this item already owns. */
+  partPath: string | null;
+  freeBytes: FreeBytes;
+  /** Bytes other running transfers still have to write. */
+  reservedBytes: number;
+  signal: AbortSignal;
+  onPart(partPath: string | null): void;
+  onBytes(received: number): void;
+}
+
+/** Delete a partial file. Only ever called with a path this module created and recorded. */
+export async function removePart(partPath: string): Promise<void> {
+  if (partPath.endsWith(".part")) await rm(partPath, { force: true });
+}
+
+/** Download into `<name>.part`, verify the size, then give the file its final name. */
+export async function transfer(o: TransferOptions): Promise<{ path: string; size: number }> {
+  await prepareFolder(o.folder, o.home);
+  let offset = await resumeOffset(o);
+  let partPath = o.partPath;
+  const dropPart = async () => {
+    if (partPath === null) return;
+    await removePart(partPath);
+    partPath = null;
+    o.onPart(null);
+  };
+  if (offset === 0) await dropPart();
+  if (o.size !== null) await assertSpace(o, o.size - offset);
+
+  const res = await o.http.get(o.url, {
+    hosts: o.hosts,
+    headers: {
+      ...o.headers,
+      "accept-encoding": "identity",
+      ...(offset > 0 ? { range: `bytes=${offset}-` } : {}),
+    },
+    signal: o.signal,
+  });
+  let handle: FileHandle | null = null;
+  try {
+    // A server may ignore the range and send the whole file.
+    if (offset > 0 && res.status === 200) offset = 0;
+    const length = checkResponse(res, offset, o.size);
+    const size = offset + length;
+    if (o.size === null) await assertSpace(o, length);
+
+    if (partPath !== null && offset > 0) {
+      handle = await open(partPath, constants.O_WRONLY | constants.O_APPEND | constants.O_NOFOLLOW);
+    } else {
+      await dropPart();
+      ({ handle, partPath } = await claimPart(o));
+      o.onPart(partPath);
+    }
+    await receive(res, handle, offset, size, o);
+    handle = null;
+    if ((await stat(partPath)).size !== size)
+      throw new DownloadError("size-mismatch", "the saved file has a wrong size", true);
+    const finalPath = await publish(partPath, o);
+    o.onPart(null);
+    return { path: finalPath, size };
+  } catch (error) {
+    throw toWriteError(error);
+  } finally {
+    res.body.destroy();
+    await handle?.close().catch(() => undefined);
+  }
+}
+
+async function resumeOffset(o: TransferOptions): Promise<number> {
+  if (!o.resumable || o.partPath === null || o.size === null) return 0;
+  if (path.dirname(o.partPath) !== o.folder) return 0;
+  const part = await lstat(o.partPath).catch(() => null);
+  return part?.isFile() && part.size < o.size ? part.size : 0;
+}
+
+async function assertSpace(o: TransferOptions, needed: number): Promise<void> {
+  if ((await o.freeBytes(o.folder)) < needed + o.reservedBytes + FREE_SPACE_MARGIN)
+    throw new DownloadError("no-space", "not enough free disk space", false);
+}
+
+/** The number of body bytes to expect; throws unless the reply is the file (or its tail). */
+function checkResponse(res: TransportResponse, offset: number, size: number | null): number {
+  const bad = (why: string) => new DownloadError("bad-response", why, true);
+  if (res.status >= 300 && res.status < 400)
+    throw bad(`the server redirected instead of sending the file (HTTP ${res.status})`);
+  if (res.status !== (offset > 0 ? 206 : 200)) throw bad(`the server answered HTTP ${res.status}`);
+  const raw = res.headers["content-length"];
+  if (raw === undefined || !/^\d{1,15}$/.test(raw)) throw bad("the server did not announce a size");
+  const encoding = res.headers["content-encoding"];
+  if (encoding !== undefined && encoding !== "identity") throw bad("unexpected content encoding");
+  const length = Number(raw);
+  if (
+    offset > 0 &&
+    res.headers["content-range"] !== `bytes ${offset}-${offset + length - 1}/${size}`
+  )
+    throw bad("the server sent a different part of the file");
+  if (size !== null && offset + length !== size) {
+    // An HTML file of the right size is a legitimate download; an error page never has it.
+    if (/^text\/html\b/i.test(res.headers["content-type"] ?? ""))
+      throw bad("the server sent a web page instead of the file");
+    throw new DownloadError(
+      "size-mismatch",
+      `the server announced ${offset + length} bytes, expected ${size}`,
+      true,
+    );
+  }
+  return length;
+}
+
+async function exists(file: string): Promise<boolean> {
+  return (await lstat(file).catch(() => null)) !== null;
+}
+
+/** Create a fresh `<name>.part` whose final name is free too. */
+async function claimPart(o: TransferOptions): Promise<{ handle: FileHandle; partPath: string }> {
+  await assertWritable(path.join(o.folder, o.name), o.home);
+  for (let n = 0; n < MAX_NAME_TRIES; n++) {
+    const target = path.join(o.folder, numberedName(o.name, n));
+    if (await exists(target)) continue;
+    const partPath = `${target}.part`;
+    const handle = await open(partPath, "wx").catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "EEXIST") return null;
+      throw error;
+    });
+    if (!handle) continue;
+    // The folder may have been swapped for a link since the check.
+    if ((await realpath(partPath).catch(() => null)) === partPath) return { handle, partPath };
+    await handle.close();
+    throw new DownloadError("destination-denied", "the folder is a link", false);
+  }
+  throw new DownloadError("write-failed", "no free file name found", false);
+}
+
+async function receive(
+  res: TransportResponse,
+  handle: FileHandle,
+  offset: number,
+  size: number,
+  o: TransferOptions,
+): Promise<void> {
+  let received = offset;
+  const tooLong = new DownloadError("size-mismatch", "the server sent more than announced", true);
+  const counter = new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      received += chunk.length;
+      if (received > size) return done(tooLong);
+      o.onBytes(received);
+      done(null, chunk);
+    },
+  });
+  // The write stream owns the handle from here and closes it, also on error.
+  await pipeline(res.body, counter, handle.createWriteStream(), { signal: o.signal });
+}
+
+/** Move the part to the first free final name; never replaces an existing file. */
+async function publish(partPath: string, o: TransferOptions): Promise<string> {
+  await prepareFolder(o.folder, o.home);
+  for (let n = 0; n < MAX_NAME_TRIES; n++) {
+    const target = path.join(o.folder, numberedName(o.name, n));
+    // `rename` would overwrite, so take the name with an exclusive empty file first.
+    const placeholder = await open(target, "wx").catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "EEXIST") return null;
+      throw error;
+    });
+    if (!placeholder) continue;
+    await placeholder.close();
+    try {
+      await rename(partPath, target);
+    } catch (error) {
+      await rm(target, { force: true });
+      throw error;
+    }
+    return target;
+  }
+  throw new DownloadError("write-failed", "no free file name found", false);
+}
+
+const DISK_CODES = new Set(["EACCES", "EPERM", "EROFS", "EIO", "ENOENT", "ENOTDIR", "ELOOP"]);
+
+function toWriteError(error: unknown): DownloadError {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (code === "ENOSPC" || code === "EDQUOT")
+    return new DownloadError("no-space", "the disk is full", false);
+  if (typeof code === "string" && DISK_CODES.has(code))
+    return new DownloadError("write-failed", `the file cannot be written (${code})`, false);
+  return toNetworkError(error);
+}
