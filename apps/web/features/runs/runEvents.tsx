@@ -20,6 +20,11 @@ import { getChannelItemsQueryKey } from "../integrations/queries/useChannelItems
 import { getWorkflowRunQueryKey } from "../workflows/queries/keys";
 import { getScheduledTasksQueryKey } from "../tasks/queries/useScheduledTasksQuery";
 import { getTaskDetailRootKey } from "../tasks/queries/useTaskQuery";
+import {
+  getDownloadBatchQueryKey,
+  getDownloadBatchesQueryKey,
+  getDownloadsRootKey,
+} from "../downloads/queries/keys";
 import { API_URL } from "../../state/api";
 import { taskRunsRootKey } from "./queries/keys";
 
@@ -40,8 +45,11 @@ export interface RunStatusEvent {
     | "activity"
     | "approvals"
     | "automation-fires"
-    | "goals";
+    | "goals"
+    | "downloads";
   runId?: string;
+  /** Downloads scope only: the batch whose items changed. */
+  batchId?: string;
   /** Automation-fires scope only (todo-4): the fired automation and the fire record. */
   automationId?: string;
   fireId?: string;
@@ -131,6 +139,7 @@ export function RunEventsProvider({ children }: { children: ReactNode }) {
           getActivityQueryKey(),
           getBriefingQueryKey(),
           getGoalsQueryKey(),
+          getDownloadsRootKey(),
         ])
           void qc.invalidateQueries({ queryKey });
       dropped = false;
@@ -215,6 +224,10 @@ export function RunEventsProvider({ children }: { children: ReactNode }) {
         void qc.invalidateQueries({ queryKey: getGoalsQueryKey() });
         // Today's text summarizes the goals; the server rewrites it only on a real state change.
         void qc.invalidateQueries({ queryKey: getDayOverviewQueryKey() });
+      } else if (parsed.scope === "downloads" && parsed.batchId) {
+        // Every state change, and at most once a second while bytes arrive.
+        void qc.invalidateQueries({ queryKey: getDownloadBatchesQueryKey() });
+        void qc.invalidateQueries({ queryKey: getDownloadBatchQueryKey(parsed.batchId) });
       } else if (parsed.scope === "channel-items") {
         // Triage filed/transitioned an inbound item — refresh the inbox and the
         // approvals queue (a Tier-3 reply lands as a pending channel approval).

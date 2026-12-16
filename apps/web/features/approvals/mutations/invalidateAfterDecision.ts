@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { getDownloadsRootKey } from "../../downloads/queries/keys";
 import { getInboxRootKey } from "../../inbox/queries/useInboxPrsQuery";
 import { taskRunsRootKey } from "../../runs/queries/keys";
 import { getApprovalsQueryKey } from "../queries/useApprovalsQuery";
@@ -16,6 +17,8 @@ export function invalidateAfterDecision(queryClient: QueryClient) {
   const refreshPrs = () => void queryClient.invalidateQueries({ queryKey: getInboxRootKey() });
   void queryClient.invalidateQueries({ queryKey: getApprovalsQueryKey() });
   void queryClient.invalidateQueries({ queryKey: taskRunsRootKey });
+  // A decided `download-batch` starts or cancels its downloads.
+  void queryClient.invalidateQueries({ queryKey: getDownloadsRootKey() });
   refreshPrs();
   setTimeout(refreshPrs, GITHUB_SETTLE_MS);
 }

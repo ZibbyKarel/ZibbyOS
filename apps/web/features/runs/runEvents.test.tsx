@@ -20,6 +20,7 @@ import {
   getGoalsQueryKey,
 } from "../goals/queries";
 import { getDayOverviewQueryKey } from "../briefing/queries/useDayOverviewQuery";
+import { getDownloadBatchQueryKey, getDownloadBatchesQueryKey } from "../downloads/queries/keys";
 import { taskRunsRootKey } from "./queries/keys";
 
 // `API_URL` gates the provider (no URL → no stream); pin it so the EventSource opens.
@@ -51,6 +52,14 @@ describe("RunEventsProvider — SSE-driven invalidation (N1)", () => {
   it("opens /api/events with credentials (the instance cookie)", () => {
     expect(mock.last().url).toMatch(/\/api\/events$/);
     expect(mock.last().withCredentials).toBe(true);
+  });
+
+  it("a downloads event refreshes the batch list and that batch", () => {
+    act(() => {
+      mock.last().emit({ scope: "downloads", batchId: "b1" });
+    });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: getDownloadBatchesQueryKey() });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: getDownloadBatchQueryKey("b1") });
   });
 
   it("an automation-fires event refreshes the automations list and that automation's fires (todo-4)", () => {
