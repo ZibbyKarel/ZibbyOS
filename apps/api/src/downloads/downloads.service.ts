@@ -503,7 +503,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const found = await provider.probe(item.url, signal);
     if (found.kind === "failed")
       throw new DownloadError(found.reason, found.message, found.retryable);
-    if (item.size !== null && found.size !== item.size)
+    if (item.size !== null && found.size !== null && found.size !== item.size)
       throw new DownloadError("file-changed", "the file changed since it was proposed", false);
     if (item.size === null)
       this.set(item, { name: sanitizeFileName(found.name), size: found.size });
@@ -658,6 +658,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         this.save(batch);
       },
       onBytes: this.meter(attempt),
+      onSize: (size) => this.set(item, { size }),
     });
     this.set(item, {
       state: "done",

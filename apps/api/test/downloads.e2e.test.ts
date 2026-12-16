@@ -103,6 +103,7 @@ describe("Downloads API (e2e)", () => {
     const providers = await http.get("/api/downloads/providers").expect(200);
     expect(providers.body).toEqual([
       { id: "webshare", name: "Webshare", canSearch: true, maxParallel: 2, resumable: false },
+      { id: "fastshare", name: "FastShare", canSearch: true, maxParallel: 1, resumable: false },
     ]);
     fake.add("s1", { name: "needle.zip" });
     const hits = await http.get("/api/downloads/search?provider=webshare&q=needle").expect(200);

@@ -13,6 +13,7 @@ import path from "node:path";
 import type { DownloadBatch, DownloadItem } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeWebshare } from "../../test/fake-webshare";
+import { FakeFastshare, type FakeReply, fakeSite, filePage } from "../../test/fake-fastshare";
 import { fakeSystemConfigStore } from "../system/system-config.fixture";
 import type { ApprovalsService } from "../approvals/approvals.service";
 import { AutopilotService } from "../autopilot/autopilot.service";
@@ -26,6 +27,7 @@ import {
 } from "./downloads.service";
 import { DownloadsStore } from "./downloads.store";
 import type { DownloadProvider } from "./providers/provider";
+import { FastshareProvider } from "./providers/fastshare.provider";
 import { WebshareProvider } from "./providers/webshare.provider";
 
 class FastWebshare extends WebshareProvider {
@@ -91,16 +93,20 @@ describe("DownloadsService", () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  async function boot(max = 3, options: Partial<DownloadsOptions> = {}) {
+  async function boot(
+    max = 3,
+    options: Partial<DownloadsOptions> = {},
+    custom?: { http: DownloadHttp; providers: DownloadProvider[] },
+  ) {
     const config = fakeSystemConfigStore({ maxConcurrentDownloads: max });
-    const http = new DownloadHttp(fake.transport);
+    const http = custom?.http ?? new DownloadHttp(fake.transport);
     const events = new DownloadEventsService();
     const service = new DownloadsService(
       new DownloadsStore(path.join(root, "state")),
       config,
       events,
       http,
-      [new FastWebshare(http), otherProvider(fake)],
+      custom?.providers ?? [new FastWebshare(http), otherProvider(fake)],
       {
         ...DEFAULT_DOWNLOADS_OPTIONS,
         home,
@@ -294,6 +300,48 @@ describe("DownloadsService", () => {
       // Three links for three files: nobody ran into "no free slot".
       expect(fake.count("file_link")).toBe(3);
     });
+  });
+
+  it("FastShare: one at a time, size learned from the transfer", async () => {
+    class FastFastshare extends FastshareProvider {
+      override readonly capabilities = {
+        anonymous: { maxParallel: 1, resumable: false },
+        transferHosts: [/^data\d{1,3}\.fastshare\.cloud$/],
+        slotReleaseMs: 20,
+      };
+    }
+    const site = new FakeFastshare();
+    const http = new DownloadHttp(site.site.transport);
+    const { service } = await boot(5, {}, { http, providers: [new FastFastshare(http)] });
+    const batch = await service.propose({
+      urls: ["1", "2", "3"].map((id) => `https://fastshare.cloud/${id}/f`),
+    });
+    expect(batch.items.map((i) => [i.state, i.size])).toEqual(Array(3).fill(["proposed", null]));
+    await service.start(batch.id, {});
+    await untilStates(service, batch.id, ["done", "done", "done"]);
+    expect([site.peak, site.transfers]).toEqual([1, 3]);
+    expect((await first(service, batch.id)).size).toBe(2_000);
+    expect((await readdir(dir)).sort()).toEqual(["file-1.bin", "file-2.bin", "file-3.bin"]);
+    // No cookies travel to the data host.
+    const data = site.site.requests.filter((r) => r.url.startsWith("https://data3."));
+    expect(data.every((r) => r.headers.cookie === undefined)).toBe(true);
+  });
+
+  it("a web page instead of a file of unknown size is an error", async () => {
+    const site = fakeSite(
+      (url, req): FakeReply =>
+        url.hostname.startsWith("data")
+          ? { headers: { "content-type": "text/html", "content-length": "4" }, body: "<p>x" }
+          : req.method === "POST"
+            ? { status: 302, headers: { location: "https://data1.fastshare.cloud/x" } }
+            : { body: filePage("1", "a.bin") },
+    );
+    const http = new DownloadHttp(site.transport);
+    const { service } = await boot(3, {}, { http, providers: [new FastshareProvider(http)] });
+    const id = await startAll(service, ["https://fastshare.cloud/1/a"]);
+    await untilStates(service, id, ["failed"]);
+    expect((await first(service, id)).error?.reason).toBe("bad-response");
+    expect(await readdir(dir)).toEqual([]);
   });
 
   describe("no free slot (FATAL_5)", () => {

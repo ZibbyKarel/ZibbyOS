@@ -39,6 +39,8 @@ export const DownloadReasonSchema = z.enum([
   "not-public",
   "captcha",
   "provider-error",
+  /** The site no longer looks the way ZIBBY knows it: the provider needs an update. */
+  "provider-changed",
   "network",
   /** Not the file: a redirect, an error page or an unexpected status. */
   "bad-response",
@@ -165,6 +167,8 @@ export const DownloadSearchHitSchema = z.object({
   url: z.string().url(),
   name: z.string(),
   size: z.number().int().nonnegative().nullable(),
+  /** The provider shows only a rounded size (e.g. "5MB"). */
+  sizeApproximate: z.boolean().optional(),
   passwordProtected: z.boolean(),
 });
 export type DownloadSearchHit = z.infer<typeof DownloadSearchHitSchema>;

@@ -1,8 +1,8 @@
 # Downloads
 
 Downloads files from file hosters into a folder under the home directory. A batch of links is first only
-**proposed**; nothing is transferred until the operator approves it. Webshare.cz without an account is the only
-provider so far. The web has no downloads card or page yet.
+**proposed**; nothing is transferred until the operator approves it. Providers: Webshare.cz and FastShare.
+The web has no downloads card or page yet.
 
 | Piece           | File                                                                               |
 | --------------- | ---------------------------------------------------------------------------------- |
@@ -95,6 +95,27 @@ running transfers finish, and the queue continues after the resume.
   secret-looking name. The file must pass it too, except for the words "secret", "token" and "credential": a new file
   from outside cannot leak anything. Key files (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_*`) stay refused.
 
+## FastShare
+
+Free mode only, observed live on 2026-12-16. The site states its limits for free downloads: one IP, one download at a
+time, no resume, no download managers. The operator decided to automate it within those limits, so there is exactly one
+slot, every attempt starts at byte 0, and a captcha is never solved (`needs-operator`).
+
+- `https://fastshare.cloud/<id>/<slug>` (or a long hex id, not verified live). `.cz` and `.live` links are rewritten to
+  `.cloud`. A deleted file answers 410.
+- The file page holds a `/free/?…` form without fields. Posting it answers 302 to
+  `https://data<N>.fastshare.cloud/download_free.php?h=…`, the only transfer hosts allowed. The cookies of the page live
+  for one attempt, in memory, and are not sent to the data host.
+- A second download at the same time answers with a one-line script that leads to `/free-stahovani`: `slots`. The slot
+  was free again within 4 s after a transfer; the queue waits 5 s.
+- The page mentions an evening peak that sends free downloads back to the file page (`#fs-trial`): the item waits 30
+  minutes (`temporarily-unavailable`). Not seen live, like the captcha.
+- The page shows no size. `size` is `null` until the transfer starts, then the server's `Content-Length` counts.
+- Search uses the same two plain requests as the site. Sizes there are rounded (`sizeApproximate`), and the name lacks
+  the dot before the extension. `robots.txt` closes `/free/` and the search results to crawlers; ZIBBY requests them
+  only for a download or a search somebody asked for, never in bulk.
+- Any page that does not look like this fails with `provider-changed`, without retries.
+
 ## Adding a provider
 
 Implement `DownloadProvider` (`providers/provider.ts`) and add it to `providers/index.ts`. Report expected outcomes as
@@ -103,6 +124,6 @@ one yet.
 
 ## Tests
 
-`apps/api/test/fake-webshare.ts` is a local fake of the hoster. Tests inject its transport through the
+`apps/api/test/fake-webshare.ts` and `fake-fastshare.ts` are local fakes of the hosters. Tests inject its transport through the
 `DOWNLOAD_TRANSPORT` provider; no environment variable or setting can do that, and the URL checks run before the
 transport either way.

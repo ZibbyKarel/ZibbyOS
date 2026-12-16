@@ -38,6 +38,8 @@ export interface TransferOptions {
   signal: AbortSignal;
   onPart(partPath: string | null): void;
   onBytes(received: number): void;
+  /** The size the server announced, for a provider that did not know it before. */
+  onSize(size: number): void;
 }
 
 /** Delete a partial file. Only ever called with a path this module created and recorded. */
@@ -74,7 +76,10 @@ export async function transfer(o: TransferOptions): Promise<{ path: string; size
     if (offset > 0 && res.status === 200) offset = 0;
     const length = checkResponse(res, offset, o.size);
     const size = offset + length;
-    if (o.size === null) await assertSpace(o, length);
+    if (o.size === null) {
+      await assertSpace(o, length);
+      o.onSize(size);
+    }
 
     if (partPath !== null && offset > 0) {
       handle = await open(partPath, constants.O_WRONLY | constants.O_APPEND | constants.O_NOFOLLOW);
@@ -121,6 +126,9 @@ function checkResponse(res: TransportResponse, offset: number, size: number | nu
   const encoding = res.headers["content-encoding"];
   if (encoding !== undefined && encoding !== "identity") throw bad("unexpected content encoding");
   const length = Number(raw);
+  const isPage = /^text\/html\b/i.test(res.headers["content-type"] ?? "");
+  // Without a known size nothing else would tell an error page from the file.
+  if (size === null && isPage) throw bad("the server sent a web page instead of the file");
   if (
     offset > 0 &&
     res.headers["content-range"] !== `bytes ${offset}-${offset + length - 1}/${size}`
@@ -128,8 +136,7 @@ function checkResponse(res: TransportResponse, offset: number, size: number | nu
     throw bad("the server sent a different part of the file");
   if (size !== null && offset + length !== size) {
     // An HTML file of the right size is a legitimate download; an error page never has it.
-    if (/^text\/html\b/i.test(res.headers["content-type"] ?? ""))
-      throw bad("the server sent a web page instead of the file");
+    if (isPage) throw bad("the server sent a web page instead of the file");
     throw new DownloadError(
       "size-mismatch",
       `the server announced ${offset + length} bytes, expected ${size}`,

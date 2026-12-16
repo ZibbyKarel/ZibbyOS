@@ -66,6 +66,15 @@ export interface DownloadRequest {
   signal?: AbortSignal;
 }
 
+/** A small text reply; redirects are reported, not followed. */
+export interface PageResponse {
+  status: number;
+  /** Absolute address of a redirect. */
+  location: string | null;
+  setCookie: string[];
+  text: string;
+}
+
 /** The only way downloads reach the network: HTTPS, allow-listed hosts, guarded addresses. */
 export class DownloadHttp {
   constructor(private readonly transport: DownloadTransport) {}
@@ -76,25 +85,35 @@ export class DownloadHttp {
 
   /** POST a form and read the (small, text) reply. Anything but a 200 is an error. */
   async postForm(url: string, form: Record<string, string>, req: DownloadRequest): Promise<string> {
+    const { status, text } = await this.page(url, req, form);
+    if (status !== 200)
+      throw new DownloadError("provider-error", `provider answered HTTP ${status}`, true);
+    return text;
+  }
+
+  /** GET a page, or POST `form` to it, and read the reply whatever its status. */
+  async page(
+    url: string,
+    req: DownloadRequest,
+    form?: Record<string, string>,
+  ): Promise<PageResponse> {
     const timeout = AbortSignal.timeout(API_TIMEOUT_MS);
     const signal = req.signal ? AbortSignal.any([req.signal, timeout]) : timeout;
-    const res = await this.send(
-      url,
-      "POST",
-      {
-        ...req,
-        signal,
-        headers: {
-          ...req.headers,
-          "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
-        },
-      },
-      new URLSearchParams(form).toString(),
-    );
-    if (res.status !== 200) {
-      res.body.destroy();
-      throw new DownloadError("provider-error", `provider answered HTTP ${res.status}`, true);
-    }
+    const res = form
+      ? await this.send(
+          url,
+          "POST",
+          {
+            ...req,
+            signal,
+            headers: {
+              ...req.headers,
+              "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+            },
+          },
+          new URLSearchParams(form).toString(),
+        )
+      : await this.send(url, "GET", { ...req, signal });
     const chunks: Buffer[] = [];
     let size = 0;
     try {
@@ -107,7 +126,13 @@ export class DownloadHttp {
     } catch (error) {
       throw toNetworkError(error);
     }
-    return Buffer.concat(chunks).toString("utf8");
+    const { location } = res.headers;
+    return {
+      status: res.status,
+      location: location && URL.canParse(location, url) ? new URL(location, url).href : null,
+      setCookie: res.headers["set-cookie"] ?? [],
+      text: Buffer.concat(chunks).toString("utf8"),
+    };
   }
 
   private async send(
