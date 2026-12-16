@@ -39,6 +39,11 @@ const { hooks } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("../../downloads/components/DownloadBatchApproval", () => ({
+  DownloadBatchApproval: ({ batchId }: { batchId: string }) => (
+    <div data-testid="download-batch">{batchId}</div>
+  ),
+}));
 vi.mock("../useApprovalMachineName", () => ({ useApprovalMachineName: () => "Home Mac" }));
 vi.mock("../queries", () => ({ useApprovalQuery: () => hooks.approval }));
 vi.mock("../mutations", () => ({
@@ -70,6 +75,13 @@ describe("ApprovalSheet (ZB-08 / D-014)", () => {
   it("renders nothing when no approval id is set", () => {
     render(<ApprovalSheet approvalId={null} onClose={onClose} />);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("decides a download batch with its own form, without a bare approve", () => {
+    hooks.approval = { ...hooks.approval, data: { ...APPROVAL, kind: "download-batch" } };
+    render(<ApprovalSheet approvalId="appr-1" onClose={onClose} />);
+    expect(screen.getByTestId("download-batch")).toHaveTextContent("run-1");
+    expect(screen.queryByRole("button", { name: "Schválit" })).toBeNull();
   });
 
   it("names the machine the decision lands on (todo-40)", () => {

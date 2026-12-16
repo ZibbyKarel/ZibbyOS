@@ -6469,7 +6469,10 @@
       "reject": "Zamítnout",
       "refused": "Tuhle volbu nelze použít: {message}",
       "decided": "O návrhu už bylo rozhodnuto nebo vypršel.",
-      "failed": "Rozhodnutí se nepodařilo odeslat."
+      "failed": "Rozhodnutí se nepodařilo odeslat.",
+      "settled": "O tomhle návrhu už je rozhodnuto.",
+      "openPage": "Otevřít stahování",
+      "choose": "Vybrat soubory"
     },
     "row": {
       "position": "{position}. ve frontě",

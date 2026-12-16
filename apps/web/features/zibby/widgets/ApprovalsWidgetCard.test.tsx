@@ -15,6 +15,11 @@ vi.mock("../../approvals", () => ({
   useApproveMutation: () => ({ mutate: approveMutate, isPending: false }),
   useRejectMutation: () => ({ mutate: rejectMutate, isPending: false }),
 }));
+vi.mock("../../downloads/components/DownloadBatchApproval", () => ({
+  DownloadBatchApproval: ({ batchId }: { batchId: string }) => (
+    <div data-testid="download-batch">{batchId}</div>
+  ),
+}));
 const machine = vi.hoisted(() => ({ name: null as string | null }));
 vi.mock("../../approvals/useApprovalMachineName", () => ({
   useApprovalMachineName: () => machine.name,
@@ -57,6 +62,17 @@ describe("ApprovalsWidgetCard", () => {
     await userEvent.click(screen.getByTestId(`${ApprovalsWidgetCardTestId.Approve}-h1`));
     expect(screen.getByTestId(HoldButtonTestId.ArmedLabel)).toHaveTextContent(armed);
     expect(approveMutate).not.toHaveBeenCalled();
+  });
+
+  it("a download batch gets its own form instead of approve / reject", () => {
+    list.mockReturnValue({
+      data: [{ ...approval("d1"), kind: "download-batch" }],
+      isPending: false,
+      isError: false,
+    });
+    render(<ApprovalsWidgetCard widget={{ kind: "approvals" }} />);
+    expect(screen.getByTestId("download-batch")).toHaveTextContent("run-d1");
+    expect(screen.queryByTestId(`${ApprovalsWidgetCardTestId.Approve}-d1`)).not.toBeInTheDocument();
   });
 
   it("approve calls the shared mutation, then the row settles in place", async () => {

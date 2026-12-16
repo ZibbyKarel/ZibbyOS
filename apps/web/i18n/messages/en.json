@@ -6469,7 +6469,10 @@
       "reject": "Reject",
       "refused": "This choice cannot be used: {message}",
       "decided": "The proposal was already decided or has expired.",
-      "failed": "The decision could not be sent."
+      "failed": "The decision could not be sent.",
+      "settled": "This proposal is already decided.",
+      "openPage": "Open downloads",
+      "choose": "Choose files"
     },
     "row": {
       "position": "#{position} in queue",

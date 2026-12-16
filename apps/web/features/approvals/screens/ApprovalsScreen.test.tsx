@@ -72,6 +72,14 @@ describe("ApprovalsScreen (ZB-08)", () => {
     expect(hooks.approve).toHaveBeenCalledWith({ params: { id: "appr-1" }, body: {} });
   });
 
+  it("a download batch opens its sheet instead of a bare approve", async () => {
+    hooks.queue = { ...hooks.queue, data: [{ ...QUEUED, kind: "download-batch" }] };
+    render(<ApprovalsScreen />);
+    await userEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(hooks.approve).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith(`${pathname}?approval=appr-1`);
+  });
+
   it("opening a queue row sets the shell-level ?approval= search param", async () => {
     render(<ApprovalsScreen />);
     await userEvent.click(screen.getByRole("button", { name: "Open" }));

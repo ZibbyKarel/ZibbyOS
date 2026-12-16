@@ -52,7 +52,12 @@ export function ApprovalsScreen() {
             glyph={symbolOf(a.skill).glyph}
             highRisk={a.riskType != null && HIGH_RISK_TYPES.has(a.riskType)}
             meta={a.kind}
-            onApprove={() => approve.mutate({ params: { id: a.id }, body: {} })}
+            // A download batch needs its files and folder chosen: the sheet has that form.
+            onApprove={() =>
+              a.kind === "download-batch"
+                ? openSheet(a.id)
+                : approve.mutate({ params: { id: a.id }, body: {} })
+            }
             onDeny={() => reject.mutate({ params: { id: a.id }, body: {} })}
             onOpen={() => openSheet(a.id)}
             request={

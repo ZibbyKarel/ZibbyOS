@@ -37,6 +37,7 @@ import {
   anchorChanged,
   measureSheet,
 } from "../../bridge/state/measure";
+import { DownloadBatchApproval } from "../../downloads/components/DownloadBatchApproval";
 import { useInboxPrDiffQuery, useInboxPrThreadsQuery } from "../../inbox/queries";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
@@ -314,6 +315,8 @@ export function ApprovalSheet({
   );
   const tArtifacts = useTranslations("runs.artifacts");
   const origin = approval ? approvalOrigin(approval, task) : null;
+  // A download batch is decided by its own form (files + folder), never by a bare approve.
+  const isDownload = approval?.kind === "download-batch";
   const body = !approvalId ? null : isPending ? (
     <QueryLoading />
   ) : isError || !approval ? (
@@ -414,6 +417,8 @@ export function ApprovalSheet({
       />
 
       {approval.consequence && <Typography type="text">{approval.consequence}</Typography>}
+
+      {isDownload && <DownloadBatchApproval batchId={approval.runId} onDecided={close} />}
 
       {own ? (
         <TextAreaField
@@ -671,7 +676,7 @@ export function ApprovalSheet({
   // The note field lives in the footer, not the scrolling body — below a long
   // checkpoint output it would open out of sight.
   const footer =
-    !approval || approval.status !== "pending" ? null : mode ? (
+    !approval || isDownload || approval.status !== "pending" ? null : mode ? (
       <Stack gap="150">
         <TextAreaField
           autoFocus
@@ -744,7 +749,11 @@ export function ApprovalSheet({
     return (
       <AnchoredSheet
         {...(anchorProp ? geometry(anchorProp, frame) : {})}
-        actions={approval && approval.status === "pending" && !mode ? decision(true) : undefined}
+        actions={
+          approval && approval.status === "pending" && !mode && !isDownload
+            ? decision(true)
+            : undefined
+        }
         closeLabel={tApprovals("sheetClose")}
         eraserHeight={anchor.eH}
         eraserLeft={anchor.eL}
