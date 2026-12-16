@@ -29,6 +29,7 @@ import {
   useResumeDownloadMutation,
   useRetryDownloadMutation,
 } from "../mutations";
+import { useDownloadAccountsQuery } from "../queries";
 
 export enum DownloadItemRowTestId {
   Root = "download-item",
@@ -69,6 +70,7 @@ export function DownloadItemRow({
   const cancel = useCancelDownloadMutation();
   const retry = useRetryDownloadMutation();
   const [confirming, setConfirming] = useState(false);
+  const { data: accounts = [] } = useDownloadAccountsQuery();
   const until = item.state === "waiting" ? item.wait?.until : null;
   const now = useNow(until ? 1_000 : 60_000);
 
@@ -79,18 +81,24 @@ export function DownloadItemRow({
   const canRetry =
     item.acceptedAt !== null &&
     (state === "failed" || state === "cancelled" || state === "needs-operator");
-  // Unknown provider = assume the worst.
-  const losesProgress = !provider?.resumable && (running || item.receivedBytes > 0);
+  const account = accounts.find((a) => a.providerId === item.providerId);
+  // Resuming is promised only when it is proven; unknown provider = assume the worst.
+  const resumes =
+    provider?.resumable === true || (account?.mode === "account" && account.resume === "verified");
+  const losesProgress = !resumes && (running || item.receivedBytes > 0);
   const busy = pause.isPending || resume.isPending || cancel.isPending || retry.isPending;
   const error = pause.error ?? resume.error ?? cancel.error ?? retry.error;
 
-  const size = item.size === null ? t("unknownSize") : formatBytes(item.size, locale);
+  const size =
+    item.size === null
+      ? t(isFinished(item) ? "unknownSize" : "sizePending")
+      : formatBytes(item.size, locale);
   const showProgress = !isFinished(item) && (state === "downloading" || item.receivedBytes > 0);
   const pct = item.size ? (item.receivedBytes / item.size) * 100 : 0;
   const meta = [
     t(`state.${state}`),
     provider?.name ?? item.providerId,
-    showProgress
+    showProgress && item.size !== null
       ? t("row.received", { received: formatBytes(item.receivedBytes, locale), size })
       : size,
     ...(state === "downloading" && item.bytesPerSec

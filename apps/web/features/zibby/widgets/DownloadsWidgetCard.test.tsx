@@ -10,6 +10,7 @@ import { DownloadsWidgetCard, DownloadsWidgetCardTestId } from "./DownloadsWidge
 
 const api = vi.hoisted(() => ({
   batches: [] as unknown[],
+  accounts: [] as unknown[],
   approve: vi.fn(),
   reject: vi.fn(),
   pause: vi.fn(),
@@ -37,6 +38,7 @@ vi.mock("../../downloads/queries", () => ({
     refetch: vi.fn(),
   }),
   useDownloadProvidersQuery: () => ({ data: PROVIDERS }),
+  useDownloadAccountsQuery: () => ({ data: api.accounts }),
 }));
 vi.mock("../../downloads/mutations", () => ({
   useApproveDownloadBatchMutation: mutation(api.approve),
@@ -64,6 +66,7 @@ const failWith = (status: number, message: string) =>
 beforeEach(() => {
   vi.resetAllMocks();
   api.batches = [];
+  api.accounts = [];
 });
 
 describe("DownloadsWidgetCard: proposal", () => {
@@ -93,6 +96,15 @@ describe("DownloadsWidgetCard: proposal", () => {
     expect(screen.getByTestId(Form.Total)).toHaveTextContent("Vybráno souborů: 1 · 1 MB");
     await userEvent.click(screen.getByTestId(Form.Approve));
     expect(approveBody().body).toEqual({ selectedItemIds: ["i1"], destination: "~/Movies" });
+  });
+
+  it("does not pretend to know the total", async () => {
+    const offer = proposal();
+    offer.items[1] = { ...offer.items[1], size: null } as (typeof offer.items)[number];
+    show(offer);
+    expect(screen.getByTestId(Form.Total)).toHaveTextContent("nejméně 1 MB");
+    await userEvent.click(screen.getByRole("checkbox", { name: "one.mkv" }));
+    expect(screen.getByTestId(Form.Total)).toHaveTextContent("celková velikost zatím neznámá");
   });
 
   it("keeps approve disabled with nothing selected", async () => {
@@ -180,6 +192,33 @@ describe("DownloadsWidgetCard: running and finished", () => {
     );
     await userEvent.click(screen.getByTestId(Row.Pause));
     expect(api.pause).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["verified", "account", false],
+    ["unverified", "account", true],
+    ["rejected", "account", true],
+    ["verified", "anonymous", true],
+  ])("with resume %s in %s mode, pause warns: %s", async (resume, mode, warns) => {
+    api.accounts = [{ providerId: "webshare", mode, resume }];
+    show(batch({ items: [item({ state: "downloading", receivedBytes: 10 })] }));
+    await userEvent.click(screen.getByTestId(Row.Pause));
+    expect(screen.queryByTestId(Row.PauseWarning) !== null).toBe(warns);
+    expect(api.pause).toHaveBeenCalledTimes(warns ? 0 : 1);
+  });
+
+  it("says when a size is not known yet", () => {
+    show(batch({ items: [item({ providerId: "fastshare", size: null })] }));
+    expect(screen.getByTestId(Row.Status)).toHaveTextContent("velikost zatím neznámá");
+  });
+
+  it.each([
+    ["needs-operator", "captcha", "captcha"],
+    ["failed", "provider-changed", "Web poskytovatele se změnil"],
+  ] as const)("explains %s / %s in plain words", (state, reason, text) => {
+    show(batch({ items: [item({ state, error: { reason, message: "English" } })] }));
+    expect(screen.getByTestId(Row.Detail)).toHaveTextContent(text);
+    expect(screen.getByTestId(Row.Detail)).not.toHaveTextContent("English");
   });
 
   it("offers only what the state allows", () => {

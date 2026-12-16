@@ -6471,7 +6471,6 @@
     "proposal": {
       "destination": "Cílová složka",
       "total": "Vybráno souborů: {count} · {size}",
-      "unknownSizes": "(+ {count} s neznámou velikostí)",
       "expires": "Platí do {when}",
       "approve": "Stáhnout",
       "reject": "Zamítnout",
@@ -6480,7 +6479,9 @@
       "failed": "Rozhodnutí se nepodařilo odeslat.",
       "settled": "O tomhle návrhu už je rozhodnuto.",
       "openPage": "Otevřít stahování",
-      "choose": "Vybrat soubory"
+      "choose": "Vybrat soubory",
+      "totalAtLeast": "Vybráno souborů: {count} · nejméně {size} (u {unknown} velikost zatím neznáme)",
+      "totalUnknown": "Vybráno souborů: {count} · celková velikost zatím neznámá"
     },
     "row": {
       "position": "{position}. ve frontě",
@@ -6538,6 +6539,54 @@
       "request": "Stáhnout soubory ({count}) do složky {destination}",
       "requestUnknown": "Stáhnout navržené soubory",
       "notification": "Navržené stahování čeká na tvé schválení."
+    },
+    "sizePending": "velikost zatím neznámá",
+    "account": {
+      "title": "Účet {name}",
+      "optional": "Účet je nepovinný. Bez něj se z {name} stahuje dál, anonymně.",
+      "state": {
+        "none": "Nenastaven",
+        "unchecked": "Zatím neověřen",
+        "logged-in": "Přihlášeno",
+        "invalid-credentials": "Špatné přihlašovací údaje",
+        "error": "Přihlášení selhalo"
+      },
+      "mode": "Další stažení proběhne",
+      "modeAccount": "s účtem",
+      "modeAccountType": {
+        "free": "s účtem (zdarma)",
+        "premium": "s účtem (VIP)"
+      },
+      "modeAnonymous": "bez účtu",
+      "resume": {
+        "unverified": "Navázání přerušeného souboru zatím není ověřené, počítej se stažením od začátku.",
+        "verified": "Přerušený soubor s účtem naváže tam, kde skončil.",
+        "rejected": "Poskytovatel navázání odmítl, přerušený soubor se stáhne od začátku."
+      },
+      "lastError": "Poslední chyba",
+      "error": {
+        "invalid-credentials": "Poskytovatel odmítl jméno nebo heslo",
+        "account-disabled": "Účet je zablokovaný",
+        "session-rejected": "Poskytovatel nepřijal ani nové přihlášení",
+        "network": "Poskytovatel nebyl dostupný",
+        "provider-error": "Poskytovatel odpověděl chybou"
+      },
+      "stored": "Uložený účet",
+      "test": "Ověřit přihlášení",
+      "remove": "Odebrat účet",
+      "add": "Přidat účet",
+      "replace": "Nahradit účet",
+      "username": "Uživatelské jméno",
+      "password": "Heslo",
+      "save": "Přihlásit a uložit",
+      "digest": "Heslo se neukládá. Na tomto Macu se uloží jméno a přihlašovací otisk (digest), který sám stačí k otevření účtu {name}.",
+      "removeTitle": "Odebrat účet {name}?",
+      "removeBody": "Uložené přihlašovací údaje se smažou. Stahování z {name} pak poběží bez účtu.",
+      "cancel": "Zrušit",
+      "refused": "Přihlášení odmítnuto. Zkontroluj jméno a heslo; nic se neuložilo.",
+      "unreachable": "Přihlášení se nepodařilo dokončit. Zkus to za chvíli znovu; nic se nezměnilo.",
+      "notPrimary": "Účty spravuje jiná, hlavní instance ZibbyOS.",
+      "failed": "Akci se nepodařilo provést."
     }
   }
 }

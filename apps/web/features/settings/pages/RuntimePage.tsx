@@ -1,6 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { DownloadAccountsPanel } from "../../downloads/components/DownloadAccountsPanel";
+import { useDownloadAccountsQuery } from "../../downloads/queries";
 import { MachineSection } from "../components/MachineSection";
 import { RuntimePanels } from "../components/RuntimePanels";
 import { SettingsPage } from "../components/SettingsPage";
@@ -9,17 +11,24 @@ import { SettingsPage } from "../components/SettingsPage";
 export function RuntimePage() {
   const t = useTranslations("settings");
   const tr = useTranslations("settings.runtimeGroups");
+  const ta = useTranslations("downloads.account");
+  const { data: accounts = [] } = useDownloadAccountsQuery();
   return (
     <SettingsPage
       panels={[
         { id: "machine", label: t("machine.title") },
         { id: "schedulers", label: tr("schedulers") },
         { id: "limits", label: tr("limits") },
+        ...accounts.map((a) => ({
+          id: "download-account",
+          label: ta("title", { name: a.providerName }),
+        })),
       ]}
       section="runtime"
     >
       <MachineSection />
       <RuntimePanels />
+      <DownloadAccountsPanel />
     </SettingsPage>
   );
 }

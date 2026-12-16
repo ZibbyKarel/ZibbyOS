@@ -10,6 +10,7 @@ const { mutation } = vi.hoisted(() => ({
 }));
 vi.mock("../queries", () => ({
   useDownloadBatchQuery: () => ({ data: api.data, isError: false, refetch: vi.fn() }),
+  useDownloadAccountsQuery: () => ({ data: [] }),
   useDownloadProvidersQuery: () => ({ data: [] }),
 }));
 vi.mock("../mutations", () => ({

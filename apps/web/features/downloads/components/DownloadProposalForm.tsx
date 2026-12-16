@@ -111,7 +111,7 @@ export function DownloadProposalForm({
             const open = item.state === "proposed";
             const provider = providers.find((p) => p.id === item.providerId);
             const meta = [
-              item.size === null ? t("unknownSize") : formatBytes(item.size, locale),
+              item.size === null ? t("sizePending") : formatBytes(item.size, locale),
               provider?.name ?? item.providerId,
               ...(open ? [] : [t(`reason.${item.error?.reason ?? "operator"}`)]),
             ];
@@ -166,11 +166,18 @@ export function DownloadProposalForm({
         />
         <Stack direction="col" gap="25">
           <Typography data-testid={DownloadProposalFormTestId.Total} size="sm" type="note">
-            {t("proposal.total", {
-              count: selected.length,
-              size: formatBytes(total.bytes, locale),
-            })}
-            {total.unknown > 0 ? ` ${t("proposal.unknownSizes", { count: total.unknown })}` : ""}
+            {total.unknown === 0
+              ? t("proposal.total", {
+                  count: selected.length,
+                  size: formatBytes(total.bytes, locale),
+                })
+              : total.unknown === selected.length
+                ? t("proposal.totalUnknown", { count: selected.length })
+                : t("proposal.totalAtLeast", {
+                    count: selected.length,
+                    size: formatBytes(total.bytes, locale),
+                    unknown: total.unknown,
+                  })}
           </Typography>
           {batch.expiresAt ? (
             <Typography

@@ -6,3 +6,6 @@ export { useCancelDownloadMutation } from "./useCancelDownloadMutation";
 export { useRetryDownloadMutation } from "./useRetryDownloadMutation";
 export { useApproveDownloadBatchMutation } from "./useApproveDownloadBatchMutation";
 export { useRejectDownloadBatchMutation } from "./useRejectDownloadBatchMutation";
+export { useSetDownloadAccountMutation } from "./useSetDownloadAccountMutation";
+export { useRemoveDownloadAccountMutation } from "./useRemoveDownloadAccountMutation";
+export { useTestDownloadAccountMutation } from "./useTestDownloadAccountMutation";

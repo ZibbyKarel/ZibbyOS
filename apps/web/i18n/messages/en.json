@@ -6471,7 +6471,6 @@
     "proposal": {
       "destination": "Destination folder",
       "total": "Selected files: {count} · {size}",
-      "unknownSizes": "(+ {count} of unknown size)",
       "expires": "Valid until {when}",
       "approve": "Download",
       "reject": "Reject",
@@ -6480,7 +6479,9 @@
       "failed": "The decision could not be sent.",
       "settled": "This proposal is already decided.",
       "openPage": "Open downloads",
-      "choose": "Choose files"
+      "choose": "Choose files",
+      "totalAtLeast": "Selected files: {count} · at least {size} (size of {unknown} not known yet)",
+      "totalUnknown": "Selected files: {count} · total size not known yet"
     },
     "row": {
       "position": "#{position} in queue",
@@ -6538,6 +6539,54 @@
       "request": "Download files ({count}) to {destination}",
       "requestUnknown": "Download the proposed files",
       "notification": "A proposed download is waiting for your approval."
+    },
+    "sizePending": "size not known yet",
+    "account": {
+      "title": "{name} account",
+      "optional": "An account is optional. Without one, downloads from {name} continue anonymously.",
+      "state": {
+        "none": "Not set",
+        "unchecked": "Not checked yet",
+        "logged-in": "Logged in",
+        "invalid-credentials": "Wrong credentials",
+        "error": "Login failed"
+      },
+      "mode": "The next download runs",
+      "modeAccount": "with the account",
+      "modeAccountType": {
+        "free": "with the account (free)",
+        "premium": "with the account (VIP)"
+      },
+      "modeAnonymous": "without an account",
+      "resume": {
+        "unverified": "Resuming an interrupted file is not verified yet; expect it to start over.",
+        "verified": "With the account, an interrupted file continues where it stopped.",
+        "rejected": "The provider refused to resume; an interrupted file starts over."
+      },
+      "lastError": "Last error",
+      "error": {
+        "invalid-credentials": "The provider refused the name or password",
+        "account-disabled": "The account is blocked",
+        "session-rejected": "The provider did not accept a fresh login either",
+        "network": "The provider could not be reached",
+        "provider-error": "The provider answered with an error"
+      },
+      "stored": "Stored account",
+      "test": "Test login",
+      "remove": "Remove account",
+      "add": "Add an account",
+      "replace": "Replace the account",
+      "username": "User name",
+      "password": "Password",
+      "save": "Log in and save",
+      "digest": "The password is not stored. This Mac keeps the user name and a login digest, which by itself is enough to open the {name} account.",
+      "removeTitle": "Remove the {name} account?",
+      "removeBody": "The stored credentials are deleted. Downloads from {name} then run without an account.",
+      "cancel": "Cancel",
+      "refused": "Login refused. Check the name and password; nothing was stored.",
+      "unreachable": "The login could not be completed. Try again in a moment; nothing changed.",
+      "notPrimary": "Accounts are managed by another, primary ZibbyOS instance.",
+      "failed": "The action did not work."
     }
   }
 }

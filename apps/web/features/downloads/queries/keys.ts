@@ -11,6 +11,10 @@ export function getDownloadBatchQueryKey(id: string) {
   return ["downloads", "batch", id] as const;
 }
 
+export function getDownloadAccountsQueryKey() {
+  return ["downloads", "accounts"] as const;
+}
+
 export function getDownloadProvidersQueryKey() {
   return ["downloads", "providers"] as const;
 }

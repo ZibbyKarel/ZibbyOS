@@ -486,6 +486,9 @@ service sign-in in system Chrome and the list re-polls. See `docs/api/connected-
   form, so a `download-batch` is never decided with a bare yes. Provider names and limits come from
   `GET /api/downloads/providers`. Live updates: the `downloads` SSE scope. API:
   `docs/api/downloads.md`.
+- **Accounts.** `DownloadAccountsPanel` (Settings → Runtime) sets, tests and removes a provider
+  account. No SSE, so the status is polled; the password lives only in the form field and in the one
+  request. Pause warns about starting over unless the account's `resume` is `verified`.
 
 ## Goals (mandates)
 

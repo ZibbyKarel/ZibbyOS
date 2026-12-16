@@ -24,6 +24,7 @@ vi.mock("../queries", () => ({
     isError: false,
     refetch: vi.fn(),
   }),
+  useDownloadAccountsQuery: () => ({ data: [] }),
   useDownloadProvidersQuery: () => ({ data: PROVIDERS }),
 }));
 vi.mock("../mutations", () => ({
