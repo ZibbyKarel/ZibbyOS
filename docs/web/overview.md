@@ -335,6 +335,7 @@ features/
 ├── companies/      Company portfolio (client/company records)
 ├── departments/    `/org/departments/[id]/[tab]` — department detail; "Chat with"
 │                   opens the COO dock with an explicit department target
+├── downloads/      File-hoster downloads — `/work/downloads`, proposal form and item row
 ├── gates/          `/governance/gates` — read-only overview of the gate rules as a deny / ask /
 │                   notify / allow matrix (one global row + collapsible project rows; badge =
 │                   name + glyph; no editing, set in `/governance/autonomy`)
@@ -473,6 +474,17 @@ browser, read-only. See `docs/api/browser-live.md`.
 `features/connected-services` holds the query/mutation hooks behind the Bridge widget `ConnectedServicesWidget`
 (`features/bridge/widgets/`): one row per service with its connected/disconnected status; Connect opens the
 service sign-in in system Chrome and the list re-polls. See `docs/api/connected-services.md`.
+
+## Downloads
+
+- **Page** `/work/downloads` (tab under Work): paste links (creates a proposal), proposals waiting
+  for approval, the queue with running items first and waiting ones numbered in start order, and
+  the history.
+- **Pieces** (`features/downloads`): `DownloadProposalForm` (files, folder, approve / reject) and
+  `DownloadItemRow` (state, progress, actions) are shared by the page, the chat card
+  (`DownloadsWidgetCard`), the approval sheet and nothing decides a `download-batch` with a bare
+  yes. Provider names and limits come from `GET /api/downloads/providers`. Live updates: the
+  `downloads` SSE scope. API: `docs/api/downloads.md`.
 
 ## Goals (mandates)
 

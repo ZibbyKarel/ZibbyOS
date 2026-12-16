@@ -25,7 +25,8 @@
       "work": {
         "goals": "Cíle",
         "workflows": "Workflows",
-        "automations": "Automatizace"
+        "automations": "Automatizace",
+        "downloads": "Stahování"
       },
       "activity": {
         "log": "Log",
@@ -6493,6 +6494,27 @@
       "empty": "Nic se nestahuje ani nečeká na schválení.",
       "more": "Zobrazit dalších {count}",
       "cancelAll": "Zrušit celou dávku"
+    },
+    "page": {
+      "add": "Přidat odkazy",
+      "approval": "Čeká na schválení",
+      "active": "Fronta a běžící",
+      "history": "Historie",
+      "noApproval": "Nic nečeká na schválení",
+      "noActive": "Nic se nestahuje",
+      "noHistory": "Zatím tu nic není",
+      "providerLimit": "{name} nejvýš {count}",
+      "queueHint": "Soubory se spouštějí v pořadí schválení. Souběžně od poskytovatele: {limits}; soubor od jiného poskytovatele s volným místem může předběhnout."
+    },
+    "links": {
+      "label": "Odkazy",
+      "hint": "Jeden na řádek, nejvýš {max}. Nic se nestáhne, dokud návrh neschválíš.",
+      "destination": "Cílová složka (nepovinné)",
+      "destinationHint": "Prázdné = výchozí složka z nastavení. Složku jde změnit i při schválení.",
+      "submit": "Navrhnout stažení",
+      "tooMany": "Najednou jde nejvýš {max} odkazů.",
+      "notLinks": "Některý řádek není odkaz (musí začínat http:// nebo https://).",
+      "failed": "Návrh se nepodařilo vytvořit."
     }
   }
 }

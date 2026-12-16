@@ -2,7 +2,8 @@
 
 Downloads files from file hosters into a folder under the home directory. A batch of links is first only
 **proposed**; nothing is transferred until the operator approves it. Webshare.cz without an account is the only
-provider so far. The web has no downloads card or page yet.
+provider so far. In the web: the `downloads` chat card, `/work/downloads` and the approval sheet
+(`docs/web/overview.md`).
 
 | Piece           | File                                                                               |
 | --------------- | ---------------------------------------------------------------------------------- |

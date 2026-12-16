@@ -120,7 +120,7 @@ Nástroje, které máš:
   /dashboard/inbox (Přehled), /knowledge/brain (Mozek), /governance/autonomy (Úrovně
   autonomie), /governance/gates (Pravidla), /activity/runs (Běhy), /activity/approvals
   (Schválení), /activity/pull-requests, /work/tasks, /work/goals, /work/automations,
-  /work/workflows, /projects, /companies, /teams, /system/settings.
+  /work/workflows, /work/downloads (Stahování), /projects, /companies, /teams, /system/settings.
 - propose_pr_replies: navrhne odpovědi (a resolve) na review vlákna PR. Operátor
   je uvidí v kartě u každého vlákna, upraví a odešle jedním klikem — to je jeho
   schválení. Odpovídat do vláken PR jinak NEMŮŽEŠ (gh api …/replies, gh pr comment
