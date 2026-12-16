@@ -16,6 +16,7 @@ import { DOWNLOAD_TRANSPORT } from "../src/downloads/download-http";
 import { DEFAULT_DOWNLOADS_OPTIONS, DOWNLOADS_OPTIONS } from "../src/downloads/downloads.service";
 import { DOWNLOADS_STATE_DIR } from "../src/downloads/downloads.store";
 import { KbMcpAuthService } from "../src/kb/kb-mcp-auth.service";
+import { storedSecretDirs } from "../src/shared/agent-sandbox";
 import { FakeWebshare } from "./fake-webshare";
 import { withOperator } from "./operator-token";
 
@@ -41,6 +42,7 @@ describe("Downloads API (e2e)", () => {
   beforeAll(async () => {
     root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "downloads-e2e-")));
     process.env.APPROVALS_DIR = path.join(root, "approvals");
+    process.env.DOWNLOAD_CREDENTIALS_DIR = path.join(root, "credentials");
     home = path.join(root, "home");
     await fs.mkdir(home);
     fake = await new FakeWebshare().listen();
@@ -51,6 +53,7 @@ describe("Downloads API (e2e)", () => {
     await app.close();
     await fake.close();
     delete process.env.APPROVALS_DIR;
+    delete process.env.DOWNLOAD_CREDENTIALS_DIR;
     await fs.rm(root, { recursive: true, force: true });
   });
 
@@ -218,6 +221,50 @@ describe("Downloads API (e2e)", () => {
     await post(`/downloads/batches/${batch.id}/cancel`).expect(200);
     expect((await read(batch.id)).items[0]?.state).toBe("cancelled");
     expect((await approvalOf(batch)).status).toBe("rejected");
+  });
+
+  it("account credentials go in with the operator token and never come out", async () => {
+    const password = "velmi-tajne-heslo";
+    fake.addUser("operator@example.com", password);
+    const printed: string[] = [];
+    const outputs = [process.stdout, process.stderr].map((stream) =>
+      vi.spyOn(stream, "write").mockImplementation((chunk) => {
+        printed.push(String(chunk));
+        return true;
+      }),
+    );
+    const http = () => request(app.getHttpServer());
+    const account = "/api/downloads/accounts/webshare";
+    const body = { username: "operator@example.com", password };
+    const replies: unknown[] = [];
+    try {
+      await http().put(`${account}/credentials`).send(body).expect(401);
+      await http().delete(`${account}/credentials`).expect(401);
+      await http().post(`${account}/test`).send({}).expect(401);
+      const put = (b: object, path = `${account}/credentials`) =>
+        withOperator(http().put(path).send(b));
+      replies.push((await put({ ...body, password: `${password}-wrong` }).expect(422)).body);
+      replies.push((await put({ username: "", password }).expect(400)).body);
+      const other = "/api/downloads/accounts/fastshare/credentials";
+      replies.push((await put(body, other).expect(404)).body);
+      const set = await put(body).expect(200);
+      expect(set.body).toMatchObject({ state: "logged-in", accountType: "free", mode: "account" });
+      replies.push(set.body, (await withOperator(http().post(`${account}/test`)).expect(200)).body);
+      const list = await http().get("/api/downloads/accounts").expect(200);
+      expect(list.body).toHaveLength(1);
+      replies.push(list.body);
+      const agent = await mcp("run");
+      replies.push(await call(agent, "list_downloads"));
+      await agent.close();
+    } finally {
+      for (const output of outputs) output.mockRestore();
+    }
+    const visible = JSON.stringify([replies, printed]);
+    for (const hidden of [password, "operator@example.com", "token-"])
+      expect(visible).not.toContain(hidden);
+    expect(storedSecretDirs()).toContain(process.env.DOWNLOAD_CREDENTIALS_DIR);
+    await withOperator(http().delete(`${account}/credentials`)).expect(200);
+    expect(await fs.readdir(process.env.DOWNLOAD_CREDENTIALS_DIR ?? "")).toEqual([]);
   });
 
   it("an app restart puts a running download back in the queue and finishes it", async () => {

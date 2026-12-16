@@ -7,6 +7,16 @@ import { assertWritableFile, numberedName, prepareFolder } from "./destination";
 import { DownloadError } from "./download-error";
 import { type DownloadHttp, type TransportResponse, toNetworkError } from "./download-http";
 
+/**
+ * The server did not continue a partial file. The part is gone, so the next attempt (it needs a
+ * fresh link anyway) starts from byte 0.
+ */
+export class ResumeRejectedError extends DownloadError {
+  constructor(why: string) {
+    super("bad-response", `the download could not be continued: ${why}`, true);
+  }
+}
+
 /** Never fill the disk to the last byte. */
 export const FREE_SPACE_MARGIN = 256 * 1024 * 1024;
 const MAX_NAME_TRIES = 1000;
@@ -40,6 +50,8 @@ export interface TransferOptions {
   onBytes(received: number): void;
   /** The size the server announced, for a provider that did not know it before. */
   onSize(size: number): void;
+  /** A partial file was continued to the end (`true`) or the server refused to (`false`). */
+  onResume(worked: boolean): void;
 }
 
 /** Delete a partial file. Only ever called with a path this module created and recorded. */
@@ -72,9 +84,22 @@ export async function transfer(o: TransferOptions): Promise<{ path: string; size
   });
   let handle: FileHandle | null = null;
   try {
-    // A server may ignore the range and send the whole file.
-    if (offset > 0 && res.status === 200) offset = 0;
-    const length = checkResponse(res, offset, o.size);
+    const resumed = offset > 0 && res.status !== 200;
+    if (offset > 0 && !resumed) {
+      // The server ignored the range and sends the whole file.
+      o.onResume(false);
+      offset = 0;
+    }
+    let length: number;
+    try {
+      length = checkResponse(res, offset, o.size);
+    } catch (error) {
+      if (!resumed) throw error;
+      await dropPart();
+      // A server in trouble says nothing about whether it supports resume.
+      if (res.status < 500) o.onResume(false);
+      throw new ResumeRejectedError((error as Error).message);
+    }
     const size = offset + length;
     if (o.size === null) {
       await assertSpace(o, length);
@@ -94,6 +119,7 @@ export async function transfer(o: TransferOptions): Promise<{ path: string; size
       throw new DownloadError("size-mismatch", "the saved file has a wrong size", true);
     const finalPath = await publish(partPath, o);
     o.onPart(null);
+    if (resumed) o.onResume(true);
     return { path: finalPath, size };
   } catch (error) {
     throw toWriteError(error);
