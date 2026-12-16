@@ -307,7 +307,11 @@
     }
   },
   "common": {
-    "saveState": { "unsaved": "Neuložené změny", "saving": "Ukládám…", "saved": "Uloženo" },
+    "saveState": {
+      "unsaved": "Neuložené změny",
+      "saving": "Ukládám…",
+      "saved": "Uloženo"
+    },
     "holdArmed": "Stiskni znovu pro potvrzení",
     "stop": "Zastavit",
     "copyId": "Kopírovat ID",
@@ -6416,5 +6420,79 @@
     "errorTitle": "ZibbyOS {version} se nepodařilo stáhnout",
     "errorBody": "Aktualizace se nenainstalovala: {error}",
     "errorFallback": "Aktualizace se nenainstalovala. Zkuste to znovu v Nastavení."
+  },
+  "downloads": {
+    "title": "Stahování",
+    "unknownSize": "velikost neznámá",
+    "state": {
+      "proposed": "Navrženo",
+      "queued": "Ve frontě",
+      "resolving": "Připravuje se",
+      "downloading": "Stahuje se",
+      "waiting": "Čeká",
+      "paused": "Pozastaveno",
+      "done": "Hotovo",
+      "failed": "Selhalo",
+      "needs-operator": "Potřebuje tebe",
+      "cancelled": "Zrušeno"
+    },
+    "reason": {
+      "slots": "Všechna souběžná stahování u poskytovatele jsou obsazená",
+      "temporarily-unavailable": "Poskytovatel je dočasně nedostupný",
+      "not-found": "Soubor už na serveru není",
+      "password-protected": "Soubor je chráněný heslem",
+      "not-public": "Soubor není veřejný",
+      "captcha": "Server chce ověřit, že nejsi robot",
+      "provider-error": "Poskytovatel vrátil chybu",
+      "network": "Chyba sítě",
+      "bad-response": "Server místo souboru poslal něco jiného",
+      "size-mismatch": "Velikost souboru nesouhlasí",
+      "file-changed": "Soubor na serveru se od návrhu změnil",
+      "host-not-allowed": "Stahování z tohoto serveru není povolené",
+      "no-space": "Na disku není dost místa",
+      "destination-denied": "Do této složky se ukládat nesmí",
+      "write-failed": "Soubor se nepodařilo zapsat na disk",
+      "zibby-paused": "ZIBBY je pozastavené, pokračuje po obnovení",
+      "rejected": "Návrh byl zamítnut",
+      "expired": "Návrh vypršel bez rozhodnutí",
+      "not-selected": "Soubor nebyl vybrán ke stažení",
+      "start-failed": "Schválené stahování se nepodařilo spustit",
+      "operator": "Zrušeno ručně"
+    },
+    "proposal": {
+      "destination": "Cílová složka",
+      "total": "Vybráno souborů: {count} · {size}",
+      "unknownSizes": "(+ {count} s neznámou velikostí)",
+      "expires": "Platí do {when}",
+      "approve": "Stáhnout",
+      "reject": "Zamítnout",
+      "refused": "Tuhle volbu nelze použít: {message}",
+      "decided": "O návrhu už bylo rozhodnuto nebo vypršel.",
+      "failed": "Rozhodnutí se nepodařilo odeslat."
+    },
+    "row": {
+      "position": "{position}. ve frontě",
+      "received": "{received} z {size}",
+      "remaining": "zbývá {time}",
+      "retryIn": "další pokus za {time}",
+      "retryNow": "další pokus každou chvíli",
+      "savedTo": "Uloženo: {path}",
+      "openPage": "Otevřít stránku souboru",
+      "progressAria": "Průběh: {name}",
+      "actionAria": "{action}: {name}",
+      "pause": "Pozastavit",
+      "pauseWarning": "Poskytovatel neumí navázat: po obnovení se soubor stáhne celý od začátku.",
+      "pauseAnyway": "Přesto pozastavit",
+      "keep": "Nechat běžet",
+      "resume": "Pokračovat",
+      "cancel": "Zrušit",
+      "retry": "Zkusit znovu",
+      "failed": "Akci se nepodařilo provést."
+    },
+    "card": {
+      "empty": "Nic se nestahuje ani nečeká na schválení.",
+      "more": "Zobrazit dalších {count}",
+      "cancelAll": "Zrušit celou dávku"
+    }
   }
 }

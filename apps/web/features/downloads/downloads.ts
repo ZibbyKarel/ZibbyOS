@@ -1,0 +1,112 @@
+import type { DownloadBatch, DownloadItem, DownloadItemState } from "@zibby/contracts";
+import type { DotTone } from "@zibby/design-system";
+
+export interface DownloadEntry {
+  batch: DownloadBatch;
+  item: DownloadItem;
+}
+
+export const entryKey = ({ batch, item }: DownloadEntry) => `${batch.id}/${item.id}`;
+
+const FINISHED: ReadonlySet<DownloadItemState> = new Set(["done", "failed", "cancelled"]);
+
+export const isFinished = (item: DownloadItem) => FINISHED.has(item.state);
+
+/** A batch that still waits for the operator's approval. */
+export const isProposal = (batch: DownloadBatch) =>
+  batch.startedAt === null &&
+  batch.approvalId !== null &&
+  batch.items.some((i) => i.state === "proposed");
+
+/** Items of started batches (and of dead proposals), oldest batch first — the API lists newest first. */
+export function entriesOf(batches: readonly DownloadBatch[]): DownloadEntry[] {
+  return [...batches]
+    .reverse()
+    .filter((batch) => !isProposal(batch))
+    .flatMap((batch) => batch.items.map((item) => ({ batch, item })));
+}
+
+/**
+ * The place of every item that waits for its turn, 1-based. The queue starts items in the order
+ * they were approved (`acceptedAt`), then as listed in their batch.
+ */
+export function queuePositions(batches: readonly DownloadBatch[]): Map<string, number> {
+  const waiting = entriesOf(batches)
+    .filter(({ item }) => item.state === "queued" || item.state === "waiting")
+    .sort((a, b) => (a.item.acceptedAt ?? "").localeCompare(b.item.acceptedAt ?? ""));
+  return new Map(waiting.map((entry, i) => [entryKey(entry), i + 1]));
+}
+
+const RANK: Record<DownloadItemState, number> = {
+  downloading: 0,
+  resolving: 0,
+  queued: 1,
+  waiting: 1,
+  paused: 2,
+  "needs-operator": 2,
+  proposed: 3,
+  done: 4,
+  failed: 4,
+  cancelled: 4,
+};
+
+/** Unfinished items: running first, then the queue in its order, then the ones that stand still. */
+export function activeEntries(batches: readonly DownloadBatch[]): DownloadEntry[] {
+  const positions = queuePositions(batches);
+  return entriesOf(batches)
+    .filter(({ item }) => !isFinished(item))
+    .sort(
+      (a, b) =>
+        RANK[a.item.state] - RANK[b.item.state] ||
+        (positions.get(entryKey(a)) ?? 0) - (positions.get(entryKey(b)) ?? 0),
+    );
+}
+
+/** Finished items, the latest first. */
+export function historyEntries(batches: readonly DownloadBatch[]): DownloadEntry[] {
+  const at = ({ item }: DownloadEntry) => item.finishedAt ?? item.updatedAt;
+  return entriesOf(batches)
+    .filter(({ item }) => isFinished(item))
+    .sort((a, b) => at(b).localeCompare(at(a)));
+}
+
+export const STATE_TONE: Record<DownloadItemState, DotTone> = {
+  proposed: "wait",
+  queued: "idle",
+  resolving: "working",
+  downloading: "working",
+  waiting: "wait",
+  paused: "idle",
+  done: "done",
+  failed: "error",
+  "needs-operator": "blocked",
+  cancelled: "idle",
+};
+
+const UNITS = ["B", "kB", "MB", "GB", "TB"] as const;
+
+export function formatBytes(bytes: number, locale: string): string {
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < UNITS.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const digits = unit === 0 || value >= 100 ? 0 : 1;
+  return `${value.toLocaleString(locale, { maximumFractionDigits: digits })} ${UNITS[unit]}`;
+}
+
+export function formatDuration(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min ${s % 60} s`;
+  return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
+}
+
+/** Sum of the known sizes, plus how many sizes are unknown. */
+export function totalSize(items: readonly DownloadItem[]) {
+  return {
+    bytes: items.reduce((sum, i) => sum + (i.size ?? 0), 0),
+    unknown: items.filter((i) => i.size === null).length,
+  };
+}

@@ -29,6 +29,9 @@ vi.mock("./PrRepliesWidgetCard", () => ({
 }));
 vi.mock("./TodoWidgetCard", () => ({ TodoWidgetCard: () => <div data-testid="todo" /> }));
 vi.mock("./WebWidgetCard", () => ({ WebWidgetCard: () => <div data-testid="web" /> }));
+vi.mock("./DownloadsWidgetCard", () => ({
+  DownloadsWidgetCard: () => <div data-testid="downloads" />,
+}));
 vi.mock("./FileWidgetCard", () => ({ FileWidgetCard: () => <div data-testid="file" /> }));
 vi.mock("./FolderWidgetCard", () => ({ FolderWidgetCard: () => <div data-testid="folder" /> }));
 vi.mock("./PageWidgetCard", () => ({ PageWidgetCard: () => <div data-testid="page" /> }));
@@ -47,8 +50,7 @@ const widgetFor = (kind: (typeof CHAT_WIDGET_KINDS)[number]): ChatWidget =>
       : ({ kind } as ChatWidget);
 
 describe("ChatWidgetCard", () => {
-  // `downloads` has only a placeholder until its card is built.
-  it.each(CHAT_WIDGET_KINDS.filter((k) => k !== "downloads"))("dispatches kind %s", (kind) => {
+  it.each(CHAT_WIDGET_KINDS)("dispatches kind %s", (kind) => {
     render(<ChatWidgetCard widget={widgetFor(kind)} />);
     expect(screen.getByTestId(kind)).toBeInTheDocument();
   });

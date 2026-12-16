@@ -6,6 +6,7 @@ import { ChatApprovalWidgetCard } from "./ChatApprovalWidgetCard";
 import { BriefingWidgetCard } from "./BriefingWidgetCard";
 import { CanvasWidgetCard } from "./CanvasWidgetCard";
 import { CiWidgetCard } from "./CiWidgetCard";
+import { DownloadsWidgetCard } from "./DownloadsWidgetCard";
 import { FileWidgetCard } from "./FileWidgetCard";
 import { FolderWidgetCard } from "./FolderWidgetCard";
 import { IssuesWidgetCard } from "./IssuesWidgetCard";
@@ -54,9 +55,8 @@ export function ChatWidgetCard({ widget, onPrompt }: ChatWidgetCardProps) {
       return <CanvasWidgetCard widget={widget} />;
     case "web":
       return <WebWidgetCard widget={widget} />;
-    // Placeholder: the downloads card is the next step of the download manager.
     case "downloads":
-      return null;
+      return <DownloadsWidgetCard widget={widget} />;
     case "approval":
       return <ChatApprovalWidgetCard widget={widget} />;
     case "file":

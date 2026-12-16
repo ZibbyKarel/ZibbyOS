@@ -307,7 +307,11 @@
     }
   },
   "common": {
-    "saveState": { "unsaved": "Unsaved changes", "saving": "Saving…", "saved": "Saved" },
+    "saveState": {
+      "unsaved": "Unsaved changes",
+      "saving": "Saving…",
+      "saved": "Saved"
+    },
     "holdArmed": "Press again to confirm",
     "stop": "Stop",
     "copyId": "Copy ID",
@@ -6416,5 +6420,79 @@
     "errorTitle": "Couldn't download ZibbyOS {version}",
     "errorBody": "The update was not installed: {error}",
     "errorFallback": "The update was not installed. Try again from Settings."
+  },
+  "downloads": {
+    "title": "Downloads",
+    "unknownSize": "unknown size",
+    "state": {
+      "proposed": "Proposed",
+      "queued": "Queued",
+      "resolving": "Preparing",
+      "downloading": "Downloading",
+      "waiting": "Waiting",
+      "paused": "Paused",
+      "done": "Done",
+      "failed": "Failed",
+      "needs-operator": "Needs you",
+      "cancelled": "Cancelled"
+    },
+    "reason": {
+      "slots": "All of the provider's parallel downloads are taken",
+      "temporarily-unavailable": "The provider is temporarily unavailable",
+      "not-found": "The file is no longer on the server",
+      "password-protected": "The file is password protected",
+      "not-public": "The file is not public",
+      "captcha": "The server wants proof that you are not a robot",
+      "provider-error": "The provider returned an error",
+      "network": "Network error",
+      "bad-response": "The server sent something other than the file",
+      "size-mismatch": "The file size does not match",
+      "file-changed": "The file on the server changed since it was proposed",
+      "host-not-allowed": "Downloading from this server is not allowed",
+      "no-space": "Not enough free disk space",
+      "destination-denied": "Saving into this folder is not allowed",
+      "write-failed": "The file could not be written to disk",
+      "zibby-paused": "ZIBBY is paused; continues after you resume it",
+      "rejected": "The proposal was rejected",
+      "expired": "The proposal expired without a decision",
+      "not-selected": "The file was not selected for download",
+      "start-failed": "The approved download could not be started",
+      "operator": "Cancelled by you"
+    },
+    "proposal": {
+      "destination": "Destination folder",
+      "total": "Selected files: {count} · {size}",
+      "unknownSizes": "(+ {count} of unknown size)",
+      "expires": "Valid until {when}",
+      "approve": "Download",
+      "reject": "Reject",
+      "refused": "This choice cannot be used: {message}",
+      "decided": "The proposal was already decided or has expired.",
+      "failed": "The decision could not be sent."
+    },
+    "row": {
+      "position": "#{position} in queue",
+      "received": "{received} of {size}",
+      "remaining": "{time} left",
+      "retryIn": "next try in {time}",
+      "retryNow": "next try any moment",
+      "savedTo": "Saved to {path}",
+      "openPage": "Open the file's page",
+      "progressAria": "Progress: {name}",
+      "actionAria": "{action}: {name}",
+      "pause": "Pause",
+      "pauseWarning": "The provider cannot resume: the file will restart from zero.",
+      "pauseAnyway": "Pause anyway",
+      "keep": "Keep running",
+      "resume": "Resume",
+      "cancel": "Cancel",
+      "retry": "Try again",
+      "failed": "The action did not work."
+    },
+    "card": {
+      "empty": "Nothing is downloading or waiting for approval.",
+      "more": "Show {count} more",
+      "cancelAll": "Cancel the whole batch"
+    }
   }
 }
