@@ -92,12 +92,23 @@ export class RunMcpController {
   constructor(
     private readonly approvals: ApprovalsService,
     private readonly moduleRef: ModuleRef,
-    private readonly downloads: DownloadToolsService,
   ) {}
 
   private advisor(): PhaseAdvisorPort | null {
     try {
       return this.moduleRef.get<PhaseAdvisorPort>(PHASE_ADVISOR, { strict: false });
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The download tools; null when `DownloadsModule` is not mounted. Looked up lazily so the
+   * runner module keeps working without the app-wide modules the download queue needs.
+   */
+  private downloadTools(): DownloadToolsService | null {
+    try {
+      return this.moduleRef.get(DownloadToolsService, { strict: false });
     } catch {
       return null;
     }
@@ -192,7 +203,8 @@ export class RunMcpController {
       },
     );
     // Proposing only parks an approval, so no gate rule is involved; a verified run id is required.
-    if (runId) registerDownloadTools(server, this.downloads, { requestedBy: runId });
+    const downloads = this.downloadTools();
+    if (runId && downloads) registerDownloadTools(server, downloads, { requestedBy: runId });
     this.registerDirectorTools(server, runId);
     return server;
   }
