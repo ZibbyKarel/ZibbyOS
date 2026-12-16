@@ -61,6 +61,7 @@ import { InstallExternalSkillDialog } from "../../skills/components/InstallExter
 import { useCreateSkillMutation, useSyncAllExternalSkillsMutation } from "../../skills/mutations";
 import { useSkillCategoriesQuery, useSkillsQuery } from "../../skills/queries";
 import { useUpdateMarketplaceMutation } from "../../marketplaces/mutations";
+import { withoutMarketplaceCopies } from "../../marketplaces/withoutMarketplaceCopies";
 import { useMarketplaceSkillsQuery, useMarketplacesQuery } from "../../marketplaces/queries";
 import { useRegistryBindingsQuery } from "../queries";
 import { DEPARTMENT_TAB, RegistryUsageCount } from "../components/RegistryDetailSide";
@@ -166,7 +167,7 @@ export function RegistriesScreen({ kind, openCreateOnMount }: RegistriesScreenPr
   const hooksQuery = useHooksQuery();
   const commandsQuery = useCommandsQuery();
 
-  const skills = skillsQuery.data ?? [];
+  const skills = withoutMarketplaceCopies(skillsQuery.data ?? [], marketplaceSkills);
   const counts = {
     skills: skills.length + marketplaceSkills.length,
     commands: commandsQuery.data?.length ?? 0,
@@ -456,8 +457,8 @@ function SkillsList({
 }) {
   const t = useTranslations("registries");
   const router = useRouter();
-  const allSkills = useSkillsQuery().data ?? [];
   const allMarketplace = useMarketplaceSkillsQuery().data ?? [];
+  const allSkills = withoutMarketplaceCopies(useSkillsQuery().data ?? [], allMarketplace);
 
   const renderSkill = (s: SkillRow) => {
     const hasUpdate = Boolean(s.source?.latestSha && s.source.latestSha !== s.source.sha);

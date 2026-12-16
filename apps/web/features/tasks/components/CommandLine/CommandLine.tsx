@@ -38,6 +38,7 @@ import { useTeamsQuery } from "../../../teams";
 import { useCompaniesQuery } from "../../../companies";
 import { useProjectsQuery } from "../../../projects";
 import { useMarketplaceSkillsQuery } from "../../../marketplaces";
+import { withoutMarketplaceCopies } from "../../../marketplaces/withoutMarketplaceCopies";
 import { useSkillsQuery } from "../../../skills";
 import { useDeleteTaskAttachmentMutation } from "../../mutations/useDeleteTaskAttachmentMutation";
 import { useUploadTaskAttachmentsMutation } from "../../mutations/useUploadTaskAttachmentsMutation";
@@ -695,11 +696,13 @@ export function CommandLine({
   const { data: projects = [] } = useProjectsQuery();
   const { data: zibbySkills = [] } = useSkillsQuery();
   const { data: marketplaceSkills = [] } = useMarketplaceSkillsQuery();
-  // `/` offers ZIBBY skills plus installed marketplace ones (`plugin:skill`), deduped by name.
+  // `/` offers installed marketplace skills (`plugin:skill`, primary) plus ZIBBY skills that no
+  // marketplace plugin ships, deduped by name.
   const skills = useMemo(() => {
-    const seen = new Set(zibbySkills.map((s) => s.name));
+    const local = withoutMarketplaceCopies(zibbySkills, marketplaceSkills);
+    const seen = new Set(local.map((s) => s.name));
     return [
-      ...zibbySkills.map((s) => ({ ...s, marketplace: false })),
+      ...local.map((s) => ({ ...s, marketplace: false })),
       ...marketplaceSkills
         .filter((s) => !seen.has(s.name))
         .map((s) => ({
