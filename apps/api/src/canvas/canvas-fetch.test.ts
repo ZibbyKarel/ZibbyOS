@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  CanvasFetchError,
-  type CanvasHop,
-  type CanvasLookup,
-  canvasFetch,
-  isBlockedIp,
-} from "./canvas-fetch";
+import { CanvasFetchError, type CanvasHop, type CanvasLookup, canvasFetch } from "./canvas-fetch";
 
 const lookupTo =
   (address: string, family = 4): CanvasLookup =>
@@ -54,23 +48,6 @@ describe("canvasFetch guards", () => {
       expect(
         await code(canvasFetch("https://a.com/", opts(["a.com"], { lookup: lookupTo(ip, fam) }))),
       ).toBe("blocked");
-  });
-
-  it("isBlockedIp covers the ranges and lets public IPs through", () => {
-    for (const ip of [
-      "0.1.2.3",
-      "100.64.0.1",
-      "172.16.5.5",
-      "192.168.1.1",
-      "224.0.0.1",
-      "::",
-      "fc00::1",
-      "fe80::1",
-      "::ffff:192.168.0.1",
-    ])
-      expect(isBlockedIp(ip), ip).toBe(true);
-    for (const ip of ["93.184.216.34", "172.32.0.1", "2606:4700::1", "::ffff:8.8.8.8"])
-      expect(isBlockedIp(ip), ip).toBe(false);
   });
 });
 

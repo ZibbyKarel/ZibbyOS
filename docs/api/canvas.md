@@ -29,7 +29,7 @@ overlay shows next to the chat in a sandboxed iframe. Plan and security model:
 - Routes (`/api`): `GET /canvas/:id`; `POST /canvas/:id/params {params, note?}` (400 invalid, 404);
   `POST /canvas/:id/restore {version}` (404); `POST /canvas/:id/grants {origin}` — operator token
   required (401), origin must be in the CURRENT code version's `net` (400); `POST /canvas/:id/fetch {url}`.
-- Fetch proxy (`canvas-fetch.ts`): GET only, `https` only, no cookies/auth (`accept` + a generic
+- Fetch proxy (`canvas-fetch.ts`, address checks in `shared/net/ssrf-guard.ts`): GET only, `https` only, no cookies/auth (`accept` + a generic
   user-agent). Order of checks: origin in manifest `net` else 403 `not-allowed`; origin granted else 403
   `needs-grant`; `localhost`, `*.localhost`, `*.local`, blocked IP literals or any resolved address
   in 0/8, 10/8, 100.64/10, 127/8, 169.254/16, 172.16/12, 192.168/16, 224/3, `::`, `::1`, fc00::/7,
