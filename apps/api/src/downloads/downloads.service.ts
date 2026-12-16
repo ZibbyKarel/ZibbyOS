@@ -6,21 +6,26 @@ import {
   Logger,
   type OnApplicationBootstrap,
   type OnModuleDestroy,
+  type OnModuleInit,
+  Optional,
 } from "@nestjs/common";
-import type {
-  CreateDownloadBatch,
-  DownloadBatch,
-  DownloadItem,
-  DownloadItemState,
-  DownloadProviderInfo,
-  DownloadReason,
-  DownloadSearchHit,
-  StartDownloadBatch,
+import {
+  type CreateDownloadBatch,
+  DOWNLOAD_APPROVAL_TTL_MS,
+  type DownloadBatch,
+  type DownloadItem,
+  type DownloadItemState,
+  type DownloadProviderInfo,
+  type DownloadReason,
+  type DownloadSearchHit,
+  type DownloadSelection,
 } from "@zibby/contracts";
+import { ApprovalsService } from "../approvals/approvals.service";
+import { AutopilotService } from "../autopilot/autopilot.service";
 import { collisionResistantId } from "../shared/file-storage";
 import { isPrimaryInstance } from "../shared/instance-role";
 import { SystemConfigStore } from "../system/system-config.store";
-import { assertWritable, prepareFolder, resolveFolder, sanitizeFileName } from "./destination";
+import { assertWritableFile, prepareFolder, resolveFolder, sanitizeFileName } from "./destination";
 import { DownloadError } from "./download-error";
 import { DownloadEventsService } from "./download-events.service";
 import { DownloadHttp, toNetworkError } from "./download-http";
@@ -92,17 +97,26 @@ interface SlotHold {
   step: number;
 }
 
+/** Human-readable size. */
+export function formatSize(bytes: number | null): string {
+  if (bytes === null) return "unknown size";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  const step = Math.min(Math.floor(Math.log10(Math.max(bytes, 1)) / 3), units.length - 1);
+  return `${(bytes / 1000 ** step).toFixed(step === 0 ? 0 : 1)} ${units[step]}`;
+}
+
 const iso = (ms: number) => new Date(ms).toISOString();
 
 /**
  * The download queue. The primary instance owns it: state lives in memory there and every
  * transition is written to the batch file. A secondary instance only reads the files.
  *
- * Nothing starts by itself: the queue takes only items with `acceptedAt`, and {@link start} is
- * the one place that sets it.
+ * Nothing starts by itself: the queue takes only items with `acceptedAt`, {@link start} is the one
+ * place that sets it, and only an approved `download-batch` approval calls that
+ * (`DownloadApprovalService`). While ZIBBY is paused no transfer starts; running ones finish.
  */
 @Injectable()
-export class DownloadsService implements OnApplicationBootstrap, OnModuleDestroy {
+export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(DownloadsService.name);
   private readonly batches = new Map<string, DownloadBatch>();
   private readonly active = new Map<DownloadItem, Attempt>();
@@ -121,9 +135,13 @@ export class DownloadsService implements OnApplicationBootstrap, OnModuleDestroy
     private readonly http: DownloadHttp,
     @Inject(DOWNLOAD_PROVIDERS) private readonly providers: readonly DownloadProvider[],
     @Inject(DOWNLOADS_OPTIONS) private readonly options: DownloadsOptions,
+    private readonly approvals: ApprovalsService,
+    // Optional for bare unit tests; the global AutopilotModule supplies it live.
+    @Optional() private readonly autopilot?: AutopilotService,
   ) {}
 
-  async onApplicationBootstrap(): Promise<void> {
+  /** Load the state; the queue itself starts once every module is ready. */
+  async onModuleInit(): Promise<void> {
     if (!isPrimaryInstance()) return;
     for (const batch of await this.store.readAll()) {
       this.batches.set(batch.id, batch);
@@ -132,7 +150,15 @@ export class DownloadsService implements OnApplicationBootstrap, OnModuleDestroy
       if (changed) this.save(batch);
     }
     this.running = true;
-    this.unsubscribe = this.config.onChange(() => this.pump());
+  }
+
+  onApplicationBootstrap(): void {
+    if (!this.running) return;
+    const unsubscribers = [
+      this.config.onChange(() => this.pump()),
+      this.autopilot?.onChange(() => this.pump()),
+    ];
+    this.unsubscribe = () => unsubscribers.forEach((off) => off?.());
     this.pump();
   }
 
@@ -173,6 +199,14 @@ export class DownloadsService implements OnApplicationBootstrap, OnModuleDestroy
     return batch;
   }
 
+  /** The earliest deadline of an undecided proposal, in ms; `null` = none. */
+  nextExpiry(): number | null {
+    const times = [...this.batches.values()]
+      .filter((b) => b.expiresAt !== null && b.items.some((i) => i.state === "proposed"))
+      .map((b) => Date.parse(b.expiresAt ?? ""));
+    return times.length > 0 ? Math.min(...times) : null;
+  }
+
   listProviders(): DownloadProviderInfo[] {
     return this.providers.map((p) => ({
       id: p.id,
@@ -191,8 +225,51 @@ export class DownloadsService implements OnApplicationBootstrap, OnModuleDestroy
 
   // --- operations ---
 
-  /** Look the links up and store them as a proposal. Starts nothing. */
-  async create(input: CreateDownloadBatch): Promise<DownloadBatch> {
+  /**
+   * Look the links up, store them as a proposal and park the approval that decides it. Starts
+   * nothing. `requestedBy` names the run that asked, for the approval text.
+   */
+  async propose(input: CreateDownloadBatch, requestedBy?: string): Promise<DownloadBatch> {
+    const { id } = await this.create(input);
+    try {
+      await this.requestApproval(id, requestedBy);
+    } catch (error) {
+      // Without an approval nobody could ever decide it.
+      await this.cancelBatch(id, { reason: "start-failed", message: "no approval was created" });
+      throw error;
+    }
+    return this.get(id);
+  }
+
+  /** Park the batch's approval; nothing to decide when no link could be proposed. */
+  async requestApproval(id: string, requestedBy?: string): Promise<void> {
+    const batch = this.owned(id);
+    const items = batch.items.filter((i) => i.state === "proposed");
+    if (items.length === 0) return;
+    const approval = await this.approvals.requestApproval({
+      runId: batch.id,
+      kind: "download-batch",
+      skill: "downloads",
+      action: "downloads.start",
+      risk: "medium",
+      detail: [
+        `Download ${items.length} file(s) to ${batch.destination}`,
+        ...items.map((i) => `${i.name} · ${formatSize(i.size)} · ${this.providerName(i)}`),
+        ...(requestedBy ? [`Requested by run ${requestedBy}`] : []),
+      ].join("\n"),
+    });
+    this.linkApproval(batch, approval);
+  }
+
+  /** Remember which approval decides the batch (also after a crash right after parking it). */
+  linkApproval(batch: Pick<DownloadBatch, "id">, approval: { id: string; requestedAt: string }) {
+    const owned = this.owned(batch.id);
+    owned.approvalId = approval.id;
+    owned.expiresAt = iso(Date.parse(approval.requestedAt) + DOWNLOAD_APPROVAL_TTL_MS);
+    this.announce(owned);
+  }
+
+  private async create(input: CreateDownloadBatch): Promise<DownloadBatch> {
     this.assertOwner();
     const urls = [...new Set(input.urls)].map((url) => {
       const provider = this.providers.find((p) => p.matches(new URL(url)));
@@ -207,7 +284,7 @@ export class DownloadsService implements OnApplicationBootstrap, OnModuleDestroy
     const worker = async () => {
       for (let i = next++; i < urls.length; i = next++) {
         const { url, provider } = urls[i] as (typeof urls)[number];
-        items[i] = await this.propose(String(i + 1), url, provider, destination);
+        items[i] = await this.proposeItem(String(i + 1), url, provider, destination);
       }
     };
     await Promise.all(Array.from({ length: PROBE_PARALLEL }, worker));
@@ -219,6 +296,8 @@ export class DownloadsService implements OnApplicationBootstrap, OnModuleDestroy
       destination,
       createdAt: iso(Date.now()),
       startedAt: null,
+      approvalId: null,
+      expiresAt: null,
       items,
     };
     this.assertOwner();
@@ -228,41 +307,56 @@ export class DownloadsService implements OnApplicationBootstrap, OnModuleDestroy
     return structuredClone(batch);
   }
 
-  /** The explicit start: accept the selected (default: all) proposed items into the queue. */
-  async start(id: string, input: StartDownloadBatch): Promise<DownloadBatch> {
+  /** Throws when {@link start} would refuse the operator's choices. Changes nothing. */
+  async checkStart(id: string, input: DownloadSelection): Promise<void> {
     const batch = this.owned(id);
-    const pick = () => {
-      const items = input.itemIds
-        ? input.itemIds.map((itemId) => this.itemOf(batch, itemId))
-        : batch.items.filter((i) => i.state === "proposed");
-      if (items.length === 0 || items.some((i) => i.state !== "proposed"))
-        throw new DownloadConflictError("Only proposed items can be started");
-      if (input.destination !== undefined && batch.startedAt !== null)
-        throw new DownloadConflictError("The folder is fixed once the batch was started");
-      return items;
-    };
-    pick();
+    this.pick(batch, input);
+    await this.folder(input.destination ?? batch.destination);
+  }
+
+  /**
+   * Start an approved batch, once: the selected (default: all) proposed items go into the queue,
+   * the others are cancelled. Reserved for the approval; it has no route and no tool.
+   */
+  async start(id: string, input: DownloadSelection): Promise<DownloadBatch> {
+    const batch = this.owned(id);
+    this.pick(batch, input);
     const destination = await this.folder(input.destination ?? batch.destination);
     await prepareFolder(destination, this.options.home).catch(rethrowInvalid);
-    // Another request may have changed the batch while the folder was checked.
-    const items = pick();
-    if (batch.startedAt !== null && destination !== batch.destination)
-      throw new DownloadConflictError("The batch folder changed, try again");
+    // Another call may have changed the batch while the folder was checked.
+    const items = this.pick(batch, input);
     const now = iso(Date.now());
     batch.destination = destination;
-    batch.startedAt ??= now;
-    for (const item of items) {
-      item.acceptedAt = now;
-      this.enqueue(item);
+    batch.startedAt = now;
+    batch.expiresAt = null;
+    for (const item of batch.items) {
+      if (items.includes(item)) {
+        item.acceptedAt = now;
+        this.enqueue(item);
+      } else if (item.state === "proposed") {
+        const error = { reason: "not-selected" as const, message: "not selected" };
+        this.set(item, { state: "cancelled", error, finishedAt: now });
+      }
     }
     return this.commit(batch);
   }
 
-  async cancelBatch(id: string): Promise<DownloadBatch> {
+  private pick(batch: DownloadBatch, { selectedItemIds }: DownloadSelection): DownloadItem[] {
+    if (batch.startedAt !== null) throw new DownloadConflictError("The batch was already started");
+    const items = selectedItemIds
+      ? selectedItemIds.map((itemId) => this.itemOf(batch, itemId))
+      : batch.items.filter((i) => i.state === "proposed");
+    if (items.length === 0 || items.some((i) => i.state !== "proposed"))
+      throw new DownloadConflictError("Only proposed items can be started");
+    return items;
+  }
+
+  /** Cancel everything unfinished; `error` says why when it was not the operator's own cancel. */
+  async cancelBatch(id: string, error: DownloadItem["error"] = null): Promise<DownloadBatch> {
     const batch = this.owned(id);
     const open = batch.items.filter((i) => !FINISHED.has(i.state));
     if (open.length === 0) throw new DownloadConflictError("Nothing left to cancel");
-    await Promise.all(open.map((item) => this.halt(item, "cancelled")));
+    await Promise.all(open.map((item) => this.halt(item, "cancelled", error)));
     return this.commit(batch);
   }
 
@@ -307,17 +401,21 @@ export class DownloadsService implements OnApplicationBootstrap, OnModuleDestroy
   }
 
   private enqueue(item: DownloadItem): void {
-    if (item.acceptedAt === null)
-      throw new DownloadConflictError("The item was never started, start its batch");
+    if (item.acceptedAt === null) throw new DownloadConflictError("The item was never approved");
     this.set(item, { state: "queued", wait: null, error: null, retries: 0, finishedAt: null });
   }
 
   /** Move an item out of the queue and stop its attempt; returns once its files are settled. */
-  private async halt(item: DownloadItem, state: "paused" | "cancelled"): Promise<void> {
+  private async halt(
+    item: DownloadItem,
+    state: "paused" | "cancelled",
+    error: DownloadItem["error"] = null,
+  ): Promise<void> {
     const attempt = this.active.get(item);
     this.set(item, {
       state,
       wait: null,
+      error,
       bytesPerSec: null,
       finishedAt: state === "cancelled" ? iso(Date.now()) : null,
     });
@@ -356,7 +454,7 @@ export class DownloadsService implements OnApplicationBootstrap, OnModuleDestroy
     return false;
   }
 
-  private async propose(
+  private async proposeItem(
     id: string,
     url: string,
     provider: DownloadProvider,
@@ -409,7 +507,7 @@ export class DownloadsService implements OnApplicationBootstrap, OnModuleDestroy
       throw new DownloadError("file-changed", "the file changed since it was proposed", false);
     if (item.size === null)
       this.set(item, { name: sanitizeFileName(found.name), size: found.size });
-    await assertWritable(path.join(destination, item.name), this.options.home);
+    await assertWritableFile(path.join(destination, item.name), this.options.home);
   }
 
   // --- queue ---
@@ -418,14 +516,23 @@ export class DownloadsService implements OnApplicationBootstrap, OnModuleDestroy
   private pump(): void {
     if (!this.running) return;
     const now = Date.now();
+    const paused = this.autopilot?.isPaused() ?? false;
     const queued: { batch: DownloadBatch; item: DownloadItem }[] = [];
     for (const batch of this.batches.values()) {
       let changed = false;
       for (const item of batch.items) {
-        if (item.state === "waiting" && Date.parse(item.wait?.until ?? "") > now) continue;
-        if (item.state === "waiting") {
+        if (item.state === "waiting" && this.stillWaiting(item, now, paused)) continue;
+        if (item.state === "waiting" && !paused) {
           this.set(item, { state: "queued", wait: null });
           changed = true;
+        }
+        if (paused) {
+          if ((item.state !== "queued" && item.state !== "waiting") || item.acceptedAt === null)
+            continue;
+          // The attempt of a just resumed item may still be settling.
+          this.waitUntil(item, null, "zibby-paused");
+          changed = true;
+          continue;
         }
         if (item.state === "queued" && item.acceptedAt !== null && !this.active.has(item))
           queued.push({ batch, item });
@@ -444,11 +551,18 @@ export class DownloadsService implements OnApplicationBootstrap, OnModuleDestroy
     this.schedule(now);
   }
 
+  private stillWaiting({ wait }: DownloadItem, now: number, paused: boolean): boolean {
+    if (wait?.reason === "zibby-paused") return paused;
+    return wait?.until != null && Date.parse(wait.until) > now;
+  }
+
   private schedule(now: number): void {
     clearTimeout(this.timer);
     const times = [
       ...[...this.batches.values()].flatMap((b) =>
-        b.items.flatMap((i) => (i.state === "waiting" && i.wait ? [Date.parse(i.wait.until)] : [])),
+        b.items.flatMap((i) =>
+          i.state === "waiting" && i.wait?.until ? [Date.parse(i.wait.until)] : [],
+        ),
       ),
       ...[...this.cooling.values()].flat(),
       ...[...this.holds.values()].map((h) => h.until),
@@ -520,6 +634,8 @@ export class DownloadsService implements OnApplicationBootstrap, OnModuleDestroy
       return this.waitUntil(item, until, link.reason);
     }
     this.holds.delete(provider.id);
+    // Paused while the link was looked up: the next attempt gets a fresh one.
+    if (this.autopilot?.isPaused()) return this.waitUntil(item, null, "zibby-paused");
     attempt.transferring = true;
     this.set(item, { state: "downloading" });
     this.announce(batch);
@@ -613,6 +729,7 @@ export class DownloadsService implements OnApplicationBootstrap, OnModuleDestroy
         if (
           item.providerId === provider.id &&
           item.wait?.reason === "slots" &&
+          item.wait.until !== null &&
           Date.parse(item.wait.until) > free
         ) {
           this.waitUntil(item, free, "slots");
@@ -620,8 +737,12 @@ export class DownloadsService implements OnApplicationBootstrap, OnModuleDestroy
         }
   }
 
-  private waitUntil(item: DownloadItem, until: number, reason: DownloadReason): void {
-    this.set(item, { state: "waiting", wait: { until: iso(until), reason }, bytesPerSec: null });
+  private waitUntil(item: DownloadItem, until: number | null, reason: DownloadReason): void {
+    this.set(item, {
+      state: "waiting",
+      wait: { until: until === null ? null : iso(until), reason },
+      bytesPerSec: null,
+    });
   }
 
   private fail(item: DownloadItem, { reason, message, retryable }: DownloadError): void {
@@ -637,6 +758,10 @@ export class DownloadsService implements OnApplicationBootstrap, OnModuleDestroy
 
   private provider(id: string): DownloadProvider | undefined {
     return this.providers.find((p) => p.id === id);
+  }
+
+  private providerName(item: DownloadItem): string {
+    return this.provider(item.providerId)?.name ?? item.providerId;
   }
 
   private assertOwner(): void {
@@ -664,6 +789,9 @@ export class DownloadsService implements OnApplicationBootstrap, OnModuleDestroy
   /** Write the batch, tell the clients and let the queue react; returns a snapshot. */
   private async commit(batch: DownloadBatch): Promise<DownloadBatch> {
     await this.store.write(batch);
+    // The operator cancelled the whole proposal here: its approval has nothing left to decide.
+    if (batch.startedAt === null && !batch.items.some((i) => i.state === "proposed"))
+      await this.approvals.cancelPendingForRun(batch.id);
     this.events.changed(batch.id);
     this.pump();
     return structuredClone(batch);

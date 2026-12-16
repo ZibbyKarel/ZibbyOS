@@ -1,0 +1,115 @@
+import { Injectable } from "@nestjs/common";
+import type { CreateDownloadBatch, DownloadBatch } from "@zibby/contracts";
+import { envelopeInbound } from "../shared/text/untrusted-envelope";
+import { DownloadError } from "./download-error";
+import {
+  DownloadConflictError,
+  DownloadInvalidError,
+  DownloadNotFoundError,
+} from "./downloads.errors";
+import { DownloadsService } from "./downloads.service";
+
+export interface DownloadToolResult {
+  text: string;
+  isError?: boolean;
+  /** The batch waiting for the operator, when one was proposed. */
+  batchId?: string;
+}
+
+/** Room for a full batch or result list; every row is bounded by {@link MAX_NAME_CHARS}. */
+const MAX_LISTING_CHARS = 40_000;
+const MAX_NAME_CHARS = 200;
+const LIST_LIMIT = 10;
+
+/**
+ * File names come from strangers: one JSON object per line (a name cannot fake another row), all
+ * inside the untrusted-data envelope (Law 4).
+ */
+function listing(label: string, rows: object[]): string {
+  return envelopeInbound(rows.map((row) => JSON.stringify(row)).join("\n"), undefined, {
+    label,
+    maxChars: MAX_LISTING_CHARS,
+  });
+}
+
+const shorten = (name: string) => name.slice(0, MAX_NAME_CHARS);
+
+function itemRows(batch: DownloadBatch): object[] {
+  return batch.items.map((i) => ({
+    id: i.id,
+    state: i.state,
+    name: shorten(i.name),
+    size: i.size,
+    provider: i.providerId,
+    ...(i.state === "downloading" ? { receivedBytes: i.receivedBytes } : {}),
+    ...(i.wait ? { waitsFor: i.wait.reason, until: i.wait.until } : {}),
+    ...(i.error ? { reason: i.error.reason } : {}),
+  }));
+}
+
+/**
+ * What agents may do with downloads, shared by the chat and the run MCP server: search, propose,
+ * list. Nothing here starts, approves, resumes or cancels anything.
+ */
+@Injectable()
+export class DownloadToolsService {
+  constructor(private readonly downloads: DownloadsService) {}
+
+  async propose(input: CreateDownloadBatch, requestedBy?: string): Promise<DownloadToolResult> {
+    return this.guarded(async () => {
+      const batch = await this.downloads.propose(input, requestedBy);
+      const proposed = batch.items.filter((i) => i.state === "proposed").length;
+      const rows = listing("proposed downloads", itemRows(batch));
+      if (proposed === 0)
+        return { isError: true, text: `None of the links can be downloaded.\n${rows}` };
+      return {
+        batchId: batch.id,
+        text:
+          `Proposed batch ${batch.id}: ${proposed} of ${batch.items.length} file(s), folder ` +
+          `${batch.destination}. NOTHING IS DOWNLOADING: the operator picks the files and the ` +
+          "folder and approves within 24 hours. Do not say that the download started.\n" +
+          rows,
+      };
+    });
+  }
+
+  async search(provider: string, query: string): Promise<DownloadToolResult> {
+    return this.guarded(async () => {
+      const hits = await this.downloads.search(provider, query);
+      if (hits.length === 0) return { text: "No files found." };
+      const rows = hits.map((h) => ({
+        url: h.url,
+        name: shorten(h.name),
+        size: h.size,
+        ...(h.passwordProtected ? { passwordProtected: true } : {}),
+      }));
+      return { text: `${hits.length} file(s) found:\n${listing("search results", rows)}` };
+    });
+  }
+
+  async list(): Promise<DownloadToolResult> {
+    const batches = (await this.downloads.list()).slice(0, LIST_LIMIT);
+    if (batches.length === 0) return { text: "There are no downloads." };
+    const rows = batches.flatMap((batch) =>
+      itemRows(batch).map((row) => ({ batch: batch.id, folder: batch.destination, ...row })),
+    );
+    return {
+      text: `The newest ${batches.length} batch(es); \`proposed\` waits for the operator:\n${listing("downloads", rows)}`,
+    };
+  }
+
+  private async guarded(run: () => Promise<DownloadToolResult>): Promise<DownloadToolResult> {
+    try {
+      return await run();
+    } catch (error) {
+      if (
+        error instanceof DownloadInvalidError ||
+        error instanceof DownloadConflictError ||
+        error instanceof DownloadNotFoundError ||
+        error instanceof DownloadError
+      )
+        return { isError: true, text: error.message };
+      throw error;
+    }
+  }
+}

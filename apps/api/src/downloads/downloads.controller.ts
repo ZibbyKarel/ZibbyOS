@@ -1,6 +1,7 @@
-import { Controller } from "@nestjs/common";
+import { Controller, UseGuards } from "@nestjs/common";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
 import { downloadsContract } from "@zibby/contracts";
+import { OperatorTokenGuard } from "../approvals/operator-token.guard";
 import { DownloadError } from "./download-error";
 import {
   DownloadConflictError,
@@ -23,7 +24,12 @@ async function change<T>(fn: () => Promise<T>) {
   }
 }
 
+/**
+ * Reads are open; every change needs the operator token, like deciding an approval. Agents propose
+ * through their MCP tools instead, and nothing here starts a batch.
+ */
 @Controller()
+@UseGuards(OperatorTokenGuard)
 export class DownloadsController {
   constructor(private readonly downloads: DownloadsService) {}
 
@@ -52,18 +58,10 @@ export class DownloadsController {
       },
       createBatch: async ({ body }) => {
         try {
-          return { status: 201, body: await downloads.create(body) };
+          return { status: 201, body: await downloads.propose(body) };
         } catch (error) {
           if (error instanceof DownloadInvalidError) return reply(422, error);
           if (error instanceof DownloadConflictError) return reply(409, error);
-          throw error;
-        }
-      },
-      startBatch: async ({ params, body }) => {
-        try {
-          return await change(() => downloads.start(params.id, body));
-        } catch (error) {
-          if (error instanceof DownloadInvalidError) return reply(422, error);
           throw error;
         }
       },

@@ -3,7 +3,7 @@ import { type FileHandle, lstat, open, realpath, rename, rm, stat, statfs } from
 import path from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { assertWritable, numberedName, prepareFolder } from "./destination";
+import { assertWritableFile, numberedName, prepareFolder } from "./destination";
 import { DownloadError } from "./download-error";
 import { type DownloadHttp, type TransportResponse, toNetworkError } from "./download-http";
 
@@ -145,7 +145,7 @@ async function exists(file: string): Promise<boolean> {
 
 /** Create a fresh `<name>.part` whose final name is free too. */
 async function claimPart(o: TransferOptions): Promise<{ handle: FileHandle; partPath: string }> {
-  await assertWritable(path.join(o.folder, o.name), o.home);
+  await assertWritableFile(path.join(o.folder, o.name), o.home);
   for (let n = 0; n < MAX_NAME_TRIES; n++) {
     const target = path.join(o.folder, numberedName(o.name, n));
     if (await exists(target)) continue;

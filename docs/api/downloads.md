@@ -1,13 +1,15 @@
 # Downloads
 
 Downloads files from file hosters into a folder under the home directory. A batch of links is first only
-**proposed**; nothing is transferred until it is explicitly started. Webshare.cz without an account is the only
-provider so far. There is no UI, chat tool or approval card yet.
+**proposed**; nothing is transferred until the operator approves it. Webshare.cz without an account is the only
+provider so far. The web has no downloads card or page yet.
 
 | Piece           | File                                                                               |
 | --------------- | ---------------------------------------------------------------------------------- |
 | Contract        | `libs/contracts/src/downloads/` (`downloadsContract`)                              |
 | Queue           | `apps/api/src/downloads/downloads.service.ts`                                      |
+| Approval        | `apps/api/src/downloads/download-approval.service.ts`                              |
+| Agent tools     | `apps/api/src/downloads/download-mcp-tools.ts`, `download-tools.service.ts`        |
 | Transfer engine | `apps/api/src/downloads/transfer.ts`                                               |
 | Network access  | `apps/api/src/downloads/download-http.ts`, `apps/api/src/shared/net/ssrf-guard.ts` |
 | Names, folders  | `apps/api/src/downloads/destination.ts`                                            |
@@ -18,25 +20,52 @@ provider so far. There is no UI, chat tool or approval card yet.
 
 - `GET /api/downloads/providers`, `GET /api/downloads/search?provider=&q=` (404 unknown provider, 502 provider error).
 - `GET /api/downloads/batches` (newest first), `GET /api/downloads/batches/:id`.
-- `POST /api/downloads/batches` `{ urls, title?, destination? }` -> 201, every item `proposed` (or `failed` when the
-  link is dead, protected or its name is refused). 422 for an unsupported link or a refused folder.
-- `POST /api/downloads/batches/:id/start` `{ itemIds?, destination? }`: the only operation that accepts items into the
-  queue. Unselected items stay `proposed` and can be started later. The folder can be changed only by the first start.
+- `POST /api/downloads/batches` `{ urls, title?, destination? }` -> 201 (at most 50 links), every item `proposed` (or
+  `failed` when the link is dead, protected or its name is refused) and one `download-batch` approval. 422 for an
+  unsupported link or a refused folder.
 - `POST /api/downloads/batches/:id/cancel`, and per item
   `POST /api/downloads/batches/:id/items/:itemId/{pause,resume,cancel,retry}`.
 
-404 = unknown id, 409 = the state does not allow it. `GET /api/events` carries `{ scope: "downloads", batchId }` on
-every state change and at most once a second while bytes arrive; refetch the batch.
+404 = unknown id, 409 = the state does not allow it. Every POST needs the operator token (401). `GET /api/events`
+carries `{ scope: "downloads", batchId }` on every state change and at most once a second while bytes arrive; refetch
+the batch.
 
-None of these routes is on the chat's self-API allowlist.
+There is **no start route**: approving is the only way to start, see below.
+
+## Approval
+
+`DownloadsService.propose()` stores the batch and parks a `download-batch` approval (runId = the batch id; the batch
+carries `approvalId` and `expiresAt`). `DownloadApprovalService` is its runner and the only caller of
+`DownloadsService.start()`.
+
+- **Approve**: `POST /api/approvals/:approvalId/approve` `{ selectedItemIds?, destination? }`. Both are checked before
+  the decision is stored: an unknown item or a refused folder is a 422 and the approval stays pending. The selected
+  items (absent = all proposed ones) are started once, the others are cancelled with `not-selected`.
+- **Reject** cancels the batch (`rejected`). Cancelling a whole proposal rejects its approval in turn.
+- **24 h** without a decision reject the approval and cancel the batch (`expired`); a late approve is a 409.
+- A crash between the decision and its effect is finished at the next boot.
+- No autonomy level covers the kind, and it can be neither answered nor revised.
+
+The size is checked again when an item runs: a file that changed since the proposal fails with `file-changed`.
+
+## Agent tools
+
+`search_downloads {provider?, query}`, `propose_downloads {items, title?, destination?}` and `list_downloads` are the
+same on the chat server (`zibby`) and the run server (`zibby-run`, only with a verified run id). They search, propose
+and list; no tool starts, approves, resumes or cancels. File names are remote text, so they come back as one JSON row
+per file inside the untrusted-data envelope. In the chat, `propose_downloads` also drops a `downloads` card
+(`{ kind: "downloads", batchId }`). The `downloads` router is on the self-API's deny list.
 
 ## States
 
 `proposed` -> `queued` -> `resolving` -> `downloading` -> `done`, plus `waiting` (retries by itself at `wait.until`,
 with `wait.reason`), `paused`, `needs-operator`, `failed` and `cancelled`.
 
-`acceptedAt` is set by a start and by nothing else. The queue only takes items that have it, retry and resume refuse
-items without it, and a state file that claims otherwise is read back as a proposal.
+`acceptedAt` is set by the approved start and by nothing else. The queue only takes items that have it, retry and
+resume refuse items without it, and a state file that claims otherwise is read back as a proposal.
+
+While ZIBBY is paused no transfer starts: accepted items wait with `wait: { until: null, reason: "zibby-paused" }`,
+running transfers finish, and the queue continues after the resume.
 
 ## Queue
 
@@ -61,9 +90,10 @@ items without it, and a state file that claims otherwise is read back as a propo
 - Data goes to `<name>.part`, then the file gets its final name. An existing file is never replaced: the new one is
   saved as `name (1).ext`.
 - Needs the remaining size of all running transfers plus 256 MB free.
-- Remote names are sanitised (separators, control and bidi characters, leading dots, length). Folder and file must pass
-  `fileDenial`, the file panel's policy: under home, nothing hidden, no `~/Library`, no ZibbyOS data or recipes, and no
-  secret-looking names. The last rule also refuses harmless files with "secret", "token" or "credential" in the name.
+- Remote names are sanitised (separators, control and bidi characters, leading dots, length). The folder must pass
+  `fileDenial`, the file panel's policy: under home, nothing hidden, no `~/Library`, no ZibbyOS data or recipes, no
+  secret-looking name. The file must pass it too, except for the words "secret", "token" and "credential": a new file
+  from outside cannot leak anything. Key files (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_*`) stay refused.
 
 ## Adding a provider
 

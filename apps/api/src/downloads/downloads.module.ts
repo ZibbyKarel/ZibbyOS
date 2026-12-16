@@ -1,5 +1,7 @@
 import { Module } from "@nestjs/common";
+import { ApprovalsModule } from "../approvals/approvals.module";
 import { dataDir } from "../shared/data-dir";
+import { DownloadApprovalService } from "./download-approval.service";
 import { DownloadEventsService } from "./download-events.service";
 import {
   DOWNLOAD_TRANSPORT,
@@ -7,6 +9,7 @@ import {
   type DownloadTransport,
   httpsTransport,
 } from "./download-http";
+import { DownloadToolsService } from "./download-tools.service";
 import { DownloadsController } from "./downloads.controller";
 import {
   DEFAULT_DOWNLOADS_OPTIONS,
@@ -18,6 +21,7 @@ import { DOWNLOAD_PROVIDER_FACTORIES } from "./providers";
 import { DOWNLOAD_PROVIDERS } from "./providers/provider";
 
 @Module({
+  imports: [ApprovalsModule],
   controllers: [DownloadsController],
   providers: [
     { provide: DOWNLOADS_STATE_DIR, useFactory: () => dataDir("downloads") },
@@ -36,7 +40,9 @@ import { DOWNLOAD_PROVIDERS } from "./providers/provider";
     DownloadEventsService,
     DownloadsStore,
     DownloadsService,
+    DownloadApprovalService,
+    DownloadToolsService,
   ],
-  exports: [DownloadsService, DownloadEventsService],
+  exports: [DownloadsService, DownloadToolsService, DownloadEventsService],
 })
 export class DownloadsModule {}

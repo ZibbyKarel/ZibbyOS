@@ -45,6 +45,8 @@ export class FakeWebshare {
   /** `<api name>` or `get <ident>` per request, in order. */
   readonly log: string[] = [];
   readonly ranges: (string | undefined)[] = [];
+  /** Runs while an API call is being answered. */
+  onApi: (api: string) => Promise<unknown> | void = () => undefined;
   running = 0;
   peak = 0;
   private slots = 0;
@@ -103,6 +105,7 @@ export class FakeWebshare {
     const form = new URLSearchParams(raw);
     const api = url.pathname.split("/")[2] ?? "";
     this.log.push(api);
+    await this.onApi(api);
     res.setHeader("content-type", "text/xml; charset=UTF-8");
     res.end(
       `<?xml version="1.0" encoding="UTF-8"?>\n<response>${this.api(api, form)}</response>\n`,

@@ -44,12 +44,18 @@ export function numberedName(name: string, n: number): string {
   return `${name.slice(0, name.length - ext.length)} (${n})${ext}`;
 }
 
+/** Throws when the file panel's path policy refuses the folder, which must be a real path. */
+async function assertWritableFolder(folder: string, home: string): Promise<void> {
+  const denial = fileDenial(folder, await realpath(home), protectedDirs());
+  if (denial) throw denied(denial);
+}
+
 /**
- * Throws when the file panel's path policy would refuse `target`, whose folder must already be
- * a real path.
+ * The same policy for a new file in an allowed folder, minus the secret-word rule: the file comes
+ * from outside and never replaces one, so a film called "The Secret" is fine.
  */
-export async function assertWritable(target: string, home: string): Promise<void> {
-  const denial = fileDenial(target, await realpath(home), protectedDirs());
+export async function assertWritableFile(file: string, home: string): Promise<void> {
+  const denial = fileDenial(file, await realpath(home), protectedDirs(), false, true);
   if (denial) throw denied(denial);
 }
 
@@ -70,7 +76,7 @@ export async function resolveFolder(folder: string, home: string): Promise<strin
   const real = await realpath(existing).catch(() => null);
   if (real === null) throw denied("the folder is a broken link or not readable");
   const target = path.join(real, ...missing);
-  await assertWritable(target, home);
+  await assertWritableFolder(target, home);
   return target;
 }
 
