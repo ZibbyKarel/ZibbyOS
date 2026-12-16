@@ -51,3 +51,11 @@ export class ApprovalOwnedElsewhereError extends Error {
     this.name = "ApprovalOwnedElsewhereError";
   }
 }
+
+/** Raised when the operator's choices cannot be approved as given; the approval stays pending. */
+export class ApprovalChoiceInvalidError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ApprovalChoiceInvalidError";
+  }
+}

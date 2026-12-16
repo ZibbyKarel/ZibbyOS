@@ -16,7 +16,8 @@ import { resolveClaudeLocations } from "../inventory/claude-locations";
 import { dataDir } from "../shared/data-dir";
 import { safeJson, writeFileAtomic } from "../shared/file-storage/file-utils";
 
-const SECRET_NAME = /\.(pem|key|p12|pfx)$|^id_|credential|secret|token/;
+const KEY_FILE_NAME = /\.(pem|key|p12|pfx)$|^id_/;
+const SECRET_WORD = /credential|secret|token/;
 
 const TEXT = "text/plain; charset=utf-8";
 /**
@@ -113,6 +114,8 @@ export function fileDenial(
   protectedRoots: string[],
   /** Skip only the hidden-segment rule (the trusted memory file lives under `~/.claude`). */
   allowHidden = false,
+  /** Skip only the secret-word rule: for a NEW file ("The Secret.mkv"), where nothing can leak. */
+  allowSecretWord = false,
 ): string | null {
   if (!path.isAbsolute(realPath)) return "path is not absolute";
   if (realPath === home || !within(realPath, home)) return "path is outside the home directory";
@@ -124,7 +127,9 @@ export function fileDenial(
   if (protectedRoots.some((r) => within(lower, r.toLowerCase()))) return "ZibbyOS data path";
   // ~/Library holds cookies, keychains and app data on macOS.
   if (within(lower, path.join(home, "Library").toLowerCase())) return "Library path";
-  if (SECRET_NAME.test(path.basename(realPath).toLowerCase())) return "secret-looking file name";
+  const name = path.basename(lower);
+  if (KEY_FILE_NAME.test(name) || (!allowSecretWord && SECRET_WORD.test(name)))
+    return "secret-looking file name";
   return null;
 }
 

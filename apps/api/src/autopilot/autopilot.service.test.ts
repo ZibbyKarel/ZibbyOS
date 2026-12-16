@@ -47,6 +47,7 @@ describe("autopilotCoversApproval — the approval allowlist", () => {
     // Goal decisions and messages answer to autoDecideGoals and the goal ceiling, never the allowlist.
     [{ kind: "goal-decision", action: "goal.decide" }, undefined, false],
     [{ kind: "goal-message", action: "message.send" }, undefined, false],
+    [{ kind: "download-batch", action: "downloads.start" }, undefined, false],
   ])("%o on %s → %s", (approval, head, expected) => {
     expect(autopilotCoversApproval(approval, head)).toBe(expected);
   });

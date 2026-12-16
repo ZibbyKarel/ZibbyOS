@@ -117,7 +117,7 @@ tone, sleeping orb) in `Ručně` as while paused. The gate
 class follows the same tree (`AUTOPILOT_SCOPE_TOGGLE`, `AutopilotService.scope(at)`;
 `levelsAt(at)` returns the stored levels at a place without the pause, e.g. the goal engine's
 `message` reads `autoCommunicate` there and checks `isPaused()` itself; its `goal-message`
-approvals sit under the `communication` scope and are never auto-approved; `autoDecideGoals` is read the same way by the goal engine (`GoalMessageService.goalStartLevel`, fail closed), and no Autopilot level approves its `goal-decision` approvals): a
+approvals sit under the `communication` scope and are never auto-approved; `autoDecideGoals` is read the same way by the goal engine (`GoalMessageService.goalStartLevel`, fail closed), and no Autopilot level approves its `goal-decision` approvals, nor a `download-batch`): a
 `channel` reply resolves at the item's project (with its company), or the integration's company.
 A personal account's item that is only text-matched to a project it does not serve has no place
 (manual): inbound text borrows neither the company's nor the project's cells.
