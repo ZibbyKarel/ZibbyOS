@@ -481,10 +481,11 @@ service sign-in in system Chrome and the list re-polls. See `docs/api/connected-
   for approval, the queue with running items first and waiting ones numbered in start order, and
   the history.
 - **Pieces** (`features/downloads`): `DownloadProposalForm` (files, folder, approve / reject) and
-  `DownloadItemRow` (state, progress, actions) are shared by the page, the chat card
-  (`DownloadsWidgetCard`), the approval sheet and nothing decides a `download-batch` with a bare
-  yes. Provider names and limits come from `GET /api/downloads/providers`. Live updates: the
-  `downloads` SSE scope. API: `docs/api/downloads.md`.
+  `DownloadItemRow` (state, progress, actions) are shared by the page and the chat card
+  (`DownloadsWidgetCard`). The approval sheet and the approvals chat card show the same proposal
+  form, so a `download-batch` is never decided with a bare yes. Provider names and limits come from
+  `GET /api/downloads/providers`. Live updates: the `downloads` SSE scope. API:
+  `docs/api/downloads.md`.
 
 ## Goals (mandates)
 
