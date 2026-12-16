@@ -80,6 +80,11 @@ describe("DownloadsWidgetCard: proposal", () => {
     });
   });
 
+  it("names the batch once, in the card header", () => {
+    show(proposal());
+    expect(screen.getAllByText("Filmy")).toHaveLength(1);
+  });
+
   it("sends the partial selection and the changed folder", async () => {
     show(proposal());
     await userEvent.click(screen.getByRole("checkbox", { name: "two.mkv" }));

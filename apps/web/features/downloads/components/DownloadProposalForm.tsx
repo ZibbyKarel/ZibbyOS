@@ -34,6 +34,8 @@ export interface DownloadProposalFormProps {
   providers: readonly DownloadProviderInfo[];
   /** Called after the decision was stored (a sheet closes itself). */
   onDecided?: () => void;
+  /** The surrounding card already shows the batch title. */
+  hideTitle?: boolean;
 }
 
 const statusOf = (error: unknown) =>
@@ -43,7 +45,12 @@ const statusOf = (error: unknown) =>
  * A proposed batch waiting for the operator: which files, into which folder. Approving here is
  * the only thing that starts a download. File names are remote text and render as text only.
  */
-export function DownloadProposalForm({ batch, providers, onDecided }: DownloadProposalFormProps) {
+export function DownloadProposalForm({
+  batch,
+  providers,
+  onDecided,
+  hideTitle = false,
+}: DownloadProposalFormProps) {
   const t = useTranslations("downloads");
   const tApprovals = useTranslations("approvals");
   const locale = useLocale();
@@ -97,9 +104,11 @@ export function DownloadProposalForm({ batch, providers, onDecided }: DownloadPr
   return (
     <Container data-testid={DownloadProposalFormTestId.Root} padding={["125", "150"]}>
       <Stack direction="col" gap="125">
-        <Typography wrapAnywhere size="sm" type="note" weight="semibold">
-          {batch.title}
-        </Typography>
+        {!hideTitle && (
+          <Typography wrapAnywhere size="sm" type="note" weight="semibold">
+            {batch.title}
+          </Typography>
+        )}
         <Stack as="ul" direction="col" gap="100">
           {batch.items.map((item) => {
             const open = item.state === "proposed";

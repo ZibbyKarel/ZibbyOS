@@ -78,7 +78,12 @@ export function DownloadsWidgetCard({ widget }: DownloadsWidgetCardProps) {
       tone={proposals.length > 0 ? "blocked" : undefined}
     >
       {proposals.map((p) => (
-        <DownloadProposalForm batch={p} key={p.id} providers={providers} />
+        <DownloadProposalForm
+          batch={p}
+          hideTitle={Boolean(batch) && !widget.title}
+          key={p.id}
+          providers={providers}
+        />
       ))}
       {shown.map((entry) => (
         <DownloadItemRow
