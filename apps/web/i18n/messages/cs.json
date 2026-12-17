@@ -1981,7 +1981,9 @@
       "providerLimit": "{name} {count}",
       "downloadDir": "Výchozí složka pro stahování",
       "downloadDirHint": "Absolutní cesta nebo ~/… Jde změnit u každého návrhu.",
-      "downloadDirInvalid": "Složka musí začínat / nebo ~/."
+      "downloadDirInvalid": "Složka musí začínat / nebo ~/.",
+      "clipboardWatch": "Sbírat odkazy ze schránky",
+      "clipboardWatchHint": "Aplikace ZibbyOS sleduje schránku a odkazy podporovaných stahovacích služeb ukládá do sběrače odkazů na stránce Stahování. Nic dalšího ze schránky se neukládá ani nikam neposílá. Funguje jen v desktopové aplikaci ZibbyOS na tomto počítači; změna vyžaduje operátorský token."
     },
     "statusPanels": {
       "versionTitle": "Verze a aktualizace",
@@ -6592,6 +6594,25 @@
       "unreachable": "Přihlášení se nepodařilo dokončit. Zkus to za chvíli znovu; nic se nezměnilo.",
       "notPrimary": "Účty spravuje jiná, hlavní instance ZibbyOS.",
       "failed": "Akci se nepodařilo provést."
+    },
+    "collector": {
+      "title": "Sběrač odkazů",
+      "hint": "Odkazy podporovaných služeb, které zkopíruješ v aplikaci ZibbyOS, tu čekají, dokud je nepřidáš do stahování. Nic dalšího ze schránky se neukládá.",
+      "empty": "Zkopíruj odkaz podporované služby a objeví se tady.",
+      "selectAll": "Vybrat vše ({count})",
+      "selected": "Vybráno {count}",
+      "capturedAt": "zkopírováno {time}",
+      "destination": "Cílová složka (nepovinné)",
+      "destinationHint": "Prázdné = výchozí složka z nastavení. Složku jde změnit i při schválení.",
+      "add": "Přidat vybrané do stahování",
+      "remove": "Odebrat vybrané",
+      "clear": "Vyčistit",
+      "clearConfirm": "Opravdu vyčistit?",
+      "tooMany": "Do jedné dávky jde nejvýš {max} odkazů.",
+      "gone": "Některé z vybraných odkazů už ve sběrači nejsou.",
+      "refused": "Návrh server odmítl. Do složky nelze ukládat, nebo odkaz už není podporovaný.",
+      "notPrimary": "Stahování spravuje jiná, hlavní instance ZibbyOS.",
+      "failed": "Sběrač odkazů se nepodařilo načíst nebo změnit."
     }
   },
   "activitySummary": {

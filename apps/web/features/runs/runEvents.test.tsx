@@ -20,7 +20,11 @@ import {
   getGoalsQueryKey,
 } from "../goals/queries";
 import { getDayOverviewQueryKey } from "../briefing/queries/useDayOverviewQuery";
-import { getDownloadBatchQueryKey, getDownloadBatchesQueryKey } from "../downloads/queries/keys";
+import {
+  getDownloadBatchQueryKey,
+  getDownloadBatchesQueryKey,
+  getDownloadCollectorQueryKey,
+} from "../downloads/queries/keys";
 import { taskRunsRootKey } from "./queries/keys";
 
 // `API_URL` gates the provider (no URL → no stream); pin it so the EventSource opens.
@@ -124,6 +128,15 @@ describe("RunEventsProvider — SSE-driven invalidation (N1)", () => {
         expect(cached(getDownloadBatchesQueryKey())).toEqual([created, known]),
       );
       expect(qc.getQueryData(getDownloadBatchQueryKey("b9"))).toBeUndefined();
+    });
+
+    it("refetches the link collector on a content-free collector signal, and no batch", () => {
+      const fetchMock = stubBatch(() => Response.json({}));
+      act(() => {
+        mock.last().emit({ scope: "downloads", collector: true });
+      });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: getDownloadCollectorQueryKey() });
+      expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it("falls back to refetching when the batch cannot be read", async () => {

@@ -25,6 +25,7 @@ export enum RuntimePanelsTestId {
   MaxCycles = "runtime-max-cycles",
   MaxDownloads = "runtime-max-downloads",
   DownloadDir = "runtime-download-dir",
+  ClipboardWatch = "runtime-clipboard-watch",
   Dock = "runtime-dock",
   AutoResume = "runtime-auto-resume",
 }
@@ -50,6 +51,7 @@ interface Draft {
   autoResume: boolean;
   maxDownloads: number;
   downloadDir: string;
+  clipboardWatch: boolean;
 }
 
 const toDraft = (c: SystemConfig): Draft => ({
@@ -60,6 +62,7 @@ const toDraft = (c: SystemConfig): Draft => ({
   autoResume: c.goalAutoResume,
   maxDownloads: c.maxConcurrentDownloads,
   downloadDir: c.defaultDownloadDir,
+  clipboardWatch: c.downloadClipboardWatch,
 });
 
 function dirtyGroups(d: Draft, b: Draft): Record<Group, boolean> {
@@ -71,7 +74,8 @@ function dirtyGroups(d: Draft, b: Draft): Record<Group, boolean> {
       d.dock !== b.dock ||
       d.autoResume !== b.autoResume ||
       d.maxDownloads !== b.maxDownloads ||
-      d.downloadDir !== b.downloadDir,
+      d.downloadDir !== b.downloadDir ||
+      d.clipboardWatch !== b.clipboardWatch,
   };
 }
 
@@ -88,6 +92,7 @@ function patchFor(g: Group, d: Draft, b: Draft, c: SystemConfig): Partial<System
     goalAutoResume: d.autoResume,
     maxConcurrentDownloads: d.maxDownloads,
     defaultDownloadDir: d.downloadDir.trim(),
+    downloadClipboardWatch: d.clipboardWatch,
   };
 }
 
@@ -140,6 +145,7 @@ function RuntimeEditor({ config }: { config: SystemConfig }) {
         autoResume: b.autoResume,
         maxDownloads: b.maxDownloads,
         downloadDir: b.downloadDir,
+        clipboardWatch: b.clipboardWatch,
       };
     });
   const dirtyList = (Object.keys(dirty) as Group[]).filter((g) => dirty[g]);
@@ -265,6 +271,26 @@ function RuntimeEditor({ config }: { config: SystemConfig }) {
             label={t("downloadDir")}
             onChange={(e) => setDraft((d) => ({ ...d, downloadDir: e.target.value }))}
             value={draft.downloadDir}
+          />
+        </SettingsRow>
+        <SettingsRow
+          changed={draft.clipboardWatch !== base.clipboardWatch}
+          hint={t("clipboardWatchHint")}
+          label={t("clipboardWatch")}
+          was={
+            draft.clipboardWatch !== base.clipboardWatch
+              ? base.clipboardWatch
+                ? t("on")
+                : off
+              : undefined
+          }
+        >
+          <Toggle
+            checked={draft.clipboardWatch}
+            data-testid={RuntimePanelsTestId.ClipboardWatch}
+            disabled={readOnly}
+            label={t("clipboardWatch")}
+            onChange={(clipboardWatch) => setDraft((d) => ({ ...d, clipboardWatch }))}
           />
         </SettingsRow>
         <SettingsRow

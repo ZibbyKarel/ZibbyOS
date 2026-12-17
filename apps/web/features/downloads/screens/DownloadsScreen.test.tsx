@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   batches: [] as unknown[],
   create: vi.fn(),
   error: null as unknown,
+  collected: [] as unknown[],
 }));
 const { mutation } = vi.hoisted(() => ({
   mutation: () => ({ mutate: () => undefined, isPending: false, error: null }),
@@ -25,6 +26,11 @@ vi.mock("../queries", () => ({
     refetch: vi.fn(),
   }),
   useDownloadAccountsQuery: () => ({ data: [] }),
+  useDownloadCollectorQuery: () => ({
+    data: { entries: api.collected, max: 500 },
+    isError: false,
+    error: null,
+  }),
   useDownloadProvidersQuery: () => ({ data: PROVIDERS }),
 }));
 vi.mock("../mutations", () => ({
@@ -34,6 +40,9 @@ vi.mock("../mutations", () => ({
   useResumeDownloadMutation: mutation,
   useCancelDownloadMutation: mutation,
   useRetryDownloadMutation: mutation,
+  useCollectorToBatchMutation: mutation,
+  useRemoveCollectorEntriesMutation: mutation,
+  useClearCollectorMutation: mutation,
   useCreateDownloadBatchMutation: () => ({
     mutate: api.create,
     isPending: false,
@@ -42,7 +51,12 @@ vi.mock("../mutations", () => ({
   }),
 }));
 
+vi.mock("../../system", () => ({
+  useSystemConfigQuery: () => ({ data: { downloadClipboardWatch: false } }),
+}));
+
 beforeEach(() => {
+  api.collected = [];
   api.batches = [];
   api.error = null;
   api.create.mockReset();
@@ -54,6 +68,24 @@ describe("DownloadsScreen", () => {
     expect(screen.getByTestId(Page.Approval)).toHaveTextContent("Nic nečeká na schválení");
     expect(screen.getByTestId(Page.Active)).toHaveTextContent("Nic se nestahuje");
     expect(screen.getByTestId(Page.History)).toHaveTextContent("Zatím tu nic není");
+  });
+
+  it("shows the link collector only when it holds links", () => {
+    const { unmount } = render(<DownloadsScreen />);
+    expect(screen.queryByTestId("download-collector")).not.toBeInTheDocument();
+    unmount();
+    api.collected = [
+      {
+        id: "lk1",
+        url: "https://webshare.cz/file/abc/x",
+        providerId: "webshare",
+        capturedAt: "2026-12-01T10:00:00.000Z",
+        source: "clipboard",
+      },
+    ];
+    render(<DownloadsScreen />);
+    expect(screen.getByTestId("download-collector")).toHaveTextContent("Sběrač odkazů");
+    expect(screen.getByTestId("download-collector-entry-lk1")).toHaveTextContent("webshare.cz");
   });
 
   it("names the providers' own limits", () => {

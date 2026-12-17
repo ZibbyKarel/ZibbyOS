@@ -1981,7 +1981,9 @@
       "providerLimit": "{name} {count}",
       "downloadDir": "Default download folder",
       "downloadDirHint": "An absolute path or ~/… You can change it for each proposal.",
-      "downloadDirInvalid": "The folder must start with / or ~/."
+      "downloadDirInvalid": "The folder must start with / or ~/.",
+      "clipboardWatch": "Collect links from the clipboard",
+      "clipboardWatchHint": "The desktop app watches the clipboard and keeps links of supported download services in the link collector on the Downloads page. Nothing else from the clipboard is stored or sent anywhere. Works only in the ZibbyOS desktop app on this computer; changing it needs the operator token."
     },
     "statusPanels": {
       "versionTitle": "Version & updates",
@@ -6592,6 +6594,25 @@
       "unreachable": "The login could not be completed. Try again in a moment; nothing changed.",
       "notPrimary": "Accounts are managed by another, primary ZibbyOS instance.",
       "failed": "The action did not work."
+    },
+    "collector": {
+      "title": "Link collector",
+      "hint": "Links of supported services that you copy in the ZibbyOS desktop app wait here until you add them to downloads. Nothing else from the clipboard is kept.",
+      "empty": "Copy a link of a supported service and it lands here.",
+      "selectAll": "Select all ({count})",
+      "selected": "{count} selected",
+      "capturedAt": "copied {time}",
+      "destination": "Destination folder (optional)",
+      "destinationHint": "Empty = the default folder from settings. You can still change it when approving.",
+      "add": "Add selected to downloads",
+      "remove": "Remove selected",
+      "clear": "Clear",
+      "clearConfirm": "Really clear?",
+      "tooMany": "At most {max} links go into one batch.",
+      "gone": "Some of the selected links are no longer in the collector.",
+      "refused": "The server refused the proposal. The folder cannot be saved to, or a link is no longer supported.",
+      "notPrimary": "Downloads are managed by another, primary ZibbyOS instance.",
+      "failed": "The link collector could not be read or changed."
     }
   },
   "activitySummary": {

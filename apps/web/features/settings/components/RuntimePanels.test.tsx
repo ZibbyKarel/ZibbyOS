@@ -38,4 +38,18 @@ describe("RuntimePanels", () => {
     await userEvent.type(dir, "films");
     expect(screen.getByText("Složka musí začínat / nebo ~/.")).toBeInTheDocument();
   });
+
+  it("has the clipboard watch off by default, explains what it keeps, and saves it with the document", async () => {
+    save.mockReset();
+    render(<RuntimePanels />);
+    const toggle = screen.getByTestId(RuntimePanelsTestId.ClipboardWatch);
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText(/Nic dalšího ze schránky se neukládá/)).toBeInTheDocument();
+    expect(screen.getByText(/jen v desktopové aplikaci/)).toBeInTheDocument();
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getAllByRole("button", { name: /Uložit/ })[0] as HTMLElement);
+    expect(save).toHaveBeenCalledWith({
+      body: expect.objectContaining({ downloadClipboardWatch: true }),
+    });
+  });
 });

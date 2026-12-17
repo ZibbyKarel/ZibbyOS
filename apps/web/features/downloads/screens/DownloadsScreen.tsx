@@ -14,6 +14,7 @@ import {
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
 import { PageContainer } from "../../../components/PageContainer/PageContainer";
+import { DownloadCollector } from "../components/DownloadCollector";
 import { DownloadItemRow } from "../components/DownloadItemRow";
 import { DownloadLinksForm } from "../components/DownloadLinksForm";
 import { DownloadProposalForm } from "../components/DownloadProposalForm";
@@ -103,6 +104,7 @@ export function DownloadsScreen() {
           <Section title={t("page.add")}>
             <DownloadLinksForm />
           </Section>
+          <DownloadCollector />
 
           {isPending ? (
             <QueryLoading />

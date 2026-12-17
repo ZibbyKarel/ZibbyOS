@@ -1,4 +1,7 @@
 export { useCreateDownloadBatchMutation } from "./useCreateDownloadBatchMutation";
+export { useCollectorToBatchMutation } from "./useCollectorToBatchMutation";
+export { useRemoveCollectorEntriesMutation } from "./useRemoveCollectorEntriesMutation";
+export { useClearCollectorMutation } from "./useClearCollectorMutation";
 export { useCancelDownloadBatchMutation } from "./useCancelDownloadBatchMutation";
 export { usePauseDownloadMutation } from "./usePauseDownloadMutation";
 export { useResumeDownloadMutation } from "./useResumeDownloadMutation";
