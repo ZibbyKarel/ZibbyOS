@@ -1,6 +1,6 @@
 # Downloads
 
-Downloads files from file hosters into a folder under the home directory or on a mounted volume (`/Volumes/<name>/…`, e.g. a NAS share). A batch of links is first only
+Downloads files from file hosters into any folder the API process can write to (home, a mounted volume such as a NAS share, a temp dir). A batch of links is first only
 **proposed**; nothing is transferred until the operator approves it. Providers: Webshare.cz and FastShare.
 In the web: the `downloads` chat card, `/work/downloads` and the approval sheet (`docs/web/overview.md`).
 
@@ -228,12 +228,13 @@ running transfers finish, and the queue continues after the resume.
 - Needs the remaining size of all running transfers plus 256 MB free.
 - Remote names are capped at 255 UTF-8 bytes (extension kept) as soon as a provider answers (`remote-name.ts`), then
   sanitised (separators, control and bidi characters, leading dots, length) in linear time: a name of any size costs
-  milliseconds. The folder must pass
-  `fileDenial`, the file panel's policy, with one widening for downloads only: under home or strictly inside
-  `/Volumes/<name>` (never `/Volumes` itself; `downloadRoot()` picks the root, the file panel keeps home only). A volume
-  link that resolves to `/` (the boot volume) stays refused. Nothing hidden, no `~/Library`, no ZibbyOS data or recipes, no
-  secret-looking name, and nothing in the Obsidian vault (mozek) or the root of a connected knowledge base. The file must pass it too, except for the words "secret", "token" and "credential": a new file
-  from outside cannot leak anything. Key files (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_*`) stay refused.
+  milliseconds. The folder may be any absolute path
+  (or `~/…`) the OS lets the API write to; the operator approves every batch and sees the folder. Only these are refused
+  (`destination.ts`): a relative path, ZibbyOS data and secret dirs, the Obsidian vault (mozek) and the root of a connected
+  knowledge base (a file dropped there becomes agent memory or config), a folder swapped for a link after the check, and
+  "not a folder". Hidden folders, `~/Library` and paths outside home are fine. The file name must stay one path segment and
+  key files (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_*`) are refused. The file panel keeps its home-only `fileDenial`.
+  A folder the OS will not create or write to fails with "the folder cannot be created (EACCES)".
 
 ## Accounts
 

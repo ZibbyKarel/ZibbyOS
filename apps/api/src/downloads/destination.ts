@@ -3,7 +3,7 @@ import path from "node:path";
 import { realpathSync } from "node:fs";
 import { protectedDirs } from "../chat/chat-gate.service";
 import { resolveVaultDir } from "../shared/data-dir";
-import { fileDenial } from "../files/chat-files.service";
+import { KEY_FILE_NAME } from "../files/chat-files.service";
 import { DownloadError } from "./download-error";
 import { capRemoteName, cutBytes } from "./remote-name";
 
@@ -48,7 +48,7 @@ export function numberedName(name: string, n: number): string {
 }
 
 /**
- * What a download may never be written into, on top of the file panel's protected roots: the
+ * What a download may never be written into: the ZibbyOS data dirs (`protectedDirs()`), the
  * Obsidian vault (the mozek, a note dropped there becomes agent memory) and `extra` (the roots of
  * the connected knowledge bases, which only the caller can look up).
  */
@@ -65,59 +65,42 @@ function deniedRoots(extra: readonly string[]): string[] {
   return [...roots];
 }
 
-/** Where macOS mounts other volumes (USB disks, SMB/NFS shares); a download may land on one. */
-export const VOLUMES_ROOT = "/Volumes";
-
-/**
- * The root `fileDenial` measures a download destination against. A real path strictly inside the
- * volumes root (`/Volumes/<name>` or deeper, never `/Volumes` itself) is judged against that root,
- * so a mounted share is allowed; everything else against the real home. The boot volume link
- * `/Volumes/Macintosh HD` realpaths to `/`, so it never gets here and stays outside both roots.
- * Every other `fileDenial` rule (hidden segments, ZibbyOS data, secrets) still applies.
- */
-export function downloadRoot(
-  realPath: string,
-  realHome: string,
-  volumesRoot: string = VOLUMES_ROOT,
-): string {
-  return realPath.startsWith(`${volumesRoot}${path.sep}`) ? volumesRoot : realHome;
-}
-
-/** Throws when the file panel's path policy refuses the folder, which must be a real path. */
-async function assertWritableFolder(
-  folder: string,
-  home: string,
-  extra: readonly string[],
-  volumesRoot: string,
-): Promise<void> {
-  const realHome = await realpath(home);
-  const denial = fileDenial(
-    folder,
-    downloadRoot(folder, realHome, volumesRoot),
-    deniedRoots(extra),
-  );
-  if (denial) throw denied(denial);
+/** True when `p` is `root` itself or lies below it (both already lowercased). */
+function within(p: string, root: string): boolean {
+  const r = root.endsWith(path.sep) ? root : root + path.sep;
+  return p === root || p.startsWith(r);
 }
 
 /**
- * The same policy for a new file in an allowed folder, minus the secret-word rule: the file comes
- * from outside and never replaces one, so a film called "The Secret" is fine.
+ * The whole destination policy: any absolute path is fine unless it lies in a ZibbyOS data dir, the
+ * vault or a knowledge-base root. `target` must be a real path. The operator approves every batch
+ * and sees the folder; what the OS refuses to write surfaces as its own error later.
  */
+function denial(target: string, extra: readonly string[]): string | null {
+  if (!path.isAbsolute(target)) return "path is not absolute";
+  // protectedDirs() lowercases its paths, and the macOS fs is case-insensitive: compare lowercased.
+  const lower = target.toLowerCase();
+  if (deniedRoots(extra).some((root) => within(lower, root.toLowerCase())))
+    return "ZibbyOS data path";
+  return null;
+}
+
+/** Throws when the policy refuses the folder, which must be a real path. */
+async function assertWritableFolder(folder: string, extra: readonly string[]): Promise<void> {
+  const why = denial(folder, extra);
+  if (why) throw denied(why);
+}
+
+/** The same policy for a new file in an allowed folder, plus the key-file name rule. */
 export async function assertWritableFile(
   file: string,
-  home: string,
+  _home: string,
   extra: readonly string[] = [],
-  volumesRoot: string = VOLUMES_ROOT,
 ): Promise<void> {
-  const realHome = await realpath(home);
-  const denial = fileDenial(
-    file,
-    downloadRoot(file, realHome, volumesRoot),
-    deniedRoots(extra),
-    false,
-    true,
-  );
-  if (denial) throw denied(denial);
+  const why = denial(file, extra);
+  if (why) throw denied(why);
+  if (KEY_FILE_NAME.test(path.basename(file).toLowerCase()))
+    throw denied("secret-looking file name");
 }
 
 /**
@@ -128,7 +111,6 @@ export async function resolveFolder(
   folder: string,
   home: string,
   extra: readonly string[] = [],
-  volumesRoot: string = VOLUMES_ROOT,
 ): Promise<string> {
   const expanded = folder === "~" || folder.startsWith("~/") ? home + folder.slice(1) : folder;
   if (!path.isAbsolute(expanded)) throw denied("path is not absolute");
@@ -142,7 +124,7 @@ export async function resolveFolder(
   const real = await realpath(existing).catch(() => null);
   if (real === null) throw denied("the folder is a broken link or not readable");
   const target = path.join(real, ...missing);
-  await assertWritableFolder(target, home, extra, volumesRoot);
+  await assertWritableFolder(target, extra);
   return target;
 }
 
@@ -151,9 +133,8 @@ export async function prepareFolder(
   folder: string,
   home: string,
   extra: readonly string[] = [],
-  volumesRoot: string = VOLUMES_ROOT,
 ): Promise<void> {
-  if ((await resolveFolder(folder, home, extra, volumesRoot)) !== folder)
+  if ((await resolveFolder(folder, home, extra)) !== folder)
     throw denied("the folder is now a link");
   try {
     await mkdir(folder, { recursive: true });

@@ -6476,8 +6476,8 @@
       "expires": "Platí do {when}",
       "approve": "Stáhnout",
       "reject": "Zamítnout",
-      "refused": "Tuhle složku nebo výběr nelze použít. Složka musí ležet v domovském adresáři nebo na připojeném disku v /Volumes, nesmí být skrytá a nesmí to být systémová složka ani složka ZIBBY.",
-      "folderRefused": "Do zadané složky nelze ukládat. Složka musí ležet v domovském adresáři nebo na připojeném disku v /Volumes, nesmí být skrytá a nesmí to být systémová složka ani složka ZIBBY.",
+      "refused": "Tuhle složku nebo výběr nelze použít (data ZibbyOS, mozek, nebo složka neexistuje / chybí oprávnění).",
+      "folderRefused": "Do této složky nelze ukládat (data ZibbyOS, mozek, nebo složka neexistuje / chybí oprávnění).",
       "decided": "O návrhu už bylo rozhodnuto nebo vypršel.",
       "failed": "Rozhodnutí se nepodařilo odeslat.",
       "settled": "O tomhle návrhu už je rozhodnuto.",
@@ -6539,7 +6539,7 @@
       "notLinks": "Některý řádek není odkaz (musí začínat http:// nebo https://).",
       "failed": "Návrh se nepodařilo vytvořit.",
       "refused": "Návrh server odmítl. Některý odkaz žádný poskytovatel nepodporuje, nebo do zadané složky nelze ukládat.",
-      "folderRefused": "Do zadané složky nelze ukládat. Složka musí ležet v domovském adresáři nebo na připojeném disku v /Volumes, nesmí být skrytá a nesmí to být systémová složka ani složka ZIBBY.",
+      "folderRefused": "Do této složky nelze ukládat (data ZibbyOS, mozek, nebo složka neexistuje / chybí oprávnění).",
       "notPrimary": "Stahování spravuje jiná, hlavní instance ZibbyOS."
     },
     "approval": {
@@ -6617,7 +6617,7 @@
       "tooMany": "Do jedné dávky jde nejvýš {max} odkazů.",
       "gone": "Některé z vybraných odkazů už ve sběrači nejsou.",
       "refused": "Návrh server odmítl. Do složky nelze ukládat, nebo odkaz už není podporovaný.",
-      "folderRefused": "Do zadané složky nelze ukládat. Složka musí ležet v domovském adresáři nebo na připojeném disku v /Volumes, nesmí být skrytá a nesmí to být systémová složka ani složka ZIBBY.",
+      "folderRefused": "Do této složky nelze ukládat (data ZibbyOS, mozek, nebo složka neexistuje / chybí oprávnění).",
       "notPrimary": "Stahování spravuje jiná, hlavní instance ZibbyOS.",
       "failed": "Sběrač odkazů se nepodařilo načíst nebo změnit."
     }

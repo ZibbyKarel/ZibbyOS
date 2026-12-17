@@ -272,7 +272,7 @@ describe("DownloadsService", () => {
     it("refuses a stored folder that is not allowed", async () => {
       const id = await started();
       await rewrite(id, (batch) => {
-        batch.destination = path.join(home, ".ssh");
+        batch.destination = "relative/folder";
         batch.items.forEach(queuedBy);
       });
       const again = await boot();
@@ -469,17 +469,16 @@ describe("DownloadsService", () => {
       });
     });
 
-    it("refuses unsupported links and folders outside home", async () => {
+    it("refuses unsupported links and relative folders", async () => {
       const { service } = await boot();
       await expect(service.propose({ urls: ["https://evil.example/x"] })).rejects.toThrow(
         /No download provider/,
       );
-      await expect(service.propose({ urls: [fake.add("a")], destination: "/etc" })).rejects.toThrow(
-        /Folder not allowed/,
-      );
+      await expect(
+        service.propose({ urls: [fake.add("a")], destination: "relative" }),
+      ).rejects.toThrow(/Folder not allowed/);
       const { id } = await service.propose({ urls: [fake.add("a")] });
-      await symlink(root, path.join(home, "out"));
-      await expect(service.start(id, { destination: "~/out/x" })).rejects.toThrow(
+      await expect(service.start(id, { destination: "also/relative" })).rejects.toThrow(
         /Folder not allowed/,
       );
       expect(await states(service, id)).toEqual(["proposed"]);
@@ -725,7 +724,7 @@ describe("DownloadsService", () => {
       }
     });
 
-    it("a film named The Secret is fine; key files and a secret-looking folder are not", async () => {
+    it("a film named The Secret is fine; a key file is not", async () => {
       const { service } = await boot();
       const batch = await service.propose({
         urls: [
@@ -740,9 +739,6 @@ describe("DownloadsService", () => {
       await service.start(batch.id, {});
       await untilStates(service, batch.id, ["done", "failed"]);
       expect(await readdir(dir)).toEqual(["The Secret (2006) token credentials.mkv"]);
-      await expect(
-        service.propose({ urls: [fake.add("c")], destination: "~/my-secrets" }),
-      ).rejects.toThrow(/Folder not allowed/);
     });
 
     it("a hostile remote name stays inside the folder and visible", async () => {

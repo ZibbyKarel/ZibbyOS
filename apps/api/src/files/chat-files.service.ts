@@ -16,7 +16,7 @@ import { resolveClaudeLocations } from "../inventory/claude-locations";
 import { dataDir } from "../shared/data-dir";
 import { safeJson, writeFileAtomic } from "../shared/file-storage/file-utils";
 
-const KEY_FILE_NAME = /\.(pem|key|p12|pfx)$|^id_/;
+export const KEY_FILE_NAME = /\.(pem|key|p12|pfx)$|^id_/;
 const SECRET_WORD = /credential|secret|token/;
 
 const TEXT = "text/plain; charset=utf-8";

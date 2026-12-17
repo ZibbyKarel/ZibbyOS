@@ -186,12 +186,7 @@ describe("download-batch approval", () => {
   it("a denied folder or unknown item leaves the approval pending and correctable", async () => {
     const { downloads, approvals, approve } = await boot();
     const batch = await downloads.propose({ urls: [fake.add("a")] });
-    for (const choice of [
-      { destination: "/etc" },
-      { destination: "~/.ssh" },
-      { destination: "~/Library/x" },
-      { selectedItemIds: ["7"] },
-    ])
+    for (const choice of [{ destination: "relative/x" }, { selectedItemIds: ["7"] }])
       await expect(approve(batch, choice)).rejects.toThrow(ApprovalChoiceInvalidError);
     expect((await approvals.get(batch.approvalId ?? "")).status).toBe("pending");
     expect(await states(downloads, batch.id)).toEqual([["proposed", null]]);
