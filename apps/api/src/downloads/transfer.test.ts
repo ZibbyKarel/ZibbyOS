@@ -168,6 +168,102 @@ describe("transfer", () => {
     });
   });
 
+  describe("resuming a partial file", () => {
+    const HEAD = BODY.subarray(0, 8);
+    const TAIL = BODY.subarray(8);
+    const partial = async () => {
+      const partPath = path.join(folder, "file.bin.part");
+      await writeFile(partPath, HEAD);
+      return partPath;
+    };
+
+    it("appends the tail of a 206 whose Content-Range matches", async () => {
+      const partPath = await partial();
+      const { o, calls } = options(
+        (headers) => {
+          expect(headers.range).toBe("bytes=8-");
+          return reply(206, TAIL, { "content-range": `bytes 8-19/${BODY.length}` });
+        },
+        { partPath },
+      );
+      const result = await transfer(o);
+      expect(await readFile(result.path)).toEqual(BODY);
+      expect(calls.resume).toEqual([true]);
+    });
+
+    it.each([
+      ["another start", "bytes 0-11/20"],
+      ["another total", "bytes 8-19/99"],
+      ["none", undefined],
+    ])("drops the part and starts over when a 206 carries %s", async (_label, range) => {
+      const partPath = await partial();
+      const { o, calls } = options(
+        () => reply(206, TAIL, range ? { "content-range": range } : {}),
+        { partPath },
+      );
+      await expect(transfer(o)).rejects.toMatchObject({
+        reason: "bad-response",
+        retryable: true,
+        message: expect.stringContaining("could not be continued"),
+      });
+      expect(await readdir(folder)).toEqual([]);
+      expect(calls.resume).toEqual([false]);
+      expect(calls.part.at(-1)).toBeNull();
+    });
+
+    it("starts over from byte 0 when the server answers 200 instead of 206", async () => {
+      const partPath = await partial();
+      const { o, calls } = options(() => reply(200, BODY), { partPath });
+      const result = await transfer(o);
+      expect(await readFile(result.path)).toEqual(BODY);
+      expect(await readdir(folder)).toEqual(["file.bin"]);
+      expect(calls.resume).toEqual([false]);
+    });
+
+    it("says nothing about resume when the server is in trouble", async () => {
+      const partPath = await partial();
+      const { o, calls } = options(() => reply(503, Buffer.alloc(0)), { partPath });
+      await expect(transfer(o)).rejects.toMatchObject({ retryable: true });
+      expect(calls.resume).toEqual([]);
+      expect(await readdir(folder)).toEqual([]);
+    });
+
+    it("never resumes a part outside the folder, or a file that is not smaller than announced", async () => {
+      await mkdir(path.join(home, "elsewhere"));
+      const strange = path.join(home, "elsewhere", "file.bin.part");
+      await writeFile(strange, HEAD);
+      const { o } = options(
+        (headers) => {
+          expect(headers.range).toBeUndefined();
+          return reply(200, BODY);
+        },
+        { partPath: strange },
+      );
+      await transfer(o);
+      const full = path.join(folder, "other.bin.part");
+      await writeFile(full, BODY);
+      const second = options(
+        (headers) => {
+          expect(headers.range).toBeUndefined();
+          return reply(200, BODY);
+        },
+        { partPath: full, name: "other.bin" },
+      );
+      await transfer(second.o);
+    });
+
+    it("does not follow a part that was swapped for a link", async () => {
+      const target = path.join(root, "victim.txt");
+      await writeFile(target, "keep me");
+      const partPath = path.join(folder, "file.bin.part");
+      await symlink(target, partPath);
+      const { o } = options(() => reply(200, BODY), { partPath });
+      await transfer(o);
+      expect(await readFile(target, "utf8")).toBe("keep me");
+      expect(await readFile(path.join(folder, "file.bin"))).toEqual(BODY);
+    });
+  });
+
   describe("a failed rename", () => {
     it("takes the final name back and keeps the part", async () => {
       hooks.rename = async () => {
