@@ -46,7 +46,11 @@ export const AddClipboardLinksSchema = z
   .strict();
 export type AddClipboardLinks = z.infer<typeof AddClipboardLinksSchema>;
 
-/** Why links were not collected, as counts: never the links themselves. */
+/**
+ * Why links were not collected, as counts: never the links themselves. `full > 0` means the collector had no
+ * room: those links were refused, not dropped on purpose, and the desktop keeps the clipboard text unhandled
+ * and asks again later.
+ */
 export const AddClipboardLinksResultSchema = z.object({
   added: z.number().int().min(0),
   duplicate: z.number().int().min(0),

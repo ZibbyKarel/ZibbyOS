@@ -6609,6 +6609,8 @@
       "remove": "Odebrat vybrané",
       "clear": "Vyčistit",
       "clearConfirm": "Opravdu vyčistit?",
+      "count": "Nasbíráno {count} / {max} odkazů",
+      "full": "Sběrač je plný: nové zkopírované odkazy se nesbírají, dokud některé nepřidáš nebo neodstraníš.",
       "tooMany": "Do jedné dávky jde nejvýš {max} odkazů.",
       "gone": "Některé z vybraných odkazů už ve sběrači nejsou.",
       "refused": "Návrh server odmítl. Do složky nelze ukládat, nebo odkaz už není podporovaný.",

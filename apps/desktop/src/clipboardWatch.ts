@@ -16,6 +16,9 @@ const SETTINGS_TTL_MS = 10_000;
 /** A text the API keeps refusing is dropped after this many tries. */
 const MAX_SEND_FAILURES = 3;
 const FETCH_TIMEOUT_MS = 5_000;
+/** A full collector is asked again after this, doubling up to the cap, until the text changes or room appears. */
+const FULL_RETRY_MS = 30_000;
+const FULL_RETRY_MAX_MS = 10 * 60_000;
 
 /**
  * A fresh secret for this launch and its SHA-256. The API is started with only the hash
@@ -53,6 +56,11 @@ export function extractSupportedLinks(text: string, hosts: readonly string[]): s
   return [...links];
 }
 
+/** What the API did with the links: `full` of them were refused because the collector has no room. */
+export interface SendResult {
+  full: number;
+}
+
 export interface WatchSettings {
   enabled: boolean;
   /** Hosts of the supported download services; empty while the watch is off. */
@@ -64,7 +72,7 @@ export interface ClipboardWatchDeps {
   readText: () => string;
   settings: () => Promise<WatchSettings>;
   /** Hand supported links to the API; rejects when it did not take them. */
-  send: (urls: string[]) => Promise<void>;
+  send: (urls: string[]) => Promise<SendResult | void>;
   now?: () => number;
   settingsTtlMs?: number;
 }
@@ -90,6 +98,10 @@ export function createClipboardWatcher(deps: ClipboardWatchDeps): ClipboardWatch
   let lastHash = "";
   let failures = 0;
   let busy = false;
+  /** While the collector is full: when to try the same text again, and the pause after that. */
+  let fullHash = "";
+  let fullUntil = 0;
+  let fullPause = FULL_RETRY_MS;
 
   async function refresh(): Promise<void> {
     if (now() - fetchedAt < ttl) return;
@@ -115,15 +127,25 @@ export function createClipboardWatcher(deps: ClipboardWatchDeps): ClipboardWatch
       return;
     }
     if (hash === lastHash) return;
+    if (hash === fullHash && now() < fullUntil) return;
     const urls = extractSupportedLinks(text, settings.hosts);
     if (urls.length > 0) {
       try {
-        await deps.send(urls);
+        const result = await deps.send(urls);
+        if (result && result.full > 0) {
+          // No room: the text is not handled. Ask again later, not every second.
+          fullPause =
+            hash === fullHash ? Math.min(fullPause * 2, FULL_RETRY_MAX_MS) : FULL_RETRY_MS;
+          fullHash = hash;
+          fullUntil = now() + fullPause;
+          return;
+        }
       } catch {
         if (++failures < MAX_SEND_FAILURES) return;
       }
     }
     failures = 0;
+    fullHash = "";
     lastHash = hash;
   }
 
@@ -178,7 +200,7 @@ export async function sendClipboardLinks(
   instanceToken: string,
   secret: string,
   urls: string[],
-): Promise<void> {
+): Promise<SendResult> {
   const res = await fetch(`${apiBaseUrl}/api/downloads/collector/clipboard`, {
     method: "POST",
     headers: {
@@ -190,6 +212,8 @@ export async function sendClipboardLinks(
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`clipboard add refused: HTTP ${res.status}`);
+  const body = (await res.json().catch(() => null)) as { full?: unknown } | null;
+  return { full: typeof body?.full === "number" ? body.full : 0 };
 }
 
 /** Poll the clipboard once a second; returns what stops it. */

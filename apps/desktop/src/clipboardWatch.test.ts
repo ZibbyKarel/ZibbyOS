@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CLIPBOARD_HEADER,
   MAX_LINKS_PER_PASTE,
+  type SendResult,
   createClipboardSecret,
   createClipboardWatcher,
   extractSupportedLinks,
@@ -58,7 +59,9 @@ describe("extractSupportedLinks", () => {
 });
 
 describe("createClipboardWatcher", () => {
-  function setup(opts: { enabled?: boolean; send?: (urls: string[]) => Promise<void> } = {}) {
+  function setup(
+    opts: { enabled?: boolean; send?: (urls: string[]) => Promise<SendResult | void> } = {},
+  ) {
     const state = { text: "", enabled: opts.enabled ?? true, now: 0 };
     const read = vi.fn(() => state.text);
     const send = vi.fn(opts.send ?? (async () => undefined));
@@ -153,6 +156,45 @@ describe("createClipboardWatcher", () => {
     expect(send).toHaveBeenCalledTimes(3);
   });
 
+  it("does not mark a text handled while the collector is full: it retries later, with a growing pause", async () => {
+    let full = 1;
+    const { state, send, watcher } = setup({ send: async () => ({ full }) });
+    await watcher.poll();
+    state.text = WS("a");
+    await watcher.poll();
+    expect(send).toHaveBeenCalledTimes(1);
+    // Polls inside the pause do not hammer the API.
+    state.now += 5_000;
+    await watcher.poll();
+    await watcher.poll();
+    expect(send).toHaveBeenCalledTimes(1);
+    state.now += 30_000;
+    await watcher.poll();
+    expect(send).toHaveBeenCalledTimes(2);
+    // The second pause is longer than the first.
+    state.now += 31_000;
+    await watcher.poll();
+    expect(send).toHaveBeenCalledTimes(2);
+    state.now += 60_000;
+    full = 0;
+    await watcher.poll();
+    expect(send).toHaveBeenCalledTimes(3);
+    // Room again: handled, not sent a fourth time.
+    state.now += 600_000;
+    await watcher.poll();
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it("a new clipboard text is looked at at once, even in the pause of a full collector", async () => {
+    const { state, send, watcher } = setup({ send: async () => ({ full: 1 }) });
+    await watcher.poll();
+    state.text = WS("a");
+    await watcher.poll();
+    state.text = WS("b");
+    await watcher.poll();
+    expect(send).toHaveBeenLastCalledWith([WS("b")]);
+  });
+
   it("stops retrying a text the API keeps refusing", async () => {
     const { state, send, watcher } = setup({
       send: async () => {
@@ -236,6 +278,13 @@ describe("the desktop's calls to the API", () => {
       vi.fn(async () => ({ ok: false, status: 409 }) as Response),
     );
     await expect(sendClipboardLinks("http://x", "i", "s", [WS("a")])).rejects.toThrow("409");
+  });
+
+  it("returns how many links the API refused for lack of room", async () => {
+    stubFetch(() => ({ added: 1, duplicate: 0, unsupported: 0, full: 2 }));
+    expect(await sendClipboardLinks("http://x", "i", "s", [WS("a")])).toEqual({ full: 2 });
+    stubFetch(() => ({}));
+    expect(await sendClipboardLinks("http://x", "i", "s", [WS("a")])).toEqual({ full: 0 });
   });
 
   it("reads the setting, and the provider hosts only while the watch is on", async () => {

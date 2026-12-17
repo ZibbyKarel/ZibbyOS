@@ -8,6 +8,7 @@ import { DownloadCollector, DownloadCollectorTestId as Id } from "./DownloadColl
 const api = vi.hoisted(() => ({
   entries: [] as unknown[],
   watch: false,
+  max: 3,
   error: null as unknown,
   toBatch: vi.fn(),
   remove: vi.fn(),
@@ -16,7 +17,7 @@ const api = vi.hoisted(() => ({
 
 vi.mock("../queries", () => ({
   useDownloadCollectorQuery: () => ({
-    data: api.error ? undefined : { entries: api.entries as CollectorEntry[], max: 500 },
+    data: api.error ? undefined : { entries: api.entries as CollectorEntry[], max: api.max },
     isPending: false,
     isError: api.error !== null,
     error: api.error,
@@ -43,6 +44,7 @@ const entry = (id: string, url = `https://webshare.cz/file/${id}/film.mkv`): Col
 beforeEach(() => {
   api.entries = [];
   api.watch = false;
+  api.max = 3;
   api.error = null;
   api.toBatch.mockReset();
   api.remove.mockReset();
@@ -111,11 +113,24 @@ describe("DownloadCollector", () => {
   });
 
   it("does not offer more than one batch holds", async () => {
+    api.max = 500;
     api.entries = Array.from({ length: 51 }, (_, i) => entry(`e${i}`));
     render(<DownloadCollector />);
     await userEvent.click(within(screen.getByTestId(Id.SelectAll)).getByRole("checkbox"));
     expect(screen.getByTestId(Id.Add)).toBeDisabled();
     expect(screen.getByTestId(Id.Problem)).toHaveTextContent("50");
+  });
+
+  it("shows how full the collector is, and warns once it is full", () => {
+    api.entries = [entry("a"), entry("b")];
+    const { unmount } = render(<DownloadCollector />);
+    expect(screen.getByTestId(Id.Count)).toHaveTextContent("2 / 3");
+    expect(screen.queryByTestId(Id.Full)).not.toBeInTheDocument();
+    unmount();
+    api.entries = [entry("a"), entry("b"), entry("c")];
+    render(<DownloadCollector />);
+    expect(screen.getByTestId(Id.Count)).toHaveTextContent("3 / 3");
+    expect(screen.getByTestId(Id.Full)).toHaveTextContent("plný");
   });
 
   it("says the operator token is missing when the list is refused, only while the watch is on", () => {

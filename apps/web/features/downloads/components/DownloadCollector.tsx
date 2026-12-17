@@ -36,6 +36,8 @@ export enum DownloadCollectorTestId {
   Remove = "download-collector-remove",
   Clear = "download-collector-clear",
   Problem = "download-collector-problem",
+  Count = "download-collector-count",
+  Full = "download-collector-full",
 }
 
 /**
@@ -62,6 +64,8 @@ export function DownloadCollector() {
   const entries = collector.data?.entries ?? [];
   if (entries.length === 0 && !watching) return null;
 
+  const max = collector.data?.max ?? 0;
+  const isFull = max > 0 && entries.length >= max;
   const selected = entries.filter((e) => picked.has(e.id));
   const allSelected = entries.length > 0 && selected.length === entries.length;
   const tooMany = selected.length > MAX_BATCH_ITEMS;
@@ -122,6 +126,27 @@ export function DownloadCollector() {
         <Typography type="note" variant="tertiary">
           {t("hint")}
         </Typography>
+        {max > 0 ? (
+          <Typography
+            data-testid={DownloadCollectorTestId.Count}
+            size="sm"
+            type="note"
+            variant="tertiary"
+          >
+            {t("count", { count: entries.length, max })}
+          </Typography>
+        ) : null}
+        {isFull ? (
+          <Typography
+            data-testid={DownloadCollectorTestId.Full}
+            role="status"
+            size="sm"
+            tone="warn"
+            type="note"
+          >
+            {t("full")}
+          </Typography>
+        ) : null}
       </Stack>
       {entries.length === 0 ? (
         <EmptyState data-testid={DownloadCollectorTestId.Empty} size="inline" title={t("empty")} />

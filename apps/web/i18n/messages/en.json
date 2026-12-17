@@ -6609,6 +6609,8 @@
       "remove": "Remove selected",
       "clear": "Clear",
       "clearConfirm": "Really clear?",
+      "count": "{count} / {max} links collected",
+      "full": "The collector is full: new copied links are not collected until you add or remove some.",
       "tooMany": "At most {max} links go into one batch.",
       "gone": "Some of the selected links are no longer in the collector.",
       "refused": "The server refused the proposal. The folder cannot be saved to, or a link is no longer supported.",
