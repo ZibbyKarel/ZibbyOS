@@ -14,6 +14,16 @@ import {
 const reply = <S extends number>(status: S, message: string) =>
   ({ status, body: { message } }) as const;
 
+/** A change on a secondary instance is a 409, like every other downloads change. */
+async function conflictOr409<T extends { status: 200 }>(fn: () => Promise<T>) {
+  try {
+    return (await fn()) as T;
+  } catch (error) {
+    if (error instanceof DownloadConflictError) return reply(409, error.message);
+    throw error;
+  }
+}
+
 const NEEDS_OPERATOR = "The link collector requires the operator token.";
 const NEEDS_DESKTOP = "Only the ZibbyOS desktop app may add links from the clipboard.";
 
@@ -54,14 +64,17 @@ export class DownloadCollectorController {
           throw error;
         }
       },
-      removeCollectorEntries: async ({ body, headers }) =>
-        operator(headers)
-          ? ({ status: 200, body: await collector.remove(body.ids) } as const)
-          : reply(401, NEEDS_OPERATOR),
-      clearCollector: async ({ headers }) =>
-        operator(headers)
-          ? ({ status: 200, body: await collector.clear() } as const)
-          : reply(401, NEEDS_OPERATOR),
+      removeCollectorEntries: async ({ body, headers }) => {
+        if (!operator(headers)) return reply(401, NEEDS_OPERATOR);
+        return conflictOr409(async () => ({
+          status: 200,
+          body: await collector.remove(body.ids),
+        }));
+      },
+      clearCollector: async ({ headers }) => {
+        if (!operator(headers)) return reply(401, NEEDS_OPERATOR);
+        return conflictOr409(async () => ({ status: 200, body: await collector.clear() }));
+      },
       collectorToBatch: async ({ body, headers }) => {
         if (!operator(headers)) return reply(401, NEEDS_OPERATOR);
         try {

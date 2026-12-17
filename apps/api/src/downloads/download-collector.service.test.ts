@@ -22,11 +22,16 @@ describe("DownloadCollectorService", () => {
   let propose: ReturnType<typeof vi.fn>;
   let events: DownloadEventsService;
   let changes: number;
+  let secondary: boolean;
 
   function make(watch = true) {
     const http = {} as DownloadHttp;
     const downloads = {
       openUrls: () => queued,
+      assertPrimary: () => {
+        if (secondary)
+          throw new DownloadConflictError("Downloads are managed by the primary instance");
+      },
       propose,
     } as unknown as DownloadsService;
     return new DownloadCollectorService(
@@ -44,6 +49,7 @@ describe("DownloadCollectorService", () => {
     propose = vi.fn(async (input: { urls: string[] }) => ({ id: "dl_1", items: input.urls }));
     events = new DownloadEventsService();
     changes = 0;
+    secondary = false;
     events.onCollectorChange(() => changes++);
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -157,6 +163,16 @@ describe("DownloadCollectorService", () => {
     expect(left.entries.map((e) => e.url)).toEqual([WS("c")]);
     expect((await service.clear()).entries).toEqual([]);
     expect(changes).toBe(3);
+  });
+
+  it("refuses to change the collector on a secondary instance, and leaves the file alone", async () => {
+    const service = make();
+    await service.ingest([WS("a")]);
+    const [entry] = (await service.list()).entries;
+    secondary = true;
+    await expect(service.remove([entry?.id ?? ""])).rejects.toBeInstanceOf(DownloadConflictError);
+    await expect(service.clear()).rejects.toBeInstanceOf(DownloadConflictError);
+    expect((await service.list()).entries).toHaveLength(1);
   });
 
   it("proposes the selected links like pasted ones and drops them from the collector", async () => {

@@ -1046,6 +1046,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     return this.provider(item.providerId)?.name ?? item.providerId;
   }
 
+  /** Throws `DownloadConflictError` on a secondary instance: what the link collector checks before it changes. */
+  assertPrimary(): void {
+    this.assertOwner();
+  }
+
   private assertOwner(): void {
     if (!this.running)
       throw new DownloadConflictError("Downloads are managed by the primary ZibbyOS instance");

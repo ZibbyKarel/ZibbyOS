@@ -93,11 +93,13 @@ export class DownloadCollectorService {
   }
 
   async remove(ids: readonly string[]): Promise<Collector> {
+    this.downloads.assertPrimary();
     const drop = new Set(ids);
     return this.change(() => this.keep((e) => !drop.has(e.id)));
   }
 
   async clear(): Promise<Collector> {
+    this.downloads.assertPrimary();
     return this.change(() => this.keep(() => false));
   }
 
