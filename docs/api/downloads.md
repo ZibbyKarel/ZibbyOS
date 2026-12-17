@@ -140,7 +140,7 @@ for the account type. The user name and that digest are stored in `<data>/downlo
 the password; the digest still opens the account, so the folder is in `storedSecretDirs()`. The session token lives in
 memory. Nothing of this is returned, logged or reachable through the self-API.
 
-Logins are serialised per provider; an item that waits for its turn stops waiting as soon as it is paused or cancelled. A login is checked again after 10 minutes of use. An expired one logs in again once. Refused credentials
+Logins are serialised per provider; an item that waits for its turn stops waiting as soon as it is paused or cancelled. A login is checked again after 10 minutes of use. An expired one logs in again once, and so does a login that was in use when the provider gave an unexpected answer to the link request (the cached session is dropped before the retry). Refused credentials
 (`invalid-credentials`, `account-disabled`, `session-rejected`) are not tried again until the operator sets or tests
 them; meanwhile downloads run anonymously and the status says so: `mode: "anonymous"` with `lastError`. After an
 unclear provider answer the next login waits 5 minutes. An unreachable provider fails the attempt, not the account.

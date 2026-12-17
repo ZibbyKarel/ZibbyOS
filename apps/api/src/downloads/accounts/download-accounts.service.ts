@@ -178,6 +178,19 @@ export class DownloadAccountsService implements OnModuleInit {
     );
   }
 
+  /**
+   * A provider answered strangely while this login was in use: forget it, so the next download
+   * logs in again instead of repeating the answer with a session that may have gone stale.
+   */
+  async invalidate(providerId: string, session: ProviderAccount): Promise<void> {
+    const account = this.accounts.get(providerId);
+    if (!account) return;
+    await this.exclusive(account, async () => {
+      // Somebody already logged in again: that one is fresh.
+      if (account.session === session) account.session = null;
+    });
+  }
+
   /** Whether the next download of this provider would use its account. */
   isUsed(providerId: string): boolean {
     const account = this.accounts.get(providerId);

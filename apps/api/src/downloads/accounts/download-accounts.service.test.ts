@@ -224,4 +224,18 @@ describe("DownloadAccountsService", () => {
     expect(await slow).not.toBeNull();
     expect(await service.acquire("webshare", new AbortController().signal)).not.toBeNull();
   });
+
+  it("forgets a session on request, but only the one that was reported", async () => {
+    const service = await boot();
+    await service.set("webshare", { username: USER, password: PASSWORD });
+    const used = await service.acquire("webshare");
+    expect(fake.count("login")).toBe(1);
+    await service.invalidate("webshare", { stale: "x" } as never);
+    await service.acquire("webshare");
+    expect(fake.count("login")).toBe(1);
+    await service.invalidate("webshare", used as never);
+    const again = await service.acquire("webshare");
+    expect(fake.count("login")).toBe(2);
+    expect(again).not.toBe(used);
+  });
 });

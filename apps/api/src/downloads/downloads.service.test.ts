@@ -962,6 +962,16 @@ describe("DownloadsService", () => {
       expect(await saved()).toEqual(fake.files.get("a")?.body);
     });
 
+    it("an unknown link answer drops the cached login, so the retry logs in again", async () => {
+      const { service } = await bootWithAccount({ retryBackoffMs: [60] });
+      expect(fake.count("login")).toBe(1);
+      const id = await startAll(service, [fake.add("a", { linkError: "FILE_LINK_FATAL_99" })]);
+      await untilStates(service, id, ["waiting"]);
+      fake.add("a");
+      await untilStates(service, id, ["done"]);
+      expect(fake.count("login")).toBe(2);
+    });
+
     it("refused credentials fall back to anonymous mode and the file still arrives", async () => {
       await (await bootWithAccount()).service.onModuleDestroy();
       fake.loginError = "LOGIN_FATAL_1";

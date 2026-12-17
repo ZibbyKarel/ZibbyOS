@@ -818,7 +818,12 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     signal.throwIfAborted();
     const link = await provider.resolve(item.url, account, signal);
     signal.throwIfAborted();
-    if (link.kind === "failed") throw new DownloadError(link.reason, link.message, link.retryable);
+    if (link.kind === "failed") {
+      // An unexpected answer to a request that carried the login: the next try logs in again.
+      if (account && link.retryable && link.reason === "provider-error")
+        await this.accounts?.invalidate(provider.id, account);
+      throw new DownloadError(link.reason, link.message, link.retryable);
+    }
     if (link.kind === "needs-operator") {
       const { reason, message } = link;
       return this.set(item, { state: "needs-operator", error: { reason, message } });
