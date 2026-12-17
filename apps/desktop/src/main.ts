@@ -25,6 +25,7 @@ import {
   createClipboardSecret,
   createClipboardWatcher,
   fetchWatchSettings,
+  refreshWatchOnConfigChange,
   sendClipboardLinks,
   startClipboardWatch,
 } from "./clipboardWatch";
@@ -336,13 +337,15 @@ let stopClipboardWatch: (() => void) | undefined;
  */
 function startLocalClipboardWatch(instanceToken: string): void {
   if (stopClipboardWatch) return;
-  stopClipboardWatch = startClipboardWatch(
-    createClipboardWatcher({
-      readText: () => clipboard.readText(),
-      settings: () => fetchWatchSettings(API_BASE_URL, instanceToken),
-      send: (urls) => sendClipboardLinks(API_BASE_URL, instanceToken, clipboardSecret.secret, urls),
-    }),
-  );
+  const watcher = createClipboardWatcher({
+    readText: () => clipboard.readText(),
+    settings: () => fetchWatchSettings(API_BASE_URL, instanceToken),
+    send: (urls) => sendClipboardLinks(API_BASE_URL, instanceToken, clipboardSecret.secret, urls),
+  });
+  // A change of the setting shows at once: saved by the web here, or seen when a window gets focus.
+  refreshWatchOnConfigChange(session.defaultSession, API_BASE_URL, watcher);
+  app.on("browser-window-focus", () => watcher.refreshSettings());
+  stopClipboardWatch = startClipboardWatch(watcher);
 }
 
 /**

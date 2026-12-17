@@ -8,6 +8,7 @@ import {
   createClipboardWatcher,
   extractSupportedLinks,
   fetchWatchSettings,
+  refreshWatchOnConfigChange,
   sendClipboardLinks,
 } from "./clipboardWatch";
 
@@ -282,6 +283,19 @@ describe("createClipboardWatcher", () => {
     expect(send).toHaveBeenCalledWith([WS("a")]);
   });
 
+  it("reads the setting again right away after `refreshSettings`, not only after the time to live", async () => {
+    const { state, read, settings, watcher } = setup();
+    await watcher.poll();
+    expect(settings).toHaveBeenCalledTimes(1);
+    state.enabled = false;
+    watcher.refreshSettings();
+    read.mockClear();
+    await watcher.poll();
+    expect(settings).toHaveBeenCalledTimes(2);
+    // Off at once: the clipboard is not read again.
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("does not overlap two polls", async () => {
     let release: () => void = () => undefined;
     const { state, send, watcher } = setup({
@@ -294,6 +308,35 @@ describe("createClipboardWatcher", () => {
     release();
     await first;
     expect(send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("refreshWatchOnConfigChange", () => {
+  type Listener = (details: { method: string; statusCode: number }) => void;
+  function fakeSession() {
+    let listener: Listener | undefined;
+    let filter: { urls: string[] } | undefined;
+    const ses = {
+      webRequest: {
+        onCompleted: vi.fn((f: { urls: string[] }, l: Listener) => {
+          filter = f;
+          listener = l;
+        }),
+      },
+    };
+    return { ses, filter: () => filter, fire: (d: Parameters<Listener>[0]) => listener?.(d) };
+  }
+
+  it("refreshes the watch when the config was saved, and only then", () => {
+    const { ses, filter, fire } = fakeSession();
+    const refresh = vi.fn();
+    refreshWatchOnConfigChange(ses as never, "http://localhost:4001", { refreshSettings: refresh });
+    expect(filter()?.urls).toEqual(["http://localhost:4001/api/system/config*"]);
+    fire({ method: "GET", statusCode: 200 });
+    fire({ method: "PUT", statusCode: 401 });
+    expect(refresh).not.toHaveBeenCalled();
+    fire({ method: "PUT", statusCode: 200 });
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });
 

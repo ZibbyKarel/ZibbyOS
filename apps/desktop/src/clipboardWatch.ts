@@ -102,6 +102,8 @@ export interface ClipboardWatchDeps {
 export interface ClipboardWatcher {
   /** One look at the clipboard. Polls never overlap: a poll during another one does nothing. */
   poll(): Promise<void>;
+  /** Forget the cached setting: the next poll asks the API again (the setting may just have changed). */
+  refreshSettings(): void;
 }
 
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -178,6 +180,9 @@ export function createClipboardWatcher(deps: ClipboardWatchDeps): ClipboardWatch
   }
 
   return {
+    refreshSettings() {
+      fetchedAt = Number.NEGATIVE_INFINITY;
+    },
     async poll() {
       if (busy) return;
       busy = true;
@@ -245,6 +250,23 @@ export async function sendClipboardLinks(
   if (!res.ok) throw new Error(`clipboard add refused: HTTP ${res.status}`);
   const body = (await res.json().catch(() => null)) as { full?: unknown } | null;
   return { full: typeof body?.full === "number" ? body.full : 0 };
+}
+
+/**
+ * Makes the watch notice a change of the setting at once instead of after the cache's time to live: the
+ * web saves it with `PUT /api/system/config` on this session, and that request completing refreshes the
+ * watch. A change made any other way (another browser, the API directly) is seen after the time to live
+ * (10 s), or at once when the app window gets focus (main.ts).
+ */
+export function refreshWatchOnConfigChange(
+  ses: Pick<Electron.Session, "webRequest">,
+  apiBaseUrl: string,
+  watcher: Pick<ClipboardWatcher, "refreshSettings">,
+): void {
+  ses.webRequest.onCompleted({ urls: [`${apiBaseUrl}/api/system/config*`] }, (details) => {
+    if (details.method === "PUT" && details.statusCode >= 200 && details.statusCode < 300)
+      watcher.refreshSettings();
+  });
 }
 
 /** Poll the clipboard once a second; returns what stops it. */
