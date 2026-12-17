@@ -207,6 +207,23 @@ describe("createClipboardWatcher", () => {
     expect(send.mock.calls.length).toBeLessThanOrEqual(3);
   });
 
+  it("counts failures per clipboard text: a new text gets its own tries", async () => {
+    const { state, send, watcher } = setup({
+      send: async () => {
+        throw new Error("API down");
+      },
+    });
+    await watcher.poll();
+    state.text = WS("a");
+    await watcher.poll();
+    await watcher.poll();
+    expect(send).toHaveBeenCalledTimes(2);
+    state.text = WS("b");
+    for (let i = 0; i < 6; i++) await watcher.poll();
+    // Two for "a", then the full three for "b".
+    expect(send).toHaveBeenCalledTimes(5);
+  });
+
   it("re-reads the setting only after its time to live, and keeps the last one when it cannot", async () => {
     const { state, settings, watcher } = setup();
     await watcher.poll();

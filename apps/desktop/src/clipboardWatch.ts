@@ -97,6 +97,7 @@ export function createClipboardWatcher(deps: ClipboardWatchDeps): ClipboardWatch
   let primed = false;
   let lastHash = "";
   let failures = 0;
+  let failHash = "";
   let busy = false;
   /** While the collector is full: when to try the same text again, and the pause after that. */
   let fullHash = "";
@@ -128,6 +129,11 @@ export function createClipboardWatcher(deps: ClipboardWatchDeps): ClipboardWatch
     }
     if (hash === lastHash) return;
     if (hash === fullHash && now() < fullUntil) return;
+    // The tries a text gets are its own.
+    if (hash !== failHash) {
+      failHash = hash;
+      failures = 0;
+    }
     const urls = extractSupportedLinks(text, settings.hosts);
     if (urls.length > 0) {
       try {
