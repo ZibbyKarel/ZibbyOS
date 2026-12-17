@@ -9,6 +9,6 @@ export function describeLeavingLocal(busy: number | null): { message: string; de
   return {
     message: `${busy} ${busy === 1 ? "run or download" : "runs or downloads"} active`,
     detail:
-      "Switching restarts the app and stops this computer's API, which interrupts them (a download may have to start over).",
+      "Switching restarts the app and stops this computer's API, which interrupts these runs and downloads (a download may have to start over).",
   };
 }
