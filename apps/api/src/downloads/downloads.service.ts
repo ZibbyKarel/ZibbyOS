@@ -19,6 +19,10 @@ import {
   type DownloadReason,
   type DownloadSearchHit,
   type DownloadSelection,
+  MAX_OPEN_PROPOSALS,
+  MAX_OPEN_PROPOSALS_PER_REQUESTER,
+  MAX_PROPOSALS_PER_WINDOW,
+  PROPOSAL_WINDOW_MS,
 } from "@zibby/contracts";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { AutopilotService } from "../autopilot/autopilot.service";
@@ -113,6 +117,8 @@ export function formatSize(bytes: number | null): string {
   return `${(bytes / 1000 ** step).toFixed(step === 0 ? 0 : 1)} ${units[step]}`;
 }
 
+const isProposed = (item: DownloadItem) => item.state === "proposed";
+
 const iso = (ms: number) => new Date(ms).toISOString();
 
 /**
@@ -132,6 +138,10 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private readonly cooling = new Map<string, number[]>();
   private readonly holds = new Map<string, SlotHold>();
   private readonly writes = new Set<Promise<void>>();
+  /** Agent proposals being looked up right now (not stored yet), per requester. */
+  private readonly proposing = new Map<string, string[]>();
+  /** When each agent last proposed, for the rate limit. */
+  private readonly proposedAt = new Map<string, number[]>();
   private timer: NodeJS.Timeout | undefined;
   private running = false;
   private unsubscribe: () => void = () => undefined;
@@ -251,8 +261,19 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    * Look the links up, store them as a proposal and park the approval that decides it. Starts
    * nothing. `requestedBy` names the run that asked, for the approval text.
    */
-  async propose(input: CreateDownloadBatch, requestedBy?: string): Promise<DownloadBatch> {
-    const { id } = await this.create(input);
+  async propose(
+    input: CreateDownloadBatch,
+    requestedBy?: string,
+    /** Set for an agent (a run id, or `chat`): its proposals are capped and rate-limited. */
+    agent?: string,
+  ): Promise<DownloadBatch> {
+    const release = agent ? this.reserveProposal(input.urls, agent) : () => undefined;
+    let id: string;
+    try {
+      ({ id } = await this.create(input, agent));
+    } finally {
+      release();
+    }
     try {
       await this.requestApproval(id, requestedBy);
     } catch (error) {
@@ -291,7 +312,52 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.announce(owned);
   }
 
-  private async create(input: CreateDownloadBatch): Promise<DownloadBatch> {
+  /**
+   * Admit one more proposal of an agent or refuse it with a message the agent can act on. The
+   * returned function ends the reservation once the batch is stored (or failed).
+   */
+  private reserveProposal(urls: readonly string[], agent: string): () => void {
+    const key = [...new Set(urls)].sort().join("\n");
+    const open = [...this.batches.values()].filter(
+      (b) => b.requestedBy !== undefined && b.startedAt === null && b.items.some(isProposed),
+    );
+    const ours = open.filter((b) => b.requestedBy === agent);
+    const inFlight = this.proposing.get(agent) ?? [];
+    const same = open.find(
+      (b) => [...new Set(b.items.map((i) => i.url))].sort().join("\n") === key,
+    );
+    if (same || inFlight.includes(key))
+      throw new DownloadConflictError(
+        same
+          ? `These links are already proposed (batch ${same.id}) and wait for the operator. Do not propose them again.`
+          : "These links are being proposed right now. Do not propose them again.",
+      );
+    const all = [...this.proposing.values()].reduce((n, keys) => n + keys.length, open.length);
+    if (ours.length + inFlight.length >= MAX_OPEN_PROPOSALS_PER_REQUESTER)
+      throw new DownloadConflictError(
+        `You already have ${MAX_OPEN_PROPOSALS_PER_REQUESTER} download proposals waiting for the operator. ` +
+          "Do not propose more until the operator has decided some of them.",
+      );
+    if (all >= MAX_OPEN_PROPOSALS)
+      throw new DownloadConflictError(
+        "Too many download proposals are waiting for the operator. Try again after they decided some.",
+      );
+    const now = Date.now();
+    const recent = (this.proposedAt.get(agent) ?? []).filter((t) => t > now - PROPOSAL_WINDOW_MS);
+    if (recent.length >= MAX_PROPOSALS_PER_WINDOW)
+      throw new DownloadConflictError(
+        "You propose downloads too fast. Wait a few minutes before proposing again.",
+      );
+    this.proposedAt.set(agent, [...recent, now]);
+    this.proposing.set(agent, [...inFlight, key]);
+    return () => {
+      const left = (this.proposing.get(agent) ?? []).filter((k) => k !== key);
+      if (left.length > 0) this.proposing.set(agent, left);
+      else this.proposing.delete(agent);
+    };
+  }
+
+  private async create(input: CreateDownloadBatch, agent?: string): Promise<DownloadBatch> {
     this.assertOwner();
     const urls = [...new Set(input.urls)].map((url) => {
       const provider = this.providers.find((p) => p.matches(new URL(url)));
@@ -322,6 +388,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       startedAt: null,
       approvalId: null,
       expiresAt: null,
+      ...(agent ? { requestedBy: agent } : {}),
       items,
     };
     this.assertOwner();

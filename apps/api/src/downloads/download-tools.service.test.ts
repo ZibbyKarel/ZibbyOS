@@ -54,7 +54,7 @@ describe("DownloadToolsService", () => {
       ]),
     );
     const result = await tools({ propose }).propose({ urls: ["https://a.example/1"] }, "run_1");
-    expect(propose).toHaveBeenCalledWith({ urls: ["https://a.example/1"] }, "run_1");
+    expect(propose).toHaveBeenCalledWith({ urls: ["https://a.example/1"] }, "run_1", "run_1");
     expect(result.batchId).toBe("dl_1");
     const { inside, outside } = split(result.text);
     expect(outside).toMatch(/dl_1: 1 of 2 file/);

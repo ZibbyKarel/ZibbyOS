@@ -293,6 +293,63 @@ describe("DownloadsService", () => {
     });
   });
 
+  describe("agent proposal limits", () => {
+    let seq = 0;
+    const propose = (service: DownloadsService, agent: string, id = `f${++seq}`) =>
+      service.propose({ urls: [fake.add(id)] }, undefined, agent);
+
+    it("caps open proposals per requester with a message the agent can act on", async () => {
+      const { service } = await boot();
+      const kept: DownloadBatch[] = [];
+      for (let n = 0; n < 5; n++) kept.push(await propose(service, "run_a"));
+      await expect(propose(service, "run_a")).rejects.toThrow(/already have 5 download proposals/);
+      // Another requester, and the operator's own proposals, are not held back by it.
+      await propose(service, "chat");
+      await service.propose({ urls: [fake.add("mine")] });
+      // A decision frees a place.
+      await service.cancelBatch((kept[0] as DownloadBatch).id);
+      await propose(service, "run_a");
+      expect(requestApproval).toHaveBeenCalledTimes(8);
+    });
+
+    it("counts proposals that are still being looked up, so parallel calls cannot slip past", async () => {
+      const { service } = await boot();
+      const results = await Promise.allSettled(
+        Array.from({ length: 8 }, (_, n) => propose(service, "run_a", `p${n}`)),
+      );
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(5);
+      expect((await service.list()).filter((b) => b.requestedBy === "run_a")).toHaveLength(5);
+    });
+
+    it("caps open proposals over all requesters", async () => {
+      const { service } = await boot();
+      for (const agent of ["a", "b", "c", "d"])
+        for (let n = 0; n < 5; n++) await propose(service, `run_${agent}`);
+      await expect(propose(service, "run_e")).rejects.toThrow(/Too many download proposals/);
+    });
+
+    it("refuses the same set of links while it is pending, in any order", async () => {
+      const { service } = await boot();
+      const urls = [fake.add("x"), fake.add("y")];
+      const first = await service.propose({ urls }, undefined, "run_a");
+      await expect(
+        service.propose({ urls: [...urls].reverse() }, undefined, "run_b"),
+      ).rejects.toThrow(new RegExp(`already proposed \\(batch ${first.id}\\)`));
+      await service.cancelBatch(first.id);
+      await service.propose({ urls }, undefined, "run_b");
+    });
+
+    it("rate-limits a requester that keeps proposing and cancelling", async () => {
+      const { service } = await boot();
+      for (let n = 0; n < 10; n++) {
+        const batch = await propose(service, "run_a");
+        await service.cancelBatch(batch.id);
+      }
+      await expect(propose(service, "run_a")).rejects.toThrow(/too fast/);
+      await propose(service, "run_b");
+    });
+  });
+
   describe("proposals", () => {
     it("never start by themselves: not on create, config change, restart or retry", async () => {
       const { service, config } = await boot();

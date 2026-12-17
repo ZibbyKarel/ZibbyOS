@@ -119,9 +119,22 @@ export const DownloadBatchSchema = z.object({
   approvalId: z.string().min(1).nullable(),
   /** When an undecided proposal is cancelled. */
   expiresAt: IsoDateTimeSchema.nullable(),
+  /**
+   * Who proposed it when it was an agent: a run id, or `chat`. Absent = the operator. Open
+   * proposals are capped per requester (`MAX_OPEN_PROPOSALS_PER_REQUESTER`).
+   */
+  requestedBy: z.string().min(1).max(200).optional(),
   items: z.array(DownloadItemSchema).min(1),
 });
 export type DownloadBatch = z.infer<typeof DownloadBatchSchema>;
+
+/** Undecided proposals one agent (a run, or the chat) may have at a time. */
+export const MAX_OPEN_PROPOSALS_PER_REQUESTER = 5;
+/** Undecided agent proposals over all requesters. */
+export const MAX_OPEN_PROPOSALS = 20;
+/** At most this many proposals per requester within {@link PROPOSAL_WINDOW_MS}, decided or not. */
+export const MAX_PROPOSALS_PER_WINDOW = 10;
+export const PROPOSAL_WINDOW_MS = 10 * 60_000;
 
 /** How long a proposed batch waits for the operator. */
 export const DOWNLOAD_APPROVAL_TTL_MS = 24 * 60 * 60_000;

@@ -71,6 +71,13 @@ and list; no tool starts, approves, resumes or cancels. File names are remote te
 per file inside the untrusted-data envelope. In the chat, `propose_downloads` also drops a `downloads` card
 (`{ kind: "downloads", batchId }`). The `downloads` router is on the self-API's deny list.
 
+**Limits on agent proposals** (`propose_downloads` of the chat and of runs; the operator's own `POST` is exempt). A
+proposal costs up to 50 provider look-ups and an approval, so `DownloadsService.propose(…, agent)` refuses with a clear
+message: more than 5 undecided proposals per requester (a run id, or `chat`; `batch.requestedBy`), more than 20 over all
+requesters, the same set of links as one that is still pending, or more than 10 proposals per requester in 10 minutes.
+Look-ups still running count, so parallel calls cannot slip past. The numbers are constants in
+`libs/contracts/src/downloads/download.schema.ts`; no config or self-API route changes them.
+
 ## States
 
 `proposed` -> `queued` -> `resolving` -> `downloading` -> `done`, plus `waiting` (retries by itself at `wait.until`,

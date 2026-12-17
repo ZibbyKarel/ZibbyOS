@@ -57,7 +57,7 @@ export class DownloadToolsService {
 
   async propose(input: CreateDownloadBatch, requestedBy?: string): Promise<DownloadToolResult> {
     return this.guarded(async () => {
-      const batch = await this.downloads.propose(input, requestedBy);
+      const batch = await this.downloads.propose(input, requestedBy, requestedBy ?? "chat");
       const proposed = batch.items.filter((i) => i.state === "proposed").length;
       const rows = listing("proposed downloads", itemRows(batch));
       if (proposed === 0)
