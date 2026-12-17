@@ -11,6 +11,7 @@ import {
 } from "@nestjs/common";
 import {
   type CreateDownloadBatch,
+  DEFAULT_FINISHED_BATCHES,
   DOWNLOAD_APPROVAL_TTL_MS,
   type DownloadBatch,
   type DownloadItem,
@@ -220,6 +221,19 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   async list(): Promise<DownloadBatch[]> {
     const all = this.running ? [...this.batches.values()] : await this.store.readAll();
     return structuredClone(all).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  /**
+   * What the live views poll: every batch that still has something to decide or do, plus the
+   * newest `finished` ones. The history grows without bound and every progress event re-reads
+   * this, so it must not clone all of it.
+   */
+  async listRecent(finished: number = DEFAULT_FINISHED_BATCHES): Promise<DownloadBatch[]> {
+    const all = this.running ? [...this.batches.values()] : await this.store.readAll();
+    const open = (b: DownloadBatch) => b.items.some((i) => !FINISHED.has(i.state));
+    const byNewest = (a: DownloadBatch, b: DownloadBatch) => b.createdAt.localeCompare(a.createdAt);
+    const done = all.filter((b) => !open(b)).sort(byNewest);
+    return structuredClone([...all.filter(open), ...done.slice(0, finished)]).sort(byNewest);
   }
 
   async get(id: string): Promise<DownloadBatch> {

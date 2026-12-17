@@ -484,7 +484,7 @@ service sign-in in system Chrome and the list re-polls. See `docs/api/connected-
   `DownloadItemRow` (state, progress, actions) are shared by the page and the chat card
   (`DownloadsWidgetCard`). The approval sheet and the approvals chat card show the same proposal
   form, so a `download-batch` is never decided with a bare yes. Provider names and limits come from
-  `GET /api/downloads/providers`. Live updates: the `downloads` SSE scope. API:
+  `GET /api/downloads/providers`. Live updates: the `downloads` SSE scope; each event fetches that one batch and writes it into the list and batch caches (`refreshDownloadBatch`), the list itself holds the open batches and the newest 20 finished. API:
   `docs/api/downloads.md`.
 - **Decided elsewhere.** `DownloadBatchApproval` keys the form by the approval id, so switching approvals
   in the sheet never carries a selection or folder over. A chat card for one batch that sees its

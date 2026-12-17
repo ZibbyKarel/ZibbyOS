@@ -35,6 +35,14 @@ describe("downloads contract", () => {
     expect(ApprovalRunKindSchema.safeParse("download-batch").success).toBe(true);
   });
 
+  it("lists every open batch and a bounded number of finished ones", () => {
+    const { query } = downloadsContract.listBatches;
+    expect(query.parse({})).toEqual({});
+    expect(query.parse({ finished: "5" })).toEqual({ finished: 5 });
+    for (const bad of ["-1", "201", "1.5", "x"])
+      expect(query.safeParse({ finished: bad }).success, bad).toBe(false);
+  });
+
   it("refuses ids that could leave the data folder", () => {
     expect(DownloadIdSchema.safeParse("dl_1_ab").success).toBe(true);
     for (const id of ["..", "a/b", "a.json", ""])

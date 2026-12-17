@@ -10,6 +10,7 @@ import {
   DownloadProviderIdSchema,
   DownloadProviderInfoSchema,
   DownloadSearchHitSchema,
+  ListDownloadBatchesQuerySchema,
 } from "./download.schema";
 
 const c = initContract();
@@ -56,8 +57,10 @@ export const downloadsContract = c.router(
     listBatches: {
       method: "GET",
       path: "/downloads/batches",
+      query: ListDownloadBatchesQuerySchema,
       responses: { 200: z.array(DownloadBatchSchema) },
-      summary: "List download batches, newest first",
+      summary:
+        "List download batches, newest first: every open one (undecided, running or waiting) and the newest finished ones",
     },
     getBatch: {
       method: "GET",

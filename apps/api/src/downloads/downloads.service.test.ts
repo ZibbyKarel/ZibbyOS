@@ -314,6 +314,27 @@ describe("DownloadsService", () => {
     });
   });
 
+  describe("listRecent", () => {
+    it("keeps every open batch and only the newest finished ones", async () => {
+      const { service } = await boot();
+      const finished: string[] = [];
+      for (let n = 0; n < 4; n++) {
+        const batch = await service.propose({ urls: [fake.add(`f${n}`)] });
+        await service.cancelBatch(batch.id);
+        finished.push(batch.id);
+        await new Promise((resolve) => setTimeout(resolve, 3));
+      }
+      const proposal = await service.propose({ urls: [fake.add("open")] });
+      const running = await startAll(service, [fake.add("run", { transfer: "hold" })]);
+      const ids = async (finishedCount?: number) =>
+        (await service.listRecent(finishedCount)).map((b) => b.id);
+      expect(await ids(2)).toEqual([running, proposal.id, finished[3], finished[2]]);
+      expect(await ids(0)).toEqual([running, proposal.id]);
+      expect(await ids()).toHaveLength(6);
+      expect((await service.list()).length).toBe(6);
+    });
+  });
+
   describe("agent proposal limits", () => {
     let seq = 0;
     const propose = (service: DownloadsService, agent: string, id = `f${++seq}`) =>

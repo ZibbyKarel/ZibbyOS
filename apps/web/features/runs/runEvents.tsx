@@ -20,11 +20,8 @@ import { getChannelItemsQueryKey } from "../integrations/queries/useChannelItems
 import { getWorkflowRunQueryKey } from "../workflows/queries/keys";
 import { getScheduledTasksQueryKey } from "../tasks/queries/useScheduledTasksQuery";
 import { getTaskDetailRootKey } from "../tasks/queries/useTaskQuery";
-import {
-  getDownloadBatchQueryKey,
-  getDownloadBatchesQueryKey,
-  getDownloadsRootKey,
-} from "../downloads/queries/keys";
+import { getDownloadsRootKey } from "../downloads/queries/keys";
+import { refreshDownloadBatch } from "../downloads/queries/refreshDownloadBatch";
 import { API_URL } from "../../state/api";
 import { taskRunsRootKey } from "./queries/keys";
 
@@ -225,9 +222,9 @@ export function RunEventsProvider({ children }: { children: ReactNode }) {
         // Today's text summarizes the goals; the server rewrites it only on a real state change.
         void qc.invalidateQueries({ queryKey: getDayOverviewQueryKey() });
       } else if (parsed.scope === "downloads" && parsed.batchId) {
-        // Every state change, and at most once a second while bytes arrive.
-        void qc.invalidateQueries({ queryKey: getDownloadBatchesQueryKey() });
-        void qc.invalidateQueries({ queryKey: getDownloadBatchQueryKey(parsed.batchId) });
+        // Every state change, and at most once a second while bytes arrive: write that one batch
+        // into the caches rather than refetching the list of all of them.
+        void refreshDownloadBatch(qc, parsed.batchId);
       } else if (parsed.scope === "channel-items") {
         // Triage filed/transitioned an inbound item — refresh the inbox and the
         // approvals queue (a Tier-3 reply lands as a pending channel approval).

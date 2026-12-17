@@ -48,7 +48,10 @@ export class DownloadsController {
         }
       },
       getActiveDownloads: async () => ({ status: 200, body: { active: downloads.activeCount() } }),
-      listBatches: async () => ({ status: 200, body: await downloads.list() }),
+      listBatches: async ({ query }) => ({
+        status: 200,
+        body: await downloads.listRecent(query.finished),
+      }),
       getBatch: async ({ params }) => {
         try {
           return { status: 200, body: await downloads.get(params.id) };

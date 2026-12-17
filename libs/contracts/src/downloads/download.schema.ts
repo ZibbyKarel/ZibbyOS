@@ -136,6 +136,15 @@ export const MAX_OPEN_PROPOSALS = 20;
 export const MAX_PROPOSALS_PER_WINDOW = 10;
 export const PROPOSAL_WINDOW_MS = 10 * 60_000;
 
+/** Finished batches `GET /downloads/batches` returns next to every open one, unless it asks for more. */
+export const DEFAULT_FINISHED_BATCHES = 20;
+export const MAX_FINISHED_BATCHES = 200;
+
+export const ListDownloadBatchesQuerySchema = z.object({
+  /** How many finished batches (newest first) to add to the open ones. */
+  finished: z.coerce.number().int().min(0).max(MAX_FINISHED_BATCHES).optional(),
+});
+
 /** How long a proposed batch waits for the operator. */
 export const DOWNLOAD_APPROVAL_TTL_MS = 24 * 60 * 60_000;
 
