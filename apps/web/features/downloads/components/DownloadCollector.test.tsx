@@ -121,6 +121,25 @@ describe("DownloadCollector", () => {
     expect(screen.getByTestId(Id.Problem)).toHaveTextContent("50");
   });
 
+  it("offers the first 50 when more are collected, so one batch can be added at a time", async () => {
+    api.max = 500;
+    api.entries = Array.from({ length: 60 }, (_, i) => entry(`e${i}`));
+    render(<DownloadCollector />);
+    await userEvent.click(screen.getByTestId(Id.SelectFirst));
+    expect(screen.getByTestId(Id.Add)).toBeEnabled();
+    await userEvent.click(screen.getByTestId(Id.Add));
+    const ids = (api.toBatch.mock.calls[0]?.[0] as { body: { ids: string[] } }).body.ids;
+    expect(ids).toHaveLength(50);
+    expect(ids[0]).toBe("e0");
+    expect(ids[49]).toBe("e49");
+  });
+
+  it("does not offer it while one batch holds everything", () => {
+    api.entries = [entry("a")];
+    render(<DownloadCollector />);
+    expect(screen.queryByTestId(Id.SelectFirst)).not.toBeInTheDocument();
+  });
+
   it("shows how full the collector is, and warns once it is full", () => {
     api.entries = [entry("a"), entry("b")];
     const { unmount } = render(<DownloadCollector />);

@@ -32,6 +32,11 @@ export class DownloadCollectorService {
   private chain: Promise<unknown> = Promise.resolve();
   /** Entries being proposed right now, so a second click cannot propose them twice. */
   private readonly proposing = new Set<string>();
+  /**
+   * Entries whose batch was proposed but whose removal from the file failed. They are hidden, cannot be
+   * proposed again, and leave the file with the next successful change.
+   */
+  private readonly proposed = new Set<string>();
 
   constructor(
     private readonly store: DownloadCollectorStore,
@@ -42,7 +47,8 @@ export class DownloadCollectorService {
   ) {}
 
   async list(): Promise<Collector> {
-    return { entries: await this.store.read(), max: MAX_COLLECTOR_ENTRIES };
+    const entries = await this.store.read();
+    return { entries: entries.filter((e) => !this.proposed.has(e.id)), max: MAX_COLLECTOR_ENTRIES };
   }
 
   /**
@@ -55,7 +61,8 @@ export class DownloadCollectorService {
       throw new DownloadConflictError("The clipboard watch is off");
     const queued = new Set(this.downloads.openUrls().flatMap((u) => this.keyOf(u)));
     return this.change(async () => {
-      const entries = await this.store.read();
+      const stored = await this.store.read();
+      const entries = stored.filter((e) => !this.proposed.has(e.id));
       const known = new Set(entries.flatMap((e) => this.keyOf(e.url)));
       for (const u of queued) known.add(u);
       const result: AddClipboardLinksResult = { added: 0, duplicate: 0, unsupported: 0, full: 0 };
@@ -83,9 +90,12 @@ export class DownloadCollectorService {
           result.added++;
         }
       }
-      if (result.added > 0) {
+      if (result.added > 0 || entries.length !== stored.length) {
         await this.store.write(entries);
+        this.proposed.clear();
         this.events.collectorChanged();
+      }
+      if (result.added > 0) {
         this.logger.log(`Collected ${result.added} link(s) from the clipboard`);
       }
       return result;
@@ -111,6 +121,8 @@ export class DownloadCollectorService {
     const wanted = [...new Set(ids)];
     if (wanted.some((id) => this.proposing.has(id)))
       throw new DownloadConflictError("These links are being proposed right now");
+    if (wanted.some((id) => this.proposed.has(id)))
+      throw new DownloadConflictError("These links were already proposed as a batch");
     const all = await this.store.read();
     const picked = wanted.map((id) => all.find((e) => e.id === id));
     if (picked.some((e) => e === undefined))
@@ -123,7 +135,13 @@ export class DownloadCollectorService {
         ...(destination ? { destination } : {}),
       });
       const gone = new Set(wanted);
-      await this.change(() => this.keep((e) => !gone.has(e.id)));
+      try {
+        await this.change(() => this.keep((e) => !gone.has(e.id)));
+      } catch {
+        // The batch exists: failing the call would invite a second proposal of the same links.
+        for (const id of wanted) this.proposed.add(id);
+        this.logger.warn("Proposed a batch but could not remove its links from the collector yet");
+      }
       return batch;
     } finally {
       for (const id of wanted) this.proposing.delete(id);
@@ -131,10 +149,12 @@ export class DownloadCollectorService {
   }
 
   private async keep(predicate: (entry: CollectorEntry) => boolean): Promise<Collector> {
-    const entries = await this.store.read();
+    const stored = await this.store.read();
+    const entries = stored.filter((e) => !this.proposed.has(e.id));
     const kept = entries.filter(predicate);
-    if (kept.length !== entries.length) {
+    if (kept.length !== stored.length) {
       await this.store.write(kept);
+      this.proposed.clear();
       this.events.collectorChanged();
     }
     return { entries: kept, max: MAX_COLLECTOR_ENTRIES };

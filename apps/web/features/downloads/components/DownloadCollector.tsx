@@ -31,6 +31,7 @@ export enum DownloadCollectorTestId {
   Empty = "download-collector-empty",
   Entry = "download-collector-entry",
   SelectAll = "download-collector-select-all",
+  SelectFirst = "download-collector-select-first",
   Destination = "download-collector-destination",
   Add = "download-collector-add",
   Remove = "download-collector-remove",
@@ -164,6 +165,19 @@ export function DownloadCollector() {
                     size="sm"
                   />
                 </span>
+                {entries.length > MAX_BATCH_ITEMS ? (
+                  <Button
+                    data-testid={DownloadCollectorTestId.SelectFirst}
+                    disabled={busy}
+                    intent="ghost"
+                    onClick={() =>
+                      setPicked(new Set(entries.slice(0, MAX_BATCH_ITEMS).map((e) => e.id)))
+                    }
+                    size="sm"
+                  >
+                    {t("selectFirst", { max: MAX_BATCH_ITEMS })}
+                  </Button>
+                ) : null}
                 <Typography size="sm" type="note" variant="tertiary">
                   {t("selected", { count: selected.length })}
                 </Typography>

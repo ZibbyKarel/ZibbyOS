@@ -194,6 +194,28 @@ describe("DownloadCollectorService", () => {
     expect((await service.list()).entries.map((e) => e.url)).toEqual([WS("b")]);
   });
 
+  it("does not propose twice when the batch was proposed but its links could not be removed", async () => {
+    const service = make();
+    await service.ingest([WS("a"), WS("b")]);
+    const [a, b] = (await service.list()).entries;
+    const write = vi
+      .spyOn(DownloadCollectorStore.prototype, "write")
+      .mockRejectedValueOnce(new Error("disk full"));
+    const batch = await service.toBatch({ ids: [a?.id ?? ""] });
+    expect((batch as unknown as DownloadBatch).id).toBe("dl_1");
+    // Hidden at once, and not proposable again, although it is still in the file.
+    expect((await service.list()).entries.map((e) => e.id)).toEqual([b?.id]);
+    await expect(service.toBatch({ ids: [a?.id ?? ""] })).rejects.toBeInstanceOf(
+      DownloadConflictError,
+    );
+    expect(propose).toHaveBeenCalledTimes(1);
+    // The next change cleans the file.
+    await service.remove([b?.id ?? ""]);
+    write.mockRestore();
+    expect(JSON.parse(readFileSync(path.join(dir, "collector.json"), "utf8")).entries).toEqual([]);
+    expect((await service.list()).entries).toEqual([]);
+  });
+
   it("keeps the links when the proposal fails or an id is unknown", async () => {
     const service = make();
     await service.ingest([WS("a")]);

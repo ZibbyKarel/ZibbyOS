@@ -6601,6 +6601,7 @@
       "hint": "Odkazy podporovaných služeb, které zkopíruješ v aplikaci ZibbyOS, tu čekají, dokud je nepřidáš do stahování. Nic dalšího ze schránky se neukládá.",
       "empty": "Zkopíruj odkaz podporované služby a objeví se tady.",
       "selectAll": "Vybrat vše ({count})",
+      "selectFirst": "Vybrat prvních {max}",
       "selected": "Vybráno {count}",
       "capturedAt": "zkopírováno {time}",
       "destination": "Cílová složka (nepovinné)",

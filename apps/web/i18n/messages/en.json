@@ -6601,6 +6601,7 @@
       "hint": "Links of supported services that you copy in the ZibbyOS desktop app wait here until you add them to downloads. Nothing else from the clipboard is kept.",
       "empty": "Copy a link of a supported service and it lands here.",
       "selectAll": "Select all ({count})",
+      "selectFirst": "Select first {max}",
       "selected": "{count} selected",
       "capturedAt": "copied {time}",
       "destination": "Destination folder (optional)",
