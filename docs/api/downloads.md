@@ -98,35 +98,51 @@ collector** and waits there until the operator adds the collected links to downl
   downloads): the list is what the operator copied. 401 without it.
 - `POST /api/downloads/collector/clipboard` `{ urls }` (at most 50) -> `{ added, duplicate, unsupported, full }`: only
   the desktop app calls it, with the desktop credential below. 409 while the watch is off or on a secondary instance.
-- `POST /api/downloads/collector/remove` `{ ids }`, `POST /api/downloads/collector/clear`: operator token.
+- `POST /api/downloads/collector/remove` `{ ids }`, `POST /api/downloads/collector/clear`: operator token, 409 on a
+  secondary instance (reads work there, like the other downloads reads).
 - `POST /api/downloads/collector/batch` `{ ids, title?, destination? }` (at most 50 ids) -> 201 batch: the operator's own
   `DownloadsService.propose` flow, exactly like `POST /api/downloads/batches` (a proposal and a `download-batch`
-  approval; nothing starts, no agent limits apply), then the links leave the collector. They stay if the proposal fails.
+  approval; nothing starts, no agent limits apply), then the links leave the collector. They stay if the proposal fails. If the proposal succeeds but the links cannot be
+  removed from the file, the call still succeeds: those entries are hidden, cannot be proposed again, and leave the file
+  with the next change (nothing is proposed twice).
   404 = an id is no longer collected, 409 = the same links are being proposed right now, 422 = like `createBatch`.
 - `GET /api/events` carries `{ scope: "downloads", collector: true }` when the collector changes (a signal without
-  content; the web refetches the list).
+  content; the web refetches the list). It does reveal the **timing** of a copied supported link to every holder of the
+  instance token (no link, no count of content), which is the same audience that can already read the other
+  `downloads` events.
 
 **What is collected.** Each link must be `https`, carry no user name or password, be at most 2048 characters and be
 matched by some provider's `matches()`: the provider registry decides, never a list of sites, so a new provider is picked
 up by adding it to `providers/index.ts` (it must also declare `linkHosts`, see below). Entries are
-`{ id, url, providerId, capturedAt, source: "clipboard" }`. A link is a duplicate when its normalized form (host without
-`www.`, no trailing slash, query and fragment kept) is already collected or belongs to an item that is not finished
-(proposed, queued, running, waiting, paused, needs-operator). At 500 entries new links are **refused** (`full`), nothing
-collected is dropped. The API answers with counts, never with the refused text, and never logs a link.
+`{ id, url, providerId, capturedAt, source: "clipboard" }`. A link is a duplicate when it names the same file as one already collected or as an item that is not finished
+(proposed, queued, running, waiting, paused, needs-operator): compared as `providerId:key` with the provider's optional
+`canonicalKey(url)` (Webshare: the file ident, from `/file/<ident>` or `#/file/<ident>`, any slug, `www.`; FastShare: the
+numeric or hex file id on `.cloud`, `.live` or `.cz`), else by the normalized URL (host without `www.`, no trailing slash,
+query and fragment kept). At 500 entries new links are **refused** (`full`), nothing collected is dropped: the desktop
+does not mark that clipboard text as handled but asks again after 30 s, doubling up to 10 min, until the text changes or
+room appears, and the page shows `n / max` with a warning. `collector.json` is read entry by entry (an invalid entry is
+skipped); an unparsable file is renamed to `collector.json.bad-<timestamp>` before the next write, a partly invalid one is
+copied there, and a read error other than a missing file fails the call instead of reading as empty (so it is never
+overwritten). The API answers with counts, never with the refused text, and never logs a link.
 
 **Where the clipboard is read: the desktop app only** (`apps/desktop/src/clipboardWatch.ts`, Electron
 `clipboard.readText()`), because the web cannot read the clipboard in the background. Local mode only: remote mode has
 no API of its own to hand links to, and nothing is sent to a remote instance.
 
-- Once a second, and only while the setting is on (the desktop re-reads it from `GET /api/system/config` every 10 s). While
-  it is off the clipboard is not read at all.
+- Once a second, and only while the setting is on (the desktop re-reads it from `GET /api/system/config` every 10 s, and
+  at once when the web saves the config (`PUT /api/system/config` on the app's session) or an app window gets focus). A
+  change made by another client (a second browser, the API directly) is seen after at most 10 s, the remaining lag.
+  While it is off the clipboard is not read at all.
 - Only when the text changed, compared by SHA-256: the previous text is never kept. What was on the clipboard when the
   watch came on is not collected.
 - **Privacy: text that is not a supported link never leaves the desktop process.** The desktop gets each provider's
-  `linkHosts` from `GET /api/downloads/providers` and extracts only the `https` links whose host is one of them (at most 50
-  per paste, text over 100 000 characters is not looked at); everything else is dropped on the spot and is not stored,
+  `linkHosts` from `GET /api/downloads/providers` and finds every `https://` link in the text (plain, Markdown `[x](link)`, `<a href>`, after a label such as `text:link`;
+  trailing punctuation, quotes, `*` and an unbalanced closing bracket are trimmed, a balanced pair like `Film_(2020).mkv`
+  stays) and keeps only those whose host is one of them (at most 50 per paste, text over 100 000 characters is not
+  looked at). The API receives a list, it does no extraction of its own; everything else is dropped on the spot and is not stored,
   sent or logged. The API's providers still decide what is really supported. A failed send is tried again on the next
-  poll, three times at most per text.
+  poll, three times at most per clipboard text (the count restarts with every new text). A clipboard that cannot be read is
+  skipped silently at that poll (no error text is logged, it may quote the clipboard).
 - Tests use a mocked clipboard (`readText`), never the system one.
 
 **Who may add: the desktop's own credential.** The operator token is not the desktop's (it never sees it), and the
@@ -143,7 +159,7 @@ second credential, `x-zibby-clipboard-token`, that only the desktop process hold
    headless, remote) has no hash and the route answers 401 to everyone.
 
 Together with the instance token the global guard already demands, a clipboard add needs both. A refused add is logged
-(without content). Agents cannot reach the collector any other way either: the `downloadCollector` router is on the
+(without content, at most once a minute). Agents cannot reach the collector any other way either: the `downloadCollector` router is on the
 self-API deny list (`DENIED_ROUTERS`, which also fails the build of any allowlist naming it), no chat or run MCP tool
 touches it, every other route needs the operator token, and `<data>/download-collector` is one of `storedSecretDirs()`:
 the sandbox denies agents **reading and writing** it (the links stay private, and nothing can be injected by file). The
