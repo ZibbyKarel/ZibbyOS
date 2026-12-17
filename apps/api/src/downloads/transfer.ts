@@ -3,9 +3,13 @@ import { type FileHandle, lstat, open, realpath, rename, rm, stat, statfs } from
 import path from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { Logger } from "@nestjs/common";
 import { assertWritableFile, numberedName, prepareFolder } from "./destination";
 import { DownloadError } from "./download-error";
 import { type DownloadHttp, type TransportResponse, toNetworkError } from "./download-http";
+import { type Quarantine, quarantineFile } from "./quarantine";
+
+const logger = new Logger("DownloadTransfer");
 
 /**
  * The server did not continue a partial file. The part is gone, so the next attempt (it needs a
@@ -45,6 +49,8 @@ export interface TransferOptions {
   /** Partial file this item already owns. */
   partPath: string | null;
   freeBytes: FreeBytes;
+  /** Marks the finished file as downloaded from the internet; failing to do so is only logged. */
+  quarantine?: Quarantine;
   /** Bytes other running transfers still have to write. */
   reservedBytes: number;
   signal: AbortSignal;
@@ -237,6 +243,9 @@ async function publish(partPath: string, o: TransferOptions): Promise<string> {
       await rm(target, { force: true });
       throw error;
     }
+    await (o.quarantine ?? quarantineFile)(target).catch((error: unknown) =>
+      logger.warn(`Could not mark ${path.basename(target)} as downloaded: ${String(error)}`),
+    );
     return target;
   }
   throw new DownloadError("write-failed", "no free file name found", false);
