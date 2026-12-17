@@ -39,5 +39,13 @@ export function DownloadBatchApproval({ batchId, onDecided }: DownloadBatchAppro
         </Typography>
       </Container>
     );
-  return <DownloadProposalForm batch={batch} onDecided={onDecided} providers={providers} />;
+  // Keyed so that switching to another approval starts with its own selection and folder.
+  return (
+    <DownloadProposalForm
+      batch={batch}
+      key={batch.approvalId ?? batch.id}
+      onDecided={onDecided}
+      providers={providers}
+    />
+  );
 }
