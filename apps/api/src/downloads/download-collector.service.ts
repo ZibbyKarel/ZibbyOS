@@ -53,10 +53,10 @@ export class DownloadCollectorService {
   async ingest(urls: readonly string[]): Promise<AddClipboardLinksResult> {
     if (!this.config.current().downloadClipboardWatch)
       throw new DownloadConflictError("The clipboard watch is off");
-    const queued = new Set(this.downloads.openUrls().flatMap((u) => this.normalized(u)));
+    const queued = new Set(this.downloads.openUrls().flatMap((u) => this.keyOf(u)));
     return this.change(async () => {
       const entries = await this.store.read();
-      const known = new Set(entries.flatMap((e) => this.normalized(e.url)));
+      const known = new Set(entries.flatMap((e) => this.keyOf(e.url)));
       for (const u of queued) known.add(u);
       const result: AddClipboardLinksResult = { added: 0, duplicate: 0, unsupported: 0, full: 0 };
       const now = new Date().toISOString();
@@ -66,7 +66,7 @@ export class DownloadCollectorService {
           result.unsupported++;
           continue;
         }
-        const key = normalizeLinkUrl(link.url);
+        const key = this.keyOf(link.url)[0] ?? link.url;
         if (known.has(key)) {
           result.duplicate++;
         } else if (entries.length >= MAX_COLLECTOR_ENTRIES) {
@@ -158,9 +158,16 @@ export class DownloadCollectorService {
     return provider ? { url: url.href, provider } : null;
   }
 
-  private normalized(raw: string): string[] {
+  /**
+   * What makes two links "the same": `providerId:key` when the provider can name the file (any host variant,
+   * slug or fragment spelling), else the normalised URL. Empty for text that is not a URL.
+   */
+  private keyOf(raw: string): string[] {
     try {
-      return [normalizeLinkUrl(raw)];
+      const url = new URL(raw);
+      const provider = this.providers.find((p) => p.matches(url));
+      const key = provider?.canonicalKey?.(url);
+      return [provider && key ? `${provider.id}:${key}` : normalizeLinkUrl(raw)];
     } catch {
       return [];
     }

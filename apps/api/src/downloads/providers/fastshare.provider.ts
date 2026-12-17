@@ -85,6 +85,12 @@ export class FastshareProvider implements DownloadProvider {
     return fastshareFile(url) !== null;
   }
 
+  /** The file id: the number, or the long hex id (lower case). The slug and the domain do not matter. */
+  canonicalKey(url: URL): string | null {
+    if (fastshareFile(url) === null) return null;
+    return url.pathname.split("/")[1]?.toLowerCase() ?? null;
+  }
+
   async probe(url: string, signal?: AbortSignal): Promise<ProbeResult> {
     const file = await this.filePage(url, new CookieJar(), signal);
     // The page shows no size; it is known only once the transfer starts.

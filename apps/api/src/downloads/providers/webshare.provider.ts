@@ -87,6 +87,10 @@ export class WebshareProvider implements DownloadProvider {
     return webshareIdent(url) !== null;
   }
 
+  canonicalKey(url: URL): string | null {
+    return webshareIdent(url);
+  }
+
   async probe(url: string, signal?: AbortSignal): Promise<ProbeResult> {
     const reply = await this.call("file_info", { ident: this.ident(url) }, signal);
     const code = childText(reply, "code");

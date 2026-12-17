@@ -68,6 +68,12 @@ export interface DownloadProvider {
    */
   readonly linkHosts: readonly string[];
   matches(url: URL): boolean;
+  /**
+   * What identifies the file a matching link points to, whatever the host variant, slug or spelling
+   * (Webshare's file ident, FastShare's file id), or `null` when the link has none. The link collector and the
+   * "already in the queue" check compare `providerId:key`; absent = they compare the normalised URL.
+   */
+  canonicalKey?(url: URL): string | null;
   probe(url: string, signal?: AbortSignal): Promise<ProbeResult>;
   /** A fresh transfer link; called once per attempt. */
   resolve(url: string, account?: ProviderAccount, signal?: AbortSignal): Promise<ResolveResult>;

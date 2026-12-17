@@ -88,6 +88,32 @@ describe("DownloadCollectorService", () => {
     expect((await service.list()).entries).toHaveLength(2);
   });
 
+  it("treats links to the same file as duplicates: slug, fragment form, host variant", async () => {
+    const service = make();
+    const result = await service.ingest([
+      "https://webshare.cz/#/file/Ab12/name-a",
+      "https://webshare.cz/#/file/Ab12/name-b",
+      "https://webshare.cz/file/Ab12/",
+      "https://www.webshare.cz/file/Ab12",
+      "https://webshare.cz/file/ab12/name",
+      "https://fastshare.cloud/35/a.tgz",
+      "https://www.fastshare.cz/35/other-name",
+      "https://fastshare.live/35/",
+      "https://fastshare.cloud/36/a.tgz",
+      `https://fastshare.cloud/${"a1".repeat(16)}`,
+      `https://fastshare.cz/${"a1".repeat(16)}/`,
+    ]);
+    expect(result).toEqual({ added: 5, duplicate: 6, unsupported: 0, full: 0 });
+  });
+
+  it("compares the queue by the same key, so another spelling of a queued file is skipped", async () => {
+    queued = ["https://webshare.cz/#/file/q1/one", "https://fastshare.cz/9/x"];
+    const service = make();
+    expect(
+      await service.ingest(["https://webshare.cz/file/q1/two", "https://fastshare.cloud/9/y"]),
+    ).toMatchObject({ added: 0, duplicate: 2 });
+  });
+
   it("skips a link that is already waiting or running in the download queue", async () => {
     queued = [WS("busy")];
     const service = make();
