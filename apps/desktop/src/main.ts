@@ -5,6 +5,7 @@ import {
   BrowserWindow,
   Menu,
   app,
+  clipboard,
   dialog,
   ipcMain,
   nativeTheme,
@@ -20,6 +21,13 @@ import {
   WEB_HEALTH_URL,
   WEB_PORT,
 } from "./config";
+import {
+  createClipboardSecret,
+  createClipboardWatcher,
+  fetchWatchSettings,
+  sendClipboardLinks,
+  startClipboardWatch,
+} from "./clipboardWatch";
 import { guardCanvasFrames } from "./canvasFrames";
 import { routeExternalLinks } from "./externalLinks";
 import { attachFindBar } from "./findBar";
@@ -71,6 +79,13 @@ let webChild: ChildProcess | undefined;
 let mainWindow: BrowserWindow | undefined;
 let splashWindow: BrowserWindow | undefined;
 let findInWindow: ((command: FindCommand) => void) | undefined;
+/**
+ * The secret only this process knows: the link collector accepts clipboard links only with it. The API gets
+ * just the hash, in its environment; the secret never leaves this process except in the header of the
+ * clipboard calls to the local API.
+ */
+const clipboardSecret = createClipboardSecret();
+
 let quitting = false;
 
 const WEB_ORIGIN = `http://localhost:${WEB_PORT}`;
@@ -237,6 +252,7 @@ async function bootstrap(): Promise<void> {
     CANVAS_PORT: String(CANVAS_PORT),
     CORS_ORIGIN: `http://localhost:${WEB_PORT}`,
     ZIBBY_ROLE: "primary",
+    ZIBBY_CLIPBOARD_INGEST_HASH: clipboardSecret.hash,
     // Dev reads this from apps/api/.env (cwd-relative, absent in the bundle). The
     // app always runs real agents; without it workflows fall back to demo stages.
     AGENT_RUNNER_MODE: "claude",
@@ -308,6 +324,25 @@ async function bootstrap(): Promise<void> {
     instanceToken: token ?? undefined,
     publish: publishUpdateState,
   });
+  if (token) startLocalClipboardWatch(token);
+}
+
+let stopClipboardWatch: (() => void) | undefined;
+
+/**
+ * The link collector's clipboard watch, local mode only (it needs this machine's API, which this app started,
+ * and the secret above). It reads the clipboard only while Settings → Runtime has the watch on, and sends
+ * the API nothing but links of supported services.
+ */
+function startLocalClipboardWatch(instanceToken: string): void {
+  if (stopClipboardWatch) return;
+  stopClipboardWatch = startClipboardWatch(
+    createClipboardWatcher({
+      readText: () => clipboard.readText(),
+      settings: () => fetchWatchSettings(API_BASE_URL, instanceToken),
+      send: (urls) => sendClipboardLinks(API_BASE_URL, instanceToken, clipboardSecret.secret, urls),
+    }),
+  );
 }
 
 /**
@@ -652,6 +687,7 @@ app.on("before-quit", (event) => {
   quitting = true;
   event.preventDefault();
   clearInterval(sleepTimer);
+  stopClipboardWatch?.();
   sleepBlocker?.dispose();
   void flushWebBeforeQuit()
     .then(() =>

@@ -1,0 +1,201 @@
+import { createHash, randomBytes } from "node:crypto";
+import { INSTANCE_HEADER } from "./instanceToken";
+
+// Duplicate of CLIPBOARD_INGEST_HEADER in libs/contracts/src/downloads/download-collector.contract.ts
+// (Electron main imports no workspace libs).
+export const CLIPBOARD_HEADER = "x-zibby-clipboard-token";
+
+/** Most links one clipboard text may add (the API's limit). */
+export const MAX_LINKS_PER_PASTE = 50;
+/** Longer links are not download links. */
+const MAX_LINK_LENGTH = 2048;
+/** A clipboard text longer than this is not a list of links: it is not even looked at. */
+const MAX_TEXT_LENGTH = 100_000;
+const POLL_MS = 1_000;
+const SETTINGS_TTL_MS = 10_000;
+/** A text the API keeps refusing is dropped after this many tries. */
+const MAX_SEND_FAILURES = 3;
+const FETCH_TIMEOUT_MS = 5_000;
+
+/**
+ * A fresh secret for this launch and its SHA-256. The API is started with only the hash
+ * (`ZIBBY_CLIPBOARD_INGEST_HASH`); the secret stays in this process, so nothing an agent can read has it.
+ */
+export function createClipboardSecret(): { secret: string; hash: string } {
+  const secret = randomBytes(32).toString("hex");
+  return { secret, hash: createHash("sha256").update(secret).digest("hex") };
+}
+
+/**
+ * The https links in `text` whose host is one of `hosts` (the hosts of the supported download services),
+ * one per line or whitespace separated, at most {@link MAX_LINKS_PER_PASTE}. Everything else in the text is
+ * dropped here and goes nowhere; the API's providers still decide what is really a supported link.
+ */
+export function extractSupportedLinks(text: string, hosts: readonly string[]): string[] {
+  if (text.length > MAX_TEXT_LENGTH || hosts.length === 0) return [];
+  const allowed = new Set(hosts.map((h) => h.toLowerCase()));
+  const links = new Set<string>();
+  for (const raw of text.split(/\s+/)) {
+    // Prose wraps links in brackets, quotes and trailing punctuation.
+    const token = raw.replace(/^[<([{"'`]+/, "").replace(/[>)\]}"'`.,;:!?]+$/, "");
+    if (token.length > MAX_LINK_LENGTH || !/^https:\/\//i.test(token)) continue;
+    let url: URL;
+    try {
+      url = new URL(token);
+    } catch {
+      continue;
+    }
+    if (url.protocol !== "https:" || url.username || url.password) continue;
+    if (!allowed.has(url.hostname.toLowerCase())) continue;
+    links.add(url.href);
+    if (links.size >= MAX_LINKS_PER_PASTE) break;
+  }
+  return [...links];
+}
+
+export interface WatchSettings {
+  enabled: boolean;
+  /** Hosts of the supported download services; empty while the watch is off. */
+  hosts: readonly string[];
+}
+
+export interface ClipboardWatchDeps {
+  /** Electron's `clipboard.readText`. */
+  readText: () => string;
+  settings: () => Promise<WatchSettings>;
+  /** Hand supported links to the API; rejects when it did not take them. */
+  send: (urls: string[]) => Promise<void>;
+  now?: () => number;
+  settingsTtlMs?: number;
+}
+
+export interface ClipboardWatcher {
+  /** One look at the clipboard. Polls never overlap: a poll during another one does nothing. */
+  poll(): Promise<void>;
+}
+
+const digest = (text: string) => createHash("sha256").update(text).digest("hex");
+
+/**
+ * Watches the clipboard for links of supported services. The clipboard is read only while the setting is on;
+ * what was on it when the watch came on is not collected; the previous text is kept only as a hash, and text
+ * with no supported link is dropped on the spot: nothing but the links themselves is ever sent.
+ */
+export function createClipboardWatcher(deps: ClipboardWatchDeps): ClipboardWatcher {
+  const now = deps.now ?? Date.now;
+  const ttl = deps.settingsTtlMs ?? SETTINGS_TTL_MS;
+  let settings: WatchSettings = { enabled: false, hosts: [] };
+  let fetchedAt = Number.NEGATIVE_INFINITY;
+  let primed = false;
+  let lastHash = "";
+  let failures = 0;
+  let busy = false;
+
+  async function refresh(): Promise<void> {
+    if (now() - fetchedAt < ttl) return;
+    try {
+      settings = await deps.settings();
+      fetchedAt = now();
+    } catch {
+      // Keep the last known setting and ask again at the next poll.
+    }
+  }
+
+  async function look(): Promise<void> {
+    await refresh();
+    if (!settings.enabled) {
+      primed = false;
+      return;
+    }
+    const text = deps.readText();
+    const hash = text.length > MAX_TEXT_LENGTH ? "oversize" : digest(text);
+    if (!primed) {
+      primed = true;
+      lastHash = hash;
+      return;
+    }
+    if (hash === lastHash) return;
+    const urls = extractSupportedLinks(text, settings.hosts);
+    if (urls.length > 0) {
+      try {
+        await deps.send(urls);
+      } catch {
+        if (++failures < MAX_SEND_FAILURES) return;
+      }
+    }
+    failures = 0;
+    lastHash = hash;
+  }
+
+  return {
+    async poll() {
+      if (busy) return;
+      busy = true;
+      try {
+        await look();
+      } finally {
+        busy = false;
+      }
+    },
+  };
+}
+
+async function getJson(url: string, instanceToken: string): Promise<unknown> {
+  const res = await fetch(url, {
+    headers: { [INSTANCE_HEADER]: instanceToken },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+  return res.json();
+}
+
+/**
+ * Whether the operator turned the watch on (`GET /api/system/config`) and, if so, the hosts of the supported
+ * services (`GET /api/downloads/providers`): the desktop forwards no link of any other site.
+ */
+export async function fetchWatchSettings(
+  apiBaseUrl: string,
+  instanceToken: string,
+): Promise<WatchSettings> {
+  const config = (await getJson(`${apiBaseUrl}/api/system/config`, instanceToken)) as {
+    downloadClipboardWatch?: unknown;
+  } | null;
+  if (config?.downloadClipboardWatch !== true) return { enabled: false, hosts: [] };
+  const providers = await getJson(`${apiBaseUrl}/api/downloads/providers`, instanceToken);
+  const hosts = Array.isArray(providers)
+    ? providers.flatMap((p: { linkHosts?: unknown } | null) =>
+        Array.isArray(p?.linkHosts)
+          ? p.linkHosts.filter((h): h is string => typeof h === "string")
+          : [],
+      )
+    : [];
+  return { enabled: true, hosts: [...new Set(hosts)] };
+}
+
+/** Hand supported links to the link collector, with the instance token and this launch's secret. */
+export async function sendClipboardLinks(
+  apiBaseUrl: string,
+  instanceToken: string,
+  secret: string,
+  urls: string[],
+): Promise<void> {
+  const res = await fetch(`${apiBaseUrl}/api/downloads/collector/clipboard`, {
+    method: "POST",
+    headers: {
+      [INSTANCE_HEADER]: instanceToken,
+      [CLIPBOARD_HEADER]: secret,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ urls }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`clipboard add refused: HTTP ${res.status}`);
+}
+
+/** Poll the clipboard once a second; returns what stops it. */
+export function startClipboardWatch(watcher: ClipboardWatcher): () => void {
+  void watcher.poll();
+  const timer = setInterval(() => void watcher.poll(), POLL_MS);
+  timer.unref();
+  return () => clearInterval(timer);
+}
