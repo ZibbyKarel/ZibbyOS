@@ -3,6 +3,7 @@ import type { DownloadSearchHit } from "@zibby/contracts";
 import { AccountError } from "../accounts/account-error";
 import { DownloadError } from "../download-error";
 import type { DownloadHttp } from "../download-http";
+import { capRemoteName } from "../remote-name";
 import { md5Crypt } from "../md5-crypt";
 import { type XmlNode, childText, parseXml } from "../xml";
 import type {
@@ -92,7 +93,7 @@ export class WebshareProvider implements DownloadProvider {
     if (childText(reply, "password") === "1") return this.passwordProtected();
     const size = parseSize(childText(reply, "size"));
     if (size === null) return failed("provider-error", "the provider sent no valid size", true);
-    return { kind: "file", name: childText(reply, "name") ?? "", size };
+    return { kind: "file", name: capRemoteName(childText(reply, "name") ?? ""), size };
   }
 
   async resolve(
@@ -157,7 +158,7 @@ export class WebshareProvider implements DownloadProvider {
         return [
           {
             url: `https://webshare.cz/file/${ident}/`,
-            name: childText(file, "name") ?? "",
+            name: capRemoteName(childText(file, "name") ?? ""),
             size: parseSize(childText(file, "size")),
             passwordProtected: childText(file, "password") === "1",
           },

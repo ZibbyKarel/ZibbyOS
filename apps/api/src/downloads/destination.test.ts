@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { numberedName, prepareFolder, resolveFolder, sanitizeFileName } from "./destination";
+import { capRemoteName } from "./remote-name";
 
 describe("sanitizeFileName", () => {
   it.each([
@@ -25,6 +26,21 @@ describe("sanitizeFileName", () => {
     const name = sanitizeFileName(`${"ž".repeat(400)}.mkv`);
     expect(Buffer.byteLength(name)).toBeLessThanOrEqual(200);
     expect(name).toMatch(/^ž+\.mkv$/);
+  });
+
+  it("handles a 2 MB pathological name in linear time", () => {
+    const started = performance.now();
+    expect(sanitizeFileName(`x${". ".repeat(1_000_000)}x`)).toMatch(/^x/);
+    expect(sanitizeFileName(`${" ".repeat(2_000_000)}x`)).toBe("download");
+    expect(sanitizeFileName(`x${".".repeat(2_000_000)}`)).toBe("x");
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it("caps a remote name at 255 bytes and keeps the extension", () => {
+    const capped = capRemoteName(`${"ž".repeat(5000)}.mkv`);
+    expect(Buffer.byteLength(capped)).toBeLessThanOrEqual(255);
+    expect(capped).toMatch(/^ž+\.mkv$/);
+    expect(capRemoteName("a.mkv")).toBe("a.mkv");
   });
 
   it("numbers names before the extension", () => {

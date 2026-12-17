@@ -3,6 +3,7 @@ import path from "node:path";
 import { protectedDirs } from "../chat/chat-gate.service";
 import { fileDenial } from "../files/chat-files.service";
 import { DownloadError } from "./download-error";
+import { capRemoteName, cutBytes } from "./remote-name";
 
 /** Room left for a ` (123)` suffix and `.part` under the usual 255-byte name limit. */
 const MAX_NAME_BYTES = 200;
@@ -10,27 +11,27 @@ const MAX_EXT_BYTES = 20;
 
 const denied = (why: string) => new DownloadError("destination-denied", why, false);
 
-function cutBytes(text: string, max: number): string {
-  let out = "";
-  let size = 0;
-  for (const char of text) {
-    size += Buffer.byteLength(char);
-    if (size > max) break;
-    out += char;
-  }
-  return out;
+/** Strip leading and trailing dots and whitespace in one pass each (a regex here is quadratic). */
+function trimDotsAndSpaces(text: string): string {
+  const isJunk = (char: string | undefined) =>
+    char === "." || (char !== undefined && /\s/.test(char));
+  let start = 0;
+  let end = text.length;
+  while (start < end && isJunk(text[start])) start++;
+  while (end > start && isJunk(text[end - 1])) end--;
+  return text.slice(start, end);
 }
 
 /** Turn a remote file name into one safe, visible path segment. Never empty. */
 export function sanitizeFileName(remote: string): string {
-  const clean = remote
+  const collapsed = capRemoteName(remote)
     .normalize("NFC")
     // Control, zero-width and bidi-override characters (they can fake an extension).
     .replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, "")
     .replace(/[/\\:*?"<>|]/g, "_")
     .replace(/\.{2,}/g, ".")
-    .replace(/\s+/g, " ")
-    .replace(/^[.\s]+|[.\s]+$/g, "");
+    .replace(/\s+/g, " ");
+  const clean = trimDotsAndSpaces(collapsed);
   const ext = path.extname(clean);
   if (Buffer.byteLength(ext) > MAX_EXT_BYTES) return cutBytes(clean, MAX_NAME_BYTES);
   const base = cutBytes(clean.slice(0, clean.length - ext.length), MAX_NAME_BYTES - MAX_EXT_BYTES);

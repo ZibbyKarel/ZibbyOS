@@ -2,6 +2,7 @@ import type { DownloadSearchHit } from "@zibby/contracts";
 import { CookieJar } from "../cookie-jar";
 import { DownloadError } from "../download-error";
 import type { DownloadHttp, PageResponse } from "../download-http";
+import { capRemoteName } from "../remote-name";
 import { type HtmlTag, scanTags } from "../html";
 import type {
   DownloadProvider,
@@ -155,7 +156,7 @@ export class FastshareProvider implements DownloadProvider {
     const heading = tags.find(
       (t) => t.name === "h1" && (t.attrs.class ?? "").split(/\s+/).includes("video_title"),
     );
-    const name = heading?.attrs.title?.trim();
+    const name = capRemoteName(heading?.attrs.title?.trim() ?? "");
     const action = freeAction(tags, file.id);
     if (!name) return changed("the file page has no name");
     if (!action) return changed("the file page has no free download");
@@ -255,7 +256,7 @@ function searchHits(tags: HtmlTag[]): DownloadSearchHit[] {
       current.size ??= parseRoundedSize(tag.text);
     } else if (current && tag.name === "a" && tag.attrs.href === current.url && tag.text) {
       // The site drops the dot before the extension; the file page has the real name.
-      current.name ||= tag.text;
+      current.name ||= capRemoteName(tag.text);
     }
   }
   return hits.filter((h) => h.name !== "");

@@ -301,8 +301,10 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const first = (items[0] as DownloadItem).name;
     const batch: DownloadBatch = {
       id: collisionResistantId("dl"),
-      title:
-        input.title ?? (items.length === 1 ? first : `${first} +${items.length - 1}`).slice(0, 200),
+      title: (input.title ?? (items.length === 1 ? first : `${first} +${items.length - 1}`)).slice(
+        0,
+        200,
+      ),
       destination,
       createdAt: iso(Date.now()),
       startedAt: null,
