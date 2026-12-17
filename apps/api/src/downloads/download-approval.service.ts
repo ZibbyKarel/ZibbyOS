@@ -105,6 +105,8 @@ export class DownloadApprovalService
   private readonly logger = new Logger(DownloadApprovalService.name);
   private timer: NodeJS.Timeout | undefined;
   private unsubscribe: () => void = () => undefined;
+  /** Writes started by an end-of-batch record; shutdown waits for them so none lands after teardown. */
+  private readonly pending = new Set<Promise<unknown>>();
 
   constructor(
     private readonly downloads: DownloadsService,
@@ -139,24 +141,36 @@ export class DownloadApprovalService
     await this.expireOverdue();
   }
 
-  onModuleDestroy(): void {
+  async onModuleDestroy(): Promise<void> {
     this.unsubscribe();
     clearTimeout(this.timer);
+    while (this.pending.size > 0) await Promise.allSettled([...this.pending]);
+  }
+
+  private track(work: Promise<unknown>): void {
+    const tracked: Promise<unknown> = work
+      .catch((error: unknown) =>
+        this.logger.error(`Download batch record failed: ${String(error)}`),
+      )
+      .finally(() => this.pending.delete(tracked));
+    this.pending.add(tracked);
   }
 
   // --- end of a batch ---
 
   private recordEnd(batchId: string): void {
-    this.downloads
-      .claimEnd(batchId)
-      .then((batch) => {
-        if (batch) this.recordEndOf(batch);
-      })
-      .catch((error: unknown) =>
-        this.logger.error(
-          `Could not record the end of download batch ${batchId}: ${String(error)}`,
+    this.track(
+      this.downloads
+        .claimEnd(batchId)
+        .then((batch) => {
+          if (batch) this.recordEndOf(batch);
+        })
+        .catch((error: unknown) =>
+          this.logger.error(
+            `Could not record the end of download batch ${batchId}: ${String(error)}`,
+          ),
         ),
-      );
+    );
   }
 
   /**
@@ -306,12 +320,16 @@ export class DownloadApprovalService
     summaryParams: Record<string, string | number>,
     action = "downloads.start",
   ): void {
-    void this.activity.record({
-      kind: "download-batch",
-      summary,
-      summaryKey,
-      summaryParams,
-      refs: { runRef: batchId, action, status },
-    });
+    this.track(
+      Promise.resolve(
+        this.activity.record({
+          kind: "download-batch",
+          summary,
+          summaryKey,
+          summaryParams,
+          refs: { runRef: batchId, action, status },
+        }),
+      ),
+    );
   }
 }

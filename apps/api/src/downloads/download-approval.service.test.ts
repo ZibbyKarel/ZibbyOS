@@ -66,7 +66,7 @@ describe("download-batch approval", () => {
     downloads.onApplicationBootstrap();
     await runner.onApplicationBootstrap();
     const stop = async () => {
-      runner.onModuleDestroy();
+      await runner.onModuleDestroy();
       await downloads.onModuleDestroy();
     };
     stops.push(stop);
