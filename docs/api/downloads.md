@@ -98,6 +98,9 @@ running transfers finish, and the queue continues after the resume.
 - "No free slot" holds back the whole provider. If one of our transfers is running, the next try comes when one ends
   (at the latest after 300 s); otherwise another program on the same IP holds the slots and the waits are 30, 60, 120,
   then 300 s.
+- An item that keeps waiting for its link (busy provider, evening peak, no free slot) fails after 24 h in total
+  (`DownloadsOptions.maxWaitMs`, counted from its first wait since the last start, retry or restart), with
+  `still not available after waiting 24 h`.
 - A retryable failure is retried after 10, 30 and 60 s, each time with a fresh link, then the item fails.
 - Only the primary instance runs the queue and accepts changes (409 elsewhere); a secondary reads the files.
 - Shutdown aborts the transfers, stores them as `queued` and waits at most 3 s. After a restart interrupted items are

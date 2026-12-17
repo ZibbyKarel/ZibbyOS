@@ -293,6 +293,27 @@ describe("DownloadsService", () => {
     });
   });
 
+  describe("waiting", () => {
+    it("gives up on a file that stays unavailable for longer than the cap", async () => {
+      const stuck: DownloadProvider = {
+        ...otherProvider(fake),
+        resolve: async () => ({
+          kind: "wait",
+          until: new Date(Date.now() + 20),
+          reason: "temporarily-unavailable",
+          message: "busy",
+        }),
+      };
+      const { service } = await boot(3, { maxWaitMs: 150 }, { providers: [stuck] });
+      const id = await startAll(service, [other("a")]);
+      await untilStates(service, id, ["failed"]);
+      expect((await first(service, id)).error).toEqual({
+        reason: "temporarily-unavailable",
+        message: expect.stringMatching(/still not available after waiting/),
+      });
+    });
+  });
+
   describe("agent proposal limits", () => {
     let seq = 0;
     const propose = (service: DownloadsService, agent: string, id = `f${++seq}`) =>

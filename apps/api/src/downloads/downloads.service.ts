@@ -62,6 +62,8 @@ export interface DownloadsOptions {
   retryBackoffMs: readonly number[];
   /** How long a shutdown waits for aborted transfers (the process is killed after 5 s). */
   shutdownGraceMs: number;
+  /** The longest an item keeps waiting for its link (busy provider, no free slot) before it fails. */
+  maxWaitMs: number;
 }
 export const DOWNLOADS_OPTIONS = Symbol("DOWNLOADS_OPTIONS");
 export const DEFAULT_DOWNLOADS_OPTIONS: DownloadsOptions = {
@@ -71,6 +73,7 @@ export const DEFAULT_DOWNLOADS_OPTIONS: DownloadsOptions = {
   slotRecheckMs: 300_000,
   retryBackoffMs: [10_000, 30_000, 60_000],
   shutdownGraceMs: 3_000,
+  maxWaitMs: 24 * 60 * 60_000,
 };
 
 /** Wait for a provider that asked for one without saying how long. */
@@ -137,6 +140,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   /** Provider id -> times at which slots of ended transfers become free again. */
   private readonly cooling = new Map<string, number[]>();
   private readonly holds = new Map<string, SlotHold>();
+  /** When an item began waiting for its link; the wait is capped from there ({@link DownloadsOptions.maxWaitMs}). */
+  private readonly waitingSince = new Map<DownloadItem, number>();
   private readonly writes = new Set<Promise<void>>();
   /** Agent proposals being looked up right now (not stored yet), per requester. */
   private readonly proposing = new Map<string, string[]>();
@@ -495,6 +500,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   private enqueue(item: DownloadItem): void {
     if (item.acceptedAt === null) throw new DownloadConflictError("The item was never approved");
+    this.waitingSince.delete(item);
     this.set(item, { state: "queued", wait: null, error: null, retries: 0, finishedAt: null });
   }
 
@@ -796,6 +802,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       .catch((error: unknown) => this.logger.error(`Download attempt failed: ${String(error)}`))
       .finally(() => {
         this.active.delete(item);
+        if (item.state !== "waiting") this.waitingSince.delete(item);
         if (attempt.transferring) this.coolDown(provider);
         this.announce(batch);
         this.pump();
@@ -822,8 +829,17 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         (link.reason === "slots"
           ? this.holdSlots(provider, item)
           : Date.now() + UNSPECIFIED_WAIT_MS);
+      const since = this.waitingSince.get(item) ?? Date.now();
+      this.waitingSince.set(item, since);
+      if (until - since > this.options.maxWaitMs)
+        throw new DownloadError(
+          link.reason,
+          `still not available after waiting ${Math.round(this.options.maxWaitMs / 3_600_000)} h`,
+          false,
+        );
       return this.waitUntil(item, until, link.reason);
     }
+    this.waitingSince.delete(item);
     this.holds.delete(provider.id);
     // Paused while the link was looked up: the next attempt gets a fresh one.
     if (this.autopilot?.isPaused()) return this.waitUntil(item, null, "zibby-paused");
