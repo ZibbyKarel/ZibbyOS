@@ -8,6 +8,7 @@ import {
   dialog,
   ipcMain,
   nativeTheme,
+  powerSaveBlocker,
   safeStorage,
   session,
 } from "electron";
@@ -55,7 +56,8 @@ import {
   handleUpdateIntent,
   startUpdateChecks,
 } from "./updater";
-import { fetchBusyRunCount } from "./updater/activeRuns";
+import { createSleepBlocker } from "./sleepBlocker";
+import { countActiveDownloads, fetchBusyRunCount } from "./updater/activeRuns";
 import { attachWebView } from "./webView";
 
 // app.getPath('userData') otherwise derives from package.json's "name"
@@ -351,6 +353,24 @@ async function bootstrapRemote(remote: { apiUrl: string; token: string }): Promi
   // Unchanged on purpose: nothing listens on the local API, so an update installs at once.
   // It must never get the remote URL or token.
   startUpdateChecks({ apiBaseUrl: API_BASE_URL, publish: publishUpdateState });
+  startSleepBlocker();
+}
+
+const SLEEP_CHECK_INTERVAL_MS = 15_000;
+let sleepBlocker: ReturnType<typeof createSleepBlocker> | undefined;
+let sleepTimer: NodeJS.Timeout | undefined;
+
+/** Keep the Mac awake while this machine's API transfers a download (long files, lid open). */
+function startSleepBlocker(): void {
+  if (sleepBlocker) return;
+  const blocker = createSleepBlocker({
+    count: () => countActiveDownloads(API_BASE_URL, localToken ?? undefined),
+    power: powerSaveBlocker,
+  });
+  sleepBlocker = blocker;
+  void blocker.check();
+  sleepTimer = setInterval(() => void blocker.check(), SLEEP_CHECK_INTERVAL_MS);
+  sleepTimer.unref();
 }
 
 function pipeChildLogs(child: ChildProcess, label: "api" | "web"): void {
@@ -634,6 +654,8 @@ app.on("before-quit", (event) => {
   if (quitting) return;
   quitting = true;
   event.preventDefault();
+  clearInterval(sleepTimer);
+  sleepBlocker?.dispose();
   void flushWebBeforeQuit()
     .then(() =>
       Promise.all([

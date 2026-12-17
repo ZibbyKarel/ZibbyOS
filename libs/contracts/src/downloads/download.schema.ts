@@ -103,6 +103,10 @@ export const DownloadItemSchema = z.object({
 });
 export type DownloadItem = z.infer<typeof DownloadItemSchema>;
 
+/** How many files are being resolved or transferred right now; the desktop reads it. */
+export const ActiveDownloadsSchema = z.object({ active: z.number().int().min(0) });
+export type ActiveDownloads = z.infer<typeof ActiveDownloadsSchema>;
+
 export const DownloadBatchSchema = z.object({
   id: DownloadIdSchema,
   title: z.string().min(1).max(200),

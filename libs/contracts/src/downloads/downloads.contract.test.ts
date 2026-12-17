@@ -15,6 +15,16 @@ describe("downloads contract", () => {
     expect(appContract.downloads.createBatch.path).toBe("/api/downloads/batches");
   });
 
+  it("exposes the number of running transfers for the desktop", () => {
+    expect(appContract.downloads.getActiveDownloads.path).toBe("/api/downloads/active");
+    expect(downloadsContract.getActiveDownloads.responses[200].parse({ active: 2 })).toEqual({
+      active: 2,
+    });
+    expect(
+      downloadsContract.getActiveDownloads.responses[200].safeParse({ active: -1 }).success,
+    ).toBe(false);
+  });
+
   it("has no start route: approving is the only way to start", () => {
     expect(Object.keys(downloadsContract).filter((k) => /start|approve/i.test(k))).toEqual([]);
     const body = appContract.approvals.approveApproval.body;

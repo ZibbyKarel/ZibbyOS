@@ -20,6 +20,9 @@ In the web: the `downloads` chat card, `/work/downloads` and the approval sheet 
 ## Endpoints
 
 - `GET /api/downloads/providers`, `GET /api/downloads/search?provider=&q=` (404 unknown provider, 502 provider error).
+- `GET /api/downloads/active` -> `{ active }`: files being resolved or transferred right now. The desktop app reads it
+  (`apps/desktop/src/sleepBlocker.ts`, `updater/activeRuns.ts`): it keeps the Mac from suspending the app while
+  `active > 0`, and the updater counts these files as busy runs, so an update never installs mid-transfer.
 - `GET /api/downloads/batches` (newest first), `GET /api/downloads/batches/:id`.
 - `POST /api/downloads/batches` `{ urls, title?, destination? }` -> 201 (at most 50 links), every item `proposed` (or
   `failed` when the link is dead, protected or its name is refused) and one `download-batch` approval. 422 for an

@@ -2,6 +2,7 @@ import { initContract } from "@ts-rest/core";
 import { z } from "zod";
 import { EmptyBodySchema, ErrorSchema } from "../common.schema";
 import {
+  ActiveDownloadsSchema,
   CreateDownloadBatchSchema,
   DownloadBatchSchema,
   DownloadIdSchema,
@@ -45,6 +46,12 @@ export const downloadsContract = c.router(
       }),
       responses: { 200: z.array(DownloadSearchHitSchema), 404: ErrorSchema, 502: ErrorSchema },
       summary: "Search one provider for files",
+    },
+    getActiveDownloads: {
+      method: "GET",
+      path: "/downloads/active",
+      responses: { 200: ActiveDownloadsSchema },
+      summary: "Count the files being transferred now (the desktop keeps the Mac awake for them)",
     },
     listBatches: {
       method: "GET",

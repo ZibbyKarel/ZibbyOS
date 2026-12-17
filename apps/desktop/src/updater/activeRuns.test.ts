@@ -24,9 +24,10 @@ describe("fetchBusyRunCount", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   function stubFetch(res: Response | Error) {
-    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) => {
       if (res instanceof Error) throw res;
-      return res;
+      // The downloads check answers "none" so these tests stay about the runs.
+      return String(url).endsWith("/api/downloads/active") ? Response.json({ active: 0 }) : res;
     });
     vi.stubGlobal("fetch", fetchMock);
     return fetchMock;
@@ -35,7 +36,7 @@ describe("fetchBusyRunCount", () => {
   it("sends the instance token header when given one", async () => {
     const fetchMock = stubFetch(Response.json([{ status: "running" }]));
     expect(await fetchBusyRunCount("http://api", "tok")).toBe(1);
-    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    const [url, init] = fetchMock.mock.calls.find(([u]) => u.endsWith("/api/tasks/runs")) ?? [];
     expect(url).toBe("http://api/api/tasks/runs");
     expect(new Headers(init?.headers).get("x-zibby-instance-token")).toBe("tok");
   });
@@ -63,5 +64,33 @@ describe("fetchBusyRunCount", () => {
     await expect(fetchBusyRunCount("http://api", "tok")).rejects.toThrow(/timed out/);
     stubFetch(new TypeError("fetch failed"));
     await expect(fetchBusyRunCount("http://api", "tok")).rejects.toThrow(/fetch failed/);
+  });
+});
+
+describe("fetchBusyRunCount with downloads", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("adds the running downloads to the busy runs", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        String(url).endsWith("/api/downloads/active")
+          ? Response.json({ active: 2 })
+          : Response.json([{ status: "running" }]),
+      ),
+    );
+    expect(await fetchBusyRunCount("http://api", "tok")).toBe(3);
+  });
+
+  it("is unknown (rejects) when the downloads check is refused", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        String(url).endsWith("/api/downloads/active")
+          ? new Response("{}", { status: 401 })
+          : Response.json([]),
+      ),
+    );
+    await expect(fetchBusyRunCount("http://api")).rejects.toThrow(/401/);
   });
 });

@@ -209,6 +209,14 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     return batch;
   }
 
+  /** Files being resolved or transferred right now; queued and waiting ones do not count. */
+  activeCount(): number {
+    let count = 0;
+    for (const { item } of this.active.values())
+      if (item.state === "resolving" || item.state === "downloading") count++;
+    return count;
+  }
+
   /** The earliest deadline of an undecided proposal, in ms; `null` = none. */
   nextExpiry(): number | null {
     const times = [...this.batches.values()]

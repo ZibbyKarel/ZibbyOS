@@ -47,6 +47,7 @@ export class DownloadsController {
           throw error;
         }
       },
+      getActiveDownloads: async () => ({ status: 200, body: { active: downloads.activeCount() } }),
       listBatches: async () => ({ status: 200, body: await downloads.list() }),
       getBatch: async ({ params }) => {
         try {

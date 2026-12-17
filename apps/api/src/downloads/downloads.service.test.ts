@@ -259,6 +259,21 @@ describe("DownloadsService", () => {
   });
 
   describe("limits", () => {
+    it("counts the transfers that are running right now, for the desktop", async () => {
+      const { service } = await boot(5);
+      expect(service.activeCount()).toBe(0);
+      const urls = ["a", "b", "c", "d"].map((n) => fake.add(n, { transfer: "hold" }));
+      const id = await startAll(service, urls);
+      await untilStates(service, id, ["downloading", "downloading", "queued", "queued"]);
+      expect(service.activeCount()).toBe(2);
+      for (const n of ["a", "b", "c", "d"]) {
+        await until(() => expect(fake.count(`get ${n}`)).toBe(1));
+        fake.release(n);
+      }
+      await untilStates(service, id, ["done", "done", "done", "done"]);
+      expect(service.activeCount()).toBe(0);
+    });
+
     it("keeps the provider cap beneath the global one and works the queue off", async () => {
       const { service } = await boot(5);
       const urls = ["a", "b", "c", "d"].map((n) => fake.add(n, { transfer: "hold" }));
