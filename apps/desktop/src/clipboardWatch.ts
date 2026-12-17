@@ -161,6 +161,9 @@ export function createClipboardWatcher(deps: ClipboardWatchDeps): ClipboardWatch
       busy = true;
       try {
         await look();
+      } catch {
+        // The clipboard could not be read (another app holds it, a format error): try again next poll. The
+        // error is dropped unlogged, since its message may quote what was on the clipboard.
       } finally {
         busy = false;
       }

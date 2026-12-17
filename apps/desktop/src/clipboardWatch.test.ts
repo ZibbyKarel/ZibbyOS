@@ -239,6 +239,18 @@ describe("createClipboardWatcher", () => {
     expect(settings).toHaveBeenCalledTimes(3);
   });
 
+  it("survives a clipboard that cannot be read: no rejection, and it keeps watching", async () => {
+    const { state, read, send, watcher } = setup();
+    await watcher.poll();
+    read.mockImplementationOnce(() => {
+      throw new Error(`pasteboard failed on ${WS("secret")}`);
+    });
+    await expect(watcher.poll()).resolves.toBeUndefined();
+    state.text = WS("a");
+    await watcher.poll();
+    expect(send).toHaveBeenCalledWith([WS("a")]);
+  });
+
   it("does not overlap two polls", async () => {
     let release: () => void = () => undefined;
     const { state, send, watcher } = setup({
