@@ -84,6 +84,16 @@ The app always starts its own API on **4333** and web on **4000**. The dev serve
 
 Closing the window keeps ZibbyOS running in the Dock; Cmd+Q quits it and stops its servers.
 
+### Clipboard watch (link collector)
+
+While Settings -> Runtime has "Collect links from the clipboard" on (off by default), main polls `clipboard.readText()` once a
+second (`src/clipboardWatch.ts`), in local mode only. It forwards only `https` links on the hosts the supported download
+services declare (`GET /api/downloads/providers`, `linkHosts`), at most 50 per paste; any other clipboard text is dropped in
+this process and never sent, stored or logged, and only a hash of the previous text is kept. Links go to
+`POST /api/downloads/collector/clipboard` with the instance token and `x-zibby-clipboard-token`, a secret generated at every
+launch that exists only in main's memory: the API it spawns gets just its SHA-256 (`ZIBBY_CLIPBOARD_INGEST_HASH`), so no agent
+can add links. Details: `docs/api/downloads.md`.
+
 ### Remote mode
 
 The app can drive another ZibbyOS instance over the tailnet instead of this Mac. Add the other instance's API URL and its instance token from the top-bar machine switcher; the token is checked against `GET /api/machine/identity` and stored encrypted with Keychain (`safeStorage`) in `~/Library/Application Support/ZibbyOS/remote-instances.json`. Switching relaunches the app. In remote mode it starts only the web on 4000 (no API, no instance lock, no canvas server) and Electron main adds the remote token as the `x-zibby-instance-token` header to requests for that exact origin. "Back to this computer" relaunches into local mode. Details: `docs/api/instance-auth.md`, section _Remote mode_.

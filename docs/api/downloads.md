@@ -4,22 +4,24 @@ Downloads files from file hosters into a folder under the home directory. A batc
 **proposed**; nothing is transferred until the operator approves it. Providers: Webshare.cz and FastShare.
 In the web: the `downloads` chat card, `/work/downloads` and the approval sheet (`docs/web/overview.md`).
 
-| Piece           | File                                                                               |
-| --------------- | ---------------------------------------------------------------------------------- |
-| Contract        | `libs/contracts/src/downloads/` (`downloadsContract`)                              |
-| Queue           | `apps/api/src/downloads/downloads.service.ts`                                      |
-| Approval        | `apps/api/src/downloads/download-approval.service.ts`                              |
-| Agent tools     | `apps/api/src/downloads/download-mcp-tools.ts`, `download-tools.service.ts`        |
-| Transfer engine | `apps/api/src/downloads/transfer.ts`                                               |
-| Network access  | `apps/api/src/downloads/download-http.ts`, `apps/api/src/shared/net/ssrf-guard.ts` |
-| Names, folders  | `apps/api/src/downloads/destination.ts`                                            |
-| Providers       | `apps/api/src/downloads/providers/` (`index.ts` is the list)                       |
-| State           | `apps/api/src/downloads/downloads.store.ts`: `<data>/downloads/<batchId>.json`     |
-| Accounts        | `apps/api/src/downloads/accounts/`; secrets in `<data>/download-credentials/`      |
+| Piece           | File                                                                                                      |
+| --------------- | --------------------------------------------------------------------------------------------------------- |
+| Contract        | `libs/contracts/src/downloads/` (`downloadsContract`)                                                     |
+| Queue           | `apps/api/src/downloads/downloads.service.ts`                                                             |
+| Approval        | `apps/api/src/downloads/download-approval.service.ts`                                                     |
+| Agent tools     | `apps/api/src/downloads/download-mcp-tools.ts`, `download-tools.service.ts`                               |
+| Transfer engine | `apps/api/src/downloads/transfer.ts`                                                                      |
+| Network access  | `apps/api/src/downloads/download-http.ts`, `apps/api/src/shared/net/ssrf-guard.ts`                        |
+| Names, folders  | `apps/api/src/downloads/destination.ts`                                                                   |
+| Providers       | `apps/api/src/downloads/providers/` (`index.ts` is the list)                                              |
+| State           | `apps/api/src/downloads/downloads.store.ts`: `<data>/downloads/<batchId>.json`                            |
+| Accounts        | `apps/api/src/downloads/accounts/`; secrets in `<data>/download-credentials/`                             |
+| Link collector  | `apps/api/src/downloads/download-collector.*.ts`; links in `<data>/download-collector/collector.json`     |
+| Clipboard watch | `apps/desktop/src/clipboardWatch.ts` (the desktop app), `downloads/clipboard-ingest.ts` (the API's check) |
 
 ## Endpoints
 
-- `GET /api/downloads/providers`, `GET /api/downloads/search?provider=&q=` (404 unknown provider, 502 provider error).
+- `GET /api/downloads/providers` (id, name, limits and `linkHosts`), `GET /api/downloads/search?provider=&q=` (404 unknown provider, 502 provider error).
 - `GET /api/downloads/active` -> `{ active }`: files being resolved or transferred right now. The desktop app reads it
   (`apps/desktop/src/sleepBlocker.ts`, `updater/activeRuns.ts`): it keeps the Mac from suspending the app while
   `active > 0`, and the updater counts these files as busy runs, so an update never installs mid-transfer.
@@ -82,6 +84,74 @@ Once per end, also across restarts: `DownloadsService.claimEnd` stores `endRecor
 `DownloadApprovalService` writes the entry (a crash in between loses the entry rather than doubling it). It runs on
 every batch change, and at boot for batches that ended in the last hour without a claim, so older history is never
 reported late. When a retry or resume reopens a claimed batch the claim is dropped, so its next end is recorded again.
+
+## Link collector and clipboard watch
+
+The operator can let the desktop app listen on the clipboard: a copied link of a supported service lands in the **link
+collector** and waits there until the operator adds the collected links to downloads in bulk. Contract:
+`downloadCollectorContract` (`libs/contracts/src/downloads/download-collector.contract.ts`).
+
+- `systemConfig.downloadClipboardWatch` (default **off**) is the setting (Settings -> Runtime). Changing it needs the
+  operator token (`SystemController.putConfig`, like the AI engine) and the self-API denies it (`denyPaths`), so neither
+  an agent nor a chat can turn the watch on.
+- `GET /api/downloads/collector` -> `{ entries, max }`. **Reads need the operator token too** (unlike the rest of
+  downloads): the list is what the operator copied. 401 without it.
+- `POST /api/downloads/collector/clipboard` `{ urls }` (at most 50) -> `{ added, duplicate, unsupported, full }`: only
+  the desktop app calls it, with the desktop credential below. 409 while the watch is off or on a secondary instance.
+- `POST /api/downloads/collector/remove` `{ ids }`, `POST /api/downloads/collector/clear`: operator token.
+- `POST /api/downloads/collector/batch` `{ ids, title?, destination? }` (at most 50 ids) -> 201 batch: the operator's own
+  `DownloadsService.propose` flow, exactly like `POST /api/downloads/batches` (a proposal and a `download-batch`
+  approval; nothing starts, no agent limits apply), then the links leave the collector. They stay if the proposal fails.
+  404 = an id is no longer collected, 409 = the same links are being proposed right now, 422 = like `createBatch`.
+- `GET /api/events` carries `{ scope: "downloads", collector: true }` when the collector changes (a signal without
+  content; the web refetches the list).
+
+**What is collected.** Each link must be `https`, carry no user name or password, be at most 2048 characters and be
+matched by some provider's `matches()`: the provider registry decides, never a list of sites, so a new provider is picked
+up by adding it to `providers/index.ts` (it must also declare `linkHosts`, see below). Entries are
+`{ id, url, providerId, capturedAt, source: "clipboard" }`. A link is a duplicate when its normalized form (host without
+`www.`, no trailing slash, query and fragment kept) is already collected or belongs to an item that is not finished
+(proposed, queued, running, waiting, paused, needs-operator). At 500 entries new links are **refused** (`full`), nothing
+collected is dropped. The API answers with counts, never with the refused text, and never logs a link.
+
+**Where the clipboard is read: the desktop app only** (`apps/desktop/src/clipboardWatch.ts`, Electron
+`clipboard.readText()`), because the web cannot read the clipboard in the background. Local mode only: remote mode has
+no API of its own to hand links to, and nothing is sent to a remote instance.
+
+- Once a second, and only while the setting is on (the desktop re-reads it from `GET /api/system/config` every 10 s). While
+  it is off the clipboard is not read at all.
+- Only when the text changed, compared by SHA-256: the previous text is never kept. What was on the clipboard when the
+  watch came on is not collected.
+- **Privacy: text that is not a supported link never leaves the desktop process.** The desktop gets each provider's
+  `linkHosts` from `GET /api/downloads/providers` and extracts only the `https` links whose host is one of them (at most 50
+  per paste, text over 100 000 characters is not looked at); everything else is dropped on the spot and is not stored,
+  sent or logged. The API's providers still decide what is really supported. A failed send is tried again on the next
+  poll, three times at most per text.
+- Tests use a mocked clipboard (`readText`), never the system one.
+
+**Who may add: the desktop's own credential.** The operator token is not the desktop's (it never sees it), and the
+instance token is too widely held to prove "this is the desktop": the loopback self-API client sends it, the web
+carries it, and a process that can read `~/.config/zibby/instance-token` has it, which includes any agent when the
+sandbox is off (non-macOS, `ZIBBY_AGENT_SANDBOX=0`) and the operator's own interactive chat session. So adding needs a
+second credential, `x-zibby-clipboard-token`, that only the desktop process holds:
+
+1. At every launch the desktop generates 32 random bytes (`createClipboardSecret`) and keeps the hex in memory.
+2. It starts the API it spawns with only the SHA-256 of it in `ZIBBY_CLIPBOARD_INGEST_HASH`. The API compares the
+   SHA-256 of the presented header against it, timing-safe (`hasClipboardCredential`). Reading the API's environment,
+   its process list or its files yields the hash, which is not a credential.
+3. `agentBaseEnv()` strips the variable from every agent process anyway. An API the desktop did not start (dev server,
+   headless, remote) has no hash and the route answers 401 to everyone.
+
+Together with the instance token the global guard already demands, a clipboard add needs both. A refused add is logged
+(without content). Agents cannot reach the collector any other way either: the `downloadCollector` router is on the
+self-API deny list (`DENIED_ROUTERS`, which also fails the build of any allowlist naming it), no chat or run MCP tool
+touches it, every other route needs the operator token, and `<data>/download-collector` is one of `storedSecretDirs()`:
+the sandbox denies agents **reading and writing** it (the links stay private, and nothing can be injected by file). The
+file is deliberately not in `<data>/downloads`, which agents may read and whose store scans every `*.json` there.
+Collected links are inert anyway: starting one still needs the approval of the proposal.
+
+Not covered: without the sandbox a process of the same OS user can read the collector file, and the operator's own
+interactive chat session (outside the autonomy contract) is the operator.
 
 ## Agent tools
 
@@ -202,7 +272,9 @@ slot, every attempt starts at byte 0, and a captcha is never solved (`needs-oper
 
 ## Adding a provider
 
-Implement `DownloadProvider` (`providers/provider.ts`) and add it to `providers/index.ts`. Report expected outcomes as
+Implement `DownloadProvider` (`providers/provider.ts`) and add it to `providers/index.ts`. List the hosts its links live
+on in `linkHosts` (also returned by `GET /api/downloads/providers`): the desktop's clipboard watch forwards only links on
+those hosts, and `matches()` should accept nothing outside them. Report expected outcomes as
 values: `ready`, `wait`, `needs-operator` or `failed`. For accounts, add `login`
 (`ProviderLogin`) and an `account` mode to the capabilities.
 

@@ -51,7 +51,9 @@ system-config section — link there rather than duplicating the table here.
      [tasks.md](./tasks.md) → _Run slots_.
    - `maxConcurrentDownloads` (default `3`) caps file downloads over all providers; it reads live, and
      lowering it never stops a running transfer. `defaultDownloadDir` (default `~/Downloads`) is the folder
-     of a download batch that names none. See [downloads.md](./downloads.md).
+     of a download batch that names none. `downloadClipboardWatch` (default `false`) lets the desktop app collect links of
+     supported download services from the clipboard; switching it needs the operator token and the self-API denies it. See
+     [downloads.md](./downloads.md) -> _Link collector and clipboard watch_.
    - `aiEngine` (`"claude"` | `"opencode"`, default `"opencode"` since A31) is the global
      run engine for agent runs and workflow agent stages. An agent's own `engine`
      overrides it. `modelFamily` (`"claude"` | `"openai"` | `"opencode"`, default

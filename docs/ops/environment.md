@@ -149,6 +149,7 @@ applies on the next boot.
 | `maxWorkingAgents`       | `3`           | Machine fuse — most task-system agents working at once (single-agent runs, workflow agent stages). Over it → `queued`. Replaces the removed `maxConcurrentRuns` (legacy value migrates; `null` → `3`)    |
 | `maxConcurrentDownloads` | `3`           | Most file downloads at once over all providers, read live (see `docs/api/downloads.md`)                                                                                                                  |
 | `defaultDownloadDir`     | `~/Downloads` | Folder of a download batch that names none                                                                                                                                                               |
+| `downloadClipboardWatch` | `false`       | The desktop app puts links of supported download services from the clipboard into the link collector (operator token to change; see `docs/api/downloads.md`)                                             |
 | `roadmapTickMs`          | `60000`       | **Phase 125h** — roadmap gate-poll heartbeat (`0` = disabled). Polls `awaiting-merge` items' PR state for every project (the release-signal poll); then auto-picks-up work for `autoPlay: true` projects |
 | `goalEngineTickMs`       | `60000`       | Goal engine heartbeat (`0` = disabled; primary only) — each tick plans the enabled goals whose next cycle is due, see `docs/api/goals.md`                                                                |
 

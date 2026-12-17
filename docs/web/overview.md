@@ -486,6 +486,15 @@ service sign-in in system Chrome and the list re-polls. See `docs/api/connected-
   form, so a `download-batch` is never decided with a bare yes. Provider names and limits come from
   `GET /api/downloads/providers`. Live updates: the `downloads` SSE scope; each event fetches that one batch and writes it into the list and batch caches (`refreshDownloadBatch`), the list itself holds the open batches and the newest 20 finished. API:
   `docs/api/downloads.md`.
+- **Link collector** (`DownloadCollector`, between "Add links" and the approvals). Shown when the collector holds
+  links, or, as an empty-state hint, while the clipboard watch is on; absent otherwise. Per entry a checkbox, the
+  link (as text), provider and capture time; "Select all", a folder field, "Add selected to downloads" (the same
+  create flow as pasted links: a proposal the operator approves; at most 50 at once), "Remove selected" and a
+  two-click "Clear". Every collector route needs the operator token (the web sends the one from Settings -> General);
+  without it the section says so. Live: the `downloads` SSE scope's `collector` signal refetches
+  `["downloads", "collector"]`. The toggle is in Settings -> Runtime (`RuntimePanels`, "Collect links from the
+  clipboard"), says that only links of supported services are kept and that it works only in the desktop app, and
+  saving a change needs the operator token. No count badge on the chat widget card (not done).
 - **Decided elsewhere.** `DownloadBatchApproval` keys the form by the approval id, so switching approvals
   in the sheet never carries a selection or folder over. A chat card for one batch that sees its
   proposal settle (expired, rejected, approved elsewhere) keeps a short note

@@ -50,7 +50,8 @@ ts-rest models.
   (list, detail, state and timeline).
 - **`downloads`**: `{ scope, batchId }` from `DownloadEventsService.onChange`, on every state change of
   a batch item and at most once a second per batch while bytes arrive (see [downloads.md](./downloads.md)).
-  The web has no query for it yet and ignores the scope.
+  The web patches that one batch into its caches. The same scope also carries `{ scope: "downloads", collector: true }`
+  when the link collector changes (a signal without content; the web refetches the collector list).
 - A merged **heartbeat** (`heartbeats()`) so the connection survives idle periods
   through intermediary proxies.
 
