@@ -6514,7 +6514,8 @@
     "card": {
       "empty": "Nothing is downloading or waiting for approval.",
       "more": "Show {count} more",
-      "cancelAll": "Cancel the whole batch"
+      "cancelAll": "Cancel the whole batch",
+      "collectorCount": "{count, plural, one {# link} other {# links}} in the collector"
     },
     "page": {
       "add": "Add links",

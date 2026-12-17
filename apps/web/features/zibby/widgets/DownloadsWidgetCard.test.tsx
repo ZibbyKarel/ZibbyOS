@@ -11,6 +11,8 @@ import { DownloadsWidgetCard, DownloadsWidgetCardTestId } from "./DownloadsWidge
 const api = vi.hoisted(() => ({
   batches: [] as unknown[],
   accounts: [] as unknown[],
+  collected: [] as unknown[],
+  collectorError: false,
   approve: vi.fn(),
   reject: vi.fn(),
   pause: vi.fn(),
@@ -39,6 +41,10 @@ vi.mock("../../downloads/queries", () => ({
   }),
   useDownloadProvidersQuery: () => ({ data: PROVIDERS }),
   useDownloadAccountsQuery: () => ({ data: api.accounts }),
+  useDownloadCollectorQuery: () => ({
+    data: api.collectorError ? undefined : { entries: api.collected, max: 500 },
+    isError: api.collectorError,
+  }),
 }));
 vi.mock("../../downloads/mutations", () => ({
   useApproveDownloadBatchMutation: mutation(api.approve),
@@ -67,6 +73,42 @@ beforeEach(() => {
   vi.resetAllMocks();
   api.batches = [];
   api.accounts = [];
+  api.collected = [];
+  api.collectorError = false;
+});
+
+describe("DownloadsWidgetCard: link collector badge", () => {
+  const waiting = (n: number) => {
+    api.collected = Array.from({ length: n }, (_, i) => ({ id: `c${i}` }));
+  };
+  const overview = () => render(<DownloadsWidgetCard widget={{ kind: "downloads" }} />);
+
+  it("counts the links waiting in the collector, with an accessible name", () => {
+    waiting(3);
+    overview();
+    const badge = within(screen.getByTestId(ChatWidgetFrameTestId.Chip)).getByRole("img");
+    expect(badge).toHaveTextContent("3");
+    expect(badge).toHaveAccessibleName("3 odkazy ve sběrači");
+  });
+
+  it("shows nothing for an empty collector", () => {
+    overview();
+    expect(screen.queryByTestId(ChatWidgetFrameTestId.Chip)).not.toBeInTheDocument();
+  });
+
+  it("hides the badge without an error state when the collector cannot be read", () => {
+    waiting(2);
+    api.collectorError = true;
+    overview();
+    expect(screen.queryByTestId(ChatWidgetFrameTestId.Chip)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(ChatWidgetFrameTestId.Error)).not.toBeInTheDocument();
+  });
+
+  it("stays off a card that shows one batch", () => {
+    waiting(2);
+    show(batch());
+    expect(screen.queryByTestId(ChatWidgetFrameTestId.Chip)).not.toBeInTheDocument();
+  });
 });
 
 describe("DownloadsWidgetCard: proposal", () => {

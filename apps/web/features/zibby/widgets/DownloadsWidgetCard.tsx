@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import type { ChatWidget, DownloadBatch } from "@zibby/contracts";
-import { Button, Container, Typography } from "@zibby/design-system";
+import { Button, Container, CountPill, Typography } from "@zibby/design-system";
 import { DownloadItemRow } from "../../downloads/components/DownloadItemRow";
 import { DownloadProposalForm } from "../../downloads/components/DownloadProposalForm";
 import {
@@ -17,6 +17,7 @@ import { useCancelDownloadBatchMutation } from "../../downloads/mutations";
 import {
   useDownloadBatchQuery,
   useDownloadBatchesQuery,
+  useDownloadCollectorQuery,
   useDownloadProvidersQuery,
 } from "../../downloads/queries";
 import { ChatWidgetFrame, widgetStatus } from "./ChatWidgetFrame";
@@ -53,6 +54,10 @@ export function DownloadsWidgetCard({ widget }: DownloadsWidgetCardProps) {
   // Always loaded: the queue positions count every batch, not only this one.
   const all = useDownloadBatchesQuery();
   const { data: providers = [] } = useDownloadProvidersQuery();
+  // Links wait in the collector for the whole queue, not for one batch. The list needs the operator
+  // token; without it (or on any failure) the badge is simply absent.
+  const collector = useDownloadCollectorQuery({ enabled: !batchId });
+  const collected = batchId || collector.isError ? 0 : (collector.data?.entries.length ?? 0);
   const cancelBatch = useCancelDownloadBatchMutation();
   const [expanded, setExpanded] = useState(false);
   // Once this card has shown a proposal, deciding it elsewhere must not just make it vanish.
@@ -81,6 +86,13 @@ export function DownloadsWidgetCard({ widget }: DownloadsWidgetCardProps) {
 
   return (
     <ChatWidgetFrame
+      chip={
+        collected > 0 ? (
+          <CountPill ariaLabel={t("card.collectorCount", { count: collected })}>
+            {collected}
+          </CountPill>
+        ) : undefined
+      }
       count={count}
       emptyText={t("card.empty")}
       icon="file"

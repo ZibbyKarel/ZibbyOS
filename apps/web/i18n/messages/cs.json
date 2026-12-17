@@ -6514,7 +6514,8 @@
     "card": {
       "empty": "Nic se nestahuje ani nečeká na schválení.",
       "more": "Zobrazit dalších {count}",
-      "cancelAll": "Zrušit celou dávku"
+      "cancelAll": "Zrušit celou dávku",
+      "collectorCount": "{count, plural, one {# odkaz} few {# odkazy} other {# odkazů}} ve sběrači"
     },
     "page": {
       "add": "Přidat odkazy",
