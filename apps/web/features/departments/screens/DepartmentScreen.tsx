@@ -35,6 +35,7 @@ import { useChat } from "../../chat";
 import { useAgentsQuery } from "../../agents";
 import { accountHref } from "../../integrations/accountHref";
 import { ActivityFeed } from "../../activity/components/ActivityFeed/ActivityFeed";
+import { useActivitySummary } from "../../activity/useActivitySummary";
 import { departmentSpendToday } from "../../ledger/departmentSpend";
 import { useRunsQuery } from "../../runs/queries/useRunsQuery";
 import { useCreateWorkflowMutation, useWorkflowsQuery } from "../../workflows";
@@ -652,6 +653,7 @@ function AutomationsPanel({
 
 /** What was dispatched to this department recently (only dispatch entries carry one). */
 function ActivityPanel({ departmentId }: { departmentId: string }) {
+  const summaryOf = useActivitySummary();
   const t = useTranslations("departmentDetail");
   const { data = [] } = useDepartmentActivityQuery(departmentId);
   return (
@@ -661,7 +663,7 @@ function ActivityPanel({ departmentId }: { departmentId: string }) {
           {t("activity.empty")}
         </Typography>
       ) : (
-        <ActivityFeed items={data} limit={12} />
+        <ActivityFeed items={data} limit={12} summaryOf={summaryOf} />
       )}
     </Panel>
   );

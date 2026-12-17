@@ -1,0 +1,301 @@
+# Downloads
+
+Downloads files from file hosters into a folder under the home directory. A batch of links is first only
+**proposed**; nothing is transferred until the operator approves it. Providers: Webshare.cz and FastShare.
+In the web: the `downloads` chat card, `/work/downloads` and the approval sheet (`docs/web/overview.md`).
+
+| Piece           | File                                                                                                      |
+| --------------- | --------------------------------------------------------------------------------------------------------- |
+| Contract        | `libs/contracts/src/downloads/` (`downloadsContract`)                                                     |
+| Queue           | `apps/api/src/downloads/downloads.service.ts`                                                             |
+| Approval        | `apps/api/src/downloads/download-approval.service.ts`                                                     |
+| Agent tools     | `apps/api/src/downloads/download-mcp-tools.ts`, `download-tools.service.ts`                               |
+| Transfer engine | `apps/api/src/downloads/transfer.ts`                                                                      |
+| Network access  | `apps/api/src/downloads/download-http.ts`, `apps/api/src/shared/net/ssrf-guard.ts`                        |
+| Names, folders  | `apps/api/src/downloads/destination.ts`                                                                   |
+| Providers       | `apps/api/src/downloads/providers/` (`index.ts` is the list)                                              |
+| State           | `apps/api/src/downloads/downloads.store.ts`: `<data>/downloads/<batchId>.json`                            |
+| Accounts        | `apps/api/src/downloads/accounts/`; secrets in `<data>/download-credentials/`                             |
+| Link collector  | `apps/api/src/downloads/download-collector.*.ts`; links in `<data>/download-collector/collector.json`     |
+| Clipboard watch | `apps/desktop/src/clipboardWatch.ts` (the desktop app), `downloads/clipboard-ingest.ts` (the API's check) |
+
+## Endpoints
+
+- `GET /api/downloads/providers` (id, name, limits and `linkHosts`), `GET /api/downloads/search?provider=&q=` (404 unknown provider, 502 provider error).
+- `GET /api/downloads/active` -> `{ active }`: files being resolved or transferred right now. The desktop app reads it
+  (`apps/desktop/src/sleepBlocker.ts`, `updater/activeRuns.ts`): it keeps the Mac from suspending the app while
+  `active > 0`, and the updater counts these files as busy runs, so an update never installs mid-transfer.
+- `GET /api/downloads/batches?finished=` (newest first): every open batch (an undecided proposal, or one with a file
+  queued, running, waiting, paused or needing the operator) plus the newest `finished` finished ones (default 20, at most
+  200), so the live views do not carry the whole history; `GET /api/downloads/batches/:id`.
+- `POST /api/downloads/batches` `{ urls, title?, destination? }` -> 201 (at most 50 links), every item `proposed` (or
+  `failed` when the link is dead, protected or its name is refused) and one `download-batch` approval. 422 for an
+  unsupported link or a refused folder.
+- `POST /api/downloads/batches/:id/cancel`, and per item
+  `POST /api/downloads/batches/:id/items/:itemId/{pause,resume,cancel,retry}`.
+
+404 = unknown id, 409 = the state does not allow it. Every POST needs the operator token (401). `GET /api/events`
+carries `{ scope: "downloads", batchId }` on every state change and at most once a second while bytes arrive; refetch
+the batch.
+
+There is **no start route**: approving is the only way to start, see below.
+
+## Approval
+
+`DownloadsService.propose()` stores the batch and parks a `download-batch` approval (runId = the batch id; the batch
+carries `approvalId` and `expiresAt`). `DownloadApprovalService` is its runner and the only caller of
+`DownloadsService.start()`.
+
+- **Approve**: `POST /api/approvals/:approvalId/approve` `{ selectedItemIds?, destination? }`. Both are checked before
+  the decision is stored: an unknown item or a refused folder is a 422 and the approval stays pending. The selected
+  items (absent = all proposed ones) are started once, the others are cancelled with `not-selected`.
+- **Reject** cancels the batch (`rejected`). Cancelling a whole proposal rejects its approval in turn.
+- **24 h** without a decision reject the approval and cancel the batch (`expired`); a late approve is a 409.
+- A crash between the decision and its effect is finished at the next boot.
+- No autonomy level covers the kind, and it can be neither answered nor revised.
+
+**State files are claims, not facts.** The batch files and the approvals are plain JSON, and a run agent could try to
+write them. Three layers: the agent sandbox makes `<data>/downloads` and the approvals dir read-only to agents
+(`agentReadOnlyDirs()`, macOS; see `docs/api/runner.md`); at boot every batch is checked again
+(`DownloadsService.revalidate`): the stored folder must pass the destination policy, an item with `acceptedAt` needs an
+approved `download-batch` approval whose id is the batch's `approvalId` and whose `runId` is the batch, and every item's
+name must survive `sanitizeFileName`, its link must belong to its provider and its `.part` and finished file must lie in
+the batch folder. What fails is stored as `failed` without `acceptedAt` and never runs. An approved approval that is not
+the one the batch parked closes the batch with `start-failed`. Not covered: without the sandbox (non-macOS or
+`ZIBBY_AGENT_SANDBOX=0`) a process that writes both a batch and a matching approval file still passes, because the
+approval files carry no signature.
+
+The size is checked again when an item runs: a file that changed since the proposal fails with `file-changed`.
+
+## Activity log
+
+Two entries per batch, kind `download-batch`, `refs.runRef` = the batch id:
+
+- Start (`refs.action: "downloads.start"`): `downloads.started` `{ count }`, or `downloads.startFailed` `{ message }`.
+- End (`refs.action: "downloads.end"`), written once when every file of a started batch is `done`, `failed` or
+  `cancelled`: `downloads.finished` `{ count }` (all done, `status: "done"`), `downloads.cancelled` `{ count }` (nothing
+  done, nothing failed: the operator cancelled), `downloads.finishedCancelled` `{ done, cancelled }`,
+  `downloads.finishedOneFailed` `{ done, message }` (exactly one failure, with its reason; a failure here is final, the
+  automatic retries are used up), `downloads.finishedFailed` `{ done, failed }` and `downloads.finishedMixed`
+  `{ done, failed, cancelled }`. Files never accepted (`not-selected`) are not counted. A failing file gets no entry of
+  its own.
+
+Once per end, also across restarts: `DownloadsService.claimEnd` stores `endRecordedAt` on the batch file before
+`DownloadApprovalService` writes the entry (a crash in between loses the entry rather than doubling it). It runs on
+every batch change, and at boot for batches that ended in the last hour without a claim, so older history is never
+reported late. When a retry or resume reopens a claimed batch the claim is dropped, so its next end is recorded again.
+
+## Link collector and clipboard watch
+
+The operator can let the desktop app listen on the clipboard: a copied link of a supported service lands in the **link
+collector** and waits there until the operator adds the collected links to downloads in bulk. Contract:
+`downloadCollectorContract` (`libs/contracts/src/downloads/download-collector.contract.ts`).
+
+- `systemConfig.downloadClipboardWatch` (default **off**) is the setting (Settings -> Runtime). Changing it needs the
+  operator token (`SystemController.putConfig`, like the AI engine) and the self-API denies it (`denyPaths`), so neither
+  an agent nor a chat can turn the watch on.
+- `GET /api/downloads/collector` -> `{ entries, max }`. **Reads need the operator token too** (unlike the rest of
+  downloads): the list is what the operator copied. 401 without it.
+- `POST /api/downloads/collector/clipboard` `{ urls }` (at most 50) -> `{ added, duplicate, unsupported, full }`: only
+  the desktop app calls it, with the desktop credential below. 409 while the watch is off or on a secondary instance.
+- `POST /api/downloads/collector/remove` `{ ids }`, `POST /api/downloads/collector/clear`: operator token, 409 on a
+  secondary instance (reads work there, like the other downloads reads).
+- `POST /api/downloads/collector/batch` `{ ids, title?, destination? }` (at most 50 ids) -> 201 batch: the operator's own
+  `DownloadsService.propose` flow, exactly like `POST /api/downloads/batches` (a proposal and a `download-batch`
+  approval; nothing starts, no agent limits apply), then the links leave the collector. They stay if the proposal fails. If the proposal succeeds but the links cannot be
+  removed from the file, the call still succeeds: those entries are hidden, cannot be proposed again, and leave the file
+  with the next change (nothing is proposed twice).
+  404 = an id is no longer collected, 409 = the same links are being proposed right now, 422 = like `createBatch`.
+- `GET /api/events` carries `{ scope: "downloads", collector: true }` when the collector changes (a signal without
+  content; the web refetches the list). It does reveal the **timing** of a copied supported link to every holder of the
+  instance token (no link, no count of content), which is the same audience that can already read the other
+  `downloads` events.
+
+**What is collected.** Each link must be `https`, carry no user name or password, be at most 2048 characters and be
+matched by some provider's `matches()`: the provider registry decides, never a list of sites, so a new provider is picked
+up by adding it to `providers/index.ts` (it must also declare `linkHosts`, see below). Entries are
+`{ id, url, providerId, capturedAt, source: "clipboard" }`. A link is a duplicate when it names the same file as one already collected or as an item that is not finished
+(proposed, queued, running, waiting, paused, needs-operator): compared as `providerId:key` with the provider's optional
+`canonicalKey(url)` (Webshare: the file ident, from `/file/<ident>` or `#/file/<ident>`, any slug, `www.`; FastShare: the
+numeric or hex file id on `.cloud`, `.live` or `.cz`), else by the normalized URL (host without `www.`, no trailing slash,
+query and fragment kept). At 500 entries new links are **refused** (`full`), nothing collected is dropped: the desktop
+does not mark that clipboard text as handled but asks again after 30 s, doubling up to 10 min, until the text changes or
+room appears, and the page shows `n / max` with a warning. `collector.json` is read entry by entry (an invalid entry is
+skipped); an unparsable file is renamed to `collector.json.bad-<timestamp>` before the next write, a partly invalid one is
+copied there, and a read error other than a missing file fails the call instead of reading as empty (so it is never
+overwritten). The API answers with counts, never with the refused text, and never logs a link.
+
+**Where the clipboard is read: the desktop app only** (`apps/desktop/src/clipboardWatch.ts`, Electron
+`clipboard.readText()`), because the web cannot read the clipboard in the background. Local mode only: remote mode has
+no API of its own to hand links to, and nothing is sent to a remote instance.
+
+- Once a second, and only while the setting is on (the desktop re-reads it from `GET /api/system/config` every 10 s, and
+  at once when the web saves the config (`PUT /api/system/config` on the app's session) or an app window gets focus). A
+  change made by another client (a second browser, the API directly) is seen after at most 10 s, the remaining lag.
+  While it is off the clipboard is not read at all.
+- Only when the text changed, compared by SHA-256: the previous text is never kept. What was on the clipboard when the
+  watch came on is not collected.
+- **Privacy: text that is not a supported link never leaves the desktop process.** The desktop gets each provider's
+  `linkHosts` from `GET /api/downloads/providers` and finds every `https://` link in the text (plain, Markdown `[x](link)`, `<a href>`, after a label such as `text:link`;
+  trailing punctuation, quotes, `*` and an unbalanced closing bracket are trimmed, a balanced pair like `Film_(2020).mkv`
+  stays) and keeps only those whose host is one of them (at most 50 per paste, text over 100 000 characters is not
+  looked at). The API receives a list, it does no extraction of its own; everything else is dropped on the spot and is not stored,
+  sent or logged. The API's providers still decide what is really supported. A failed send is tried again on the next
+  poll, three times at most per clipboard text (the count restarts with every new text). A clipboard that cannot be read is
+  skipped silently at that poll (no error text is logged, it may quote the clipboard).
+- Tests use a mocked clipboard (`readText`), never the system one.
+
+**Who may add: the desktop's own credential.** The operator token is not the desktop's (it never sees it), and the
+instance token is too widely held to prove "this is the desktop": the loopback self-API client sends it, the web
+carries it, and a process that can read `~/.config/zibby/instance-token` has it, which includes any agent when the
+sandbox is off (non-macOS, `ZIBBY_AGENT_SANDBOX=0`) and the operator's own interactive chat session. So adding needs a
+second credential, `x-zibby-clipboard-token`, that only the desktop process holds:
+
+1. At every launch the desktop generates 32 random bytes (`createClipboardSecret`) and keeps the hex in memory.
+2. It starts the API it spawns with only the SHA-256 of it in `ZIBBY_CLIPBOARD_INGEST_HASH`. The API compares the
+   SHA-256 of the presented header against it, timing-safe (`hasClipboardCredential`). Reading the API's environment,
+   its process list or its files yields the hash, which is not a credential.
+3. `agentBaseEnv()` strips the variable from every agent process anyway. An API the desktop did not start (dev server,
+   headless, remote) has no hash and the route answers 401 to everyone.
+
+Together with the instance token the global guard already demands, a clipboard add needs both. A refused add is logged
+(without content, at most once a minute). Agents cannot reach the collector any other way either: the `downloadCollector` router is on the
+self-API deny list (`DENIED_ROUTERS`, which also fails the build of any allowlist naming it), no chat or run MCP tool
+touches it, every other route needs the operator token, and `<data>/download-collector` is one of `storedSecretDirs()`:
+the sandbox denies agents **reading and writing** it (the links stay private, and nothing can be injected by file). The
+file is deliberately not in `<data>/downloads`, which agents may read and whose store scans every `*.json` there.
+Collected links are inert anyway: starting one still needs the approval of the proposal.
+
+Not covered: without the sandbox a process of the same OS user can read the collector file, and the operator's own
+interactive chat session (outside the autonomy contract) is the operator.
+
+## Agent tools
+
+`search_downloads {provider?, query}`, `propose_downloads {items, title?, destination?}` and `list_downloads` are the
+same on the chat server (`zibby`) and the run server (`zibby-run`, only with a verified run id). They search, propose
+and list; no tool starts, approves, resumes or cancels. File names are remote text, so they come back as one JSON row
+per file inside the untrusted-data envelope. In the chat, `propose_downloads` also drops a `downloads` card
+(`{ kind: "downloads", batchId }`). The `downloads` router is on the self-API's deny list.
+
+**Limits on agent proposals** (`propose_downloads` of the chat and of runs; the operator's own `POST` is exempt). A
+proposal costs up to 50 provider look-ups and an approval, so `DownloadsService.propose(…, agent)` refuses with a clear
+message: more than 5 undecided proposals per requester (a run id, or `chat`; `batch.requestedBy`), more than 20 over all
+requesters, the same set of links as one that is still pending, or more than 10 proposals per requester in 10 minutes.
+Look-ups still running count, so parallel calls cannot slip past. The numbers are constants in
+`libs/contracts/src/downloads/download.schema.ts`; no config or self-API route changes them.
+
+## States
+
+`proposed` -> `queued` -> `resolving` -> `downloading` -> `done`, plus `waiting` (retries by itself at `wait.until`,
+with `wait.reason`), `paused`, `needs-operator`, `failed` and `cancelled`.
+
+`acceptedAt` is set by the approved start and by nothing else. The queue only takes items that have it, retry and
+resume refuse items without it, and a state file that claims otherwise is read back as a proposal.
+
+While ZIBBY is paused no transfer starts: accepted items wait with `wait: { until: null, reason: "zibby-paused" }`,
+running transfers finish, and the queue continues after the resume.
+
+## Queue
+
+- `systemConfig.maxConcurrentDownloads` (default 3) caps all providers together; each provider's own cap applies
+  beneath it. Both are checked live: raising the limit starts queued items at once, lowering it lets running transfers
+  finish.
+- After a transfer ends its provider slot counts as taken for another `slotReleaseMs` (Webshare: 2 s).
+- "No free slot" holds back the whole provider. If one of our transfers is running, the next try comes when one ends
+  (at the latest after 300 s); otherwise another program on the same IP holds the slots and the waits are 30, 60, 120,
+  then 300 s.
+- An item that keeps waiting for its link (busy provider, evening peak, no free slot) fails after 24 h in total
+  (`DownloadsOptions.maxWaitMs`, counted from its first wait since the last start, retry or restart), with
+  `still not available after waiting 24 h`.
+- A retryable failure is retried after 10, 30 and 60 s, each time with a fresh link, then the item fails.
+- Only the primary instance runs the queue and accepts changes (409 elsewhere); a secondary reads the files.
+- Shutdown aborts the transfers, stores them as `queued` and waits at most 3 s. After a restart interrupted items are
+  queued again; a provider without resume starts from byte 0.
+
+## Transfer
+
+- HTTPS on the default port only, to hosts matching the provider's `transferHosts`; private and local addresses are
+  refused in the socket's DNS lookup. Redirects are never followed.
+- The reply must be a 200 (206 for a resumed part) whose `Content-Length` matches the size the provider announced. The
+  size of the written file is checked again.
+- Data goes to `<name>.part`, then the file gets its final name. The folder's real path is checked again after the part
+  was created and after the final name was taken; a swapped-in link fails the item (`destination-denied`), and what was
+  just created is removed only if it is still the very file this transfer created. An existing file is never replaced: the new one is
+  saved as `name (1).ext`.
+- On macOS the finished file gets `com.apple.quarantine` (`0081;<hex time>;ZibbyOS;`, `quarantine.ts`), as from a
+  browser, so Gatekeeper asks before a downloaded app, script or installer runs. A failure to set it is logged and does
+  not fail the download.
+- Needs the remaining size of all running transfers plus 256 MB free.
+- Remote names are capped at 255 UTF-8 bytes (extension kept) as soon as a provider answers (`remote-name.ts`), then
+  sanitised (separators, control and bidi characters, leading dots, length) in linear time: a name of any size costs
+  milliseconds. The folder must pass
+  `fileDenial`, the file panel's policy: under home, nothing hidden, no `~/Library`, no ZibbyOS data or recipes, no
+  secret-looking name, and nothing in the Obsidian vault (mozek) or the root of a connected knowledge base. The file must pass it too, except for the words "secret", "token" and "credential": a new file
+  from outside cannot leak anything. Key files (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_*`) stay refused.
+
+## Accounts
+
+Only Webshare has one. `GET /api/downloads/accounts` returns the status; every change needs the operator token and works
+only on the primary instance (409 elsewhere).
+
+- `PUT /api/downloads/accounts/:provider/credentials` `{ username, password }` logs in first and stores only a working
+  account (422 refused, 502 provider unreachable; what was stored before stays).
+- `DELETE /api/downloads/accounts/:provider/credentials` forgets it, `POST /api/downloads/accounts/:provider/test` logs in
+  once with what is stored.
+
+Login follows https://webshare.cz/apidoc/: `salt`, then `login` with SHA1(MD5_CRYPT(password, salt)), then `user_data`
+for the account type. The user name and that digest are stored in `<data>/download-credentials/webshare.json` (0600), not
+the password; the digest still opens the account, so the folder is in `storedSecretDirs()`. The session token lives in
+memory. Nothing of this is returned, logged or reachable through the self-API.
+
+Logins are serialised per provider; an item that waits for its turn stops waiting as soon as it is paused or cancelled. A login is checked again after 10 minutes of use. An expired one logs in again once, and so does a login that was in use when the provider gave an unexpected answer to the link request (the cached session is dropped before the retry). Refused credentials
+(`invalid-credentials`, `account-disabled`, `session-rejected`) are not tried again until the operator sets or tests
+them; meanwhile downloads run anonymously and the status says so: `mode: "anonymous"` with `lastError`. After an
+unclear provider answer the next login waits 5 minutes. An unreachable provider fails the attempt, not the account.
+
+**Resume.** In account mode an interrupted file continues with a Range request. Only a 206 with the matching
+`Content-Range` and the unchanged total size counts; anything else drops the partial file and starts over, without using
+up a retry. `resume` is `unverified` until one file was really continued (`verified`) or refused (`rejected`, then no
+more attempts until a new login test). Do not promise resume before `verified`.
+
+Not verified live, because ZIBBY's tests never see real credentials: the login itself, the name of the token parameter
+(`wst`; the documentation does not say it), the transfer hosts and parallel limit of an account, and resume. To check:
+
+1. Set the account. Expected: `state: "logged-in"`, `accountType: "free"`.
+2. Download a file of at least 100 MB. If it fails with `host-not-allowed`, accounts use other transfer hosts.
+3. Pause it halfway and resume. `resume` becomes `verified` or `rejected`, and the file must open either way.
+
+## FastShare
+
+Free mode only, observed live on 2026-12-16. The site states its limits for free downloads: one IP, one download at a
+time, no resume, no download managers. The operator decided to automate it within those limits, so there is exactly one
+slot, every attempt starts at byte 0, and a captcha is never solved (`needs-operator`).
+
+- `https://fastshare.cloud/<id>/<slug>` (or a long hex id, not verified live). `.cz` and `.live` links are rewritten to
+  `.cloud`. A deleted file answers 410.
+- The file page holds a `/free/?…` form without fields. Posting it answers 302 to
+  `https://data<N>.fastshare.cloud/download_free.php?h=…`, the only transfer hosts allowed. The cookies of the page live
+  for one attempt, in memory, and are not sent to the data host.
+- A second download at the same time answers with a one-line script that leads to `/free-stahovani`: `slots`. The slot
+  was free again within 4 s after a transfer; the queue waits 5 s.
+- The page mentions an evening peak that sends free downloads back to the file page (`#fs-trial`): the item waits 30
+  minutes (`temporarily-unavailable`). Not seen live, like the captcha.
+- The page shows no size. `size` is `null` until the transfer starts, then the server's `Content-Length` counts.
+- Search uses the same two plain requests as the site. Sizes there are rounded (`sizeApproximate`), and the name lacks
+  the dot before the extension. `robots.txt` closes `/free/` and the search results to crawlers; ZIBBY requests them
+  only for a download or a search somebody asked for, never in bulk.
+- Any page that does not look like this fails with `provider-changed`, without retries.
+
+## Adding a provider
+
+Implement `DownloadProvider` (`providers/provider.ts`) and add it to `providers/index.ts`. List the hosts its links live
+on in `linkHosts` (also returned by `GET /api/downloads/providers`): the desktop's clipboard watch forwards only links on
+those hosts, and `matches()` should accept nothing outside them. Report expected outcomes as
+values: `ready`, `wait`, `needs-operator` or `failed`. For accounts, add `login`
+(`ProviderLogin`) and an `account` mode to the capabilities.
+
+## Tests
+
+`apps/api/test/fake-webshare.ts` and `fake-fastshare.ts` are local fakes of the hosters. Tests inject its transport through the
+`DOWNLOAD_TRANSPORT` provider; no environment variable or setting can do that, and the URL checks run before the
+transport either way.

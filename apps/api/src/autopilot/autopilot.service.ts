@@ -598,6 +598,14 @@ export class AutopilotService implements OnModuleInit {
     return this.state.paused;
   }
 
+  private readonly listeners = new Set<() => void>();
+
+  /** Called after the stored state changed (pause, resume, mode, table); returns an unsubscribe. */
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
   /**
    * The classes the overlay covers at a place (global when `at` is empty): the class's
    * capability is `auto` there (any of several places), and nothing is paused.
@@ -736,6 +744,7 @@ export class AutopilotService implements OnModuleInit {
       };
       await writeFileAtomic(path.join(this.dir, FILE), `${JSON.stringify(next, null, 2)}\n`);
       this.state = next;
+      for (const listener of this.listeners) listener();
     }
     const status = await this.status();
     const auto = (Object.keys(AUTOPILOT_SCOPE_TOGGLE) as AutopilotScopeKey[]).filter(

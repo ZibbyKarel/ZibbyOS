@@ -208,7 +208,8 @@ export function CommandPaletteLoaded({
           if (!oldestApproval) return;
           const highRisk =
             oldestApproval.riskType != null && HIGH_RISK_TYPES.has(oldestApproval.riskType);
-          if (highRisk) {
+          // A download batch is decided with its files and folder, in the sheet.
+          if (highRisk || oldestApproval.kind === "download-batch") {
             onOpenApproval(oldestApproval.id);
           } else {
             approve.mutate({ params: { id: oldestApproval.id }, body: {} });

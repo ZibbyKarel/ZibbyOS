@@ -4,30 +4,9 @@ import { writeHeapSnapshot } from "node:v8";
 import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
-import { initContract } from "@ts-rest/core";
 import { generateOpenApi } from "@ts-rest/open-api";
-import {
-  agentRunsContract,
-  agentsContract,
-  approvalsContract,
-  automationsContract,
-  categoriesContract,
-  gatesContract,
-  healthContract,
-  inboxContract,
-  initiativeContract,
-  limitsContract,
-  memoryContract,
-  operatorChannelContract,
-  registriesContract,
-  roadmapContract,
-  selfKnowledgeContract,
-  skillsContract,
-  tasksContract,
-  workflowRunsContract,
-  workflowsContract,
-} from "@zibby/contracts";
 import * as swaggerUi from "swagger-ui-express";
+import { apiContract } from "./api-contract";
 import { AppModule } from "./app.module";
 import { applyInstanceAuth } from "./instance-auth/apply-instance-auth";
 import { allowedOrigins, requireInstanceToken } from "./instance-auth/instance-token.guard";
@@ -42,31 +21,6 @@ import { initInstanceRole } from "./shared/instance-role";
 import { LoggerService } from "./shared/logging/logger.service";
 import { migrateWorkflowRename } from "./shared/migrations/workflow-rename";
 import { migrateAccounts } from "./shared/migrations/accounts";
-
-// Compose the resource contracts into one router purely for documentation. Each
-// child already carries its own `/api` prefix, so the parent adds none — paths
-// stay `/api/agents` and `/api/health`.
-const apiContract = initContract().router({
-  agents: agentsContract,
-  agentRuns: agentRunsContract,
-  categories: categoriesContract,
-  skills: skillsContract,
-  workflows: workflowsContract,
-  workflowRuns: workflowRunsContract,
-  approvals: approvalsContract,
-  gates: gatesContract,
-  memory: memoryContract,
-  operatorChannel: operatorChannelContract,
-  automations: automationsContract,
-  health: healthContract,
-  initiative: initiativeContract,
-  selfKnowledge: selfKnowledgeContract,
-  limits: limitsContract,
-  tasks: tasksContract,
-  roadmap: roadmapContract,
-  inbox: inboxContract,
-  registries: registriesContract,
-});
 
 async function bootstrap(): Promise<void> {
   // Audit every GitHub API request (NDJSON) before any module captures `fetch`.

@@ -1,0 +1,143 @@
+import userEvent from "@testing-library/user-event";
+import type { DownloadBatch } from "@zibby/contracts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithProviders as render, screen, within } from "../../../test/render";
+import { DownloadItemRowTestId as Row } from "../components/DownloadItemRow";
+import { DownloadLinksFormTestId as Links } from "../components/DownloadLinksForm";
+import { DownloadProposalFormTestId as Form } from "../components/DownloadProposalForm";
+import { PROVIDERS, batch, item, proposal } from "../testing/fixtures";
+import { DownloadsScreen, DownloadsScreenTestId as Page } from "./DownloadsScreen";
+
+const api = vi.hoisted(() => ({
+  batches: [] as unknown[],
+  create: vi.fn(),
+  error: null as unknown,
+  collected: [] as unknown[],
+}));
+const { mutation } = vi.hoisted(() => ({
+  mutation: () => ({ mutate: () => undefined, isPending: false, error: null }),
+}));
+
+vi.mock("../queries", () => ({
+  useDownloadBatchesQuery: () => ({
+    data: api.batches as DownloadBatch[],
+    isPending: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+  useDownloadAccountsQuery: () => ({ data: [] }),
+  useDownloadCollectorQuery: () => ({
+    data: { entries: api.collected, max: 500 },
+    isError: false,
+    error: null,
+  }),
+  useDownloadProvidersQuery: () => ({ data: PROVIDERS }),
+}));
+vi.mock("../mutations", () => ({
+  useApproveDownloadBatchMutation: mutation,
+  useRejectDownloadBatchMutation: mutation,
+  usePauseDownloadMutation: mutation,
+  useResumeDownloadMutation: mutation,
+  useCancelDownloadMutation: mutation,
+  useRetryDownloadMutation: mutation,
+  useCollectorToBatchMutation: mutation,
+  useRemoveCollectorEntriesMutation: mutation,
+  useClearCollectorMutation: mutation,
+  useCreateDownloadBatchMutation: () => ({
+    mutate: api.create,
+    isPending: false,
+    isError: api.error !== null,
+    error: api.error,
+  }),
+}));
+
+vi.mock("../../system", () => ({
+  useSystemConfigQuery: () => ({ data: { downloadClipboardWatch: false } }),
+}));
+
+beforeEach(() => {
+  api.collected = [];
+  api.batches = [];
+  api.error = null;
+  api.create.mockReset();
+});
+
+describe("DownloadsScreen", () => {
+  it("shows the three empty states", () => {
+    render(<DownloadsScreen />);
+    expect(screen.getByTestId(Page.Approval)).toHaveTextContent("Nic nečeká na schválení");
+    expect(screen.getByTestId(Page.Active)).toHaveTextContent("Nic se nestahuje");
+    expect(screen.getByTestId(Page.History)).toHaveTextContent("Zatím tu nic není");
+  });
+
+  it("shows the link collector only when it holds links", () => {
+    const { unmount } = render(<DownloadsScreen />);
+    expect(screen.queryByTestId("download-collector")).not.toBeInTheDocument();
+    unmount();
+    api.collected = [
+      {
+        id: "lk1",
+        url: "https://webshare.cz/file/abc/x",
+        providerId: "webshare",
+        capturedAt: "2026-12-01T10:00:00.000Z",
+        source: "clipboard",
+      },
+    ];
+    render(<DownloadsScreen />);
+    expect(screen.getByTestId("download-collector")).toHaveTextContent("Sběrač odkazů");
+    expect(screen.getByTestId("download-collector-entry-lk1")).toHaveTextContent("webshare.cz");
+  });
+
+  it("names the providers' own limits", () => {
+    render(<DownloadsScreen />);
+    expect(screen.getByTestId(Page.Active)).toHaveTextContent(
+      "Webshare.cz nejvýš 2, FastShare.cz nejvýš 1",
+    );
+  });
+
+  it("splits proposals, the ordered queue and the history", () => {
+    api.batches = [
+      proposal({ id: "p1" }),
+      batch({
+        items: [
+          item({ id: "q" }),
+          item({ id: "r", state: "downloading" }),
+          item({ id: "old", state: "done" }),
+        ],
+      }),
+    ];
+    render(<DownloadsScreen />);
+    expect(within(screen.getByTestId(Page.Approval)).getByTestId(Form.Root)).toBeInTheDocument();
+    const rows = within(screen.getByTestId(Page.Active)).getAllByTestId(/^download-item-(q|r)$/);
+    expect(rows.map((r) => r.dataset.testid)).toEqual([`${Row.Root}-r`, `${Row.Root}-q`]);
+    expect(
+      within(screen.getByTestId(Page.History)).getByTestId(`${Row.Root}-old`),
+    ).toBeInTheDocument();
+  });
+
+  it("proposes the pasted links", async () => {
+    render(<DownloadsScreen />);
+    expect(screen.getByTestId(Links.Submit)).toBeDisabled();
+    await userEvent.type(
+      screen.getByTestId(Links.Links),
+      "https://webshare.cz/a{enter}https://webshare.cz/b",
+    );
+    await userEvent.click(screen.getByTestId(Links.Submit));
+    expect(api.create.mock.calls[0]?.[0]).toEqual({
+      body: { urls: ["https://webshare.cz/a", "https://webshare.cz/b"] },
+    });
+  });
+
+  it("refuses text that is not a link", async () => {
+    render(<DownloadsScreen />);
+    await userEvent.type(screen.getByTestId(Links.Links), "nonsense");
+    expect(screen.getByTestId(Links.Problem)).toBeInTheDocument();
+    expect(screen.getByTestId(Links.Submit)).toBeDisabled();
+  });
+
+  it("shows why the API refused the links", () => {
+    api.error = { status: 422, body: { message: "Unsupported link" } };
+    render(<DownloadsScreen />);
+    expect(screen.getByTestId(Links.Problem)).toHaveTextContent("Návrh server odmítl");
+  });
+});

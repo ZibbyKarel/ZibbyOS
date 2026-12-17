@@ -56,7 +56,13 @@ describe("buildSelfApiCatalog", () => {
     expect(catalog.get("projects.updateProject")?.allowKeys).not.toContain("gitRemote");
     expect(catalog.get("projects.updateProject")?.allowKeys).not.toContain("path");
     // The persona feeds every turn's system prompt, the ungated interactive one too (lead 10).
-    expect(catalog.get("system.putConfig")?.denyPaths).toEqual(["customPersonas", "chatPersona"]);
+    expect(catalog.get("system.putConfig")?.denyPaths).toEqual([
+      "customPersonas",
+      "chatPersona",
+      "defaultDownloadDir",
+      "maxConcurrentDownloads",
+      "downloadClipboardWatch",
+    ]);
     expect(catalog.get("integrations.updateIntegration")?.allowKeys).toEqual([
       "name",
       "enabled",
@@ -110,6 +116,33 @@ describe("buildSelfApiCatalog", () => {
         integrations: { updateIntegration: { tier: "write", denyPaths: ["config.baseUrll"] } },
       }),
     ).toThrow(/denyPaths/);
+  });
+
+  it("keeps every download operation out of reach, even if someone allowlists it", () => {
+    const names = [...buildSelfApiCatalog().keys()];
+    expect(names.filter((n) => /^download/.test(n))).toEqual([]);
+    expect(() =>
+      buildSelfApiCatalog(undefined, { downloadAccounts: { listAccounts: "read" } }),
+    ).toThrow(/denied/);
+    for (const route of ["createBatch", "retryItem", "listBatches"])
+      expect(() => buildSelfApiCatalog(undefined, { downloads: { [route]: "write" } })).toThrow(
+        /denied/,
+      );
+  });
+
+  it("keeps the link collector out of reach, even if someone allowlists it", () => {
+    const names = [...buildSelfApiCatalog().keys()];
+    expect(names.filter((n) => /collector|clipboard/i.test(n))).toEqual([]);
+    for (const route of [
+      "listCollector",
+      "addClipboardLinks",
+      "removeCollectorEntries",
+      "clearCollector",
+      "collectorToBatch",
+    ])
+      expect(() =>
+        buildSelfApiCatalog(undefined, { downloadCollector: { [route]: "read" } }),
+      ).toThrow(/denied/);
   });
 
   it("throws at build time when the allowlist names a denied route", () => {

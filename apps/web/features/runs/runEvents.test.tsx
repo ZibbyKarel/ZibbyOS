@@ -20,6 +20,11 @@ import {
   getGoalsQueryKey,
 } from "../goals/queries";
 import { getDayOverviewQueryKey } from "../briefing/queries/useDayOverviewQuery";
+import {
+  getDownloadBatchQueryKey,
+  getDownloadBatchesQueryKey,
+  getDownloadCollectorQueryKey,
+} from "../downloads/queries/keys";
 import { taskRunsRootKey } from "./queries/keys";
 
 // `API_URL` gates the provider (no URL → no stream); pin it so the EventSource opens.
@@ -51,6 +56,99 @@ describe("RunEventsProvider — SSE-driven invalidation (N1)", () => {
   it("opens /api/events with credentials (the instance cookie)", () => {
     expect(mock.last().url).toMatch(/\/api\/events$/);
     expect(mock.last().withCredentials).toBe(true);
+  });
+
+  describe("a downloads event", () => {
+    const batch = (id: string, createdAt: string, title = id) => ({
+      id,
+      title,
+      destination: "/Users/op/Downloads",
+      createdAt,
+      startedAt: null,
+      approvalId: null,
+      expiresAt: null,
+      items: [
+        {
+          id: "1",
+          providerId: "webshare",
+          url: "https://webshare.cz/file/abc/",
+          name: "a.bin",
+          size: 10,
+          state: "downloading",
+          acceptedAt: createdAt,
+          receivedBytes: 5,
+          bytesPerSec: 1,
+          wait: null,
+          error: null,
+          retries: 0,
+          partPath: null,
+          path: null,
+          createdAt,
+          updatedAt: createdAt,
+          finishedAt: null,
+        },
+      ],
+    });
+    const cached = (key: readonly unknown[]) => qc.getQueryData<{ body: unknown }>(key)?.body;
+    const stubBatch = (reply: () => Response) => {
+      const fetchMock = vi.fn(async () => reply());
+      vi.stubGlobal("fetch", fetchMock);
+      return fetchMock;
+    };
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("fetches that one batch and writes it into the caches, without refetching the list", async () => {
+      const old = batch("b1", "2026-12-01T10:00:00.000Z", "old title");
+      const other = batch("b2", "2026-12-02T10:00:00.000Z");
+      qc.setQueryData(getDownloadBatchesQueryKey(), { status: 200, body: [other, old] });
+      qc.setQueryData(getDownloadBatchQueryKey("b1"), { status: 200, body: old });
+      const fresh = batch("b1", "2026-12-01T10:00:00.000Z", "new title");
+      const fetchMock = stubBatch(() => Response.json(fresh));
+      act(() => {
+        mock.last().emit({ scope: "downloads", batchId: "b1" });
+      });
+      await vi.waitFor(() => expect(cached(getDownloadBatchesQueryKey())).toEqual([other, fresh]));
+      expect(cached(getDownloadBatchQueryKey("b1"))).toEqual(fresh);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toMatch(
+        /\/api\/downloads\/batches\/b1$/,
+      );
+      expect(invalidate).not.toHaveBeenCalledWith({ queryKey: getDownloadBatchesQueryKey() });
+    });
+
+    it("adds a batch the list did not know yet, newest first, and caches nothing else", async () => {
+      const known = batch("b1", "2026-12-01T10:00:00.000Z");
+      qc.setQueryData(getDownloadBatchesQueryKey(), { status: 200, body: [known] });
+      const created = batch("b9", "2026-12-03T10:00:00.000Z");
+      stubBatch(() => Response.json(created));
+      act(() => {
+        mock.last().emit({ scope: "downloads", batchId: "b9" });
+      });
+      await vi.waitFor(() =>
+        expect(cached(getDownloadBatchesQueryKey())).toEqual([created, known]),
+      );
+      expect(qc.getQueryData(getDownloadBatchQueryKey("b9"))).toBeUndefined();
+    });
+
+    it("refetches the link collector on a content-free collector signal, and no batch", () => {
+      const fetchMock = stubBatch(() => Response.json({}));
+      act(() => {
+        mock.last().emit({ scope: "downloads", collector: true });
+      });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: getDownloadCollectorQueryKey() });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("falls back to refetching when the batch cannot be read", async () => {
+      stubBatch(() => new Response("{}", { status: 500 }));
+      act(() => {
+        mock.last().emit({ scope: "downloads", batchId: "b1" });
+      });
+      await vi.waitFor(() => {
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: getDownloadBatchesQueryKey() });
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: getDownloadBatchQueryKey("b1") });
+      });
+    });
   });
 
   it("an automation-fires event refreshes the automations list and that automation's fires (todo-4)", () => {

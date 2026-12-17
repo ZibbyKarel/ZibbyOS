@@ -16,7 +16,8 @@ that were deliberately left in place.
 **What:** `CredentialsStore` (`apps/api/src/integrations/credentials.store.ts`) and
 `McpCredentialsStore` (`apps/api/src/mcp/mcp-credentials.store.ts`) persist
 integration/MCP secrets (tokens, passwords) as unencrypted JSON files under
-`ZIBBY_DATA_DIR/credentials` and `ZIBBY_DATA_DIR/mcp-credentials`.
+`ZIBBY_DATA_DIR/credentials` and `ZIBBY_DATA_DIR/mcp-credentials`. `DownloadAccountStore` does the same
+in `ZIBBY_DATA_DIR/download-credentials`, with a login digest instead of the password.
 
 **Why it's contained today:**
 
@@ -164,6 +165,38 @@ with (the web child inherits it), e.g. `launchctl setenv ZIBBY_CSP_REPORT_ONLY 1
 
 ---
 
+## 5. Link collector and clipboard watch (off by default)
+
+**What:** with `downloadClipboardWatch` on, the desktop app reads the clipboard once a second and hands links of
+supported download services to the link collector (`<data>/download-collector/collector.json`); the operator later
+adds them to downloads in bulk. Design and routes: `docs/api/downloads.md` -> _Link collector and clipboard watch_.
+
+**Why agents cannot use it:**
+
+- **Setting:** changing `downloadClipboardWatch` needs the operator token (`SystemController.putConfig`) and is on the
+  self-API's `denyPaths` for `system.putConfig`, so no chat, run or raw HTTP caller without the token flips it.
+- **Adding:** needs the global instance token and a second, desktop-only credential (`x-zibby-clipboard-token`). The
+  instance token is not enough because agents can get it in some setups (sandbox off or non-macOS; the operator's own
+  interactive chat session; the self-API client holds it). The desktop generates a secret per launch, keeps it in memory
+  and gives the API only its SHA-256 (`ZIBBY_CLIPBOARD_INGEST_HASH`, also stripped from agent env by `agentBaseEnv`), so
+  even reading the API's environment or process list yields no credential. An API the desktop did not start has no hash
+  and refuses every add.
+- **Reading and changing the list:** every other collector route, `GET` included, needs the operator token; the
+  `downloadCollector` router is in the self-API `DENIED_ROUTERS` (a build-time failure if an allowlist names it) and no
+  chat or run MCP tool touches it. The directory is in `storedSecretDirs()`: the macOS agent sandbox denies agents reading
+  and writing it.
+- **Inert anyway:** a collected link starts nothing; "add to downloads" creates the usual proposal and approval.
+
+**Privacy:** text without a supported link never leaves the desktop process: the desktop forwards only `https` links on
+the hosts providers declare (`linkHosts`), at most 50 per paste, keeps only a hash of the previous text, and does not read
+the clipboard at all while the setting is off. The API answers with counts and logs no link.
+
+**Residual risk:** without the agent sandbox (non-macOS, `ZIBBY_AGENT_SANDBOX=0`) a process of the operator's OS user can
+read the collector file (it holds only links of supported services the operator copied) but still cannot write through the
+API; the operator's interactive chat session is the operator. Local desktop mode only; remote mode does not collect.
+
+---
+
 ## Related
 
 - Budget caps: raising or removing a project or company cap (`PATCH /projects/:id`, `PATCH /companies/:id`)
@@ -176,5 +209,5 @@ with (the web child inherits it), e.g. `launchctl setenv ZIBBY_CSP_REPORT_ONLY 1
 - `docs/ops/self-development.md` — the companion runbook for the loop engine's
   builder/subject separation; same "accept a documented risk, mitigate the
   realistic exposure" posture.
-- Agent sandbox (macOS, on by default; `ZIBBY_AGENT_SANDBOX=0` switches it off): the kernel refuses the token directories and the stored-secret dirs (integration, MCP, AI-provider and project credentials, `.secrets`, the chat dir; audit leads 3/8/9) to agent processes, including a remote opencode chat turn's `opencode serve`; see `docs/api/approvals.md`.
+- Agent sandbox (macOS, on by default; `ZIBBY_AGENT_SANDBOX=0` switches it off): the kernel refuses the token directories and the stored-secret dirs (integration, MCP, AI-provider, project and download-provider credentials, `.secrets`, the chat dir and the download link collector, audit leads 3/8/9) to agent processes, including a remote opencode chat turn's `opencode serve`; see `docs/api/approvals.md`. The download state (`<data>/downloads`) and the approvals dir are read-only to them (`agentReadOnlyDirs()`): both are trusted at boot, and a forged batch or approved approval would start a transfer; the queue also re-validates every stored batch at boot (`docs/api/downloads.md`).
 - `/api/health` stays open for liveness, but without the instance token it returns a fixed stub (no claude version, department/watcher detail or machine id/name); see `docs/api/health.md`. The release job runs in the `release` environment and a manual run only from `main`.

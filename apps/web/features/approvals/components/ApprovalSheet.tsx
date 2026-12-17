@@ -37,6 +37,8 @@ import {
   anchorChanged,
   measureSheet,
 } from "../../bridge/state/measure";
+import { useDownloadApprovalText } from "../../downloads/hooks/useDownloadApprovalText";
+import { DownloadBatchApproval } from "../../downloads/components/DownloadBatchApproval";
 import { useInboxPrDiffQuery, useInboxPrThreadsQuery } from "../../inbox/queries";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
@@ -228,7 +230,10 @@ export function ApprovalSheet({
   // Best-effort parent chain: most gated runs ARE (or belong to) a task, whose
   // `subtasks` — when present — are this approval's chain route. A non-task
   // `runId` (e.g. a bare workflow run) 404s quietly and the strip is omitted.
-  const taskQuery = useTaskQuery(approval?.runId ?? "");
+  // A download batch's runId is no task: asking for one would only log a 404, every 5 s.
+  const taskQuery = useTaskQuery(
+    approval?.kind === "download-batch" ? "" : (approval?.runId ?? ""),
+  );
   const task = taskQuery.data;
   const steps: ChainRouteStripStep[] =
     task?.subtasks.map((s) => ({
@@ -314,6 +319,10 @@ export function ApprovalSheet({
   );
   const tArtifacts = useTranslations("runs.artifacts");
   const origin = approval ? approvalOrigin(approval, task) : null;
+  // A download batch is decided by its own form (files + folder), never by a bare approve.
+  const isDownload = approval?.kind === "download-batch";
+  const downloadText = useDownloadApprovalText(approval ? [approval] : []);
+  const download = approval ? downloadText(approval) : null;
   const body = !approvalId ? null : isPending ? (
     <QueryLoading />
   ) : isError || !approval ? (
@@ -322,7 +331,7 @@ export function ApprovalSheet({
     <Stack gap="250">
       <Stack gap="100">
         <Row gap="100">
-          <Tag tone="neutral">{approval.kind}</Tag>
+          <Tag tone="neutral">{download?.kind ?? approval.kind}</Tag>
           {approval.riskType && HIGH_RISK_TYPES.has(approval.riskType) && (
             <Tag icon="warn" tone="blocked">
               {t("highRisk")}
@@ -332,7 +341,8 @@ export function ApprovalSheet({
         {gateKey && <Typography type="h3">{t(`gate.${gateKey}`)}</Typography>}
         {approval.text == null && <Typography type="h3">{approval.detail}</Typography>}
         <Typography type="note" variant="tertiary">
-          {approval.skill} · {t("waited", { waited: formatWaited(approval.requestedAt) })}
+          {download?.agent ?? approval.skill} ·{" "}
+          {t("waited", { waited: formatWaited(approval.requestedAt) })}
         </Typography>
       </Stack>
 
@@ -394,7 +404,11 @@ export function ApprovalSheet({
       {gatedRun?.kind === "workflow" && <RunFilePreviews enabled run={gatedRun} />}
 
       {/* Plain-text detail is the whole description — shown in full, line breaks kept. */}
-      {approval.text != null && (
+      {/* A pending download lists its files in the form below; a decided one gets one line. */}
+      {download && approval.status !== "pending" && (
+        <Typography type="text">{download.request}</Typography>
+      )}
+      {approval.text != null && !isDownload && (
         <Container maxHeight="50vh" overflow="auto">
           <Typography leading="relaxed" style={{ whiteSpace: "pre-wrap" }} type="text">
             {approval.text}
@@ -404,7 +418,7 @@ export function ApprovalSheet({
 
       <MetricStrip
         items={[
-          { label: t("metric.action"), value: approval.action },
+          { label: t("metric.action"), value: download?.action ?? approval.action },
           {
             label: t("metric.severity"),
             value: tApprovals(`severity.${approval.risk}`),
@@ -414,6 +428,8 @@ export function ApprovalSheet({
       />
 
       {approval.consequence && <Typography type="text">{approval.consequence}</Typography>}
+
+      {isDownload && <DownloadBatchApproval batchId={approval.runId} onDecided={close} />}
 
       {own ? (
         <TextAreaField
@@ -671,7 +687,7 @@ export function ApprovalSheet({
   // The note field lives in the footer, not the scrolling body — below a long
   // checkpoint output it would open out of sight.
   const footer =
-    !approval || approval.status !== "pending" ? null : mode ? (
+    !approval || isDownload || approval.status !== "pending" ? null : mode ? (
       <Stack gap="150">
         <TextAreaField
           autoFocus
@@ -744,7 +760,11 @@ export function ApprovalSheet({
     return (
       <AnchoredSheet
         {...(anchorProp ? geometry(anchorProp, frame) : {})}
-        actions={approval && approval.status === "pending" && !mode ? decision(true) : undefined}
+        actions={
+          approval && approval.status === "pending" && !mode && !isDownload
+            ? decision(true)
+            : undefined
+        }
         closeLabel={tApprovals("sheetClose")}
         eraserHeight={anchor.eH}
         eraserLeft={anchor.eL}
@@ -759,10 +779,10 @@ export function ApprovalSheet({
           ) : undefined
         }
         height={anchor.height}
-        kind={approval?.kind ?? t("title")}
+        kind={download?.kind ?? approval?.kind ?? t("title")}
         left={anchor.left}
         onClose={close}
-        title={approval ? approval.skill : t("title")}
+        title={approval ? (download?.agent ?? approval.skill) : t("title")}
         tone={approval?.status === "pending" ? "blocked" : "neutral"}
         top={anchor.top}
         width={anchor.width}
@@ -777,7 +797,7 @@ export function ApprovalSheet({
       footer={footer}
       onClose={close}
       open={Boolean(approvalId)}
-      title={approval ? approval.skill : t("title")}
+      title={approval ? (download?.agent ?? approval.skill) : t("title")}
       width="lg"
     >
       {body}

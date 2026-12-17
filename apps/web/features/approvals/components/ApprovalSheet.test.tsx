@@ -39,6 +39,11 @@ const { hooks } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("../../downloads/components/DownloadBatchApproval", () => ({
+  DownloadBatchApproval: ({ batchId }: { batchId: string }) => (
+    <div data-testid="download-batch">{batchId}</div>
+  ),
+}));
 vi.mock("../useApprovalMachineName", () => ({ useApprovalMachineName: () => "Home Mac" }));
 vi.mock("../queries", () => ({ useApprovalQuery: () => hooks.approval }));
 vi.mock("../mutations", () => ({
@@ -46,7 +51,16 @@ vi.mock("../mutations", () => ({
   useRejectMutation: () => ({ mutate: hooks.reject, isPending: false }),
   useReviseMutation: () => ({ mutate: hooks.revise, isPending: false }),
 }));
-vi.mock("../../tasks/queries", () => ({ useTaskQuery: () => hooks.task }));
+const taskIds = vi.hoisted(() => [] as string[]);
+vi.mock("../../tasks/queries", () => ({
+  useTaskQuery: (id: string) => {
+    taskIds.push(id);
+    return hooks.task;
+  },
+}));
+vi.mock("../../downloads/queries", () => ({
+  useDownloadBatchesQuery: () => ({ data: undefined }),
+}));
 vi.mock("../../runs/queries/useTaskRunQuery", () => ({
   useTaskRunQuery: () => ({ data: undefined }),
 }));
@@ -70,6 +84,23 @@ describe("ApprovalSheet (ZB-08 / D-014)", () => {
   it("renders nothing when no approval id is set", () => {
     render(<ApprovalSheet approvalId={null} onClose={onClose} />);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("decides a download batch with its own form, without a bare approve", () => {
+    hooks.approval = {
+      ...hooks.approval,
+      data: { ...APPROVAL, kind: "download-batch", skill: "downloads", action: "downloads.start" },
+    };
+    taskIds.length = 0;
+    render(<ApprovalSheet approvalId="appr-1" onClose={onClose} />);
+    expect(screen.getByTestId("download-batch")).toHaveTextContent("run-1");
+    expect(screen.queryByRole("button", { name: "Schválit" })).toBeNull();
+    // The form lists the files; the server's text would repeat them.
+    expect(screen.queryByText("Push to main")).toBeNull();
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(/download-batch|downloads\.start/);
+    expect(screen.getByText("Spustit stahování")).toBeInTheDocument();
+    // No task behind a batch, so no request that would 404.
+    expect(taskIds.every((id) => id === "")).toBe(true);
   });
 
   it("names the machine the decision lands on (todo-40)", () => {

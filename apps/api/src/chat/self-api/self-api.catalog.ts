@@ -193,7 +193,18 @@ export const SELF_API_ALLOWLIST: SelfApiAllowlist = {
     // (omitted keys keep their value). Every runtime switch is chat-writable (operator, 2026-10-09)
     // except the persona: it becomes every chat turn's system prompt, the ungated interactive
     // session's too, so a remote turn must not set it (security audit lead 10).
-    putConfig: { tier: "write", denyPaths: ["customPersonas", "chatPersona"] },
+    // The download knobs decide where approved files land, how many run and whether the desktop watches
+    // the clipboard: the operator's.
+    putConfig: {
+      tier: "write",
+      denyPaths: [
+        "customPersonas",
+        "chatPersona",
+        "defaultDownloadDir",
+        "maxConcurrentDownloads",
+        "downloadClipboardWatch",
+      ],
+    },
   },
   machine: { getMachineConfig: "read", updateMachineConfig: "write" },
 };
@@ -217,6 +228,13 @@ const DENIED_ROUTERS = new Set([
   "mcpServers",
   "chat",
   "security",
+  // Downloads start only through the operator's approval; the chat proposes and lists them with its
+  // own tools (`propose_downloads`, `list_downloads`).
+  "downloads",
+  // Credentials of download providers.
+  "downloadAccounts",
+  // The link collector: what the operator copied, and only the operator's desktop may add to it.
+  "downloadCollector",
   // The instance token itself (todo-39): the chat must never read or mint it.
   "instanceAuth",
 ]);

@@ -9,6 +9,7 @@ import { ActivityEventsService } from "../activity/activity-events.service";
 import type { ApprovalSettledEvent, ApprovalsService } from "../approvals/approvals.service";
 import type { AgentRunnerService } from "../agents/agent-runner.service";
 import { ChannelEventsService } from "../channels/channel-events.service";
+import { DownloadEventsService } from "../downloads/download-events.service";
 import type { LoopRunnerService } from "../loops/loop-runner.service";
 import type { WorkflowRunnerService } from "../workflows/workflow-runner.service";
 import { AutomationFiresStore } from "../automations/automation-fires.store";
@@ -48,6 +49,7 @@ describe("EventsController — merged `/api/events` SSE", () => {
       approvalsStub(),
       new AutomationFiresStore("/nonexistent"),
       new GoalStateStore("/nonexistent"),
+      new DownloadEventsService(),
     );
 
     const events: MessageEvent[] = [];
@@ -78,6 +80,7 @@ describe("EventsController — merged `/api/events` SSE", () => {
       approvalsStub(settled),
       new AutomationFiresStore("/nonexistent"),
       new GoalStateStore("/nonexistent"),
+      new DownloadEventsService(),
     );
     const events: MessageEvent[] = [];
     const sub = controller.events().subscribe((e) => events.push(e));
@@ -103,6 +106,7 @@ describe("EventsController — merged `/api/events` SSE", () => {
       approvalsStub(),
       fires,
       new GoalStateStore("/nonexistent"),
+      new DownloadEventsService(),
     );
     const events: MessageEvent[] = [];
     const sub = controller.events().subscribe((e) => events.push(e));
@@ -137,6 +141,7 @@ describe("EventsController — merged `/api/events` SSE", () => {
       approvalsStub(),
       new AutomationFiresStore("/nonexistent"),
       goals,
+      new DownloadEventsService(),
     );
     const events: MessageEvent[] = [];
     const sub = controller.events().subscribe((e) => events.push(e));
@@ -147,5 +152,51 @@ describe("EventsController — merged `/api/events` SSE", () => {
       scope: "goals",
       goalId: "g",
     });
+  });
+
+  it("carries download batch changes as the `downloads` scope", () => {
+    const downloads = new DownloadEventsService();
+    const controller = new EventsController(
+      fakeRunner<AgentRun>() as unknown as AgentRunnerService,
+      fakeRunner<WorkflowRun>() as unknown as WorkflowRunnerService,
+      fakeRunner<LoopRun>() as unknown as LoopRunnerService,
+      new ChannelEventsService(),
+      new ActivityEventsService(),
+      approvalsStub(),
+      new AutomationFiresStore("/nonexistent"),
+      new GoalStateStore("/nonexistent"),
+      downloads,
+    );
+    const events: MessageEvent[] = [];
+    const sub = controller.events().subscribe((e) => events.push(e));
+    downloads.changed("dl_1");
+    // Progress right after another signal is swallowed.
+    downloads.progressed("dl_1");
+    sub.unsubscribe();
+    expect(events.map((e) => JSON.parse(String(e.data)))).toEqual([
+      { scope: "downloads", batchId: "dl_1" },
+    ]);
+  });
+
+  it("announces a collector change as a content-free `downloads` signal", () => {
+    const downloads = new DownloadEventsService();
+    const controller = new EventsController(
+      fakeRunner<AgentRun>() as unknown as AgentRunnerService,
+      fakeRunner<WorkflowRun>() as unknown as WorkflowRunnerService,
+      fakeRunner<LoopRun>() as unknown as LoopRunnerService,
+      new ChannelEventsService(),
+      new ActivityEventsService(),
+      approvalsStub(),
+      new AutomationFiresStore("/nonexistent"),
+      new GoalStateStore("/nonexistent"),
+      downloads,
+    );
+    const events: MessageEvent[] = [];
+    const sub = controller.events().subscribe((e) => events.push(e));
+    downloads.collectorChanged();
+    sub.unsubscribe();
+    expect(events.map((e) => JSON.parse(String(e.data)))).toEqual([
+      { scope: "downloads", collector: true },
+    ]);
   });
 });

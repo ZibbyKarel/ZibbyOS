@@ -1,6 +1,7 @@
 import { initContract } from "@ts-rest/core";
 import { z } from "zod";
 import { ErrorSchema } from "../common.schema";
+import { DownloadSelectionSchema } from "../downloads/download.schema";
 import { OperatorThreadReplySchema } from "../tasks/task.schema";
 import { AnswerApprovalSchema, ApprovalSchema, PrReviewEventSchema } from "./approval.schema";
 
@@ -51,13 +52,22 @@ export const approvalsContract = c.router(
           // Stage-approval only: the gated phase's produced file as the operator edited it
           // (e.g. unticked task-list items); written back before the run resumes.
           checkpointArtifact: z.string().max(200_000).optional(),
+          // Download batch only: the files to download and, optionally, another folder.
+          ...DownloadSelectionSchema.shape,
         })
         .refine((b) => !b.ownReview || !!b.reviewDocument?.trim() || b.reviewEvent === "APPROVE", {
           message: "an own review without text can only approve",
           path: ["reviewDocument"],
         })
         .optional(),
-      responses: { 200: ApprovalSchema, 401: ErrorSchema, 404: ErrorSchema, 409: ErrorSchema },
+      // 422 = the operator's choices are refused (download batch); the approval stays pending.
+      responses: {
+        200: ApprovalSchema,
+        401: ErrorSchema,
+        404: ErrorSchema,
+        409: ErrorSchema,
+        422: ErrorSchema,
+      },
       summary: "Approve a pending approval (resumes the gated run)",
     },
     rejectApproval: {

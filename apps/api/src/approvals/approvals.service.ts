@@ -2,7 +2,9 @@ import { Injectable, Optional } from "@nestjs/common";
 import {
   type Approval,
   type ApprovalRunKind,
+  DOWNLOAD_APPROVAL_TTL_MS,
   type DepartmentId,
+  type DownloadSelection,
   OPERATOR_QUESTION_ACTION,
   type OperatorThreadReply,
   type PrReviewEvent,
@@ -34,6 +36,19 @@ export function chatApprovalExpired(a: Approval, now = Date.now()): boolean {
   );
 }
 
+/** The reason an undecided `download-batch` approval is rejected with. */
+export const DOWNLOAD_APPROVAL_EXPIRED_REASON = "Expired: no decision within 24 hours.";
+
+/** Why a pending approval can no longer be approved, or `null`. */
+export function approvalExpiredReason(a: Approval, now = Date.now()): string | null {
+  if (chatApprovalExpired(a, now)) return CHAT_APPROVAL_EXPIRED_REASON;
+  return a.kind === "download-batch" &&
+    a.status === "pending" &&
+    now - Date.parse(a.requestedAt) >= DOWNLOAD_APPROVAL_TTL_MS
+    ? DOWNLOAD_APPROVAL_EXPIRED_REASON
+    : null;
+}
+
 /**
  * The capability the approvals service needs from a runner to act on a decision,
  * without a compile-time dependency on the concrete runner (which would be a
@@ -51,6 +66,11 @@ export interface ResumableRunner {
     /** Stage-approval only: the operator's edited copy of the gated phase's output. */
     checkpointArtifact?: string,
   ): Promise<void> | void;
+  /**
+   * Optional: check the operator's choices before the approval is decided. Throwing
+   * `ApprovalChoiceInvalidError` leaves it pending, so the operator can correct them.
+   */
+  validate?(runId: string, choices: DownloadSelection): Promise<void>;
   /**
    * Terminate a rejected run without performing its action. A returned promise is awaited
    * (todo-17), so the reject response and the settled signal land after the effect.
@@ -228,17 +248,24 @@ export class ApprovalsService {
       /** The operator's edited gated-phase output (stage-approval only; ignored otherwise). */
       checkpointArtifact?: string;
       decidedBy?: "autopilot";
+      /** The operator's files and folder (download-batch only; ignored otherwise). */
+      download?: DownloadSelection;
     } = {},
   ): Promise<Approval> {
     this.assertDecidableHere(id);
-    // An expired chat approval releases nothing (its held call already gave up), so a late
+    // An expired approval releases nothing (a held chat call already gave up), so a late
     // approve must not record "approved": it is rejected as expired and the click gets a 409.
-    if (chatApprovalExpired(await this.storage.get(id))) {
-      await this.reject(id, CHAT_APPROVAL_EXPIRED_REASON).catch((error: unknown) => {
+    const pending = await this.storage.get(id);
+    const expired = approvalExpiredReason(pending);
+    if (expired) {
+      await this.reject(id, expired).catch((error: unknown) => {
         if (!(error instanceof ApprovalAlreadyDecidedError)) throw error;
       });
       throw new ApprovalAlreadyDecidedError(id);
     }
+    const download = pending.kind === "download-batch" ? opts.download : undefined;
+    if (pending.status === "pending")
+      await this.runners.get(pending.kind)?.validate?.(pending.runId, download ?? {});
     const approval = await this.decide(
       id,
       "approved",
@@ -249,6 +276,7 @@ export class ApprovalsService {
       opts.reviewDocument,
       opts.ownReview,
       opts.messageText,
+      download,
     );
     if (opts.decidedBy === "autopilot") {
       void this.activity?.record({
@@ -401,6 +429,7 @@ export class ApprovalsService {
     reviewDocument?: string,
     ownReview?: boolean,
     messageText?: string,
+    download?: DownloadSelection,
   ): Promise<Approval> {
     return withPathLock(`approval:${id}`, async () => {
       const approval = await this.storage.get(id);
@@ -422,6 +451,8 @@ export class ApprovalsService {
           : {}),
         // The operator's edited message text — only a goal-message approval takes it.
         ...(messageText?.trim() && approval.kind === "goal-message" ? { messageText } : {}),
+        ...(download?.selectedItemIds ? { selectedItemIds: download.selectedItemIds } : {}),
+        ...(download?.destination ? { destination: download.destination } : {}),
         ...(decidedBy ? { decidedBy } : {}),
       };
       void this.activity?.record({

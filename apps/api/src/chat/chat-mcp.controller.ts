@@ -13,6 +13,8 @@ import {
 import { z } from "zod";
 import { AutopilotService } from "../autopilot/autopilot.service";
 import { CanvasStore, CanvasStoreError, codeVersionOf } from "../canvas/canvas.store";
+import { registerDownloadTools } from "../downloads/download-mcp-tools";
+import { DownloadToolsService } from "../downloads/download-tools.service";
 import { ChatFilesService } from "../files/chat-files.service";
 import { parsePrUrl } from "../git-host/git-host-url";
 import { ChatMcpAuthGuard, conversationIdFromUrl } from "./chat-mcp-auth.guard";
@@ -126,6 +128,7 @@ export class ChatMcpController {
     private readonly chatFiles: ChatFilesService,
     private readonly runWatches: ChatRunWatchService,
     private readonly chatSession: ChatSessionService,
+    private readonly downloads: DownloadToolsService,
     @Optional() private readonly autopilot?: AutopilotService,
   ) {}
 
@@ -476,7 +479,8 @@ export class ChatMcpController {
           "waiting on the operator), `project-status` (project health), `ci` (latest CI " +
           "runs), `todo` (a PROJECT's backlog from its vault TODO.md: done " +
           "checkboxes + a play button that starts the task; pass `projectId` of the project " +
-          "being discussed / #-tagged — omitted, the card offers a project picker). Use it whenever the operator asks about one of these; then add at most " +
+          "being discussed / #-tagged — omitted, the card offers a project picker), `downloads` (file " +
+          "downloads and their progress; one batch with `batchId`). Use it whenever the operator asks about one of these; then add at most " +
           "one short sentence — do NOT repeat the card's content in prose. Read-only: " +
           "showing a card never performs an action.",
         inputSchema: {
@@ -485,6 +489,7 @@ export class ChatMcpController {
             .exclude(["pr-replies", "canvas", "web"])
             .describe("Which card to show."),
           runRef: z.string().optional().describe("Run id — required for kind `run`."),
+          batchId: z.string().optional().describe("Download batch id, only for kind `downloads`."),
           projectId: z
             .string()
             .optional()
@@ -827,6 +832,11 @@ export class ChatMcpController {
         );
       },
     );
+
+    registerDownloadTools(server, this.downloads, {
+      onProposed: (batchId) =>
+        this.toolResults.pushWidget(conversationId, { kind: "downloads", batchId }),
+    });
 
     // Phase 4 — anyone in the operator chat may switch autopilot OFF. There is
     // deliberately no "on" tool: turning it on needs the operator token (the UI).

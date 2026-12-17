@@ -25,7 +25,8 @@
       "work": {
         "goals": "Goals",
         "workflows": "Workflows",
-        "automations": "Automations"
+        "automations": "Automations",
+        "downloads": "Downloads"
       },
       "activity": {
         "log": "Log",
@@ -307,7 +308,11 @@
     }
   },
   "common": {
-    "saveState": { "unsaved": "Unsaved changes", "saving": "Saving…", "saved": "Saved" },
+    "saveState": {
+      "unsaved": "Unsaved changes",
+      "saving": "Saving…",
+      "saved": "Saved"
+    },
     "holdArmed": "Press again to confirm",
     "stop": "Stop",
     "copyId": "Copy ID",
@@ -1969,7 +1974,16 @@
         "roadmapHint": "Re-imports roadmaps of auto-sync projects and checks merged PRs.",
         "goalEngine": "Goals",
         "goalEngineHint": "How often ZIBBY walks the goals and plans the ones that are due."
-      }
+      },
+      "maxDownloads": "Max simultaneous downloads",
+      "maxDownloadsHint": "How many files may download at once, over all providers. A provider's own limit may be lower.",
+      "providerLimits": "Without an account: {providerLimits}.",
+      "providerLimit": "{name} {count}",
+      "downloadDir": "Default download folder",
+      "downloadDirHint": "An absolute path or ~/… You can change it for each proposal.",
+      "downloadDirInvalid": "The folder must start with / or ~/.",
+      "clipboardWatch": "Collect links from the clipboard",
+      "clipboardWatchHint": "The desktop app watches the clipboard and keeps links of supported download services in the link collector on the Downloads page. Nothing else from the clipboard is stored or sent anywhere. Works only in the ZibbyOS desktop app on this computer; changing it needs the operator token."
     },
     "statusPanels": {
       "versionTitle": "Version & updates",
@@ -3795,6 +3809,7 @@
         "pr-ci-rerun": "PR CI rerun",
         "goal-message": "Goal message",
         "goal-decision": "Goal decision",
+        "download-batch": "Downloads",
         "chat": "Chat"
       },
       "columns": {
@@ -6415,5 +6430,205 @@
     "errorTitle": "Couldn't download ZibbyOS {version}",
     "errorBody": "The update was not installed: {error}",
     "errorFallback": "The update was not installed. Try again from Settings."
+  },
+  "downloads": {
+    "title": "Downloads",
+    "unknownSize": "unknown size",
+    "state": {
+      "proposed": "Proposed",
+      "queued": "Queued",
+      "resolving": "Preparing",
+      "downloading": "Downloading",
+      "waiting": "Waiting",
+      "paused": "Paused",
+      "done": "Done",
+      "failed": "Failed",
+      "needs-operator": "Needs you",
+      "cancelled": "Cancelled"
+    },
+    "reason": {
+      "slots": "All of the provider's parallel downloads are taken",
+      "temporarily-unavailable": "The provider is temporarily unavailable",
+      "not-found": "The file is no longer on the server",
+      "password-protected": "The file is password protected",
+      "not-public": "The file is not public",
+      "captcha": "The server asks for a code from a picture (captcha). ZIBBY does not solve it; download the file by hand on its page.",
+      "provider-error": "The provider returned an error",
+      "network": "Network error",
+      "bad-response": "The server sent something other than the file",
+      "size-mismatch": "The file size does not match",
+      "file-changed": "The file on the server changed since it was proposed",
+      "host-not-allowed": "Downloading from this server is not allowed",
+      "no-space": "Not enough free disk space",
+      "destination-denied": "Saving into this folder is not allowed",
+      "write-failed": "The file could not be written to disk",
+      "zibby-paused": "ZIBBY is paused; continues after you resume it",
+      "rejected": "The proposal was rejected",
+      "expired": "The proposal expired without a decision",
+      "not-selected": "The file was not selected for download",
+      "start-failed": "The approved download could not be started",
+      "operator": "Cancelled by you",
+      "provider-changed": "The provider's site has changed and ZIBBY no longer understands it. Downloading from it needs an update."
+    },
+    "proposal": {
+      "destination": "Destination folder",
+      "total": "Selected files: {count} · {size}",
+      "expires": "Valid until {when}",
+      "approve": "Download",
+      "reject": "Reject",
+      "refused": "This folder or selection cannot be used. The folder must be inside your home directory, not hidden, and not a system or ZIBBY folder.",
+      "decided": "The proposal was already decided or has expired.",
+      "failed": "The decision could not be sent.",
+      "settled": "This proposal is already decided.",
+      "settledBy": {
+        "expired": "The proposal expired before anyone decided it. Nothing was downloaded.",
+        "rejected": "This proposal was rejected elsewhere. Nothing was downloaded.",
+        "approved": "This proposal was approved elsewhere. The downloads are listed below."
+      },
+      "openPage": "Open downloads",
+      "choose": "Choose files",
+      "totalAtLeast": "Selected files: {count} · at least {size} (size of {unknown} not known yet)",
+      "totalUnknown": "Selected files: {count} · total size not known yet"
+    },
+    "row": {
+      "position": "#{position} in queue",
+      "received": "{received} of {size}",
+      "remaining": "{time} left",
+      "retryIn": "next try in {time}",
+      "retryNow": "next try any moment",
+      "savedTo": "Saved to {path}",
+      "openPage": "Open the file's page",
+      "progressAria": "Progress: {name}",
+      "actionAria": "{action}: {name}",
+      "pause": "Pause",
+      "pauseWarning": "The provider cannot resume: the file will restart from zero.",
+      "pauseAnyway": "Pause anyway",
+      "keep": "Keep running",
+      "resume": "Resume",
+      "cancel": "Cancel",
+      "retry": "Try again",
+      "failed": "The action did not work.",
+      "conflict": "No longer possible in this state. The current state is shown.",
+      "missing": "This download no longer exists."
+    },
+    "card": {
+      "empty": "Nothing is downloading or waiting for approval.",
+      "more": "Show {count} more",
+      "cancelAll": "Cancel the whole batch",
+      "collectorCount": "{count, plural, one {# link} other {# links}} in the collector"
+    },
+    "page": {
+      "add": "Add links",
+      "approval": "Waiting for approval",
+      "active": "Queue and running",
+      "history": "History",
+      "noApproval": "Nothing is waiting for approval",
+      "noActive": "Nothing is downloading",
+      "noHistory": "Nothing here yet",
+      "providerLimit": "{name} at most {count}",
+      "queueHint": "Files start in the order they were approved. At once per provider: {limits}; a file from another provider with a free slot can go first."
+    },
+    "links": {
+      "label": "Links",
+      "hint": "One per line, at most {max}. Nothing downloads until you approve the proposal.",
+      "destination": "Destination folder (optional)",
+      "destinationHint": "Empty = the default folder from settings. You can still change it when approving.",
+      "submit": "Propose download",
+      "tooMany": "At most {max} links at once.",
+      "notLinks": "One of the lines is not a link (it must start with http:// or https://).",
+      "failed": "The proposal could not be created.",
+      "refused": "The server refused the proposal. A link is not supported by any provider, or the folder cannot be saved to.",
+      "notPrimary": "Downloads are managed by another, primary ZibbyOS instance."
+    },
+    "approval": {
+      "agent": "Downloads",
+      "kind": "Download approval",
+      "action": "Start downloading",
+      "request": "Download files ({count}) to {destination}",
+      "requestUnknown": "Download the proposed files",
+      "notification": "A proposed download is waiting for your approval."
+    },
+    "sizePending": "size not known yet",
+    "account": {
+      "title": "{name} account",
+      "optional": "An account is optional. Without one, downloads from {name} continue anonymously.",
+      "state": {
+        "none": "Not set",
+        "unchecked": "Not checked yet",
+        "logged-in": "Logged in",
+        "invalid-credentials": "Wrong credentials",
+        "error": "Login failed"
+      },
+      "mode": "The next download runs",
+      "modeAccount": "with the account",
+      "modeAccountType": {
+        "free": "with the account (free)",
+        "premium": "with the account (VIP)"
+      },
+      "modeAnonymous": "without an account",
+      "resume": {
+        "unverified": "Resuming an interrupted file is not verified yet; expect it to start over.",
+        "verified": "With the account, an interrupted file continues where it stopped.",
+        "rejected": "The provider refused to resume; an interrupted file starts over."
+      },
+      "lastError": "Last error",
+      "error": {
+        "invalid-credentials": "The provider refused the name or password",
+        "account-disabled": "The account is blocked",
+        "session-rejected": "The provider did not accept a fresh login either",
+        "network": "The provider could not be reached",
+        "provider-error": "The provider answered with an error"
+      },
+      "stored": "Stored account",
+      "test": "Test login",
+      "remove": "Remove account",
+      "add": "Add an account",
+      "replace": "Replace the account",
+      "username": "User name",
+      "password": "Password",
+      "save": "Log in and save",
+      "digest": "The password is not stored. This Mac keeps the user name and a login digest, which by itself is enough to open the {name} account.",
+      "removeTitle": "Remove the {name} account?",
+      "removeBody": "The stored credentials are deleted. Downloads from {name} then run without an account.",
+      "cancel": "Cancel",
+      "refused": "Login refused. Check the name and password; nothing was stored.",
+      "unreachable": "The login could not be completed. Try again in a moment; nothing changed.",
+      "notPrimary": "Accounts are managed by another, primary ZibbyOS instance.",
+      "failed": "The action did not work."
+    },
+    "collector": {
+      "title": "Link collector",
+      "hint": "Links of supported services that you copy in the ZibbyOS desktop app wait here until you add them to downloads. Nothing else from the clipboard is kept.",
+      "empty": "Copy a link of a supported service and it lands here.",
+      "selectAll": "Select all ({count})",
+      "selectFirst": "Select first {max}",
+      "selected": "{count} selected",
+      "capturedAt": "copied {time}",
+      "destination": "Destination folder (optional)",
+      "destinationHint": "Empty = the default folder from settings. You can still change it when approving.",
+      "add": "Add selected to downloads",
+      "remove": "Remove selected",
+      "clear": "Clear",
+      "clearConfirm": "Really clear?",
+      "count": "{count} / {max} links collected",
+      "full": "The collector is full: new copied links are not collected until you add or remove some.",
+      "tooMany": "At most {max} links go into one batch.",
+      "gone": "Some of the selected links are no longer in the collector.",
+      "refused": "The server refused the proposal. The folder cannot be saved to, or a link is no longer supported.",
+      "notPrimary": "Downloads are managed by another, primary ZibbyOS instance.",
+      "failed": "The link collector could not be read or changed."
+    }
+  },
+  "activitySummary": {
+    "downloads": {
+      "started": "Started downloading {count, plural, one {# file} other {# files}}",
+      "startFailed": "The approved download could not start: {message}",
+      "finished": "Downloaded {count, plural, one {# file} other {# files}}",
+      "cancelled": "Downloads cancelled: {count, plural, one {# file} other {# files}}",
+      "finishedCancelled": "Finished downloads: {done} done, {cancelled} cancelled",
+      "finishedOneFailed": "Finished downloads: {done} done, 1 failed ({message})",
+      "finishedFailed": "Finished downloads: {done} done, {failed} failed",
+      "finishedMixed": "Finished downloads: {done} done, {failed} failed, {cancelled} cancelled"
+    }
   }
 }

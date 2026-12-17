@@ -16,12 +16,26 @@ interface ActivityEntry {
   id: string; // collision-resistant UUID
   at: string; // ISO datetime
   kind: ActivityKind; // closed enum (see below)
-  summary: string; // one human-readable sentence
+  summary: string; // one human-readable sentence (English; always set, the fallback)
+  summaryKey?: string; // stable dotted code of that sentence, e.g. "downloads.started"
+  summaryParams?: Record<string, string | number>; // values of the code's placeholders
   traceId?: string; // from AsyncLocalStorage (stamped automatically)
   runId?: string; // from AsyncLocalStorage (stamped automatically)
   refs: ActivityRefs; // structured links (strict object)
 }
 ```
+
+### Translating a summary
+
+`summary` stays the English sentence every reader can show. An emission site that wants it shown in the
+operator's language adds `summaryKey` (`^[a-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)*$`, at most 100 characters) and, if the
+sentence has placeholders, `summaryParams` (strings and numbers only). The web (`useActivitySummary`: the overview
+feeds and the activity log) looks the code up in the `activitySummary` catalog of `apps/web/i18n/messages/{cs,en}.json`
+and fills the placeholders; a missing code, a missing text or a failed format shows `summary` instead. So a new code
+needs the English sentence in `summary` and one entry per language in the catalog, nothing else. In use: the download
+approval (`downloads.started` with `count`, `downloads.startFailed` with `message`) and the end of a download batch
+(`downloads.finished`, `downloads.cancelled`, `downloads.finishedCancelled`, `downloads.finishedOneFailed`,
+`downloads.finishedFailed`, `downloads.finishedMixed`; see `docs/api/downloads.md`).
 
 ### ActivityKind — closed enum
 
@@ -115,7 +129,7 @@ on purpose.
 
 **File:** `apps/api/src/activity/activity-log.service.ts`
 
-- `record({ kind, summary, refs })` — **never throws** (accountability must not
+- `record({ kind, summary, summaryKey?, summaryParams?, refs })` — **never throws** (accountability must not
   interrupt the actual action)
 - `list({ date?, kinds?, limit?, projectId?, integrationId?, days? })` — reads
   the JSONL line by line; a bad line after a crash is skipped (doesn't take

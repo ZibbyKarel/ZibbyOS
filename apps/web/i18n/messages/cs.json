@@ -25,7 +25,8 @@
       "work": {
         "goals": "Cíle",
         "workflows": "Workflows",
-        "automations": "Automatizace"
+        "automations": "Automatizace",
+        "downloads": "Stahování"
       },
       "activity": {
         "log": "Log",
@@ -307,7 +308,11 @@
     }
   },
   "common": {
-    "saveState": { "unsaved": "Neuložené změny", "saving": "Ukládám…", "saved": "Uloženo" },
+    "saveState": {
+      "unsaved": "Neuložené změny",
+      "saving": "Ukládám…",
+      "saved": "Uloženo"
+    },
     "holdArmed": "Stiskni znovu pro potvrzení",
     "stop": "Zastavit",
     "copyId": "Kopírovat ID",
@@ -1969,7 +1974,16 @@
         "roadmapHint": "Znovu importuje roadmapy auto-sync projektů a kontroluje mergnutá PR.",
         "goalEngine": "Cíle",
         "goalEngineHint": "Jak často ZIBBY projde cíle a naplánuje ty, na které přišla řada."
-      }
+      },
+      "maxDownloads": "Max. souběžných stahování",
+      "maxDownloadsHint": "Kolik souborů se smí stahovat najednou, přes všechny poskytovatele. Vlastní limit poskytovatele může být nižší.",
+      "providerLimits": "Bez účtu: {providerLimits}.",
+      "providerLimit": "{name} {count}",
+      "downloadDir": "Výchozí složka pro stahování",
+      "downloadDirHint": "Absolutní cesta nebo ~/… Jde změnit u každého návrhu.",
+      "downloadDirInvalid": "Složka musí začínat / nebo ~/.",
+      "clipboardWatch": "Sbírat odkazy ze schránky",
+      "clipboardWatchHint": "Aplikace ZibbyOS sleduje schránku a odkazy podporovaných stahovacích služeb ukládá do sběrače odkazů na stránce Stahování. Nic dalšího ze schránky se neukládá ani nikam neposílá. Funguje jen v desktopové aplikaci ZibbyOS na tomto počítači; změna vyžaduje operátorský token."
     },
     "statusPanels": {
       "versionTitle": "Verze a aktualizace",
@@ -3795,6 +3809,7 @@
         "pr-ci-rerun": "Opakování CI u PR",
         "goal-message": "Zpráva k cíli",
         "goal-decision": "Rozhodnutí o cíli",
+        "download-batch": "Stahování",
         "chat": "Chat"
       },
       "columns": {
@@ -6415,5 +6430,205 @@
     "errorTitle": "ZibbyOS {version} se nepodařilo stáhnout",
     "errorBody": "Aktualizace se nenainstalovala: {error}",
     "errorFallback": "Aktualizace se nenainstalovala. Zkuste to znovu v Nastavení."
+  },
+  "downloads": {
+    "title": "Stahování",
+    "unknownSize": "velikost neznámá",
+    "state": {
+      "proposed": "Navrženo",
+      "queued": "Ve frontě",
+      "resolving": "Připravuje se",
+      "downloading": "Stahuje se",
+      "waiting": "Čeká",
+      "paused": "Pozastaveno",
+      "done": "Hotovo",
+      "failed": "Selhalo",
+      "needs-operator": "Potřebuje tebe",
+      "cancelled": "Zrušeno"
+    },
+    "reason": {
+      "slots": "Všechna souběžná stahování u poskytovatele jsou obsazená",
+      "temporarily-unavailable": "Poskytovatel je dočasně nedostupný",
+      "not-found": "Soubor už na serveru není",
+      "password-protected": "Soubor je chráněný heslem",
+      "not-public": "Soubor není veřejný",
+      "captcha": "Server chce opsat kód z obrázku (captcha). ZIBBY ho neřeší, soubor stáhni ručně na jeho stránce.",
+      "provider-error": "Poskytovatel vrátil chybu",
+      "network": "Chyba sítě",
+      "bad-response": "Server místo souboru poslal něco jiného",
+      "size-mismatch": "Velikost souboru nesouhlasí",
+      "file-changed": "Soubor na serveru se od návrhu změnil",
+      "host-not-allowed": "Stahování z tohoto serveru není povolené",
+      "no-space": "Na disku není dost místa",
+      "destination-denied": "Do této složky se ukládat nesmí",
+      "write-failed": "Soubor se nepodařilo zapsat na disk",
+      "zibby-paused": "ZIBBY je pozastavené, pokračuje po obnovení",
+      "rejected": "Návrh byl zamítnut",
+      "expired": "Návrh vypršel bez rozhodnutí",
+      "not-selected": "Soubor nebyl vybrán ke stažení",
+      "start-failed": "Schválené stahování se nepodařilo spustit",
+      "operator": "Zrušeno ručně",
+      "provider-changed": "Web poskytovatele se změnil a ZIBBY mu už nerozumí. Stahování z něj potřebuje aktualizaci."
+    },
+    "proposal": {
+      "destination": "Cílová složka",
+      "total": "Vybráno souborů: {count} · {size}",
+      "expires": "Platí do {when}",
+      "approve": "Stáhnout",
+      "reject": "Zamítnout",
+      "refused": "Tuhle složku nebo výběr nelze použít. Složka musí ležet v domovském adresáři, nesmí být skrytá a nesmí to být systémová složka ani složka ZIBBY.",
+      "decided": "O návrhu už bylo rozhodnuto nebo vypršel.",
+      "failed": "Rozhodnutí se nepodařilo odeslat.",
+      "settled": "O tomhle návrhu už je rozhodnuto.",
+      "settledBy": {
+        "expired": "Návrh vypršel, aniž by o něm někdo rozhodl. Nic se nestáhlo.",
+        "rejected": "Tento návrh byl zamítnut jinde. Nic se nestáhlo.",
+        "approved": "Tento návrh byl schválen jinde. Stahování najdeš níže."
+      },
+      "openPage": "Otevřít stahování",
+      "choose": "Vybrat soubory",
+      "totalAtLeast": "Vybráno souborů: {count} · nejméně {size} (u {unknown} velikost zatím neznáme)",
+      "totalUnknown": "Vybráno souborů: {count} · celková velikost zatím neznámá"
+    },
+    "row": {
+      "position": "{position}. ve frontě",
+      "received": "{received} z {size}",
+      "remaining": "zbývá {time}",
+      "retryIn": "další pokus za {time}",
+      "retryNow": "další pokus každou chvíli",
+      "savedTo": "Uloženo: {path}",
+      "openPage": "Otevřít stránku souboru",
+      "progressAria": "Průběh: {name}",
+      "actionAria": "{action}: {name}",
+      "pause": "Pozastavit",
+      "pauseWarning": "Poskytovatel neumí navázat: po obnovení se soubor stáhne celý od začátku.",
+      "pauseAnyway": "Přesto pozastavit",
+      "keep": "Nechat běžet",
+      "resume": "Pokračovat",
+      "cancel": "Zrušit",
+      "retry": "Zkusit znovu",
+      "failed": "Akci se nepodařilo provést.",
+      "conflict": "V tomhle stavu to už nejde. Zobrazuje se aktuální stav.",
+      "missing": "Tohle stahování už neexistuje."
+    },
+    "card": {
+      "empty": "Nic se nestahuje ani nečeká na schválení.",
+      "more": "Zobrazit dalších {count}",
+      "cancelAll": "Zrušit celou dávku",
+      "collectorCount": "{count, plural, one {# odkaz} few {# odkazy} other {# odkazů}} ve sběrači"
+    },
+    "page": {
+      "add": "Přidat odkazy",
+      "approval": "Čeká na schválení",
+      "active": "Fronta a běžící",
+      "history": "Historie",
+      "noApproval": "Nic nečeká na schválení",
+      "noActive": "Nic se nestahuje",
+      "noHistory": "Zatím tu nic není",
+      "providerLimit": "{name} nejvýš {count}",
+      "queueHint": "Soubory se spouštějí v pořadí schválení. Souběžně od poskytovatele: {limits}; soubor od jiného poskytovatele s volným místem může předběhnout."
+    },
+    "links": {
+      "label": "Odkazy",
+      "hint": "Jeden na řádek, nejvýš {max}. Nic se nestáhne, dokud návrh neschválíš.",
+      "destination": "Cílová složka (nepovinné)",
+      "destinationHint": "Prázdné = výchozí složka z nastavení. Složku jde změnit i při schválení.",
+      "submit": "Navrhnout stažení",
+      "tooMany": "Najednou jde nejvýš {max} odkazů.",
+      "notLinks": "Některý řádek není odkaz (musí začínat http:// nebo https://).",
+      "failed": "Návrh se nepodařilo vytvořit.",
+      "refused": "Návrh server odmítl. Některý odkaz žádný poskytovatel nepodporuje, nebo do zadané složky nelze ukládat.",
+      "notPrimary": "Stahování spravuje jiná, hlavní instance ZibbyOS."
+    },
+    "approval": {
+      "agent": "Stahování",
+      "kind": "Schválení stahování",
+      "action": "Spustit stahování",
+      "request": "Stáhnout soubory ({count}) do složky {destination}",
+      "requestUnknown": "Stáhnout navržené soubory",
+      "notification": "Navržené stahování čeká na tvé schválení."
+    },
+    "sizePending": "velikost zatím neznámá",
+    "account": {
+      "title": "Účet {name}",
+      "optional": "Účet je nepovinný. Bez něj se z {name} stahuje dál, anonymně.",
+      "state": {
+        "none": "Nenastaven",
+        "unchecked": "Zatím neověřen",
+        "logged-in": "Přihlášeno",
+        "invalid-credentials": "Špatné přihlašovací údaje",
+        "error": "Přihlášení selhalo"
+      },
+      "mode": "Další stažení proběhne",
+      "modeAccount": "s účtem",
+      "modeAccountType": {
+        "free": "s účtem (zdarma)",
+        "premium": "s účtem (VIP)"
+      },
+      "modeAnonymous": "bez účtu",
+      "resume": {
+        "unverified": "Navázání přerušeného souboru zatím není ověřené, počítej se stažením od začátku.",
+        "verified": "Přerušený soubor s účtem naváže tam, kde skončil.",
+        "rejected": "Poskytovatel navázání odmítl, přerušený soubor se stáhne od začátku."
+      },
+      "lastError": "Poslední chyba",
+      "error": {
+        "invalid-credentials": "Poskytovatel odmítl jméno nebo heslo",
+        "account-disabled": "Účet je zablokovaný",
+        "session-rejected": "Poskytovatel nepřijal ani nové přihlášení",
+        "network": "Poskytovatel nebyl dostupný",
+        "provider-error": "Poskytovatel odpověděl chybou"
+      },
+      "stored": "Uložený účet",
+      "test": "Ověřit přihlášení",
+      "remove": "Odebrat účet",
+      "add": "Přidat účet",
+      "replace": "Nahradit účet",
+      "username": "Uživatelské jméno",
+      "password": "Heslo",
+      "save": "Přihlásit a uložit",
+      "digest": "Heslo se neukládá. Na tomto Macu se uloží jméno a přihlašovací otisk (digest), který sám stačí k otevření účtu {name}.",
+      "removeTitle": "Odebrat účet {name}?",
+      "removeBody": "Uložené přihlašovací údaje se smažou. Stahování z {name} pak poběží bez účtu.",
+      "cancel": "Zrušit",
+      "refused": "Přihlášení odmítnuto. Zkontroluj jméno a heslo; nic se neuložilo.",
+      "unreachable": "Přihlášení se nepodařilo dokončit. Zkus to za chvíli znovu; nic se nezměnilo.",
+      "notPrimary": "Účty spravuje jiná, hlavní instance ZibbyOS.",
+      "failed": "Akci se nepodařilo provést."
+    },
+    "collector": {
+      "title": "Sběrač odkazů",
+      "hint": "Odkazy podporovaných služeb, které zkopíruješ v aplikaci ZibbyOS, tu čekají, dokud je nepřidáš do stahování. Nic dalšího ze schránky se neukládá.",
+      "empty": "Zkopíruj odkaz podporované služby a objeví se tady.",
+      "selectAll": "Vybrat vše ({count})",
+      "selectFirst": "Vybrat prvních {max}",
+      "selected": "Vybráno {count}",
+      "capturedAt": "zkopírováno {time}",
+      "destination": "Cílová složka (nepovinné)",
+      "destinationHint": "Prázdné = výchozí složka z nastavení. Složku jde změnit i při schválení.",
+      "add": "Přidat vybrané do stahování",
+      "remove": "Odebrat vybrané",
+      "clear": "Vyčistit",
+      "clearConfirm": "Opravdu vyčistit?",
+      "count": "Nasbíráno {count} / {max} odkazů",
+      "full": "Sběrač je plný: nové zkopírované odkazy se nesbírají, dokud některé nepřidáš nebo neodstraníš.",
+      "tooMany": "Do jedné dávky jde nejvýš {max} odkazů.",
+      "gone": "Některé z vybraných odkazů už ve sběrači nejsou.",
+      "refused": "Návrh server odmítl. Do složky nelze ukládat, nebo odkaz už není podporovaný.",
+      "notPrimary": "Stahování spravuje jiná, hlavní instance ZibbyOS.",
+      "failed": "Sběrač odkazů se nepodařilo načíst nebo změnit."
+    }
+  },
+  "activitySummary": {
+    "downloads": {
+      "started": "Spuštěno stahování {count, plural, one {# souboru} few {# souborů} many {# souborů} other {# souborů}}",
+      "startFailed": "Schválené stahování se nepodařilo spustit: {message}",
+      "finished": "Staženo {count, plural, one {# soubor} few {# soubory} many {# souboru} other {# souborů}}",
+      "cancelled": "Stahování zrušeno: {count, plural, one {# soubor} few {# soubory} many {# souboru} other {# souborů}}",
+      "finishedCancelled": "Stahování dokončeno: {done} hotovo, {cancelled} zrušeno",
+      "finishedOneFailed": "Stahování dokončeno: {done} hotovo, 1 selhal ({message})",
+      "finishedFailed": "Stahování dokončeno: {done} hotovo, {failed} selhalo",
+      "finishedMixed": "Stahování dokončeno: {done} hotovo, {failed} selhalo, {cancelled} zrušeno"
+    }
   }
 }

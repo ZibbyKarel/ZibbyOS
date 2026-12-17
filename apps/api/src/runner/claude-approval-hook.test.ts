@@ -274,6 +274,7 @@ describe("claude approval hook — destructive-command gate", () => {
         "mcp-credentials",
         "ai-providers",
         "project-secrets",
+        "download-credentials",
         ".secrets",
         "chat",
       ];

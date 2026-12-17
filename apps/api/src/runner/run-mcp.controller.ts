@@ -6,6 +6,8 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { type Approval, OPERATOR_QUESTION_ACTION } from "@zibby/contracts";
 import { z } from "zod";
 import { ApprovalsService } from "../approvals/approvals.service";
+import { registerDownloadTools } from "../downloads/download-mcp-tools";
+import { DownloadToolsService } from "../downloads/download-tools.service";
 import type { KbAuthedRequest } from "../kb/kb-mcp-auth.guard";
 import { KbMcpAuthGuard } from "../kb/kb-mcp-auth.guard";
 import { RUN_MCP_SERVER_ID } from "../mcp/mcp.storage.service";
@@ -100,6 +102,18 @@ export class RunMcpController {
     }
   }
 
+  /**
+   * The download tools; null when `DownloadsModule` is not mounted. Looked up lazily so the
+   * runner module keeps working without the app-wide modules the download queue needs.
+   */
+  private downloadTools(): DownloadToolsService | null {
+    try {
+      return this.moduleRef.get(DownloadToolsService, { strict: false });
+    } catch {
+      return null;
+    }
+  }
+
   /** The goal director's tool handlers (GoalEngineModule); null when it is not mounted. */
   private directorTools(): DirectorToolsPort | null {
     try {
@@ -188,6 +202,9 @@ export class RunMcpController {
         return { content: [{ type: "text", text }] };
       },
     );
+    // Proposing only parks an approval, so no gate rule is involved; a verified run id is required.
+    const downloads = this.downloadTools();
+    if (runId && downloads) registerDownloadTools(server, downloads, { requestedBy: runId });
     this.registerDirectorTools(server, runId);
     return server;
   }

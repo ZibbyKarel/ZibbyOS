@@ -5,9 +5,11 @@ import {
   BrowserWindow,
   Menu,
   app,
+  clipboard,
   dialog,
   ipcMain,
   nativeTheme,
+  powerSaveBlocker,
   safeStorage,
   session,
 } from "electron";
@@ -19,6 +21,14 @@ import {
   WEB_HEALTH_URL,
   WEB_PORT,
 } from "./config";
+import {
+  createClipboardSecret,
+  createClipboardWatcher,
+  fetchWatchSettings,
+  refreshWatchOnConfigChange,
+  sendClipboardLinks,
+  startClipboardWatch,
+} from "./clipboardWatch";
 import { guardCanvasFrames } from "./canvasFrames";
 import { routeExternalLinks } from "./externalLinks";
 import { attachFindBar } from "./findBar";
@@ -55,7 +65,9 @@ import {
   handleUpdateIntent,
   startUpdateChecks,
 } from "./updater";
-import { fetchBusyRunCount } from "./updater/activeRuns";
+import { describeLeavingLocal } from "./leaveLocal";
+import { createSleepBlocker } from "./sleepBlocker";
+import { countActiveDownloads, fetchBusyRunCount } from "./updater/activeRuns";
 import { attachWebView } from "./webView";
 
 // app.getPath('userData') otherwise derives from package.json's "name"
@@ -68,6 +80,13 @@ let webChild: ChildProcess | undefined;
 let mainWindow: BrowserWindow | undefined;
 let splashWindow: BrowserWindow | undefined;
 let findInWindow: ((command: FindCommand) => void) | undefined;
+/**
+ * The secret only this process knows: the link collector accepts clipboard links only with it. The API gets
+ * just the hash, in its environment; the secret never leaves this process except in the header of the
+ * clipboard calls to the local API.
+ */
+const clipboardSecret = createClipboardSecret();
+
 let quitting = false;
 
 const WEB_ORIGIN = `http://localhost:${WEB_PORT}`;
@@ -234,6 +253,7 @@ async function bootstrap(): Promise<void> {
     CANVAS_PORT: String(CANVAS_PORT),
     CORS_ORIGIN: `http://localhost:${WEB_PORT}`,
     ZIBBY_ROLE: "primary",
+    ZIBBY_CLIPBOARD_INGEST_HASH: clipboardSecret.hash,
     // Dev reads this from apps/api/.env (cwd-relative, absent in the bundle). The
     // app always runs real agents; without it workflows fall back to demo stages.
     AGENT_RUNNER_MODE: "claude",
@@ -305,6 +325,27 @@ async function bootstrap(): Promise<void> {
     instanceToken: token ?? undefined,
     publish: publishUpdateState,
   });
+  if (token) startLocalClipboardWatch(token);
+}
+
+let stopClipboardWatch: (() => void) | undefined;
+
+/**
+ * The link collector's clipboard watch, local mode only (it needs this machine's API, which this app started,
+ * and the secret above). It reads the clipboard only while Settings → Runtime has the watch on, and sends
+ * the API nothing but links of supported services.
+ */
+function startLocalClipboardWatch(instanceToken: string): void {
+  if (stopClipboardWatch) return;
+  const watcher = createClipboardWatcher({
+    readText: () => clipboard.readText(),
+    settings: () => fetchWatchSettings(API_BASE_URL, instanceToken),
+    send: (urls) => sendClipboardLinks(API_BASE_URL, instanceToken, clipboardSecret.secret, urls),
+  });
+  // A change of the setting shows at once: saved by the web here, or seen when a window gets focus.
+  refreshWatchOnConfigChange(session.defaultSession, API_BASE_URL, watcher);
+  app.on("browser-window-focus", () => watcher.refreshSettings());
+  stopClipboardWatch = startClipboardWatch(watcher);
 }
 
 /**
@@ -351,6 +392,24 @@ async function bootstrapRemote(remote: { apiUrl: string; token: string }): Promi
   // Unchanged on purpose: nothing listens on the local API, so an update installs at once.
   // It must never get the remote URL or token.
   startUpdateChecks({ apiBaseUrl: API_BASE_URL, publish: publishUpdateState });
+  startSleepBlocker();
+}
+
+const SLEEP_CHECK_INTERVAL_MS = 15_000;
+let sleepBlocker: ReturnType<typeof createSleepBlocker> | undefined;
+let sleepTimer: NodeJS.Timeout | undefined;
+
+/** Keep the Mac awake while this machine's API transfers a download (long files, lid open). */
+function startSleepBlocker(): void {
+  if (sleepBlocker) return;
+  const blocker = createSleepBlocker({
+    count: () => countActiveDownloads(API_BASE_URL, localToken ?? undefined),
+    power: powerSaveBlocker,
+  });
+  sleepBlocker = blocker;
+  void blocker.check();
+  sleepTimer = setInterval(() => void blocker.check(), SLEEP_CHECK_INTERVAL_MS);
+  sleepTimer.unref();
 }
 
 function pipeChildLogs(child: ChildProcess, label: "api" | "web"): void {
@@ -588,11 +647,7 @@ async function confirmLeavingLocal(): Promise<boolean> {
     buttons: ["Switch Anyway", "Cancel"],
     defaultId: 1,
     cancelId: 1,
-    message: busy === null ? "Runs may be active" : `${busy} run(s) active`,
-    detail:
-      busy === null
-        ? "ZibbyOS couldn't check for active runs. Switching restarts the app and stops this computer's API, which interrupts any run in progress."
-        : "Switching restarts the app and stops this computer's API, which interrupts these runs.",
+    ...describeLeavingLocal(busy),
   };
   const { response } = mainWindow
     ? await dialog.showMessageBox(mainWindow, opts)
@@ -634,6 +689,9 @@ app.on("before-quit", (event) => {
   if (quitting) return;
   quitting = true;
   event.preventDefault();
+  clearInterval(sleepTimer);
+  stopClipboardWatch?.();
+  sleepBlocker?.dispose();
   void flushWebBeforeQuit()
     .then(() =>
       Promise.all([

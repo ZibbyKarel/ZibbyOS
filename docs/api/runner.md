@@ -320,7 +320,7 @@ Variant-B "release a blocked child" branch (the child is already dead).
 retry-cap and re-drive logic (agent runs have no parked terminal state, so a
 flapped-out limit pause fails to `error` with a readable reason).
 
-**Agent sandbox.** On macOS (unless `ZIBBY_AGENT_SANDBOX=0` is set in the API's environment), agent processes are started through `/usr/bin/sandbox-exec` with a profile that allows everything except reading or writing the token directories (`~/.config/zibby` and the directories of `ZIBBY_OPERATOR_TOKEN_FILE` / `ZIBBY_INSTANCE_TOKEN_FILE`) and ZIBBY's stored-secret directories (`storedSecretDirs()`: the integration, MCP, AI-provider and project credential dirs, `<dataDir>/.secrets` and the chat dir, each as written and as its real path), so the kernel refuses them to the agent and to every process it starts, whatever path or tool it uses (`shared/agent-sandbox.ts`). It covers runs (`RunnerCore`), remote chat turns and the one-shot `claude` helpers; the operator's own interactive chat session stays outside it. On by default (operator's decision, 2026-12-11). Exercised under it: a real `claude -p` turn with a Bash tool call, and headless Chromium and system Chrome launches.
+**Agent sandbox.** On macOS (unless `ZIBBY_AGENT_SANDBOX=0` is set in the API's environment), agent processes are started through `/usr/bin/sandbox-exec` with a profile that allows everything except reading or writing the token directories (`~/.config/zibby` and the directories of `ZIBBY_OPERATOR_TOKEN_FILE` / `ZIBBY_INSTANCE_TOKEN_FILE`) and ZIBBY's stored-secret directories (`storedSecretDirs()`: the integration, MCP, AI-provider and project credential dirs, the download link collector, `<dataDir>/.secrets` and the chat dir, each as written and as its real path), so the kernel refuses them to the agent and to every process it starts, whatever path or tool it uses (`shared/agent-sandbox.ts`). Two more directories are **read-only** to it (`agentReadOnlyDirs()`: `<dataDir>/downloads` and the approvals dir), because ZIBBY trusts their files at boot: a batch file with `acceptedAt` or an approved `download-batch` approval would start a transfer. Agents reach both only through the API. It covers runs (`RunnerCore`), remote chat turns and the one-shot `claude` helpers; the operator's own interactive chat session stays outside it. On by default (operator's decision, 2026-12-11). Exercised under it: a real `claude -p` turn with a Bash tool call, and headless Chromium and system Chrome launches.
 
 ## `ClaudeRunCommandService` — the `claude -p` command builder
 
@@ -800,6 +800,9 @@ minted per boot, so a run that survives a restart keeps a valid token. There is 
 automatic rotation: delete the file and restart the API to rotate (running children keep
 the old token until they end, so their MCP calls fail until then). The chat token stays
 per-boot and in memory.
+
+`zibby-run` also offers `search_downloads`, `propose_downloads` and `list_downloads` to every run with a verified
+run id (`docs/api/downloads.md`); proposing only parks an approval.
 
 `zibby-run` also hosts the goal director's tools (`goal_get` … `finish_turn`, see
 `docs/api/goals.md` — Director tools). They appear only for a run whose `X-Zibby-Run-Id` the

@@ -28,6 +28,35 @@ describe("ActivityLogService", () => {
     return raw.split("\n").filter((l) => l.trim().length > 0);
   }
 
+  it("stores a summary code with its params next to the English summary; params alone are dropped", async () => {
+    const now = new Date("2026-06-12T07:00:00.000Z");
+    await service.record(
+      {
+        kind: "download-batch",
+        summary: "started downloading 2 file(s)",
+        summaryKey: "downloads.started",
+        summaryParams: { count: 2 },
+      },
+      now,
+    );
+    await service.record({ kind: "task-created", summary: "b", summaryParams: { n: 1 } }, now);
+    const [first, second] = (await readLines("2026-06-12")).map((l) => JSON.parse(l));
+    expect(first).toMatchObject({
+      summary: "started downloading 2 file(s)",
+      summaryKey: "downloads.started",
+      summaryParams: { count: 2 },
+    });
+    expect(second).not.toHaveProperty("summaryKey");
+    expect(second).not.toHaveProperty("summaryParams");
+  });
+
+  it("drops an entry whose code is not a plain dotted identifier", async () => {
+    const now = new Date("2026-06-12T07:00:00.000Z");
+    await service.record({ kind: "task-created", summary: "x", summaryKey: "Not Valid" }, now);
+    await service.record({ kind: "task-created", summary: "ok" }, now);
+    expect((await readLines("2026-06-12")).map((l) => JSON.parse(l).summary)).toEqual(["ok"]);
+  });
+
   it("appends exactly one valid JSONL line per record", async () => {
     const now = new Date("2026-06-12T07:00:00.000Z");
     await service.record({ kind: "task-created", summary: "a" }, now);

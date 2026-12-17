@@ -3,9 +3,11 @@
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { type ChatWidget, OPERATOR_QUESTION_ACTION } from "@zibby/contracts";
-import { Button, HoldButton, Typography } from "@zibby/design-system";
+import { Button, HoldButton, Stack, Typography } from "@zibby/design-system";
 import { useNow } from "../../../hooks/useNow";
 import { compactAgo } from "../../../utils/time";
+import { useDownloadApprovalText } from "../../downloads/hooks/useDownloadApprovalText";
+import { DownloadBatchApproval } from "../../downloads/components/DownloadBatchApproval";
 import { useApprovalsQuery, useApproveMutation, useRejectMutation } from "../../approvals";
 import { type DashboardApproval, HIGH_RISK_TYPES } from "../../approvals/approval";
 import { useApprovalMachineName } from "../../approvals/useApprovalMachineName";
@@ -74,6 +76,7 @@ export function ApprovalsWidgetCard({ widget }: ApprovalsWidgetCardProps) {
     );
   }, [query.data, runs.runs, settled, widget.projectId]);
 
+  const downloadText = useDownloadApprovalText(rows);
   const { shown, hiddenCount } = takeRows(rows, widget.limit);
   const pendingCount = rows.filter((a) => !settled[a.id]).length;
 
@@ -112,12 +115,16 @@ export function ApprovalsWidgetCard({ widget }: ApprovalsWidgetCardProps) {
       tone={pendingCount > 0 ? "blocked" : undefined}
     >
       {shown.map((a) => {
-        const title = approvalTitle(a);
+        const download = downloadText(a);
+        const title = download?.request ?? approvalTitle(a);
         const outcome = settled[a.id]?.o;
         const isQuestion = a.action === OPERATOR_QUESTION_ACTION;
         const deciding = busy.has(a.id);
         const highRisk = a.riskType !== undefined && HIGH_RISK_TYPES.has(a.riskType);
-        const meta = [a.skill, compactAgo(a.requestedAt, now)].join(" · ");
+        const meta = [download?.agent ?? a.skill, compactAgo(a.requestedAt, now)].join(" · ");
+
+        // Decided by its own form under the row (files + folder), never by a bare approve.
+        const isDownload = a.kind === "download-batch" && !outcome;
 
         let trailing = null;
         if (outcome) {
@@ -133,7 +140,7 @@ export function ApprovalsWidgetCard({ widget }: ApprovalsWidgetCardProps) {
               {t(`approvals.${outcome}`)}
             </Typography>
           );
-        } else if (!isQuestion) {
+        } else if (!isQuestion && !isDownload) {
           trailing = (
             <>
               {highRisk ? (
@@ -176,7 +183,7 @@ export function ApprovalsWidgetCard({ widget }: ApprovalsWidgetCardProps) {
           );
         }
 
-        return (
+        const row = (
           <ChatWidgetRow
             detail={chatSelection("approval", a.id)}
             dim={outcome !== undefined}
@@ -198,6 +205,14 @@ export function ApprovalsWidgetCard({ widget }: ApprovalsWidgetCardProps) {
             tone={outcome === "approved" ? "done" : outcome === "rejected" ? "idle" : "wait"}
             trailing={trailing}
           />
+        );
+        return isDownload ? (
+          <Stack direction="col" key={a.id}>
+            {row}
+            <DownloadBatchApproval batchId={a.runId} />
+          </Stack>
+        ) : (
+          row
         );
       })}
     </ChatWidgetFrame>

@@ -8,6 +8,7 @@ import request from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { CanvasStore, CanvasStoreError } from "../canvas/canvas.store";
 import { AutopilotService } from "../autopilot/autopilot.service";
+import { DownloadToolsService } from "../downloads/download-tools.service";
 import { ChatFilesService } from "../files/chat-files.service";
 import { ChatMcpAuthGuard } from "./chat-mcp-auth.guard";
 import { ChatMcpAuthService } from "./chat-mcp-auth.service";
@@ -36,6 +37,7 @@ const canvasEffective = vi.fn();
 const registerFile = vi.fn();
 const checkFolder = vi.fn();
 const watchRun = vi.fn();
+const proposeDownloads = vi.fn();
 const currentChain = vi.fn<(id: string) => number>();
 
 /**
@@ -84,6 +86,10 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
         {
           provide: ChatFilesService,
           useValue: { register: registerFile, checkFolder: checkFolder },
+        },
+        {
+          provide: DownloadToolsService,
+          useValue: { propose: proposeDownloads, search: vi.fn(), list: vi.fn() },
         },
         { provide: ChatRunWatchService, useValue: { watch: watchRun } },
         { provide: ChatSessionService, useValue: { currentChain } },
@@ -181,16 +187,19 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
       "create_task",
       "get_canvas",
       "get_status",
+      "list_downloads",
       "list_knowledge_bases",
       "machine_rename",
       "open_folder",
       "open_maps",
       "open_page",
       "open_url",
+      "propose_downloads",
       "propose_pr_replies",
       "publish_canvas",
       "read_knowledge_base_note",
       "recall_memory",
+      "search_downloads",
       "search_knowledge_base",
       "set_canvas_params",
       "show_file",
@@ -204,6 +213,36 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
     expect(content[0]?.text).toBe("Nic teď nepotřebuje tvou pozornost.");
     expect(getStatus).toHaveBeenCalledTimes(1);
 
+    await client.close();
+  });
+
+  it("propose_downloads forwards the links and drops a downloads card; show_widget shows one too", async () => {
+    proposeDownloads.mockResolvedValue({ text: "Proposed", batchId: "dl_1" });
+    const push = vi.spyOn(toolResults, "pushWidget").mockReturnValue(true);
+    const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/api/chat/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${auth.bearerToken}` } },
+    });
+    const client = new Client({ name: "chat-mcp-test-client", version: "1.0.0" });
+    await client.connect(transport);
+    const url = "https://webshare.cz/file/a/";
+    await client.callTool({ name: "propose_downloads", arguments: { items: [url] } });
+    expect(proposeDownloads).toHaveBeenCalledWith({ urls: [url] }, undefined);
+    expect(push).toHaveBeenLastCalledWith(expect.any(String), {
+      kind: "downloads",
+      batchId: "dl_1",
+    });
+    await client.callTool({ name: "show_widget", arguments: { kind: "downloads" } });
+    expect(push).toHaveBeenLastCalledWith(expect.any(String), { kind: "downloads" });
+
+    // Over the cap: refused by the schema, the service is not asked.
+    proposeDownloads.mockClear();
+    const tooMany = await client.callTool({
+      name: "propose_downloads",
+      arguments: { items: Array.from({ length: 51 }, (_, i) => `${url}${i}`) },
+    });
+    expect(tooMany.isError).toBe(true);
+    expect(proposeDownloads).not.toHaveBeenCalled();
+    push.mockRestore();
     await client.close();
   });
 

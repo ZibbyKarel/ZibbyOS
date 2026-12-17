@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   AGENT_SANDBOX_ENV,
+  agentReadOnlyDirs,
   agentSandboxProfile,
   agentSecretDirs,
   sandboxAgentCommand,
@@ -77,6 +78,8 @@ describe("agent sandbox (lead 3)", () => {
       "mcp-credentials",
       "ai-providers",
       "project-secrets",
+      "download-credentials",
+      "download-collector",
       ".secrets",
       "chat",
     ]);
@@ -117,6 +120,41 @@ describe("agent sandbox (lead 3)", () => {
       ]) {
         expect(node(script).status, script).not.toBe(0);
       }
+    },
+  );
+
+  it("lists the download state and approvals dirs as read-only, and writes them into the profile", () => {
+    const dirs = agentReadOnlyDirs();
+    expect(dirs.some((d) => d.endsWith(`${path.sep}downloads`))).toBe(true);
+    expect(dirs.some((d) => d.endsWith(`${path.sep}approvals`))).toBe(true);
+    const profile = agentSandboxProfile([], [], ["/x/downloads"]);
+    expect(profile).toContain('(deny file-write* (subpath "/x/downloads"))');
+    expect(profile).not.toContain('(deny file-read* file-write* (subpath "/x/downloads"))');
+  });
+
+  it.runIf(process.platform === "darwin")(
+    "the kernel lets the process read a read-only dir but not write, create or replace in it",
+    () => {
+      dir = realpathSync(mkdtempSync(path.join(tmpdir(), "zibby-sandbox-")));
+      const state = path.join(dir, "downloads");
+      mkdirSync(state);
+      writeFileSync(path.join(state, "dl_1.json"), "state");
+      const profile = agentSandboxProfile([], [], [state]);
+      const run = (script: string) =>
+        spawnSync("/usr/bin/sandbox-exec", ["-p", profile, "/bin/sh", "-c", script], {
+          cwd: dir,
+          encoding: "utf8",
+        });
+      expect(run(`cat ${state}/dl_1.json`).stdout).toBe("state");
+      for (const script of [
+        `echo x > ${state}/dl_1.json`,
+        `echo x > ${state}/dl_2.json`,
+        `mv ${state}/dl_1.json ${state}/dl_3.json`,
+        `rm ${state}/dl_1.json`,
+      ]) {
+        expect(run(script).status, script).not.toBe(0);
+      }
+      expect(run(`echo ok > ${dir}/elsewhere`).status).toBe(0);
     },
   );
 });

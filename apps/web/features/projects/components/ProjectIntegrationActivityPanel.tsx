@@ -2,6 +2,7 @@
 import { useTranslations } from "next-intl";
 import { Panel, Typography } from "@zibby/design-system";
 import { ActivityFeed } from "../../activity/components/ActivityFeed/ActivityFeed";
+import { useActivitySummary } from "../../activity/useActivitySummary";
 import { useProjectIntegrationActivityQuery } from "../queries";
 
 export enum ProjectIntegrationActivityPanelTestId {
@@ -22,6 +23,7 @@ export function ProjectIntegrationActivityPanel({
   projectId,
 }: ProjectIntegrationActivityPanelProps) {
   const t = useTranslations("projects.profile");
+  const summaryOf = useActivitySummary();
   const { data = [] } = useProjectIntegrationActivityQuery(projectId, {
     enabled: Boolean(projectId),
   });
@@ -39,7 +41,7 @@ export function ProjectIntegrationActivityPanel({
           {t("integrationActivity.empty")}
         </Typography>
       ) : (
-        <ActivityFeed items={data} limit={12} />
+        <ActivityFeed items={data} limit={12} summaryOf={summaryOf} />
       )}
     </Panel>
   );

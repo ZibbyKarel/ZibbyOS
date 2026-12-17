@@ -29,6 +29,9 @@ vi.mock("./PrRepliesWidgetCard", () => ({
 }));
 vi.mock("./TodoWidgetCard", () => ({ TodoWidgetCard: () => <div data-testid="todo" /> }));
 vi.mock("./WebWidgetCard", () => ({ WebWidgetCard: () => <div data-testid="web" /> }));
+vi.mock("./DownloadsWidgetCard", () => ({
+  DownloadsWidgetCard: () => <div data-testid="downloads" />,
+}));
 vi.mock("./FileWidgetCard", () => ({ FileWidgetCard: () => <div data-testid="file" /> }));
 vi.mock("./FolderWidgetCard", () => ({ FolderWidgetCard: () => <div data-testid="folder" /> }));
 vi.mock("./PageWidgetCard", () => ({ PageWidgetCard: () => <div data-testid="page" /> }));

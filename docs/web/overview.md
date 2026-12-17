@@ -335,6 +335,7 @@ features/
 ├── companies/      Company portfolio (client/company records)
 ├── departments/    `/org/departments/[id]/[tab]` — department detail; "Chat with"
 │                   opens the COO dock with an explicit department target
+├── downloads/      File-hoster downloads — `/work/downloads`, proposal form and item row
 ├── gates/          `/governance/gates` — read-only overview of the gate rules as a deny / ask /
 │                   notify / allow matrix (one global row + collapsible project rows; badge =
 │                   name + glyph; no editing, set in `/governance/autonomy`)
@@ -473,6 +474,43 @@ browser, read-only. See `docs/api/browser-live.md`.
 `features/connected-services` holds the query/mutation hooks behind the Bridge widget `ConnectedServicesWidget`
 (`features/bridge/widgets/`): one row per service with its connected/disconnected status; Connect opens the
 service sign-in in system Chrome and the list re-polls. See `docs/api/connected-services.md`.
+
+## Downloads
+
+- **Page** `/work/downloads` (tab under Work): paste links (creates a proposal), proposals waiting
+  for approval, the queue with running items first and waiting ones numbered in start order, and
+  the history.
+- **Pieces** (`features/downloads`): `DownloadProposalForm` (files, folder, approve / reject) and
+  `DownloadItemRow` (state, progress, actions) are shared by the page and the chat card
+  (`DownloadsWidgetCard`). The approval sheet and the approvals chat card show the same proposal
+  form, so a `download-batch` is never decided with a bare yes. Provider names and limits come from
+  `GET /api/downloads/providers`. Live updates: the `downloads` SSE scope; each event fetches that one batch and writes it into the list and batch caches (`refreshDownloadBatch`), the list itself holds the open batches and the newest 20 finished. API:
+  `docs/api/downloads.md`.
+- **Link collector** (`DownloadCollector`, between "Add links" and the approvals). Shown when the collector holds
+  links, or, as an empty-state hint, while the clipboard watch is on; absent otherwise. Per entry a checkbox, the
+  link (as text), provider and capture time; "Select all", a folder field, "Add selected to downloads" (the same
+  create flow as pasted links: a proposal the operator approves; at most 50 at once), "Remove selected" and a
+  two-click "Clear". Every collector route needs the operator token (the web sends the one from Settings -> General);
+  without it the section says so. Live: the `downloads` SSE scope's `collector` signal refetches
+  `["downloads", "collector"]`. The toggle is in Settings -> Runtime (`RuntimePanels`, "Collect links from the
+  clipboard"), says that only links of supported services are kept and that it works only in the desktop app, and
+  saving a change needs the operator token. The overview chat card (`DownloadsWidgetCard` without a
+  `batchId`) shows a `CountPill` in its header chip slot with the number of waiting links ("3 odkazy ve sběrači" as
+  its accessible name), only when it is above 0; a missing or refused operator token hides the badge, there is no
+  error state on the card. It rides the same `collector` SSE refetch.
+- **Provider icons** (`ProviderIcon`, built on the DS `IconTile`: image with a glyph fallback, no new DS primitive).
+  A small static favicon sits in front of the provider line of every collector entry, queue row and proposal row. Icons
+  are bundled under `apps/web/public/providers/<providerId>.png` (webshare, fastshare; 16 px favicons taken once from
+  the providers' sites) and are never fetched at runtime. A provider without a bundled file (the id is not in the
+  `BUNDLED` set in `ProviderIcon.tsx`) shows the neutral `link` glyph, so a new provider needs no icon. The icon is
+  decorative (`alt=""`, `aria-hidden`); the provider name stands next to it as text.
+- **Decided elsewhere.** `DownloadBatchApproval` keys the form by the approval id, so switching approvals
+  in the sheet never carries a selection or folder over. A chat card for one batch that sees its
+  proposal settle (expired, rejected, approved elsewhere) keeps a short note
+  (`downloads.proposal.settledBy.*`) above the file rows instead of just losing the form.
+- **Accounts.** `DownloadAccountsPanel` (Settings → Runtime) sets, tests and removes a provider
+  account. No SSE, so the status is polled; the password lives only in the form field and in the one
+  request. Pause warns about starting over unless the account's `resume` is `verified`.
 
 ## Goals (mandates)
 

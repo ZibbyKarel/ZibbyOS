@@ -5,6 +5,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApprovalsService } from "../approvals/approvals.service";
+import { DownloadToolsService } from "../downloads/download-tools.service";
 import { KbMcpAuthGuard } from "../kb/kb-mcp-auth.guard";
 import { KbMcpAuthService } from "../kb/kb-mcp-auth.service";
 import { RunMcpController } from "./run-mcp.controller";
@@ -22,6 +23,9 @@ const DIRECTOR_TOOLS = [
   "finish_turn",
 ];
 const OLD_TOOLS = ["ask_advisor", "ask_operator"];
+/** Offered to every run with a verified run id. */
+const DOWNLOAD_TOOLS = ["list_downloads", "propose_downloads", "search_downloads"];
+const RUN_TOOLS = [...OLD_TOOLS, ...DOWNLOAD_TOOLS].sort();
 
 const ref = { goalId: "g", instanceKey: "_", project: "", turn: 2 };
 const registered = new Set(["goal-director_100"]);
@@ -55,6 +59,7 @@ describe("RunMcpController — director tools", () => {
       providers: [
         { provide: ApprovalsService, useValue: { list: async () => [] } },
         ...(withDirector ? [{ provide: GOAL_DIRECTOR_TOOLS, useValue: port }] : []),
+        { provide: DownloadToolsService, useValue: {} },
         KbMcpAuthService,
         KbMcpAuthGuard,
       ],
@@ -101,7 +106,7 @@ describe("RunMcpController — director tools", () => {
 
   it("a registered director run sees the director tools next to the old ones", async () => {
     const c = await client(baseUrl, runToken, "goal-director_100");
-    expect(await names(c)).toEqual([...OLD_TOOLS, ...DIRECTOR_TOOLS].sort());
+    expect(await names(c)).toEqual([...RUN_TOOLS, ...DIRECTOR_TOOLS].sort());
     const out = (await c.callTool({
       name: "finish_turn",
       arguments: { summary: "s", progress: true },
@@ -116,10 +121,16 @@ describe("RunMcpController — director tools", () => {
     await c.close();
   });
 
-  it("an unregistered run, the chat token, a missing and a forged run id see exactly the old tools", async () => {
+  it("an unregistered run sees no director tools", async () => {
+    for (const runId of ["orchestrator_100", "goal-director_999"]) {
+      const c = await client(baseUrl, runToken, runId);
+      expect(await names(c)).toEqual(RUN_TOOLS);
+      await c.close();
+    }
+  });
+
+  it("the chat token, a missing and a forged run id see exactly the old tools", async () => {
     for (const c of [
-      await client(baseUrl, runToken, "orchestrator_100"),
-      await client(baseUrl, runToken, "goal-director_999"),
       await client(baseUrl, runToken),
       await client(baseUrl, chatToken, "goal-director_100"),
       // Another run naming the director's id, unsigned or with its own signature.
@@ -138,7 +149,7 @@ describe("RunMcpController — director tools", () => {
 
   it("without the goal engine mounted, even a director-looking run sees the old tools", async () => {
     const c = await client(bareUrl, bareToken, "goal-director_100");
-    expect(await names(c)).toEqual(OLD_TOOLS);
+    expect(await names(c)).toEqual(RUN_TOOLS);
     await c.close();
   });
 });

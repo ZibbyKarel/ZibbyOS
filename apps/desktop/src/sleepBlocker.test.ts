@@ -1,0 +1,46 @@
+import { describe, expect, it, vi } from "vitest";
+import { createSleepBlocker } from "./sleepBlocker";
+
+function setup(counts: Array<number | Error>) {
+  const queue = [...counts];
+  const power = { start: vi.fn(() => 7), stop: vi.fn(), isStarted: vi.fn(() => true) };
+  const blocker = createSleepBlocker({
+    count: async () => {
+      const next = queue.shift() ?? 0;
+      if (next instanceof Error) throw next;
+      return next;
+    },
+    power,
+  });
+  return { power, blocker };
+}
+
+describe("createSleepBlocker", () => {
+  it("prevents app suspension while a download is active and releases it afterwards", async () => {
+    const { power, blocker } = setup([2, 1, 0, 0]);
+    await blocker.check();
+    expect(power.start).toHaveBeenCalledWith("prevent-app-suspension");
+    await blocker.check();
+    expect(power.start).toHaveBeenCalledTimes(1);
+    await blocker.check();
+    expect(power.stop).toHaveBeenCalledWith(7);
+    await blocker.check();
+    expect(power.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the current state when the count is unknown", async () => {
+    const { power, blocker } = setup([1, new Error("down"), 0]);
+    await blocker.check();
+    await blocker.check();
+    expect(power.stop).not.toHaveBeenCalled();
+    await blocker.check();
+    expect(power.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases on dispose", async () => {
+    const { power, blocker } = setup([1]);
+    await blocker.check();
+    blocker.dispose();
+    expect(power.stop).toHaveBeenCalledWith(7);
+  });
+});

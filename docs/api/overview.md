@@ -26,6 +26,7 @@ Imports in `AppModule`, in the order they're registered:
 | ------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `LoggingModule`           | `shared/logging/`                      | `LoggerService`, `TraceContextService`                                                                                                                                                                                   |
 | `SystemModule`            | `system/system.module`                 | File-backed runtime system config (`system-config.json`) + policy floor                                                                                                                                                  |
+| `DownloadsModule`         | `downloads/downloads.module`           | File hoster downloads: proposals, queue, transfers                                                                                                                                                                       |
 | `PinsModule`              | `pins/pins.module`                     | Quick-launch pins (`pins.json`)                                                                                                                                                                                          |
 | `ActivityLogModule`       | `activity/activity-log.module`         | Append-only audit log                                                                                                                                                                                                    |
 | `ActivityViewModule`      | `activity-view/activity-view.module`   | RightRail live-log display config (which activity groups show/group/hide)                                                                                                                                                |
@@ -131,6 +132,8 @@ data/
 ├── monitors/             CI/CD monitor state
 ├── proposals/            discovery proposals inbox (parked candidates, not scheduled)
 ├── mandate.json          operator autonomy scope
+├── downloads/            download batches, one JSON each
+├── download-credentials/ logins of download providers (secret)
 ├── pins.json             quick-launch pins
 ├── system-config.json   file-backed runtime system config
 └── POLICY.md             locked system policy floor (data root, not under gates/)

@@ -11,6 +11,7 @@ import { onRunEvent } from "../../runs/runEvents";
 export function ApprovalNotifier() {
   const t = useTranslations("autopilot");
   const title = t("approvalNotificationTitle");
+  const download = useTranslations("downloads.approval")("notification");
 
   useEffect(() => {
     if (typeof Notification === "undefined") return;
@@ -19,12 +20,13 @@ export function ApprovalNotifier() {
       if (event.scope !== "activity" || event.kind !== "approval-requested") return;
       if (Notification.permission !== "granted") return;
       const n = new Notification(title, {
-        body: event.entry?.summary,
+        // The summary is English; a download's kind (`refs.status`) has its own sentence.
+        body: event.entry?.refs?.status === "download-batch" ? download : event.entry?.summary,
         tag: event.entry?.refs?.approvalId,
       });
       n.onclick = () => window.focus();
     });
-  }, [title]);
+  }, [title, download]);
 
   return null;
 }

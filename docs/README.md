@@ -75,6 +75,7 @@ my channels and handle what you can."
 - [Health](./api/health.md) — department health probes
 - [Self](./api/self.md) — is the ZIBBY install itself up to date (top-bar freshness)
 - [System config](./api/system.md) — file-backed runtime configuration
+- [Downloads](./api/downloads.md) — file hoster downloads: proposals, queue, transfer rules
 - [Pins](./api/pins.md) — the Overview page's quick-launch panel
 
 ### Frontend (apps/web)

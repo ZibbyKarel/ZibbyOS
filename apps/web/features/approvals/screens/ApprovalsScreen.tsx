@@ -1,6 +1,7 @@
 "use client";
 
 import { useAgentSymbol } from "../../agents";
+import { useDownloadApprovalText } from "../../downloads/hooks/useDownloadApprovalText";
 import {
   ApprovalCard,
   Container,
@@ -36,6 +37,8 @@ export function ApprovalsScreen() {
   const approve = useApproveMutation();
   const reject = useRejectMutation();
 
+  const downloadText = useDownloadApprovalText([...(queue ?? []), ...(history.data ?? [])]);
+
   const openSheet = (id: string) => router.push(`${pathname}?approval=${id}` as Route);
 
   const queueColumns: DataTableColumn<DashboardApproval>[] = [
@@ -45,20 +48,27 @@ export function ApprovalsScreen() {
       width: "flex",
       render: (a) => {
         const gateKey = gateTitleKey(a);
+        const download = downloadText(a);
         return (
           <ApprovalCard
-            agentName={a.skill}
+            agentName={download?.agent ?? a.skill}
             density="row"
             glyph={symbolOf(a.skill).glyph}
             highRisk={a.riskType != null && HIGH_RISK_TYPES.has(a.riskType)}
-            meta={a.kind}
-            onApprove={() => approve.mutate({ params: { id: a.id }, body: {} })}
+            meta={download?.kind ?? a.kind}
+            // A download batch needs its files and folder chosen: the sheet has that form.
+            onApprove={() =>
+              a.kind === "download-batch"
+                ? openSheet(a.id)
+                : approve.mutate({ params: { id: a.id }, body: {} })
+            }
             onDeny={() => reject.mutate({ params: { id: a.id }, body: {} })}
             onOpen={() => openSheet(a.id)}
             request={
-              gateKey
+              download?.request ??
+              (gateKey
                 ? `${t(`sheet.gate.${gateKey}`)} — ${a.text ?? a.detail}`
-                : (a.text ?? a.detail)
+                : (a.text ?? a.detail))
             }
             taskRef={a.runId}
             waited={formatWaited(a.requestedAt)}
@@ -77,7 +87,7 @@ export function ApprovalsScreen() {
       // Human label first (the asking agent); the short id stays as mono secondary text.
       render: (a) => (
         <Stack gap="0">
-          <Typography type="body">{a.skill ?? EMPTY}</Typography>
+          <Typography type="body">{downloadText(a)?.agent ?? a.skill ?? EMPTY}</Typography>
           <Typography mono title={a.id} type="micro" variant="tertiary">
             {a.id.slice(-6)}
           </Typography>
@@ -105,7 +115,7 @@ export function ApprovalsScreen() {
       key: "request",
       label: t("columns.request"),
       width: "flex",
-      render: (a) => a.text ?? a.detail,
+      render: (a) => downloadText(a)?.request ?? a.text ?? a.detail,
     },
     {
       key: "department",

@@ -1656,6 +1656,7 @@ describe("operator token never reaches agent processes", () => {
       "mcp-credentials",
       "ai-providers",
       "project-secrets",
+      "download-credentials",
       ".secrets",
       "chat",
     ]) {

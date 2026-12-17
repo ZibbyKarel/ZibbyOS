@@ -1,0 +1,1074 @@
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import type { DownloadBatch, DownloadItem } from "@zibby/contracts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type FakeFile, FakeWebshare } from "../../test/fake-webshare";
+import { FakeFastshare, type FakeReply, fakeSite, filePage } from "../../test/fake-fastshare";
+import { fakeSystemConfigStore } from "../system/system-config.fixture";
+import type { ApprovalsService } from "../approvals/approvals.service";
+import { AutopilotService } from "../autopilot/autopilot.service";
+import * as instanceRole from "../shared/instance-role";
+import type { KbRegistryService } from "../memory/kb-registry.service";
+import { DownloadAccountStore } from "./accounts/download-account.store";
+import { DownloadAccountsService } from "./accounts/download-accounts.service";
+import { DownloadEventsService } from "./download-events.service";
+import { DownloadHttp } from "./download-http";
+import {
+  DEFAULT_DOWNLOADS_OPTIONS,
+  type DownloadsOptions,
+  DownloadsService,
+} from "./downloads.service";
+import { DownloadsStore } from "./downloads.store";
+import type { DownloadProvider } from "./providers/provider";
+import { FastshareProvider } from "./providers/fastshare.provider";
+import { WebshareProvider } from "./providers/webshare.provider";
+
+class FastWebshare extends WebshareProvider {
+  override readonly capabilities = {
+    anonymous: { maxParallel: 2, resumable: false },
+    account: { maxParallel: 2, resumable: true },
+    transferHosts: [/^free\.\d+\.dl\.(webshare|wsfiles)\.cz$/],
+    slotReleaseMs: 60,
+  };
+}
+
+/** A second hoster with resume and more slots, served by the same fake server. */
+const otherProvider = (fake: FakeWebshare): DownloadProvider => ({
+  id: "other",
+  name: "Other",
+  linkHosts: ["other.example"],
+  capabilities: {
+    anonymous: { maxParallel: 5, resumable: true },
+    transferHosts: [/^cdn\.other\.example$/],
+    slotReleaseMs: 0,
+  },
+  matches: (url) => url.hostname === "other.example",
+  probe: async (url) => {
+    const file = fake.files.get(url.split("/").pop() ?? "");
+    if (!file) throw new Error("no such file");
+    return { kind: "file", name: file.name, size: file.body.length };
+  },
+  resolve: async (url) =>
+    url.endsWith("captcha")
+      ? { kind: "needs-operator", reason: "captcha", message: "solve the captcha" }
+      : {
+          kind: "ready",
+          url: `https://cdn.other.example/${url.split("/").pop()}`,
+          headers: {},
+          resumable: true,
+        },
+});
+
+describe("DownloadsService", () => {
+  let root: string;
+  let home: string;
+  let dir: string;
+  let fake: FakeWebshare;
+  const services: DownloadsService[] = [];
+  const requestApproval = vi.fn();
+  const cancelPendingForRun = vi.fn(async () => undefined);
+  /** What the approvals store holds; the service re-reads its batch's approval at boot. */
+  const approvalsById = new Map<string, Record<string, unknown>>();
+  const getApproval = vi.fn(async (id: string) => {
+    const found = approvalsById.get(id);
+    if (!found) throw new Error("not found");
+    return found;
+  });
+  let approvalSeq = 0;
+  let autopilot: AutopilotService;
+
+  beforeEach(async () => {
+    root = await realpath(await mkdtemp(path.join(os.tmpdir(), "dl-service-")));
+    home = path.join(root, "home");
+    dir = path.join(home, "Downloads");
+    await mkdir(dir, { recursive: true });
+    fake = await new FakeWebshare().listen();
+    requestApproval.mockReset();
+    approvalsById.clear();
+    approvalSeq = 0;
+    requestApproval.mockImplementation(async (input: { runId: string }) => {
+      const at = new Date().toISOString();
+      const approval = {
+        id: `ap_${++approvalSeq}`,
+        runId: input.runId,
+        kind: "download-batch",
+        status: "approved",
+        requestedAt: at,
+        decidedAt: at,
+      };
+      approvalsById.set(approval.id, approval);
+      return approval;
+    });
+    cancelPendingForRun.mockClear();
+    autopilot = new AutopilotService(path.join(root, "autopilot"));
+    await autopilot.onModuleInit();
+  });
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await Promise.all(services.splice(0).map((s) => s.onModuleDestroy()));
+    await fake.close();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  async function boot(
+    max = 3,
+    options: Partial<DownloadsOptions> = {},
+    custom?: {
+      http?: DownloadHttp;
+      providers?: DownloadProvider[];
+      accounts?: DownloadAccountsService;
+      kbs?: KbRegistryService;
+    },
+  ) {
+    const config = fakeSystemConfigStore({ maxConcurrentDownloads: max });
+    const http = custom?.http ?? new DownloadHttp(fake.transport);
+    const events = new DownloadEventsService();
+    const service = new DownloadsService(
+      new DownloadsStore(path.join(root, "state")),
+      config,
+      events,
+      http,
+      custom?.providers ?? [new FastWebshare(http), otherProvider(fake)],
+      {
+        ...DEFAULT_DOWNLOADS_OPTIONS,
+        home,
+        freeBytes: async () => 1e12,
+        retryBackoffMs: [],
+        ...options,
+      },
+      { requestApproval, cancelPendingForRun, get: getApproval } as unknown as ApprovalsService,
+      autopilot,
+      custom?.accounts,
+      custom?.kbs,
+    );
+    await service.onModuleInit();
+    service.onApplicationBootstrap();
+    services.push(service);
+    return { service, config, events };
+  }
+
+  const other = (id: string, transfer: "ok" | "hold" = "ok") => {
+    fake.add(id, { transfer });
+    return `https://other.example/${id}`;
+  };
+  async function startAll(service: DownloadsService, urls: string[]): Promise<string> {
+    const batch = await service.propose({ urls });
+    await service.start(batch.id, {});
+    return batch.id;
+  }
+  const states = async (service: DownloadsService, id: string) =>
+    (await service.get(id)).items.map((i) => i.state);
+  const first = async (service: DownloadsService, id: string) =>
+    (await service.get(id)).items[0] as DownloadItem;
+  const until = <T>(check: () => Promise<T> | T) =>
+    vi.waitFor(check, { timeout: 5_000, interval: 10 });
+  const untilStates = (service: DownloadsService, id: string, expected: string[]) =>
+    until(async () => expect(await states(service, id)).toEqual(expected));
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
+  const onDisk = async (id: string) =>
+    JSON.parse(await readFile(path.join(root, "state", `${id}.json`), "utf8")) as DownloadBatch;
+
+  describe("state files written by someone else", () => {
+    /** A legitimately started batch, stored, then edited on disk while ZIBBY is down. */
+    async function started(): Promise<string> {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a")]);
+      await untilStates(service, id, ["done"]);
+      await service.onModuleDestroy();
+      return id;
+    }
+    const rewrite = async (id: string, edit: (batch: DownloadBatch) => void) => {
+      const batch = await onDisk(id);
+      edit(batch);
+      await writeFile(path.join(root, "state", `${id}.json`), JSON.stringify(batch));
+    };
+    const queuedBy = (item: DownloadItem) => {
+      item.state = "queued";
+      item.path = null;
+      item.finishedAt = null;
+    };
+
+    it("starts nothing for a batch whose approval is missing, pending or of another batch", async () => {
+      for (const tamper of [
+        (approvals: Map<string, Record<string, unknown>>) => approvals.clear(),
+        (approvals: Map<string, Record<string, unknown>>) =>
+          approvals.forEach((a) => (a.status = "pending")),
+        (approvals: Map<string, Record<string, unknown>>) =>
+          approvals.forEach((a) => (a.runId = "dl_other")),
+        (approvals: Map<string, Record<string, unknown>>) =>
+          approvals.forEach((a) => (a.kind = "machine")),
+        (approvals: Map<string, Record<string, unknown>>) =>
+          approvals.forEach((a) => delete a.decidedAt),
+      ]) {
+        const id = await started();
+        await rewrite(id, (batch) => batch.items.forEach(queuedBy));
+        fake.log.length = 0;
+        tamper(approvalsById);
+        const again = await boot();
+        await settle();
+        const item = await first(again.service, id);
+        expect(item.state).toBe("failed");
+        expect(item.acceptedAt).toBeNull();
+        await expect(again.service.retryItem(id, item.id)).rejects.toThrow(/Not possible/);
+        expect(fake.log).toEqual([]);
+        await again.service.onModuleDestroy();
+        approvalsById.clear();
+      }
+    });
+
+    it("starts nothing for a batch that claims an approval it never had", async () => {
+      const id = await started();
+      await rewrite(id, (batch) => {
+        batch.approvalId = null;
+        batch.items.forEach(queuedBy);
+      });
+      fake.log.length = 0;
+      const again = await boot();
+      await settle();
+      expect((await first(again.service, id)).state).toBe("failed");
+      expect(fake.log).toEqual([]);
+    });
+
+    it("still continues a genuinely approved batch after a restart", async () => {
+      const id = await started();
+      await rewrite(id, (batch) => batch.items.forEach(queuedBy));
+      const again = await boot();
+      await untilStates(again.service, id, ["done"]);
+    });
+
+    it("refuses items whose name, link or files do not fit the batch", async () => {
+      const forgeries: [string, (item: DownloadItem, batch: DownloadBatch) => void][] = [
+        ["name", (item) => (item.name = "../../.zshrc")],
+        ["link", (item) => (item.url = "https://evil.example/a")],
+        ["part", (item) => (item.partPath = path.join(home, ".ssh", "authorized_keys.part"))],
+        ["file", (item) => (item.path = path.join(home, ".ssh", "authorized_keys"))],
+      ];
+      for (const [label, change] of forgeries) {
+        const id = await started();
+        await rewrite(id, (batch) => {
+          const item = batch.items[0] as DownloadItem;
+          queuedBy(item);
+          change(item, batch);
+        });
+        fake.log.length = 0;
+        const again = await boot();
+        await settle();
+        expect((await first(again.service, id)).state, label).toBe("failed");
+        expect(fake.log, label).toEqual([]);
+        await again.service.onModuleDestroy();
+      }
+    });
+
+    it("refuses a stored folder that is not allowed", async () => {
+      const id = await started();
+      await rewrite(id, (batch) => {
+        batch.destination = path.join(home, ".ssh");
+        batch.items.forEach(queuedBy);
+      });
+      const again = await boot();
+      await settle();
+      const item = await first(again.service, id);
+      expect([item.state, item.error?.reason]).toEqual(["failed", "destination-denied"]);
+    });
+  });
+
+  describe("destinations", () => {
+    it("refuses the root of a connected knowledge base, also below it", async () => {
+      const kbs = { list: async () => [{ path: path.join(home, "team-kb") }] } as KbRegistryService;
+      const { service } = await boot(3, {}, { kbs });
+      for (const destination of ["~/team-kb", "~/team-kb/docs"])
+        await expect(service.propose({ urls: [fake.add("a")], destination })).rejects.toThrow(
+          /Folder not allowed/,
+        );
+      await service.propose({ urls: [fake.add("b")], destination: "~/Movies" });
+    });
+  });
+
+  describe("waiting", () => {
+    it("gives up on a file that stays unavailable for longer than the cap", async () => {
+      const stuck: DownloadProvider = {
+        ...otherProvider(fake),
+        resolve: async () => ({
+          kind: "wait",
+          until: new Date(Date.now() + 20),
+          reason: "temporarily-unavailable",
+          message: "busy",
+        }),
+      };
+      const { service } = await boot(3, { maxWaitMs: 150 }, { providers: [stuck] });
+      const id = await startAll(service, [other("a")]);
+      await untilStates(service, id, ["failed"]);
+      expect((await first(service, id)).error).toEqual({
+        reason: "temporarily-unavailable",
+        message: expect.stringMatching(/still not available after waiting/),
+      });
+    });
+  });
+
+  describe("listRecent", () => {
+    it("keeps every open batch and only the newest finished ones", async () => {
+      const { service } = await boot();
+      const finished: string[] = [];
+      for (let n = 0; n < 4; n++) {
+        const batch = await service.propose({ urls: [fake.add(`f${n}`)] });
+        await service.cancelBatch(batch.id);
+        finished.push(batch.id);
+        await new Promise((resolve) => setTimeout(resolve, 3));
+      }
+      const proposal = await service.propose({ urls: [fake.add("open")] });
+      const running = await startAll(service, [fake.add("run", { transfer: "hold" })]);
+      const ids = async (finishedCount?: number) =>
+        (await service.listRecent(finishedCount)).map((b) => b.id);
+      expect(await ids(2)).toEqual([running, proposal.id, finished[3], finished[2]]);
+      expect(await ids(0)).toEqual([running, proposal.id]);
+      expect(await ids()).toHaveLength(6);
+      expect((await service.list()).length).toBe(6);
+    });
+  });
+
+  describe("agent proposal limits", () => {
+    let seq = 0;
+    const propose = (service: DownloadsService, agent: string, id = `f${++seq}`) =>
+      service.propose({ urls: [fake.add(id)] }, undefined, agent);
+
+    it("caps open proposals per requester with a message the agent can act on", async () => {
+      const { service } = await boot();
+      const kept: DownloadBatch[] = [];
+      for (let n = 0; n < 5; n++) kept.push(await propose(service, "run_a"));
+      await expect(propose(service, "run_a")).rejects.toThrow(/already have 5 download proposals/);
+      // Another requester, and the operator's own proposals, are not held back by it.
+      await propose(service, "chat");
+      await service.propose({ urls: [fake.add("mine")] });
+      // A decision frees a place.
+      await service.cancelBatch((kept[0] as DownloadBatch).id);
+      await propose(service, "run_a");
+      expect(requestApproval).toHaveBeenCalledTimes(8);
+    });
+
+    it("counts proposals that are still being looked up, so parallel calls cannot slip past", async () => {
+      const { service } = await boot();
+      const results = await Promise.allSettled(
+        Array.from({ length: 8 }, (_, n) => propose(service, "run_a", `p${n}`)),
+      );
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(5);
+      expect((await service.list()).filter((b) => b.requestedBy === "run_a")).toHaveLength(5);
+    });
+
+    it("caps open proposals over all requesters", async () => {
+      const { service } = await boot();
+      for (const agent of ["a", "b", "c", "d"])
+        for (let n = 0; n < 5; n++) await propose(service, `run_${agent}`);
+      await expect(propose(service, "run_e")).rejects.toThrow(/Too many download proposals/);
+    });
+
+    it("refuses the same set of links while it is pending, in any order", async () => {
+      const { service } = await boot();
+      const urls = [fake.add("x"), fake.add("y")];
+      const first = await service.propose({ urls }, undefined, "run_a");
+      await expect(
+        service.propose({ urls: [...urls].reverse() }, undefined, "run_b"),
+      ).rejects.toThrow(new RegExp(`already proposed \\(batch ${first.id}\\)`));
+      await service.cancelBatch(first.id);
+      await service.propose({ urls }, undefined, "run_b");
+    });
+
+    it("rate-limits a requester that keeps proposing and cancelling", async () => {
+      const { service } = await boot();
+      for (let n = 0; n < 10; n++) {
+        const batch = await propose(service, "run_a");
+        await service.cancelBatch(batch.id);
+      }
+      await expect(propose(service, "run_a")).rejects.toThrow(/too fast/);
+      await propose(service, "run_b");
+    });
+  });
+
+  describe("proposals", () => {
+    it("never start by themselves: not on create, config change, restart or retry", async () => {
+      const { service, config } = await boot();
+      const { id, items } = await service.propose({ urls: [fake.add("a"), fake.add("b")] });
+      expect(items.map((i) => [i.state, i.acceptedAt])).toEqual([
+        ["proposed", null],
+        ["proposed", null],
+      ]);
+      await config.write({ ...config.current(), maxConcurrentDownloads: 9 });
+      for (const op of ["retryItem", "resumeItem", "pauseItem"] as const)
+        await expect(service[op](id, "1")).rejects.toThrow(/Not possible/);
+      // A cancelled proposal cannot come back through retry either.
+      await service.cancelItem(id, "2");
+      await expect(service.retryItem(id, "2")).rejects.toThrow(/Not possible/);
+      await service.onModuleDestroy();
+      const again = await boot();
+      await settle();
+      expect(await states(again.service, id)).toEqual(["proposed", "cancelled"]);
+      expect(fake.log).toEqual(["file_info", "file_info"]);
+    });
+
+    it("a state file claiming an unaccepted item is queued reads back as a proposal", async () => {
+      const { service } = await boot();
+      const { id } = await service.propose({ urls: [fake.add("a")] });
+      await service.onModuleDestroy();
+      const batch = await onDisk(id);
+      (batch.items[0] as DownloadItem).state = "queued";
+      await writeFile(path.join(root, "state", `${id}.json`), JSON.stringify(batch));
+      const again = await boot();
+      await settle();
+      expect(await states(again.service, id)).toEqual(["proposed"]);
+      expect(fake.count("get a")).toBe(0);
+    });
+
+    it("starts only the selected items, into an overridden folder, and cancels the rest", async () => {
+      const { service } = await boot();
+      const { id } = await service.propose({ urls: [fake.add("a"), fake.add("b")] });
+      await service.start(id, { selectedItemIds: ["2"], destination: "~/Movies" });
+      await untilStates(service, id, ["cancelled", "done"]);
+      expect((await first(service, id)).error?.reason).toBe("not-selected");
+      expect(await readdir(path.join(home, "Movies"))).toEqual(["b.bin"]);
+      await expect(service.start(id, {})).rejects.toThrow(/already started/);
+      await expect(service.retryItem(id, "1")).rejects.toThrow(/Not possible/);
+    });
+
+    it("parks an approval naming every file, and withdraws it when the proposal is cancelled", async () => {
+      const { service } = await boot();
+      const batch = await service.propose({ urls: [fake.add("a"), fake.add("b")] }, "wf_1");
+      expect(requestApproval).toHaveBeenCalledWith({
+        runId: batch.id,
+        kind: "download-batch",
+        skill: "downloads",
+        action: "downloads.start",
+        risk: "medium",
+        detail:
+          `Download 2 file(s) to ${dir}\n` +
+          "a.bin · 64.0 KB · Webshare\nb.bin · 64.0 KB · Webshare\nRequested by run wf_1",
+      });
+      expect(batch.approvalId).toBe("ap_1");
+      expect(batch.expiresAt).not.toBeNull();
+      await service.cancelItem(batch.id, "1");
+      expect(cancelPendingForRun).not.toHaveBeenCalled();
+      await service.cancelItem(batch.id, "2");
+      expect(cancelPendingForRun).toHaveBeenCalledWith(batch.id);
+    });
+
+    it("cancels the proposal when its approval cannot be created", async () => {
+      const { service } = await boot();
+      requestApproval.mockRejectedValue(new Error("disk full"));
+      await expect(service.propose({ urls: [fake.add("a")] })).rejects.toThrow("disk full");
+      expect((await service.list())[0]?.items[0]).toMatchObject({
+        state: "cancelled",
+        error: { reason: "start-failed" },
+      });
+    });
+
+    it("refuses unsupported links and folders outside home", async () => {
+      const { service } = await boot();
+      await expect(service.propose({ urls: ["https://evil.example/x"] })).rejects.toThrow(
+        /No download provider/,
+      );
+      await expect(service.propose({ urls: [fake.add("a")], destination: "/etc" })).rejects.toThrow(
+        /Folder not allowed/,
+      );
+      const { id } = await service.propose({ urls: [fake.add("a")] });
+      await symlink(root, path.join(home, "out"));
+      await expect(service.start(id, { destination: "~/out/x" })).rejects.toThrow(
+        /Folder not allowed/,
+      );
+      expect(await states(service, id)).toEqual(["proposed"]);
+    });
+
+    it("shows dead and password-protected links as failed", async () => {
+      const { service } = await boot();
+      const batch = await service.propose({
+        urls: [fake.add("p", { info: { password: "1" } }), "https://webshare.cz/file/gone/"],
+      });
+      expect(batch.items.map((i) => [i.state, i.error?.reason])).toEqual([
+        ["failed", "password-protected"],
+        ["failed", "not-found"],
+      ]);
+      expect(requestApproval).not.toHaveBeenCalled();
+      await expect(service.start(batch.id, {})).rejects.toThrow(/Only proposed/);
+    });
+  });
+
+  describe("limits", () => {
+    it("counts the transfers that are running right now, for the desktop", async () => {
+      const { service } = await boot(5);
+      expect(service.activeCount()).toBe(0);
+      const urls = ["a", "b", "c", "d"].map((n) => fake.add(n, { transfer: "hold" }));
+      const id = await startAll(service, urls);
+      await untilStates(service, id, ["downloading", "downloading", "queued", "queued"]);
+      expect(service.activeCount()).toBe(2);
+      for (const n of ["a", "b", "c", "d"]) {
+        await until(() => expect(fake.count(`get ${n}`)).toBe(1));
+        fake.release(n);
+      }
+      await untilStates(service, id, ["done", "done", "done", "done"]);
+      expect(service.activeCount()).toBe(0);
+    });
+
+    it("keeps the provider cap beneath the global one and works the queue off", async () => {
+      const { service } = await boot(5);
+      const urls = ["a", "b", "c", "d"].map((n) => fake.add(n, { transfer: "hold" }));
+      const id = await startAll(service, urls);
+      await untilStates(service, id, ["downloading", "downloading", "queued", "queued"]);
+      await settle();
+      expect(fake.count("file_link")).toBe(2);
+      for (const n of ["a", "b", "c", "d"]) {
+        await until(() => expect(fake.count(`get ${n}`)).toBe(1));
+        await settle();
+        fake.release(n);
+      }
+      await untilStates(service, id, ["done", "done", "done", "done"]);
+      expect(fake.peak).toBe(2);
+    });
+
+    it("the global cap spans providers, and a change takes effect live", async () => {
+      const { service, config } = await boot(2);
+      const id = await startAll(service, [
+        fake.add("a", { transfer: "hold" }),
+        other("b", "hold"),
+        other("c", "hold"),
+        other("d", "hold"),
+      ]);
+      await untilStates(service, id, ["downloading", "downloading", "queued", "queued"]);
+      const limit = (n: number) => config.write({ ...config.current(), maxConcurrentDownloads: n });
+      await limit(3);
+      await untilStates(service, id, ["downloading", "downloading", "downloading", "queued"]);
+      // Lowering it kills nothing, it only holds back the next start.
+      await limit(1);
+      await settle();
+      expect(fake.running).toBe(3);
+      fake.release("a");
+      fake.release("b");
+      await untilStates(service, id, ["done", "done", "downloading", "queued"]);
+      await settle();
+      expect(await states(service, id)).toEqual(["done", "done", "downloading", "queued"]);
+      fake.release("c");
+      await untilStates(service, id, ["done", "done", "done", "downloading"]);
+    });
+
+    it("waits out the hoster's slot release after one of our transfers ends", async () => {
+      fake.releaseDelayMs = 40;
+      const { service } = await boot(5);
+      const id = await startAll(service, [fake.add("a"), fake.add("b"), fake.add("c")]);
+      await untilStates(service, id, ["done", "done", "done"]);
+      // Three links for three files: nobody ran into "no free slot".
+      expect(fake.count("file_link")).toBe(3);
+    });
+  });
+
+  it("FastShare: one at a time, size learned from the transfer", async () => {
+    class FastFastshare extends FastshareProvider {
+      override readonly capabilities = {
+        anonymous: { maxParallel: 1, resumable: false },
+        transferHosts: [/^data\d{1,3}\.fastshare\.cloud$/],
+        slotReleaseMs: 20,
+      };
+    }
+    const site = new FakeFastshare();
+    const http = new DownloadHttp(site.site.transport);
+    const { service } = await boot(5, {}, { http, providers: [new FastFastshare(http)] });
+    const batch = await service.propose({
+      urls: ["1", "2", "3"].map((id) => `https://fastshare.cloud/${id}/f`),
+    });
+    expect(batch.items.map((i) => [i.state, i.size])).toEqual(Array(3).fill(["proposed", null]));
+    await service.start(batch.id, {});
+    await untilStates(service, batch.id, ["done", "done", "done"]);
+    expect([site.peak, site.transfers]).toEqual([1, 3]);
+    expect((await first(service, batch.id)).size).toBe(2_000);
+    expect((await readdir(dir)).sort()).toEqual(["file-1.bin", "file-2.bin", "file-3.bin"]);
+    // No cookies travel to the data host.
+    const data = site.site.requests.filter((r) => r.url.startsWith("https://data3."));
+    expect(data.every((r) => r.headers.cookie === undefined)).toBe(true);
+  });
+
+  it("a web page instead of a file of unknown size is an error", async () => {
+    const site = fakeSite(
+      (url, req): FakeReply =>
+        url.hostname.startsWith("data")
+          ? { headers: { "content-type": "text/html", "content-length": "4" }, body: "<p>x" }
+          : req.method === "POST"
+            ? { status: 302, headers: { location: "https://data1.fastshare.cloud/x" } }
+            : { body: filePage("1", "a.bin") },
+    );
+    const http = new DownloadHttp(site.transport);
+    const { service } = await boot(3, {}, { http, providers: [new FastshareProvider(http)] });
+    const id = await startAll(service, ["https://fastshare.cloud/1/a"]);
+    await untilStates(service, id, ["failed"]);
+    expect((await first(service, id)).error?.reason).toBe("bad-response");
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  describe("no free slot (FATAL_5)", () => {
+    it("uses 30, 60, 120, 300 s by default", () => {
+      expect(DEFAULT_DOWNLOADS_OPTIONS.slotBackoffMs).toEqual([30_000, 60_000, 120_000, 300_000]);
+    });
+
+    it("backs off step by step while another program holds the slots", async () => {
+      fake.foreignSlots = 2;
+      const { service } = await boot(3, { slotBackoffMs: [100, 200, 60_000] });
+      const id = await startAll(service, [fake.add("a")]);
+      const waits: number[] = [];
+      for (let n = 1; n <= 3; n++) {
+        await until(async () => {
+          const item = await first(service, id);
+          expect(fake.count("file_link")).toBe(n);
+          expect(item.state).toBe("waiting");
+        });
+        const item = await first(service, id);
+        expect(item.wait?.reason).toBe("slots");
+        waits.push(Date.parse(item.wait?.until ?? "") - Date.parse(item.updatedAt));
+      }
+      for (const [i, step] of [100, 200, 60_000].entries())
+        expect(Math.abs((waits[i] ?? 0) - step)).toBeLessThan(30);
+      expect((await first(service, id)).retries).toBe(0);
+    });
+
+    it("recovers once the slots are free", async () => {
+      fake.foreignSlots = 2;
+      const { service } = await boot(3, { slotBackoffMs: [50] });
+      const id = await startAll(service, [fake.add("a")]);
+      await untilStates(service, id, ["waiting"]);
+      fake.foreignSlots = 0;
+      await untilStates(service, id, ["done"]);
+    });
+
+    it("retries shortly after our own transfer ends instead of sitting the wait out", async () => {
+      fake.foreignSlots = 1;
+      const { service } = await boot(3, { slotBackoffMs: [60_000], slotRecheckMs: 60_000 });
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await untilStates(service, id, ["downloading"]);
+      await until(() => expect(fake.running).toBe(1));
+      const second = await startAll(service, [fake.add("b")]);
+      await untilStates(service, second, ["waiting"]);
+      fake.release("a");
+      await untilStates(service, second, ["done"]);
+    });
+  });
+
+  describe("bad transfers", () => {
+    it.each([
+      ["redirect", "bad-response"],
+      ["html", "bad-response"],
+      ["wrong-size", "size-mismatch"],
+      ["cut", "network"],
+    ] as const)("%s fails as %s and leaves nothing behind", async (mode, reason) => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: mode })]);
+      await untilStates(service, id, ["failed"]);
+      expect((await first(service, id)).error?.reason).toBe(reason);
+      expect(await readdir(dir)).toEqual([]);
+    });
+
+    it("retries by itself with a fresh link from byte 0, then gives up", async () => {
+      const { service } = await boot(3, { retryBackoffMs: [20, 20] });
+      const id = await startAll(service, [fake.add("a", { transfer: "cut" })]);
+      await untilStates(service, id, ["failed"]);
+      expect(fake.count("file_link")).toBe(3);
+      expect(fake.ranges).toEqual([undefined, undefined, undefined]);
+    });
+
+    it("refuses a transfer link to another host without connecting", async () => {
+      const { service } = await boot();
+      const urls = [
+        "https://evil.example/a",
+        "http://free.1.dl.wsfiles.cz/b",
+        "https://10.0.0.1/c",
+      ];
+      const id = await startAll(
+        service,
+        urls.map((link, i) => fake.add(`x${i}`, { link })),
+      );
+      await untilStates(service, id, ["failed", "failed", "failed"]);
+      for (const item of (await service.get(id)).items)
+        expect(item.error?.reason).toBe("host-not-allowed");
+      expect(fake.log.filter((l) => l.startsWith("get"))).toEqual([]);
+    });
+
+    it("stops when the file changed since the proposal or the disk is too full", async () => {
+      const { service } = await boot();
+      const batch = await service.propose({ urls: [fake.add("a")] });
+      fake.add("a", { body: Buffer.alloc(5) });
+      await service.start(batch.id, {});
+      await untilStates(service, batch.id, ["failed"]);
+      expect((await first(service, batch.id)).error?.reason).toBe("file-changed");
+
+      const full = await boot(3, { freeBytes: async () => 1_000 });
+      const id = await startAll(full.service, [fake.add("b")]);
+      await untilStates(full.service, id, ["failed"]);
+      expect((await first(full.service, id)).error?.reason).toBe("no-space");
+      expect(fake.count("get b")).toBe(0);
+    });
+  });
+
+  describe("files", () => {
+    it("never overwrites: same names get a suffix, also in parallel", async () => {
+      await writeFile(path.join(dir, "film.mkv"), "mine");
+      const { service } = await boot();
+      const file = (id: string) => fake.add(id, { name: "film.mkv", body: Buffer.alloc(9, id) });
+      const id = await startAll(service, [file("a"), file("b")]);
+      await untilStates(service, id, ["done", "done"]);
+      expect((await readdir(dir)).sort()).toEqual(["film (1).mkv", "film (2).mkv", "film.mkv"]);
+      expect(await readFile(path.join(dir, "film.mkv"), "utf8")).toBe("mine");
+      for (const [i, letter] of ["a", "b"].entries()) {
+        const { path: saved } = (await service.get(id)).items[i] as DownloadItem;
+        expect(await readFile(saved ?? "", "utf8")).toBe(letter.repeat(9));
+      }
+    });
+
+    it("a film named The Secret is fine; key files and a secret-looking folder are not", async () => {
+      const { service } = await boot();
+      const batch = await service.propose({
+        urls: [
+          fake.add("a", { name: "The Secret (2006) token credentials.mkv" }),
+          fake.add("b", { name: "server.pem" }),
+        ],
+      });
+      expect(batch.items.map((i) => [i.state, i.error?.reason])).toEqual([
+        ["proposed", undefined],
+        ["failed", "destination-denied"],
+      ]);
+      await service.start(batch.id, {});
+      await untilStates(service, batch.id, ["done", "failed"]);
+      expect(await readdir(dir)).toEqual(["The Secret (2006) token credentials.mkv"]);
+      await expect(
+        service.propose({ urls: [fake.add("c")], destination: "~/my-secrets" }),
+      ).rejects.toThrow(/Folder not allowed/);
+    });
+
+    it("a hostile remote name stays inside the folder and visible", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [
+        fake.add("a", { name: "../../../evil.sh" }),
+        fake.add("b", { name: ".bashrc" }),
+      ]);
+      await untilStates(service, id, ["done", "done"]);
+      expect((await readdir(dir)).sort()).toEqual(["_._._evil.sh", "bashrc"]);
+      expect(await readdir(home)).toEqual(["Downloads"]);
+    });
+
+    it("does not follow a folder swapped for a link after the start", async () => {
+      fake.foreignSlots = 2;
+      const { service } = await boot(3, { slotBackoffMs: [150] });
+      const id = await startAll(service, [fake.add("a")]);
+      await untilStates(service, id, ["waiting"]);
+      await rm(dir, { recursive: true });
+      await symlink(root, dir);
+      fake.foreignSlots = 0;
+      await untilStates(service, id, ["failed"]);
+      expect((await first(service, id)).error?.reason).toBe("destination-denied");
+      expect(await readdir(root)).toEqual(["home", "state"]);
+    });
+  });
+
+  describe("pause, cancel, retry", () => {
+    it("pauses and resumes; a non-resumable file starts over", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await until(async () => expect((await first(service, id)).receivedBytes).toBeGreaterThan(0));
+      const paused = await service.pauseItem(id, "1");
+      expect(paused).toMatchObject({ state: "paused", receivedBytes: 0, partPath: null });
+      expect(await readdir(dir)).toEqual([]);
+      await settle();
+      expect(await states(service, id)).toEqual(["paused"]);
+      fake.add("a");
+      await service.resumeItem(id, "1");
+      await untilStates(service, id, ["done"]);
+      expect(fake.ranges).toEqual([undefined, undefined]);
+    });
+
+    it("a resumable file continues where it stopped", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [other("a", "hold")]);
+      await until(async () => expect((await first(service, id)).receivedBytes).toBe(32_000));
+      await service.pauseItem(id, "1");
+      expect(await readdir(dir)).toEqual(["a.bin.part"]);
+      fake.add("a");
+      await service.resumeItem(id, "1");
+      await untilStates(service, id, ["done"]);
+      expect(fake.ranges[1]).toMatch(/^bytes=[1-9]\d*-$/);
+      expect(await readFile(path.join(dir, "a.bin"))).toEqual(fake.files.get("a")?.body);
+    });
+
+    it("cancels running, queued and waiting items and frees the slot", async () => {
+      const { service } = await boot(1);
+      const id = await startAll(service, [
+        fake.add("a", { transfer: "hold" }),
+        fake.add("b", { transfer: "hold" }),
+      ]);
+      await untilStates(service, id, ["downloading", "queued"]);
+      await service.cancelItem(id, "1");
+      await untilStates(service, id, ["cancelled", "downloading"]);
+      await service.cancelBatch(id);
+      expect(await states(service, id)).toEqual(["cancelled", "cancelled"]);
+      expect(await readdir(dir)).toEqual([]);
+      await expect(service.cancelBatch(id)).rejects.toThrow(/Nothing left/);
+    });
+
+    it("retries a failed and a cancelled item", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "redirect" })]);
+      await untilStates(service, id, ["failed"]);
+      fake.add("a");
+      await service.retryItem(id, "1");
+      await untilStates(service, id, ["done"]);
+      expect((await first(service, id)).error).toBeNull();
+      await expect(service.retryItem(id, "1")).rejects.toThrow(/Not possible/);
+    });
+
+    it("parks an item that needs the operator", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [other("captcha")]);
+      await untilStates(service, id, ["needs-operator"]);
+      expect((await first(service, id)).error?.reason).toBe("captcha");
+      await service.retryItem(id, "1");
+    });
+  });
+
+  describe("ZIBBY paused", () => {
+    it("running transfers finish, nothing new starts, and the queue goes on after resume", async () => {
+      const { service } = await boot(1);
+      const id = await startAll(service, [
+        fake.add("a", { transfer: "hold" }),
+        fake.add("b"),
+        fake.add("c"),
+      ]);
+      await until(() => expect(fake.count("get a")).toBe(1));
+      await autopilot.set({ paused: true }, "operator");
+      expect(await states(service, id)).toEqual(["downloading", "waiting", "waiting"]);
+      expect((await service.get(id)).items[1]?.wait).toEqual({
+        until: null,
+        reason: "zibby-paused",
+      });
+      fake.release("a");
+      await untilStates(service, id, ["done", "waiting", "waiting"]);
+      await settle();
+      expect(fake.log.filter((l) => l.startsWith("get"))).toEqual(["get a"]);
+      await autopilot.set({ paused: false }, "operator");
+      await untilStates(service, id, ["done", "done", "done"]);
+    });
+
+    it("a batch approved while paused waits, also across a restart", async () => {
+      await autopilot.set({ paused: true }, "operator");
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a")]);
+      expect(await states(service, id)).toEqual(["waiting"]);
+      await service.onModuleDestroy();
+      const again = await boot();
+      await settle();
+      expect(await states(again.service, id)).toEqual(["waiting"]);
+      expect(fake.count("file_link")).toBe(0);
+      await autopilot.set({ paused: false }, "operator");
+      await untilStates(again.service, id, ["done"]);
+    });
+
+    it("a pause during the link lookup still stops the transfer", async () => {
+      const { service } = await boot();
+      fake.onApi = (api) =>
+        api === "file_link" ? autopilot.set({ paused: true }, "operator") : undefined;
+      const id = await startAll(service, [fake.add("a")]);
+      await until(async () => expect((await first(service, id)).wait?.reason).toBe("zibby-paused"));
+      await settle();
+      expect(fake.count("file_link")).toBe(1);
+      expect(fake.count("get a")).toBe(0);
+    });
+
+    it("a wait that ends during the pause does not start a transfer", async () => {
+      fake.foreignSlots = 2;
+      const { service } = await boot(3, { slotBackoffMs: [60] });
+      const id = await startAll(service, [fake.add("a")]);
+      await untilStates(service, id, ["waiting"]);
+      await autopilot.set({ paused: true }, "operator");
+      fake.foreignSlots = 0;
+      await until(async () => expect((await first(service, id)).wait?.reason).toBe("zibby-paused"));
+      expect(fake.count("get a")).toBe(0);
+      await service.cancelItem(id, "1");
+      expect(await states(service, id)).toEqual(["cancelled"]);
+    });
+  });
+
+  describe("with a Webshare account", () => {
+    async function bootWithAccount(options: Partial<DownloadsOptions> = {}) {
+      fake.addUser("op", "pw");
+      const http = new DownloadHttp(fake.transport);
+      const providers = [new FastWebshare(http)];
+      const accounts = new DownloadAccountsService(
+        new DownloadAccountStore(path.join(root, "credentials")),
+        providers,
+      );
+      await accounts.load();
+      const again = accounts.list()[0]?.state === "unchecked";
+      if (!again) await accounts.set("webshare", { username: "op", password: "pw" });
+      const { service } = await boot(3, options, { http, providers, accounts });
+      return { service, accounts, resume: () => accounts.list()[0]?.resume };
+    }
+    /** Start `a`, pause it halfway and let the hoster send it normally from then on. */
+    async function pausedHalfway(service: DownloadsService) {
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await until(async () => expect((await first(service, id)).receivedBytes).toBe(32_000));
+      await service.pauseItem(id, "1");
+      fake.files.set("a", { ...(fake.files.get("a") as FakeFile), transfer: "ok" });
+      return id;
+    }
+    const saved = () => readFile(path.join(dir, "a.bin"));
+
+    it("sends the login with the link request and continues a paused file", async () => {
+      const { service, resume } = await bootWithAccount();
+      const id = await pausedHalfway(service);
+      expect(fake.authed).toContain("file_link");
+      expect(await readdir(dir)).toEqual(["a.bin.part"]);
+      expect(resume()).toBe("unverified");
+      await service.resumeItem(id, "1");
+      await untilStates(service, id, ["done"]);
+      expect(fake.ranges[1]).toMatch(/^bytes=[1-9]\d*-$/);
+      expect(await saved()).toEqual(fake.files.get("a")?.body);
+      await until(() => expect(resume()).toBe("verified"));
+    });
+
+    it.each(["redirect", "wrong", "ignore"] as const)(
+      "a range answered with %s starts over from byte 0 without using up a retry",
+      async (range) => {
+        fake.range = range;
+        const { service, resume } = await bootWithAccount();
+        const id = await pausedHalfway(service);
+        await service.resumeItem(id, "1");
+        await untilStates(service, id, ["done"]);
+        expect((await first(service, id)).retries).toBe(0);
+        expect(fake.ranges.at(-1)).toEqual(
+          range === "ignore" ? expect.stringMatching(/^bytes=/) : undefined,
+        );
+        expect(await saved()).toEqual(fake.files.get("a")?.body);
+        expect(resume()).toBe("rejected");
+      },
+    );
+
+    it("a 503 starts over too, but says nothing about resume", async () => {
+      fake.range = "busy";
+      const { service, resume } = await bootWithAccount();
+      const id = await pausedHalfway(service);
+      await service.resumeItem(id, "1");
+      await untilStates(service, id, ["done"]);
+      expect(fake.ranges.at(-1)).toBeUndefined();
+      expect(resume()).toBe("unverified");
+    });
+
+    it("does not continue a file whose size changed", async () => {
+      const { service } = await bootWithAccount();
+      const id = await pausedHalfway(service);
+      fake.add("a", { body: Buffer.alloc(70_000, "z") });
+      await service.resumeItem(id, "1");
+      await untilStates(service, id, ["failed"]);
+      expect((await first(service, id)).error?.reason).toBe("file-changed");
+      expect(await readdir(dir)).toEqual([]);
+    });
+
+    it("continues after a restart, too", async () => {
+      const one = await bootWithAccount();
+      const id = await startAll(one.service, [fake.add("a", { transfer: "hold" })]);
+      await until(async () => expect((await first(one.service, id)).receivedBytes).toBe(32_000));
+      await one.service.onModuleDestroy();
+      expect(await readdir(dir)).toEqual(["a.bin.part"]);
+      fake.files.set("a", { ...(fake.files.get("a") as FakeFile), transfer: "ok" });
+      const two = await bootWithAccount();
+      await untilStates(two.service, id, ["done"]);
+      expect(fake.ranges.at(-1)).toMatch(/^bytes=/);
+      expect(await saved()).toEqual(fake.files.get("a")?.body);
+    });
+
+    it("an unknown link answer drops the cached login, so the retry logs in again", async () => {
+      const { service } = await bootWithAccount({ retryBackoffMs: [60] });
+      expect(fake.count("login")).toBe(1);
+      const id = await startAll(service, [fake.add("a", { linkError: "FILE_LINK_FATAL_99" })]);
+      await untilStates(service, id, ["waiting"]);
+      fake.add("a");
+      await untilStates(service, id, ["done"]);
+      expect(fake.count("login")).toBe(2);
+    });
+
+    it("refused credentials fall back to anonymous mode and the file still arrives", async () => {
+      await (await bootWithAccount()).service.onModuleDestroy();
+      fake.loginError = "LOGIN_FATAL_1";
+      const { service, accounts } = await bootWithAccount();
+      fake.authed.length = 0;
+      const id = await startAll(service, [fake.add("a"), fake.add("b")]);
+      await untilStates(service, id, ["done", "done"]);
+      expect(fake.authed).toEqual([]);
+      expect(fake.count("login")).toBe(2);
+      expect(accounts.list()[0]).toMatchObject({
+        state: "invalid-credentials",
+        mode: "anonymous",
+      });
+    });
+  });
+
+  describe("restart", () => {
+    it("a shutdown flushes interrupted items as queued; the next boot finishes them", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" }), other("b", "hold")]);
+      await until(async () => {
+        for (const item of (await service.get(id)).items)
+          expect(item.receivedBytes).toBeGreaterThan(0);
+      });
+      await service.onModuleDestroy();
+      expect((await onDisk(id)).items.map((i) => i.state)).toEqual(["queued", "queued"]);
+      // Only the resumable one keeps its part.
+      expect(await readdir(dir)).toEqual(["b.bin.part"]);
+      fake.add("a");
+      fake.add("b");
+      const again = await boot();
+      await untilStates(again.service, id, ["done", "done"]);
+      expect((await readdir(dir)).sort()).toEqual(["a.bin", "b.bin"]);
+      expect(fake.ranges.filter((r) => r !== undefined)).toHaveLength(1);
+    });
+
+    it("after a hard kill a downloading item is queued again from byte 0", async () => {
+      const { service } = await boot();
+      const { id } = await service.propose({ urls: [fake.add("a")] });
+      await service.onModuleDestroy();
+      const part = path.join(dir, "a.bin.part");
+      await writeFile(part, "left over");
+      const batch = await onDisk(id);
+      Object.assign(batch.items[0] as DownloadItem, {
+        state: "downloading",
+        acceptedAt: batch.createdAt,
+        receivedBytes: 9,
+        partPath: part,
+      });
+      await writeFile(path.join(root, "state", `${id}.json`), JSON.stringify(batch));
+      const again = await boot();
+      await untilStates(again.service, id, ["done"]);
+      expect(await readdir(dir)).toEqual(["a.bin"]);
+      expect(fake.ranges).toEqual([undefined]);
+    });
+
+    it("a secondary instance reads the files but runs and changes nothing", async () => {
+      const { service } = await boot();
+      const { id } = await service.propose({ urls: [fake.add("a")] });
+      vi.spyOn(instanceRole, "isPrimaryInstance").mockReturnValue(false);
+      const secondary = await boot();
+      expect(await states(secondary.service, id)).toEqual(["proposed"]);
+      await expect(secondary.service.start(id, {})).rejects.toThrow(/primary/);
+    });
+  });
+
+  it("announces progress about once a second, state changes at once", async () => {
+    const { service, events } = await boot();
+    const { id } = await service.propose({ urls: [fake.add("a")] });
+    const seen: string[] = [];
+    events.onChange((batchId) => seen.push(batchId));
+    await service.start(id, {});
+    await untilStates(service, id, ["done"]);
+    await settle();
+    // queued, resolving, downloading, done: the chunks in between stay silent.
+    expect(seen).toEqual([id, id, id, id]);
+  });
+});

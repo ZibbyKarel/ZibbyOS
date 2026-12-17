@@ -8,9 +8,11 @@ import {
   SettingsRow,
   SettingsStepper,
   StatusBadge,
+  TextInputField,
   Toggle,
 } from "@zibby/design-system";
-import type { SystemConfig } from "@zibby/contracts";
+import { DownloadDirSchema, type SystemConfig } from "@zibby/contracts";
+import { useDownloadProvidersQuery } from "../../downloads/queries";
 import { useSetSystemConfigMutation, useSystemConfigQuery } from "../../system";
 import { useDraftPanel, useSettingsReadOnly } from "../draft/SettingsDraftProvider";
 import { PanelActions } from "./PanelActions";
@@ -21,6 +23,9 @@ export enum RuntimePanelsTestId {
   Tick = "runtime-tick",
   MaxRuns = "runtime-max-runs",
   MaxCycles = "runtime-max-cycles",
+  MaxDownloads = "runtime-max-downloads",
+  DownloadDir = "runtime-download-dir",
+  ClipboardWatch = "runtime-clipboard-watch",
   Dock = "runtime-dock",
   AutoResume = "runtime-auto-resume",
 }
@@ -44,6 +49,9 @@ interface Draft {
   maxCycles: number;
   dock: number;
   autoResume: boolean;
+  maxDownloads: number;
+  downloadDir: string;
+  clipboardWatch: boolean;
 }
 
 const toDraft = (c: SystemConfig): Draft => ({
@@ -52,6 +60,9 @@ const toDraft = (c: SystemConfig): Draft => ({
   maxCycles: c.limitResumeMax,
   dock: c.dockDoneTasksLimit,
   autoResume: c.goalAutoResume,
+  maxDownloads: c.maxConcurrentDownloads,
+  downloadDir: c.defaultDownloadDir,
+  clipboardWatch: c.downloadClipboardWatch,
 });
 
 function dirtyGroups(d: Draft, b: Draft): Record<Group, boolean> {
@@ -61,7 +72,10 @@ function dirtyGroups(d: Draft, b: Draft): Record<Group, boolean> {
       d.maxRuns !== b.maxRuns ||
       d.maxCycles !== b.maxCycles ||
       d.dock !== b.dock ||
-      d.autoResume !== b.autoResume,
+      d.autoResume !== b.autoResume ||
+      d.maxDownloads !== b.maxDownloads ||
+      d.downloadDir !== b.downloadDir ||
+      d.clipboardWatch !== b.clipboardWatch,
   };
 }
 
@@ -76,6 +90,9 @@ function patchFor(g: Group, d: Draft, b: Draft, c: SystemConfig): Partial<System
     limitResumeMax: d.maxCycles,
     dockDoneTasksLimit: d.dock,
     goalAutoResume: d.autoResume,
+    maxConcurrentDownloads: d.maxDownloads,
+    defaultDownloadDir: d.downloadDir.trim(),
+    downloadClipboardWatch: d.clipboardWatch,
   };
 }
 
@@ -103,8 +120,15 @@ function RuntimeEditor({ config }: { config: SystemConfig }) {
   const [draft, setDraft] = useState<Draft>(base);
   const dirty = dirtyGroups(draft, base);
   const off = t("off");
+  const { data: providers = [] } = useDownloadProvidersQuery();
+  const providerLimits = providers
+    .map((p) => t("providerLimit", { name: p.name, count: p.maxParallel }))
+    .join(", ");
+  // The API would refuse the whole document, so an invalid folder blocks saving this panel.
+  const dirInvalid = !DownloadDirSchema.safeParse(draft.downloadDir).success;
 
   const save = async (groups: Group[]) => {
+    if (groups.includes("lim") && dirInvalid) throw new Error(t("downloadDirInvalid"));
     const patch = Object.assign({}, ...groups.map((g) => patchFor(g, draft, base, config)));
     // The whole document is PUT — spread the loaded config so other screens' fields survive.
     await setConfig.mutateAsync({ body: { ...config, ...patch } });
@@ -119,6 +143,9 @@ function RuntimeEditor({ config }: { config: SystemConfig }) {
         maxCycles: b.maxCycles,
         dock: b.dock,
         autoResume: b.autoResume,
+        maxDownloads: b.maxDownloads,
+        downloadDir: b.downloadDir,
+        clipboardWatch: b.clipboardWatch,
       };
     });
   const dirtyList = (Object.keys(dirty) as Group[]).filter((g) => dirty[g]);
@@ -209,6 +236,62 @@ function RuntimeEditor({ config }: { config: SystemConfig }) {
               value={draft.maxRuns}
             />
           </span>
+        </SettingsRow>
+        <SettingsRow
+          changed={draft.maxDownloads !== base.maxDownloads}
+          hint={[t("maxDownloadsHint"), providerLimits && t("providerLimits", { providerLimits })]
+            .filter(Boolean)
+            .join(" ")}
+          label={t("maxDownloads")}
+          was={was(draft.maxDownloads, base.maxDownloads, plain)}
+        >
+          <span data-testid={RuntimePanelsTestId.MaxDownloads}>
+            <SettingsStepper
+              changed={draft.maxDownloads !== base.maxDownloads}
+              disabled={readOnly}
+              label={t("maxDownloads")}
+              max={64}
+              min={1}
+              onChange={(maxDownloads) => setDraft((d) => ({ ...d, maxDownloads }))}
+              value={draft.maxDownloads}
+            />
+          </span>
+        </SettingsRow>
+        <SettingsRow
+          changed={draft.downloadDir !== base.downloadDir}
+          hint={t("downloadDirHint")}
+          label={t("downloadDir")}
+          was={draft.downloadDir !== base.downloadDir ? base.downloadDir : undefined}
+        >
+          <TextInputField
+            hideLabel
+            data-testid={RuntimePanelsTestId.DownloadDir}
+            disabled={readOnly}
+            error={dirInvalid ? t("downloadDirInvalid") : undefined}
+            label={t("downloadDir")}
+            onChange={(e) => setDraft((d) => ({ ...d, downloadDir: e.target.value }))}
+            value={draft.downloadDir}
+          />
+        </SettingsRow>
+        <SettingsRow
+          changed={draft.clipboardWatch !== base.clipboardWatch}
+          hint={t("clipboardWatchHint")}
+          label={t("clipboardWatch")}
+          was={
+            draft.clipboardWatch !== base.clipboardWatch
+              ? base.clipboardWatch
+                ? t("on")
+                : off
+              : undefined
+          }
+        >
+          <Toggle
+            checked={draft.clipboardWatch}
+            data-testid={RuntimePanelsTestId.ClipboardWatch}
+            disabled={readOnly}
+            label={t("clipboardWatch")}
+            onChange={(clipboardWatch) => setDraft((d) => ({ ...d, clipboardWatch }))}
+          />
         </SettingsRow>
         <SettingsRow
           changed={draft.maxCycles !== base.maxCycles}

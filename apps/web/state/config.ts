@@ -53,6 +53,7 @@ export const SECTIONS = [
       { id: "goals", href: "/work/goals" as Route },
       { id: "workflows", href: "/work/workflows" as Route },
       { id: "automations", href: "/work/automations" as Route },
+      { id: "downloads", href: "/work/downloads" as Route },
     ],
   },
   {

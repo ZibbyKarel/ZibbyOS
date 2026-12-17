@@ -1,0 +1,1121 @@
+import { homedir } from "node:os";
+import * as path from "node:path";
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
+  type OnModuleInit,
+  Optional,
+} from "@nestjs/common";
+import {
+  type CreateDownloadBatch,
+  DEFAULT_FINISHED_BATCHES,
+  DOWNLOAD_APPROVAL_TTL_MS,
+  type DownloadBatch,
+  type DownloadItem,
+  type DownloadItemState,
+  type DownloadProviderInfo,
+  type DownloadReason,
+  type DownloadSearchHit,
+  type DownloadSelection,
+  MAX_OPEN_PROPOSALS,
+  MAX_OPEN_PROPOSALS_PER_REQUESTER,
+  MAX_PROPOSALS_PER_WINDOW,
+  PROPOSAL_WINDOW_MS,
+} from "@zibby/contracts";
+import { ApprovalsService } from "../approvals/approvals.service";
+import { AutopilotService } from "../autopilot/autopilot.service";
+import { collisionResistantId } from "../shared/file-storage";
+import { isPrimaryInstance } from "../shared/instance-role";
+import { KbRegistryService } from "../memory/kb-registry.service";
+import { SystemConfigStore } from "../system/system-config.store";
+import { assertWritableFile, prepareFolder, resolveFolder, sanitizeFileName } from "./destination";
+import { DownloadAccountsService } from "./accounts/download-accounts.service";
+import { DownloadError } from "./download-error";
+import { DownloadEventsService } from "./download-events.service";
+import { DownloadHttp, toNetworkError } from "./download-http";
+import {
+  DownloadConflictError,
+  DownloadInvalidError,
+  DownloadNotFoundError,
+} from "./downloads.errors";
+import { DownloadsStore } from "./downloads.store";
+import { DOWNLOAD_PROVIDERS, type DownloadProvider } from "./providers/provider";
+import {
+  type FreeBytes,
+  ResumeRejectedError,
+  diskFreeBytes,
+  removePart,
+  transfer,
+} from "./transfer";
+
+export interface DownloadsOptions {
+  /** The home folder every destination must lie in. */
+  home: string;
+  freeBytes: FreeBytes;
+  /** Slots taken although none of our transfers runs (another program): wait this long, step by step. */
+  slotBackoffMs: readonly number[];
+  /** Slots taken by our own transfers: the latest re-check if none of them ends sooner. */
+  slotRecheckMs: number;
+  /** Waits before the automatic retries of a retryable failure; then the item fails. */
+  retryBackoffMs: readonly number[];
+  /** How long a shutdown waits for aborted transfers (the process is killed after 5 s). */
+  shutdownGraceMs: number;
+  /** The longest an item keeps waiting for its link (busy provider, no free slot) before it fails. */
+  maxWaitMs: number;
+}
+export const DOWNLOADS_OPTIONS = Symbol("DOWNLOADS_OPTIONS");
+export const DEFAULT_DOWNLOADS_OPTIONS: DownloadsOptions = {
+  home: homedir(),
+  freeBytes: diskFreeBytes,
+  slotBackoffMs: [30_000, 60_000, 120_000, 300_000],
+  slotRecheckMs: 300_000,
+  retryBackoffMs: [10_000, 30_000, 60_000],
+  shutdownGraceMs: 3_000,
+  maxWaitMs: 24 * 60 * 60_000,
+};
+
+/** Wait for a provider that asked for one without saying how long. */
+const UNSPECIFIED_WAIT_MS = 5 * 60_000;
+const PROBE_PARALLEL = 4;
+const SPEED_SAMPLE_MS = 1_000;
+/** `setTimeout` cannot hold arbitrarily long waits; the queue just looks again. */
+const MAX_TIMER_MS = 60 * 60_000;
+
+const FINISHED: ReadonlySet<DownloadItemState> = new Set(["done", "failed", "cancelled"]);
+const RETRYABLE: ReadonlySet<DownloadItemState> = new Set([
+  "failed",
+  "cancelled",
+  "needs-operator",
+]);
+const PAUSABLE: ReadonlySet<DownloadItemState> = new Set([
+  "queued",
+  "resolving",
+  "downloading",
+  "waiting",
+]);
+
+/** A running attempt. Aborting it means someone else already set the item's next state. */
+interface Attempt {
+  batch: DownloadBatch;
+  item: DownloadItem;
+  abort: AbortController;
+  settled: Promise<void>;
+  /** The transfer request was sent, so the provider counts it as a running download. */
+  transferring: boolean;
+}
+
+/** A provider that answered "no free slot": nothing new is asked of it before `until`. */
+interface SlotHold {
+  until: number;
+  step: number;
+}
+
+/** Human-readable size. */
+export function formatSize(bytes: number | null): string {
+  if (bytes === null) return "unknown size";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  const step = Math.min(Math.floor(Math.log10(Math.max(bytes, 1)) / 3), units.length - 1);
+  return `${(bytes / 1000 ** step).toFixed(step === 0 ? 0 : 1)} ${units[step]}`;
+}
+
+const isProposed = (item: DownloadItem) => item.state === "proposed";
+
+const iso = (ms: number) => new Date(ms).toISOString();
+
+/**
+ * The download queue. The primary instance owns it: state lives in memory there and every
+ * transition is written to the batch file. A secondary instance only reads the files.
+ *
+ * Nothing starts by itself: the queue takes only items with `acceptedAt`, {@link start} is the one
+ * place that sets it, and only an approved `download-batch` approval calls that
+ * (`DownloadApprovalService`). While ZIBBY is paused no transfer starts; running ones finish.
+ */
+@Injectable()
+export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy {
+  private readonly logger = new Logger(DownloadsService.name);
+  private readonly batches = new Map<string, DownloadBatch>();
+  private readonly active = new Map<DownloadItem, Attempt>();
+  /** Provider id -> times at which slots of ended transfers become free again. */
+  private readonly cooling = new Map<string, number[]>();
+  private readonly holds = new Map<string, SlotHold>();
+  /** When an item began waiting for its link; the wait is capped from there ({@link DownloadsOptions.maxWaitMs}). */
+  private readonly waitingSince = new Map<DownloadItem, number>();
+  private readonly writes = new Set<Promise<void>>();
+  /** Agent proposals being looked up right now (not stored yet), per requester. */
+  private readonly proposing = new Map<string, string[]>();
+  /** When each agent last proposed, for the rate limit. */
+  private readonly proposedAt = new Map<string, number[]>();
+  private timer: NodeJS.Timeout | undefined;
+  private running = false;
+  private unsubscribe: () => void = () => undefined;
+
+  constructor(
+    private readonly store: DownloadsStore,
+    private readonly config: SystemConfigStore,
+    private readonly events: DownloadEventsService,
+    private readonly http: DownloadHttp,
+    @Inject(DOWNLOAD_PROVIDERS) private readonly providers: readonly DownloadProvider[],
+    @Inject(DOWNLOADS_OPTIONS) private readonly options: DownloadsOptions,
+    private readonly approvals: ApprovalsService,
+    // Optional for bare unit tests; the global AutopilotModule supplies it live.
+    @Optional() private readonly autopilot?: AutopilotService,
+    // Optional likewise: without it every download is anonymous.
+    @Optional() private readonly accounts?: DownloadAccountsService,
+    // Optional likewise: its roots are folders a download may never land in.
+    @Optional() private readonly kbs?: KbRegistryService,
+  ) {}
+
+  /** Load the state; the queue itself starts once every module is ready. */
+  async onModuleInit(): Promise<void> {
+    if (!isPrimaryInstance()) return;
+    await this.accounts?.load();
+    for (const batch of await this.store.readAll()) {
+      this.batches.set(batch.id, batch);
+      // A state file is only a claim: nothing in it is trusted before it is checked again.
+      let changed = await this.revalidate(batch);
+      for (const item of batch.items) changed = (await this.recover(item)) || changed;
+      if (changed) this.save(batch);
+    }
+    this.running = true;
+  }
+
+  onApplicationBootstrap(): void {
+    if (!this.running) return;
+    const unsubscribers = [
+      this.config.onChange(() => this.pump()),
+      this.autopilot?.onChange(() => this.pump()),
+    ];
+    this.unsubscribe = () => unsubscribers.forEach((off) => off?.());
+    this.pump();
+  }
+
+  /** Abort every transfer, put it back in the queue and flush the files. */
+  async onModuleDestroy(): Promise<void> {
+    if (!this.running) return;
+    this.running = false;
+    this.unsubscribe();
+    clearTimeout(this.timer);
+    const attempts = [...this.active.values()];
+    for (const { batch, item, abort } of attempts) {
+      if (item.state === "resolving" || item.state === "downloading") {
+        this.set(item, { state: "queued", bytesPerSec: null });
+        this.save(batch);
+      }
+      abort.abort();
+    }
+    let grace: NodeJS.Timeout | undefined;
+    await Promise.race([
+      Promise.all(attempts.map((a) => a.settled)).then(() => this.flush()),
+      new Promise<void>((resolve) => {
+        grace = setTimeout(resolve, this.options.shutdownGraceMs);
+      }),
+    ]);
+    clearTimeout(grace);
+  }
+
+  // --- reads ---
+
+  async list(): Promise<DownloadBatch[]> {
+    const all = this.running ? [...this.batches.values()] : await this.store.readAll();
+    return structuredClone(all).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  /**
+   * What the live views poll: every batch that still has something to decide or do, plus the
+   * newest `finished` ones. The history grows without bound and every progress event re-reads
+   * this, so it must not clone all of it.
+   */
+  async listRecent(finished: number = DEFAULT_FINISHED_BATCHES): Promise<DownloadBatch[]> {
+    const all = this.running ? [...this.batches.values()] : await this.store.readAll();
+    const open = (b: DownloadBatch) => b.items.some((i) => !FINISHED.has(i.state));
+    const byNewest = (a: DownloadBatch, b: DownloadBatch) => b.createdAt.localeCompare(a.createdAt);
+    const done = all.filter((b) => !open(b)).sort(byNewest);
+    return structuredClone([...all.filter(open), ...done.slice(0, finished)]).sort(byNewest);
+  }
+
+  async get(id: string): Promise<DownloadBatch> {
+    const batch = (await this.list()).find((b) => b.id === id);
+    if (!batch) throw new DownloadNotFoundError(`Download batch "${id}" not found`);
+    return batch;
+  }
+
+  /** Files being resolved or transferred right now; queued and waiting ones do not count. */
+  activeCount(): number {
+    let count = 0;
+    for (const { item } of this.active.values())
+      if (item.state === "resolving" || item.state === "downloading") count++;
+    return count;
+  }
+
+  /**
+   * The links of every item that is not finished (proposed, queued, running, waiting, paused or needing the
+   * operator), for the link collector to skip. Primary instance only.
+   */
+  openUrls(): string[] {
+    this.assertOwner();
+    return [...this.batches.values()].flatMap((b) =>
+      b.items.filter((i) => !FINISHED.has(i.state)).map((i) => i.url),
+    );
+  }
+
+  /** The earliest deadline of an undecided proposal, in ms; `null` = none. */
+  nextExpiry(): number | null {
+    const times = [...this.batches.values()]
+      .filter((b) => b.expiresAt !== null && b.items.some((i) => i.state === "proposed"))
+      .map((b) => Date.parse(b.expiresAt ?? ""));
+    return times.length > 0 ? Math.min(...times) : null;
+  }
+
+  listProviders(): DownloadProviderInfo[] {
+    return this.providers.map((p) => ({
+      id: p.id,
+      name: p.name,
+      canSearch: p.search !== undefined,
+      linkHosts: [...p.linkHosts],
+      ...p.capabilities.anonymous,
+    }));
+  }
+
+  async search(providerId: string, query: string): Promise<DownloadSearchHit[]> {
+    const provider = this.provider(providerId);
+    if (!provider?.search)
+      throw new DownloadNotFoundError(`No searchable provider "${providerId}"`);
+    return provider.search(query);
+  }
+
+  // --- operations ---
+
+  /**
+   * Look the links up, store them as a proposal and park the approval that decides it. Starts
+   * nothing. `requestedBy` names the run that asked, for the approval text.
+   */
+  async propose(
+    input: CreateDownloadBatch,
+    requestedBy?: string,
+    /** Set for an agent (a run id, or `chat`): its proposals are capped and rate-limited. */
+    agent?: string,
+  ): Promise<DownloadBatch> {
+    const release = agent ? this.reserveProposal(input.urls, agent) : () => undefined;
+    let id: string;
+    try {
+      ({ id } = await this.create(input, agent));
+    } finally {
+      release();
+    }
+    try {
+      await this.requestApproval(id, requestedBy);
+    } catch (error) {
+      // Without an approval nobody could ever decide it.
+      await this.cancelBatch(id, { reason: "start-failed", message: "no approval was created" });
+      throw error;
+    }
+    return this.get(id);
+  }
+
+  /** Park the batch's approval; nothing to decide when no link could be proposed. */
+  async requestApproval(id: string, requestedBy?: string): Promise<void> {
+    const batch = this.owned(id);
+    const items = batch.items.filter((i) => i.state === "proposed");
+    if (items.length === 0) return;
+    const approval = await this.approvals.requestApproval({
+      runId: batch.id,
+      kind: "download-batch",
+      skill: "downloads",
+      action: "downloads.start",
+      risk: "medium",
+      detail: [
+        `Download ${items.length} file(s) to ${batch.destination}`,
+        ...items.map((i) => `${i.name} · ${formatSize(i.size)} · ${this.providerName(i)}`),
+        ...(requestedBy ? [`Requested by run ${requestedBy}`] : []),
+      ].join("\n"),
+    });
+    this.linkApproval(batch, approval);
+  }
+
+  /** Remember which approval decides the batch (also after a crash right after parking it). */
+  linkApproval(batch: Pick<DownloadBatch, "id">, approval: { id: string; requestedAt: string }) {
+    const owned = this.owned(batch.id);
+    owned.approvalId = approval.id;
+    owned.expiresAt = iso(Date.parse(approval.requestedAt) + DOWNLOAD_APPROVAL_TTL_MS);
+    this.announce(owned);
+  }
+
+  /**
+   * Admit one more proposal of an agent or refuse it with a message the agent can act on. The
+   * returned function ends the reservation once the batch is stored (or failed).
+   */
+  private reserveProposal(urls: readonly string[], agent: string): () => void {
+    const key = [...new Set(urls)].sort().join("\n");
+    const open = [...this.batches.values()].filter(
+      (b) => b.requestedBy !== undefined && b.startedAt === null && b.items.some(isProposed),
+    );
+    const ours = open.filter((b) => b.requestedBy === agent);
+    const inFlight = this.proposing.get(agent) ?? [];
+    const same = open.find(
+      (b) => [...new Set(b.items.map((i) => i.url))].sort().join("\n") === key,
+    );
+    if (same || inFlight.includes(key))
+      throw new DownloadConflictError(
+        same
+          ? `These links are already proposed (batch ${same.id}) and wait for the operator. Do not propose them again.`
+          : "These links are being proposed right now. Do not propose them again.",
+      );
+    const all = [...this.proposing.values()].reduce((n, keys) => n + keys.length, open.length);
+    if (ours.length + inFlight.length >= MAX_OPEN_PROPOSALS_PER_REQUESTER)
+      throw new DownloadConflictError(
+        `You already have ${MAX_OPEN_PROPOSALS_PER_REQUESTER} download proposals waiting for the operator. ` +
+          "Do not propose more until the operator has decided some of them.",
+      );
+    if (all >= MAX_OPEN_PROPOSALS)
+      throw new DownloadConflictError(
+        "Too many download proposals are waiting for the operator. Try again after they decided some.",
+      );
+    const now = Date.now();
+    const recent = (this.proposedAt.get(agent) ?? []).filter((t) => t > now - PROPOSAL_WINDOW_MS);
+    if (recent.length >= MAX_PROPOSALS_PER_WINDOW)
+      throw new DownloadConflictError(
+        "You propose downloads too fast. Wait a few minutes before proposing again.",
+      );
+    this.proposedAt.set(agent, [...recent, now]);
+    this.proposing.set(agent, [...inFlight, key]);
+    return () => {
+      const left = (this.proposing.get(agent) ?? []).filter((k) => k !== key);
+      if (left.length > 0) this.proposing.set(agent, left);
+      else this.proposing.delete(agent);
+    };
+  }
+
+  private async create(input: CreateDownloadBatch, agent?: string): Promise<DownloadBatch> {
+    this.assertOwner();
+    const urls = [...new Set(input.urls)].map((url) => {
+      const provider = this.providers.find((p) => p.matches(new URL(url)));
+      if (!provider) throw new DownloadInvalidError(`No download provider supports ${url}`);
+      return { url, provider };
+    });
+    const destination = await this.folder(
+      input.destination ?? this.config.current().defaultDownloadDir,
+    );
+    const items: DownloadItem[] = new Array(urls.length);
+    let next = 0;
+    const worker = async () => {
+      for (let i = next++; i < urls.length; i = next++) {
+        const { url, provider } = urls[i] as (typeof urls)[number];
+        items[i] = await this.proposeItem(String(i + 1), url, provider, destination);
+      }
+    };
+    await Promise.all(Array.from({ length: PROBE_PARALLEL }, worker));
+    const first = (items[0] as DownloadItem).name;
+    const batch: DownloadBatch = {
+      id: collisionResistantId("dl"),
+      title: (input.title ?? (items.length === 1 ? first : `${first} +${items.length - 1}`)).slice(
+        0,
+        200,
+      ),
+      destination,
+      createdAt: iso(Date.now()),
+      startedAt: null,
+      approvalId: null,
+      expiresAt: null,
+      ...(agent ? { requestedBy: agent } : {}),
+      items,
+    };
+    this.assertOwner();
+    await this.store.write(batch);
+    this.batches.set(batch.id, batch);
+    this.events.changed(batch.id);
+    return structuredClone(batch);
+  }
+
+  /** Throws when {@link start} would refuse the operator's choices. Changes nothing. */
+  async checkStart(id: string, input: DownloadSelection): Promise<void> {
+    const batch = this.owned(id);
+    this.pick(batch, input);
+    await this.folder(input.destination ?? batch.destination);
+  }
+
+  /**
+   * Start an approved batch, once: the selected (default: all) proposed items go into the queue,
+   * the others are cancelled. Reserved for the approval; it has no route and no tool.
+   */
+  async start(id: string, input: DownloadSelection): Promise<DownloadBatch> {
+    const batch = this.owned(id);
+    this.pick(batch, input);
+    const destination = await this.folder(input.destination ?? batch.destination);
+    await prepareFolder(destination, this.options.home, await this.deniedRoots()).catch(
+      rethrowInvalid,
+    );
+    // Another call may have changed the batch while the folder was checked.
+    const items = this.pick(batch, input);
+    const now = iso(Date.now());
+    batch.destination = destination;
+    batch.startedAt = now;
+    batch.expiresAt = null;
+    for (const item of batch.items) {
+      if (items.includes(item)) {
+        item.acceptedAt = now;
+        this.enqueue(item);
+      } else if (item.state === "proposed") {
+        const error = { reason: "not-selected" as const, message: "not selected" };
+        this.set(item, { state: "cancelled", error, finishedAt: now });
+      }
+    }
+    return this.commit(batch);
+  }
+
+  private pick(batch: DownloadBatch, { selectedItemIds }: DownloadSelection): DownloadItem[] {
+    if (batch.startedAt !== null) throw new DownloadConflictError("The batch was already started");
+    const items = selectedItemIds
+      ? selectedItemIds.map((itemId) => this.itemOf(batch, itemId))
+      : batch.items.filter((i) => i.state === "proposed");
+    if (items.length === 0 || items.some((i) => i.state !== "proposed"))
+      throw new DownloadConflictError("Only proposed items can be started");
+    return items;
+  }
+
+  /**
+   * The end of a started batch (every file done, failed or cancelled) is recorded in the activity log
+   * exactly once: this claims it. Returns the batch the first time it is called for an end, and
+   * `null` otherwise (not ended, already claimed, unknown). The claim is stored before the caller
+   * writes the entry, so a restart cannot record it twice. When a retry or resume reopens a claimed
+   * batch the claim is dropped, so its next end is recorded again.
+   */
+  async claimEnd(id: string): Promise<DownloadBatch | null> {
+    const batch = this.running ? this.batches.get(id) : undefined;
+    if (!batch) return null;
+    const ended =
+      batch.startedAt !== null &&
+      batch.items.some((i) => i.acceptedAt !== null) &&
+      batch.items.every((i) => FINISHED.has(i.state));
+    if (!ended) {
+      if (batch.endRecordedAt) {
+        delete batch.endRecordedAt;
+        this.save(batch);
+      }
+      return null;
+    }
+    if (batch.endRecordedAt) return null;
+    batch.endRecordedAt = iso(Date.now());
+    try {
+      await this.store.write(batch);
+    } catch (error) {
+      delete batch.endRecordedAt;
+      throw error;
+    }
+    return structuredClone(batch);
+  }
+
+  /** Cancel everything unfinished; `error` says why when it was not the operator's own cancel. */
+  async cancelBatch(id: string, error: DownloadItem["error"] = null): Promise<DownloadBatch> {
+    const batch = this.owned(id);
+    const open = batch.items.filter((i) => !FINISHED.has(i.state));
+    if (open.length === 0) throw new DownloadConflictError("Nothing left to cancel");
+    await Promise.all(open.map((item) => this.halt(item, "cancelled", error)));
+    return this.commit(batch);
+  }
+
+  async pauseItem(id: string, itemId: string): Promise<DownloadItem> {
+    return this.changeItem(id, itemId, PAUSABLE, (item) => this.halt(item, "paused"));
+  }
+
+  async resumeItem(id: string, itemId: string): Promise<DownloadItem> {
+    return this.changeItem(id, itemId, new Set(["paused"]), (item) => this.enqueue(item));
+  }
+
+  async cancelItem(id: string, itemId: string): Promise<DownloadItem> {
+    const open = (item: DownloadItem) => !FINISHED.has(item.state);
+    return this.changeItem(id, itemId, open, (item) => this.halt(item, "cancelled"));
+  }
+
+  /** Only for items that were started before: a retry must not be a way around the start. */
+  async retryItem(id: string, itemId: string): Promise<DownloadItem> {
+    const allowed = (item: DownloadItem) => item.acceptedAt !== null && RETRYABLE.has(item.state);
+    return this.changeItem(id, itemId, allowed, (item) => this.enqueue(item));
+  }
+
+  private async changeItem(
+    id: string,
+    itemId: string,
+    allowed: ReadonlySet<DownloadItemState> | ((item: DownloadItem) => boolean),
+    change: (item: DownloadItem) => Promise<void> | void,
+  ): Promise<DownloadItem> {
+    const batch = this.owned(id);
+    const item = this.itemOf(batch, itemId);
+    if (!(typeof allowed === "function" ? allowed(item) : allowed.has(item.state)))
+      throw new DownloadConflictError(`Not possible while the item is "${item.state}"`);
+    await change(item);
+    await this.commit(batch);
+    return structuredClone(item);
+  }
+
+  // --- item state ---
+
+  private set(item: DownloadItem, patch: Partial<DownloadItem>): void {
+    Object.assign(item, patch, { updatedAt: iso(Date.now()) });
+  }
+
+  private enqueue(item: DownloadItem): void {
+    if (item.acceptedAt === null) throw new DownloadConflictError("The item was never approved");
+    this.waitingSince.delete(item);
+    this.set(item, { state: "queued", wait: null, error: null, retries: 0, finishedAt: null });
+  }
+
+  /** Move an item out of the queue and stop its attempt; returns once its files are settled. */
+  private async halt(
+    item: DownloadItem,
+    state: "paused" | "cancelled",
+    error: DownloadItem["error"] = null,
+  ): Promise<void> {
+    const attempt = this.active.get(item);
+    this.set(item, {
+      state,
+      wait: null,
+      error,
+      bytesPerSec: null,
+      finishedAt: state === "cancelled" ? iso(Date.now()) : null,
+    });
+    attempt?.abort.abort();
+    await attempt?.settled;
+    // An attempt that finished in the same moment stays `done`.
+    if (!attempt && item.state === state) await this.dropPart(item);
+  }
+
+  /** Delete the partial file unless a later attempt can continue it. */
+  private async dropPart(item: DownloadItem): Promise<void> {
+    const resumable =
+      this.provider(item.providerId)?.capabilities.anonymous.resumable ||
+      this.accounts?.canResume(item.providerId);
+    const keep = resumable && item.state !== "cancelled" && item.state !== "failed";
+    if (keep && item.partPath !== null) return;
+    const { partPath } = item;
+    this.set(item, { receivedBytes: 0, partPath: null });
+    if (partPath !== null)
+      await removePart(partPath).catch((error: unknown) =>
+        this.logger.warn(`Could not remove a partial download: ${String(error)}`),
+      );
+  }
+
+  /**
+   * Check a batch read from disk as if it came from a stranger (a run agent may have written the
+   * file): acceptance needs an approved `download-batch` approval of this very batch, and every
+   * item must still be one the proposal could have produced. What fails is parked as `failed`
+   * and never accepted. Returns whether anything changed.
+   */
+  private async revalidate(batch: DownloadBatch): Promise<boolean> {
+    const now = iso(Date.now());
+    let changed = false;
+    const reject = (item: DownloadItem, reason: DownloadReason, message: string) => {
+      const keep = FINISHED.has(item.state) && item.state !== "done";
+      this.set(item, {
+        state: keep ? item.state : "failed",
+        acceptedAt: null,
+        wait: null,
+        bytesPerSec: null,
+        error: { reason, message },
+        finishedAt: item.finishedAt ?? now,
+      });
+      changed = true;
+    };
+    const refuseAll = (reason: DownloadReason, message: string) => {
+      for (const item of batch.items)
+        if (item.acceptedAt !== null || !FINISHED.has(item.state)) reject(item, reason, message);
+    };
+
+    const denied = await this.deniedRoots();
+    const destination = await resolveFolder(batch.destination, this.options.home, denied).catch(
+      () => null,
+    );
+    if (destination !== batch.destination) {
+      this.logger.warn(`Download batch ${batch.id}: the stored folder is not allowed`);
+      refuseAll("destination-denied", "the stored folder is not an allowed one");
+      return changed;
+    }
+    if (batch.items.some((i) => i.acceptedAt !== null) && !(await this.approvedBatch(batch))) {
+      this.logger.warn(`Download batch ${batch.id} claims a start no approval backs, parked`);
+      refuseAll("start-failed", "no approved approval of this batch was found");
+      return changed;
+    }
+    for (const item of batch.items) {
+      const problem = this.itemProblem(batch, item);
+      if (problem === null) continue;
+      this.logger.warn(`Download batch ${batch.id}, item ${item.id}: ${problem}`);
+      reject(item, "start-failed", problem);
+    }
+    return changed;
+  }
+
+  /** Why a stored item cannot be one this service wrote, or `null`. */
+  private itemProblem(batch: DownloadBatch, item: DownloadItem): string | null {
+    if (item.name !== sanitizeFileName(item.name)) return "the stored file name is not a safe one";
+    const provider = this.provider(item.providerId);
+    if (provider) {
+      let matches = false;
+      try {
+        matches = provider.matches(new URL(item.url));
+      } catch {
+        // not a URL
+      }
+      if (!matches) return "the stored link does not belong to its provider";
+    }
+    const { partPath, path: finished } = item;
+    if (
+      partPath !== null &&
+      (path.dirname(partPath) !== batch.destination || !partPath.endsWith(".part"))
+    )
+      return "the partial file lies outside the folder";
+    if (finished !== null && path.dirname(finished) !== batch.destination)
+      return "the finished file lies outside the folder";
+    return null;
+  }
+
+  /** Whether the batch's own approval exists, is of this batch and was approved. */
+  private async approvedBatch(batch: DownloadBatch): Promise<boolean> {
+    if (batch.approvalId === null) return false;
+    const approval = await this.approvals.get(batch.approvalId).catch(() => null);
+    return (
+      approval !== null &&
+      approval.id === batch.approvalId &&
+      approval.kind === "download-batch" &&
+      approval.runId === batch.id &&
+      approval.status === "approved" &&
+      approval.decidedAt !== undefined
+    );
+  }
+
+  /** Bring an item read from disk back to a state that is true after a restart. */
+  private async recover(item: DownloadItem): Promise<boolean> {
+    if (item.acceptedAt === null) {
+      if (FINISHED.has(item.state) || item.state === "proposed") return false;
+      this.set(item, { state: "proposed", wait: null });
+      return true;
+    }
+    const interrupted = item.state === "resolving" || item.state === "downloading";
+    if (interrupted) this.set(item, { state: "queued", bytesPerSec: null });
+    if (item.state === "queued" && (interrupted || item.partPath !== null)) {
+      await this.dropPart(item);
+      return true;
+    }
+    return false;
+  }
+
+  private async proposeItem(
+    id: string,
+    url: string,
+    provider: DownloadProvider,
+    destination: string,
+  ): Promise<DownloadItem> {
+    const now = iso(Date.now());
+    const item: DownloadItem = {
+      id,
+      providerId: provider.id,
+      url,
+      name: "download",
+      size: null,
+      state: "proposed",
+      acceptedAt: null,
+      receivedBytes: 0,
+      bytesPerSec: null,
+      wait: null,
+      error: null,
+      retries: 0,
+      partPath: null,
+      path: null,
+      createdAt: now,
+      updatedAt: now,
+      finishedAt: null,
+    };
+    try {
+      await this.probe(item, provider, destination);
+    } catch (error) {
+      const { reason, message, retryable } = toNetworkError(error);
+      // A passing problem leaves a proposal whose file is looked up again when it runs.
+      this.set(item, {
+        error: { reason, message },
+        ...(retryable ? {} : { state: "failed" as const, finishedAt: now }),
+      });
+    }
+    return item;
+  }
+
+  /** Fill in name and size; throws when the file is gone, refused or no longer the same. */
+  private async probe(
+    item: DownloadItem,
+    provider: DownloadProvider,
+    destination: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const found = await provider.probe(item.url, signal);
+    if (found.kind === "failed")
+      throw new DownloadError(found.reason, found.message, found.retryable);
+    if (item.size !== null && found.size !== null && found.size !== item.size)
+      throw new DownloadError("file-changed", "the file changed since it was proposed", false);
+    if (item.size === null)
+      this.set(item, { name: sanitizeFileName(found.name), size: found.size });
+    await assertWritableFile(
+      path.join(destination, item.name),
+      this.options.home,
+      await this.deniedRoots(),
+    );
+  }
+
+  // --- queue ---
+
+  /** Start whatever may start now and set a timer for the next moment something could. */
+  private pump(): void {
+    if (!this.running) return;
+    const now = Date.now();
+    const paused = this.autopilot?.isPaused() ?? false;
+    const queued: { batch: DownloadBatch; item: DownloadItem }[] = [];
+    for (const batch of this.batches.values()) {
+      let changed = false;
+      for (const item of batch.items) {
+        if (item.state === "waiting" && this.stillWaiting(item, now, paused)) continue;
+        if (item.state === "waiting" && !paused) {
+          this.set(item, { state: "queued", wait: null });
+          changed = true;
+        }
+        if (paused) {
+          if ((item.state !== "queued" && item.state !== "waiting") || item.acceptedAt === null)
+            continue;
+          // The attempt of a just resumed item may still be settling.
+          this.waitUntil(item, null, "zibby-paused");
+          changed = true;
+          continue;
+        }
+        if (item.state === "queued" && item.acceptedAt !== null && !this.active.has(item))
+          queued.push({ batch, item });
+      }
+      if (changed) this.announce(batch);
+    }
+    queued.sort((a, b) => (a.item.acceptedAt ?? "").localeCompare(b.item.acceptedAt ?? ""));
+    for (const { batch, item } of queued) {
+      if (this.active.size >= this.config.current().maxConcurrentDownloads) break;
+      const provider = this.provider(item.providerId);
+      if (!provider) {
+        this.fail(item, new DownloadError("provider-error", "the provider is gone", false));
+        this.announce(batch);
+      } else if (this.hasSlot(provider, now)) this.run(batch, item, provider);
+    }
+    this.schedule(now);
+  }
+
+  private stillWaiting({ wait }: DownloadItem, now: number, paused: boolean): boolean {
+    if (wait?.reason === "zibby-paused") return paused;
+    return wait?.until != null && Date.parse(wait.until) > now;
+  }
+
+  private schedule(now: number): void {
+    clearTimeout(this.timer);
+    const times = [
+      ...[...this.batches.values()].flatMap((b) =>
+        b.items.flatMap((i) =>
+          i.state === "waiting" && i.wait?.until ? [Date.parse(i.wait.until)] : [],
+        ),
+      ),
+      ...[...this.cooling.values()].flat(),
+      ...[...this.holds.values()].map((h) => h.until),
+    ].filter((t) => t > now);
+    if (times.length === 0) return;
+    this.timer = setTimeout(() => this.pump(), Math.min(...times, now + MAX_TIMER_MS) - now);
+    this.timer.unref();
+  }
+
+  private coolingSlots(provider: DownloadProvider, now: number): number[] {
+    const left = (this.cooling.get(provider.id) ?? []).filter((t) => t > now);
+    this.cooling.set(provider.id, left);
+    return left;
+  }
+
+  private hasSlot(provider: DownloadProvider, now: number): boolean {
+    if ((this.holds.get(provider.id)?.until ?? 0) > now) return false;
+    const inUse = [...this.active.values()].filter((a) => a.item.providerId === provider.id);
+    const { anonymous, account } = provider.capabilities;
+    const mode = (this.accounts?.isUsed(provider.id) && account) || anonymous;
+    return inUse.length + this.coolingSlots(provider, now).length < mode.maxParallel;
+  }
+
+  private run(batch: DownloadBatch, item: DownloadItem, provider: DownloadProvider): void {
+    const attempt: Attempt = {
+      batch,
+      item,
+      abort: new AbortController(),
+      settled: Promise.resolve(),
+      transferring: false,
+    };
+    this.active.set(item, attempt);
+    this.set(item, { state: "resolving", bytesPerSec: null });
+    this.announce(batch);
+    attempt.settled = this.attempt(attempt, provider)
+      .catch(async (error: unknown) => {
+        // Aborted: pause, cancel or shutdown already decided the state.
+        if (!attempt.abort.signal.aborted) {
+          // Not a failure: the same item simply starts over, without its partial file.
+          if (error instanceof ResumeRejectedError) this.set(item, { state: "queued" });
+          else this.fail(item, toNetworkError(error));
+        }
+        await this.dropPart(item);
+      })
+      .catch((error: unknown) => this.logger.error(`Download attempt failed: ${String(error)}`))
+      .finally(() => {
+        this.active.delete(item);
+        if (item.state !== "waiting") this.waitingSince.delete(item);
+        if (attempt.transferring) this.coolDown(provider);
+        this.announce(batch);
+        this.pump();
+      });
+  }
+
+  private async attempt(attempt: Attempt, provider: DownloadProvider): Promise<void> {
+    const { batch, item, abort } = attempt;
+    const { signal } = abort;
+    await this.probe(item, provider, batch.destination, signal);
+    signal.throwIfAborted();
+    const account = (await this.accounts?.acquire(provider.id, signal)) ?? undefined;
+    signal.throwIfAborted();
+    const link = await provider.resolve(item.url, account, signal);
+    signal.throwIfAborted();
+    if (link.kind === "failed") {
+      // An unexpected answer to a request that carried the login: the next try logs in again.
+      if (account && link.retryable && link.reason === "provider-error")
+        await this.accounts?.invalidate(provider.id, account);
+      throw new DownloadError(link.reason, link.message, link.retryable);
+    }
+    if (link.kind === "needs-operator") {
+      const { reason, message } = link;
+      return this.set(item, { state: "needs-operator", error: { reason, message } });
+    }
+    if (link.kind === "wait") {
+      const until =
+        link.until?.getTime() ??
+        (link.reason === "slots"
+          ? this.holdSlots(provider, item)
+          : Date.now() + UNSPECIFIED_WAIT_MS);
+      const since = this.waitingSince.get(item) ?? Date.now();
+      this.waitingSince.set(item, since);
+      if (until - since > this.options.maxWaitMs)
+        throw new DownloadError(
+          link.reason,
+          `still not available after waiting ${Math.round(this.options.maxWaitMs / 3_600_000)} h`,
+          false,
+        );
+      return this.waitUntil(item, until, link.reason);
+    }
+    this.waitingSince.delete(item);
+    this.holds.delete(provider.id);
+    // Paused while the link was looked up: the next attempt gets a fresh one.
+    if (this.autopilot?.isPaused()) return this.waitUntil(item, null, "zibby-paused");
+    attempt.transferring = true;
+    this.set(item, { state: "downloading" });
+    this.announce(batch);
+    const result = await transfer({
+      http: this.http,
+      url: link.url,
+      headers: link.headers,
+      hosts:
+        (account && provider.capabilities.account?.transferHosts) ??
+        provider.capabilities.transferHosts,
+      resumable: link.resumable,
+      size: item.size,
+      folder: batch.destination,
+      home: this.options.home,
+      denied: await this.deniedRoots(),
+      name: item.name,
+      partPath: item.partPath,
+      freeBytes: this.options.freeBytes,
+      reservedBytes: this.outstandingBytes(item),
+      signal,
+      onPart: (partPath) => {
+        this.set(item, { partPath });
+        this.save(batch);
+      },
+      onBytes: this.meter(attempt),
+      onSize: (size) => this.set(item, { size }),
+      onResume: (worked) => {
+        if (account)
+          this.accounts
+            ?.recordResume(provider.id, worked)
+            .catch((error: unknown) =>
+              this.logger.warn(`Could not store the resume result: ${String(error)}`),
+            );
+      },
+    });
+    this.set(item, {
+      state: "done",
+      path: result.path,
+      size: result.size,
+      receivedBytes: result.size,
+      bytesPerSec: null,
+      wait: null,
+      error: null,
+      finishedAt: iso(Date.now()),
+    });
+  }
+
+  /** Live progress: bytes on every chunk, speed and the (throttled) signal once a second. */
+  private meter({ batch, item, abort }: Attempt): (received: number) => void {
+    let sampleAt = Date.now();
+    let sampleBytes: number | null = null;
+    return (received) => {
+      if (abort.signal.aborted) return;
+      sampleBytes ??= item.receivedBytes;
+      item.receivedBytes = received;
+      const elapsed = Date.now() - sampleAt;
+      if (elapsed < SPEED_SAMPLE_MS) return;
+      item.bytesPerSec = Math.max(0, Math.round(((received - sampleBytes) * 1000) / elapsed));
+      sampleAt = Date.now();
+      sampleBytes = received;
+      this.events.progressed(batch.id);
+    };
+  }
+
+  private outstandingBytes(except: DownloadItem): number {
+    return [...this.active.values()]
+      .filter((a) => a.transferring && a.item !== except)
+      .reduce((sum, { item }) => sum + Math.max(0, (item.size ?? 0) - item.receivedBytes), 0);
+  }
+
+  /** "No free slot": decide when to ask this provider again. */
+  private holdSlots(provider: DownloadProvider, item: DownloadItem): number {
+    const now = Date.now();
+    const hold = this.holds.get(provider.id);
+    // A parallel attempt got the same answer a moment ago.
+    if (hold && hold.until > now) return hold.until;
+    const cooling = this.coolingSlots(provider, now);
+    const ours = [...this.active.values()].some(
+      (a) => a.transferring && a.item !== item && a.item.providerId === provider.id,
+    );
+    let step = 0;
+    let until: number;
+    if (cooling.length > 0) until = Math.min(...cooling);
+    else if (ours) until = now + this.options.slotRecheckMs;
+    else {
+      step = hold?.step ?? 0;
+      const backoff = this.options.slotBackoffMs;
+      until = now + (backoff[Math.min(step, backoff.length - 1)] ?? UNSPECIFIED_WAIT_MS);
+      step += 1;
+    }
+    this.holds.set(provider.id, { until, step });
+    return until;
+  }
+
+  /** One of our transfers ended: its slot frees shortly, so wake whoever waits for one. */
+  private coolDown(provider: DownloadProvider): void {
+    const free = Date.now() + provider.capabilities.slotReleaseMs;
+    this.cooling.set(provider.id, [...this.coolingSlots(provider, Date.now()), free]);
+    const hold = this.holds.get(provider.id);
+    if (hold) this.holds.set(provider.id, { until: Math.min(hold.until, free), step: 0 });
+    for (const batch of this.batches.values())
+      for (const item of batch.items)
+        if (
+          item.providerId === provider.id &&
+          item.wait?.reason === "slots" &&
+          item.wait.until !== null &&
+          Date.parse(item.wait.until) > free
+        ) {
+          this.waitUntil(item, free, "slots");
+          this.announce(batch);
+        }
+  }
+
+  private waitUntil(item: DownloadItem, until: number | null, reason: DownloadReason): void {
+    this.set(item, {
+      state: "waiting",
+      wait: { until: until === null ? null : iso(until), reason },
+      bytesPerSec: null,
+    });
+  }
+
+  private fail(item: DownloadItem, { reason, message, retryable }: DownloadError): void {
+    this.set(item, { error: { reason, message }, bytesPerSec: null });
+    const backoff = this.options.retryBackoffMs[item.retries];
+    if (retryable && backoff !== undefined) {
+      item.retries += 1;
+      this.waitUntil(item, Date.now() + backoff, reason);
+    } else this.set(item, { state: "failed", wait: null, finishedAt: iso(Date.now()) });
+  }
+
+  // --- helpers ---
+
+  private provider(id: string): DownloadProvider | undefined {
+    return this.providers.find((p) => p.id === id);
+  }
+
+  private providerName(item: DownloadItem): string {
+    return this.provider(item.providerId)?.name ?? item.providerId;
+  }
+
+  /** Throws `DownloadConflictError` on a secondary instance: what the link collector checks before it changes. */
+  assertPrimary(): void {
+    this.assertOwner();
+  }
+
+  private assertOwner(): void {
+    if (!this.running)
+      throw new DownloadConflictError("Downloads are managed by the primary ZibbyOS instance");
+  }
+
+  private owned(id: string): DownloadBatch {
+    this.assertOwner();
+    const batch = this.batches.get(id);
+    if (!batch) throw new DownloadNotFoundError(`Download batch "${id}" not found`);
+    return batch;
+  }
+
+  private itemOf(batch: DownloadBatch, itemId: string): DownloadItem {
+    const item = batch.items.find((i) => i.id === itemId);
+    if (!item) throw new DownloadNotFoundError(`Download item "${itemId}" not found`);
+    return item;
+  }
+
+  private async folder(folder: string): Promise<string> {
+    return resolveFolder(folder, this.options.home, await this.deniedRoots()).catch(rethrowInvalid);
+  }
+
+  /** The connected knowledge bases' roots: no download may land in one. */
+  private async deniedRoots(): Promise<string[]> {
+    const entries = await (this.kbs?.list() ?? Promise.resolve([])).catch(() => []);
+    return entries.map((kb) =>
+      kb.path === "~" || kb.path.startsWith("~/")
+        ? path.join(this.options.home, kb.path.slice(1))
+        : path.resolve(kb.path),
+    );
+  }
+
+  /** Write the batch, tell the clients and let the queue react; returns a snapshot. */
+  private async commit(batch: DownloadBatch): Promise<DownloadBatch> {
+    await this.store.write(batch);
+    // The operator cancelled the whole proposal here: its approval has nothing left to decide.
+    if (batch.startedAt === null && !batch.items.some((i) => i.state === "proposed"))
+      await this.approvals.cancelPendingForRun(batch.id);
+    this.events.changed(batch.id);
+    this.pump();
+    return structuredClone(batch);
+  }
+
+  private announce(batch: DownloadBatch): void {
+    this.save(batch);
+    this.events.changed(batch.id);
+  }
+
+  private save(batch: DownloadBatch): void {
+    const write = this.store
+      .write(batch)
+      .catch((error: unknown) =>
+        this.logger.error(`Could not save download batch ${batch.id}: ${String(error)}`),
+      )
+      .finally(() => this.writes.delete(write));
+    this.writes.add(write);
+  }
+
+  private async flush(): Promise<void> {
+    while (this.writes.size > 0) await Promise.all(this.writes);
+  }
+}
+
+function rethrowInvalid(error: unknown): never {
+  if (error instanceof DownloadError)
+    throw new DownloadInvalidError(`Folder not allowed: ${error.message}`);
+  throw error;
+}

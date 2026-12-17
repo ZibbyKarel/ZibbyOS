@@ -1,0 +1,51 @@
+import { initContract } from "@ts-rest/core";
+import {
+  agentRunsContract,
+  agentsContract,
+  approvalsContract,
+  automationsContract,
+  categoriesContract,
+  downloadAccountsContract,
+  downloadsContract,
+  gatesContract,
+  healthContract,
+  inboxContract,
+  initiativeContract,
+  limitsContract,
+  memoryContract,
+  operatorChannelContract,
+  registriesContract,
+  roadmapContract,
+  selfKnowledgeContract,
+  skillsContract,
+  tasksContract,
+  workflowRunsContract,
+  workflowsContract,
+} from "@zibby/contracts";
+
+// Compose the resource contracts into one router purely for documentation. Each
+// child already carries its own `/api` prefix, so the parent adds none — paths
+// stay `/api/agents` and `/api/health`.
+export const apiContract = initContract().router({
+  agents: agentsContract,
+  agentRuns: agentRunsContract,
+  categories: categoriesContract,
+  skills: skillsContract,
+  workflows: workflowsContract,
+  workflowRuns: workflowRunsContract,
+  approvals: approvalsContract,
+  gates: gatesContract,
+  memory: memoryContract,
+  operatorChannel: operatorChannelContract,
+  automations: automationsContract,
+  health: healthContract,
+  downloads: downloadsContract,
+  downloadAccounts: downloadAccountsContract,
+  initiative: initiativeContract,
+  selfKnowledge: selfKnowledgeContract,
+  limits: limitsContract,
+  tasks: tasksContract,
+  roadmap: roadmapContract,
+  inbox: inboxContract,
+  registries: registriesContract,
+});

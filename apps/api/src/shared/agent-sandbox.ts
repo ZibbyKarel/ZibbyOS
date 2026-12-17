@@ -9,11 +9,11 @@ const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 
 /**
  * The data-dir directories that hold stored secrets (security audit leads 8/9): integration,
- * MCP, AI-provider and project credentials, the `.secrets` bearers (KB run token, run-id key)
+ * MCP, AI-provider, project and download-provider credentials, the download link collector (what the operator copied), the `.secrets` bearers (KB run token, run-id key)
  * and the chat dir (live chat MCP bearers). The ONE list: RunnerCore pins it in
  * `ZIBBY_SECRET_DIRS` for the approval hook and the agent sandbox denies it. Mirrors each
  * store's own resolver (`resolveCredentialsDir`, `resolveMcpCredentialsDir`, `aiProvidersDir`,
- * `resolveProjectSecretsDir`, `resolveChatDir`, the KB token file); the module files are not
+ * `resolveProjectSecretsDir`, `resolveDownloadCredentialsDir`, `resolveDownloadCollectorDir`, `resolveChatDir`, the KB token file); the module files are not
  * imported here, which would pull their Nest modules into the runner.
  */
 export function storedSecretDirs(): string[] {
@@ -22,6 +22,8 @@ export function storedSecretDirs(): string[] {
     process.env.MCP_CREDENTIALS_DIR ?? dataDir("mcp-credentials"),
     process.env.AI_PROVIDERS_DIR ?? dataDir("ai-providers"),
     process.env.PROJECT_SECRETS_DIR ?? dataDir("project-secrets"),
+    process.env.DOWNLOAD_CREDENTIALS_DIR ?? dataDir("download-credentials"),
+    process.env.DOWNLOAD_COLLECTOR_DIR ?? dataDir("download-collector"),
     dataDir(".secrets"),
     process.env.CHAT_DIR ?? dataDir("chat"),
   ];
@@ -53,17 +55,32 @@ export function agentSecretDirs(): string[] {
 }
 
 /**
- * Everything allowed except reading or writing the secret directories — an OS-level denial.
+ * Directories whose files ZIBBY itself trusts at boot, so a sandboxed agent may read but never
+ * write them: the download state (a batch file with `acceptedAt` starts a transfer) and the
+ * approvals (an approved `download-batch` starts one too). Agents reach both only through the
+ * API, never by file.
+ */
+export function agentReadOnlyDirs(): string[] {
+  const dirs = [dataDir("downloads"), process.env.APPROVALS_DIR ?? dataDir("approvals")];
+  return [...new Set(dirs.flatMap(withRealPath))];
+}
+
+/**
+ * Everything allowed except reading or writing the secret directories — an OS-level denial —
+ * and writing the `readOnly` ones.
  * `readable` files (a turn's own `--mcp-config`, which the CLI must read) are carved back out,
  * read-only: the later rule wins.
  */
 export function agentSandboxProfile(
   dirs: string[] = agentSecretDirs(),
   readable: string[] = [],
+  readOnly: string[] = agentReadOnlyDirs(),
 ): string {
   const quote = (kind: string, ps: string[]) =>
     ps.map((p) => `(${kind} ${JSON.stringify(p)})`).join(" ");
-  const deny = `(deny file-read* file-write* ${quote("subpath", dirs)})`;
+  const deny =
+    (dirs.length ? `(deny file-read* file-write* ${quote("subpath", dirs)})` : "") +
+    (readOnly.length ? `(deny file-write* ${quote("subpath", readOnly)})` : "");
   const files = [...new Set(readable.filter(Boolean).flatMap(withRealPath))];
   if (!files.length) return `(version 1)(allow default)${deny}`;
   // A runtime's realpath lstat()s every parent, so the file's own dir gets its metadata

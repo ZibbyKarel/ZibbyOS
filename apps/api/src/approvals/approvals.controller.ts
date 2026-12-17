@@ -4,6 +4,7 @@ import { approvalsContract } from "@zibby/contracts";
 import { makeErrorMapper } from "../shared/http/error-mapping";
 import {
   ApprovalAlreadyDecidedError,
+  ApprovalChoiceInvalidError,
   ApprovalNotAnswerableError,
   ApprovalNotFoundError,
   ApprovalNotRevisableError,
@@ -56,8 +57,15 @@ export class ApprovalsController {
               ownReview: body?.ownReview,
               messageText: body?.messageText,
               checkpointArtifact: body?.checkpointArtifact,
+              download: {
+                selectedItemIds: body?.selectedItemIds,
+                destination: body?.destination,
+              },
             }),
-          decided,
+          (error) =>
+            error instanceof ApprovalChoiceInvalidError
+              ? ({ status: 422, body: { message: error.message } } as const)
+              : decided(error),
         ),
 
       rejectApproval: ({ params: { id }, body }) =>

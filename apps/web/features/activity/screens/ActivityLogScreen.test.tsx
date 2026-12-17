@@ -81,6 +81,32 @@ describe("ActivityLogScreen (ZB-07)", () => {
     expect(screen.getByText("second entry")).toBeInTheDocument();
   });
 
+  it("shows a coded summary in the operator's language and falls back to English otherwise", () => {
+    seed([
+      {
+        id: "act_k1",
+        at: "2026-07-15T10:07:00.000Z",
+        kind: "download-batch",
+        summary: "started downloading 2 file(s)",
+        summaryKey: "downloads.started",
+        summaryParams: { count: 2 },
+        refs: {},
+      },
+      {
+        id: "act_k2",
+        at: "2026-07-15T10:08:00.000Z",
+        kind: "download-batch",
+        summary: "english fallback",
+        summaryKey: "downloads.unknownCode",
+        refs: {},
+      },
+    ]);
+    renderWithProviders(<ActivityLogScreen />);
+    expect(screen.getByText("Spuštěno stahování 2 souborů")).toBeInTheDocument();
+    expect(screen.queryByText("started downloading 2 file(s)")).toBeNull();
+    expect(screen.getByText("english fallback")).toBeInTheDocument();
+  });
+
   it("freezes the feed while paused", () => {
     seed();
     renderWithProviders(<ActivityLogScreen />);

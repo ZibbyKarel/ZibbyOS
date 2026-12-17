@@ -33,6 +33,7 @@ import { clockTime } from "../../../utils/time";
 import { useAgentsQuery } from "../../agents";
 import { useActivityViewQuery } from "../../settings/queries";
 import { buildActivityLog } from "../activityLog";
+import { useActivitySummary } from "../useActivitySummary";
 import { useActivityFeedInfiniteQuery } from "../queries";
 import { useClearUrlParams, useUrlParam } from "../../useUrlParam";
 
@@ -67,6 +68,7 @@ function uniqueRefValues(
  */
 export function ActivityLogScreen() {
   const t = useTranslations();
+  const summaryOf = useActivitySummary();
   const departments = useDepartmentLookup();
   const locale = useLocale();
 
@@ -292,7 +294,7 @@ export function ActivityLogScreen() {
                     }
                     ref={row.entry.id === focusId ? focusRef : undefined}
                     tint={row.entry.id === focusId ? "focus" : undefined}
-                    title={row.entry.summary}
+                    title={summaryOf(row.entry)}
                     trailing={
                       row.entry.kind === "api-error" ? (
                         <Button

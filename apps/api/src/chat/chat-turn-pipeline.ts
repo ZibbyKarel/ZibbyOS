@@ -199,6 +199,7 @@ export class ChatTurnPipeline {
         if (
           name === "show_widget" ||
           name === "propose_pr_replies" ||
+          name === "propose_downloads" ||
           name === "publish_canvas" ||
           name === "open_url" ||
           name === "show_file" ||

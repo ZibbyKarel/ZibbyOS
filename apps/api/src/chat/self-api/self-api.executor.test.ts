@@ -365,6 +365,20 @@ describe("SelfApiExecutor", () => {
       expect(put).not.toHaveBeenCalled();
     });
 
+    it("rejects the chat flipping the clipboard watch or the download knobs", async () => {
+      stub("system.getConfig", async () => ({ status: 200, body: {} }));
+      const put = stub("system.putConfig", async () => ({ status: 200, body: {} }));
+      for (const body of [
+        { downloadClipboardWatch: true },
+        { downloadClipboardWatch: false },
+        { defaultDownloadDir: "~/x" },
+      ]) {
+        const res = await exec.call("system.putConfig", { body });
+        expect(res.ok, JSON.stringify(body)).toBe(false);
+      }
+      expect(put).not.toHaveBeenCalled();
+    });
+
     it("keeps a self-hosted sentry baseUrl when only minLevel is patched", async () => {
       stub("integrations.getIntegration", async () => ({
         status: 200,

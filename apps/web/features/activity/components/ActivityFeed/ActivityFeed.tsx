@@ -77,10 +77,12 @@ export interface ActivityFeedProps {
   items: ActivityEntry[];
   /** Max number of entries to show. */
   limit?: number;
+  /** The sentence of an entry; the English `summary` unless the caller translates (`useActivitySummary`). */
+  summaryOf?: (entry: ActivityEntry) => string;
 }
 
 /** A compact, time-stamped feed of recorded activity (Phase 6.1). */
-export function ActivityFeed({ items, limit = 5 }: ActivityFeedProps) {
+export function ActivityFeed({ items, limit = 5, summaryOf }: ActivityFeedProps) {
   const shown = items.slice(0, limit);
   return (
     <Stack data-testid={ActivityFeedTestId.Root}>
@@ -94,7 +96,7 @@ export function ActivityFeed({ items, limit = 5 }: ActivityFeedProps) {
                 <Container grow minW0>
                   <Stack gap="25">
                     <Typography data-testid={ActivityFeedTestId.Summary} size="base" type="note">
-                      {e.summary}
+                      {summaryOf ? summaryOf(e) : e.summary}
                     </Typography>
                     <Typography mono truncate size="sm" type="note" variant="tertiary">
                       {traceCue(e)}
