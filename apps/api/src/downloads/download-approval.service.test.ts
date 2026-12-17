@@ -105,6 +105,68 @@ describe("download-batch approval", () => {
     );
   });
 
+  describe("batch end activity", () => {
+    const ended = () =>
+      record.mock.calls
+        .map((c) => c as unknown as [Record<string, unknown>])
+        .filter(([e]) => typeof e.summaryKey === "string" && e.summaryKey !== "downloads.started");
+
+    it("records one entry when every file is done, once even across a restart", async () => {
+      const first = await boot();
+      const batch = await first.downloads.propose({ urls: [fake.add("a"), fake.add("b")] });
+      await first.approve(batch);
+      await vi.waitFor(() => expect(ended()).toHaveLength(1), { timeout: 10_000 });
+      expect(ended()[0]?.[0]).toMatchObject({
+        kind: "download-batch",
+        summary: "downloaded 2 file(s)",
+        summaryKey: "downloads.finished",
+        summaryParams: { count: 2 },
+        refs: { runRef: batch.id, action: "downloads.end", status: "done" },
+      });
+      expect((await first.downloads.get(batch.id)).endRecordedAt).toEqual(expect.any(String));
+      await first.stop();
+      const second = await boot();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(ended()).toHaveLength(1);
+      await second.stop();
+    });
+
+    it("sums up failures and names the reason when exactly one file failed", async () => {
+      const { downloads, approve } = await boot();
+      const batch = await downloads.propose({
+        urls: [fake.add("a"), fake.add("b", { linkError: "FILE_LINK_FATAL_6" })],
+      });
+      // Proposal time may already refuse the link; then there is nothing to fail after the start.
+      expect(batch.items.map((i) => i.state)).toEqual(["proposed", "proposed"]);
+      await approve(batch);
+      await vi.waitFor(() => expect(ended()).toHaveLength(1), { timeout: 10_000 });
+      const [entry] = ended()[0] ?? [];
+      expect(entry).toMatchObject({
+        summaryKey: "downloads.finishedOneFailed",
+        summaryParams: { done: 1, message: expect.any(String) },
+        refs: { status: "failed" },
+      });
+      expect(String(entry?.summary)).toMatch(/^finished downloads: 1 done, 1 failed \(.+\)$/);
+    });
+
+    it("records a batch the operator cancelled as cancelled", async () => {
+      const { downloads, approve } = await boot();
+      const batch = await downloads.propose({ urls: [fake.add("a", { transfer: "hold" })] });
+      await approve(batch);
+      await vi.waitFor(async () =>
+        expect((await downloads.get(batch.id)).items[0]?.state).toBe("downloading"),
+      );
+      await downloads.cancelBatch(batch.id);
+      await vi.waitFor(() => expect(ended()).toHaveLength(1));
+      expect(ended()[0]?.[0]).toMatchObject({
+        summary: "downloads cancelled: 1 file(s)",
+        summaryKey: "downloads.cancelled",
+        summaryParams: { count: 1 },
+        refs: { status: "cancelled" },
+      });
+    });
+  });
+
   it("records a start that failed with its code and the English reason", async () => {
     const { downloads, approve } = await boot();
     const batch = await downloads.propose({ urls: [fake.add("a")] });

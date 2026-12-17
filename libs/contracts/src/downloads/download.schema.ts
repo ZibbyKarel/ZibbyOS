@@ -120,6 +120,11 @@ export const DownloadBatchSchema = z.object({
   /** When an undecided proposal is cancelled. */
   expiresAt: IsoDateTimeSchema.nullable(),
   /**
+   * When the activity entry for the end of the batch (every file done, failed or cancelled) was
+   * claimed. Written before the entry, so a restart cannot record it twice; absent = not yet.
+   */
+  endRecordedAt: IsoDateTimeSchema.nullable().optional(),
+  /**
    * Who proposed it when it was an agent: a run id, or `chat`. Absent = the operator. Open
    * proposals are capped per requester (`MAX_OPEN_PROPOSALS_PER_REQUESTER`).
    */

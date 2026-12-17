@@ -6597,7 +6597,13 @@
   "activitySummary": {
     "downloads": {
       "started": "Spuštěno stahování {count, plural, one {# souboru} few {# souborů} many {# souborů} other {# souborů}}",
-      "startFailed": "Schválené stahování se nepodařilo spustit: {message}"
+      "startFailed": "Schválené stahování se nepodařilo spustit: {message}",
+      "finished": "Staženo {count, plural, one {# soubor} few {# soubory} many {# souboru} other {# souborů}}",
+      "cancelled": "Stahování zrušeno: {count, plural, one {# soubor} few {# soubory} many {# souboru} other {# souborů}}",
+      "finishedCancelled": "Stahování dokončeno: {done} hotovo, {cancelled} zrušeno",
+      "finishedOneFailed": "Stahování dokončeno: {done} hotovo, 1 selhal ({message})",
+      "finishedFailed": "Stahování dokončeno: {done} hotovo, {failed} selhalo",
+      "finishedMixed": "Stahování dokončeno: {done} hotovo, {failed} selhalo, {cancelled} zrušeno"
     }
   }
 }

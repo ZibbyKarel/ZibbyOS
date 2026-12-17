@@ -65,6 +65,24 @@ approval files carry no signature.
 
 The size is checked again when an item runs: a file that changed since the proposal fails with `file-changed`.
 
+## Activity log
+
+Two entries per batch, kind `download-batch`, `refs.runRef` = the batch id:
+
+- Start (`refs.action: "downloads.start"`): `downloads.started` `{ count }`, or `downloads.startFailed` `{ message }`.
+- End (`refs.action: "downloads.end"`), written once when every file of a started batch is `done`, `failed` or
+  `cancelled`: `downloads.finished` `{ count }` (all done, `status: "done"`), `downloads.cancelled` `{ count }` (nothing
+  done, nothing failed: the operator cancelled), `downloads.finishedCancelled` `{ done, cancelled }`,
+  `downloads.finishedOneFailed` `{ done, message }` (exactly one failure, with its reason; a failure here is final, the
+  automatic retries are used up), `downloads.finishedFailed` `{ done, failed }` and `downloads.finishedMixed`
+  `{ done, failed, cancelled }`. Files never accepted (`not-selected`) are not counted. A failing file gets no entry of
+  its own.
+
+Once per end, also across restarts: `DownloadsService.claimEnd` stores `endRecordedAt` on the batch file before
+`DownloadApprovalService` writes the entry (a crash in between loses the entry rather than doubling it). It runs on
+every batch change, and at boot for batches that ended in the last hour without a claim, so older history is never
+reported late. When a retry or resume reopens a claimed batch the claim is dropped, so its next end is recorded again.
+
 ## Agent tools
 
 `search_downloads {provider?, query}`, `propose_downloads {items, title?, destination?}` and `list_downloads` are the

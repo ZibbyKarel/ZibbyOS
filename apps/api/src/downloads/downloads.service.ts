@@ -463,6 +463,38 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     return items;
   }
 
+  /**
+   * The end of a started batch (every file done, failed or cancelled) is recorded in the activity log
+   * exactly once: this claims it. Returns the batch the first time it is called for an end, and
+   * `null` otherwise (not ended, already claimed, unknown). The claim is stored before the caller
+   * writes the entry, so a restart cannot record it twice. When a retry or resume reopens a claimed
+   * batch the claim is dropped, so its next end is recorded again.
+   */
+  async claimEnd(id: string): Promise<DownloadBatch | null> {
+    const batch = this.running ? this.batches.get(id) : undefined;
+    if (!batch) return null;
+    const ended =
+      batch.startedAt !== null &&
+      batch.items.some((i) => i.acceptedAt !== null) &&
+      batch.items.every((i) => FINISHED.has(i.state));
+    if (!ended) {
+      if (batch.endRecordedAt) {
+        delete batch.endRecordedAt;
+        this.save(batch);
+      }
+      return null;
+    }
+    if (batch.endRecordedAt) return null;
+    batch.endRecordedAt = iso(Date.now());
+    try {
+      await this.store.write(batch);
+    } catch (error) {
+      delete batch.endRecordedAt;
+      throw error;
+    }
+    return structuredClone(batch);
+  }
+
   /** Cancel everything unfinished; `error` says why when it was not the operator's own cancel. */
   async cancelBatch(id: string, error: DownloadItem["error"] = null): Promise<DownloadBatch> {
     const batch = this.owned(id);

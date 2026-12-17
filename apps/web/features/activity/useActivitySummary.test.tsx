@@ -39,6 +39,35 @@ describe("useActivitySummary", () => {
     ).toBe("Schválené stahování se nepodařilo spustit: boom");
   });
 
+  it("translates how a download batch ended", () => {
+    const base = { summary: "x" };
+    const cs_ = summaryOf("cs", cs as typeof en);
+    const en_ = summaryOf("en", en);
+    expect(en_({ ...base, summaryKey: "downloads.finished", summaryParams: { count: 3 } })).toBe(
+      "Downloaded 3 files",
+    );
+    expect(cs_({ ...base, summaryKey: "downloads.finished", summaryParams: { count: 3 } })).toBe(
+      "Staženo 3 soubory",
+    );
+    expect(
+      en_({
+        ...base,
+        summaryKey: "downloads.finishedOneFailed",
+        summaryParams: { done: 2, message: "gone" },
+      }),
+    ).toBe("Finished downloads: 2 done, 1 failed (gone)");
+    expect(
+      cs_({
+        ...base,
+        summaryKey: "downloads.finishedMixed",
+        summaryParams: { done: 1, failed: 2, cancelled: 3 },
+      }),
+    ).toBe("Stahování dokončeno: 1 hotovo, 2 selhalo, 3 zrušeno");
+    expect(en_({ ...base, summaryKey: "downloads.cancelled", summaryParams: { count: 1 } })).toBe(
+      "Downloads cancelled: 1 file",
+    );
+  });
+
   it("falls back to the English summary without a code, with an unknown one, or with bad params", () => {
     const translate = summaryOf("cs", cs as typeof en);
     expect(translate({ summary: "plain" })).toBe("plain");

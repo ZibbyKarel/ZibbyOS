@@ -29,6 +29,66 @@ import { DownloadsService } from "./downloads.service";
 /** Look again at least this often, so a sleeping Mac cannot stretch the deadline much. */
 const MAX_TIMER_MS = 60 * 60_000;
 const RETRY_MS = 60_000;
+/** After a restart only batches that ended this recently are recorded late. */
+const RECENT_END_MS = 60 * 60_000;
+
+interface EndCounts {
+  done: number;
+  failed: number;
+  cancelled: number;
+  /** Why the first failed file failed; only used when exactly one did. */
+  message: string;
+}
+
+/** One sentence (English fallback + code + params) for how a batch ended. */
+function endSummary({ done, failed, cancelled, message }: EndCounts): {
+  status: "done" | "failed" | "cancelled";
+  key: string;
+  summary: string;
+  params: Record<string, string | number>;
+} {
+  if (failed === 0 && cancelled === 0)
+    return {
+      status: "done",
+      key: "downloads.finished",
+      summary: `downloaded ${done} file(s)`,
+      params: { count: done },
+    };
+  if (done === 0 && failed === 0)
+    return {
+      status: "cancelled",
+      key: "downloads.cancelled",
+      summary: `downloads cancelled: ${cancelled} file(s)`,
+      params: { count: cancelled },
+    };
+  if (failed === 0)
+    return {
+      status: "cancelled",
+      key: "downloads.finishedCancelled",
+      summary: `finished downloads: ${done} done, ${cancelled} cancelled`,
+      params: { done, cancelled },
+    };
+  if (cancelled === 0 && failed === 1)
+    return {
+      status: "failed",
+      key: "downloads.finishedOneFailed",
+      summary: `finished downloads: ${done} done, 1 failed (${message})`,
+      params: { done, message },
+    };
+  if (cancelled === 0)
+    return {
+      status: "failed",
+      key: "downloads.finishedFailed",
+      summary: `finished downloads: ${done} done, ${failed} failed`,
+      params: { done, failed },
+    };
+  return {
+    status: "failed",
+    key: "downloads.finishedMixed",
+    summary: `finished downloads: ${done} done, ${failed} failed, ${cancelled} cancelled`,
+    params: { done, failed, cancelled },
+  };
+}
 
 const isOpen = (b: DownloadBatch) =>
   b.startedAt === null && b.items.some((i) => i.state === "proposed");
@@ -71,13 +131,55 @@ export class DownloadApprovalService
           this.logger.error(`Could not reconcile download batch ${batch.id}: ${String(error)}`),
         );
     }
-    this.unsubscribe = this.events.onChange(() => this.schedule());
+    this.unsubscribe = this.events.onChange((id) => {
+      this.schedule();
+      this.recordEnd(id);
+    });
+    await this.recordRecentEnds();
     await this.expireOverdue();
   }
 
   onModuleDestroy(): void {
     this.unsubscribe();
     clearTimeout(this.timer);
+  }
+
+  // --- end of a batch ---
+
+  private recordEnd(batchId: string): void {
+    this.downloads
+      .claimEnd(batchId)
+      .then((batch) => {
+        if (batch) this.recordEndOf(batch);
+      })
+      .catch((error: unknown) =>
+        this.logger.error(
+          `Could not record the end of download batch ${batchId}: ${String(error)}`,
+        ),
+      );
+  }
+
+  /**
+   * A batch that ended while ZIBBY went down has no claim yet. Only recent ones are looked at, so the
+   * history from before this entry existed is not reported all at once.
+   */
+  private async recordRecentEnds(): Promise<void> {
+    const since = Date.now() - RECENT_END_MS;
+    for (const batch of await this.downloads.list()) {
+      const last = Math.max(0, ...batch.items.map((i) => Date.parse(i.finishedAt ?? "") || 0));
+      if (batch.startedAt !== null && !batch.endRecordedAt && last >= since)
+        this.recordEnd(batch.id);
+    }
+  }
+
+  private recordEndOf(batch: DownloadBatch): void {
+    const mine = batch.items.filter((i) => i.acceptedAt !== null);
+    const done = mine.filter((i) => i.state === "done").length;
+    const failed = mine.filter((i) => i.state === "failed");
+    const cancelled = mine.filter((i) => i.state === "cancelled").length;
+    const message = (failed[0]?.error?.message ?? "no reason given").slice(0, 200);
+    const text = endSummary({ done, failed: failed.length, cancelled, message });
+    this.record(batch.id, text.status, text.summary, text.key, text.params, "downloads.end");
   }
 
   private async reconcile(batch: DownloadBatch, approval: Approval | undefined): Promise<void> {
@@ -198,17 +300,18 @@ export class DownloadApprovalService
 
   private record(
     batchId: string,
-    status: "started" | "failed",
+    status: "started" | "failed" | "done" | "cancelled",
     summary: string,
     summaryKey: string,
     summaryParams: Record<string, string | number>,
+    action = "downloads.start",
   ): void {
     void this.activity.record({
       kind: "download-batch",
       summary,
       summaryKey,
       summaryParams,
-      refs: { runRef: batchId, action: "downloads.start", status },
+      refs: { runRef: batchId, action, status },
     });
   }
 }
