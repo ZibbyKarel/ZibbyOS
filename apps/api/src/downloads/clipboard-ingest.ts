@@ -23,3 +23,24 @@ export function hasClipboardCredential(
   if (!expected || !SHA256_HEX.test(expected) || typeof got !== "string" || !got) return false;
   return tokensMatch(expected, createHash("sha256").update(got).digest("hex"));
 }
+
+/**
+ * Runs `log` at most once per `everyMs`: a caller that keeps knocking without the credential would otherwise
+ * fill the log. `log` gets how many calls it stands for (its own and the ones held back since the last).
+ */
+export function rateLimitedLog(
+  log: (count: number) => void,
+  everyMs: number,
+  now: () => number = Date.now,
+): () => void {
+  let last = Number.NEGATIVE_INFINITY;
+  let held = 0;
+  return () => {
+    held++;
+    if (now() - last < everyMs) return;
+    last = now();
+    const count = held;
+    held = 0;
+    log(count);
+  };
+}

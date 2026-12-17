@@ -1,8 +1,12 @@
 import { createHash } from "node:crypto";
 import { CLIPBOARD_INGEST_HEADER } from "@zibby/contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { agentBaseEnv } from "../shared/agent-env";
-import { CLIPBOARD_INGEST_HASH_ENV, hasClipboardCredential } from "./clipboard-ingest";
+import {
+  CLIPBOARD_INGEST_HASH_ENV,
+  hasClipboardCredential,
+  rateLimitedLog,
+} from "./clipboard-ingest";
 
 const hash = (secret: string) => createHash("sha256").update(secret).digest("hex");
 const env = (value?: string) =>
@@ -48,5 +52,23 @@ describe("hasClipboardCredential", () => {
     } finally {
       delete process.env[CLIPBOARD_INGEST_HASH_ENV];
     }
+  });
+});
+
+describe("rateLimitedLog", () => {
+  it("logs the first call, holds back the rest of the window, then says how many it stood for", () => {
+    let t = 0;
+    const log = vi.fn();
+    const warn = rateLimitedLog(log, 60_000, () => t);
+    warn();
+    warn();
+    t = 59_000;
+    warn();
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenLastCalledWith(1);
+    t = 61_000;
+    warn();
+    expect(log).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenLastCalledWith(3);
   });
 });

@@ -3,7 +3,7 @@ import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
 import { downloadCollectorContract } from "@zibby/contracts";
 import { hasOperatorToken } from "../approvals/operator-token.guard";
 import { OperatorTokenService } from "../approvals/operator-token.service";
-import { hasClipboardCredential } from "./clipboard-ingest";
+import { hasClipboardCredential, rateLimitedLog } from "./clipboard-ingest";
 import { DownloadCollectorService } from "./download-collector.service";
 import {
   DownloadConflictError,
@@ -37,6 +37,14 @@ const NEEDS_DESKTOP = "Only the ZibbyOS desktop app may add links from the clipb
 @Controller()
 export class DownloadCollectorController {
   private readonly logger = new Logger(DownloadCollectorController.name);
+  /** A caller without the credential may knock every second: one line a minute is enough. */
+  private readonly warnRefused = rateLimitedLog(
+    (count) =>
+      this.logger.warn(
+        `Refused ${count} clipboard add(s) without the desktop credential (logged once a minute)`,
+      ),
+    60_000,
+  );
 
   constructor(
     private readonly collector: DownloadCollectorService,
@@ -45,7 +53,7 @@ export class DownloadCollectorController {
 
   @TsRestHandler(downloadCollectorContract)
   handler() {
-    const { collector, tokens, logger } = this;
+    const { collector, tokens, warnRefused } = this;
     const operator = (headers: Record<string, unknown>) => hasOperatorToken(tokens, headers);
     return tsRestHandler(downloadCollectorContract, {
       listCollector: async ({ headers }) =>
@@ -54,7 +62,7 @@ export class DownloadCollectorController {
           : reply(401, NEEDS_OPERATOR),
       addClipboardLinks: async ({ body, headers }) => {
         if (!hasClipboardCredential(headers)) {
-          logger.warn("Refused a clipboard add without the desktop credential");
+          warnRefused();
           return reply(401, NEEDS_DESKTOP);
         }
         try {
