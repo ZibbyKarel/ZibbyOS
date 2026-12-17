@@ -15,6 +15,16 @@ export class DownloadEventsService {
     return () => this.events.off("change", listener);
   }
 
+  /** The link collector changed: a signal without content, the client refetches it. */
+  collectorChanged(): void {
+    this.events.emit("collector");
+  }
+
+  onCollectorChange(listener: () => void): () => void {
+    this.events.on("collector", listener);
+    return () => this.events.off("collector", listener);
+  }
+
   /** A state change: always announced. */
   changed(batchId: string): void {
     this.lastEmit.set(batchId, Date.now());

@@ -50,6 +50,25 @@ describe("SystemController.putConfig (operator-only engine switch)", () => {
     ).resolves.toMatchObject({ opencodeTierModels: tiers });
   });
 
+  it("401s switching the clipboard watch without the token, in either direction", async () => {
+    const { store, c } = make();
+    const cur = store.current();
+    expect(cur.downloadClipboardWatch).toBe(false);
+    await expect(c.putConfig({ ...cur, downloadClipboardWatch: true }, {})).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    expect(store.current().downloadClipboardWatch).toBe(false);
+    await c.putConfig({ ...cur, downloadClipboardWatch: true }, op);
+    expect(store.current().downloadClipboardWatch).toBe(true);
+    await expect(
+      c.putConfig({ ...store.current(), downloadClipboardWatch: false }, {}),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    // Saving other settings with the watch unchanged needs no token.
+    await expect(
+      c.putConfig({ ...store.current(), maxConcurrentRuns: 2 }, {}),
+    ).resolves.toMatchObject({ downloadClipboardWatch: true });
+  });
+
   it("saves an engine change with the token and any other change without it", async () => {
     const { store, c } = make();
     const cur = store.current();

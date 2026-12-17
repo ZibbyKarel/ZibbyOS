@@ -79,6 +79,7 @@ describe("agent sandbox (lead 3)", () => {
       "ai-providers",
       "project-secrets",
       "download-credentials",
+      "download-collector",
       ".secrets",
       "chat",
     ]);

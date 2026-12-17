@@ -250,6 +250,17 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     return count;
   }
 
+  /**
+   * The links of every item that is not finished (proposed, queued, running, waiting, paused or needing the
+   * operator), for the link collector to skip. Primary instance only.
+   */
+  openUrls(): string[] {
+    this.assertOwner();
+    return [...this.batches.values()].flatMap((b) =>
+      b.items.filter((i) => !FINISHED.has(i.state)).map((i) => i.url),
+    );
+  }
+
   /** The earliest deadline of an undecided proposal, in ms; `null` = none. */
   nextExpiry(): number | null {
     const times = [...this.batches.values()]

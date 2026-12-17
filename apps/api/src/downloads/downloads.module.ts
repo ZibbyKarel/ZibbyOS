@@ -5,6 +5,9 @@ import { dataDir } from "../shared/data-dir";
 import { DOWNLOAD_CREDENTIALS_DIR, DownloadAccountStore } from "./accounts/download-account.store";
 import { DownloadAccountsController } from "./accounts/download-accounts.controller";
 import { DownloadAccountsService } from "./accounts/download-accounts.service";
+import { DownloadCollectorController } from "./download-collector.controller";
+import { DownloadCollectorService } from "./download-collector.service";
+import { DOWNLOAD_COLLECTOR_DIR, DownloadCollectorStore } from "./download-collector.store";
 import { DownloadApprovalService } from "./download-approval.service";
 import { DownloadEventsService } from "./download-events.service";
 import {
@@ -29,9 +32,14 @@ export function resolveDownloadCredentialsDir(): string {
   return process.env.DOWNLOAD_CREDENTIALS_DIR ?? dataDir("download-credentials");
 }
 
+/** Also listed in `storedSecretDirs()` (shared/agent-sandbox), which denies it to agents. */
+export function resolveDownloadCollectorDir(): string {
+  return process.env.DOWNLOAD_COLLECTOR_DIR ?? dataDir("download-collector");
+}
+
 @Module({
   imports: [ApprovalsModule, MemoryModule],
-  controllers: [DownloadsController, DownloadAccountsController],
+  controllers: [DownloadsController, DownloadAccountsController, DownloadCollectorController],
   providers: [
     { provide: DOWNLOADS_STATE_DIR, useFactory: () => dataDir("downloads") },
     { provide: DOWNLOADS_OPTIONS, useValue: DEFAULT_DOWNLOADS_OPTIONS },
@@ -47,6 +55,9 @@ export function resolveDownloadCredentialsDir(): string {
       useFactory: (http: DownloadHttp) => DOWNLOAD_PROVIDER_FACTORIES.map((make) => make(http)),
     },
     { provide: DOWNLOAD_CREDENTIALS_DIR, useFactory: resolveDownloadCredentialsDir },
+    { provide: DOWNLOAD_COLLECTOR_DIR, useFactory: resolveDownloadCollectorDir },
+    DownloadCollectorStore,
+    DownloadCollectorService,
     DownloadAccountStore,
     DownloadAccountsService,
     DownloadEventsService,

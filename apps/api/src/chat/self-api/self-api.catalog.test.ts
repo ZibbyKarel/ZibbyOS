@@ -61,6 +61,7 @@ describe("buildSelfApiCatalog", () => {
       "chatPersona",
       "defaultDownloadDir",
       "maxConcurrentDownloads",
+      "downloadClipboardWatch",
     ]);
     expect(catalog.get("integrations.updateIntegration")?.allowKeys).toEqual([
       "name",
@@ -127,6 +128,21 @@ describe("buildSelfApiCatalog", () => {
       expect(() => buildSelfApiCatalog(undefined, { downloads: { [route]: "write" } })).toThrow(
         /denied/,
       );
+  });
+
+  it("keeps the link collector out of reach, even if someone allowlists it", () => {
+    const names = [...buildSelfApiCatalog().keys()];
+    expect(names.filter((n) => /collector|clipboard/i.test(n))).toEqual([]);
+    for (const route of [
+      "listCollector",
+      "addClipboardLinks",
+      "removeCollectorEntries",
+      "clearCollector",
+      "collectorToBatch",
+    ])
+      expect(() =>
+        buildSelfApiCatalog(undefined, { downloadCollector: { [route]: "read" } }),
+      ).toThrow(/denied/);
   });
 
   it("throws at build time when the allowlist names a denied route", () => {

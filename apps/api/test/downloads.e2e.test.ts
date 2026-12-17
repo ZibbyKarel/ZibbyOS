@@ -6,12 +6,14 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import type { Approval, DownloadBatch } from "@zibby/contracts";
+import { createHash } from "node:crypto";
+import { type Approval, CLIPBOARD_INGEST_HEADER, type DownloadBatch } from "@zibby/contracts";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { AppModule } from "../src/app.module";
 import { ChatMcpAuthService } from "../src/chat/chat-mcp-auth.service";
 import { SelfApiExecutor } from "../src/chat/self-api/self-api.executor";
+import { CLIPBOARD_INGEST_HASH_ENV } from "../src/downloads/clipboard-ingest";
 import { DOWNLOAD_TRANSPORT } from "../src/downloads/download-http";
 import { DEFAULT_DOWNLOADS_OPTIONS, DOWNLOADS_OPTIONS } from "../src/downloads/downloads.service";
 import { DOWNLOADS_STATE_DIR } from "../src/downloads/downloads.store";
@@ -43,6 +45,7 @@ describe("Downloads API (e2e)", () => {
     root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "downloads-e2e-")));
     process.env.APPROVALS_DIR = path.join(root, "approvals");
     process.env.DOWNLOAD_CREDENTIALS_DIR = path.join(root, "credentials");
+    process.env.DOWNLOAD_COLLECTOR_DIR = path.join(root, "collector");
     home = path.join(root, "home");
     await fs.mkdir(home);
     fake = await new FakeWebshare().listen();
@@ -54,6 +57,8 @@ describe("Downloads API (e2e)", () => {
     await fake.close();
     delete process.env.APPROVALS_DIR;
     delete process.env.DOWNLOAD_CREDENTIALS_DIR;
+    delete process.env.DOWNLOAD_COLLECTOR_DIR;
+    delete process.env[CLIPBOARD_INGEST_HASH_ENV];
     await fs.rm(root, { recursive: true, force: true });
   });
 
@@ -236,6 +241,121 @@ describe("Downloads API (e2e)", () => {
     const { tools } = await client.listTools();
     expect(tools.filter((t) => /download/.test(t.name))).toEqual([]);
     await client.close();
+  });
+
+  describe("link collector", () => {
+    const secret = "desktop-secret-for-this-launch";
+    const link = (id: string) => `https://webshare.cz/file/${id}/clip.mkv`;
+    const http = () => request(app.getHttpServer());
+    const watch = (on: boolean) =>
+      withOperator(http().get("/api/system/config")).then(async (cur) =>
+        withOperator(http().put("/api/system/config"))
+          .send({ ...cur.body, downloadClipboardWatch: on })
+          .expect(200),
+      );
+    /** The desktop's add: its secret in the header, nothing else. */
+    const desktopAdd = (urls: string[], header: string | null = secret) => {
+      const req = http().post("/api/downloads/collector/clipboard");
+      return (header === null ? req : req.set(CLIPBOARD_INGEST_HEADER, header)).send({ urls });
+    };
+    const list = () => withOperator(http().get("/api/downloads/collector"));
+
+    afterAll(async () => {
+      delete process.env[CLIPBOARD_INGEST_HASH_ENV];
+      await watch(false);
+    });
+
+    it("is closed to agents on every route, and only the desktop's secret adds", async () => {
+      process.env[CLIPBOARD_INGEST_HASH_ENV] = createHash("sha256").update(secret).digest("hex");
+      await watch(true);
+      // No operator token: no read, no change, no way to turn a collected link into a proposal.
+      await http().get("/api/downloads/collector").expect(401);
+      await agentPost("/downloads/collector/remove", { ids: ["lk_1"] }).expect(401);
+      await agentPost("/downloads/collector/clear").expect(401);
+      await agentPost("/downloads/collector/batch", { ids: ["lk_1"] }).expect(401);
+      // Not the operator token, not the instance token, not the hash: the desktop's secret only.
+      const hash = createHash("sha256").update(secret).digest("hex");
+      await desktopAdd([link("n1")], null).expect(401);
+      await desktopAdd([link("n1")], "wrong").expect(401);
+      await desktopAdd([link("n1")], hash).expect(401);
+      await withOperator(desktopAdd([link("n1")], null)).expect(401);
+      await withOperator(desktopAdd([link("n1")], process.env.ZIBBY_INSTANCE_TOKEN ?? "x")).expect(
+        401,
+      );
+      expect((await list().expect(200)).body.entries).toEqual([]);
+      // A chat or a run flips nothing either: the setting needs the operator token.
+      const cur = await withOperator(http().get("/api/system/config"));
+      await http()
+        .put("/api/system/config")
+        .send({ ...cur.body, downloadClipboardWatch: false })
+        .expect(401);
+      // No MCP tool and no self-API operation reaches it.
+      const chat = await mcp("chat");
+      const run = await mcp("run");
+      for (const client of [chat, run]) {
+        const { tools } = await client.listTools();
+        expect(tools.map((t) => t.name).filter((n) => /collect|clipboard|link/i.test(n))).toEqual(
+          [],
+        );
+      }
+      await chat.close();
+      await run.close();
+      const selfApi = app.get(SelfApiExecutor, { strict: false });
+      for (const op of [
+        "downloadCollector.listCollector",
+        "downloadCollector.addClipboardLinks",
+        "downloadCollector.collectorToBatch",
+      ])
+        expect((await selfApi.call(op, { body: { urls: [link("n1")] } })).ok).toBe(false);
+      expect(selfApi.list()).not.toContain("downloadCollector");
+      expect(storedSecretDirs()).toContain(process.env.DOWNLOAD_COLLECTOR_DIR);
+    });
+
+    it("collects only supported links, lists them to the operator and proposes them like pasted ones", async () => {
+      process.env[CLIPBOARD_INGEST_HASH_ENV] = createHash("sha256").update(secret).digest("hex");
+      await watch(true);
+      const added = await desktopAdd([
+        link("c1"),
+        link("c2"),
+        "https://example.com/private?token=hunter2",
+      ]).expect(200);
+      expect(added.body).toEqual({ added: 2, duplicate: 0, unsupported: 1, full: 0 });
+      expect((await desktopAdd([link("c1")]).expect(200)).body).toMatchObject({ duplicate: 1 });
+      const listed = (await list().expect(200)).body as {
+        entries: { id: string; url: string; providerId: string }[];
+      };
+      expect(listed.entries.map((e) => [e.providerId, e.url])).toEqual([
+        ["webshare", link("c1")],
+        ["webshare", link("c2")],
+      ]);
+      const onDisk = await fs.readFile(
+        path.join(process.env.DOWNLOAD_COLLECTOR_DIR ?? "", "collector.json"),
+        "utf8",
+      );
+      expect(onDisk).not.toContain("hunter2");
+
+      fake.add("c1", { name: "clip.mkv" });
+      const [first] = listed.entries;
+      const batch = await post("/downloads/collector/batch", { ids: [first?.id] }).expect(201);
+      expect(batch.body).toMatchObject({ startedAt: null, items: [{ state: "proposed" }] });
+      // Nothing starts without the approval, and the link left the collector.
+      expect(batch.body.approvalId).toBeTruthy();
+      expect((await list()).body.entries).toHaveLength(1);
+      await post("/downloads/collector/batch", { ids: [first?.id] }).expect(404);
+      await post("/downloads/collector/clear").expect(200);
+      expect((await list()).body.entries).toEqual([]);
+      await post(`/downloads/batches/${batch.body.id}/cancel`).expect(200);
+    });
+
+    it("refuses to collect while the watch is off, and when the API was not started by the desktop", async () => {
+      process.env[CLIPBOARD_INGEST_HASH_ENV] = createHash("sha256").update(secret).digest("hex");
+      await watch(false);
+      await desktopAdd([link("off")]).expect(409);
+      await watch(true);
+      delete process.env[CLIPBOARD_INGEST_HASH_ENV];
+      await desktopAdd([link("off")]).expect(401);
+      expect((await list()).body.entries).toEqual([]);
+    });
   });
 
   it("maps errors to 400 / 404 / 422", async () => {

@@ -99,6 +99,12 @@ export class EventsController {
           subscriber.next({ data: JSON.stringify({ scope: "downloads", batchId }) }),
         ),
       ),
+      // The link collector changed: no content, the web refetches it (and needs the operator token to).
+      new Observable<MessageEvent>((subscriber) =>
+        this.downloads.onCollectorChange(() =>
+          subscriber.next({ data: JSON.stringify({ scope: "downloads", collector: true }) }),
+        ),
+      ),
       heartbeats(),
     );
   }

@@ -24,11 +24,15 @@ export class SystemController {
     });
   }
 
-  /** Switching the engine / model changes what runs every agent — operator only (401). */
+  /**
+   * Switching the engine / model changes what runs every agent, and the clipboard watch decides what the
+   * operator's desktop collects: both operator only (401).
+   */
   async putConfig(body: SystemConfig, headers: Record<string, unknown>): Promise<SystemConfig> {
     const cur = await this.config.read();
     requireOperatorTokenIf(
-      body.aiEngine !== cur.aiEngine ||
+      body.downloadClipboardWatch !== cur.downloadClipboardWatch ||
+        body.aiEngine !== cur.aiEngine ||
         body.modelFamily !== cur.modelFamily ||
         body.opencodeModel !== cur.opencodeModel ||
         MODEL_TIERS.some(
@@ -36,7 +40,7 @@ export class SystemController {
         ),
       this.tokens,
       headers,
-      "Changing the AI engine or model",
+      "Changing the AI engine, the model or the clipboard watch",
     );
     return this.config.write(body);
   }

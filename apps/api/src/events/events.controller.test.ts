@@ -177,4 +177,26 @@ describe("EventsController — merged `/api/events` SSE", () => {
       { scope: "downloads", batchId: "dl_1" },
     ]);
   });
+
+  it("announces a collector change as a content-free `downloads` signal", () => {
+    const downloads = new DownloadEventsService();
+    const controller = new EventsController(
+      fakeRunner<AgentRun>() as unknown as AgentRunnerService,
+      fakeRunner<WorkflowRun>() as unknown as WorkflowRunnerService,
+      fakeRunner<LoopRun>() as unknown as LoopRunnerService,
+      new ChannelEventsService(),
+      new ActivityEventsService(),
+      approvalsStub(),
+      new AutomationFiresStore("/nonexistent"),
+      new GoalStateStore("/nonexistent"),
+      downloads,
+    );
+    const events: MessageEvent[] = [];
+    const sub = controller.events().subscribe((e) => events.push(e));
+    downloads.collectorChanged();
+    sub.unsubscribe();
+    expect(events.map((e) => JSON.parse(String(e.data)))).toEqual([
+      { scope: "downloads", collector: true },
+    ]);
+  });
 });
