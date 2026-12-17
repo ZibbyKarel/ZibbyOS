@@ -46,6 +46,9 @@ export function runAndChildIds(run: {
   return [...new Set(ids.filter((id): id is string => !!id))];
 }
 
+/** Agent working screenshots (`shot-*`, `page-*`) are evidence, not a deliverable — never previewed. */
+const isWorkingShot = (path: string): boolean => /^(shot|page)-/i.test(path.split("/").pop() ?? "");
+
 /**
  * Previewable files of several run listings (parent first), grouped by kind and capped. A file
  * delivered into both a child and its parent (same name and size) is shown once.
@@ -62,6 +65,7 @@ export function previewFiles(
     for (const e of entries) {
       const kind = e.kind === "file" ? previewKind(e.path) : null;
       if (!kind || out[kind].length >= LIMITS[kind]) continue;
+      if (kind === "image" && isWorkingShot(e.path)) continue;
       const key = `${e.path.split("/").pop()}:${e.size ?? ""}`;
       if (seen.has(key)) continue;
       seen.add(key);

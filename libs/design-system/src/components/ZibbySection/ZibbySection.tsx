@@ -16,8 +16,8 @@ export type ZibbyStatus = "run" | "auto" | "paused";
 
 const sectionTone: Record<ZibbyStatus, string> = {
   paused: "border-line-2 bg-ink/[0.04] text-ink-3",
-  auto: "border-accent bg-accent/[0.18] text-accent-fg shadow-[0_0_10px_0_color-mix(in_srgb,var(--color-accent)_30%,transparent)]",
-  run: "border-state-work bg-state-work/[0.18] text-state-work shadow-[0_0_10px_0_color-mix(in_srgb,var(--color-state-work)_30%,transparent)]",
+  auto: "border-accent bg-accent/[0.18] text-accent-fg",
+  run: "border-state-work bg-state-work/[0.18] text-state-work",
 };
 
 export interface ZibbySectionProps {
@@ -32,9 +32,8 @@ export interface ZibbySectionProps {
 /**
  * The header's Zibby section: a 32px pill split into segments (orb | status | optional company), tinted
  * by the status (violet running / amber full Automat / muted paused). The segments inherit its colour.
- * Prominence grows with autonomy: calm when paused/manual, a solid border and static halo in
- * Poloautomat (violet) and Automat (amber). No animated glow: a pulsing box-shadow repaints every
- * frame and stutters in the header.
+ * Prominence grows with autonomy via colour only: calm when paused/manual, a solid violet border
+ * in Poloautomat, an amber one in Automat. No glow or animated shadow (it made the header janky).
  */
 export function ZibbySection({ status, ariaLabel, children, ref }: ZibbySectionProps) {
   return (

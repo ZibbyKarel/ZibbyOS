@@ -35,7 +35,7 @@ describe("ZibbySection", () => {
     expect(screen.getByTestId(ZibbySectionTestId.StatusButton)).toHaveTextContent("Paused");
   });
 
-  it("is more prominent with autonomy: static halo in Poloautomat and Automat, calm otherwise", () => {
+  it("never glows: no shadow or glow animation in any status", () => {
     const { rerender } = render(
       <ZibbySection ariaLabel="Zibby" status="paused">
         <ZibbySectionStatusButton aria-label="Status" label="x" />
@@ -48,14 +48,13 @@ describe("ZibbySection", () => {
         <ZibbySectionStatusButton aria-label="Status" label="x" />
       </ZibbySection>,
     );
-    expect(root().className).toContain("shadow-");
+    expect(root().className).not.toMatch(/animate-zb-glow|shadow-/);
     rerender(
       <ZibbySection ariaLabel="Zibby" status="auto">
         <ZibbySectionStatusButton aria-label="Status" label="x" />
       </ZibbySection>,
     );
-    expect(root().className).toContain("shadow-");
-    expect(root().className).not.toContain("animate-");
+    expect(root().className).not.toMatch(/animate-zb-glow|shadow-/);
   });
 
   it("tints the full-Automat status amber", () => {

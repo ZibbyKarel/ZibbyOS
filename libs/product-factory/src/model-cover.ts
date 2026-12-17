@@ -10,7 +10,6 @@ import type { ImageProvider } from "./providers/image.ts";
 import { run as defaultRun } from "./providers/proc.ts";
 import type { Run } from "./providers/proc.ts";
 
-const CAPTION = "AI visualization of the CAD model - not a photo of a print";
 const NOTE =
   "- The cover image is an AI visualization generated from the CAD render, not a photo of a print. Every other image is a CAD render.";
 const COVER_REL = "previews/ai-cover.png";
@@ -32,7 +31,7 @@ export interface ModelCoverDeps {
 }
 
 const generatePrompt = (title: string, summary: string, prev: string[]): string =>
-  `Turn this CAD render into a realistic photo of the same object 3D-printed in PLA (${title}: ${summary}). Keep the object's geometry EXACTLY as in the render: same outline, proportions, thickness, number and position of holes, slots, ribs, text and edges, same camera angle and framing. Do not add, remove, bend or reshape any feature. Only change material, lighting and surroundings. A plain grey helper body in the render is context (e.g. a desk or a wall) and may become that real object.${prev.length ? ` The previous attempt was rejected: ${prev.join("; ")}. Fix exactly that.` : ""}`;
+  `Turn this CAD render into a realistic photo of the same object 3D-printed in PLA (${title}: ${summary}). Keep the object's geometry EXACTLY as in the render: same outline, proportions, thickness, number and position of holes, slots, ribs, text and edges, same camera angle and framing. Do not add, remove, bend or reshape any feature. Only change material, lighting and surroundings: make it a beautiful, attractive product shot that sells the model (clean premium PLA finish, soft studio-quality lighting, shallow depth of field, tasteful real-world setting). The image must contain NO text, captions, labels, logos or watermarks. A plain grey helper body in the render is context (e.g. a desk or a wall) and may become that real object.${prev.length ? ` The previous attempt was rejected: ${prev.join("; ")}. Fix exactly that.` : ""}`;
 
 const judgePrompt = (render: string, photo: string): string =>
   `Image 1 (${render}) is a CAD render and the ground truth for the geometry. Image 2 (${photo}) is an AI-generated photo that must show the same object. Use the Read tool to view both images. List every geometric difference of the main object: missing or extra feature, changed proportions or thickness, different count/position/shape of holes, slots, ribs, changed text, different viewing angle. Ignore material, colour, lighting, background, and what the grey context body became. Also flag any visible text, logo or watermark that is not on the model. Reply ONLY with one \`\`\`json block {"passed": boolean, "differences": string[]}; passed only when differences is empty.`;
@@ -97,17 +96,10 @@ async function judge(
   }
 }
 
+/** Clean cover: resized to 4:3, no overlay or text. The AI disclosure lives in the description. */
 async function finalImage(approved: string, out: string): Promise<void> {
-  const w = 1600;
-  const h = 1200;
-  const bar = 64;
-  const overlay = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect y="${h - bar}" width="${w}" height="${bar}" fill="black" fill-opacity="0.65"/><text x="${w / 2}" y="${h - bar / 2 + 11}" font-family="Helvetica, Arial, sans-serif" font-size="32" fill="white" text-anchor="middle">${CAPTION}</text></svg>`;
-  const base = await sharp(approved).resize(w, h, { fit: "cover" }).png().toBuffer();
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  await sharp(base)
-    .composite([{ input: Buffer.from(overlay) }])
-    .png()
-    .toFile(out);
+  await sharp(approved).resize(1600, 1200, { fit: "cover" }).png().toFile(out);
 }
 
 function updatePublish(file: string): void {

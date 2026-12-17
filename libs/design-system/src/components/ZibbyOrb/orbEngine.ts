@@ -458,8 +458,9 @@ function draw(entry: OrbEntry, dt: number, T: number) {
   const cx = W / 2;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, W, W);
+  // Smooth raised-sine envelope (always ≥ 0, no rectified kinks): a gentle, continuous breath.
   const pseudoEnv =
-    Math.max(0, Math.sin(t * 9.3)) * 0.6 + Math.max(0, Math.sin(t * 5.1 + 1.3)) * 0.4;
+    0.6 * (0.5 + 0.5 * Math.sin(t * 4.2)) + 0.4 * (0.5 + 0.5 * Math.sin(t * 2.7 + 1.3));
   const env = live.level !== undefined ? s.lv : pseudoEnv;
   // `level` also scales the listen wave: 1 at the reference amplitude for a mid-level voice.
   const waveK = live.level !== undefined ? 0.3 + 1.4 * s.lv : 1;

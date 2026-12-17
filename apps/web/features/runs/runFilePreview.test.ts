@@ -34,6 +34,19 @@ describe("previewFiles", () => {
   });
 });
 
+describe("previewFiles working screenshots", () => {
+  it("skips agent shot-* / page-* images but keeps real renders", () => {
+    const entries = [
+      "02_makerworld/shot-draft-saved.png",
+      "05_x/page-2026-12-02.png",
+      "01_generate/output/render.png",
+    ].map((path) => ({ path, kind: "file" as const }));
+    expect(previewFiles([{ runId: "r", entries }]).image).toEqual([
+      { runId: "r", path: "01_generate/output/render.png" },
+    ]);
+  });
+});
+
 describe("runAndChildIds", () => {
   it("lists the run first, then unique child runs of phases, pending child and branches", () => {
     expect(
