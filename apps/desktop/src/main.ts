@@ -56,6 +56,7 @@ import {
   handleUpdateIntent,
   startUpdateChecks,
 } from "./updater";
+import { describeLeavingLocal } from "./leaveLocal";
 import { createSleepBlocker } from "./sleepBlocker";
 import { countActiveDownloads, fetchBusyRunCount } from "./updater/activeRuns";
 import { attachWebView } from "./webView";
@@ -608,11 +609,7 @@ async function confirmLeavingLocal(): Promise<boolean> {
     buttons: ["Switch Anyway", "Cancel"],
     defaultId: 1,
     cancelId: 1,
-    message: busy === null ? "Runs may be active" : `${busy} run(s) active`,
-    detail:
-      busy === null
-        ? "ZibbyOS couldn't check for active runs. Switching restarts the app and stops this computer's API, which interrupts any run in progress."
-        : "Switching restarts the app and stops this computer's API, which interrupts these runs.",
+    ...describeLeavingLocal(busy),
   };
   const { response } = mainWindow
     ? await dialog.showMessageBox(mainWindow, opts)
