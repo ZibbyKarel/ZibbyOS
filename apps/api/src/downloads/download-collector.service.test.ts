@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { type DownloadBatch, MAX_COLLECTOR_ENTRIES } from "@zibby/contracts";
@@ -162,11 +162,64 @@ describe("DownloadCollectorService", () => {
     await expect(service.toBatch({ ids: ["nope"] })).rejects.toBeInstanceOf(DownloadNotFoundError);
   });
 
-  it("survives a restart and an unreadable file", async () => {
+  it("survives a restart", async () => {
     await make().ingest([WS("a")]);
     expect((await make().list()).entries).toHaveLength(1);
-    const { writeFileSync } = await import("node:fs");
-    writeFileSync(path.join(dir, "collector.json"), "{ not json");
-    expect((await make().list()).entries).toEqual([]);
+  });
+});
+
+describe("DownloadCollectorStore", () => {
+  let dir: string;
+  const file = () => path.join(dir, "collector.json");
+  const entry = (n: number) => ({
+    id: `lk_${n}`,
+    url: WS(`s${n}`),
+    providerId: "webshare",
+    capturedAt: "2026-12-17T10:00:00.000Z",
+    source: "clipboard" as const,
+  });
+  const bad = () => readdirSync(dir).filter((f) => f.startsWith("collector.json.bad-"));
+
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "collector-store-"));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("reads a missing file as empty", async () => {
+    expect(await new DownloadCollectorStore(dir).read()).toEqual([]);
+  });
+
+  it("keeps the valid entries when one is invalid, and keeps the original aside on the next write", async () => {
+    writeFileSync(file(), JSON.stringify({ entries: [entry(1), { id: 5 }, entry(2)] }));
+    const store = new DownloadCollectorStore(dir);
+    expect((await store.read()).map((e) => e.id)).toEqual(["lk_1", "lk_2"]);
+    await store.write([entry(1), entry(2), entry(3)]);
+    expect(bad()).toHaveLength(1);
+    expect(readFileSync(path.join(dir, bad()[0] ?? ""), "utf8")).toContain('"id":5');
+    expect((await new DownloadCollectorStore(dir).read()).map((e) => e.id)).toEqual([
+      "lk_1",
+      "lk_2",
+      "lk_3",
+    ]);
+  });
+
+  it("renames an unparsable file to collector.json.bad-<timestamp> before writing", async () => {
+    writeFileSync(file(), "{ not json");
+    const store = new DownloadCollectorStore(dir);
+    expect(await store.read()).toEqual([]);
+    expect(bad()).toHaveLength(0);
+    await store.write([entry(1)]);
+    expect(bad()).toHaveLength(1);
+    expect(readFileSync(path.join(dir, bad()[0] ?? ""), "utf8")).toBe("{ not json");
+    expect(await store.read()).toHaveLength(1);
+  });
+
+  it("treats a read error other than a missing file as a failure and writes nothing over it", async () => {
+    // A directory where the file should be: reading it fails with EISDIR, not ENOENT.
+    mkdirSync(file());
+    const store = new DownloadCollectorStore(dir);
+    await expect(store.read()).rejects.toThrow();
+    await expect(store.write([entry(1)])).rejects.toThrow();
+    expect(readdirSync(dir)).toEqual(["collector.json"]);
   });
 });
