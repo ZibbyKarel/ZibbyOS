@@ -1,7 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { DownloadAccountsPanel } from "../../downloads/components/DownloadAccountsPanel";
+import {
+  DownloadAccountsPanel,
+  downloadAccountPanelId,
+} from "../../downloads/components/DownloadAccountsPanel";
 import { useDownloadAccountsQuery } from "../../downloads/queries";
 import { MachineSection } from "../components/MachineSection";
 import { RuntimePanels } from "../components/RuntimePanels";
@@ -20,7 +23,7 @@ export function RuntimePage() {
         { id: "schedulers", label: tr("schedulers") },
         { id: "limits", label: tr("limits") },
         ...accounts.map((a) => ({
-          id: "download-account",
+          id: downloadAccountPanelId(a.providerId),
           label: ta("title", { name: a.providerName }),
         })),
       ]}

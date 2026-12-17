@@ -35,6 +35,9 @@ export enum DownloadAccountsPanelTestId {
   Problem = "download-account-problem",
 }
 
+/** The settings panel (and navigation anchor) of one provider's account. */
+export const downloadAccountPanelId = (providerId: string) => `download-account-${providerId}`;
+
 /** Provider accounts, in Settings next to the download limits. Credentials are write-only. */
 export function DownloadAccountsPanel() {
   const { data: accounts = [] } = useDownloadAccountsQuery();
@@ -113,7 +116,7 @@ function AccountPanel({ account }: { account: DownloadAccountStatus }) {
         </StatusBadge>
       }
       description={t("optional", { name })}
-      id={`download-account`}
+      id={downloadAccountPanelId(account.providerId)}
       title={t("title", { name })}
     >
       <SettingsRow hint={t(`resume.${account.resume}`)} label={t("mode")}>

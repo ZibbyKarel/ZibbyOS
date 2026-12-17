@@ -6,7 +6,11 @@ import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "../../../i18n/messages/cs.json";
 import { AppearanceProvider } from "../../../state/appearance";
-import { DownloadAccountsPanel, DownloadAccountsPanelTestId as Id } from "./DownloadAccountsPanel";
+import {
+  DownloadAccountsPanel,
+  DownloadAccountsPanelTestId as Id,
+  downloadAccountPanelId,
+} from "./DownloadAccountsPanel";
 
 vi.mock("../../settings/draft/SettingsDraftProvider", () => ({
   useSettingsReadOnly: () => false,
@@ -88,6 +92,14 @@ const kept = () =>
   ]);
 
 describe("DownloadAccountsPanel", () => {
+  it("gives every provider's panel its own id, the one the settings navigation points at", async () => {
+    show();
+    await screen.findByTestId(Id.State);
+    expect(downloadAccountPanelId("webshare")).toBe("download-account-webshare");
+    expect(downloadAccountPanelId("fastshare")).not.toBe(downloadAccountPanelId("webshare"));
+    expect(document.getElementById(downloadAccountPanelId("webshare"))).not.toBeNull();
+  });
+
   it("says the account is optional and what is stored", async () => {
     show();
     expect(await screen.findByTestId(Id.State)).toHaveTextContent("Nenastaven");
