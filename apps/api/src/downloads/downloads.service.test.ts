@@ -18,6 +18,7 @@ import { fakeSystemConfigStore } from "../system/system-config.fixture";
 import type { ApprovalsService } from "../approvals/approvals.service";
 import { AutopilotService } from "../autopilot/autopilot.service";
 import * as instanceRole from "../shared/instance-role";
+import type { KbRegistryService } from "../memory/kb-registry.service";
 import { DownloadAccountStore } from "./accounts/download-account.store";
 import { DownloadAccountsService } from "./accounts/download-accounts.service";
 import { DownloadEventsService } from "./download-events.service";
@@ -75,6 +76,14 @@ describe("DownloadsService", () => {
   const services: DownloadsService[] = [];
   const requestApproval = vi.fn();
   const cancelPendingForRun = vi.fn(async () => undefined);
+  /** What the approvals store holds; the service re-reads its batch's approval at boot. */
+  const approvalsById = new Map<string, Record<string, unknown>>();
+  const getApproval = vi.fn(async (id: string) => {
+    const found = approvalsById.get(id);
+    if (!found) throw new Error("not found");
+    return found;
+  });
+  let approvalSeq = 0;
   let autopilot: AutopilotService;
 
   beforeEach(async () => {
@@ -84,7 +93,21 @@ describe("DownloadsService", () => {
     await mkdir(dir, { recursive: true });
     fake = await new FakeWebshare().listen();
     requestApproval.mockReset();
-    requestApproval.mockResolvedValue({ id: "ap_1", requestedAt: new Date().toISOString() });
+    approvalsById.clear();
+    approvalSeq = 0;
+    requestApproval.mockImplementation(async (input: { runId: string }) => {
+      const at = new Date().toISOString();
+      const approval = {
+        id: `ap_${++approvalSeq}`,
+        runId: input.runId,
+        kind: "download-batch",
+        status: "approved",
+        requestedAt: at,
+        decidedAt: at,
+      };
+      approvalsById.set(approval.id, approval);
+      return approval;
+    });
     cancelPendingForRun.mockClear();
     autopilot = new AutopilotService(path.join(root, "autopilot"));
     await autopilot.onModuleInit();
@@ -100,9 +123,10 @@ describe("DownloadsService", () => {
     max = 3,
     options: Partial<DownloadsOptions> = {},
     custom?: {
-      http: DownloadHttp;
-      providers: DownloadProvider[];
+      http?: DownloadHttp;
+      providers?: DownloadProvider[];
       accounts?: DownloadAccountsService;
+      kbs?: KbRegistryService;
     },
   ) {
     const config = fakeSystemConfigStore({ maxConcurrentDownloads: max });
@@ -121,9 +145,10 @@ describe("DownloadsService", () => {
         retryBackoffMs: [],
         ...options,
       },
-      { requestApproval, cancelPendingForRun } as unknown as ApprovalsService,
+      { requestApproval, cancelPendingForRun, get: getApproval } as unknown as ApprovalsService,
       autopilot,
       custom?.accounts,
+      custom?.kbs,
     );
     await service.onModuleInit();
     service.onApplicationBootstrap();
@@ -151,6 +176,18 @@ describe("DownloadsService", () => {
   const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
   const onDisk = async (id: string) =>
     JSON.parse(await readFile(path.join(root, "state", `${id}.json`), "utf8")) as DownloadBatch;
+
+  describe("destinations", () => {
+    it("refuses the root of a connected knowledge base, also below it", async () => {
+      const kbs = { list: async () => [{ path: path.join(home, "team-kb") }] } as KbRegistryService;
+      const { service } = await boot(3, {}, { kbs });
+      for (const destination of ["~/team-kb", "~/team-kb/docs"])
+        await expect(service.propose({ urls: [fake.add("a")], destination })).rejects.toThrow(
+          /Folder not allowed/,
+        );
+      await service.propose({ urls: [fake.add("b")], destination: "~/Movies" });
+    });
+  });
 
   describe("proposals", () => {
     it("never start by themselves: not on create, config change, restart or retry", async () => {

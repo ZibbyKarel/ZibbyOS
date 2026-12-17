@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, realpath, rm, stat, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { numberedName, prepareFolder, resolveFolder, sanitizeFileName } from "./destination";
 import { capRemoteName } from "./remote-name";
 
@@ -86,6 +86,28 @@ describe("destination folders", () => {
       await expect(resolveFolder(folder, home), folder).rejects.toMatchObject({
         reason: "destination-denied",
       });
+  });
+
+  it("refuses the Obsidian vault and the extra denied roots, also below them", async () => {
+    await mkdir(path.join(home, "vault"));
+    await mkdir(path.join(home, "kb"));
+    vi.stubEnv("VAULT_DIR", path.join(home, "vault"));
+    try {
+      for (const folder of ["~/vault", "~/vault/sub/new"])
+        await expect(resolveFolder(folder, home), folder).rejects.toMatchObject({
+          reason: "destination-denied",
+        });
+      const kb = [path.join(home, "kb")];
+      await expect(resolveFolder("~/kb/docs", home, kb)).rejects.toMatchObject({
+        reason: "destination-denied",
+      });
+      await expect(prepareFolder(path.join(home, "kb"), home, kb)).rejects.toMatchObject({
+        reason: "destination-denied",
+      });
+      await expect(resolveFolder("~/kb", home)).resolves.toBe(path.join(home, "kb"));
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("refuses a checked folder that was swapped for a link", async () => {

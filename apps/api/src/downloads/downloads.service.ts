@@ -24,6 +24,7 @@ import { ApprovalsService } from "../approvals/approvals.service";
 import { AutopilotService } from "../autopilot/autopilot.service";
 import { collisionResistantId } from "../shared/file-storage";
 import { isPrimaryInstance } from "../shared/instance-role";
+import { KbRegistryService } from "../memory/kb-registry.service";
 import { SystemConfigStore } from "../system/system-config.store";
 import { assertWritableFile, prepareFolder, resolveFolder, sanitizeFileName } from "./destination";
 import { DownloadAccountsService } from "./accounts/download-accounts.service";
@@ -147,6 +148,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     @Optional() private readonly autopilot?: AutopilotService,
     // Optional likewise: without it every download is anonymous.
     @Optional() private readonly accounts?: DownloadAccountsService,
+    // Optional likewise: its roots are folders a download may never land in.
+    @Optional() private readonly kbs?: KbRegistryService,
   ) {}
 
   /** Load the state; the queue itself starts once every module is ready. */
@@ -342,7 +345,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const batch = this.owned(id);
     this.pick(batch, input);
     const destination = await this.folder(input.destination ?? batch.destination);
-    await prepareFolder(destination, this.options.home).catch(rethrowInvalid);
+    await prepareFolder(destination, this.options.home, await this.deniedRoots()).catch(
+      rethrowInvalid,
+    );
     // Another call may have changed the batch while the folder was checked.
     const items = this.pick(batch, input);
     const now = iso(Date.now());
@@ -529,7 +534,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       throw new DownloadError("file-changed", "the file changed since it was proposed", false);
     if (item.size === null)
       this.set(item, { name: sanitizeFileName(found.name), size: found.size });
-    await assertWritableFile(path.join(destination, item.name), this.options.home);
+    await assertWritableFile(
+      path.join(destination, item.name),
+      this.options.home,
+      await this.deniedRoots(),
+    );
   }
 
   // --- queue ---
@@ -677,6 +686,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       size: item.size,
       folder: batch.destination,
       home: this.options.home,
+      denied: await this.deniedRoots(),
       name: item.name,
       partPath: item.partPath,
       freeBytes: this.options.freeBytes,
@@ -821,7 +831,17 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   }
 
   private async folder(folder: string): Promise<string> {
-    return resolveFolder(folder, this.options.home).catch(rethrowInvalid);
+    return resolveFolder(folder, this.options.home, await this.deniedRoots()).catch(rethrowInvalid);
+  }
+
+  /** The connected knowledge bases' roots: no download may land in one. */
+  private async deniedRoots(): Promise<string[]> {
+    const entries = await (this.kbs?.list() ?? Promise.resolve([])).catch(() => []);
+    return entries.map((kb) =>
+      kb.path === "~" || kb.path.startsWith("~/")
+        ? path.join(this.options.home, kb.path.slice(1))
+        : path.resolve(kb.path),
+    );
   }
 
   /** Write the batch, tell the clients and let the queue react; returns a snapshot. */

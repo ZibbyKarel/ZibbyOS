@@ -39,6 +39,8 @@ export interface TransferOptions {
   /** Real path of the destination folder. */
   folder: string;
   home: string;
+  /** Extra roots the folder may not lie in (knowledge bases). */
+  denied?: readonly string[];
   name: string;
   /** Partial file this item already owns. */
   partPath: string | null;
@@ -61,7 +63,7 @@ export async function removePart(partPath: string): Promise<void> {
 
 /** Download into `<name>.part`, verify the size, then give the file its final name. */
 export async function transfer(o: TransferOptions): Promise<{ path: string; size: number }> {
-  await prepareFolder(o.folder, o.home);
+  await prepareFolder(o.folder, o.home, o.denied);
   let offset = await resumeOffset(o);
   let partPath = o.partPath;
   const dropPart = async () => {
@@ -178,7 +180,7 @@ async function exists(file: string): Promise<boolean> {
 
 /** Create a fresh `<name>.part` whose final name is free too. */
 async function claimPart(o: TransferOptions): Promise<{ handle: FileHandle; partPath: string }> {
-  await assertWritableFile(path.join(o.folder, o.name), o.home);
+  await assertWritableFile(path.join(o.folder, o.name), o.home, o.denied);
   for (let n = 0; n < MAX_NAME_TRIES; n++) {
     const target = path.join(o.folder, numberedName(o.name, n));
     if (await exists(target)) continue;
@@ -219,7 +221,7 @@ async function receive(
 
 /** Move the part to the first free final name; never replaces an existing file. */
 async function publish(partPath: string, o: TransferOptions): Promise<string> {
-  await prepareFolder(o.folder, o.home);
+  await prepareFolder(o.folder, o.home, o.denied);
   for (let n = 0; n < MAX_NAME_TRIES; n++) {
     const target = path.join(o.folder, numberedName(o.name, n));
     // `rename` would overwrite, so take the name with an exclusive empty file first.

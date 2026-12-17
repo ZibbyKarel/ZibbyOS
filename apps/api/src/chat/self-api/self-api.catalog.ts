@@ -193,7 +193,11 @@ export const SELF_API_ALLOWLIST: SelfApiAllowlist = {
     // (omitted keys keep their value). Every runtime switch is chat-writable (operator, 2026-10-09)
     // except the persona: it becomes every chat turn's system prompt, the ungated interactive
     // session's too, so a remote turn must not set it (security audit lead 10).
-    putConfig: { tier: "write", denyPaths: ["customPersonas", "chatPersona"] },
+    // The download knobs decide where approved files land and how many run: the operator's.
+    putConfig: {
+      tier: "write",
+      denyPaths: ["customPersonas", "chatPersona", "defaultDownloadDir", "maxConcurrentDownloads"],
+    },
   },
   machine: { getMachineConfig: "read", updateMachineConfig: "write" },
 };

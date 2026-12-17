@@ -1,6 +1,8 @@
 import { lstat, mkdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
+import { realpathSync } from "node:fs";
 import { protectedDirs } from "../chat/chat-gate.service";
+import { resolveVaultDir } from "../shared/data-dir";
 import { fileDenial } from "../files/chat-files.service";
 import { DownloadError } from "./download-error";
 import { capRemoteName, cutBytes } from "./remote-name";
@@ -45,9 +47,31 @@ export function numberedName(name: string, n: number): string {
   return `${name.slice(0, name.length - ext.length)} (${n})${ext}`;
 }
 
+/**
+ * What a download may never be written into, on top of the file panel's protected roots: the
+ * Obsidian vault (the mozek, a note dropped there becomes agent memory) and `extra` (the roots of
+ * the connected knowledge bases, which only the caller can look up).
+ */
+function deniedRoots(extra: readonly string[]): string[] {
+  const roots = new Set<string>(protectedDirs());
+  for (const root of [resolveVaultDir(), ...extra]) {
+    roots.add(root);
+    try {
+      roots.add(realpathSync(root));
+    } catch {
+      // not on disk: the literal path is all there is to match
+    }
+  }
+  return [...roots];
+}
+
 /** Throws when the file panel's path policy refuses the folder, which must be a real path. */
-async function assertWritableFolder(folder: string, home: string): Promise<void> {
-  const denial = fileDenial(folder, await realpath(home), protectedDirs());
+async function assertWritableFolder(
+  folder: string,
+  home: string,
+  extra: readonly string[],
+): Promise<void> {
+  const denial = fileDenial(folder, await realpath(home), deniedRoots(extra));
   if (denial) throw denied(denial);
 }
 
@@ -55,8 +79,12 @@ async function assertWritableFolder(folder: string, home: string): Promise<void>
  * The same policy for a new file in an allowed folder, minus the secret-word rule: the file comes
  * from outside and never replaces one, so a film called "The Secret" is fine.
  */
-export async function assertWritableFile(file: string, home: string): Promise<void> {
-  const denial = fileDenial(file, await realpath(home), protectedDirs(), false, true);
+export async function assertWritableFile(
+  file: string,
+  home: string,
+  extra: readonly string[] = [],
+): Promise<void> {
+  const denial = fileDenial(file, await realpath(home), deniedRoots(extra), false, true);
   if (denial) throw denied(denial);
 }
 
@@ -64,7 +92,11 @@ export async function assertWritableFile(file: string, home: string): Promise<vo
  * The real path of a destination folder, which may not exist yet: the nearest existing ancestor
  * is resolved through symlinks first, then the policy is applied to the result.
  */
-export async function resolveFolder(folder: string, home: string): Promise<string> {
+export async function resolveFolder(
+  folder: string,
+  home: string,
+  extra: readonly string[] = [],
+): Promise<string> {
   const expanded = folder === "~" || folder.startsWith("~/") ? home + folder.slice(1) : folder;
   if (!path.isAbsolute(expanded)) throw denied("path is not absolute");
   let existing = path.resolve(expanded);
@@ -77,13 +109,18 @@ export async function resolveFolder(folder: string, home: string): Promise<strin
   const real = await realpath(existing).catch(() => null);
   if (real === null) throw denied("the folder is a broken link or not readable");
   const target = path.join(real, ...missing);
-  await assertWritableFolder(target, home);
+  await assertWritableFolder(target, home, extra);
   return target;
 }
 
 /** Create the folder if needed and make sure it is still the real, allowed one. */
-export async function prepareFolder(folder: string, home: string): Promise<void> {
-  if ((await resolveFolder(folder, home)) !== folder) throw denied("the folder is now a link");
+export async function prepareFolder(
+  folder: string,
+  home: string,
+  extra: readonly string[] = [],
+): Promise<void> {
+  if ((await resolveFolder(folder, home, extra)) !== folder)
+    throw denied("the folder is now a link");
   try {
     await mkdir(folder, { recursive: true });
   } catch (error) {

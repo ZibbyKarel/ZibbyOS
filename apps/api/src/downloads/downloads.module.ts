@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ApprovalsModule } from "../approvals/approvals.module";
+import { MemoryModule } from "../memory/memory.module";
 import { dataDir } from "../shared/data-dir";
 import { DOWNLOAD_CREDENTIALS_DIR, DownloadAccountStore } from "./accounts/download-account.store";
 import { DownloadAccountsController } from "./accounts/download-accounts.controller";
@@ -29,7 +30,7 @@ export function resolveDownloadCredentialsDir(): string {
 }
 
 @Module({
-  imports: [ApprovalsModule],
+  imports: [ApprovalsModule, MemoryModule],
   controllers: [DownloadsController, DownloadAccountsController],
   providers: [
     { provide: DOWNLOADS_STATE_DIR, useFactory: () => dataDir("downloads") },

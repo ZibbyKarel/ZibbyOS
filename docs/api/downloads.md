@@ -98,7 +98,7 @@ running transfers finish, and the queue continues after the resume.
   sanitised (separators, control and bidi characters, leading dots, length) in linear time: a name of any size costs
   milliseconds. The folder must pass
   `fileDenial`, the file panel's policy: under home, nothing hidden, no `~/Library`, no ZibbyOS data or recipes, no
-  secret-looking name. The file must pass it too, except for the words "secret", "token" and "credential": a new file
+  secret-looking name, and nothing in the Obsidian vault (mozek) or the root of a connected knowledge base. The file must pass it too, except for the words "secret", "token" and "credential": a new file
   from outside cannot leak anything. Key files (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_*`) stay refused.
 
 ## Accounts
