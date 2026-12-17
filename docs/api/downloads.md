@@ -94,7 +94,9 @@ running transfers finish, and the queue continues after the resume.
 - Data goes to `<name>.part`, then the file gets its final name. An existing file is never replaced: the new one is
   saved as `name (1).ext`.
 - Needs the remaining size of all running transfers plus 256 MB free.
-- Remote names are sanitised (separators, control and bidi characters, leading dots, length). The folder must pass
+- Remote names are capped at 255 UTF-8 bytes (extension kept) as soon as a provider answers (`remote-name.ts`), then
+  sanitised (separators, control and bidi characters, leading dots, length) in linear time: a name of any size costs
+  milliseconds. The folder must pass
   `fileDenial`, the file panel's policy: under home, nothing hidden, no `~/Library`, no ZibbyOS data or recipes, no
   secret-looking name. The file must pass it too, except for the words "secret", "token" and "credential": a new file
   from outside cannot leak anything. Key files (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_*`) stay refused.

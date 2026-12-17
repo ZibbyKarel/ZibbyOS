@@ -486,6 +486,10 @@ service sign-in in system Chrome and the list re-polls. See `docs/api/connected-
   form, so a `download-batch` is never decided with a bare yes. Provider names and limits come from
   `GET /api/downloads/providers`. Live updates: the `downloads` SSE scope. API:
   `docs/api/downloads.md`.
+- **Decided elsewhere.** `DownloadBatchApproval` keys the form by the approval id, so switching approvals
+  in the sheet never carries a selection or folder over. A chat card for one batch that sees its
+  proposal settle (expired, rejected, approved elsewhere) keeps a short note
+  (`downloads.proposal.settledBy.*`) above the file rows instead of just losing the form.
 - **Accounts.** `DownloadAccountsPanel` (Settings → Runtime) sets, tests and removes a provider
   account. No SSE, so the status is polled; the password lives only in the form field and in the one
   request. Pause warns about starting over unless the account's `resume` is `verified`.
