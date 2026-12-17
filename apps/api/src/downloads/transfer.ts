@@ -198,10 +198,17 @@ async function claimPart(o: TransferOptions): Promise<{ handle: FileHandle; part
     if (!handle) continue;
     // The folder may have been swapped for a link since the check.
     if ((await realpath(partPath).catch(() => null)) === partPath) return { handle, partPath };
+    await removeIfSame(partPath, handle);
     await handle.close();
     throw new DownloadError("destination-denied", "the folder is a link", false);
   }
   throw new DownloadError("write-failed", "no free file name found", false);
+}
+
+/** Delete `file` only if it is still the very file `handle` created (never a stranger's). */
+async function removeIfSame(file: string, handle: FileHandle): Promise<void> {
+  const [ours, now] = await Promise.all([handle.stat(), lstat(file).catch(() => null)]);
+  if (now?.ino === ours.ino && now.dev === ours.dev) await rm(file, { force: true });
 }
 
 async function receive(
@@ -236,6 +243,13 @@ async function publish(partPath: string, o: TransferOptions): Promise<string> {
       throw error;
     });
     if (!placeholder) continue;
+    // The folder may have been swapped for a link since the check above: then the name was taken
+    // in the wrong place, and the part must not follow it.
+    if ((await realpath(o.folder).catch(() => null)) !== o.folder) {
+      await removeIfSame(target, placeholder).catch(() => undefined);
+      await placeholder.close();
+      throw new DownloadError("destination-denied", "the folder is a link", false);
+    }
     await placeholder.close();
     try {
       await rename(partPath, target);

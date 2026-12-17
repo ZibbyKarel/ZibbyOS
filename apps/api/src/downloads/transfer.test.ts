@@ -1,4 +1,14 @@
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -6,6 +16,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DownloadHttp, TransportResponse } from "./download-http";
 import { QUARANTINE_ATTRIBUTE, quarantineFile, quarantineValue } from "./quarantine";
 import { type TransferOptions, transfer } from "./transfer";
+
+/** Lets a test act right after the final name was taken, or make the rename fail. */
+const hooks = vi.hoisted(() => ({
+  afterPlaceholder: undefined as (() => Promise<void>) | undefined,
+  rename: undefined as ((from: string, to: string) => Promise<void>) | undefined,
+}));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const real = await importOriginal<typeof import("node:fs/promises")>();
+  return {
+    ...real,
+    open: async (...args: Parameters<typeof real.open>) => {
+      const handle = await real.open(...args);
+      if (args[1] === "wx" && !String(args[0]).endsWith(".part")) await hooks.afterPlaceholder?.();
+      return handle;
+    },
+    rename: (from: string, to: string) =>
+      hooks.rename ? hooks.rename(from, to) : real.rename(from, to),
+  };
+});
 
 const BODY = Buffer.from("0123456789abcdefghij");
 
@@ -20,7 +49,17 @@ describe("transfer", () => {
     folder = path.join(home, "Downloads");
     await mkdir(folder, { recursive: true });
   });
-  afterEach(() => rm(root, { recursive: true, force: true }));
+  afterEach(async () => {
+    hooks.afterPlaceholder = undefined;
+    hooks.rename = undefined;
+    await rm(root, { recursive: true, force: true });
+  });
+
+  /** The download folder is replaced by a link to `outside`; the real folder moves aside. */
+  async function swapForLink(outside: string): Promise<void> {
+    await rename(folder, `${folder}-real`);
+    await symlink(outside, folder);
+  }
 
   const reply = (
     status: number,
@@ -88,6 +127,56 @@ describe("transfer", () => {
     });
     const result = await transfer(o);
     expect(await readFile(result.path)).toEqual(BODY);
+  });
+
+  describe("a folder swapped for a link", () => {
+    it("is refused before the part is created, leaving nothing in the link target", async () => {
+      const outside = path.join(root, "outside");
+      await mkdir(outside);
+      const { o } = options(async () => {
+        await swapForLink(outside);
+        return reply(200, BODY);
+      });
+      await expect(transfer(o)).rejects.toMatchObject({ reason: "destination-denied" });
+      expect(await readdir(outside)).toEqual([]);
+    });
+
+    it("is refused at the end, before anything is published", async () => {
+      const { o } = options(() =>
+        reply(200, BODY, {}, async () => {
+          // The link points at the very folder that holds the part: only its path is wrong.
+          await rename(folder, `${folder}-real`);
+          await symlink(`${folder}-real`, folder);
+        }),
+      );
+      await expect(transfer(o)).rejects.toMatchObject({ reason: "destination-denied" });
+      expect(await readdir(`${folder}-real`)).toEqual(["file.bin.part"]);
+    });
+
+    it("is caught right after the final name was taken: nothing is moved, a stranger's file stays", async () => {
+      const outside = path.join(root, "outside");
+      await mkdir(outside);
+      await writeFile(path.join(outside, "file.bin"), "not ours");
+      hooks.afterPlaceholder = async () => {
+        hooks.afterPlaceholder = undefined;
+        await swapForLink(outside);
+      };
+      const { o } = options(() => reply(200, BODY));
+      await expect(transfer(o)).rejects.toMatchObject({ reason: "destination-denied" });
+      expect(await readdir(outside)).toEqual(["file.bin"]);
+      expect(await readFile(path.join(outside, "file.bin"), "utf8")).toBe("not ours");
+    });
+  });
+
+  describe("a failed rename", () => {
+    it("takes the final name back and keeps the part", async () => {
+      hooks.rename = async () => {
+        throw Object.assign(new Error("no"), { code: "EACCES" });
+      };
+      const { o } = options(() => reply(200, BODY));
+      await expect(transfer(o)).rejects.toMatchObject({ reason: "write-failed" });
+      expect(await readdir(folder)).toEqual(["file.bin.part"]);
+    });
   });
 
   describe("quarantine attribute", () => {

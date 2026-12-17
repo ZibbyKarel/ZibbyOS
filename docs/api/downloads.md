@@ -112,7 +112,9 @@ running transfers finish, and the queue continues after the resume.
   refused in the socket's DNS lookup. Redirects are never followed.
 - The reply must be a 200 (206 for a resumed part) whose `Content-Length` matches the size the provider announced. The
   size of the written file is checked again.
-- Data goes to `<name>.part`, then the file gets its final name. An existing file is never replaced: the new one is
+- Data goes to `<name>.part`, then the file gets its final name. The folder's real path is checked again after the part
+  was created and after the final name was taken; a swapped-in link fails the item (`destination-denied`), and what was
+  just created is removed only if it is still the very file this transfer created. An existing file is never replaced: the new one is
   saved as `name (1).ext`.
 - On macOS the finished file gets `com.apple.quarantine` (`0081;<hex time>;ZibbyOS;`, `quarantine.ts`), as from a
   browser, so Gatekeeper asks before a downloaded app, script or installer runs. A failure to set it is logged and does
