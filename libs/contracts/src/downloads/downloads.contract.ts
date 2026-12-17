@@ -38,7 +38,7 @@ export const downloadsContract = c.router(
       responses: { 200: z.array(DownloadProviderInfoSchema) },
       summary: "List download providers",
     },
-    search: {
+    searchFiles: {
       method: "GET",
       path: "/downloads/search",
       query: z.object({

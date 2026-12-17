@@ -38,7 +38,7 @@ export class DownloadsController {
     const { downloads } = this;
     return tsRestHandler(downloadsContract, {
       listProviders: async () => ({ status: 200, body: downloads.listProviders() }),
-      search: async ({ query }) => {
+      searchFiles: async ({ query }) => {
         try {
           return { status: 200, body: await downloads.search(query.provider, query.q) };
         } catch (error) {
