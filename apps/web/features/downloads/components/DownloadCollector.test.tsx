@@ -50,6 +50,14 @@ beforeEach(() => {
 });
 
 describe("DownloadCollector", () => {
+  it("marks each link with its provider's bundled icon, decoratively", () => {
+    api.entries = [entry("a")];
+    render(<DownloadCollector />);
+    const row = screen.getByTestId(`${Id.Entry}-a`);
+    expect(row.querySelector("img")).toHaveAttribute("src", "/providers/webshare.png");
+    expect(row.querySelector("img")).toHaveAttribute("alt", "");
+  });
+
   it("is absent while it is empty and the watch is off", () => {
     render(<DownloadCollector />);
     expect(screen.queryByTestId(Id.Root)).not.toBeInTheDocument();
@@ -68,7 +76,10 @@ describe("DownloadCollector", () => {
     const row = screen.getByTestId(`${Id.Entry}-a`);
     expect(row).toHaveTextContent("https://webshare.cz/file/a/film.mkv");
     expect(row).toHaveTextContent("Webshare.cz");
-    expect(document.querySelector("img")).toBeNull();
+    // Only the bundled provider icons are images; the link's own `<img>` text stays text.
+    for (const img of document.querySelectorAll("img")) {
+      expect(img.getAttribute("src")).toBe("/providers/webshare.png");
+    }
   });
 
   it("adds the selected links to downloads through the create flow, with the chosen folder", async () => {

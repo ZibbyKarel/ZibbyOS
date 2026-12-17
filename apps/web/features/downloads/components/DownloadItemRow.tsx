@@ -30,6 +30,7 @@ import {
   useRetryDownloadMutation,
 } from "../mutations";
 import { useDownloadAccountsQuery } from "../queries";
+import { ProviderIcon } from "./ProviderIcon";
 
 export enum DownloadItemRowTestId {
   Root = "download-item",
@@ -166,15 +167,18 @@ export function DownloadItemRow({
               <Typography wrapAnywhere size="sm" type="note" weight="medium">
                 {item.name}
               </Typography>
-              <Typography
-                wrapAnywhere
-                data-testid={DownloadItemRowTestId.Status}
-                size="xs"
-                type="note"
-                variant="tertiary"
-              >
-                {meta.join(" · ")}
-              </Typography>
+              <Stack align="center" direction="row" gap="75">
+                <ProviderIcon providerId={item.providerId} />
+                <Typography
+                  wrapAnywhere
+                  data-testid={DownloadItemRowTestId.Status}
+                  size="xs"
+                  type="note"
+                  variant="tertiary"
+                >
+                  {meta.join(" · ")}
+                </Typography>
+              </Stack>
               {detail ? (
                 <Typography
                   wrapAnywhere

@@ -17,6 +17,7 @@ import { isOperatorTokenError } from "../../../state/operatorToken";
 import { formatBytes, totalSize } from "../downloads";
 import { useApproveDownloadBatchMutation, useRejectDownloadBatchMutation } from "../mutations";
 import { invalidateDownloads } from "../mutations/invalidateDownloads";
+import { ProviderIcon } from "./ProviderIcon";
 
 export enum DownloadProposalFormTestId {
   Root = "download-proposal",
@@ -148,9 +149,12 @@ export function DownloadProposalForm({
                     >
                       {item.name}
                     </Typography>
-                    <Typography size="xs" type="note" variant="tertiary">
-                      {meta.join(" · ")}
-                    </Typography>
+                    <Stack align="center" direction="row" gap="75">
+                      <ProviderIcon providerId={item.providerId} />
+                      <Typography size="xs" type="note" variant="tertiary">
+                        {meta.join(" · ")}
+                      </Typography>
+                    </Stack>
                   </Stack>
                 </Container>
               </Stack>

@@ -24,6 +24,7 @@ import {
   useRemoveCollectorEntriesMutation,
 } from "../mutations";
 import { useDownloadCollectorQuery, useDownloadProvidersQuery } from "../queries";
+import { ProviderIcon } from "./ProviderIcon";
 
 export enum DownloadCollectorTestId {
   Root = "download-collector",
@@ -170,9 +171,12 @@ export function DownloadCollector() {
                             <Typography wrapAnywhere size="sm" type="note">
                               {entry.url}
                             </Typography>
-                            <Typography size="sm" type="note" variant="tertiary">
-                              {`${provider?.name ?? entry.providerId} · ${t("capturedAt", { time: when })}`}
-                            </Typography>
+                            <Stack align="center" direction="row" gap="75">
+                              <ProviderIcon providerId={entry.providerId} />
+                              <Typography size="sm" type="note" variant="tertiary">
+                                {`${provider?.name ?? entry.providerId} · ${t("capturedAt", { time: when })}`}
+                              </Typography>
+                            </Stack>
                           </Stack>
                         </Container>
                       </Stack>
