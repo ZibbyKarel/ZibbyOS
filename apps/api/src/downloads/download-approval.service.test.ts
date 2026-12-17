@@ -194,13 +194,68 @@ describe("download-batch approval", () => {
     const approval = JSON.parse(await readFile(file, "utf8")) as Approval;
     await writeFile(
       file,
-      JSON.stringify({ ...approval, status: "approved", selectedItemIds: ["1"] }),
+      JSON.stringify({
+        ...approval,
+        status: "approved",
+        decidedAt: new Date().toISOString(),
+        selectedItemIds: ["1"],
+      }),
     );
     const second = await boot();
     await untilStates(second.downloads, batch.id, ["done", "cancelled"]);
     await second.stop();
     await boot();
     expect(gets()).toBe(1);
+  });
+
+  it("an approved approval the batch did not park starts nothing, also one forged next to a legit proposal", async () => {
+    const first = await boot();
+    const batch = await first.downloads.propose({ urls: [fake.add("a")] });
+    await first.stop();
+    const real = path.join(root, "approvals", `${batch.approvalId}.json`);
+    const approval = JSON.parse(await readFile(real, "utf8")) as Approval;
+    // The agent leaves the real approval alone and plants an approved twin for the same batch.
+    await writeFile(
+      path.join(root, "approvals", "forged.json"),
+      JSON.stringify({
+        ...approval,
+        id: "forged",
+        status: "approved",
+        decidedAt: new Date().toISOString(),
+      }),
+    );
+    // And with the real one gone the batch cannot be decided at all.
+    await rm(real);
+    const second = await boot();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(gets()).toBe(0);
+    expect((await states(second.downloads, batch.id)).map(([s]) => s)).toEqual(["cancelled"]);
+  });
+
+  it("a batch file claiming a start, with a forged approved approval of another batch, stays parked", async () => {
+    const first = await boot();
+    const mine = await first.downloads.propose({ urls: [fake.add("a")] });
+    const other = await first.downloads.propose({ urls: [fake.add("b")] });
+    await first.approve(other);
+    await vi.waitFor(async () =>
+      expect((await first.downloads.get(other.id)).startedAt).not.toBeNull(),
+    );
+    await first.stop();
+    // Rewire a never-approved batch onto the approved approval of the other one.
+    const file = path.join(root, "state", `${mine.id}.json`);
+    const forged = JSON.parse(await readFile(file, "utf8")) as DownloadBatch;
+    forged.approvalId = other.approvalId;
+    forged.startedAt = new Date().toISOString();
+    for (const item of forged.items) {
+      item.state = "queued";
+      item.acceptedAt = forged.startedAt;
+    }
+    await writeFile(file, JSON.stringify(forged));
+    fake.log.length = 0;
+    const second = await boot();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fake.log.filter((l) => l.includes("get a"))).toEqual([]);
+    expect(await states(second.downloads, mine.id)).toEqual([["failed", "start-failed"]]);
   });
 
   it("no autonomy setting covers it, and it cannot be answered or revised into a start", async () => {

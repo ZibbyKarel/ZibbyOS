@@ -50,6 +50,17 @@ carries `approvalId` and `expiresAt`). `DownloadApprovalService` is its runner a
 - A crash between the decision and its effect is finished at the next boot.
 - No autonomy level covers the kind, and it can be neither answered nor revised.
 
+**State files are claims, not facts.** The batch files and the approvals are plain JSON, and a run agent could try to
+write them. Three layers: the agent sandbox makes `<data>/downloads` and the approvals dir read-only to agents
+(`agentReadOnlyDirs()`, macOS; see `docs/api/runner.md`); at boot every batch is checked again
+(`DownloadsService.revalidate`): the stored folder must pass the destination policy, an item with `acceptedAt` needs an
+approved `download-batch` approval whose id is the batch's `approvalId` and whose `runId` is the batch, and every item's
+name must survive `sanitizeFileName`, its link must belong to its provider and its `.part` and finished file must lie in
+the batch folder. What fails is stored as `failed` without `acceptedAt` and never runs. An approved approval that is not
+the one the batch parked closes the batch with `start-failed`. Not covered: without the sandbox (non-macOS or
+`ZIBBY_AGENT_SANDBOX=0`) a process that writes both a batch and a matching approval file still passes, because the
+approval files carry no signature.
+
 The size is checked again when an item runs: a file that changed since the proposal fails with `file-changed`.
 
 ## Agent tools

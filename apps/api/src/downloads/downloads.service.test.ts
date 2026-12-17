@@ -177,6 +177,110 @@ describe("DownloadsService", () => {
   const onDisk = async (id: string) =>
     JSON.parse(await readFile(path.join(root, "state", `${id}.json`), "utf8")) as DownloadBatch;
 
+  describe("state files written by someone else", () => {
+    /** A legitimately started batch, stored, then edited on disk while ZIBBY is down. */
+    async function started(): Promise<string> {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a")]);
+      await untilStates(service, id, ["done"]);
+      await service.onModuleDestroy();
+      return id;
+    }
+    const rewrite = async (id: string, edit: (batch: DownloadBatch) => void) => {
+      const batch = await onDisk(id);
+      edit(batch);
+      await writeFile(path.join(root, "state", `${id}.json`), JSON.stringify(batch));
+    };
+    const queuedBy = (item: DownloadItem) => {
+      item.state = "queued";
+      item.path = null;
+      item.finishedAt = null;
+    };
+
+    it("starts nothing for a batch whose approval is missing, pending or of another batch", async () => {
+      for (const tamper of [
+        (approvals: Map<string, Record<string, unknown>>) => approvals.clear(),
+        (approvals: Map<string, Record<string, unknown>>) =>
+          approvals.forEach((a) => (a.status = "pending")),
+        (approvals: Map<string, Record<string, unknown>>) =>
+          approvals.forEach((a) => (a.runId = "dl_other")),
+        (approvals: Map<string, Record<string, unknown>>) =>
+          approvals.forEach((a) => (a.kind = "machine")),
+        (approvals: Map<string, Record<string, unknown>>) =>
+          approvals.forEach((a) => delete a.decidedAt),
+      ]) {
+        const id = await started();
+        await rewrite(id, (batch) => batch.items.forEach(queuedBy));
+        fake.log.length = 0;
+        tamper(approvalsById);
+        const again = await boot();
+        await settle();
+        const item = await first(again.service, id);
+        expect(item.state).toBe("failed");
+        expect(item.acceptedAt).toBeNull();
+        await expect(again.service.retryItem(id, item.id)).rejects.toThrow(/Not possible/);
+        expect(fake.log).toEqual([]);
+        await again.service.onModuleDestroy();
+        approvalsById.clear();
+      }
+    });
+
+    it("starts nothing for a batch that claims an approval it never had", async () => {
+      const id = await started();
+      await rewrite(id, (batch) => {
+        batch.approvalId = null;
+        batch.items.forEach(queuedBy);
+      });
+      fake.log.length = 0;
+      const again = await boot();
+      await settle();
+      expect((await first(again.service, id)).state).toBe("failed");
+      expect(fake.log).toEqual([]);
+    });
+
+    it("still continues a genuinely approved batch after a restart", async () => {
+      const id = await started();
+      await rewrite(id, (batch) => batch.items.forEach(queuedBy));
+      const again = await boot();
+      await untilStates(again.service, id, ["done"]);
+    });
+
+    it("refuses items whose name, link or files do not fit the batch", async () => {
+      const forgeries: [string, (item: DownloadItem, batch: DownloadBatch) => void][] = [
+        ["name", (item) => (item.name = "../../.zshrc")],
+        ["link", (item) => (item.url = "https://evil.example/a")],
+        ["part", (item) => (item.partPath = path.join(home, ".ssh", "authorized_keys.part"))],
+        ["file", (item) => (item.path = path.join(home, ".ssh", "authorized_keys"))],
+      ];
+      for (const [label, change] of forgeries) {
+        const id = await started();
+        await rewrite(id, (batch) => {
+          const item = batch.items[0] as DownloadItem;
+          queuedBy(item);
+          change(item, batch);
+        });
+        fake.log.length = 0;
+        const again = await boot();
+        await settle();
+        expect((await first(again.service, id)).state, label).toBe("failed");
+        expect(fake.log, label).toEqual([]);
+        await again.service.onModuleDestroy();
+      }
+    });
+
+    it("refuses a stored folder that is not allowed", async () => {
+      const id = await started();
+      await rewrite(id, (batch) => {
+        batch.destination = path.join(home, ".ssh");
+        batch.items.forEach(queuedBy);
+      });
+      const again = await boot();
+      await settle();
+      const item = await first(again.service, id);
+      expect([item.state, item.error?.reason]).toEqual(["failed", "destination-denied"]);
+    });
+  });
+
   describe("destinations", () => {
     it("refuses the root of a connected knowledge base, also below it", async () => {
       const kbs = { list: async () => [{ path: path.join(home, "team-kb") }] } as KbRegistryService;

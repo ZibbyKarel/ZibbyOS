@@ -54,17 +54,32 @@ export function agentSecretDirs(): string[] {
 }
 
 /**
- * Everything allowed except reading or writing the secret directories — an OS-level denial.
+ * Directories whose files ZIBBY itself trusts at boot, so a sandboxed agent may read but never
+ * write them: the download state (a batch file with `acceptedAt` starts a transfer) and the
+ * approvals (an approved `download-batch` starts one too). Agents reach both only through the
+ * API, never by file.
+ */
+export function agentReadOnlyDirs(): string[] {
+  const dirs = [dataDir("downloads"), process.env.APPROVALS_DIR ?? dataDir("approvals")];
+  return [...new Set(dirs.flatMap(withRealPath))];
+}
+
+/**
+ * Everything allowed except reading or writing the secret directories — an OS-level denial —
+ * and writing the `readOnly` ones.
  * `readable` files (a turn's own `--mcp-config`, which the CLI must read) are carved back out,
  * read-only: the later rule wins.
  */
 export function agentSandboxProfile(
   dirs: string[] = agentSecretDirs(),
   readable: string[] = [],
+  readOnly: string[] = agentReadOnlyDirs(),
 ): string {
   const quote = (kind: string, ps: string[]) =>
     ps.map((p) => `(${kind} ${JSON.stringify(p)})`).join(" ");
-  const deny = `(deny file-read* file-write* ${quote("subpath", dirs)})`;
+  const deny =
+    (dirs.length ? `(deny file-read* file-write* ${quote("subpath", dirs)})` : "") +
+    (readOnly.length ? `(deny file-write* ${quote("subpath", readOnly)})` : "");
   const files = [...new Set(readable.filter(Boolean).flatMap(withRealPath))];
   if (!files.length) return `(version 1)(allow default)${deny}`;
   // A runtime's realpath lstat()s every parent, so the file's own dir gets its metadata

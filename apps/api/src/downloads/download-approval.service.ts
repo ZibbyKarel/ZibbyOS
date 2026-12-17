@@ -82,7 +82,14 @@ export class DownloadApprovalService
 
   private async reconcile(batch: DownloadBatch, approval: Approval | undefined): Promise<void> {
     if (!approval) return this.downloads.requestApproval(batch.id);
-    if (approval.status === "approved") return this.resume(batch.id, approval);
+    if (approval.status === "approved") {
+      // The batch parked this very approval; one that merely names the batch decides nothing.
+      if (batch.approvalId !== approval.id) {
+        this.logger.warn(`Approved approval ${approval.id} is not the one of batch ${batch.id}`);
+        return this.close(batch.id, "start-failed", "the approval does not belong to this batch");
+      }
+      return this.resume(batch.id, approval);
+    }
     if (approval.status !== "pending") return this.cancel(batch.id, approval.reason);
     if (batch.approvalId !== approval.id) this.downloads.linkApproval(batch, approval);
   }

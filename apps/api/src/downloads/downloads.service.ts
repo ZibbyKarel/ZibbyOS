@@ -158,7 +158,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     await this.accounts?.load();
     for (const batch of await this.store.readAll()) {
       this.batches.set(batch.id, batch);
-      let changed = false;
+      // A state file is only a claim: nothing in it is trusted before it is checked again.
+      let changed = await this.revalidate(batch);
       for (const item of batch.items) changed = (await this.recover(item)) || changed;
       if (changed) this.save(batch);
     }
@@ -463,6 +464,93 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       await removePart(partPath).catch((error: unknown) =>
         this.logger.warn(`Could not remove a partial download: ${String(error)}`),
       );
+  }
+
+  /**
+   * Check a batch read from disk as if it came from a stranger (a run agent may have written the
+   * file): acceptance needs an approved `download-batch` approval of this very batch, and every
+   * item must still be one the proposal could have produced. What fails is parked as `failed`
+   * and never accepted. Returns whether anything changed.
+   */
+  private async revalidate(batch: DownloadBatch): Promise<boolean> {
+    const now = iso(Date.now());
+    let changed = false;
+    const reject = (item: DownloadItem, reason: DownloadReason, message: string) => {
+      const keep = FINISHED.has(item.state) && item.state !== "done";
+      this.set(item, {
+        state: keep ? item.state : "failed",
+        acceptedAt: null,
+        wait: null,
+        bytesPerSec: null,
+        error: { reason, message },
+        finishedAt: item.finishedAt ?? now,
+      });
+      changed = true;
+    };
+    const refuseAll = (reason: DownloadReason, message: string) => {
+      for (const item of batch.items)
+        if (item.acceptedAt !== null || !FINISHED.has(item.state)) reject(item, reason, message);
+    };
+
+    const denied = await this.deniedRoots();
+    const destination = await resolveFolder(batch.destination, this.options.home, denied).catch(
+      () => null,
+    );
+    if (destination !== batch.destination) {
+      this.logger.warn(`Download batch ${batch.id}: the stored folder is not allowed`);
+      refuseAll("destination-denied", "the stored folder is not an allowed one");
+      return changed;
+    }
+    if (batch.items.some((i) => i.acceptedAt !== null) && !(await this.approvedBatch(batch))) {
+      this.logger.warn(`Download batch ${batch.id} claims a start no approval backs, parked`);
+      refuseAll("start-failed", "no approved approval of this batch was found");
+      return changed;
+    }
+    for (const item of batch.items) {
+      const problem = this.itemProblem(batch, item);
+      if (problem === null) continue;
+      this.logger.warn(`Download batch ${batch.id}, item ${item.id}: ${problem}`);
+      reject(item, "start-failed", problem);
+    }
+    return changed;
+  }
+
+  /** Why a stored item cannot be one this service wrote, or `null`. */
+  private itemProblem(batch: DownloadBatch, item: DownloadItem): string | null {
+    if (item.name !== sanitizeFileName(item.name)) return "the stored file name is not a safe one";
+    const provider = this.provider(item.providerId);
+    if (provider) {
+      let matches = false;
+      try {
+        matches = provider.matches(new URL(item.url));
+      } catch {
+        // not a URL
+      }
+      if (!matches) return "the stored link does not belong to its provider";
+    }
+    const { partPath, path: finished } = item;
+    if (
+      partPath !== null &&
+      (path.dirname(partPath) !== batch.destination || !partPath.endsWith(".part"))
+    )
+      return "the partial file lies outside the folder";
+    if (finished !== null && path.dirname(finished) !== batch.destination)
+      return "the finished file lies outside the folder";
+    return null;
+  }
+
+  /** Whether the batch's own approval exists, is of this batch and was approved. */
+  private async approvedBatch(batch: DownloadBatch): Promise<boolean> {
+    if (batch.approvalId === null) return false;
+    const approval = await this.approvals.get(batch.approvalId).catch(() => null);
+    return (
+      approval !== null &&
+      approval.id === batch.approvalId &&
+      approval.kind === "download-batch" &&
+      approval.runId === batch.id &&
+      approval.status === "approved" &&
+      approval.decidedAt !== undefined
+    );
   }
 
   /** Bring an item read from disk back to a state that is true after a restart. */
