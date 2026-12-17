@@ -62,6 +62,11 @@ export interface DownloadProvider {
   readonly id: string;
   readonly name: string;
   readonly capabilities: ProviderCapabilities;
+  /**
+   * Host names the provider's links live on (lower case, no scheme). Only the desktop's clipboard
+   * watch reads this, to forward no link of another site; `matches` stays the authority.
+   */
+  readonly linkHosts: readonly string[];
   matches(url: URL): boolean;
   probe(url: string, signal?: AbortSignal): Promise<ProbeResult>;
   /** A fresh transfer link; called once per attempt. */

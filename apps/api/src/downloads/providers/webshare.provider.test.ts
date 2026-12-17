@@ -28,6 +28,13 @@ describe("WebshareProvider", () => {
       expect(ident(url), url).toBeNull();
   });
 
+  it("declares the hosts its links live on, and matches nothing else", () => {
+    expect(provider.linkHosts).toEqual(["webshare.cz", "www.webshare.cz"]);
+    for (const host of provider.linkHosts)
+      expect(provider.matches(new URL(`https://${host}/file/Ab12Cd/x`))).toBe(true);
+    expect(provider.matches(new URL("https://evil.example/file/Ab12Cd/x"))).toBe(false);
+  });
+
   it("probes name and size", async () => {
     const url = fake.add("ok1", { name: "A & B.mkv", body: Buffer.alloc(10) });
     expect(await provider.probe(url)).toEqual({ kind: "file", name: "A & B.mkv", size: 10 });

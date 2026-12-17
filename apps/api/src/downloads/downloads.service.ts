@@ -263,6 +263,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       id: p.id,
       name: p.name,
       canSearch: p.search !== undefined,
+      linkHosts: [...p.linkHosts],
       ...p.capabilities.anonymous,
     }));
   }

@@ -284,6 +284,12 @@ export const SystemConfigSchema = z
     /** Folder a download batch is saved to unless it names its own. `~/` = the home folder. */
     defaultDownloadDir: DownloadDirSchema.default("~/Downloads"),
     /**
+     * The desktop app watches the clipboard and puts links of supported download services into the
+     * link collector. Off by default; the operator's alone (changing it needs the operator token, and
+     * the self-API denies it). Only the desktop reads the clipboard, and only links leave it.
+     */
+    downloadClipboardWatch: z.boolean().default(false),
+    /**
      * Roadmap gate-poll heartbeat (ms, 125h) — each tick drives, for every project
      * with a roadmap, `RoadmapGateService.reconcileRunning`/`reconcileAwaitingMerge`
      * (the poll half of the two release signals — a PR merged directly on GitHub

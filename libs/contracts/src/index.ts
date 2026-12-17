@@ -97,6 +97,7 @@ export * from "./connected-services/connected-services.contract";
 export * from "./downloads/download.schema";
 export * from "./downloads/downloads.contract";
 export * from "./downloads/download-accounts.contract";
+export * from "./downloads/download-collector.contract";
 export * from "./pins/pin.schema";
 export * from "./pins/pins.contract";
 export * from "./quick-actions/quick-action.schema";

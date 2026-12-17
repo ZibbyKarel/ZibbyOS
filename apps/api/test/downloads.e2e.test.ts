@@ -105,8 +105,29 @@ describe("Downloads API (e2e)", () => {
     const http = request(app.getHttpServer());
     const providers = await http.get("/api/downloads/providers").expect(200);
     expect(providers.body).toEqual([
-      { id: "webshare", name: "Webshare", canSearch: true, maxParallel: 2, resumable: false },
-      { id: "fastshare", name: "FastShare", canSearch: true, maxParallel: 1, resumable: false },
+      {
+        id: "webshare",
+        name: "Webshare",
+        canSearch: true,
+        maxParallel: 2,
+        resumable: false,
+        linkHosts: ["webshare.cz", "www.webshare.cz"],
+      },
+      {
+        id: "fastshare",
+        name: "FastShare",
+        canSearch: true,
+        maxParallel: 1,
+        resumable: false,
+        linkHosts: [
+          "fastshare.cloud",
+          "www.fastshare.cloud",
+          "fastshare.live",
+          "www.fastshare.live",
+          "fastshare.cz",
+          "www.fastshare.cz",
+        ],
+      },
     ]);
     fake.add("s1", { name: "needle.zip" });
     const hits = await http.get("/api/downloads/search?provider=webshare&q=needle").expect(200);

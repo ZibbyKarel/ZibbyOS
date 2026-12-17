@@ -22,12 +22,22 @@ const PEAK_HASH = "#fs-trial";
 const PEAK_WAIT_MS = 30 * 60_000;
 const SEARCH_LIMIT = 50;
 
+/** Every host a file link may carry (the old domains are rewritten to `.cloud`). */
+const FASTSHARE_HOSTS = [
+  "fastshare.cloud",
+  "www.fastshare.cloud",
+  "fastshare.live",
+  "www.fastshare.live",
+  "fastshare.cz",
+  "www.fastshare.cz",
+] as const;
+
 /** Numeric id with an optional slug, or a long hex id. */
 const FILE_PATH = /^\/(?:(\d{1,12})(?:\/[^/\s]{0,400})?|[0-9a-f]{32,128})\/?$/;
 
 /** The file page on the current domain, or null. The old domains lose or bounce the path. */
 export function fastshareFile(url: URL): { page: string; id: string | null } | null {
-  if (url.protocol !== "https:" || !/^(www\.)?fastshare\.(cloud|live|cz)$/.test(url.hostname))
+  if (url.protocol !== "https:" || !(FASTSHARE_HOSTS as readonly string[]).includes(url.hostname))
     return null;
   const match = FILE_PATH.exec(url.pathname);
   return match ? { page: SITE + url.pathname, id: match[1] ?? null } : null;
@@ -60,6 +70,7 @@ export function parseRoundedSize(text: string): number | null {
  */
 export class FastshareProvider implements DownloadProvider {
   readonly id = "fastshare";
+  readonly linkHosts = FASTSHARE_HOSTS;
   readonly name = "FastShare";
   readonly capabilities: ProviderCapabilities = {
     anonymous: { maxParallel: 1, resumable: false },

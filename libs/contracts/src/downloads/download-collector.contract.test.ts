@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { appContract } from "../app.contract";
+import { SystemConfigSchema } from "../system/system.schema";
+import {
+  CLIPBOARD_INGEST_HEADER,
+  CollectorEntrySchema,
+  MAX_CLIPBOARD_LINKS_PER_PASTE,
+  MAX_COLLECTOR_ENTRIES,
+  downloadCollectorContract,
+} from "./download-collector.contract";
+import { DownloadProviderInfoSchema, MAX_BATCH_ITEMS } from "./download.schema";
+
+describe("download collector contract", () => {
+  it("is mounted on the app contract under /api", () => {
+    expect(appContract.downloadCollector.listCollector.path).toBe("/api/downloads/collector");
+    expect(appContract.downloadCollector.addClipboardLinks.path).toBe(
+      "/api/downloads/collector/clipboard",
+    );
+  });
+
+  it("clipboard watch is a system-config knob that is off by default", () => {
+    expect(SystemConfigSchema.parse({}).downloadClipboardWatch).toBe(false);
+  });
+
+  it("an entry carries only the link, its provider and when it was captured", () => {
+    const entry = {
+      id: "lk_1",
+      url: "https://webshare.cz/file/abc/x",
+      providerId: "webshare",
+      capturedAt: "2026-12-17T10:00:00.000Z",
+      source: "clipboard",
+    };
+    expect(CollectorEntrySchema.parse(entry)).toEqual(entry);
+    expect(CollectorEntrySchema.safeParse({ ...entry, source: "agent" }).success).toBe(false);
+  });
+
+  it("bounds what one paste and one batch may carry", () => {
+    const { body } = downloadCollectorContract.addClipboardLinks;
+    const urls = (n: number) =>
+      Array.from({ length: n }, (_, i) => `https://webshare.cz/file/a${i}/x`);
+    expect(body.safeParse({ urls: urls(MAX_CLIPBOARD_LINKS_PER_PASTE) }).success).toBe(true);
+    expect(body.safeParse({ urls: urls(MAX_CLIPBOARD_LINKS_PER_PASTE + 1) }).success).toBe(false);
+    expect(body.safeParse({ urls: [] }).success).toBe(false);
+    const batch = downloadCollectorContract.collectorToBatch.body;
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `lk_${i}`);
+    expect(batch.safeParse({ ids: ids(MAX_BATCH_ITEMS) }).success).toBe(true);
+    expect(batch.safeParse({ ids: ids(MAX_BATCH_ITEMS + 1) }).success).toBe(false);
+    expect(MAX_COLLECTOR_ENTRIES).toBe(500);
+  });
+
+  it("names the desktop credential header and tells the desktop which hosts to forward", () => {
+    expect(CLIPBOARD_INGEST_HEADER).toBe("x-zibby-clipboard-token");
+    const info = DownloadProviderInfoSchema.parse({
+      id: "webshare",
+      name: "Webshare",
+      canSearch: true,
+      maxParallel: 2,
+      resumable: false,
+      linkHosts: ["webshare.cz"],
+    });
+    expect(info.linkHosts).toEqual(["webshare.cz"]);
+  });
+});

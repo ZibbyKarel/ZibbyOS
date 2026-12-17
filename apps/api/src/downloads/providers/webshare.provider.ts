@@ -16,6 +16,8 @@ import type {
   ResolveResult,
 } from "./provider";
 
+/** Every host a file link may carry. */
+const WEBSHARE_LINK_HOSTS = ["webshare.cz", "www.webshare.cz"] as const;
 const API_HOSTS = [/^webshare\.cz$/];
 const IDENT = /^[A-Za-z0-9]{1,64}$/;
 const TEMPORARY_WAIT_MS = 5 * 60_000;
@@ -29,7 +31,11 @@ const failed = (
 
 /** The file ident of `https://webshare.cz/file/<ident>/…` or `https://webshare.cz/#/file/<ident>/…`. */
 export function webshareIdent(url: URL): string | null {
-  if (url.protocol !== "https:" || !/^(www\.)?webshare\.cz$/.test(url.hostname)) return null;
+  if (
+    url.protocol !== "https:" ||
+    !(WEBSHARE_LINK_HOSTS as readonly string[]).includes(url.hostname)
+  )
+    return null;
   const path = url.hash.startsWith("#/") ? url.hash.slice(1) : url.pathname;
   const [, file, ident] = path.split("/");
   return file === "file" && ident !== undefined && IDENT.test(ident) ? ident : null;
@@ -60,6 +66,7 @@ function refused(code: string | undefined): AccountError {
 export class WebshareProvider implements DownloadProvider {
   readonly id = "webshare";
   readonly name = "Webshare";
+  readonly linkHosts = WEBSHARE_LINK_HOSTS;
   readonly capabilities: ProviderCapabilities = {
     anonymous: { maxParallel: 2, resumable: false },
     // Not measured: a free account gets the anonymous slot limit, and a resume counts only once it

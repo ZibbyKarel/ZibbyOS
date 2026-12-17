@@ -190,6 +190,11 @@ export const DownloadProviderInfoSchema = z.object({
   maxParallel: z.number().int().positive(),
   /** Whether an interrupted download can continue without an account. */
   resumable: z.boolean(),
+  /**
+   * Host names the provider's links live on. The desktop's clipboard watch forwards only links on
+   * these hosts; the provider's own matcher still decides what is collected.
+   */
+  linkHosts: z.array(z.string().min(1).max(253)).max(20),
 });
 export type DownloadProviderInfo = z.infer<typeof DownloadProviderInfoSchema>;
 

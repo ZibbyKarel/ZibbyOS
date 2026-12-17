@@ -46,6 +46,7 @@ class FastWebshare extends WebshareProvider {
 const otherProvider = (fake: FakeWebshare): DownloadProvider => ({
   id: "other",
   name: "Other",
+  linkHosts: ["other.example"],
   capabilities: {
     anonymous: { maxParallel: 5, resumable: true },
     transferHosts: [/^cdn\.other\.example$/],

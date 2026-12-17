@@ -45,6 +45,14 @@ describe("FastshareProvider", () => {
       expect(of(url), url).toBeNull();
   });
 
+  it("declares the hosts its links live on, and matches nothing else", () => {
+    const { provider: fast } = provider({});
+    expect(fast.linkHosts).toContain("fastshare.cloud");
+    for (const host of fast.linkHosts)
+      expect(fast.matches(new URL(`https://${host}/35/a`))).toBe(true);
+    expect(fast.matches(new URL("https://evil.example/35/a"))).toBe(false);
+  });
+
   it("probes the name; the size is unknown", async () => {
     expect(await provider({ body: page }).provider.probe(URL_A)).toEqual({
       kind: "file",

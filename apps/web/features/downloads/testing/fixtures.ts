@@ -48,6 +48,20 @@ export const proposal = (patch: Partial<DownloadBatch> = {}): DownloadBatch =>
   });
 
 export const PROVIDERS: DownloadProviderInfo[] = [
-  { id: "webshare", name: "Webshare.cz", canSearch: true, maxParallel: 2, resumable: false },
-  { id: "fastshare", name: "FastShare.cz", canSearch: true, maxParallel: 1, resumable: true },
+  {
+    id: "webshare",
+    name: "Webshare.cz",
+    canSearch: true,
+    maxParallel: 2,
+    resumable: false,
+    linkHosts: ["webshare.cz", "www.webshare.cz"],
+  },
+  {
+    id: "fastshare",
+    name: "FastShare.cz",
+    canSearch: true,
+    maxParallel: 1,
+    resumable: true,
+    linkHosts: ["fastshare.cloud", "www.fastshare.cloud"],
+  },
 ];
