@@ -6593,5 +6593,11 @@
       "notPrimary": "Accounts are managed by another, primary ZibbyOS instance.",
       "failed": "The action did not work."
     }
+  },
+  "activitySummary": {
+    "downloads": {
+      "started": "Started downloading {count, plural, one {# file} other {# files}}",
+      "startFailed": "The approved download could not start: {message}"
+    }
   }
 }

@@ -163,14 +163,22 @@ export class DownloadApprovalService
         destination: approval.destination,
       });
       const count = batch.items.filter((i) => i.acceptedAt !== null).length;
-      this.record(batchId, "started", `started downloading ${count} file(s)`);
+      this.record(batchId, "started", `started downloading ${count} file(s)`, "downloads.started", {
+        count,
+      });
     } catch (error) {
       const now = await this.downloads.get(batchId).catch(() => null);
       // Somebody else's start or cancel got there first: not ours to undo.
       if (!now || !isOpen(now)) return;
       const message = error instanceof Error ? error.message : String(error);
       await this.close(batchId, "start-failed", message);
-      this.record(batchId, "failed", `approved download could not start: ${message}`);
+      this.record(
+        batchId,
+        "failed",
+        `approved download could not start: ${message}`,
+        "downloads.startFailed",
+        { message },
+      );
     }
   }
 
@@ -188,10 +196,18 @@ export class DownloadApprovalService
     await this.downloads.cancelBatch(batchId, { reason, message });
   }
 
-  private record(batchId: string, status: "started" | "failed", summary: string): void {
+  private record(
+    batchId: string,
+    status: "started" | "failed",
+    summary: string,
+    summaryKey: string,
+    summaryParams: Record<string, string | number>,
+  ): void {
     void this.activity.record({
       kind: "download-batch",
       summary,
+      summaryKey,
+      summaryParams,
       refs: { runRef: batchId, action: "downloads.start", status },
     });
   }

@@ -27,6 +27,13 @@ describe("ActivityFeed", () => {
     expect(summaries).toContain("agent writer → done");
   });
 
+  it("shows the sentence the caller picks, and the English summary otherwise", () => {
+    render(<ActivityFeed items={items} summaryOf={(e) => `cs: ${e.kind}`} />);
+    expect(screen.getAllByTestId(ActivityFeedTestId.Summary)[0]).toHaveTextContent(
+      "cs: run-started",
+    );
+  });
+
   it("respects the limit", () => {
     render(<ActivityFeed items={items} limit={2} />);
     expect(screen.getAllByTestId(ActivityFeedTestId.Item)).toHaveLength(2);

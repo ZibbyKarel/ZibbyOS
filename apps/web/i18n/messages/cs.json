@@ -6593,5 +6593,11 @@
       "notPrimary": "Účty spravuje jiná, hlavní instance ZibbyOS.",
       "failed": "Akci se nepodařilo provést."
     }
+  },
+  "activitySummary": {
+    "downloads": {
+      "started": "Spuštěno stahování {count, plural, one {# souboru} few {# souborů} many {# souborů} other {# souborů}}",
+      "startFailed": "Schválené stahování se nepodařilo spustit: {message}"
+    }
   }
 }

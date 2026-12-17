@@ -18,7 +18,11 @@ export const ACTIVITY_DIR = "ACTIVITY_DIR";
 /** What an emission site supplies; id/at/trace are stamped by {@link record}. */
 export interface ActivityInput {
   kind: ActivityKind;
+  /** The English sentence; also what is shown wherever `summaryKey` has no translation. */
   summary: string;
+  /** Stable message code for the web to translate, with the values of its placeholders. */
+  summaryKey?: string;
+  summaryParams?: Record<string, string | number>;
   refs?: ActivityRefs;
 }
 
@@ -120,6 +124,8 @@ export class ActivityLogService {
         at: now.toISOString(),
         kind: input.kind,
         summary: input.summary,
+        ...(input.summaryKey ? { summaryKey: input.summaryKey } : {}),
+        ...(input.summaryKey && input.summaryParams ? { summaryParams: input.summaryParams } : {}),
         ...(snap.traceId ? { traceId: snap.traceId } : {}),
         ...(snap.runId ? { runId: snap.runId } : {}),
         refs: input.refs ?? {},

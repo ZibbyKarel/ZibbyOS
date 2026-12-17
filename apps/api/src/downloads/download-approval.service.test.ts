@@ -96,7 +96,28 @@ describe("download-batch approval", () => {
     await untilStates(downloads, batch.id, ["cancelled", "done"]);
     expect(await readdir(path.join(home, "Movies"))).toEqual(["b.bin"]);
     expect(record).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "download-batch", summary: "started downloading 1 file(s)" }),
+      expect.objectContaining({
+        kind: "download-batch",
+        summary: "started downloading 1 file(s)",
+        summaryKey: "downloads.started",
+        summaryParams: { count: 1 },
+      }),
+    );
+  });
+
+  it("records a start that failed with its code and the English reason", async () => {
+    const { downloads, approve } = await boot();
+    const batch = await downloads.propose({ urls: [fake.add("a")] });
+    vi.spyOn(downloads, "start").mockRejectedValue(new Error("boom"));
+    await approve(batch);
+    await vi.waitFor(() =>
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          summary: "approved download could not start: boom",
+          summaryKey: "downloads.startFailed",
+          summaryParams: { message: "boom" },
+        }),
+      ),
     );
   });
 

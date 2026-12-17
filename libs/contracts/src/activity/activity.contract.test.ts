@@ -17,6 +17,31 @@ describe("activityContract", () => {
   });
 });
 
+describe("ActivityEntrySchema summaryKey", () => {
+  const base = {
+    id: "a1",
+    at: "2026-12-17T08:00:00.000Z",
+    kind: "download-batch",
+    summary: "started downloading 2 file(s)",
+    refs: {},
+  };
+  it("keeps the English summary and takes an optional code with simple params", () => {
+    expect(ActivityEntrySchema.safeParse(base).success).toBe(true);
+    const keyed = { ...base, summaryKey: "downloads.started", summaryParams: { count: 2, a: "x" } };
+    expect(ActivityEntrySchema.parse(keyed)).toEqual(keyed);
+  });
+  it("refuses a code that is not a plain dotted identifier, and structured params", () => {
+    for (const summaryKey of ["", "Downloads.started", "a b", "a..b", "x".repeat(101)])
+      expect(ActivityEntrySchema.safeParse({ ...base, summaryKey }).success, summaryKey).toBe(
+        false,
+      );
+    expect(
+      ActivityEntrySchema.safeParse({ ...base, summaryKey: "a.b", summaryParams: { n: {} } })
+        .success,
+    ).toBe(false);
+  });
+});
+
 describe("ActivityRefsSchema (Law 4: closed)", () => {
   it("accepts the known refs", () => {
     expect(

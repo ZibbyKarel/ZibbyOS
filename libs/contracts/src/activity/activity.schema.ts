@@ -246,11 +246,23 @@ export type ActivityRefs = z.infer<typeof ActivityRefsSchema>;
  * AsyncLocalStorage the logger reads). Born only inside the API process — there is
  * no client write path, so the record can never be forged.
  */
+/** A stable, dotted message code (`downloads.started`); the web looks it up in its `activitySummary` catalog. */
+export const ActivitySummaryKeySchema = z
+  .string()
+  .max(100)
+  .regex(/^[a-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)*$/);
+/** Values a translated summary may interpolate. */
+export const ActivitySummaryParamsSchema = z.record(z.string(), z.union([z.string(), z.number()]));
+
 export const ActivityEntrySchema = z.object({
   id: z.string().min(1),
   at: IsoDateTimeSchema,
   kind: ActivityKindSchema,
+  /** English fallback sentence: shown whenever `summaryKey` is absent or unknown to the viewer's catalog. */
   summary: z.string(),
+  /** Optional: lets the web show `summary` in the operator's language (`summaryParams` fill its placeholders). */
+  summaryKey: ActivitySummaryKeySchema.optional(),
+  summaryParams: ActivitySummaryParamsSchema.optional(),
   traceId: z.string().optional(),
   runId: z.string().optional(),
   refs: ActivityRefsSchema,
