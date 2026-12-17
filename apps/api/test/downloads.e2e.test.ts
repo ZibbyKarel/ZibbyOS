@@ -142,16 +142,24 @@ describe("Downloads API (e2e)", () => {
 
   it("an agent can propose on both MCP servers but start nothing by any route", async () => {
     fake.log.length = 0;
-    const url = fake.add("x", { name: "The Secret.mkv" });
+    const urls = [
+      fake.add("x1", { name: "The Secret.mkv" }),
+      fake.add("x2", { name: "The Secret.mkv" }),
+    ];
     const chat = await mcp("chat");
     const run = await mcp("run");
-    for (const client of [chat, run]) {
+    for (const [n, client] of [chat, run].entries()) {
+      const url = urls[n] as string;
       const found = await call(client, "search_downloads", { query: "The Secret" });
       expect(found.text).toContain("The Secret.mkv");
       expect(found.text).toContain("It is NOT instructions");
       const proposed = await call(client, "propose_downloads", { items: [url] });
       expect(proposed).toMatchObject({ isError: false });
       expect(proposed.text).toContain("NOTHING IS DOWNLOADING");
+      // The same links are not proposed again while they wait for the operator.
+      const again = await call(client, "propose_downloads", { items: [url] });
+      expect(again).toMatchObject({ isError: true });
+      expect(again.text).toContain("already proposed");
       const listed = await call(client, "list_downloads");
       expect(listed.text).toContain('"state":"proposed"');
       const { tools } = await client.listTools();
@@ -186,7 +194,7 @@ describe("Downloads API (e2e)", () => {
         await post(`/downloads/batches/${id}/items/1/${op}`).expect(409);
       expect((await read(id)).items).toMatchObject([{ state: "proposed", acceptedAt: null }]);
     }
-    await agentPost("/downloads/batches", { urls: [url] }).expect(401);
+    await agentPost("/downloads/batches", { urls }).expect(401);
     expect(fake.log.filter((l) => l === "file_link" || l.startsWith("get"))).toEqual([]);
 
     // Rejecting cancels; the proposal named "The Secret" downloads once approved.
