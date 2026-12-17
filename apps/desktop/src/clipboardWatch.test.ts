@@ -46,6 +46,37 @@ describe("extractSupportedLinks", () => {
     ]);
   });
 
+  it("finds links inside Markdown, HTML, labels and emphasis", () => {
+    const a = WS("a");
+    const b = WS("b");
+    const c = WS("c");
+    const d = WS("d");
+    expect(extractSupportedLinks(`[film](${a}) and [other](${b}).`, HOSTS)).toEqual([a, b]);
+    expect(extractSupportedLinks(`<a href="${a}">x</a><a href='${b}'>y</a>`, HOSTS)).toEqual([
+      a,
+      b,
+    ]);
+    expect(extractSupportedLinks(`link:${a} odkaz:${b}, ${c}`, HOSTS)).toEqual([a, b, c]);
+    expect(extractSupportedLinks(`**${c}**\n\`${d}\``, HOSTS)).toEqual([c, d]);
+    expect(extractSupportedLinks(`[${a}]`, HOSTS)).toEqual([a]);
+  });
+
+  it("keeps a closing bracket that belongs to the link, drops one that does not", () => {
+    const balanced = "https://webshare.cz/file/ab/Film_(2020).mkv";
+    expect(extractSupportedLinks(`see ${balanced}`, HOSTS)).toEqual([balanced]);
+    expect(extractSupportedLinks(`(see ${balanced})`, HOSTS)).toEqual([balanced]);
+    expect(extractSupportedLinks(`[x](${balanced})`, HOSTS)).toEqual([balanced]);
+    expect(extractSupportedLinks(`${WS("a")}).`, HOSTS)).toEqual([WS("a")]);
+    expect(extractSupportedLinks(`${WS("a")}!?...`, HOSTS)).toEqual([WS("a")]);
+  });
+
+  it("does not take a host out of the middle of another link", () => {
+    expect(
+      extractSupportedLinks("https://evil.example/?u=https://webshare.cz/file/a/x", HOSTS),
+    ).toEqual([]);
+    expect(extractSupportedLinks("https://webshare.cz@evil.example/file/a/x", HOSTS)).toEqual([]);
+  });
+
   it("caps one paste, and ignores an absurdly long text and absurdly long links", () => {
     const many = Array.from({ length: 80 }, (_, i) => WS(`f${i}`)).join("\n");
     expect(extractSupportedLinks(many, HOSTS)).toHaveLength(MAX_LINKS_PER_PASTE);

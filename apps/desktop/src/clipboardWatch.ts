@@ -29,18 +29,40 @@ export function createClipboardSecret(): { secret: string; hash: string } {
   return { secret, hash: createHash("sha256").update(secret).digest("hex") };
 }
 
+/** Where a link may start (anywhere: after a label, `(`, `=`, `:`) and where it ends: whitespace, `<`, `>`, `"`, a backtick. */
+const LINK_CANDIDATE = /https:\/\/[^\s<>"`]+/gi;
+const OPENERS: Readonly<Record<string, string>> = { ")": "(", "]": "[", "}": "{" };
+
+/**
+ * What prose and markup put after a link: sentence punctuation, quotes, emphasis, and a closing bracket that
+ * has no opener inside the link (a Markdown `[x](link)`, `(see link)`); a bracket pair inside the link, as in
+ * `Film_(2020).mkv`, stays.
+ */
+function trimLink(candidate: string): string {
+  let link = candidate;
+  for (;;) {
+    const last = link.slice(-1);
+    const opener = OPENERS[last];
+    const unbalanced =
+      opener !== undefined && link.split(last).length - 1 > link.split(opener).length - 1;
+    if (unbalanced || (last !== "" && ".,;:!?'*".includes(last))) link = link.slice(0, -1);
+    else return link;
+  }
+}
+
 /**
  * The https links in `text` whose host is one of `hosts` (the hosts of the supported download services),
- * one per line or whitespace separated, at most {@link MAX_LINKS_PER_PASTE}. Everything else in the text is
+ * wherever they stand in the text (plain, Markdown, HTML, after a label), at most {@link MAX_LINKS_PER_PASTE}. Everything else in the text is
  * dropped here and goes nowhere; the API's providers still decide what is really a supported link.
  */
 export function extractSupportedLinks(text: string, hosts: readonly string[]): string[] {
   if (text.length > MAX_TEXT_LENGTH || hosts.length === 0) return [];
   const allowed = new Set(hosts.map((h) => h.toLowerCase()));
   const links = new Set<string>();
-  for (const raw of text.split(/\s+/)) {
-    // Prose wraps links in brackets, quotes and trailing punctuation.
-    const token = raw.replace(/^[<([{"'`]+/, "").replace(/[>)\]}"'`.,;:!?]+$/, "");
+  for (const match of text.matchAll(LINK_CANDIDATE)) {
+    // Trimming is linear per character: never start on a candidate that cannot be a link anyway.
+    if (match[0].length > MAX_LINK_LENGTH + 64) continue;
+    const token = trimLink(match[0]);
     if (token.length > MAX_LINK_LENGTH || !/^https:\/\//i.test(token)) continue;
     let url: URL;
     try {
