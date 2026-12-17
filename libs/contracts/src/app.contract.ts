@@ -79,7 +79,7 @@ const c = initContract();
  * `…​.health.getHealth`, `…​.agents.listAgents`, etc. Each child keeps its own
  * `pathPrefix: "/api"`, so nesting changes the call-site shape, not the URLs.
  */
-export const appContract = c.router({
+const appRoutes: AppContract = {
   agents: agentsContract,
   agentRuns: agentRunsContract,
   categories: categoriesContract,
@@ -150,6 +150,85 @@ export const appContract = c.router({
   speech: speechContract,
   registries: registriesContract,
   aiProviders: aiProvidersContract,
-});
+};
 
-export type AppContract = typeof appContract;
+/**
+ * Explicit type for the router. Without it, declaration emit has to serialize the
+ * whole nested router inline and fails with TS7056 ("inferred type exceeds the
+ * maximum length"). Each child is referenced by `typeof`, so consumers still get
+ * the exact same, fully typed contract.
+ */
+export type AppContract = {
+  agents: typeof agentsContract;
+  agentRuns: typeof agentRunsContract;
+  categories: typeof categoriesContract;
+  skills: typeof skillsContract;
+  externalSkills: typeof externalSkillsContract;
+  skillCategories: typeof skillCategoriesContract;
+  hooks: typeof hooksContract;
+  commands: typeof commandsContract;
+  projects: typeof projectsContract;
+  projectCategories: typeof projectCategoriesContract;
+  companies: typeof companiesContract;
+  teams: typeof teamsContract;
+  workflows: typeof workflowsContract;
+  workflowRuns: typeof workflowRunsContract;
+  goals: typeof goalsContract;
+  loops: typeof loopsContract;
+  approvals: typeof approvalsContract;
+  artifacts: typeof artifactsContract;
+  canvas: typeof canvasContract;
+  reviewLearning: typeof reviewLearningContract;
+  gates: typeof gatesContract;
+  gateRules: typeof gateRulesContract;
+  memory: typeof memoryContract;
+  machine: typeof machineContract;
+  monitors: typeof monitorsContract;
+  rel: typeof releaseContract;
+  automations: typeof automationsContract;
+  integrations: typeof integrationsContract;
+  mcpServers: typeof mcpContract;
+  channels: typeof channelsContract;
+  mandate: typeof mandateContract;
+  receipts: typeof receiptsContract;
+  health: typeof healthContract;
+  instanceAuth: typeof instanceAuthContract;
+  departments: typeof departmentsContract;
+  notifications: typeof notificationsContract;
+  operatorChannel: typeof operatorChannelContract;
+  webPush: typeof webPushContract;
+  autopilot: typeof autopilotContract;
+  initiative: typeof initiativeContract;
+  self: typeof selfContract;
+  selfKnowledge: typeof selfKnowledgeContract;
+  limits: typeof limitsContract;
+  tasks: typeof tasksContract;
+  taskRuns: typeof taskRunsContract;
+  system: typeof systemContract;
+  notes: typeof notesContract;
+  pins: typeof pinsContract;
+  connectedServices: typeof connectedServicesContract;
+  downloads: typeof downloadsContract;
+  downloadAccounts: typeof downloadAccountsContract;
+  downloadCollector: typeof downloadCollectorContract;
+  projectHealth: typeof projectHealthContract;
+  projectCi: typeof projectCiContract;
+  inventory: typeof inventoryContract;
+  proposals: typeof proposalsContract;
+  quickActions: typeof quickActionsContract;
+  marketplaces: typeof marketplacesContract;
+  todo: typeof todoContract;
+  roadmap: typeof roadmapContract;
+  inbox: typeof inboxContract;
+  activity: typeof activityContract;
+  activityView: typeof activityViewContract;
+  briefing: typeof briefingContract;
+  budget: typeof budgetContract;
+  chat: typeof chatContract;
+  files: typeof filesContract;
+  speech: typeof speechContract;
+  registries: typeof registriesContract;
+  aiProviders: typeof aiProvidersContract;
+};
+
+export const appContract: AppContract = c.router(appRoutes);
