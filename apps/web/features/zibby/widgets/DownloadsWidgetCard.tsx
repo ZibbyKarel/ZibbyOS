@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import type { ChatWidget } from "@zibby/contracts";
-import { Button, Container } from "@zibby/design-system";
+import type { ChatWidget, DownloadBatch } from "@zibby/contracts";
+import { Button, Container, Typography } from "@zibby/design-system";
 import { DownloadItemRow } from "../../downloads/components/DownloadItemRow";
 import { DownloadProposalForm } from "../../downloads/components/DownloadProposalForm";
 import {
@@ -24,6 +24,7 @@ import { ChatWidgetFrame, widgetStatus } from "./ChatWidgetFrame";
 export enum DownloadsWidgetCardTestId {
   Root = "downloads-widget-card",
   CancelAll = "downloads-widget-cancel-all",
+  Settled = "downloads-widget-settled",
 }
 
 export interface DownloadsWidgetCardProps {
@@ -31,6 +32,15 @@ export interface DownloadsWidgetCardProps {
 }
 
 const DEFAULT_ROWS = 5;
+
+/** What happened to a proposal that stopped waiting while its card was open. */
+function settledOutcome(batch: DownloadBatch): "expired" | "rejected" | "approved" {
+  const reasons = batch.items.map((i) => i.error?.reason);
+  if (batch.startedAt !== null) return "approved";
+  if (reasons.includes("expired")) return "expired";
+  if (reasons.includes("rejected")) return "rejected";
+  return "approved";
+}
 
 /**
  * `downloads` — one batch (its proposal to approve, or its files live), or without a `batchId`
@@ -45,6 +55,8 @@ export function DownloadsWidgetCard({ widget }: DownloadsWidgetCardProps) {
   const { data: providers = [] } = useDownloadProvidersQuery();
   const cancelBatch = useCancelDownloadBatchMutation();
   const [expanded, setExpanded] = useState(false);
+  // Once this card has shown a proposal, deciding it elsewhere must not just make it vanish.
+  const [sawProposal, setSawProposal] = useState(false);
 
   const query = batchId ? one : all;
   const batch = batchId ? one.data : undefined;
@@ -60,6 +72,8 @@ export function DownloadsWidgetCard({ widget }: DownloadsWidgetCardProps) {
     : batchId
       ? []
       : activeEntries(all.data ?? []);
+  if (batch && isProposal(batch) && !sawProposal) setSawProposal(true);
+  const settled = sawProposal && batch && !isProposal(batch) ? settledOutcome(batch) : null;
   const positions = queuePositions(all.data ?? []);
   const shown = expanded ? entries : entries.slice(0, DEFAULT_ROWS);
   const hidden = entries.length - shown.length;
@@ -85,6 +99,19 @@ export function DownloadsWidgetCard({ widget }: DownloadsWidgetCardProps) {
           providers={providers}
         />
       ))}
+      {settled ? (
+        <Container key="settled" padding={["125", "150"]}>
+          <Typography
+            data-testid={DownloadsWidgetCardTestId.Settled}
+            role="status"
+            size="sm"
+            type="note"
+            variant="secondary"
+          >
+            {t(`proposal.settledBy.${settled}`)}
+          </Typography>
+        </Container>
+      ) : null}
       {shown.map((entry) => (
         <DownloadItemRow
           {...entry}

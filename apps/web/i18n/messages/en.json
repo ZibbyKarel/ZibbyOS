@@ -6478,6 +6478,11 @@
       "decided": "The proposal was already decided or has expired.",
       "failed": "The decision could not be sent.",
       "settled": "This proposal is already decided.",
+      "settledBy": {
+        "expired": "The proposal expired before anyone decided it. Nothing was downloaded.",
+        "rejected": "This proposal was rejected elsewhere. Nothing was downloaded.",
+        "approved": "This proposal was approved elsewhere. The downloads are listed below."
+      },
       "openPage": "Open downloads",
       "choose": "Choose files",
       "totalAtLeast": "Selected files: {count} · at least {size} (size of {unknown} not known yet)",

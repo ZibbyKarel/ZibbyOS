@@ -142,6 +142,42 @@ describe("DownloadsWidgetCard: proposal", () => {
   });
 });
 
+describe("DownloadsWidgetCard: a proposal that is settled while it is open", () => {
+  const settle = (reason: "expired" | "rejected" | null) => {
+    const offer = proposal();
+    const view = show(offer);
+    expect(screen.getByTestId(Form.Root)).toBeInTheDocument();
+    api.batches = [
+      reason
+        ? {
+            ...offer,
+            items: offer.items.map((i) => ({
+              ...i,
+              state: "cancelled" as const,
+              error: { reason, message: "x" },
+            })),
+          }
+        : { ...offer, startedAt: "2026-12-01T10:05:00.000Z", items: [item({ id: "i1" })] },
+    ];
+    view.rerender(<DownloadsWidgetCard widget={{ kind: "downloads", batchId: "b1" }} />);
+  };
+
+  it.each([
+    ["expired", "vypršel"],
+    ["rejected", "zamítnut"],
+    [null, "schválen jinde"],
+  ] as const)("keeps the card and says why the form is gone (%s)", (reason, text) => {
+    settle(reason);
+    expect(screen.queryByTestId(Form.Root)).not.toBeInTheDocument();
+    expect(screen.getByTestId(DownloadsWidgetCardTestId.Settled)).toHaveTextContent(text);
+  });
+
+  it("shows no notice for a batch that was never a proposal", () => {
+    show(batch());
+    expect(screen.queryByTestId(DownloadsWidgetCardTestId.Settled)).not.toBeInTheDocument();
+  });
+});
+
 describe("DownloadsWidgetCard: running and finished", () => {
   const row = (id: string) => within(screen.getByTestId(`${Row.Root}-${id}`));
 

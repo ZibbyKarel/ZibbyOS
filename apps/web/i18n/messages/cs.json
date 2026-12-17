@@ -6478,6 +6478,11 @@
       "decided": "O návrhu už bylo rozhodnuto nebo vypršel.",
       "failed": "Rozhodnutí se nepodařilo odeslat.",
       "settled": "O tomhle návrhu už je rozhodnuto.",
+      "settledBy": {
+        "expired": "Návrh vypršel, aniž by o něm někdo rozhodl. Nic se nestáhlo.",
+        "rejected": "Tento návrh byl zamítnut jinde. Nic se nestáhlo.",
+        "approved": "Tento návrh byl schválen jinde. Stahování najdeš níže."
+      },
       "openPage": "Otevřít stahování",
       "choose": "Vybrat soubory",
       "totalAtLeast": "Vybráno souborů: {count} · nejméně {size} (u {unknown} velikost zatím neznáme)",
