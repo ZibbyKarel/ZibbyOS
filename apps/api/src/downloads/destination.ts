@@ -65,13 +65,37 @@ function deniedRoots(extra: readonly string[]): string[] {
   return [...roots];
 }
 
+/** Where macOS mounts other volumes (USB disks, SMB/NFS shares); a download may land on one. */
+export const VOLUMES_ROOT = "/Volumes";
+
+/**
+ * The root `fileDenial` measures a download destination against. A real path strictly inside the
+ * volumes root (`/Volumes/<name>` or deeper, never `/Volumes` itself) is judged against that root,
+ * so a mounted share is allowed; everything else against the real home. The boot volume link
+ * `/Volumes/Macintosh HD` realpaths to `/`, so it never gets here and stays outside both roots.
+ * Every other `fileDenial` rule (hidden segments, ZibbyOS data, secrets) still applies.
+ */
+export function downloadRoot(
+  realPath: string,
+  realHome: string,
+  volumesRoot: string = VOLUMES_ROOT,
+): string {
+  return realPath.startsWith(`${volumesRoot}${path.sep}`) ? volumesRoot : realHome;
+}
+
 /** Throws when the file panel's path policy refuses the folder, which must be a real path. */
 async function assertWritableFolder(
   folder: string,
   home: string,
   extra: readonly string[],
+  volumesRoot: string,
 ): Promise<void> {
-  const denial = fileDenial(folder, await realpath(home), deniedRoots(extra));
+  const realHome = await realpath(home);
+  const denial = fileDenial(
+    folder,
+    downloadRoot(folder, realHome, volumesRoot),
+    deniedRoots(extra),
+  );
   if (denial) throw denied(denial);
 }
 
@@ -83,8 +107,16 @@ export async function assertWritableFile(
   file: string,
   home: string,
   extra: readonly string[] = [],
+  volumesRoot: string = VOLUMES_ROOT,
 ): Promise<void> {
-  const denial = fileDenial(file, await realpath(home), deniedRoots(extra), false, true);
+  const realHome = await realpath(home);
+  const denial = fileDenial(
+    file,
+    downloadRoot(file, realHome, volumesRoot),
+    deniedRoots(extra),
+    false,
+    true,
+  );
   if (denial) throw denied(denial);
 }
 
@@ -96,6 +128,7 @@ export async function resolveFolder(
   folder: string,
   home: string,
   extra: readonly string[] = [],
+  volumesRoot: string = VOLUMES_ROOT,
 ): Promise<string> {
   const expanded = folder === "~" || folder.startsWith("~/") ? home + folder.slice(1) : folder;
   if (!path.isAbsolute(expanded)) throw denied("path is not absolute");
@@ -109,7 +142,7 @@ export async function resolveFolder(
   const real = await realpath(existing).catch(() => null);
   if (real === null) throw denied("the folder is a broken link or not readable");
   const target = path.join(real, ...missing);
-  await assertWritableFolder(target, home, extra);
+  await assertWritableFolder(target, home, extra, volumesRoot);
   return target;
 }
 
@@ -118,8 +151,9 @@ export async function prepareFolder(
   folder: string,
   home: string,
   extra: readonly string[] = [],
+  volumesRoot: string = VOLUMES_ROOT,
 ): Promise<void> {
-  if ((await resolveFolder(folder, home, extra)) !== folder)
+  if ((await resolveFolder(folder, home, extra, volumesRoot)) !== folder)
     throw denied("the folder is now a link");
   try {
     await mkdir(folder, { recursive: true });

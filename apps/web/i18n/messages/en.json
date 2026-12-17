@@ -6476,7 +6476,8 @@
       "expires": "Valid until {when}",
       "approve": "Download",
       "reject": "Reject",
-      "refused": "This folder or selection cannot be used. The folder must be inside your home directory, not hidden, and not a system or ZIBBY folder.",
+      "refused": "This folder or selection cannot be used. The folder must be inside your home directory or on a mounted volume in /Volumes, not hidden, and not a system or ZIBBY folder.",
+      "folderRefused": "The folder cannot be saved to. It must be inside your home directory or on a mounted volume in /Volumes, not hidden, and not a system or ZIBBY folder.",
       "decided": "The proposal was already decided or has expired.",
       "failed": "The decision could not be sent.",
       "settled": "This proposal is already decided.",
@@ -6538,6 +6539,7 @@
       "notLinks": "One of the lines is not a link (it must start with http:// or https://).",
       "failed": "The proposal could not be created.",
       "refused": "The server refused the proposal. A link is not supported by any provider, or the folder cannot be saved to.",
+      "folderRefused": "The folder cannot be saved to. It must be inside your home directory or on a mounted volume in /Volumes, not hidden, and not a system or ZIBBY folder.",
       "notPrimary": "Downloads are managed by another, primary ZibbyOS instance."
     },
     "approval": {
@@ -6615,6 +6617,7 @@
       "tooMany": "At most {max} links go into one batch.",
       "gone": "Some of the selected links are no longer in the collector.",
       "refused": "The server refused the proposal. The folder cannot be saved to, or a link is no longer supported.",
+      "folderRefused": "The folder cannot be saved to. It must be inside your home directory or on a mounted volume in /Volumes, not hidden, and not a system or ZIBBY folder.",
       "notPrimary": "Downloads are managed by another, primary ZibbyOS instance.",
       "failed": "The link collector could not be read or changed."
     }

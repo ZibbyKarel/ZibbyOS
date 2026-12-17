@@ -140,4 +140,10 @@ describe("DownloadsScreen", () => {
     render(<DownloadsScreen />);
     expect(screen.getByTestId(Links.Problem)).toHaveTextContent("Návrh server odmítl");
   });
+
+  it("says the folder is the problem when the API refuses the folder", () => {
+    api.error = { status: 422, body: { message: "Folder not allowed: path is outside" } };
+    render(<DownloadsScreen />);
+    expect(screen.getByTestId(Links.Problem)).toHaveTextContent("Do zadané složky nelze ukládat");
+  });
 });

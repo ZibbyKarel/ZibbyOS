@@ -6,6 +6,7 @@ import { MAX_BATCH_ITEMS } from "@zibby/contracts";
 import { Button, Stack, TextAreaField, TextInputField, Typography } from "@zibby/design-system";
 import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
+import { isFolderRefusal } from "../folderRefusal";
 import { useCreateDownloadBatchMutation } from "../mutations";
 
 export enum DownloadLinksFormTestId {
@@ -40,7 +41,7 @@ export function DownloadLinksForm() {
         ? isOperatorTokenError(create.error)
           ? tApprovals("operatorTokenMissing")
           : apiErrorStatus(create.error) === 422
-            ? t("refused")
+            ? t(isFolderRefusal(create.error) ? "folderRefused" : "refused")
             : apiErrorStatus(create.error) === 409
               ? t("notPrimary")
               : t("failed")

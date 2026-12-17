@@ -18,6 +18,7 @@ import {
 import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
 import { useSystemConfigQuery } from "../../system";
+import { isFolderRefusal } from "../folderRefusal";
 import {
   useClearCollectorMutation,
   useCollectorToBatchMutation,
@@ -87,7 +88,7 @@ export function DownloadCollector() {
           : status === 409
             ? t("notPrimary")
             : status === 422
-              ? t("refused")
+              ? t(isFolderRefusal(error) ? "folderRefused" : "refused")
               : t("failed"),
     );
   };

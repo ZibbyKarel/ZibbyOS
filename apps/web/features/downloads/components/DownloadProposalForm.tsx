@@ -15,6 +15,7 @@ import {
 import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
 import { formatBytes, totalSize } from "../downloads";
+import { isFolderRefusal } from "../folderRefusal";
 import { useApproveDownloadBatchMutation, useRejectDownloadBatchMutation } from "../mutations";
 import { invalidateDownloads } from "../mutations/invalidateDownloads";
 import { ProviderIcon } from "./ProviderIcon";
@@ -76,7 +77,7 @@ export function DownloadProposalForm({
         : status === 409
           ? t("proposal.decided")
           : status === 422
-            ? t("proposal.refused")
+            ? t(isFolderRefusal(error) ? "proposal.folderRefused" : "proposal.refused")
             : t("proposal.failed"),
     );
   };

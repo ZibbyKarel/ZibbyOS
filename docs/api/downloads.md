@@ -1,6 +1,6 @@
 # Downloads
 
-Downloads files from file hosters into a folder under the home directory. A batch of links is first only
+Downloads files from file hosters into a folder under the home directory or on a mounted volume (`/Volumes/<name>/…`, e.g. a NAS share). A batch of links is first only
 **proposed**; nothing is transferred until the operator approves it. Providers: Webshare.cz and FastShare.
 In the web: the `downloads` chat card, `/work/downloads` and the approval sheet (`docs/web/overview.md`).
 
@@ -229,7 +229,9 @@ running transfers finish, and the queue continues after the resume.
 - Remote names are capped at 255 UTF-8 bytes (extension kept) as soon as a provider answers (`remote-name.ts`), then
   sanitised (separators, control and bidi characters, leading dots, length) in linear time: a name of any size costs
   milliseconds. The folder must pass
-  `fileDenial`, the file panel's policy: under home, nothing hidden, no `~/Library`, no ZibbyOS data or recipes, no
+  `fileDenial`, the file panel's policy, with one widening for downloads only: under home or strictly inside
+  `/Volumes/<name>` (never `/Volumes` itself; `downloadRoot()` picks the root, the file panel keeps home only). A volume
+  link that resolves to `/` (the boot volume) stays refused. Nothing hidden, no `~/Library`, no ZibbyOS data or recipes, no
   secret-looking name, and nothing in the Obsidian vault (mozek) or the root of a connected knowledge base. The file must pass it too, except for the words "secret", "token" and "credential": a new file
   from outside cannot leak anything. Key files (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_*`) stay refused.
 

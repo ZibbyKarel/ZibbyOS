@@ -2,7 +2,14 @@ import { mkdir, mkdtemp, realpath, rm, stat, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { numberedName, prepareFolder, resolveFolder, sanitizeFileName } from "./destination";
+import {
+  assertWritableFile,
+  downloadRoot,
+  numberedName,
+  prepareFolder,
+  resolveFolder,
+  sanitizeFileName,
+} from "./destination";
 import { capRemoteName } from "./remote-name";
 
 describe("sanitizeFileName", () => {
@@ -118,5 +125,92 @@ describe("destination folders", () => {
     await expect(prepareFolder(folder, home)).rejects.toMatchObject({
       reason: "destination-denied",
     });
+  });
+});
+
+describe("downloadRoot", () => {
+  it("uses the volumes root strictly inside it, the home otherwise", () => {
+    expect(downloadRoot("/Volumes/home/Downloads", "/Users/me")).toBe("/Volumes");
+    expect(downloadRoot("/Volumes/home", "/Users/me")).toBe("/Volumes");
+    expect(downloadRoot("/Volumes", "/Users/me")).toBe("/Users/me");
+    expect(downloadRoot("/VolumesX/home", "/Users/me")).toBe("/Users/me");
+    expect(downloadRoot("/Users/me/x", "/Users/me")).toBe("/Users/me");
+    expect(downloadRoot("/", "/Users/me")).toBe("/Users/me");
+    expect(downloadRoot("/tmp/vols/a", "/h", "/tmp/vols")).toBe("/tmp/vols");
+  });
+});
+
+describe("destinations on a mounted volume", () => {
+  let root: string;
+  let home: string;
+  let volumes: string;
+  beforeEach(async () => {
+    root = await realpath(await mkdtemp(path.join(os.tmpdir(), "zibby-dest-vol-")));
+    home = path.join(root, "home");
+    volumes = path.join(root, "Volumes");
+    await mkdir(home);
+    await mkdir(path.join(volumes, "nas", "Downloads"), { recursive: true });
+  });
+  afterEach(() => rm(root, { recursive: true, force: true }));
+
+  it("accepts the volume, a folder in it and a new folder below it", async () => {
+    for (const folder of [
+      path.join(volumes, "nas"),
+      path.join(volumes, "nas", "Downloads"),
+      path.join(volumes, "nas", "Downloads", "new", "deep"),
+    ]) {
+      await expect(resolveFolder(folder, home, [], volumes), folder).resolves.toBe(folder);
+    }
+    const folder = path.join(volumes, "nas", "Downloads", "new");
+    await prepareFolder(folder, home, [], volumes);
+    expect((await stat(folder)).isDirectory()).toBe(true);
+  });
+
+  it("never accepts the volumes root itself or a link out of it", async () => {
+    await mkdir(path.join(root, "outside"));
+    await symlink(path.join(root, "outside"), path.join(volumes, "nas", "escape"));
+    for (const folder of [volumes, path.join(volumes, "nas", "escape")])
+      await expect(resolveFolder(folder, home, [], volumes), folder).rejects.toMatchObject({
+        reason: "destination-denied",
+      });
+  });
+
+  it("refuses the boot volume link, which resolves outside every allowed root", async () => {
+    await symlink(path.parse(root).root, path.join(volumes, "Macintosh HD"));
+    for (const folder of [
+      path.join(volumes, "Macintosh HD"),
+      path.join(volumes, "Macintosh HD", "etc"),
+    ])
+      await expect(resolveFolder(folder, home, [], volumes), folder).rejects.toMatchObject({
+        reason: "destination-denied",
+      });
+  });
+
+  it("applies the other rules on a volume too", async () => {
+    await mkdir(path.join(volumes, "nas", ".hidden"));
+    await mkdir(path.join(volumes, "nas", "kb"));
+    for (const folder of [
+      path.join(volumes, "nas", ".hidden"),
+      path.join(volumes, "nas", "a", ".b"),
+      path.join(volumes, "nas", "secrets"),
+      path.join(volumes, "nas", "kb", "docs"),
+    ])
+      await expect(
+        resolveFolder(folder, home, [path.join(volumes, "nas", "kb")], volumes),
+        folder,
+      ).rejects.toMatchObject({ reason: "destination-denied" });
+  });
+
+  it("checks a new file on a volume, allowing a secret word but not a key file", async () => {
+    const dir = path.join(volumes, "nas", "Downloads");
+    await expect(
+      assertWritableFile(path.join(dir, "The Secret.mkv"), home, [], volumes),
+    ).resolves.toBeUndefined();
+    await expect(
+      assertWritableFile(path.join(dir, "id_rsa"), home, [], volumes),
+    ).rejects.toMatchObject({ reason: "destination-denied" });
+    await expect(
+      assertWritableFile(path.join(root, "outside.mkv"), home, [], volumes),
+    ).rejects.toMatchObject({ reason: "destination-denied" });
   });
 });
