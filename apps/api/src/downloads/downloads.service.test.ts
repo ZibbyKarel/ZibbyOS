@@ -875,7 +875,7 @@ describe("DownloadsService", () => {
   });
 
   describe("with a Webshare account", () => {
-    async function bootWithAccount() {
+    async function bootWithAccount(options: Partial<DownloadsOptions> = {}) {
       fake.addUser("op", "pw");
       const http = new DownloadHttp(fake.transport);
       const providers = [new FastWebshare(http)];
@@ -886,7 +886,7 @@ describe("DownloadsService", () => {
       await accounts.load();
       const again = accounts.list()[0]?.state === "unchecked";
       if (!again) await accounts.set("webshare", { username: "op", password: "pw" });
-      const { service } = await boot(3, {}, { http, providers, accounts });
+      const { service } = await boot(3, options, { http, providers, accounts });
       return { service, accounts, resume: () => accounts.list()[0]?.resume };
     }
     /** Start `a`, pause it halfway and let the hoster send it normally from then on. */

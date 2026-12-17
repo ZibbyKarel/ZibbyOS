@@ -30,8 +30,9 @@ describe("DownloadAccountsService", () => {
   });
 
   const dir = () => path.join(root, "credentials");
+  let provider: WebshareProvider;
   async function boot() {
-    const provider = new WebshareProvider(new DownloadHttp(fake.transport));
+    provider = new WebshareProvider(new DownloadHttp(fake.transport));
     const service = new DownloadAccountsService(new DownloadAccountStore(dir()), [provider]);
     await service.onModuleInit();
     return service;
@@ -197,5 +198,30 @@ describe("DownloadAccountsService", () => {
       expect(visible).not.toContain(hidden);
     vi.spyOn(instanceRole, "isPrimaryInstance").mockReturnValue(false);
     await expect(service.remove("webshare")).rejects.toThrow(/primary/);
+  });
+
+  it("stops waiting for its turn when the download is paused or cancelled", async () => {
+    const service = await boot();
+    await service.set("webshare", { username: USER, password: PASSWORD });
+    later(11 * 60_000);
+    // The first download's re-check hangs, as a slow provider would.
+    let release: (() => void) | undefined;
+    vi.spyOn(provider.login as NonNullable<typeof provider.login>, "check").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve("free");
+        }),
+    );
+    const slow = service.acquire("webshare");
+    await Promise.resolve();
+    const abort = new AbortController();
+    const waiting = service.acquire("webshare", abort.signal);
+    const outcome = expect(waiting).rejects.toThrow(/abort/i);
+    abort.abort();
+    await outcome;
+    // The queue is not stuck: the next caller still gets its turn once the first is done.
+    release?.();
+    expect(await slow).not.toBeNull();
+    expect(await service.acquire("webshare", new AbortController().signal)).not.toBeNull();
   });
 });

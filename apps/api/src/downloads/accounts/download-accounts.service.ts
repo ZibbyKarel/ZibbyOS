@@ -147,31 +147,35 @@ export class DownloadAccountsService implements OnModuleInit {
   async acquire(providerId: string, signal?: AbortSignal): Promise<ProviderAccount | null> {
     const account = this.accounts.get(providerId);
     if (!account?.stored) return null;
-    return this.exclusive(account, async () => {
-      const { stored } = account;
-      if (!stored || !this.usable(account)) return null;
-      const now = Date.now();
-      if (account.session && now - (account.checkedAt ?? 0) < CHECK_INTERVAL_MS)
-        return account.session;
-      try {
-        if (account.session) {
-          const type = await account.login.check(account.session, signal);
-          if (type) {
-            this.confirm(account, account.session, type);
-            return account.session;
+    return this.exclusive(
+      account,
+      async () => {
+        const { stored } = account;
+        if (!stored || !this.usable(account)) return null;
+        const now = Date.now();
+        if (account.session && now - (account.checkedAt ?? 0) < CHECK_INTERVAL_MS)
+          return account.session;
+        try {
+          if (account.session) {
+            const type = await account.login.check(account.session, signal);
+            if (type) {
+              this.confirm(account, account.session, type);
+              return account.session;
+            }
+            account.session = null;
           }
-          account.session = null;
+          const { session, type } = await this.logIn(account, stored.secret, signal);
+          this.confirm(account, session, type);
+          return session;
+        } catch (error) {
+          if (signal?.aborted) throw error;
+          this.reject(account, error);
+          if (account.lastError?.reason === "network") throw error;
+          return null;
         }
-        const { session, type } = await this.logIn(account, stored.secret, signal);
-        this.confirm(account, session, type);
-        return session;
-      } catch (error) {
-        if (signal?.aborted) throw error;
-        this.reject(account, error);
-        if (account.lastError?.reason === "network") throw error;
-        return null;
-      }
-    });
+      },
+      signal,
+    );
   }
 
   /** Whether the next download of this provider would use its account. */
@@ -253,10 +257,23 @@ export class DownloadAccountsService implements OnModuleInit {
     await this.store.write(account.provider.id, account.stored);
   }
 
-  private exclusive<T>(account: Account, run: () => Promise<T>): Promise<T> {
-    const result = account.tail.then(run);
+  /**
+   * One at a time per account. A caller whose `signal` aborts stops waiting for its turn at once
+   * (a pause or cancel must not stall behind another item's login) and never runs.
+   */
+  private exclusive<T>(account: Account, run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const result = account.tail.then(() => {
+      signal?.throwIfAborted();
+      return run();
+    });
     account.tail = result.catch(() => undefined);
-    return result;
+    if (!signal) return result;
+    return new Promise<T>((resolve, reject) => {
+      const onAbort = () => reject(signal.reason);
+      if (signal.aborted) return onAbort();
+      signal.addEventListener("abort", onAbort, { once: true });
+      result.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+    });
   }
 
   private owned(providerId: string): Account {
