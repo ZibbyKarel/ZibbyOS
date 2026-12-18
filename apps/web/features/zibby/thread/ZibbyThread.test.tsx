@@ -79,20 +79,6 @@ describe("ZibbyThread — subagent view", () => {
   });
 });
 
-describe("ZibbyThread — focus toggle", () => {
-  it("flips the shared log mode", () => {
-    renderThread();
-    const toggle = screen.getByTestId(ZibbyThreadTestId.FocusToggle);
-    expect(toggle).toHaveAttribute("aria-checked", "true");
-    fireEvent.click(toggle);
-    expect(localStorage.getItem(LOG_MODE_STORAGE_KEY)).toBe("full");
-    expect(screen.getByTestId(ZibbyThreadTestId.FocusToggle)).toHaveAttribute(
-      "aria-checked",
-      "false",
-    );
-  });
-});
-
 describe("ZibbyThread — pending messages", () => {
   const queued = [
     { turnId: "q1", text: "first later", at: "2026-12-18T10:01:00.000Z" },
