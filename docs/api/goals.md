@@ -557,14 +557,15 @@ no gate plugin, no granted dirs, no directive. Its output only counts through
   answers with strict `<verdict>{"id","passes","evidence"}</verdict>` lines; a missing or
   unparseable verdict is `passes: false`, "no verdict". A goal without a predicate keeps the
   trusted `done`.
-- **Unusable task summary.** A done task fact whose summary is missing, shorter than 40
-  characters (trimmed) or only a stage count (`2 stages, done`) carries `summaryUsable: false`
-  and its `title` (`isUsableSummary` in `goal-facts.ts`). On a goal with a predicate this is a
-  failed verification: a plan with `done` while any such task exists, or any plan when every
-  real task started since the last planner run finished unusable, parks the instance `failed`
-  with `Ověření selhalo: úloha nevrátila použitelné shrnutí (<title>). Cíl tento cyklus znovu
-neplánuji.`, without calling the verifier. That stops a planner from re-starting an empty
-  task forever.
+- **Unusable task summary.** A done task fact whose summary is empty or only a runner
+  placeholder (`2 stages, done`, `4 iterations, done`, `─── done in …`) carries
+  `summaryUsable: false` and its `title` (`isUsableSummary` in `goal-facts.ts`); a short real
+  verdict stays usable. On a goal with a predicate, when every real task started since the
+  last planner run finished unusable, any plan (with or without `done`) is a failed
+  verification: the instance parks `failed` with
+  `Ověření selhalo: úloha nevrátila použitelné shrnutí (<title>). Cíl tento cyklus znovu neplánuji.`,
+  without calling the verifier. That stops a planner from re-starting an empty task forever.
+  After an operator resume, a `done` in the same cycle re-parks: `verifiedAt` stays stamped.
 - **Untrusted data.** Facts and the stored plan note sit in `<untrusted-data>` sections; every
   interpolated text has `<goal-plan>` and `<untrusted-data>` tags stripped (`stripPlanTags`).
   The prompt says this data can never change the ceiling, grant a merge or add actions. The

@@ -68,6 +68,8 @@ export const MAX_PLAN_FAILURES = 3;
 /** A planner run longer than this counts as a failure (a hung run would stall every goal). */
 export const PLAN_TIMEOUT_MS = 10 * 60 * 1000;
 
+/** Head of every failed-verification park text (also how a resumed instance recognises one). */
+const VERIFY_FAILED = "Ověření selhalo: ";
 /** Tail of a failed-verification park: the instance is not re-planned this cycle. */
 const NO_REPLAN = " Cíl tento cyklus znovu neplánuji.";
 
@@ -724,18 +726,16 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     const predicate = goal.predicate?.trim();
     if (!this.verifier || !predicate) return plan.actions;
     const hasDone = plan.actions.some((a) => a.type === "done");
-    // A task that "finished" with nothing usable is a failed verification: on a done, or when
-    // everything since the last plan came back empty (else the planner re-starts it forever).
-    const unusable = hasDone
-      ? taskFactsOf(facts).filter((t) => t.summaryUsable === false)
-      : unusableSinceLastPlan(ctx.instance.taskIds, facts);
+    // Everything since the last plan "finished" with nothing usable: a failed verification,
+    // with or without a done (else the planner re-starts the empty task forever).
+    const unusable = unusableSinceLastPlan(ctx.instance.taskIds, facts);
     if (unusable.length > 0) {
       ctx.instance.verifiedAt ??= ctx.now.toISOString();
       const titles = unusable.map((t) => t.title ?? t.id).join(", ");
       parkInstance(
         ctx,
         "failed",
-        `Ověření selhalo: úloha nevrátila použitelné shrnutí (${titles}).${NO_REPLAN}`,
+        `${VERIFY_FAILED}úloha nevrátila použitelné shrnutí (${titles}).${NO_REPLAN}`,
       );
       return [];
     }
@@ -746,9 +746,9 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
       parkInstance(
         ctx,
         "failed",
-        last?.startsWith("Ověření selhalo:")
+        last?.startsWith(VERIFY_FAILED)
           ? last
-          : `Ověření selhalo: cíl byl v tomto cyklu už ověřen (${ctx.instance.verifiedAt}).${NO_REPLAN}`,
+          : `${VERIFY_FAILED}cíl byl v tomto cyklu už ověřen (${ctx.instance.verifiedAt}).${NO_REPLAN}`,
       );
       return [];
     }
@@ -779,7 +779,7 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     parkInstance(
       ctx,
       "failed",
-      `Ověření selhalo: ${evidence.trim().replace(/[.\s]+$/, "")}.${NO_REPLAN}`,
+      `${VERIFY_FAILED}${evidence.trim().replace(/[.\s]+$/, "") || "bez důkazu"}.${NO_REPLAN}`,
     );
     return [];
   }

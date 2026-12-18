@@ -204,8 +204,6 @@ describe("GoalEngineService", () => {
           state: "done",
           outcome: "done",
           summary: "ok",
-          summaryUsable: false,
-          title: "t1",
         },
       ],
       wakeAt: null,
@@ -1922,6 +1920,16 @@ describe("GoalEngineService", () => {
       expect(inst?.summary).toBe("Ověření selhalo: boom. Cíl tento cyklus znovu neplánuji.");
     });
 
+    it("says bez důkazu when the verifier fails with empty evidence", async () => {
+      await create({ predicate: "The book is published." });
+      done();
+      verifier.verify.mockResolvedValue([{ id: "predicate", passes: false, evidence: "  " }]);
+      await engine.tick(NOW);
+      expect((await state()).instances._?.summary).toBe(
+        "Ověření selhalo: bez důkazu. Cíl tento cyklus znovu neplánuji.",
+      );
+    });
+
     it("never verifies twice in a cycle: a resumed instance's next done parks without the verifier", async () => {
       await create({ predicate: "The book is published." });
       done();
@@ -2046,6 +2054,17 @@ describe("GoalEngineService", () => {
         await seed(["goal-planner_1", "t1", "t2"]);
         await engine.tick(NOW);
         expect((await state()).instances._?.status).not.toBe("parked");
+      });
+
+      it("lets a done through to the verifier when a task since the last plan is usable", async () => {
+        await create({ predicate: "The scan is reported." });
+        finished("t1", "2 stages, done");
+        finished("t2", "Triáž CI shoptet/cms4#49244: flaky", "Other");
+        await seed(["goal-planner_1", "t1", "t2"]);
+        done();
+        await engine.tick(NOW);
+        expect(verifier.verify).toHaveBeenCalledTimes(1);
+        expect((await state()).instances._?.status).toBe("done");
       });
 
       it("ignores unusable tasks the last plan already saw", async () => {

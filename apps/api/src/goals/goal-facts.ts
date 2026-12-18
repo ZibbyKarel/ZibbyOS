@@ -76,15 +76,16 @@ const SUMMARY_MAX = 2000;
 
 /** A task named in a report (title, else its text). */
 const TITLE_MAX = 100;
-/** Shorter than this (trimmed) is no real report. */
-const SUMMARY_MIN = 40;
-/** The runner's bare stage count ("2 stages, done") when the run reported nothing else. */
-const STAGE_COUNT_ONLY = /^\d+ stages?, (done|failed)$/i;
+/**
+ * What the runners write when a run reported nothing of its own: a bare stage count
+ * ("2 stages, done"), a loop's iteration count ("4 iterations, done") or the end banner.
+ */
+const PLACEHOLDER_SUMMARIES = [/^\d+ stages?, \w+$/i, /^\d+ iterations?, \w+/i, /^─── done in/];
 
-/** A done task's summary says something: present, at least 40 chars trimmed, not a bare stage count. */
+/** A done task's summary says something: not empty and not a runner placeholder. */
 export function isUsableSummary(text: string | undefined): boolean {
   const t = text?.trim() ?? "";
-  return t.length >= SUMMARY_MIN && !STAGE_COUNT_ONLY.test(t);
+  return t !== "" && !PLACEHOLDER_SUMMARIES.some((re) => re.test(t));
 }
 
 /** Task statuses that end a task without an outcome. */

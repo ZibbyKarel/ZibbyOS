@@ -171,18 +171,21 @@ describe("TaskFactsSource task states", () => {
 });
 
 describe("isUsableSummary", () => {
-  it("rejects a missing, empty, stage-count or too-short summary", () => {
+  it("rejects a missing, empty or placeholder summary", () => {
     expect(isUsableSummary(undefined)).toBe(false);
     expect(isUsableSummary("")).toBe(false);
     expect(isUsableSummary("   ")).toBe(false);
     expect(isUsableSummary("2 stages, done")).toBe(false);
-    expect(isUsableSummary("1 stage, failed")).toBe(false);
-    expect(isUsableSummary("x".repeat(39))).toBe(false);
-    expect(isUsableSummary(`  ${"x".repeat(39)}  `)).toBe(false);
+    expect(isUsableSummary(" 1 stage, failed ")).toBe(false);
+    expect(isUsableSummary("3 stages, parked")).toBe(false);
+    expect(isUsableSummary("4 iterations, done")).toBe(false);
+    expect(isUsableSummary("1 iteration, stopped (max reached)")).toBe(false);
+    expect(isUsableSummary("─── done in 2m 14s")).toBe(false);
   });
 
-  it("accepts a real summary", () => {
-    expect(isUsableSummary("x".repeat(40))).toBe(true);
+  it("accepts a real summary, however short", () => {
+    expect(isUsableSummary("Triáž CI shoptet/cms4#49244: flaky")).toBe(true);
+    expect(isUsableSummary("ok")).toBe(true);
     const real =
       "Dependency scan finished: 3 outdated packages, PR opened at https://x/pr/12 for review.";
     expect(real.length).toBeGreaterThanOrEqual(80);
