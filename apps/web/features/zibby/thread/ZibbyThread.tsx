@@ -2,10 +2,15 @@
 
 import type { ChatMessage, ChatSubagentEntry, ChatToolEvent } from "@zibby/contracts";
 import {
+  Accordion,
+  AccordionItem,
+  Card,
   Container,
   Markdown,
+  Row,
   Stack,
   StatusDot,
+  ToggleField,
   Typography,
   ZibbySessionBreadcrumb,
   ZibbyThreadEmpty,
@@ -15,10 +20,12 @@ import {
 import { useTranslations } from "next-intl";
 import type { ChatMessageOrigin } from "../../chat/components/ChatMessage";
 import { ChatTranscript } from "../../chat/components/ChatTranscript";
+import { useLogMode } from "../../runs/useLogMode";
 import { subagentSteps } from "../sessionArtifacts";
 
 export enum ZibbyThreadTestId {
   Empty = "zibby-thread-empty",
+  FocusToggle = "zibby-thread-focus-toggle",
 }
 
 export interface ZibbyThreadProps {
@@ -66,7 +73,15 @@ export function ZibbyThread({
   const t = useTranslations("zibby");
   if (subagent) {
     return (
-      <SubagentLog entries={subagent.entries} label={subagent.label} onBack={onLeaveSubagent} />
+      <Stack direction="col">
+        <ZibbySessionBreadcrumb
+          backLabel={t("thread.subagentBack")}
+          current={subagent.label}
+          onBack={onLeaveSubagent}
+        />
+        <FocusBar />
+        <SubagentLog entries={subagent.entries} />
+      </Stack>
     );
   }
   if (messages.length === 0 && !streaming && !thinking) {
@@ -77,6 +92,7 @@ export function ZibbyThread({
   // Mock `.thread`: 720 px column, 22 32 30 padding (nearest spacing tokens 24 32 28).
   return (
     <Stack align="center" direction="col">
+      <FocusBar />
       <Container maxWidth="720px" padding={["300", "400", "350", "400"]} width="100%">
         <ChatTranscript
           creatingTaskFor={creatingTaskFor}
@@ -96,55 +112,91 @@ export function ZibbyThread({
 }
 
 /**
- * One subagent's own steps (compact tool rows, a result settling its call) and output (markdown),
- * under the "up" breadcrumb. Messaging a single subagent is not possible (one CLI process per
- * turn), so the composer stays on the main session and says so.
+ * The focus / full log switch (the shared {@link useLogMode}, also flipped by `/focus`). In flow
+ * and sticky, so it keeps the visible top-right of the scrolling thread; clicks pass through the
+ * empty part of its row.
  */
-function SubagentLog({
-  label,
-  entries,
-  onBack,
-}: {
-  label: string;
-  entries: ChatSubagentEntry[];
-  onBack: () => void;
-}) {
-  const t = useTranslations("zibby.thread");
+function FocusBar() {
+  const t = useTranslations("runs.live");
+  const [mode, setMode] = useLogMode();
   return (
-    <Stack direction="col">
-      <ZibbySessionBreadcrumb backLabel={t("subagentBack")} current={label} onBack={onBack} />
-      <Stack align="center" direction="col">
-        <Container maxWidth="720px" padding={["300", "400", "350", "400"]} width="100%">
-          <Stack direction="col" gap="175">
-            {segments(subagentSteps(entries)).map((seg, i) =>
-              seg.kind === "text" ? (
-                <Markdown key={i} source={seg.text} variant="prose" />
-              ) : (
-                <ZibbyToolAxis key={i}>
-                  {seg.tools.map((e, j) => (
-                    <ZibbyToolRow
-                      dot={
-                        <StatusDot
-                          pulse={e.status === "started"}
-                          tone={e.status === "error" ? "bad" : e.status === "ok" ? "ok" : "run"}
-                        />
-                      }
-                      key={j}
-                      live={e.status === "started"}
-                      name={e.name}
-                      summary={e.summary}
-                    />
-                  ))}
-                </ZibbyToolAxis>
-              ),
-            )}
-            <Typography mono size="xs" type="note" variant="tertiary">
-              {t("subagentHint")}
-            </Typography>
-          </Stack>
-        </Container>
-      </Stack>
+    <Container pointerEvents="none" position="sticky" top="0" width="100%" zIndex={1}>
+      <Row align="center" justify="end">
+        <Card background="surface" radius="lg">
+          <Container padding={["50", "150", "50", "150"]} pointerEvents="auto">
+            <ToggleField
+              checked={mode === "focus"}
+              data-testid={ZibbyThreadTestId.FocusToggle}
+              label={t("focusMode")}
+              labelCase="normal"
+              onChange={(on) => setMode(on ? "focus" : "full")}
+              size="sm"
+            />
+          </Container>
+        </Card>
+      </Row>
+    </Container>
+  );
+}
+
+/**
+ * One subagent's own steps (compact tool rows, a result settling its call) and output (markdown).
+ * In focus mode each run of settled steps folds behind one expander; running and failed steps
+ * stay. Messaging a single subagent is not possible (one CLI process per turn), so the composer
+ * stays on the main session and says so.
+ */
+function SubagentLog({ entries }: { entries: ChatSubagentEntry[] }) {
+  const t = useTranslations("zibby.thread");
+  const tc = useTranslations("chat");
+  const [mode] = useLogMode();
+  return (
+    <Stack align="center" direction="col">
+      <Container maxWidth="720px" padding={["300", "400", "350", "400"]} width="100%">
+        <Stack direction="col" gap="175">
+          {segments(subagentSteps(entries)).map((seg, i) => {
+            if (seg.kind === "text") return <Markdown key={i} source={seg.text} variant="prose" />;
+            const shown = mode === "focus" ? seg.tools.filter((e) => e.status !== "ok") : seg.tools;
+            const hidden = seg.tools.filter((e) => !shown.includes(e));
+            return (
+              <Stack direction="col" gap="75" key={i}>
+                {shown.length > 0 && <SubagentToolAxis tools={shown} />}
+                {hidden.length > 0 && (
+                  <Accordion>
+                    <AccordionItem summary={tc("focusSteps", { count: hidden.length })}>
+                      <SubagentToolAxis tools={hidden} />
+                    </AccordionItem>
+                  </Accordion>
+                )}
+              </Stack>
+            );
+          })}
+          <Typography mono size="xs" type="note" variant="tertiary">
+            {t("subagentHint")}
+          </Typography>
+        </Stack>
+      </Container>
     </Stack>
+  );
+}
+
+function SubagentToolAxis({ tools }: { tools: ToolEntry[] }) {
+  return (
+    <ZibbyToolAxis>
+      {tools.map((e, j) => (
+        <ZibbyToolRow
+          dot={
+            <StatusDot
+              pulse={e.status === "started"}
+              tone={e.status === "error" ? "bad" : e.status === "ok" ? "ok" : "run"}
+            />
+          }
+          key={j}
+          live={e.status === "started"}
+          name={e.name}
+          summary={e.summary}
+        />
+      ))}
+    </ZibbyToolAxis>
   );
 }
 

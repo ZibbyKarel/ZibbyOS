@@ -16,6 +16,7 @@ import type { ScopeKind } from "../../tasks/components/CommandLine/CommandLine";
 import type { TaskAttachmentSet } from "../../tasks/components/TaskAttachments";
 import { useIsPhone } from "../../../hooks/useIsPhone";
 import { openWidget } from "../../zibby/widgets/openWidget";
+import { useLogMode } from "../../runs/useLogMode";
 import { useChat } from "../ChatContext";
 import { apiErrorMessage } from "../../../state/apiErrorMessage";
 import { useMarkChatSeenMutation } from "../mutations/useMarkChatSeenMutation";
@@ -372,6 +373,8 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
     [t],
   );
 
+  const [logMode, setLogMode] = useLogMode();
+
   /** The client-side commands: answered or acted on locally, no turn is sent. */
   const runClientCommand = useCallback(
     (command: ChatCommand, args: string, typed: string) => {
@@ -393,6 +396,8 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
               if (first) openFile({ fileId: first.fileId, path: first.path, title: first.title });
               else appendLocal(t("memoryNone"), typed);
             });
+        case "focus":
+          return setLogMode(logMode === "focus" ? "full" : "focus");
         case "help": {
           const lines = commands.map((c) => {
             const usage = `/${c.name}${c.argumentHint ? ` ${c.argumentHint}` : ""}`;
@@ -405,7 +410,19 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
           return undefined;
       }
     },
-    [appendLocal, commands, describe, explainReason, memoryFiles, model, openFile, setModel, t],
+    [
+      appendLocal,
+      commands,
+      describe,
+      explainReason,
+      logMode,
+      memoryFiles,
+      model,
+      openFile,
+      setLogMode,
+      setModel,
+      t,
+    ],
   );
 
   const send = useCallback(

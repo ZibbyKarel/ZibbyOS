@@ -29,6 +29,11 @@ const BUILTINS: Builtin[] = [
     execution: "passthrough",
     opencodeUnavailable: "Only available on the claude engine",
   },
+  {
+    name: "focus",
+    description: "Toggle the log between full and focus mode",
+    execution: "client",
+  },
   { name: "help", description: "List the available commands", execution: "client" },
 ];
 

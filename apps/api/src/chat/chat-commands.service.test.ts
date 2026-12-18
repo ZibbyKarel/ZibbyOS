@@ -57,6 +57,7 @@ describe("list", () => {
       "model",
       "context",
       "cost",
+      "focus",
       "help",
       "alpha",
       "zeta",
@@ -101,7 +102,7 @@ describe("list", () => {
 
   it("ignores project commands when the project does not resolve", async () => {
     getProject.mockRejectedValue(new Error("nope"));
-    expect((await make().list("claude", "zz")).length).toBe(7);
+    expect((await make().list("claude", "zz")).length).toBe(8);
   });
 
   it("marks custom commands unavailable on opencode", async () => {

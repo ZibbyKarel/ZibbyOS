@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import messageCatalog from "../../../i18n/messages/cs.json";
+import { LOG_MODE_STORAGE_KEY } from "../../runs/useLogMode";
 import { useChatDock } from "./useChatDock";
 
 const cmd = (over: Partial<ChatCommand> & Pick<ChatCommand, "name">): ChatCommand => ({
@@ -20,6 +21,7 @@ const COMMANDS: ChatCommand[] = [
   cmd({ name: "memory", execution: "client" }),
   cmd({ name: "model", execution: "client" }),
   cmd({ name: "context", available: false, unavailableReason: "Only on claude" }),
+  cmd({ name: "focus", execution: "client" }),
   cmd({ name: "help", execution: "client" }),
 ];
 
@@ -246,6 +248,17 @@ describe("useChatDock — slash commands", () => {
     await act(async () => void result.current.send("/memory"));
     expect(h.openFile).not.toHaveBeenCalled();
     expect(h.messages.at(-1)?.role).toBe("assistant");
+  });
+
+  it("/focus flips the shared log mode locally with no request", () => {
+    localStorage.removeItem(LOG_MODE_STORAGE_KEY);
+    const { result } = renderDock();
+    act(() => void result.current.send("/focus"));
+    expect(localStorage.getItem(LOG_MODE_STORAGE_KEY)).toBe("full");
+    act(() => void result.current.send("/focus"));
+    expect(localStorage.getItem(LOG_MODE_STORAGE_KEY)).toBe("focus");
+    expect(h.sendMutate).not.toHaveBeenCalled();
+    expect(h.runMutate).not.toHaveBeenCalled();
   });
 
   it("/help appends a local assistant message listing the commands", () => {

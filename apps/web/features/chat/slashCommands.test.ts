@@ -14,6 +14,7 @@ const COMMANDS: ChatCommand[] = [
   cmd({ name: "compact" }),
   cmd({ name: "clear", execution: "server" }),
   cmd({ name: "model", execution: "client" }),
+  cmd({ name: "focus", execution: "client" }),
   cmd({ name: "context", available: false, unavailableReason: "Only on claude" }),
   cmd({ name: "review:pr", source: "user" }),
 ];
@@ -52,6 +53,10 @@ describe("routeSlash", () => {
   it("routes server and client commands", () => {
     expect(routeSlash("/clear", COMMANDS)).toMatchObject({ route: "server", args: "" });
     expect(routeSlash("/model opus", COMMANDS)).toMatchObject({ route: "client", args: "opus" });
+    expect(routeSlash("/focus", COMMANDS)).toMatchObject({
+      route: "client",
+      command: { name: "focus" },
+    });
   });
 
   it("blocks a known command that is unavailable on the engine", () => {

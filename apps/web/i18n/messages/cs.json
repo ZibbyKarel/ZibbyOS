@@ -3412,7 +3412,8 @@
         "model": "Vybere model pro další tahy",
         "context": "Ukáže, kolik kontextového okna je využito",
         "cost": "Ukáže spotřebu tokenů a cenu relace",
-        "help": "Vypíše dostupné příkazy"
+        "help": "Vypíše dostupné příkazy",
+        "focus": "Přepne zobrazení logu mezi plným a focus režimem"
       },
       "modelCurrent": "Aktuální model: {model}. K dispozici: {models}.",
       "modelChanged": "Model změněn na {model}.",
@@ -3420,7 +3421,8 @@
       "memoryNone": "Nenalezeny žádné paměťové soubory CLAUDE.md.",
       "clearBusy": "Běží tah. Před vyčištěním relace ho zastav.",
       "commandFailed": "Příkaz /{name} se nepodařilo spustit."
-    }
+    },
+    "focusSteps": "{count, plural, one {# krok} few {# kroky} other {# kroků}}"
   },
   "departments": {
     "ariaLabel": "Síť oddělení ZIBBY",

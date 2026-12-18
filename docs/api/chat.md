@@ -906,6 +906,7 @@ Engine switch, `/clear` and `/compact` write a `divider` transcript entry (rende
 | `/model`   | client      | yes                                                                 | yes (client-side picker; sets the next turns' `model`) |
 | `/context` | passthrough | yes                                                                 | unavailable                                            |
 | `/cost`    | passthrough | yes                                                                 | unavailable                                            |
+| `/focus`   | client      | yes (toggles the shared full / focus log mode)                      | yes                                                    |
 | `/help`    | client      | yes                                                                 | yes                                                    |
 | custom     | passthrough | yes (`.claude/commands` user + project; verified to expand in `-p`) | unavailable                                            |
 

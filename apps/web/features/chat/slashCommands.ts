@@ -56,5 +56,6 @@ export const BUILTIN_DESCRIPTION_KEYS = {
   model: "desc.model",
   context: "desc.context",
   cost: "desc.cost",
+  focus: "desc.focus",
   help: "desc.help",
 } as const;
