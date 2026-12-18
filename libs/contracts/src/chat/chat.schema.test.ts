@@ -57,6 +57,18 @@ describe("ChatMessageSchema backward compatibility (F8a — the `briefing` field
   const realToolEventLine =
     '{"id":"msg_1783361336923_4a34df","role":"assistant","text":"Hotovo, pane — poslal jsem to do práce. Hello World pro Test Projekt teď jede přes Delivery workflow (běh `delivery_1783361331762`). Výstupy jako obvykle projdou schvalovací branou, takže se na to mrkněte v běhech, až bude hotovo.","at":"2026-07-06T18:08:26.710Z","toolEvents":[{"name":"create_task","status":"ok","callId":"toolu_01AjeamiYhSG6HHQxzD3waDH","summary":"Spustil jsem úkol — workflow Delivery.","href":"/runs?run=delivery_1783361331762","target":{"kind":"workflow","id":"delivery","name":"Delivery","glyph":"flow"},"runRef":"delivery_1783361331762","taskId":"task_1783361322706_1b5101"}]}';
 
+  it("parses a limit error line (todo-10) and rejects an unknown error kind", () => {
+    const line = { id: "err-1", role: "assistant", text: "limit", at: "2026-12-18T10:00:00.000Z" };
+    expect(
+      ChatMessageSchema.parse({
+        ...line,
+        errorKind: "limit",
+        resetsAt: "2026-12-18T15:00:00.000Z",
+      }),
+    ).toMatchObject({ errorKind: "limit", resetsAt: "2026-12-18T15:00:00.000Z" });
+    expect(ChatMessageSchema.safeParse({ ...line, errorKind: "other" }).success).toBe(false);
+  });
+
   it("still parses a real pre-existing user turn (no toolEvents, no briefing)", () => {
     const parsed = ChatMessageSchema.safeParse(JSON.parse(realPlainLine));
     expect(parsed.success).toBe(true);

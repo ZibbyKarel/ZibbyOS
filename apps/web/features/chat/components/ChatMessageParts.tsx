@@ -51,6 +51,15 @@ export enum ChatMessageTestId {
   Meta = "chat-message-meta",
   /** The muted system notice for a server-started run-watch follow-up. */
   RunWatchNotice = "chat-message-run-watch-notice",
+  /** todo-10 — the warning notice replacing a usage-limit error line. */
+  LimitNotice = "chat-message-limit-notice",
+}
+
+/** "17:34" in the app locale; `undefined` for an unparsable timestamp. */
+export function clockTime(at: string, locale: string): string | undefined {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return undefined;
+  return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(date);
 }
 
 /** Map a tool event status onto the DS StatusDot tone. */

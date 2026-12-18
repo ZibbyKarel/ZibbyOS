@@ -84,6 +84,37 @@ describe("ChatMessage", () => {
     systemConfigResult = { data: undefined };
   });
 
+  it("renders a limit error as a warning notice with the local reset time", () => {
+    const resetsAt = "2026-12-18T15:05:00.000Z";
+    const time = new Intl.DateTimeFormat("cs", { hour: "2-digit", minute: "2-digit" }).format(
+      new Date(resetsAt),
+    );
+    renderWithProviders(
+      <ChatMessage limit={{ resetsAt }} role="assistant" text="Claude AI usage limit reached|1" />,
+    );
+    const notice = screen.getByTestId(ChatMessageTestId.LimitNotice);
+    expect(notice).toHaveRole("alert");
+    expect(notice).toHaveTextContent(
+      `Narazili jsme na limit předplatného. Pokračovat půjde v ${time}.`,
+    );
+    expect(screen.queryByTestId(ChatMessageTestId.AssistantBubble)).not.toBeInTheDocument();
+  });
+
+  it("renders a limit error without a reset time as a notice without time", () => {
+    renderWithProviders(<ChatMessage limit={{}} role="assistant" text="usage limit" />);
+    expect(screen.getByTestId(ChatMessageTestId.LimitNotice)).toHaveTextContent(
+      "Narazili jsme na limit předplatného. Pokračovat půjde po obnovení limitu.",
+    );
+  });
+
+  it("renders a plain error line as today's assistant text", () => {
+    renderWithProviders(<ChatMessage role="assistant" text="Něco se pokazilo." />);
+    expect(screen.queryByTestId(ChatMessageTestId.LimitNotice)).not.toBeInTheDocument();
+    expect(screen.getByTestId(ChatMessageTestId.AssistantBubble)).toHaveTextContent(
+      "Něco se pokazilo.",
+    );
+  });
+
   it("renders a run-watch follow-up as a system notice, not an operator bubble", () => {
     renderWithProviders(
       <ChatMessage runWatch role="user" text="Běh r1 doběhl se stavem completed. Pokračuj: x" />,

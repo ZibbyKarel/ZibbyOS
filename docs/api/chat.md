@@ -91,11 +91,20 @@ attaches it to the task. A pure read — nothing is written.
 { conversationId, turnId, type: "tool", tool }     // dispatch notification (ChatToolEvent)
 { conversationId, turnId, type: "subagent", parentCallId, entry } // one subagent step (ChatSubagentEntry)
 { conversationId, turnId, type: "done", text }     // turn finished, final text
-{ conversationId, turnId, type: "error", message } // turn failed
+{ conversationId, turnId, type: "error", message, errorKind?, resetsAt? } // turn failed
 ```
 
 A (re)connecting stream first gets `{ type: "snapshot", text, toolEvents, subagentLogs, startedAt }`
 for the running interactive turn. See "Subagent logs" below.
+
+**Usage-limit errors (todo-10).** `ChatEventsService.emit` runs every `error` message through
+`classifyChatError` (`chat-limit-error.ts`): a case-insensitive match on `usage limit`, `rate limit`,
+`rate_limit`, `limit reached` or `429` adds `errorKind: "limit"`, and the CLI's trailing
+`|<unix seconds>` ("Claude AI usage limit reached|1734567890") adds `resetsAt` (ISO). The web keeps
+both on the client-side error line (`ChatMessage.errorKind` / `resetsAt`, optional in the contract;
+error lines are not persisted to the transcript) and renders a warning notice with the reset time
+(HH:mm, local) instead of the raw text; the session panel's limits block shows "Limit reached"
+while that line is the newest message.
 
 ## Engine (`chat-session.service.ts`)
 

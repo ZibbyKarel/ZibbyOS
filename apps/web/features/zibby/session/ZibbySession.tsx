@@ -9,7 +9,9 @@ import type {
 } from "@zibby/contracts";
 import {
   Button,
+  Chip,
   LimitBar,
+  Row,
   Stack,
   Typography,
   ZibbySessionContext,
@@ -31,6 +33,7 @@ import { PinnedWidgetCard, runTone } from "../widgets/PinnedWidgetCard";
 export enum ZibbySessionTestId {
   Compact = "zibby-session-compact",
   Limits = "zibby-session-limits",
+  LimitHit = "zibby-session-limit-hit",
 }
 
 /** Over this fill the context footer turns amber and offers "Compact". */
@@ -113,6 +116,8 @@ export function ZibbySession({
   const now = useNow(anyLive ? 1000 : 60_000);
 
   const limits = useLimitsQuery().data;
+  // The last turn ended on a usage limit (its error line is still the newest message).
+  const limitHit = messages.at(-1)?.errorKind === "limit";
 
   const fill = usage ? usage.contextTokens / usage.contextWindow : 0;
   const warn = fill > CONTEXT_WARN_FILL;
@@ -129,7 +134,7 @@ export function ZibbySession({
       footer={
         usage || limits ? (
           <Stack gap="150">
-            {limits && <SessionLimits limits={limits} now={now} />}
+            {limits && <SessionLimits hit={limitHit} limits={limits} now={now} />}
             {usage && (
               <ZibbySessionContext
                 action={
@@ -239,13 +244,23 @@ export function ZibbySession({
   );
 }
 
-/** The 5h + weekly usage windows, compact, with the nearest reset; marked stale when aging. */
-function SessionLimits({ limits, now }: { limits: Limits; now: number }) {
+/**
+ * The 5h + weekly usage windows, compact, with the nearest reset; marked stale when aging and
+ * flagged "limit reached" while the last turn ended on a usage limit.
+ */
+function SessionLimits({ limits, now, hit }: { limits: Limits; now: number; hit: boolean }) {
   const t = useTranslations("zibby.session");
   const tl = useTranslations("limits");
   const reset = formatResetIn(limits.rolling.resetsAt, now);
   return (
     <Stack aria-label={t("limitsLabel")} data-testid={ZibbySessionTestId.Limits} gap="50">
+      {hit && (
+        <Row>
+          <Chip dot data-testid={ZibbySessionTestId.LimitHit} tone="error">
+            {t("limitHit")}
+          </Chip>
+        </Row>
+      )}
       <LimitBar label={tl("rollingShort")} max={100} value={limits.rolling.usedPct} />
       <LimitBar label={tl("weeklyShort")} max={100} value={limits.weekly.usedPct} />
       {(reset || limits.stale) && (

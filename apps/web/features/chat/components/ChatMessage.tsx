@@ -1,5 +1,6 @@
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
+  Alert,
   Button,
   Container,
   Divider,
@@ -24,6 +25,7 @@ import {
   ChatToolEventRows,
   ChatUserText,
   ChatWidgetCards,
+  clockTime,
   visibleToolEvents,
 } from "./ChatMessageParts";
 import { TargetIdentity } from "./TargetIdentity";
@@ -75,6 +77,8 @@ export interface ChatMessageProps {
   divider?: ChatMessageType["divider"];
   /** User turn the server injected when a watched run ended: a muted system notice, not an operator bubble. */
   runWatch?: boolean;
+  /** todo-10 — this error line is a usage limit: a warning notice instead of text; `resetsAt` ISO. */
+  limit?: { resetsAt?: string };
 }
 
 /**
@@ -101,9 +105,11 @@ export function ChatMessage({
   interrupted,
   divider,
   runWatch,
+  limit,
 }: ChatMessageProps) {
   const t = useTranslations("chat");
   const tz = useTranslations("zibby");
+  const locale = useLocale();
   const isUser = role === "user";
 
   if (divider) {
@@ -145,6 +151,14 @@ export function ChatMessage({
           {text}
         </Typography>
       </Stack>
+    );
+  }
+  if (limit) {
+    const at = limit.resetsAt ? clockTime(limit.resetsAt, locale) : undefined;
+    return (
+      <Alert data-testid={ChatMessageTestId.LimitNotice} severity="warn">
+        {t("limitNotice", { resetsAt: at ?? "none" })}
+      </Alert>
     );
   }
   // Manual read-aloud (Phase 120) + CREATE TASK — only on a settled assistant turn,

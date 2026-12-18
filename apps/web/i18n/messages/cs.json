@@ -1462,7 +1462,8 @@
         "browser": "Prohlížeč",
         "folder": "Složka"
       },
-      "openSubagent": "Otevřít subagenta {name}"
+      "openSubagent": "Otevřít subagenta {name}",
+      "limitHit": "Limit vyčerpán"
     },
     "panelKind": {
       "detail": "Detail",
@@ -3420,7 +3421,8 @@
       "clearBusy": "Běží tah. Před vyčištěním relace ho zastav.",
       "commandFailed": "Příkaz /{name} se nepodařilo spustit."
     },
-    "focusSteps": "{count, plural, one {# krok} few {# kroky} other {# kroků}}"
+    "focusSteps": "{count, plural, one {# krok} few {# kroky} other {# kroků}}",
+    "limitNotice": "Narazili jsme na limit předplatného. Pokračovat půjde {resetsAt, select, none {po obnovení limitu} other {v {resetsAt}}}."
   },
   "departments": {
     "ariaLabel": "Síť oddělení ZIBBY",

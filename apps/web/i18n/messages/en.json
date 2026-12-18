@@ -1462,7 +1462,8 @@
         "browser": "Browser",
         "folder": "Folder"
       },
-      "openSubagent": "Open subagent {name}"
+      "openSubagent": "Open subagent {name}",
+      "limitHit": "Limit reached"
     },
     "panelKind": {
       "detail": "Detail",
@@ -3420,7 +3421,8 @@
       "clearBusy": "A turn is running. Stop it before clearing the session.",
       "commandFailed": "Could not run /{name}."
     },
-    "focusSteps": "{count, plural, one {# step} other {# steps}}"
+    "focusSteps": "{count, plural, one {# step} other {# steps}}",
+    "limitNotice": "We hit the subscription usage limit. You can continue {resetsAt, select, none {once it resets} other {at {resetsAt}}}."
   },
   "departments": {
     "ariaLabel": "ZIBBY department web",

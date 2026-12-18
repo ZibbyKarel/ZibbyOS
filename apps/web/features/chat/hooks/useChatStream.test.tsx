@@ -173,8 +173,27 @@ describe("useChatStream", () => {
       mock.last().emit({ conversationId: "c1", turnId: "t1", type: "delta", text: "x" });
       mock.last().emit({ conversationId: "c1", turnId: "t1", type: "error", message: "boom" });
     });
-    expect(onError).toHaveBeenCalledWith("boom");
+    expect(onError).toHaveBeenCalledWith("boom", undefined);
     expect(result.current.streaming).toBe(false);
+  });
+
+  it("hands a limit error's kind and reset time to onError", () => {
+    const onError = vi.fn();
+    renderHook(() => useChatStream("c1", { onError }));
+    act(() => {
+      mock.last().emit({
+        conversationId: "c1",
+        turnId: "t1",
+        type: "error",
+        message: "usage limit",
+        errorKind: "limit",
+        resetsAt: "2026-12-18T15:00:00.000Z",
+      });
+    });
+    expect(onError).toHaveBeenCalledWith("usage limit", {
+      errorKind: "limit",
+      resetsAt: "2026-12-18T15:00:00.000Z",
+    });
   });
 
   it("resets the buffer when a new turn begins", () => {

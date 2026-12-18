@@ -226,7 +226,7 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
   );
 
   const appendError = useCallback(
-    (message: string) => {
+    (message: string, limit?: Pick<ChatMessage, "errorKind" | "resetsAt">) => {
       onTurnErrorRef.current?.(message);
       if (conversationId) invalidateQueue(conversationId);
       refreshEngine();
@@ -237,6 +237,7 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
           role: "assistant",
           text: message,
           at: new Date().toISOString(),
+          ...limit,
         },
       ]);
     },
