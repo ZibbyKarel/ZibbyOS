@@ -6669,7 +6669,9 @@
   "activitySummary": {
     "downloads": {
       "started": "Started downloading {count, plural, one {# file} other {# files}}",
-      "startFailed": "The approved download could not start: {message}",
+      "startFailed": "The download could not start: {message}",
+      "itemFailed": "Download failed: {name}: {message}",
+      "itemNeedsOperator": "Download needs you: {name}: {message}",
       "finished": "Downloaded {count, plural, one {# file} other {# files}}",
       "cancelled": "Downloads cancelled: {count, plural, one {# file} other {# files}}",
       "finishedCancelled": "Finished downloads: {done} done, {cancelled} cancelled",

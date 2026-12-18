@@ -201,6 +201,9 @@ export class DownloadApprovalService
         return approval.id;
       },
     });
+    // Files whose lookup already failed get their entry now (a later failure records its own).
+    for (const item of created.items)
+      if (item.state === "failed") this.downloads.recordProblem(created, item);
     if (!created.items.some((i) => i.state === "proposed")) {
       // Every link failed its lookup: those items are finished already, nothing is left to cancel.
       const why = created.items[0]?.error?.message ?? "no reason given";

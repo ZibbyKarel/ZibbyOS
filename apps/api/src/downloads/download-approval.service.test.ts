@@ -59,6 +59,10 @@ describe("download-batch approval", () => {
       [new WebshareProvider(http)],
       { ...DEFAULT_DOWNLOADS_OPTIONS, home, freeBytes: async () => 1e12 },
       approvals,
+      undefined,
+      undefined,
+      undefined,
+      { record } as unknown as ActivityLogService,
     );
     const activity = { record } as unknown as ActivityLogService;
     const runner = new DownloadApprovalService(downloads, approvals, activity, events);
@@ -173,6 +177,29 @@ describe("download-batch approval", () => {
       expect(gets()).toBe(0);
     });
 
+    it("records one entry for a link that failed its lookup, so its row can link to it", async () => {
+      const { runner } = await boot();
+      const batch = await runner.add({ urls: [missing, fake.add("ok")] });
+      const entries = record.mock.calls
+        .map((c) => (c as unknown as [Record<string, unknown>])[0])
+        .filter((e) => e.summaryKey === "downloads.itemFailed");
+      expect(entries).toEqual([
+        expect.objectContaining({
+          refs: expect.objectContaining({ runRef: batch.id, itemId: "1", status: "failed" }),
+          summaryParams: expect.objectContaining({ reason: "not-found" }),
+        }),
+      ]);
+      // Also when nothing could be started: the failed rows still get their entries.
+      record.mockClear();
+      await expect(runner.add({ urls: [missing] })).rejects.toBeInstanceOf(DownloadInvalidError);
+      expect(
+        record.mock.calls.filter(
+          (c) =>
+            (c as unknown as [Record<string, unknown>])[0].summaryKey === "downloads.itemFailed",
+        ),
+      ).toHaveLength(1);
+    });
+
     it("a failed start throws and cancels the batch", async () => {
       const { downloads, runner } = await boot();
       vi.spyOn(downloads, "start").mockRejectedValueOnce(new Error("boom"));
@@ -212,7 +239,12 @@ describe("download-batch approval", () => {
     const ended = () =>
       record.mock.calls
         .map((c) => c as unknown as [Record<string, unknown>])
-        .filter(([e]) => typeof e.summaryKey === "string" && e.summaryKey !== "downloads.started");
+        .filter(
+          ([e]) =>
+            typeof e.summaryKey === "string" &&
+            e.summaryKey !== "downloads.started" &&
+            !e.summaryKey.startsWith("downloads.item"),
+        );
 
     it("records one entry when every file is done, once even across a restart", async () => {
       const first = await boot();

@@ -26,6 +26,7 @@ import {
   MAX_PROPOSALS_PER_WINDOW,
   PROPOSAL_WINDOW_MS,
 } from "@zibby/contracts";
+import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { AutonomyService } from "../autonomy/autonomy.service";
 import { collisionResistantId } from "../shared/file-storage";
@@ -172,6 +173,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     @Optional() private readonly accounts?: DownloadAccountsService,
     // Optional likewise: its roots are folders a download may never land in.
     @Optional() private readonly kbs?: KbRegistryService,
+    // Optional likewise; the global ActivityLogModule supplies it live (one entry per failed file).
+    @Optional() private readonly activity?: ActivityLogService,
   ) {}
 
   /** Load the state; the queue itself starts once every module is ready. */
@@ -844,7 +847,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       if (this.active.size >= this.config.current().maxConcurrentDownloads) break;
       const provider = this.provider(item.providerId);
       if (!provider) {
-        this.fail(item, new DownloadError("provider-error", "the provider is gone", false));
+        this.fail(batch, item, new DownloadError("provider-error", "the provider is gone", false));
         this.announce(batch);
       } else if (this.hasSlot(provider, now)) this.run(batch, item, provider);
     }
@@ -913,7 +916,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         if (!attempt.abort.signal.aborted) {
           // Not a failure: the same item simply starts over, without its partial file.
           if (error instanceof ResumeRejectedError) this.set(item, { state: "queued" });
-          else this.fail(item, toNetworkError(error));
+          else this.fail(batch, item, toNetworkError(error));
         }
         await this.dropPart(item);
       })
@@ -944,7 +947,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     }
     if (link.kind === "needs-operator") {
       const { reason, message } = link;
-      return this.set(item, { state: "needs-operator", error: { reason, message } });
+      this.set(item, { state: "needs-operator", error: { reason, message } });
+      return this.recordProblem(batch, item);
     }
     if (link.kind === "wait") {
       const until =
@@ -1088,13 +1092,47 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     });
   }
 
-  private fail(item: DownloadItem, { reason, message, retryable }: DownloadError): void {
+  private fail(
+    batch: DownloadBatch,
+    item: DownloadItem,
+    { reason, message, retryable }: DownloadError,
+  ): void {
     this.set(item, { error: { reason, message }, bytesPerSec: null });
     const backoff = this.options.retryBackoffMs[item.retries];
     if (retryable && backoff !== undefined) {
       item.retries += 1;
       this.waitUntil(item, Date.now() + backoff, reason);
-    } else this.set(item, { state: "failed", wait: null, finishedAt: iso(Date.now()) });
+    } else {
+      this.set(item, { state: "failed", wait: null, finishedAt: iso(Date.now()) });
+      this.recordProblem(batch, item);
+    }
+  }
+
+  /**
+   * One activity entry for a file that failed for good or needs the operator, so the row's error label
+   * can link to it (`refs.runRef` = batch, `refs.itemId` = item). Never for a retry that still waits,
+   * and not at boot. `DownloadApprovalService.add` calls it for the files that failed their lookup.
+   */
+  recordProblem(batch: Pick<DownloadBatch, "id">, item: DownloadItem): void {
+    const message = (item.error?.message ?? "no reason given").slice(0, 200);
+    const reason = item.error?.reason ?? "unknown";
+    const needsOperator = item.state === "needs-operator";
+    void this.activity
+      ?.record({
+        kind: "download-batch",
+        summary: `${needsOperator ? "download needs the operator" : "download failed"}: ${item.name}: ${message}`,
+        summaryKey: needsOperator ? "downloads.itemNeedsOperator" : "downloads.itemFailed",
+        summaryParams: { name: item.name.slice(0, 200), message, reason },
+        refs: {
+          runRef: batch.id,
+          itemId: item.id,
+          action: "downloads.item",
+          status: item.state,
+        },
+      })
+      .catch((error: unknown) =>
+        this.logger.warn(`Could not record a download problem: ${String(error)}`),
+      );
   }
 
   // --- helpers ---

@@ -87,7 +87,7 @@ The size is checked again when an item runs: a file that changed since the propo
 
 ## Activity log
 
-Two entries per batch, kind `download-batch`, `refs.runRef` = the batch id:
+Kind `download-batch`, `refs.runRef` = the batch id: two entries per batch, plus one per problem file:
 
 - Start (`refs.action: "downloads.start"`): `downloads.started` `{ count }`, or `downloads.startFailed` `{ message }`.
 - End (`refs.action: "downloads.end"`), written once when every file of a started batch is `done`, `failed` or
@@ -95,8 +95,13 @@ Two entries per batch, kind `download-batch`, `refs.runRef` = the batch id:
   done, nothing failed: the operator cancelled), `downloads.finishedCancelled` `{ done, cancelled }`,
   `downloads.finishedOneFailed` `{ done, message }` (exactly one failure, with its reason; a failure here is final, the
   automatic retries are used up), `downloads.finishedFailed` `{ done, failed }` and `downloads.finishedMixed`
-  `{ done, failed, cancelled }`. Files never accepted (`not-selected`) are not counted. A failing file gets no entry of
-  its own.
+  `{ done, failed, cancelled }`. Files never accepted (`not-selected`) are not counted.
+- Per file (`refs.action: "downloads.item"`, `refs.itemId` = the item id, `refs.status` = its state):
+  `downloads.itemFailed` `{ name, message, reason }` when a file fails for good (after its automatic retries, or a
+  non-retryable error), and `downloads.itemNeedsOperator` when it needs the operator. A retry that still waits records
+  nothing, and neither does the boot revalidation. A file that fails its lookup in an operator add gets its entry at
+  once (also when nothing of the add could start), so the row's error label always has an entry to link to. Proposals
+  record no per-file entry before they are approved.
 
 Once per end, also across restarts: `DownloadsService.claimEnd` stores `endRecordedAt` on the batch file before
 `DownloadApprovalService` writes the entry (a crash in between loses the entry rather than doubling it). It runs on
