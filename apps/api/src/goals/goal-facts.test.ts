@@ -1,6 +1,12 @@
 import type { GoalInstance, ScheduledTask } from "@zibby/contracts";
 import { describe, expect, it } from "vitest";
-import { type GoalTaskFact, TaskFactsSource, goalFingerprint, isTaskInFlight } from "./goal-facts";
+import {
+  type GoalTaskFact,
+  TaskFactsSource,
+  goalFingerprint,
+  isTaskInFlight,
+  isUsableSummary,
+} from "./goal-facts";
 
 const NOW = new Date("2026-11-26T10:00:00.000Z");
 const FINISHED = "2026-11-26T09:00:00.000Z";
@@ -161,6 +167,67 @@ describe("TaskFactsSource task states", () => {
     expect(tasks).toEqual([
       expect.objectContaining({ id: "live", state: "queued", carried: true, stepId: "book-1" }),
     ]);
+  });
+});
+
+describe("isUsableSummary", () => {
+  it("rejects a missing, empty or placeholder summary", () => {
+    expect(isUsableSummary(undefined)).toBe(false);
+    expect(isUsableSummary("")).toBe(false);
+    expect(isUsableSummary("   ")).toBe(false);
+    expect(isUsableSummary("2 stages, done")).toBe(false);
+    expect(isUsableSummary(" 1 stage, failed ")).toBe(false);
+    expect(isUsableSummary("3 stages, parked")).toBe(false);
+    expect(isUsableSummary("4 iterations, done")).toBe(false);
+    expect(isUsableSummary("1 iteration, stopped (max reached)")).toBe(false);
+    expect(isUsableSummary("─── done in 2m 14s")).toBe(false);
+  });
+
+  it("accepts a real summary, however short", () => {
+    expect(isUsableSummary("Triáž CI shoptet/cms4#49244: flaky")).toBe(true);
+    expect(isUsableSummary("ok")).toBe(true);
+    const real =
+      "Dependency scan finished: 3 outdated packages, PR opened at https://x/pr/12 for review.";
+    expect(real.length).toBeGreaterThanOrEqual(80);
+    expect(isUsableSummary(real)).toBe(true);
+  });
+
+  it("marks only a done task with an unusable summary, naming it by title or text", async () => {
+    const real = "Published the book, listing live at https://shop.example/kniha-1 today.";
+    const src = source({
+      a: {
+        id: "a",
+        title: "Dep scan",
+        text: "Scan the deps",
+        status: "dispatched",
+        outcome: { status: "done", summary: "2 stages, done", finishedAt: FINISHED },
+      },
+      b: {
+        id: "b",
+        title: "",
+        text: "Scan the deps again",
+        status: "dispatched",
+        outcome: { status: "done", summary: "", finishedAt: FINISHED },
+      },
+      c: {
+        id: "c",
+        status: "dispatched",
+        outcome: { status: "done", summary: real, finishedAt: FINISHED },
+      },
+      e: {
+        id: "e",
+        status: "dispatched",
+        outcome: { status: "error", summary: "boom", finishedAt: FINISHED },
+      },
+    });
+    const byId = Object.fromEntries(
+      (await collect(src, { taskIds: ["a", "b", "c", "e"] })).map((t) => [t.id, t]),
+    );
+    expect(byId.a).toMatchObject({ summaryUsable: false, title: "Dep scan" });
+    expect(byId.b).toMatchObject({ summaryUsable: false, title: "Scan the deps again" });
+    expect(byId.c?.summaryUsable).toBeUndefined();
+    expect(byId.c?.title).toBeUndefined();
+    expect(byId.e?.summaryUsable).toBeUndefined();
   });
 });
 

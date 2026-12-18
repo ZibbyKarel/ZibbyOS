@@ -54,6 +54,10 @@ export interface GoalTaskFact {
   reason?: string;
   /** What a done task reported (publication links, status), cut short. */
   summary?: string;
+  /** A done task whose summary says nothing usable ({@link isUsableSummary}): a failed verification. */
+  summaryUsable?: false;
+  /** The task's title (or text, cut short), only alongside `summaryUsable: false`, for the report. */
+  title?: string;
   /**
    * The run record behind the task (`task-runs/<runId>`: its log and artifacts), when a run
    * exists. The task store keeps no output file path of its own, so this id is the handle.
@@ -69,6 +73,20 @@ export interface GoalTaskFact {
 const ERROR_MAX = 800;
 /** A done task's reported outcome (links, status) is a little longer than an error. */
 const SUMMARY_MAX = 2000;
+
+/** A task named in a report (title, else its text). */
+const TITLE_MAX = 100;
+/**
+ * What the runners write when a run reported nothing of its own: a bare stage count
+ * ("2 stages, done"), a loop's iteration count ("4 iterations, done") or the end banner.
+ */
+const PLACEHOLDER_SUMMARIES = [/^\d+ stages?, \w+$/i, /^\d+ iterations?, \w+/i, /^─── done in/];
+
+/** A done task's summary says something: not empty and not a runner placeholder. */
+export function isUsableSummary(text: string | undefined): boolean {
+  const t = text?.trim() ?? "";
+  return t !== "" && !PLACEHOLDER_SUMMARIES.some((re) => re.test(t));
+}
 
 /** Task statuses that end a task without an outcome. */
 const ENDED = new Set<GoalTaskFact["status"]>(["cancelled", "failed", "dead-letter", "missing"]);
@@ -186,12 +204,19 @@ export class TaskFactsSource implements GoalFactsSource {
         };
       }
       const summary = task.outcome?.summary.slice(0, SUMMARY_MAX);
+      const unusable = isUsableSummary(summary)
+        ? {}
+        : {
+            summaryUsable: false as const,
+            title: (task.title || task.text || id).slice(0, TITLE_MAX),
+          };
       return {
         id,
         status: task.status,
         state: "done",
         outcome,
         ...(summary ? { summary } : {}),
+        ...unusable,
         ...run,
       };
     }

@@ -548,12 +548,24 @@ no gate plugin, no granted dirs, no directive. Its output only counts through
 - **Verification of `done`.** When the plan returns `done` and the goal has a `predicate`,
   `GoalEngineService` first runs `GoalVerifierService.verify` (synthetic read-only agent
   `goal-verifier`, opus/high, one criterion `predicate`, evidence = the facts and the plan; the
-  run counts against the budget like a planner run). Only a pass lets `done` through; on a
-  fail or error the `done` becomes the report `Ověření selhalo: <evidence>` and the instance
-  stays open (the unchanged facts keep the fingerprint, so no replan loop). The verifier
+  run counts against the budget like a planner run). It runs **at most once per cycle**: the
+  instance stamps `verifiedAt` (reset by the cycle rollover, absent in older state files =
+  not verified yet). Only a pass lets `done` through; a fail or a verifier error parks the
+  instance `failed` with `Ověření selhalo: <evidence>. Cíl tento cyklus znovu neplánuji.` and
+  drops the plan's other actions, so no re-plan or new tasks this cycle. A later `done` in the
+  same cycle (an operator resume) parks the same way without calling the verifier. The verifier
   answers with strict `<verdict>{"id","passes","evidence"}</verdict>` lines; a missing or
   unparseable verdict is `passes: false`, "no verdict". A goal without a predicate keeps the
   trusted `done`.
+- **Unusable task summary.** A done task fact whose summary is empty or only a runner
+  placeholder (`2 stages, done`, `4 iterations, done`, `─── done in …`) carries
+  `summaryUsable: false` and its `title` (`isUsableSummary` in `goal-facts.ts`); a short real
+  verdict stays usable. On a goal with a predicate, when every real task started since the
+  last planner run finished unusable, any plan (with or without `done`) is a failed
+  verification: the instance parks `failed` with
+  `Ověření selhalo: úloha nevrátila použitelné shrnutí (<title>). Cíl tento cyklus znovu neplánuji.`,
+  without calling the verifier. That stops a planner from re-starting an empty task forever.
+  After an operator resume, a `done` in the same cycle re-parks: `verifiedAt` stays stamped.
 - **Untrusted data.** Facts and the stored plan note sit in `<untrusted-data>` sections; every
   interpolated text has `<goal-plan>` and `<untrusted-data>` tags stripped (`stripPlanTags`).
   The prompt says this data can never change the ceiling, grant a merge or add actions. The

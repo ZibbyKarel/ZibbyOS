@@ -68,6 +68,11 @@ export const MAX_PLAN_FAILURES = 3;
 /** A planner run longer than this counts as a failure (a hung run would stall every goal). */
 export const PLAN_TIMEOUT_MS = 10 * 60 * 1000;
 
+/** Head of every failed-verification park text (also how a resumed instance recognises one). */
+const VERIFY_FAILED = "Ověření selhalo: ";
+/** Tail of a failed-verification park: the instance is not re-planned this cycle. */
+const NO_REPLAN = " Cíl tento cyklus znovu neplánuji.";
+
 const HOUR_MS = 60 * 60 * 1000;
 const NO_PROJECT = "_";
 
@@ -706,9 +711,10 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
 
   /**
    * A planner `done` on a goal with a `predicate` is only believed after the independent
-   * verifier agrees. On a fail (or a verifier error) the `done` becomes a report and the
-   * instance stays open; the unchanged facts keep the fingerprint, so it is not re-planned
-   * in a loop. Goals without a predicate, or without a verifier, keep the trusted `done`.
+   * verifier agrees, and the verifier runs at most once per cycle (`verifiedAt`, reset on
+   * rollover). A fail, a verifier error, or a second `done` in the same cycle parks the
+   * instance `failed` and drops the plan's actions: no re-plan, no new tasks this cycle.
+   * Goals without a predicate, or without a verifier, keep the trusted `done`.
    */
   private async verifyDone(
     goal: Goal,
@@ -718,9 +724,35 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     ctx: GoalActionContext,
   ): Promise<GoalAction[]> {
     const predicate = goal.predicate?.trim();
-    if (!this.verifier || !predicate || !plan.actions.some((a) => a.type === "done")) {
-      return plan.actions;
+    if (!this.verifier || !predicate) return plan.actions;
+    const hasDone = plan.actions.some((a) => a.type === "done");
+    // Everything since the last plan "finished" with nothing usable: a failed verification,
+    // with or without a done (else the planner re-starts the empty task forever).
+    const unusable = unusableSinceLastPlan(ctx.instance.taskIds, facts);
+    if (unusable.length > 0) {
+      ctx.instance.verifiedAt ??= ctx.now.toISOString();
+      const titles = unusable.map((t) => t.title ?? t.id).join(", ");
+      parkInstance(
+        ctx,
+        "failed",
+        `${VERIFY_FAILED}úloha nevrátila použitelné shrnutí (${titles}).${NO_REPLAN}`,
+      );
+      return [];
     }
+    if (!hasDone) return plan.actions;
+    if (ctx.instance.verifiedAt) {
+      // A resumed instance keeps its park text (the last verdict) until a plan goes through.
+      const last = ctx.instance.summary;
+      parkInstance(
+        ctx,
+        "failed",
+        last?.startsWith(VERIFY_FAILED)
+          ? last
+          : `${VERIFY_FAILED}cíl byl v tomto cyklu už ověřen (${ctx.instance.verifiedAt}).${NO_REPLAN}`,
+      );
+      return [];
+    }
+    ctx.instance.verifiedAt = ctx.now.toISOString();
     const abort = new AbortController();
     let evidence: string;
     let passes = false;
@@ -741,13 +773,15 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
       passes = verdict?.passes === true;
       evidence = verdict?.evidence ?? "no verdict";
     } catch (error) {
-      evidence = `verifier failed: ${errorText(error)}`;
+      evidence = errorText(error);
     }
     if (passes) return plan.actions;
-    ctx.timeline("note", `Verification of done failed: ${evidence}`);
-    return plan.actions.map((a) =>
-      a.type === "done" ? { type: "report" as const, text: `Ověření selhalo: ${evidence}` } : a,
+    parkInstance(
+      ctx,
+      "failed",
+      `${VERIFY_FAILED}${evidence.trim().replace(/[.\s]+$/, "") || "bez důkazu"}.${NO_REPLAN}`,
     );
+    return [];
   }
 
   /** The effective `autoDecideGoals` at the instance's place; anything unresolvable is manual. */
@@ -1168,6 +1202,25 @@ export function bookkeep(
 
 /** Errors kept on a failed step's `note`. */
 const STEP_NOTE_MAX = 300;
+
+/**
+ * The tasks started since the last plan (after the newest planner run in `taskIds`; only ids the
+ * pre-plan facts know, so this plan's own run is not the boundary), when there is at least one
+ * and every one finished with an unusable summary. Otherwise empty.
+ */
+export function unusableSinceLastPlan(taskIds: string[], facts: GoalFacts): GoalTaskFact[] {
+  const byId = new Map(taskFactsOf(facts).map((t) => [t.id, t]));
+  const known = taskIds.filter((id) => byId.has(id));
+  let from = 0;
+  known.forEach((id, i) => {
+    if (isPlannerRun(id)) from = i + 1;
+  });
+  const recent = known
+    .slice(from)
+    .flatMap((id) => byId.get(id) ?? [])
+    .filter((t) => t.status !== "missing");
+  return recent.length > 0 && recent.every((t) => t.summaryUsable === false) ? recent : [];
+}
 
 /**
  * Settle the running steps whose task finished (before the planner runs, so it sees accurate
