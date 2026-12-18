@@ -1,10 +1,25 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import net from "node:net";
+import os from "node:os";
+import path from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
 let cachedLoginShellPath: string | undefined;
+
+/** Where `claude` / `opencode` / `git` usually live — the floor when the login shell can't be asked. */
+function wellKnownBinDirs(): string[] {
+  const home = os.homedir();
+  return [
+    path.join(home, ".local", "bin"),
+    path.join(home, ".opencode", "bin"),
+    path.join(home, ".claude", "local"),
+    "/opt/homebrew/bin",
+    "/opt/homebrew/sbin",
+    "/usr/local/bin",
+  ];
+}
 
 /**
  * GUI-launched macOS apps inherit a minimal PATH (no Homebrew, no nvm), but
@@ -15,16 +30,22 @@ let cachedLoginShellPath: string | undefined;
 export async function resolveLoginShellPath(): Promise<string> {
   if (cachedLoginShellPath) return cachedLoginShellPath;
   const shell = process.env.SHELL ?? "/bin/zsh";
+  let shellPath = "";
   try {
-    const { stdout } = await execFileAsync(shell, ["-ilc", 'echo -n "$PATH"'], { timeout: 5000 });
-    const shellPath = stdout.trim();
-    const merged = new Set(
-      [...shellPath.split(":"), ...(process.env.PATH ?? "").split(":")].filter(Boolean),
-    );
-    cachedLoginShellPath = [...merged].join(":");
-  } catch {
-    cachedLoginShellPath = process.env.PATH ?? "";
+    const { stdout } = await execFileAsync(shell, ["-ilc", 'echo -n "$PATH"'], {
+      timeout: 15000,
+    });
+    shellPath = stdout.trim();
+  } catch (error) {
+    // A slow or noisy rc file must not leave the app with the bare launchd PATH.
+    console.warn("Could not read the login-shell PATH; using well-known dirs.", error);
   }
+  const merged = new Set(
+    [...shellPath.split(":"), ...(process.env.PATH ?? "").split(":"), ...wellKnownBinDirs()].filter(
+      Boolean,
+    ),
+  );
+  cachedLoginShellPath = [...merged].join(":");
   return cachedLoginShellPath;
 }
 
