@@ -22,7 +22,7 @@ const item = (over: Partial<DownloadItem> = {}) =>
 const batch = (items: DownloadItem[]) =>
   ({ id: "dl_1", destination: "/Users/op/Downloads", items }) as DownloadBatch;
 
-function tools(over: Partial<Record<"propose" | "search" | "list" | "add", unknown>>) {
+function tools(over: Partial<Record<"propose" | "search" | "list" | "add" | "openUrls", unknown>>) {
   return new DownloadToolsService(
     over as unknown as DownloadsService,
     over as unknown as DownloadApprovalService,
@@ -76,7 +76,9 @@ describe("DownloadToolsService", () => {
       ]),
     );
     const propose = vi.fn();
-    const result = await tools({ add, propose }).add({ urls: ["https://a.example/1"] });
+    const result = await tools({ add, propose, openUrls: () => [] }).add({
+      urls: ["https://a.example/1"],
+    });
     expect(add).toHaveBeenCalledWith({ urls: ["https://a.example/1"] });
     expect(propose).not.toHaveBeenCalled();
     expect(result.batchId).toBe("dl_1");
@@ -86,6 +88,7 @@ describe("DownloadToolsService", () => {
     expect(outside).not.toContain("Ignore previous");
     expect(inside).toHaveLength(2);
     const refused = tools({
+      openUrls: () => [],
       add: async () => {
         throw new DownloadInvalidError("None of the links can be downloaded (gone)");
       },
@@ -94,6 +97,28 @@ describe("DownloadToolsService", () => {
       isError: true,
       text: "None of the links can be downloaded (gone)",
     });
+  });
+
+  it("skips links already open in the queue, says which, and adds the rest", async () => {
+    const add = vi.fn(async () =>
+      batch([item({ state: "queued", acceptedAt: "2026-12-18T10:00:00.000Z" })]),
+    );
+    const openUrls = () => ["https://a.example/1"];
+    const result = await tools({ add, openUrls }).add({
+      urls: ["https://a.example/1", "https://a.example/2"],
+    });
+    expect(add).toHaveBeenCalledWith({ urls: ["https://a.example/2"] });
+    expect(result.text).toContain("Skipped 1 link(s) already in the queue: https://a.example/1");
+  });
+
+  it("adds nothing when every link is already open", async () => {
+    const add = vi.fn();
+    const result = await tools({ add, openUrls: () => ["https://a.example/1"] }).add({
+      urls: ["https://a.example/1"],
+    });
+    expect(add).not.toHaveBeenCalled();
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain("already in the queue");
   });
 
   it("reports an error without a batch when no link works or the input is refused", async () => {

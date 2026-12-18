@@ -218,7 +218,8 @@ export class ApprovalsService {
    * anything ZIBBY does on its own. Its ONE caller is `DownloadApprovalService.add()`, which is
    * reached only from operator-token routes (`POST /downloads/batches`, the collector's
    * `collectorToBatch`) and from chat tools served to an `interactive` chat turn token
-   * (`ChatMcpAuthService.isInteractive`). Run MCP servers, remote chat turns and the boot token
+   * (`ChatMcpAuthService.isInteractive`; that turn comes from `POST /api/chat/messages`, guarded
+   * by the instance token, not the operator token). Run MCP servers, remote chat turns and the boot token
    * never reach it. Do not add another caller without the same review.
    */
   async recordOperatorApproval(input: RequestApprovalInput): Promise<Approval> {

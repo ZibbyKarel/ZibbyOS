@@ -214,6 +214,20 @@ describe("download-batch approval", () => {
     });
   });
 
+  it("a start that fails on a batch closed meanwhile records nothing and returns the batch", async () => {
+    const { downloads, runner } = await boot();
+    vi.spyOn(downloads, "start").mockImplementationOnce(async (id) => {
+      await runner.cancel(id);
+      throw new Error("cancelled meanwhile");
+    });
+    record.mockClear();
+    const batch = await runner.add({ urls: [fake.add("a")] });
+    expect(batch.items.map((i) => i.state)).toEqual(["cancelled"]);
+    expect(record).not.toHaveBeenCalledWith(
+      expect.objectContaining({ summaryKey: "downloads.startFailed" }),
+    );
+  });
+
   it("approving a subset with another folder starts exactly that", async () => {
     const { downloads, approve } = await boot();
     const batch = await downloads.propose({ urls: [fake.add("a"), fake.add("b")] });

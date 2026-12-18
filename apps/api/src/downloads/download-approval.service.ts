@@ -224,7 +224,9 @@ export class DownloadApprovalService
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const now = await this.downloads.get(created.id).catch(() => null);
-      if (now && isOpen(now)) await this.close(created.id, "start-failed", message);
+      // Cancelled or closed meanwhile: not ours to undo or report.
+      if (!now || !isOpen(now)) return this.downloads.get(created.id);
+      await this.close(created.id, "start-failed", message);
       this.record(
         created.id,
         "failed",

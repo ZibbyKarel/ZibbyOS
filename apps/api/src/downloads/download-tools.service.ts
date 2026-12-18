@@ -66,13 +66,21 @@ export class DownloadToolsService {
    */
   async add(input: CreateDownloadBatch): Promise<DownloadToolResult> {
     return this.guarded(async () => {
-      const batch = await this.approval.add(input);
+      const open = new Set(this.downloads.openUrls());
+      const skipped = input.urls.filter((u) => open.has(u));
+      const urls = input.urls.filter((u) => !open.has(u));
+      if (urls.length === 0)
+        return { isError: true, text: `Every link is already in the queue: ${skipped.join(", ")}` };
+      const batch = await this.approval.add({ ...input, urls });
       const queued = batch.items.filter((i) => i.acceptedAt);
       return {
         batchId: batch.id,
         text:
           `Added ${queued.length} of ${batch.items.length} file(s) to the end of the download ` +
           `queue (batch ${batch.id}), folder ${batch.destination}.\n` +
+          (skipped.length
+            ? `Skipped ${skipped.length} link(s) already in the queue: ${skipped.join(", ")}\n`
+            : "") +
           listing("added downloads", itemRows(batch)),
       };
     });
