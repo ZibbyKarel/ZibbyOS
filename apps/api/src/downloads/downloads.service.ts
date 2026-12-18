@@ -426,7 +426,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   /**
    * Look the links up and store them as a batch of proposed items. Starts nothing. `approve`, when
-   * given, runs after every check and probe and right before the first write; the id it returns is
+   * given, runs after every check and probe and right before the first write (only when some item
+   * is still `proposed`); the id it returns is
    * stored as the batch's `approvalId` in that write (no deadline: it is decided already). When it
    * throws nothing is written. Only {@link propose} and `DownloadApprovalService.add` call this.
    */
@@ -468,7 +469,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       ...(agent ? { requestedBy: agent } : {}),
       items,
     };
-    if (opts.approve) batch.approvalId = await opts.approve(structuredClone(batch));
+    // Nothing to start, nothing to approve: no record is left for a batch of dead links.
+    if (opts.approve && items.some(isProposed))
+      batch.approvalId = await opts.approve(structuredClone(batch));
     this.assertOwner();
     await this.store.write(batch);
     this.batches.set(batch.id, batch);

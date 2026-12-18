@@ -69,7 +69,7 @@ from the start (`ApprovalsService.recordOperatorApproval`: no `decidedBy`, no `a
 so the items get `acceptedAt` now and queue behind everything accepted before. The record is the durable start proof:
 the boot revalidation keeps the batch, and a crash between the write and the start is finished at the next boot like
 an approved proposal. An unsupported link or a refused folder throws before anything is written; when every link fails
-its lookup the call is a 422 and the batch stays as failed history; a failed start cancels the batch (`start-failed`)
+its lookup the call is a 422, no approval is written and the batch stays as failed history; a failed start cancels the batch (`start-failed`)
 and the call fails. Each operator add leaves one approved `download-batch` record in the approvals history.
 
 **State files are claims, not facts.** The batch files and the approvals are plain JSON, and a run agent could try to

@@ -160,14 +160,16 @@ describe("download-batch approval", () => {
       expect(await downloads.list()).toEqual([]);
     });
 
-    it("throws when none of the links can be downloaded", async () => {
-      const { downloads, runner } = await boot();
+    it("throws when none of the links can be downloaded, and leaves no approval record", async () => {
+      const { downloads, approvals, runner } = await boot();
       await expect(runner.add({ urls: [missing] })).rejects.toBeInstanceOf(DownloadInvalidError);
       const [batch] = await downloads.list();
       expect(batch?.startedAt).toBeNull();
       expect(batch?.items.map((i) => [i.state, i.error?.reason])).toEqual([
         ["failed", "not-found"],
       ]);
+      expect(batch?.approvalId).toBeNull();
+      expect(await approvals.list()).toEqual([]);
       expect(gets()).toBe(0);
     });
 
