@@ -886,7 +886,7 @@ describe("Workflows API (e2e)", () => {
   describe("seeded delivery workflow", () => {
     const DELIVERY_SEED = path.resolve(
       path.dirname(fileURLToPath(import.meta.url)),
-      "../data-test/workflows/delivery.workflow.md",
+      "../data-test/zibbyos/workflows/delivery.workflow.md",
     );
 
     beforeAll(async () => {
