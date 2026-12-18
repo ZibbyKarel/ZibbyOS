@@ -424,6 +424,24 @@ describe("ChatMessage", () => {
       expect(rows()).toEqual(["create_taskSpustil jsem úkol.", "Read", "Bash"]);
     });
 
+    it("focus: every running call stays visible, not only the latest", () => {
+      renderWithProviders(
+        <ChatMessage
+          streaming
+          role="assistant"
+          text=""
+          toolEvents={[
+            { name: "Read", status: "ok" },
+            { name: "Agent", status: "started", callId: "a1" },
+            { name: "Agent", status: "started", callId: "a2" },
+          ]}
+        />,
+      );
+      const rows = screen.getAllByTestId(ChatMessageTestId.ToolEvent);
+      expect(rows.map((r) => r.textContent)).toEqual(["Agent", "Agent"]);
+      expect(screen.getByRole("button", { name: /1 krok/ })).toBeInTheDocument();
+    });
+
     it("focus: an errored tool call stays visible", () => {
       renderWithProviders(
         <ChatMessage

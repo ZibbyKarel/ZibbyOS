@@ -245,7 +245,7 @@ function SessionLimits({ limits, now }: { limits: Limits; now: number }) {
   const tl = useTranslations("limits");
   const reset = formatResetIn(limits.rolling.resetsAt, now);
   return (
-    <Stack data-testid={ZibbySessionTestId.Limits} gap="50">
+    <Stack aria-label={t("limitsLabel")} data-testid={ZibbySessionTestId.Limits} gap="50">
       <LimitBar label={tl("rollingShort")} max={100} value={limits.rolling.usedPct} />
       <LimitBar label={tl("weeklyShort")} max={100} value={limits.weekly.usedPct} />
       {(reset || limits.stale) && (

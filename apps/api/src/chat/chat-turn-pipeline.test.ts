@@ -251,6 +251,32 @@ describe("ChatTurnPipeline", () => {
       );
       expect(failed.pipeline.result().toolEvents[0]?.status).toBe("error");
     });
+    it("closeSubagents appends a result entry for every step still open inside a subagent log", () => {
+      for (const [failed, status] of [
+        [false, "ok"],
+        [true, "error"],
+      ] as const) {
+        const { events, pipeline } = make();
+        pipeline.feedLine(agentUse("A", null, "a"));
+        pipeline.feedLine(subUse("A", "b1", "Bash"));
+        pipeline.feedLine(subUse("A", "b2", "Read"));
+        pipeline.feedLine(result("A", "b1"));
+        pipeline.closeSubagents(failed);
+        expect(pipeline.result().subagentLogs[0]?.entries.slice(-2)).toEqual([
+          { kind: "tool", name: "Bash", status: "ok" },
+          { kind: "tool", name: "Read", status },
+        ]);
+        expect(events.filter((e) => e.type === "subagent").at(-1)).toMatchObject({
+          parentCallId: "A",
+          entry: { kind: "tool", name: "Read", status },
+        });
+        // already resolved: a second close appends nothing
+        const before = pipeline.result().subagentLogs[0]?.entries.length;
+        pipeline.closeSubagents(failed);
+        expect(pipeline.result().subagentLogs[0]?.entries.length).toBe(before);
+      }
+    });
+
     it("closeSubagents resolves still-started calls: ok when clean, error when failed", () => {
       const clean = make();
       clean.pipeline.feedLine(agentUse("A", null, "a"));

@@ -125,7 +125,10 @@ export function ChatToolEventRows({ events, streaming }: ChatToolEventRowsProps)
   const progress = events.filter((e) => !e.widget);
   const visible = new Set(visibleToolEvents(events, streaming));
   const focus = mode === "focus";
-  const shown = focus ? progress.filter((e) => visible.has(e) || e.status === "error") : progress;
+  // Running and failed calls always stay visible (like the subagent view); only settled ones fold.
+  const shown = focus
+    ? progress.filter((e) => visible.has(e) || e.status === "started" || e.status === "error")
+    : progress;
   const hidden = focus ? progress.filter((e) => !shown.includes(e)) : [];
   if (progress.length === 0) return null;
   return (

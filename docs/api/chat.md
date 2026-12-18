@@ -639,7 +639,8 @@ and their results as `user` `tool_result` blocks.
   `started` entry; its result is a separate `ok` / `error` entry with the same `name` (SSE
   clients only append). Consecutive text entries are merged with a blank line.
 - `ChatSubagentLog` = `{ callId, entries, truncated? }`, keyed by the spawning call id.
-  `appendSubagentEntry` (`chat-subagent-log.ts`) caps a log at 2000 entries, dropping the oldest
+  `appendSubagentEntry` (`libs/contracts/src/chat/chat-subagent-log.ts`, shared by the API and the
+  web's live stream) caps a log at 2000 entries, dropping the oldest
   and setting `truncated: true`. A text entry keeps at most its last 64 KB (also `truncated`).
 - The `Agent` / `Task` call is a top-level `ChatToolEvent` with `callId` (= the log key) and
   `summary` (its `description`): `started`, then `ok` / `error` when its top-level
@@ -647,7 +648,9 @@ and their results as `user` `tool_result` blocks.
   `is_backgrounded: true`) gets its `tool_result` at launch, so it stays `started` until its
   `system` `task_notification` (`status: "completed"` → `ok`, any other status → `error`). When the
   turn settles, any call still `started` is resolved: `ok` on a clean finish, `error` on a
-  stopped, failed or lost turn, so no persisted call stays "running". A nested spawn (a subagent calling `Agent`) is an entry
+  stopped, failed or lost turn, so no persisted call stays "running". Every step inside a subagent log
+  still waiting for its result gets a matching `ok` / `error` entry too (also sent as a
+  `subagent` event). A nested spawn (a subagent calling `Agent`) is an entry
   of its parent's log and also a top-level tool event, so it can be opened by its own `callId`;
   its own steps go to its own log.
 - The pipeline emits each entry as a `subagent` SSE event, keeps the logs in the snapshot, and

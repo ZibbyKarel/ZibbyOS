@@ -1,4 +1,4 @@
-import type { ChatSubagentEntry, ChatSubagentLog } from "@zibby/contracts";
+import type { ChatSubagentEntry, ChatSubagentLog } from "./chat.schema";
 
 /** Most entries one subagent log keeps; a runaway subagent cannot bloat the transcript. */
 export const SUBAGENT_LOG_CAP = 2000;
@@ -11,6 +11,7 @@ export const SUBAGENT_TEXT_CAP = 64 * 1024;
  * sends whole blocks, so they are joined with a blank line). Past `cap` the oldest entries are
  * dropped and the log is marked `truncated`; a text entry longer than {@link SUBAGENT_TEXT_CAP}
  * keeps only its tail (also `truncated`). Returns a new array; `logs` is not mutated.
+ * Shared: the API persists logs with it and the web mirrors the live SSE stream with it.
  */
 export function appendSubagentEntry(
   logs: ChatSubagentLog[],

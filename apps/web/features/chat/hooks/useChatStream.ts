@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import type {
-  ChatContextUsage,
-  ChatSubagentEntry,
-  ChatSubagentLog,
-  ChatToolEvent,
-  ChatWidget,
+import {
+  type ChatContextUsage,
+  type ChatSubagentEntry,
+  type ChatSubagentLog,
+  type ChatToolEvent,
+  type ChatWidget,
+  appendSubagentEntry,
 } from "@zibby/contracts";
 import { API_URL } from "../../../state/api";
 
@@ -98,33 +99,6 @@ const EMPTY: ChatStreamState = {
   streaming: false,
   error: null,
 };
-
-/** Server cap per subagent log (`chat-subagent-log.ts`), mirrored so a live view stays bounded. */
-const SUBAGENT_LOG_CAP = 2000;
-
-/**
- * Append one entry to `parentCallId`'s log, the way the server persists it: consecutive text
- * blocks merge with a blank line, the oldest entries drop past the cap. Immutable.
- */
-function appendSubagentEntry(
-  logs: ChatSubagentLog[],
-  parentCallId: string,
-  entry: ChatSubagentEntry,
-): ChatSubagentLog[] {
-  const log = logs.find((l) => l.callId === parentCallId);
-  const entries = [...(log?.entries ?? [])];
-  const last = entries.at(-1);
-  if (entry.kind === "text" && last?.kind === "text") {
-    entries[entries.length - 1] = { kind: "text", text: `${last.text}\n\n${entry.text}` };
-  } else entries.push(entry);
-  const overflow = entries.length - SUBAGENT_LOG_CAP;
-  const next: ChatSubagentLog = {
-    callId: parentCallId,
-    entries: overflow > 0 ? entries.slice(overflow) : entries,
-    ...((overflow > 0 || log?.truncated) && { truncated: true }),
-  };
-  return log ? logs.map((l) => (l === log ? next : l)) : [...logs, next];
-}
 
 /**
  * Open one `EventSource` to `/api/chat/stream?conversationId=` and turn the token

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ChatSubagentLog } from "@zibby/contracts";
+import type { ChatSubagentLog } from "./chat.schema";
 import { SUBAGENT_TEXT_CAP, appendSubagentEntry } from "./chat-subagent-log";
 
 describe("appendSubagentEntry", () => {

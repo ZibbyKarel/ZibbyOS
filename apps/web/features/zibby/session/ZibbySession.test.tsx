@@ -89,6 +89,19 @@ describe("ZibbySession — limits", () => {
     expect(block).toHaveTextContent("neaktuální");
   });
 
+  it("labels the limits block and shows the reset caption for a future resetsAt", () => {
+    limitsState.data = {
+      rolling: { usedPct: 10, resetsAt: new Date(Date.now() + 2 * 3600_000).toISOString() },
+      weekly: { usedPct: 20, resetsAt: null },
+      capturedAt: null,
+      stale: false,
+    };
+    renderSession({ artifacts: [] });
+    const block = screen.getByTestId(ZibbySessionTestId.Limits);
+    expect(block).toHaveAttribute("aria-label", "Limity využití");
+    expect(block).toHaveTextContent(/reset za \S/);
+  });
+
   it("renders no limits block without data", () => {
     renderSession({ artifacts: [] });
     expect(screen.queryByTestId(ZibbySessionTestId.Limits)).toBeNull();

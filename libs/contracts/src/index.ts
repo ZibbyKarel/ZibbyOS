@@ -131,6 +131,7 @@ export * from "./briefing/briefing.contract";
 export * from "./budget/budget.schema";
 export * from "./budget/budget.contract";
 export * from "./chat/chat.schema";
+export * from "./chat/chat-subagent-log";
 export * from "./chat/chat.contract";
 export * from "./files/files.schema";
 export * from "./files/files.contract";
