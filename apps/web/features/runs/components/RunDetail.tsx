@@ -465,20 +465,23 @@ export function RunDetail({
       >
         {view === "live" && (
           <Container data-testid={RunDetailTestId.LiveViewport} position="relative">
-            <Container position="absolute" right="0" top="0" zIndex={1}>
-              <Row align="center" gap="75">
-                <Typography as="span" type="labelSm">
-                  {tLive("focusMode")}
-                </Typography>
-                <Toggle
-                  checked={logMode === "focus"}
-                  data-testid={RunDetailTestId.FocusToggle}
-                  label={tLive("focusMode")}
-                  onChange={(on) => setLogMode(on ? "focus" : "full")}
-                  size="sm"
-                />
-              </Row>
-            </Container>
+            {/* a loop run's live tab is the loop panel, which has no tool log to fold */}
+            {run.kind !== "loop" && (
+              <Container position="absolute" right="0" top="0" zIndex={1}>
+                <Row align="center" gap="75">
+                  <Typography as="span" type="labelSm">
+                    {tLive("focusMode")}
+                  </Typography>
+                  <Toggle
+                    checked={logMode === "focus"}
+                    data-testid={RunDetailTestId.FocusToggle}
+                    label={tLive("focusMode")}
+                    onChange={(on) => setLogMode(on ? "focus" : "full")}
+                    size="sm"
+                  />
+                </Row>
+              </Container>
+            )}
             <RunLiveFeed focus={logMode === "focus"} items={items} run={run} />
           </Container>
         )}

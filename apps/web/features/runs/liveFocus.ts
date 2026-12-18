@@ -38,13 +38,16 @@ export function focusLiveFeed(items: FeedItem[]): FocusedFeedItem[] {
     if (text.length || item.live) {
       flush();
       out.push(toolBlocks.length ? { ...item, blocks: text } : item);
+      if (toolBlocks.length)
+        hide(
+          item.phaseId,
+          { ...item, blocks: toolBlocks, live: false, rounds: [] },
+          toolBlocks.length,
+        );
+    } else if (toolBlocks.length) {
+      // dropped whole: the original keeps its earlier rounds reachable in the expander
+      hide(item.phaseId, item, toolBlocks.length);
     }
-    if (toolBlocks.length)
-      hide(
-        item.phaseId,
-        { ...item, blocks: toolBlocks, live: false, rounds: [] },
-        toolBlocks.length,
-      );
   }
   flush();
   return out;

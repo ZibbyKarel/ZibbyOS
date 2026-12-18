@@ -152,7 +152,10 @@ describe("RunLiveFeed", () => {
       expect(screen.getByTestId(RunLiveFeedTestId.Hidden)).toHaveTextContent("Read → ok");
     });
 
-    it("drops a tool-only finished agent entirely and keeps only the count", () => {
+    it.each([
+      ["a tool-only agent", false],
+      ["a raw gate phase", true],
+    ])("leaves no empty bubble for %s, only the hidden count", (_, raw) => {
       const toolOnly: FeedItem = {
         kind: "agent",
         phaseId: "gate",
@@ -160,7 +163,7 @@ describe("RunLiveFeed", () => {
         blocks: [{ kind: "tools", lines: [{ id: "g-0", ts: "01", text: "pnpm test" }] }],
         live: false,
         rounds: [],
-        raw: true,
+        raw,
       };
       render(<RunLiveFeed focus items={[toolOnly]} run={run} />);
       expect(screen.queryByTestId(RunLiveFeedTestId.Agent)).not.toBeInTheDocument();

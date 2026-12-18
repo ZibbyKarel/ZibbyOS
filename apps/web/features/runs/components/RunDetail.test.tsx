@@ -311,5 +311,7 @@ describe("RunDetail", () => {
   it("a loop run renders the loop panel in LIVE", () => {
     render(<RunDetail run={{ ...workflowRun, kind: "loop", owner: "g1" }} />);
     expect(screen.getByTestId("loop-detail")).toBeInTheDocument();
+    // the loop panel has no tool log to fold, so no Focus-mode switch
+    expect(screen.queryByTestId(RunDetailTestId.FocusToggle)).not.toBeInTheDocument();
   });
 });

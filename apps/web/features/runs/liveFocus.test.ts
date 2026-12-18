@@ -48,6 +48,17 @@ describe("focusLiveFeed", () => {
     expect(out[0]).toMatchObject({ kind: "hidden", key: "h-a", count: 2 });
   });
 
+  it("a dropped tool-only agent goes into the expander whole, earlier rounds included", () => {
+    const rounds = [
+      { n: 1, stageRunId: "s1", live: false, state: "done" as const },
+      { n: 2, stageRunId: "s2", live: false, state: "done" as const },
+    ];
+    const multi = agent("a", [tools("t1")], { rounds });
+    expect(focusLiveFeed([multi])).toEqual([
+      { kind: "hidden", key: "h-a", count: 1, items: [multi] },
+    ]);
+  });
+
   it("keeps a live agent whose blocks are all tools, so its streaming indicator stays", () => {
     const out = focusLiveFeed([agent("a", [tools("t1")], { live: true })]);
     expect(out[0]).toEqual(agent("a", [], { live: true }));
