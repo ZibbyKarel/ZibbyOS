@@ -12,7 +12,6 @@ import {
   Divider,
   EmptyState,
   Stack,
-  TextInputField,
   Typography,
 } from "@zibby/design-system";
 import { apiErrorStatus } from "../../../state/apiErrorStatus";
@@ -26,6 +25,7 @@ import {
 } from "../mutations";
 import { useDownloadCollectorQuery, useDownloadProvidersQuery } from "../queries";
 import { ProviderIcon } from "./ProviderIcon";
+import { DirectoryPickerField } from "../../web/components/DirectoryPickerField";
 
 export enum DownloadCollectorTestId {
   Root = "download-collector",
@@ -226,10 +226,10 @@ export function DownloadCollector() {
               </Stack>
               <Divider />
               <span data-testid={DownloadCollectorTestId.Destination}>
-                <TextInputField
+                <DirectoryPickerField
                   hint={t("destinationHint")}
                   label={t("destination")}
-                  onChange={(e) => setDestination(e.target.value)}
+                  onChange={setDestination}
                   value={destination}
                 />
               </span>

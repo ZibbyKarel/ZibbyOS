@@ -13,6 +13,7 @@ import {
 import { useDraftPanel, useSettingsReadOnly } from "../draft/SettingsDraftProvider";
 import { KeepAwakeRow } from "./KeepAwakeRow";
 import { PanelActions } from "./PanelActions";
+import { DirectoryPickerField } from "../../web/components/DirectoryPickerField";
 
 /** Testids for the per-machine config editor (the screen + tests select via these). */
 export enum MachineSectionTestId {
@@ -137,12 +138,12 @@ function MachineEditor({ config }: { config: MachineConfig }) {
         label={t("machine.cloneRootLabel")}
         was={cloneDirty ? config.cloneRoot : undefined}
       >
-        <TextInputField
+        <DirectoryPickerField
           hideLabel
           data-testid={MachineSectionTestId.CloneRoot}
           disabled={readOnly}
           label={t("machine.cloneRootLabel")}
-          onChange={(e) => setCloneRoot(e.target.value)}
+          onChange={setCloneRoot}
           placeholder={config.cloneRoot}
           value={cloneRoot}
         />
@@ -157,12 +158,12 @@ function MachineEditor({ config }: { config: MachineConfig }) {
         label={t("machine.generatedRootLabel")}
         was={generatedDirty ? config.generatedRoot : undefined}
       >
-        <TextInputField
+        <DirectoryPickerField
           hideLabel
           data-testid={MachineSectionTestId.GeneratedRoot}
           disabled={readOnly}
           label={t("machine.generatedRootLabel")}
-          onChange={(e) => setGeneratedRoot(e.target.value)}
+          onChange={setGeneratedRoot}
           placeholder={config.generatedRoot}
           value={generatedRoot}
         />
@@ -173,12 +174,12 @@ function MachineEditor({ config }: { config: MachineConfig }) {
         label={t("machine.vaultPathLabel")}
         was={vaultDirty ? (config.vaultPath ?? "") : undefined}
       >
-        <TextInputField
+        <DirectoryPickerField
           hideLabel
           data-testid={MachineSectionTestId.VaultPath}
           disabled={readOnly}
           label={t("machine.vaultPathLabel")}
-          onChange={(e) => setVaultPath(e.target.value)}
+          onChange={setVaultPath}
           placeholder="~/Documents/AI/Vault"
           value={vaultPath}
         />

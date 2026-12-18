@@ -2874,6 +2874,9 @@
     "defaultBudget": "Default budget",
     "perDay": "{amount} / day"
   },
+  "directoryPicker": {
+    "choose": "Choose folder…"
+  },
   "teams": {
     "title": "Teams",
     "addTeam": "Add team",

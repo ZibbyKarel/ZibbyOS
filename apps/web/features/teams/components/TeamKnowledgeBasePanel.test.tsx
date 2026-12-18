@@ -4,6 +4,13 @@ import { renderWithProviders as render, screen } from "../../../test/render";
 import { TeamKnowledgeBasePanel } from "./TeamKnowledgeBasePanel";
 
 describe("TeamKnowledgeBasePanel", () => {
+  it("offers the native folder picker in the desktop app", () => {
+    (window as unknown as { zibbyDesktop?: unknown }).zibbyDesktop = { pickDirectory: vi.fn() };
+    render(<TeamKnowledgeBasePanel onSave={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Vybrat složku…" })).toBeInTheDocument();
+    delete (window as unknown as { zibbyDesktop?: unknown }).zibbyDesktop;
+  });
+
   it("renders no writable readOnly toggle, switch, or checkbox anywhere", () => {
     render(<TeamKnowledgeBasePanel onSave={vi.fn()} />);
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();

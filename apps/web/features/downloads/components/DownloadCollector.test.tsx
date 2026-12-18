@@ -52,6 +52,14 @@ beforeEach(() => {
 });
 
 describe("DownloadCollector", () => {
+  it("offers the native folder picker in the desktop app", () => {
+    (window as unknown as { zibbyDesktop?: unknown }).zibbyDesktop = { pickDirectory: vi.fn() };
+    api.entries = [entry("a")];
+    render(<DownloadCollector />);
+    expect(screen.getByRole("button", { name: "Vybrat složku…" })).toBeInTheDocument();
+    delete (window as unknown as { zibbyDesktop?: unknown }).zibbyDesktop;
+  });
+
   it("marks each link with its provider's bundled icon, decoratively", () => {
     api.entries = [entry("a")];
     render(<DownloadCollector />);

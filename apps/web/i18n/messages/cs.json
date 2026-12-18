@@ -2874,6 +2874,9 @@
     "defaultBudget": "Výchozí rozpočet",
     "perDay": "{amount} / den"
   },
+  "directoryPicker": {
+    "choose": "Vybrat složku…"
+  },
   "teams": {
     "title": "Týmy",
     "addTeam": "Přidat tým",

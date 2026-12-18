@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Checkbox, Dialog, Stack, TextInputField, Typography } from "@zibby/design-system";
+import { Button, Checkbox, Dialog, Stack, Typography } from "@zibby/design-system";
 import { toastBus } from "../../../components/Toaster/toastBus";
 import { useImportMutation } from "../mutations";
+import { DirectoryPickerField } from "../../web/components/DirectoryPickerField";
 
 export enum ImportDialogTestId {
   Root = "import-dialog",
@@ -82,12 +83,11 @@ export function ImportDialog({ onClose }: ImportDialogProps) {
       width="lg"
     >
       <Stack data-testid={ImportDialogTestId.Root} gap="200">
-        <TextInputField
-          autoFocus
+        <DirectoryPickerField
           data-testid={ImportDialogTestId.SourcePath}
           hint={t("import.sourcePathHint")}
           label={t("import.sourcePathLabel")}
-          onChange={(e) => setSourcePath(e.target.value)}
+          onChange={setSourcePath}
           placeholder={t("import.sourcePathPlaceholder")}
           value={sourcePath}
         />

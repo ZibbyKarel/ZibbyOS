@@ -547,6 +547,24 @@ ipcMain.handle("zibby:open-path", (event, p: unknown) => {
   return openLocalPath(p, app.getPath("home"));
 });
 
+// DirectoryPickerField: the native folder dialog. Same guards as open-path: our web origin only,
+// and never in remote mode (a path chosen here would be meaningless on the other machine).
+ipcMain.handle(
+  "zibby:pick-directory",
+  async (event, defaultPath: unknown): Promise<string | null> => {
+    if (!event.senderFrame?.url.startsWith(`${WEB_ORIGIN}/`)) return null;
+    if (target.mode === "remote") return null;
+    const options: Electron.OpenDialogOptions = {
+      properties: ["openDirectory", "createDirectory"],
+      defaultPath: typeof defaultPath === "string" && defaultPath ? defaultPath : undefined,
+    };
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, options)
+      : await dialog.showOpenDialog(options);
+    return result.canceled ? null : (result.filePaths[0] ?? null);
+  },
+);
+
 // Remote mode (todo-40). The preload reads the target synchronously at load, so every path
 // must set returnValue or the renderer freezes.
 ipcMain.on("zibby:target", (event) => {

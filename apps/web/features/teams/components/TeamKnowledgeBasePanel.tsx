@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { Button, Divider, Panel, Stack, Typography } from "@zibby/design-system";
 import type { KnowledgeBaseSource } from "@zibby/contracts";
 import { FormTextInput, useFormControls } from "@zibby/forms";
+import { DirectoryPickerField } from "../../web/components/DirectoryPickerField";
 
 export interface TeamKnowledgeBasePanelProps {
   /** The team's current knowledge base; undefined when none is attached. */
@@ -80,11 +81,13 @@ export function TeamKnowledgeBasePanel({
       padding="200"
     >
       <Stack gap="200">
-        <FormTextInput<KnowledgeBaseEditValues>
+        <DirectoryPickerField
+          data-testid="kb-path"
           hint={t("pathHint")}
           label={t("path")}
-          name="path"
+          onChange={(path) => form.setValue("path", path, { shouldDirty: true })}
           placeholder={t("pathPlaceholder")}
+          value={watchedPath ?? ""}
         />
 
         <FormTextInput<KnowledgeBaseEditValues>
