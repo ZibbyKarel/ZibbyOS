@@ -6,6 +6,9 @@ import {
   Button,
   CanvasCard,
   Kbd,
+  ZIBBY_OVERLAY_HISTORY_DEFAULT_PX,
+  ZIBBY_OVERLAY_HISTORY_MAX_PX,
+  ZIBBY_OVERLAY_HISTORY_MIN_PX,
   ZIBBY_OVERLAY_SIDE_RATIO_DEFAULT,
   ZibbyIconButton,
   ZibbyOrb,
@@ -94,6 +97,21 @@ const CANVAS_RATIO_KEY = "zibby.side.ratio.v2";
 
 /** localStorage key of the history panel's open state (desktop only; default open). */
 const HISTORY_OPEN_KEY = "zibby.history.open";
+
+/** localStorage key of the history panel's width in px (desktop only). */
+const HISTORY_WIDTH_KEY = "zibby.chatHistoryWidth";
+
+const clampHistoryWidth = (n: number) =>
+  Math.min(ZIBBY_OVERLAY_HISTORY_MAX_PX, Math.max(ZIBBY_OVERLAY_HISTORY_MIN_PX, n));
+
+function readHistoryWidth(): number {
+  try {
+    const n = Number(window.localStorage.getItem(HISTORY_WIDTH_KEY));
+    return Number.isFinite(n) && n > 0 ? clampHistoryWidth(n) : ZIBBY_OVERLAY_HISTORY_DEFAULT_PX;
+  } catch {
+    return ZIBBY_OVERLAY_HISTORY_DEFAULT_PX;
+  }
+}
 
 function readHistoryPref(): string | null {
   try {
@@ -235,6 +253,16 @@ export function ZibbyHost() {
     },
     [compact],
   );
+  const [historyWidth, setHistoryWidthState] = useState(readHistoryWidth);
+  const setHistoryWidth = useCallback((px: number) => {
+    const value = clampHistoryWidth(px);
+    setHistoryWidthState(value);
+    try {
+      window.localStorage.setItem(HISTORY_WIDTH_KEY, String(value));
+    } catch {
+      // Storage unavailable (private mode) — the width just doesn't persist.
+    }
+  }, []);
   const [dragging, setDragging] = useState(false);
   const [injectedFiles, setInjectedFiles] = useState<File[] | undefined>(undefined);
   const [injectedText, setInjectedText] = useState<string | undefined>(undefined);
@@ -818,6 +846,8 @@ export function ZibbyHost() {
       }
       historyLabel={t("history.label")}
       historyOpen={historyOpen}
+      historyResizeLabel={t("history.resize")}
+      historyWidth={historyWidth}
       label={t("label")}
       live={
         !voice.listening && voice.transcript.final ? (
@@ -827,6 +857,7 @@ export function ZibbyHost() {
       onDataDrop={onPathsDrop}
       onDragActiveChange={setDragging}
       onFilesDrop={onFilesDrop}
+      onHistoryWidthChange={setHistoryWidth}
       onOpenChange={setDockOpen}
       onPhaseChange={(next) => {
         setPhase(next);

@@ -1,6 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "../../utils/testRender";
+import { SplitterTestId } from "../Splitter/Splitter";
 import {
   SIDE_RATIO_DEFAULT,
   ZIBBY_OVERLAY_AUTOFOCUS_ATTR,
@@ -133,6 +134,40 @@ describe("ZibbyOverlay", () => {
     rerender(<ZibbyOverlay {...base({ history: <button>x</button>, historyOpen: true })} />);
     expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute("aria-hidden", "false");
     expect(screen.getByTestId(ZibbyOverlayTestId.History)).not.toHaveAttribute("inert");
+  });
+
+  describe("resizable history", () => {
+    const grid = () => screen.getByTestId(ZibbyOverlayTestId.Grid);
+    const withHistory = (over: Partial<ZibbyOverlayProps>) =>
+      base({ history: <button>x</button>, historyOpen: true, ...over });
+
+    it("renders a separator with bounds and the width in the grid", () => {
+      render(
+        <ZibbyOverlay {...withHistory({ historyWidth: 320, onHistoryWidthChange: () => {} })} />,
+      );
+      const sep = screen.getByTestId(SplitterTestId.Root);
+      expect(sep).toHaveAttribute("aria-valuenow", "320");
+      expect(sep).toHaveAttribute("aria-valuemin", "200");
+      expect(sep).toHaveAttribute("aria-valuemax", "480");
+      expect(grid().style.gridTemplateColumns).toContain("320px");
+    });
+
+    it("ArrowRight grows the history by one step", () => {
+      const onHistoryWidthChange = vi.fn();
+      render(<ZibbyOverlay {...withHistory({ historyWidth: 320, onHistoryWidthChange })} />);
+      fireEvent.keyDown(screen.getByTestId(SplitterTestId.Root), { key: "ArrowRight" });
+      expect(onHistoryWidthChange).toHaveBeenCalledWith(336);
+    });
+
+    it("has no separator when the history is collapsed or the callback is missing", () => {
+      const { rerender } = render(
+        <ZibbyOverlay {...withHistory({ historyOpen: false, onHistoryWidthChange: () => {} })} />,
+      );
+      expect(screen.queryByTestId(SplitterTestId.Root)).toBeNull();
+      rerender(<ZibbyOverlay {...withHistory({})} />);
+      expect(screen.queryByTestId(SplitterTestId.Root)).toBeNull();
+      expect(grid().style.gridTemplateColumns).toContain("248px");
+    });
   });
 
   it("reacts to drags only when they carry files", () => {
