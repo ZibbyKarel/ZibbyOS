@@ -2111,6 +2111,48 @@ describe("durable turns", () => {
     expect(existsSync(outFile)).toBe(false);
   });
 
+  it("todo-8: a subagent's steps stream as `subagent` events, ride the snapshot and persist", async () => {
+    const svc = makeSession();
+    const agent = line({
+      type: "assistant",
+      parent_tool_use_id: null,
+      message: {
+        content: [
+          { type: "tool_use", id: "toolu_A", name: "Agent", input: { description: "dig" } },
+        ],
+      },
+    });
+    const subText = line({
+      type: "assistant",
+      parent_tool_use_id: "toolu_A",
+      message: { content: [{ type: "text", text: "found it" }] },
+    });
+    let outFile = "";
+    svc.onSpawn = (f) => {
+      outFile = f;
+      writeFileSync(f, `${INIT}\n${agent}\n${subText}\n`);
+    };
+    await svc.runTurn("c-sub", "t-sub", "ahoj", NOW2, undefined, undefined, "interactive");
+
+    const log = { callId: "toolu_A", entries: [{ kind: "text", text: "found it" }] };
+    await vi.waitFor(() => expect(types()).toContain("subagent"));
+    expect(seen.find((e) => e.type === "subagent")).toMatchObject({
+      type: "subagent",
+      parentCallId: "toolu_A",
+      entry: { kind: "text", text: "found it" },
+    });
+    expect(svc.snapshotFor("c-sub")).toMatchObject({ type: "snapshot", subagentLogs: [log] });
+
+    appendFileSync(outFile, `${RESULT}\n`);
+    dead = true;
+    await vi.waitFor(() => expect(types()).toContain("done"));
+    const msgs = await asst("c-sub");
+    expect(msgs[0]?.subagentLogs).toEqual([log]);
+    expect(msgs[0]?.toolEvents).toEqual([
+      { name: "Agent", status: "started", callId: "toolu_A", summary: "dig" },
+    ]);
+  });
+
   it("re-attaches to a live pid: replays silently, tails the rest, appends one reply", async () => {
     const out = turnStore.outputPath("t-live");
     await fs.mkdir(path.dirname(out), { recursive: true });

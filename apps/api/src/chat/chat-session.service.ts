@@ -1662,6 +1662,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       sessionId: capturedSession,
       compacted,
       usage,
+      subagentLogs,
     } = pipeline.result();
     let errored = pipeline.result().error;
     if (capturedSession) {
@@ -1699,6 +1700,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       ...(model.success ? { model: model.data } : {}),
       ...(opencodeTurn ? { engine: "opencode" as AiEngine, engineModel: engine.model } : {}),
       ...(toolEvents.length > 0 ? { toolEvents } : {}),
+      ...(subagentLogs.length > 0 ? { subagentLogs } : {}),
       ...(usage ? { usage } : {}),
     };
     await this.store.appendMessage(conversationId, assistant);
@@ -1991,6 +1993,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
           ? { engine: "opencode" as AiEngine, engineModel: record.engineModel }
           : {}),
         ...(result.toolEvents.length > 0 ? { toolEvents: result.toolEvents } : {}),
+        ...(result.subagentLogs.length > 0 ? { subagentLogs: result.subagentLogs } : {}),
         ...(result.usage ? { usage: result.usage } : {}),
       };
       await this.store.appendMessageOnce(conversationId, assistant);

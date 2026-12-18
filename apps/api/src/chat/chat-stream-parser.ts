@@ -20,7 +20,17 @@
  *       "modelUsage":{"<model>":{"contextWindow":N}}}                   → done
  *  - {"type":"result","is_error":true}                                  → error
  *  - {"type":"system","subtype":"compact_boundary",…}  (`/compact`)     → compact
+ *  - {"type":"user","message":{"content":[{"type":"tool_result",
+ *       "tool_use_id":"…","is_error":…}]},"parent_tool_use_id":null}   → tool_result
+ *
+ * Subagent lines (CLI 2.1.351, captured): any line with a string `parent_tool_use_id`
+ * (= the spawning Agent/Task call's id) belongs to that subagent and yields ONLY subagent
+ * events, never a top-level delta/tool/usage. The CLI streams no partial deltas for a
+ * subagent: its text arrives as whole `assistant` text blocks, its tool calls as
+ * `assistant` tool_use blocks and their results as `user` tool_result blocks.
  */
+
+import type { ChatSubagentEntry } from "@zibby/contracts";
 
 export type ChatStreamEvent =
   | { type: "session"; sessionId: string }
@@ -34,7 +44,27 @@ export type ChatStreamEvent =
   | { type: "done"; text: string; contextWindows?: Record<string, number> }
   | { type: "error"; message: string }
   /** The CLI compacted the session's context (`/compact` or auto-compaction). */
-  | { type: "compact" };
+  | { type: "compact" }
+  /** A top-level tool call finished (claude `tool_result`, keyed by the tool_use id). */
+  | { type: "tool_result"; id: string; failed: boolean }
+  /** A subagent's text block or tool call; `toolId` = the tool_use id of a tool entry. */
+  | { type: "subagent"; parentCallId: string; entry: ChatSubagentEntry; toolId?: string }
+  /** A subagent's tool call finished (the entry's name is resolved from `toolId` downstream). */
+  | { type: "subagent_result"; parentCallId: string; toolId: string; failed: boolean };
+
+/** Input keys that name what a tool call does, in preference order (subagent tool summaries). */
+const SUMMARY_KEYS = ["description", "command", "file_path", "pattern", "url", "query"];
+const SUMMARY_MAX = 200;
+
+/** A short human label for a tool call's input (e.g. the Bash `description`), if any. */
+export function toolInputSummary(input: unknown): string | undefined {
+  if (!isRecord(input)) return undefined;
+  for (const key of SUMMARY_KEYS) {
+    const value = input[key];
+    if (typeof value === "string" && value.trim()) return value.trim().slice(0, SUMMARY_MAX);
+  }
+  return undefined;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -53,6 +83,11 @@ export function parseChatStreamLine(line: string): ChatStreamEvent[] {
   if (!isRecord(parsed)) return [];
 
   const type = parsed["type"];
+
+  const parentCallId = parsed["parent_tool_use_id"];
+  if (typeof parentCallId === "string" && parentCallId) {
+    return parseSubagentLine(parsed, parentCallId);
+  }
 
   if (type === "system" && parsed["subtype"] === "init") {
     const sessionId = parsed["session_id"];
@@ -79,7 +114,7 @@ export function parseChatStreamLine(line: string): ChatStreamEvent[] {
     if (!Array.isArray(content)) return [];
     const tools: ChatStreamEvent[] = [];
     const usage = message["usage"];
-    if (isRecord(usage) && !parsed["parent_tool_use_id"]) {
+    if (isRecord(usage)) {
       const n = (k: string): number => (typeof usage[k] === "number" ? (usage[k] as number) : 0);
       tools.push({
         type: "usage",
@@ -95,6 +130,10 @@ export function parseChatStreamLine(line: string): ChatStreamEvent[] {
       }
     }
     return tools;
+  }
+
+  if (type === "user") {
+    return toolResults(parsed).map(({ id, failed }) => ({ type: "tool_result", id, failed }));
   }
 
   if (type === "result") {
@@ -120,4 +159,59 @@ export function parseChatStreamLine(line: string): ChatStreamEvent[] {
   }
 
   return [];
+}
+
+/** `tool_result` blocks of a `user` line (only those carrying a tool_use id). */
+function toolResults(parsed: Record<string, unknown>): { id: string; failed: boolean }[] {
+  const message = parsed["message"];
+  const content = isRecord(message) ? message["content"] : undefined;
+  if (!Array.isArray(content)) return [];
+  const results: { id: string; failed: boolean }[] = [];
+  for (const block of content) {
+    if (!isRecord(block) || block["type"] !== "tool_result") continue;
+    const id = block["tool_use_id"];
+    if (typeof id === "string" && id) results.push({ id, failed: block["is_error"] === true });
+  }
+  return results;
+}
+
+/** One line of a subagent's stream → its log entries (usage and partial deltas are dropped). */
+function parseSubagentLine(
+  parsed: Record<string, unknown>,
+  parentCallId: string,
+): ChatStreamEvent[] {
+  const type = parsed["type"];
+  if (type === "user") {
+    return toolResults(parsed).map(({ id, failed }) => ({
+      type: "subagent_result",
+      parentCallId,
+      toolId: id,
+      failed,
+    }));
+  }
+  if (type !== "assistant") return [];
+  const message = parsed["message"];
+  const content = isRecord(message) ? message["content"] : undefined;
+  if (!Array.isArray(content)) return [];
+  const events: ChatStreamEvent[] = [];
+  for (const block of content) {
+    if (!isRecord(block)) continue;
+    if (block["type"] === "text" && typeof block["text"] === "string" && block["text"]) {
+      events.push({ type: "subagent", parentCallId, entry: { kind: "text", text: block["text"] } });
+    } else if (block["type"] === "tool_use" && typeof block["name"] === "string") {
+      const summary = toolInputSummary(block["input"]);
+      events.push({
+        type: "subagent",
+        parentCallId,
+        entry: {
+          kind: "tool",
+          name: block["name"],
+          status: "started",
+          ...(summary ? { summary } : {}),
+        },
+        ...(typeof block["id"] === "string" ? { toolId: block["id"] } : {}),
+      });
+    }
+  }
+  return events;
 }

@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
-import type { ChatContextUsage, ChatToolEvent } from "@zibby/contracts";
+import type {
+  ChatContextUsage,
+  ChatSubagentEntry,
+  ChatSubagentLog,
+  ChatToolEvent,
+} from "@zibby/contracts";
 import type { ChatTurnEvent } from "./chat-events.service";
-import type { ChatStreamEvent } from "./chat-stream-parser";
+import { type ChatStreamEvent, toolInputSummary } from "./chat-stream-parser";
+import { appendSubagentEntry } from "./chat-subagent-log";
 import { type ChatCreateTaskMeta } from "./chat-tool-result.registry";
 import { describeTarget } from "./chat-tools.service";
 
@@ -43,6 +49,9 @@ export function describeToolStarted(rawName: string, callId: string): ChatToolEv
   return { name, status: "ok" };
 }
 
+/** Built-in tools that spawn a subagent: their call id keys the subagent's log. */
+const SUBAGENT_TOOLS = new Set(["Agent", "Task"]);
+
 export interface ChatTurnPipelineDeps {
   conversationId: string;
   turnId: string;
@@ -64,6 +73,8 @@ export interface ChatTurnPipelineResult {
   compacted: boolean;
   /** Context fill of the turn's last top-level call (claude); absent when unknown. */
   usage?: ChatContextUsage;
+  /** Each subagent's steps and output, keyed by the spawning Agent/Task call id. */
+  subagentLogs: ChatSubagentLog[];
 }
 
 /**
@@ -84,6 +95,11 @@ export class ChatTurnPipeline {
   private liveStreamed = false;
   /** FIFO of `create_task` callIds awaiting their structured result, in `started` order. */
   private readonly pendingCreateTaskCallIds: string[] = [];
+  private subagentLogs: ChatSubagentLog[] = [];
+  /** Agent/Task calls seen (top-level or nested) → their tool event, resolved on the result. */
+  private readonly subagentCalls = new Map<string, ChatToolEvent>();
+  /** tool_use id → tool name of each subagent tool call (a result names its call only by id). */
+  private readonly subagentToolNames = new Map<string, string>();
 
   constructor(private readonly deps: ChatTurnPipelineDeps) {}
 
@@ -105,8 +121,8 @@ export class ChatTurnPipeline {
     for (const event of this.deps.parseLine(line)) this.apply(event);
   }
 
-  snapshot(): { text: string; toolEvents: ChatToolEvent[] } {
-    return { text: this.text, toolEvents: this.toolEvents };
+  snapshot(): { text: string; toolEvents: ChatToolEvent[]; subagentLogs: ChatSubagentLog[] } {
+    return { text: this.text, toolEvents: this.toolEvents, subagentLogs: this.subagentLogs };
   }
 
   result(): ChatTurnPipelineResult {
@@ -117,6 +133,7 @@ export class ChatTurnPipeline {
       error: this.error,
       sawResult: this.sawResult,
       compacted: this.compacted,
+      subagentLogs: this.subagentLogs,
       ...this.usageField(),
     };
   }
@@ -164,8 +181,34 @@ export class ChatTurnPipeline {
     this.emit({ type: "tool", tool });
   }
 
+  /** A subagent spawn is announced `started` with its call id (= its log's key). */
+  private startSubagent(id: string, name: string, summary: string | undefined): void {
+    const tool: ChatToolEvent = {
+      name,
+      status: "started",
+      callId: id,
+      ...(summary ? { summary } : {}),
+    };
+    this.subagentCalls.set(id, tool);
+    this.pushTool(tool);
+  }
+
+  /** An Agent/Task call's result arrived: its tool event turns ok/error (same callId). */
+  private finishSubagent(id: string, failed: boolean): void {
+    const started = this.subagentCalls.get(id);
+    if (started) this.pushTool({ ...started, status: failed ? "error" : "ok" });
+  }
+
+  private pushSubagentEntry(parentCallId: string, entry: ChatSubagentEntry): void {
+    this.subagentLogs = appendSubagentEntry(this.subagentLogs, parentCallId, entry);
+    this.emit({ type: "subagent", parentCallId, entry });
+  }
+
   private emit(
-    event: { type: "delta"; text: string } | { type: "tool"; tool: ChatToolEvent },
+    event:
+      | { type: "delta"; text: string }
+      | { type: "tool"; tool: ChatToolEvent }
+      | { type: "subagent"; parentCallId: string; entry: ChatSubagentEntry },
   ): void {
     if (!this.emitting) return;
     this.deps.emit({
@@ -195,6 +238,10 @@ export class ChatTurnPipeline {
         // opencode reports a tool call only once it has finished, after the registry
         // already delivered create_task's result — that result is the event.
         if (this.deps.opencode && name === "create_task") break;
+        if (SUBAGENT_TOOLS.has(event.name)) {
+          this.startSubagent(event.id, event.name, toolInputSummary(event.input));
+          break;
+        }
         // The widget itself is the event (emitted when the handler pushes it).
         if (
           name === "show_widget" ||
@@ -211,6 +258,29 @@ export class ChatTurnPipeline {
         const tool = describeToolStarted(event.name, event.id);
         if (tool.status === "started") this.pendingCreateTaskCallIds.push(event.id);
         this.pushTool(tool);
+        break;
+      }
+      case "tool_result":
+        this.finishSubagent(event.id, event.failed);
+        break;
+      case "subagent": {
+        const { parentCallId, entry, toolId } = event;
+        if (entry.kind === "tool" && toolId !== undefined) {
+          this.subagentToolNames.set(toolId, entry.name);
+          // A nested spawn is also listed at the top level, so it can be opened on its own.
+          if (SUBAGENT_TOOLS.has(entry.name)) this.startSubagent(toolId, entry.name, entry.summary);
+        }
+        this.pushSubagentEntry(parentCallId, entry);
+        break;
+      }
+      case "subagent_result": {
+        const name = this.subagentToolNames.get(event.toolId) ?? "tool";
+        this.pushSubagentEntry(event.parentCallId, {
+          kind: "tool",
+          name,
+          status: event.failed ? "error" : "ok",
+        });
+        this.finishSubagent(event.toolId, event.failed);
         break;
       }
       case "usage":

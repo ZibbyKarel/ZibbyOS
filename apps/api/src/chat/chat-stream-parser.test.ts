@@ -147,4 +147,62 @@ describe("parseChatStreamLine", () => {
       { type: "done", text: "ok", contextWindows: { "claude-haiku-5-5": 1000000 } },
     ]);
   });
+  describe("subagent lines (todo-8)", () => {
+    // Captured with: claude -p "<use the Agent tool once…>" --output-format stream-json
+    //   --include-partial-messages --verbose (CLI 2.1.351); trimmed to the fields that matter.
+    const PARENT = "toolu_01XBMdCFNtgVPQNj8fSuLTjH";
+    const subToolUse =
+      '{"type":"assistant","message":{"model":"claude-haiku-5-5","id":"msg_011Ci951UzWtnUtYrBXArc17","type":"message","role":"assistant","content":[{"type":"tool_use","id":"toolu_01Hb4MBDPoetrgA4PAShKRij","name":"Bash","input":{"command":"echo hi","description":"Print hi via echo"},"caller":{"type":"direct"}}],"usage":{"input_tokens":2,"cache_creation_input_tokens":13016,"cache_read_input_tokens":0,"output_tokens":17}},"parent_tool_use_id":"toolu_01XBMdCFNtgVPQNj8fSuLTjH","agent_id":"aa874ea8a406fa069","session_id":"c30c02ca-3ffc-4313-a0d5-b271a6f35abc"}';
+    const subToolResult =
+      '{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_01Hb4MBDPoetrgA4PAShKRij","type":"tool_result","content":"hi","is_error":false}]},"parent_tool_use_id":"toolu_01XBMdCFNtgVPQNj8fSuLTjH","agent_id":"aa874ea8a406fa069","subagent_type":"general-purpose","task_description":"say hi"}';
+    const subText =
+      '{"type":"assistant","message":{"model":"claude-haiku-5-5","id":"msg_011Ci951pfhj6ozaaCGRgPUr","type":"message","role":"assistant","content":[{"type":"text","text":"done"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":10411,"cache_read_input_tokens":13016,"output_tokens":2}},"parent_tool_use_id":"toolu_01XBMdCFNtgVPQNj8fSuLTjH","agent_id":"aa874ea8a406fa069"}';
+
+    it("maps a subagent tool_use to a started subagent entry, with no top-level tool or usage", () => {
+      expect(parseChatStreamLine(subToolUse)).toEqual([
+        {
+          type: "subagent",
+          parentCallId: PARENT,
+          toolId: "toolu_01Hb4MBDPoetrgA4PAShKRij",
+          entry: { kind: "tool", name: "Bash", status: "started", summary: "Print hi via echo" },
+        },
+      ]);
+    });
+
+    it("maps a subagent tool_result to a subagent_result (error when is_error)", () => {
+      expect(parseChatStreamLine(subToolResult)).toEqual([
+        {
+          type: "subagent_result",
+          parentCallId: PARENT,
+          toolId: "toolu_01Hb4MBDPoetrgA4PAShKRij",
+          failed: false,
+        },
+      ]);
+      const failed = subToolResult.replace('"is_error":false', '"is_error":true');
+      expect(parseChatStreamLine(failed)[0]).toMatchObject({ failed: true });
+    });
+
+    it("maps a subagent text block to a text entry", () => {
+      expect(parseChatStreamLine(subText)).toEqual([
+        { type: "subagent", parentCallId: PARENT, entry: { kind: "text", text: "done" } },
+      ]);
+    });
+
+    it("never turns a subagent stream_event into a top-level delta", () => {
+      const line = JSON.stringify({
+        type: "stream_event",
+        event: { type: "content_block_delta", delta: { type: "text_delta", text: "leak" } },
+        parent_tool_use_id: PARENT,
+      });
+      expect(parseChatStreamLine(line)).toEqual([]);
+    });
+
+    it("maps a top-level tool_result (null parent) to a tool_result event", () => {
+      const line =
+        '{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_01XBMdCFNtgVPQNj8fSuLTjH","type":"tool_result","content":[{"type":"text","text":"Async agent launched successfully."}]}]},"parent_tool_use_id":null}';
+      expect(parseChatStreamLine(line)).toEqual([
+        { type: "tool_result", id: PARENT, failed: false },
+      ]);
+    });
+  });
 });
