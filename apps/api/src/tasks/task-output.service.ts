@@ -88,6 +88,7 @@ export function parseCiTriageVerdict(report: string): PrCiTriageVerdict | null {
 }
 
 const FIXED_ALL = /^Fixed:\s*all\s*$/i;
+const FIXED_NOT_CODE = /^Fixed:\s*not code\b/i;
 
 /** Only an exact `Fixed: all` first line auto-pushes a CI fix, and only on the operator's own PR. */
 export function isAutoPushFixCi(report: string): boolean {
@@ -755,6 +756,14 @@ export class TaskOutputService implements OnModuleInit {
       return fail(`could not read the worktree: ${facts}`.slice(0, 300));
     }
     if (facts.sha === fix.headSha) {
+      const first = report.split("\n", 1)[0] ?? "";
+      if (FIXED_NOT_CODE.test(first)) {
+        const note = first.slice(0, 300);
+        await this.storage.setPrFixCi(task.id, (c) =>
+          c ? { ...c, state: "not-code", note, report, finishedAt: new Date().toISOString() } : c,
+        );
+        return { summary: `Oprava CI ${ref}: chyba CI není v kódu, není co opravit — ${note}` };
+      }
       return fail(`no new commits — ${report.split("\n", 1)[0] ?? ""}`.slice(0, 300));
     }
     // `auto` = the heartbeat started it, nobody clicked: only the Autonomy path below may push.

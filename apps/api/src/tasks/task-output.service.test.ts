@@ -866,6 +866,19 @@ describe("TaskOutputService", () => {
       });
     });
 
+    it("`Fixed: not code` without commits is `not-code`, not failed", async () => {
+      workspace.rebaseFacts.mockResolvedValue({ sha: A, log: "", stat: "" });
+      const task = await seed(true);
+      const delivered = await service.parkPrFixCi(task, "Fixed: not code — flaky\nrest", "/wt");
+      expect(approvals.requestApproval).not.toHaveBeenCalled();
+      expect((await storage.get("t_ci")).prFixCi).toMatchObject({
+        state: "not-code",
+        note: "Fixed: not code — flaky",
+        finishedAt: expect.any(String),
+      });
+      expect(delivered.summary).toMatch(/není co opravit/);
+    });
+
     it("an unreadable worktree fails with the reason, nothing parked", async () => {
       workspace.rebaseFacts.mockRejectedValueOnce(new Error("not a git repository"));
       const task = await seed(true);

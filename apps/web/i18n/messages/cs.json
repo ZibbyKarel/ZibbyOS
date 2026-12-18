@@ -2448,6 +2448,7 @@
         "pushed": "Pushnuto",
         "discarded": "Zahozeno",
         "failed": "Selhalo",
+        "not-code": "Není v kódu",
         "awaiting-merge": "Čeká na merge",
         "done": "Hotovo"
       }
@@ -4492,7 +4493,8 @@
           "awaiting-approval": "Oprava CI čeká na schválení",
           "pushed": "Oprava CI pushnuta",
           "discarded": "Oprava CI zahozena",
-          "failed": "Oprava CI selhala"
+          "failed": "Oprava CI selhala",
+          "not-code": "Chyba CI není v kódu"
         },
         "branchUpdated": "Větev aktualizována.",
         "updateStack": "Aktualizovat stack",

@@ -2448,6 +2448,7 @@
         "pushed": "Pushed",
         "discarded": "Discarded",
         "failed": "Failed",
+        "not-code": "Not code",
         "awaiting-merge": "Awaiting merge",
         "done": "Done"
       }
@@ -4492,7 +4493,8 @@
           "awaiting-approval": "CI fix awaiting approval",
           "pushed": "CI fix pushed",
           "discarded": "CI fix discarded",
-          "failed": "CI fix failed"
+          "failed": "CI fix failed",
+          "not-code": "CI failure is not in the code"
         },
         "branchUpdated": "Branch updated.",
         "updateStack": "Update stack",

@@ -669,9 +669,13 @@ export const PrAddressCommentsStateSchema = z.enum([
 ]);
 export type PrAddressCommentsState = z.infer<typeof PrAddressCommentsStateSchema>;
 
-/** "Fix CI" (`ScheduledTask.prFixCi`): same lifecycle as a rebase / address-comments. */
-export const PrFixCiStateSchema = PrRebaseStateSchema;
-export type PrFixCiState = PrRebaseState;
+/**
+ * "Fix CI" (`ScheduledTask.prFixCi`): same lifecycle as a rebase / address-comments, plus
+ * `not-code` → the run finished with `Fixed: not code` and no commits: CI fails outside the code,
+ * so there is nothing to fix (a success, not a failure).
+ */
+export const PrFixCiStateSchema = z.enum([...PrRebaseStateSchema.options, "not-code"]);
+export type PrFixCiState = z.infer<typeof PrFixCiStateSchema>;
 
 /** `ScheduledTask.prCiTriage` lifecycle (see the field). */
 export const PrCiTriageStateSchema = z.enum([

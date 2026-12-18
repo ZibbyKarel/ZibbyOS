@@ -73,6 +73,7 @@ export function prRunTone(state: string): StateTone {
       return "blocked";
     case "posted":
     case "pushed":
+    case "not-code":
       return "done";
     case "failed":
       return "error";
