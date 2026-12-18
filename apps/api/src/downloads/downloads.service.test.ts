@@ -78,7 +78,9 @@ describe("DownloadsService", () => {
   const services: DownloadsService[] = [];
   const requestApproval = vi.fn();
   const cancelPendingForRun = vi.fn(async () => undefined);
-  const record = vi.fn(async (_entry: Record<string, unknown>) => undefined);
+  const record = vi.fn<(entry: Record<string, unknown>) => Promise<undefined>>(
+    async () => undefined,
+  );
   /** The per-file problem entries recorded so far. */
   const problems = () =>
     record.mock.calls
