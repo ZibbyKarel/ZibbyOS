@@ -12,7 +12,6 @@ import {
   DiffView,
   type DiffHunk as DsDiffHunk,
   Markdown,
-  MetricStrip,
   Row,
   SegmentedControl,
   Sheet,
@@ -46,7 +45,6 @@ import { useDepartmentLookup } from "../../departments/useDepartmentLookup";
 import { useTaskRunQuery } from "../../runs/queries/useTaskRunQuery";
 import { useCheckpointArtifact } from "../../runs/useCheckpointArtifact";
 import { OperatorTodosPanel } from "../../runs/components/OperatorTodosPanel";
-import { useRunArtifacts } from "../../runs/useRunArtifacts";
 import { useTaskQuery } from "../../tasks/queries";
 import {
   HIGH_RISK_TYPES,
@@ -62,6 +60,8 @@ import {
 } from "./AddressCommentsReview";
 import { applyCheckpointTasks, parseCheckpointTasks } from "../checkpointTasks";
 import { ApprovalPreview } from "./ApprovalPreview";
+import { ApprovalSummary } from "./ApprovalSummary";
+import { buildApprovalSummary } from "../approvalSummary";
 import { RunFilePreviews } from "../../runs/components/RunFilePreviews";
 import { ReviewFindings } from "./ReviewFindings";
 import { parseReviewDoc, serializeReviewDoc } from "../prReviewDoc";
@@ -70,6 +70,7 @@ import { useApproveMutation, useRejectMutation, useReviseMutation } from "../mut
 import { useApprovalQuery } from "../queries";
 import { useApprovalMachineName } from "../useApprovalMachineName";
 import { useIsRemoteMode } from "../../remote/useDesktopBridge";
+import type { BridgeSelection } from "../../bridge/widgets/registry";
 import { type SheetFrame, geometry } from "../../bridge/components/sheets/sheetTypes";
 
 export enum ApprovalSheetTestId {
@@ -158,12 +159,15 @@ export function ApprovalSheet({
   onClose,
   anchor: anchorProp,
   frame,
+  onOpen,
 }: {
   approvalId: string | null;
   onClose: () => void;
   /** Bridge detail sheet: sit at this anchor (with the sheet frame's nav) instead of beside the rail. */
   anchor?: SheetAnchor;
   frame?: SheetFrame;
+  /** Bridge: open a PR in the detail sheet; without it the summary links out. */
+  onOpen?: (selection: BridgeSelection) => void;
 }) {
   const t = useTranslations("policy.approvals.sheet");
   const tApprovals = useTranslations("approvals");
@@ -280,7 +284,6 @@ export function ApprovalSheet({
     gateKey === "stage-approval" ? (approval?.runId ?? null) : null,
   );
   const checkpoint = useCheckpointArtifact(approval, gatedRun);
-  const artifacts = useRunArtifacts(gatedRun);
   const checkpointTasks =
     checkpoint && !approval?.suggestedReviewEvent ? parseCheckpointTasks(checkpoint) : [];
   const taskStates =
@@ -318,7 +321,6 @@ export function ApprovalSheet({
     reviewTask?.projectId,
     reviewTask?.prReview?.number,
   );
-  const tArtifacts = useTranslations("runs.artifacts");
   const origin = approval ? approvalOrigin(approval, task) : null;
   // A download batch is decided by its own form (files + folder), never by a bare approve.
   const isDownload = approval?.kind === "download-batch";
@@ -346,6 +348,17 @@ export function ApprovalSheet({
           {t("waited", { waited: formatWaited(approval.requestedAt) })}
         </Typography>
       </Stack>
+
+      <ApprovalSummary
+        actionLabel={download?.action}
+        cells={buildApprovalSummary({
+          approval,
+          task,
+          run: gatedRun,
+          ...(origin?.href && { runHref: origin.href }),
+        })}
+        onOpen={onOpen}
+      />
 
       {origin && (
         <Stack gap="50">
@@ -377,31 +390,6 @@ export function ApprovalSheet({
           <OperatorTodosPanel todos={gatedRun.operatorTodos} />
         )}
 
-      {artifacts.length > 0 && (
-        <Stack gap="50">
-          <Typography type="labelSm" variant="tertiary">
-            {tArtifacts("title")}
-          </Typography>
-          <Row wrap gap="100">
-            {artifacts.map((a) =>
-              a.kind === "pr" ? (
-                <a href={a.href} key={a.kind} rel="noopener noreferrer" target="_blank">
-                  <Typography size="sm" tone="accent" type="text">
-                    {tArtifacts("openPr")} ↗
-                  </Typography>
-                </a>
-              ) : (
-                <Button intent="ghost" key={a.label} onClick={a.open} size="sm">
-                  {a.kind === "folder"
-                    ? tArtifacts("openFolder")
-                    : tArtifacts("openFile", { name: a.label })}
-                </Button>
-              ),
-            )}
-          </Row>
-        </Stack>
-      )}
-
       {gatedRun?.kind === "workflow" && <RunFilePreviews enabled run={gatedRun} />}
 
       {/* Plain-text detail is the whole description — shown in full, line breaks kept. */}
@@ -416,17 +404,6 @@ export function ApprovalSheet({
           </Typography>
         </Container>
       )}
-
-      <MetricStrip
-        items={[
-          { label: t("metric.action"), value: download?.action ?? approval.action },
-          {
-            label: t("metric.severity"),
-            value: tApprovals(`severity.${approval.risk}`),
-          },
-          { label: t("metric.department"), value: approval.department ?? "—" },
-        ]}
-      />
 
       {approval.consequence && <Typography type="text">{approval.consequence}</Typography>}
 

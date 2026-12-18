@@ -3821,7 +3821,16 @@
         "metric": {
           "action": "Action",
           "severity": "Severity",
-          "department": "Department"
+          "department": "Department",
+          "pr": "PR",
+          "issue": "Issue",
+          "artifacts": "Artifacts",
+          "run": "Run",
+          "openPr": "Open PR",
+          "openIssue": "Open issue",
+          "openFolder": "Open folder",
+          "openFile": "Open file",
+          "openRun": "Open run"
         },
         "chainTitle": "Task chain",
         "reasonLabel": "Reason (optional)",

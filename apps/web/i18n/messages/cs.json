@@ -3821,7 +3821,16 @@
         "metric": {
           "action": "Akce",
           "severity": "Závažnost",
-          "department": "Oddělení"
+          "department": "Oddělení",
+          "pr": "PR",
+          "issue": "Issue",
+          "artifacts": "Artefakty",
+          "run": "Běh",
+          "openPr": "Otevřít PR",
+          "openIssue": "Otevřít issue",
+          "openFolder": "Otevřít složku",
+          "openFile": "Otevřít soubor",
+          "openRun": "Otevřít běh"
         },
         "chainTitle": "Řetězec úkolu",
         "reasonLabel": "Důvod (volitelné)",

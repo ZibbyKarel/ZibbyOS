@@ -53,6 +53,7 @@ export function SheetForSelection({ selection, ...rest }: SheetForSelectionProps
           frame={rest.frame}
           key={k}
           onClose={rest.onClose}
+          onOpen={rest.onOpen}
         />
       );
     case "vaultNote":
