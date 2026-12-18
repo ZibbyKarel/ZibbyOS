@@ -76,4 +76,30 @@ describe("RouteProgress", () => {
     act(() => vi.advanceTimersByTime(10_000));
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
+
+  it("starts on popstate to a different path and stops on the pathname change", () => {
+    const { rerender } = render(ui());
+    act(() => {
+      window.history.pushState({}, "", "/runs");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    act(() => vi.advanceTimersByTime(120));
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    nav.pathname = "/runs";
+    rerender(ui());
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    window.history.pushState({}, "", "/");
+  });
+
+  it("does not start for a click on a link to the current URL", () => {
+    window.history.pushState({}, "", "/chat");
+    render(ui());
+    const same = link("/chat");
+    document.body.append(same);
+    act(() => same.click());
+    act(() => vi.advanceTimersByTime(120));
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    same.remove();
+    window.history.pushState({}, "", "/");
+  });
 });
