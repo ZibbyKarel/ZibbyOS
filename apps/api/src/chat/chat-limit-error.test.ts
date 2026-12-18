@@ -7,7 +7,7 @@ describe("classifyChatError", () => {
     "You have hit your usage limit",
     "API Error: Rate Limit exceeded",
     "rate_limit_error",
-    "5-hour limit reached ∙ resets 3pm",
+    "You've hit your 5-hour limit",
     "API Error: 429 Too Many Requests",
     "Claude AI usage limit reached",
   ])("classifies %j as a limit", (message) => {
@@ -21,9 +21,24 @@ describe("classifyChatError", () => {
     });
   });
 
-  it("returns null for any other error", () => {
-    expect(classifyChatError("boom")).toBeNull();
+  it("reads the ISO reset of the CLI's window message", () => {
+    expect(
+      classifyChatError("You've hit your 5-hour limit · Resets at 2026-12-18T15:00:00.000Z"),
+    ).toEqual({ kind: "limit", resetsAt: "2026-12-18T15:00:00.000Z" });
   });
+
+  it("drops an out-of-range reset epoch instead of throwing", () => {
+    expect(classifyChatError("Claude AI usage limit reached|99999999999999999")).toEqual({
+      kind: "limit",
+    });
+  });
+
+  it.each(["boom", "upstream failed (request id req_011429abcd)", "ratelimiter crashed"])(
+    "returns null for %j",
+    (message) => {
+      expect(classifyChatError(message)).toBeNull();
+    },
+  );
 });
 
 describe("ChatEventsService — error events", () => {
@@ -47,6 +62,17 @@ describe("ChatEventsService — error events", () => {
       errorKind: "limit",
       resetsAt: "2024-12-19T00:24:50.000Z",
     });
+  });
+
+  it("does not throw on an out-of-range reset epoch", () => {
+    const [event] = collect({
+      conversationId: "c",
+      turnId: "t",
+      type: "error",
+      message: "Claude AI usage limit reached|99999999999999999",
+    });
+    expect(event).toMatchObject({ errorKind: "limit" });
+    expect(event).not.toHaveProperty("resetsAt");
   });
 
   it("leaves a plain error untouched", () => {

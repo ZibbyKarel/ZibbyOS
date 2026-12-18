@@ -10,7 +10,6 @@ import {
   ZibbyOverlayTestId,
   ZibbyPanelHeaderTestId,
   ZibbyPresenceTestId,
-  ZibbyQueueTestId,
   ZibbySessionPanelTestId,
   ZibbyToastTestId,
   ZibbyTopBarMenuTestId,
@@ -1573,7 +1572,6 @@ describe("ZibbyHost — queue and stop", () => {
     });
     renderHost();
     await openOverlay();
-    expect(screen.queryByTestId(ZibbyQueueTestId.Header)).not.toBeInTheDocument();
     const thread = screen.getByTestId(ZibbyOverlayTestId.Thread);
     const items = within(thread).getAllByTestId(ZibbyThreadTestId.Pending);
     expect(items).toHaveLength(2);

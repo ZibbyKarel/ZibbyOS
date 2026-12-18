@@ -54,6 +54,17 @@ export function latestContextUsage(messages: ChatMessage[]): ChatContextUsage | 
   return null;
 }
 
+/**
+ * The last turn ended on a usage limit (its error line is still the newest message) and the
+ * limit is plausibly still active: before its `resetsAt`, or — without one — while the 5h
+ * window reads full.
+ */
+function limitStillHit(messages: ChatMessage[], limits: Limits, now: number): boolean {
+  const last = messages.at(-1);
+  if (last?.errorKind !== "limit") return false;
+  return last.resetsAt ? Date.parse(last.resetsAt) > now : limits.rolling.usedPct >= 100;
+}
+
 /** `128000` → `128k` (rounded to whole thousands; small values stay exact). */
 export function formatTokens(n: number): string {
   return n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
@@ -116,8 +127,6 @@ export function ZibbySession({
   const now = useNow(anyLive ? 1000 : 60_000);
 
   const limits = useLimitsQuery().data;
-  // The last turn ended on a usage limit (its error line is still the newest message).
-  const limitHit = messages.at(-1)?.errorKind === "limit";
 
   const fill = usage ? usage.contextTokens / usage.contextWindow : 0;
   const warn = fill > CONTEXT_WARN_FILL;
@@ -134,7 +143,9 @@ export function ZibbySession({
       footer={
         usage || limits ? (
           <Stack gap="150">
-            {limits && <SessionLimits hit={limitHit} limits={limits} now={now} />}
+            {limits && (
+              <SessionLimits hit={limitStillHit(messages, limits, now)} limits={limits} now={now} />
+            )}
             {usage && (
               <ZibbySessionContext
                 action={
