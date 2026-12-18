@@ -3,23 +3,23 @@ import type { DownloadBatch } from "@zibby/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders as render, screen, within } from "../../../test/render";
 import { DownloadItemRowTestId as Row } from "../components/DownloadItemRow";
-import { DownloadLinksFormTestId as Links } from "../components/DownloadLinksForm";
-import { DownloadProposalFormTestId as Form } from "../components/DownloadProposalForm";
+import { AddLinksDialogTestId as Links } from "../components/AddLinksDialog";
 import { PROVIDERS, batch, item, proposal } from "../testing/fixtures";
 import { DownloadsScreen, DownloadsScreenTestId as Page } from "./DownloadsScreen";
 
 const api = vi.hoisted(() => ({
   batches: [] as unknown[],
-  create: vi.fn(),
+  addLinks: vi.fn(),
+  addResult: { added: 2, duplicate: 0, unsupported: 0, full: 0 },
   error: null as unknown,
   collected: [] as unknown[],
   stopped: false as boolean | undefined,
   setControl: vi.fn(),
   controlPending: false,
 }));
-const nav = vi.hoisted(() => ({ query: "" }));
+const nav = vi.hoisted(() => ({ query: "", replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: nav.replace }),
   usePathname: () => "/work/downloads",
   useSearchParams: () => new URLSearchParams(nav.query),
 }));
@@ -65,8 +65,12 @@ vi.mock("../mutations", () => ({
     isPending: api.controlPending,
     error: null,
   }),
-  useCreateDownloadBatchMutation: () => ({
-    mutate: api.create,
+  useAddCollectorLinksMutation: () => ({
+    mutate: (vars: unknown, opts?: { onSuccess?: (res: unknown) => void }) => {
+      api.addLinks(vars);
+      opts?.onSuccess?.({ status: 200, body: api.addResult });
+    },
+    reset: vi.fn(),
     isPending: false,
     isError: api.error !== null,
     error: api.error,
@@ -82,16 +86,17 @@ beforeEach(() => {
   api.collected = [];
   api.batches = [];
   api.error = null;
-  api.create.mockReset();
+  api.addLinks.mockReset();
+  api.addResult = { added: 2, duplicate: 0, unsupported: 0, full: 0 };
+  nav.replace.mockReset();
   api.stopped = false;
   api.setControl.mockReset();
   api.controlPending = false;
 });
 
 describe("DownloadsScreen", () => {
-  it("shows the three empty states", () => {
+  it("shows the two empty states", () => {
     render(<DownloadsScreen />);
-    expect(screen.getByTestId(Page.Approval)).toHaveTextContent("Nic nečeká na schválení");
     expect(screen.getByTestId(Page.Active)).toHaveTextContent("Nic se nestahuje");
     expect(screen.getByTestId(Page.History)).toHaveTextContent("Zatím tu nic není");
   });
@@ -118,16 +123,18 @@ describe("DownloadsScreen", () => {
     expect(screen.queryByTestId(Page.Active)).not.toBeInTheDocument();
   });
 
-  it("stops all, and starts all again when stopped", async () => {
+  it("start is enabled only when stopped, stop only while running", async () => {
     const { unmount } = render(<DownloadsScreen />);
+    expect(screen.getByTestId(Page.Start)).toHaveTextContent("Spustit stahování");
+    expect(screen.getByTestId(Page.Start)).toBeDisabled();
     expect(screen.getByTestId(Page.Stop)).toHaveTextContent("Zastavit vše");
     await userEvent.click(screen.getByTestId(Page.Stop));
     expect(api.setControl).toHaveBeenCalledWith({ body: { stopped: true } });
     unmount();
     api.stopped = true;
     render(<DownloadsScreen />);
-    expect(screen.getByTestId(Page.Stop)).toHaveTextContent("Spustit vše");
-    await userEvent.click(screen.getByTestId(Page.Stop));
+    expect(screen.getByTestId(Page.Stop)).toBeDisabled();
+    await userEvent.click(screen.getByTestId(Page.Start));
     expect(api.setControl).toHaveBeenLastCalledWith({ body: { stopped: false } });
   });
 
@@ -142,10 +149,11 @@ describe("DownloadsScreen", () => {
     expect(api.setControl).toHaveBeenCalledWith({ body: { stopped: true } });
   });
 
-  it("offers no stop before the control state is known", () => {
+  it("offers no stop and no start before the control state is known", () => {
     api.stopped = undefined;
     render(<DownloadsScreen />);
     expect(screen.getByTestId(Page.Stop)).toBeDisabled();
+    expect(screen.getByTestId(Page.Start)).toBeDisabled();
   });
 
   it("back keeps the queue running", async () => {
@@ -195,7 +203,7 @@ describe("DownloadsScreen", () => {
     );
   });
 
-  it("splits proposals, the ordered queue and the history", () => {
+  it("shows no approval section; a proposal stays out of the queue and the history", () => {
     api.batches = [
       proposal({ id: "p1" }),
       batch({
@@ -207,7 +215,8 @@ describe("DownloadsScreen", () => {
       }),
     ];
     render(<DownloadsScreen />);
-    expect(within(screen.getByTestId(Page.Approval)).getByTestId(Form.Root)).toBeInTheDocument();
+    expect(screen.queryByText("Čeká na schválení")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("download-proposal")).not.toBeInTheDocument();
     const rows = within(screen.getByTestId(Page.Active)).getAllByTestId(/^download-item-(q|r)$/);
     expect(rows.map((r) => r.dataset.testid)).toEqual([`${Row.Root}-r`, `${Row.Root}-q`]);
     expect(
@@ -215,48 +224,46 @@ describe("DownloadsScreen", () => {
     ).toBeInTheDocument();
   });
 
-  it("proposes the pasted links", async () => {
+  it("Přidat odkazy opens a dialog; submitting collects the links and switches to the collector", async () => {
     render(<DownloadsScreen />);
+    expect(screen.queryByTestId(Links.Links)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId(Page.Add));
     expect(screen.getByTestId(Links.Submit)).toBeDisabled();
+    expect(screen.queryByTestId(`${Links.Links}-destination`)).not.toBeInTheDocument();
     await userEvent.type(
       screen.getByTestId(Links.Links),
       "https://webshare.cz/a{enter}https://webshare.cz/b",
     );
     await userEvent.click(screen.getByTestId(Links.Submit));
-    expect(api.create.mock.calls[0]?.[0]).toEqual({
+    expect(api.addLinks).toHaveBeenCalledWith({
       body: { urls: ["https://webshare.cz/a", "https://webshare.cz/b"] },
     });
+    expect(nav.replace).toHaveBeenCalledWith("/work/downloads?tab=collector", { scroll: false });
+    expect(screen.queryByTestId(Links.Links)).not.toBeInTheDocument();
   });
 
-  it("picks the folder of pasted links with the native dialog on the desktop", async () => {
-    const pickDirectory = vi.fn().mockResolvedValue("/Users/op/Movies");
-    (window as unknown as { zibbyDesktop?: unknown }).zibbyDesktop = { pickDirectory };
+  it("stays open and explains when nothing was added", async () => {
+    api.addResult = { added: 0, duplicate: 1, unsupported: 1, full: 0 };
     render(<DownloadsScreen />);
-    await userEvent.type(screen.getByTestId(Links.Links), "https://webshare.cz/a");
-    await userEvent.click(await screen.findByTestId(`${Links.Destination}-pick`));
+    await userEvent.click(screen.getByTestId(Page.Add));
+    await userEvent.type(screen.getByTestId(Links.Links), "https://example.com/a");
     await userEvent.click(screen.getByTestId(Links.Submit));
-    expect(api.create.mock.calls[0]?.[0]).toEqual({
-      body: { urls: ["https://webshare.cz/a"], destination: "/Users/op/Movies" },
-    });
-    delete (window as unknown as { zibbyDesktop?: unknown }).zibbyDesktop;
+    expect(nav.replace).not.toHaveBeenCalled();
+    expect(screen.getByTestId(Links.Problem)).toHaveTextContent("Nic nepřibylo");
   });
 
   it("refuses text that is not a link", async () => {
     render(<DownloadsScreen />);
+    await userEvent.click(screen.getByTestId(Page.Add));
     await userEvent.type(screen.getByTestId(Links.Links), "nonsense");
     expect(screen.getByTestId(Links.Problem)).toBeInTheDocument();
     expect(screen.getByTestId(Links.Submit)).toBeDisabled();
   });
 
-  it("shows why the API refused the links", () => {
-    api.error = { status: 422, body: { message: "Unsupported link" } };
+  it("says when another instance manages downloads", async () => {
+    api.error = { status: 409, body: { message: "not primary" } };
     render(<DownloadsScreen />);
-    expect(screen.getByTestId(Links.Problem)).toHaveTextContent("Návrh server odmítl");
-  });
-
-  it("says the folder is the problem when the API refuses the folder", () => {
-    api.error = { status: 422, body: { message: "Folder not allowed: path is outside" } };
-    render(<DownloadsScreen />);
-    expect(screen.getByTestId(Links.Problem)).toHaveTextContent("Do této složky nelze ukládat");
+    await userEvent.click(screen.getByTestId(Page.Add));
+    expect(screen.getByTestId(Links.Problem)).toHaveTextContent("hlavní instance");
   });
 });

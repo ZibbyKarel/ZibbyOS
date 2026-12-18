@@ -23,14 +23,12 @@ import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
 import { PageContainer } from "../../../components/PageContainer/PageContainer";
 import { DownloadCollector } from "../components/DownloadCollector";
 import { DownloadItemRow } from "../components/DownloadItemRow";
-import { DownloadLinksForm } from "../components/DownloadLinksForm";
-import { DownloadProposalForm } from "../components/DownloadProposalForm";
+import { AddLinksDialog } from "../components/AddLinksDialog";
 import {
   type DownloadEntry,
   activeEntries,
   entryKey,
   historyEntries,
-  isProposal,
   overallEntries,
   overallProgress,
   queuePositions,
@@ -45,10 +43,11 @@ import {
 
 export enum DownloadsScreenTestId {
   Active = "downloads-active",
-  Approval = "downloads-approval",
+  Add = "downloads-add",
   History = "downloads-history",
   More = "downloads-history-more",
   Overall = "downloads-overall",
+  Start = "downloads-start",
   Stop = "downloads-stop",
   StopConfirm = "downloads-stop-confirm",
   StopBack = "downloads-stop-back",
@@ -82,7 +81,7 @@ function Section({
   );
 }
 
-/** `/work/downloads` — paste links, approve proposals, watch the queue, look back. */
+/** `/work/downloads` — paste links into the collector, watch the queue, look back. */
 export function DownloadsScreen() {
   const t = useTranslations("downloads");
   const tApprovals = useTranslations("approvals");
@@ -93,8 +92,8 @@ export function DownloadsScreen() {
   const [confirming, setConfirming] = useState(false);
   const [limit, setLimit] = useState(HISTORY_PAGE);
   const [tab, setTab] = useUrlParam("tab", "progress");
+  const [adding, setAdding] = useState(false);
 
-  const proposals = batches.filter(isProposal);
   const active = activeEntries(batches);
   const history = historyEntries(batches);
   const positions = queuePositions(batches);
@@ -172,20 +171,40 @@ export function DownloadsScreen() {
                   </Button>
                 </>
               ) : (
-                <Button
-                  data-testid={DownloadsScreenTestId.Stop}
-                  disabled={control === undefined || setControl.isPending}
-                  intent="ghost"
-                  onClick={() =>
-                    stopped || !stopLosesProgress(batches, providers)
-                      ? setStopped(!stopped)
-                      : setConfirming(true)
-                  }
-                  size="sm"
-                >
-                  {stopped ? t("page.startAll") : t("page.stopAll")}
-                </Button>
+                <>
+                  <Button
+                    data-testid={DownloadsScreenTestId.Start}
+                    disabled={!stopped || setControl.isPending}
+                    icon="play"
+                    intent="ghost"
+                    onClick={() => setStopped(false)}
+                    size="sm"
+                  >
+                    {t("page.startDownloads")}
+                  </Button>
+                  <Button
+                    data-testid={DownloadsScreenTestId.Stop}
+                    disabled={control === undefined || stopped || setControl.isPending}
+                    icon="stop"
+                    intent="ghost"
+                    onClick={() =>
+                      stopLosesProgress(batches, providers) ? setConfirming(true) : setStopped(true)
+                    }
+                    size="sm"
+                  >
+                    {t("page.stopAll")}
+                  </Button>
+                </>
               )}
+              <Button
+                data-testid={DownloadsScreenTestId.Add}
+                icon="plus"
+                intent="primary"
+                onClick={() => setAdding(true)}
+                size="sm"
+              >
+                {t("page.add")}
+              </Button>
             </Row>
           </Row>
           {setControl.error ? (
@@ -205,27 +224,12 @@ export function DownloadsScreen() {
             <DownloadCollector />
           ) : (
             <>
-              <Section title={t("page.add")}>
-                <DownloadLinksForm />
-              </Section>
               {isPending ? (
                 <QueryLoading />
               ) : isError ? (
                 <QueryError onRetry={() => void refetch()} />
               ) : (
                 <>
-                  <Section testId={DownloadsScreenTestId.Approval} title={t("page.approval")}>
-                    {proposals.length === 0 ? (
-                      <EmptyState size="inline" title={t("page.noApproval")} />
-                    ) : (
-                      proposals.map((p) => (
-                        <Card background="panel" borderTone="line-2" key={p.id} radius="xl">
-                          <DownloadProposalForm batch={p} providers={providers} />
-                        </Card>
-                      ))
-                    )}
-                  </Section>
-
                   <Section
                     hint={limits ? t("page.queueHint", { limits }) : undefined}
                     testId={DownloadsScreenTestId.Active}
@@ -262,6 +266,11 @@ export function DownloadsScreen() {
             </>
           )}
         </Stack>
+        <AddLinksDialog
+          onAdded={() => setTab("collector")}
+          onClose={() => setAdding(false)}
+          open={adding}
+        />
       </PageContainer>
     </Container>
   );
