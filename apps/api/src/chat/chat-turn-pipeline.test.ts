@@ -224,5 +224,32 @@ describe("ChatTurnPipeline", () => {
       expect(pipeline.result().toolEvents).toEqual([{ name: "recall_memory", status: "ok" }]);
       expect(pipeline.result().subagentLogs).toEqual([]);
     });
+    it("a backgrounded Agent stays started past its launch result until its task notification", () => {
+      // Trimmed from a real CLI 2.1.351 capture (task_started → launch tool_result → notification).
+      const id = "toolu_01XBMdCFNtgVPQNj8fSuLTjH";
+      const { pipeline } = make();
+      const status = (): string | undefined => pipeline.result().toolEvents[0]?.status;
+      pipeline.feedLine(agentUse(id, null, "say hi"));
+      pipeline.feedLine(
+        '{"type":"system","subtype":"task_started","task_id":"aa874ea8a406fa069","tool_use_id":"toolu_01XBMdCFNtgVPQNj8fSuLTjH","description":"say hi","subagent_type":"general-purpose","is_backgrounded":true,"spawn_depth":1,"task_type":"local_agent"}',
+      );
+      pipeline.feedLine(
+        '{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_01XBMdCFNtgVPQNj8fSuLTjH","type":"tool_result","content":[{"type":"text","text":"Async agent launched successfully."}]}]},"parent_tool_use_id":null}',
+      );
+      expect(status()).toBe("started");
+      pipeline.feedLine(
+        '{"type":"system","subtype":"task_notification","task_id":"aa874ea8a406fa069","tool_use_id":"toolu_01XBMdCFNtgVPQNj8fSuLTjH","status":"completed","summary":"done"}',
+      );
+      expect(status()).toBe("ok");
+      const failed = make();
+      failed.pipeline.feedLine(agentUse("X", null, "x"));
+      failed.pipeline.feedLine(
+        line({ type: "system", subtype: "task_started", tool_use_id: "X", is_backgrounded: true }),
+      );
+      failed.pipeline.feedLine(
+        line({ type: "system", subtype: "task_notification", tool_use_id: "X", status: "failed" }),
+      );
+      expect(failed.pipeline.result().toolEvents[0]?.status).toBe("error");
+    });
   });
 });

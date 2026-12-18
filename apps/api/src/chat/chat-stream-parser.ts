@@ -22,6 +22,11 @@
  *  - {"type":"system","subtype":"compact_boundary",…}  (`/compact`)     → compact
  *  - {"type":"user","message":{"content":[{"type":"tool_result",
  *       "tool_use_id":"…","is_error":…}]},"parent_tool_use_id":null}   → tool_result
+ *  - {"type":"system","subtype":"task_started","tool_use_id":"…",
+ *       "is_backgrounded":true}                                         → subagent_background
+ *  - {"type":"system","subtype":"task_notification","tool_use_id":"…",
+ *       "status":"completed"}                                           → subagent_finished
+ *    (a backgrounded Agent's tool_result arrives at launch; the notification is its end)
  *
  * Subagent lines (CLI 2.1.351, captured): any line with a string `parent_tool_use_id`
  * (= the spawning Agent/Task call's id) belongs to that subagent and yields ONLY subagent
@@ -49,6 +54,10 @@ export type ChatStreamEvent =
   | { type: "tool_result"; id: string; failed: boolean }
   /** A subagent's text block or tool call; `toolId` = the tool_use id of a tool entry. */
   | { type: "subagent"; parentCallId: string; entry: ChatSubagentEntry; toolId?: string }
+  /** A spawned subagent runs in the background: its tool_result only means "launched". */
+  | { type: "subagent_background"; id: string }
+  /** A background task ended (`failed` unless its status is `completed`). */
+  | { type: "subagent_finished"; id: string; failed: boolean }
   /** A subagent's tool call finished (the entry's name is resolved from `toolId` downstream). */
   | { type: "subagent_result"; parentCallId: string; toolId: string; failed: boolean };
 
@@ -92,6 +101,19 @@ export function parseChatStreamLine(line: string): ChatStreamEvent[] {
   if (type === "system" && parsed["subtype"] === "init") {
     const sessionId = parsed["session_id"];
     return typeof sessionId === "string" ? [{ type: "session", sessionId }] : [];
+  }
+
+  const toolUseId = parsed["tool_use_id"];
+  if (type === "system" && typeof toolUseId === "string" && toolUseId) {
+    if (parsed["subtype"] === "task_started" && parsed["is_backgrounded"] === true) {
+      return [{ type: "subagent_background", id: toolUseId }];
+    }
+    if (parsed["subtype"] === "task_notification") {
+      // ponytail: only "completed" was observed; any other status is treated as a failure.
+      return [
+        { type: "subagent_finished", id: toolUseId, failed: parsed["status"] !== "completed" },
+      ];
+    }
   }
 
   if (type === "system" && parsed["subtype"] === "compact_boundary") {

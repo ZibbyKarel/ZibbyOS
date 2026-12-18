@@ -100,6 +100,8 @@ export class ChatTurnPipeline {
   private readonly subagentCalls = new Map<string, ChatToolEvent>();
   /** tool_use id → tool name of each subagent tool call (a result names its call only by id). */
   private readonly subagentToolNames = new Map<string, string>();
+  /** Agent/Task calls running in the background: their tool_result is the launch, not the end. */
+  private readonly backgroundSubagents = new Set<string>();
 
   constructor(private readonly deps: ChatTurnPipelineDeps) {}
 
@@ -193,8 +195,12 @@ export class ChatTurnPipeline {
     this.pushTool(tool);
   }
 
-  /** An Agent/Task call's result arrived: its tool event turns ok/error (same callId). */
-  private finishSubagent(id: string, failed: boolean): void {
+  /**
+   * An Agent/Task call ended: its tool event turns ok/error (same callId). A tool_result
+   * (`fromResult`) does not end a backgrounded call; its task notification does.
+   */
+  private finishSubagent(id: string, failed: boolean, fromResult = true): void {
+    if (fromResult && this.backgroundSubagents.has(id)) return;
     const started = this.subagentCalls.get(id);
     if (started) this.pushTool({ ...started, status: failed ? "error" : "ok" });
   }
@@ -262,6 +268,12 @@ export class ChatTurnPipeline {
       }
       case "tool_result":
         this.finishSubagent(event.id, event.failed);
+        break;
+      case "subagent_background":
+        this.backgroundSubagents.add(event.id);
+        break;
+      case "subagent_finished":
+        this.finishSubagent(event.id, event.failed, false);
         break;
       case "subagent": {
         const { parentCallId, entry, toolId } = event;

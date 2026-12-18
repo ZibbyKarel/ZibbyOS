@@ -643,8 +643,9 @@ and their results as `user` `tool_result` blocks.
   and setting `truncated: true`.
 - The `Agent` / `Task` call is a top-level `ChatToolEvent` with `callId` (= the log key) and
   `summary` (its `description`): `started`, then `ok` / `error` when its top-level
-  `tool_result` arrives. A background agent's result comes back at launch, so `ok` there
-  means "launched", not "finished". A nested spawn (a subagent calling `Agent`) is an entry
+  `tool_result` arrives. A backgrounded agent (`system` `task_started` with
+  `is_backgrounded: true`) gets its `tool_result` at launch, so it stays `started` until its
+  `system` `task_notification` (`status: "completed"` → `ok`, any other status → `error`). A nested spawn (a subagent calling `Agent`) is an entry
   of its parent's log and also a top-level tool event, so it can be opened by its own `callId`;
   its own steps go to its own log.
 - The pipeline emits each entry as a `subagent` SSE event, keeps the logs in the snapshot, and
