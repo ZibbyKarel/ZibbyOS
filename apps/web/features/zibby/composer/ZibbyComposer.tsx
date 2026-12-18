@@ -1,21 +1,11 @@
 "use client";
 
+import { CHAT_MODELS, type ChatCommand, type ChatModel, type TaskTarget } from "@zibby/contracts";
 import {
-  CHAT_MODELS,
-  type ChatCommand,
-  type ChatModel,
-  type ChatQueuedMessage,
-  type TaskTarget,
-} from "@zibby/contracts";
-import {
-  Button,
   Container,
   Dropdown,
-  Stack,
   ZibbyComposerBar,
   ZibbyPttButton,
-  ZibbyQueue,
-  ZibbyQueueRow,
   ZibbySendButton,
   ZibbyStopButton,
 } from "@zibby/design-system";
@@ -34,10 +24,6 @@ export enum ZibbyComposerTestId {
   Send = "zibby-composer-send",
   ModelPicker = "zibby-composer-model",
   Ptt = "zibby-composer-ptt",
-  QueueStrip = "zibby-composer-queue-strip",
-  QueueItem = "zibby-composer-queue-item",
-  QueueRemove = "zibby-composer-queue-remove",
-  QueueSend = "zibby-composer-queue-send",
   Stop = "zibby-composer-stop",
 }
 
@@ -62,12 +48,7 @@ export interface ZibbyComposerProps {
   thinking: boolean;
   /** The `/` commands listed before the skills. */
   commands: ChatCommand[];
-  /** Messages waiting behind the running turn, and whether the queue is held. */
-  queued: ChatQueuedMessage[];
-  queueHeld: boolean;
   onStop: () => void;
-  onRemoveQueued: (turnId: string) => void;
-  onResumeQueue: () => void;
   model: ChatModel;
   onModelChange: (model: ChatModel) => void;
   onSend: (text: string, mentions?: TaskTarget[], attachments?: TaskAttachmentSet) => void;
@@ -100,11 +81,7 @@ export function ZibbyComposer({
   onReleaseTalk,
   thinking,
   commands,
-  queued,
-  queueHeld,
   onStop,
-  onRemoveQueued,
-  onResumeQueue,
   model,
   onModelChange,
   onSend,
@@ -127,131 +104,81 @@ export function ZibbyComposer({
   // `data-ptt-allow`: Space still talks while the PTT button holds focus after a click. The host
   // focuses the input on open.
   return (
-    <Stack gap="100">
-      {queued.length > 0 ? (
-        <ZibbyQueue
-          data-testid={ZibbyComposerTestId.QueueStrip}
-          header={
-            queueHeld ? t("composer.queueHeld") : t("composer.queueTitle", { count: queued.length })
-          }
-          label={t("composer.queueLabel")}
-        >
-          {queued.map((entry, index) => {
-            const held = queueHeld && index === 0;
-            return (
-              <ZibbyQueueRow
-                actions={
-                  <>
-                    {held ? (
-                      <Button
-                        aria-label={t("composer.queueSend")}
-                        data-testid={ZibbyComposerTestId.QueueSend}
-                        icon="play"
-                        intent="ghost"
-                        onClick={onResumeQueue}
-                        size="sm"
-                      />
-                    ) : null}
-                    <Button
-                      aria-label={t("composer.queueRemove")}
-                      data-testid={ZibbyComposerTestId.QueueRemove}
-                      icon="x"
-                      intent="ghost"
-                      onClick={() => onRemoveQueued(entry.turnId)}
-                      size="sm"
-                    />
-                  </>
-                }
-                data-testid={ZibbyComposerTestId.QueueItem}
-                held={held}
-                index={index + 1}
-                key={entry.turnId}
-                status={held ? t("composer.queueHeldRow") : undefined}
-              >
-                {entry.text}
-              </ZibbyQueueRow>
-            );
-          })}
-        </ZibbyQueue>
-      ) : null}
-      <ZibbyComposerBar label={t("composer.label")} top={contextChips}>
-        <CommandLine
-          allowSkillMentions
-          bareFrame
-          frameless
-          hideLabel
-          inline
-          multipleTargets
-          showAttach
-          stacked
-          attachIcon="paperclip"
-          bottomEnd={
-            thinking ? (
-              <ZibbyStopButton
-                data-testid={ZibbyComposerTestId.Stop}
-                label={t("composer.stopAria")}
-                onClick={onStop}
-              >
-                {t("composer.stop")}
-              </ZibbyStopButton>
-            ) : undefined
-          }
-          bottomStart={
-            <Container data-ptt-allow>
-              <ZibbyPttButton
-                active={listening}
-                data-testid={ZibbyComposerTestId.Ptt}
-                label={hold ? t("ptt.holdAria") : t("ptt.tapAria")}
-                level={level}
-                mode={hold ? "hold" : "tap"}
-                onTalkEnd={hold ? onReleaseTalk : onPressTalk}
-                onTalkStart={onPressTalk}
-                size={compact ? "lg" : "sm"}
-              />
-            </Container>
-          }
-          chrome={false}
-          handleRef={handleRef}
-          injectedFiles={injectedFiles}
-          injectedText={injectedText}
-          label={t("composer.label")}
-          leadingActions={
-            <Container data-testid={ZibbyComposerTestId.ModelPicker}>
-              <Dropdown
-                mono
-                plain
-                aria-label={tChat("composer.model")}
-                onChange={onModelChange}
-                options={modelOptions}
-                size="sm"
-                value={model}
-                variant="inline"
-              />
-            </Container>
-          }
-          maxRows={COMPOSER_MAX_ROWS}
-          onAttachmentsChange={(set) => setHasAttachments(set.files.length > 0)}
-          onInjectedFilesConsumed={onInjectedFilesConsumed}
-          onInjectedTextConsumed={onInjectedTextConsumed}
-          onScopeChange={onScopeChange}
-          onSkillsChange={onSkillsChange}
-          onSubmit={(text, _target, attachments, mentions) => onSend(text, mentions, attachments)}
-          placeholder={
-            hasAttachments ? t("composer.placeholderAttached") : t("composer.placeholder")
-          }
-          renderTrailing={({ submit }) => (
-            // Always filled per the design — an empty draft is ignored by `submit` itself. While a
-            // turn runs it still sends: the server queues the message behind the running turn.
-            <ZibbySendButton
-              data-testid={ZibbyComposerTestId.Send}
-              label={t("composer.send")}
-              onClick={submit}
+    <ZibbyComposerBar label={t("composer.label")} top={contextChips}>
+      <CommandLine
+        allowSkillMentions
+        bareFrame
+        frameless
+        hideLabel
+        inline
+        multipleTargets
+        showAttach
+        stacked
+        attachIcon="paperclip"
+        bottomEnd={
+          thinking ? (
+            <ZibbyStopButton
+              data-testid={ZibbyComposerTestId.Stop}
+              label={t("composer.stopAria")}
+              onClick={onStop}
+            >
+              {t("composer.stop")}
+            </ZibbyStopButton>
+          ) : undefined
+        }
+        bottomStart={
+          <Container data-ptt-allow>
+            <ZibbyPttButton
+              active={listening}
+              data-testid={ZibbyComposerTestId.Ptt}
+              label={hold ? t("ptt.holdAria") : t("ptt.tapAria")}
+              level={level}
+              mode={hold ? "hold" : "tap"}
+              onTalkEnd={hold ? onReleaseTalk : onPressTalk}
+              onTalkStart={onPressTalk}
+              size={compact ? "lg" : "sm"}
             />
-          )}
-          scopeKinds={CHAT_SCOPE_KINDS}
-          slashCommands={commands}
-        />
-      </ZibbyComposerBar>
-    </Stack>
+          </Container>
+        }
+        chrome={false}
+        handleRef={handleRef}
+        injectedFiles={injectedFiles}
+        injectedText={injectedText}
+        label={t("composer.label")}
+        leadingActions={
+          <Container data-testid={ZibbyComposerTestId.ModelPicker}>
+            <Dropdown
+              mono
+              plain
+              aria-label={tChat("composer.model")}
+              onChange={onModelChange}
+              options={modelOptions}
+              size="sm"
+              value={model}
+              variant="inline"
+            />
+          </Container>
+        }
+        maxRows={COMPOSER_MAX_ROWS}
+        onAttachmentsChange={(set) => setHasAttachments(set.files.length > 0)}
+        onInjectedFilesConsumed={onInjectedFilesConsumed}
+        onInjectedTextConsumed={onInjectedTextConsumed}
+        onScopeChange={onScopeChange}
+        onSkillsChange={onSkillsChange}
+        onSubmit={(text, _target, attachments, mentions) => onSend(text, mentions, attachments)}
+        placeholder={hasAttachments ? t("composer.placeholderAttached") : t("composer.placeholder")}
+        renderTrailing={({ submit }) => (
+          // Always filled per the design — an empty draft is ignored by `submit` itself. While a
+          // turn runs it still sends: the server queues the message behind the running turn.
+          <ZibbySendButton
+            data-testid={ZibbyComposerTestId.Send}
+            label={t("composer.send")}
+            onClick={submit}
+          />
+        )}
+        scopeKinds={CHAT_SCOPE_KINDS}
+        slashCommands={commands}
+      />
+    </ZibbyComposerBar>
   );
 }

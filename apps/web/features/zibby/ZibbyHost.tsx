@@ -387,7 +387,7 @@ export function ZibbyHost() {
   }, [phase]);
 
   // Listening hides the composer; when it ends the caret goes back to the text input (the DS
-  // overlay's own restore lands on the composer's first focusable — a queue / chip button).
+  // overlay's own restore lands on the composer's first focusable — a chip button).
   const wasListening = useRef(false);
   useEffect(() => {
     const was = wasListening.current;
@@ -759,14 +759,10 @@ export function ZibbyHost() {
           onModelChange={setModel}
           onPressTalk={voice.pressTalk}
           onReleaseTalk={voice.releaseTalk}
-          onRemoveQueued={removeQueued}
-          onResumeQueue={resumeQueue}
           onScopeChange={setScope}
           onSend={sendFromComposer}
           onSkillsChange={setSkillIds}
           onStop={stop}
-          queueHeld={queueHeld}
-          queued={queued}
           thinking={thinking}
         />
       }
@@ -852,7 +848,7 @@ export function ZibbyHost() {
           tone={tone}
         />
       }
-      scrollKey={`${messages.length}:${stream.text.length}:${thinking}:${activeSubagent}:${openSubagent?.entries.length}`}
+      scrollKey={`${messages.length}:${queued.length}:${stream.text.length}:${thinking}:${activeSubagent}:${openSubagent?.entries.length}`}
       session={
         !compact && !sessionHidden ? (
           <ZibbySession
@@ -996,7 +992,11 @@ export function ZibbyHost() {
           onCreateTask={createTask}
           onLeaveSubagent={() => setActiveSubagent(null)}
           onPrompt={prompt}
+          onRemoveQueued={removeQueued}
+          onResumeQueue={resumeQueue}
           origins={origins}
+          queueHeld={queueHeld}
+          queued={queued}
           streaming={stream.streaming}
           subagent={openSubagent}
           thinking={thinking}

@@ -1,7 +1,7 @@
 import type { ChatMessage } from "@zibby/contracts";
 import { ZibbySessionPanelTestId } from "@zibby/design-system";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, renderWithProviders, screen } from "../../../test/render";
+import { fireEvent, renderWithProviders, screen, within } from "../../../test/render";
 import { LOG_MODE_STORAGE_KEY } from "../../runs/useLogMode";
 import { ZibbyThread, type ZibbyThreadProps, ZibbyThreadTestId } from "./ZibbyThread";
 
@@ -90,5 +90,46 @@ describe("ZibbyThread — focus toggle", () => {
       "aria-checked",
       "false",
     );
+  });
+});
+
+describe("ZibbyThread — pending messages", () => {
+  const queued = [
+    { turnId: "q1", text: "first later", at: "2026-12-18T10:01:00.000Z" },
+    { turnId: "q2", text: "second later", at: "2026-12-18T10:02:00.000Z" },
+  ];
+
+  it("shows each queued message as a pending bubble after the transcript; × removes it", () => {
+    const onRemoveQueued = vi.fn();
+    renderThread({ queued, onRemoveQueued, thinking: true });
+    const pending = screen.getAllByTestId(ZibbyThreadTestId.Pending);
+    expect(pending).toHaveLength(2);
+    expect(pending[0]).toHaveTextContent("first later");
+    expect(pending[0]).toHaveTextContent("Čeká");
+    expect(pending[0]).toHaveAttribute("data-pending", "true");
+    expect(pending[1]).toHaveTextContent("second later");
+    expect(screen.queryByTestId(ZibbyThreadTestId.PendingSend)).toBeNull();
+    fireEvent.click(within(pending[1]!).getByTestId(ZibbyThreadTestId.PendingRemove));
+    expect(onRemoveQueued).toHaveBeenCalledWith("q2");
+  });
+
+  it("a held queue offers Send on the first pending bubble only", () => {
+    const onResumeQueue = vi.fn();
+    renderThread({ queued, queueHeld: true, onResumeQueue });
+    const pending = screen.getAllByTestId(ZibbyThreadTestId.Pending);
+    expect(within(pending[1]!).queryByTestId(ZibbyThreadTestId.PendingSend)).toBeNull();
+    fireEvent.click(within(pending[0]!).getByTestId(ZibbyThreadTestId.PendingSend));
+    expect(onResumeQueue).toHaveBeenCalledTimes(1);
+  });
+
+  it("a queue in an otherwise empty conversation shows the bubbles, not the empty hint", () => {
+    renderThread({ messages: [], queued: [queued[0]!] });
+    expect(screen.queryByTestId(ZibbyThreadTestId.Empty)).toBeNull();
+    expect(screen.getByTestId(ZibbyThreadTestId.Pending)).toHaveTextContent("first later");
+  });
+
+  it("the subagent view still lists the pending messages", () => {
+    renderThread({ queued, subagent: { label: "research", entries: [] } });
+    expect(screen.getAllByTestId(ZibbyThreadTestId.Pending)).toHaveLength(2);
   });
 });

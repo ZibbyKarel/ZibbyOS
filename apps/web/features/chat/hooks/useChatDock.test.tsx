@@ -347,6 +347,19 @@ describe("useChatDock — queue and stop", () => {
     expect(h.messages).toEqual([expect.objectContaining({ role: "user", text: "later" })]);
   });
 
+  it("a started queued message keeps its bubble when its reply arrives (no swap, no duplicate)", () => {
+    const entry = { turnId: "q1", text: "later", at: "2026-01-01T00:00:00.000Z" };
+    h.queue = { queue: [entry], held: false };
+    const { rerender } = renderDock();
+    h.queue = { queue: [], held: false };
+    rerender();
+    act(() => h.streamHandlers?.onComplete?.({ turnId: "q1", text: "hotovo", toolEvents: [] }));
+    expect(h.messages.map((m) => [m.role, m.text])).toEqual([
+      ["user", "later"],
+      ["assistant", "hotovo"],
+    ]);
+  });
+
   it("removeQueued / resumeQueue / stop call their mutations for the conversation", () => {
     const { result } = renderDock();
     act(() => result.current.removeQueued("q1"));

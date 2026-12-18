@@ -30,6 +30,8 @@ export interface ZibbyBubbleProps {
   onEdit?: () => void;
   /** Accessible name of the edit button. Default `"Edit and resend"`. */
   editLabel?: string;
+  /** `me` only: not sent yet (waiting behind the running turn) — dashed border; put its label and actions in `meta`. */
+  pending?: boolean;
   /** `zibby` only: optional 28 px avatar slot; omitted = no avatar column (text starts at the left edge). */
   avatar?: ReactNode;
   /** `zibby` only: show the blinking amber caret after the content. */
@@ -55,6 +57,7 @@ export function ZibbyBubble({
   meta,
   onEdit,
   editLabel = "Edit and resend",
+  pending = false,
   avatar,
   streaming = false,
   cards,
@@ -88,6 +91,7 @@ export function ZibbyBubble({
           onEdit && `cursor-pointer ${focusRing}`,
         )}
         data-author="me"
+        data-pending={pending || undefined}
         data-testid={testId}
         onClick={onClick}
         onKeyDown={onKeyDown}
@@ -99,6 +103,7 @@ export function ZibbyBubble({
           className={cn(
             "px-[14px] py-[9px] rounded-[16px_16px_4px_16px] bg-panel-2 border border-line-2",
             "text-[14.5px] leading-[1.5] whitespace-pre-wrap",
+            pending && "border-dashed border-ink-3",
             onEdit && "hover:border-ink-3",
           )}
           data-testid={ZibbyBubbleTestId.Content}

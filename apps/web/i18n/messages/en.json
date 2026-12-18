@@ -1237,7 +1237,11 @@
         "typed": "typed · {time}"
       },
       "subagentBack": "Back to main session",
-      "subagentHint": "Messages go to the main session"
+      "subagentHint": "Messages go to the main session",
+      "pending": "Waiting",
+      "pendingHeld": "Held until you resume",
+      "pendingRemove": "Remove from queue",
+      "pendingSend": "Send the queue"
     },
     "suggestions": {
       "lead": "Try saying:",
@@ -1251,12 +1255,6 @@
       "placeholder": "or type…",
       "placeholderAttached": "Say what to do with these…",
       "send": "Send",
-      "queueLabel": "Queued messages",
-      "queueTitle": "Queue · {count}",
-      "queueHeldRow": "Held until you resume",
-      "queueHeld": "Queue held. Nothing is sent until you resume it.",
-      "queueRemove": "Remove from queue",
-      "queueSend": "Send now",
       "stop": "Stop",
       "stopAria": "Stop the running turn"
     },

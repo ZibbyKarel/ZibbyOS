@@ -1237,7 +1237,11 @@
         "typed": "napsáno · {time}"
       },
       "subagentBack": "Zpět do hlavní session",
-      "subagentHint": "Zpráva půjde hlavní session"
+      "subagentHint": "Zpráva půjde hlavní session",
+      "pending": "Čeká",
+      "pendingHeld": "Pozastaveno, dokud frontu nepustíš",
+      "pendingRemove": "Odebrat z fronty",
+      "pendingSend": "Odeslat frontu"
     },
     "suggestions": {
       "lead": "Zkus říct:",
@@ -1251,12 +1255,6 @@
       "placeholder": "nebo napiš…",
       "placeholderAttached": "Napiš, co s tím…",
       "send": "Odeslat",
-      "queueLabel": "Zprávy ve frontě",
-      "queueTitle": "Fronta · {count}",
-      "queueHeldRow": "Pozastaveno, dokud ji nepustíš",
-      "queueHeld": "Fronta je pozastavená. Nic se neodešle, dokud ji nepustíš.",
-      "queueRemove": "Odebrat z fronty",
-      "queueSend": "Odeslat teď",
       "stop": "Zastavit",
       "stopAria": "Zastavit běžící tah"
     },

@@ -295,7 +295,8 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
       setMessages((prev) => [
         ...prev,
         ...started.map(
-          (q): ChatMessage => ({ id: q.turnId, role: "user", text: q.text, at: q.at }),
+          // `u-` like every client-side user turn: the bare turnId is the reply's id (appendAssistant).
+          (q): ChatMessage => ({ id: `u-${q.turnId}`, role: "user", text: q.text, at: q.at }),
         ),
       ]);
     }
