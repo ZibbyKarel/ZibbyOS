@@ -790,7 +790,11 @@ describe("SchedulerService — every fire is recorded (todo-4)", () => {
   });
 
   it("reconciles interrupted fires on init", async () => {
+    // The crashed process started this fire strictly before the boot: reconcile() skips fires
+    // whose startedAt is not earlier than `now`, so beginning it in the same ms is a coin flip.
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() - 1000 });
     const stuck = await fires.begin("gap-detect", "cron");
+    vi.useRealTimers();
     const { service } = makeService({ automation: gapAutomation(), fires });
     await service.onModuleInit();
     service.onModuleDestroy();
