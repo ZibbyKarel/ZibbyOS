@@ -3,7 +3,7 @@ import { ZibbySessionPanelTestId } from "@zibby/design-system";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, renderWithProviders, screen, within } from "../../../test/render";
 import type { SessionArtifact } from "../sessionArtifacts";
-import { ZibbySession, formatTokens, latestContextUsage } from "./ZibbySession";
+import { ZibbySession, ZibbySessionTestId, formatTokens, latestContextUsage } from "./ZibbySession";
 
 const runsState = vi.hoisted(() => ({ runs: [] as unknown[] }));
 vi.mock("../../workflows", () => ({
@@ -19,6 +19,9 @@ vi.mock("../../workflows", () => ({
     ],
   }),
 }));
+
+const limitsState = vi.hoisted(() => ({ data: undefined as unknown }));
+vi.mock("../../limits/queries", () => ({ useLimitsQuery: () => ({ data: limitsState.data }) }));
 
 const run = (over: Record<string, unknown>) => ({
   runId: "delivery_1",
@@ -68,6 +71,28 @@ function renderSession(props: Partial<Parameters<typeof ZibbySession>[0]> = {}) 
 
 beforeEach(() => {
   runsState.runs = [];
+  limitsState.data = undefined;
+});
+
+describe("ZibbySession — limits", () => {
+  it("shows both windows and the stale mark", () => {
+    limitsState.data = {
+      rolling: { usedPct: 42, resetsAt: null },
+      weekly: { usedPct: 77, resetsAt: null },
+      capturedAt: null,
+      stale: true,
+    };
+    renderSession({ artifacts: [] });
+    const block = screen.getByTestId(ZibbySessionTestId.Limits);
+    expect(block).toHaveTextContent("42%");
+    expect(block).toHaveTextContent("77%");
+    expect(block).toHaveTextContent("neaktuální");
+  });
+
+  it("renders no limits block without data", () => {
+    renderSession({ artifacts: [] });
+    expect(screen.queryByTestId(ZibbySessionTestId.Limits)).toBeNull();
+  });
 });
 
 describe("ZibbySession — subagents", () => {
