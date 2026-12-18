@@ -115,12 +115,12 @@ collector** and waits there until the operator adds the collected links to downl
   `POST /api/downloads/collector/reorder` `{ ids }` (listed first, unlisted keep their order after them; an unknown id
   is a 404), `POST .../packages` `{ ids, name? }` (default "Balík N"), `PATCH .../packages/:id` `{ name?, destination? }`
   (`null` clears; the package's links follow), `POST .../move` `{ ids, packageId | null }` (links adopt the package's
-  destination), `POST .../destination` `{ ids, destination | null }`. A package left without links disappears.
+  destination; a package without one clears the links' own), `POST .../destination` `{ ids, destination | null }`. A package left without links disappears.
   `collector/batch` with ids of one package defaults the batch title to the package name and the destination to its
   folder (else to the one folder all picked links share); an explicit `title`/`destination` wins.
   Availability: the first time a link is listed or collected, its provider's `probe` runs in the background (8 s
-  limit, never blocking the list): found = `true`, a non-retryable failure = `false`, anything else = `null`; asked once
-  per link.
+  limit, never blocking the list): found = `true`, only "not found" = `false`, anything else (password-protected, non-public, errors, timeout) = `null`; asked once
+  per link, at most 3 probes in flight.
 - `GET /api/events` carries `{ scope: "downloads", collector: true }` when the collector changes (a signal without
   content; the web refetches the list). It does reveal the **timing** of a copied supported link to every holder of the
   instance token (no link, no count of content), which is the same audience that can already read the other

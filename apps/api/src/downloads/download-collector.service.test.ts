@@ -413,6 +413,35 @@ describe("DownloadCollectorService packages, destinations, order, availability",
     expect(probe.mock.calls.length).toBe(calls);
   });
 
+  it("probes at most 3 links at a time", async () => {
+    let live = 0;
+    let peak = 0;
+    vi.spyOn(WebshareProvider.prototype, "probe").mockImplementation(async () => {
+      peak = Math.max(peak, ++live);
+      await new Promise((r) => setTimeout(r, 5));
+      live--;
+      return { kind: "file", name: "x", size: 1 };
+    });
+    const service = make();
+    await service.ingest(Array.from({ length: 12 }, (_, i) => WS(`m${i}`)));
+    await service.settled();
+    expect(peak).toBe(3);
+    expect((await service.list()).entries.every((e) => e.available === true)).toBe(true);
+  });
+
+  it("a password-protected file is unknown, not gone", async () => {
+    vi.spyOn(WebshareProvider.prototype, "probe").mockResolvedValue({
+      kind: "failed",
+      reason: "password-protected",
+      message: "x",
+      retryable: false,
+    });
+    const service = make();
+    await service.ingest([WS("pw")]);
+    await service.settled();
+    expect((await service.list()).entries[0]?.available).toBeNull();
+  });
+
   it("treats a provider that never answers as unknown, and never blocks the list", async () => {
     const service = make();
     service.probeTimeoutMs = 20;

@@ -18,6 +18,8 @@ import { DownloadsService } from "./downloads.service";
 import { DOWNLOAD_PROVIDERS, type DownloadProvider } from "./providers/provider";
 
 const MAX_URL_LENGTH = 2048;
+/** Availability probes in flight at once. */
+const PROBE_CONCURRENCY = 3;
 
 /** A copy of `o` without `key`. */
 function without<T extends object, K extends keyof T>(o: T, key: K): Omit<T, K> {
@@ -112,7 +114,7 @@ export class DownloadCollectorService {
     this.inflight.add(run);
   }
 
-  /** Resolves when the availability checks started so far are done (for tests and shutdown). */
+  /** Resolves when the availability checks started so far are done (for tests). */
   async settled(): Promise<void> {
     while (this.inflight.size > 0) await Promise.all([...this.inflight]);
   }
@@ -122,12 +124,14 @@ export class DownloadCollectorService {
     if (todo.length === 0) return;
     for (const id of todo) this.checking.add(id);
     const { entries } = await this.store.readState().catch(() => ({ entries: [] }));
-    const answers = await Promise.all(
-      todo.flatMap((id) => {
-        const entry = entries.find((e) => e.id === id);
-        return entry ? [this.probeOne(entry).then((available) => [id, available] as const)] : [];
-      }),
-    );
+    // A few probes at a time: a first list of hundreds of links must not hammer the provider.
+    const queue = todo.flatMap((id) => entries.filter((e) => e.id === id));
+    const answers: (readonly [string, boolean | null])[] = [];
+    const worker = async (): Promise<void> => {
+      for (let entry = queue.shift(); entry; entry = queue.shift())
+        answers.push([entry.id, await this.probeOne(entry)] as const);
+    };
+    await Promise.all(Array.from({ length: Math.min(PROBE_CONCURRENCY, queue.length) }, worker));
     if (answers.length === 0) return;
     const found = new Map(answers);
     try {
@@ -162,7 +166,8 @@ export class DownloadCollectorService {
       ]);
       if (result === null) return null;
       if (result.kind === "file") return true;
-      return result.retryable ? null : false;
+      // Only "not found" is a verdict: password-protected / non-public files exist, we just cannot see them.
+      return !result.retryable && result.reason === "not-found" ? false : null;
     } catch {
       return null;
     } finally {
@@ -302,6 +307,8 @@ export class DownloadCollectorService {
     const after = tidy(await fn({ entries: before.entries, packages: before.packages }));
     if (JSON.stringify(after) !== JSON.stringify(stored)) {
       await this.store.write(after.entries, after.packages);
+      const alive = new Set(after.entries.map((e) => e.id));
+      for (const id of this.checking) if (!alive.has(id)) this.checking.delete(id);
       this.proposed.clear();
       this.events.collectorChanged();
     }
