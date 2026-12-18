@@ -7,7 +7,7 @@ import { DownloadItemRow, DownloadItemRowTestId as Row } from "./DownloadItemRow
 const desktop = vi.hoisted(() => ({ openPath: null as null | ((p: string) => Promise<string>) }));
 vi.mock("../../web/desktopWeb", () => ({ getDesktopOpenPath: () => desktop.openPath }));
 vi.mock("../queries", () => ({ useDownloadAccountsQuery: () => ({ data: [] }) }));
-const mutation = () => ({ mutate: vi.fn(), isPending: false, error: null });
+const mutation = vi.hoisted(() => () => ({ mutate: vi.fn(), isPending: false, error: null }));
 vi.mock("../mutations", () => ({
   usePauseDownloadMutation: mutation,
   useResumeDownloadMutation: mutation,

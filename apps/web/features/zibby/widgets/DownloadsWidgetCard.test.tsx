@@ -42,7 +42,7 @@ vi.mock("../../downloads/queries", () => ({
   useDownloadProvidersQuery: () => ({ data: PROVIDERS }),
   useDownloadAccountsQuery: () => ({ data: api.accounts }),
   useDownloadCollectorQuery: () => ({
-    data: api.collectorError ? undefined : { entries: api.collected, max: 500 },
+    data: api.collectorError ? undefined : { entries: api.collected, packages: [], max: 500 },
     isError: api.collectorError,
   }),
 }));

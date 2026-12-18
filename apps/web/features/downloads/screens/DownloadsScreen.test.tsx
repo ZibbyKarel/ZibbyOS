@@ -33,7 +33,7 @@ vi.mock("../queries", () => ({
   }),
   useDownloadAccountsQuery: () => ({ data: [] }),
   useDownloadCollectorQuery: () => ({
-    data: { entries: api.collected, max: 500 },
+    data: { entries: api.collected, packages: [], max: 500 },
     isError: false,
     error: null,
   }),
@@ -49,6 +49,11 @@ vi.mock("../mutations", () => ({
   useCollectorToBatchMutation: mutation,
   useRemoveCollectorEntriesMutation: mutation,
   useClearCollectorMutation: mutation,
+  useReorderCollectorMutation: mutation,
+  useCreateCollectorPackageMutation: mutation,
+  usePatchCollectorPackageMutation: mutation,
+  useMoveCollectorEntriesMutation: mutation,
+  useSetCollectorDestinationMutation: mutation,
   useCreateDownloadBatchMutation: () => ({
     mutate: api.create,
     isPending: false,
