@@ -35,7 +35,7 @@ import { attachFindBar } from "./findBar";
 import { findForeignOwner, isPidAlive, readLockFile } from "./instanceLock";
 import { INSTANCE_COOKIE, readInstanceToken } from "./instanceToken";
 import { type FindCommand, buildMenuTemplate } from "./menu";
-import { openLocalPath } from "./openPath";
+import { openLocalPath, showLocalPathInFolder } from "./openPath";
 import { installPermissionHandlers } from "./permissions";
 import { apiEntry, instanceLockFile, logDir, readBuildInfo, webServerEntry } from "./paths";
 import {
@@ -545,6 +545,14 @@ ipcMain.handle("zibby:open-path", (event, p: unknown) => {
   // Remote paths are on the other machine; opening them here would hit the wrong file.
   if (target.mode === "remote") return "not allowed";
   return openLocalPath(p, app.getPath("home"));
+});
+
+// Downloads "Open folder": show a finished file selected in Finder. Same guards as open-path; the
+// file must exist and pass the location policy (revealing runs nothing, so any file type is fine).
+ipcMain.handle("zibby:show-in-folder", (event, p: unknown) => {
+  if (!event.senderFrame?.url.startsWith(`${WEB_ORIGIN}/`)) return "not allowed";
+  if (target.mode === "remote") return "not allowed";
+  return showLocalPathInFolder(p, app.getPath("home"));
 });
 
 // DirectoryPickerField: the native folder dialog. Same guards as open-path: our web origin only,

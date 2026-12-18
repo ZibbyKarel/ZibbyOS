@@ -50,3 +50,14 @@ export function getDesktopPickDirectory(): DesktopPickDirectory | null {
     .zibbyDesktop;
   return bridge?.pickDirectory ?? null;
 }
+
+/** `window.zibbyDesktop.showInFolder` — shows a local file selected in Finder; resolves to an error text, "" on success. */
+export type DesktopShowInFolder = (path: string) => Promise<string>;
+
+/** The Finder reveal inside ZibbyOS.app; null in a plain browser, on the phone or in remote mode (the path is on the other computer). */
+export function getDesktopShowInFolder(): DesktopShowInFolder | null {
+  if (typeof window === "undefined" || isRemoteMode()) return null;
+  const bridge = (window as unknown as { zibbyDesktop?: { showInFolder?: DesktopShowInFolder } })
+    .zibbyDesktop;
+  return bridge?.showInFolder ?? null;
+}

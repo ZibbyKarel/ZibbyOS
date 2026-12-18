@@ -4,6 +4,7 @@ import { type DragEvent, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   type CollectorEntry,
+  type CollectorToBatch,
   MAX_BATCH_ITEMS,
   type CollectorPackage as Package,
 } from "@zibby/contracts";
@@ -68,6 +69,33 @@ interface Dragged {
 }
 
 /**
+ * The proposals for adding `selected` (in displayed order): one per effective destination (the link's own, else
+ * its package's) and package, so what each row shows is where it goes. `folder` (the toolbar field) applies only
+ * to links without an effective destination; empty leaves them to the default folder.
+ */
+export function batchesOf(
+  selected: readonly CollectorEntry[],
+  packages: readonly Package[],
+  folder: string,
+): CollectorToBatch[] {
+  const groups = new Map<string, CollectorToBatch>();
+  for (const e of selected) {
+    const pkg = packages.find((p) => p.id === e.packageId);
+    const where = e.destination ?? pkg?.destination ?? folder;
+    const key = JSON.stringify([where, pkg?.id ?? null]);
+    const group = groups.get(key);
+    if (group) group.ids.push(e.id);
+    else
+      groups.set(key, {
+        ids: [e.id],
+        ...(pkg ? { title: pkg.name } : {}),
+        ...(where ? { destination: where } : {}),
+      });
+  }
+  return [...groups.values()];
+}
+
+/**
  * The link collector: links of supported services the desktop app caught on the clipboard, waiting to be
  * added to downloads in bulk. Links are grouped into packages (one destination each) and ordered by drag and
  * drop or the ⋯ menu; the topmost is downloaded first. Adding goes through the same create flow as pasted
@@ -92,6 +120,7 @@ export function DownloadCollector() {
   const [destination, setDestination] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [adding, setAdding] = useState(false);
   const dragged = useRef<Dragged | null>(null);
 
   const entries = collector.data?.entries ?? [];
@@ -138,16 +167,10 @@ export function DownloadCollector() {
       else changed.delete(id);
       return changed;
     });
-  const busy = [
-    toBatch,
-    remove,
-    clear,
-    reorder,
-    createPackage,
-    patchPackage,
-    move,
-    setDestinationOf,
-  ].some((m) => m.isPending);
+  const busy =
+    [toBatch, remove, clear, reorder, createPackage, patchPackage, move, setDestinationOf].some(
+      (m) => m.isPending,
+    ) || adding;
 
   const removeIds = (ids: string[]) => {
     setFailure(null);
@@ -169,13 +192,20 @@ export function DownloadCollector() {
   const reorderTo = (ids: string[] | null) => {
     if (ids) reorder.mutate({ body: { ids } }, { onSuccess: ok, onError: failed });
   };
-  const addSelected = () => {
+  const addSelected = async () => {
     setFailure(null);
-    const folder = destination.trim();
-    toBatch.mutate(
-      { body: { ids: selected.map((e) => e.id), ...(folder ? { destination: folder } : {}) } },
-      { onSuccess: done, onError: failed },
-    );
+    setAdding(true);
+    try {
+      // One proposal per group, in displayed order, so the topmost still downloads first.
+      for (const body of batchesOf(selected, packages, destination.trim())) {
+        await toBatch.mutateAsync({ body });
+      }
+      done();
+    } catch (error) {
+      failed(error);
+    } finally {
+      setAdding(false);
+    }
   };
   const groupSelected = () => {
     setFailure(null);
@@ -411,6 +441,7 @@ export function DownloadCollector() {
               <Divider />
               <span data-testid={DownloadCollectorTestId.Destination}>
                 <DirectoryPickerField
+                  clearable
                   hint={t("destinationHint")}
                   label={t("destination")}
                   onChange={setDestination}
@@ -422,8 +453,8 @@ export function DownloadCollector() {
                   data-testid={DownloadCollectorTestId.Add}
                   disabled={selected.length === 0 || tooMany || busy}
                   intent="primary"
-                  loading={toBatch.isPending}
-                  onClick={addSelected}
+                  loading={adding}
+                  onClick={() => void addSelected()}
                   size="sm"
                 >
                   {t("add")}

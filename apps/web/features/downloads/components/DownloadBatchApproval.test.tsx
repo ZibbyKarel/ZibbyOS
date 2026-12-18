@@ -61,4 +61,19 @@ describe("DownloadBatchApproval", () => {
       "/home/op/Movies",
     );
   });
+
+  it("changes the approval folder with the native dialog on the desktop", async () => {
+    const pickDirectory = vi.fn().mockResolvedValue("/Users/op/Movies");
+    (window as unknown as { zibbyDesktop?: unknown }).zibbyDesktop = { pickDirectory };
+    api.data = proposal();
+    render(<DownloadBatchApproval batchId="b1" />);
+    await userEvent.click(
+      await screen.findByTestId(`${DownloadProposalFormTestId.Destination}-pick`),
+    );
+    expect(pickDirectory).toHaveBeenCalledWith("/home/op/Downloads");
+    expect(screen.getByTestId(DownloadProposalFormTestId.Destination)).toHaveValue(
+      "/Users/op/Movies",
+    );
+    delete (window as unknown as { zibbyDesktop?: unknown }).zibbyDesktop;
+  });
 });

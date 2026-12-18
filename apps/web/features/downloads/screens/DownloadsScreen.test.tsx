@@ -161,6 +161,19 @@ describe("DownloadsScreen", () => {
     });
   });
 
+  it("picks the folder of pasted links with the native dialog on the desktop", async () => {
+    const pickDirectory = vi.fn().mockResolvedValue("/Users/op/Movies");
+    (window as unknown as { zibbyDesktop?: unknown }).zibbyDesktop = { pickDirectory };
+    render(<DownloadsScreen />);
+    await userEvent.type(screen.getByTestId(Links.Links), "https://webshare.cz/a");
+    await userEvent.click(await screen.findByTestId(`${Links.Destination}-pick`));
+    await userEvent.click(screen.getByTestId(Links.Submit));
+    expect(api.create.mock.calls[0]?.[0]).toEqual({
+      body: { urls: ["https://webshare.cz/a"], destination: "/Users/op/Movies" },
+    });
+    delete (window as unknown as { zibbyDesktop?: unknown }).zibbyDesktop;
+  });
+
   it("refuses text that is not a link", async () => {
     render(<DownloadsScreen />);
     await userEvent.type(screen.getByTestId(Links.Links), "nonsense");

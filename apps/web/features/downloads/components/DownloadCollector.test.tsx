@@ -38,7 +38,7 @@ vi.mock("../queries", () => ({
   }),
 }));
 vi.mock("../mutations", () => ({
-  useCollectorToBatchMutation: () => ({ mutate: api.toBatch, isPending: false }),
+  useCollectorToBatchMutation: () => ({ mutateAsync: api.toBatch, isPending: false }),
   useRemoveCollectorEntriesMutation: () => ({ mutate: api.remove, isPending: false }),
   useClearCollectorMutation: () => ({ mutate: api.clear, isPending: false }),
   useReorderCollectorMutation: () => ({ mutate: api.reorder, isPending: false }),
@@ -194,7 +194,44 @@ describe("DownloadCollector", () => {
     await pick("a");
     await userEvent.type(within(screen.getByTestId(Id.Destination)).getByRole("textbox"), "~/Film");
     await userEvent.click(add);
+    expect(api.toBatch).toHaveBeenCalledTimes(1);
     expect(bodyOf(api.toBatch)).toEqual({ ids: ["a", "c"], destination: "~/Film" });
+  });
+
+  it("adds a mixed selection as one batch per destination and package, in displayed order", async () => {
+    api.packages = [
+      { id: "p", name: "Filmy", destination: "~/Movies" },
+      { id: "q", name: "Hudba" },
+    ];
+    api.entries = [
+      entry("a", { packageId: "p", destination: "~/Movies" }),
+      entry("b", { packageId: "p", destination: "~/Own" }),
+      entry("c"),
+      entry("d", { destination: "~/Docs" }),
+      entry("e", { packageId: "q" }),
+      entry("f"),
+    ];
+    render(<DownloadCollector />);
+    await userEvent.click(within(screen.getByTestId(Id.SelectAll)).getByRole("checkbox"));
+    await userEvent.type(within(screen.getByTestId(Id.Destination)).getByRole("textbox"), "~/Tb");
+    await userEvent.click(screen.getByTestId(Id.Add));
+    expect(api.toBatch.mock.calls.map((c) => (c[0] as { body: unknown }).body)).toEqual([
+      { ids: ["a"], title: "Filmy", destination: "~/Movies" },
+      { ids: ["b"], title: "Filmy", destination: "~/Own" },
+      { ids: ["c", "f"], destination: "~/Tb" },
+      { ids: ["d"], destination: "~/Docs" },
+      { ids: ["e"], title: "Hudba", destination: "~/Tb" },
+    ]);
+  });
+
+  it("stops adding at the first refused batch and says why", async () => {
+    api.toBatch.mockRejectedValueOnce({ status: 422, body: { message: "no" } });
+    api.entries = [entry("a", { destination: "~/A" }), entry("b", { destination: "~/B" })];
+    render(<DownloadCollector />);
+    await userEvent.click(within(screen.getByTestId(Id.SelectAll)).getByRole("checkbox"));
+    await userEvent.click(screen.getByTestId(Id.Add));
+    expect(api.toBatch).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId(Id.Problem)).toHaveTextContent("Návrh server odmítl");
   });
 
   it("groups two or more selected links into a package", async () => {

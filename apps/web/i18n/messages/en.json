@@ -2875,7 +2875,8 @@
     "perDay": "{amount} / day"
   },
   "directoryPicker": {
-    "choose": "Choose folder…"
+    "choose": "Choose folder…",
+    "clear": "Clear"
   },
   "teams": {
     "title": "Teams",
@@ -4944,7 +4945,7 @@
       "downloads": {
         "open": "Open downloads",
         "active": "{count} active",
-        "collected": "{count} in collector"
+        "collected": "{count, plural, one {# link in the collector} other {# links in the collector}}"
       },
       "goals": {
         "goals": "Goals",
@@ -6508,7 +6509,8 @@
       "missing": "This download no longer exists.",
       "openFile": "Open file",
       "openFolder": "Open folder",
-      "moreActions": "More actions"
+      "moreActions": "More actions",
+      "openFailed": "Could not open it: {reason}"
     },
     "card": {
       "empty": "Nothing is downloading or waiting for approval.",
@@ -6608,7 +6610,7 @@
       "selectFirst": "Select first {max}",
       "selected": "{count} selected",
       "destination": "Destination folder (optional)",
-      "destinationHint": "Empty = the default folder from settings. You can still change it when approving.",
+      "destinationHint": "Applies only to selected links without their own or their package's folder. Empty = the default folder from settings. The folder can still be changed on approval.",
       "add": "Add to downloads",
       "remove": "Remove",
       "clear": "Clear",

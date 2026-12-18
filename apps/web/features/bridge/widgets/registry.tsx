@@ -300,7 +300,6 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     species: "meters",
     skeleton: "num",
     Component: DownloadsWidget,
-    addable: true,
   },
 };
 

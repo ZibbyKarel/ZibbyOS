@@ -14,7 +14,7 @@ import {
   TextLink,
   Typography,
 } from "@zibby/design-system";
-import { getDesktopOpenPath } from "../../web/desktopWeb";
+import { getDesktopOpenPath, getDesktopShowInFolder } from "../../web/desktopWeb";
 import { useNow } from "../../../hooks/useNow";
 import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
@@ -47,6 +47,7 @@ export enum DownloadItemRowTestId {
   Cancel = "download-item-cancel",
   Retry = "download-item-retry",
   Problem = "download-item-problem",
+  OpenProblem = "download-item-open-problem",
   OpenFile = "download-item-open-file",
 }
 
@@ -74,6 +75,7 @@ export function DownloadItemRow({
   const cancel = useCancelDownloadMutation();
   const retry = useRetryDownloadMutation();
   const [confirming, setConfirming] = useState(false);
+  const [openProblem, setOpenProblem] = useState<string | null>(null);
   const { data: accounts = [] } = useDownloadAccountsQuery();
   const until = item.state === "waiting" ? item.wait?.until : null;
   const now = useNow(until ? 1_000 : 60_000);
@@ -152,7 +154,14 @@ export function DownloadItemRow({
   })();
   const label = `${host} #${batch.items.findIndex((i) => i.id === item.id) + 1}`;
   const openPath = state === "done" && item.path ? getDesktopOpenPath() : null;
+  const showInFolder = openPath ? getDesktopShowInFolder() : null;
   const filePath = item.path ?? "";
+  // The desktop resolves to an error text ("" on success); a rejected call has no reason to give.
+  const reveal = (run: (path: string) => Promise<string>) =>
+    void run(filePath).then(
+      (reason) => setOpenProblem(reason ? t("row.openFailed", { reason }) : null),
+      () => setOpenProblem(t("row.openFailed", { reason: "" })),
+    );
 
   const params = { id: batch.id, itemId: item.id };
   const variables = { params, body: {} };
@@ -260,23 +269,33 @@ export function DownloadItemRow({
         ) : null}
         {openPath ? (
           <Stack align="center" direction="row" gap="75" justify="end">
-            {action(
-              t("row.openFile"),
-              DownloadItemRowTestId.OpenFile,
-              () => void openPath(filePath),
-            )}
-            <MenuButton
-              ariaLabel={t("row.moreActions")}
-              items={[
-                {
-                  id: "open-folder",
-                  label: t("row.openFolder"),
-                  onSelect: () => void openPath(filePath.replace(/[\\/][^\\/]*$/, "")),
-                },
-              ]}
-              size="sm"
-            />
+            {action(t("row.openFile"), DownloadItemRowTestId.OpenFile, () => reveal(openPath))}
+            {showInFolder ? (
+              <MenuButton
+                ariaLabel={t("row.moreActions")}
+                items={[
+                  {
+                    id: "open-folder",
+                    label: t("row.openFolder"),
+                    onSelect: () => reveal(showInFolder),
+                  },
+                ]}
+                size="sm"
+              />
+            ) : null}
           </Stack>
+        ) : null}
+        {openProblem ? (
+          <Typography
+            wrapAnywhere
+            data-testid={DownloadItemRowTestId.OpenProblem}
+            role="alert"
+            size="xs"
+            tone="bad"
+            type="note"
+          >
+            {openProblem}
+          </Typography>
         ) : null}
         {error ? (
           <Typography

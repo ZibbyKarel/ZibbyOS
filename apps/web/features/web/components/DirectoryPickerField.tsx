@@ -17,6 +17,8 @@ export interface DirectoryPickerFieldProps {
   hint?: string;
   error?: string;
   hideLabel?: boolean;
+  /** Offers a "Vymazat" button next to a picked folder, so empty (= the default) is reachable on the desktop too. */
+  clearable?: boolean;
   "data-testid"?: string;
 }
 
@@ -33,6 +35,7 @@ export function DirectoryPickerField({
   hint,
   error,
   hideLabel,
+  clearable = false,
   "data-testid": testId,
 }: DirectoryPickerFieldProps) {
   const t = useTranslations("directoryPicker");
@@ -71,6 +74,17 @@ export function DirectoryPickerField({
       >
         {t("choose")}
       </Button>
+      {clearable && value ? (
+        <Button
+          data-testid={testId ? `${testId}-clear` : undefined}
+          disabled={disabled}
+          intent="ghost"
+          onClick={() => onChange("")}
+          size="sm"
+        >
+          {t("clear")}
+        </Button>
+      ) : null}
     </Stack>
   );
 }

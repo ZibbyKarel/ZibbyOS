@@ -2875,7 +2875,8 @@
     "perDay": "{amount} / den"
   },
   "directoryPicker": {
-    "choose": "Vybrat složku…"
+    "choose": "Vybrat složku…",
+    "clear": "Vymazat"
   },
   "teams": {
     "title": "Týmy",
@@ -4943,8 +4944,8 @@
       },
       "downloads": {
         "open": "Otevřít stahování",
-        "active": "{count} aktivních",
-        "collected": "{count} ve sběrači"
+        "active": "{count, plural, one {# aktivní} few {# aktivní} other {# aktivních}}",
+        "collected": "{count, plural, one {# odkaz ve sběrači} few {# odkazy ve sběrači} other {# odkazů ve sběrači}}"
       },
       "goals": {
         "goals": "Cíle",
@@ -6508,7 +6509,8 @@
       "missing": "Tohle stahování už neexistuje.",
       "openFile": "Otevřít soubor",
       "openFolder": "Otevřít složku",
-      "moreActions": "Další akce"
+      "moreActions": "Další akce",
+      "openFailed": "Nepodařilo se otevřít: {reason}"
     },
     "card": {
       "empty": "Nic se nestahuje ani nečeká na schválení.",
@@ -6608,7 +6610,7 @@
       "selectFirst": "Vybrat prvních {max}",
       "selected": "Vybráno {count}",
       "destination": "Cílová složka (nepovinné)",
-      "destinationHint": "Prázdné = výchozí složka z nastavení. Složku jde změnit i při schválení.",
+      "destinationHint": "Platí jen pro vybrané odkazy bez vlastní složky a bez složky balíku. Prázdné = výchozí složka z nastavení. Složku jde změnit i při schválení.",
       "add": "Přidat ke stažení",
       "remove": "Odebrat",
       "clear": "Vyčistit",

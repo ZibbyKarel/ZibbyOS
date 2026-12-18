@@ -117,7 +117,10 @@ collector** and waits there until the operator adds the collected links to downl
   (`null` clears; the package's links follow), `POST .../move` `{ ids, packageId | null }` (links adopt the package's
   destination; a package without one clears the links' own), `POST .../destination` `{ ids, destination | null }`. A package left without links disappears.
   `collector/batch` with ids of one package defaults the batch title to the package name and the destination to its
-  folder (else to the one folder all picked links share); an explicit `title`/`destination` wins.
+  folder (else to the one folder all picked links share); an explicit `title`/`destination` wins. The web collector tab
+  sends one `collector/batch` per group of picked links sharing an effective destination (the link's own, else its
+  package's) and package, in displayed order, with that destination and the package name explicit; its toolbar folder
+  applies only to links without an effective destination.
   Availability: the first time a link is listed or collected, its provider's `probe` runs in the background (8 s
   limit, never blocking the list): found = `true`, only "not found" = `false`, anything else (password-protected, non-public, errors, timeout) = `null`; asked once
   per link, at most 3 probes in flight.

@@ -11,6 +11,7 @@ import {
 } from "@zibby/design-system";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { QueryError } from "../../../components/LoadError/QueryError";
 import { activeEntries, overallEntries, overallProgress } from "../../downloads/downloads";
 import { useDownloadBatchesQuery, useDownloadCollectorQuery } from "../../downloads/queries";
 import type { BridgeWidgetProps } from "./registry";
@@ -33,14 +34,31 @@ export function DownloadsWidget({ onEmptyChange, onCountChange }: BridgeWidgetPr
   const collected = collector.data?.entries.length ?? 0;
   const overall = overallProgress(overallEntries(list));
 
+  const loading = batches.isPending || collector.isPending;
+  const failed = batches.isError || collector.isError;
+  // The badge counts active downloads only; collected links keep the widget open without a count.
   useWidgetReport(
     {
-      loading: batches.isPending,
-      count: batches.isPending ? undefined : active + collected,
+      loading,
+      count: loading ? undefined : active,
       you: 0,
+      failed,
+      keepOpen: collected > 0,
     },
     { onEmptyChange, onCountChange },
   );
+
+  if (failed) {
+    return (
+      <QueryError
+        onRetry={() => {
+          void batches.refetch();
+          void collector.refetch();
+        }}
+        variant="block"
+      />
+    );
+  }
 
   return (
     <Container padding="150">

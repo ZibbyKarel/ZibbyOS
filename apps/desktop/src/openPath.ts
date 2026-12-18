@@ -27,6 +27,20 @@ function within(p: string, root: string): boolean {
 }
 
 /**
+ * Why a realpath may NOT even be shown in Finder, or null: the location half of
+ * {@link openPathDenial} (home only, no hidden segment, not `~/Library`, no secret-looking name).
+ * Revealing never runs anything, so file type and mode do not matter here.
+ */
+export function revealDenial(real: string, home: string): string | null {
+  if (!path.isAbsolute(real)) return "path is not absolute";
+  if (real === home || !within(real, home)) return "path is outside the home directory";
+  if (real.split(path.sep).some((s) => s.startsWith("."))) return "hidden path";
+  if (within(real.toLowerCase(), path.join(home, "Library").toLowerCase())) return "Library path";
+  if (SECRET_NAME.test(path.basename(real).toLowerCase())) return "secret-looking file name";
+  return null;
+}
+
+/**
  * Why the chat folder panel may NOT open `real` (a realpath) in its default app, or null. Same
  * policy as the API's file registry (home only, no hidden segment, not `~/Library`, no
  * secret-looking name), plus: a regular file only (so no `.app` bundle), never executable and
@@ -38,12 +52,9 @@ export function openPathDenial(
   home: string,
   st: { isFile: boolean; mode: number; alias?: boolean },
 ): string | null {
-  if (!path.isAbsolute(real)) return "path is not absolute";
-  if (real === home || !within(real, home)) return "path is outside the home directory";
-  if (real.split(path.sep).some((s) => s.startsWith("."))) return "hidden path";
-  if (within(real.toLowerCase(), path.join(home, "Library").toLowerCase())) return "Library path";
+  const where = revealDenial(real, home);
+  if (where) return where;
   const name = path.basename(real).toLowerCase();
-  if (SECRET_NAME.test(name)) return "secret-looking file name";
   if (!st.isFile) return "not a regular file";
   if (st.mode & 0o111) return "executable file";
   if (LAUNCHER_EXT.has(path.extname(name))) return "launcher file";
@@ -91,4 +102,15 @@ export async function openLocalPath(p: unknown, home: string): Promise<string> {
   if (denial) return denial;
   // `shell.openPath` resolves to an error message, "" on success.
   return shell.openPath(real);
+}
+
+/** Show an existing file selected in its Finder folder after {@link revealDenial}; resolves to an error text or "". */
+export async function showLocalPathInFolder(p: unknown, home: string): Promise<string> {
+  if (typeof p !== "string") return "invalid path";
+  const real = await realpath(p).catch(() => null);
+  if (!real) return "file not found";
+  const denial = revealDenial(real, await realpath(home).catch(() => home));
+  if (denial) return denial;
+  shell.showItemInFolder(real);
+  return "";
 }

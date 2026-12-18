@@ -4,14 +4,8 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import type { DownloadBatch, DownloadProviderInfo } from "@zibby/contracts";
-import {
-  Button,
-  Checkbox,
-  Container,
-  Stack,
-  TextInputField,
-  Typography,
-} from "@zibby/design-system";
+import { Button, Checkbox, Container, Stack, Typography } from "@zibby/design-system";
+import { DirectoryPickerField } from "../../web/components/DirectoryPickerField";
 import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
 import { formatBytes, totalSize } from "../downloads";
@@ -162,11 +156,11 @@ export function DownloadProposalForm({
             );
           })}
         </Stack>
-        <TextInputField
+        <DirectoryPickerField
           data-testid={DownloadProposalFormTestId.Destination}
           disabled={busy}
           label={t("proposal.destination")}
-          onChange={(e) => setDestination(e.target.value)}
+          onChange={setDestination}
           value={destination}
         />
         <Stack direction="col" gap="25">
