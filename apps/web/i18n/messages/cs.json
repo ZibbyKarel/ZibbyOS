@@ -6548,6 +6548,8 @@
       "overallFiles": "{done} z {total} souborů",
       "stopAll": "Zastavit vše",
       "startDownloads": "Spustit stahování",
+      "selectAll": "Vybrat vše ({count})",
+      "selected": "Vybráno {count}",
       "stopWarning": "Některé soubory nejde navázat, začnou znovu od nuly.",
       "stopAnyway": "Zastavit i tak",
       "stopBack": "Zpět",

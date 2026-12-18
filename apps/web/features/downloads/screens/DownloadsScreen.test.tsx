@@ -23,9 +23,18 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/work/downloads",
   useSearchParams: () => new URLSearchParams(nav.query),
 }));
-const { mutation } = vi.hoisted(() => ({
-  mutation: () => ({ mutate: () => undefined, isPending: false, error: null }),
-}));
+const { mutation, item$ } = vi.hoisted(() => {
+  const item$ = { pause: vi.fn(), resume: vi.fn(), cancel: vi.fn(), retry: vi.fn() };
+  return {
+    item$,
+    mutation: (spy?: (vars: unknown) => unknown) => () => ({
+      mutate: () => undefined,
+      mutateAsync: async (vars: unknown) => spy?.(vars),
+      isPending: false,
+      error: null,
+    }),
+  };
+});
 
 vi.mock("../queries", () => ({
   useDownloadBatchesQuery: () => ({
@@ -46,20 +55,18 @@ vi.mock("../queries", () => ({
   }),
 }));
 vi.mock("../mutations", () => ({
-  useApproveDownloadBatchMutation: mutation,
-  useRejectDownloadBatchMutation: mutation,
-  usePauseDownloadMutation: mutation,
-  useResumeDownloadMutation: mutation,
-  useCancelDownloadMutation: mutation,
-  useRetryDownloadMutation: mutation,
-  useCollectorToBatchMutation: mutation,
-  useRemoveCollectorEntriesMutation: mutation,
-  useClearCollectorMutation: mutation,
-  useReorderCollectorMutation: mutation,
-  useCreateCollectorPackageMutation: mutation,
-  usePatchCollectorPackageMutation: mutation,
-  useMoveCollectorEntriesMutation: mutation,
-  useSetCollectorDestinationMutation: mutation,
+  usePauseDownloadMutation: mutation(item$.pause),
+  useResumeDownloadMutation: mutation(item$.resume),
+  useCancelDownloadMutation: mutation(item$.cancel),
+  useRetryDownloadMutation: mutation(item$.retry),
+  useCollectorToBatchMutation: mutation(),
+  useRemoveCollectorEntriesMutation: mutation(),
+  useClearCollectorMutation: mutation(),
+  useReorderCollectorMutation: mutation(),
+  useCreateCollectorPackageMutation: mutation(),
+  usePatchCollectorPackageMutation: mutation(),
+  useMoveCollectorEntriesMutation: mutation(),
+  useSetCollectorDestinationMutation: mutation(),
   useSetDownloadControlMutation: () => ({
     mutate: api.setControl,
     isPending: api.controlPending,
@@ -92,6 +99,7 @@ beforeEach(() => {
   api.stopped = false;
   api.setControl.mockReset();
   api.controlPending = false;
+  for (const fn of Object.values(item$)) fn.mockReset();
 });
 
 describe("DownloadsScreen", () => {
@@ -258,6 +266,84 @@ describe("DownloadsScreen", () => {
     await userEvent.type(screen.getByTestId(Links.Links), "nonsense");
     expect(screen.getByTestId(Links.Problem)).toBeInTheDocument();
     expect(screen.getByTestId(Links.Submit)).toBeDisabled();
+  });
+
+  const pickRow = (id: string) =>
+    userEvent.click(within(screen.getByTestId(`${Row.Root}-${id}`)).getByRole("checkbox"));
+  const vars = (itemId: string) => ({ params: { id: "b1", itemId }, body: {} });
+
+  it("queue toolbar pauses only the selected pausable items", async () => {
+    api.batches = [
+      batch({
+        items: [
+          item({ id: "q1" }),
+          item({ id: "p", state: "paused" }),
+          item({ id: "q2", acceptedAt: "2026-12-01T10:01:00.000Z" }),
+        ],
+      }),
+    ];
+    render(<DownloadsScreen />);
+    expect(screen.getByTestId(Page.QueuePause)).toBeDisabled();
+    await pickRow("q1");
+    await pickRow("p");
+    await userEvent.click(screen.getByTestId(Page.QueuePause));
+    expect(item$.pause.mock.calls).toEqual([[vars("q1")]]);
+    // The selection is cleared afterwards.
+    expect(screen.getByTestId(Page.QueuePause)).toBeDisabled();
+  });
+
+  it("queue toolbar resumes the paused and skips every selected one", async () => {
+    api.batches = [batch({ items: [item({ id: "q1" }), item({ id: "p", state: "paused" })] })];
+    render(<DownloadsScreen />);
+    await userEvent.click(within(screen.getByTestId(Page.QueueSelectAll)).getByRole("checkbox"));
+    await userEvent.click(screen.getByTestId(Page.QueueResume));
+    expect(item$.resume.mock.calls).toEqual([[vars("p")]]);
+    await userEvent.click(within(screen.getByTestId(Page.QueueSelectAll)).getByRole("checkbox"));
+    await userEvent.click(screen.getByTestId(Page.QueueSkip));
+    expect(item$.cancel.mock.calls).toEqual([[vars("q1")], [vars("p")]]);
+  });
+
+  it("a bulk pause that loses progress asks once", async () => {
+    api.batches = [
+      batch({
+        items: [item({ id: "d", state: "downloading", receivedBytes: 10 }), item({ id: "q" })],
+      }),
+    ];
+    render(<DownloadsScreen />);
+    await userEvent.click(within(screen.getByTestId(Page.QueueSelectAll)).getByRole("checkbox"));
+    await userEvent.click(screen.getByTestId(Page.QueuePause));
+    expect(item$.pause).not.toHaveBeenCalled();
+    expect(screen.getByTestId(Page.BulkWarning)).toHaveTextContent("od začátku");
+    await userEvent.click(screen.getByTestId(Page.BulkConfirm));
+    expect(item$.pause).toHaveBeenCalledTimes(2);
+  });
+
+  it("history toolbar retries the selected failed items", async () => {
+    api.batches = [
+      batch({
+        items: [
+          item({ id: "f", state: "failed", finishedAt: "2026-12-01T11:00:00.000Z" }),
+          item({ id: "c", state: "cancelled", finishedAt: "2026-12-01T11:01:00.000Z" }),
+          item({ id: "d", state: "done", finishedAt: "2026-12-01T11:02:00.000Z" }),
+        ],
+      }),
+    ];
+    render(<DownloadsScreen />);
+    await userEvent.click(within(screen.getByTestId(Page.HistorySelectAll)).getByRole("checkbox"));
+    await userEvent.click(screen.getByTestId(Page.HistoryRetry));
+    expect(item$.retry.mock.calls).toEqual([[vars("c")], [vars("f")]]);
+  });
+
+  it("history has no pause or skip; the queue has no retry", () => {
+    api.batches = [batch({ items: [item({ id: "q" }), item({ id: "f", state: "failed" })] })];
+    render(<DownloadsScreen />);
+    const queue = within(screen.getByTestId(Page.Active));
+    const history = within(screen.getByTestId(Page.History));
+    expect(queue.getByTestId(Page.QueuePause)).toBeInTheDocument();
+    expect(queue.queryByTestId(Page.HistoryRetry)).not.toBeInTheDocument();
+    expect(history.getByTestId(Page.HistoryRetry)).toBeInTheDocument();
+    expect(history.queryByTestId(Page.QueuePause)).not.toBeInTheDocument();
+    expect(history.queryByTestId(Page.QueueSkip)).not.toBeInTheDocument();
   });
 
   it("says when another instance manages downloads", async () => {

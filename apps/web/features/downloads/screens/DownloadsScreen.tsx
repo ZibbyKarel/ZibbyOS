@@ -2,9 +2,11 @@
 
 import { type ReactNode, useState } from "react";
 import { useTranslations } from "next-intl";
+import type { DownloadItemState, DownloadProviderInfo } from "@zibby/contracts";
 import {
   Button,
   Card,
+  Checkbox,
   Container,
   Divider,
   EmptyState,
@@ -16,6 +18,7 @@ import {
   Tabs,
   Typography,
 } from "@zibby/design-system";
+import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
 import { useUrlParam } from "../../useUrlParam";
 import { QueryError } from "../../../components/LoadError/QueryError";
@@ -29,11 +32,18 @@ import {
   activeEntries,
   entryKey,
   historyEntries,
+  isFinished,
   overallEntries,
   overallProgress,
   stopLosesProgress,
 } from "../downloads";
-import { useSetDownloadControlMutation } from "../mutations";
+import {
+  useCancelDownloadMutation,
+  usePauseDownloadMutation,
+  useResumeDownloadMutation,
+  useRetryDownloadMutation,
+  useSetDownloadControlMutation,
+} from "../mutations";
 import {
   useDownloadBatchesQuery,
   useDownloadControlQuery,
@@ -50,9 +60,33 @@ export enum DownloadsScreenTestId {
   Stop = "downloads-stop",
   StopConfirm = "downloads-stop-confirm",
   StopBack = "downloads-stop-back",
+  QueueSelectAll = "downloads-queue-select-all",
+  QueuePause = "downloads-queue-pause",
+  QueueResume = "downloads-queue-resume",
+  QueueSkip = "downloads-queue-skip",
+  HistorySelectAll = "downloads-history-select-all",
+  HistoryRetry = "downloads-history-retry",
+  BulkWarning = "downloads-bulk-warning",
+  BulkConfirm = "downloads-bulk-confirm",
+  BulkProblem = "downloads-bulk-problem",
 }
 
 const HISTORY_PAGE = 30;
+
+const PAUSABLE: ReadonlySet<DownloadItemState> = new Set([
+  "queued",
+  "waiting",
+  "resolving",
+  "downloading",
+]);
+const retryable = ({ item }: DownloadEntry) =>
+  item.acceptedAt !== null && (item.state === "failed" || item.state === "cancelled");
+/** Pausing would throw away bytes. ponytail: ignores account-mode resume, like `stopLosesProgress`. */
+const losesProgress = ({ item }: DownloadEntry, providers: readonly DownloadProviderInfo[]) =>
+  providers.find((p) => p.id === item.providerId)?.resumable !== true &&
+  (item.state === "downloading" || item.state === "resolving" || item.receivedBytes > 0);
+
+type ItemVars = { params: { id: string; itemId: string }; body: Record<string, never> };
 
 function Section({
   title,
@@ -92,6 +126,14 @@ export function DownloadsScreen() {
   const [limit, setLimit] = useState(HISTORY_PAGE);
   const [tab, setTab] = useUrlParam("tab", "progress");
   const [adding, setAdding] = useState(false);
+  const pauseItem = usePauseDownloadMutation();
+  const resumeItem = useResumeDownloadMutation();
+  const cancelItem = useCancelDownloadMutation();
+  const retryItem = useRetryDownloadMutation();
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [bulkConfirm, setBulkConfirm] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkError, setBulkError] = useState<unknown>(null);
 
   const active = activeEntries(batches);
   const history = historyEntries(batches);
@@ -107,13 +149,152 @@ export function DownloadsScreen() {
     setControl.mutate({ body: { stopped: value } });
   };
 
+  // Bulk controls: client-side loops over the per-item routes, applied to the picked rows the state allows.
+  const runBulk = async (run: (vars: ItemVars) => Promise<unknown>, targets: DownloadEntry[]) => {
+    setBulkConfirm(false);
+    setBulkError(null);
+    setBulkBusy(true);
+    try {
+      for (const { batch, item } of targets) {
+        await run({ params: { id: batch.id, itemId: item.id }, body: {} });
+      }
+      setPicked(new Set());
+    } catch (error) {
+      setBulkError(error);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+  const pickAll = (entries: DownloadEntry[], next: boolean) =>
+    setPicked((current) => {
+      const changed = new Set(current);
+      for (const entry of entries) {
+        if (next) changed.add(entryKey(entry));
+        else changed.delete(entryKey(entry));
+      }
+      return changed;
+    });
+
+  const toolbar = (kind: "queue" | "history", entries: DownloadEntry[]) => {
+    const chosen = entries.filter((e) => picked.has(entryKey(e)));
+    const action = (
+      label: string,
+      testId: string,
+      targets: DownloadEntry[],
+      onClick: () => void,
+    ) => (
+      <Button
+        data-testid={testId}
+        disabled={targets.length === 0 || bulkBusy}
+        intent="ghost"
+        onClick={onClick}
+        size="sm"
+      >
+        {label}
+      </Button>
+    );
+    const pausable = chosen.filter(({ item }) => PAUSABLE.has(item.state));
+    const pauseAll = () => void runBulk((v) => pauseItem.mutateAsync(v), pausable);
+    return (
+      <Stack direction="col" gap="75">
+        <Stack wrap align="center" direction="row" gap="100">
+          <span
+            data-testid={
+              kind === "queue"
+                ? DownloadsScreenTestId.QueueSelectAll
+                : DownloadsScreenTestId.HistorySelectAll
+            }
+          >
+            <Checkbox
+              checked={entries.length > 0 && chosen.length === entries.length}
+              disabled={bulkBusy}
+              label={t("page.selectAll", { count: entries.length })}
+              onChange={(next) => pickAll(entries, next)}
+              size="sm"
+            />
+          </span>
+          <Typography size="sm" type="note" variant="tertiary">
+            {t("page.selected", { count: chosen.length })}
+          </Typography>
+          {kind === "queue" ? (
+            <>
+              {action(t("row.pause"), DownloadsScreenTestId.QueuePause, pausable, () =>
+                pausable.some((e) => losesProgress(e, providers))
+                  ? setBulkConfirm(true)
+                  : pauseAll(),
+              )}
+              {action(
+                t("row.resume"),
+                DownloadsScreenTestId.QueueResume,
+                chosen.filter(({ item }) => item.state === "paused"),
+                () =>
+                  void runBulk(
+                    (v) => resumeItem.mutateAsync(v),
+                    chosen.filter(({ item }) => item.state === "paused"),
+                  ),
+              )}
+              {action(
+                t("row.skip"),
+                DownloadsScreenTestId.QueueSkip,
+                chosen.filter(({ item }) => !isFinished(item)),
+                () =>
+                  void runBulk(
+                    (v) => cancelItem.mutateAsync(v),
+                    chosen.filter(({ item }) => !isFinished(item)),
+                  ),
+              )}
+            </>
+          ) : (
+            action(
+              t("row.retry"),
+              DownloadsScreenTestId.HistoryRetry,
+              chosen.filter(retryable),
+              () => void runBulk((v) => retryItem.mutateAsync(v), chosen.filter(retryable)),
+            )
+          )}
+        </Stack>
+        {kind === "queue" && bulkConfirm ? (
+          <Stack wrap align="center" direction="row" gap="100">
+            <Typography
+              data-testid={DownloadsScreenTestId.BulkWarning}
+              role="alert"
+              size="xs"
+              tone="warn"
+              type="note"
+            >
+              {t("row.pauseWarning")}
+            </Typography>
+            <Button
+              data-testid={DownloadsScreenTestId.BulkConfirm}
+              disabled={bulkBusy}
+              intent="ghost"
+              onClick={pauseAll}
+              size="sm"
+            >
+              {t("row.pauseAnyway")}
+            </Button>
+            <Button intent="ghost" onClick={() => setBulkConfirm(false)} size="sm">
+              {t("row.keep")}
+            </Button>
+          </Stack>
+        ) : null}
+      </Stack>
+    );
+  };
+
   const list = (entries: DownloadEntry[]) => (
     <Card clip background="panel" borderTone="line-2" radius="xl">
       <Stack as="ul" direction="col">
         {entries.map((entry, i) => (
           <Stack as="li" direction="col" key={entryKey(entry)}>
             {i > 0 && <Divider />}
-            <DownloadItemRow {...entry} showBatch providers={providers} />
+            <DownloadItemRow
+              {...entry}
+              showBatch
+              onPick={(next) => pickAll([entry], next)}
+              picked={picked.has(entryKey(entry))}
+              providers={providers}
+            />
           </Stack>
         ))}
       </Stack>
@@ -207,6 +388,21 @@ export function DownloadsScreen() {
                 : t("row.failed")}
             </Typography>
           ) : null}
+          {bulkError ? (
+            <Typography
+              data-testid={DownloadsScreenTestId.BulkProblem}
+              role="alert"
+              size="xs"
+              tone="bad"
+              type="note"
+            >
+              {isOperatorTokenError(bulkError)
+                ? tApprovals("operatorTokenMissing")
+                : apiErrorStatus(bulkError) === 409
+                  ? t("row.conflict")
+                  : t("row.failed")}
+            </Typography>
+          ) : null}
           <Tabs onValueChange={setTab} value={tab === "collector" ? "collector" : "progress"}>
             <TabList>
               <Tab value="progress">{t("page.tabProgress")}</Tab>
@@ -231,7 +427,10 @@ export function DownloadsScreen() {
                     {active.length === 0 ? (
                       <EmptyState size="inline" title={t("page.noActive")} />
                     ) : (
-                      list(active)
+                      <>
+                        {toolbar("queue", active)}
+                        {list(active)}
+                      </>
                     )}
                   </Section>
 
@@ -239,7 +438,10 @@ export function DownloadsScreen() {
                     {history.length === 0 ? (
                       <EmptyState size="inline" title={t("page.noHistory")} />
                     ) : (
-                      list(history.slice(0, limit))
+                      <>
+                        {toolbar("history", history.slice(0, limit))}
+                        {list(history.slice(0, limit))}
+                      </>
                     )}
                     {history.length > limit ? (
                       <Stack direction="row">

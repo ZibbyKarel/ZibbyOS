@@ -6548,6 +6548,8 @@
       "overallFiles": "{done} of {total} files",
       "stopAll": "Stop all",
       "startDownloads": "Start downloading",
+      "selectAll": "Select all ({count})",
+      "selected": "{count} selected",
       "stopWarning": "Some files cannot be resumed and will restart from zero.",
       "stopAnyway": "Stop anyway",
       "stopBack": "Back",
