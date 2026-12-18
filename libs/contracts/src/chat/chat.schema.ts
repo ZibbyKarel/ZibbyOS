@@ -334,6 +334,33 @@ export const ChatContextUsageSchema = z.object({
 });
 export type ChatContextUsage = z.infer<typeof ChatContextUsageSchema>;
 
+/**
+ * todo-8 — one step of a subagent (`Agent` / `Task` tool call) inside a chat turn: a whole
+ * text block it wrote, or one tool call (`started` when issued, a separate `ok`/`error`
+ * entry when its result arrives). Consecutive text blocks are merged into one entry.
+ */
+export const ChatSubagentEntrySchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("text"), text: z.string() }),
+  z.object({
+    kind: z.literal("tool"),
+    name: z.string(),
+    status: z.enum(["started", "ok", "error"]),
+    summary: z.string().optional(),
+  }),
+]);
+export type ChatSubagentEntry = z.infer<typeof ChatSubagentEntrySchema>;
+
+/**
+ * The log of one subagent, keyed by the spawning tool call's id (= the `callId` of the turn's
+ * `Agent` / `Task` tool event). Capped server-side; `truncated` marks dropped oldest entries.
+ */
+export const ChatSubagentLogSchema = z.object({
+  callId: z.string(),
+  entries: z.array(ChatSubagentEntrySchema),
+  truncated: z.boolean().optional(),
+});
+export type ChatSubagentLog = z.infer<typeof ChatSubagentLogSchema>;
+
 export const ChatMessageSchema = z.object({
   id: z.string(),
   role: ChatRoleSchema,
@@ -390,6 +417,8 @@ export const ChatMessageSchema = z.object({
    * window. Not a sum over the turn. Absent when the engine reports no usage. Optional/additive.
    */
   usage: ChatContextUsageSchema.optional(),
+  /** todo-8 — each subagent's steps and output during this turn. Optional/additive. */
+  subagentLogs: z.array(ChatSubagentLogSchema).optional(),
   /**
    * A transcript divider (engine switch, `/clear`, `/compact`) rather than a spoken turn:
    * `role` is "assistant" with empty `text`. Optional/additive — old lines omit it.

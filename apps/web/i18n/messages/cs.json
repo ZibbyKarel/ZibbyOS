@@ -1235,7 +1235,9 @@
       "meta": {
         "voice": "přepis · {time}",
         "typed": "napsáno · {time}"
-      }
+      },
+      "subagentBack": "Zpět do hlavní session",
+      "subagentHint": "Zpráva půjde hlavní session"
     },
     "suggestions": {
       "lead": "Zkus říct:",
@@ -1445,6 +1447,9 @@
       "context": "Kontext",
       "contextLabel": "Kontext relace",
       "contextDetail": "/{window} · {percent} %",
+      "limitsLabel": "Limity využití",
+      "limitsReset": "reset za {time}",
+      "limitsStale": "neaktuální",
       "compact": "Kompaktovat",
       "back": "Relace",
       "prev": "Předchozí připnutá (↑)",
@@ -1458,7 +1463,8 @@
         "approval": "Schválení",
         "browser": "Prohlížeč",
         "folder": "Složka"
-      }
+      },
+      "openSubagent": "Otevřít subagenta {name}"
     },
     "panelKind": {
       "detail": "Detail",
@@ -3406,7 +3412,8 @@
         "model": "Vybere model pro další tahy",
         "context": "Ukáže, kolik kontextového okna je využito",
         "cost": "Ukáže spotřebu tokenů a cenu relace",
-        "help": "Vypíše dostupné příkazy"
+        "help": "Vypíše dostupné příkazy",
+        "focus": "Přepne zobrazení logu mezi plným a focus režimem"
       },
       "modelCurrent": "Aktuální model: {model}. K dispozici: {models}.",
       "modelChanged": "Model změněn na {model}.",
@@ -3414,7 +3421,8 @@
       "memoryNone": "Nenalezeny žádné paměťové soubory CLAUDE.md.",
       "clearBusy": "Běží tah. Před vyčištěním relace ho zastav.",
       "commandFailed": "Příkaz /{name} se nepodařilo spustit."
-    }
+    },
+    "focusSteps": "{count, plural, one {# krok} few {# kroky} other {# kroků}}"
   },
   "departments": {
     "ariaLabel": "Síť oddělení ZIBBY",

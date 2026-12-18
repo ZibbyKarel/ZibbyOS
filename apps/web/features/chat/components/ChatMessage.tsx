@@ -217,9 +217,8 @@ export function ChatMessage({
     );
   }
 
-  const hasCards =
-    visibleToolEvents(events, Boolean(streaming)).length > 0 ||
-    events.some((e) => e.widget !== undefined);
+  // Every tool call renders somewhere: a row, the focus-mode fold, or a widget card.
+  const hasCards = events.length > 0;
 
   return (
     <Stack align="start" data-testid={ChatMessageTestId.Root} direction="col" gap="75">

@@ -1,8 +1,17 @@
 "use client";
 
-import type { ChatContextUsage, ChatMessage, ChatToolEvent, StageRun } from "@zibby/contracts";
+import type {
+  ChatContextUsage,
+  ChatMessage,
+  ChatToolEvent,
+  Limits,
+  StageRun,
+} from "@zibby/contracts";
 import {
   Button,
+  LimitBar,
+  Stack,
+  Typography,
   ZibbySessionContext,
   ZibbySessionPanel,
   ZibbySessionSection,
@@ -10,7 +19,9 @@ import {
   ZibbySubagentRow,
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
+import { formatResetIn } from "../../../components/layout/LimitsRings/formatResetIn";
 import { useNow } from "../../../hooks/useNow";
+import { useLimitsQuery } from "../../limits/queries";
 import { RUN_STATE, type RunView, runTitle } from "../../runs/run";
 import { useWorkflowRunsByIdQuery, useWorkflowsQuery } from "../../workflows";
 import { formatElapsed } from "../conversations/elapsed";
@@ -19,6 +30,7 @@ import { PinnedWidgetCard, runTone } from "../widgets/PinnedWidgetCard";
 
 export enum ZibbySessionTestId {
   Compact = "zibby-session-compact",
+  Limits = "zibby-session-limits",
 }
 
 /** Over this fill the context footer turns amber and offers "Compact". */
@@ -58,6 +70,10 @@ export interface ZibbySessionProps {
   /** Runs `/compact`; omitted = no button (the engine does not offer it). */
   onCompact?: () => void;
   compactDisabled?: boolean;
+  /** The Claude subagent (call id) whose log the thread shows (highlights its row). */
+  activeSubagent?: string | null;
+  /** Opens a Claude subagent's log in the thread; omitted = static rows. */
+  onSelectSubagent?: (callId: string) => void;
 }
 
 /**
@@ -76,6 +92,8 @@ export function ZibbySession({
   usage,
   onCompact,
   compactDisabled = false,
+  activeSubagent = null,
+  onSelectSubagent,
 }: ZibbySessionProps) {
   const t = useTranslations("zibby.session");
   const runRefs = artifacts.filter((a) => a.kind === "run").map((a) => a.id);
@@ -94,6 +112,8 @@ export function ZibbySession({
   const unknown = runs.some((r) => !r.data);
   const now = useNow(anyLive ? 1000 : 60_000);
 
+  const limits = useLimitsQuery().data;
+
   const fill = usage ? usage.contextTokens / usage.contextWindow : 0;
   const warn = fill > CONTEXT_WARN_FILL;
 
@@ -107,31 +127,36 @@ export function ZibbySession({
   return (
     <ZibbySessionPanel
       footer={
-        usage ? (
-          <ZibbySessionContext
-            action={
-              warn && onCompact ? (
-                <Button
-                  data-testid={ZibbySessionTestId.Compact}
-                  disabled={compactDisabled}
-                  intent="secondary"
-                  onClick={onCompact}
-                  size="sm"
-                >
-                  {t("compact")}
-                </Button>
-              ) : undefined
-            }
-            caption={t("context")}
-            detail={t("contextDetail", {
-              window: formatTokens(usage.contextWindow),
-              percent: Math.round(fill * 100),
-            })}
-            fill={fill}
-            label={t("contextLabel")}
-            value={formatTokens(usage.contextTokens)}
-            warn={warn}
-          />
+        usage || limits ? (
+          <Stack gap="150">
+            {limits && <SessionLimits limits={limits} now={now} />}
+            {usage && (
+              <ZibbySessionContext
+                action={
+                  warn && onCompact ? (
+                    <Button
+                      data-testid={ZibbySessionTestId.Compact}
+                      disabled={compactDisabled}
+                      intent="secondary"
+                      onClick={onCompact}
+                      size="sm"
+                    >
+                      {t("compact")}
+                    </Button>
+                  ) : undefined
+                }
+                caption={t("context")}
+                detail={t("contextDetail", {
+                  window: formatTokens(usage.contextWindow),
+                  percent: Math.round(fill * 100),
+                })}
+                fill={fill}
+                label={t("contextLabel")}
+                value={formatTokens(usage.contextTokens)}
+                warn={warn}
+              />
+            )}
+          </Stack>
         ) : undefined
       }
       hideLabel={t("hide")}
@@ -176,15 +201,24 @@ export function ZibbySession({
           })}
           {calls.length > 0 && (
             <ZibbySubagentGroup>
-              {calls.map((c) => (
-                <ZibbySubagentRow
-                  dim={c.status !== "started"}
-                  key={c.key}
-                  live={c.status === "started"}
-                  name={c.label}
-                  tone={c.status === "started" ? "working" : c.status === "ok" ? "done" : "error"}
-                />
-              ))}
+              {calls.map((c) => {
+                const { callId } = c;
+                return (
+                  <ZibbySubagentRow
+                    active={callId !== undefined && callId === activeSubagent}
+                    dim={c.status !== "started"}
+                    key={c.key}
+                    live={c.status === "started"}
+                    name={c.label}
+                    // Only a call with an id has a log to open (old transcripts stay static).
+                    onSelect={
+                      callId && onSelectSubagent ? () => onSelectSubagent(callId) : undefined
+                    }
+                    selectLabel={t("openSubagent", { name: c.label })}
+                    tone={c.status === "started" ? "working" : c.status === "ok" ? "done" : "error"}
+                  />
+                );
+              })}
             </ZibbySubagentGroup>
           )}
         </ZibbySessionSection>
@@ -202,6 +236,29 @@ export function ZibbySession({
         </ZibbySessionSection>
       )}
     </ZibbySessionPanel>
+  );
+}
+
+/** The 5h + weekly usage windows, compact, with the nearest reset; marked stale when aging. */
+function SessionLimits({ limits, now }: { limits: Limits; now: number }) {
+  const t = useTranslations("zibby.session");
+  const tl = useTranslations("limits");
+  const reset = formatResetIn(limits.rolling.resetsAt, now);
+  return (
+    <Stack aria-label={t("limitsLabel")} data-testid={ZibbySessionTestId.Limits} gap="50">
+      <LimitBar label={tl("rollingShort")} max={100} value={limits.rolling.usedPct} />
+      <LimitBar label={tl("weeklyShort")} max={100} value={limits.weekly.usedPct} />
+      {(reset || limits.stale) && (
+        <Typography type="labelSm" variant="secondary">
+          {[
+            reset ? t("limitsReset", { time: reset }) : null,
+            limits.stale ? t("limitsStale") : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </Typography>
+      )}
+    </Stack>
   );
 }
 

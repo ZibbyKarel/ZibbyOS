@@ -5,6 +5,7 @@ import { FilePreviewTestId, HighlightTextTestId, ZibbyBubbleTestId } from "@zibb
 import { renderWithProviders, screen, within } from "../../../test/render";
 import { BriefingMessageCardTestId } from "./BriefingMessageCard";
 import { ChatMessage, ChatMessageTestId, visibleToolEvents } from "./ChatMessage";
+import { LOG_MODE_STORAGE_KEY } from "../../runs/useLogMode";
 import { TargetIdentityTestId } from "./TargetIdentity";
 import { ChatRunCardTestId } from "./ChatRunCard";
 
@@ -403,6 +404,71 @@ describe("ChatMessage", () => {
     );
     const rows = screen.getAllByTestId(ChatMessageTestId.ToolEvent);
     expect(rows.map((r) => r.textContent)).toEqual(["create_taskSpustil jsem úkol."]);
+  });
+
+  describe("focus mode", () => {
+    const plainTools = [
+      { name: "Read", status: "ok" as const },
+      { name: "create_task", status: "ok" as const, summary: "Spustil jsem úkol." },
+      { name: "Bash", status: "ok" as const },
+    ];
+    beforeEach(() => localStorage.removeItem(LOG_MODE_STORAGE_KEY));
+
+    it("focus (default): plain tool calls fold behind one '2 kroky' expander; dispatch stays", async () => {
+      renderWithProviders(<ChatMessage role="assistant" text="Hotovo." toolEvents={plainTools} />);
+      const rows = () =>
+        screen.getAllByTestId(ChatMessageTestId.ToolEvent).map((r) => r.textContent);
+      expect(rows()).toEqual(["create_taskSpustil jsem úkol."]);
+      const fold = screen.getByRole("button", { name: /2 kroky/ });
+      await userEvent.click(fold);
+      expect(rows()).toEqual(["create_taskSpustil jsem úkol.", "Read", "Bash"]);
+    });
+
+    it("focus: every running call stays visible, not only the latest", () => {
+      renderWithProviders(
+        <ChatMessage
+          streaming
+          role="assistant"
+          text=""
+          toolEvents={[
+            { name: "Read", status: "ok" },
+            { name: "Agent", status: "started", callId: "a1" },
+            { name: "Agent", status: "started", callId: "a2" },
+          ]}
+        />,
+      );
+      const rows = screen.getAllByTestId(ChatMessageTestId.ToolEvent);
+      expect(rows.map((r) => r.textContent)).toEqual(["Agent", "Agent"]);
+      expect(screen.getByRole("button", { name: /1 krok/ })).toBeInTheDocument();
+    });
+
+    it("focus: an errored tool call stays visible", () => {
+      renderWithProviders(
+        <ChatMessage
+          role="assistant"
+          text="Nevyšlo to."
+          toolEvents={[
+            { name: "Read", status: "ok" },
+            { name: "Bash", status: "error" },
+          ]}
+        />,
+      );
+      const rows = screen.getAllByTestId(ChatMessageTestId.ToolEvent);
+      expect(rows.map((r) => r.textContent)).toEqual(["Bash"]);
+      expect(screen.getByRole("button", { name: /1 krok/ })).toBeInTheDocument();
+    });
+
+    it("full: every tool call is visible and there is no expander", () => {
+      localStorage.setItem(LOG_MODE_STORAGE_KEY, "full");
+      renderWithProviders(<ChatMessage role="assistant" text="Hotovo." toolEvents={plainTools} />);
+      const rows = screen.getAllByTestId(ChatMessageTestId.ToolEvent);
+      expect(rows.map((r) => r.textContent)).toEqual([
+        "Read",
+        "create_taskSpustil jsem úkol.",
+        "Bash",
+      ]);
+      expect(screen.queryByRole("button", { name: /kroky/ })).not.toBeInTheDocument();
+    });
   });
 
   it("thread v2: the tool rows of one reply sit in one ToolAxis, in order, the running one live", () => {

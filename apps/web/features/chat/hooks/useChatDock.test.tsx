@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import messageCatalog from "../../../i18n/messages/cs.json";
+import { LOG_MODE_STORAGE_KEY } from "../../runs/useLogMode";
 import { useChatDock } from "./useChatDock";
 
 const cmd = (over: Partial<ChatCommand> & Pick<ChatCommand, "name">): ChatCommand => ({
@@ -20,6 +21,7 @@ const COMMANDS: ChatCommand[] = [
   cmd({ name: "memory", execution: "client" }),
   cmd({ name: "model", execution: "client" }),
   cmd({ name: "context", available: false, unavailableReason: "Only on claude" }),
+  cmd({ name: "focus", execution: "client" }),
   cmd({ name: "help", execution: "client" }),
 ];
 
@@ -248,6 +250,17 @@ describe("useChatDock — slash commands", () => {
     expect(h.messages.at(-1)?.role).toBe("assistant");
   });
 
+  it("/focus flips the shared log mode locally with no request", () => {
+    localStorage.removeItem(LOG_MODE_STORAGE_KEY);
+    const { result } = renderDock();
+    act(() => void result.current.send("/focus"));
+    expect(localStorage.getItem(LOG_MODE_STORAGE_KEY)).toBe("full");
+    act(() => void result.current.send("/focus"));
+    expect(localStorage.getItem(LOG_MODE_STORAGE_KEY)).toBe("focus");
+    expect(h.sendMutate).not.toHaveBeenCalled();
+    expect(h.runMutate).not.toHaveBeenCalled();
+  });
+
   it("/help appends a local assistant message listing the commands", () => {
     const { result } = renderDock();
     act(() => void result.current.send("/help"));
@@ -412,5 +425,42 @@ describe("useChatDock — live widget opens the panel", () => {
     renderDock();
     act(() => h.streamHandlers?.onWidget?.(widget));
     expect(h.openWeb).not.toHaveBeenCalled();
+  });
+});
+
+describe("useChatDock — open subagent", () => {
+  it("opens a subagent and resets to the main view in a new conversation", () => {
+    const { result, rerender } = renderDock();
+    expect(result.current.activeSubagent).toBeNull();
+    act(() => result.current.setActiveSubagent("a1"));
+    expect(result.current.activeSubagent).toBe("a1");
+    h.conversationId = "c2";
+    rerender();
+    expect(result.current.activeSubagent).toBeNull();
+  });
+
+  it("/clear goes back to the main view", () => {
+    const { result } = renderDock();
+    act(() => result.current.setActiveSubagent("a1"));
+    act(() => void result.current.send("/clear"));
+    expect(result.current.activeSubagent).toBeNull();
+  });
+
+  it("keeps the turn's subagent logs on the appended assistant message", () => {
+    renderDock();
+    const subagentLogs = [{ callId: "a1", entries: [{ kind: "text" as const, text: "x" }] }];
+    act(() =>
+      (
+        h.streamHandlers?.onComplete as
+          | ((t: {
+              turnId: string;
+              text: string;
+              toolEvents: [];
+              subagentLogs: typeof subagentLogs;
+            }) => void)
+          | undefined
+      )?.({ turnId: "t7", text: "hotovo", toolEvents: [], subagentLogs }),
+    );
+    expect(h.messages.find((m) => m.id === "t7")?.subagentLogs).toEqual(subagentLogs);
   });
 });

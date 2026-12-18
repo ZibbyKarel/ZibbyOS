@@ -19,6 +19,7 @@ import {
   ChatSessionStateSchema,
   ChatSessionStatusSchema,
   ChatStopResultSchema,
+  ChatSubagentEntrySchema,
   ChatToolEventSchema,
   ChatWidgetSchema,
   RenameChatConversationBodySchema,
@@ -622,5 +623,30 @@ describe("ChatMessageSchema origin (todo-4)", () => {
     expect(ChatMessageSchema.safeParse(base).success).toBe(true);
     expect(ChatMessageSchema.parse({ ...base, origin: "run-watch" }).origin).toBe("run-watch");
     expect(ChatMessageSchema.safeParse({ ...base, origin: "x" }).success).toBe(false);
+  });
+});
+
+describe("ChatMessageSchema subagentLogs (todo-8)", () => {
+  const base = { id: "m1", role: "assistant", text: "x", at: "2026-12-18T00:00:00.000Z" };
+  it("parses old lines without subagentLogs and lines with them", () => {
+    expect(ChatMessageSchema.parse(base).subagentLogs).toBeUndefined();
+    const subagentLogs = [
+      {
+        callId: "toolu_1",
+        truncated: true,
+        entries: [
+          { kind: "text", text: "done" },
+          { kind: "tool", name: "Bash", status: "started", summary: "echo hi" },
+          { kind: "tool", name: "Bash", status: "ok" },
+        ],
+      },
+    ];
+    expect(ChatMessageSchema.parse({ ...base, subagentLogs }).subagentLogs).toEqual(subagentLogs);
+  });
+  it("rejects an unknown entry kind or tool status", () => {
+    expect(ChatSubagentEntrySchema.safeParse({ kind: "img", text: "x" }).success).toBe(false);
+    expect(
+      ChatSubagentEntrySchema.safeParse({ kind: "tool", name: "Bash", status: "done" }).success,
+    ).toBe(false);
   });
 });

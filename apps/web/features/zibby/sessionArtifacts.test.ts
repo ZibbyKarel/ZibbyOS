@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage, ChatToolEvent } from "@zibby/contracts";
-import { isBrowserToolEvent, sessionArtifacts, sessionSubagents } from "./sessionArtifacts";
+import {
+  isBrowserToolEvent,
+  sessionArtifacts,
+  sessionSubagents,
+  subagentLog,
+  subagentSteps,
+} from "./sessionArtifacts";
 
 const msg = (...toolEvents: Partial<ChatToolEvent>[]): ChatMessage =>
   ({
@@ -70,8 +76,46 @@ describe("sessionSubagents", () => {
       ],
     );
     expect(list).toEqual([
-      { key: "c1", label: "research", status: "ok" },
-      { key: "c2", label: "Task", status: "started" },
+      { key: "c1", callId: "c1", label: "research", status: "ok" },
+      { key: "c2", callId: "c2", label: "Task", status: "started" },
+    ]);
+  });
+  it("a call without callId (old transcript) gets a fallback key and no callId", () => {
+    const [only] = sessionSubagents([msg({ name: "Agent", status: "ok" })]);
+    expect(only).toEqual({ key: "Agent:0", label: "Agent", status: "ok" });
+  });
+});
+
+describe("subagentLog", () => {
+  const log = (callId: string, text: string) => ({
+    callId,
+    entries: [{ kind: "text" as const, text }],
+  });
+  it("prefers the live turn's log, then the persisted messages", () => {
+    const messages = [{ ...msg(), subagentLogs: [log("a1", "old"), log("a2", "kept")] }];
+    expect(subagentLog(messages, [log("a1", "live")], "a1")?.entries).toEqual([
+      { kind: "text", text: "live" },
+    ]);
+    expect(subagentLog(messages, [], "a2")?.entries).toEqual([{ kind: "text", text: "kept" }]);
+    expect(subagentLog(messages, [], "nope")).toBeUndefined();
+  });
+});
+
+describe("subagentSteps", () => {
+  it("folds a result entry into its started call, oldest open call of that name first", () => {
+    expect(
+      subagentSteps([
+        { kind: "tool", name: "Bash", status: "started", summary: "a" },
+        { kind: "tool", name: "Bash", status: "started", summary: "b" },
+        { kind: "text", text: "hi" },
+        { kind: "tool", name: "Bash", status: "ok" },
+        { kind: "tool", name: "Read", status: "error" },
+      ]),
+    ).toEqual([
+      { kind: "tool", name: "Bash", status: "ok", summary: "a" },
+      { kind: "tool", name: "Bash", status: "started", summary: "b" },
+      { kind: "text", text: "hi" },
+      { kind: "tool", name: "Read", status: "error" },
     ]);
   });
 });

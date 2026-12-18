@@ -1,17 +1,30 @@
 import { Injectable } from "@nestjs/common";
 import { type Observable, Subject } from "rxjs";
-import type { ChatContextUsage, ChatToolEvent } from "@zibby/contracts";
+import type {
+  ChatContextUsage,
+  ChatSubagentEntry,
+  ChatSubagentLog,
+  ChatToolEvent,
+} from "@zibby/contracts";
 
 /**
  * A live event for one assistant turn, pushed as it is produced. Unlike the
  * invalidation-bus events on `/api/events`, these carry **content** (token deltas):
  * the dedicated chat SSE forwards them verbatim so the transcript renders
- * token-by-token. `delta` streams visible text; `tool` announces a dispatch; `done`
+ * token-by-token. `delta` streams visible text; `tool` announces a dispatch; `subagent`
+ * appends one step to the log of the subagent spawned by `parentCallId`; `done`
  * carries the final persisted message; `error` ends the turn.
  */
 export type ChatTurnEvent =
   | { conversationId: string; turnId: string; type: "delta"; text: string }
   | { conversationId: string; turnId: string; type: "tool"; tool: ChatToolEvent }
+  | {
+      conversationId: string;
+      turnId: string;
+      type: "subagent";
+      parentCallId: string;
+      entry: ChatSubagentEntry;
+    }
   | { conversationId: string; turnId: string; type: "done"; text: string; usage?: ChatContextUsage }
   /** Replayed first to a (re)connecting stream: what the running turn has produced so far. */
   | {
@@ -20,6 +33,7 @@ export type ChatTurnEvent =
       type: "snapshot";
       text: string;
       toolEvents: ChatToolEvent[];
+      subagentLogs: ChatSubagentLog[];
       startedAt: string;
     }
   | { conversationId: string; turnId: string; type: "error"; message: string };

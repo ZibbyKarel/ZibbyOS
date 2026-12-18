@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { ChatContextUsage, ChatToolEvent, ChatWidget } from "@zibby/contracts";
+import {
+  type ChatContextUsage,
+  type ChatSubagentEntry,
+  type ChatSubagentLog,
+  type ChatToolEvent,
+  type ChatWidget,
+  appendSubagentEntry,
+} from "@zibby/contracts";
 import { API_URL } from "../../../state/api";
 
 /**
@@ -18,6 +25,8 @@ export interface ChatStreamState {
   text: string;
   /** Tool events announced during the current turn, in arrival order. */
   toolEvents: ChatToolEvent[];
+  /** Each subagent's steps and output so far, keyed by its spawning `Agent`/`Task` call id. */
+  subagentLogs: ChatSubagentLog[];
   /** True between the first delta/tool and the terminal `done`/`error`. */
   streaming: boolean;
   /** Terminal stream error for the just-ended turn, if it failed. */
@@ -31,6 +40,8 @@ export interface CompletedTurn {
   toolEvents: ChatToolEvent[];
   /** Context fill after the turn (the `done` frame's `usage`), when the engine reports it. */
   usage?: ChatContextUsage;
+  /** The turn's subagent logs, when any subagent ran. */
+  subagentLogs?: ChatSubagentLog[];
 }
 
 /**
@@ -58,6 +69,13 @@ type ChatTurnEvent =
   | {
       conversationId: string;
       turnId: string;
+      type: "subagent";
+      parentCallId: string;
+      entry: ChatSubagentEntry;
+    }
+  | {
+      conversationId: string;
+      turnId: string;
       type: "done";
       text: string;
       usage?: ChatContextUsage;
@@ -68,6 +86,7 @@ type ChatTurnEvent =
       type: "snapshot";
       text: string;
       toolEvents: ChatToolEvent[];
+      subagentLogs?: ChatSubagentLog[];
       startedAt: string;
     }
   | { conversationId: string; turnId: string; type: "error"; message: string };
@@ -76,6 +95,7 @@ const EMPTY: ChatStreamState = {
   turnId: null,
   text: "",
   toolEvents: [],
+  subagentLogs: [],
   streaming: false,
   error: null,
 };
@@ -135,11 +155,16 @@ export function useChatStream(
 
   // A mutable mirror of the in-flight turn so `done`/`error` can hand back the full
   // accumulated text + tools without depending on the async React state.
-  const bufferRef = useRef<CompletedTurn>({ turnId: "", text: "", toolEvents: [] });
+  const bufferRef = useRef<CompletedTurn & { subagentLogs: ChatSubagentLog[] }>({
+    turnId: "",
+    text: "",
+    toolEvents: [],
+    subagentLogs: [],
+  });
 
   useEffect(() => {
     // A new conversation never inherits the previous one's in-flight buffer.
-    bufferRef.current = { turnId: "", text: "", toolEvents: [] };
+    bufferRef.current = { turnId: "", text: "", toolEvents: [], subagentLogs: [] };
     if (!conversationId || !API_URL || typeof EventSource === "undefined") return;
 
     const source = new EventSource(
@@ -159,7 +184,7 @@ export function useChatStream(
 
       // A new turn id starts a fresh accumulation buffer.
       if (bufferRef.current.turnId !== parsed.turnId) {
-        bufferRef.current = { turnId: parsed.turnId, text: "", toolEvents: [] };
+        bufferRef.current = { turnId: parsed.turnId, text: "", toolEvents: [], subagentLogs: [] };
       }
       const buf = bufferRef.current;
 
@@ -169,11 +194,13 @@ export function useChatStream(
           // repeated snapshot never duplicates text) and carry on appending live frames.
           buf.text = parsed.text;
           buf.toolEvents = parsed.toolEvents;
+          buf.subagentLogs = parsed.subagentLogs ?? [];
           setState({
             forConversation: conversationId,
             turnId: parsed.turnId,
             text: buf.text,
             toolEvents: buf.toolEvents,
+            subagentLogs: buf.subagentLogs,
             streaming: true,
             error: null,
           });
@@ -185,6 +212,7 @@ export function useChatStream(
             turnId: parsed.turnId,
             text: buf.text,
             toolEvents: buf.toolEvents,
+            subagentLogs: buf.subagentLogs,
             streaming: true,
             error: null,
           });
@@ -208,11 +236,28 @@ export function useChatStream(
             turnId: parsed.turnId,
             text: buf.text,
             toolEvents: buf.toolEvents,
+            subagentLogs: buf.subagentLogs,
             streaming: true,
             error: null,
           });
           break;
         }
+        case "subagent":
+          buf.subagentLogs = appendSubagentEntry(
+            buf.subagentLogs,
+            parsed.parentCallId,
+            parsed.entry,
+          );
+          setState({
+            forConversation: conversationId,
+            turnId: parsed.turnId,
+            text: buf.text,
+            toolEvents: buf.toolEvents,
+            subagentLogs: buf.subagentLogs,
+            streaming: true,
+            error: null,
+          });
+          break;
         case "done": {
           // `done.text` is authoritative (deltas can drop). Hand the finished turn
           // to the caller and reset the live buffer in the same React batch.
@@ -222,14 +267,15 @@ export function useChatStream(
             text: finalText,
             toolEvents: buf.toolEvents,
             ...(parsed.usage && { usage: parsed.usage }),
+            ...(buf.subagentLogs.length > 0 && { subagentLogs: buf.subagentLogs }),
           });
-          bufferRef.current = { turnId: "", text: "", toolEvents: [] };
+          bufferRef.current = { turnId: "", text: "", toolEvents: [], subagentLogs: [] };
           setState({ forConversation: conversationId, ...EMPTY });
           break;
         }
         case "error":
           handlersRef.current.onError?.(parsed.message);
-          bufferRef.current = { turnId: "", text: "", toolEvents: [] };
+          bufferRef.current = { turnId: "", text: "", toolEvents: [], subagentLogs: [] };
           setState({ forConversation: conversationId, ...EMPTY, error: parsed.message });
           break;
         default:
@@ -253,6 +299,7 @@ export function useChatStream(
     turnId: tagged.turnId,
     text: tagged.text,
     toolEvents: tagged.toolEvents,
+    subagentLogs: tagged.subagentLogs,
     streaming: tagged.streaming,
     error: tagged.error,
   };

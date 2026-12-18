@@ -3,6 +3,8 @@ import type { Route } from "next";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import {
+  Accordion,
+  AccordionItem,
   Button,
   Container,
   HighlightText,
@@ -13,6 +15,7 @@ import {
 } from "@zibby/design-system";
 import type { DotTone } from "@zibby/design-system";
 import type { ChatToolEvent } from "@zibby/contracts";
+import { useLogMode } from "../../runs/useLogMode";
 import { useSystemConfigQuery } from "../../system";
 import { useMentionHighlighter } from "../../tasks/hooks/useMentionHighlighter";
 import { ChatWidgetCard } from "../../zibby/widgets/ChatWidgetCard";
@@ -111,13 +114,41 @@ export interface ChatToolEventRowsProps {
   streaming: boolean;
 }
 
-/** The progress / dispatch rows of a message (see {@link visibleToolEvents}). Renders nothing when none are visible. */
+/**
+ * The tool rows of a message. Full log mode shows every call; focus mode (the default, see
+ * {@link useLogMode}) shows the {@link visibleToolEvents} plus any failed call and folds the rest
+ * behind one collapsed "N kroků" expander. Renders nothing when the message has no tool calls.
+ */
 export function ChatToolEventRows({ events, streaming }: ChatToolEventRowsProps) {
-  const shown = visibleToolEvents(events, streaming);
-  if (shown.length === 0) return null;
+  const t = useTranslations("chat");
+  const [mode] = useLogMode();
+  const progress = events.filter((e) => !e.widget);
+  const visible = new Set(visibleToolEvents(events, streaming));
+  const focus = mode === "focus";
+  // Running and failed calls always stay visible (like the subagent view); only settled ones fold.
+  const shown = focus
+    ? progress.filter((e) => visible.has(e) || e.status === "started" || e.status === "error")
+    : progress;
+  const hidden = focus ? progress.filter((e) => !shown.includes(e)) : [];
+  if (progress.length === 0) return null;
+  return (
+    <>
+      {shown.length > 0 && <ToolEventAxis events={shown} />}
+      {hidden.length > 0 && (
+        <Accordion>
+          <AccordionItem summary={t("focusSteps", { count: hidden.length })}>
+            <ToolEventAxis events={hidden} />
+          </AccordionItem>
+        </Accordion>
+      )}
+    </>
+  );
+}
+
+function ToolEventAxis({ events }: { events: ChatToolEvent[] }) {
   return (
     <ZibbyToolAxis>
-      {shown.map((event, i) => (
+      {events.map((event, i) => (
         <ToolEventRow event={event} key={`${event.name}-${i}`} />
       ))}
     </ZibbyToolAxis>

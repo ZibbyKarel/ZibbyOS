@@ -72,6 +72,7 @@ const EMPTY_STREAM: ChatStreamState = {
   turnId: null,
   text: "",
   toolEvents: [],
+  subagentLogs: [],
   streaming: false,
   error: null,
 };
@@ -211,6 +212,8 @@ function makeEngine(overrides: Partial<ChatDockEngine> = {}): ChatDockEngine {
     send: vi.fn(() => "u-sent"),
     setScope: vi.fn(),
     setSkillIds: vi.fn(),
+    activeSubagent: null,
+    setActiveSubagent: vi.fn(),
     ...overrides,
   };
 }
@@ -886,6 +889,41 @@ describe("ZibbyHost — orb state & status line", () => {
 });
 
 describe("ZibbyHost — thread", () => {
+  const subagentThread = () =>
+    chat.setMessages([
+      msg({
+        id: "a1",
+        role: "assistant",
+        text: "main reply",
+        toolEvents: [{ name: "Agent", status: "ok", callId: "c1", summary: "research" }],
+        subagentLogs: [{ callId: "c1", entries: [{ kind: "text", text: "sub output" }] }],
+      }),
+    ]);
+
+  it("a subagent row opens its log in the thread; up goes back to the main thread", async () => {
+    engine = makeEngine({ activeSubagent: "c1" });
+    renderHost();
+    await openOverlay();
+    act(() => subagentThread());
+    expect(screen.getByText("sub output")).toBeInTheDocument();
+    expect(screen.queryByText("main reply")).toBeNull();
+    // Nothing runs, so the section starts folded.
+    fireEvent.click(screen.getByTestId(`${ZibbySessionPanelTestId.SectionToggle}-agents`));
+    fireEvent.click(screen.getByRole("button", { name: "Otevřít subagenta research" }));
+    expect(engine.setActiveSubagent).toHaveBeenCalledWith("c1");
+    fireEvent.click(screen.getByText("Zpět do hlavní session"));
+    expect(engine.setActiveSubagent).toHaveBeenCalledWith(null);
+  });
+
+  it("an open subagent no longer in the thread falls back to the main thread", async () => {
+    engine = makeEngine({ activeSubagent: "gone" });
+    renderHost();
+    await openOverlay();
+    act(() => subagentThread());
+    expect(screen.getByText("main reply")).toBeInTheDocument();
+    expect(screen.queryByText("sub output")).toBeNull();
+  });
+
   it("shows the empty hint and the starter suggestions on an empty thread", async () => {
     renderHost();
     await openOverlay();

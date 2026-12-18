@@ -5,7 +5,7 @@ const names = (cs: { name: string }[]) => cs.map((c) => c.name);
 
 describe("builtinCommands", () => {
   it("lists the builtins in the fixed order for both engines", () => {
-    const order = ["compact", "clear", "memory", "model", "context", "cost", "help"];
+    const order = ["compact", "clear", "memory", "model", "context", "cost", "focus", "help"];
     expect(names(builtinCommands("claude"))).toEqual(order);
     expect(names(builtinCommands("opencode"))).toEqual(order);
   });
@@ -19,6 +19,7 @@ describe("builtinCommands", () => {
     expect(by.model?.execution).toBe("client");
     expect(by.context?.execution).toBe("passthrough");
     expect(by.cost?.execution).toBe("passthrough");
+    expect(by.focus?.execution).toBe("client");
     expect(by.help?.execution).toBe("client");
   });
 
@@ -30,7 +31,7 @@ describe("builtinCommands", () => {
     }
     expect(by.clear?.available).toBe(true);
     expect(by.clear?.execution).toBe("server");
-    for (const n of ["memory", "model", "help"]) {
+    for (const n of ["memory", "model", "focus", "help"]) {
       expect(by[n]?.available).toBe(true);
       expect(by[n]?.execution).toBe("client");
       expect(by[n]?.unavailableReason).toBeUndefined();

@@ -89,9 +89,13 @@ attaches it to the task. A pure read — nothing is written.
 ```ts
 { conversationId, turnId, type: "delta", text }   // a token of visible text
 { conversationId, turnId, type: "tool", tool }     // dispatch notification (ChatToolEvent)
+{ conversationId, turnId, type: "subagent", parentCallId, entry } // one subagent step (ChatSubagentEntry)
 { conversationId, turnId, type: "done", text }     // turn finished, final text
 { conversationId, turnId, type: "error", message } // turn failed
 ```
+
+A (re)connecting stream first gets `{ type: "snapshot", text, toolEvents, subagentLogs, startedAt }`
+for the running interactive turn. See "Subagent logs" below.
 
 ## Engine (`chat-session.service.ts`)
 
@@ -621,6 +625,37 @@ turn total the `result` line sums. `contextWindow` comes from the `result` line'
 `modelUsage[<model>].contextWindow`. Either missing → no `usage`. The overlay's session panel
 shows it as the context footer.
 
+### Subagent logs — `ChatMessage.subagentLogs` (todo-8)
+
+A turn may spawn subagents (the CLI's `Agent` / `Task` tool; interactive turns only, remote
+turns deny both). Every stream line with a string `parent_tool_use_id` belongs to the subagent
+spawned by that call and is routed by `chat-stream-parser.ts` into subagent events only, never
+into top-level `delta` / `tool` / `usage`. The CLI (2.1.351) sends no partial deltas for a
+subagent: its text arrives as whole `assistant` text blocks, its tool calls as `tool_use` blocks
+and their results as `user` `tool_result` blocks.
+
+- `ChatSubagentEntry` = `{ kind: "text", text }` or
+  `{ kind: "tool", name, status: "started" | "ok" | "error", summary? }`. A tool call is a
+  `started` entry; its result is a separate `ok` / `error` entry with the same `name` (SSE
+  clients only append). Consecutive text entries are merged with a blank line.
+- `ChatSubagentLog` = `{ callId, entries, truncated? }`, keyed by the spawning call id.
+  `appendSubagentEntry` (`libs/contracts/src/chat/chat-subagent-log.ts`, shared by the API and the
+  web's live stream) caps a log at 2000 entries, dropping the oldest
+  and setting `truncated: true`. A text entry keeps at most its last 64 KB (also `truncated`).
+- The `Agent` / `Task` call is a top-level `ChatToolEvent` with `callId` (= the log key) and
+  `summary` (its `description`): `started`, then `ok` / `error` when its top-level
+  `tool_result` arrives. A backgrounded agent (`system` `task_started` with
+  `is_backgrounded: true`) gets its `tool_result` at launch, so it stays `started` until its
+  `system` `task_notification` (`status: "completed"` → `ok`, any other status → `error`). When the
+  turn settles, any call still `started` is resolved: `ok` on a clean finish, `error` on a
+  stopped, failed or lost turn, so no persisted call stays "running". Every step inside a subagent log
+  still waiting for its result gets a matching `ok` / `error` entry too (also sent as a
+  `subagent` event). A nested spawn (a subagent calling `Agent`) is an entry
+  of its parent's log and also a top-level tool event, so it can be opened by its own `callId`;
+  its own steps go to its own log.
+- The pipeline emits each entry as a `subagent` SSE event, keeps the logs in the snapshot, and
+  the persisted assistant message carries `subagentLogs` when any exist. Old transcripts omit it.
+
 ### D-020 — attachments + several `@`-mentions
 
 The dock's composer reuses the existing task-attachment upload
@@ -874,6 +909,7 @@ Engine switch, `/clear` and `/compact` write a `divider` transcript entry (rende
 | `/model`   | client      | yes                                                                 | yes (client-side picker; sets the next turns' `model`) |
 | `/context` | passthrough | yes                                                                 | unavailable                                            |
 | `/cost`    | passthrough | yes                                                                 | unavailable                                            |
+| `/focus`   | client      | yes (toggles the shared full / focus log mode)                      | yes                                                    |
 | `/help`    | client      | yes                                                                 | yes                                                    |
 | custom     | passthrough | yes (`.claude/commands` user + project; verified to expand in `-p`) | unavailable                                            |
 
