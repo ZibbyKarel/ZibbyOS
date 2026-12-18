@@ -1,0 +1,20 @@
+<!-- DMG window background (600x420). electron-builder uses build/background.png and its
+     @2x twin; regenerate both after editing:
+     node -e 'const s=require("sharp");for(const[d,f]of[[72,"background.png"],[144,"background@2x.png"]])s("apps/desktop/build/dmg-background.svg",{density:d}).png().toFile("apps/desktop/build/"+f)'
+     (sharp lives in node_modules/.pnpm/sharp@*/node_modules; set NODE_PATH to it).
+     Light background on purpose: Finder draws the icon labels in black. Content stays in the
+     top ~330px: the window height includes the title bar, and Finder's path/status bars
+     can cover the bottom. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="420" viewBox="0 0 600 420"
+     font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+  <rect width="600" height="420" fill="#f4f5f7"/>
+  <text x="300" y="44" text-anchor="middle" font-size="18" font-weight="600" fill="#1a1e27">Drag ZibbyOS to Applications</text>
+  <path d="M245 150H345" stroke="#f5a524" stroke-width="4" stroke-linecap="round"/>
+  <path d="M333 138L347 150L333 162" fill="none" stroke="#f5a524" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <clipPath id="card"><rect x="40" y="240" width="520" height="86" rx="12"/></clipPath>
+  <rect x="40" y="240" width="520" height="86" rx="12" fill="#ffffff" stroke="#e1e4ea"/>
+  <rect x="40" y="240" width="5" height="86" fill="#f5a524" clip-path="url(#card)"/>
+  <text x="64" y="267" font-size="14" font-weight="600" fill="#1a1e27">macOS blocks the first launch?</text>
+  <text x="64" y="290" font-size="13" fill="#3a3f4b">Open ZibbyOS once, then go to System Settings → Privacy &amp; Security,</text>
+  <text x="64" y="309" font-size="13" fill="#3a3f4b">scroll down and click “Open Anyway”. Needed only once per Mac.</text>
+</svg>

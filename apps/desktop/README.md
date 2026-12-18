@@ -14,7 +14,7 @@ pnpm desktop:dist
 Artifacts land in `apps/desktop/release/`: `ZibbyOS-<version>-arm64.dmg` and `mac-arm64/ZibbyOS.app`.
 
 1. Open the DMG and drag **ZibbyOS** to **Applications**.
-2. The app is signed with a self-signed certificate (see [Code signing](#code-signing)), not notarized. On first launch right-click the app and choose **Open** (then confirm), or run `xattr -cr /Applications/ZibbyOS.app`.
+2. The app is signed with a self-signed certificate (see [Code signing](#code-signing)), not notarized. macOS blocks the first launch of a downloaded copy: open it once, then **System Settings → Privacy & Security → Open Anyway** (the DMG background says the same; its source is `build/dmg-background.svg`), or run `xattr -dr com.apple.quarantine /Applications/ZibbyOS.app`. Only once per Mac: in-app updates never carry the quarantine flag.
 
 ## Releases and updates
 

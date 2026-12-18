@@ -25,6 +25,12 @@
     }
   },
   "dmg": {
-    "title": "ZibbyOS"
+    "title": "ZibbyOS",
+    "background": "build/background.png",
+    "window": { "width": 600, "height": 440 },
+    "contents": [
+      { "x": 160, "y": 150 },
+      { "x": 440, "y": 150, "type": "link", "path": "/Applications" }
+    ]
   }
 }
