@@ -14,6 +14,12 @@ const api = vi.hoisted(() => ({
   error: null as unknown,
   collected: [] as unknown[],
 }));
+const nav = vi.hoisted(() => ({ query: "" }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => "/work/downloads",
+  useSearchParams: () => new URLSearchParams(nav.query),
+}));
 const { mutation } = vi.hoisted(() => ({
   mutation: () => ({ mutate: () => undefined, isPending: false, error: null }),
 }));
@@ -56,6 +62,7 @@ vi.mock("../../system", () => ({
 }));
 
 beforeEach(() => {
+  nav.query = "";
   api.collected = [];
   api.batches = [];
   api.error = null;
@@ -70,10 +77,13 @@ describe("DownloadsScreen", () => {
     expect(screen.getByTestId(Page.History)).toHaveTextContent("Zatím tu nic není");
   });
 
-  it("shows the link collector only when it holds links", () => {
+  it("has a progress and a collector tab, collector selected by ?tab=collector", () => {
     const { unmount } = render(<DownloadsScreen />);
+    expect(screen.getByTestId("tabs-tab-progress")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("tabs-tab-collector")).toHaveTextContent("Sběrač odkazů");
     expect(screen.queryByTestId("download-collector")).not.toBeInTheDocument();
     unmount();
+    nav.query = "tab=collector";
     api.collected = [
       {
         id: "lk1",
@@ -84,8 +94,26 @@ describe("DownloadsScreen", () => {
       },
     ];
     render(<DownloadsScreen />);
-    expect(screen.getByTestId("download-collector")).toHaveTextContent("Sběrač odkazů");
+    expect(screen.getByTestId("tabs-tab-collector")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("download-collector-entry-lk1")).toHaveTextContent("webshare.cz");
+    expect(screen.queryByTestId(Page.Active)).not.toBeInTheDocument();
+  });
+
+  it("shows the overall ring and file count", () => {
+    api.batches = [
+      batch({
+        items: [
+          item({ id: "a", state: "downloading", size: 100, receivedBytes: 25 }),
+          item({ id: "b", state: "done", size: 100, receivedBytes: 100 }),
+        ],
+      }),
+    ];
+    render(<DownloadsScreen />);
+    expect(screen.getByRole("progressbar", { name: "Celkem staženo" })).toHaveAttribute(
+      "aria-valuenow",
+      "62.5",
+    );
+    expect(screen.getByTestId(Page.Overall)).toHaveTextContent("1 z 2 souborů");
   });
 
   it("names the providers' own limits", () => {

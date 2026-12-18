@@ -8,9 +8,15 @@ import {
   Container,
   Divider,
   EmptyState,
+  ProgressRing,
+  Row,
   Stack,
+  Tab,
+  TabList,
+  Tabs,
   Typography,
 } from "@zibby/design-system";
+import { useUrlParam } from "../../useUrlParam";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
 import { PageContainer } from "../../../components/PageContainer/PageContainer";
@@ -21,9 +27,11 @@ import { DownloadProposalForm } from "../components/DownloadProposalForm";
 import {
   type DownloadEntry,
   activeEntries,
+  entriesOf,
   entryKey,
   historyEntries,
   isProposal,
+  overallProgress,
   queuePositions,
 } from "../downloads";
 import { useDownloadBatchesQuery, useDownloadProvidersQuery } from "../queries";
@@ -33,6 +41,7 @@ export enum DownloadsScreenTestId {
   Approval = "downloads-approval",
   History = "downloads-history",
   More = "downloads-history-more",
+  Overall = "downloads-overall",
 }
 
 const HISTORY_PAGE = 30;
@@ -69,11 +78,20 @@ export function DownloadsScreen() {
   const { data: batches = [], isPending, isError, refetch } = useDownloadBatchesQuery();
   const { data: providers = [] } = useDownloadProvidersQuery();
   const [limit, setLimit] = useState(HISTORY_PAGE);
+  const [tab, setTab] = useUrlParam("tab", "progress");
 
   const proposals = batches.filter(isProposal);
   const active = activeEntries(batches);
   const history = historyEntries(batches);
   const positions = queuePositions(batches);
+  // The ring follows the batches that still have something running or waiting.
+  const liveBatches = new Set(active.map((e) => e.batch.id));
+  const overall = overallProgress(
+    entriesOf(batches).filter(
+      ({ batch, item }) =>
+        liveBatches.has(batch.id) && item.state !== "failed" && item.state !== "cancelled",
+    ),
+  );
   const limits = providers
     .map((p) => t("page.providerLimit", { name: p.name, count: p.maxParallel }))
     .join(", ");
@@ -100,61 +118,83 @@ export function DownloadsScreen() {
     <Container padding={["300", "350"]}>
       <PageContainer>
         <Stack direction="col" gap="300">
-          <Typography type="h1">{t("title")}</Typography>
-          <Section title={t("page.add")}>
-            <DownloadLinksForm />
-          </Section>
-          <DownloadCollector />
-
-          {isPending ? (
-            <QueryLoading />
-          ) : isError ? (
-            <QueryError onRetry={() => void refetch()} />
+          <Row align="center" gap="200" justify="between">
+            <Typography type="h1">{t("title")}</Typography>
+            <Row align="center" gap="100">
+              <ProgressRing label={t("page.overall")} size="lg" value={overall.ratio * 100} />
+              <Typography
+                data-testid={DownloadsScreenTestId.Overall}
+                type="note"
+                variant="secondary"
+              >
+                {t("page.overallFiles", { done: overall.done, total: overall.total })}
+              </Typography>
+            </Row>
+          </Row>
+          <Tabs onValueChange={setTab} value={tab === "collector" ? "collector" : "progress"}>
+            <TabList>
+              <Tab value="progress">{t("page.tabProgress")}</Tab>
+              <Tab value="collector">{t("page.tabCollector")}</Tab>
+            </TabList>
+          </Tabs>
+          {tab === "collector" ? (
+            <DownloadCollector />
           ) : (
             <>
-              <Section testId={DownloadsScreenTestId.Approval} title={t("page.approval")}>
-                {proposals.length === 0 ? (
-                  <EmptyState size="inline" title={t("page.noApproval")} />
-                ) : (
-                  proposals.map((p) => (
-                    <Card background="panel" borderTone="line-2" key={p.id} radius="xl">
-                      <DownloadProposalForm batch={p} providers={providers} />
-                    </Card>
-                  ))
-                )}
+              <Section title={t("page.add")}>
+                <DownloadLinksForm />
               </Section>
+              {isPending ? (
+                <QueryLoading />
+              ) : isError ? (
+                <QueryError onRetry={() => void refetch()} />
+              ) : (
+                <>
+                  <Section testId={DownloadsScreenTestId.Approval} title={t("page.approval")}>
+                    {proposals.length === 0 ? (
+                      <EmptyState size="inline" title={t("page.noApproval")} />
+                    ) : (
+                      proposals.map((p) => (
+                        <Card background="panel" borderTone="line-2" key={p.id} radius="xl">
+                          <DownloadProposalForm batch={p} providers={providers} />
+                        </Card>
+                      ))
+                    )}
+                  </Section>
 
-              <Section
-                hint={limits ? t("page.queueHint", { limits }) : undefined}
-                testId={DownloadsScreenTestId.Active}
-                title={t("page.active")}
-              >
-                {active.length === 0 ? (
-                  <EmptyState size="inline" title={t("page.noActive")} />
-                ) : (
-                  list(active)
-                )}
-              </Section>
+                  <Section
+                    hint={limits ? t("page.queueHint", { limits }) : undefined}
+                    testId={DownloadsScreenTestId.Active}
+                    title={t("page.active")}
+                  >
+                    {active.length === 0 ? (
+                      <EmptyState size="inline" title={t("page.noActive")} />
+                    ) : (
+                      list(active)
+                    )}
+                  </Section>
 
-              <Section testId={DownloadsScreenTestId.History} title={t("page.history")}>
-                {history.length === 0 ? (
-                  <EmptyState size="inline" title={t("page.noHistory")} />
-                ) : (
-                  list(history.slice(0, limit))
-                )}
-                {history.length > limit ? (
-                  <Stack direction="row">
-                    <Button
-                      data-testid={DownloadsScreenTestId.More}
-                      intent="ghost"
-                      onClick={() => setLimit(limit + HISTORY_PAGE)}
-                      size="sm"
-                    >
-                      {t("card.more", { count: history.length - limit })}
-                    </Button>
-                  </Stack>
-                ) : null}
-              </Section>
+                  <Section testId={DownloadsScreenTestId.History} title={t("page.history")}>
+                    {history.length === 0 ? (
+                      <EmptyState size="inline" title={t("page.noHistory")} />
+                    ) : (
+                      list(history.slice(0, limit))
+                    )}
+                    {history.length > limit ? (
+                      <Stack direction="row">
+                        <Button
+                          data-testid={DownloadsScreenTestId.More}
+                          intent="ghost"
+                          onClick={() => setLimit(limit + HISTORY_PAGE)}
+                          size="sm"
+                        >
+                          {t("card.more", { count: history.length - limit })}
+                        </Button>
+                      </Stack>
+                    ) : null}
+                  </Section>
+                </>
+              )}
             </>
           )}
         </Stack>

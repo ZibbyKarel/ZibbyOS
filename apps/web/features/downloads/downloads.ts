@@ -121,3 +121,19 @@ export function totalSize(items: readonly DownloadItem[]) {
     unknown: items.filter((i) => i.size === null).length,
   };
 }
+
+/** The overall gauge: bytes received over bytes expected (items of unknown size left out of the ratio, but counted in the files). */
+export function overallProgress(entries: readonly DownloadEntry[]): {
+  ratio: number;
+  done: number;
+  total: number;
+} {
+  const sized = entries.filter(({ item }) => item.size);
+  const size = sized.reduce((sum, { item }) => sum + (item.size ?? 0), 0);
+  const received = sized.reduce((sum, { item }) => sum + item.receivedBytes, 0);
+  return {
+    ratio: size ? Math.min(1, received / size) : 0,
+    done: entries.filter(({ item }) => item.state === "done").length,
+    total: entries.length,
+  };
+}

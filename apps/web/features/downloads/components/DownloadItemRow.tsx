@@ -6,6 +6,7 @@ import type { DownloadProviderInfo } from "@zibby/contracts";
 import {
   Button,
   Container,
+  MenuButton,
   Progress,
   Stack,
   StatusDot,
@@ -13,6 +14,7 @@ import {
   TextLink,
   Typography,
 } from "@zibby/design-system";
+import { getDesktopOpenPath } from "../../web/desktopWeb";
 import { useNow } from "../../../hooks/useNow";
 import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
@@ -45,6 +47,7 @@ export enum DownloadItemRowTestId {
   Cancel = "download-item-cancel",
   Retry = "download-item-retry",
   Problem = "download-item-problem",
+  OpenFile = "download-item-open-file",
 }
 
 export interface DownloadItemRowProps extends DownloadEntry {
@@ -139,9 +142,21 @@ export function DownloadItemRow({
     detail = t("row.savedTo", { path: item.path });
   }
 
+  // Hosts of a url that does not parse are shown as-is.
+  const host = (() => {
+    try {
+      return new URL(item.url).host;
+    } catch {
+      return item.url;
+    }
+  })();
+  const label = `${host} #${batch.items.findIndex((i) => i.id === item.id) + 1}`;
+  const openPath = state === "done" && item.path ? getDesktopOpenPath() : null;
+  const filePath = item.path ?? "";
+
   const params = { id: batch.id, itemId: item.id };
   const variables = { params, body: {} };
-  const named = (action: string) => t("row.actionAria", { action, name: item.name });
+  const named = (action: string) => t("row.actionAria", { action, name: label });
   const action = (label: string, testId: string, onClick: () => void) => (
     <Button
       aria-label={named(label)}
@@ -164,9 +179,6 @@ export function DownloadItemRow({
           </span>
           <Container grow minW0>
             <Stack direction="col" gap="25">
-              <Typography wrapAnywhere size="sm" type="note" weight="medium">
-                {item.name}
-              </Typography>
               <Stack align="center" direction="row" gap="75">
                 <ProviderIcon providerId={item.providerId} />
                 <Typography
@@ -209,7 +221,7 @@ export function DownloadItemRow({
         {showProgress ? (
           <Progress
             height="50"
-            label={t("row.progressAria", { name: item.name })}
+            label={t("row.progressAria", { name: label })}
             pulse={state === "downloading"}
             tone={state === "downloading" ? "ink" : "idle"}
             value={pct}
@@ -244,6 +256,26 @@ export function DownloadItemRow({
               action(t("row.retry"), DownloadItemRowTestId.Retry, () => retry.mutate(variables))}
             {!isFinished(item) &&
               action(t("row.cancel"), DownloadItemRowTestId.Cancel, () => cancel.mutate(variables))}
+          </Stack>
+        ) : null}
+        {openPath ? (
+          <Stack align="center" direction="row" gap="75" justify="end">
+            {action(
+              t("row.openFile"),
+              DownloadItemRowTestId.OpenFile,
+              () => void openPath(filePath),
+            )}
+            <MenuButton
+              ariaLabel={t("row.moreActions")}
+              items={[
+                {
+                  id: "open-folder",
+                  label: t("row.openFolder"),
+                  onSelect: () => void openPath(filePath.replace(/[\\/][^\\/]*$/, "")),
+                },
+              ]}
+              size="sm"
+            />
           </Stack>
         ) : null}
         {error ? (

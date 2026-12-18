@@ -6496,7 +6496,10 @@
       "retry": "Try again",
       "failed": "The action did not work.",
       "conflict": "No longer possible in this state. The current state is shown.",
-      "missing": "This download no longer exists."
+      "missing": "This download no longer exists.",
+      "openFile": "Open file",
+      "openFolder": "Open folder",
+      "moreActions": "More actions"
     },
     "card": {
       "empty": "Nothing is downloading or waiting for approval.",
@@ -6513,7 +6516,11 @@
       "noActive": "Nothing is downloading",
       "noHistory": "Nothing here yet",
       "providerLimit": "{name} at most {count}",
-      "queueHint": "Files start in the order they were approved. At once per provider: {limits}; a file from another provider with a free slot can go first."
+      "queueHint": "Files start in the order they were approved. At once per provider: {limits}; a file from another provider with a free slot can go first.",
+      "tabProgress": "Progress",
+      "tabCollector": "Link collector",
+      "overall": "Overall downloaded",
+      "overallFiles": "{done} of {total} files"
     },
     "links": {
       "label": "Links",

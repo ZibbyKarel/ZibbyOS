@@ -8,6 +8,7 @@ import {
   formatBytes,
   formatDuration,
   historyEntries,
+  overallProgress,
   queuePositions,
 } from "./downloads";
 import { batch, item } from "./testing/fixtures";
@@ -21,6 +22,23 @@ describe("download texts", () => {
       expect(messages.downloads.state[state]).toBeTruthy();
     for (const reason of [...DownloadReasonSchema.options, "operator" as const])
       expect(messages.downloads.reason[reason]).toBeTruthy();
+  });
+});
+
+describe("overallProgress", () => {
+  const e = (patch: Parameters<typeof item>[0]) => ({ batch: batch(), item: item(patch) });
+
+  it("is empty without entries", () => {
+    expect(overallProgress([])).toEqual({ ratio: 0, done: 0, total: 0 });
+  });
+
+  it("leaves unknown sizes out of the ratio but counts them", () => {
+    const r = overallProgress([
+      e({ size: 100, receivedBytes: 50 }),
+      e({ size: null, receivedBytes: 999 }),
+      e({ size: 100, receivedBytes: 100, state: "done" }),
+    ]);
+    expect(r).toEqual({ ratio: 0.75, done: 1, total: 3 });
   });
 });
 
