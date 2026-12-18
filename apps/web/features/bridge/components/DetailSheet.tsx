@@ -104,16 +104,22 @@ export function DetailSheet({ selection, onClose, onSideChange, onOpen }: Detail
     }
     const measure = () => {
       const row = findRow(host, key);
-      if (!row) return;
       const rect = host.getBoundingClientRect();
       const grid = host
         .querySelector(`[data-testid="${WidgetBoardTestId.Inner}"]`)
         ?.getBoundingClientRect();
       // Horizontally the sheet meets the row's widget edge (rows can be inset, e.g. the runs rail),
       // vertically it keeps the row's band for the eraser.
-      const r = row.getBoundingClientRect();
+      // No row on the board (deep link, filtered-out widget): dock to the right edge instead.
+      const r = row?.getBoundingClientRect() ?? {
+        left: rect.right,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.top,
+        height: 0,
+      };
       const w =
-        row.closest(`[data-testid="${WidgetFrameTestId.Root}"]`)?.getBoundingClientRect() ?? r;
+        row?.closest(`[data-testid="${WidgetFrameTestId.Root}"]`)?.getBoundingClientRect() ?? r;
       const band = { left: w.left, right: w.right, top: r.top, bottom: r.bottom, height: r.height };
       const page = rect.right - rect.left;
       const preferred =
@@ -125,7 +131,7 @@ export function DetailSheet({ selection, onClose, onSideChange, onOpen }: Detail
       });
       const free = Math.max(rect.right - w.right, w.left - rect.left) + 1;
       setRoom((r) => (r.page === page && r.free === free ? r : { page, free }));
-      const p = rowPosition(host, key);
+      const p = row ? rowPosition(host, key) : null;
       setPos((prev) => (samePos(prev, p) ? prev : p));
       if (!anchorChanged(next, last.current)) return; // observers fire often — only real moves set state
       last.current = next;

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Card,
   Container,
   Divider,
   RailSplit,
@@ -11,11 +12,13 @@ import {
   Tab,
   TabList,
   Tabs,
+  ToggleField,
   Typography,
+  ZibbyIconButton,
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useIsPhone } from "../../../hooks/useIsPhone";
 import { isRemoteMode } from "../../../state/desktopTarget";
 import { useApprovalsQuery } from "../../approvals";
@@ -37,6 +40,8 @@ import {
   pickSelectedRow,
 } from "../runDetailModel";
 import { useChildRuns } from "../useChildRuns";
+import { useFollowTail } from "../useFollowTail";
+import { useLogMode } from "../useLogMode";
 import { useRunLogStream, useStageRunLogStream } from "../useRunLogStream";
 import { useRunActions } from "../useRunActions";
 import { useRunArtifacts } from "../useRunArtifacts";
@@ -53,7 +58,6 @@ import {
   RunParkedBanner,
   RunQuestionBanner,
 } from "./RunFeedBanners";
-import { RunLogStream } from "./RunLogStream";
 import { RunInputView } from "./RunInputView";
 import { RunLiveFeed } from "./RunLiveFeed";
 import { RunOutputView, useContinueTaskContext } from "./RunOutputView";
@@ -66,6 +70,13 @@ export enum RunDetailTestId {
   BannerSlot = "run-detail-banner-slot",
   /** Phone: the run's primary actions pinned to the bottom of the page. */
   PhoneActionBar = "run-detail-phone-action-bar",
+  /** The LIVE tab's positioning frame: the Focus-mode switch (and overlays) sit inside it. */
+  LiveViewport = "run-detail-live-viewport",
+  /** Sticky top holder of the Focus-mode switch, inside `LiveViewport`. */
+  FocusBar = "run-detail-focus-bar",
+  JumpBar = "run-detail-jump-bar",
+  JumpToEnd = "run-detail-jump-to-end",
+  FocusToggle = "run-detail-focus-toggle",
 }
 
 export interface RunDetailProps {
@@ -82,7 +93,7 @@ export interface RunDetailProps {
   onViewChange?: (view: RunDetailView) => void;
 }
 
-export type RunDetailView = "live" | "log" | "input" | "output";
+export type RunDetailView = "live" | "input" | "output";
 type View = RunDetailView;
 
 /**
@@ -168,8 +179,9 @@ export function RunDetail({
   onViewChange,
 }: RunDetailProps) {
   const t = useTranslations("runs.detail");
-  const tRuns = useTranslations("runs");
+  const tLive = useTranslations("runs.live");
   const router = useRouter();
+  const [logMode, setLogMode] = useLogMode();
   // The operator's explicit tab choice; until then a finished run opens on OUTPUT, a live one on LIVE.
   const [picked, setPicked] = useState<View | null>(null);
   const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(null);
@@ -180,7 +192,13 @@ export function RunDetail({
   const approval = approvalForRun(queue, run);
   const mode = deriveRunMode(run, approval);
   const terminal = mode === "done" || mode === "stopped" || mode === "error";
-  const view: View = hostView ?? picked ?? (terminal ? "output" : "live");
+  const requested: string | null = hostView ?? picked;
+  const view: View =
+    requested === "live" || requested === "input" || requested === "output"
+      ? requested
+      : terminal
+        ? "output"
+        : "live";
   const pick = (v: View) => (onViewChange ? onViewChange(v) : setPicked(v));
   // The PR is shown once, in the header's result card — not as a banner action.
   const output = useRunArtifacts(run).find((a) => a.kind !== "pr");
@@ -248,9 +266,6 @@ export function RunDetail({
     selected?.rounds.at(-1)?.stageRunId || undefined,
   );
   const agentStream = useRunLogStream(!workflow && run.logBase ? run.runId : null);
-  // Only a run with a log file gets the tail — a held / queued run, or a workflow with no
-  // selectable stage, would otherwise poll a log that does not exist.
-  const hasLog = workflow ? !!logPhaseId : !!run.logBase;
   const transcript = workflow
     ? selectedLive
       ? stageStream.text
@@ -273,11 +288,14 @@ export function RunDetail({
     terminal,
   });
 
-  const bodyRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = bodyRef.current;
-    if (view === "live" && el) el.scrollTop = el.scrollHeight;
-  }, [items.length, view]);
+  // The scrolling body (RailSplit). State, not a ref, so the hook re-attaches once it mounts.
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
+  // Streaming text grows inside one item, so the transcript length is part of the key.
+  const { atBottom, scrollToBottom } = useFollowTail(
+    body,
+    `${logMode}:${items.length}:${transcript.length}`,
+    view === "live",
+  );
 
   const agent =
     run.kind === "agent"
@@ -387,7 +405,7 @@ export function RunDetail({
         </Container>
       )}
       <RailSplit
-        bodyRef={bodyRef}
+        bodyRef={setBody}
         footer={
           <RunComposer
             approval={approval}
@@ -433,7 +451,6 @@ export function RunDetail({
                         {t("view.live")}
                       </Stack>
                     </Tab>
-                    <Tab value="log">{t("view.log")}</Tab>
                     <Tab value="input">{t("view.input")}</Tab>
                     <Tab value="output">
                       <Stack inline align="center" direction="row" gap="75">
@@ -456,26 +473,60 @@ export function RunDetail({
           )
         }
       >
-        {view === "live" && <RunLiveFeed items={items} run={run} />}
-        {view === "log" && !hasLog && (
-          <Container padding="200">
-            <Typography type="note" variant="tertiary">
-              {t("view.logEmpty")}
-            </Typography>
+        {view === "live" && (
+          <Container data-testid={RunDetailTestId.LiveViewport} position="relative">
+            {/* a loop run's live tab is the loop panel, which has no tool log to fold */}
+            {run.kind !== "loop" && (
+              // In flow, so it reserves its own slim row above the first item (no overlap); sticky,
+              // so it stays at the visible top-right of the scrolling body. Clicks pass through
+              // the empty part of the row to the feed underneath.
+              <Container
+                data-testid={RunDetailTestId.FocusBar}
+                pointerEvents="none"
+                position="sticky"
+                top="0"
+                zIndex={1}
+              >
+                <Row align="center" justify="end">
+                  {/* a solid pill so feed text scrolling under the bar stays readable */}
+                  <Card background="surface" radius="lg">
+                    <Container padding={["50", "150", "50", "150"]} pointerEvents="auto">
+                      <ToggleField
+                        checked={logMode === "focus"}
+                        data-testid={RunDetailTestId.FocusToggle}
+                        label={tLive("focusMode")}
+                        labelCase="normal"
+                        onChange={(on) => setLogMode(on ? "focus" : "full")}
+                        size="sm"
+                      />
+                    </Container>
+                  </Card>
+                </Row>
+              </Container>
+            )}
+            <RunLiveFeed focus={logMode === "focus"} items={items} run={run} />
+            {!atBottom && (
+              // Sticky at the visible bottom of the scrolling body; only the button takes clicks.
+              <Container
+                bottom="0"
+                data-testid={RunDetailTestId.JumpBar}
+                pointerEvents="none"
+                position="sticky"
+                zIndex={1}
+              >
+                <Row justify="center">
+                  <Container padding={["0", "0", "150", "0"]} pointerEvents="auto">
+                    <ZibbyIconButton
+                      data-testid={RunDetailTestId.JumpToEnd}
+                      icon="arrowDown"
+                      label={tLive("jumpToEnd")}
+                      onClick={scrollToBottom}
+                    />
+                  </Container>
+                </Row>
+              </Container>
+            )}
           </Container>
-        )}
-        {view === "log" && hasLog && (
-          // The raw log, read-only: the selected stage's (workflow) or the run's own, tailed
-          // over the existing logs endpoint (SSE, offset-poll fallback), newest appended.
-          <RunLogStream
-            key={`${logRunId}:${workflow ? (logPhaseId ?? "") : ""}`}
-            linesLabel={(n) => tRuns("lines", { n })}
-            live={mode === "running"}
-            liveLabel={tRuns("liveLog")}
-            logLabel={tRuns("log")}
-            phaseId={workflow ? logPhaseId : undefined}
-            runId={logRunId}
-          />
         )}
         {view === "input" && <RunInputView run={run} />}
         {view === "output" && (

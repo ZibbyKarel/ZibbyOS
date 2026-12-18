@@ -121,6 +121,7 @@ describe("TaskDetailScreen (ZB-04b)", () => {
     hooks.task = task({ runRef: "r_1" } as Partial<TaskDetail>);
     render(<TaskDetailScreen taskId="t_1" />);
     expect(screen.getByTestId("run-header-actions")).toBeInTheDocument();
+    expect(screen.queryByTestId(`${TabsTestId.Tab}-log`)).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId(`${TabsTestId.Tab}-output`));
     expect(screen.getByTestId("run-detail")).toHaveTextContent("output");
   });

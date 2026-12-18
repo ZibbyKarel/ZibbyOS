@@ -30,13 +30,9 @@ export function RunInputView({ run }: RunInputViewProps) {
   // Workflow/loop prompts are progress strings ("fáze: X", "iterace N"), never input.
   const text = run.taskText || (run.kind === "agent" ? run.prompt : "");
   return (
-    <Container data-testid={RunInputViewTestId.Root} maxWidth="760px">
+    <Container grow data-testid={RunInputViewTestId.Root}>
       <Stack gap="150">
-        {text && (
-          <Container maxHeight="480px" overflow="auto">
-            <Markdown escapeHtml highlight={highlight} source={text} />
-          </Container>
-        )}
+        {text && <Markdown escapeHtml highlight={highlight} source={text} />}
         {attachments.length > 0 && (
           <Stack gap="75">
             <Divider />

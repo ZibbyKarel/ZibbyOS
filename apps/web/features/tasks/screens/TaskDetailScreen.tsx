@@ -191,7 +191,6 @@ export function TaskDetailScreen({ taskId }: TaskDetailScreenProps) {
                   </Stack>
                 </Tab>
               )}
-              {selectedRun && <Tab value="log">{tRun("log")}</Tab>}
               {selectedRun && <Tab value="input">{tRun("input")}</Tab>}
               {selectedRun && <Tab value="output">{tRun("output")}</Tab>}
             </TabList>

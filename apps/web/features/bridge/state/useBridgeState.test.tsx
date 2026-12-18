@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { UiSettingsSchema } from "@zibby/contracts";
+import { useMemo, useSyncExternalStore } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_LAYOUT, REVIEW_LAYOUT } from "../grid/presets";
 import { compact } from "../grid/layout";
@@ -13,9 +14,26 @@ vi.mock("../../system", () => ({
   useUiSettings: () => ({ ui, loaded, setDensity: vi.fn(), setBridge }),
 }));
 
+// Like Next: `history.replaceState` / navigation re-renders `useSearchParams` consumers.
+const urlListeners = vi.hoisted(() => new Set<() => void>());
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(window.location.search),
+  useSearchParams: () => {
+    const search = useSyncExternalStore(
+      (cb) => {
+        urlListeners.add(cb);
+        return () => void urlListeners.delete(cb);
+      },
+      () => window.location.search,
+      () => "",
+    );
+    return useMemo(() => new URLSearchParams(search), [search]);
+  },
 }));
+const nativeReplaceState = window.history.replaceState.bind(window.history);
+window.history.replaceState = (...args) => {
+  nativeReplaceState(...args);
+  urlListeners.forEach((cb) => cb());
+};
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/dashboard");
@@ -309,6 +327,16 @@ describe("useBridgeState", () => {
     expect(window.location.search).toBe("?company=a");
     act(() => result.current.closeSelection());
     expect(window.location.search).toBe("?company=a");
+  });
+
+  it("follows a changed ?run= param while mounted, without looping", () => {
+    const { result } = renderHook(() => useBridgeState());
+    expect(result.current.selection).toBeNull();
+    act(() => window.history.replaceState(null, "", "/dashboard?run=x"));
+    expect(result.current.selection?.key).toBe("runs:x");
+    act(() => window.history.replaceState(null, "", "/dashboard?run=y"));
+    expect(result.current.selection?.key).toBe("runs:y");
+    expect(window.location.search).toBe("?run=y");
   });
 
   it("selectionFromParams reads issue / run and ignores unknown params", () => {

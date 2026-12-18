@@ -90,6 +90,7 @@ import { folder } from "./folder";
 import { image } from "./image";
 import { arrowLeft } from "./arrowLeft";
 import { arrowUp } from "./arrowUp";
+import { arrowDown } from "./arrowDown";
 import { list } from "./list";
 import { scissors } from "./scissors";
 import { clipboard } from "./clipboard";
@@ -186,6 +187,7 @@ export const iconNames = [
   "image",
   "arrowLeft",
   "arrowUp",
+  "arrowDown",
   "list",
   "scissors",
   "clipboard",
@@ -285,6 +287,7 @@ export const paths: Record<IconName, ReactNode> = {
   refresh,
   arrowLeft,
   arrowUp,
+  arrowDown,
   list,
   scissors,
   clipboard,

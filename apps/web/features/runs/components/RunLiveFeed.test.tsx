@@ -140,6 +140,43 @@ describe("RunLiveFeed", () => {
     expect(screen.queryByTestId(RunLiveFeedTestId.Root)).not.toBeInTheDocument();
   });
 
+  describe("focus mode", () => {
+    it("hides tool lines behind a collapsed expander that shows them when opened", () => {
+      render(<RunLiveFeed focus items={items} run={run} />);
+      expect(screen.queryByText("Read → ok")).not.toBeInTheDocument();
+      expect(screen.getByText("Working on it")).toBeInTheDocument();
+      expect(screen.getByText("Done reading")).toBeInTheDocument();
+      const summary = screen.getByTestId(AccordionTestId.Summary);
+      expect(summary).toHaveTextContent("1 skrytý krok");
+      fireEvent.click(summary);
+      expect(screen.getByTestId(RunLiveFeedTestId.Hidden)).toHaveTextContent("Read → ok");
+    });
+
+    it.each([
+      ["a tool-only agent", false],
+      ["a raw gate phase", true],
+    ])("leaves no empty bubble for %s, only the hidden count", (_, raw) => {
+      const toolOnly: FeedItem = {
+        kind: "agent",
+        phaseId: "gate",
+        who: "gate",
+        blocks: [{ kind: "tools", lines: [{ id: "g-0", ts: "01", text: "pnpm test" }] }],
+        live: false,
+        rounds: [],
+        raw,
+      };
+      render(<RunLiveFeed focus items={[toolOnly]} run={run} />);
+      expect(screen.queryByTestId(RunLiveFeedTestId.Agent)).not.toBeInTheDocument();
+      expect(screen.getByTestId(AccordionTestId.Summary)).toHaveTextContent("1 skrytý krok");
+    });
+
+    it("with focus off, tool lines render as before and there is no expander", () => {
+      renderFeed();
+      expect(screen.getByTestId(RunLiveFeedTestId.Tools)).toHaveTextContent("Read → ok");
+      expect(screen.queryByTestId(RunLiveFeedTestId.Hidden)).not.toBeInTheDocument();
+    });
+  });
+
   describe("phase rounds", () => {
     const wfRun = { ...run, runId: "wf_1" };
     const roundsItem = (n: number): FeedItem => ({

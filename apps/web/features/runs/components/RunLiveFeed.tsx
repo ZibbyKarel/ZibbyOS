@@ -13,7 +13,9 @@ import {
   Typography,
 } from "@zibby/design-system";
 import { useLocale, useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import type { RunView } from "../run";
+import { type FocusedFeedItem, focusLiveFeed } from "../liveFocus";
 import { agentBody } from "../runDetailModel";
 import type { AgentBlock, FeedItem } from "../runDetailModel";
 import { useStageRunLogQuery } from "../queries/useStageRunLogQuery";
@@ -27,11 +29,15 @@ export enum RunLiveFeedTestId {
   Round = "run-feed-round",
   Tools = "run-agent-tools",
   Streaming = "run-agent-streaming",
+  /** Focus mode: the collapsed tool calls / gate phases between the agents' text. */
+  Hidden = "run-feed-hidden",
 }
 
 export interface RunLiveFeedProps {
   run: RunView;
   items: FeedItem[];
+  /** Focus mode: tool calls and tool/gate phases fold into "N hidden steps" expanders. */
+  focus?: boolean;
 }
 
 type Item<K extends FeedItem["kind"]> = Extract<FeedItem, { kind: K }>;
@@ -145,32 +151,61 @@ function FeedYou({ item, stageLabel }: { item: Item<"you">; stageLabel?: string 
   );
 }
 
+/** Focus mode's fold: the hidden steps behind a collapsed expander, rendered unfiltered when opened. */
+function FeedHidden({
+  item,
+  render,
+}: {
+  item: Extract<FocusedFeedItem, { kind: "hidden" }>;
+  render: (item: FeedItem) => ReactNode;
+}) {
+  const t = useTranslations("runs.live");
+  return (
+    <Container data-testid={RunLiveFeedTestId.Hidden} maxWidth="760px">
+      <Accordion>
+        <AccordionItem summary={t("hiddenSteps", { count: item.count })}>
+          <Stack gap="150">{item.items.map(render)}</Stack>
+        </AccordionItem>
+      </Accordion>
+    </Container>
+  );
+}
+
 /** The LIVE view: the selected stage's log, then my messages with their delivery state. The run's one banner sits above, in `RunDetail`. */
-export function RunLiveFeed({ run, items }: RunLiveFeedProps) {
+export function RunLiveFeed({ run, items, focus = false }: RunLiveFeedProps) {
   if (run.kind === "loop") return <LoopDetailPanel run={run} />;
 
   const dividerLabel = new Map(
     items.flatMap((i) => (i.kind === "divider" ? [[i.phaseId, i.label] as const] : [])),
   );
 
+  const renderItem = (item: FeedItem) => {
+    switch (item.kind) {
+      case "divider":
+        return null; // the stage rail already names each phase with its state and time
+      case "agent":
+        return <FeedAgent item={item} key={`a-${item.phaseId}`} runId={run.runId} />;
+      case "you":
+        return (
+          <FeedYou
+            item={item}
+            key={`y-${item.id}`}
+            stageLabel={item.deliveredPhaseId && dividerLabel.get(item.deliveredPhaseId)}
+          />
+        );
+    }
+  };
+
+  const shown: FocusedFeedItem[] = focus ? focusLiveFeed(items) : items;
   return (
     <Stack data-testid={RunLiveFeedTestId.Root} gap="150">
-      {items.map((item) => {
-        switch (item.kind) {
-          case "divider":
-            return null; // the stage rail already names each phase with its state and time
-          case "agent":
-            return <FeedAgent item={item} key={`a-${item.phaseId}`} runId={run.runId} />;
-          case "you":
-            return (
-              <FeedYou
-                item={item}
-                key={`y-${item.id}`}
-                stageLabel={item.deliveredPhaseId && dividerLabel.get(item.deliveredPhaseId)}
-              />
-            );
-        }
-      })}
+      {shown.map((item) =>
+        item.kind === "hidden" ? (
+          <FeedHidden item={item} key={item.key} render={renderItem} />
+        ) : (
+          renderItem(item)
+        ),
+      )}
     </Stack>
   );
 }

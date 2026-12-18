@@ -223,6 +223,14 @@ describe("DetailSheet", () => {
     mm.mockRestore();
   });
 
+  it("still shows the sheet when the selected row is not on the board", () => {
+    render(<Harness initial="missing" />);
+    expect(screen.getByTestId(AnchoredSheetTestId.Root)).toHaveAttribute(
+      "data-presentation",
+      "anchored",
+    );
+  });
+
   it("on desktop the sheet stays anchored", () => {
     render(<Harness />);
     stubRects();

@@ -1,10 +1,11 @@
-import { renderWithProviders as render, screen } from "../../../test/render";
+import { fireEvent, renderWithProviders as render, screen, within } from "../../../test/render";
 import userEvent from "@testing-library/user-event";
 import { OPERATOR_QUESTION_ACTION } from "@zibby/contracts";
-import { MenuButtonTestId, TabsTestId } from "@zibby/design-system";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { FieldTestId, MenuButtonTestId, RailSplitTestId, TabsTestId } from "@zibby/design-system";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardApproval } from "../../approvals/approval";
 import type { RunView } from "../run";
+import { LOG_MODE_STORAGE_KEY } from "../useLogMode";
 import { RunComposerTestId } from "./RunComposer";
 import { RunDetail, RunDetailTestId } from "./RunDetail";
 import { RunDetailActionsTestId } from "./RunDetailActions";
@@ -13,7 +14,6 @@ import { RunFeedBannersTestId } from "./RunFeedBanners";
 import { RunLiveFeedTestId } from "./RunLiveFeed";
 import { RunOutputViewTestId } from "./RunOutputView";
 import { RunStageRailTestId } from "./RunStageRail";
-import { RunTranscriptTestId } from "./RunTranscript";
 
 const { remoteRef, phoneRef } = vi.hoisted(() => ({
   remoteRef: { current: false },
@@ -117,7 +117,9 @@ const approval = {
   detail: "",
 } as unknown as DashboardApproval;
 
+afterEach(() => localStorage.removeItem(LOG_MODE_STORAGE_KEY));
 beforeEach(() => {
+  localStorage.removeItem(LOG_MODE_STORAGE_KEY);
   queueRef.current = [];
   remoteRef.current = false;
   phoneRef.current = false;
@@ -158,6 +160,54 @@ describe("RunDetail", () => {
     expect(screen.getByTestId(RunComposerTestId.Root)).toBeInTheDocument();
   });
 
+  it("the live tab has a Focus mode switch bound to the shared log mode", async () => {
+    render(<RunDetail run={workflowRun} />);
+    const toggle = screen.getByTestId(RunDetailTestId.FocusToggle);
+    expect(toggle).toHaveRole("switch");
+    expect(toggle).toHaveAccessibleName("Focus mode");
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId(RunDetailTestId.LiveViewport)).toContainElement(toggle);
+    // sticky: stays at the visible top of the scrolling body; in flow, so it never covers the feed
+    const bar = screen.getByTestId(RunDetailTestId.FocusBar);
+    expect(bar).toContainElement(toggle);
+    expect(bar).toHaveStyle({ position: "sticky" });
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(localStorage.getItem(LOG_MODE_STORAGE_KEY)).toBe("full");
+    // the visible text is the switch's own label: clicking it toggles too
+    const label = within(bar).getByTestId(FieldTestId.Label);
+    expect(label).toHaveTextContent("Focus mode");
+    await userEvent.click(label);
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(screen.getByTestId(`${TabsTestId.Tab}-input`));
+    expect(screen.queryByTestId(RunDetailTestId.FocusToggle)).not.toBeInTheDocument();
+  });
+
+  it("toggling focus mode while following re-pins the log to the tail", async () => {
+    render(<RunDetail run={workflowRun} />);
+    const body = screen.getByTestId(RailSplitTestId.Body);
+    Object.defineProperty(body, "scrollHeight", { value: 1000, configurable: true });
+    Object.defineProperty(body, "clientHeight", { value: 400, configurable: true });
+    body.scrollTop = 0;
+    await userEvent.click(screen.getByTestId(RunDetailTestId.FocusToggle));
+    expect(body.scrollTop).toBe(1000);
+  });
+
+  it("the live log shows a jump arrow once scrolled up; clicking it returns to the tail", async () => {
+    render(<RunDetail run={workflowRun} />);
+    expect(screen.queryByTestId(RunDetailTestId.JumpToEnd)).not.toBeInTheDocument();
+    const body = screen.getByTestId(RailSplitTestId.Body);
+    Object.defineProperty(body, "scrollHeight", { value: 1000, configurable: true });
+    Object.defineProperty(body, "clientHeight", { value: 400, configurable: true });
+    body.scrollTop = 300;
+    fireEvent.scroll(body);
+    const jump = await screen.findByTestId(RunDetailTestId.JumpToEnd);
+    expect(jump).toHaveAccessibleName("Přejít na konec logu");
+    await userEvent.click(jump);
+    expect(body.scrollTop).toBe(1000);
+    expect(screen.queryByTestId(RunDetailTestId.JumpToEnd)).not.toBeInTheDocument();
+  });
+
   it("a finished run opens on OUTPUT with the summary; the operator's tab choice sticks", async () => {
     render(<RunDetail run={{ ...workflowRun, status: "done" }} />);
     expect(screen.getByTestId(RunOutputViewTestId.Summary)).toHaveTextContent("Summary body");
@@ -166,19 +216,13 @@ describe("RunDetail", () => {
     expect(screen.getByTestId(RunLiveFeedTestId.Root)).toBeInTheDocument();
   });
 
-  it("the Log tab shows the raw, read-only log of the selected stage", async () => {
-    render(<RunDetail run={{ ...workflowRun, status: "done" }} />);
-    expect(screen.queryByTestId(RunTranscriptTestId.Root)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByTestId(`${TabsTestId.Tab}-log`));
-    expect(screen.getByTestId(RunTranscriptTestId.Root)).toBeInTheDocument();
-    expect(screen.queryByTestId(RunOutputViewTestId.Summary)).not.toBeInTheDocument();
-  });
-
-  it("the Log tab says there is no log for a run without a log file, and tails nothing", async () => {
-    render(<RunDetail run={{ ...workflowRun, kind: "agent", owner: "coder", status: "done" }} />);
-    await userEvent.click(screen.getByTestId(`${TabsTestId.Tab}-log`));
-    expect(screen.queryByTestId(RunTranscriptTestId.Root)).not.toBeInTheDocument();
-    expect(screen.getByText("Tento běh zatím nemá log.")).toBeInTheDocument();
+  it("offers only the live, input and output tabs", () => {
+    render(<RunDetail run={workflowRun} />);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+      "Živě",
+      "Vstup",
+      "Výstup",
+    ]);
   });
 
   it("a done delivery run with a PR output links the PR exactly once", () => {
@@ -301,5 +345,7 @@ describe("RunDetail", () => {
   it("a loop run renders the loop panel in LIVE", () => {
     render(<RunDetail run={{ ...workflowRun, kind: "loop", owner: "g1" }} />);
     expect(screen.getByTestId("loop-detail")).toBeInTheDocument();
+    // the loop panel has no tool log to fold, so no Focus-mode switch
+    expect(screen.queryByTestId(RunDetailTestId.FocusToggle)).not.toBeInTheDocument();
   });
 });
