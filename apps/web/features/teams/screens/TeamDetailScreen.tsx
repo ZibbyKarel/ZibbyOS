@@ -24,6 +24,7 @@ import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
 import { slug } from "../../../utils/slug";
 import { useCompaniesQuery } from "../../companies";
+import { EntityPickerSheet } from "../../entity/components/EntityPickerSheet";
 import { useEntityT } from "../../entity/useEntityT";
 import { useIntegrationsQuery } from "../../integrations";
 import { EntityConnections } from "../../integrations/components/EntityConnections";
@@ -70,6 +71,7 @@ export function TeamDetailScreen({ teamId }: TeamDetailScreenProps) {
   const teamsQ = useTeamsQuery();
 
   const [now] = useState(() => Date.now());
+  const [pickingProject, setPickingProject] = useState(false);
   const integrationsQ = useIntegrationsQuery();
   const { data: companies = [] } = useCompaniesQuery();
   const digestQ = useTeamKbDigestQuery(isNew ? undefined : id);
@@ -260,8 +262,22 @@ export function TeamDetailScreen({ teamId }: TeamDetailScreenProps) {
                 kind: "project" as const,
                 label: te("company.ribbon.projects", { count: memberProjects.length }),
                 icon: "grid" as const,
+                onSelect: memberProjects.length ? () => setPickingProject(true) : undefined,
               },
             ]}
+          />
+        )}
+
+        {!isNew && team && (
+          <EntityPickerSheet
+            items={memberProjects.map((p) => ({
+              id: p.id,
+              label: p.name,
+              href: `/projects/${p.id}`,
+            }))}
+            onClose={() => setPickingProject(false)}
+            open={pickingProject}
+            title={te("pickProject")}
           />
         )}
 

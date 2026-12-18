@@ -38,6 +38,7 @@ import { useRunsQuery } from "../../runs";
 import { useTeamsQuery } from "../../teams/queries";
 import { useIntegrationsQuery } from "../../integrations";
 import { ConnectWizardSheet } from "../../integrations/components/ConnectWizardSheet";
+import { EntityPickerSheet } from "../../entity/components/EntityPickerSheet";
 import { EntityConnections } from "../../integrations/components/EntityConnections";
 import { buildConnections } from "../../integrations/connectionsModel";
 import { accountHref } from "../../integrations/accountHref";
@@ -90,6 +91,7 @@ export function CompanyDetailScreen({ companyId }: CompanyDetailScreenProps) {
   const { runs } = useRunsQuery();
   const [now] = useState(() => Date.now());
   const [connecting, setConnecting] = useState(false);
+  const [picker, setPicker] = useState<"team" | "project" | null>(null);
   const createCompany = useCreateCompanyMutation();
   const updateCompany = useUpdateCompanyMutation();
   const deleteCompany = useDeleteCompanyMutation();
@@ -324,13 +326,33 @@ export function CompanyDetailScreen({ companyId }: CompanyDetailScreenProps) {
                   kind: "team",
                   label: te("company.ribbon.teams", { count: companyTeams.length }),
                   icon: "users",
+                  onSelect: companyTeams.length ? () => setPicker("team") : undefined,
                 },
                 {
                   kind: "project",
                   label: te("company.ribbon.projects", { count: memberProjects.length }),
                   icon: "grid",
+                  onSelect: memberProjects.length ? () => setPicker("project") : undefined,
                 },
               ]}
+            />
+            <EntityPickerSheet
+              items={
+                picker === "team"
+                  ? companyTeams.map((tm) => ({
+                      id: tm.id,
+                      label: tm.name,
+                      href: `/teams/${tm.id}`,
+                    }))
+                  : memberProjects.map((p) => ({
+                      id: p.id,
+                      label: p.name,
+                      href: `/projects/${p.id}`,
+                    }))
+              }
+              onClose={() => setPicker(null)}
+              open={picker !== null}
+              title={te(picker === "team" ? "pickTeam" : "pickProject")}
             />
 
             <Grid gap="250" sidebar="right">

@@ -5885,6 +5885,8 @@
       "contextPersonal": "Připojuji jeden z tvých osobních účtů.",
       "donePersonal": "Uloženo mezi tvé osobní účty."
     },
+    "pickTeam": "Vyber tým",
+    "pickProject": "Vyber projekt",
     "company": {
       "edit": "Upravit",
       "kind": "firma",

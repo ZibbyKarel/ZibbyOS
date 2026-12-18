@@ -169,4 +169,12 @@ describe("TeamDetailScreen (ZB-06)", () => {
       );
     });
   });
+
+  it("the projects ribbon pill opens a picker with the team's projects", async () => {
+    projects = [{ id: "p1", name: "Proj One", path: "~/p", teamId: "platform" }];
+    render(<TeamDetailScreen teamId="platform" />);
+    await userEvent.click(screen.getByRole("button", { name: /1 projekt$/ }));
+    expect(screen.getByText("Vyber projekt")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Proj One" })).toHaveAttribute("href", "/projects/p1");
+  });
 });
