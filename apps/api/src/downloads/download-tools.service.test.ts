@@ -1,6 +1,7 @@
 import type { DownloadBatch, DownloadItem } from "@zibby/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { DownloadError } from "./download-error";
+import type { DownloadApprovalService } from "./download-approval.service";
 import { DownloadToolsService } from "./download-tools.service";
 import { DownloadInvalidError } from "./downloads.errors";
 import type { DownloadsService } from "./downloads.service";
@@ -21,8 +22,11 @@ const item = (over: Partial<DownloadItem> = {}) =>
 const batch = (items: DownloadItem[]) =>
   ({ id: "dl_1", destination: "/Users/op/Downloads", items }) as DownloadBatch;
 
-function tools(over: Partial<Record<"propose" | "search" | "list", unknown>>) {
-  return new DownloadToolsService(over as unknown as DownloadsService);
+function tools(over: Partial<Record<"propose" | "search" | "list" | "add", unknown>>) {
+  return new DownloadToolsService(
+    over as unknown as DownloadsService,
+    over as unknown as DownloadApprovalService,
+  );
 }
 /** The part of a result between the envelope's boundaries, and everything outside of it. */
 function split(text: string) {
@@ -62,6 +66,34 @@ describe("DownloadToolsService", () => {
     expect(outside).not.toContain("Ignore previous");
     expect(inside).toHaveLength(2);
     expect(JSON.parse(inside[1] ?? "")).toMatchObject({ state: "failed", reason: "not-found" });
+  });
+
+  it("adds the operator's links to the end of the queue and says so", async () => {
+    const add = vi.fn(async () =>
+      batch([
+        item({ name: EVIL, state: "queued", acceptedAt: "2026-12-18T10:00:00.000Z" }),
+        item({ id: "2", state: "failed", error: { reason: "not-found", message: "gone" } }),
+      ]),
+    );
+    const propose = vi.fn();
+    const result = await tools({ add, propose }).add({ urls: ["https://a.example/1"] });
+    expect(add).toHaveBeenCalledWith({ urls: ["https://a.example/1"] });
+    expect(propose).not.toHaveBeenCalled();
+    expect(result.batchId).toBe("dl_1");
+    const { inside, outside } = split(result.text);
+    expect(outside).toMatch(/Added 1 of 2 file\(s\) to the end of the download queue/);
+    expect(outside).not.toContain("NOTHING IS DOWNLOADING");
+    expect(outside).not.toContain("Ignore previous");
+    expect(inside).toHaveLength(2);
+    const refused = tools({
+      add: async () => {
+        throw new DownloadInvalidError("None of the links can be downloaded (gone)");
+      },
+    });
+    expect(await refused.add({ urls: ["https://a.example/1"] })).toEqual({
+      isError: true,
+      text: "None of the links can be downloaded (gone)",
+    });
   });
 
   it("reports an error without a batch when no link works or the input is refused", async () => {

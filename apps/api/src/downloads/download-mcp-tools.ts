@@ -12,7 +12,16 @@ const reply = ({ text, isError }: DownloadToolResult) => ({
 export function registerDownloadTools(
   server: McpServer,
   tools: DownloadToolsService,
-  opts: { requestedBy?: string; onProposed?: (batchId: string) => void } = {},
+  opts: {
+    requestedBy?: string;
+    onProposed?: (batchId: string) => void;
+    /**
+     * The operator's own interactive chat turn: `propose_downloads` adds straight to the end of
+     * the queue. Only the chat server passes it, and only for an interactive turn token; the run
+     * server never does.
+     */
+    direct?: boolean;
+  } = {},
 ): void {
   server.registerTool(
     "search_downloads",
@@ -34,11 +43,15 @@ export function registerDownloadTools(
   server.registerTool(
     "propose_downloads",
     {
-      description:
-        `PROPOSE downloading files (1-${MAX_BATCH_ITEMS} links, e.g. from search_downloads). This ` +
-        "never downloads anything: the operator picks the files and the folder and approves; " +
-        "without a decision the proposal expires in 24 hours. Never claim that a download started " +
-        "because of this call. Returns the batch id and the result per file.",
+      description: opts.direct
+        ? `ADD files to the end of the download queue (1-${MAX_BATCH_ITEMS} links, e.g. from ` +
+          "search_downloads). This is the operator's own session: the files start downloading " +
+          "without an approval, in the order they were added. Returns the batch id and the result " +
+          "per file."
+        : `PROPOSE downloading files (1-${MAX_BATCH_ITEMS} links, e.g. from search_downloads). This ` +
+          "never downloads anything: the operator picks the files and the folder and approves; " +
+          "without a decision the proposal expires in 24 hours. Never claim that a download started " +
+          "because of this call. Returns the batch id and the result per file.",
       inputSchema: {
         items: CreateDownloadBatchSchema.shape.urls.describe("File page URLs."),
         title: CreateDownloadBatchSchema.shape.title.describe("Short name of the batch."),
@@ -48,10 +61,14 @@ export function registerDownloadTools(
       },
     },
     async ({ items, title, destination }) => {
-      const result = await tools.propose(
-        { urls: items, ...(title ? { title } : {}), ...(destination ? { destination } : {}) },
-        opts.requestedBy,
-      );
+      const input = {
+        urls: items,
+        ...(title ? { title } : {}),
+        ...(destination ? { destination } : {}),
+      };
+      const result = opts.direct
+        ? await tools.add(input)
+        : await tools.propose(input, opts.requestedBy);
       if (result.batchId) opts.onProposed?.(result.batchId);
       return reply(result);
     },

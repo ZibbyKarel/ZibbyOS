@@ -17,7 +17,8 @@ import { registerDownloadTools } from "../downloads/download-mcp-tools";
 import { DownloadToolsService } from "../downloads/download-tools.service";
 import { ChatFilesService } from "../files/chat-files.service";
 import { parsePrUrl } from "../git-host/git-host-url";
-import { ChatMcpAuthGuard, conversationIdFromUrl } from "./chat-mcp-auth.guard";
+import { ChatMcpAuthGuard, bearerOf, conversationIdFromUrl } from "./chat-mcp-auth.guard";
+import { ChatMcpAuthService } from "./chat-mcp-auth.service";
 import { ChatRunWatchService } from "./chat-run-watch.service";
 import { ChatSessionService } from "./chat-session.service";
 import { ChatToolResultRegistry } from "./chat-tool-result.registry";
@@ -129,6 +130,7 @@ export class ChatMcpController {
     private readonly runWatches: ChatRunWatchService,
     private readonly chatSession: ChatSessionService,
     private readonly downloads: DownloadToolsService,
+    private readonly mcpAuth: ChatMcpAuthService,
     @Optional() private readonly autonomy?: AutonomyService,
   ) {}
 
@@ -136,7 +138,8 @@ export class ChatMcpController {
   @UseGuards(ChatMcpAuthGuard)
   async handle(@Req() req: IncomingMessage, @Res() res: ServerResponse): Promise<void> {
     const conversationId = conversationIdFromUrl(req.url);
-    const server = this.buildServer(conversationId);
+    // Decided per request from the very token the guard accepted (no server is cached).
+    const server = this.buildServer(conversationId, this.mcpAuth.isInteractive(bearerOf(req)));
     // Stateless: no session id, single JSON response per request (simplest round-trip).
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
@@ -180,7 +183,7 @@ export class ChatMcpController {
   }
 
   /** Build a per-request MCP server with the chat tools registered, scoped to one conversation. */
-  private buildServer(conversationId: string): McpServer {
+  private buildServer(conversationId: string, interactive: boolean): McpServer {
     const server = new McpServer({ name: "zibby", version: "1.0.0" });
 
     server.registerTool(
@@ -834,6 +837,8 @@ export class ChatMcpController {
     );
 
     registerDownloadTools(server, this.downloads, {
+      // Only an operator's interactive turn adds directly; the boot token and remote turns propose.
+      direct: interactive,
       onProposed: (batchId) =>
         this.toolResults.pushWidget(conversationId, { kind: "downloads", batchId }),
     });

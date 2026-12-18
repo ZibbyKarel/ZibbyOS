@@ -212,11 +212,18 @@ interactive chat session (outside the autonomy contract) is the operator.
 
 `search_downloads {provider?, query}`, `propose_downloads {items, title?, destination?}` and `list_downloads` are the
 same on the chat server (`zibby`) and the run server (`zibby-run`, only with a verified run id). They search, propose
-and list; no tool starts, approves, resumes or cancels. File names are remote text, so they come back as one JSON row
+and list; no tool approves, resumes or cancels. One exception: in the operator's **interactive** chat turn
+`propose_downloads` (name kept, so prompts and skills keep working) is the operator's add
+(`DownloadToolsService.add` -> `DownloadApprovalService.add`): its description says it ADDS to the end of the queue,
+and it starts at once. The chat MCP route decides this per request from the bearer token the guard accepted:
+`ChatMcpAuthService.isInteractive` is true only for a turn token minted (or re-accepted after a restart, from the turn
+record's own `profile`) for an `interactive` turn. The boot token, a remote turn's token (operator channel, briefing,
+handoff) and an unknown or revoked token propose as before; the run server never adds. File names are remote text, so they come back as one JSON row
 per file inside the untrusted-data envelope. In the chat, `propose_downloads` also drops a `downloads` card
 (`{ kind: "downloads", batchId }`). The `downloads` router is on the self-API's deny list.
 
-**Limits on agent proposals** (`propose_downloads` of the chat and of runs; the operator's own `POST` is exempt). A
+**Limits on agent proposals** (`propose_downloads` of remote chat turns and of runs; the operator's own adds are
+exempt). A
 proposal costs up to 50 provider look-ups and an approval, so `DownloadsService.propose(…, agent)` refuses with a clear
 message: more than 5 undecided proposals per requester (a run id, or `chat`; `batch.requestedBy`), more than 20 over all
 requesters, the same set of links as one that is still pending, or more than 10 proposals per requester in 10 minutes.

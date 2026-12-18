@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { Injectable } from "@nestjs/common";
+import { type ChatTurnProfile, DEFAULT_TURN_PROFILE } from "./chat-turn-profile";
 
 /**
  * Per-boot shared secret for the in-process chat MCP endpoint (`POST /api/chat/mcp`).
@@ -21,23 +22,34 @@ export class ChatMcpAuthService {
    * turn, re-accepted after an API restart. The guard refuses a token for any other
    * conversation, so one turn can never drive another conversation's tools or gate.
    */
-  private readonly turnTokens = new Map<string, string>();
+  private readonly turnTokens = new Map<
+    string,
+    { conversationId: string; profile: ChatTurnProfile }
+  >();
 
   /** This boot's bearer token. Never handed to a spawned turn; every turn gets a bound token. */
   get bearerToken(): string {
     return this.token;
   }
 
-  /** Mint and register a per-turn token for `conversationId` (persisted on the turn record). */
-  mintTurnToken(conversationId: string): string {
+  /**
+   * Mint and register a per-turn token for `conversationId` (persisted on the turn record).
+   * `profile` defaults to `remote` (fail closed); only the operator's own composer turn passes
+   * `interactive`, which lets the token's tools act as the operator ({@link isInteractive}).
+   */
+  mintTurnToken(conversationId: string, profile: ChatTurnProfile = DEFAULT_TURN_PROFILE): string {
     const token = randomBytes(32).toString("hex");
-    this.turnTokens.set(token, conversationId);
+    this.turnTokens.set(token, { conversationId, profile });
     return token;
   }
 
-  /** Re-register a token read back from a turn record after a restart. */
-  acceptTurnToken(token: string, conversationId: string): void {
-    this.turnTokens.set(token, conversationId);
+  /** Re-register a token read back from a turn record after a restart, with its turn's profile. */
+  acceptTurnToken(
+    token: string,
+    conversationId: string,
+    profile: ChatTurnProfile = DEFAULT_TURN_PROFILE,
+  ): void {
+    this.turnTokens.set(token, { conversationId, profile });
   }
 
   revokeTurnToken(token: string): void {
@@ -49,14 +61,30 @@ export class ChatMcpAuthService {
    * boot token (no binding), `undefined` for an invalid token. Constant-time, length-checked.
    */
   conversationFor(token: string): string | null | undefined {
+    const turn = this.turnFor(token);
+    if (turn) return turn.conversationId;
+    return this.same(token, this.token) ? null : undefined;
+  }
+
+  /**
+   * Whether `token` belongs to an operator's interactive chat turn: its tools act as the operator
+   * (e.g. `propose_downloads` adds to the queue directly). The boot token, a remote turn's token,
+   * a revoked or unknown token are all `false`. Constant-time, length-checked.
+   */
+  isInteractive(token: string): boolean {
+    return this.turnFor(token)?.profile === "interactive";
+  }
+
+  private turnFor(token: string): { conversationId: string; profile: ChatTurnProfile } | undefined {
+    let found: { conversationId: string; profile: ChatTurnProfile } | undefined;
+    for (const [t, turn] of this.turnTokens) if (this.same(token, t)) found = turn;
+    return found;
+  }
+
+  private same(token: string, candidate: string): boolean {
     const provided = Buffer.from(token, "utf8");
-    const same = (c: string): boolean => {
-      const expected = Buffer.from(c, "utf8");
-      return provided.length === expected.length && timingSafeEqual(provided, expected);
-    };
-    let bound: string | null | undefined = same(this.token) ? null : undefined;
-    for (const [t, conversationId] of this.turnTokens) if (same(t)) bound = conversationId;
-    return bound;
+    const expected = Buffer.from(candidate, "utf8");
+    return provided.length === expected.length && timingSafeEqual(provided, expected);
   }
 
   /** The boot token OR a registered turn token (constant-time, length-checked). */

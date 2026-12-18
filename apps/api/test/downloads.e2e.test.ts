@@ -257,6 +257,46 @@ describe("Downloads API (e2e)", () => {
     await run.close();
   });
 
+  it("a chat tool adds straight to the queue only for an interactive turn token", async () => {
+    const auth = app.get(ChatMcpAuthService, { strict: false });
+    const { port } = app.getHttpServer().address() as AddressInfo;
+    const turn = async (token: string) => {
+      const client = new Client({ name: "downloads-e2e-turn", version: "1.0.0" });
+      await client.connect(
+        new StreamableHTTPClientTransport(
+          new URL(`http://127.0.0.1:${port}/api/chat/mcp?conversationId=conv-e2e`),
+          { requestInit: { headers: { Authorization: `Bearer ${token}` } } },
+        ),
+      );
+      return client;
+    };
+    const interactiveToken = auth.mintTurnToken("conv-e2e", "interactive");
+    const remoteToken = auth.mintTurnToken("conv-e2e", "remote");
+    const interactive = await turn(interactiveToken);
+    const remote = await turn(remoteToken);
+    const added = await call(interactive, "propose_downloads", { items: [fake.add("it1")] });
+    expect(added.isError).toBe(false);
+    expect(added.text).toContain("to the end of the download queue");
+    expect(added.text).not.toContain("NOTHING IS DOWNLOADING");
+    const addedId = /batch (dl_[\w]+)/.exec(added.text)?.[1] ?? "";
+    expect((await read(addedId)).items[0]?.acceptedAt).not.toBeNull();
+    expect((await approvalOf(await read(addedId))).status).toBe("approved");
+    await untilState(addedId, "done");
+
+    const proposed = await call(remote, "propose_downloads", { items: [fake.add("rt1")] });
+    expect(proposed.text).toContain("NOTHING IS DOWNLOADING");
+    const proposedId = /batch (dl_[\w]+)/.exec(proposed.text)?.[1] ?? "";
+    expect((await read(proposedId)).items).toMatchObject([{ state: "proposed", acceptedAt: null }]);
+    expect((await approvalOf(await read(proposedId))).status).toBe("pending");
+    await post(`/downloads/batches/${proposedId}/cancel`).expect(200);
+    await interactive.close();
+    await remote.close();
+    // A revoked interactive token is no token at all.
+    auth.revokeTurnToken(interactiveToken);
+    expect(auth.isInteractive(interactiveToken)).toBe(false);
+    auth.revokeTurnToken(remoteToken);
+  });
+
   it("offers no download tools without a verified run id", async () => {
     const client = await mcp("unsigned-run");
     const { tools } = await client.listTools();
