@@ -33,7 +33,7 @@ export function AddLinksDialog({ open, onClose, onAdded }: AddLinksDialogProps) 
   const tApprovals = useTranslations("approvals");
   const add = useAddCollectorLinksMutation();
   const [text, setText] = useState("");
-  const [nothingAdded, setNothingAdded] = useState(false);
+  const [nothingAdded, setNothingAdded] = useState<"nothingAdded" | "full" | false>(false);
 
   const urls = parseLinks(text);
   const tooMany = urls.length > MAX_CLIPBOARD_LINKS_PER_PASTE;
@@ -43,7 +43,7 @@ export function AddLinksDialog({ open, onClose, onAdded }: AddLinksDialogProps) 
     : notLinks
       ? t("notLinks")
       : nothingAdded
-        ? t("nothingAdded")
+        ? t(nothingAdded)
         : add.isError
           ? isOperatorTokenError(add.error)
             ? tApprovals("operatorTokenMissing")
@@ -66,7 +66,7 @@ export function AddLinksDialog({ open, onClose, onAdded }: AddLinksDialogProps) 
           if (res.status === 200 && res.body.added > 0) {
             close();
             onAdded();
-          } else setNothingAdded(true);
+          } else setNothingAdded(res.status === 200 && res.body.full > 0 ? "full" : "nothingAdded");
         },
       },
     );

@@ -6563,6 +6563,7 @@
       "cancel": "Zrušit",
       "tooMany": "Najednou jde nejvýš {max} odkazů.",
       "notLinks": "Některý řádek není odkaz (musí začínat http:// nebo https://).",
+      "full": "Sběrač je plný: nejdřív některé odkazy přidej ke stažení nebo odeber.",
       "nothingAdded": "Nic nepřibylo: žádný odkaz nepatří podporované službě, nebo už všechny jsou ve sběrači či se stahují.",
       "failed": "Odkazy se nepodařilo přidat.",
       "notPrimary": "Stahování spravuje jiná, hlavní instance ZibbyOS."

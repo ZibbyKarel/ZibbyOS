@@ -260,6 +260,15 @@ describe("DownloadsScreen", () => {
     expect(screen.getByTestId(Links.Problem)).toHaveTextContent("Nic nepřibylo");
   });
 
+  it("says the collector is full when that is why nothing was added", async () => {
+    api.addResult = { added: 0, duplicate: 0, unsupported: 0, full: 1 };
+    render(<DownloadsScreen />);
+    await userEvent.click(screen.getByTestId(Page.Add));
+    await userEvent.type(screen.getByTestId(Links.Links), "https://webshare.cz/a");
+    await userEvent.click(screen.getByTestId(Links.Submit));
+    expect(screen.getByTestId(Links.Problem)).toHaveTextContent("Sběrač je plný");
+  });
+
   it("refuses text that is not a link", async () => {
     render(<DownloadsScreen />);
     await userEvent.click(screen.getByTestId(Page.Add));

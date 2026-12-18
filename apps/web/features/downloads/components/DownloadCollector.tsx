@@ -72,7 +72,7 @@ interface Dragged {
 }
 
 /**
- * The proposals for adding `selected` (in displayed order): one per effective destination (the link's own, else
+ * The batches for adding `selected` (in displayed order): one per effective destination (the link's own, else
  * its package's) and package, so what each row shows is where it goes. `folder` (the toolbar field) applies only
  * to links without an effective destination; empty leaves them to the default folder.
  */
@@ -280,13 +280,18 @@ export function DownloadCollector() {
     dragged.current = null;
     return source;
   };
-  const firstOf = (packageId: string) => entries.find((e) => e.packageId === packageId)?.id;
+  /** The package's first link that is not itself being dragged (the spot a block lands before). */
+  const firstOf = (packageId: string, moving: readonly string[] = []) =>
+    entries.find((e) => e.packageId === packageId && !moving.includes(e.id))?.id;
   const dropOnEntry = (e: DragEvent, target: CollectorEntry) => {
     const source = take(e);
     if (!source) return;
     if (source.whole.size > 0) {
       // Packages never nest: a block lands before the package the target sits in.
-      return dropBlocks(source, target.packageId ? firstOf(target.packageId) : target.id);
+      return dropBlocks(
+        source,
+        target.packageId ? firstOf(target.packageId, source.ids) : target.id,
+      );
     }
     const order = dropBefore(entries, source.ids, target.id);
     if (!order) return;
@@ -304,7 +309,7 @@ export function DownloadCollector() {
   const dropOnPackage = (e: DragEvent, pkg: Package) => {
     const source = take(e);
     if (!source) return;
-    if (source.whole.size > 0) return dropBlocks(source, firstOf(pkg.id));
+    if (source.whole.size > 0) return dropBlocks(source, firstOf(pkg.id, source.ids));
     if (source.ids.every((id) => byId.get(id)?.packageId === pkg.id)) return;
     setFailure(null);
     move.mutate(

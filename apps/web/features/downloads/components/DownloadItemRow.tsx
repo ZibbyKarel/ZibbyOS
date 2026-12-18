@@ -9,7 +9,6 @@ import {
   Container,
   Icon,
   type IconName,
-  Pressable,
   Progress,
   Stack,
   Tag,
@@ -219,14 +218,19 @@ export function DownloadItemRow({
         }
         link={
           openPath ? (
-            <Pressable
+            // A local file has no URL: the link only carries the click (6.6), so it truncates like the others.
+            <TextLink
+              truncate
+              aria-label={named(t("row.openFile"))}
               data-testid={DownloadItemRowTestId.OpenFile}
-              onClick={() => reveal(openPath)}
-              title={t("row.openFile")}
-              underline="hover"
+              href="#"
+              onClick={(e) => {
+                e.preventDefault();
+                reveal(openPath);
+              }}
             >
-              {name}
-            </Pressable>
+              {item.name}
+            </TextLink>
           ) : WEB_LINK.test(item.url) ? (
             <TextLink truncate href={item.url} rel="noreferrer" target="_blank">
               {item.name}
