@@ -68,6 +68,9 @@ export const MAX_PLAN_FAILURES = 3;
 /** A planner run longer than this counts as a failure (a hung run would stall every goal). */
 export const PLAN_TIMEOUT_MS = 10 * 60 * 1000;
 
+/** Tail of a failed-verification park: the instance is not re-planned this cycle. */
+const NO_REPLAN = " Cíl tento cyklus znovu neplánuji.";
+
 const HOUR_MS = 60 * 60 * 1000;
 const NO_PROJECT = "_";
 
@@ -706,9 +709,10 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
 
   /**
    * A planner `done` on a goal with a `predicate` is only believed after the independent
-   * verifier agrees. On a fail (or a verifier error) the `done` becomes a report and the
-   * instance stays open; the unchanged facts keep the fingerprint, so it is not re-planned
-   * in a loop. Goals without a predicate, or without a verifier, keep the trusted `done`.
+   * verifier agrees, and the verifier runs at most once per cycle (`verifiedAt`, reset on
+   * rollover). A fail, a verifier error, or a second `done` in the same cycle parks the
+   * instance `failed` and drops the plan's actions: no re-plan, no new tasks this cycle.
+   * Goals without a predicate, or without a verifier, keep the trusted `done`.
    */
   private async verifyDone(
     goal: Goal,
@@ -721,6 +725,19 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     if (!this.verifier || !predicate || !plan.actions.some((a) => a.type === "done")) {
       return plan.actions;
     }
+    if (ctx.instance.verifiedAt) {
+      // A resumed instance keeps its park text (the last verdict) until a plan goes through.
+      const last = ctx.instance.summary;
+      parkInstance(
+        ctx,
+        "failed",
+        last?.startsWith("Ověření selhalo:")
+          ? last
+          : `Ověření selhalo: cíl byl v tomto cyklu už ověřen (${ctx.instance.verifiedAt}).${NO_REPLAN}`,
+      );
+      return [];
+    }
+    ctx.instance.verifiedAt = ctx.now.toISOString();
     const abort = new AbortController();
     let evidence: string;
     let passes = false;
@@ -744,10 +761,8 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
       evidence = `verifier failed: ${errorText(error)}`;
     }
     if (passes) return plan.actions;
-    ctx.timeline("note", `Verification of done failed: ${evidence}`);
-    return plan.actions.map((a) =>
-      a.type === "done" ? { type: "report" as const, text: `Ověření selhalo: ${evidence}` } : a,
-    );
+    parkInstance(ctx, "failed", `Ověření selhalo: ${evidence}.${NO_REPLAN}`);
+    return [];
   }
 
   /** The effective `autoDecideGoals` at the instance's place; anything unresolvable is manual. */

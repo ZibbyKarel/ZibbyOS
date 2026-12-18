@@ -70,6 +70,11 @@ export const GoalInstanceSchema = z.object({
    * recorded past it (absent = no budget grace, the budget park applies).
    */
   resumedRuns: z.number().int().min(0).optional(),
+  /**
+   * When this cycle's `done` verification ran (at most once per cycle; reset on rollover).
+   * Absent = not verified yet this cycle.
+   */
+  verifiedAt: IsoDateTimeSchema.optional(),
   /** This cycle's feasibility line (from its first plan); absent = the next plan is the first. */
   feasibility: z.string().optional(),
   /** The planner's explicit step list toward the outcome (absent = the goal has no steps). */

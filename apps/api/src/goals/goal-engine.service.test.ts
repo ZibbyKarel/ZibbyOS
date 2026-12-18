@@ -1866,20 +1866,80 @@ describe("GoalEngineService", () => {
       expect((await state()).instances._?.status).toBe("done");
     });
 
-    it("keeps the instance open and reports when the verifier fails or errors", async () => {
+    it("stamps verifiedAt when the verification passes", async () => {
+      await create({ predicate: "The book is published." });
+      done();
+      await engine.tick(NOW);
+      expect((await state()).instances._?.verifiedAt).toBe(NOW.toISOString());
+    });
+
+    it("parks the instance failed when the verifier fails, and does not re-plan", async () => {
       await create({ predicate: "The book is published." });
       done();
       verifier.verify.mockResolvedValue([
         { id: "predicate", passes: false, evidence: "chybí odkaz" },
       ]);
       await engine.tick(NOW);
-      expect((await state()).instances._?.status).not.toBe("done");
-      expect(recorded("goal-acted").map((e) => e.summary)).toContainEqual(
-        expect.stringContaining("Ověření selhalo: chybí odkaz"),
-      );
-      verifier.verify.mockRejectedValue(new Error("boom"));
+      const inst = (await state()).instances._;
+      expect(inst?.status).toBe("parked");
+      expect(inst?.parkedReason).toBe("failed");
+      expect(inst?.summary).toBe("Ověření selhalo: chybí odkaz. Cíl tento cyklus znovu neplánuji.");
+      expect(inst?.verifiedAt).toBe(NOW.toISOString());
+      expect(verifier.verify).toHaveBeenCalledTimes(1);
+      const plans = planner.plan.mock.calls.length;
       await engine.tick(new Date(NOW.getTime() + 3_600_000));
-      expect((await state()).instances._?.status).not.toBe("done");
+      expect(planner.plan).toHaveBeenCalledTimes(plans);
+      expect(verifier.verify).toHaveBeenCalledTimes(1);
+    });
+
+    it("parks the instance failed when the verifier throws", async () => {
+      await create({ predicate: "The book is published." });
+      done();
+      verifier.verify.mockRejectedValue(new Error("boom"));
+      await engine.tick(NOW);
+      const inst = (await state()).instances._;
+      expect(inst?.status).toBe("parked");
+      expect(inst?.parkedReason).toBe("failed");
+      expect(inst?.summary).toContain("boom");
+      expect(inst?.summary).toMatch(/^Ověření selhalo: .*Cíl tento cyklus znovu neplánuji\.$/);
+    });
+
+    it("never verifies twice in a cycle: a resumed instance's next done parks without the verifier", async () => {
+      await create({ predicate: "The book is published." });
+      done();
+      verifier.verify.mockResolvedValue([
+        { id: "predicate", passes: false, evidence: "chybí odkaz" },
+      ]);
+      await engine.tick(NOW);
+      await store.resume("g", "_", NOW.toISOString());
+      await engine.tick(new Date(NOW.getTime() + 3_600_000));
+      expect(verifier.verify).toHaveBeenCalledTimes(1);
+      const inst = (await state()).instances._;
+      expect(inst?.status).toBe("parked");
+      expect(inst?.parkedReason).toBe("failed");
+      expect(inst?.summary).toBe("Ověření selhalo: chybí odkaz. Cíl tento cyklus znovu neplánuji.");
+    });
+
+    it("verifies again in the next cycle", async () => {
+      await create({ predicate: "The book is published.", cadence: { every: "day", hour: 9 } });
+      await store.write({
+        goalId: "g",
+        cycle: { index: 0, startedAt: "2026-11-26T07:00:00.000Z" },
+        instances: {
+          _: {
+            status: "parked",
+            parkedReason: "failed",
+            taskIds: [],
+            verifiedAt: "2026-11-26T07:30:00.000Z",
+          },
+        },
+        decisionsThisMonth: { month: "2026-11", count: 0 },
+        nudges: {},
+      });
+      done();
+      await engine.tick(new Date("2026-11-26T08:05:00.000Z"));
+      expect(verifier.verify).toHaveBeenCalledTimes(1);
+      expect((await state()).instances._?.status).toBe("done");
     });
 
     it("trusts done when the goal has no predicate", async () => {
