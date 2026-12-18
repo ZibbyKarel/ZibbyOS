@@ -69,6 +69,8 @@ export enum RunDetailTestId {
   PhoneActionBar = "run-detail-phone-action-bar",
   /** The LIVE tab's positioning frame: the Focus-mode switch (and overlays) sit inside it. */
   LiveViewport = "run-detail-live-viewport",
+  /** Sticky top holder of the Focus-mode switch, inside `LiveViewport`. */
+  FocusBar = "run-detail-focus-bar",
   FocusToggle = "run-detail-focus-toggle",
 }
 
@@ -467,18 +469,31 @@ export function RunDetail({
           <Container data-testid={RunDetailTestId.LiveViewport} position="relative">
             {/* a loop run's live tab is the loop panel, which has no tool log to fold */}
             {run.kind !== "loop" && (
-              <Container position="absolute" right="0" top="0" zIndex={1}>
-                <Row align="center" gap="75">
-                  <Typography as="span" type="labelSm">
-                    {tLive("focusMode")}
-                  </Typography>
-                  <Toggle
-                    checked={logMode === "focus"}
-                    data-testid={RunDetailTestId.FocusToggle}
-                    label={tLive("focusMode")}
-                    onChange={(on) => setLogMode(on ? "focus" : "full")}
-                    size="sm"
-                  />
+              // In flow, so it reserves its own slim row above the first item (no overlap); sticky,
+              // so it stays at the visible top-right of the scrolling body. Clicks pass through
+              // the empty part of the row to the feed underneath.
+              <Container
+                data-testid={RunDetailTestId.FocusBar}
+                pointerEvents="none"
+                position="sticky"
+                top="0"
+                zIndex={1}
+              >
+                <Row align="center" justify="end">
+                  <Container pointerEvents="auto">
+                    <Row align="center" gap="75">
+                      <Typography as="span" type="labelSm">
+                        {tLive("focusMode")}
+                      </Typography>
+                      <Toggle
+                        checked={logMode === "focus"}
+                        data-testid={RunDetailTestId.FocusToggle}
+                        label={tLive("focusMode")}
+                        onChange={(on) => setLogMode(on ? "focus" : "full")}
+                        size="sm"
+                      />
+                    </Row>
+                  </Container>
                 </Row>
               </Container>
             )}

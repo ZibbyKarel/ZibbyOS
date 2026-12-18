@@ -166,6 +166,10 @@ describe("RunDetail", () => {
     expect(toggle).toHaveAccessibleName("Focus mode");
     expect(toggle).toHaveAttribute("aria-checked", "true");
     expect(screen.getByTestId(RunDetailTestId.LiveViewport)).toContainElement(toggle);
+    // sticky: stays at the visible top of the scrolling body; in flow, so it never covers the feed
+    const bar = screen.getByTestId(RunDetailTestId.FocusBar);
+    expect(bar).toContainElement(toggle);
+    expect(bar).toHaveStyle({ position: "sticky" });
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-checked", "false");
     expect(localStorage.getItem(LOG_MODE_STORAGE_KEY)).toBe("full");
