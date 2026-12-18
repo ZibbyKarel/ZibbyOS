@@ -396,7 +396,9 @@ describe("Tasks API (e2e)", () => {
         return found?.outcome ? found : null;
       });
       expect(task.outcome.status).toBe("error");
-      expect(task.outcome.summary).toContain("Simulated failure");
+      // The excerpt is the first line of the engine-written summary.md (docs/api/tasks.md#outcome):
+      // the failure header, ahead of the fixture's last log line.
+      expect(task.outcome.summary).toBe("Failed: the run ended with an error.");
     } finally {
       delete process.env.FAKE_CLAUDE_FAIL;
     }

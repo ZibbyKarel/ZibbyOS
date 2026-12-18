@@ -251,8 +251,13 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
     const out = path.join(cwd, "output");
     const st = await fs.lstat(out).catch(() => null);
     if (st) return st.isDirectory() ? out : null;
-    if (create) await fs.mkdir(out);
-    return out;
+    if (!create) return out;
+    // The terminal hook and the task outcome both compose the summary at once: losing the
+    // mkdir race is fine, as long as what won is a real dir.
+    await fs.mkdir(out).catch((e: NodeJS.ErrnoException) => {
+      if (e.code !== "EEXIST") throw e;
+    });
+    return (await fs.lstat(out)).isDirectory() ? out : null;
   }
 
   /** The run from memory, else from the on-disk history (runs past retention / an API restart). */

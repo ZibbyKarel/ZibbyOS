@@ -508,6 +508,8 @@ unreadable); a workflow's final phase gets the same text. When the run reaches a
 as a workflow run's, served by `GET /api/tasks/runs/:id/artifacts/summary.md` for agent runs). `outcome:` is set only
 when it is a fact: `needs-decision` for a blocked run, `failed` for error/interrupted, otherwise omitted. A missing prose
 file falls back to the blocked/failure reason plus the final assistant message from the log (tool, gate and status lines dropped).
+The terminal hook and the task outcome call it at the same moment; it is safe to run concurrently (a lost `output/`
+mkdir race is fine as long as the winner is a real directory).
 
 ## The approval hook (`claude-approval-hook.mjs`)
 

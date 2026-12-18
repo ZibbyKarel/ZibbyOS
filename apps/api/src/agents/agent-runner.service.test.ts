@@ -134,7 +134,12 @@ describe("AgentRunnerService run summary", () => {
       get: () => rec,
       readLog: async () => ({ content: log }),
     };
-    const md = await runner.ensureSummary("a_1");
+    // The terminal hook and the task outcome compose at once: both get the summary.
+    const [md, raced] = await Promise.all([
+      runner.ensureSummary("a_1"),
+      runner.ensureSummary("a_1"),
+    ]);
+    expect(raced).toBe(md);
     expect(md).toContain("outcome: needs-decision");
     expect(md).toContain("**Blocked:** no access");
     await fs.writeFile(join(cwd, "run-summary.md"), "Own prose.");
