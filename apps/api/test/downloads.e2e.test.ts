@@ -157,6 +157,25 @@ describe("Downloads API (e2e)", () => {
     ).expect(200);
     expect((pending.body as Approval[]).filter((a) => a.runId === batch.id)).toEqual([]);
     await untilState(batch.id, "done");
+    // A dead link gets its own activity entry, so its row can link to it.
+    const mixed = (
+      await post("/downloads/batches", {
+        urls: ["https://webshare.cz/file/goneE2e/", fake.add("op2")],
+      }).expect(201)
+    ).body as DownloadBatch;
+    await vi.waitFor(
+      async () => {
+        const feed = await request(app.getHttpServer()).get("/api/activity").expect(200);
+        expect(feed.body).toContainEqual(
+          expect.objectContaining({
+            kind: "download-batch",
+            summaryKey: "downloads.itemFailed",
+            refs: expect.objectContaining({ runRef: mixed.id, itemId: "1", status: "failed" }),
+          }),
+        );
+      },
+      { timeout: 5_000, interval: 50 },
+    );
   });
 
   it("propose -> approve a subset into another folder -> done", async () => {

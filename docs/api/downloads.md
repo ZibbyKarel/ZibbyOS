@@ -223,7 +223,11 @@ and list; no tool approves, resumes or cancels. One exception: in the operator's
 and it starts at once. The chat MCP route decides this per request from the bearer token the guard accepted:
 `ChatMcpAuthService.isInteractive` is true only for a turn token minted (or re-accepted after a restart, from the turn
 record's own `profile`) for an `interactive` turn. The boot token, a remote turn's token (operator channel, briefing,
-handoff) and an unknown or revoked token propose as before; the run server never adds. File names are remote text, so they come back as one JSON row
+handoff) and an unknown or revoked token propose as before; the run server never adds. The interactive token lives in the
+turn record and the turn's `--mcp-config` file, both under the chat dir (`storedSecretDirs()`: the sandbox denies
+agents reading and writing it), so a remote turn or a run can neither read a live interactive token nor plant a turn
+record with `profile: "interactive"` for the next boot. Not covered: without the sandbox (non-macOS or
+`ZIBBY_AGENT_SANDBOX=0`) a process of the same OS user can read those files, like the instance token. File names are remote text, so they come back as one JSON row
 per file inside the untrusted-data envelope. In the chat, `propose_downloads` also drops a `downloads` card
 (`{ kind: "downloads", batchId }`). The `downloads` router is on the self-API's deny list.
 

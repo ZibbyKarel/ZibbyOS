@@ -33,9 +33,10 @@ sentence has placeholders, `summaryParams` (strings and numbers only). The web (
 feeds and the activity log) looks the code up in the `activitySummary` catalog of `apps/web/i18n/messages/{cs,en}.json`
 and fills the placeholders; a missing code, a missing text or a failed format shows `summary` instead. So a new code
 needs the English sentence in `summary` and one entry per language in the catalog, nothing else. In use: the download
-approval (`downloads.started` with `count`, `downloads.startFailed` with `message`) and the end of a download batch
+start (`downloads.started` with `count`, `downloads.startFailed` with `message`) and the end of a download batch
 (`downloads.finished`, `downloads.cancelled`, `downloads.finishedCancelled`, `downloads.finishedOneFailed`,
-`downloads.finishedFailed`, `downloads.finishedMixed`; see `docs/api/downloads.md`).
+`downloads.finishedFailed`, `downloads.finishedMixed`) and one entry per problem file (`downloads.itemFailed`,
+`downloads.itemNeedsOperator` with `name`, `message`, `reason`; `refs.itemId` = the item); see `docs/api/downloads.md`.
 
 ### ActivityKind — closed enum
 

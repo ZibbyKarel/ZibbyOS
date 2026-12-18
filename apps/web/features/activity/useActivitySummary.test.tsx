@@ -36,7 +36,7 @@ describe("useActivitySummary", () => {
         summaryKey: "downloads.startFailed",
         summaryParams: { message: "boom" },
       }),
-    ).toBe("Schválené stahování se nepodařilo spustit: boom");
+    ).toBe("Stahování se nepodařilo spustit: boom");
   });
 
   it("translates how a download batch ended", () => {
