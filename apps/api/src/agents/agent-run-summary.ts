@@ -85,26 +85,50 @@ export function buildAgentRunSummary(
   return `${front}\n\n## Summary\n\n${cap(text)}\n`;
 }
 
-/** The prose under `## Summary` of a {@link buildAgentRunSummary} file (frontmatter dropped). */
+/** Placeholder bodies: an agent run's, and a workflow run's (with or without a handoff below). */
+const PLACEHOLDER_LINE = /^_No run summary was written[^_]*_$/;
+/** A line labelled as the ask (the run-summary skill's "Asked — what the task was"). */
+const ASK_LINE = /^(asked|zadání|úkol|task|request|požadavek)\s*[:—-]/i;
+
+/**
+ * The prose under `## Summary` (to the next `## ` heading or EOF) of an agent run summary or a
+ * workflow one (frontmatter, blockquote, facts table before it). Placeholder-only bodies are empty.
+ */
 export function summaryBody(md: string): string {
-  const body = md
-    .replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n/, "")
-    .replace(/^\s*## Summary\s*/, "")
-    .trim();
-  return body === NO_SUMMARY ? "" : body;
+  const body = /^## Summary[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(md)?.[1]?.trim() ?? "";
+  return PLACEHOLDER_LINE.test(body) ? "" : body;
 }
 
-/** A one-line excerpt for the task outcome: first meaningful line, markdown stripped, ≤ `max` chars. */
-export function summaryLine(md: string, max: number): string {
+const norm = (s: string): string =>
+  s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/**
+ * A one-line excerpt for the task outcome: first meaningful line, markdown stripped, ≤ `max`
+ * chars. Skips placeholder lines, ask-labelled lines and (given `echo`, the task text) lines
+ * repeating the task; `Blocked:` / `Failed:` leads are never skipped. If all are skipped, the
+ * first meaningful line wins.
+ */
+export function summaryLine(md: string, max: number, echo?: string): string {
+  const lines = summaryBody(md)
+    .split(/\r?\n/)
+    .map((l) =>
+      l
+        .replace(/^\s*(?:[-*]|#+|\d+\.)\s+/, "")
+        .replace(/`|\*\*|__/g, "")
+        .trim(),
+    )
+    .filter(Boolean);
+  const task = norm(echo ?? "").slice(0, 200);
+  const isEcho = (l: string): boolean => {
+    const a = norm(l);
+    return a.length >= 12 && task.length >= 12 && (task.startsWith(a) || a.startsWith(task));
+  };
   const first =
-    summaryBody(md)
-      .split(/\r?\n/)
-      .map((l) =>
-        l
-          .replace(/^\s*(?:[-*]|#+|\d+\.)\s+/, "")
-          .replace(/`|\*\*|__/g, "")
-          .trim(),
-      )
-      .find(Boolean) ?? "";
+    lines.find((l) => !PLACEHOLDER_LINE.test(l) && !ASK_LINE.test(l) && !isEcho(l)) ??
+    lines[0] ??
+    "";
   return first.length > max ? `${first.slice(0, max - 1)}…` : first;
 }

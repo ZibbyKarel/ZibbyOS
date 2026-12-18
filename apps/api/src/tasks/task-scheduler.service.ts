@@ -2238,7 +2238,7 @@ export class TaskSchedulerService
         if (existing.outcome || existing.status === "awaiting-output") return;
         // An interrupted run's last log line is just whatever it was doing when killed —
         // say why it stopped instead.
-        const agentSummary = await this.agentRunSummary(run.runId);
+        const agentSummary = await this.agentRunSummary(run.runId, existing.text);
         const summary =
           run.status === "interrupted"
             ? await this.interruptedRunSummary(run.runId)
@@ -2324,7 +2324,8 @@ export class TaskSchedulerService
                 0,
                 SUMMARY_MAX_CHARS,
               )
-            : `${run.stageRuns.length} stages, ${run.status}`)),
+            : (await this.workflowSummaryLine(run)) ||
+              `${run.stageRuns.length} stages, ${run.status}`)),
       finishedAt: new Date().toISOString(),
       ...(run.prOutput ? { pr: run.prOutput } : {}),
     };
@@ -2571,6 +2572,14 @@ export class TaskSchedulerService
     return after?.prAddressComments?.state === "failed" ? "fail" : "handled";
   }
 
+  /** One-line excerpt of the workflow run's engine-written summary.md; "" when absent. */
+  private async workflowSummaryLine(run: WorkflowRun): Promise<string> {
+    const file = await this.workflowRunner
+      .readArtifact(run.workflowRunId, "summary.md")
+      .catch(() => null);
+    return summaryLine(file?.content ?? "", SUMMARY_MAX_CHARS);
+  }
+
   private async writeLoopOutcome(taskId: string, run: LoopRun): Promise<void> {
     if (run.status !== "done" && run.status !== "failed") return;
     const verified = run.iterations.filter((i) => i.verifier.satisfied).length;
@@ -2658,13 +2667,16 @@ export class TaskSchedulerService
    * sinks) from the engine's `output/summary.md`. Falls back to the last log line only when
    * that file can't be produced.
    */
-  private async agentRunSummary(runId: string): Promise<{ line: string; full: string }> {
+  private async agentRunSummary(
+    runId: string,
+    echo: string,
+  ): Promise<{ line: string; full: string }> {
     const md = await Promise.resolve()
       .then(() => this.agentRunner.ensureSummary(runId))
       .catch(() => null);
     const full = md ? summaryBody(md) : "";
     // The placeholder body ("no run summary") counts as nothing: fall back to the last log line.
-    if (full) return { line: summaryLine(md ?? "", SUMMARY_MAX_CHARS), full };
+    if (full) return { line: summaryLine(md ?? "", SUMMARY_MAX_CHARS, echo), full };
     return { line: await this.lastLogLine(runId), full: "" };
   }
 
