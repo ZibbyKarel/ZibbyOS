@@ -324,6 +324,7 @@
     "close": "Zavřít",
     "cancel": "Zrušit",
     "loading": "Načítání…",
+    "loadingPage": "Načítám stránku",
     "loadErrorTitle": "Nepodařilo se načíst",
     "loadErrorDescription": "Spojení s API selhalo — tvoje data jsou v pořádku, jen je teď nevidím. Zkontroluj připojení a zkus to znovu.",
     "retry": "Zkusit znovu",

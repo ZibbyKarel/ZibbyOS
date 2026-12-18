@@ -324,6 +324,7 @@
     "close": "Close",
     "cancel": "Cancel",
     "loading": "Loading…",
+    "loadingPage": "Loading page",
     "loadErrorTitle": "Couldn't load",
     "loadErrorDescription": "The API connection failed — your data is fine, it's just not reachable right now. Check the connection and try again.",
     "retry": "Try again",

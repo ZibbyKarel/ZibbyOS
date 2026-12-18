@@ -1,7 +1,7 @@
 "use client";
 
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, Suspense, useState } from "react";
 import { useDesktopSwipeNavigation } from "../features/desktop/useDesktopSwipeNavigation";
 import { useSystemConfigQuery } from "../features/system";
 import { apiClient } from "../state/api";
@@ -10,6 +10,7 @@ import { RunEventsProvider } from "../features/runs/runEvents";
 import { InstanceAuthGate, relockOnInstanceTokenError } from "../features/instance-auth";
 import { BootSplash } from "../components/layout/BootSplash/BootSplash";
 import { BrandFavicon } from "../features/brand/BrandFavicon";
+import { RouteProgress } from "../components/RouteProgress/RouteProgress";
 import { Toaster } from "../components/Toaster/Toaster";
 import {
   emitMutationError,
@@ -69,6 +70,9 @@ export function Providers({ children }: { children: ReactNode }) {
               <BootSplash>{children}</BootSplash>
               <BrandFavicon />
               <Toaster />
+              <Suspense fallback={null}>
+                <RouteProgress />
+              </Suspense>
             </DensityAppearance>
           </RunEventsProvider>
         </InstanceAuthGate>
