@@ -30,6 +30,11 @@ export function focusLiveFeed(items: FeedItem[]): FocusedFeedItem[] {
       continue;
     }
     if (item.raw) {
+      // a running gate keeps a stub bubble so its live indicator stays
+      if (item.live) {
+        flush();
+        out.push({ ...item, blocks: [] });
+      }
       hide(item.phaseId, item, 1);
       continue;
     }

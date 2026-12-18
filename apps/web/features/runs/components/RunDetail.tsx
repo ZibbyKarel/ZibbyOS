@@ -11,7 +11,7 @@ import {
   Tab,
   TabList,
   Tabs,
-  Toggle,
+  ToggleField,
   Typography,
   ZibbyIconButton,
 } from "@zibby/design-system";
@@ -488,18 +488,14 @@ export function RunDetail({
               >
                 <Row align="center" justify="end">
                   <Container pointerEvents="auto">
-                    <Row align="center" gap="75">
-                      <Typography as="span" type="labelSm">
-                        {tLive("focusMode")}
-                      </Typography>
-                      <Toggle
-                        checked={logMode === "focus"}
-                        data-testid={RunDetailTestId.FocusToggle}
-                        label={tLive("focusMode")}
-                        onChange={(on) => setLogMode(on ? "focus" : "full")}
-                        size="sm"
-                      />
-                    </Row>
+                    <ToggleField
+                      checked={logMode === "focus"}
+                      data-testid={RunDetailTestId.FocusToggle}
+                      label={tLive("focusMode")}
+                      labelCase="normal"
+                      onChange={(on) => setLogMode(on ? "focus" : "full")}
+                      size="sm"
+                    />
                   </Container>
                 </Row>
               </Container>

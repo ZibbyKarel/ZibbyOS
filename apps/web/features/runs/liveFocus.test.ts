@@ -65,6 +65,21 @@ describe("focusLiveFeed", () => {
     expect(out[1]).toMatchObject({ kind: "hidden", count: 1 });
   });
 
+  it("keeps a live indicator for a running raw gate and hides its output", () => {
+    const gate = agent("gate", [tools("g1")], { raw: true, live: true });
+    expect(focusLiveFeed([gate])).toEqual([
+      agent("gate", [], { raw: true, live: true }),
+      { kind: "hidden", key: "h-gate", count: 1, items: [gate] },
+    ]);
+  });
+
+  it("a you item between two hidden runs splits them into two hidden entries", () => {
+    const out = focusLiveFeed([agent("a", [tools("t1")]), you, agent("b", [tools("t2")])]);
+    expect(out.map((i) => i.kind)).toEqual(["hidden", "you", "hidden"]);
+    expect(out[0]).toMatchObject({ key: "h-a", count: 1 });
+    expect(out[2]).toMatchObject({ key: "h-b", count: 1 });
+  });
+
   it("leaves you items and dividers untouched", () => {
     const divider: FeedItem = {
       kind: "divider",

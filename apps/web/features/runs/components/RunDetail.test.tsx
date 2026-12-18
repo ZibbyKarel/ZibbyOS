@@ -1,8 +1,8 @@
-import { fireEvent, renderWithProviders as render, screen } from "../../../test/render";
+import { fireEvent, renderWithProviders as render, screen, within } from "../../../test/render";
 import userEvent from "@testing-library/user-event";
 import { OPERATOR_QUESTION_ACTION } from "@zibby/contracts";
-import { MenuButtonTestId, TabsTestId } from "@zibby/design-system";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { FieldTestId, MenuButtonTestId, TabsTestId } from "@zibby/design-system";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardApproval } from "../../approvals/approval";
 import type { RunView } from "../run";
 import { LOG_MODE_STORAGE_KEY } from "../useLogMode";
@@ -117,7 +117,9 @@ const approval = {
   detail: "",
 } as unknown as DashboardApproval;
 
+afterEach(() => localStorage.removeItem(LOG_MODE_STORAGE_KEY));
 beforeEach(() => {
+  localStorage.removeItem(LOG_MODE_STORAGE_KEY);
   queueRef.current = [];
   remoteRef.current = false;
   phoneRef.current = false;
@@ -159,7 +161,6 @@ describe("RunDetail", () => {
   });
 
   it("the live tab has a Focus mode switch bound to the shared log mode", async () => {
-    localStorage.removeItem(LOG_MODE_STORAGE_KEY);
     render(<RunDetail run={workflowRun} />);
     const toggle = screen.getByTestId(RunDetailTestId.FocusToggle);
     expect(toggle).toHaveRole("switch");
@@ -173,9 +174,13 @@ describe("RunDetail", () => {
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-checked", "false");
     expect(localStorage.getItem(LOG_MODE_STORAGE_KEY)).toBe("full");
+    // the visible text is the switch's own label: clicking it toggles too
+    const label = within(bar).getByTestId(FieldTestId.Label);
+    expect(label).toHaveTextContent("Focus mode");
+    await userEvent.click(label);
+    expect(toggle).toHaveAttribute("aria-checked", "true");
     await userEvent.click(screen.getByTestId(`${TabsTestId.Tab}-input`));
     expect(screen.queryByTestId(RunDetailTestId.FocusToggle)).not.toBeInTheDocument();
-    localStorage.removeItem(LOG_MODE_STORAGE_KEY);
   });
 
   it("the live log shows a jump arrow once scrolled up; clicking it returns to the tail", async () => {
