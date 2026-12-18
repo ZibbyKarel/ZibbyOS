@@ -1656,6 +1656,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       pipeline.emitCreateTaskOk(leftover);
     }
 
+    pipeline.closeSubagents(!pipeline.result().sawResult || !!pipeline.result().error);
     const {
       text: accumulated,
       toolEvents,
@@ -1981,6 +1982,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         divider: { kind: "compact" },
       });
     }
+    const toolEvents = pipeline.closeSubagents(outcome !== "done");
     if (persist) {
       const model = ChatModelSchema.safeParse(record.modelTier);
       const assistant: ChatMessage = {
@@ -1992,7 +1994,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         ...(record.engine === "opencode"
           ? { engine: "opencode" as AiEngine, engineModel: record.engineModel }
           : {}),
-        ...(result.toolEvents.length > 0 ? { toolEvents: result.toolEvents } : {}),
+        ...(toolEvents.length > 0 ? { toolEvents } : {}),
         ...(result.subagentLogs.length > 0 ? { subagentLogs: result.subagentLogs } : {}),
         ...(result.usage ? { usage: result.usage } : {}),
       };

@@ -205,6 +205,20 @@ export class ChatTurnPipeline {
     if (started) this.pushTool({ ...started, status: failed ? "error" : "ok" });
   }
 
+  /**
+   * The turn is over: every Agent/Task call still `started` (a stopped/failed turn, or a
+   * background agent whose notification never came) is resolved — `ok` on a clean finish,
+   * `error` otherwise — so no persisted event stays "running" forever. Returns the tool events.
+   */
+  closeSubagents(failed: boolean): ChatToolEvent[] {
+    for (const [id, started] of this.subagentCalls) {
+      const current = this.toolEvents.find((e) => e.callId === id);
+      if (current?.status === "started")
+        this.pushTool({ ...started, status: failed ? "error" : "ok" });
+    }
+    return this.toolEvents;
+  }
+
   private pushSubagentEntry(parentCallId: string, entry: ChatSubagentEntry): void {
     this.subagentLogs = appendSubagentEntry(this.subagentLogs, parentCallId, entry);
     this.emit({ type: "subagent", parentCallId, entry });

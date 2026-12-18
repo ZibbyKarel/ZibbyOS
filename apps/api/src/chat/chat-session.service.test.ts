@@ -2148,8 +2148,31 @@ describe("durable turns", () => {
     await vi.waitFor(() => expect(types()).toContain("done"));
     const msgs = await asst("c-sub");
     expect(msgs[0]?.subagentLogs).toEqual([log]);
+    // never answered by a tool_result, the call is resolved when the turn settles cleanly
     expect(msgs[0]?.toolEvents).toEqual([
-      { name: "Agent", status: "started", callId: "toolu_A", summary: "dig" },
+      { name: "Agent", status: "ok", callId: "toolu_A", summary: "dig" },
+    ]);
+  });
+
+  it("todo-8: a turn that dies mid-subagent persists the still-running Agent call as error", async () => {
+    const svc = makeSession();
+    const agent = line({
+      type: "assistant",
+      parent_tool_use_id: null,
+      message: {
+        content: [
+          { type: "tool_use", id: "toolu_B", name: "Agent", input: { description: "dig" } },
+        ],
+      },
+    });
+    svc.onSpawn = (f) => writeFileSync(f, `${INIT}\n${agent}\n`);
+    await svc.runTurn("c-sub2", "t-sub2", "ahoj", NOW2, undefined, undefined, "interactive");
+    await vi.waitFor(() => expect(types()).toContain("tool"));
+    dead = true; // no result line: the process was lost
+    await vi.waitFor(() => expect(types()).toContain("error"));
+    const msgs = await asst("c-sub2");
+    expect(msgs[0]?.toolEvents).toEqual([
+      { name: "Agent", status: "error", callId: "toolu_B", summary: "dig" },
     ]);
   });
 

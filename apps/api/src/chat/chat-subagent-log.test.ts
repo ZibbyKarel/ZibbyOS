@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatSubagentLog } from "@zibby/contracts";
-import { appendSubagentEntry } from "./chat-subagent-log";
+import { SUBAGENT_TEXT_CAP, appendSubagentEntry } from "./chat-subagent-log";
 
 describe("appendSubagentEntry", () => {
   it("creates a log per parent call id, in arrival order, without mutating the input", () => {
@@ -58,5 +58,15 @@ describe("appendSubagentEntry", () => {
     ]);
     const under = appendSubagentEntry([], "b", { kind: "text", text: "x" }, 3);
     expect(under[0]?.truncated).toBeUndefined();
+  });
+  it("keeps only the tail of a merged text entry past the text cap and marks it truncated", () => {
+    let logs = appendSubagentEntry([], "a", { kind: "text", text: "x".repeat(SUBAGENT_TEXT_CAP) });
+    expect(logs[0]?.truncated).toBeUndefined();
+    logs = appendSubagentEntry(logs, "a", { kind: "text", text: "END" });
+    const entry = logs[0]?.entries[0];
+    expect(logs[0]?.entries).toHaveLength(1);
+    expect(entry?.kind === "text" && entry.text.length).toBe(SUBAGENT_TEXT_CAP);
+    expect(entry?.kind === "text" && entry.text.endsWith("x\n\nEND")).toBe(true);
+    expect(logs[0]?.truncated).toBe(true);
   });
 });

@@ -251,5 +251,18 @@ describe("ChatTurnPipeline", () => {
       );
       expect(failed.pipeline.result().toolEvents[0]?.status).toBe("error");
     });
+    it("closeSubagents resolves still-started calls: ok when clean, error when failed", () => {
+      const clean = make();
+      clean.pipeline.feedLine(agentUse("A", null, "a"));
+      clean.pipeline.feedLine(agentUse("B", null, "b"));
+      clean.pipeline.feedLine(result(null, "B", true));
+      expect(clean.pipeline.closeSubagents(false).map((e) => e.status)).toEqual(["ok", "error"]);
+      const failed = make();
+      failed.pipeline.feedLine(agentUse("A", null, "a"));
+      expect(failed.pipeline.closeSubagents(true)).toEqual([
+        { name: "Agent", status: "error", callId: "A", summary: "a" },
+      ]);
+      expect(failed.events.at(-1)).toMatchObject({ type: "tool", tool: { status: "error" } });
+    });
   });
 });
