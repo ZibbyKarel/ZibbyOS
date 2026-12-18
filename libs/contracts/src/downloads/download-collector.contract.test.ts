@@ -34,6 +34,20 @@ describe("download collector contract", () => {
     expect(CollectorEntrySchema.safeParse({ ...entry, source: "agent" }).success).toBe(false);
   });
 
+  it("the new entry fields are optional, so a stored entry from before still parses", () => {
+    const old = {
+      id: "lk_1",
+      url: "https://webshare.cz/file/abc/x",
+      providerId: "webshare",
+      capturedAt: "2026-12-17T10:00:00.000Z",
+      source: "clipboard",
+    };
+    expect(CollectorEntrySchema.parse(old)).toEqual(old);
+    const full = { ...old, destination: "~/Movies", packageId: "pk_1", available: null };
+    expect(CollectorEntrySchema.parse(full)).toEqual(full);
+    expect(CollectorEntrySchema.safeParse({ ...old, destination: "relative" }).success).toBe(false);
+  });
+
   it("bounds what one paste and one batch may carry", () => {
     const { body } = downloadCollectorContract.addClipboardLinks;
     const urls = (n: number) =>

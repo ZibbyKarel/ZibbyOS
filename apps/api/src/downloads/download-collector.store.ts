@@ -1,7 +1,12 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { type CollectorEntry, CollectorEntrySchema } from "@zibby/contracts";
+import {
+  type CollectorEntry,
+  CollectorEntrySchema,
+  type CollectorPackage,
+  CollectorPackageSchema,
+} from "@zibby/contracts";
 import { z } from "zod";
 import {
   ensureDir,
@@ -15,11 +20,16 @@ import {
 export const DOWNLOAD_COLLECTOR_DIR = Symbol("DOWNLOAD_COLLECTOR_DIR");
 
 const FILE = "collector.json";
-const CollectorFileSchema = z.object({ entries: z.array(z.unknown()) });
+const CollectorFileSchema = z.object({
+  entries: z.array(z.unknown()),
+  /** Absent in files written before packages existed. */
+  packages: z.array(z.unknown()).optional(),
+});
 
 /** One file's content: the valid entries, and whether anything in it was not valid. */
 interface Loaded {
   entries: CollectorEntry[];
+  packages: CollectorPackage[];
   /** `unparsable` = not the expected shape at all; `partial` = some entries were dropped. */
   damage: "none" | "unparsable" | "partial";
 }
@@ -43,7 +53,16 @@ export class DownloadCollectorStore {
     return (await this.load()).entries;
   }
 
-  async write(entries: readonly CollectorEntry[]): Promise<void> {
+  /** Entries and packages together (same damage rules as {@link read}). */
+  async readState(): Promise<{ entries: CollectorEntry[]; packages: CollectorPackage[] }> {
+    const { entries, packages } = await this.load();
+    return { entries, packages };
+  }
+
+  async write(
+    entries: readonly CollectorEntry[],
+    packages: readonly CollectorPackage[] = [],
+  ): Promise<void> {
     await withPathLock(this.file, async () => {
       await ensureDir(this.dir);
       // Re-read under the lock: a file we cannot read is never overwritten, and a damaged one is kept aside.
@@ -54,7 +73,7 @@ export class DownloadCollectorStore {
         else await fs.copyFile(this.file, aside);
         this.logger.warn(`Kept the damaged ${FILE} as ${path.basename(aside)}`);
       }
-      await writeFileAtomic(this.file, `${JSON.stringify({ entries }, null, 2)}\n`);
+      await writeFileAtomic(this.file, `${JSON.stringify({ entries, packages }, null, 2)}\n`);
     });
   }
 
@@ -64,25 +83,29 @@ export class DownloadCollectorStore {
       raw = await fs.readFile(this.file, "utf8");
     } catch (error) {
       if (isErrnoException(error) && error.code === "ENOENT")
-        return { entries: [], damage: "none" };
+        return { entries: [], packages: [], damage: "none" };
       throw error;
     }
-    if (!raw.trim()) return { entries: [], damage: "none" };
+    if (!raw.trim()) return { entries: [], packages: [], damage: "none" };
     const parsed = CollectorFileSchema.safeParse(safeJson(raw));
     if (!parsed.success) {
       this.logger.warn(`Ignoring an unparsable ${FILE}`);
-      return { entries: [], damage: "unparsable" };
+      return { entries: [], packages: [], damage: "unparsable" };
     }
     const entries = parsed.data.entries.flatMap((e) => {
       const valid = CollectorEntrySchema.safeParse(e);
+      return valid.success ? [valid.data] : [];
+    });
+    const packages = (parsed.data.packages ?? []).flatMap((p) => {
+      const valid = CollectorPackageSchema.safeParse(p);
       return valid.success ? [valid.data] : [];
     });
     if (entries.length < parsed.data.entries.length) {
       this.logger.warn(
         `Skipped ${parsed.data.entries.length - entries.length} invalid entries in ${FILE}`,
       );
-      return { entries, damage: "partial" };
+      return { entries, packages, damage: "partial" };
     }
-    return { entries, damage: "none" };
+    return { entries, packages, damage: "none" };
   }
 }
