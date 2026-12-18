@@ -54,6 +54,16 @@ describe("RunInputView", () => {
     );
   });
 
+  it("stretches: no max-width on the root, no capped scroll box", () => {
+    const { container } = render(<RunInputView run={run} />);
+    const root = screen.getByTestId(RunInputViewTestId.Root);
+    expect(root.getAttribute("style") ?? "").not.toMatch(/max-width/);
+    const capped = Array.from(container.querySelectorAll<HTMLElement>("[style]")).filter((e) =>
+      /max-height:\s*480px/.test(e.getAttribute("style") ?? ""),
+    );
+    expect(capped).toHaveLength(0);
+  });
+
   it("keeps attachments read-only without an attachment set id", () => {
     render(<RunInputView run={{ ...run, attachmentSetId: undefined }} />);
     expect(screen.getAllByTestId(RunInputViewTestId.Attachment)).toHaveLength(2);

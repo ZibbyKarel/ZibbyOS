@@ -2288,9 +2288,7 @@
         "input": "Vstup",
         "output": "Výstup",
         "metaLive": "{state} · {n} událostí",
-        "metaInput": "{task} · {n} příloh",
-        "log": "Log",
-        "logEmpty": "Tento běh zatím nemá log."
+        "metaInput": "{task} · {n} příloh"
       },
       "banner": {
         "approvalHead": "Potřebuje tě · závažnost {sev} · {risk}",

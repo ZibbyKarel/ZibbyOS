@@ -2288,9 +2288,7 @@
         "input": "Input",
         "output": "Output",
         "metaLive": "{state} · {n} events",
-        "metaInput": "{task} · {n} attachments",
-        "log": "Log",
-        "logEmpty": "This run has no log yet."
+        "metaInput": "{task} · {n} attachments"
       },
       "banner": {
         "approvalHead": "Needs you · severity {sev} · {risk}",

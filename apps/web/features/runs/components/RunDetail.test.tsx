@@ -13,7 +13,6 @@ import { RunFeedBannersTestId } from "./RunFeedBanners";
 import { RunLiveFeedTestId } from "./RunLiveFeed";
 import { RunOutputViewTestId } from "./RunOutputView";
 import { RunStageRailTestId } from "./RunStageRail";
-import { RunTranscriptTestId } from "./RunTranscript";
 
 const { remoteRef, phoneRef } = vi.hoisted(() => ({
   remoteRef: { current: false },
@@ -166,19 +165,13 @@ describe("RunDetail", () => {
     expect(screen.getByTestId(RunLiveFeedTestId.Root)).toBeInTheDocument();
   });
 
-  it("the Log tab shows the raw, read-only log of the selected stage", async () => {
-    render(<RunDetail run={{ ...workflowRun, status: "done" }} />);
-    expect(screen.queryByTestId(RunTranscriptTestId.Root)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByTestId(`${TabsTestId.Tab}-log`));
-    expect(screen.getByTestId(RunTranscriptTestId.Root)).toBeInTheDocument();
-    expect(screen.queryByTestId(RunOutputViewTestId.Summary)).not.toBeInTheDocument();
-  });
-
-  it("the Log tab says there is no log for a run without a log file, and tails nothing", async () => {
-    render(<RunDetail run={{ ...workflowRun, kind: "agent", owner: "coder", status: "done" }} />);
-    await userEvent.click(screen.getByTestId(`${TabsTestId.Tab}-log`));
-    expect(screen.queryByTestId(RunTranscriptTestId.Root)).not.toBeInTheDocument();
-    expect(screen.getByText("Tento běh zatím nemá log.")).toBeInTheDocument();
+  it("offers only the live, input and output tabs", () => {
+    render(<RunDetail run={workflowRun} />);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+      "Živě",
+      "Vstup",
+      "Výstup",
+    ]);
   });
 
   it("a done delivery run with a PR output links the PR exactly once", () => {
