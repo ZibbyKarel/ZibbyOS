@@ -2111,6 +2111,7 @@
     },
     "live": {
       "focusMode": "Focus mode",
+      "jumpToEnd": "Přejít na konec logu",
       "hiddenSteps": "{count, plural, one {# skrytý krok} few {# skryté kroky} other {# skrytých kroků}}"
     },
     "lines": "{n} řádků",

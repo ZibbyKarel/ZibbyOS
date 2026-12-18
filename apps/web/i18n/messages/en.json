@@ -2111,6 +2111,7 @@
     },
     "live": {
       "focusMode": "Focus mode",
+      "jumpToEnd": "Jump to the end of the log",
       "hiddenSteps": "{count, plural, one {# hidden step} other {# hidden steps}}"
     },
     "lines": "{n} lines",

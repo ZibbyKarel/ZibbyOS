@@ -13,10 +13,11 @@ import {
   Tabs,
   Toggle,
   Typography,
+  ZibbyIconButton,
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useIsPhone } from "../../../hooks/useIsPhone";
 import { isRemoteMode } from "../../../state/desktopTarget";
 import { useApprovalsQuery } from "../../approvals";
@@ -38,6 +39,7 @@ import {
   pickSelectedRow,
 } from "../runDetailModel";
 import { useChildRuns } from "../useChildRuns";
+import { useFollowTail } from "../useFollowTail";
 import { useLogMode } from "../useLogMode";
 import { useRunLogStream, useStageRunLogStream } from "../useRunLogStream";
 import { useRunActions } from "../useRunActions";
@@ -71,6 +73,8 @@ export enum RunDetailTestId {
   LiveViewport = "run-detail-live-viewport",
   /** Sticky top holder of the Focus-mode switch, inside `LiveViewport`. */
   FocusBar = "run-detail-focus-bar",
+  JumpBar = "run-detail-jump-bar",
+  JumpToEnd = "run-detail-jump-to-end",
   FocusToggle = "run-detail-focus-toggle",
 }
 
@@ -283,11 +287,14 @@ export function RunDetail({
     terminal,
   });
 
-  const bodyRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = bodyRef.current;
-    if (view === "live" && el) el.scrollTop = el.scrollHeight;
-  }, [items.length, view]);
+  // The scrolling body (RailSplit). State, not a ref, so the hook re-attaches once it mounts.
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
+  // Streaming text grows inside one item, so the transcript length is part of the key.
+  const { atBottom, scrollToBottom } = useFollowTail(
+    body,
+    `${items.length}:${transcript.length}`,
+    view === "live",
+  );
 
   const agent =
     run.kind === "agent"
@@ -397,7 +404,7 @@ export function RunDetail({
         </Container>
       )}
       <RailSplit
-        bodyRef={bodyRef}
+        bodyRef={setBody}
         footer={
           <RunComposer
             approval={approval}
@@ -498,6 +505,27 @@ export function RunDetail({
               </Container>
             )}
             <RunLiveFeed focus={logMode === "focus"} items={items} run={run} />
+            {!atBottom && (
+              // Sticky at the visible bottom of the scrolling body; only the button takes clicks.
+              <Container
+                bottom="0"
+                data-testid={RunDetailTestId.JumpBar}
+                pointerEvents="none"
+                position="sticky"
+                zIndex={1}
+              >
+                <Row justify="center">
+                  <Container padding={["0", "0", "150", "0"]} pointerEvents="auto">
+                    <ZibbyIconButton
+                      data-testid={RunDetailTestId.JumpToEnd}
+                      icon="arrowDown"
+                      label={tLive("jumpToEnd")}
+                      onClick={scrollToBottom}
+                    />
+                  </Container>
+                </Row>
+              </Container>
+            )}
           </Container>
         )}
         {view === "input" && <RunInputView run={run} />}

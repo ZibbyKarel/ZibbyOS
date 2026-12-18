@@ -1,4 +1,4 @@
-import { renderWithProviders as render, screen } from "../../../test/render";
+import { fireEvent, renderWithProviders as render, screen } from "../../../test/render";
 import userEvent from "@testing-library/user-event";
 import { OPERATOR_QUESTION_ACTION } from "@zibby/contracts";
 import { MenuButtonTestId, TabsTestId } from "@zibby/design-system";
@@ -176,6 +176,21 @@ describe("RunDetail", () => {
     await userEvent.click(screen.getByTestId(`${TabsTestId.Tab}-input`));
     expect(screen.queryByTestId(RunDetailTestId.FocusToggle)).not.toBeInTheDocument();
     localStorage.removeItem(LOG_MODE_STORAGE_KEY);
+  });
+
+  it("the live log shows a jump arrow once scrolled up; clicking it returns to the tail", async () => {
+    render(<RunDetail run={workflowRun} />);
+    expect(screen.queryByTestId(RunDetailTestId.JumpToEnd)).not.toBeInTheDocument();
+    const body = screen.getByTestId(RunDetailTestId.LiveViewport).parentElement as HTMLElement;
+    Object.defineProperty(body, "scrollHeight", { value: 1000, configurable: true });
+    Object.defineProperty(body, "clientHeight", { value: 400, configurable: true });
+    body.scrollTop = 300;
+    fireEvent.scroll(body);
+    const jump = await screen.findByTestId(RunDetailTestId.JumpToEnd);
+    expect(jump).toHaveAccessibleName("Přejít na konec logu");
+    await userEvent.click(jump);
+    expect(body.scrollTop).toBe(1000);
+    expect(screen.queryByTestId(RunDetailTestId.JumpToEnd)).not.toBeInTheDocument();
   });
 
   it("a finished run opens on OUTPUT with the summary; the operator's tab choice sticks", async () => {
