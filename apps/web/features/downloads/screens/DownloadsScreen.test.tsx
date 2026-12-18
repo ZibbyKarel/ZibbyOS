@@ -13,6 +13,8 @@ const api = vi.hoisted(() => ({
   create: vi.fn(),
   error: null as unknown,
   collected: [] as unknown[],
+  stopped: false,
+  setControl: vi.fn(),
 }));
 const nav = vi.hoisted(() => ({ query: "" }));
 vi.mock("next/navigation", () => ({
@@ -38,6 +40,7 @@ vi.mock("../queries", () => ({
     error: null,
   }),
   useDownloadProvidersQuery: () => ({ data: PROVIDERS }),
+  useDownloadControlQuery: () => ({ data: { stopped: api.stopped } }),
 }));
 vi.mock("../mutations", () => ({
   useApproveDownloadBatchMutation: mutation,
@@ -54,6 +57,11 @@ vi.mock("../mutations", () => ({
   usePatchCollectorPackageMutation: mutation,
   useMoveCollectorEntriesMutation: mutation,
   useSetCollectorDestinationMutation: mutation,
+  useSetDownloadControlMutation: () => ({
+    mutate: api.setControl,
+    isPending: false,
+    error: null,
+  }),
   useCreateDownloadBatchMutation: () => ({
     mutate: api.create,
     isPending: false,
@@ -72,6 +80,8 @@ beforeEach(() => {
   api.batches = [];
   api.error = null;
   api.create.mockReset();
+  api.stopped = false;
+  api.setControl.mockReset();
 });
 
 describe("DownloadsScreen", () => {
@@ -102,6 +112,30 @@ describe("DownloadsScreen", () => {
     expect(screen.getByTestId("tabs-tab-collector")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("download-collector-entry-lk1")).toHaveTextContent("webshare.cz");
     expect(screen.queryByTestId(Page.Active)).not.toBeInTheDocument();
+  });
+
+  it("stops all, and starts all again when stopped", async () => {
+    const { unmount } = render(<DownloadsScreen />);
+    expect(screen.getByTestId(Page.Stop)).toHaveTextContent("Zastavit vše");
+    await userEvent.click(screen.getByTestId(Page.Stop));
+    expect(api.setControl).toHaveBeenCalledWith({ body: { stopped: true } });
+    unmount();
+    api.stopped = true;
+    render(<DownloadsScreen />);
+    expect(screen.getByTestId(Page.Stop)).toHaveTextContent("Spustit vše");
+    await userEvent.click(screen.getByTestId(Page.Stop));
+    expect(api.setControl).toHaveBeenLastCalledWith({ body: { stopped: false } });
+  });
+
+  it("asks before a stop that loses progress", async () => {
+    api.batches = [
+      batch({ items: [item({ state: "downloading", receivedBytes: 10, providerId: "webshare" })] }),
+    ];
+    render(<DownloadsScreen />);
+    await userEvent.click(screen.getByTestId(Page.Stop));
+    expect(api.setControl).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByTestId(Page.StopConfirm));
+    expect(api.setControl).toHaveBeenCalledWith({ body: { stopped: true } });
   });
 
   it("shows the overall ring and file count", () => {

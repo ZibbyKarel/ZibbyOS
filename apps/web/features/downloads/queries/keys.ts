@@ -19,6 +19,10 @@ export function getDownloadAccountsQueryKey() {
   return ["downloads", "accounts"] as const;
 }
 
+export function getDownloadControlQueryKey() {
+  return ["downloads", "control"] as const;
+}
+
 export function getDownloadProvidersQueryKey() {
   return ["downloads", "providers"] as const;
 }

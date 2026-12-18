@@ -6541,7 +6541,13 @@
       "tabProgress": "Progress",
       "tabCollector": "Link collector",
       "overall": "Overall downloaded",
-      "overallFiles": "{done} of {total} files"
+      "overallFiles": "{done} of {total} files",
+      "stopAll": "Stop all",
+      "startAll": "Start all",
+      "stopWarning": "Some files cannot be resumed and will restart from zero.",
+      "stopAnyway": "Stop anyway",
+      "stopBack": "Back",
+      "stopped": "Downloads are stopped"
     },
     "links": {
       "label": "Links",

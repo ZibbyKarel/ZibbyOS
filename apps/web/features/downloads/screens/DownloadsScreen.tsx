@@ -16,6 +16,7 @@ import {
   Tabs,
   Typography,
 } from "@zibby/design-system";
+import { isOperatorTokenError } from "../../../state/operatorToken";
 import { useUrlParam } from "../../useUrlParam";
 import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
@@ -33,8 +34,14 @@ import {
   overallEntries,
   overallProgress,
   queuePositions,
+  stopLosesProgress,
 } from "../downloads";
-import { useDownloadBatchesQuery, useDownloadProvidersQuery } from "../queries";
+import { useSetDownloadControlMutation } from "../mutations";
+import {
+  useDownloadBatchesQuery,
+  useDownloadControlQuery,
+  useDownloadProvidersQuery,
+} from "../queries";
 
 export enum DownloadsScreenTestId {
   Active = "downloads-active",
@@ -42,6 +49,9 @@ export enum DownloadsScreenTestId {
   History = "downloads-history",
   More = "downloads-history-more",
   Overall = "downloads-overall",
+  Stop = "downloads-stop",
+  StopConfirm = "downloads-stop-confirm",
+  StopBack = "downloads-stop-back",
 }
 
 const HISTORY_PAGE = 30;
@@ -75,8 +85,12 @@ function Section({
 /** `/work/downloads` — paste links, approve proposals, watch the queue, look back. */
 export function DownloadsScreen() {
   const t = useTranslations("downloads");
+  const tApprovals = useTranslations("approvals");
   const { data: batches = [], isPending, isError, refetch } = useDownloadBatchesQuery();
   const { data: providers = [] } = useDownloadProvidersQuery();
+  const { data: control } = useDownloadControlQuery();
+  const setControl = useSetDownloadControlMutation();
+  const [confirming, setConfirming] = useState(false);
   const [limit, setLimit] = useState(HISTORY_PAGE);
   const [tab, setTab] = useUrlParam("tab", "progress");
 
@@ -89,6 +103,12 @@ export function DownloadsScreen() {
   const limits = providers
     .map((p) => t("page.providerLimit", { name: p.name, count: p.maxParallel }))
     .join(", ");
+
+  const stopped = control?.stopped === true;
+  const setStopped = (value: boolean) => {
+    setConfirming(false);
+    setControl.mutate({ body: { stopped: value } });
+  };
 
   const list = (entries: DownloadEntry[]) => (
     <Card clip background="panel" borderTone="line-2" radius="xl">
@@ -123,8 +143,57 @@ export function DownloadsScreen() {
               >
                 {t("page.overallFiles", { done: overall.done, total: overall.total })}
               </Typography>
+              {stopped ? (
+                <Typography type="note" variant="secondary">
+                  {t("page.stopped")}
+                </Typography>
+              ) : null}
+              {confirming ? (
+                <>
+                  <Typography role="alert" size="xs" tone="warn" type="note">
+                    {t("page.stopWarning")}
+                  </Typography>
+                  <Button
+                    data-testid={DownloadsScreenTestId.StopConfirm}
+                    intent="ghost"
+                    onClick={() => setStopped(true)}
+                    size="sm"
+                  >
+                    {t("page.stopAnyway")}
+                  </Button>
+                  <Button
+                    data-testid={DownloadsScreenTestId.StopBack}
+                    intent="ghost"
+                    onClick={() => setConfirming(false)}
+                    size="sm"
+                  >
+                    {t("page.stopBack")}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  data-testid={DownloadsScreenTestId.Stop}
+                  disabled={setControl.isPending}
+                  intent="ghost"
+                  onClick={() =>
+                    stopped || !stopLosesProgress(batches, providers)
+                      ? setStopped(!stopped)
+                      : setConfirming(true)
+                  }
+                  size="sm"
+                >
+                  {stopped ? t("page.startAll") : t("page.stopAll")}
+                </Button>
+              )}
             </Row>
           </Row>
+          {setControl.error ? (
+            <Typography role="alert" size="xs" tone="bad" type="note">
+              {isOperatorTokenError(setControl.error)
+                ? tApprovals("operatorTokenMissing")
+                : t("row.failed")}
+            </Typography>
+          ) : null}
           <Tabs onValueChange={setTab} value={tab === "collector" ? "collector" : "progress"}>
             <TabList>
               <Tab value="progress">{t("page.tabProgress")}</Tab>

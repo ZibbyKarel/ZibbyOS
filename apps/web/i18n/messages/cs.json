@@ -6541,7 +6541,13 @@
       "tabProgress": "Progress",
       "tabCollector": "Sběrač odkazů",
       "overall": "Celkem staženo",
-      "overallFiles": "{done} z {total} souborů"
+      "overallFiles": "{done} z {total} souborů",
+      "stopAll": "Zastavit vše",
+      "startAll": "Spustit vše",
+      "stopWarning": "Některé soubory nejde navázat, začnou znovu od nuly.",
+      "stopAnyway": "Zastavit i tak",
+      "stopBack": "Zpět",
+      "stopped": "Stahování je zastavené"
     },
     "links": {
       "label": "Odkazy",

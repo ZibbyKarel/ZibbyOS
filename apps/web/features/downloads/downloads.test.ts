@@ -10,8 +10,9 @@ import {
   historyEntries,
   overallProgress,
   queuePositions,
+  stopLosesProgress,
 } from "./downloads";
-import { batch, item } from "./testing/fixtures";
+import { PROVIDERS, batch, item } from "./testing/fixtures";
 
 describe("download texts", () => {
   it.each([
@@ -95,5 +96,22 @@ describe("download lists", () => {
     expect(formatBytes(3_000_000_000, "cs")).toBe("3 GB");
     expect(formatDuration(65)).toBe("1 min 5 s");
     expect(formatDuration(3700)).toBe("1 h 1 min");
+  });
+});
+
+describe("global stop", () => {
+  it("a stop loses progress only for a running file its provider cannot resume", () => {
+    const running = (providerId: string) =>
+      batch({ items: [item({ state: "downloading", receivedBytes: 10, providerId })] });
+    expect(stopLosesProgress([running("webshare")], PROVIDERS)).toBe(true);
+    expect(stopLosesProgress([running("fastshare")], PROVIDERS)).toBe(false);
+    expect(stopLosesProgress([batch({ items: [item({ state: "queued" })] })], PROVIDERS)).toBe(
+      false,
+    );
+  });
+
+  it("items held by a global stop keep their queue position", () => {
+    const held = item({ state: "waiting", wait: { until: null, reason: "downloads-stopped" } });
+    expect(queuePositions([batch({ items: [held] })]).size).toBe(1);
   });
 });

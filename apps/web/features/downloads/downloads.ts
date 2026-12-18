@@ -1,4 +1,9 @@
-import type { DownloadBatch, DownloadItem, DownloadItemState } from "@zibby/contracts";
+import type {
+  DownloadBatch,
+  DownloadItem,
+  DownloadItemState,
+  DownloadProviderInfo,
+} from "@zibby/contracts";
 import type { DotTone } from "@zibby/design-system";
 
 export interface DownloadEntry {
@@ -33,7 +38,26 @@ export function entriesOf(batches: readonly DownloadBatch[]): DownloadEntry[] {
 const inQueue = (item: DownloadItem) =>
   item.state === "queued" ||
   (item.state === "waiting" &&
-    (!item.wait || item.wait.reason === "slots" || item.wait.reason === "zibby-paused"));
+    (!item.wait ||
+      item.wait.reason === "slots" ||
+      item.wait.reason === "zibby-paused" ||
+      item.wait.reason === "downloads-stopped"));
+
+/**
+ * A global stop would throw away progress: a file is running, has bytes, and its provider cannot
+ * resume. ponytail: ignores account-mode resume (DownloadItemRow checks it); may warn when not needed
+ */
+export function stopLosesProgress(
+  batches: readonly DownloadBatch[],
+  providers: readonly DownloadProviderInfo[],
+): boolean {
+  return entriesOf(batches).some(
+    ({ item }) =>
+      (item.state === "resolving" || item.state === "downloading") &&
+      item.receivedBytes > 0 &&
+      providers.find((p) => p.id === item.providerId)?.resumable !== true,
+  );
+}
 
 /**
  * The place of every item that waits for its turn, 1-based. The queue starts items in the order
