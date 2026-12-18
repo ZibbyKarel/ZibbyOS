@@ -352,3 +352,85 @@ describe("useChatStream — onWidget", () => {
     expect(onWidget).not.toHaveBeenCalled();
   });
 });
+
+describe("useChatStream — subagent logs", () => {
+  let mock: ReturnType<typeof installEventSourceMock>;
+  beforeEach(() => {
+    mock = installEventSourceMock();
+  });
+  afterEach(() => {
+    mock.restore();
+  });
+
+  const sub = (parentCallId: string, entry: Record<string, unknown>) => ({
+    conversationId: "c1",
+    turnId: "t1",
+    type: "subagent",
+    parentCallId,
+    entry,
+  });
+
+  it("appends each subagent's entries to its own log, merging consecutive text", () => {
+    const { result } = renderHook(() => useChatStream("c1"));
+    act(() => {
+      mock.last().emit(sub("a1", { kind: "tool", name: "Bash", status: "started", summary: "ls" }));
+      mock.last().emit(sub("a1", { kind: "text", text: "one" }));
+      mock.last().emit(sub("a1", { kind: "text", text: "two" }));
+      mock.last().emit(sub("a2", { kind: "text", text: "other" }));
+    });
+    expect(result.current.subagentLogs).toEqual([
+      {
+        callId: "a1",
+        entries: [
+          { kind: "tool", name: "Bash", status: "started", summary: "ls" },
+          { kind: "text", text: "one\n\ntwo" },
+        ],
+      },
+      { callId: "a2", entries: [{ kind: "text", text: "other" }] },
+    ]);
+    expect(result.current.streaming).toBe(true);
+  });
+
+  it("seeds the logs from a resume snapshot (replacing, never duplicating)", () => {
+    const { result } = renderHook(() => useChatStream("c1"));
+    const snap = {
+      conversationId: "c1",
+      turnId: "t1",
+      type: "snapshot",
+      text: "",
+      toolEvents: [],
+      subagentLogs: [{ callId: "a1", entries: [{ kind: "text", text: "hi" }] }],
+      startedAt: new Date().toISOString(),
+    };
+    act(() => {
+      mock.last().emit(snap);
+      mock.last().emit(snap);
+      mock.last().emit(sub("a1", { kind: "tool", name: "Read", status: "ok" }));
+    });
+    expect(result.current.subagentLogs).toEqual([
+      {
+        callId: "a1",
+        entries: [
+          { kind: "text", text: "hi" },
+          { kind: "tool", name: "Read", status: "ok" },
+        ],
+      },
+    ]);
+  });
+
+  it("hands the logs to onComplete and resets them", () => {
+    const onComplete = vi.fn();
+    const { result } = renderHook(() => useChatStream("c1", { onComplete }));
+    act(() => {
+      mock.last().emit(sub("a1", { kind: "text", text: "done" }));
+      mock.last().emit({ conversationId: "c1", turnId: "t1", type: "done", text: "ok" });
+    });
+    expect(onComplete).toHaveBeenCalledWith({
+      turnId: "t1",
+      text: "ok",
+      toolEvents: [],
+      subagentLogs: [{ callId: "a1", entries: [{ kind: "text", text: "done" }] }],
+    });
+    expect(result.current.subagentLogs).toEqual([]);
+  });
+});

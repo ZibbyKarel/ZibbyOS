@@ -1,4 +1,10 @@
-import type { ChatMessage, ChatToolEvent, ChatWidget } from "@zibby/contracts";
+import type {
+  ChatMessage,
+  ChatSubagentEntry,
+  ChatSubagentLog,
+  ChatToolEvent,
+  ChatWidget,
+} from "@zibby/contracts";
 import type { OpenCanvas, OpenFile, OpenFolder, OpenPage, OpenWeb } from "../chat/ChatContext";
 
 /** One thing from the thread that opens in the overlay's side panel. */
@@ -107,6 +113,8 @@ export function sessionArtifacts(messages: ChatMessage[]): SessionArtifact[] {
 /** A Claude subagent call (`Agent` / `Task` tool) seen in the thread. */
 export interface SessionSubagent {
   key: string;
+  /** The spawning call id = the key of its log; absent on old transcripts (nothing to open). */
+  callId?: string;
   /** The event's summary (its description), else the tool name. */
   label: string;
   status: ChatToolEvent["status"];
@@ -115,7 +123,7 @@ export interface SessionSubagent {
 /**
  * `Agent` / `Task` tool calls in `messages` (+ the live turn), once per call (the latest status
  * wins). The events carry no input, so the label is the summary. Exact names only — not
- * `create_task`. (Chat turns currently disallow both tools, so this is usually empty.)
+ * `create_task`. (Non-interactive chat turns disallow both tools; operator work sessions allow them.)
  */
 export function sessionSubagents(
   messages: ChatMessage[],
@@ -126,7 +134,47 @@ export function sessionSubagents(
   events.forEach((e, i) => {
     if (e.name !== "Agent" && e.name !== "Task") return;
     const key = e.callId ?? `${e.name}:${i}`;
-    found.set(key, { key, label: e.summary ?? found.get(key)?.label ?? e.name, status: e.status });
+    found.set(key, {
+      key,
+      ...(e.callId && { callId: e.callId }),
+      label: e.summary ?? found.get(key)?.label ?? e.name,
+      status: e.status,
+    });
   });
   return [...found.values()];
+}
+
+/** The log of the subagent spawned by `callId`: the live turn's first, else a persisted message's. */
+export function subagentLog(
+  messages: ChatMessage[],
+  live: ChatSubagentLog[],
+  callId: string,
+): ChatSubagentLog | undefined {
+  return (
+    live.find((l) => l.callId === callId) ??
+    messages.flatMap((m) => m.subagentLogs ?? []).find((l) => l.callId === callId)
+  );
+}
+
+/**
+ * A log's entries for display: a tool result arrives as its own `ok`/`error` entry after the
+ * `started` one, so it settles the oldest still-open call of that name in place (one row per
+ * call); a result with no open call keeps its own row.
+ */
+export function subagentSteps(entries: ChatSubagentEntry[]): ChatSubagentEntry[] {
+  const steps: ChatSubagentEntry[] = [];
+  for (const e of entries) {
+    if (e.kind === "tool" && e.status !== "started") {
+      const i = steps.findIndex(
+        (s) => s.kind === "tool" && s.name === e.name && s.status === "started",
+      );
+      const open = steps[i];
+      if (open?.kind === "tool") {
+        steps[i] = { ...open, status: e.status };
+        continue;
+      }
+    }
+    steps.push(e);
+  }
+  return steps;
 }

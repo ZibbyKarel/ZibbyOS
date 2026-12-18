@@ -1,10 +1,21 @@
 "use client";
 
-import type { ChatMessage, ChatToolEvent } from "@zibby/contracts";
-import { Container, Stack, ZibbyThreadEmpty } from "@zibby/design-system";
+import type { ChatMessage, ChatSubagentEntry, ChatToolEvent } from "@zibby/contracts";
+import {
+  Container,
+  Markdown,
+  Stack,
+  StatusDot,
+  Typography,
+  ZibbySessionBreadcrumb,
+  ZibbyThreadEmpty,
+  ZibbyToolAxis,
+  ZibbyToolRow,
+} from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import type { ChatMessageOrigin } from "../../chat/components/ChatMessage";
 import { ChatTranscript } from "../../chat/components/ChatTranscript";
+import { subagentSteps } from "../sessionArtifacts";
 
 export enum ZibbyThreadTestId {
   Empty = "zibby-thread-empty",
@@ -26,6 +37,10 @@ export interface ZibbyThreadProps {
   origins: Readonly<Record<string, ChatMessageOrigin>>;
   /** The reply Zibby was interrupted in while reading it aloud. */
   interruptedId: string | null;
+  /** An open Claude subagent: its log replaces the main thread. */
+  subagent?: { label: string; entries: ChatSubagentEntry[] } | null;
+  /** The "up" control: back to the main thread. */
+  onLeaveSubagent?: () => void;
 }
 
 /**
@@ -45,8 +60,15 @@ export function ZibbyThread({
   onPrompt,
   origins,
   interruptedId,
+  subagent,
+  onLeaveSubagent = () => undefined,
 }: ZibbyThreadProps) {
   const t = useTranslations("zibby");
+  if (subagent) {
+    return (
+      <SubagentLog entries={subagent.entries} label={subagent.label} onBack={onLeaveSubagent} />
+    );
+  }
   if (messages.length === 0 && !streaming && !thinking) {
     return (
       <ZibbyThreadEmpty data-testid={ZibbyThreadTestId.Empty}>{t("thread.empty")}</ZibbyThreadEmpty>
@@ -71,4 +93,73 @@ export function ZibbyThread({
       </Container>
     </Stack>
   );
+}
+
+/**
+ * One subagent's own steps (compact tool rows, a result settling its call) and output (markdown),
+ * under the "up" breadcrumb. Messaging a single subagent is not possible (one CLI process per
+ * turn), so the composer stays on the main session and says so.
+ */
+function SubagentLog({
+  label,
+  entries,
+  onBack,
+}: {
+  label: string;
+  entries: ChatSubagentEntry[];
+  onBack: () => void;
+}) {
+  const t = useTranslations("zibby.thread");
+  return (
+    <Stack direction="col">
+      <ZibbySessionBreadcrumb backLabel={t("subagentBack")} current={label} onBack={onBack} />
+      <Stack align="center" direction="col">
+        <Container maxWidth="720px" padding={["300", "400", "350", "400"]} width="100%">
+          <Stack direction="col" gap="175">
+            {segments(subagentSteps(entries)).map((seg, i) =>
+              seg.kind === "text" ? (
+                <Markdown key={i} source={seg.text} variant="prose" />
+              ) : (
+                <ZibbyToolAxis key={i}>
+                  {seg.tools.map((e, j) => (
+                    <ZibbyToolRow
+                      dot={
+                        <StatusDot
+                          pulse={e.status === "started"}
+                          tone={e.status === "error" ? "bad" : e.status === "ok" ? "ok" : "run"}
+                        />
+                      }
+                      key={j}
+                      live={e.status === "started"}
+                      name={e.name}
+                      summary={e.summary}
+                    />
+                  ))}
+                </ZibbyToolAxis>
+              ),
+            )}
+            <Typography mono size="xs" type="note" variant="tertiary">
+              {t("subagentHint")}
+            </Typography>
+          </Stack>
+        </Container>
+      </Stack>
+    </Stack>
+  );
+}
+
+type ToolEntry = Extract<ChatSubagentEntry, { kind: "tool" }>;
+
+/** Consecutive tool steps hang on one axis, like the tool calls of one reply. */
+function segments(
+  steps: ChatSubagentEntry[],
+): ({ kind: "text"; text: string } | { kind: "tools"; tools: ToolEntry[] })[] {
+  const out: ({ kind: "text"; text: string } | { kind: "tools"; tools: ToolEntry[] })[] = [];
+  for (const e of steps) {
+    const last = out.at(-1);
+    if (e.kind === "text") out.push(e);
+    else if (last?.kind === "tools") last.tools.push(e);
+    else out.push({ kind: "tools", tools: [e] });
+  }
+  return out;
 }

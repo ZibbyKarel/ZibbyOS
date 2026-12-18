@@ -37,7 +37,13 @@ import { ZibbyPagePanel } from "./ZibbyPagePanel";
 import { ZibbyBrowserPanel } from "./ZibbyBrowserPanel";
 import { ZibbyWebPanel } from "./ZibbyWebPanel";
 import { useApprovalsQuery } from "../approvals";
-import { type SessionArtifact, isBrowserToolEvent, sessionArtifacts } from "./sessionArtifacts";
+import {
+  type SessionArtifact,
+  isBrowserToolEvent,
+  sessionArtifacts,
+  sessionSubagents,
+  subagentLog,
+} from "./sessionArtifacts";
 import { ZibbySession, latestContextUsage } from "./session/ZibbySession";
 import { getDesktopWeb } from "../web/desktopWeb";
 import { ZibbyContextChips } from "./composer/ZibbyContextChips";
@@ -259,6 +265,8 @@ export function ZibbyHost() {
     send,
     setScope,
     setSkillIds,
+    activeSubagent,
+    setActiveSubagent,
   } = useChatDock({
     onTurnComplete: (turn: CompletedTurn) => {
       // A dispatched task (create_task / anything that produced a run) = a finished action.
@@ -705,6 +713,17 @@ export function ZibbyHost() {
       if (!compact) openBrowser();
     }
   }, [browserCallLive, compact, openBrowser]);
+  // The Claude subagent whose log the thread shows — only while its call is still in the thread
+  // (a `/clear` or a reloaded transcript without it falls back to the main thread).
+  const openCall = activeSubagent
+    ? sessionSubagents(messages, stream.toolEvents).find((c) => c.callId === activeSubagent)
+    : undefined;
+  const openSubagent = openCall?.callId
+    ? {
+        label: openCall.label,
+        entries: subagentLog(messages, stream.subagentLogs, openCall.callId)?.entries ?? [],
+      }
+    : null;
   const threadEmpty = messages.length === 0;
   const empty = threadEmpty && !thinking && !stream.streaming;
   const prompt = (text: string) => sendMessage(text, undefined, undefined, "typed");
@@ -833,11 +852,12 @@ export function ZibbyHost() {
           tone={tone}
         />
       }
-      scrollKey={`${messages.length}:${stream.text.length}:${thinking}`}
+      scrollKey={`${messages.length}:${stream.text.length}:${thinking}:${activeSubagent}:${openSubagent?.entries.length}`}
       session={
         !compact && !sessionHidden ? (
           <ZibbySession
             activeRunRef={activeRunRef}
+            activeSubagent={openSubagent ? activeSubagent : null}
             artifacts={pinned}
             compactDisabled={thinking}
             liveToolEvents={stream.toolEvents}
@@ -853,6 +873,7 @@ export function ZibbyHost() {
             onHide={() => setSessionHidden(true)}
             onOpenArtifact={openArtifact}
             onOpenRun={(runRef) => openDetail(chatSelection("run", runRef))}
+            onSelectSubagent={setActiveSubagent}
             usage={usage}
           />
         ) : undefined
@@ -973,9 +994,11 @@ export function ZibbyHost() {
           liveToolEvents={stream.toolEvents}
           messages={messages}
           onCreateTask={createTask}
+          onLeaveSubagent={() => setActiveSubagent(null)}
           onPrompt={prompt}
           origins={origins}
           streaming={stream.streaming}
+          subagent={openSubagent}
           thinking={thinking}
         />
       }

@@ -414,3 +414,40 @@ describe("useChatDock — live widget opens the panel", () => {
     expect(h.openWeb).not.toHaveBeenCalled();
   });
 });
+
+describe("useChatDock — open subagent", () => {
+  it("opens a subagent and resets to the main view in a new conversation", () => {
+    const { result, rerender } = renderDock();
+    expect(result.current.activeSubagent).toBeNull();
+    act(() => result.current.setActiveSubagent("a1"));
+    expect(result.current.activeSubagent).toBe("a1");
+    h.conversationId = "c2";
+    rerender();
+    expect(result.current.activeSubagent).toBeNull();
+  });
+
+  it("/clear goes back to the main view", () => {
+    const { result } = renderDock();
+    act(() => result.current.setActiveSubagent("a1"));
+    act(() => void result.current.send("/clear"));
+    expect(result.current.activeSubagent).toBeNull();
+  });
+
+  it("keeps the turn's subagent logs on the appended assistant message", () => {
+    renderDock();
+    const subagentLogs = [{ callId: "a1", entries: [{ kind: "text" as const, text: "x" }] }];
+    act(() =>
+      (
+        h.streamHandlers?.onComplete as
+          | ((t: {
+              turnId: string;
+              text: string;
+              toolEvents: [];
+              subagentLogs: typeof subagentLogs;
+            }) => void)
+          | undefined
+      )?.({ turnId: "t7", text: "hotovo", toolEvents: [], subagentLogs }),
+    );
+    expect(h.messages.find((m) => m.id === "t7")?.subagentLogs).toEqual(subagentLogs);
+  });
+});

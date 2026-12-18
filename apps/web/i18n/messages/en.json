@@ -1235,7 +1235,9 @@
       "meta": {
         "voice": "transcript · {time}",
         "typed": "typed · {time}"
-      }
+      },
+      "subagentBack": "Back to main session",
+      "subagentHint": "Messages go to the main session"
     },
     "suggestions": {
       "lead": "Try saying:",
@@ -1458,7 +1460,8 @@
         "approval": "Approval",
         "browser": "Browser",
         "folder": "Folder"
-      }
+      },
+      "openSubagent": "Open subagent {name}"
     },
     "panelKind": {
       "detail": "Detail",

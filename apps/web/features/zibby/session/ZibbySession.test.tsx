@@ -120,6 +120,26 @@ describe("ZibbySession — subagents", () => {
   });
 });
 
+describe("ZibbySession — Claude subagent calls", () => {
+  const live = [
+    { name: "Agent", callId: "a1", status: "started" as const, summary: "research" },
+    { name: "Agent", status: "ok" as const },
+  ];
+
+  it("a call row with a call id selects that subagent and marks the open one", () => {
+    const onSelectSubagent = vi.fn();
+    renderSession({ artifacts: [], liveToolEvents: live, onSelectSubagent, activeSubagent: "a1" });
+    const rows = screen.getAllByTestId(ZibbySessionPanelTestId.Row);
+    expect(rows).toHaveLength(2);
+    const row = screen.getByRole("button", { name: "Otevřít subagenta research" });
+    expect(row).toHaveAttribute("aria-current", "true");
+    fireEvent.click(row);
+    expect(onSelectSubagent).toHaveBeenCalledWith("a1");
+    // A call without a call id (old transcript) has no log to open: a static row.
+    expect(rows[1]!.tagName).not.toBe("BUTTON");
+  });
+});
+
 describe("context helpers", () => {
   const m = (over: Partial<ChatMessage>): ChatMessage =>
     ({ id: "x", role: "assistant", text: "", at: "", ...over }) as ChatMessage;

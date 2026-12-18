@@ -1235,7 +1235,9 @@
       "meta": {
         "voice": "přepis · {time}",
         "typed": "napsáno · {time}"
-      }
+      },
+      "subagentBack": "Zpět do hlavní session",
+      "subagentHint": "Zpráva půjde hlavní session"
     },
     "suggestions": {
       "lead": "Zkus říct:",
@@ -1458,7 +1460,8 @@
         "approval": "Schválení",
         "browser": "Prohlížeč",
         "folder": "Složka"
-      }
+      },
+      "openSubagent": "Otevřít subagenta {name}"
     },
     "panelKind": {
       "detail": "Detail",

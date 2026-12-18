@@ -58,6 +58,10 @@ export interface ZibbySessionProps {
   /** Runs `/compact`; omitted = no button (the engine does not offer it). */
   onCompact?: () => void;
   compactDisabled?: boolean;
+  /** The Claude subagent (call id) whose log the thread shows (highlights its row). */
+  activeSubagent?: string | null;
+  /** Opens a Claude subagent's log in the thread; omitted = static rows. */
+  onSelectSubagent?: (callId: string) => void;
 }
 
 /**
@@ -76,6 +80,8 @@ export function ZibbySession({
   usage,
   onCompact,
   compactDisabled = false,
+  activeSubagent = null,
+  onSelectSubagent,
 }: ZibbySessionProps) {
   const t = useTranslations("zibby.session");
   const runRefs = artifacts.filter((a) => a.kind === "run").map((a) => a.id);
@@ -176,15 +182,24 @@ export function ZibbySession({
           })}
           {calls.length > 0 && (
             <ZibbySubagentGroup>
-              {calls.map((c) => (
-                <ZibbySubagentRow
-                  dim={c.status !== "started"}
-                  key={c.key}
-                  live={c.status === "started"}
-                  name={c.label}
-                  tone={c.status === "started" ? "working" : c.status === "ok" ? "done" : "error"}
-                />
-              ))}
+              {calls.map((c) => {
+                const { callId } = c;
+                return (
+                  <ZibbySubagentRow
+                    active={callId !== undefined && callId === activeSubagent}
+                    dim={c.status !== "started"}
+                    key={c.key}
+                    live={c.status === "started"}
+                    name={c.label}
+                    // Only a call with an id has a log to open (old transcripts stay static).
+                    onSelect={
+                      callId && onSelectSubagent ? () => onSelectSubagent(callId) : undefined
+                    }
+                    selectLabel={t("openSubagent", { name: c.label })}
+                    tone={c.status === "started" ? "working" : c.status === "ok" ? "done" : "error"}
+                  />
+                );
+              })}
             </ZibbySubagentGroup>
           )}
         </ZibbySessionSection>

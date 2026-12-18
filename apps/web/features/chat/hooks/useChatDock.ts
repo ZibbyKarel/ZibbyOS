@@ -89,6 +89,10 @@ export interface ChatDockEngine {
   setScope: (kind: ScopeKind, id: string | undefined) => void;
   /** The composer's `/`-picked skills for the turn, in typed order. */
   setSkillIds: (skillIds: string[]) => void;
+  /** The subagent (its spawning call id) whose log the thread shows; `null` = the main thread. */
+  activeSubagent: string | null;
+  /** Open a subagent's log (`null` = back to the main thread). Resets with the conversation. */
+  setActiveSubagent: (callId: string | null) => void;
 }
 
 /**
@@ -194,7 +198,7 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
 
   const appendAssistant = useCallback(
     (turn: CompletedTurn) => {
-      const { turnId, text, toolEvents, usage } = turn;
+      const { turnId, text, toolEvents, usage, subagentLogs } = turn;
       onTurnCompleteRef.current?.(turn);
       if (conversationId && dockOpenRef.current) {
         markSeenRef.current({ params: { conversationId } });
@@ -213,6 +217,7 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
           at: new Date().toISOString(),
           ...(toolEvents.length > 0 ? { toolEvents } : {}),
           ...(usage && { usage }),
+          ...(subagentLogs && { subagentLogs }),
         },
       ]);
     },
@@ -320,6 +325,18 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
   );
   const setSkillIds = useCallback((ids: string[]) => setTags((p) => ({ ...p, skillIds: ids })), []);
 
+  // Tagged with its conversation, so a new / switched conversation is back on the main thread.
+  const [openSubagent, setOpenSubagent] = useState<{
+    conversationId: string | null;
+    callId: string;
+  } | null>(null);
+  const activeSubagent =
+    openSubagent && openSubagent.conversationId === conversationId ? openSubagent.callId : null;
+  const setActiveSubagent = useCallback(
+    (callId: string | null) => setOpenSubagent(callId ? { conversationId, callId } : null),
+    [conversationId],
+  );
+
   /** A reply that never leaves the browser (and is not persisted): a command's local answer. */
   const appendLocal = useCallback(
     (text: string, typed?: string) => {
@@ -409,7 +426,10 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
         runCommand.mutate(
           { params: { conversationId, name: command.name }, body: args ? { args } : {} },
           {
-            onSuccess: () => setMessages([]),
+            onSuccess: () => {
+              setMessages([]);
+              setOpenSubagent(null);
+            },
             // The draft is already gone from the composer: echo it and say why it did not run.
             onError: (error) =>
               appendLocal(
@@ -510,5 +530,7 @@ export function useChatDock(options: ChatDockOptions = {}): ChatDockEngine {
     send,
     setScope,
     setSkillIds,
+    activeSubagent,
+    setActiveSubagent,
   };
 }
