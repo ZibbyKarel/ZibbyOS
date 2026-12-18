@@ -4,7 +4,6 @@ import type {
   DownloadItemState,
   DownloadProviderInfo,
 } from "@zibby/contracts";
-import type { DotTone } from "@zibby/design-system";
 
 export interface DownloadEntry {
   batch: DownloadBatch;
@@ -103,19 +102,6 @@ export function historyEntries(batches: readonly DownloadBatch[]): DownloadEntry
     .filter(({ item }) => isFinished(item))
     .sort((a, b) => at(b).localeCompare(at(a)));
 }
-
-export const STATE_TONE: Record<DownloadItemState, DotTone> = {
-  proposed: "wait",
-  queued: "idle",
-  resolving: "working",
-  downloading: "working",
-  waiting: "wait",
-  paused: "idle",
-  done: "done",
-  failed: "error",
-  "needs-operator": "blocked",
-  cancelled: "idle",
-};
 
 const UNITS = ["B", "kB", "MB", "GB", "TB"] as const;
 

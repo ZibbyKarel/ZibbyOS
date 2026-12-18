@@ -223,7 +223,7 @@ describe("DownloadsWidgetCard: a proposal that is settled while it is open", () 
 describe("DownloadsWidgetCard: running and finished", () => {
   const row = (id: string) => within(screen.getByTestId(`${Row.Root}-${id}`));
 
-  it("shows progress, speed, remaining time and the queue order", () => {
+  it("shows progress, speed and remaining time, and the queue in its order", () => {
     show(
       batch({
         items: [
@@ -239,12 +239,16 @@ describe("DownloadsWidgetCard: running and finished", () => {
       }),
     );
     expect(row("d").getByTestId(Row.Status)).toHaveTextContent(
-      "Stahuje se · Webshare.cz · 50 MB z 100 MB · 1 MB/s · zbývá 50 s",
+      "50 MB z 100 MB · 1 MB/s · zbývá 50 s",
     );
     expect(row("d").getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
-    expect(row("q1").getByTestId(Row.Position)).toHaveTextContent("1. ve frontě");
-    expect(row("q2").getByTestId(Row.Position)).toHaveTextContent("2. ve frontě");
-    expect(row("q2").getByTestId(Row.Status)).toHaveTextContent("FastShare.cz");
+    expect(row("q1").getByTestId(Row.Status)).toHaveTextContent("Ve frontě · 100 MB");
+    const rows = screen.getAllByTestId(/^download-item-(d|q1|q2)$/);
+    expect(rows.map((r) => r.dataset.testid)).toEqual([
+      `${Row.Root}-d`,
+      `${Row.Root}-q1`,
+      `${Row.Root}-q2`,
+    ]);
   });
 
   it("shows why an item waits, with a countdown", () => {

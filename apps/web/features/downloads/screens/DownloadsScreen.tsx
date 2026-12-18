@@ -31,7 +31,6 @@ import {
   historyEntries,
   overallEntries,
   overallProgress,
-  queuePositions,
   stopLosesProgress,
 } from "../downloads";
 import { useSetDownloadControlMutation } from "../mutations";
@@ -96,7 +95,6 @@ export function DownloadsScreen() {
 
   const active = activeEntries(batches);
   const history = historyEntries(batches);
-  const positions = queuePositions(batches);
   // The ring follows the batches that still have something running or waiting.
   const overall = overallProgress(overallEntries(batches));
   const limits = providers
@@ -115,12 +113,7 @@ export function DownloadsScreen() {
         {entries.map((entry, i) => (
           <Stack as="li" direction="col" key={entryKey(entry)}>
             {i > 0 && <Divider />}
-            <DownloadItemRow
-              {...entry}
-              showBatch
-              position={positions.get(entryKey(entry))}
-              providers={providers}
-            />
+            <DownloadItemRow {...entry} showBatch providers={providers} />
           </Stack>
         ))}
       </Stack>

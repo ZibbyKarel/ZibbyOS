@@ -6,13 +6,7 @@ import type { ChatWidget, DownloadBatch } from "@zibby/contracts";
 import { Button, Container, CountPill, Typography } from "@zibby/design-system";
 import { DownloadItemRow } from "../../downloads/components/DownloadItemRow";
 import { DownloadProposalForm } from "../../downloads/components/DownloadProposalForm";
-import {
-  activeEntries,
-  entryKey,
-  isFinished,
-  isProposal,
-  queuePositions,
-} from "../../downloads/downloads";
+import { activeEntries, entryKey, isFinished, isProposal } from "../../downloads/downloads";
 import { useCancelDownloadBatchMutation } from "../../downloads/mutations";
 import {
   useDownloadBatchQuery,
@@ -51,7 +45,7 @@ export function DownloadsWidgetCard({ widget }: DownloadsWidgetCardProps) {
   const t = useTranslations("downloads");
   const batchId = widget.batchId ?? null;
   const one = useDownloadBatchQuery(batchId);
-  // Always loaded: the queue positions count every batch, not only this one.
+  // The overview (no `batchId`) lists every batch.
   const all = useDownloadBatchesQuery();
   const { data: providers = [] } = useDownloadProvidersQuery();
   // Links wait in the collector for the whole queue, not for one batch. The list needs the operator
@@ -79,7 +73,6 @@ export function DownloadsWidgetCard({ widget }: DownloadsWidgetCardProps) {
       : activeEntries(all.data ?? []);
   if (batch && isProposal(batch) && !sawProposal) setSawProposal(true);
   const settled = sawProposal && batch && !isProposal(batch) ? settledOutcome(batch) : null;
-  const positions = queuePositions(all.data ?? []);
   const shown = expanded ? entries : entries.slice(0, DEFAULT_ROWS);
   const hidden = entries.length - shown.length;
   const count = batch ? batch.items.length : entries.length + proposals.length;
@@ -128,7 +121,6 @@ export function DownloadsWidgetCard({ widget }: DownloadsWidgetCardProps) {
         <DownloadItemRow
           {...entry}
           key={entryKey(entry)}
-          position={positions.get(entryKey(entry))}
           providers={providers}
           showBatch={!batchId}
         />

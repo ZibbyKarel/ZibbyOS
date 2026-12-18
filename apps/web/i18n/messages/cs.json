@@ -6504,7 +6504,6 @@
       "totalUnknown": "Vybráno souborů: {count} · celková velikost zatím neznámá"
     },
     "row": {
-      "position": "{position}. ve frontě",
       "received": "{received} z {size}",
       "remaining": "zbývá {time}",
       "retryIn": "další pokus za {time}",
@@ -6518,14 +6517,15 @@
       "pauseAnyway": "Přesto pozastavit",
       "keep": "Nechat běžet",
       "resume": "Pokračovat",
-      "cancel": "Zrušit",
+      "skip": "Přeskočit",
       "retry": "Zkusit znovu",
       "failed": "Akci se nepodařilo provést.",
       "conflict": "V tomhle stavu to už nejde. Zobrazuje se aktuální stav.",
       "missing": "Tohle stahování už neexistuje.",
       "openFile": "Otevřít soubor",
-      "openFolder": "Otevřít složku",
-      "moreActions": "Další akce",
+      "showInFolder": "Zobrazit ve složce",
+      "unavailable": "Nedostupný",
+      "error": "Chyba",
       "openFailed": "Nepodařilo se otevřít: {reason}"
     },
     "card": {

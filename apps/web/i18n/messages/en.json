@@ -6504,7 +6504,6 @@
       "totalUnknown": "Selected files: {count} · total size not known yet"
     },
     "row": {
-      "position": "#{position} in queue",
       "received": "{received} of {size}",
       "remaining": "{time} left",
       "retryIn": "next try in {time}",
@@ -6518,14 +6517,15 @@
       "pauseAnyway": "Pause anyway",
       "keep": "Keep running",
       "resume": "Resume",
-      "cancel": "Cancel",
+      "skip": "Skip",
       "retry": "Try again",
       "failed": "The action did not work.",
       "conflict": "No longer possible in this state. The current state is shown.",
       "missing": "This download no longer exists.",
       "openFile": "Open file",
-      "openFolder": "Open folder",
-      "moreActions": "More actions",
+      "showInFolder": "Show in folder",
+      "unavailable": "Unavailable",
+      "error": "Error",
       "openFailed": "Could not open it: {reason}"
     },
     "card": {
