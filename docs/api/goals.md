@@ -485,6 +485,11 @@ done the instance is `done`. An unknown id is a report.
 
 ### Planner (`GoalPlannerService`)
 
+Planner, verifier and director runs never appear in run history: `isGoalSyntheticRun` and
+`isPlannerRun` live in `goals/goal-synthetic-agents.ts` and `TaskRunsService.collect()` drops
+those runs from every run list (they stay openable by id, so timeline links resolve). The Goals
+widget still shows a goal as planning.
+
 The prompt offers only the actions both the ceiling and the mandate's `verbs` allow and states
 "Allowed verbs (mandate)" and "Mandate expires" in its Mandate section: a courtesy, the executor
 is the guarantee.

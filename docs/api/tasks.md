@@ -996,6 +996,12 @@ dispatches to the owning runner. The only per-kind run endpoints left are the ca
 liveness routes `GET /api/agents/running` and `GET /api/workflows/runs` (badges/counts
 in the catalog) — see [agents-runs.md](./agents-runs.md) and [workflows.md](./workflows.md).
 
+**Synthetic goal-agent runs are not listed.** Runs of `goal-planner`, `goal-verifier` and
+`goal-director` (engine plumbing, not operator history) are filtered out of
+`TaskRunsService.collect()` by `isGoalSyntheticRun` (owner or `<agentId>_` run-id prefix), so the
+feed, the archive and its counts never show them. They stay openable by id (`getTaskRun` and
+`kindOf` collect with `includeSynthetic`), and their cost still counts in the ledger.
+
 ### The archive feed (`/api/tasks/runs/archive`)
 
 The `/archiv` page's flat, lazy-loaded list: every archived run (`done` / `error` /

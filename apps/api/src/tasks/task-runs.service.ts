@@ -25,6 +25,7 @@ import {
   type WorkflowRun,
 } from "@zibby/contracts";
 import { AgentRunnerService } from "../agents/agent-runner.service";
+import { isGoalSyntheticRun } from "../goals/goal-synthetic-agents";
 import { AgentsStorageService } from "../agents/agents.storage.service";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { LoopRunnerService } from "../loops/loop-runner.service";
@@ -311,7 +312,7 @@ export class TaskRunsService {
    * taken before dispatch must keep working once the task has become a real run.
    */
   async getTaskRun(runId: string): Promise<TaskRun> {
-    const { runs } = await this.collect();
+    const { runs } = await this.collect({ includeSynthetic: true });
     const found =
       runs.find((r) => r.runId === runId) ??
       runs
@@ -789,7 +790,7 @@ export class TaskRunsService {
     if (tryGet(() => this.agentRunner.get(runId))) return "agent";
     if (tryGet(() => this.workflowRunner.get(runId))) return "workflow";
     if (tryGet(() => this.loopRunner.get(runId))) return "loop";
-    const { runs } = await this.collect();
+    const { runs } = await this.collect({ includeSynthetic: true });
     const found = runs.find((r) => r.runId === runId);
     if (found && found.kind !== "scheduled") return found.kind;
     throw new TaskRunNotFoundError(runId);
@@ -801,7 +802,7 @@ export class TaskRunsService {
    * child run ids the feed folds out, and the workflow-definition lookup the archive
    * endpoints join through for department attribution ({@link archiveDepartmentId}).
    */
-  private async collect(): Promise<{
+  private async collect(opts: { includeSynthetic?: boolean } = {}): Promise<{
     runs: TaskRun[];
     childRunIds: Set<string>;
     workflowDefsById: ReadonlyMap<string, Workflow>;
@@ -819,7 +820,15 @@ export class TaskRunsService {
       projects,
       approvals,
     ] = await Promise.all([
-      this.agentRunner.listAll(),
+      // Goal planner/verifier/director runs are engine plumbing: out of every run list, but
+      // by-id lookups (`getTaskRun`, `kindOf`) pass `includeSynthetic` so they stay openable.
+      this.agentRunner
+        .listAll()
+        .then((all) =>
+          opts.includeSynthetic
+            ? all
+            : all.filter((r) => !isGoalSyntheticRun({ runId: r.runId, owner: r.agentId })),
+        ),
       this.workflowRunner.listAll(),
       this.loopRunner.listAll(),
       this.scheduled.list(),

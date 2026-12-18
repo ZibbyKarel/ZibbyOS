@@ -55,6 +55,7 @@ import {
   type GoalDirectorPort,
 } from "./goal-director.port";
 import { GOAL_PLANNER, type GoalPlanner, PlannerLimitError, goalPlanNoteId } from "./goal-planner";
+import { isPlannerRun } from "./goal-synthetic-agents";
 import { GoalStateStore } from "./goal-state.store";
 import { GoalVerifierService } from "./goal-verifier.service";
 import { GoalsStorageService } from "./goals.storage.service";
@@ -1163,11 +1164,6 @@ export function bookkeep(
     delete inst.wakeAt;
     timeline(key, "note", "The project left the goal's scope; instance closed.");
   }
-}
-
-/** A planner run recorded on the instance (`goal-planner_…`), not a task the goal started. */
-function isPlannerRun(id: string): boolean {
-  return id.startsWith("goal-planner_");
 }
 
 /** Errors kept on a failed step's `note`. */

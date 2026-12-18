@@ -225,6 +225,39 @@ function build() {
 }
 
 describe("TaskRunsService", () => {
+  describe("goal synthetic agent runs are hidden", () => {
+    const planner: AgentRun = {
+      ...agentA,
+      runId: "goal-planner_3",
+      agentId: "goal-planner",
+      status: "done",
+      startedAt: "2026-06-10T00:00:00.000Z",
+    };
+    const done: AgentRun = {
+      ...agentA,
+      runId: "a_done_1",
+      status: "done",
+      startedAt: "2026-06-10T00:00:00.000Z",
+    };
+
+    it("drops them from the feed, the archive and the archive counts", async () => {
+      const { service, agentRunner } = build();
+      agentRunner.listAll.mockResolvedValue([planner, done]);
+      const feed = (await service.listTaskRuns()).map((r) => r.runId);
+      expect(feed).toContain("a_done_1");
+      expect(feed).not.toContain("goal-planner_3");
+      const page = await service.listArchivedTaskRuns({ limit: 10 });
+      const ids = page.items.map((r) => r.runId);
+      expect(ids).toContain("a_done_1");
+      expect(ids).not.toContain("goal-planner_3");
+      const counts = await service.getArchiveCounts({});
+      agentRunner.listAll.mockResolvedValue([done]);
+      expect((await service.getArchiveCounts({})).total).toBe(counts.total);
+      agentRunner.listAll.mockResolvedValue([planner, done]);
+      expect((await service.getTaskRun("goal-planner_3")).runId).toBe("goal-planner_3");
+    });
+  });
+
   describe("listTaskRuns — loop child folding", () => {
     it("hides a pending task row once its run exists, but keeps a run-less pending task", async () => {
       const { service, scheduled } = build();
