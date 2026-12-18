@@ -83,6 +83,11 @@ contextBridge.exposeInMainWorld("zibbyDesktop", {
   },
   /** Chat folder panel: open a file in its default app. Resolves to an error text, "" on success. */
   openPath: (path: string): Promise<string> => ipcRenderer.invoke("zibby:open-path", path),
+  /** Downloads: show a local file selected in Finder. Resolves to an error text, "" on success. */
+  showInFolder: (path: string): Promise<string> => ipcRenderer.invoke("zibby:show-in-folder", path),
+  /** Native folder dialog (DirectoryPickerField). Resolves to the chosen path, null on cancel or when refused. */
+  pickDirectory: (defaultPath?: string): Promise<string | null> =>
+    ipcRenderer.invoke("zibby:pick-directory", defaultPath),
   web: {
     open: (url: string): void => ipcRenderer.send("zibby:web-open", url),
     setBounds: (b: { x: number; y: number; width: number; height: number }): void =>

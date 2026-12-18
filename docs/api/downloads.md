@@ -106,6 +106,24 @@ collector** and waits there until the operator adds the collected links to downl
   removed from the file, the call still succeeds: those entries are hidden, cannot be proposed again, and leave the file
   with the next change (nothing is proposed twice).
   404 = an id is no longer collected, 409 = the same links are being proposed right now, 422 = like `createBatch`.
+- **Packages, destinations, order, availability.** `GET /api/downloads/collector` is `{ entries, packages, max }`;
+  `entries` are in download order (topmost first) and a package's links are kept together at its first link's position.
+  An entry may carry `destination`, `packageId` and `available` (`true`/`false`/`null` = could not tell; absent = not
+  checked yet); all are optional, so a `collector.json` from before still reads (packages are stored in the same file).
+  Operator token, 404 a missing link/package, 409 on a secondary instance, 422 a refused folder (the same rules as
+  `createBatch` destinations):
+  `POST /api/downloads/collector/reorder` `{ ids }` (listed first, unlisted keep their order after them; an unknown id
+  is a 404), `POST .../packages` `{ ids, name? }` (default "Balík N"), `PATCH .../packages/:id` `{ name?, destination? }`
+  (`null` clears; the package's links follow), `POST .../move` `{ ids, packageId | null }` (links adopt the package's
+  destination; a package without one clears the links' own), `POST .../destination` `{ ids, destination | null }`. A package left without links disappears.
+  `collector/batch` with ids of one package defaults the batch title to the package name and the destination to its
+  folder (else to the one folder all picked links share); an explicit `title`/`destination` wins. The web collector tab
+  sends one `collector/batch` per group of picked links sharing an effective destination (the link's own, else its
+  package's) and package, in displayed order, with that destination and the package name explicit; its toolbar folder
+  applies only to links without an effective destination.
+  Availability: the first time a link is listed or collected, its provider's `probe` runs in the background (8 s
+  limit, never blocking the list): found = `true`, only "not found" = `false`, anything else (password-protected, non-public, errors, timeout) = `null`; asked once
+  per link, at most 3 probes in flight.
 - `GET /api/events` carries `{ scope: "downloads", collector: true }` when the collector changes (a signal without
   content; the web refetches the list). It does reveal the **timing** of a copied supported link to every holder of the
   instance token (no link, no count of content), which is the same audience that can already read the other

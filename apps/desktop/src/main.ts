@@ -35,7 +35,7 @@ import { attachFindBar } from "./findBar";
 import { findForeignOwner, isPidAlive, readLockFile } from "./instanceLock";
 import { INSTANCE_COOKIE, readInstanceToken } from "./instanceToken";
 import { type FindCommand, buildMenuTemplate } from "./menu";
-import { openLocalPath } from "./openPath";
+import { openLocalPath, showLocalPathInFolder } from "./openPath";
 import { installPermissionHandlers } from "./permissions";
 import { apiEntry, instanceLockFile, logDir, readBuildInfo, webServerEntry } from "./paths";
 import {
@@ -546,6 +546,32 @@ ipcMain.handle("zibby:open-path", (event, p: unknown) => {
   if (target.mode === "remote") return "not allowed";
   return openLocalPath(p, app.getPath("home"));
 });
+
+// Downloads "Open folder": show a finished file selected in Finder. Same guards as open-path; the
+// file must exist and pass the location policy (revealing runs nothing, so any file type is fine).
+ipcMain.handle("zibby:show-in-folder", (event, p: unknown) => {
+  if (!event.senderFrame?.url.startsWith(`${WEB_ORIGIN}/`)) return "not allowed";
+  if (target.mode === "remote") return "not allowed";
+  return showLocalPathInFolder(p, app.getPath("home"));
+});
+
+// DirectoryPickerField: the native folder dialog. Same guards as open-path: our web origin only,
+// and never in remote mode (a path chosen here would be meaningless on the other machine).
+ipcMain.handle(
+  "zibby:pick-directory",
+  async (event, defaultPath: unknown): Promise<string | null> => {
+    if (!event.senderFrame?.url.startsWith(`${WEB_ORIGIN}/`)) return null;
+    if (target.mode === "remote") return null;
+    const options: Electron.OpenDialogOptions = {
+      properties: ["openDirectory", "createDirectory"],
+      defaultPath: typeof defaultPath === "string" && defaultPath ? defaultPath : undefined,
+    };
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, options)
+      : await dialog.showOpenDialog(options);
+    return result.canceled ? null : (result.filePaths[0] ?? null);
+  },
+);
 
 // Remote mode (todo-40). The preload reads the target synchronously at load, so every path
 // must set returnValue or the renderer freezes.

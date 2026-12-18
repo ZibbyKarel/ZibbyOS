@@ -171,7 +171,7 @@ over the tailnet. Main lives in `apps/desktop/src/main.ts`, the pure logic in
   local mode asks first when runs are busy or the count is unknown, because the relaunch
   stops this machine's API. `active` persists, so the app reopens in the mode it quit in.
   The updater keeps checking the local `http://localhost:4333` in both modes.
-- **Remote mode turns off host-bound features.** `zibby:open-path` is refused in main, and
+- **Remote mode turns off host-bound features.** `zibby:open-path`, `zibby:show-in-folder` (Downloads "Open folder": reveals the file in Finder after the same home/hidden/Library/secret-name checks) and `zibby:pick-directory` (the native folder dialog behind `DirectoryPickerField`) are refused in main, and
   the web disables path actions (open folder, open file), turns canvases off and notes on
   Settings → Machine that the paths are on the remote.
 - **CORS.** The packaged API already allows `http://localhost:4000` with credentials. A

@@ -26,6 +26,13 @@ vi.mock("../../../components/Toaster/toastBus", () => ({
  * success it closes and toasts, with copy that switches on the toggle.
  */
 describe("ImportDialog", () => {
+  it("offers the native folder picker in the desktop app", () => {
+    (window as unknown as { zibbyDesktop?: unknown }).zibbyDesktop = { pickDirectory: vi.fn() };
+    render(<ImportDialog onClose={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Vybrat složku…" })).toBeInTheDocument();
+    delete (window as unknown as { zibbyDesktop?: unknown }).zibbyDesktop;
+  });
+
   beforeEach(() => {
     importMock.mockClear();
     emit.mockClear();

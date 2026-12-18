@@ -12,3 +12,8 @@ export { useRejectDownloadBatchMutation } from "./useRejectDownloadBatchMutation
 export { useSetDownloadAccountMutation } from "./useSetDownloadAccountMutation";
 export { useRemoveDownloadAccountMutation } from "./useRemoveDownloadAccountMutation";
 export { useTestDownloadAccountMutation } from "./useTestDownloadAccountMutation";
+export { useReorderCollectorMutation } from "./useReorderCollectorMutation";
+export { useCreateCollectorPackageMutation } from "./useCreateCollectorPackageMutation";
+export { usePatchCollectorPackageMutation } from "./usePatchCollectorPackageMutation";
+export { useMoveCollectorEntriesMutation } from "./useMoveCollectorEntriesMutation";
+export { useSetCollectorDestinationMutation } from "./useSetCollectorDestinationMutation";

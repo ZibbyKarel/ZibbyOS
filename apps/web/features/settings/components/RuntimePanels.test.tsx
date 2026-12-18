@@ -18,6 +18,13 @@ vi.mock("../../downloads/queries", () => ({
 }));
 
 describe("RuntimePanels", () => {
+  it("offers the native folder picker in the desktop app", () => {
+    (window as unknown as { zibbyDesktop?: unknown }).zibbyDesktop = { pickDirectory: vi.fn() };
+    render(<RuntimePanels />);
+    expect(screen.getByRole("button", { name: "Vybrat složku…" })).toBeInTheDocument();
+    delete (window as unknown as { zibbyDesktop?: unknown }).zibbyDesktop;
+  });
+
   it("lists the goal engine heartbeat with the other schedulers", () => {
     render(<RuntimePanels />);
     expect(screen.getByTestId(`${RuntimePanelsTestId.Tick}-goalEngineTickMs`)).toBeInTheDocument();

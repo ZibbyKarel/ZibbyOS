@@ -121,3 +121,28 @@ export function totalSize(items: readonly DownloadItem[]) {
     unknown: items.filter((i) => i.size === null).length,
   };
 }
+
+/** What the overall ring covers: non-failed/cancelled items of batches that still have an active item. */
+export function overallEntries(batches: readonly DownloadBatch[]): DownloadEntry[] {
+  const live = new Set(activeEntries(batches).map((e) => e.batch.id));
+  return entriesOf(batches).filter(
+    ({ batch, item }) =>
+      live.has(batch.id) && item.state !== "failed" && item.state !== "cancelled",
+  );
+}
+
+/** The overall gauge: bytes received over bytes expected (items of unknown size left out of the ratio, but counted in the files). */
+export function overallProgress(entries: readonly DownloadEntry[]): {
+  ratio: number;
+  done: number;
+  total: number;
+} {
+  const sized = entries.filter(({ item }) => item.size);
+  const size = sized.reduce((sum, { item }) => sum + (item.size ?? 0), 0);
+  const received = sized.reduce((sum, { item }) => sum + item.receivedBytes, 0);
+  return {
+    ratio: size ? Math.min(1, received / size) : 0,
+    done: entries.filter(({ item }) => item.state === "done").length,
+    total: entries.length,
+  };
+}

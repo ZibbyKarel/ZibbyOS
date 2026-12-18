@@ -1,6 +1,6 @@
 import { Controller, Logger } from "@nestjs/common";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
-import { downloadCollectorContract } from "@zibby/contracts";
+import { type Collector, downloadCollectorContract } from "@zibby/contracts";
 import { hasOperatorToken } from "../approvals/operator-token.guard";
 import { OperatorTokenService } from "../approvals/operator-token.service";
 import { hasClipboardCredential, rateLimitedLog } from "./clipboard-ingest";
@@ -20,6 +20,18 @@ async function conflictOr409<T extends { status: 200 }>(fn: () => Promise<T>) {
     return (await fn()) as T;
   } catch (error) {
     if (error instanceof DownloadConflictError) return reply(409, error.message);
+    throw error;
+  }
+}
+
+/** The edit routes: 404 a vanished link or package, 409 a secondary instance, 422 a refused folder. */
+async function edit(fn: () => Promise<Collector>) {
+  try {
+    return { status: 200, body: await fn() } as const;
+  } catch (error) {
+    if (error instanceof DownloadNotFoundError) return reply(404, error.message);
+    if (error instanceof DownloadConflictError) return reply(409, error.message);
+    if (error instanceof DownloadInvalidError) return reply(422, error.message);
     throw error;
   }
 }
@@ -83,6 +95,24 @@ export class DownloadCollectorController {
         if (!operator(headers)) return reply(401, NEEDS_OPERATOR);
         return conflictOr409(async () => ({ status: 200, body: await collector.clear() }));
       },
+      reorderCollector: async ({ body, headers }) =>
+        operator(headers) ? edit(() => collector.reorder(body.ids)) : reply(401, NEEDS_OPERATOR),
+      createCollectorPackage: async ({ body, headers }) =>
+        operator(headers)
+          ? edit(() => collector.createPackage(body.ids, body.name))
+          : reply(401, NEEDS_OPERATOR),
+      patchCollectorPackage: async ({ params, body, headers }) =>
+        operator(headers)
+          ? edit(() => collector.patchPackage(params.id, body))
+          : reply(401, NEEDS_OPERATOR),
+      moveCollectorEntries: async ({ body, headers }) =>
+        operator(headers)
+          ? edit(() => collector.move(body.ids, body.packageId))
+          : reply(401, NEEDS_OPERATOR),
+      setCollectorDestination: async ({ body, headers }) =>
+        operator(headers)
+          ? edit(() => collector.setDestination(body.ids, body.destination))
+          : reply(401, NEEDS_OPERATOR),
       collectorToBatch: async ({ body, headers }) => {
         if (!operator(headers)) return reply(401, NEEDS_OPERATOR);
         try {

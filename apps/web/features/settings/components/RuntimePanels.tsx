@@ -8,7 +8,6 @@ import {
   SettingsRow,
   SettingsStepper,
   StatusBadge,
-  TextInputField,
   Toggle,
 } from "@zibby/design-system";
 import { DownloadDirSchema, type SystemConfig } from "@zibby/contracts";
@@ -16,6 +15,7 @@ import { useDownloadProvidersQuery } from "../../downloads/queries";
 import { useSetSystemConfigMutation, useSystemConfigQuery } from "../../system";
 import { useDraftPanel, useSettingsReadOnly } from "../draft/SettingsDraftProvider";
 import { PanelActions } from "./PanelActions";
+import { DirectoryPickerField } from "../../web/components/DirectoryPickerField";
 
 /** Testids for the runtime panels (the screen + tests select via these). */
 export enum RuntimePanelsTestId {
@@ -263,13 +263,13 @@ function RuntimeEditor({ config }: { config: SystemConfig }) {
           label={t("downloadDir")}
           was={draft.downloadDir !== base.downloadDir ? base.downloadDir : undefined}
         >
-          <TextInputField
+          <DirectoryPickerField
             hideLabel
             data-testid={RuntimePanelsTestId.DownloadDir}
             disabled={readOnly}
             error={dirInvalid ? t("downloadDirInvalid") : undefined}
             label={t("downloadDir")}
-            onChange={(e) => setDraft((d) => ({ ...d, downloadDir: e.target.value }))}
+            onChange={(downloadDir) => setDraft((d) => ({ ...d, downloadDir }))}
             value={draft.downloadDir}
           />
         </SettingsRow>

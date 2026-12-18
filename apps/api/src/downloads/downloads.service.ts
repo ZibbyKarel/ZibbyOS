@@ -1069,6 +1069,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     return item;
   }
 
+  /** Throws `DownloadInvalidError` unless downloads may go to `folder` (the rules of every destination). */
+  async checkFolder(folder: string): Promise<void> {
+    await this.folder(folder);
+  }
+
   private async folder(folder: string): Promise<string> {
     return resolveFolder(folder, this.options.home, await this.deniedRoots()).catch(rethrowInvalid);
   }

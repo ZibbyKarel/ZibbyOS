@@ -7,6 +7,7 @@ import { AutomationsWidget, AutomationsWidgetSettings } from "./AutomationsWidge
 import { BriefingWidget } from "./BriefingWidget";
 import { BudgetsWidget } from "./BudgetsWidget";
 import { ConnectedServicesWidget } from "./ConnectedServicesWidget";
+import { DownloadsWidget } from "./DownloadsWidget";
 import { GoalsWidget, GoalsWidgetSettings } from "./GoalsWidget";
 import { IndicatorsWidget } from "./IndicatorsWidget";
 import { IssuesFilterControls, IssuesWidget } from "./IssuesWidget";
@@ -291,6 +292,14 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     skeleton: "lines",
     Component: AutomationsWidget,
     Settings: AutomationsWidgetSettings,
+  },
+  downloads: {
+    labelKey: "bridge.widget.downloads.label",
+    descKey: "bridge.widget.downloads.desc",
+    icon: "arrowDown",
+    species: "meters",
+    skeleton: "num",
+    Component: DownloadsWidget,
   },
 };
 

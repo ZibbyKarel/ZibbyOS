@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { MAX_BATCH_ITEMS } from "@zibby/contracts";
-import { Button, Stack, TextAreaField, TextInputField, Typography } from "@zibby/design-system";
+import { Button, Stack, TextAreaField, Typography } from "@zibby/design-system";
+import { DirectoryPickerField } from "../../web/components/DirectoryPickerField";
 import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
 import { isFolderRefusal } from "../folderRefusal";
@@ -71,11 +72,12 @@ export function DownloadLinksForm() {
         rows={4}
         value={text}
       />
-      <TextInputField
+      <DirectoryPickerField
+        clearable
         data-testid={DownloadLinksFormTestId.Destination}
         hint={t("destinationHint")}
         label={t("destination")}
-        onChange={(e) => setDestination(e.target.value)}
+        onChange={setDestination}
         value={destination}
       />
       {problem ? (

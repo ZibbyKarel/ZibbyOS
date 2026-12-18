@@ -8,7 +8,11 @@ import { DownloadCollectorService } from "./download-collector.service";
 import { DownloadCollectorStore } from "./download-collector.store";
 import { DownloadEventsService } from "./download-events.service";
 import type { DownloadHttp } from "./download-http";
-import { DownloadConflictError, DownloadNotFoundError } from "./downloads.errors";
+import {
+  DownloadConflictError,
+  DownloadInvalidError,
+  DownloadNotFoundError,
+} from "./downloads.errors";
 import type { DownloadsService } from "./downloads.service";
 import { FastshareProvider } from "./providers/fastshare.provider";
 import { WebshareProvider } from "./providers/webshare.provider";
@@ -33,6 +37,9 @@ describe("DownloadCollectorService", () => {
           throw new DownloadConflictError("Downloads are managed by the primary instance");
       },
       propose,
+      checkFolder: async (folder: string) => {
+        if (folder.startsWith("/etc")) throw new DownloadInvalidError("Folder not allowed");
+      },
     } as unknown as DownloadsService;
     return new DownloadCollectorService(
       new DownloadCollectorStore(dir),
@@ -51,8 +58,14 @@ describe("DownloadCollectorService", () => {
     changes = 0;
     secondary = false;
     events.onCollectorChange(() => changes++);
+    // By default a provider never answers: availability stays unchecked and adds no events of its own.
+    vi.spyOn(WebshareProvider.prototype, "probe").mockReturnValue(new Promise(() => undefined));
+    vi.spyOn(FastshareProvider.prototype, "probe").mockReturnValue(new Promise(() => undefined));
   });
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(dir, { recursive: true, force: true });
+  });
 
   it("collects links of every supported provider and names the provider", async () => {
     const service = make();
@@ -229,6 +242,234 @@ describe("DownloadCollectorService", () => {
   it("survives a restart", async () => {
     await make().ingest([WS("a")]);
     expect((await make().list()).entries).toHaveLength(1);
+  });
+});
+
+describe("DownloadCollectorService packages, destinations, order, availability", () => {
+  let dir: string;
+  let propose: ReturnType<typeof vi.fn>;
+  let events: DownloadEventsService;
+
+  function make() {
+    const downloads = {
+      openUrls: () => [],
+      assertPrimary: () => undefined,
+      propose,
+      checkFolder: async (folder: string) => {
+        if (folder.startsWith("/etc")) throw new DownloadInvalidError("Folder not allowed");
+      },
+    } as unknown as DownloadsService;
+    return new DownloadCollectorService(
+      new DownloadCollectorStore(dir),
+      fakeSystemConfigStore({ downloadClipboardWatch: true }),
+      events,
+      downloads,
+      [new WebshareProvider({} as DownloadHttp), new FastshareProvider({} as DownloadHttp)],
+    );
+  }
+  const seed = async (names: string[]) => {
+    const service = make();
+    await service.ingest(names.map(WS));
+    const entries = (await service.list()).entries;
+    return { service, ids: entries.map((e) => e.id) };
+  };
+
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "collector-pkg-"));
+    propose = vi.fn(async (input: { urls: string[] }) => ({ id: "dl_1", items: input.urls }));
+    events = new DownloadEventsService();
+    vi.spyOn(WebshareProvider.prototype, "probe").mockReturnValue(new Promise(() => undefined));
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("reorders, keeps unlisted links at the end and rejects unknown ids", async () => {
+    const { service, ids } = await seed(["a", "b", "c"]);
+    const next = await service.reorder([ids[2] ?? "", ids[0] ?? ""]);
+    expect(next.entries.map((e) => e.id)).toEqual([ids[2], ids[0], ids[1]]);
+    await expect(service.reorder(["nope"])).rejects.toBeInstanceOf(DownloadNotFoundError);
+    expect((await service.list()).entries.map((e) => e.id)).toEqual([ids[2], ids[0], ids[1]]);
+  });
+
+  it("creates a package at the topmost member's place with a default name", async () => {
+    const { service, ids } = await seed(["a", "b", "c"]);
+    const next = await service.createPackage([ids[2] ?? "", ids[0] ?? ""]);
+    expect(next.packages.map((p) => p.name)).toEqual(["Balík 1"]);
+    expect(next.entries.map((e) => e.id)).toEqual([ids[0], ids[2], ids[1]]);
+    expect(next.entries.slice(0, 2).every((e) => e.packageId === next.packages[0]?.id)).toBe(true);
+    const named = await service.createPackage([ids[1] ?? ""], "Mine");
+    expect(named.packages.map((p) => p.name)).toEqual(["Balík 1", "Mine"]);
+  });
+
+  it("moves links into a package so they adopt its destination, and out again", async () => {
+    const { service, ids } = await seed(["a", "b", "c"]);
+    const { packages } = await service.createPackage([ids[0] ?? ""], "P");
+    const pid = packages[0]?.id ?? "";
+    await service.patchPackage(pid, { destination: "~/Movies" });
+    await service.setDestination([ids[2] ?? ""], "~/Other");
+    const moved = await service.move([ids[2] ?? "", ids[1] ?? ""], pid);
+    expect(moved.entries.map((e) => [e.id, e.packageId, e.destination])).toEqual([
+      [ids[0], pid, "~/Movies"],
+      [ids[1], pid, "~/Movies"],
+      [ids[2], pid, "~/Movies"],
+    ]);
+    const out = await service.move([ids[1] ?? ""], null);
+    expect(out.entries.find((e) => e.id === ids[1])?.packageId).toBeUndefined();
+    await expect(service.move([ids[1] ?? ""], "pk_nope")).rejects.toBeInstanceOf(
+      DownloadNotFoundError,
+    );
+  });
+
+  it("drops a package once its last link is gone", async () => {
+    const { service, ids } = await seed(["a", "b"]);
+    const { packages } = await service.createPackage([ids[0] ?? ""]);
+    expect(packages).toHaveLength(1);
+    expect((await service.remove([ids[0] ?? ""])).packages).toEqual([]);
+    const again = await service.createPackage([ids[1] ?? ""]);
+    expect((await service.move([ids[1] ?? ""], null)).packages).toEqual([]);
+    expect(again.packages).toHaveLength(1);
+  });
+
+  it("sets and clears per-link destinations and refuses a forbidden folder", async () => {
+    const { service, ids } = await seed(["a"]);
+    const set = await service.setDestination([ids[0] ?? ""], "~/Movies");
+    expect(set.entries[0]?.destination).toBe("~/Movies");
+    await expect(service.setDestination([ids[0] ?? ""], "/etc/x")).rejects.toBeInstanceOf(
+      DownloadInvalidError,
+    );
+    expect((await service.setDestination([ids[0] ?? ""], null)).entries[0]?.destination).toBe(
+      undefined,
+    );
+    const { packages } = await service.createPackage([ids[0] ?? ""]);
+    await expect(
+      service.patchPackage(packages[0]?.id ?? "", { destination: "/etc/x" }),
+    ).rejects.toBeInstanceOf(DownloadInvalidError);
+    await expect(service.patchPackage("pk_nope", { name: "x" })).rejects.toBeInstanceOf(
+      DownloadNotFoundError,
+    );
+  });
+
+  it("renames a package and clears its destination, links following", async () => {
+    const { service, ids } = await seed(["a"]);
+    const { packages } = await service.createPackage([ids[0] ?? ""]);
+    const pid = packages[0]?.id ?? "";
+    await service.patchPackage(pid, { name: "Renamed", destination: "~/Movies" });
+    const cleared = await service.patchPackage(pid, { destination: null });
+    expect(cleared.packages[0]).toEqual({ id: pid, name: "Renamed" });
+    expect(cleared.entries[0]?.destination).toBeUndefined();
+  });
+
+  it("proposes a package under its name and destination, in the given order", async () => {
+    const { service, ids } = await seed(["a", "b", "c"]);
+    const { packages } = await service.createPackage([ids[0] ?? "", ids[1] ?? ""], "Season 1");
+    await service.patchPackage(packages[0]?.id ?? "", { destination: "~/Movies" });
+    await service.toBatch({ ids: [ids[1] ?? "", ids[0] ?? ""] });
+    expect(propose).toHaveBeenCalledWith({
+      urls: [WS("b"), WS("a")],
+      title: "Season 1",
+      destination: "~/Movies",
+    });
+    const left = await service.list();
+    expect(left.entries.map((e) => e.id)).toEqual([ids[2]]);
+    expect(left.packages).toEqual([]);
+  });
+
+  it("an explicit title and destination beat the package's; mixed links carry neither", async () => {
+    const { service, ids } = await seed(["a", "b"]);
+    const { packages } = await service.createPackage([ids[0] ?? ""], "P");
+    await service.patchPackage(packages[0]?.id ?? "", { destination: "~/Movies" });
+    await service.toBatch({ ids: [ids[0] ?? ""], title: "T", destination: "~/X" });
+    expect(propose).toHaveBeenLastCalledWith({ urls: [WS("a")], title: "T", destination: "~/X" });
+    await service.setDestination([ids[1] ?? ""], "~/Own");
+    await service.toBatch({ ids: [ids[1] ?? ""] });
+    expect(propose).toHaveBeenLastCalledWith({ urls: [WS("b")], destination: "~/Own" });
+  });
+
+  it("stores the availability the provider reports: found, gone, or unknown", async () => {
+    const probe = vi.spyOn(WebshareProvider.prototype, "probe");
+    probe.mockImplementation(async (url) => {
+      if (url === WS("ok")) return { kind: "file", name: "x", size: 1 };
+      if (url === WS("gone"))
+        return { kind: "failed", reason: "not-found", message: "gone", retryable: false };
+      if (url === WS("flaky"))
+        return { kind: "failed", reason: "network", message: "down", retryable: true };
+      throw new Error("boom");
+    });
+    const service = make();
+    await service.ingest(["ok", "gone", "flaky", "throws"].map(WS));
+    await service.list();
+    await service.settled();
+    expect((await service.list()).entries.map((e) => e.available)).toEqual([
+      true,
+      false,
+      null,
+      null,
+    ]);
+    // Asked once per link: another list does not probe again.
+    const calls = probe.mock.calls.length;
+    await service.list();
+    expect(probe.mock.calls.length).toBe(calls);
+  });
+
+  it("probes at most 3 links at a time", async () => {
+    let live = 0;
+    let peak = 0;
+    vi.spyOn(WebshareProvider.prototype, "probe").mockImplementation(async () => {
+      peak = Math.max(peak, ++live);
+      await new Promise((r) => setTimeout(r, 5));
+      live--;
+      return { kind: "file", name: "x", size: 1 };
+    });
+    const service = make();
+    await service.ingest(Array.from({ length: 12 }, (_, i) => WS(`m${i}`)));
+    await service.settled();
+    expect(peak).toBe(3);
+    expect((await service.list()).entries.every((e) => e.available === true)).toBe(true);
+  });
+
+  it("a password-protected file is unknown, not gone", async () => {
+    vi.spyOn(WebshareProvider.prototype, "probe").mockResolvedValue({
+      kind: "failed",
+      reason: "password-protected",
+      message: "x",
+      retryable: false,
+    });
+    const service = make();
+    await service.ingest([WS("pw")]);
+    await service.settled();
+    expect((await service.list()).entries[0]?.available).toBeNull();
+  });
+
+  it("treats a provider that never answers as unknown, and never blocks the list", async () => {
+    const service = make();
+    service.probeTimeoutMs = 20;
+    await service.ingest([WS("slow")]);
+    const listed = await service.list();
+    expect(listed.entries[0]?.available).toBeUndefined();
+    await service.settled();
+    expect((await service.list()).entries[0]?.available).toBeNull();
+  });
+
+  it("reads a store file written before packages existed", async () => {
+    writeFileSync(
+      path.join(dir, "collector.json"),
+      JSON.stringify({
+        entries: [
+          {
+            id: "lk_old",
+            url: WS("old"),
+            providerId: "webshare",
+            capturedAt: "2026-12-17T10:00:00.000Z",
+            source: "clipboard",
+          },
+        ],
+      }),
+    );
+    const listed = await make().list();
+    expect(listed.packages).toEqual([]);
+    expect(listed.entries.map((e) => e.id)).toEqual(["lk_old"]);
   });
 });
 

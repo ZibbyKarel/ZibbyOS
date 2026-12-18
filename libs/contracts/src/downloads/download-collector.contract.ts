@@ -4,6 +4,7 @@ import { EmptyBodySchema, ErrorSchema, IsoDateTimeSchema } from "../common.schem
 import {
   CreateDownloadBatchSchema,
   DownloadBatchSchema,
+  DownloadDirSchema,
   DownloadIdSchema,
   DownloadProviderIdSchema,
   MAX_BATCH_ITEMS,
@@ -30,11 +31,26 @@ export const CollectorEntrySchema = z.object({
   providerId: DownloadProviderIdSchema,
   capturedAt: IsoDateTimeSchema,
   source: z.literal("clipboard"),
+  /** Where this link goes; absent = the package's, else the default download folder. */
+  destination: DownloadDirSchema.optional(),
+  packageId: DownloadIdSchema.optional(),
+  /** Whether the provider still has the file: `null` = could not tell (offline, timeout); absent = not checked yet. */
+  available: z.boolean().nullable().optional(),
 });
 export type CollectorEntry = z.infer<typeof CollectorEntrySchema>;
 
+/** A named group of collected links with one destination. Its position is its first entry's position. */
+export const CollectorPackageSchema = z.object({
+  id: DownloadIdSchema,
+  name: z.string().trim().min(1).max(200),
+  destination: DownloadDirSchema.optional(),
+});
+export type CollectorPackage = z.infer<typeof CollectorPackageSchema>;
+
 export const CollectorSchema = z.object({
+  /** In download order: the topmost is downloaded first. */
   entries: z.array(CollectorEntrySchema).max(MAX_COLLECTOR_ENTRIES),
+  packages: z.array(CollectorPackageSchema),
   max: z.number().int().positive(),
 });
 export type Collector = z.infer<typeof CollectorSchema>;
@@ -61,6 +77,27 @@ export type AddClipboardLinksResult = z.infer<typeof AddClipboardLinksResultSche
 
 export const CollectorIdsSchema = z
   .object({ ids: z.array(DownloadIdSchema).min(1).max(MAX_COLLECTOR_ENTRIES) })
+  .strict();
+
+export const CollectorReorderSchema = CollectorIdsSchema;
+export const CollectorCreatePackageSchema = z
+  .object({
+    ids: CollectorIdsSchema.shape.ids,
+    name: CollectorPackageSchema.shape.name.optional(),
+  })
+  .strict();
+export const CollectorPatchPackageSchema = z
+  .object({
+    name: CollectorPackageSchema.shape.name.optional(),
+    /** `null` clears the package destination. */
+    destination: DownloadDirSchema.nullable().optional(),
+  })
+  .strict();
+export const CollectorMoveSchema = z
+  .object({ ids: CollectorIdsSchema.shape.ids, packageId: DownloadIdSchema.nullable() })
+  .strict();
+export const CollectorDestinationSchema = z
+  .object({ ids: CollectorIdsSchema.shape.ids, destination: DownloadDirSchema.nullable() })
   .strict();
 
 export const CollectorToBatchSchema = z
@@ -111,6 +148,73 @@ export const downloadCollectorContract = c.router(
       body: EmptyBodySchema,
       responses: { 200: CollectorSchema, 401: ErrorSchema, 409: ErrorSchema },
       summary: "Remove every collected link",
+    },
+    reorderCollector: {
+      method: "POST",
+      path: "/downloads/collector/reorder",
+      body: CollectorReorderSchema,
+      responses: {
+        200: CollectorSchema,
+        401: ErrorSchema,
+        404: ErrorSchema,
+        409: ErrorSchema,
+        422: ErrorSchema,
+      },
+      summary:
+        "Set the order of the collected links (entries not listed keep their order after the listed ones)",
+    },
+    createCollectorPackage: {
+      method: "POST",
+      path: "/downloads/collector/packages",
+      body: CollectorCreatePackageSchema,
+      responses: {
+        200: CollectorSchema,
+        401: ErrorSchema,
+        404: ErrorSchema,
+        409: ErrorSchema,
+        422: ErrorSchema,
+      },
+      summary: 'Group collected links into a package (default name "Balík N")',
+    },
+    patchCollectorPackage: {
+      method: "PATCH",
+      path: "/downloads/collector/packages/:id",
+      pathParams: z.object({ id: DownloadIdSchema }),
+      body: CollectorPatchPackageSchema,
+      responses: {
+        200: CollectorSchema,
+        401: ErrorSchema,
+        404: ErrorSchema,
+        409: ErrorSchema,
+        422: ErrorSchema,
+      },
+      summary: "Rename a package or change its destination (its links follow)",
+    },
+    moveCollectorEntries: {
+      method: "POST",
+      path: "/downloads/collector/move",
+      body: CollectorMoveSchema,
+      responses: {
+        200: CollectorSchema,
+        401: ErrorSchema,
+        404: ErrorSchema,
+        409: ErrorSchema,
+        422: ErrorSchema,
+      },
+      summary: "Move links into a package (they adopt its destination) or out of any package",
+    },
+    setCollectorDestination: {
+      method: "POST",
+      path: "/downloads/collector/destination",
+      body: CollectorDestinationSchema,
+      responses: {
+        200: CollectorSchema,
+        401: ErrorSchema,
+        404: ErrorSchema,
+        409: ErrorSchema,
+        422: ErrorSchema,
+      },
+      summary: "Set or clear the destination of single links",
     },
     collectorToBatch: {
       method: "POST",

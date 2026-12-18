@@ -1,8 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import { useLocale, useTranslations } from "next-intl";
-import { MAX_BATCH_ITEMS } from "@zibby/contracts";
+import { type DragEvent, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
+import {
+  type CollectorEntry,
+  type CollectorToBatch,
+  MAX_BATCH_ITEMS,
+  type CollectorPackage as Package,
+} from "@zibby/contracts";
 import {
   Button,
   Card,
@@ -11,29 +16,38 @@ import {
   Container,
   Divider,
   EmptyState,
+  IndentRail,
   Stack,
-  TextInputField,
   Typography,
 } from "@zibby/design-system";
 import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
 import { useSystemConfigQuery } from "../../system";
+import { DirectoryPickerField } from "../../web/components/DirectoryPickerField";
+import { blocksOf, dropBefore, stepOrder } from "../collectorOrder";
 import { isFolderRefusal } from "../folderRefusal";
 import {
   useClearCollectorMutation,
   useCollectorToBatchMutation,
+  useCreateCollectorPackageMutation,
+  useMoveCollectorEntriesMutation,
+  usePatchCollectorPackageMutation,
   useRemoveCollectorEntriesMutation,
+  useReorderCollectorMutation,
+  useSetCollectorDestinationMutation,
 } from "../mutations";
-import { useDownloadCollectorQuery, useDownloadProvidersQuery } from "../queries";
-import { ProviderIcon } from "./ProviderIcon";
+import { useDownloadCollectorQuery } from "../queries";
+import { CollectorEditDialog } from "./CollectorEditDialog";
+import { CollectorPackage } from "./CollectorPackage";
+import { CollectorRow } from "./CollectorRow";
 
 export enum DownloadCollectorTestId {
   Root = "download-collector",
   Empty = "download-collector-empty",
-  Entry = "download-collector-entry",
   SelectAll = "download-collector-select-all",
   SelectFirst = "download-collector-select-first",
   Destination = "download-collector-destination",
+  Group = "download-collector-group",
   Add = "download-collector-add",
   Remove = "download-collector-remove",
   Clear = "download-collector-clear",
@@ -42,29 +56,78 @@ export enum DownloadCollectorTestId {
   Full = "download-collector-full",
 }
 
+/** What the ⋯ dialog edits. */
+type Editing =
+  | { kind: "name"; pkg: Package }
+  | { kind: "destination"; packageId: string; initial: string }
+  | { kind: "destination"; entryId: string; initial: string; inPackage: boolean };
+
+/** What is being dragged: links (in displayed order), or a whole package. */
+interface Dragged {
+  ids: string[];
+  packageId?: string;
+}
+
+/**
+ * The proposals for adding `selected` (in displayed order): one per effective destination (the link's own, else
+ * its package's) and package, so what each row shows is where it goes. `folder` (the toolbar field) applies only
+ * to links without an effective destination; empty leaves them to the default folder.
+ */
+export function batchesOf(
+  selected: readonly CollectorEntry[],
+  packages: readonly Package[],
+  folder: string,
+): CollectorToBatch[] {
+  const groups = new Map<string, CollectorToBatch>();
+  for (const e of selected) {
+    const pkg = packages.find((p) => p.id === e.packageId);
+    const where = e.destination ?? pkg?.destination ?? folder;
+    const key = JSON.stringify([where, pkg?.id ?? null]);
+    const group = groups.get(key);
+    if (group) group.ids.push(e.id);
+    else
+      groups.set(key, {
+        ids: [e.id],
+        ...(pkg ? { title: pkg.name } : {}),
+        ...(where ? { destination: where } : {}),
+      });
+  }
+  return [...groups.values()];
+}
+
 /**
  * The link collector: links of supported services the desktop app caught on the clipboard, waiting to be
- * added to downloads in bulk. Adding goes through the same create flow as pasted links (a proposal the
- * operator then approves), so folder and approval work exactly as there. Links are remote-controlled text
- * and render as text only.
+ * added to downloads in bulk. Links are grouped into packages (one destination each) and ordered by drag and
+ * drop or the ⋯ menu; the topmost is downloaded first. Adding goes through the same create flow as pasted
+ * links (a proposal the operator then approves). Links are remote-controlled text: only http(s) ones become
+ * anchors, nothing is rendered as markup.
  */
 export function DownloadCollector() {
   const t = useTranslations("downloads.collector");
   const tApprovals = useTranslations("approvals");
-  const locale = useLocale();
   const { data: config } = useSystemConfigQuery();
   const watching = config?.downloadClipboardWatch === true;
   const collector = useDownloadCollectorQuery();
-  const { data: providers = [] } = useDownloadProvidersQuery();
   const toBatch = useCollectorToBatchMutation();
   const remove = useRemoveCollectorEntriesMutation();
   const clear = useClearCollectorMutation();
+  const reorder = useReorderCollectorMutation();
+  const createPackage = useCreateCollectorPackageMutation();
+  const patchPackage = usePatchCollectorPackageMutation();
+  const move = useMoveCollectorEntriesMutation();
+  const setDestinationOf = useSetCollectorDestinationMutation();
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [destination, setDestination] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [adding, setAdding] = useState(false);
+  const dragged = useRef<Dragged | null>(null);
 
   const entries = collector.data?.entries ?? [];
-  if (entries.length === 0 && !watching) return null;
+  const packages = collector.data?.packages ?? [];
+  const packageOf = (id: string | undefined) =>
+    id === undefined ? undefined : packages.find((p) => p.id === id);
+  const fallbackDir = config?.defaultDownloadDir ?? t("defaultDestination");
 
   const max = collector.data?.max ?? 0;
   const isFull = max > 0 && entries.length >= max;
@@ -92,6 +155,7 @@ export function DownloadCollector() {
               : t("failed"),
     );
   };
+  const ok = () => setFailure(null);
   const done = () => {
     setFailure(null);
     setPicked(new Set());
@@ -103,23 +167,165 @@ export function DownloadCollector() {
       else changed.delete(id);
       return changed;
     });
+  const busy =
+    [toBatch, remove, clear, reorder, createPackage, patchPackage, move, setDestinationOf].some(
+      (m) => m.isPending,
+    ) || adding;
 
-  const addSelected = () => {
-    setFailure(null);
-    const folder = destination.trim();
-    toBatch.mutate(
-      { body: { ids: selected.map((e) => e.id), ...(folder ? { destination: folder } : {}) } },
-      { onSuccess: done, onError: failed },
-    );
-  };
-  const removeSelected = () => {
+  const removeIds = (ids: string[]) => {
     setFailure(null);
     remove.mutate(
+      { body: { ids } },
+      {
+        onSuccess: () => {
+          setFailure(null);
+          setPicked((current) => new Set([...current].filter((id) => !ids.includes(id))));
+        },
+        onError: failed,
+      },
+    );
+  };
+  const ungroup = (ids: string[]) => {
+    setFailure(null);
+    move.mutate({ body: { ids, packageId: null } }, { onSuccess: ok, onError: failed });
+  };
+  const reorderTo = (ids: string[] | null) => {
+    if (ids) reorder.mutate({ body: { ids } }, { onSuccess: ok, onError: failed });
+  };
+  const addSelected = async () => {
+    setFailure(null);
+    setAdding(true);
+    try {
+      // One proposal per group, in displayed order, so the topmost still downloads first.
+      for (const body of batchesOf(selected, packages, destination.trim())) {
+        await toBatch.mutateAsync({ body });
+      }
+      done();
+    } catch (error) {
+      failed(error);
+    } finally {
+      setAdding(false);
+    }
+  };
+  const groupSelected = () => {
+    setFailure(null);
+    createPackage.mutate(
       { body: { ids: selected.map((e) => e.id) } },
       { onSuccess: done, onError: failed },
     );
   };
-  const busy = toBatch.isPending || remove.isPending || clear.isPending;
+  const save = (value: string | null) => {
+    if (!editing) return;
+    const closed = {
+      onSuccess: () => {
+        setEditing(null);
+        setFailure(null);
+      },
+      onError: failed,
+    };
+    if (editing.kind === "name") {
+      if (value)
+        patchPackage.mutate({ params: { id: editing.pkg.id }, body: { name: value } }, closed);
+    } else if ("packageId" in editing) {
+      patchPackage.mutate(
+        { params: { id: editing.packageId }, body: { destination: value } },
+        closed,
+      );
+    } else {
+      setDestinationOf.mutate({ body: { ids: [editing.entryId], destination: value } }, closed);
+    }
+  };
+
+  // Drag and drop: dropping onto a link puts the dragged links before it (joining its package, or leaving
+  // theirs, when it sits elsewhere); dropping links onto a package header moves them into that package.
+  const over = (e: DragEvent) => {
+    if (!dragged.current) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+  };
+  const take = (e: DragEvent): Dragged | null => {
+    e.preventDefault();
+    e.stopPropagation();
+    const source = dragged.current;
+    dragged.current = null;
+    return source;
+  };
+  const firstOf = (packageId: string) => entries.find((e) => e.packageId === packageId)?.id;
+  const dropOnEntry = (e: DragEvent, target: CollectorEntry) => {
+    const source = take(e);
+    if (!source) return;
+    if (source.packageId) {
+      const before =
+        target.packageId && target.packageId !== source.packageId
+          ? firstOf(target.packageId)
+          : target.id;
+      return reorderTo(before ? dropBefore(entries, source.ids, before) : null);
+    }
+    const order = dropBefore(entries, source.ids, target.id);
+    if (!order) return;
+    const group = target.packageId ?? null;
+    const regroup = entries.some(
+      (x) => source.ids.includes(x.id) && (x.packageId ?? null) !== group,
+    );
+    if (!regroup) return reorderTo(order);
+    setFailure(null);
+    move.mutate(
+      { body: { ids: source.ids, packageId: group } },
+      { onSuccess: () => reorderTo(order), onError: failed },
+    );
+  };
+  const dropOnPackage = (e: DragEvent, pkg: Package) => {
+    const source = take(e);
+    if (!source || source.packageId === pkg.id) return;
+    if (source.packageId) {
+      const before = firstOf(pkg.id);
+      return reorderTo(before ? dropBefore(entries, source.ids, before) : null);
+    }
+    setFailure(null);
+    move.mutate(
+      { body: { ids: source.ids, packageId: pkg.id } },
+      { onSuccess: ok, onError: failed },
+    );
+  };
+  const endDrag = () => {
+    dragged.current = null;
+  };
+
+  const row = (entry: CollectorEntry) => {
+    const pkg = packageOf(entry.packageId);
+    return (
+      <CollectorRow
+        canMoveDown={stepOrder(entries, entry.id, 1) !== null}
+        canMoveUp={stepOrder(entries, entry.id, -1) !== null}
+        destination={entry.destination ?? pkg?.destination ?? fallbackDir}
+        disabled={busy}
+        entry={entry}
+        key={entry.id}
+        onChangeDestination={() =>
+          setEditing({
+            kind: "destination",
+            entryId: entry.id,
+            initial: entry.destination ?? "",
+            inPackage: pkg !== undefined,
+          })
+        }
+        onDragEnd={endDrag}
+        onDragOver={over}
+        onDragStart={() => {
+          dragged.current = {
+            ids: picked.has(entry.id) ? selected.map((x) => x.id) : [entry.id],
+          };
+        }}
+        onDrop={(e) => dropOnEntry(e, entry)}
+        onMoveDown={() => reorderTo(stepOrder(entries, entry.id, 1))}
+        onMoveUp={() => reorderTo(stepOrder(entries, entry.id, -1))}
+        onPick={(next) => toggle(entry.id, next)}
+        onRemove={() => removeIds([entry.id])}
+        picked={picked.has(entry.id)}
+      />
+    );
+  };
+  const byId = new Map(entries.map((e) => [e.id, e]));
 
   return (
     <Stack data-testid={DownloadCollectorTestId.Root} direction="col" gap="125">
@@ -151,7 +357,11 @@ export function DownloadCollector() {
         ) : null}
       </Stack>
       {entries.length === 0 ? (
-        <EmptyState data-testid={DownloadCollectorTestId.Empty} size="inline" title={t("empty")} />
+        <EmptyState
+          data-testid={DownloadCollectorTestId.Empty}
+          size="inline"
+          title={t(watching ? "empty" : "emptyOff")}
+        />
       ) : (
         <Card background="panel" borderTone="line-2" radius="xl">
           <Container padding={["125", "150"]}>
@@ -184,52 +394,57 @@ export function DownloadCollector() {
                 </Typography>
               </Stack>
               <Stack as="ul" direction="col" gap="100">
-                {entries.map((entry, i) => {
-                  const provider = providers.find((p) => p.id === entry.providerId);
-                  const when = new Date(entry.capturedAt).toLocaleString(locale, {
-                    dateStyle: "short",
-                    timeStyle: "short",
-                  });
+                {blocksOf(entries).map((ids, i) => {
+                  const first = byId.get(ids[0] ?? "");
+                  if (!first) return null;
+                  const pkg = packageOf(first.packageId);
+                  const members = ids.flatMap((id) => byId.get(id) ?? []);
                   return (
-                    <Stack as="li" direction="col" gap="100" key={entry.id}>
+                    <Stack as="li" direction="col" gap="100" key={pkg?.id ?? first.id}>
                       {i > 0 && <Divider />}
-                      <Stack
-                        align="start"
-                        data-testid={`${DownloadCollectorTestId.Entry}-${entry.id}`}
-                        direction="row"
-                        gap="100"
-                      >
-                        <Checkbox
-                          checked={picked.has(entry.id)}
-                          disabled={busy}
-                          label={entry.url}
-                          onChange={(next) => toggle(entry.id, next)}
-                          size="sm"
-                        />
-                        <Container grow minW0>
-                          <Stack direction="col" gap="25">
-                            <Typography wrapAnywhere size="sm" type="note">
-                              {entry.url}
-                            </Typography>
-                            <Stack align="center" direction="row" gap="75">
-                              <ProviderIcon providerId={entry.providerId} />
-                              <Typography size="sm" type="note" variant="tertiary">
-                                {`${provider?.name ?? entry.providerId} · ${t("capturedAt", { time: when })}`}
-                              </Typography>
+                      {pkg ? (
+                        <>
+                          <CollectorPackage
+                            count={members.length}
+                            destination={pkg.destination ?? fallbackDir}
+                            disabled={busy}
+                            onChangeDestination={() =>
+                              setEditing({
+                                kind: "destination",
+                                packageId: pkg.id,
+                                initial: pkg.destination ?? "",
+                              })
+                            }
+                            onDragEnd={endDrag}
+                            onDragOver={over}
+                            onDragStart={() => {
+                              dragged.current = { ids, packageId: pkg.id };
+                            }}
+                            onDrop={(e) => dropOnPackage(e, pkg)}
+                            onRename={() => setEditing({ kind: "name", pkg })}
+                            onUngroup={() => ungroup(ids)}
+                            pkg={pkg}
+                          />
+                          <IndentRail>
+                            <Stack direction="col" gap="100">
+                              {members.map(row)}
                             </Stack>
-                          </Stack>
-                        </Container>
-                      </Stack>
+                          </IndentRail>
+                        </>
+                      ) : (
+                        members.map(row)
+                      )}
                     </Stack>
                   );
                 })}
               </Stack>
               <Divider />
               <span data-testid={DownloadCollectorTestId.Destination}>
-                <TextInputField
+                <DirectoryPickerField
+                  clearable
                   hint={t("destinationHint")}
                   label={t("destination")}
-                  onChange={(e) => setDestination(e.target.value)}
+                  onChange={setDestination}
                   value={destination}
                 />
               </span>
@@ -238,17 +453,26 @@ export function DownloadCollector() {
                   data-testid={DownloadCollectorTestId.Add}
                   disabled={selected.length === 0 || tooMany || busy}
                   intent="primary"
-                  loading={toBatch.isPending}
-                  onClick={addSelected}
+                  loading={adding}
+                  onClick={() => void addSelected()}
                   size="sm"
                 >
                   {t("add")}
                 </Button>
                 <Button
+                  data-testid={DownloadCollectorTestId.Group}
+                  disabled={selected.length < 2 || busy}
+                  intent="ghost"
+                  onClick={groupSelected}
+                  size="sm"
+                >
+                  {t("group")}
+                </Button>
+                <Button
                   data-testid={DownloadCollectorTestId.Remove}
                   disabled={selected.length === 0 || busy}
                   intent="ghost"
-                  onClick={removeSelected}
+                  onClick={() => removeIds(selected.map((e) => e.id))}
                   size="sm"
                 >
                   {t("remove")}
@@ -279,6 +503,16 @@ export function DownloadCollector() {
         >
           {problem}
         </Typography>
+      ) : null}
+      {editing ? (
+        <CollectorEditDialog
+          busy={patchPackage.isPending || setDestinationOf.isPending}
+          inPackage={"inPackage" in editing && editing.inPackage}
+          initial={editing.kind === "name" ? editing.pkg.name : editing.initial}
+          kind={editing.kind}
+          onClose={() => setEditing(null)}
+          onSave={save}
+        />
       ) : null}
     </Stack>
   );

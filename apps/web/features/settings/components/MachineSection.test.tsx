@@ -13,6 +13,7 @@ const DEFAULTS: MachineConfig = {
 const { targetRef } = vi.hoisted(() => ({ targetRef: { current: null as unknown } }));
 vi.mock("../../../state/desktopTarget", () => ({
   getDesktopTarget: () => targetRef.current,
+  isRemoteMode: () => false,
 }));
 
 let config: MachineConfig = { ...DEFAULTS };
@@ -41,6 +42,13 @@ beforeEach(() => {
 });
 
 describe("MachineSection", () => {
+  it("offers the native folder picker in the desktop app", () => {
+    (window as unknown as { zibbyDesktop?: unknown }).zibbyDesktop = { pickDirectory: vi.fn() };
+    render(<MachineSection />);
+    expect(screen.getAllByRole("button", { name: "Vybrat složku…" }).length).toBe(3);
+    delete (window as unknown as { zibbyDesktop?: unknown }).zibbyDesktop;
+  });
+
   it("shows no remote note locally and names the remote machine in remote mode", () => {
     const { unmount } = render(<MachineSection />);
     expect(screen.queryByTestId(MachineSectionTestId.RemoteNote)).not.toBeInTheDocument();

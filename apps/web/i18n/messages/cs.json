@@ -2880,6 +2880,10 @@
     "defaultBudget": "Výchozí rozpočet",
     "perDay": "{amount} / den"
   },
+  "directoryPicker": {
+    "choose": "Vybrat složku…",
+    "clear": "Vymazat"
+  },
   "teams": {
     "title": "Týmy",
     "addTeam": "Přidat tým",
@@ -4946,6 +4950,11 @@
         "editLabel": "Upravit službu {name}",
         "deleteLabel": "Smazat službu {name}"
       },
+      "downloads": {
+        "open": "Otevřít stahování",
+        "active": "{count, plural, one {# aktivní} few {# aktivní} other {# aktivních}}",
+        "collected": "{count, plural, one {# odkaz ve sběrači} few {# odkazy ve sběrači} other {# odkazů ve sběrači}}"
+      },
       "goals": {
         "goals": "Cíle",
         "allGoals": "Všechny zapnuté cíle",
@@ -5037,6 +5046,10 @@
       "connectedServices": {
         "label": "Připojené služby",
         "desc": "Služby, do kterých se ZIBBY přihlašuje ve vlastním prohlížeči"
+      },
+      "downloads": {
+        "label": "Stahování",
+        "desc": "Celkový průběh stahování a odkazy ve sběrači."
       },
       "goals": {
         "label": "Cíle",
@@ -6501,7 +6514,11 @@
       "retry": "Zkusit znovu",
       "failed": "Akci se nepodařilo provést.",
       "conflict": "V tomhle stavu to už nejde. Zobrazuje se aktuální stav.",
-      "missing": "Tohle stahování už neexistuje."
+      "missing": "Tohle stahování už neexistuje.",
+      "openFile": "Otevřít soubor",
+      "openFolder": "Otevřít složku",
+      "moreActions": "Další akce",
+      "openFailed": "Nepodařilo se otevřít: {reason}"
     },
     "card": {
       "empty": "Nic se nestahuje ani nečeká na schválení.",
@@ -6518,7 +6535,11 @@
       "noActive": "Nic se nestahuje",
       "noHistory": "Zatím tu nic není",
       "providerLimit": "{name} nejvýš {count}",
-      "queueHint": "Soubory se spouštějí v pořadí schválení. Souběžně od poskytovatele: {limits}; soubor od jiného poskytovatele s volným místem může předběhnout."
+      "queueHint": "Soubory se spouštějí v pořadí schválení. Souběžně od poskytovatele: {limits}; soubor od jiného poskytovatele s volným místem může předběhnout.",
+      "tabProgress": "Progress",
+      "tabCollector": "Sběrač odkazů",
+      "overall": "Celkem staženo",
+      "overallFiles": "{done} z {total} souborů"
     },
     "links": {
       "label": "Odkazy",
@@ -6596,11 +6617,10 @@
       "selectAll": "Vybrat vše ({count})",
       "selectFirst": "Vybrat prvních {max}",
       "selected": "Vybráno {count}",
-      "capturedAt": "zkopírováno {time}",
       "destination": "Cílová složka (nepovinné)",
-      "destinationHint": "Prázdné = výchozí složka z nastavení. Složku jde změnit i při schválení.",
-      "add": "Přidat vybrané do stahování",
-      "remove": "Odebrat vybrané",
+      "destinationHint": "Platí jen pro vybrané odkazy bez vlastní složky a bez složky balíku. Prázdné = výchozí složka z nastavení. Složku jde změnit i při schválení.",
+      "add": "Přidat ke stažení",
+      "remove": "Odebrat",
       "clear": "Vyčistit",
       "clearConfirm": "Opravdu vyčistit?",
       "count": "Nasbíráno {count} / {max} odkazů",
@@ -6610,7 +6630,30 @@
       "refused": "Návrh server odmítl. Do složky nelze ukládat, nebo odkaz už není podporovaný.",
       "folderRefused": "Do této složky nelze ukládat (data ZibbyOS, mozek, nebo složka neexistuje / chybí oprávnění).",
       "notPrimary": "Stahování spravuje jiná, hlavní instance ZibbyOS.",
-      "failed": "Sběrač odkazů se nepodařilo načíst nebo změnit."
+      "failed": "Sběrač odkazů se nepodařilo načíst nebo změnit.",
+      "emptyOff": "Sběrač je prázdný. Zapni v nastavení hlídání schránky a zkopírované odkazy podporovaných služeb se objeví tady.",
+      "group": "Spojit do balíku",
+      "rename": "Přejmenovat",
+      "renameTitle": "Přejmenovat balík",
+      "name": "Název",
+      "changeDestination": "Změnit cíl stahování",
+      "useDefault": "Použít výchozí složku",
+      "save": "Uložit",
+      "cancel": "Zrušit",
+      "removeOne": "Odebrat",
+      "moveUp": "Posunout nahoru",
+      "moveDown": "Posunout dolů",
+      "available": "Soubor je dostupný",
+      "unavailable": "Soubor není dostupný",
+      "unknown": "Dostupnost se nepodařilo ověřit",
+      "defaultDestination": "Výchozí složka",
+      "packageCount": "{count, plural, one {# odkaz} few {# odkazy} other {# odkazů}}",
+      "entryActions": "Akce odkazu {url}",
+      "packageActions": "Akce balíku {name}",
+      "moveHint": "Přetažením změníš pořadí; přetažením na balík do něj odkaz přesuneš. Nahoře se stahuje nejdřív.",
+      "ungroup": "Zrušit balík",
+      "usePackageFolder": "Použít složku balíku",
+      "packageDestination": "Složka balíku"
     }
   },
   "activitySummary": {
