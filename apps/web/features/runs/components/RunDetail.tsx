@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Card,
   Container,
   Divider,
   RailSplit,
@@ -292,7 +293,7 @@ export function RunDetail({
   // Streaming text grows inside one item, so the transcript length is part of the key.
   const { atBottom, scrollToBottom } = useFollowTail(
     body,
-    `${items.length}:${transcript.length}`,
+    `${logMode}:${items.length}:${transcript.length}`,
     view === "live",
   );
 
@@ -487,16 +488,19 @@ export function RunDetail({
                 zIndex={1}
               >
                 <Row align="center" justify="end">
-                  <Container pointerEvents="auto">
-                    <ToggleField
-                      checked={logMode === "focus"}
-                      data-testid={RunDetailTestId.FocusToggle}
-                      label={tLive("focusMode")}
-                      labelCase="normal"
-                      onChange={(on) => setLogMode(on ? "focus" : "full")}
-                      size="sm"
-                    />
-                  </Container>
+                  {/* a solid pill so feed text scrolling under the bar stays readable */}
+                  <Card background="surface" radius="lg">
+                    <Container padding={["50", "150", "50", "150"]} pointerEvents="auto">
+                      <ToggleField
+                        checked={logMode === "focus"}
+                        data-testid={RunDetailTestId.FocusToggle}
+                        label={tLive("focusMode")}
+                        labelCase="normal"
+                        onChange={(on) => setLogMode(on ? "focus" : "full")}
+                        size="sm"
+                      />
+                    </Container>
+                  </Card>
                 </Row>
               </Container>
             )}

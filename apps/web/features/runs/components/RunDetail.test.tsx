@@ -1,7 +1,7 @@
 import { fireEvent, renderWithProviders as render, screen, within } from "../../../test/render";
 import userEvent from "@testing-library/user-event";
 import { OPERATOR_QUESTION_ACTION } from "@zibby/contracts";
-import { FieldTestId, MenuButtonTestId, TabsTestId } from "@zibby/design-system";
+import { FieldTestId, MenuButtonTestId, RailSplitTestId, TabsTestId } from "@zibby/design-system";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardApproval } from "../../approvals/approval";
 import type { RunView } from "../run";
@@ -183,10 +183,20 @@ describe("RunDetail", () => {
     expect(screen.queryByTestId(RunDetailTestId.FocusToggle)).not.toBeInTheDocument();
   });
 
+  it("toggling focus mode while following re-pins the log to the tail", async () => {
+    render(<RunDetail run={workflowRun} />);
+    const body = screen.getByTestId(RailSplitTestId.Body);
+    Object.defineProperty(body, "scrollHeight", { value: 1000, configurable: true });
+    Object.defineProperty(body, "clientHeight", { value: 400, configurable: true });
+    body.scrollTop = 0;
+    await userEvent.click(screen.getByTestId(RunDetailTestId.FocusToggle));
+    expect(body.scrollTop).toBe(1000);
+  });
+
   it("the live log shows a jump arrow once scrolled up; clicking it returns to the tail", async () => {
     render(<RunDetail run={workflowRun} />);
     expect(screen.queryByTestId(RunDetailTestId.JumpToEnd)).not.toBeInTheDocument();
-    const body = screen.getByTestId(RunDetailTestId.LiveViewport).parentElement as HTMLElement;
+    const body = screen.getByTestId(RailSplitTestId.Body);
     Object.defineProperty(body, "scrollHeight", { value: 1000, configurable: true });
     Object.defineProperty(body, "clientHeight", { value: 400, configurable: true });
     body.scrollTop = 300;

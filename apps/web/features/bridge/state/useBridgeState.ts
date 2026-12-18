@@ -73,6 +73,16 @@ export function useBridgeState() {
   const [selection, setSelection] = useState<BridgeSelection | null>(() =>
     selectionFromParams(searchParams),
   );
+  // A navigation to `/dashboard?run=x` while already here (a task created from a sheet) changes the
+  // param without remounting. Adjusted during render and keyed by the selection key so the
+  // replaceState write-back can't loop; a cleared param is ignored (it also happens when a
+  // non-URL row such as a task is selected).
+  const urlSelection = selectionFromParams(searchParams);
+  const [seenUrlKey, setSeenUrlKey] = useState(urlSelection?.key ?? null);
+  if ((urlSelection?.key ?? null) !== seenUrlKey) {
+    setSeenUrlKey(urlSelection?.key ?? null);
+    if (urlSelection) setSelection(urlSelection);
+  }
 
   // One-time: a DEFAULT saved before the redesign gives way to the new built-in (O7). Other
   // saved layouts stay; an active non-DEFAULT layout is not touched.

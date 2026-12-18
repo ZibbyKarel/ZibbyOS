@@ -35,6 +35,11 @@ export function useFollowTail(el: HTMLElement | null, contentKey: unknown, enabl
   }, [el, enabled]);
 
   // Re-enabling (back on the live tab) starts following again, like a first open.
+  const [wasEnabled, setWasEnabled] = useState(enabled);
+  if (enabled !== wasEnabled) {
+    setWasEnabled(enabled);
+    if (enabled) setAtBottom(true);
+  }
   useEffect(() => {
     if (enabled) following.current = true;
   }, [enabled]);

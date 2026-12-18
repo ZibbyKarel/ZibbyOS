@@ -195,7 +195,11 @@ export function useTaskSubmit({
               else onClose();
               return;
             }
-            router.push((taskId ? `/work/tasks/${taskId}` : issueHref(linked)) as Route);
+            router.push(
+              (taskId
+                ? `/dashboard?run=${encodeURIComponent(taskId)}`
+                : issueHref(linked)) as Route,
+            );
             onClose();
           },
         },

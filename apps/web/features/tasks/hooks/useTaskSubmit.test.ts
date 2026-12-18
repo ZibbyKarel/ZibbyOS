@@ -27,8 +27,9 @@ vi.mock("../../loops", () => ({
   useCreateLoopMutation: () => ({ mutate: createLoop, isPending: false }),
 }));
 
+const processIssue = vi.fn();
 vi.mock("../../inbox/mutations", () => ({
-  useProcessInboxItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useProcessInboxItemMutation: () => ({ mutate: processIssue, isPending: false }),
 }));
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -101,6 +102,20 @@ describe("useTaskSubmit", () => {
       opts.onSuccess({ status: 200, body, headers: new Headers() }),
     );
     const { result } = renderHook(() => useTaskSubmit(BASE_ARGS));
+    act(() => result.current.handleSubmit(null));
+    expect(push).toHaveBeenCalledWith(href);
+  });
+
+  it.each([
+    [[{ taskId: "t 9", startedAt: "2026-01-01T00:00:00Z" }], "/dashboard?run=t%209"],
+    [[], "/dashboard/inbox/issues/p1/i1"],
+  ])("the issue flow lands on the bridge run sheet, else the issue page (%#)", (runs, href) => {
+    push.mockClear();
+    processIssue.mockImplementation((_a, opts) =>
+      opts.onSuccess({ status: 200, body: { runs }, headers: new Headers() }),
+    );
+    const issue = { id: "i1", projectId: "p1", project: { id: "p1" }, runs: [] };
+    const { result } = renderHook(() => useTaskSubmit({ ...BASE_ARGS, issue: issue as never }));
     act(() => result.current.handleSubmit(null));
     expect(push).toHaveBeenCalledWith(href);
   });

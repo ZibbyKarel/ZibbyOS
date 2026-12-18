@@ -46,4 +46,19 @@ describe("useFollowTail", () => {
     rerender({ k: 3 });
     expect(el.scrollTop).toBe(1000);
   });
+
+  it("re-pins when the content key changes with the mode, and clears the arrow on re-enable", () => {
+    const el = fakeEl();
+    const { result, rerender } = renderHook(({ k, on }) => useFollowTail(el, k, on), {
+      initialProps: { k: "full:1", on: true },
+    });
+    el.scrollTop = 0;
+    rerender({ k: "focus:1", on: true });
+    expect(el.scrollTop).toBe(1000);
+    scrollTo(el, 100);
+    rerender({ k: "focus:1", on: false });
+    rerender({ k: "focus:1", on: true });
+    expect(result.current.atBottom).toBe(true);
+    expect(el.scrollTop).toBe(1000);
+  });
 });
