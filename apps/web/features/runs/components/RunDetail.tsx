@@ -11,6 +11,7 @@ import {
   Tab,
   TabList,
   Tabs,
+  Toggle,
   Typography,
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
@@ -37,6 +38,7 @@ import {
   pickSelectedRow,
 } from "../runDetailModel";
 import { useChildRuns } from "../useChildRuns";
+import { useLogMode } from "../useLogMode";
 import { useRunLogStream, useStageRunLogStream } from "../useRunLogStream";
 import { useRunActions } from "../useRunActions";
 import { useRunArtifacts } from "../useRunArtifacts";
@@ -65,6 +67,9 @@ export enum RunDetailTestId {
   BannerSlot = "run-detail-banner-slot",
   /** Phone: the run's primary actions pinned to the bottom of the page. */
   PhoneActionBar = "run-detail-phone-action-bar",
+  /** The LIVE tab's positioning frame: the Focus-mode switch (and overlays) sit inside it. */
+  LiveViewport = "run-detail-live-viewport",
+  FocusToggle = "run-detail-focus-toggle",
 }
 
 export interface RunDetailProps {
@@ -167,7 +172,9 @@ export function RunDetail({
   onViewChange,
 }: RunDetailProps) {
   const t = useTranslations("runs.detail");
+  const tLive = useTranslations("runs.live");
   const router = useRouter();
+  const [logMode, setLogMode] = useLogMode();
   // The operator's explicit tab choice; until then a finished run opens on OUTPUT, a live one on LIVE.
   const [picked, setPicked] = useState<View | null>(null);
   const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(null);
@@ -456,7 +463,25 @@ export function RunDetail({
           )
         }
       >
-        {view === "live" && <RunLiveFeed items={items} run={run} />}
+        {view === "live" && (
+          <Container data-testid={RunDetailTestId.LiveViewport} position="relative">
+            <Container position="absolute" right="0" top="0" zIndex={1}>
+              <Row align="center" gap="75">
+                <Typography as="span" type="labelSm">
+                  {tLive("focusMode")}
+                </Typography>
+                <Toggle
+                  checked={logMode === "focus"}
+                  data-testid={RunDetailTestId.FocusToggle}
+                  label={tLive("focusMode")}
+                  onChange={(on) => setLogMode(on ? "focus" : "full")}
+                  size="sm"
+                />
+              </Row>
+            </Container>
+            <RunLiveFeed focus={logMode === "focus"} items={items} run={run} />
+          </Container>
+        )}
         {view === "input" && <RunInputView run={run} />}
         {view === "output" && (
           <RunOutputView

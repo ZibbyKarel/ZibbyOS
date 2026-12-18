@@ -5,6 +5,7 @@ import { MenuButtonTestId, TabsTestId } from "@zibby/design-system";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardApproval } from "../../approvals/approval";
 import type { RunView } from "../run";
+import { LOG_MODE_STORAGE_KEY } from "../useLogMode";
 import { RunComposerTestId } from "./RunComposer";
 import { RunDetail, RunDetailTestId } from "./RunDetail";
 import { RunDetailActionsTestId } from "./RunDetailActions";
@@ -155,6 +156,22 @@ describe("RunDetail", () => {
     expect(screen.getByTestId(`${RunStageRailTestId.Stage}-build`)).toBeInTheDocument();
     expect(screen.getByTestId(RunLiveFeedTestId.Root)).toBeInTheDocument();
     expect(screen.getByTestId(RunComposerTestId.Root)).toBeInTheDocument();
+  });
+
+  it("the live tab has a Focus mode switch bound to the shared log mode", async () => {
+    localStorage.removeItem(LOG_MODE_STORAGE_KEY);
+    render(<RunDetail run={workflowRun} />);
+    const toggle = screen.getByTestId(RunDetailTestId.FocusToggle);
+    expect(toggle).toHaveRole("switch");
+    expect(toggle).toHaveAccessibleName("Focus mode");
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId(RunDetailTestId.LiveViewport)).toContainElement(toggle);
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(localStorage.getItem(LOG_MODE_STORAGE_KEY)).toBe("full");
+    await userEvent.click(screen.getByTestId(`${TabsTestId.Tab}-input`));
+    expect(screen.queryByTestId(RunDetailTestId.FocusToggle)).not.toBeInTheDocument();
+    localStorage.removeItem(LOG_MODE_STORAGE_KEY);
   });
 
   it("a finished run opens on OUTPUT with the summary; the operator's tab choice sticks", async () => {

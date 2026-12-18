@@ -2109,6 +2109,10 @@
       "full": "Celý log",
       "hidden": "{count, plural, one {# skrytý řádek} few {# skryté řádky} other {# skrytých řádků}}"
     },
+    "live": {
+      "focusMode": "Focus mode",
+      "hiddenSteps": "{count, plural, one {# skrytý krok} few {# skryté kroky} other {# skrytých kroků}}"
+    },
     "lines": "{n} řádků",
     "toggleToolOutput": "rozbalit/sbalit výstup nástroje",
     "metaTask": "úkol",
