@@ -26,7 +26,7 @@ import {
   PROPOSAL_WINDOW_MS,
 } from "@zibby/contracts";
 import { ApprovalsService } from "../approvals/approvals.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { collisionResistantId } from "../shared/file-storage";
 import { isPrimaryInstance } from "../shared/instance-role";
 import { KbRegistryService } from "../memory/kb-registry.service";
@@ -160,8 +160,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     @Inject(DOWNLOAD_PROVIDERS) private readonly providers: readonly DownloadProvider[],
     @Inject(DOWNLOADS_OPTIONS) private readonly options: DownloadsOptions,
     private readonly approvals: ApprovalsService,
-    // Optional for bare unit tests; the global AutopilotModule supplies it live.
-    @Optional() private readonly autopilot?: AutopilotService,
+    // Optional for bare unit tests; the global AutonomyModule supplies it live.
+    @Optional() private readonly autonomy?: AutonomyService,
     // Optional likewise: without it every download is anonymous.
     @Optional() private readonly accounts?: DownloadAccountsService,
     // Optional likewise: its roots are folders a download may never land in.
@@ -186,7 +186,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     if (!this.running) return;
     const unsubscribers = [
       this.config.onChange(() => this.pump()),
-      this.autopilot?.onChange(() => this.pump()),
+      this.autonomy?.onChange(() => this.pump()),
     ];
     this.unsubscribe = () => unsubscribers.forEach((off) => off?.());
     this.pump();
@@ -766,7 +766,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private pump(): void {
     if (!this.running) return;
     const now = Date.now();
-    const paused = this.autopilot?.isPaused() ?? false;
+    const paused = this.autonomy?.isPaused() ?? false;
     const queued: { batch: DownloadBatch; item: DownloadItem }[] = [];
     for (const batch of this.batches.values()) {
       let changed = false;
@@ -905,7 +905,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.waitingSince.delete(item);
     this.holds.delete(provider.id);
     // Paused while the link was looked up: the next attempt gets a fresh one.
-    if (this.autopilot?.isPaused()) return this.waitUntil(item, null, "zibby-paused");
+    if (this.autonomy?.isPaused()) return this.waitUntil(item, null, "zibby-paused");
     attempt.transferring = true;
     this.set(item, { state: "downloading" });
     this.announce(batch);

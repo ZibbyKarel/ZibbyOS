@@ -16,7 +16,7 @@ import { type FakeFile, FakeWebshare } from "../../test/fake-webshare";
 import { FakeFastshare, type FakeReply, fakeSite, filePage } from "../../test/fake-fastshare";
 import { fakeSystemConfigStore } from "../system/system-config.fixture";
 import type { ApprovalsService } from "../approvals/approvals.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import * as instanceRole from "../shared/instance-role";
 import type { KbRegistryService } from "../memory/kb-registry.service";
 import { DownloadAccountStore } from "./accounts/download-account.store";
@@ -85,7 +85,7 @@ describe("DownloadsService", () => {
     return found;
   });
   let approvalSeq = 0;
-  let autopilot: AutopilotService;
+  let autonomy: AutonomyService;
 
   beforeEach(async () => {
     root = await realpath(await mkdtemp(path.join(os.tmpdir(), "dl-service-")));
@@ -110,8 +110,8 @@ describe("DownloadsService", () => {
       return approval;
     });
     cancelPendingForRun.mockClear();
-    autopilot = new AutopilotService(path.join(root, "autopilot"));
-    await autopilot.onModuleInit();
+    autonomy = new AutonomyService(path.join(root, "autonomy"));
+    await autonomy.onModuleInit();
   });
   afterEach(async () => {
     vi.restoreAllMocks();
@@ -147,7 +147,7 @@ describe("DownloadsService", () => {
         ...options,
       },
       { requestApproval, cancelPendingForRun, get: getApproval } as unknown as ApprovalsService,
-      autopilot,
+      autonomy,
       custom?.accounts,
       custom?.kbs,
     );
@@ -839,7 +839,7 @@ describe("DownloadsService", () => {
         fake.add("c"),
       ]);
       await until(() => expect(fake.count("get a")).toBe(1));
-      await autopilot.set({ paused: true }, "operator");
+      await autonomy.set({ paused: true }, "operator");
       expect(await states(service, id)).toEqual(["downloading", "waiting", "waiting"]);
       expect((await service.get(id)).items[1]?.wait).toEqual({
         until: null,
@@ -849,12 +849,12 @@ describe("DownloadsService", () => {
       await untilStates(service, id, ["done", "waiting", "waiting"]);
       await settle();
       expect(fake.log.filter((l) => l.startsWith("get"))).toEqual(["get a"]);
-      await autopilot.set({ paused: false }, "operator");
+      await autonomy.set({ paused: false }, "operator");
       await untilStates(service, id, ["done", "done", "done"]);
     });
 
     it("a batch approved while paused waits, also across a restart", async () => {
-      await autopilot.set({ paused: true }, "operator");
+      await autonomy.set({ paused: true }, "operator");
       const { service } = await boot();
       const id = await startAll(service, [fake.add("a")]);
       expect(await states(service, id)).toEqual(["waiting"]);
@@ -863,14 +863,14 @@ describe("DownloadsService", () => {
       await settle();
       expect(await states(again.service, id)).toEqual(["waiting"]);
       expect(fake.count("file_link")).toBe(0);
-      await autopilot.set({ paused: false }, "operator");
+      await autonomy.set({ paused: false }, "operator");
       await untilStates(again.service, id, ["done"]);
     });
 
     it("a pause during the link lookup still stops the transfer", async () => {
       const { service } = await boot();
       fake.onApi = (api) =>
-        api === "file_link" ? autopilot.set({ paused: true }, "operator") : undefined;
+        api === "file_link" ? autonomy.set({ paused: true }, "operator") : undefined;
       const id = await startAll(service, [fake.add("a")]);
       await until(async () => expect((await first(service, id)).wait?.reason).toBe("zibby-paused"));
       await settle();
@@ -883,7 +883,7 @@ describe("DownloadsService", () => {
       const { service } = await boot(3, { slotBackoffMs: [60] });
       const id = await startAll(service, [fake.add("a")]);
       await untilStates(service, id, ["waiting"]);
-      await autopilot.set({ paused: true }, "operator");
+      await autonomy.set({ paused: true }, "operator");
       fake.foreignSlots = 0;
       await until(async () => expect((await first(service, id)).wait?.reason).toBe("zibby-paused"));
       expect(fake.count("get a")).toBe(0);

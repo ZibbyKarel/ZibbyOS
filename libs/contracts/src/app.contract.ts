@@ -197,7 +197,7 @@ export type AppContract = {
   notifications: typeof notificationsContract;
   operatorChannel: typeof operatorChannelContract;
   webPush: typeof webPushContract;
-  autopilot: typeof autopilotContract;
+  autonomy: typeof autonomyContract;
   initiative: typeof initiativeContract;
   self: typeof selfContract;
   selfKnowledge: typeof selfKnowledgeContract;

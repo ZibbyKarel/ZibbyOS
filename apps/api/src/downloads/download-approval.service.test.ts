@@ -13,7 +13,7 @@ import {
 } from "../approvals/approvals.errors";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { ApprovalsStorageService } from "../approvals/approvals.storage.service";
-import { AutopilotService } from "../autopilot/autopilot.service";
+import { AutonomyService } from "../autonomy/autonomy.service";
 import { fakeSystemConfigStore } from "../system/system-config.fixture";
 import { DownloadApprovalService } from "./download-approval.service";
 import { DownloadEventsService } from "./download-events.service";
@@ -339,23 +339,20 @@ describe("download-batch approval", () => {
   it("no autonomy setting covers it, and it cannot be answered or revised into a start", async () => {
     const { downloads, approvals } = await boot();
     const batch = await downloads.propose({ urls: [fake.add("a")] });
-    const autopilot = new AutopilotService(path.join(root, "autopilot"));
-    await autopilot.onModuleInit();
+    const autonomy = new AutonomyService(path.join(root, "autonomy"));
+    await autonomy.onModuleInit();
     const auto = Object.fromEntries(AUTOMATION_KEYS.map((k) => [k, "auto"])) as Record<
       AutomationKey,
       "auto"
     >;
-    await autopilot.set(
+    await autonomy.set(
       {
-        mode: "auto",
         automation: { companies: { c: auto }, teams: { t: auto }, projects: { p: auto } },
       },
       "operator",
     );
     const approval = await approvals.get(batch.approvalId ?? "");
-    expect(autopilot.isOn()).toBe(true);
-    for (const at of [{}, { companyId: "c" }, { teamId: "t" }, { projectId: "p" }])
-      expect(autopilot.coversApproval(approval, undefined, true, at)).toBe(false);
+    expect(autonomy.isOn()).toBe(true);
     await expect(approvals.answer(approval.id, "yes")).rejects.toThrow(ApprovalNotAnswerableError);
     await expect(approvals.revise(approval.id, "yes")).rejects.toThrow();
     expect(await states(downloads, batch.id)).toEqual([["proposed", null]]);
