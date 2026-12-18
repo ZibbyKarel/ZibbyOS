@@ -155,6 +155,7 @@ export function DownloadsScreen() {
                   </Typography>
                   <Button
                     data-testid={DownloadsScreenTestId.StopConfirm}
+                    disabled={setControl.isPending}
                     intent="ghost"
                     onClick={() => setStopped(true)}
                     size="sm"
@@ -173,7 +174,7 @@ export function DownloadsScreen() {
               ) : (
                 <Button
                   data-testid={DownloadsScreenTestId.Stop}
-                  disabled={setControl.isPending}
+                  disabled={control === undefined || setControl.isPending}
                   intent="ghost"
                   onClick={() =>
                     stopped || !stopLosesProgress(batches, providers)

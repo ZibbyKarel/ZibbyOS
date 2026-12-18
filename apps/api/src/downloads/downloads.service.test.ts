@@ -939,17 +939,38 @@ describe("DownloadsService", () => {
     });
 
     it("a retry that comes due while stopped waits for play", async () => {
-      const { service } = await boot(3, { retryBackoffMs: [60] });
+      const { service } = await boot(3, { retryBackoffMs: [60_000] });
       const id = await startAll(service, [fake.add("a", { transfer: "cut" })]);
       await until(async () => expect((await first(service, id)).wait?.reason).toBe("network"));
       await service.setStopped(true);
-      await until(async () =>
-        expect((await first(service, id)).wait?.reason).toBe("downloads-stopped"),
-      );
+      // Held at once, not when the 60 s retry wait ends.
+      expect((await first(service, id)).wait).toEqual(stoppedWait);
+      await settle();
       expect(fake.count("get a")).toBe(1);
       fake.add("a");
       await service.setStopped(false);
       await untilStates(service, id, ["done"]);
+    });
+
+    it("the time stopped does not count toward the wait cap", async () => {
+      const busy: DownloadProvider = {
+        ...otherProvider(fake),
+        resolve: async () => ({
+          kind: "wait",
+          until: new Date(Date.now() + 20),
+          reason: "temporarily-unavailable",
+          message: "busy",
+        }),
+      };
+      const { service } = await boot(3, { maxWaitMs: 300 }, { providers: [busy] });
+      const id = await startAll(service, [other("a")]);
+      await untilStates(service, id, ["waiting"]);
+      await service.setStopped(true);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await service.setStopped(false);
+      await settle();
+      expect(await states(service, id)).toEqual(["waiting"]);
+      expect((await first(service, id)).wait?.reason).toBe("temporarily-unavailable");
     });
 
     it("a stop survives a restart", async () => {

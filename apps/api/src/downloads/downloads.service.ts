@@ -243,7 +243,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.assertOwner();
     await this.store.writeControl({ stopped });
     this.stopped = stopped;
-    if (stopped) this.requeueActive();
+    if (stopped) {
+      this.requeueActive();
+      // The time stopped is the operator's, not the provider's: it does not count toward maxWaitMs.
+      this.waitingSince.clear();
+    }
     this.pump();
     return { stopped };
   }
@@ -840,6 +844,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   }
 
   private stillWaiting({ wait }: DownloadItem, now: number, hold: DownloadReason | null): boolean {
+    // A stop holds timed waits (retry, slots, provider wait) at once; play runs their next attempt.
+    if (hold === "downloads-stopped") return wait?.reason === hold;
     // A held item stays held, relabelled when the other hold takes over.
     if (wait?.reason === "zibby-paused" || wait?.reason === "downloads-stopped")
       return wait.reason === hold;

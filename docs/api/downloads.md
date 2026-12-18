@@ -219,7 +219,8 @@ running transfers finish, and the queue continues after the resume.
 
 While the operator has stopped the queue (`POST /api/downloads/control` `{ stopped: true }`) no transfer starts
 either: accepted `queued` and `waiting` items, and items approved while stopped, wait with
-`wait: { until: null, reason: "downloads-stopped" }`, and a retry or wait that ends meanwhile is held the same way.
+`wait: { until: null, reason: "downloads-stopped" }`. Timed waits (an automatic retry, no free slot, a provider wait)
+are held at once too; their next attempt runs on play, and the time stopped does not count toward the 24 h wait cap.
 Unlike the ZIBBY pause, a stop also aborts running transfers back to the queue (a provider without resume loses the
 partial file). Play (`{ stopped: false }`) lets the held items go on; items paused one by one stay `paused` and
 `failed` ones stay failed.

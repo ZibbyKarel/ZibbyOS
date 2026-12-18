@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   collected: 0,
   batchesError: false,
   collectorError: false,
+  stopped: false,
   refetch: vi.fn(),
 }));
 vi.mock("../../downloads/queries", () => ({
@@ -30,6 +31,7 @@ vi.mock("../../downloads/queries", () => ({
     isError: api.collectorError,
     refetch: api.refetch,
   }),
+  useDownloadControlQuery: () => ({ data: { stopped: api.stopped } }),
 }));
 
 const widget: BridgeWidget = { id: "w-d", type: "downloads", x: 0, y: 0, w: 4, h: 4 };
@@ -53,6 +55,16 @@ describe("DownloadsWidget", () => {
     api.collected = 0;
     api.batchesError = false;
     api.collectorError = false;
+    api.stopped = false;
+  });
+
+  it("says when the operator stopped every download", () => {
+    const { unmount } = renderWithProviders(<DownloadsWidget {...props} />);
+    expect(screen.queryByTestId(Id.Stopped)).not.toBeInTheDocument();
+    unmount();
+    api.stopped = true;
+    renderWithProviders(<DownloadsWidget {...props} />);
+    expect(screen.getByTestId(Id.Stopped).textContent).toBe("Stahování je zastavené");
   });
 
   it("is empty with nothing active and an empty collector", () => {
