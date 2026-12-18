@@ -60,6 +60,19 @@ describe("AutonomyScreen", () => {
     expect(screen.getByTestId(AutonomyScreenTestId.Node)).toHaveTextContent("Všude");
   });
 
+  it("renders the cascade in the page flow, without a fixed-height scroll box", () => {
+    renderAutonomy(<AutonomyScreen />);
+    const root = screen.getByTestId(AutonomyScreenTestId.Root);
+    for (
+      let el = screen.getByTestId(AutonomyScreenTestId.Node).parentElement;
+      el && el !== root;
+      el = el.parentElement
+    ) {
+      expect(el.style.overflowY).not.toBe("auto");
+      expect(el.style.height).not.toContain("100vh");
+    }
+  });
+
   it("counts a node's own settings (actions + capabilities)", () => {
     renderAutonomy(<AutonomyScreen />);
     expect(within(item("company:shoptet")).getByRole("img")).toHaveAccessibleName(

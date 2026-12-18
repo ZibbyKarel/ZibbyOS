@@ -286,39 +286,41 @@ export function AutonomyScreen() {
           </Container>
         </Row>
         <Divider />
-        <Container height="calc(100vh - 230px)" minHeight="520px">
-          <Row fill align="stretch" gap="0">
+        <Container>
+          <Row align="stretch" gap="0">
             <Container shrink={false} width="270px">
-              <Stack fill gap="0">
-                <Container padding={["150", "150", "100", "150"]}>
-                  <SearchInput
-                    ariaLabel={t("gov.search")}
-                    data-testid={AutonomyScreenTestId.Search}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder={t("gov.search")}
-                    value={query}
-                  />
-                </Container>
-                <Stack grow minH0 data-testid={AutonomyScreenTestId.Tree}>
-                  <ScopeList
-                    ariaLabel={t("gov.title")}
-                    items={scopes}
-                    onSelect={setSelected}
-                    selectedId={selected}
-                  />
+              <Container maxHeight="100vh" overflowY="auto" position="sticky" top="0">
+                <Stack gap="0">
+                  <Container padding={["150", "150", "100", "150"]}>
+                    <SearchInput
+                      ariaLabel={t("gov.search")}
+                      data-testid={AutonomyScreenTestId.Search}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder={t("gov.search")}
+                      value={query}
+                    />
+                  </Container>
+                  <Stack grow minH0 data-testid={AutonomyScreenTestId.Tree}>
+                    <ScopeList
+                      ariaLabel={t("gov.title")}
+                      items={scopes}
+                      onSelect={setSelected}
+                      selectedId={selected}
+                    />
+                  </Stack>
+                  <Container data-testid={AutonomyScreenTestId.Legend}>
+                    <CascadeLegend
+                      inherit={t("gov.legendInherit")}
+                      levels={{ manual: tl("manual"), semi: tl("semi"), auto: tl("auto") }}
+                      overridden={t("gov.legendOverridden")}
+                      own={t("gov.legendOwn")}
+                    />
+                  </Container>
                 </Stack>
-                <Container data-testid={AutonomyScreenTestId.Legend}>
-                  <CascadeLegend
-                    inherit={t("gov.legendInherit")}
-                    levels={{ manual: tl("manual"), semi: tl("semi"), auto: tl("auto") }}
-                    overridden={t("gov.legendOverridden")}
-                    own={t("gov.legendOwn")}
-                  />
-                </Container>
-              </Stack>
+              </Container>
             </Container>
             <Divider orientation="vertical" />
-            <Container grow minW0 overflowY="auto" padding={["0", "300", "500", "300"]}>
+            <Container grow minW0 padding={["0", "300", "500", "300"]}>
               {node ? (
                 <Container data-testid={AutonomyScreenTestId.Node} padding={["250", "0", "0", "0"]}>
                   <NodeCascade
