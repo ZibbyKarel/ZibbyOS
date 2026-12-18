@@ -1,0 +1,10 @@
+{
+  "id": "rel",
+  "code": "REL",
+  "name": "Release Management",
+  "tagline": "Příprava a schvalování vydání",
+  "mandate": "Releasy — příprava, přehled a operátorem schválené sloučení.",
+  "color": "#e0a83c",
+  "icon": "checkpoint",
+  "fallback": "primary"
+}

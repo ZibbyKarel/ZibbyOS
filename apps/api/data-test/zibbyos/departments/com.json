@@ -1,0 +1,10 @@
+{
+  "id": "com",
+  "code": "COM",
+  "name": "Communications",
+  "tagline": "Komunikace navenek",
+  "mandate": "Mluví za ZIBBY navenek — reaktivní odpovědi i proaktivní dotazování.",
+  "color": "#56c4d6",
+  "icon": "link",
+  "fallback": "primary"
+}

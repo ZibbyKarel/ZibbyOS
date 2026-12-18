@@ -1,0 +1,1 @@
+{"id":"vault-prune","name":"Úklid mozku","description":"Měsíčně smaže staré surové poznámky (už zpracované do wiki); odkazy na původní zdroje zůstanou v source-ledger.","trigger":{"type":"cron","expr":"30 4 1 * *"},"target":{"type":"vault-prune"},"enabled":true,"system":true}

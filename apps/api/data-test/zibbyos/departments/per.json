@@ -1,0 +1,10 @@
+{
+  "id": "per",
+  "code": "PER",
+  "name": "Personal Office",
+  "tagline": "Osobní záležitosti operátora",
+  "mandate": "Osobní život operátora — rychlé poznámky, denní agenda, osobní poličky a připomínky, oddělené od práce.",
+  "color": "#d9694a",
+  "icon": "coffee",
+  "fallback": "primary"
+}

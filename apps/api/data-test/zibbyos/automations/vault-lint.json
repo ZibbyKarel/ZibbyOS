@@ -1,0 +1,1 @@
+{"id":"vault-lint","name":"Lint vaultu","description":"Noční kontrola vaultu: rozbité odkazy, osiřelé a zastaralé poznámky, bujení tagů. Slack souhrny starší 30 dní zhustí na krátké shrnutí.","trigger":{"type":"cron","expr":"30 3 * * *"},"target":{"type":"vault-lint"},"enabled":true,"system":true}

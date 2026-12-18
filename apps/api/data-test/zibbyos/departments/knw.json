@@ -1,0 +1,10 @@
+{
+  "id": "knw",
+  "code": "KNW",
+  "name": "Knowledge Management",
+  "tagline": "Správa znalostí",
+  "mandate": "Správa paměti — vault, grounding, noční destilace a poličky znalostí.",
+  "color": "#c56fd4",
+  "icon": "brain",
+  "fallback": "primary"
+}

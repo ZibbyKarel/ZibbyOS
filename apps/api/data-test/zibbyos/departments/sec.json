@@ -1,0 +1,10 @@
+{
+  "id": "sec",
+  "code": "SEC",
+  "name": "Security",
+  "tagline": "Bezpečnost a dohled",
+  "mandate": "Bezpečnost vůči externímu prostředí — CVE závislostí, úniky tajemství.",
+  "color": "#34c9bd",
+  "icon": "shield",
+  "fallback": "primary"
+}
