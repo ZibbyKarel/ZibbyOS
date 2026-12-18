@@ -16,7 +16,8 @@ export interface CollectorPackageProps {
   disabled: boolean;
   onRename: () => void;
   onChangeDestination: () => void;
-  onRemove: () => void;
+  /** Dissolves the package; its links stay in the collector. */
+  onUngroup: () => void;
   onDragStart: () => void;
   onDragOver: (e: DragEvent) => void;
   onDrop: (e: DragEvent) => void;
@@ -31,7 +32,7 @@ export function CollectorPackage({
   disabled,
   onRename,
   onChangeDestination,
-  onRemove,
+  onUngroup,
   onDragStart,
   onDragOver,
   onDrop,
@@ -79,14 +80,7 @@ export function CollectorPackage({
               icon: "folder",
               onSelect: onChangeDestination,
             },
-            { id: "sep", divider: true },
-            {
-              id: "remove",
-              label: t("removeOne"),
-              icon: "trash",
-              danger: true,
-              onSelect: onRemove,
-            },
+            { id: "ungroup", label: t("ungroup"), icon: "stack", onSelect: onUngroup },
           ]}
           size="sm"
         />

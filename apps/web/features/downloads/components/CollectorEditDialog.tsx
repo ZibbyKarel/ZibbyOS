@@ -15,6 +15,8 @@ export interface CollectorEditDialogProps {
   /** `name` renames a package; `destination` picks a folder (`null` = back to the default). */
   kind: "name" | "destination";
   initial: string;
+  /** A link inside a package: clearing its own folder falls back to the package's, not the default. */
+  inPackage?: boolean;
   busy: boolean;
   onSave: (value: string | null) => void;
   onClose: () => void;
@@ -24,6 +26,7 @@ export interface CollectorEditDialogProps {
 export function CollectorEditDialog({
   kind,
   initial,
+  inPackage = false,
   busy,
   onSave,
   onClose,
@@ -43,7 +46,7 @@ export function CollectorEditDialog({
               intent="ghost"
               onClick={() => onSave(null)}
             >
-              {t("useDefault")}
+              {t(inPackage ? "usePackageFolder" : "useDefault")}
             </Button>
           ) : null}
           <Button intent="ghost" onClick={onClose}>
@@ -79,7 +82,7 @@ export function CollectorEditDialog({
           data-testid={CollectorEditDialogTestId.Field}
           label={t("destination")}
           onChange={setValue}
-          placeholder={t("defaultDestination")}
+          placeholder={t(inPackage ? "packageDestination" : "defaultDestination")}
           value={value}
         />
       )}

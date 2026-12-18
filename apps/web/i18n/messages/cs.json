@@ -6631,7 +6631,10 @@
       "packageCount": "{count, plural, one {# odkaz} few {# odkazy} other {# odkazů}}",
       "entryActions": "Akce odkazu {url}",
       "packageActions": "Akce balíku {name}",
-      "moveHint": "Přetažením změníš pořadí; přetažením na balík do něj odkaz přesuneš. Nahoře se stahuje nejdřív."
+      "moveHint": "Přetažením změníš pořadí; přetažením na balík do něj odkaz přesuneš. Nahoře se stahuje nejdřív.",
+      "ungroup": "Zrušit balík",
+      "usePackageFolder": "Použít složku balíku",
+      "packageDestination": "Složka balíku"
     }
   },
   "activitySummary": {

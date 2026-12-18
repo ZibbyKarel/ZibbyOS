@@ -59,7 +59,7 @@ export enum DownloadCollectorTestId {
 type Editing =
   | { kind: "name"; pkg: Package }
   | { kind: "destination"; packageId: string; initial: string }
-  | { kind: "destination"; entryId: string; initial: string };
+  | { kind: "destination"; entryId: string; initial: string; inPackage: boolean };
 
 /** What is being dragged: links (in displayed order), or a whole package. */
 interface Dragged {
@@ -161,6 +161,10 @@ export function DownloadCollector() {
         onError: failed,
       },
     );
+  };
+  const ungroup = (ids: string[]) => {
+    setFailure(null);
+    move.mutate({ body: { ids, packageId: null } }, { onSuccess: ok, onError: failed });
   };
   const reorderTo = (ids: string[] | null) => {
     if (ids) reorder.mutate({ body: { ids } }, { onSuccess: ok, onError: failed });
@@ -268,7 +272,12 @@ export function DownloadCollector() {
         entry={entry}
         key={entry.id}
         onChangeDestination={() =>
-          setEditing({ kind: "destination", entryId: entry.id, initial: entry.destination ?? "" })
+          setEditing({
+            kind: "destination",
+            entryId: entry.id,
+            initial: entry.destination ?? "",
+            inPackage: pkg !== undefined,
+          })
         }
         onDragEnd={endDrag}
         onDragOver={over}
@@ -382,8 +391,8 @@ export function DownloadCollector() {
                               dragged.current = { ids, packageId: pkg.id };
                             }}
                             onDrop={(e) => dropOnPackage(e, pkg)}
-                            onRemove={() => removeIds(ids)}
                             onRename={() => setEditing({ kind: "name", pkg })}
+                            onUngroup={() => ungroup(ids)}
                             pkg={pkg}
                           />
                           <IndentRail>
@@ -467,6 +476,7 @@ export function DownloadCollector() {
       {editing ? (
         <CollectorEditDialog
           busy={patchPackage.isPending || setDestinationOf.isPending}
+          inPackage={"inPackage" in editing && editing.inPackage}
           initial={editing.kind === "name" ? editing.pkg.name : editing.initial}
           kind={editing.kind}
           onClose={() => setEditing(null)}

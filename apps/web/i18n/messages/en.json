@@ -6631,7 +6631,10 @@
       "packageCount": "{count, plural, one {# link} other {# links}}",
       "entryActions": "Actions for {url}",
       "packageActions": "Actions for package {name}",
-      "moveHint": "Drag to reorder; drop onto a package to move a link into it. The topmost downloads first."
+      "moveHint": "Drag to reorder; drop onto a package to move a link into it. The topmost downloads first.",
+      "ungroup": "Ungroup",
+      "usePackageFolder": "Use package folder",
+      "packageDestination": "Package folder"
     }
   },
   "activitySummary": {

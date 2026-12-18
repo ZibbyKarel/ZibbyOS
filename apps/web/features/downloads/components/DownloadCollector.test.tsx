@@ -246,14 +246,29 @@ describe("DownloadCollector", () => {
     expect(bodyOf(api.setDestination)).toEqual({ ids: ["a"], destination: "~/Film" });
   });
 
-  it("removes one link from its menu, and a whole package from its own", async () => {
-    api.packages = [{ id: "p", name: "Filmy" }];
-    api.entries = [entry("a"), entry("b", { packageId: "p" }), entry("c", { packageId: "p" })];
+  it("removes one link from its menu", async () => {
+    api.entries = [entry("a")];
     render(<DownloadCollector />);
     await menu("Akce odkazu https://webshare.cz/file/a/film.mkv", "Odebrat");
     expect(bodyOf(api.remove)).toEqual({ ids: ["a"] });
-    await menu("Akce balíku Filmy", "Odebrat");
-    expect(api.remove.mock.calls[1]?.[0]).toEqual({ body: { ids: ["b", "c"] } });
+  });
+
+  it("ungroups a package from its menu without removing its links", async () => {
+    api.packages = [{ id: "p", name: "Filmy" }];
+    api.entries = [entry("a"), entry("b", { packageId: "p" }), entry("c", { packageId: "p" })];
+    render(<DownloadCollector />);
+    await menu("Akce balíku Filmy", "Zrušit balík");
+    expect(bodyOf(api.move)).toEqual({ ids: ["b", "c"], packageId: null });
+    expect(api.remove).not.toHaveBeenCalled();
+  });
+
+  it("offers the package folder as the fallback for a packaged link", async () => {
+    api.packages = [{ id: "p", name: "Filmy", destination: "~/Movies" }];
+    api.entries = [entry("a", { packageId: "p", destination: "~/Movies" })];
+    render(<DownloadCollector />);
+    await menu("Akce odkazu https://webshare.cz/file/a/film.mkv", "Změnit cíl stahování");
+    await userEvent.click(screen.getByRole("button", { name: "Použít složku balíku" }));
+    expect(bodyOf(api.setDestination)).toEqual({ ids: ["a"], destination: null });
   });
 
   it("selects all, removes the selected, and clears after a second click", async () => {
@@ -306,6 +321,18 @@ describe("DownloadCollector", () => {
     drag(rowOf("c"), rowOf("b"));
     expect(bodyOf(api.move)).toEqual({ ids: ["c"], packageId: "p" });
     expect(bodyOf(api.reorder)).toEqual({ ids: ["a", "c", "b"] });
+  });
+
+  it("leaves the package when dropped before a loose link, then reorders", () => {
+    api.move.mockImplementation((_vars: unknown, opts?: { onSuccess?: () => void }) =>
+      opts?.onSuccess?.(),
+    );
+    api.packages = [{ id: "p", name: "Filmy" }];
+    api.entries = [entry("a"), entry("b", { packageId: "p" }), entry("c", { packageId: "p" })];
+    render(<DownloadCollector />);
+    drag(rowOf("c"), rowOf("a"));
+    expect(bodyOf(api.move)).toEqual({ ids: ["c"], packageId: null });
+    expect(bodyOf(api.reorder)).toEqual({ ids: ["c", "a", "b"] });
   });
 
   it("drags a whole package before a link", () => {
