@@ -209,6 +209,42 @@ export class ApprovalsService {
   }
 
   /**
+   * Persist a record that is approved from the start: the durable proof that the OPERATOR started
+   * an effect themselves (`decidedBy` absent = the operator). It announces nothing (no
+   * `approval-requested` activity, so no "approval waiting" event) and resumes no runner: the
+   * caller performs the effect itself.
+   *
+   * SECURITY: this mints an approved record with no decision, so it must never be reachable from
+   * anything ZIBBY does on its own. Its ONE caller is `DownloadApprovalService.add()`, which is
+   * reached only from operator-token routes (`POST /downloads/batches`, the collector's
+   * `collectorToBatch`) and from chat tools served to an `interactive` chat turn token
+   * (`ChatMcpAuthService.isInteractive`). Run MCP servers, remote chat turns and the boot token
+   * never reach it. Do not add another caller without the same review.
+   */
+  async recordOperatorApproval(input: RequestApprovalInput): Promise<Approval> {
+    const now = new Date().toISOString();
+    const approval: Approval = {
+      id: this.storage.newId(input.kind),
+      runId: input.runId,
+      kind: input.kind,
+      skill: input.skill,
+      action: input.action,
+      detail: input.detail,
+      risk: input.risk,
+      status: "approved",
+      requestedAt: now,
+      decidedAt: now,
+    };
+    this.log?.info("operator approval recorded", {
+      id: approval.id,
+      runId: approval.runId,
+      kind: approval.kind,
+      action: approval.action,
+    });
+    return this.storage.create(approval);
+  }
+
+  /**
    * A secondary instance (shared/instance-role) shares the approvals dir with the
    * primary but can only resume runs it spawned itself — refuse the rest before
    * the decision is written, so the card stays pending for the primary.

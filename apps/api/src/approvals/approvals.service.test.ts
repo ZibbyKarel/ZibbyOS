@@ -38,6 +38,33 @@ describe("ApprovalsService", () => {
       risk: "high",
     });
 
+  it("records the operator's own add as already approved, silently and without resuming a runner", async () => {
+    const record = vi.fn();
+    const silent = new ApprovalsService(storage, undefined, {
+      record,
+    } as unknown as ConstructorParameters<typeof ApprovalsService>[2]);
+    const resume = vi.fn();
+    silent.register("download-batch", { resume, cancel: vi.fn() });
+    const saved = await silent.recordOperatorApproval({
+      runId: "dl_1",
+      kind: "download-batch",
+      skill: "downloads",
+      action: "downloads.start",
+      detail: "Operator added 1 file(s)",
+      risk: "medium",
+    });
+    expect(saved.status).toBe("approved");
+    expect(saved.decidedAt).toBe(saved.requestedAt);
+    // Absent `decidedBy` = the operator; never ZIBBY.
+    expect(saved.decidedBy).toBeUndefined();
+    expect(await storage.get(saved.id)).toMatchObject({ status: "approved", runId: "dl_1" });
+    expect(await silent.list("pending")).toEqual([]);
+    expect(record).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "approval-requested" }),
+    );
+    expect(resume).not.toHaveBeenCalled();
+  });
+
   it("creates a pending approval and lists it", async () => {
     const created = await request();
     expect(created.status).toBe("pending");
