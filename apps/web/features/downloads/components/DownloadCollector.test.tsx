@@ -392,12 +392,65 @@ describe("DownloadCollector", () => {
     expect(bodyOf(api.reorder)).toEqual({ ids: ["c", "a", "b"] });
   });
 
-  it("drags a whole package before a link", () => {
+  it("dragging a package header onto a link reorders the whole package", () => {
     api.packages = [{ id: "p", name: "Filmy" }];
     api.entries = [entry("a"), entry("b", { packageId: "p" }), entry("c", { packageId: "p" })];
     render(<DownloadCollector />);
     drag(screen.getByTestId(`${PkgId.Header}-p`), rowOf("a"));
     expect(bodyOf(api.reorder)).toEqual({ ids: ["b", "c", "a"] });
+    expect(api.move).not.toHaveBeenCalled();
+  });
+
+  it("checking a package selects all its links, and + adds the package", async () => {
+    api.packages = [{ id: "p", name: "Filmy", destination: "~/Movies" }];
+    api.entries = [entry("a"), entry("b", { packageId: "p" }), entry("c", { packageId: "p" })];
+    render(<DownloadCollector />);
+    const header = screen.getByTestId(`${PkgId.Header}-p`);
+    await userEvent.click(within(header).getByRole("checkbox"));
+    expect(within(rowOf("b")).getByRole("checkbox")).toBeChecked();
+    expect(within(rowOf("c")).getByRole("checkbox")).toBeChecked();
+    expect(within(rowOf("a")).getByRole("checkbox")).not.toBeChecked();
+    expect(within(header).getByRole("checkbox")).toBeChecked();
+    await userEvent.click(screen.getByTestId(`${PkgId.Add}-p`));
+    expect(bodyOf(api.toBatch)).toEqual({
+      ids: ["b", "c"],
+      title: "Filmy",
+      destination: "~/Movies",
+    });
+  });
+
+  it("two picked packages dragged together stay packages", async () => {
+    api.packages = [
+      { id: "p", name: "Filmy" },
+      { id: "q", name: "Hudba" },
+    ];
+    api.entries = [
+      entry("a"),
+      entry("b", { packageId: "p" }),
+      entry("c", { packageId: "p" }),
+      entry("d", { packageId: "q" }),
+      entry("e", { packageId: "q" }),
+    ];
+    render(<DownloadCollector />);
+    await userEvent.click(within(screen.getByTestId(`${PkgId.Header}-p`)).getByRole("checkbox"));
+    await userEvent.click(within(screen.getByTestId(`${PkgId.Header}-q`)).getByRole("checkbox"));
+    drag(rowOf("d"), rowOf("a"));
+    expect(api.move).not.toHaveBeenCalled();
+    expect(bodyOf(api.reorder)).toEqual({ ids: ["b", "c", "d", "e", "a"] });
+    api.reorder.mockReset();
+    drag(screen.getByTestId(`${PkgId.Header}-q`), screen.getByTestId(`${PkgId.Header}-p`));
+    expect(api.move).not.toHaveBeenCalled();
+    expect(api.reorder).not.toHaveBeenCalled();
+  });
+
+  it("dragging two selected loose links into a package moves both into it", async () => {
+    api.packages = [{ id: "p", name: "Filmy" }];
+    api.entries = [entry("a"), entry("b"), entry("c", { packageId: "p" })];
+    render(<DownloadCollector />);
+    await pick("a");
+    await pick("b");
+    drag(rowOf("a"), screen.getByTestId(`${PkgId.Header}-p`));
+    expect(bodyOf(api.move)).toEqual({ ids: ["a", "b"], packageId: "p" });
   });
 
   it("moves a link up and down from its menu, the accessible way to reorder", async () => {

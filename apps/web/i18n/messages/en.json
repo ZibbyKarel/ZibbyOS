@@ -6653,6 +6653,7 @@
       "cancel": "Cancel",
       "removeOne": "Remove",
       "addOne": "Add to downloads: {url}",
+      "addPackage": "Add package {name} to downloads",
       "moveUp": "Move up",
       "moveDown": "Move down",
       "available": "File is available",

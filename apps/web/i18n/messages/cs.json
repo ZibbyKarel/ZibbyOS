@@ -6653,6 +6653,7 @@
       "cancel": "Zrušit",
       "removeOne": "Odebrat",
       "addOne": "Přidat ke stažení: {url}",
+      "addPackage": "Přidat balík {name} ke stažení",
       "moveUp": "Posunout nahoru",
       "moveDown": "Posunout dolů",
       "available": "Soubor je dostupný",

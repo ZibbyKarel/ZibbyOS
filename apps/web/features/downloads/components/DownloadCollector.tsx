@@ -24,7 +24,7 @@ import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
 import { useSystemConfigQuery } from "../../system";
 import { DirectoryPickerField } from "../../web/components/DirectoryPickerField";
-import { blocksOf, dropBefore, stepOrder } from "../collectorOrder";
+import { blocksOf, dropBefore, selectedBlocks, stepOrder } from "../collectorOrder";
 import { isFolderRefusal } from "../folderRefusal";
 import {
   useClearCollectorMutation,
@@ -62,10 +62,13 @@ type Editing =
   | { kind: "destination"; packageId: string; initial: string }
   | { kind: "destination"; entryId: string; initial: string; inPackage: boolean };
 
-/** What is being dragged: links (in displayed order), or a whole package. */
+/**
+ * What is being dragged: links in displayed order. `whole` holds the ids that move as part of a whole package
+ * (a dragged package header, or packages picked in full); such links keep their package wherever they land.
+ */
 interface Dragged {
   ids: string[];
-  packageId?: string;
+  whole: ReadonlySet<string>;
 }
 
 /**
@@ -125,6 +128,7 @@ export function DownloadCollector() {
 
   const entries = collector.data?.entries ?? [];
   const packages = collector.data?.packages ?? [];
+  const byId = new Map(entries.map((e) => [e.id, e]));
   const packageOf = (id: string | undefined) =>
     id === undefined ? undefined : packages.find((p) => p.id === id);
   const fallbackDir = config?.defaultDownloadDir ?? t("defaultDestination");
@@ -240,6 +244,30 @@ export function DownloadCollector() {
 
   // Drag and drop: dropping onto a link puts the dragged links before it (joining its package, or leaving
   // theirs, when it sits elsewhere); dropping links onto a package header moves them into that package.
+  // A drag that carries whole packages is a block move: it lands between top-level blocks, its packages
+  // stay packages, and any other link in it ends up loose.
+  /** A picked row or package drags the whole selection; otherwise just itself. */
+  const draggedFrom = (own: string[], ownWhole: boolean, isPicked: boolean): Dragged => {
+    if (!isPicked) return { ids: own, whole: new Set(ownWhole ? own : []) };
+    const blocks = selectedBlocks(entries, picked);
+    return {
+      ids: blocks.flatMap((b) => b.ids),
+      whole: new Set(blocks.flatMap((b) => (b.packageId ? b.ids : []))),
+    };
+  };
+  const dropBlocks = (source: Dragged, before: string | undefined) => {
+    const order = before ? dropBefore(entries, source.ids, before) : null;
+    if (!order) return;
+    const unpack = source.ids.filter(
+      (id) => !source.whole.has(id) && byId.get(id)?.packageId !== undefined,
+    );
+    if (unpack.length === 0) return reorderTo(order);
+    setFailure(null);
+    move.mutate(
+      { body: { ids: unpack, packageId: null } },
+      { onSuccess: () => reorderTo(order), onError: failed },
+    );
+  };
   const over = (e: DragEvent) => {
     if (!dragged.current) return;
     e.preventDefault();
@@ -256,12 +284,9 @@ export function DownloadCollector() {
   const dropOnEntry = (e: DragEvent, target: CollectorEntry) => {
     const source = take(e);
     if (!source) return;
-    if (source.packageId) {
-      const before =
-        target.packageId && target.packageId !== source.packageId
-          ? firstOf(target.packageId)
-          : target.id;
-      return reorderTo(before ? dropBefore(entries, source.ids, before) : null);
+    if (source.whole.size > 0) {
+      // Packages never nest: a block lands before the package the target sits in.
+      return dropBlocks(source, target.packageId ? firstOf(target.packageId) : target.id);
     }
     const order = dropBefore(entries, source.ids, target.id);
     if (!order) return;
@@ -278,11 +303,9 @@ export function DownloadCollector() {
   };
   const dropOnPackage = (e: DragEvent, pkg: Package) => {
     const source = take(e);
-    if (!source || source.packageId === pkg.id) return;
-    if (source.packageId) {
-      const before = firstOf(pkg.id);
-      return reorderTo(before ? dropBefore(entries, source.ids, before) : null);
-    }
+    if (!source) return;
+    if (source.whole.size > 0) return dropBlocks(source, firstOf(pkg.id));
+    if (source.ids.every((id) => byId.get(id)?.packageId === pkg.id)) return;
     setFailure(null);
     move.mutate(
       { body: { ids: source.ids, packageId: pkg.id } },
@@ -323,9 +346,7 @@ export function DownloadCollector() {
         onDragEnd={endDrag}
         onDragOver={over}
         onDragStart={() => {
-          dragged.current = {
-            ids: picked.has(entry.id) ? selected.map((x) => x.id) : [entry.id],
-          };
+          dragged.current = draggedFrom([entry.id], false, picked.has(entry.id));
         }}
         onDrop={(e) => dropOnEntry(e, entry)}
         onMoveDown={() => reorderTo(stepOrder(entries, entry.id, 1))}
@@ -336,7 +357,6 @@ export function DownloadCollector() {
       />
     );
   };
-  const byId = new Map(entries.map((e) => [e.id, e]));
 
   return (
     <Stack data-testid={DownloadCollectorTestId.Root} direction="col" gap="125">
@@ -410,15 +430,18 @@ export function DownloadCollector() {
                   if (!first) return null;
                   const pkg = packageOf(first.packageId);
                   const members = ids.flatMap((id) => byId.get(id) ?? []);
+                  const wholePicked = ids.every((id) => picked.has(id));
                   return (
                     <Stack as="li" direction="col" gap="100" key={pkg?.id ?? first.id}>
                       {i > 0 && <Divider />}
                       {pkg ? (
                         <>
                           <CollectorPackage
+                            addDisabled={members.length > MAX_BATCH_ITEMS}
                             count={members.length}
                             destination={pkg.destination ?? fallbackDir}
                             disabled={busy}
+                            onAdd={() => void addEntries(members)}
                             onChangeDestination={() =>
                               setEditing({
                                 kind: "destination",
@@ -429,11 +452,22 @@ export function DownloadCollector() {
                             onDragEnd={endDrag}
                             onDragOver={over}
                             onDragStart={() => {
-                              dragged.current = { ids, packageId: pkg.id };
+                              dragged.current = draggedFrom(ids, true, wholePicked);
                             }}
                             onDrop={(e) => dropOnPackage(e, pkg)}
+                            onPick={(next) =>
+                              setPicked((current) => {
+                                const changed = new Set(current);
+                                for (const id of ids) {
+                                  if (next) changed.add(id);
+                                  else changed.delete(id);
+                                }
+                                return changed;
+                              })
+                            }
                             onRename={() => setEditing({ kind: "name", pkg })}
                             onUngroup={() => ungroup(ids)}
+                            picked={wholePicked}
                             pkg={pkg}
                           />
                           <IndentRail>

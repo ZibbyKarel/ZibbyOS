@@ -20,6 +20,24 @@ export function blocksOf(entries: readonly Ordered[]): string[][] {
   return blocks;
 }
 
+/**
+ * The picked links as drag blocks, in displayed order: a package whose every link is picked stays one
+ * block; any other picked link (loose, or from a package picked only in part) is a block of its own.
+ */
+export function selectedBlocks(
+  entries: readonly Ordered[],
+  picked: ReadonlySet<string>,
+): { ids: string[]; packageId?: string }[] {
+  const packageOf = new Map(entries.map((e) => [e.id, e.packageId]));
+  return blocksOf(entries).flatMap((block) => {
+    const ids = block.filter((id) => picked.has(id));
+    const packageId = packageOf.get(block[0] ?? "");
+    return packageId && ids.length === block.length
+      ? [{ ids, packageId }]
+      : ids.map((id) => ({ ids: [id] }));
+  });
+}
+
 /** The full order with `moved` (kept in displayed order) placed just before `beforeId`; `null` = no change. */
 export function dropBefore(
   entries: readonly Ordered[],

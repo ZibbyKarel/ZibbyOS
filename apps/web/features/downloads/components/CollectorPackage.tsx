@@ -3,10 +3,19 @@
 import type { DragEvent } from "react";
 import { useTranslations } from "next-intl";
 import type { CollectorPackage as Package } from "@zibby/contracts";
-import { Container, Icon, MenuButton, Stack, Typography } from "@zibby/design-system";
+import {
+  Button,
+  Checkbox,
+  Container,
+  Icon,
+  MenuButton,
+  Stack,
+  Typography,
+} from "@zibby/design-system";
 
 export enum CollectorPackageTestId {
   Header = "download-collector-package",
+  Add = "download-collector-package-add",
 }
 
 export interface CollectorPackageProps {
@@ -14,6 +23,14 @@ export interface CollectorPackageProps {
   destination: string;
   count: number;
   disabled: boolean;
+  /** Every link of the package is picked. */
+  picked: boolean;
+  /** Picks or unpicks all of its links. */
+  onPick: (next: boolean) => void;
+  /** Adds the package's links to downloads now. */
+  onAdd: () => void;
+  /** The package holds more links than one batch takes. */
+  addDisabled?: boolean;
   onRename: () => void;
   onChangeDestination: () => void;
   /** Dissolves the package; its links stay in the collector. */
@@ -24,12 +41,19 @@ export interface CollectorPackageProps {
   onDragEnd: () => void;
 }
 
-/** The header row of a package: name, destination, link count and its ⋯ actions. Links dropped on it join it. */
+/**
+ * The header row of a package: checkbox (all its links), name, destination, link count, "+" and its ⋯ actions.
+ * Links dropped on it join it.
+ */
 export function CollectorPackage({
   pkg,
   destination,
   count,
   disabled,
+  picked,
+  onPick,
+  onAdd,
+  addDisabled = false,
   onRename,
   onChangeDestination,
   onUngroup,
@@ -54,6 +78,13 @@ export function CollectorPackage({
       onDrop={onDrop}
     >
       <Stack align="center" direction="row" gap="100">
+        <Checkbox
+          checked={picked}
+          disabled={disabled}
+          label={pkg.name}
+          onChange={onPick}
+          size="sm"
+        />
         <Icon aria-hidden name="stack" size="sm" tone="dim" />
         <Container grow minW0>
           <Typography truncate size="sm" type="h3">
@@ -68,6 +99,15 @@ export function CollectorPackage({
         <Typography size="sm" type="note" variant="tertiary">
           {t("packageCount", { count })}
         </Typography>
+        <Button
+          aria-label={t("addPackage", { name: pkg.name })}
+          data-testid={`${CollectorPackageTestId.Add}-${pkg.id}`}
+          disabled={disabled || addDisabled}
+          icon="plus"
+          intent="ghost"
+          onClick={onAdd}
+          size="sm"
+        />
         <MenuButton
           ariaLabel={t("packageActions", { name: pkg.name })}
           disabled={disabled}
