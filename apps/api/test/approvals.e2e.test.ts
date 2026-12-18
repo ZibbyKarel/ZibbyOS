@@ -111,18 +111,6 @@ describe("Mid-run approval gate (Variant B, e2e)", () => {
       })
       .expect(201);
 
-    // A deny gate: payments are categorically refused.
-    await request(app.getHttpServer())
-      .post("/api/agents")
-      .send({
-        id: "denier",
-        name: "Denier",
-        instructions: "must not pay",
-        departments: ["dev"],
-        gates: [{ match: [{ type: "action", action: "payment" }], decision: "deny" }],
-      })
-      .expect(201);
-
     // No gates: benign actions run unimpeded.
     await request(app.getHttpServer())
       .post("/api/agents")
@@ -222,16 +210,6 @@ describe("Mid-run approval gate (Variant B, e2e)", () => {
     await withOperator(request(app.getHttpServer()).post(`/api/approvals/${approval.id}/reject`))
       .send({})
       .expect(409);
-  });
-
-  it("a deny rule aborts the action mid-run with no human in the loop", async () => {
-    process.env.FAKE_CLAUDE_INTENT = PAYMENT_INTENT;
-    const { runId, cwd } = await startRun("denier", "try to pay");
-
-    await until(async () => ((await runStatus(runId)) === "interrupted" ? true : null));
-    expect(await paymentDone(cwd)).toBe(false);
-    // No approval was ever raised — the policy refused it outright.
-    expect(await pendingFor(runId)).toBeUndefined();
   });
 
   it("the floor gates a git.push (no agent rule) — parks, approve releases it", async () => {

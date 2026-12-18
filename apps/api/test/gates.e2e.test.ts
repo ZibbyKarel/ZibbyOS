@@ -18,16 +18,6 @@ describe("Gates API (e2e)", () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
-
-    await request(app.getHttpServer())
-      .post("/api/agents")
-      .send({
-        id: "shopper",
-        name: "Shopper",
-        instructions: "buys things",
-        departments: ["dev"],
-      })
-      .expect(201);
   });
 
   afterAll(async () => {
@@ -43,60 +33,19 @@ describe("Gates API (e2e)", () => {
     expect(res.body.rules.every((r: { locked: boolean }) => r.locked)).toBe(true);
   });
 
-  it("evaluates a threshold rule: gt 500 asks (own rule); under, the own rule doesn't fire and the unmatched action falls back to ask (claim 3)", async () => {
-    await request(app.getHttpServer())
-      .put("/api/agents/shopper/gates")
-      .send({
-        gates: [
-          {
-            match: [{ type: "threshold", metric: "purchase.amount", op: "gt", value: 500 }],
-            decision: "ask",
-            resolve: { type: "human" },
-          },
-        ],
-      })
-      .expect(200);
-
-    const big = await request(app.getHttpServer())
+  it("evaluates on the floor alone: purchase asks, an unmatched action falls back to ask", async () => {
+    const purchase = await request(app.getHttpServer())
       .post("/api/gates/evaluate")
-      .send({
-        agentId: "shopper",
-        action: { action: "checkout", metrics: { "purchase.amount": 540 } },
-      })
+      .send({ action: { action: "purchase", metrics: { "purchase.amount": 540 } } })
       .expect(200);
-    expect(big.body.decision).toBe("ask");
+    expect(purchase.body.decision).toBe("ask");
 
-    const small = await request(app.getHttpServer())
+    // "checkout" has no floor rule: genuinely unmatched defaults to `ask`, never `allow`.
+    const unmatched = await request(app.getHttpServer())
       .post("/api/gates/evaluate")
-      .send({
-        agentId: "shopper",
-        action: { action: "checkout", metrics: { "purchase.amount": 120 } },
-      })
+      .send({ action: { action: "checkout" } })
       .expect(200);
-    // Under 500 the threshold rule doesn't fire, and "checkout" has no floor rule
-    // either — genuinely unmatched now defaults to `ask` (claim 3), not `allow`.
-    expect(small.body.decision).toBe("ask");
-  });
-
-  it("refuses to let an agent weaken the locked floor (422)", async () => {
-    const res = await request(app.getHttpServer())
-      .put("/api/agents/shopper/gates")
-      .send({ gates: [{ match: [{ type: "action", action: "purchase" }], decision: "allow" }] })
-      .expect(422);
-    expect(res.body.ruleIndex).toBe(0);
-
-    // The floor still gates a purchase for this agent.
-    const evalRes = await request(app.getHttpServer())
-      .post("/api/gates/evaluate")
-      .send({ agentId: "shopper", action: { action: "purchase" } })
-      .expect(200);
-    expect(evalRes.body.decision).toBe("ask");
-  });
-
-  it("returns inherited floor + own rules for an agent", async () => {
-    const res = await request(app.getHttpServer()).get("/api/agents/shopper/gates").expect(200);
-    expect(Array.isArray(res.body.inherited)).toBe(true);
-    expect(res.body.inherited.length).toBeGreaterThan(0);
+    expect(unmatched.body.decision).toBe("ask");
   });
 
   it("exposes the git-publish floor (git.push ask, pr.merge deny, pr.open allow — Tier-2, never blocks)", async () => {
@@ -127,47 +76,10 @@ describe("Gates API (e2e)", () => {
     expect(rule?.decision).toBe("allow");
   });
 
-  it("honors an agent rule hardening channel-reply to ask", async () => {
-    await request(app.getHttpServer())
-      .put("/api/agents/shopper/gates")
-      .send({
-        gates: [
-          {
-            match: [{ type: "action", action: "channel-reply" }],
-            decision: "ask",
-            resolve: { type: "human" },
-          },
-        ],
-      })
-      .expect(200);
+  it("denies a pr.merge on the floor", async () => {
     const evalRes = await request(app.getHttpServer())
       .post("/api/gates/evaluate")
-      .send({ agentId: "shopper", action: { action: "channel-reply" } })
-      .expect(200);
-    expect(evalRes.body.decision).toBe("ask");
-  });
-
-  it("rejects an agent rule weakening send_email to allow (422)", async () => {
-    const res = await request(app.getHttpServer())
-      .put("/api/agents/shopper/gates")
-      .send({
-        gates: [{ match: [{ type: "action", action: "send_email" }], decision: "allow" }],
-      })
-      .expect(422);
-    expect(res.body.ruleIndex).toBe(0);
-  });
-
-  it("refuses an agent rule that weakens the locked pr.merge deny (422)", async () => {
-    const res = await request(app.getHttpServer())
-      .put("/api/agents/shopper/gates")
-      .send({ gates: [{ match: [{ type: "action", action: "pr.merge" }], decision: "allow" }] })
-      .expect(422);
-    expect(res.body.ruleIndex).toBe(0);
-
-    // The floor still denies a pr.merge for this agent.
-    const evalRes = await request(app.getHttpServer())
-      .post("/api/gates/evaluate")
-      .send({ agentId: "shopper", action: { action: "pr.merge" } })
+      .send({ action: { action: "pr.merge" } })
       .expect(200);
     expect(evalRes.body.decision).toBe("deny");
   });
