@@ -12,6 +12,7 @@ import { useOverlayStack } from "../../hooks/useOverlayStack";
 import type { StateTone } from "../../stateTone";
 import { cn } from "../../utils/cn";
 import { Icon } from "../Icon/Icon";
+import { Splitter } from "../Splitter/Splitter";
 import { ZibbyIconButton } from "../ZibbyIconButton/ZibbyIconButton";
 
 export type ZibbyOverlayPhase = "closed" | "summoning" | "open" | "leaving";
@@ -81,6 +82,12 @@ export interface ZibbyOverlayProps {
   /** Content of the history column (desktop) / drawer (compact). Omit for no history. */
   history?: ReactNode;
   historyOpen?: boolean;
+  /** Desktop: width of the open history column in px (default 248). */
+  historyWidth?: number;
+  /** Desktop: when given, a drag handle resizes the open history (200–480 px). */
+  onHistoryWidthChange?: (px: number) => void;
+  /** Accessible name of the history resize handle. */
+  historyResizeLabel?: string;
   /** Accessible name of the history `aside`. */
   historyLabel?: string;
   /** Desktop: the 56 px strip shown while the history is closed. */
@@ -157,7 +164,9 @@ const SIDE_RATIO_STEP = 0.02;
  */
 export const SIDE_RATIO_DEFAULT = 0.49;
 /** Desktop column widths (`.shell.ses`). */
-const HISTORY_PX = 248;
+export const HISTORY_DEFAULT_PX = 248;
+export const HISTORY_MIN_PX = 200;
+export const HISTORY_MAX_PX = 480;
 const SESSION_PX = 336;
 
 function clampRatio(r: number): number {
@@ -228,6 +237,9 @@ export function ZibbyOverlay({
   headerActions,
   history,
   historyOpen = false,
+  historyWidth = HISTORY_DEFAULT_PX,
+  onHistoryWidthChange,
+  historyResizeLabel = "Resize history",
   historyLabel = "History",
   historyCollapsed,
   live,
@@ -474,9 +486,11 @@ export function ZibbyOverlay({
   } as CSSProperties;
   // Panel vs chat as fr weights: ratio r of the split area → side r/(1-r) fr against chat 1 fr.
   const sideFr = (ratio / (1 - ratio)).toFixed(3);
+  const resizable = historyShown && !compact && onHistoryWidthChange != null;
   const gridStyle: CSSProperties = {
     gridTemplateColumns: [
-      historyShown ? `${HISTORY_PX}px` : stripShown ? "56px" : null,
+      historyShown ? `${historyWidth}px` : stripShown ? "56px" : null,
+      historyShown && resizable ? "10px" : null,
       full ? null : "minmax(0,1fr)",
       hasSide && !full ? "10px" : null,
       hasSide ? (full ? "minmax(0,1fr)" : `minmax(0,${sideFr}fr)`) : null,
@@ -903,6 +917,15 @@ export function ZibbyOverlay({
             style={gridStyle}
           >
             {historyEl}
+            {resizable && (
+              <Splitter
+                label={historyResizeLabel}
+                max={HISTORY_MAX_PX}
+                min={HISTORY_MIN_PX}
+                onChange={onHistoryWidthChange}
+                value={historyWidth}
+              />
+            )}
             {stripShown && (
               <div
                 className={cn("min-h-0 border-r border-line bg-panel", headerFade)}

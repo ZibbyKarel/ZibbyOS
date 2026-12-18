@@ -74,6 +74,7 @@ function Demo({
   const [sideMode, setSideMode] = useState<"split" | "full">("split");
   const [open, setOpen] = useState(startOpen);
   const [history, setHistory] = useState(startHistoryOpen);
+  const [historyWidth, setHistoryWidth] = useState(248);
   const [query, setQuery] = useState("");
   const [orbState, setOrbState] = useState<ZibbyOrbState>(startOpen ? state : "sleep");
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>({ x: 34, y: 26 });
@@ -169,7 +170,10 @@ function Demo({
         }
         historyLabel="History"
         historyOpen={history}
+        historyResizeLabel="Resize history"
+        historyWidth={historyWidth}
         label="Zibby"
+        onHistoryWidthChange={setHistoryWidth}
         onOpenChange={setOpen}
         onPhaseChange={onPhase}
         onSideDismiss={(m) => (m === "full" ? setSideMode("split") : setSideOn(false))}

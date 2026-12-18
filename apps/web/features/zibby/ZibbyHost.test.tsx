@@ -634,6 +634,35 @@ describe("ZibbyHost — open / close", () => {
     expect(screen.getByTestId(ZibbyOverlayTestId.History)).toHaveAttribute("aria-hidden", "false");
   });
 
+  describe("history width", () => {
+    const sep = () => screen.getByRole("separator", { name: /history|historie/i });
+
+    it("restores a stored width and clamps out-of-range or junk values", async () => {
+      window.localStorage.setItem("zibby.chatHistoryWidth", "300");
+      const first = renderHost();
+      await openOverlay();
+      expect(sep()).toHaveAttribute("aria-valuenow", "300");
+      first.unmount();
+      window.localStorage.setItem("zibby.chatHistoryWidth", "9999");
+      const second = renderHost();
+      await openOverlay();
+      expect(sep()).toHaveAttribute("aria-valuenow", "480");
+      second.unmount();
+      window.localStorage.setItem("zibby.chatHistoryWidth", "abc");
+      renderHost();
+      await openOverlay();
+      expect(sep()).toHaveAttribute("aria-valuenow", "248");
+    });
+
+    it("persists a keyboard resize", async () => {
+      renderHost();
+      await openOverlay();
+      fireEvent.keyDown(sep(), { key: "ArrowRight" });
+      await waitFor(() => expect(sep()).toHaveAttribute("aria-valuenow", "264"));
+      expect(window.localStorage.getItem("zibby.chatHistoryWidth")).toBe("264");
+    });
+  });
+
   it("closing the history persists zibby.history.open=false and the next mount respects it", async () => {
     const user = userEvent.setup();
     const first = renderHost();
