@@ -13,18 +13,22 @@ export type ApprovalSummaryCell =
       folderPath?: string;
       filePath?: string;
       artifactName?: string;
+      /** The latest phase's `produces` artifact. */
+      producedName?: string;
     }
   | { id: "run"; runId: string; href: string };
 
 export interface ApprovalSummaryInput {
   approval: Pick<Approval, "kind" | "action" | "risk" | "department" | "sourceUrl" | "runId">;
-  task?: { prReview?: { repo: string; number: number } } | null;
+  task?: { prReview?: { url: string } } | null;
   run?: {
     runId: string;
     prOutput?: { url: string } | null;
     folderPath?: string | null;
     outputFilePath?: string | null;
     outputArtifactName?: string | null;
+    /** `latestProduces(...)` of the run. */
+    producedName?: string | null;
   } | null;
   /** In-app run page from `approvalOrigin(...).href`; only `/activity/runs/…` yields a cell. */
   runHref?: string;
@@ -56,9 +60,7 @@ export function buildApprovalSummary({
   const prUrl =
     run?.prOutput?.url ??
     (kind === "github-pr" || kind === "gitlab-mr" ? approval.sourceUrl : undefined) ??
-    (task?.prReview
-      ? `https://github.com/${task.prReview.repo}/pull/${task.prReview.number}`
-      : undefined);
+    task?.prReview?.url;
   if (prUrl) cells.push({ id: "pr", label: linkLabel(prUrl), url: prUrl });
 
   if (
@@ -76,6 +78,7 @@ export function buildApprovalSummary({
       ...(run.folderPath && { folderPath: run.folderPath }),
       ...(run.outputFilePath && { filePath: run.outputFilePath }),
       ...(run.outputArtifactName && { artifactName: run.outputArtifactName }),
+      ...(run.producedName && { producedName: run.producedName }),
     });
   }
 

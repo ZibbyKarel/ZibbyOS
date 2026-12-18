@@ -45,10 +45,14 @@ describe("buildApprovalSummary", () => {
   it("falls back to the task's prReview and ignores non-run hrefs", () => {
     const cells = buildApprovalSummary({
       approval: base,
-      task: { prReview: { repo: "a/b", number: 3 } },
+      task: { prReview: { url: "https://gitlab.com/a/b/-/merge_requests/3" } },
       runHref: "/work/tasks/run-1",
     });
-    expect(cells).toContainEqual({ id: "pr", label: "#3", url: "https://github.com/a/b/pull/3" });
+    expect(cells).toContainEqual({
+      id: "pr",
+      label: "#3",
+      url: "https://gitlab.com/a/b/-/merge_requests/3",
+    });
     expect(ids(cells)).not.toContain("run");
   });
 

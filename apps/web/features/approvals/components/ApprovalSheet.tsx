@@ -46,6 +46,8 @@ import { useTaskRunQuery } from "../../runs/queries/useTaskRunQuery";
 import { useCheckpointArtifact } from "../../runs/useCheckpointArtifact";
 import { OperatorTodosPanel } from "../../runs/components/OperatorTodosPanel";
 import { useTaskQuery } from "../../tasks/queries";
+import { useWorkflowsQuery } from "../../workflows";
+import { latestProduces } from "../../runs/useRunArtifacts";
 import {
   HIGH_RISK_TYPES,
   approvalOrigin,
@@ -283,6 +285,8 @@ export function ApprovalSheet({
   const { data: gatedRun } = useTaskRunQuery(
     gateKey === "stage-approval" ? (approval?.runId ?? null) : null,
   );
+  const { data: workflows } = useWorkflowsQuery();
+  const producedName = latestProduces(gatedRun, workflows);
   const checkpoint = useCheckpointArtifact(approval, gatedRun);
   const checkpointTasks =
     checkpoint && !approval?.suggestedReviewEvent ? parseCheckpointTasks(checkpoint) : [];
@@ -354,7 +358,7 @@ export function ApprovalSheet({
         cells={buildApprovalSummary({
           approval,
           task,
-          run: gatedRun,
+          run: gatedRun && { ...gatedRun, producedName },
           ...(origin?.href && { runHref: origin.href }),
         })}
         onOpen={onOpen}

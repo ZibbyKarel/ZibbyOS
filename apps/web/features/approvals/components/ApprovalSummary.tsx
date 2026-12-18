@@ -7,7 +7,7 @@ import type { Route } from "next";
 import type { BridgeSelection } from "../../bridge/widgets/registry";
 import { selectionFor } from "../../bridge/components/sheets/sheetTypes";
 import { useOpenTaskRunFolderMutation } from "../../runs/mutations";
-import { isRemoteMode } from "../../../state/desktopTarget";
+import { useIsRemoteMode } from "../../remote/useDesktopBridge";
 import type { ApprovalSummaryCell } from "../approvalSummary";
 
 export interface ApprovalSummaryProps {
@@ -37,7 +37,7 @@ export function ApprovalSummary({ cells, onOpen, actionLabel }: ApprovalSummaryP
   const tApprovals = useTranslations("approvals");
   const router = useRouter();
   const openArtifact = useOpenTaskRunFolderMutation();
-  const remote = isRemoteMode();
+  const remote = useIsRemoteMode();
 
   const items = cells.flatMap((cell): MetricStripItem[] => {
     switch (cell.id) {
@@ -81,25 +81,27 @@ export function ApprovalSummary({ cells, onOpen, actionLabel }: ApprovalSummaryP
             body: artifact ? { artifact } : {},
           });
         const folder = !remote && cell.folderPath;
-        const file = !remote && cell.filePath && cell.artifactName;
+        const files = remote
+          ? []
+          : [...new Set([cell.producedName, cell.artifactName].filter((n): n is string => !!n))];
         return [
           {
             id: cell.id,
             label: t("metric.artifacts"),
             value: cell.artifactName ?? basename(cell.folderPath ?? cell.filePath ?? ""),
             action:
-              folder || file ? (
+              folder || files.length > 0 ? (
                 <Row wrap gap="50">
                   {folder && (
                     <Button intent="ghost" onClick={open()} size="sm">
                       {t("metric.openFolder")}
                     </Button>
                   )}
-                  {file && (
-                    <Button intent="ghost" onClick={open(cell.artifactName)} size="sm">
-                      {t("metric.openFile")}
+                  {files.map((name) => (
+                    <Button intent="ghost" key={name} onClick={open(name)} size="sm">
+                      {files.length > 1 ? `${t("metric.openFile")} ${name}` : t("metric.openFile")}
                     </Button>
-                  )}
+                  ))}
                 </Row>
               ) : undefined,
           },
