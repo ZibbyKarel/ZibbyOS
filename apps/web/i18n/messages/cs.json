@@ -3739,7 +3739,11 @@
     "mergedTitle": "{n} po sobě jdoucích událostí jednoho druhu sloučeno do jednoho řádku",
     "listLabel": "Události aktivity",
     "stateError": "Chyba",
-    "stateEvent": "Událost"
+    "stateEvent": "Událost",
+    "entry": {
+      "run": "Běh / dávka",
+      "item": "Položka"
+    }
   },
   "activityInbox": {
     "title": "Příchozí zprávy",

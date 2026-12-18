@@ -3739,7 +3739,11 @@
     "mergedTitle": "{n} consecutive events of one kind, merged into one row",
     "listLabel": "Activity events",
     "stateError": "Error",
-    "stateEvent": "Event"
+    "stateEvent": "Event",
+    "entry": {
+      "run": "Run / batch",
+      "item": "Item"
+    }
   },
   "activityInbox": {
     "title": "Inbox",
