@@ -729,7 +729,7 @@ export type PrThreadOutcome = z.infer<typeof PrThreadOutcomeSchema>;
 
 /**
  * How a task's dispatched run ended: a terminal verdict plus a short, readable
- * summary (an agent run's last log line, or a workflow's stage tally).
+ * summary (an excerpt of the run's `summary.md` result, else its last log line / stage tally).
  */
 export const TaskOutcomeSchema = z.object({
   status: z.enum(["done", "error"]),
