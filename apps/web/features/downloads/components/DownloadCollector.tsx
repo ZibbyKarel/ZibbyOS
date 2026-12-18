@@ -96,11 +96,11 @@ export function batchesOf(
 }
 
 /**
- * The link collector: links of supported services the desktop app caught on the clipboard, waiting to be
- * added to downloads in bulk. Links are grouped into packages (one destination each) and ordered by drag and
- * drop or the ⋯ menu; the topmost is downloaded first. Adding goes through the same create flow as pasted
- * links (a proposal the operator then approves). Links are remote-controlled text: only http(s) ones become
- * anchors, nothing is rendered as markup.
+ * The link collector: links of supported services the desktop app caught on the clipboard or the operator
+ * pasted, waiting to be added to downloads. Links are grouped into packages (one destination each) and
+ * ordered by drag and drop or the ⋯ menu; the topmost is downloaded first. Adding (the toolbar button or a
+ * row's "+") puts them at the end of the download queue at once. Links are remote-controlled text: only
+ * http(s) ones become anchors, nothing is rendered as markup.
  */
 export function DownloadCollector() {
   const t = useTranslations("downloads.collector");
@@ -192,15 +192,17 @@ export function DownloadCollector() {
   const reorderTo = (ids: string[] | null) => {
     if (ids) reorder.mutate({ body: { ids } }, { onSuccess: ok, onError: failed });
   };
-  const addSelected = async () => {
+  /** Adds `list` to the end of the download queue; only its own ids leave the selection. */
+  const addEntries = async (list: readonly CollectorEntry[]) => {
     setFailure(null);
     setAdding(true);
     try {
-      // One proposal per group, in displayed order, so the topmost still downloads first.
-      for (const body of batchesOf(selected, packages, destination.trim())) {
+      // One batch per group, in displayed order, so the topmost still downloads first.
+      for (const body of batchesOf(list, packages, destination.trim())) {
         await toBatch.mutateAsync({ body });
       }
-      done();
+      const added = new Set(list.map((e) => e.id));
+      setPicked((current) => new Set([...current].filter((id) => !added.has(id))));
     } catch (error) {
       failed(error);
     } finally {
@@ -293,14 +295,23 @@ export function DownloadCollector() {
 
   const row = (entry: CollectorEntry) => {
     const pkg = packageOf(entry.packageId);
+    // Inside a package a row names its folder only when it differs from the package's.
+    const where = entry.destination ?? pkg?.destination;
     return (
       <CollectorRow
         canMoveDown={stepOrder(entries, entry.id, 1) !== null}
         canMoveUp={stepOrder(entries, entry.id, -1) !== null}
-        destination={entry.destination ?? pkg?.destination ?? fallbackDir}
+        destination={
+          pkg
+            ? where !== pkg.destination
+              ? (where ?? fallbackDir)
+              : undefined
+            : (where ?? fallbackDir)
+        }
         disabled={busy}
         entry={entry}
         key={entry.id}
+        onAdd={() => void addEntries([entry])}
         onChangeDestination={() =>
           setEditing({
             kind: "destination",
@@ -454,7 +465,7 @@ export function DownloadCollector() {
                   disabled={selected.length === 0 || tooMany || busy}
                   intent="primary"
                   loading={adding}
-                  onClick={() => void addSelected()}
+                  onClick={() => void addEntries(selected)}
                   size="sm"
                 >
                   {t("add")}

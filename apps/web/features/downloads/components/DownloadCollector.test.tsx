@@ -160,17 +160,37 @@ describe("DownloadCollector", () => {
     }
   });
 
-  it("shows the destination of the link, else its package's, else the default", () => {
-    api.packages = [{ id: "p", name: "Filmy", destination: "~/Movies" }];
-    api.entries = [
-      entry("a", { destination: "~/Own" }),
-      entry("b", { packageId: "p" }),
-      entry("c"),
-    ];
+  it("shows the destination of a loose link, else the default", () => {
+    api.entries = [entry("a", { destination: "~/Own" }), entry("c")];
     render(<DownloadCollector />);
     expect(screen.getByTestId(`${RowId.Destination}-a`)).toHaveTextContent("~/Own");
-    expect(screen.getByTestId(`${RowId.Destination}-b`)).toHaveTextContent("~/Movies");
     expect(screen.getByTestId(`${RowId.Destination}-c`)).toHaveTextContent("~/Downloads");
+  });
+
+  it("a link in a package shows no folder when it equals the package's, and shows it when it differs", () => {
+    api.packages = [{ id: "p", name: "Filmy", destination: "~/Movies" }];
+    api.entries = [
+      entry("a", { packageId: "p" }),
+      entry("b", { packageId: "p", destination: "~/Movies" }),
+      entry("c", { packageId: "p", destination: "~/Other" }),
+    ];
+    render(<DownloadCollector />);
+    expect(screen.queryByTestId(`${RowId.Destination}-a`)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(`${RowId.Destination}-b`)).not.toBeInTheDocument();
+    expect(screen.getByTestId(`${RowId.Destination}-c`)).toHaveTextContent("~/Other");
+  });
+
+  it("+ on a row adds just that link, where it goes", async () => {
+    api.entries = [entry("a"), entry("b", { destination: "~/Own" }), entry("c")];
+    render(<DownloadCollector />);
+    await pick("a");
+    const plus = screen.getByTestId(`${RowId.Add}-b`);
+    expect(plus).toHaveAccessibleName("Přidat ke stažení: https://webshare.cz/file/b/film.mkv");
+    await userEvent.click(plus);
+    expect(api.toBatch).toHaveBeenCalledTimes(1);
+    expect(bodyOf(api.toBatch)).toEqual({ ids: ["b"], destination: "~/Own" });
+    // The other pick survives.
+    expect(within(rowOf("a")).getByRole("checkbox")).toBeChecked();
   });
 
   it("shows a hint instead of a blank tab while it is empty and the watch is off", () => {
@@ -231,7 +251,7 @@ describe("DownloadCollector", () => {
     await userEvent.click(within(screen.getByTestId(Id.SelectAll)).getByRole("checkbox"));
     await userEvent.click(screen.getByTestId(Id.Add));
     expect(api.toBatch).toHaveBeenCalledTimes(1);
-    expect(await screen.findByTestId(Id.Problem)).toHaveTextContent("Návrh server odmítl");
+    expect(await screen.findByTestId(Id.Problem)).toHaveTextContent("Server přidání odmítl");
   });
 
   it("groups two or more selected links into a package", async () => {

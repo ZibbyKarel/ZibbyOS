@@ -4,32 +4,35 @@ import type { DragEvent } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import type { CollectorEntry } from "@zibby/contracts";
 import {
+  Button,
   Checkbox,
   Container,
   Icon,
   MenuButton,
-  Stack,
   TextLink,
   Typography,
 } from "@zibby/design-system";
-import { ProviderIcon } from "./ProviderIcon";
+import { LinkRow } from "./LinkRow";
 
 export enum CollectorRowTestId {
   Entry = "download-collector-entry",
   Availability = "download-collector-availability",
   Link = "download-collector-link",
   Destination = "download-collector-entry-destination",
+  Add = "download-collector-entry-add",
 }
 
 export interface CollectorRowProps {
   entry: CollectorEntry;
-  /** Where the link goes: its own folder, its package's, or the default. */
-  destination: string;
+  /** Where the link goes; omitted inside a package when it is the package's own folder. */
+  destination?: string;
   picked: boolean;
   disabled: boolean;
   canMoveUp: boolean;
   canMoveDown: boolean;
   onPick: (next: boolean) => void;
+  /** Adds just this link to downloads now. */
+  onAdd: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
   onChangeDestination: () => void;
@@ -43,7 +46,7 @@ export interface CollectorRowProps {
 const WEB_LINK = /^https?:\/\//i;
 
 /**
- * One collected link on one line: checkbox, provider favicon, availability, link, destination, added. The link
+ * One collected link on one line: checkbox, provider favicon, availability, link, destination, added, "+". The link
  * is remote-controlled text: it becomes an anchor only for http(s) and otherwise renders as text.
  */
 export function CollectorRow({
@@ -54,6 +57,7 @@ export function CollectorRow({
   canMoveUp,
   canMoveDown,
   onPick,
+  onAdd,
   onMoveUp,
   onMoveDown,
   onChangeDestination,
@@ -83,88 +87,97 @@ export function CollectorRow({
       }}
       onDrop={onDrop}
     >
-      <Stack align="center" direction="row" gap="100">
-        <Checkbox
-          checked={picked}
-          disabled={disabled}
-          label={entry.url}
-          onChange={onPick}
-          size="sm"
-        />
-        <ProviderIcon providerId={entry.providerId} />
-        <Icon
-          aria-hidden={false}
-          aria-label={t(state)}
-          data-state={state}
-          data-testid={`${CollectorRowTestId.Availability}-${entry.id}`}
-          name={state === "available" ? "check" : state === "unavailable" ? "x" : "help"}
-          role="img"
-          size="sm"
-          tone={state === "available" ? "ok" : state === "unavailable" ? "bad" : "faint"}
-        />
-        <Container grow minW0 data-testid={`${CollectorRowTestId.Link}-${entry.id}`}>
-          {WEB_LINK.test(entry.url) ? (
-            <TextLink truncate href={entry.url} rel="noreferrer" target="_blank">
-              {entry.url}
-            </TextLink>
-          ) : (
-            <Typography truncate size="sm" type="note">
-              {entry.url}
-            </Typography>
-          )}
-        </Container>
-        <Container minW0 maxWidth="16rem">
-          <Typography
-            truncate
-            data-testid={`${CollectorRowTestId.Destination}-${entry.id}`}
+      <LinkRow
+        destination={destination}
+        destinationTestId={`${CollectorRowTestId.Destination}-${entry.id}`}
+        link={
+          <Container minW0 data-testid={`${CollectorRowTestId.Link}-${entry.id}`}>
+            {WEB_LINK.test(entry.url) ? (
+              <TextLink truncate href={entry.url} rel="noreferrer" target="_blank">
+                {entry.url}
+              </TextLink>
+            ) : (
+              <Typography truncate size="sm" type="note">
+                {entry.url}
+              </Typography>
+            )}
+          </Container>
+        }
+        providerId={entry.providerId}
+        select={
+          <Checkbox
+            checked={picked}
+            disabled={disabled}
+            label={entry.url}
+            onChange={onPick}
             size="sm"
-            title={destination}
-            type="note"
-            variant="tertiary"
-          >
-            {destination}
-          </Typography>
-        </Container>
-        <Typography size="sm" title={added.toLocaleString()} type="note" variant="tertiary">
-          {format.relativeTime(added, now)}
-        </Typography>
-        <MenuButton
-          ariaLabel={t("entryActions", { url: entry.url })}
-          disabled={disabled}
-          intent="ghost"
-          items={[
-            {
-              id: "destination",
-              label: t("changeDestination"),
-              icon: "folder",
-              onSelect: onChangeDestination,
-            },
-            {
-              id: "up",
-              label: t("moveUp"),
-              icon: "arrowUp",
-              disabled: !canMoveUp,
-              onSelect: onMoveUp,
-            },
-            {
-              id: "down",
-              label: t("moveDown"),
-              icon: "arrowDown",
-              disabled: !canMoveDown,
-              onSelect: onMoveDown,
-            },
-            { id: "sep", divider: true },
-            {
-              id: "remove",
-              label: t("removeOne"),
-              icon: "trash",
-              danger: true,
-              onSelect: onRemove,
-            },
-          ]}
-          size="sm"
-        />
-      </Stack>
+          />
+        }
+        status={
+          <Icon
+            aria-hidden={false}
+            aria-label={t(state)}
+            data-state={state}
+            data-testid={`${CollectorRowTestId.Availability}-${entry.id}`}
+            name={state === "available" ? "check" : state === "unavailable" ? "x" : "help"}
+            role="img"
+            size="sm"
+            tone={state === "available" ? "ok" : state === "unavailable" ? "bad" : "faint"}
+          />
+        }
+        trailing={
+          <>
+            <Typography size="sm" title={added.toLocaleString()} type="note" variant="tertiary">
+              {format.relativeTime(added, now)}
+            </Typography>
+            <Button
+              aria-label={t("addOne", { url: entry.url })}
+              data-testid={`${CollectorRowTestId.Add}-${entry.id}`}
+              disabled={disabled}
+              icon="plus"
+              intent="ghost"
+              onClick={onAdd}
+              size="sm"
+            />
+            <MenuButton
+              ariaLabel={t("entryActions", { url: entry.url })}
+              disabled={disabled}
+              intent="ghost"
+              items={[
+                {
+                  id: "destination",
+                  label: t("changeDestination"),
+                  icon: "folder",
+                  onSelect: onChangeDestination,
+                },
+                {
+                  id: "up",
+                  label: t("moveUp"),
+                  icon: "arrowUp",
+                  disabled: !canMoveUp,
+                  onSelect: onMoveUp,
+                },
+                {
+                  id: "down",
+                  label: t("moveDown"),
+                  icon: "arrowDown",
+                  disabled: !canMoveDown,
+                  onSelect: onMoveDown,
+                },
+                { id: "sep", divider: true },
+                {
+                  id: "remove",
+                  label: t("removeOne"),
+                  icon: "trash",
+                  danger: true,
+                  onSelect: onRemove,
+                },
+              ]}
+              size="sm"
+            />
+          </>
+        }
+      />
     </div>
   );
 }
