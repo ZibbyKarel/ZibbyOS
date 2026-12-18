@@ -132,8 +132,8 @@ const iso = (ms: number) => new Date(ms).toISOString();
  * transition is written to the batch file. A secondary instance only reads the files.
  *
  * Nothing starts by itself: the queue takes only items with `acceptedAt`, {@link start} is the one
- * place that sets it, and only an approved `download-batch` approval calls that
- * (`DownloadApprovalService`). While ZIBBY is paused no transfer starts; running ones finish.
+ * place that sets it, and only `DownloadApprovalService` calls that: on an approved `download-batch`
+ * approval, or for the operator's own add, which leaves an approval that is approved from the start. While ZIBBY is paused no transfer starts; running ones finish.
  * The operator's global stop ({@link setStopped}, persisted in `queue.control.json`) holds the queue
  * the same way but also sends running transfers back to it; play lets it go on.
  */
@@ -337,7 +337,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const release = agent ? this.reserveProposal(input.urls, agent) : () => undefined;
     let id: string;
     try {
-      ({ id } = await this.create(input, agent));
+      ({ id } = await this.createBatch(input, agent));
     } finally {
       release();
     }
@@ -424,7 +424,17 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     };
   }
 
-  private async create(input: CreateDownloadBatch, agent?: string): Promise<DownloadBatch> {
+  /**
+   * Look the links up and store them as a batch of proposed items. Starts nothing. `approve`, when
+   * given, runs after every check and probe and right before the first write; the id it returns is
+   * stored as the batch's `approvalId` in that write (no deadline: it is decided already). When it
+   * throws nothing is written. Only {@link propose} and `DownloadApprovalService.add` call this.
+   */
+  async createBatch(
+    input: CreateDownloadBatch,
+    agent?: string,
+    opts: { approve?: (batch: DownloadBatch) => Promise<string> } = {},
+  ): Promise<DownloadBatch> {
     this.assertOwner();
     const urls = [...new Set(input.urls)].map((url) => {
       const provider = this.providers.find((p) => p.matches(new URL(url)));
@@ -458,6 +468,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       ...(agent ? { requestedBy: agent } : {}),
       items,
     };
+    if (opts.approve) batch.approvalId = await opts.approve(structuredClone(batch));
     this.assertOwner();
     await this.store.write(batch);
     this.batches.set(batch.id, batch);
@@ -474,7 +485,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   /**
    * Start an approved batch, once: the selected (default: all) proposed items go into the queue,
-   * the others are cancelled. Reserved for the approval; it has no route and no tool.
+   * the others are cancelled. Reserved for `DownloadApprovalService`; it has no route and no tool.
    */
   async start(id: string, input: DownloadSelection): Promise<DownloadBatch> {
     const batch = this.owned(id);

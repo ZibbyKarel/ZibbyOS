@@ -5,7 +5,13 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from "@nestjs/common";
-import type { Approval, DownloadBatch, DownloadReason, DownloadSelection } from "@zibby/contracts";
+import type {
+  Approval,
+  CreateDownloadBatch,
+  DownloadBatch,
+  DownloadReason,
+  DownloadSelection,
+} from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import {
   ApprovalAlreadyDecidedError,
@@ -24,7 +30,7 @@ import {
   DownloadInvalidError,
   DownloadNotFoundError,
 } from "./downloads.errors";
-import { DownloadsService } from "./downloads.service";
+import { DownloadsService, formatSize } from "./downloads.service";
 
 /** Look again at least this often, so a sleeping Mac cannot stretch the deadline much. */
 const MAX_TIMER_MS = 60 * 60_000;
@@ -97,6 +103,8 @@ const isOpen = (b: DownloadBatch) =>
  * The `download-batch` approval's effect, like `MachineService` for machine actions: approving
  * starts the selected files exactly once, rejecting or 24 h without a decision cancels the batch.
  * The batch file is the durable record. This is the only caller of `DownloadsService.start`.
+ *
+ * {@link add} is the operator's own add: no approval wait, straight to the end of the queue.
  */
 @Injectable()
 export class DownloadApprovalService
@@ -154,6 +162,76 @@ export class DownloadApprovalService
       )
       .finally(() => this.pending.delete(tracked));
     this.pending.add(tracked);
+  }
+
+  // --- operator add ---
+
+  /**
+   * The operator adds links: they go straight to the end of the queue, with no approval wait. The
+   * start proof is an approval record that is approved from the start
+   * (`ApprovalsService.recordOperatorApproval`), written right before the batch, so a restart's
+   * revalidation keeps the batch and a crash before the start is finished by {@link reconcile}.
+   *
+   * SECURITY: callers must be the operator: the operator-token routes (`POST /downloads/batches`,
+   * the collector's `toBatch`) and the chat tool served to an interactive chat turn only. Never a
+   * run, a remote chat turn or anything ZIBBY does on its own: those go through `propose`.
+   *
+   * Throws `DownloadInvalidError` for an unsupported link or a refused folder (no record is left),
+   * and when none of the links can be downloaded; a failed start cancels the batch and rethrows.
+   */
+  async add(input: CreateDownloadBatch): Promise<DownloadBatch> {
+    const names = new Map(this.downloads.listProviders().map((p) => [p.id, p.name]));
+    const created = await this.downloads.createBatch(input, undefined, {
+      approve: async (batch) => {
+        const items = batch.items.filter((i) => i.state === "proposed");
+        const approval = await this.approvals.recordOperatorApproval({
+          runId: batch.id,
+          kind: "download-batch",
+          skill: "downloads",
+          action: "downloads.start",
+          risk: "medium",
+          detail: [
+            `Operator added ${items.length} file(s) to ${batch.destination}`,
+            ...items.map(
+              (i) =>
+                `${i.name} · ${formatSize(i.size)} · ${names.get(i.providerId) ?? i.providerId}`,
+            ),
+          ].join("\n"),
+        });
+        return approval.id;
+      },
+    });
+    if (!created.items.some((i) => i.state === "proposed")) {
+      // Every link failed its lookup: those items are finished already, nothing is left to cancel.
+      const why = created.items[0]?.error?.message ?? "no reason given";
+      throw new DownloadInvalidError(`None of the links can be downloaded (${why})`);
+    }
+    try {
+      const batch = await this.downloads.start(created.id, {});
+      const count = batch.items.filter((i) => i.acceptedAt !== null).length;
+      this.record(
+        batch.id,
+        "started",
+        `started downloading ${count} file(s)`,
+        "downloads.started",
+        {
+          count,
+        },
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const now = await this.downloads.get(created.id).catch(() => null);
+      if (now && isOpen(now)) await this.close(created.id, "start-failed", message);
+      this.record(
+        created.id,
+        "failed",
+        `download could not start: ${message}`,
+        "downloads.startFailed",
+        { message },
+      );
+      throw error;
+    }
+    return this.downloads.get(created.id);
   }
 
   // --- end of a batch ---

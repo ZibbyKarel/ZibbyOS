@@ -15,7 +15,11 @@ import { ChatMcpAuthService } from "../src/chat/chat-mcp-auth.service";
 import { SelfApiExecutor } from "../src/chat/self-api/self-api.executor";
 import { CLIPBOARD_INGEST_HASH_ENV } from "../src/downloads/clipboard-ingest";
 import { DOWNLOAD_TRANSPORT } from "../src/downloads/download-http";
-import { DEFAULT_DOWNLOADS_OPTIONS, DOWNLOADS_OPTIONS } from "../src/downloads/downloads.service";
+import {
+  DEFAULT_DOWNLOADS_OPTIONS,
+  DOWNLOADS_OPTIONS,
+  DownloadsService,
+} from "../src/downloads/downloads.service";
 import { DOWNLOADS_STATE_DIR } from "../src/downloads/downloads.store";
 import { KbMcpAuthService } from "../src/kb/kb-mcp-auth.service";
 import { storedSecretDirs } from "../src/shared/agent-sandbox";
@@ -66,8 +70,9 @@ describe("Downloads API (e2e)", () => {
   const agentPost = (url: string, body: object = {}) =>
     request(app.getHttpServer()).post(`/api${url}`).send(body);
   const post = (url: string, body: object = {}) => withOperator(agentPost(url, body));
-  const propose = async (body: object): Promise<DownloadBatch> =>
-    (await post("/downloads/batches", body).expect(201)).body;
+  /** A proposal like ZIBBY's (a run, a remote chat turn): the operator's own add would start at once. */
+  const propose = async (body: { urls: string[] }): Promise<DownloadBatch> =>
+    app.get(DownloadsService, { strict: false }).propose(body);
   const approve = (batch: DownloadBatch, body: object = {}) =>
     post(`/approvals/${batch.approvalId}/approve`, body);
   const read = async (id: string): Promise<DownloadBatch> =>
@@ -139,6 +144,19 @@ describe("Downloads API (e2e)", () => {
     expect(hits.body).toHaveLength(1);
     await http.get("/api/downloads/search?provider=nope&q=x").expect(404);
     await http.get("/api/downloads/search?provider=webshare&q=").expect(400);
+  });
+
+  it("the operator's add goes straight to the end of the queue, with no approval wait", async () => {
+    const res = await post("/downloads/batches", { urls: [fake.add("op1")] }).expect(201);
+    const batch = res.body as DownloadBatch;
+    expect(batch.startedAt).not.toBeNull();
+    expect(batch.items[0]?.acceptedAt).not.toBeNull();
+    expect(await approvalOf(batch)).toMatchObject({ status: "approved", runId: batch.id });
+    const pending = await withOperator(
+      request(app.getHttpServer()).get("/api/approvals?status=pending"),
+    ).expect(200);
+    expect((pending.body as Approval[]).filter((a) => a.runId === batch.id)).toEqual([]);
+    await untilState(batch.id, "done");
   });
 
   it("propose -> approve a subset into another folder -> done", async () => {
@@ -316,7 +334,7 @@ describe("Downloads API (e2e)", () => {
       expect(storedSecretDirs()).toContain(process.env.DOWNLOAD_COLLECTOR_DIR);
     });
 
-    it("collects only supported links, lists them to the operator and proposes them like pasted ones", async () => {
+    it("collects only supported links, lists them to the operator and adds them to the queue", async () => {
       process.env[CLIPBOARD_INGEST_HASH_ENV] = createHash("sha256").update(secret).digest("hex");
       await watch(true);
       const added = await desktopAdd([
@@ -342,14 +360,15 @@ describe("Downloads API (e2e)", () => {
       fake.add("c1", { name: "clip.mkv" });
       const [first] = listed.entries;
       const batch = await post("/downloads/collector/batch", { ids: [first?.id] }).expect(201);
-      expect(batch.body).toMatchObject({ startedAt: null, items: [{ state: "proposed" }] });
-      // Nothing starts without the approval, and the link left the collector.
-      expect(batch.body.approvalId).toBeTruthy();
+      // The operator's add: straight to the queue, no approval wait, and the link left the collector.
+      expect(batch.body.startedAt).not.toBeNull();
+      expect(batch.body.items[0]?.acceptedAt).not.toBeNull();
+      expect((await approvalOf(batch.body)).status).toBe("approved");
       expect((await list()).body.entries).toHaveLength(1);
       await post("/downloads/collector/batch", { ids: [first?.id] }).expect(404);
       await post("/downloads/collector/clear").expect(200);
       expect((await list()).body.entries).toEqual([]);
-      await post(`/downloads/batches/${batch.body.id}/cancel`).expect(200);
+      await untilState(batch.body.id, "done");
     });
 
     it("refuses to collect while the watch is off, and when the API was not started by the desktop", async () => {

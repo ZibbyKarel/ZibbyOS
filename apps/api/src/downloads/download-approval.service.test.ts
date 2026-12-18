@@ -18,6 +18,7 @@ import { fakeSystemConfigStore } from "../system/system-config.fixture";
 import { DownloadApprovalService } from "./download-approval.service";
 import { DownloadEventsService } from "./download-events.service";
 import { DownloadHttp } from "./download-http";
+import { DownloadInvalidError } from "./downloads.errors";
 import { DEFAULT_DOWNLOADS_OPTIONS, DownloadsService } from "./downloads.service";
 import { DownloadsStore } from "./downloads.store";
 import { WebshareProvider } from "./providers/webshare.provider";
@@ -83,6 +84,106 @@ describe("download-batch approval", () => {
       { timeout: 10_000, interval: 10 },
     );
   const gets = () => fake.log.filter((l) => l.startsWith("get")).length;
+
+  describe("operator add (no approval wait)", () => {
+    const missing = "https://webshare.cz/file/missing/";
+
+    it("starts at once, behind what was added before, and leaves no pending approval", async () => {
+      const { downloads, approvals, runner } = await boot();
+      const first = await runner.add({ urls: [fake.add("a", { transfer: "hold" })] });
+      const second = await runner.add({ urls: [fake.add("b", { transfer: "hold" })] });
+      for (const batch of [first, second]) {
+        expect(batch.startedAt).not.toBeNull();
+        expect(batch.items.every((i) => i.acceptedAt !== null && i.state !== "proposed")).toBe(
+          true,
+        );
+        expect(await approvals.get(batch.approvalId ?? "")).toMatchObject({
+          status: "approved",
+          runId: batch.id,
+          kind: "download-batch",
+        });
+      }
+      expect(
+        (first.items[0]?.acceptedAt ?? "").localeCompare(second.items[0]?.acceptedAt ?? ""),
+      ).toBeLessThanOrEqual(0);
+      expect(await approvals.list("pending")).toEqual([]);
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({ summaryKey: "downloads.started", summaryParams: { count: 1 } }),
+      );
+      fake.release("a");
+      fake.release("b");
+      await untilStates(downloads, first.id, ["done"]);
+    });
+
+    it("an operator-added batch survives a restart", async () => {
+      const first = await boot();
+      const batch = await first.runner.add({ urls: [fake.add("a", { transfer: "hold" })] });
+      await first.stop();
+      const second = await boot();
+      const [item] = (await second.downloads.get(batch.id)).items;
+      expect(item?.acceptedAt).not.toBeNull();
+      expect(item?.error?.reason).not.toBe("start-failed");
+      expect(item?.state).not.toBe("failed");
+    });
+
+    it("a crash after the batch was written, before its start, is started at the next boot", async () => {
+      const first = await boot();
+      const batch = await first.downloads.createBatch({ urls: [fake.add("a")] }, undefined, {
+        approve: async (b) =>
+          (
+            await first.approvals.recordOperatorApproval({
+              runId: b.id,
+              kind: "download-batch",
+              skill: "downloads",
+              action: "downloads.start",
+              risk: "medium",
+              detail: "x",
+            })
+          ).id,
+      });
+      expect(batch).toMatchObject({ startedAt: null, expiresAt: null });
+      expect(batch.approvalId).toBeTruthy();
+      await first.stop();
+      const second = await boot();
+      await untilStates(second.downloads, batch.id, ["done"]);
+    });
+
+    it("a refused folder throws and leaves no approval record", async () => {
+      const { downloads, approvals, runner } = await boot();
+      await expect(
+        runner.add({ urls: [fake.add("a")], destination: "relative/x" }),
+      ).rejects.toBeInstanceOf(DownloadInvalidError);
+      await expect(runner.add({ urls: ["https://example.com/x"] })).rejects.toBeInstanceOf(
+        DownloadInvalidError,
+      );
+      expect(await approvals.list()).toEqual([]);
+      expect(await downloads.list()).toEqual([]);
+    });
+
+    it("throws when none of the links can be downloaded", async () => {
+      const { downloads, runner } = await boot();
+      await expect(runner.add({ urls: [missing] })).rejects.toBeInstanceOf(DownloadInvalidError);
+      const [batch] = await downloads.list();
+      expect(batch?.startedAt).toBeNull();
+      expect(batch?.items.map((i) => [i.state, i.error?.reason])).toEqual([
+        ["failed", "not-found"],
+      ]);
+      expect(gets()).toBe(0);
+    });
+
+    it("a failed start throws and cancels the batch", async () => {
+      const { downloads, runner } = await boot();
+      vi.spyOn(downloads, "start").mockRejectedValueOnce(new Error("boom"));
+      await expect(runner.add({ urls: [fake.add("a")] })).rejects.toThrow("boom");
+      const [batch] = await downloads.list();
+      expect(batch?.items.map((i) => [i.state, i.error?.reason])).toEqual([
+        ["cancelled", "start-failed"],
+      ]);
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({ summaryKey: "downloads.startFailed" }),
+      );
+    });
+  });
 
   it("approving a subset with another folder starts exactly that", async () => {
     const { downloads, approve } = await boot();

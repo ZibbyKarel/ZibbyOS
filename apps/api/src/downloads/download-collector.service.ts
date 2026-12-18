@@ -11,6 +11,7 @@ import {
 import { collisionResistantId } from "../shared/file-storage";
 import { SystemConfigStore } from "../system/system-config.store";
 import { normalizeLinkUrl } from "./collector-url";
+import { DownloadApprovalService } from "./download-approval.service";
 import { DownloadCollectorStore } from "./download-collector.store";
 import { DownloadEventsService } from "./download-events.service";
 import { DownloadConflictError, DownloadNotFoundError } from "./downloads.errors";
@@ -89,6 +90,7 @@ export class DownloadCollectorService {
     private readonly config: SystemConfigStore,
     private readonly events: DownloadEventsService,
     private readonly downloads: DownloadsService,
+    private readonly approval: DownloadApprovalService,
     @Inject(DOWNLOAD_PROVIDERS) private readonly providers: readonly DownloadProvider[],
   ) {}
 
@@ -257,8 +259,8 @@ export class DownloadCollectorService {
   }
 
   /**
-   * Propose the selected links as one batch through the operator's own creation flow, exactly like pasted
-   * links (nothing starts: the approval decides), then drop them. They stay when the proposal fails.
+   * Add the selected links as one batch to the end of the download queue through the operator's own add
+   * (no approval wait), then drop them. They stay when the add fails (refused folder, nothing startable).
    */
   async toBatch(input: CollectorToBatch): Promise<DownloadBatch> {
     const { ids } = input;
@@ -280,7 +282,7 @@ export class DownloadCollectorService {
     const destination = input.destination ?? pkg?.destination ?? shared;
     for (const id of wanted) this.proposing.add(id);
     try {
-      const batch = await this.downloads.propose({
+      const batch = await this.approval.add({
         urls: picked.flatMap((e) => (e ? [e.url] : [])),
         ...(title ? { title } : {}),
         ...(destination ? { destination } : {}),
