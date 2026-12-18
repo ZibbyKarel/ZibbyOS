@@ -302,7 +302,7 @@ describe("NewTaskSheet (Phase 11 unified composer, on the Phase 26 CommandLine)"
     expect(createTask.mock.calls[0]?.[0].body.scheduledAt).toBeFalsy();
     // No output chosen → the field is omitted (inherit), not sent as void.
     expect(createTask.mock.calls[0]?.[0].body.output).toBeUndefined();
-    expect(push).toHaveBeenCalledWith("/activity/runs/task_1");
+    expect(push).toHaveBeenCalledWith("/dashboard?run=task_1");
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -384,7 +384,7 @@ describe("NewTaskSheet (Phase 11 unified composer, on the Phase 26 CommandLine)"
     const taskBody = createTask.mock.calls[0]?.[0].body;
     expect(taskBody?.target?.kind).toBe("loop");
     expect(taskBody?.scheduledAt).toBeFalsy();
-    expect(push).toHaveBeenCalledWith("/activity/runs/task_1");
+    expect(push).toHaveBeenCalledWith("/dashboard?run=task_1");
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -547,7 +547,7 @@ describe("NewTaskSheet (Phase 11 unified composer, on the Phase 26 CommandLine)"
       name: "Delivery",
       glyph: "flow",
     });
-    expect(push).toHaveBeenCalledWith("/activity/runs/task_1");
+    expect(push).toHaveBeenCalledWith("/dashboard?run=task_1");
     expect(onClose).toHaveBeenCalled();
   });
 

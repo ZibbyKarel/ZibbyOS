@@ -74,7 +74,7 @@ export interface UseTaskSubmit {
 /**
  * Owns dispatch: a single task (auto or to an explicit target), or a loop (create the
  * loop, then enter it through a task carrying its loop target so the scheduler's
- * defer/limit/budget machinery owns the run). A dispatched run routes to `/activity/runs`
+ * defer/limit/budget machinery owns the run). A dispatched run routes to `/dashboard?run=`
  * (F8d — `/runs` is gone); a scheduled one shows the lingering confirmation, then
  * closes.
  */
@@ -122,12 +122,12 @@ export function useTaskSubmit({
         return;
       }
       if (result.outcome === "dispatched") {
-        router.push(`/activity/runs/${encodeURIComponent(result.runRef)}`);
+        router.push(`/dashboard?run=${encodeURIComponent(result.runRef)}` as Route);
         onClose();
         return;
       }
       if (result.outcome === "pending") {
-        router.push(`/activity/runs/${encodeURIComponent(result.task.id)}`);
+        router.push(`/dashboard?run=${encodeURIComponent(result.task.id)}` as Route);
         onClose();
         return;
       }
