@@ -167,6 +167,7 @@ export function ApprovalSheet({
 }) {
   const t = useTranslations("policy.approvals.sheet");
   const tApprovals = useTranslations("approvals");
+  const tc = useTranslations("common");
   const machineName = useApprovalMachineName();
   const remote = useIsRemoteMode();
   const departments = useDepartmentLookup();
@@ -766,6 +767,9 @@ export function ApprovalSheet({
             : undefined
         }
         closeLabel={tApprovals("sheetClose")}
+        copiedLabel={tc("copied")}
+        copyId={approval?.id}
+        copyLabel={tc("copyId")}
         eraserHeight={anchor.eH}
         eraserLeft={anchor.eL}
         eraserTop={anchor.eT}

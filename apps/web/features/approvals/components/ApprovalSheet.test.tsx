@@ -1,6 +1,6 @@
 import { renderWithProviders as render, screen } from "../../../test/render";
 import userEvent from "@testing-library/user-event";
-import { SegmentedControlTestId } from "@zibby/design-system";
+import { AnchoredSheetTestId, SegmentedControlTestId } from "@zibby/design-system";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardApproval } from "../approval";
 import cs from "../../../i18n/messages/cs.json";
@@ -160,6 +160,25 @@ describe("ApprovalSheet (ZB-08 / D-014)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Otevřít v ZIBBY" }));
     expect(push).toHaveBeenCalledWith("/activity/runs/run-1");
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("shows the approval id with a copy button in the header", () => {
+    hooks.approval = {
+      data: { ...APPROVAL, kind: "workflow-gate", action: "stage-approval" },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    };
+    render(
+      <ApprovalSheet
+        anchor={{ side: "r", left: 0, width: 640, top: 0, height: 600, eL: 0, eT: 0, eH: 0 }}
+        approvalId="appr-1"
+        onClose={onClose}
+      />,
+    );
+    const chip = screen.getByTestId(AnchoredSheetTestId.CopyId);
+    expect(chip).toHaveTextContent("appr-1");
+    expect(chip).toHaveAccessibleName(`${cs.common.copyId} appr-1`);
   });
 
   it("hides request-changes on a non-checkpoint approval", async () => {
