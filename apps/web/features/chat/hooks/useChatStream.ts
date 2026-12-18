@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   type ChatContextUsage,
+  type ChatMessage,
   type ChatSubagentEntry,
   type ChatSubagentLog,
   type ChatToolEvent,
@@ -54,7 +55,8 @@ export interface CompletedTurn {
  */
 export interface ChatStreamHandlers {
   onComplete?: (turn: CompletedTurn) => void;
-  onError?: (message: string) => void;
+  /** `limit` when the error is a usage limit (`errorKind`, optional `resetsAt` ISO). */
+  onError?: (message: string, limit?: Pick<ChatMessage, "errorKind" | "resetsAt">) => void;
   /** A live `tool` frame brought a widget (first time for its `callId`). Never fired for a resume snapshot. */
   onWidget?: (widget: ChatWidget) => void;
 }
@@ -89,7 +91,14 @@ type ChatTurnEvent =
       subagentLogs?: ChatSubagentLog[];
       startedAt: string;
     }
-  | { conversationId: string; turnId: string; type: "error"; message: string };
+  | {
+      conversationId: string;
+      turnId: string;
+      type: "error";
+      message: string;
+      errorKind?: "limit";
+      resetsAt?: string;
+    };
 
 const EMPTY: ChatStreamState = {
   turnId: null,
@@ -274,7 +283,15 @@ export function useChatStream(
           break;
         }
         case "error":
-          handlersRef.current.onError?.(parsed.message);
+          handlersRef.current.onError?.(
+            parsed.message,
+            parsed.errorKind
+              ? {
+                  errorKind: parsed.errorKind,
+                  ...(parsed.resetsAt && { resetsAt: parsed.resetsAt }),
+                }
+              : undefined,
+          );
           bufferRef.current = { turnId: "", text: "", toolEvents: [], subagentLogs: [] };
           setState({ forConversation: conversationId, ...EMPTY, error: parsed.message });
           break;

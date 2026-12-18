@@ -102,6 +102,100 @@ describe("ZibbySession — limits", () => {
     expect(block).toHaveTextContent(/reset za \S/);
   });
 
+  it("flags the limits block while the last turn ended with a limit error", () => {
+    limitsState.data = {
+      rolling: { usedPct: 100, resetsAt: null },
+      weekly: { usedPct: 20, resetsAt: null },
+      capturedAt: null,
+      stale: false,
+    };
+    const at = "2026-12-18T10:00:00.000Z";
+    const limitLine: ChatMessage = {
+      id: "err-1",
+      role: "assistant",
+      text: "usage limit",
+      at,
+      errorKind: "limit",
+    };
+    const { unmount } = renderWithProviders(
+      <ZibbySession
+        artifacts={[]}
+        liveToolEvents={[]}
+        messages={[{ id: "u1", role: "user", text: "ahoj", at }, limitLine]}
+        onHide={vi.fn()}
+        onOpenArtifact={vi.fn()}
+        onOpenRun={vi.fn()}
+        usage={null}
+      />,
+    );
+    expect(screen.getByTestId(ZibbySessionTestId.LimitHit)).toHaveTextContent("Limit vyčerpán");
+    unmount();
+    // The next turn started: the flag clears.
+    renderSession({
+      artifacts: [],
+      messages: [limitLine, { id: "u2", role: "user", text: "x", at }],
+    });
+    expect(screen.queryByTestId(ZibbySessionTestId.LimitHit)).toBeNull();
+  });
+
+  it("hides the limit chip once the limit's reset time has passed", () => {
+    limitsState.data = {
+      rolling: { usedPct: 100, resetsAt: null },
+      weekly: { usedPct: 20, resetsAt: null },
+      capturedAt: null,
+      stale: false,
+    };
+    const at = "2026-12-18T10:00:00.000Z";
+    const line = (resetsAt: string): ChatMessage => ({
+      id: "err-1",
+      role: "assistant",
+      text: "usage limit",
+      at,
+      errorKind: "limit",
+      resetsAt,
+    });
+    const { unmount } = renderWithProviders(
+      <ZibbySession
+        artifacts={[]}
+        liveToolEvents={[]}
+        messages={[line(new Date(Date.now() - 60_000).toISOString())]}
+        onHide={vi.fn()}
+        onOpenArtifact={vi.fn()}
+        onOpenRun={vi.fn()}
+        usage={null}
+      />,
+    );
+    expect(screen.queryByTestId(ZibbySessionTestId.LimitHit)).toBeNull();
+    unmount();
+    renderSession({
+      artifacts: [],
+      messages: [line(new Date(Date.now() + 3600_000).toISOString())],
+    });
+    expect(screen.getByTestId(ZibbySessionTestId.LimitHit)).toBeInTheDocument();
+  });
+
+  it("shows the limit chip without a reset time only while the 5h window is full", () => {
+    limitsState.data = {
+      rolling: { usedPct: 40, resetsAt: null },
+      weekly: { usedPct: 20, resetsAt: null },
+      capturedAt: null,
+      stale: false,
+    };
+    renderSession({
+      artifacts: [],
+      messages: [
+        {
+          id: "e",
+          role: "assistant",
+          text: "x",
+          at: "2026-12-18T10:00:00.000Z",
+          errorKind: "limit",
+        },
+      ],
+    });
+    expect(screen.queryByTestId(ZibbySessionTestId.LimitHit)).toBeNull();
+  });
+
   it("renders no limits block without data", () => {
     renderSession({ artifacts: [] });
     expect(screen.queryByTestId(ZibbySessionTestId.Limits)).toBeNull();

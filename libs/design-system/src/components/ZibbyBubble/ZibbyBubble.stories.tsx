@@ -103,3 +103,23 @@ export const ToolAxis: Story = {
     </div>
   ),
 };
+
+/** A message sent while a turn runs: waiting in the queue, removable until it starts. */
+export const Pending: Story = {
+  render: () => (
+    <div className="flex w-[640px] flex-col gap-4 text-ink">
+      <ZibbyBubble
+        pending
+        author="me"
+        meta={
+          <>
+            Čeká
+            <Button aria-label="Odebrat z fronty" icon="x" intent="ghost" size="sm" />
+          </>
+        }
+      >
+        A pak zkontroluj i staging.
+      </ZibbyBubble>
+    </div>
+  ),
+};

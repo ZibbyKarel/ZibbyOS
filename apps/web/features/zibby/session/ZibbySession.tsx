@@ -9,7 +9,9 @@ import type {
 } from "@zibby/contracts";
 import {
   Button,
+  Chip,
   LimitBar,
+  Row,
   Stack,
   Typography,
   ZibbySessionContext,
@@ -31,6 +33,7 @@ import { PinnedWidgetCard, runTone } from "../widgets/PinnedWidgetCard";
 export enum ZibbySessionTestId {
   Compact = "zibby-session-compact",
   Limits = "zibby-session-limits",
+  LimitHit = "zibby-session-limit-hit",
 }
 
 /** Over this fill the context footer turns amber and offers "Compact". */
@@ -49,6 +52,17 @@ export function latestContextUsage(messages: ChatMessage[]): ChatContextUsage | 
     if (m.role === "assistant" && m.usage) return m.usage;
   }
   return null;
+}
+
+/**
+ * The last turn ended on a usage limit (its error line is still the newest message) and the
+ * limit is plausibly still active: before its `resetsAt`, or — without one — while the 5h
+ * window reads full.
+ */
+function limitStillHit(messages: ChatMessage[], limits: Limits, now: number): boolean {
+  const last = messages.at(-1);
+  if (last?.errorKind !== "limit") return false;
+  return last.resetsAt ? Date.parse(last.resetsAt) > now : limits.rolling.usedPct >= 100;
 }
 
 /** `128000` → `128k` (rounded to whole thousands; small values stay exact). */
@@ -129,7 +143,9 @@ export function ZibbySession({
       footer={
         usage || limits ? (
           <Stack gap="150">
-            {limits && <SessionLimits limits={limits} now={now} />}
+            {limits && (
+              <SessionLimits hit={limitStillHit(messages, limits, now)} limits={limits} now={now} />
+            )}
             {usage && (
               <ZibbySessionContext
                 action={
@@ -239,13 +255,23 @@ export function ZibbySession({
   );
 }
 
-/** The 5h + weekly usage windows, compact, with the nearest reset; marked stale when aging. */
-function SessionLimits({ limits, now }: { limits: Limits; now: number }) {
+/**
+ * The 5h + weekly usage windows, compact, with the nearest reset; marked stale when aging and
+ * flagged "limit reached" while the last turn ended on a usage limit.
+ */
+function SessionLimits({ limits, now, hit }: { limits: Limits; now: number; hit: boolean }) {
   const t = useTranslations("zibby.session");
   const tl = useTranslations("limits");
   const reset = formatResetIn(limits.rolling.resetsAt, now);
   return (
     <Stack aria-label={t("limitsLabel")} data-testid={ZibbySessionTestId.Limits} gap="50">
+      {hit && (
+        <Row>
+          <Chip dot data-testid={ZibbySessionTestId.LimitHit} tone="error">
+            {t("limitHit")}
+          </Chip>
+        </Row>
+      )}
       <LimitBar label={tl("rollingShort")} max={100} value={limits.rolling.usedPct} />
       <LimitBar label={tl("weeklyShort")} max={100} value={limits.weekly.usedPct} />
       {(reset || limits.stale) && (

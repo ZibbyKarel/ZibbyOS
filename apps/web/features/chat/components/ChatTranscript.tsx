@@ -3,6 +3,7 @@ import { Stack, TypingDots, ZibbyBubble, ZibbyOrb } from "@zibby/design-system";
 import type { ChatMessage as ChatMessageType, ChatToolEvent } from "@zibby/contracts";
 import { useModeOrbState } from "../../autonomy/useModeOrbState";
 import { ChatMessage, type ChatMessageOrigin } from "./ChatMessage";
+import { clockTime } from "./ChatMessageParts";
 
 export enum ChatTranscriptTestId {
   Root = "chat-transcript",
@@ -34,13 +35,6 @@ export interface ChatTranscriptProps {
   origins?: Readonly<Record<string, ChatMessageOrigin>>;
   /** Id of the reply Zibby was interrupted in while reading it aloud (trails a "…"). */
   interruptedId?: string | null;
-}
-
-/** "17:34" in the app locale; `undefined` for an unparsable timestamp. */
-function clockTime(at: string, locale: string): string | undefined {
-  const date = new Date(at);
-  if (Number.isNaN(date.getTime())) return undefined;
-  return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(date);
 }
 
 /**
@@ -83,6 +77,7 @@ export function ChatTranscript({
           divider={message.divider}
           interrupted={interruptedId === message.id}
           key={message.id}
+          limit={message.errorKind === "limit" ? { resetsAt: message.resetsAt } : undefined}
           mentions={message.mentions}
           onCreateTask={onCreateTask && (() => onCreateTask(message.id))}
           onPrompt={onPrompt}

@@ -24,6 +24,23 @@ describe("ZibbyBubble", () => {
     expect(root).toContainElement(screen.getByTestId(ZibbyBubbleTestId.Meta));
   });
 
+  it("marks a pending me bubble with a dashed border", () => {
+    render(
+      <ZibbyBubble pending author="me" meta="Čeká">
+        Později
+      </ZibbyBubble>,
+    );
+    expect(screen.getByTestId(ZibbyBubbleTestId.Root)).toHaveAttribute("data-pending", "true");
+    expect(screen.getByTestId(ZibbyBubbleTestId.Content)).toHaveClass("border-dashed");
+    expect(screen.getByTestId(ZibbyBubbleTestId.Meta)).toHaveTextContent("Čeká");
+  });
+
+  it("a sent me bubble is not pending", () => {
+    render(<ZibbyBubble author="me">Hotovo</ZibbyBubble>);
+    expect(screen.getByTestId(ZibbyBubbleTestId.Root)).not.toHaveAttribute("data-pending");
+    expect(screen.getByTestId(ZibbyBubbleTestId.Content)).not.toHaveClass("border-dashed");
+  });
+
   it("renders no avatar column when avatar is omitted", () => {
     render(<ZibbyBubble author="zibby">Ahoj</ZibbyBubble>);
     expect(screen.queryByTestId(ZibbyBubbleTestId.Avatar)).not.toBeInTheDocument();

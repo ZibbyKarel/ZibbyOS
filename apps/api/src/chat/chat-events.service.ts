@@ -6,6 +6,7 @@ import type {
   ChatSubagentLog,
   ChatToolEvent,
 } from "@zibby/contracts";
+import { classifyChatError } from "./chat-limit-error";
 
 /**
  * A live event for one assistant turn, pushed as it is produced. Unlike the
@@ -13,7 +14,8 @@ import type {
  * the dedicated chat SSE forwards them verbatim so the transcript renders
  * token-by-token. `delta` streams visible text; `tool` announces a dispatch; `subagent`
  * appends one step to the log of the subagent spawned by `parentCallId`; `done`
- * carries the final persisted message; `error` ends the turn.
+ * carries the final persisted message; `error` ends the turn (`errorKind: "limit"` +
+ * optional `resetsAt` ISO when its message is a usage limit, set by {@link ChatEventsService.emit}).
  */
 export type ChatTurnEvent =
   | { conversationId: string; turnId: string; type: "delta"; text: string }
@@ -36,7 +38,14 @@ export type ChatTurnEvent =
       subagentLogs: ChatSubagentLog[];
       startedAt: string;
     }
-  | { conversationId: string; turnId: string; type: "error"; message: string };
+  | {
+      conversationId: string;
+      turnId: string;
+      type: "error";
+      message: string;
+      errorKind?: "limit";
+      resetsAt?: string;
+    };
 
 /**
  * The push source for live chat tokens — the {@link ActivityEventsService} twin, but
@@ -49,7 +58,14 @@ export type ChatTurnEvent =
 export class ChatEventsService {
   private readonly subject = new Subject<ChatTurnEvent>();
 
+  /** Every turn error passes here, so a usage limit is classified once for all engines and paths. */
   emit(event: ChatTurnEvent): void {
+    const limit = event.type === "error" ? classifyChatError(event.message) : null;
+    if (event.type === "error" && limit) {
+      const { kind, resetsAt } = limit;
+      this.subject.next({ ...event, errorKind: kind, ...(resetsAt && { resetsAt }) });
+      return;
+    }
     this.subject.next(event);
   }
 

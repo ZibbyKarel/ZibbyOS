@@ -1,9 +1,15 @@
 "use client";
 
-import type { ChatMessage, ChatSubagentEntry, ChatToolEvent } from "@zibby/contracts";
+import type {
+  ChatMessage,
+  ChatQueuedMessage,
+  ChatSubagentEntry,
+  ChatToolEvent,
+} from "@zibby/contracts";
 import {
   Accordion,
   AccordionItem,
+  Button,
   Card,
   Container,
   Markdown,
@@ -12,6 +18,7 @@ import {
   StatusDot,
   ToggleField,
   Typography,
+  ZibbyBubble,
   ZibbySessionBreadcrumb,
   ZibbyThreadEmpty,
   ZibbyToolAxis,
@@ -26,6 +33,9 @@ import { subagentSteps } from "../sessionArtifacts";
 export enum ZibbyThreadTestId {
   Empty = "zibby-thread-empty",
   FocusToggle = "zibby-thread-focus-toggle",
+  Pending = "zibby-thread-pending",
+  PendingRemove = "zibby-thread-pending-remove",
+  PendingSend = "zibby-thread-pending-send",
 }
 
 export interface ZibbyThreadProps {
@@ -48,6 +58,12 @@ export interface ZibbyThreadProps {
   subagent?: { label: string; entries: ChatSubagentEntry[] } | null;
   /** The "up" control: back to the main thread. */
   onLeaveSubagent?: () => void;
+  /** Messages waiting behind the running turn, shown as pending bubbles at the end. */
+  queued?: ChatQueuedMessage[];
+  /** The queue is held (after a stop / error): the first pending bubble offers Send. */
+  queueHeld?: boolean;
+  onRemoveQueued?: (turnId: string) => void;
+  onResumeQueue?: () => void;
 }
 
 /**
@@ -69,8 +85,20 @@ export function ZibbyThread({
   interruptedId,
   subagent,
   onLeaveSubagent = () => undefined,
+  queued = [],
+  queueHeld = false,
+  onRemoveQueued = () => undefined,
+  onResumeQueue = () => undefined,
 }: ZibbyThreadProps) {
   const t = useTranslations("zibby");
+  const pending = (
+    <PendingMessages
+      held={queueHeld}
+      onRemove={onRemoveQueued}
+      onResume={onResumeQueue}
+      queued={queued}
+    />
+  );
   if (subagent) {
     return (
       <Stack direction="col">
@@ -81,10 +109,15 @@ export function ZibbyThread({
         />
         <FocusBar />
         <SubagentLog entries={subagent.entries} />
+        <Stack align="center" direction="col">
+          <Container maxWidth="720px" padding={["0", "400", "350", "400"]} width="100%">
+            {pending}
+          </Container>
+        </Stack>
       </Stack>
     );
   }
-  if (messages.length === 0 && !streaming && !thinking) {
+  if (messages.length === 0 && queued.length === 0 && !streaming && !thinking) {
     return (
       <ZibbyThreadEmpty data-testid={ZibbyThreadTestId.Empty}>{t("thread.empty")}</ZibbyThreadEmpty>
     );
@@ -106,8 +139,72 @@ export function ZibbyThread({
           streaming={streaming}
           thinking={thinking}
         />
+        {pending}
       </Container>
     </Stack>
+  );
+}
+
+/**
+ * Messages sent while a turn runs, waiting in the server's queue: the operator's own bubble with a
+ * dashed border, a "waiting" label and a remove action. When the queue is held, the first one
+ * offers Send (resumes the queue). Once the server starts one, the chat dock moves it into
+ * `messages` as a normal bubble.
+ */
+function PendingMessages({
+  queued,
+  held,
+  onRemove,
+  onResume,
+}: {
+  queued: ChatQueuedMessage[];
+  held: boolean;
+  onRemove: (turnId: string) => void;
+  onResume: () => void;
+}) {
+  const t = useTranslations("zibby.thread");
+  if (queued.length === 0) return null;
+  return (
+    <Container padding={["175", "0", "0", "0"]}>
+      <Stack align="end" direction="col" gap="175">
+        {queued.map((entry, index) => {
+          const first = held && index === 0;
+          return (
+            <ZibbyBubble
+              pending
+              author="me"
+              data-testid={ZibbyThreadTestId.Pending}
+              key={entry.turnId}
+              meta={
+                <>
+                  {first ? t("pendingHeld") : t("pending")}
+                  {first ? (
+                    <Button
+                      aria-label={t("pendingSend")}
+                      data-testid={ZibbyThreadTestId.PendingSend}
+                      icon="play"
+                      intent="ghost"
+                      onClick={onResume}
+                      size="sm"
+                    />
+                  ) : null}
+                  <Button
+                    aria-label={t("pendingRemove")}
+                    data-testid={ZibbyThreadTestId.PendingRemove}
+                    icon="x"
+                    intent="ghost"
+                    onClick={() => onRemove(entry.turnId)}
+                    size="sm"
+                  />
+                </>
+              }
+            >
+              {entry.text}
+            </ZibbyBubble>
+          );
+        })}
+      </Stack>
+    </Container>
   );
 }
 

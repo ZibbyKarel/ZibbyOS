@@ -91,11 +91,23 @@ attaches it to the task. A pure read — nothing is written.
 { conversationId, turnId, type: "tool", tool }     // dispatch notification (ChatToolEvent)
 { conversationId, turnId, type: "subagent", parentCallId, entry } // one subagent step (ChatSubagentEntry)
 { conversationId, turnId, type: "done", text }     // turn finished, final text
-{ conversationId, turnId, type: "error", message } // turn failed
+{ conversationId, turnId, type: "error", message, errorKind?, resetsAt? } // turn failed
 ```
 
 A (re)connecting stream first gets `{ type: "snapshot", text, toolEvents, subagentLogs, startedAt }`
 for the running interactive turn. See "Subagent logs" below.
+
+**Usage-limit errors (todo-10).** `ChatEventsService.emit` runs every `error` message through
+`classifyChatError` (`chat-limit-error.ts`): the runner's `detectLimit` patterns
+(`runner/detect-limit.ts`: "Claude AI usage limit reached|<unix seconds>", "You've hit your 5-hour
+limit · Resets at <ISO>") plus word-bounded `usage limit`, `rate limit` / `rate_limit(_error)` and
+`429` (case-insensitive) add `errorKind: "limit"`; a reset the message carries adds `resetsAt` (ISO,
+dropped when out of range). The web keeps
+both on the client-side error line (`ChatMessage.errorKind` / `resetsAt`, optional in the contract;
+error lines are not persisted to the transcript) and renders a warning notice with the reset time
+(HH:mm, local) instead of the raw text; the session panel's limits block shows "Limit reached"
+while that line is the newest message and the limit is plausibly active (before `resetsAt`, or
+without one while the 5h window reads 100 %).
 
 ## Engine (`chat-session.service.ts`)
 

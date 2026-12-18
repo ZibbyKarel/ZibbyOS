@@ -1237,7 +1237,11 @@
         "typed": "napsáno · {time}"
       },
       "subagentBack": "Zpět do hlavní session",
-      "subagentHint": "Zpráva půjde hlavní session"
+      "subagentHint": "Zpráva půjde hlavní session",
+      "pending": "Čeká",
+      "pendingHeld": "Pozastaveno, dokud frontu nepustíš",
+      "pendingRemove": "Odebrat z fronty",
+      "pendingSend": "Odeslat frontu"
     },
     "suggestions": {
       "lead": "Zkus říct:",
@@ -1251,12 +1255,6 @@
       "placeholder": "nebo napiš…",
       "placeholderAttached": "Napiš, co s tím…",
       "send": "Odeslat",
-      "queueLabel": "Zprávy ve frontě",
-      "queueTitle": "Fronta · {count}",
-      "queueHeldRow": "Pozastaveno, dokud ji nepustíš",
-      "queueHeld": "Fronta je pozastavená. Nic se neodešle, dokud ji nepustíš.",
-      "queueRemove": "Odebrat z fronty",
-      "queueSend": "Odeslat teď",
       "stop": "Zastavit",
       "stopAria": "Zastavit běžící tah"
     },
@@ -1465,7 +1463,8 @@
         "browser": "Prohlížeč",
         "folder": "Složka"
       },
-      "openSubagent": "Otevřít subagenta {name}"
+      "openSubagent": "Otevřít subagenta {name}",
+      "limitHit": "Limit vyčerpán"
     },
     "panelKind": {
       "detail": "Detail",
@@ -3427,7 +3426,8 @@
       "clearBusy": "Běží tah. Před vyčištěním relace ho zastav.",
       "commandFailed": "Příkaz /{name} se nepodařilo spustit."
     },
-    "focusSteps": "{count, plural, one {# krok} few {# kroky} other {# kroků}}"
+    "focusSteps": "{count, plural, one {# krok} few {# kroky} other {# kroků}}",
+    "limitNotice": "Narazili jsme na limit předplatného. Pokračovat půjde {resetsAt, select, none {po obnovení limitu} other {v {resetsAt}}}."
   },
   "departments": {
     "ariaLabel": "Síť oddělení ZIBBY",

@@ -420,6 +420,12 @@ export const ChatMessageSchema = z.object({
   /** todo-8 — each subagent's steps and output during this turn. Optional/additive. */
   subagentLogs: z.array(ChatSubagentLogSchema).optional(),
   /**
+   * todo-10 — a failed turn's error line hit a usage limit: rendered as a limit notice, not
+   * plain text. `resetsAt` (ISO) when the engine said when the limit resets. Optional/additive.
+   */
+  errorKind: z.enum(["limit"]).optional(),
+  resetsAt: z.string().optional(),
+  /**
    * A transcript divider (engine switch, `/clear`, `/compact`) rather than a spoken turn:
    * `role` is "assistant" with empty `text`. Optional/additive — old lines omit it.
    */

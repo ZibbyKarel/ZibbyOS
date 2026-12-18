@@ -10,7 +10,6 @@ import {
   ZibbyOverlayTestId,
   ZibbyPanelHeaderTestId,
   ZibbyPresenceTestId,
-  ZibbyQueueTestId,
   ZibbySessionPanelTestId,
   ZibbyToastTestId,
   ZibbyTopBarMenuTestId,
@@ -1591,7 +1590,7 @@ describe("ZibbyHost — queue and stop", () => {
     expect(engine.stop).toHaveBeenCalledTimes(1);
   });
 
-  it("lists the queued messages with a remove button each", async () => {
+  it("shows the queued messages as pending bubbles in the thread, not in the composer", async () => {
     const user = userEvent.setup();
     engine = makeEngine({
       thinking: true,
@@ -1602,20 +1601,16 @@ describe("ZibbyHost — queue and stop", () => {
     });
     renderHost();
     await openOverlay();
-    const strip = screen.getByTestId(ZibbyComposerTestId.QueueStrip);
-    const items = within(strip).getAllByTestId(ZibbyComposerTestId.QueueItem);
+    const thread = screen.getByTestId(ZibbyOverlayTestId.Thread);
+    const items = within(thread).getAllByTestId(ZibbyThreadTestId.Pending);
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent("first later");
-    expect(within(items[0]!).getByTestId(ZibbyQueueTestId.Num)).toHaveTextContent("1");
-    expect(within(items[1]!).getByTestId(ZibbyQueueTestId.Num)).toHaveTextContent("2");
-    expect(within(strip).getByTestId(ZibbyQueueTestId.Header)).toHaveTextContent("2");
-    expect(items[0]).not.toHaveAttribute("data-held");
-    expect(within(strip).queryByTestId(ZibbyComposerTestId.QueueSend)).not.toBeInTheDocument();
-    await user.click(within(items[1]!).getByTestId(ZibbyComposerTestId.QueueRemove));
+    expect(within(thread).queryByTestId(ZibbyThreadTestId.PendingSend)).not.toBeInTheDocument();
+    await user.click(within(items[1]!).getByTestId(ZibbyThreadTestId.PendingRemove));
     expect(engine.removeQueued).toHaveBeenCalledWith("q2");
   });
 
-  it("a held queue offers Send, which resumes it", async () => {
+  it("a held queue offers Send on the first pending bubble, which resumes it", async () => {
     const user = userEvent.setup();
     engine = makeEngine({
       queueHeld: true,
@@ -1623,12 +1618,11 @@ describe("ZibbyHost — queue and stop", () => {
     });
     renderHost();
     await openOverlay();
-    expect(screen.getByTestId(ZibbyComposerTestId.QueueItem)).toHaveAttribute("data-held", "true");
-    await user.click(screen.getByTestId(ZibbyComposerTestId.QueueSend));
+    await user.click(screen.getByTestId(ZibbyThreadTestId.PendingSend));
     expect(engine.resumeQueue).toHaveBeenCalledTimes(1);
   });
 
-  it("renders no strip for an empty queue and hands the commands to the composer", async () => {
+  it("hands the commands to the composer", async () => {
     const commands: ChatCommand[] = [
       {
         name: "compact",
@@ -1641,7 +1635,6 @@ describe("ZibbyHost — queue and stop", () => {
     engine = makeEngine({ commands });
     renderHost();
     await openOverlay();
-    expect(screen.queryByTestId(ZibbyComposerTestId.QueueStrip)).not.toBeInTheDocument();
     expect(composerProps?.slashCommands).toEqual(commands);
   });
 });
