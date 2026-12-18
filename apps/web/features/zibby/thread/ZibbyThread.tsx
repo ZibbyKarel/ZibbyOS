@@ -10,13 +10,10 @@ import {
   Accordion,
   AccordionItem,
   Button,
-  Card,
   Container,
   Markdown,
-  Row,
   Stack,
   StatusDot,
-  ToggleField,
   Typography,
   ZibbyBubble,
   ZibbySessionBreadcrumb,
@@ -32,7 +29,6 @@ import { subagentSteps } from "../sessionArtifacts";
 
 export enum ZibbyThreadTestId {
   Empty = "zibby-thread-empty",
-  FocusToggle = "zibby-thread-focus-toggle",
   Pending = "zibby-thread-pending",
   PendingRemove = "zibby-thread-pending-remove",
   PendingSend = "zibby-thread-pending-send",
@@ -107,7 +103,6 @@ export function ZibbyThread({
           current={subagent.label}
           onBack={onLeaveSubagent}
         />
-        <FocusBar />
         <SubagentLog entries={subagent.entries} />
         <Stack align="center" direction="col">
           <Container maxWidth="720px" padding={["0", "400", "350", "400"]} width="100%">
@@ -125,7 +120,6 @@ export function ZibbyThread({
   // Mock `.thread`: 720 px column, 22 32 30 padding (nearest spacing tokens 24 32 28).
   return (
     <Stack align="center" direction="col">
-      <FocusBar />
       <Container maxWidth="720px" padding={["300", "400", "350", "400"]} width="100%">
         <ChatTranscript
           creatingTaskFor={creatingTaskFor}
@@ -204,34 +198,6 @@ function PendingMessages({
           );
         })}
       </Stack>
-    </Container>
-  );
-}
-
-/**
- * The focus / full log switch (the shared {@link useLogMode}, also flipped by `/focus`). In flow
- * and sticky, so it keeps the visible top-right of the scrolling thread; clicks pass through the
- * empty part of its row.
- */
-function FocusBar() {
-  const t = useTranslations("runs.live");
-  const [mode, setMode] = useLogMode();
-  return (
-    <Container pointerEvents="none" position="sticky" top="0" width="100%" zIndex={1}>
-      <Row align="center" justify="end">
-        <Card background="surface" radius="lg">
-          <Container padding={["50", "150", "50", "150"]} pointerEvents="auto">
-            <ToggleField
-              checked={mode === "focus"}
-              data-testid={ZibbyThreadTestId.FocusToggle}
-              label={t("focusMode")}
-              labelCase="normal"
-              onChange={(on) => setMode(on ? "focus" : "full")}
-              size="sm"
-            />
-          </Container>
-        </Card>
-      </Row>
     </Container>
   );
 }

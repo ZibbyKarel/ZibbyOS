@@ -4,6 +4,7 @@ import {
   Button,
   Copyable,
   type StateTone,
+  ToggleField,
   ZibbyIconButton,
   ZibbyPresence,
   ZibbyTopBarMenu,
@@ -11,10 +12,12 @@ import {
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
 import { useChatTranscriptQuery } from "../../chat/queries/useChatTranscriptQuery";
+import { useLogMode } from "../../runs/useLogMode";
 import type { ZibbyConversations } from "../conversations";
 import { formatElapsed } from "../conversations/elapsed";
 
 export enum ZibbyOverlayHeaderTestId {
+  FocusToggle = "zibby-overlay-header-focus-toggle",
   New = "zibby-overlay-header-new",
   History = "zibby-overlay-header-history",
   SessionId = "zibby-overlay-header-session-id",
@@ -35,8 +38,8 @@ export interface ZibbyOverlayHeaderActionsProps {
 }
 
 /**
- * The overlay header's actions, left of its close button: (phone) the history toggle, "New
- * chat" and the ⋯ menu (Rename · Clear · Delete). Actions the conversations hook treats as
+ * The overlay header's actions, left of its close button: (phone) the history toggle, the focus /
+ * full log switch (the shared {@link useLogMode}, also flipped by `/focus`), "New chat" and the ⋯ menu (Rename · Clear · Delete). Actions the conversations hook treats as
  * no-ops while a turn is in flight are disabled.
  */
 export function ZibbyOverlayHeaderActions({
@@ -49,6 +52,8 @@ export function ZibbyOverlayHeaderActions({
   historyControls,
 }: ZibbyOverlayHeaderActionsProps) {
   const t = useTranslations("zibby");
+  const tLive = useTranslations("runs.live");
+  const [logMode, setLogMode] = useLogMode();
   const { activeId, busy } = conversations;
   return (
     <>
@@ -62,6 +67,14 @@ export function ZibbyOverlayHeaderActions({
           onClick={onHistoryToggle}
         />
       )}
+      <ToggleField
+        checked={logMode === "focus"}
+        data-testid={ZibbyOverlayHeaderTestId.FocusToggle}
+        label={tLive("focusMode")}
+        labelCase="normal"
+        onChange={(on) => setLogMode(on ? "focus" : "full")}
+        size="sm"
+      />
       <Button
         aria-label={compact ? t("topBar.new") : undefined}
         data-testid={ZibbyOverlayHeaderTestId.New}
