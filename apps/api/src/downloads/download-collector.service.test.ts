@@ -162,6 +162,21 @@ describe("DownloadCollectorService", () => {
     expect((await service.list()).entries).toEqual([]);
   });
 
+  it("collects the operator's pasted links while the watch is off, deduped and counted the same way", async () => {
+    queued = [WS("busy")];
+    const service = make(false);
+    const result = await service.ingest(
+      [WS("busy"), WS("fresh"), WS("fresh"), "https://example.com/x"],
+      "manual",
+    );
+    expect(result).toEqual({ added: 1, duplicate: 2, unsupported: 1, full: 0 });
+    expect((await service.list()).entries.map((e) => [e.url, e.source])).toEqual([
+      [WS("fresh"), "manual"],
+    ]);
+    // The clipboard route still refuses while the watch is off.
+    await expect(service.ingest([WS("other")])).rejects.toBeInstanceOf(DownloadConflictError);
+  });
+
   it("serialises parallel adds without losing one", async () => {
     const service = make();
     await Promise.all(Array.from({ length: 10 }, (_, i) => service.ingest([WS(`p${i}`)])));

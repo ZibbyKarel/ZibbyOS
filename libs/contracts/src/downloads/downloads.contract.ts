@@ -27,9 +27,10 @@ const itemResponses = {
 };
 
 /**
- * Downloads from file hosters. Creating a batch only proposes it and parks a `download-batch`
- * approval; there is deliberately no start route: approving is the only way to start
- * (`approveApproval` with `selectedItemIds` / `destination`). Every POST here needs the operator token.
+ * Downloads from file hosters. Creating a batch is the operator's own add: it goes straight to the end
+ * of the queue with no approval. ZIBBY's proposals (runs, remote chat turns) park a `download-batch`
+ * approval instead, and approving is their only way to start (`approveApproval` with `selectedItemIds` /
+ * `destination`). Every POST here needs the operator token.
  */
 export const downloadsContract = c.router(
   {
@@ -94,7 +95,7 @@ export const downloadsContract = c.router(
         409: ErrorSchema,
         422: ErrorSchema,
       },
-      summary: "Propose a batch of downloads for approval (nothing starts)",
+      summary: "Add links to the end of the download queue (operator token; no approval)",
     },
     cancelBatch: {
       method: "POST",

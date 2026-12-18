@@ -32,6 +32,19 @@ describe("download collector contract", () => {
     };
     expect(CollectorEntrySchema.parse(entry)).toEqual(entry);
     expect(CollectorEntrySchema.safeParse({ ...entry, source: "agent" }).success).toBe(false);
+    expect(CollectorEntrySchema.parse({ ...entry, source: "manual" }).source).toBe("manual");
+  });
+
+  it("the operator collects pasted links on its own route, bounded like one paste", () => {
+    const route = appContract.downloadCollector.addCollectorLinks;
+    expect(route.method).toBe("POST");
+    expect(route.path).toBe("/api/downloads/collector/links");
+    const urls = (n: number) =>
+      Array.from({ length: n }, (_, i) => `https://webshare.cz/file/a${i}/x`);
+    expect(route.body.safeParse({ urls: urls(MAX_CLIPBOARD_LINKS_PER_PASTE) }).success).toBe(true);
+    expect(route.body.safeParse({ urls: urls(MAX_CLIPBOARD_LINKS_PER_PASTE + 1) }).success).toBe(
+      false,
+    );
   });
 
   it("the new entry fields are optional, so a stored entry from before still parses", () => {

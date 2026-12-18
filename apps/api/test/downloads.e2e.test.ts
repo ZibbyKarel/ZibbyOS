@@ -275,6 +275,7 @@ describe("Downloads API (e2e)", () => {
       await http().get("/api/downloads/collector").expect(401);
       await agentPost("/downloads/collector/remove", { ids: ["lk_1"] }).expect(401);
       await agentPost("/downloads/collector/clear").expect(401);
+      await agentPost("/downloads/collector/links", { urls: [link("n1")] }).expect(401);
       await agentPost("/downloads/collector/batch", { ids: ["lk_1"] }).expect(401);
       // Not the operator token, not the instance token, not the hash: the desktop's secret only.
       const hash = createHash("sha256").update(secret).digest("hex");
@@ -307,6 +308,7 @@ describe("Downloads API (e2e)", () => {
       for (const op of [
         "downloadCollector.listCollector",
         "downloadCollector.addClipboardLinks",
+        "downloadCollector.addCollectorLinks",
         "downloadCollector.collectorToBatch",
       ])
         expect((await selfApi.call(op, { body: { urls: [link("n1")] } })).ok).toBe(false);
@@ -358,6 +360,12 @@ describe("Downloads API (e2e)", () => {
       delete process.env[CLIPBOARD_INGEST_HASH_ENV];
       await desktopAdd([link("off")]).expect(401);
       expect((await list()).body.entries).toEqual([]);
+      // The operator's own paste does not depend on the watch.
+      await watch(false);
+      const manual = await post("/downloads/collector/links", { urls: [link("man")] }).expect(200);
+      expect(manual.body).toMatchObject({ added: 1 });
+      expect((await list()).body.entries).toMatchObject([{ source: "manual" }]);
+      await post("/downloads/collector/clear").expect(200);
     });
   });
 

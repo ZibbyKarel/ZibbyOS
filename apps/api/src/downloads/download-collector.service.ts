@@ -187,9 +187,15 @@ export class DownloadCollectorService {
    * Collect the supported links among `urls`. The providers decide what is supported; everything else is
    * counted and dropped. A link already collected, or waiting or running in the queue, is a duplicate; when
    * the collector is full the new links are refused and nothing collected is dropped.
+   *
+   * `clipboard` links come from the desktop's watch and are refused while it is off; `manual` links are the
+   * operator's own paste in the app and do not depend on the watch.
    */
-  async ingest(urls: readonly string[]): Promise<AddClipboardLinksResult> {
-    if (!this.config.current().downloadClipboardWatch)
+  async ingest(
+    urls: readonly string[],
+    source: CollectorEntry["source"] = "clipboard",
+  ): Promise<AddClipboardLinksResult> {
+    if (source === "clipboard" && !this.config.current().downloadClipboardWatch)
       throw new DownloadConflictError("The clipboard watch is off");
     const queued = new Set(this.downloads.openUrls().flatMap((u) => this.keyOf(u)));
     return this.change(async () => {
@@ -221,7 +227,7 @@ export class DownloadCollectorService {
             url: link.url,
             providerId: link.provider.id,
             capturedAt: now,
-            source: "clipboard",
+            source,
           });
           result.added++;
         }
@@ -233,7 +239,7 @@ export class DownloadCollectorService {
       }
       if (result.added > 0) {
         this.checkInBackground(added);
-        this.logger.log(`Collected ${result.added} link(s) from the clipboard`);
+        this.logger.log(`Collected ${result.added} ${source} link(s)`);
       }
       return result;
     });

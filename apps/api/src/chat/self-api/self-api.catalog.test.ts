@@ -136,6 +136,7 @@ describe("buildSelfApiCatalog", () => {
     for (const route of [
       "listCollector",
       "addClipboardLinks",
+      "addCollectorLinks",
       "removeCollectorEntries",
       "clearCollector",
       "collectorToBatch",
