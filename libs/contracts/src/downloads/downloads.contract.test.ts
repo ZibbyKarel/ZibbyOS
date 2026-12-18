@@ -4,8 +4,10 @@ import { ApprovalRunKindSchema } from "../approvals/approval.schema";
 import { SystemConfigSchema } from "../system/system.schema";
 import {
   CreateDownloadBatchSchema,
+  DownloadControlSchema,
   DownloadDirSchema,
   DownloadIdSchema,
+  DownloadReasonSchema,
   MAX_BATCH_ITEMS,
 } from "./download.schema";
 import { downloadsContract } from "./downloads.contract";
@@ -23,6 +25,14 @@ describe("downloads contract", () => {
     expect(
       downloadsContract.getActiveDownloads.responses[200].safeParse({ active: -1 }).success,
     ).toBe(false);
+  });
+
+  it("exposes a global stop flag for the queue", () => {
+    expect(downloadsContract.getDownloadControl.path).toBe("/api/downloads/control");
+    expect(downloadsContract.setDownloadControl.method).toBe("POST");
+    expect(DownloadControlSchema.safeParse({ stopped: true }).success).toBe(true);
+    expect(DownloadControlSchema.safeParse({}).success).toBe(false);
+    expect(DownloadReasonSchema.options).toContain("downloads-stopped");
   });
 
   it("has no start route: approving is the only way to start", () => {

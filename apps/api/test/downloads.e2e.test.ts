@@ -221,6 +221,7 @@ describe("Downloads API (e2e)", () => {
       expect((await read(id)).items).toMatchObject([{ state: "proposed", acceptedAt: null }]);
     }
     await agentPost("/downloads/batches", { urls }).expect(401);
+    await agentPost("/downloads/control", { stopped: true }).expect(401);
     expect(fake.log.filter((l) => l === "file_link" || l.startsWith("get"))).toEqual([]);
 
     // Rejecting cancels; the proposal named "The Secret" downloads once approved.

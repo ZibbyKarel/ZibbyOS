@@ -5,6 +5,7 @@ import {
   ActiveDownloadsSchema,
   CreateDownloadBatchSchema,
   DownloadBatchSchema,
+  DownloadControlSchema,
   DownloadIdSchema,
   DownloadItemSchema,
   DownloadProviderIdSchema,
@@ -53,6 +54,20 @@ export const downloadsContract = c.router(
       path: "/downloads/active",
       responses: { 200: ActiveDownloadsSchema },
       summary: "Count the files being transferred now (the desktop keeps the Mac awake for them)",
+    },
+    getDownloadControl: {
+      method: "GET",
+      path: "/downloads/control",
+      responses: { 200: DownloadControlSchema },
+      summary: "Whether the operator stopped every download",
+    },
+    setDownloadControl: {
+      method: "POST",
+      path: "/downloads/control",
+      body: DownloadControlSchema,
+      responses: { 200: DownloadControlSchema, 401: ErrorSchema, 409: ErrorSchema },
+      summary:
+        "Stop every download (running ones go back to the queue, waiting ones are held) or start the queue again",
     },
     listBatches: {
       method: "GET",

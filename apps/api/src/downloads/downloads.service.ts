@@ -14,6 +14,7 @@ import {
   DEFAULT_FINISHED_BATCHES,
   DOWNLOAD_APPROVAL_TTL_MS,
   type DownloadBatch,
+  type DownloadControl,
   type DownloadItem,
   type DownloadItemState,
   type DownloadProviderInfo,
@@ -72,7 +73,8 @@ export const DEFAULT_DOWNLOADS_OPTIONS: DownloadsOptions = {
   freeBytes: diskFreeBytes,
   slotBackoffMs: [30_000, 60_000, 120_000, 300_000],
   slotRecheckMs: 300_000,
-  retryBackoffMs: [10_000, 30_000, 60_000],
+  // 3 quick tries, then 12 more 5 minutes apart (about an hour); each attempt probes the file first.
+  retryBackoffMs: [10_000, 30_000, 60_000, ...Array<number>(12).fill(300_000)],
   shutdownGraceMs: 3_000,
   maxWaitMs: 24 * 60 * 60_000,
 };
@@ -132,6 +134,8 @@ const iso = (ms: number) => new Date(ms).toISOString();
  * Nothing starts by itself: the queue takes only items with `acceptedAt`, {@link start} is the one
  * place that sets it, and only an approved `download-batch` approval calls that
  * (`DownloadApprovalService`). While ZIBBY is paused no transfer starts; running ones finish.
+ * The operator's global stop ({@link setStopped}, persisted in `queue.control.json`) holds the queue
+ * the same way but also sends running transfers back to it; play lets it go on.
  */
 @Injectable()
 export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy {
@@ -150,6 +154,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private readonly proposedAt = new Map<string, number[]>();
   private timer: NodeJS.Timeout | undefined;
   private running = false;
+  /** The operator stopped every download ({@link setStopped}). */
+  private stopped = false;
   private unsubscribe: () => void = () => undefined;
 
   constructor(
@@ -179,6 +185,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       for (const item of batch.items) changed = (await this.recover(item)) || changed;
       if (changed) this.save(batch);
     }
+    this.stopped = (await this.store.readControl()).stopped;
     this.running = true;
   }
 
@@ -198,14 +205,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.running = false;
     this.unsubscribe();
     clearTimeout(this.timer);
-    const attempts = [...this.active.values()];
-    for (const { batch, item, abort } of attempts) {
-      if (item.state === "resolving" || item.state === "downloading") {
-        this.set(item, { state: "queued", bytesPerSec: null });
-        this.save(batch);
-      }
-      abort.abort();
-    }
+    const attempts = this.requeueActive();
     let grace: NodeJS.Timeout | undefined;
     await Promise.race([
       Promise.all(attempts.map((a) => a.settled)).then(() => this.flush()),
@@ -214,6 +214,38 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       }),
     ]);
     clearTimeout(grace);
+  }
+
+  /** Abort every running attempt and put its item back in the queue; returns the attempts. */
+  private requeueActive(): Attempt[] {
+    const attempts = [...this.active.values()];
+    for (const { batch, item, abort } of attempts) {
+      if (item.state === "resolving" || item.state === "downloading") {
+        this.set(item, { state: "queued", bytesPerSec: null });
+        this.save(batch);
+      }
+      abort.abort();
+    }
+    return attempts;
+  }
+
+  // --- global stop ---
+
+  async control(): Promise<DownloadControl> {
+    return this.running ? { stopped: this.stopped } : this.store.readControl();
+  }
+
+  /**
+   * Stop: running transfers go back to the queue and every accepted, unfinished item is held
+   * (`downloads-stopped`). Play: held items go on; items paused one by one stay paused.
+   */
+  async setStopped(stopped: boolean): Promise<DownloadControl> {
+    this.assertOwner();
+    await this.store.writeControl({ stopped });
+    this.stopped = stopped;
+    if (stopped) this.requeueActive();
+    this.pump();
+    return { stopped };
   }
 
   // --- reads ---
@@ -766,21 +798,21 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private pump(): void {
     if (!this.running) return;
     const now = Date.now();
-    const paused = this.autonomy?.isPaused() ?? false;
+    const hold = this.held();
     const queued: { batch: DownloadBatch; item: DownloadItem }[] = [];
     for (const batch of this.batches.values()) {
       let changed = false;
       for (const item of batch.items) {
-        if (item.state === "waiting" && this.stillWaiting(item, now, paused)) continue;
-        if (item.state === "waiting" && !paused) {
+        if (item.state === "waiting" && this.stillWaiting(item, now, hold)) continue;
+        if (item.state === "waiting" && !hold) {
           this.set(item, { state: "queued", wait: null });
           changed = true;
         }
-        if (paused) {
+        if (hold) {
           if ((item.state !== "queued" && item.state !== "waiting") || item.acceptedAt === null)
             continue;
           // The attempt of a just resumed item may still be settling.
-          this.waitUntil(item, null, "zibby-paused");
+          this.waitUntil(item, null, hold);
           changed = true;
           continue;
         }
@@ -801,8 +833,16 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.schedule(now);
   }
 
-  private stillWaiting({ wait }: DownloadItem, now: number, paused: boolean): boolean {
-    if (wait?.reason === "zibby-paused") return paused;
+  /** Why nothing may start now: the operator's global stop or ZIBBY's pause; `null` = nothing holds. */
+  private held(): "downloads-stopped" | "zibby-paused" | null {
+    if (this.stopped) return "downloads-stopped";
+    return this.autonomy?.isPaused() ? "zibby-paused" : null;
+  }
+
+  private stillWaiting({ wait }: DownloadItem, now: number, hold: DownloadReason | null): boolean {
+    // A held item stays held, relabelled when the other hold takes over.
+    if (wait?.reason === "zibby-paused" || wait?.reason === "downloads-stopped")
+      return wait.reason === hold;
     return wait?.until != null && Date.parse(wait.until) > now;
   }
 
@@ -904,8 +944,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     }
     this.waitingSince.delete(item);
     this.holds.delete(provider.id);
-    // Paused while the link was looked up: the next attempt gets a fresh one.
-    if (this.autonomy?.isPaused()) return this.waitUntil(item, null, "zibby-paused");
+    // Paused or stopped while the link was looked up: the next attempt gets a fresh one.
+    const hold = this.held();
+    if (hold) return this.waitUntil(item, null, hold);
     attempt.transferring = true;
     this.set(item, { state: "downloading" });
     this.announce(batch);
