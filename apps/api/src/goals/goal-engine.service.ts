@@ -722,9 +722,24 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     ctx: GoalActionContext,
   ): Promise<GoalAction[]> {
     const predicate = goal.predicate?.trim();
-    if (!this.verifier || !predicate || !plan.actions.some((a) => a.type === "done")) {
-      return plan.actions;
+    if (!this.verifier || !predicate) return plan.actions;
+    const hasDone = plan.actions.some((a) => a.type === "done");
+    // A task that "finished" with nothing usable is a failed verification: on a done, or when
+    // everything since the last plan came back empty (else the planner re-starts it forever).
+    const unusable = hasDone
+      ? taskFactsOf(facts).filter((t) => t.summaryUsable === false)
+      : unusableSinceLastPlan(ctx.instance.taskIds, facts);
+    if (unusable.length > 0) {
+      ctx.instance.verifiedAt ??= ctx.now.toISOString();
+      const titles = unusable.map((t) => t.title ?? t.id).join(", ");
+      parkInstance(
+        ctx,
+        "failed",
+        `Ověření selhalo: úloha nevrátila použitelné shrnutí (${titles}).${NO_REPLAN}`,
+      );
+      return [];
     }
+    if (!hasDone) return plan.actions;
     if (ctx.instance.verifiedAt) {
       // A resumed instance keeps its park text (the last verdict) until a plan goes through.
       const last = ctx.instance.summary;
@@ -1187,6 +1202,25 @@ export function bookkeep(
 
 /** Errors kept on a failed step's `note`. */
 const STEP_NOTE_MAX = 300;
+
+/**
+ * The tasks started since the last plan (after the newest planner run in `taskIds`; only ids the
+ * pre-plan facts know, so this plan's own run is not the boundary), when there is at least one
+ * and every one finished with an unusable summary. Otherwise empty.
+ */
+export function unusableSinceLastPlan(taskIds: string[], facts: GoalFacts): GoalTaskFact[] {
+  const byId = new Map(taskFactsOf(facts).map((t) => [t.id, t]));
+  const known = taskIds.filter((id) => byId.has(id));
+  let from = 0;
+  known.forEach((id, i) => {
+    if (isPlannerRun(id)) from = i + 1;
+  });
+  const recent = known
+    .slice(from)
+    .flatMap((id) => byId.get(id) ?? [])
+    .filter((t) => t.status !== "missing");
+  return recent.length > 0 && recent.every((t) => t.summaryUsable === false) ? recent : [];
+}
 
 /**
  * Settle the running steps whose task finished (before the planner runs, so it sees accurate

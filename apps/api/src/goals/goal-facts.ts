@@ -54,6 +54,10 @@ export interface GoalTaskFact {
   reason?: string;
   /** What a done task reported (publication links, status), cut short. */
   summary?: string;
+  /** A done task whose summary says nothing usable ({@link isUsableSummary}): a failed verification. */
+  summaryUsable?: false;
+  /** The task's title (or text, cut short), only alongside `summaryUsable: false`, for the report. */
+  title?: string;
   /**
    * The run record behind the task (`task-runs/<runId>`: its log and artifacts), when a run
    * exists. The task store keeps no output file path of its own, so this id is the handle.
@@ -69,6 +73,19 @@ export interface GoalTaskFact {
 const ERROR_MAX = 800;
 /** A done task's reported outcome (links, status) is a little longer than an error. */
 const SUMMARY_MAX = 2000;
+
+/** A task named in a report (title, else its text). */
+const TITLE_MAX = 100;
+/** Shorter than this (trimmed) is no real report. */
+const SUMMARY_MIN = 40;
+/** The runner's bare stage count ("2 stages, done") when the run reported nothing else. */
+const STAGE_COUNT_ONLY = /^\d+ stages?, (done|failed)$/i;
+
+/** A done task's summary says something: present, at least 40 chars trimmed, not a bare stage count. */
+export function isUsableSummary(text: string | undefined): boolean {
+  const t = text?.trim() ?? "";
+  return t.length >= SUMMARY_MIN && !STAGE_COUNT_ONLY.test(t);
+}
 
 /** Task statuses that end a task without an outcome. */
 const ENDED = new Set<GoalTaskFact["status"]>(["cancelled", "failed", "dead-letter", "missing"]);
@@ -186,12 +203,19 @@ export class TaskFactsSource implements GoalFactsSource {
         };
       }
       const summary = task.outcome?.summary.slice(0, SUMMARY_MAX);
+      const unusable = isUsableSummary(summary)
+        ? {}
+        : {
+            summaryUsable: false as const,
+            title: (task.title || task.text || id).slice(0, TITLE_MAX),
+          };
       return {
         id,
         status: task.status,
         state: "done",
         outcome,
         ...(summary ? { summary } : {}),
+        ...unusable,
         ...run,
       };
     }

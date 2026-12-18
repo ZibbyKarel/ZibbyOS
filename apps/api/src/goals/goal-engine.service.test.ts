@@ -197,7 +197,17 @@ describe("GoalEngineService", () => {
     expect(planner.plan).toHaveBeenCalledTimes(3);
     const ctx = planner.plan.mock.calls[2]?.[0] as GoalPlannerContext;
     expect(ctx.facts.tasks).toEqual({
-      tasks: [{ id: "t1", status: "dispatched", state: "done", outcome: "done", summary: "ok" }],
+      tasks: [
+        {
+          id: "t1",
+          status: "dispatched",
+          state: "done",
+          outcome: "done",
+          summary: "ok",
+          summaryUsable: false,
+          title: "t1",
+        },
+      ],
       wakeAt: null,
     });
   });
@@ -1978,6 +1988,82 @@ describe("GoalEngineService", () => {
       await engine.tick(NOW);
       expect(verifier.verify).not.toHaveBeenCalled();
       expect((await state()).instances._?.status).toBe("done");
+    });
+
+    describe("an unusable task summary", () => {
+      const UNUSABLE =
+        "Ověření selhalo: úloha nevrátila použitelné shrnutí (Dep scan). Cíl tento cyklus znovu neplánuji.";
+      const finished = (id: string, summary: string, title = "Dep scan") =>
+        tasks.set(id, {
+          id,
+          title,
+          text: title,
+          status: "dispatched",
+          outcome: { status: "done", summary, finishedAt: NOW.toISOString() },
+        });
+      const seed = (taskIds: string[]) =>
+        store.write({
+          goalId: "g",
+          cycle: { index: 0, startedAt: NOW.toISOString() },
+          instances: { _: { status: "planning", taskIds } },
+          decisionsThisMonth: { month: "2026-11", count: 0 },
+          nudges: {},
+        });
+
+      it("fails the verification of a done: parks with the report, no verifier call", async () => {
+        await create({ predicate: "The scan is reported." });
+        finished("t1", "2 stages, done");
+        await seed(["t1"]);
+        done();
+        await engine.tick(NOW);
+        const inst = (await state()).instances._;
+        expect(inst?.status).toBe("parked");
+        expect(inst?.parkedReason).toBe("failed");
+        expect(inst?.summary).toBe(UNUSABLE);
+        expect(verifier.verify).not.toHaveBeenCalled();
+      });
+
+      it("parks a re-plan when every task since the last plan finished unusable", async () => {
+        await create({ predicate: "The scan is reported." });
+        finished("t1", "");
+        await seed(["goal-planner_1", "t1"]);
+        await engine.tick(NOW);
+        const inst = (await state()).instances._;
+        expect(inst?.status).toBe("parked");
+        expect(inst?.parkedReason).toBe("failed");
+        expect(inst?.summary).toBe(UNUSABLE);
+        expect(planner.plan).toHaveBeenCalledTimes(1);
+        finished("t1", "2 stages, done");
+        await engine.tick(new Date(NOW.getTime() + 3_600_000));
+        expect(planner.plan).toHaveBeenCalledTimes(1);
+        expect(verifier.verify).not.toHaveBeenCalled();
+      });
+
+      it("keeps re-planning when a task since the last plan reported something usable", async () => {
+        await create({ predicate: "The scan is reported." });
+        finished("t1", "2 stages, done");
+        finished("t2", "Scan done: 3 outdated packages, PR https://x/pr/12 opened.", "Other");
+        await seed(["goal-planner_1", "t1", "t2"]);
+        await engine.tick(NOW);
+        expect((await state()).instances._?.status).not.toBe("parked");
+      });
+
+      it("ignores unusable tasks the last plan already saw", async () => {
+        await create({ predicate: "The scan is reported." });
+        finished("t1", "2 stages, done");
+        await seed(["t1", "goal-planner_2"]);
+        await engine.tick(NOW);
+        expect((await state()).instances._?.status).not.toBe("parked");
+      });
+
+      it("leaves a goal without a predicate alone", async () => {
+        await create();
+        finished("t1", "2 stages, done");
+        await seed(["goal-planner_1", "t1"]);
+        done();
+        await engine.tick(NOW);
+        expect((await state()).instances._?.status).toBe("done");
+      });
     });
   });
   describe("director entry points (zibby-run tools)", () => {

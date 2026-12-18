@@ -269,6 +269,7 @@ export function buildGoalPlanPrompt(ctx: GoalPlannerContext, input: GoalPlanProm
     "  started in the PREVIOUS cycle and is still live: it counts toward this cycle. Do not start a",
     "  duplicate of its deliverable (its stepId names the step it worked on); define that step in",
     "  steps with the same id and taskId set to the carried task, status running.",
+    "- Ověřovací úlohu spusť v jednom cyklu nejvýš jednou; úloha s `summaryUsable: false` znamená neúspěšné ověření — vrať report, nespouštěj ji znovu.",
     "- When a step failed because of something that blocks that kind of work (the failed task's",
     "  error in the facts says an API key is missing, credits or quota are exhausted, a service is",
     "  down), do not retry it and do not park: mark that step failed or blocked with the reason in",
