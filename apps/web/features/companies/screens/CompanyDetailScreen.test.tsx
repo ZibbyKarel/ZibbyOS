@@ -4,10 +4,12 @@ import {
   ConfirmDeleteButtonTestId,
   ContactRowTestId,
   MenuButtonTestId,
+  SheetTestId,
 } from "@zibby/design-system";
 import type { Company } from "@zibby/contracts";
 import { fireEvent, renderWithProviders as render, screen } from "../../../test/render";
 import { CompanyCapsPanelTestId } from "../components/CompanyCapsPanel";
+import { EntityPickerSheetTestId } from "../../entity/components/EntityPickerSheet";
 import { CompanyDetailScreen } from "./CompanyDetailScreen";
 
 const company: Company = {
@@ -47,7 +49,8 @@ vi.mock("../../projects", () => ({
 }));
 
 vi.mock("../../runs", () => ({ useRunsQuery: () => ({ runs: [] }) }));
-vi.mock("../../teams/queries", () => ({ useTeamsQuery: () => ({ data: [] }) }));
+let teams: { id: string; name: string; companyId?: string }[] = [];
+vi.mock("../../teams/queries", () => ({ useTeamsQuery: () => ({ data: teams }) }));
 vi.mock("../../integrations", () => ({ useIntegrationsQuery: () => ({ data: [] }) }));
 
 vi.mock("../../projects/mutations", () => ({
@@ -67,6 +70,7 @@ beforeEach(() => {
   replace.mockReset();
   push.mockReset();
   projects = [];
+  teams = [];
   updatePending = false;
 });
 
@@ -194,5 +198,33 @@ describe("CompanyDetailScreen (ZB-06)", () => {
         expect.objectContaining({ onSuccess: expect.any(Function) }),
       );
     });
+  });
+
+  it("the teams and projects ribbon pills open a picker sheet with links", async () => {
+    teams = [
+      { id: "t1", name: "Alpha", companyId: "acme" },
+      { id: "t2", name: "Beta", companyId: "acme" },
+    ];
+    projects = [{ id: "p1", name: "Proj One", path: "~/p", companyId: "acme" }];
+    render(<CompanyDetailScreen companyId="acme" />);
+    await userEvent.click(screen.getByRole("button", { name: /2 týmy$/ }));
+    expect(screen.getByText("Vyber tým")).toBeInTheDocument();
+    expect(screen.getAllByTestId(EntityPickerSheetTestId.Item)[0]).toHaveAttribute(
+      "href",
+      "/teams/t1",
+    );
+    expect(screen.getAllByTestId(EntityPickerSheetTestId.Item)).toHaveLength(2);
+    await userEvent.click(screen.getByTestId(SheetTestId.CloseButton));
+    await userEvent.click(screen.getByRole("button", { name: /1 projekt$/ }));
+    expect(screen.getByText("Vyber projekt")).toBeInTheDocument();
+    expect(screen.getAllByTestId(EntityPickerSheetTestId.Item)[0]).toHaveAttribute(
+      "href",
+      "/projects/p1",
+    );
+  });
+
+  it("a ribbon pill with zero teams is not a button", () => {
+    render(<CompanyDetailScreen companyId="acme" />);
+    expect(screen.queryByRole("button", { name: /0 týmů$/ })).not.toBeInTheDocument();
   });
 });

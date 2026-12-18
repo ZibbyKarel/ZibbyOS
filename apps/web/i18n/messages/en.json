@@ -5886,6 +5886,8 @@
       "contextPersonal": "Connecting one of your personal accounts.",
       "donePersonal": "Saved to your personal accounts."
     },
+    "pickTeam": "Pick a team",
+    "pickProject": "Pick a project",
     "company": {
       "edit": "Edit",
       "kind": "company",
