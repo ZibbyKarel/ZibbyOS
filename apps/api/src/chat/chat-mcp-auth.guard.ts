@@ -20,6 +20,12 @@ export function conversationIdFromUrl(url: string | undefined): string {
   }
 }
 
+/** The bearer token of the request, `""` when the header is missing or malformed. */
+export function bearerOf(req: Pick<IncomingMessage, "headers">): string {
+  const header = req.headers.authorization;
+  return header?.startsWith(BEARER_PREFIX) ? header.slice(BEARER_PREFIX.length) : "";
+}
+
 /** Addresses Node considers "this machine" for a TCP peer. IPv4-mapped IPv6
  * (`::ffff:127.0.0.1`) shows up when the server also accepts IPv6 connections. */
 const LOOPBACK_ADDRESSES = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);

@@ -39,6 +39,11 @@ import { useClearUrlParams, useUrlParam } from "../../useUrlParam";
 
 const ALL = "";
 
+export enum ActivityLogScreenTestId {
+  /** The row a deep link (`?error=` / `?runRef=&itemId=`) points to. */
+  FocusRow = "activity-log-focus-row",
+}
+
 /** Unique, order-preserving values of a `refs` field across the loaded feed —
  * the filter options are grounded in what's actually present, not an invented
  * catalog (a raw taskId doesn't have one). */
@@ -83,9 +88,13 @@ export function ActivityLogScreen() {
   const group = groupParam as ActivityGroup | typeof ALL;
   const [paused, setPaused] = useState(false);
   const [clearedAt, setClearedAt] = useState(0);
-  // `?error=<traceId>` — the failure toast's deep link to one `api-error` entry.
-  const errorTraceId = useSearchParams().get("error");
-  const [openErrorId, setOpenErrorId] = useState<string | null>(null);
+  // Deep links to one entry: `?error=<traceId>` (the failure toast, an `api-error`) or
+  // `?runRef=<id>&itemId=<id>` (a download row's failure label).
+  const searchParams = useSearchParams();
+  const errorTraceId = searchParams.get("error");
+  const targetRunRef = searchParams.get("runRef");
+  const targetItemId = searchParams.get("itemId");
+  const [openDetailId, setOpenDetailId] = useState<string | null>(null);
 
   const liveEntries = useMemo(() => feed.data ?? [], [feed.data]);
   const [frozen, setFrozen] = useState<ActivityEntry[] | null>(null);
@@ -111,9 +120,12 @@ export function ActivityLogScreen() {
   );
 
   const rows = buildActivityLog(filtered, view ?? DEFAULT_ACTIVITY_VIEW);
+  // `entries` is newest-first, so `find` resolves to the newest match.
   const target = errorTraceId
     ? entries.find((e) => e.kind === "api-error" && e.traceId === errorTraceId)
-    : undefined;
+    : targetRunRef && targetItemId
+      ? entries.find((e) => e.refs.runRef === targetRunRef && e.refs.itemId === targetItemId)
+      : undefined;
   /** "department · agent · task · kind" — the machine refs of one entry, kind as text. */
   const metaOf = (e: ActivityEntry) =>
     [
@@ -125,7 +137,7 @@ export function ActivityLogScreen() {
       .filter(Boolean)
       .join(" · ");
 
-  // The linked error exists but its row isn't shown (filtered / hidden / cleared) — open it directly, once.
+  // The linked entry exists but its row isn't shown (filtered / hidden / cleared) — open it directly, once.
   const autoOpened = useRef<string | null>(null);
   const targetRendered = target
     ? rows.some((r) => r.type === "entry" && r.entry.id === target.id)
@@ -133,12 +145,11 @@ export function ActivityLogScreen() {
   useEffect(() => {
     if (target && !targetRendered && autoOpened.current !== target.id) {
       autoOpened.current = target.id;
-      setOpenErrorId(target.id);
+      setOpenDetailId(target.id);
     }
   }, [target, targetRendered]);
-  const openError = openErrorId
-    ? entries.find((e) => e.id === openErrorId && e.kind === "api-error")
-    : undefined;
+  const openDetail = openDetailId ? entries.find((e) => e.id === openDetailId) : undefined;
+  const openError = openDetail?.kind === "api-error" ? openDetail : undefined;
   const focusId = targetRendered ? target?.id : undefined;
   // Scroll the deep-linked row into view once, not on every commit (the ref callback re-runs).
   const scrolledTo = useRef<string | null>(null);
@@ -289,10 +300,11 @@ export function ActivityLogScreen() {
                     lead={clockTime(row.entry.at, locale)}
                     onOpen={
                       row.entry.kind === "api-error"
-                        ? () => setOpenErrorId(row.entry.id)
+                        ? () => setOpenDetailId(row.entry.id)
                         : undefined
                     }
                     ref={row.entry.id === focusId ? focusRef : undefined}
+                    testId={row.entry.id === focusId ? ActivityLogScreenTestId.FocusRow : undefined}
                     tint={row.entry.id === focusId ? "focus" : undefined}
                     title={summaryOf(row.entry)}
                     trailing={
@@ -300,7 +312,7 @@ export function ActivityLogScreen() {
                         <Button
                           icon="warn"
                           intent="ghost"
-                          onClick={() => setOpenErrorId(row.entry.id)}
+                          onClick={() => setOpenDetailId(row.entry.id)}
                           size="sm"
                         >
                           {t("activityLog.detail")}
@@ -343,16 +355,32 @@ export function ActivityLogScreen() {
         )}
       </Stack>
       <Dialog
-        onClose={() => setOpenErrorId(null)}
-        open={Boolean(openError)}
+        onClose={() => setOpenDetailId(null)}
+        open={Boolean(openDetail)}
         title={
-          <Row gap="100">
-            <StatusDot tone="error" />
-            <span>{openError?.summary ?? t("activityLog.error.title")}</span>
-          </Row>
+          openError ? (
+            <Row gap="100">
+              <StatusDot tone="error" />
+              <span>{openError.summary}</span>
+            </Row>
+          ) : openDetail ? (
+            summaryOf(openDetail)
+          ) : (
+            t("activityLog.error.title")
+          )
         }
         width="xl"
       >
+        {openDetail && !openError && (
+          <DetailTable
+            rows={[
+              { cells: [t("activityLog.error.time"), clockTime(openDetail.at, locale)] },
+              { cells: [t("activityLog.error.status"), openDetail.refs.status ?? "—"] },
+              { cells: [t("activityLog.entry.run"), openDetail.refs.runRef ?? "—"] },
+              { cells: [t("activityLog.entry.item"), openDetail.refs.itemId ?? "—"] },
+            ]}
+          />
+        )}
         {openError && (
           <Stack gap="150">
             <DetailTable

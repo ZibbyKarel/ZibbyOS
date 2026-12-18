@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type FakeFile, FakeWebshare } from "../../test/fake-webshare";
 import { FakeFastshare, type FakeReply, fakeSite, filePage } from "../../test/fake-fastshare";
 import { fakeSystemConfigStore } from "../system/system-config.fixture";
+import type { ActivityLogService } from "../activity/activity-log.service";
 import type { ApprovalsService } from "../approvals/approvals.service";
 import { AutonomyService } from "../autonomy/autonomy.service";
 import * as instanceRole from "../shared/instance-role";
@@ -77,6 +78,17 @@ describe("DownloadsService", () => {
   const services: DownloadsService[] = [];
   const requestApproval = vi.fn();
   const cancelPendingForRun = vi.fn(async () => undefined);
+  const record = vi.fn<(entry: Record<string, unknown>) => Promise<undefined>>(
+    async () => undefined,
+  );
+  /** The per-file problem entries recorded so far. */
+  const problems = () =>
+    record.mock.calls
+      .map(([entry]) => entry)
+      .filter(
+        (e) =>
+          e.summaryKey === "downloads.itemFailed" || e.summaryKey === "downloads.itemNeedsOperator",
+      );
   /** What the approvals store holds; the service re-reads its batch's approval at boot. */
   const approvalsById = new Map<string, Record<string, unknown>>();
   const getApproval = vi.fn(async (id: string) => {
@@ -110,6 +122,7 @@ describe("DownloadsService", () => {
       return approval;
     });
     cancelPendingForRun.mockClear();
+    record.mockClear();
     autonomy = new AutonomyService(path.join(root, "autonomy"));
     await autonomy.onModuleInit();
   });
@@ -150,6 +163,7 @@ describe("DownloadsService", () => {
       autonomy,
       custom?.accounts,
       custom?.kbs,
+      { record } as unknown as ActivityLogService,
     );
     await service.onModuleInit();
     service.onApplicationBootstrap();
@@ -668,6 +682,34 @@ describe("DownloadsService", () => {
       expect(await readdir(dir)).toEqual([]);
     });
 
+    it("a final failure records one activity entry for that file", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "html" })]);
+      await untilStates(service, id, ["failed"]);
+      await settle();
+      expect(problems()).toEqual([
+        expect.objectContaining({
+          kind: "download-batch",
+          summaryKey: "downloads.itemFailed",
+          summaryParams: expect.objectContaining({ name: "a.bin", reason: "bad-response" }),
+          refs: expect.objectContaining({
+            runRef: id,
+            itemId: "1",
+            action: "downloads.item",
+            status: "failed",
+          }),
+        }),
+      ]);
+    });
+
+    it("a retryable failure that waits records nothing yet", async () => {
+      const { service } = await boot(3, { retryBackoffMs: [60_000] });
+      const id = await startAll(service, [fake.add("a", { transfer: "cut" })]);
+      await until(async () => expect((await first(service, id)).wait?.reason).toBe("network"));
+      await settle();
+      expect(problems()).toEqual([]);
+    });
+
     it("retries by itself with a fresh link from byte 0, then gives up", async () => {
       const { service } = await boot(3, { retryBackoffMs: [20, 20] });
       const id = await startAll(service, [fake.add("a", { transfer: "cut" })]);
@@ -826,6 +868,12 @@ describe("DownloadsService", () => {
       const id = await startAll(service, [other("captcha")]);
       await untilStates(service, id, ["needs-operator"]);
       expect((await first(service, id)).error?.reason).toBe("captcha");
+      expect(problems()).toEqual([
+        expect.objectContaining({
+          summaryKey: "downloads.itemNeedsOperator",
+          refs: expect.objectContaining({ runRef: id, itemId: "1", status: "needs-operator" }),
+        }),
+      ]);
       await service.retryItem(id, "1");
     });
   });

@@ -1,4 +1,4 @@
-export { useCreateDownloadBatchMutation } from "./useCreateDownloadBatchMutation";
+export { useAddCollectorLinksMutation } from "./useAddCollectorLinksMutation";
 export { useCollectorToBatchMutation } from "./useCollectorToBatchMutation";
 export { useRemoveCollectorEntriesMutation } from "./useRemoveCollectorEntriesMutation";
 export { useClearCollectorMutation } from "./useClearCollectorMutation";

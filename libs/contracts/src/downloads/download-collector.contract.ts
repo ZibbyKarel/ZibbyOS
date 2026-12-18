@@ -30,7 +30,8 @@ export const CollectorEntrySchema = z.object({
   url: z.string().url().max(2048),
   providerId: DownloadProviderIdSchema,
   capturedAt: IsoDateTimeSchema,
-  source: z.literal("clipboard"),
+  /** `clipboard` = caught by the desktop's watch; `manual` = pasted by the operator in the app. */
+  source: z.enum(["clipboard", "manual"]),
   /** Where this link goes; absent = the package's, else the default download folder. */
   destination: DownloadDirSchema.optional(),
   packageId: DownloadIdSchema.optional(),
@@ -112,7 +113,7 @@ export type CollectorToBatch = z.infer<typeof CollectorToBatchSchema>;
 /**
  * The link collector: links of supported services that the operator's desktop caught on the clipboard,
  * waiting to be added to downloads in bulk. Every route, reads included, needs the operator token (the
- * list is the operator's); adding from the clipboard needs the desktop's own credential
+ * list is the operator's, and so does collecting pasted links); adding from the clipboard needs the desktop's own credential
  * ({@link CLIPBOARD_INGEST_HEADER}) instead. No agent tool, no self-API route reaches any of it.
  */
 export const downloadCollectorContract = c.router(
@@ -134,6 +135,17 @@ export const downloadCollectorContract = c.router(
       },
       summary:
         "Collect links of supported services from the clipboard (the desktop app only; refused while the watch is off)",
+    },
+    addCollectorLinks: {
+      method: "POST",
+      path: "/downloads/collector/links",
+      body: AddClipboardLinksSchema,
+      responses: {
+        200: AddClipboardLinksResultSchema,
+        401: ErrorSchema,
+        409: ErrorSchema,
+      },
+      summary: "Collect pasted links (operator token; not tied to the clipboard watch)",
     },
     removeCollectorEntries: {
       method: "POST",
@@ -228,7 +240,7 @@ export const downloadCollectorContract = c.router(
         422: ErrorSchema,
       },
       summary:
-        "Propose the selected collected links as a download batch, like pasted links (nothing starts); they leave the collector",
+        "Add the selected collected links to the end of the download queue (no approval); they leave the collector",
     },
   },
   { pathPrefix: "/api", strictStatusCodes: true },

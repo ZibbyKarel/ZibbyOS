@@ -108,6 +108,23 @@ describe("ActivityEntrySchema", () => {
     expect(ActivityKindSchema.options).toContain("merge-completed");
   });
 
+  it("accepts a per-file download problem entry", () => {
+    for (const [summaryKey, status] of [
+      ["downloads.itemFailed", "failed"],
+      ["downloads.itemNeedsOperator", "needs-operator"],
+    ])
+      expect(
+        ActivityEntrySchema.safeParse({
+          ...base,
+          kind: "download-batch",
+          summary: "download failed: a.bin: gone",
+          summaryKey,
+          summaryParams: { name: "a.bin", message: "gone", reason: "not-found" },
+          refs: { runRef: "dl_1", itemId: "1", action: "downloads.item", status },
+        }).success,
+      ).toBe(true);
+  });
+
   it("still parses a legacy post-merge-outcome entry (historic logs)", () => {
     expect(
       ActivityEntrySchema.safeParse({

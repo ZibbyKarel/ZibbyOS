@@ -1,0 +1,69 @@
+import type { ReactNode } from "react";
+import { Container, Stack, Typography } from "@zibby/design-system";
+import { ProviderIcon } from "./ProviderIcon";
+
+export interface LinkRowProps {
+  providerId: string;
+  /** Leading checkbox, when the row can be selected. */
+  select?: ReactNode;
+  /** Availability / state icon after the provider favicon. */
+  status: ReactNode;
+  /** The link itself; it takes the free width and truncates. */
+  link: ReactNode;
+  /** A short label right after the link (e.g. an error tag). */
+  label?: ReactNode;
+  /** Where the file goes; omitted when it adds nothing (a link that follows its package). */
+  destination?: string;
+  destinationTestId?: string;
+  /** Right end: meta and the row's controls. */
+  trailing?: ReactNode;
+  /** Optional second line (progress and info). */
+  children?: ReactNode;
+}
+
+/**
+ * The one row layout of the downloads page, shared by collected links and downloads:
+ * `[select] [favicon] [status] [link……] [label] [destination] [trailing]`, plus an optional
+ * second line. A domain composite: slots only, no behaviour.
+ */
+export function LinkRow({
+  providerId,
+  select,
+  status,
+  link,
+  label,
+  destination,
+  destinationTestId,
+  trailing,
+  children,
+}: LinkRowProps) {
+  return (
+    <Stack direction="col" gap="50">
+      <Stack align="center" direction="row" gap="100">
+        {select}
+        <ProviderIcon providerId={providerId} />
+        {status}
+        <Container grow minW0>
+          {link}
+        </Container>
+        {label}
+        {destination !== undefined ? (
+          <Container minW0 maxWidth="16rem">
+            <Typography
+              truncate
+              data-testid={destinationTestId}
+              size="sm"
+              title={destination}
+              type="note"
+              variant="tertiary"
+            >
+              {destination}
+            </Typography>
+          </Container>
+        ) : null}
+        {trailing}
+      </Stack>
+      {children}
+    </Stack>
+  );
+}

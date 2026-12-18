@@ -24,7 +24,7 @@ import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
 import { useSystemConfigQuery } from "../../system";
 import { DirectoryPickerField } from "../../web/components/DirectoryPickerField";
-import { blocksOf, dropBefore, stepOrder } from "../collectorOrder";
+import { blocksOf, dropBefore, selectedBlocks, stepOrder } from "../collectorOrder";
 import { isFolderRefusal } from "../folderRefusal";
 import {
   useClearCollectorMutation,
@@ -62,14 +62,17 @@ type Editing =
   | { kind: "destination"; packageId: string; initial: string }
   | { kind: "destination"; entryId: string; initial: string; inPackage: boolean };
 
-/** What is being dragged: links (in displayed order), or a whole package. */
+/**
+ * What is being dragged: links in displayed order. `whole` holds the ids that move as part of a whole package
+ * (a dragged package header, or packages picked in full); such links keep their package wherever they land.
+ */
 interface Dragged {
   ids: string[];
-  packageId?: string;
+  whole: ReadonlySet<string>;
 }
 
 /**
- * The proposals for adding `selected` (in displayed order): one per effective destination (the link's own, else
+ * The batches for adding `selected` (in displayed order): one per effective destination (the link's own, else
  * its package's) and package, so what each row shows is where it goes. `folder` (the toolbar field) applies only
  * to links without an effective destination; empty leaves them to the default folder.
  */
@@ -96,11 +99,11 @@ export function batchesOf(
 }
 
 /**
- * The link collector: links of supported services the desktop app caught on the clipboard, waiting to be
- * added to downloads in bulk. Links are grouped into packages (one destination each) and ordered by drag and
- * drop or the ⋯ menu; the topmost is downloaded first. Adding goes through the same create flow as pasted
- * links (a proposal the operator then approves). Links are remote-controlled text: only http(s) ones become
- * anchors, nothing is rendered as markup.
+ * The link collector: links of supported services the desktop app caught on the clipboard or the operator
+ * pasted, waiting to be added to downloads. Links are grouped into packages (one destination each) and
+ * ordered by drag and drop or the ⋯ menu; the topmost is downloaded first. Adding (the toolbar button or a
+ * row's "+") puts them at the end of the download queue at once. Links are remote-controlled text: only
+ * http(s) ones become anchors, nothing is rendered as markup.
  */
 export function DownloadCollector() {
   const t = useTranslations("downloads.collector");
@@ -125,6 +128,7 @@ export function DownloadCollector() {
 
   const entries = collector.data?.entries ?? [];
   const packages = collector.data?.packages ?? [];
+  const byId = new Map(entries.map((e) => [e.id, e]));
   const packageOf = (id: string | undefined) =>
     id === undefined ? undefined : packages.find((p) => p.id === id);
   const fallbackDir = config?.defaultDownloadDir ?? t("defaultDestination");
@@ -192,15 +196,17 @@ export function DownloadCollector() {
   const reorderTo = (ids: string[] | null) => {
     if (ids) reorder.mutate({ body: { ids } }, { onSuccess: ok, onError: failed });
   };
-  const addSelected = async () => {
+  /** Adds `list` to the end of the download queue; only its own ids leave the selection. */
+  const addEntries = async (list: readonly CollectorEntry[]) => {
     setFailure(null);
     setAdding(true);
     try {
-      // One proposal per group, in displayed order, so the topmost still downloads first.
-      for (const body of batchesOf(selected, packages, destination.trim())) {
+      // One batch per group, in displayed order, so the topmost still downloads first.
+      for (const body of batchesOf(list, packages, destination.trim())) {
         await toBatch.mutateAsync({ body });
       }
-      done();
+      const added = new Set(list.map((e) => e.id));
+      setPicked((current) => new Set([...current].filter((id) => !added.has(id))));
     } catch (error) {
       failed(error);
     } finally {
@@ -238,6 +244,30 @@ export function DownloadCollector() {
 
   // Drag and drop: dropping onto a link puts the dragged links before it (joining its package, or leaving
   // theirs, when it sits elsewhere); dropping links onto a package header moves them into that package.
+  // A drag that carries whole packages is a block move: it lands between top-level blocks, its packages
+  // stay packages, and any other link in it ends up loose.
+  /** A picked row or package drags the whole selection; otherwise just itself. */
+  const draggedFrom = (own: string[], ownWhole: boolean, isPicked: boolean): Dragged => {
+    if (!isPicked) return { ids: own, whole: new Set(ownWhole ? own : []) };
+    const blocks = selectedBlocks(entries, picked);
+    return {
+      ids: blocks.flatMap((b) => b.ids),
+      whole: new Set(blocks.flatMap((b) => (b.packageId ? b.ids : []))),
+    };
+  };
+  const dropBlocks = (source: Dragged, before: string | undefined) => {
+    const order = before ? dropBefore(entries, source.ids, before) : null;
+    if (!order) return;
+    const unpack = source.ids.filter(
+      (id) => !source.whole.has(id) && byId.get(id)?.packageId !== undefined,
+    );
+    if (unpack.length === 0) return reorderTo(order);
+    setFailure(null);
+    move.mutate(
+      { body: { ids: unpack, packageId: null } },
+      { onSuccess: () => reorderTo(order), onError: failed },
+    );
+  };
   const over = (e: DragEvent) => {
     if (!dragged.current) return;
     e.preventDefault();
@@ -250,16 +280,18 @@ export function DownloadCollector() {
     dragged.current = null;
     return source;
   };
-  const firstOf = (packageId: string) => entries.find((e) => e.packageId === packageId)?.id;
+  /** The package's first link that is not itself being dragged (the spot a block lands before). */
+  const firstOf = (packageId: string, moving: readonly string[] = []) =>
+    entries.find((e) => e.packageId === packageId && !moving.includes(e.id))?.id;
   const dropOnEntry = (e: DragEvent, target: CollectorEntry) => {
     const source = take(e);
     if (!source) return;
-    if (source.packageId) {
-      const before =
-        target.packageId && target.packageId !== source.packageId
-          ? firstOf(target.packageId)
-          : target.id;
-      return reorderTo(before ? dropBefore(entries, source.ids, before) : null);
+    if (source.whole.size > 0) {
+      // Packages never nest: a block lands before the package the target sits in.
+      return dropBlocks(
+        source,
+        target.packageId ? firstOf(target.packageId, source.ids) : target.id,
+      );
     }
     const order = dropBefore(entries, source.ids, target.id);
     if (!order) return;
@@ -276,11 +308,9 @@ export function DownloadCollector() {
   };
   const dropOnPackage = (e: DragEvent, pkg: Package) => {
     const source = take(e);
-    if (!source || source.packageId === pkg.id) return;
-    if (source.packageId) {
-      const before = firstOf(pkg.id);
-      return reorderTo(before ? dropBefore(entries, source.ids, before) : null);
-    }
+    if (!source) return;
+    if (source.whole.size > 0) return dropBlocks(source, firstOf(pkg.id, source.ids));
+    if (source.ids.every((id) => byId.get(id)?.packageId === pkg.id)) return;
     setFailure(null);
     move.mutate(
       { body: { ids: source.ids, packageId: pkg.id } },
@@ -293,14 +323,23 @@ export function DownloadCollector() {
 
   const row = (entry: CollectorEntry) => {
     const pkg = packageOf(entry.packageId);
+    // Inside a package a row names its folder only when it differs from the package's.
+    const where = entry.destination ?? pkg?.destination;
     return (
       <CollectorRow
         canMoveDown={stepOrder(entries, entry.id, 1) !== null}
         canMoveUp={stepOrder(entries, entry.id, -1) !== null}
-        destination={entry.destination ?? pkg?.destination ?? fallbackDir}
+        destination={
+          pkg
+            ? where !== pkg.destination
+              ? (where ?? fallbackDir)
+              : undefined
+            : (where ?? fallbackDir)
+        }
         disabled={busy}
         entry={entry}
         key={entry.id}
+        onAdd={() => void addEntries([entry])}
         onChangeDestination={() =>
           setEditing({
             kind: "destination",
@@ -312,9 +351,7 @@ export function DownloadCollector() {
         onDragEnd={endDrag}
         onDragOver={over}
         onDragStart={() => {
-          dragged.current = {
-            ids: picked.has(entry.id) ? selected.map((x) => x.id) : [entry.id],
-          };
+          dragged.current = draggedFrom([entry.id], false, picked.has(entry.id));
         }}
         onDrop={(e) => dropOnEntry(e, entry)}
         onMoveDown={() => reorderTo(stepOrder(entries, entry.id, 1))}
@@ -325,7 +362,6 @@ export function DownloadCollector() {
       />
     );
   };
-  const byId = new Map(entries.map((e) => [e.id, e]));
 
   return (
     <Stack data-testid={DownloadCollectorTestId.Root} direction="col" gap="125">
@@ -399,15 +435,18 @@ export function DownloadCollector() {
                   if (!first) return null;
                   const pkg = packageOf(first.packageId);
                   const members = ids.flatMap((id) => byId.get(id) ?? []);
+                  const wholePicked = ids.every((id) => picked.has(id));
                   return (
                     <Stack as="li" direction="col" gap="100" key={pkg?.id ?? first.id}>
                       {i > 0 && <Divider />}
                       {pkg ? (
                         <>
                           <CollectorPackage
+                            addDisabled={members.length > MAX_BATCH_ITEMS}
                             count={members.length}
                             destination={pkg.destination ?? fallbackDir}
                             disabled={busy}
+                            onAdd={() => void addEntries(members)}
                             onChangeDestination={() =>
                               setEditing({
                                 kind: "destination",
@@ -418,11 +457,22 @@ export function DownloadCollector() {
                             onDragEnd={endDrag}
                             onDragOver={over}
                             onDragStart={() => {
-                              dragged.current = { ids, packageId: pkg.id };
+                              dragged.current = draggedFrom(ids, true, wholePicked);
                             }}
                             onDrop={(e) => dropOnPackage(e, pkg)}
+                            onPick={(next) =>
+                              setPicked((current) => {
+                                const changed = new Set(current);
+                                for (const id of ids) {
+                                  if (next) changed.add(id);
+                                  else changed.delete(id);
+                                }
+                                return changed;
+                              })
+                            }
                             onRename={() => setEditing({ kind: "name", pkg })}
                             onUngroup={() => ungroup(ids)}
+                            picked={wholePicked}
                             pkg={pkg}
                           />
                           <IndentRail>
@@ -454,7 +504,7 @@ export function DownloadCollector() {
                   disabled={selected.length === 0 || tooMany || busy}
                   intent="primary"
                   loading={adding}
-                  onClick={() => void addSelected()}
+                  onClick={() => void addEntries(selected)}
                   size="sm"
                 >
                   {t("add")}

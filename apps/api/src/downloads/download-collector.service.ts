@@ -11,6 +11,7 @@ import {
 import { collisionResistantId } from "../shared/file-storage";
 import { SystemConfigStore } from "../system/system-config.store";
 import { normalizeLinkUrl } from "./collector-url";
+import { DownloadApprovalService } from "./download-approval.service";
 import { DownloadCollectorStore } from "./download-collector.store";
 import { DownloadEventsService } from "./download-events.service";
 import { DownloadConflictError, DownloadNotFoundError } from "./downloads.errors";
@@ -89,6 +90,7 @@ export class DownloadCollectorService {
     private readonly config: SystemConfigStore,
     private readonly events: DownloadEventsService,
     private readonly downloads: DownloadsService,
+    private readonly approval: DownloadApprovalService,
     @Inject(DOWNLOAD_PROVIDERS) private readonly providers: readonly DownloadProvider[],
   ) {}
 
@@ -187,9 +189,15 @@ export class DownloadCollectorService {
    * Collect the supported links among `urls`. The providers decide what is supported; everything else is
    * counted and dropped. A link already collected, or waiting or running in the queue, is a duplicate; when
    * the collector is full the new links are refused and nothing collected is dropped.
+   *
+   * `clipboard` links come from the desktop's watch and are refused while it is off; `manual` links are the
+   * operator's own paste in the app and do not depend on the watch.
    */
-  async ingest(urls: readonly string[]): Promise<AddClipboardLinksResult> {
-    if (!this.config.current().downloadClipboardWatch)
+  async ingest(
+    urls: readonly string[],
+    source: CollectorEntry["source"] = "clipboard",
+  ): Promise<AddClipboardLinksResult> {
+    if (source === "clipboard" && !this.config.current().downloadClipboardWatch)
       throw new DownloadConflictError("The clipboard watch is off");
     const queued = new Set(this.downloads.openUrls().flatMap((u) => this.keyOf(u)));
     return this.change(async () => {
@@ -221,7 +229,7 @@ export class DownloadCollectorService {
             url: link.url,
             providerId: link.provider.id,
             capturedAt: now,
-            source: "clipboard",
+            source,
           });
           result.added++;
         }
@@ -233,7 +241,7 @@ export class DownloadCollectorService {
       }
       if (result.added > 0) {
         this.checkInBackground(added);
-        this.logger.log(`Collected ${result.added} link(s) from the clipboard`);
+        this.logger.log(`Collected ${result.added} ${source} link(s)`);
       }
       return result;
     });
@@ -251,8 +259,8 @@ export class DownloadCollectorService {
   }
 
   /**
-   * Propose the selected links as one batch through the operator's own creation flow, exactly like pasted
-   * links (nothing starts: the approval decides), then drop them. They stay when the proposal fails.
+   * Add the selected links as one batch to the end of the download queue through the operator's own add
+   * (no approval wait), then drop them. They stay when the add fails (refused folder, nothing startable).
    */
   async toBatch(input: CollectorToBatch): Promise<DownloadBatch> {
     const { ids } = input;
@@ -274,7 +282,7 @@ export class DownloadCollectorService {
     const destination = input.destination ?? pkg?.destination ?? shared;
     for (const id of wanted) this.proposing.add(id);
     try {
-      const batch = await this.downloads.propose({
+      const batch = await this.approval.add({
         urls: picked.flatMap((e) => (e ? [e.url] : [])),
         ...(title ? { title } : {}),
         ...(destination ? { destination } : {}),

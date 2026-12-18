@@ -4,7 +4,6 @@ import type {
   DownloadItemState,
   DownloadProviderInfo,
 } from "@zibby/contracts";
-import type { DotTone } from "@zibby/design-system";
 
 export interface DownloadEntry {
   batch: DownloadBatch;
@@ -61,7 +60,7 @@ export function stopLosesProgress(
 
 /**
  * The place of every item that waits for its turn, 1-based. The queue starts items in the order
- * they were approved (`acceptedAt`), then as listed in their batch.
+ * they were accepted into the queue (`acceptedAt`), then as listed in their batch.
  */
 export function queuePositions(batches: readonly DownloadBatch[]): Map<string, number> {
   const waiting = entriesOf(batches)
@@ -103,19 +102,6 @@ export function historyEntries(batches: readonly DownloadBatch[]): DownloadEntry
     .filter(({ item }) => isFinished(item))
     .sort((a, b) => at(b).localeCompare(at(a)));
 }
-
-export const STATE_TONE: Record<DownloadItemState, DotTone> = {
-  proposed: "wait",
-  queued: "idle",
-  resolving: "working",
-  downloading: "working",
-  waiting: "wait",
-  paused: "idle",
-  done: "done",
-  failed: "error",
-  "needs-operator": "blocked",
-  cancelled: "idle",
-};
 
 const UNITS = ["B", "kB", "MB", "GB", "TB"] as const;
 

@@ -26,6 +26,7 @@ import {
   MAX_PROPOSALS_PER_WINDOW,
   PROPOSAL_WINDOW_MS,
 } from "@zibby/contracts";
+import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { AutonomyService } from "../autonomy/autonomy.service";
 import { collisionResistantId } from "../shared/file-storage";
@@ -132,8 +133,8 @@ const iso = (ms: number) => new Date(ms).toISOString();
  * transition is written to the batch file. A secondary instance only reads the files.
  *
  * Nothing starts by itself: the queue takes only items with `acceptedAt`, {@link start} is the one
- * place that sets it, and only an approved `download-batch` approval calls that
- * (`DownloadApprovalService`). While ZIBBY is paused no transfer starts; running ones finish.
+ * place that sets it, and only `DownloadApprovalService` calls that: on an approved `download-batch`
+ * approval, or for the operator's own add, which leaves an approval that is approved from the start. While ZIBBY is paused no transfer starts; running ones finish.
  * The operator's global stop ({@link setStopped}, persisted in `queue.control.json`) holds the queue
  * the same way but also sends running transfers back to it; play lets it go on.
  */
@@ -172,6 +173,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     @Optional() private readonly accounts?: DownloadAccountsService,
     // Optional likewise: its roots are folders a download may never land in.
     @Optional() private readonly kbs?: KbRegistryService,
+    // Optional likewise; the global ActivityLogModule supplies it live (one entry per failed file).
+    @Optional() private readonly activity?: ActivityLogService,
   ) {}
 
   /** Load the state; the queue itself starts once every module is ready. */
@@ -337,7 +340,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const release = agent ? this.reserveProposal(input.urls, agent) : () => undefined;
     let id: string;
     try {
-      ({ id } = await this.create(input, agent));
+      ({ id } = await this.createBatch(input, agent));
     } finally {
       release();
     }
@@ -424,7 +427,18 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     };
   }
 
-  private async create(input: CreateDownloadBatch, agent?: string): Promise<DownloadBatch> {
+  /**
+   * Look the links up and store them as a batch of proposed items. Starts nothing. `approve`, when
+   * given, runs after every check and probe and right before the first write (only when some item
+   * is still `proposed`); the id it returns is
+   * stored as the batch's `approvalId` in that write (no deadline: it is decided already). When it
+   * throws nothing is written. Only {@link propose} and `DownloadApprovalService.add` call this.
+   */
+  async createBatch(
+    input: CreateDownloadBatch,
+    agent?: string,
+    opts: { approve?: (batch: DownloadBatch) => Promise<string> } = {},
+  ): Promise<DownloadBatch> {
     this.assertOwner();
     const urls = [...new Set(input.urls)].map((url) => {
       const provider = this.providers.find((p) => p.matches(new URL(url)));
@@ -458,6 +472,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       ...(agent ? { requestedBy: agent } : {}),
       items,
     };
+    // Nothing to start, nothing to approve: no record is left for a batch of dead links.
+    if (opts.approve && items.some(isProposed))
+      batch.approvalId = await opts.approve(structuredClone(batch));
     this.assertOwner();
     await this.store.write(batch);
     this.batches.set(batch.id, batch);
@@ -474,7 +491,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   /**
    * Start an approved batch, once: the selected (default: all) proposed items go into the queue,
-   * the others are cancelled. Reserved for the approval; it has no route and no tool.
+   * the others are cancelled. Reserved for `DownloadApprovalService`; it has no route and no tool.
    */
   async start(id: string, input: DownloadSelection): Promise<DownloadBatch> {
     const batch = this.owned(id);
@@ -830,7 +847,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       if (this.active.size >= this.config.current().maxConcurrentDownloads) break;
       const provider = this.provider(item.providerId);
       if (!provider) {
-        this.fail(item, new DownloadError("provider-error", "the provider is gone", false));
+        this.fail(batch, item, new DownloadError("provider-error", "the provider is gone", false));
         this.announce(batch);
       } else if (this.hasSlot(provider, now)) this.run(batch, item, provider);
     }
@@ -899,7 +916,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         if (!attempt.abort.signal.aborted) {
           // Not a failure: the same item simply starts over, without its partial file.
           if (error instanceof ResumeRejectedError) this.set(item, { state: "queued" });
-          else this.fail(item, toNetworkError(error));
+          else this.fail(batch, item, toNetworkError(error));
         }
         await this.dropPart(item);
       })
@@ -930,7 +947,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     }
     if (link.kind === "needs-operator") {
       const { reason, message } = link;
-      return this.set(item, { state: "needs-operator", error: { reason, message } });
+      this.set(item, { state: "needs-operator", error: { reason, message } });
+      return this.recordProblem(batch, item);
     }
     if (link.kind === "wait") {
       const until =
@@ -1074,13 +1092,47 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     });
   }
 
-  private fail(item: DownloadItem, { reason, message, retryable }: DownloadError): void {
+  private fail(
+    batch: DownloadBatch,
+    item: DownloadItem,
+    { reason, message, retryable }: DownloadError,
+  ): void {
     this.set(item, { error: { reason, message }, bytesPerSec: null });
     const backoff = this.options.retryBackoffMs[item.retries];
     if (retryable && backoff !== undefined) {
       item.retries += 1;
       this.waitUntil(item, Date.now() + backoff, reason);
-    } else this.set(item, { state: "failed", wait: null, finishedAt: iso(Date.now()) });
+    } else {
+      this.set(item, { state: "failed", wait: null, finishedAt: iso(Date.now()) });
+      this.recordProblem(batch, item);
+    }
+  }
+
+  /**
+   * One activity entry for a file that failed for good or needs the operator, so the row's error label
+   * can link to it (`refs.runRef` = batch, `refs.itemId` = item). Never for a retry that still waits,
+   * and not at boot. `DownloadApprovalService.add` calls it for the files that failed their lookup.
+   */
+  recordProblem(batch: Pick<DownloadBatch, "id">, item: DownloadItem): void {
+    const message = (item.error?.message ?? "no reason given").slice(0, 200);
+    const reason = item.error?.reason ?? "unknown";
+    const needsOperator = item.state === "needs-operator";
+    void this.activity
+      ?.record({
+        kind: "download-batch",
+        summary: `${needsOperator ? "download needs the operator" : "download failed"}: ${item.name}: ${message}`,
+        summaryKey: needsOperator ? "downloads.itemNeedsOperator" : "downloads.itemFailed",
+        summaryParams: { name: item.name.slice(0, 200), message, reason },
+        refs: {
+          runRef: batch.id,
+          itemId: item.id,
+          action: "downloads.item",
+          status: item.state,
+        },
+      })
+      .catch((error: unknown) =>
+        this.logger.warn(`Could not record a download problem: ${String(error)}`),
+      );
   }
 
   // --- helpers ---

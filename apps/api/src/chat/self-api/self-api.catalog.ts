@@ -228,8 +228,9 @@ const DENIED_ROUTERS = new Set([
   "mcpServers",
   "chat",
   "security",
-  // Downloads start only through the operator's approval; the chat proposes and lists them with its
-  // own tools (`propose_downloads`, `list_downloads`).
+  // Downloads start only through the operator's approval or the operator's own add (the UI, or an
+  // interactive chat turn); the chat proposes and lists them with its own tools
+  // (`propose_downloads`, `list_downloads`).
   "downloads",
   // Credentials of download providers.
   "downloadAccounts",

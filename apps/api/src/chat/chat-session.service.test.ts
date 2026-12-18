@@ -987,6 +987,27 @@ describe("ChatSessionService", () => {
       expect(mcpAuth.isValidToken(token)).toBe(false);
     });
 
+    it("a remote turn's token is not interactive (the download gate stays closed)", async () => {
+      const mcpAuth = new ChatMcpAuthService();
+      const interactiveAtRevoke: boolean[] = [];
+      const revoke = mcpAuth.revokeTurnToken.bind(mcpAuth);
+      vi.spyOn(mcpAuth, "revokeTurnToken").mockImplementation((token) => {
+        interactiveAtRevoke.push(mcpAuth.isInteractive(token));
+        revoke(token);
+      });
+      const svc = new TestSession(
+        store,
+        events,
+        [],
+        "jarvis",
+        new ChatToolResultRegistry(),
+        mcpAuth,
+        dir,
+      );
+      await svc.runTurn("c-remote2", "t-remote2", "ahoj");
+      expect(interactiveAtRevoke).toEqual([false]);
+    });
+
     it("the raw token never appears literally in the returned argv array", async () => {
       const mcpAuth = new ChatMcpAuthService();
       const svc = new TestSession(
@@ -2088,6 +2109,7 @@ describe("durable turns", () => {
     // per-turn token registered with both auth services and used in both MCP headers
     const token = rec?.mcpToken ?? "";
     expect(mcpAuth.isValidToken(token)).toBe(true);
+    expect(mcpAuth.isInteractive(token)).toBe(true);
     expect(kbAuth.isChatToken(token)).toBe(true);
     const servers = svc.mcpConfigAtSpawn?.mcpServers ?? {};
     expect(servers["zibby"]?.headers.Authorization).toBe(`Bearer ${token}`);
@@ -2201,6 +2223,39 @@ describe("durable turns", () => {
     expect(seen.filter((e) => e.type === "done")).toHaveLength(1);
     expect(await asst("c-live")).toHaveLength(1);
     expect(svc.snapshotFor("c-live")).toBeNull();
+  });
+
+  it.each([undefined, "bogus"])(
+    "re-attaching a live record with profile %s gives a non-interactive token",
+    async (profile) => {
+      const out = turnStore.outputPath("t-prof");
+      await fs.mkdir(path.dirname(out), { recursive: true });
+      await fs.writeFile(out, `${INIT}\n`);
+      await record({
+        turnId: "t-prof",
+        conversationId: "c-prof",
+        pid: process.pid,
+        pidFingerprint: (await processFingerprint(process.pid)) ?? "",
+        profile: profile as unknown as ChatTurnRecord["profile"],
+      });
+      await makeSession().onModuleInit();
+      expect(mcpAuth.isValidToken("tok-t-prof")).toBe(true);
+      expect(mcpAuth.isInteractive("tok-t-prof")).toBe(false);
+    },
+  );
+
+  it("re-attaching a live interactive record keeps its token interactive", async () => {
+    const out = turnStore.outputPath("t-prof2");
+    await fs.mkdir(path.dirname(out), { recursive: true });
+    await fs.writeFile(out, `${INIT}\n`);
+    await record({
+      turnId: "t-prof2",
+      conversationId: "c-prof2",
+      pid: process.pid,
+      pidFingerprint: (await processFingerprint(process.pid)) ?? "",
+    });
+    await makeSession().onModuleInit();
+    expect(mcpAuth.isInteractive("tok-t-prof2")).toBe(true);
   });
 
   it("settles a dead record with a complete file as done", async () => {

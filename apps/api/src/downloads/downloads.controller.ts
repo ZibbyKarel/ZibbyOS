@@ -8,6 +8,7 @@ import {
   DownloadInvalidError,
   DownloadNotFoundError,
 } from "./downloads.errors";
+import { DownloadApprovalService } from "./download-approval.service";
 import { DownloadsService } from "./downloads.service";
 
 const reply = <S extends number>(status: S, error: Error) =>
@@ -25,17 +26,21 @@ async function change<T>(fn: () => Promise<T>) {
 }
 
 /**
- * Reads are open; every change needs the operator token, like deciding an approval. Agents propose
- * through their MCP tools instead, and nothing here starts a batch.
+ * Reads are open; every change needs the operator token, like deciding an approval. Creating a batch
+ * is the operator's own add and goes straight to the end of the queue ({@link DownloadApprovalService.add}).
+ * Agents propose through their MCP tools instead and wait for an approval.
  */
 @Controller()
 @UseGuards(OperatorTokenGuard)
 export class DownloadsController {
-  constructor(private readonly downloads: DownloadsService) {}
+  constructor(
+    private readonly downloads: DownloadsService,
+    private readonly approval: DownloadApprovalService,
+  ) {}
 
   @TsRestHandler(downloadsContract)
   handler() {
-    const { downloads } = this;
+    const { downloads, approval } = this;
     return tsRestHandler(downloadsContract, {
       listProviders: async () => ({ status: 200, body: downloads.listProviders() }),
       searchFiles: async ({ query }) => {
@@ -71,7 +76,7 @@ export class DownloadsController {
       },
       createBatch: async ({ body }) => {
         try {
-          return { status: 201, body: await downloads.propose(body) };
+          return { status: 201, body: await approval.add(body) };
         } catch (error) {
           if (error instanceof DownloadInvalidError) return reply(422, error);
           if (error instanceof DownloadConflictError) return reply(409, error);

@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { type DownloadBatch, MAX_COLLECTOR_ENTRIES } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeSystemConfigStore } from "../system/system-config.fixture";
+import type { DownloadApprovalService } from "./download-approval.service";
 import { DownloadCollectorService } from "./download-collector.service";
 import { DownloadCollectorStore } from "./download-collector.store";
 import { DownloadEventsService } from "./download-events.service";
@@ -23,7 +24,7 @@ const FS = (id: number) => `https://fastshare.cloud/${id}/name`;
 describe("DownloadCollectorService", () => {
   let dir: string;
   let queued: string[];
-  let propose: ReturnType<typeof vi.fn>;
+  let add: ReturnType<typeof vi.fn>;
   let events: DownloadEventsService;
   let changes: number;
   let secondary: boolean;
@@ -36,7 +37,6 @@ describe("DownloadCollectorService", () => {
         if (secondary)
           throw new DownloadConflictError("Downloads are managed by the primary instance");
       },
-      propose,
       checkFolder: async (folder: string) => {
         if (folder.startsWith("/etc")) throw new DownloadInvalidError("Folder not allowed");
       },
@@ -46,6 +46,7 @@ describe("DownloadCollectorService", () => {
       fakeSystemConfigStore({ downloadClipboardWatch: watch }),
       events,
       downloads,
+      { add } as unknown as DownloadApprovalService,
       [new WebshareProvider(http), new FastshareProvider(http)],
     );
   }
@@ -53,7 +54,7 @@ describe("DownloadCollectorService", () => {
   beforeEach(() => {
     dir = mkdtempSync(path.join(tmpdir(), "collector-"));
     queued = [];
-    propose = vi.fn(async (input: { urls: string[] }) => ({ id: "dl_1", items: input.urls }));
+    add = vi.fn(async (input: { urls: string[] }) => ({ id: "dl_1", items: input.urls }));
     events = new DownloadEventsService();
     changes = 0;
     secondary = false;
@@ -162,6 +163,21 @@ describe("DownloadCollectorService", () => {
     expect((await service.list()).entries).toEqual([]);
   });
 
+  it("collects the operator's pasted links while the watch is off, deduped and counted the same way", async () => {
+    queued = [WS("busy")];
+    const service = make(false);
+    const result = await service.ingest(
+      [WS("busy"), WS("fresh"), WS("fresh"), "https://example.com/x"],
+      "manual",
+    );
+    expect(result).toEqual({ added: 1, duplicate: 2, unsupported: 1, full: 0 });
+    expect((await service.list()).entries.map((e) => [e.url, e.source])).toEqual([
+      [WS("fresh"), "manual"],
+    ]);
+    // The clipboard route still refuses while the watch is off.
+    await expect(service.ingest([WS("other")])).rejects.toBeInstanceOf(DownloadConflictError);
+  });
+
   it("serialises parallel adds without losing one", async () => {
     const service = make();
     await Promise.all(Array.from({ length: 10 }, (_, i) => service.ingest([WS(`p${i}`)])));
@@ -198,7 +214,7 @@ describe("DownloadCollectorService", () => {
       title: "mine",
     });
     // The operator's own flow: no `agent`, so none of the agent limits apply.
-    expect(propose).toHaveBeenCalledWith({
+    expect(add).toHaveBeenCalledWith({
       urls: [WS("a"), WS("c")],
       destination: "~/Movies",
       title: "mine",
@@ -221,7 +237,7 @@ describe("DownloadCollectorService", () => {
     await expect(service.toBatch({ ids: [a?.id ?? ""] })).rejects.toBeInstanceOf(
       DownloadConflictError,
     );
-    expect(propose).toHaveBeenCalledTimes(1);
+    expect(add).toHaveBeenCalledTimes(1);
     // The next change cleans the file.
     await service.remove([b?.id ?? ""]);
     write.mockRestore();
@@ -229,12 +245,14 @@ describe("DownloadCollectorService", () => {
     expect((await service.list()).entries).toEqual([]);
   });
 
-  it("keeps the links when the proposal fails or an id is unknown", async () => {
+  it("keeps the links when the add fails or an id is unknown", async () => {
     const service = make();
     await service.ingest([WS("a")]);
     const [entry] = (await service.list()).entries;
-    propose.mockRejectedValueOnce(new Error("folder refused"));
+    add.mockRejectedValueOnce(new DownloadInvalidError("folder refused"));
     await expect(service.toBatch({ ids: [entry?.id ?? ""] })).rejects.toThrow("folder refused");
+    add.mockRejectedValueOnce(new DownloadInvalidError("None of the links can be downloaded"));
+    await expect(service.toBatch({ ids: [entry?.id ?? ""] })).rejects.toThrow("None");
     expect((await service.list()).entries).toHaveLength(1);
     await expect(service.toBatch({ ids: ["nope"] })).rejects.toBeInstanceOf(DownloadNotFoundError);
   });
@@ -247,14 +265,13 @@ describe("DownloadCollectorService", () => {
 
 describe("DownloadCollectorService packages, destinations, order, availability", () => {
   let dir: string;
-  let propose: ReturnType<typeof vi.fn>;
+  let add: ReturnType<typeof vi.fn>;
   let events: DownloadEventsService;
 
   function make() {
     const downloads = {
       openUrls: () => [],
       assertPrimary: () => undefined,
-      propose,
       checkFolder: async (folder: string) => {
         if (folder.startsWith("/etc")) throw new DownloadInvalidError("Folder not allowed");
       },
@@ -264,6 +281,7 @@ describe("DownloadCollectorService packages, destinations, order, availability",
       fakeSystemConfigStore({ downloadClipboardWatch: true }),
       events,
       downloads,
+      { add } as unknown as DownloadApprovalService,
       [new WebshareProvider({} as DownloadHttp), new FastshareProvider({} as DownloadHttp)],
     );
   }
@@ -276,7 +294,7 @@ describe("DownloadCollectorService packages, destinations, order, availability",
 
   beforeEach(() => {
     dir = mkdtempSync(path.join(tmpdir(), "collector-pkg-"));
-    propose = vi.fn(async (input: { urls: string[] }) => ({ id: "dl_1", items: input.urls }));
+    add = vi.fn(async (input: { urls: string[] }) => ({ id: "dl_1", items: input.urls }));
     events = new DownloadEventsService();
     vi.spyOn(WebshareProvider.prototype, "probe").mockReturnValue(new Promise(() => undefined));
   });
@@ -366,7 +384,7 @@ describe("DownloadCollectorService packages, destinations, order, availability",
     const { packages } = await service.createPackage([ids[0] ?? "", ids[1] ?? ""], "Season 1");
     await service.patchPackage(packages[0]?.id ?? "", { destination: "~/Movies" });
     await service.toBatch({ ids: [ids[1] ?? "", ids[0] ?? ""] });
-    expect(propose).toHaveBeenCalledWith({
+    expect(add).toHaveBeenCalledWith({
       urls: [WS("b"), WS("a")],
       title: "Season 1",
       destination: "~/Movies",
@@ -381,10 +399,10 @@ describe("DownloadCollectorService packages, destinations, order, availability",
     const { packages } = await service.createPackage([ids[0] ?? ""], "P");
     await service.patchPackage(packages[0]?.id ?? "", { destination: "~/Movies" });
     await service.toBatch({ ids: [ids[0] ?? ""], title: "T", destination: "~/X" });
-    expect(propose).toHaveBeenLastCalledWith({ urls: [WS("a")], title: "T", destination: "~/X" });
+    expect(add).toHaveBeenLastCalledWith({ urls: [WS("a")], title: "T", destination: "~/X" });
     await service.setDestination([ids[1] ?? ""], "~/Own");
     await service.toBatch({ ids: [ids[1] ?? ""] });
-    expect(propose).toHaveBeenLastCalledWith({ urls: [WS("b")], destination: "~/Own" });
+    expect(add).toHaveBeenLastCalledWith({ urls: [WS("b")], destination: "~/Own" });
   });
 
   it("stores the availability the provider reports: found, gone, or unknown", async () => {

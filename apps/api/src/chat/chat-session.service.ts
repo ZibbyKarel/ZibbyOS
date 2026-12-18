@@ -1735,7 +1735,8 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     const { conversationId, turnId, text, teamId, tags, engine, sessionId } = ctx;
     const turns = this.turns;
     if (!turns) throw new Error("interactive chat turns need the ChatTurnStore");
-    const token = this.mcpAuth.mintTurnToken(conversationId);
+    // Durable turns are the operator's interactive ones only (see the record's `profile` below).
+    const token = this.mcpAuth.mintTurnToken(conversationId, "interactive");
     this.kbMcpAuth.acceptChatTurnToken(token);
     const secretFiles: string[] = [];
     let pid: number | undefined;
@@ -1862,7 +1863,12 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     };
     this.durable.set(conversationId, d);
     if (alive) {
-      this.mcpAuth.acceptTurnToken(record.mcpToken, conversationId);
+      // The record's own profile; anything but `interactive` (missing, unknown) stays remote.
+      this.mcpAuth.acceptTurnToken(
+        record.mcpToken,
+        conversationId,
+        record.profile === "interactive" ? "interactive" : "remote",
+      );
       this.kbMcpAuth.acceptChatTurnToken(record.mcpToken);
     }
     let offset = 0;

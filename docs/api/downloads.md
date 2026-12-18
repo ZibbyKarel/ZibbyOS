@@ -1,7 +1,8 @@
 # Downloads
 
-Downloads files from file hosters into any folder the API process can write to (home, a mounted volume such as a NAS share, a temp dir). A batch of links is first only
-**proposed**; nothing is transferred until the operator approves it. Providers: Webshare.cz and FastShare.
+Downloads files from file hosters into any folder the API process can write to (home, a mounted volume such as a NAS share, a temp dir). The operator's own add
+(the downloads page, the collector, an interactive chat turn) goes straight to the end of the queue. What ZIBBY adds on
+its own (a run, a remote chat turn) is only **proposed**; nothing of it is transferred until the operator approves it. Providers: Webshare.cz and FastShare.
 In the web: the `downloads` chat card, `/work/downloads` and the approval sheet (`docs/web/overview.md`).
 
 | Piece           | File                                                                                                      |
@@ -28,9 +29,11 @@ In the web: the `downloads` chat card, `/work/downloads` and the approval sheet 
 - `GET /api/downloads/batches?finished=` (newest first): every open batch (an undecided proposal, or one with a file
   queued, running, waiting, paused or needing the operator) plus the newest `finished` finished ones (default 20, at most
   200), so the live views do not carry the whole history; `GET /api/downloads/batches/:id`.
-- `POST /api/downloads/batches` `{ urls, title?, destination? }` -> 201 (at most 50 links), every item `proposed` (or
-  `failed` when the link is dead, protected or its name is refused) and one `download-batch` approval. 422 for an
-  unsupported link or a refused folder.
+- `POST /api/downloads/batches` `{ urls, title?, destination? }` -> 201 (at most 50 links): the operator's add
+  (`DownloadApprovalService.add`). The batch is started at once: every item is `queued` behind what was added before
+  (or `failed` when the link is dead, protected or its name is refused), and one `download-batch` approval that is
+  `approved` from the start is its start proof (see "Operator add"). 422 for an unsupported link, a refused folder, or
+  when none of the links can be downloaded.
 - `POST /api/downloads/batches/:id/cancel`, and per item
   `POST /api/downloads/batches/:id/items/:itemId/{pause,resume,cancel,retry}`.
 - `GET /api/downloads/control` -> `{ stopped }` (also on a secondary instance, from the file) and
@@ -42,13 +45,13 @@ In the web: the `downloads` chat card, `/work/downloads` and the approval sheet 
 carries `{ scope: "downloads", batchId }` on every state change and at most once a second while bytes arrive; refetch
 the batch.
 
-There is **no start route**: approving is the only way to start, see below.
+There is **no start route** for a proposal: approving is the only way to start one, see below.
 
 ## Approval
 
-`DownloadsService.propose()` stores the batch and parks a `download-batch` approval (runId = the batch id; the batch
-carries `approvalId` and `expiresAt`). `DownloadApprovalService` is its runner and the only caller of
-`DownloadsService.start()`.
+`DownloadsService.propose()` (runs, remote chat turns) stores the batch and parks a `download-batch` approval (runId =
+the batch id; the batch carries `approvalId` and `expiresAt`). `DownloadApprovalService` is its runner and the only
+caller of `DownloadsService.start()`.
 
 - **Approve**: `POST /api/approvals/:approvalId/approve` `{ selectedItemIds?, destination? }`. Both are checked before
   the decision is stored: an unknown item or a refused folder is a 422 and the approval stays pending. The selected
@@ -57,6 +60,17 @@ carries `approvalId` and `expiresAt`). `DownloadApprovalService` is its runner a
 - **24 h** without a decision reject the approval and cancel the batch (`expired`); a late approve is a 409.
 - A crash between the decision and its effect is finished at the next boot.
 - No autonomy level covers the kind, and it can be neither answered nor revised.
+
+**Operator add.** `DownloadApprovalService.add()` is the operator's own add: `POST /api/downloads/batches`, the
+collector's `collector/batch` and the chat's `propose_downloads` in an interactive chat turn. It looks the links up
+(`DownloadsService.createBatch`), then, right before the batch's first write, stores an approval that is `approved`
+from the start (`ApprovalsService.recordOperatorApproval`: no `decidedBy`, no `approval-requested` activity, so no
+"approval waiting" notice) and links it as the batch's `approvalId` (no `expiresAt`). Then it calls `start()` at once,
+so the items get `acceptedAt` now and queue behind everything accepted before. The record is the durable start proof:
+the boot revalidation keeps the batch, and a crash between the write and the start is finished at the next boot like
+an approved proposal. An unsupported link or a refused folder throws before anything is written; when every link fails
+its lookup the call is a 422, no approval is written and the batch stays as failed history; a failed start cancels the batch (`start-failed`)
+and the call fails. Each operator add leaves one approved `download-batch` record in the approvals history.
 
 **State files are claims, not facts.** The batch files and the approvals are plain JSON, and a run agent could try to
 write them. Three layers: the agent sandbox makes `<data>/downloads` and the approvals dir read-only to agents
@@ -73,7 +87,7 @@ The size is checked again when an item runs: a file that changed since the propo
 
 ## Activity log
 
-Two entries per batch, kind `download-batch`, `refs.runRef` = the batch id:
+Kind `download-batch`, `refs.runRef` = the batch id: two entries per batch, plus one per problem file:
 
 - Start (`refs.action: "downloads.start"`): `downloads.started` `{ count }`, or `downloads.startFailed` `{ message }`.
 - End (`refs.action: "downloads.end"`), written once when every file of a started batch is `done`, `failed` or
@@ -81,8 +95,13 @@ Two entries per batch, kind `download-batch`, `refs.runRef` = the batch id:
   done, nothing failed: the operator cancelled), `downloads.finishedCancelled` `{ done, cancelled }`,
   `downloads.finishedOneFailed` `{ done, message }` (exactly one failure, with its reason; a failure here is final, the
   automatic retries are used up), `downloads.finishedFailed` `{ done, failed }` and `downloads.finishedMixed`
-  `{ done, failed, cancelled }`. Files never accepted (`not-selected`) are not counted. A failing file gets no entry of
-  its own.
+  `{ done, failed, cancelled }`. Files never accepted (`not-selected`) are not counted.
+- Per file (`refs.action: "downloads.item"`, `refs.itemId` = the item id, `refs.status` = its state):
+  `downloads.itemFailed` `{ name, message, reason }` when a file fails for good (after its automatic retries, or a
+  non-retryable error), and `downloads.itemNeedsOperator` when it needs the operator. A retry that still waits records
+  nothing, and neither does the boot revalidation. A file that fails its lookup in an operator add gets its entry at
+  once (also when nothing of the add could start), so the row's error label always has an entry to link to. Proposals
+  record no per-file entry before they are approved.
 
 Once per end, also across restarts: `DownloadsService.claimEnd` stores `endRecordedAt` on the batch file before
 `DownloadApprovalService` writes the entry (a crash in between loses the entry rather than doubling it). It runs on
@@ -102,13 +121,16 @@ collector** and waits there until the operator adds the collected links to downl
   downloads): the list is what the operator copied. 401 without it.
 - `POST /api/downloads/collector/clipboard` `{ urls }` (at most 50) -> `{ added, duplicate, unsupported, full }`: only
   the desktop app calls it, with the desktop credential below. 409 while the watch is off or on a secondary instance.
+- `POST /api/downloads/collector/links` `{ urls }` (at most 50) -> the same counts: the operator's paste in the app
+  ("Přidat odkazy"), operator token, independent of the watch (409 only on a secondary instance). Entries get
+  `source: "manual"`; dedupe, the 500 limit and the availability check are the same.
 - `POST /api/downloads/collector/remove` `{ ids }`, `POST /api/downloads/collector/clear`: operator token, 409 on a
   secondary instance (reads work there, like the other downloads reads).
-- `POST /api/downloads/collector/batch` `{ ids, title?, destination? }` (at most 50 ids) -> 201 batch: the operator's own
-  `DownloadsService.propose` flow, exactly like `POST /api/downloads/batches` (a proposal and a `download-batch`
-  approval; nothing starts, no agent limits apply), then the links leave the collector. They stay if the proposal fails. If the proposal succeeds but the links cannot be
-  removed from the file, the call still succeeds: those entries are hidden, cannot be proposed again, and leave the file
-  with the next change (nothing is proposed twice).
+- `POST /api/downloads/collector/batch` `{ ids, title?, destination? }` (at most 50 ids) -> 201 batch: the operator's add,
+  exactly like `POST /api/downloads/batches` (started at once, at the end of the queue; no agent limits apply), then the
+  links leave the collector. They stay if the add fails (refused folder, nothing downloadable, failed start). If the add
+  succeeds but the links cannot be removed from the file, the call still succeeds: those entries are hidden, cannot be
+  added again, and leave the file with the next change (nothing is added twice).
   404 = an id is no longer collected, 409 = the same links are being proposed right now, 422 = like `createBatch`.
 - **Packages, destinations, order, availability.** `GET /api/downloads/collector` is `{ entries, packages, max }`;
   `entries` are in download order (topmost first) and a package's links are kept together at its first link's position.
@@ -136,7 +158,7 @@ collector** and waits there until the operator adds the collected links to downl
 **What is collected.** Each link must be `https`, carry no user name or password, be at most 2048 characters and be
 matched by some provider's `matches()`: the provider registry decides, never a list of sites, so a new provider is picked
 up by adding it to `providers/index.ts` (it must also declare `linkHosts`, see below). Entries are
-`{ id, url, providerId, capturedAt, source: "clipboard" }`. A link is a duplicate when it names the same file as one already collected or as an item that is not finished
+`{ id, url, providerId, capturedAt, source: "clipboard" | "manual" }`. A link is a duplicate when it names the same file as one already collected or as an item that is not finished
 (proposed, queued, running, waiting, paused, needs-operator): compared as `providerId:key` with the provider's optional
 `canonicalKey(url)` (Webshare: the file ident, from `/file/<ident>` or `#/file/<ident>`, any slug, `www.`; FastShare: the
 numeric or hex file id on `.cloud`, `.live` or `.cz`), else by the normalized URL (host without `www.`, no trailing slash,
@@ -186,7 +208,7 @@ self-API deny list (`DENIED_ROUTERS`, which also fails the build of any allowlis
 touches it, every other route needs the operator token, and `<data>/download-collector` is one of `storedSecretDirs()`:
 the sandbox denies agents **reading and writing** it (the links stay private, and nothing can be injected by file). The
 file is deliberately not in `<data>/downloads`, which agents may read and whose store scans every `*.json` there.
-Collected links are inert anyway: starting one still needs the approval of the proposal.
+Collected links are inert anyway: only the operator token adds them to downloads.
 
 Not covered: without the sandbox a process of the same OS user can read the collector file, and the operator's own
 interactive chat session (outside the autonomy contract) is the operator.
@@ -195,11 +217,22 @@ interactive chat session (outside the autonomy contract) is the operator.
 
 `search_downloads {provider?, query}`, `propose_downloads {items, title?, destination?}` and `list_downloads` are the
 same on the chat server (`zibby`) and the run server (`zibby-run`, only with a verified run id). They search, propose
-and list; no tool starts, approves, resumes or cancels. File names are remote text, so they come back as one JSON row
+and list; no tool approves, resumes or cancels. One exception: in the operator's **interactive** chat turn
+`propose_downloads` (name kept, so prompts and skills keep working) is the operator's add
+(`DownloadToolsService.add` -> `DownloadApprovalService.add`): its description says it ADDS to the end of the queue,
+and it starts at once. The chat MCP route decides this per request from the bearer token the guard accepted:
+`ChatMcpAuthService.isInteractive` is true only for a turn token minted (or re-accepted after a restart, from the turn
+record's own `profile`) for an `interactive` turn. The boot token, a remote turn's token (operator channel, briefing,
+handoff) and an unknown or revoked token propose as before; the run server never adds. The interactive token lives in the
+turn record and the turn's `--mcp-config` file, both under the chat dir (`storedSecretDirs()`: the sandbox denies
+agents reading and writing it), so a remote turn or a run can neither read a live interactive token nor plant a turn
+record with `profile: "interactive"` for the next boot. Not covered: without the sandbox (non-macOS or
+`ZIBBY_AGENT_SANDBOX=0`) a process of the same OS user can read those files, like the instance token. File names are remote text, so they come back as one JSON row
 per file inside the untrusted-data envelope. In the chat, `propose_downloads` also drops a `downloads` card
 (`{ kind: "downloads", batchId }`). The `downloads` router is on the self-API's deny list.
 
-**Limits on agent proposals** (`propose_downloads` of the chat and of runs; the operator's own `POST` is exempt). A
+**Limits on agent proposals** (`propose_downloads` of remote chat turns and of runs; the operator's own adds are
+exempt). A
 proposal costs up to 50 provider look-ups and an approval, so `DownloadsService.propose(…, agent)` refuses with a clear
 message: more than 5 undecided proposals per requester (a run id, or `chat`; `batch.requestedBy`), more than 20 over all
 requesters, the same set of links as one that is still pending, or more than 10 proposals per requester in 10 minutes.
@@ -211,7 +244,7 @@ Look-ups still running count, so parallel calls cannot slip past. The numbers ar
 `proposed` -> `queued` -> `resolving` -> `downloading` -> `done`, plus `waiting` (retries by itself at `wait.until`,
 with `wait.reason`), `paused`, `needs-operator`, `failed` and `cancelled`.
 
-`acceptedAt` is set by the approved start and by nothing else. The queue only takes items that have it, retry and
+`acceptedAt` is set by the start (an approved proposal, or the operator's add) and by nothing else. The queue only takes items that have it, retry and
 resume refuse items without it, and a state file that claims otherwise is read back as a proposal.
 
 While ZIBBY is paused no transfer starts: accepted items wait with `wait: { until: null, reason: "zibby-paused" }`,

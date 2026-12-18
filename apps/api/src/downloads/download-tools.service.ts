@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import type { CreateDownloadBatch, DownloadBatch } from "@zibby/contracts";
 import { envelopeInbound } from "../shared/text/untrusted-envelope";
+import { DownloadApprovalService } from "./download-approval.service";
 import { DownloadError } from "./download-error";
 import {
   DownloadConflictError,
@@ -49,11 +50,41 @@ function itemRows(batch: DownloadBatch): object[] {
 
 /**
  * What agents may do with downloads, shared by the chat and the run MCP server: search, propose,
- * list. Nothing here starts, approves, resumes or cancels anything.
+ * list. Nothing here approves, resumes or cancels anything; only {@link add}, served to the
+ * operator's interactive chat turn alone, starts downloads.
  */
 @Injectable()
 export class DownloadToolsService {
-  constructor(private readonly downloads: DownloadsService) {}
+  constructor(
+    private readonly downloads: DownloadsService,
+    private readonly approval: DownloadApprovalService,
+  ) {}
+
+  /**
+   * The operator's add from an interactive chat turn: straight to the end of the queue
+   * (`DownloadApprovalService.add`). Only the chat MCP server calls it, and only with `direct`.
+   */
+  async add(input: CreateDownloadBatch): Promise<DownloadToolResult> {
+    return this.guarded(async () => {
+      const open = new Set(this.downloads.openUrls());
+      const skipped = input.urls.filter((u) => open.has(u));
+      const urls = input.urls.filter((u) => !open.has(u));
+      if (urls.length === 0)
+        return { isError: true, text: `Every link is already in the queue: ${skipped.join(", ")}` };
+      const batch = await this.approval.add({ ...input, urls });
+      const queued = batch.items.filter((i) => i.acceptedAt);
+      return {
+        batchId: batch.id,
+        text:
+          `Added ${queued.length} of ${batch.items.length} file(s) to the end of the download ` +
+          `queue (batch ${batch.id}), folder ${batch.destination}.\n` +
+          (skipped.length
+            ? `Skipped ${skipped.length} link(s) already in the queue: ${skipped.join(", ")}\n`
+            : "") +
+          listing("added downloads", itemRows(batch)),
+      };
+    });
+  }
 
   async propose(input: CreateDownloadBatch, requestedBy?: string): Promise<DownloadToolResult> {
     return this.guarded(async () => {

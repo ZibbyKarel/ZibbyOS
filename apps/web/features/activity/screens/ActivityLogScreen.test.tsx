@@ -3,7 +3,7 @@ import { DEFAULT_ACTIVITY_VIEW } from "@zibby/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { FilterBarTestId } from "@zibby/design-system";
 import { renderWithProviders, screen } from "../../../test/render";
-import { ActivityLogScreen } from "./ActivityLogScreen";
+import { ActivityLogScreen, ActivityLogScreenTestId } from "./ActivityLogScreen";
 
 const searchParams = vi.hoisted(() => ({ current: new URLSearchParams() }));
 vi.mock("next/navigation", () => ({
@@ -149,6 +149,37 @@ describe("ActivityLogScreen (ZB-07)", () => {
     });
     renderWithProviders(<ActivityLogScreen />);
     expect(screen.getByText(/at handler/)).toBeInTheDocument();
+    searchParams.current = new URLSearchParams();
+  });
+
+  const DOWNLOAD_FAILURE = {
+    id: "act_dl",
+    at: "2026-07-15T10:07:00.000Z",
+    kind: "download-batch",
+    summary: "download failed: a.zip: gone",
+    refs: { runRef: "dl-1", itemId: "2", action: "downloads.item", status: "failed" },
+  };
+
+  it("highlights the entry named by ?runRef=&itemId=", () => {
+    searchParams.current = new URLSearchParams("runRef=dl-1&itemId=2");
+    seed([DOWNLOAD_FAILURE]);
+    renderWithProviders(<ActivityLogScreen />);
+    expect(screen.getByTestId(ActivityLogScreenTestId.FocusRow)).toHaveTextContent(
+      DOWNLOAD_FAILURE.summary,
+    );
+    searchParams.current = new URLSearchParams();
+  });
+
+  it("opens the entry's detail for ?runRef=&itemId= when its kind is hidden", () => {
+    searchParams.current = new URLSearchParams("runRef=dl-1&itemId=2");
+    seed([DOWNLOAD_FAILURE]);
+    mockUseActivityViewQuery.mockReturnValue({
+      data: { ...DEFAULT_ACTIVITY_VIEW, approvals: "hidden" },
+    });
+    renderWithProviders(<ActivityLogScreen />);
+    expect(screen.queryByTestId(ActivityLogScreenTestId.FocusRow)).toBeNull();
+    expect(screen.getByText(DOWNLOAD_FAILURE.summary)).toBeInTheDocument();
+    expect(screen.getByText("dl-1")).toBeInTheDocument();
     searchParams.current = new URLSearchParams();
   });
 

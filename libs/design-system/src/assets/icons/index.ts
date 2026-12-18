@@ -94,6 +94,7 @@ import { arrowDown } from "./arrowDown";
 import { list } from "./list";
 import { scissors } from "./scissors";
 import { clipboard } from "./clipboard";
+import { skip } from "./skip";
 
 /** Every glyph available in the dashboard icon set. */
 export const iconNames = [
@@ -191,6 +192,7 @@ export const iconNames = [
   "list",
   "scissors",
   "clipboard",
+  "skip",
 ] as const;
 
 export type IconName = (typeof iconNames)[number];
@@ -291,4 +293,5 @@ export const paths: Record<IconName, ReactNode> = {
   list,
   scissors,
   clipboard,
+  skip,
 };

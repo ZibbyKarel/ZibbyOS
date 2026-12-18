@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blocksOf, dropBefore, stepOrder } from "./collectorOrder";
+import { blocksOf, dropBefore, selectedBlocks, stepOrder } from "./collectorOrder";
 
 // a, [p: b c], d, [q: e]
 const entries = [
@@ -28,6 +28,16 @@ describe("collector order", () => {
     expect(stepOrder(entries, "a", 1)).toEqual(["b", "c", "a", "d", "e"]);
     expect(stepOrder(entries, "d", -1)).toEqual(["a", "d", "b", "c", "e"]);
     expect(stepOrder(entries, "a", -1)).toBeNull();
+  });
+
+  it("keeps wholly picked packages as blocks and other picks as single links, in displayed order", () => {
+    expect(selectedBlocks(entries, new Set(["e", "d", "b", "c"]))).toEqual([
+      { ids: ["b", "c"], packageId: "p" },
+      { ids: ["d"] },
+      { ids: ["e"], packageId: "q" },
+    ]);
+    // A package picked only in part contributes just its picked links, one by one.
+    expect(selectedBlocks(entries, new Set(["c", "a"]))).toEqual([{ ids: ["a"] }, { ids: ["c"] }]);
   });
 
   it("steps a packaged link only within its package", () => {

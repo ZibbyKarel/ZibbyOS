@@ -477,20 +477,30 @@ service sign-in in system Chrome and the list re-polls. See `docs/api/connected-
 
 ## Downloads
 
-- **Page** `/work/downloads` (tab under Work): paste links (creates a proposal), proposals waiting
-  for approval, the queue with running items first and waiting ones numbered in start order, and
-  the history.
+- **Page** `/work/downloads` (tab under Work). Header: the overall ring, "Spustit stahování" (enabled only while
+  stopped), "Zastavit vše" (only while running; asks when a file would lose progress) and "Přidat odkazy", a dialog
+  (`AddLinksDialog`, at most 50 links) that puts the links into the collector (`POST /downloads/collector/links`)
+  and switches to `?tab=collector`; it stays open and says so when nothing was added. The Progress tab has the
+  queue (running first, then in the order added) and the history, each with row checkboxes and a bulk bar (queue:
+  pause / resume / skip; history: retry), client-side loops over the per-item routes. There is no approval
+  section: ZIBBY's own proposals show in Approvals and in their chat card only.
+- **Rows** share one layout (`LinkRow`): `[select] [favicon] [availability] [name/link] [label] [folder] [controls]`
+  plus an optional second line. `DownloadItemRow`: the file name links to its page (a finished file opens in its
+  default app on the desktop), a failed / needs-operator item carries a "Chyba" or "Nedostupný" tag that links to
+  its own activity entry (`/activity/log?runRef=<batch>&itemId=<item>`, highlighted or opened there), icon
+  controls (pause / play / skip, open page, show in folder), and on line 2 the progress and "received of size ·
+  speed · remaining" or a short state note. No queue rank.
 - **Pieces** (`features/downloads`): `DownloadProposalForm` (files, folder, approve / reject) and
-  `DownloadItemRow` (state, progress, actions) are shared by the page and the chat card
-  (`DownloadsWidgetCard`). The approval sheet and the approvals chat card show the same proposal
+  `DownloadItemRow` are shared by the page and the chat card (`DownloadsWidgetCard`). The approval sheet and the approvals chat card show the same proposal
   form, so a `download-batch` is never decided with a bare yes. Provider names and limits come from
   `GET /api/downloads/providers`. Live updates: the `downloads` SSE scope; each event fetches that one batch and writes it into the list and batch caches (`refreshDownloadBatch`), the list itself holds the open batches and the newest 20 finished. API:
   `docs/api/downloads.md`.
-- **Link collector** (`DownloadCollector`, between "Add links" and the approvals). Shown when the collector holds
-  links, or, as an empty-state hint, while the clipboard watch is on; absent otherwise. Per entry a checkbox, the
-  link (as text), provider and capture time; "Select all", a folder field, "Add selected to downloads" (the same
-  create flow as pasted links: a proposal the operator approves; at most 50 at once), "Remove selected" and a
-  two-click "Clear". Every collector route needs the operator token (the web sends the one from Settings -> General);
+- **Link collector** (`DownloadCollector`, the "Sběrač odkazů" tab). Holds links caught on the clipboard and links
+  pasted via "Přidat odkazy". Per entry a checkbox, the link, availability, its folder (inside a package only when
+  it differs from the package's), capture time, a "+" that adds just that link, and a ⋯ menu (folder, move up /
+  down, remove). Package headers have a checkbox (all its links) and a "+" (the package). "Select all", a folder
+  field, "Add selected to downloads" (straight to the end of the queue, no approval; at most 50 at once), "Remove
+  selected" and a two-click "Clear". Drag and drop reorders; packages picked in full move as whole blocks. Every collector route needs the operator token (the web sends the one from Settings -> General);
   without it the section says so. Live: the `downloads` SSE scope's `collector` signal refetches
   `["downloads", "collector"]`. The toggle is in Settings -> Runtime (`RuntimePanels`, "Collect links from the
   clipboard"), says that only links of supported services are kept and that it works only in the desktop app, and

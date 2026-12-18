@@ -2,29 +2,25 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import type { DownloadProviderInfo } from "@zibby/contracts";
+import type { DownloadItem, DownloadProviderInfo } from "@zibby/contracts";
 import {
   Button,
+  Checkbox,
   Container,
-  MenuButton,
+  Icon,
+  type IconName,
   Progress,
   Stack,
-  StatusDot,
   Tag,
   TextLink,
   Typography,
 } from "@zibby/design-system";
+import { NavLink } from "../../inbox/components/links";
 import { getDesktopOpenPath, getDesktopShowInFolder } from "../../web/desktopWeb";
 import { useNow } from "../../../hooks/useNow";
 import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
-import {
-  type DownloadEntry,
-  STATE_TONE,
-  formatBytes,
-  formatDuration,
-  isFinished,
-} from "../downloads";
+import { type DownloadEntry, formatBytes, formatDuration, isFinished } from "../downloads";
 import {
   useCancelDownloadMutation,
   usePauseDownloadMutation,
@@ -32,20 +28,24 @@ import {
   useRetryDownloadMutation,
 } from "../mutations";
 import { useDownloadAccountsQuery } from "../queries";
-import { ProviderIcon } from "./ProviderIcon";
+import { LinkRow } from "./LinkRow";
 
 export enum DownloadItemRowTestId {
   Root = "download-item",
-  Position = "download-item-position",
   Status = "download-item-status",
   Detail = "download-item-detail",
+  Availability = "download-item-availability",
+  ErrorLabel = "download-item-error-label",
   Pause = "download-item-pause",
   PauseWarning = "download-item-pause-warning",
   PauseConfirm = "download-item-pause-confirm",
   PauseBack = "download-item-pause-back",
   Resume = "download-item-resume",
+  /** Skip: cancels this one file. */
   Cancel = "download-item-cancel",
   Retry = "download-item-retry",
+  OpenPage = "download-item-open-page",
+  ShowInFolder = "download-item-show-in-folder",
   Problem = "download-item-problem",
   OpenProblem = "download-item-open-problem",
   OpenFile = "download-item-open-file",
@@ -53,19 +53,39 @@ export enum DownloadItemRowTestId {
 
 export interface DownloadItemRowProps extends DownloadEntry {
   providers: readonly DownloadProviderInfo[];
-  /** Place in the queue (1 = next); only for items that wait for their turn. */
-  position?: number;
-  /** Lists that mix batches name each row's batch. */
+  /** Lists that mix batches name each row's folder. */
   showBatch?: boolean;
+  /** Selection, for lists with bulk controls; without `onPick` there is no checkbox. */
+  picked?: boolean;
+  onPick?: (next: boolean) => void;
 }
 
-/** One accepted download: where it stands and what the operator can do about it. */
+/** Reasons that mean the file itself is gone or closed, not that the download broke. */
+const UNAVAILABLE: ReadonlySet<string> = new Set([
+  "not-found",
+  "not-public",
+  "password-protected",
+  "file-changed",
+]);
+const WEB_LINK = /^https?:\/\//i;
+
+/** The operator-facing problem of an item, or `null` when it has none. */
+export function problemOf(item: DownloadItem): "unavailable" | "error" | null {
+  if (item.state !== "failed" && item.state !== "needs-operator") return null;
+  return item.error && UNAVAILABLE.has(item.error.reason) ? "unavailable" : "error";
+}
+
+/**
+ * One accepted download on two lines: the file and its controls, then its progress or state.
+ * Line 1: [select] favicon, availability, name, error label, folder, icon controls.
+ */
 export function DownloadItemRow({
   batch,
   item,
   providers,
-  position,
   showBatch = false,
+  picked = false,
+  onPick,
 }: DownloadItemRowProps) {
   const t = useTranslations("downloads");
   const tApprovals = useTranslations("approvals");
@@ -94,6 +114,7 @@ export function DownloadItemRow({
   const losesProgress = !resumes && (running || item.receivedBytes > 0);
   const busy = pause.isPending || resume.isPending || cancel.isPending || retry.isPending;
   const error = pause.error ?? resume.error ?? cancel.error ?? retry.error;
+  const problem = problemOf(item);
 
   const size =
     item.size === null
@@ -101,9 +122,9 @@ export function DownloadItemRow({
       : formatBytes(item.size, locale);
   const showProgress = !isFinished(item) && (state === "downloading" || item.receivedBytes > 0);
   const pct = item.size ? (item.receivedBytes / item.size) * 100 : 0;
+  // Line 2: progress info while bytes flow, otherwise a short state note.
   const meta = [
-    t(`state.${state}`),
-    provider?.name ?? item.providerId,
+    ...(state === "downloading" ? [] : [t(`state.${state}`)]),
     showProgress && item.size !== null
       ? t("row.received", { received: formatBytes(item.receivedBytes, locale), size })
       : size,
@@ -119,8 +140,6 @@ export function DownloadItemRow({
             : []),
         ]
       : []),
-    // A single-file batch is titled by its file, which the row already names.
-    ...(showBatch && batch.title !== item.name ? [batch.title] : []),
   ];
 
   let detail: string | null = null;
@@ -144,17 +163,8 @@ export function DownloadItemRow({
     detail = t("row.savedTo", { path: item.path });
   }
 
-  // Hosts of a url that does not parse are shown as-is.
-  const host = (() => {
-    try {
-      return new URL(item.url).host;
-    } catch {
-      return item.url;
-    }
-  })();
-  const label = `${host} #${batch.items.findIndex((i) => i.id === item.id) + 1}`;
   const openPath = state === "done" && item.path ? getDesktopOpenPath() : null;
-  const showInFolder = openPath ? getDesktopShowInFolder() : null;
+  const showInFolder = state === "done" && item.path ? getDesktopShowInFolder() : null;
   const filePath = item.path ?? "";
   // The desktop resolves to an error text ("" on success); a rejected call has no reason to give.
   const reveal = (run: (path: string) => Promise<string>) =>
@@ -165,77 +175,159 @@ export function DownloadItemRow({
 
   const params = { id: batch.id, itemId: item.id };
   const variables = { params, body: {} };
-  const named = (action: string) => t("row.actionAria", { action, name: label });
-  const action = (label: string, testId: string, onClick: () => void) => (
+  const named = (action: string) => t("row.actionAria", { action, name: item.name });
+  const control = (label: string, icon: IconName, testId: string, onClick: () => void) => (
     <Button
       aria-label={named(label)}
       data-testid={testId}
       disabled={busy}
+      icon={icon}
       intent="ghost"
       onClick={onClick}
       size="sm"
-    >
+    />
+  );
+  const textAction = (label: string, testId: string, onClick: () => void) => (
+    <Button data-testid={testId} disabled={busy} intent="ghost" onClick={onClick} size="sm">
       {label}
     </Button>
   );
 
+  const availability = problem ?? "available";
+  const name = (
+    <Typography truncate size="sm" title={item.name} type="note">
+      {item.name}
+    </Typography>
+  );
+
   return (
     <Container data-testid={`${DownloadItemRowTestId.Root}-${item.id}`} padding={["100", "150"]}>
-      <Stack direction="col" gap="75">
-        <Stack align="start" direction="row" gap="100">
-          <span aria-hidden>
-            <StatusDot pulse={running} size="75" tone={STATE_TONE[state]} />
-          </span>
-          <Container grow minW0>
-            <Stack direction="col" gap="25">
-              <Stack align="center" direction="row" gap="75">
-                <ProviderIcon providerId={item.providerId} />
-                <Typography
-                  wrapAnywhere
-                  data-testid={DownloadItemRowTestId.Status}
-                  size="xs"
-                  type="note"
-                  variant="tertiary"
-                >
-                  {meta.join(" · ")}
-                </Typography>
-              </Stack>
-              {detail ? (
-                <Typography
-                  wrapAnywhere
-                  data-testid={DownloadItemRowTestId.Detail}
-                  size="xs"
-                  tone={state === "failed" ? "bad" : undefined}
-                  type="note"
-                  variant="secondary"
-                >
-                  {detail}
-                </Typography>
-              ) : null}
-              {state === "needs-operator" && item.url.startsWith("https://") ? (
-                <TextLink href={item.url} rel="noreferrer" target="_blank">
-                  <Typography as="span" size="xs" type="note">
-                    {t("row.openPage")}
-                  </Typography>
-                </TextLink>
-              ) : null}
-            </Stack>
-          </Container>
-          {position !== undefined ? (
-            <span data-testid={DownloadItemRowTestId.Position}>
-              <Tag tone="neutral">{t("row.position", { position })}</Tag>
+      <LinkRow
+        destination={showBatch ? batch.destination : undefined}
+        label={
+          problem ? (
+            <span data-testid={DownloadItemRowTestId.ErrorLabel}>
+              <TextLink
+                href={`/activity/log?runRef=${encodeURIComponent(batch.id)}&itemId=${encodeURIComponent(item.id)}`}
+                linkComponent={NavLink}
+              >
+                <Tag tone="bad">{t(`row.${problem}`)}</Tag>
+              </TextLink>
             </span>
-          ) : null}
-        </Stack>
+          ) : undefined
+        }
+        link={
+          openPath ? (
+            // A local file has no URL: the link only carries the click (6.6), so it truncates like the others.
+            <TextLink
+              truncate
+              aria-label={named(t("row.openFile"))}
+              data-testid={DownloadItemRowTestId.OpenFile}
+              href="#"
+              onClick={(e) => {
+                e.preventDefault();
+                reveal(openPath);
+              }}
+            >
+              {item.name}
+            </TextLink>
+          ) : WEB_LINK.test(item.url) ? (
+            <TextLink truncate href={item.url} rel="noreferrer" target="_blank">
+              {item.name}
+            </TextLink>
+          ) : (
+            name
+          )
+        }
+        providerId={item.providerId}
+        select={
+          onPick ? (
+            <Checkbox checked={picked} label={item.name} onChange={onPick} size="sm" />
+          ) : undefined
+        }
+        status={
+          <Icon
+            aria-hidden={false}
+            aria-label={t(`collector.${availability === "error" ? "unknown" : availability}`)}
+            data-testid={DownloadItemRowTestId.Availability}
+            name={
+              availability === "available" ? "check" : availability === "unavailable" ? "x" : "help"
+            }
+            role="img"
+            size="sm"
+            tone={
+              availability === "available" ? "ok" : availability === "unavailable" ? "bad" : "faint"
+            }
+          />
+        }
+        trailing={
+          <Stack align="center" direction="row" gap="25">
+            {canPause &&
+              control(t("row.pause"), "pause", DownloadItemRowTestId.Pause, () =>
+                losesProgress ? setConfirming(true) : pause.mutate(variables),
+              )}
+            {state === "paused" &&
+              control(t("row.resume"), "play", DownloadItemRowTestId.Resume, () =>
+                resume.mutate(variables),
+              )}
+            {canRetry &&
+              control(t("row.retry"), "play", DownloadItemRowTestId.Retry, () =>
+                retry.mutate(variables),
+              )}
+            {!isFinished(item) &&
+              control(t("row.skip"), "skip", DownloadItemRowTestId.Cancel, () =>
+                cancel.mutate(variables),
+              )}
+            {state === "needs-operator" && item.url.startsWith("https://") ? (
+              <TextLink
+                aria-label={named(t("row.openPage"))}
+                data-testid={DownloadItemRowTestId.OpenPage}
+                href={item.url}
+                rel="noreferrer"
+                target="_blank"
+              >
+                <Icon name="external" size="sm" />
+              </TextLink>
+            ) : null}
+            {showInFolder &&
+              control(t("row.showInFolder"), "folder", DownloadItemRowTestId.ShowInFolder, () =>
+                reveal(showInFolder),
+              )}
+          </Stack>
+        }
+      >
         {showProgress ? (
           <Progress
             height="50"
-            label={t("row.progressAria", { name: label })}
+            label={t("row.progressAria", { name: item.name })}
             pulse={state === "downloading"}
             tone={state === "downloading" ? "ink" : "idle"}
             value={pct}
           />
         ) : null}
+        <Stack wrap align="center" direction="row" gap="100">
+          <Typography
+            wrapAnywhere
+            data-testid={DownloadItemRowTestId.Status}
+            size="xs"
+            type="note"
+            variant="tertiary"
+          >
+            {meta.join(" · ")}
+          </Typography>
+          {detail ? (
+            <Typography
+              wrapAnywhere
+              data-testid={DownloadItemRowTestId.Detail}
+              size="xs"
+              tone={state === "failed" ? "bad" : undefined}
+              type="note"
+              variant="secondary"
+            >
+              {detail}
+            </Typography>
+          ) : null}
+        </Stack>
         {confirming ? (
           <Stack wrap align="center" direction="row" gap="100">
             <Typography
@@ -247,42 +339,11 @@ export function DownloadItemRow({
             >
               {t("row.pauseWarning")}
             </Typography>
-            {action(t("row.pauseAnyway"), DownloadItemRowTestId.PauseConfirm, () => {
+            {textAction(t("row.pauseAnyway"), DownloadItemRowTestId.PauseConfirm, () => {
               setConfirming(false);
               pause.mutate(variables);
             })}
-            {action(t("row.keep"), DownloadItemRowTestId.PauseBack, () => setConfirming(false))}
-          </Stack>
-        ) : canPause || state === "paused" || canRetry || !isFinished(item) ? (
-          <Stack wrap direction="row" gap="75" justify="end">
-            {canPause &&
-              action(t("row.pause"), DownloadItemRowTestId.Pause, () =>
-                losesProgress ? setConfirming(true) : pause.mutate(variables),
-              )}
-            {state === "paused" &&
-              action(t("row.resume"), DownloadItemRowTestId.Resume, () => resume.mutate(variables))}
-            {canRetry &&
-              action(t("row.retry"), DownloadItemRowTestId.Retry, () => retry.mutate(variables))}
-            {!isFinished(item) &&
-              action(t("row.cancel"), DownloadItemRowTestId.Cancel, () => cancel.mutate(variables))}
-          </Stack>
-        ) : null}
-        {openPath ? (
-          <Stack align="center" direction="row" gap="75" justify="end">
-            {action(t("row.openFile"), DownloadItemRowTestId.OpenFile, () => reveal(openPath))}
-            {showInFolder ? (
-              <MenuButton
-                ariaLabel={t("row.moreActions")}
-                items={[
-                  {
-                    id: "open-folder",
-                    label: t("row.openFolder"),
-                    onSelect: () => reveal(showInFolder),
-                  },
-                ]}
-                size="sm"
-              />
-            ) : null}
+            {textAction(t("row.keep"), DownloadItemRowTestId.PauseBack, () => setConfirming(false))}
           </Stack>
         ) : null}
         {openProblem ? (
@@ -315,7 +376,7 @@ export function DownloadItemRow({
                   : t("row.failed")}
           </Typography>
         ) : null}
-      </Stack>
+      </LinkRow>
     </Container>
   );
 }
