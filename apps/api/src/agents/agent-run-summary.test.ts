@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildRunSummary } from "../workflows/run-summary";
 import {
   blockedReasonOf,
   buildAgentRunSummary,
@@ -125,5 +126,63 @@ describe("planner run (plain text + <goal-plan> block, no tools)", () => {
     expect(
       summaryBody(buildAgentRunSummary({ agentId: "goal-planner", status: "done" }, null, "")),
     ).toBe("");
+  });
+});
+
+describe("summaryLine skips the echo of the ask", () => {
+  const agent = (prose: string) =>
+    buildAgentRunSummary({ agentId: "a", status: "done" }, prose, "");
+  it("skips labelled ask lines", () => {
+    expect(summaryLine(agent("Asked: fix the login\nFixed the login bug."), 200)).toBe(
+      "Fixed the login bug.",
+    );
+    expect(summaryLine(agent("**Zadání:** oprav login\nOpraveno."), 200)).toBe("Opraveno.");
+  });
+  it("skips lines echoing the task text", () => {
+    const task = "Fix the login redirect loop";
+    expect(summaryLine(agent("Fix the login redirect loop.\nRemoved the loop."), 200, task)).toBe(
+      "Removed the loop.",
+    );
+  });
+  it("falls back to the first line when everything is skipped", () => {
+    expect(summaryLine(agent("Asked: x"), 200, "x")).toBe("Asked: x");
+  });
+  it("Blocked lead still wins", () => {
+    const md = buildAgentRunSummary({ agentId: "a", status: "error" }, null, BLOCKED_LOG);
+    expect(summaryLine(md, 200, "chybí heslo")).toBe("Blocked: chybí heslo");
+  });
+});
+
+describe("summaryLine on a workflow run summary", () => {
+  const facts = {
+    status: "done" as const,
+    workflow: "w",
+    project: null,
+    prUrl: null,
+    expectsPr: false,
+    needsDecision: false,
+    failedReason: null,
+    commitsAhead: null,
+    durationMs: 1,
+    costUsd: 0,
+    stages: [{ phase: "a", status: "done" }],
+  };
+  it("reads the Summary section, not the blockquote or facts table", () => {
+    const md = buildRunSummary({ ...facts, lastHandoff: null }, "Shipped the report.\n\nMore.");
+    expect(summaryLine(md, 200)).toBe("Shipped the report.");
+  });
+  it("the placeholder-only body is empty", () => {
+    expect(summaryBody(buildRunSummary({ ...facts, lastHandoff: null }, null))).toBe("");
+  });
+  it("skips the 'last handoff below' placeholder", () => {
+    const md = buildRunSummary({ ...facts, lastHandoff: "Handoff result text." }, null);
+    expect(summaryLine(md, 200)).toBe("Handoff result text.");
+  });
+  it("Failed lead comes first", () => {
+    const md = buildRunSummary(
+      { ...facts, status: "failed", failedReason: "boom", lastHandoff: "Handoff." },
+      null,
+    );
+    expect(summaryLine(md, 200)).toBe("Failed: boom");
   });
 });

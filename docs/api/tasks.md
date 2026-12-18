@@ -693,12 +693,15 @@ The daemon watches the run's terminal state:
 
 - `AgentRun.status: done | error | interrupted` → the task gets `outcome: { status, summary }`
 - `WorkflowRun.status: done | failed` → the same
-  (a failed run's `summary` is its `failedReason` when set, else `<n> stages, failed`)
+  (a failed run's `summary` is its `failedReason` when set; otherwise the one-line excerpt of the
+  run's engine-written `output/summary.md`, and only without one `<n> stages, <status>`)
 - `summary` is truncated to `SUMMARY_MAX_CHARS = 200` characters
-- An agent run's `summary` is a one-line excerpt (first meaningful line) of the `## Summary` of its
+- An agent run's `summary` is a one-line excerpt of the `## Summary` of its
   engine-written `<run cwd>/output/summary.md` (see [runner.md](./runner.md#run-summary-run-summarymd));
   only when that file cannot be produced does it fall back to the last log line. An `interrupted` run
-  keeps its "why it stopped" text. `file`/`pr` sinks receive the full summary prose, not the excerpt.
+  keeps its "why it stopped" text. The excerpt is the first meaningful line that is not a placeholder,
+  an "Asked:"-style line or an echo of the task text (`summaryLine`), so the goal planner reads the
+  result, not the prompt. `file`/`pr` sinks receive the full summary prose, not the excerpt.
 
 A workflow run's row also carries `runOutcome` (`pr-opened | no-change-needed |
 needs-decision | failed`), the engine-derived result from `output/summary.md` (see

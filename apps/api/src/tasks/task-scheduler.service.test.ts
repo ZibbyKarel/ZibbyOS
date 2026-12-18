@@ -944,6 +944,43 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     });
   });
 
+  it("skips a summary line that echoes the task text", async () => {
+    agentRunner.ensureSummary = vi.fn(
+      async () =>
+        "---\nstatus: done\n---\n\n## Summary\n\nRenew the DNS certificate today\n\nRenewed it.\n",
+    );
+    const result = await service.createTask({
+      source: "operator",
+      text: "Renew the DNS certificate today",
+    });
+    if (result.outcome !== "dispatched") throw new Error("expected dispatched");
+    agentListener?.(agentRun({ status: "done", taskId: result.task.id }));
+    await vi.waitFor(async () => {
+      const task = await storage.get(result.task.id);
+      expect(task.outcome?.summary).toBe("Renewed it.");
+    });
+  });
+
+  it("uses the workflow run's summary.md as the outcome summary instead of the stage count", async () => {
+    workflowRunner.readArtifact.mockResolvedValueOnce({
+      content:
+        "---\nstatus: done\n---\n\n> data\n\n## Facts\n\n| a |\n\n## Summary\n\nShipped the report.\n",
+    });
+    const result = await service.createTask({ source: "operator", text: "do" });
+    if (result.outcome !== "dispatched") throw new Error("expected dispatched");
+    workflowListener?.(
+      workflowRun({
+        status: "done",
+        taskId: result.task.id,
+        stageRuns: [{ phaseId: "a", runId: "r.a", attempt: 1, status: "done" }],
+      }),
+    );
+    await vi.waitFor(async () => {
+      const task = await storage.get(result.task.id);
+      expect(task.outcome).toMatchObject({ status: "done", summary: "Shipped the report." });
+    });
+  });
+
   it("falls back to the last log line when summary.md only holds the placeholder", async () => {
     agentRunner.ensureSummary = vi.fn(
       async () => "---\nstatus: done\n---\n\n## Summary\n\n_No run summary was written._\n",
@@ -2440,7 +2477,10 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       await vi.waitFor(async () => {
         expect((await storage.get(id)).outcome).toBeDefined();
       });
-      expect(workflowRunner.readArtifact).not.toHaveBeenCalled();
+      expect(workflowRunner.readArtifact).not.toHaveBeenCalledWith(
+        expect.anything(),
+        PR_REVIEW_ARTIFACT,
+      );
       expect(taskOutput.parkPrReview).not.toHaveBeenCalled();
     });
   });
