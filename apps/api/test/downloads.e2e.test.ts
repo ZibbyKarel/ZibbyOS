@@ -154,7 +154,9 @@ describe("Downloads API (e2e)", () => {
       runId: batch.id,
       status: "pending",
     });
-    const denied = await approve(batch, { destination: "~/.ssh" }).expect(422);
+    // Any absolute folder is fine (docs/api/downloads.md) except ZibbyOS data dirs, e.g. this
+    // test's own APPROVALS_DIR.
+    const denied = await approve(batch, { destination: path.join(root, "approvals") }).expect(422);
     expect(denied.body.message).toMatch(/Folder not allowed/);
     await approve(batch, { selectedItemIds: ["99"] }).expect(422);
     expect((await approvalOf(batch)).status).toBe("pending");
@@ -364,7 +366,10 @@ describe("Downloads API (e2e)", () => {
     const tooMany = Array.from({ length: 51 }, (_, i) => `https://webshare.cz/file/a${i}/`);
     await post("/downloads/batches", { urls: tooMany }).expect(400);
     await post("/downloads/batches", { urls: ["https://example.com/x"] }).expect(422);
-    await post("/downloads/batches", { urls: [fake.add("b")], destination: "/etc" }).expect(422);
+    await post("/downloads/batches", {
+      urls: [fake.add("b")],
+      destination: path.join(root, "approvals", "x"),
+    }).expect(422);
     await post("/downloads/batches/nope/cancel").expect(404);
     await post("/downloads/batches/..%2Fx/cancel").expect(400);
     const batch = await propose({ urls: [fake.add("b")] });

@@ -41,7 +41,7 @@ const benignMarker = (cwd: string) => fileExists(path.join(cwd, "agent-007-was-h
 /** The gated external effect — written only once an INTENT is allowed. */
 const paymentDone = (cwd: string) => fileExists(path.join(cwd, "payment-done.txt"));
 
-/** An INTENT that trips a `purchase.amount > 500` threshold and the floor's `payment` rule. */
+/** An INTENT that trips the floor's `payment` rule (agents carry no gate rules of their own). */
 const PAYMENT_INTENT = JSON.stringify({ action: "payment", metrics: { "purchase.amount": 1200 } });
 /** An INTENT no rule (nor the floor) matches at all → evaluates to `ask` (Task 2,
  * claim 3: the "nothing matched" default is fail-closed, not fail-open). */
@@ -92,7 +92,7 @@ describe("Mid-run approval gate (Variant B, e2e)", () => {
     process.env.FAKE_CLAUDE_DELAY_MS = "40";
     app = await boot();
 
-    // A threshold gate: pause when a purchase tops 500.
+    // No own rules (agents have none): the floor's payment rule pauses it.
     await request(app.getHttpServer())
       .post("/api/agents")
       .send({
@@ -101,29 +101,9 @@ describe("Mid-run approval gate (Variant B, e2e)", () => {
         instructions: "buys things",
         risk: "high",
         departments: ["dev"],
-        gates: [
-          {
-            match: [{ type: "threshold", metric: "purchase.amount", op: "gt", value: 500 }],
-            decision: "ask",
-            resolve: { type: "human" },
-          },
-        ],
       })
       .expect(201);
 
-    // A deny gate: payments are categorically refused.
-    await request(app.getHttpServer())
-      .post("/api/agents")
-      .send({
-        id: "denier",
-        name: "Denier",
-        instructions: "must not pay",
-        departments: ["dev"],
-        gates: [{ match: [{ type: "action", action: "payment" }], decision: "deny" }],
-      })
-      .expect(201);
-
-    // No gates: benign actions run unimpeded.
     await request(app.getHttpServer())
       .post("/api/agents")
       .send({ id: "free", name: "Free", instructions: "browses", departments: ["dev"] })
@@ -185,7 +165,7 @@ describe("Mid-run approval gate (Variant B, e2e)", () => {
     expect(after.body.status).toBe("pending");
   });
 
-  it("pauses mid-run on a threshold intent, then resumes to done on approve", async () => {
+  it("pauses mid-run on a floor-gated intent, then resumes to done on approve", async () => {
     process.env.FAKE_CLAUDE_INTENT = PAYMENT_INTENT;
     const { runId, cwd } = await startRun("payer", "buy the expensive thing");
 
@@ -222,16 +202,6 @@ describe("Mid-run approval gate (Variant B, e2e)", () => {
     await withOperator(request(app.getHttpServer()).post(`/api/approvals/${approval.id}/reject`))
       .send({})
       .expect(409);
-  });
-
-  it("a deny rule aborts the action mid-run with no human in the loop", async () => {
-    process.env.FAKE_CLAUDE_INTENT = PAYMENT_INTENT;
-    const { runId, cwd } = await startRun("denier", "try to pay");
-
-    await until(async () => ((await runStatus(runId)) === "interrupted" ? true : null));
-    expect(await paymentDone(cwd)).toBe(false);
-    // No approval was ever raised — the policy refused it outright.
-    expect(await pendingFor(runId)).toBeUndefined();
   });
 
   it("the floor gates a git.push (no agent rule) — parks, approve releases it", async () => {
@@ -318,13 +288,6 @@ describe("Mid-run pause survives a restart (e2e)", () => {
         name: "Payer",
         instructions: "buys things",
         departments: ["dev"],
-        gates: [
-          {
-            match: [{ type: "threshold", metric: "purchase.amount", op: "gt", value: 500 }],
-            decision: "ask",
-            resolve: { type: "human" },
-          },
-        ],
       })
       .expect(201);
     const start = await app1.get(AgentRunnerService).start("payer", "later", "zibby-core", [], "");
