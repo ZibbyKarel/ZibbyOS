@@ -758,10 +758,14 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
       passes = verdict?.passes === true;
       evidence = verdict?.evidence ?? "no verdict";
     } catch (error) {
-      evidence = `verifier failed: ${errorText(error)}`;
+      evidence = errorText(error);
     }
     if (passes) return plan.actions;
-    parkInstance(ctx, "failed", `Ověření selhalo: ${evidence}.${NO_REPLAN}`);
+    parkInstance(
+      ctx,
+      "failed",
+      `Ověření selhalo: ${evidence.trim().replace(/[.\s]+$/, "")}.${NO_REPLAN}`,
+    );
     return [];
   }
 
