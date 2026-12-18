@@ -6,6 +6,7 @@ import { getApprovalsQueryKey } from "../../approvals/queries/keys";
 import { getAutomationsQueryKey } from "../../automations/queries/useAutomationsQuery";
 import { getCompaniesQueryKey } from "../../companies/queries/useCompaniesQuery";
 import { getConnectedServicesQueryKey } from "../../connected-services/queries/useConnectedServicesQuery";
+import { getDownloadBatchesQueryKey, getDownloadCollectorQueryKey } from "../../downloads/queries";
 import { getGoalsQueryKey } from "../../goals/queries/useGoalsQuery";
 import { getInboxPrsQueryKey } from "../../inbox/queries/useInboxPrsQuery";
 import { getChannelItemsQueryKey } from "../../integrations/queries/useChannelItemsQuery";
@@ -49,4 +50,5 @@ export const WIDGET_REFRESH_KEYS: Partial<Record<WidgetType, readonly QueryKey[]
   connectedServices: [getConnectedServicesQueryKey()],
   goals: [getGoalsQueryKey()],
   automations: [getAutomationsQueryKey()],
+  downloads: [getDownloadBatchesQueryKey(), getDownloadCollectorQueryKey()],
 };

@@ -4941,6 +4941,11 @@
         "editLabel": "Upravit službu {name}",
         "deleteLabel": "Smazat službu {name}"
       },
+      "downloads": {
+        "open": "Otevřít stahování",
+        "active": "{count} aktivních",
+        "collected": "{count} ve sběrači"
+      },
       "goals": {
         "goals": "Cíle",
         "allGoals": "Všechny zapnuté cíle",
@@ -5032,6 +5037,10 @@
       "connectedServices": {
         "label": "Připojené služby",
         "desc": "Služby, do kterých se ZIBBY přihlašuje ve vlastním prohlížeči"
+      },
+      "downloads": {
+        "label": "Stahování",
+        "desc": "Celkový průběh stahování a odkazy ve sběrači."
       },
       "goals": {
         "label": "Cíle",

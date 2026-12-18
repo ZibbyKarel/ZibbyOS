@@ -4941,6 +4941,11 @@
         "editLabel": "Edit {name}",
         "deleteLabel": "Delete service {name}"
       },
+      "downloads": {
+        "open": "Open downloads",
+        "active": "{count} active",
+        "collected": "{count} in collector"
+      },
       "goals": {
         "goals": "Goals",
         "allGoals": "All enabled goals",
@@ -5032,6 +5037,10 @@
       "connectedServices": {
         "label": "Connected services",
         "desc": "Services ZIBBY signs in to in its own browser"
+      },
+      "downloads": {
+        "label": "Downloads",
+        "desc": "Overall download progress and the links in the collector."
       },
       "goals": {
         "label": "Goals",

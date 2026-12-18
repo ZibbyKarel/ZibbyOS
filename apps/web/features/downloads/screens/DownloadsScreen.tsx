@@ -27,10 +27,10 @@ import { DownloadProposalForm } from "../components/DownloadProposalForm";
 import {
   type DownloadEntry,
   activeEntries,
-  entriesOf,
   entryKey,
   historyEntries,
   isProposal,
+  overallEntries,
   overallProgress,
   queuePositions,
 } from "../downloads";
@@ -85,13 +85,7 @@ export function DownloadsScreen() {
   const history = historyEntries(batches);
   const positions = queuePositions(batches);
   // The ring follows the batches that still have something running or waiting.
-  const liveBatches = new Set(active.map((e) => e.batch.id));
-  const overall = overallProgress(
-    entriesOf(batches).filter(
-      ({ batch, item }) =>
-        liveBatches.has(batch.id) && item.state !== "failed" && item.state !== "cancelled",
-    ),
-  );
+  const overall = overallProgress(overallEntries(batches));
   const limits = providers
     .map((p) => t("page.providerLimit", { name: p.name, count: p.maxParallel }))
     .join(", ");
