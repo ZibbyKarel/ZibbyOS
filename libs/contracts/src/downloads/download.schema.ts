@@ -12,7 +12,8 @@ export const DownloadProviderIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,39}$
  * - `proposed`: known but not started; only the operator's approval of the batch moves it on.
  * - `queued`: waits for a slot.
  * - `resolving` / `downloading`: holds a slot.
- * - `waiting`: continues by itself at `wait.until`, or once ZIBBY is resumed (`zibby-paused`).
+ * - `waiting`: continues by itself at `wait.until`, once ZIBBY is resumed (`zibby-paused`) or once
+ *   the operator starts the queue again (`downloads-stopped`).
  * - `paused` / `needs-operator` / `failed` / `cancelled`: stays until the operator acts.
  */
 export const DownloadItemStateSchema = z.enum([
@@ -53,6 +54,8 @@ export const DownloadReasonSchema = z.enum([
   "write-failed",
   /** ZIBBY is paused: no new transfer starts until the operator resumes it. */
   "zibby-paused",
+  /** The operator stopped every download: nothing transfers until they start the queue again. */
+  "downloads-stopped",
   /** Why an item that never started was cancelled: the operator rejected the batch, … */
   "rejected",
   /** … nobody decided within {@link DOWNLOAD_APPROVAL_TTL_MS}, … */
@@ -81,7 +84,7 @@ export const DownloadItemSchema = z.object({
   /** Set only while `waiting`. */
   wait: z
     .object({
-      /** `null` = no known end (`zibby-paused`). */
+      /** `null` = no known end (`zibby-paused`, `downloads-stopped`). */
       until: IsoDateTimeSchema.nullable(),
       reason: DownloadReasonSchema,
     })
@@ -102,6 +105,10 @@ export const DownloadItemSchema = z.object({
   finishedAt: IsoDateTimeSchema.nullable(),
 });
 export type DownloadItem = z.infer<typeof DownloadItemSchema>;
+
+/** The global stop of the queue; persisted, so it survives a restart. */
+export const DownloadControlSchema = z.object({ stopped: z.boolean() });
+export type DownloadControl = z.infer<typeof DownloadControlSchema>;
 
 /** How many files are being resolved or transferred right now; the desktop reads it. */
 export const ActiveDownloadsSchema = z.object({ active: z.number().int().min(0) });

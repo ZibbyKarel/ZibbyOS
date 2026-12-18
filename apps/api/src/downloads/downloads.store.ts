@@ -1,12 +1,18 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { type DownloadBatch, DownloadBatchSchema, DownloadIdSchema } from "@zibby/contracts";
+import {
+  type DownloadBatch,
+  DownloadBatchSchema,
+  type DownloadControl,
+  DownloadControlSchema,
+  DownloadIdSchema,
+} from "@zibby/contracts";
 import { ensureDir, safeJson, withPathLock, writeFileAtomic } from "../shared/file-storage";
 
 export const DOWNLOADS_STATE_DIR = Symbol("DOWNLOADS_STATE_DIR");
 
-/** One `<batchId>.json` per batch. */
+/** One `<batchId>.json` per batch, plus `queue.control.json` (not a valid id, so `readAll` skips it). */
 @Injectable()
 export class DownloadsStore {
   private readonly logger = new Logger(DownloadsStore.name);
@@ -37,5 +43,24 @@ export class DownloadsStore {
       await ensureDir(this.dir);
       await writeFileAtomic(file, `${JSON.stringify(batch, null, 2)}\n`);
     });
+  }
+
+  /** The global stop of the queue; a missing or invalid file means not stopped. */
+  async readControl(): Promise<DownloadControl> {
+    const raw = await fs.readFile(this.controlFile(), "utf8").catch(() => "");
+    const parsed = DownloadControlSchema.safeParse(safeJson(raw));
+    return parsed.success ? parsed.data : { stopped: false };
+  }
+
+  async writeControl(control: DownloadControl): Promise<void> {
+    const file = this.controlFile();
+    await withPathLock(file, async () => {
+      await ensureDir(this.dir);
+      await writeFileAtomic(file, `${JSON.stringify(control, null, 2)}\n`);
+    });
+  }
+
+  private controlFile(): string {
+    return path.join(this.dir, "queue.control.json");
   }
 }

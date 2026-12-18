@@ -892,6 +892,103 @@ describe("DownloadsService", () => {
     });
   });
 
+  it("retries a retryable failure 3× quickly, then 12× every 5 minutes", () => {
+    expect(DEFAULT_DOWNLOADS_OPTIONS.retryBackoffMs).toEqual([
+      10_000,
+      30_000,
+      60_000,
+      ...Array<number>(12).fill(300_000),
+    ]);
+  });
+
+  describe("global stop", () => {
+    const stoppedWait = { until: null, reason: "downloads-stopped" };
+
+    it("aborts running transfers, holds the queue and continues on play", async () => {
+      const { service } = await boot(1);
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" }), fake.add("b")]);
+      await untilStates(service, id, ["downloading", "queued"]);
+      expect(await service.setStopped(true)).toEqual({ stopped: true });
+      await untilStates(service, id, ["waiting", "waiting"]);
+      expect((await service.get(id)).items.map((i) => i.wait)).toEqual([stoppedWait, stoppedWait]);
+      expect(await service.control()).toEqual({ stopped: true });
+      fake.add("a");
+      expect(await service.setStopped(false)).toEqual({ stopped: false });
+      await untilStates(service, id, ["done", "done"]);
+    });
+
+    it("keeps an item paused by hand paused on play", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await untilStates(service, id, ["downloading"]);
+      await service.pauseItem(id, "1");
+      await service.setStopped(true);
+      await service.setStopped(false);
+      await settle();
+      expect(await states(service, id)).toEqual(["paused"]);
+    });
+
+    it("holds a batch approved while stopped", async () => {
+      const { service } = await boot();
+      await service.setStopped(true);
+      const id = await startAll(service, [fake.add("a")]);
+      await settle();
+      expect(await states(service, id)).toEqual(["waiting"]);
+      expect((await first(service, id)).wait).toEqual(stoppedWait);
+      expect(fake.count("file_link")).toBe(0);
+    });
+
+    it("a retry that comes due while stopped waits for play", async () => {
+      const { service } = await boot(3, { retryBackoffMs: [60_000] });
+      const id = await startAll(service, [fake.add("a", { transfer: "cut" })]);
+      await until(async () => expect((await first(service, id)).wait?.reason).toBe("network"));
+      await service.setStopped(true);
+      // Held at once, not when the 60 s retry wait ends.
+      expect((await first(service, id)).wait).toEqual(stoppedWait);
+      await settle();
+      expect(fake.count("get a")).toBe(1);
+      fake.add("a");
+      await service.setStopped(false);
+      await untilStates(service, id, ["done"]);
+    });
+
+    it("the time stopped does not count toward the wait cap", async () => {
+      const busy: DownloadProvider = {
+        ...otherProvider(fake),
+        resolve: async () => ({
+          kind: "wait",
+          until: new Date(Date.now() + 20),
+          reason: "temporarily-unavailable",
+          message: "busy",
+        }),
+      };
+      const { service } = await boot(3, { maxWaitMs: 300 }, { providers: [busy] });
+      const id = await startAll(service, [other("a")]);
+      await untilStates(service, id, ["waiting"]);
+      await service.setStopped(true);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await service.setStopped(false);
+      await settle();
+      expect(await states(service, id)).toEqual(["waiting"]);
+      expect((await first(service, id)).wait?.reason).toBe("temporarily-unavailable");
+    });
+
+    it("a stop survives a restart", async () => {
+      const { service } = await boot();
+      await service.setStopped(true);
+      const id = await startAll(service, [fake.add("a")]);
+      expect(await states(service, id)).toEqual(["waiting"]);
+      await service.onModuleDestroy();
+      const again = await boot();
+      await settle();
+      expect(await states(again.service, id)).toEqual(["waiting"]);
+      expect(await again.service.control()).toEqual({ stopped: true });
+      expect(fake.count("file_link")).toBe(0);
+      await again.service.setStopped(false);
+      await untilStates(again.service, id, ["done"]);
+    });
+  });
+
   describe("with a Webshare account", () => {
     async function bootWithAccount(options: Partial<DownloadsOptions> = {}) {
       fake.addUser("op", "pw");

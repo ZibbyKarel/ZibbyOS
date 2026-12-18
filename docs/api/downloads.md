@@ -33,6 +33,10 @@ In the web: the `downloads` chat card, `/work/downloads` and the approval sheet 
   unsupported link or a refused folder.
 - `POST /api/downloads/batches/:id/cancel`, and per item
   `POST /api/downloads/batches/:id/items/:itemId/{pause,resume,cancel,retry}`.
+- `GET /api/downloads/control` -> `{ stopped }` (also on a secondary instance, from the file) and
+  `POST /api/downloads/control` `{ stopped }` -> 200 `{ stopped }`: the global stop / play of the whole queue
+  (idempotent, 409 on a secondary instance). The flag is persisted in `<data>/downloads/queue.control.json`, so a stop
+  survives a restart; it is not part of the system config, so neither settings nor the self-API can change it.
 
 404 = unknown id, 409 = the state does not allow it. Every POST needs the operator token (401). `GET /api/events`
 carries `{ scope: "downloads", batchId }` on every state change and at most once a second while bytes arrive; refetch
@@ -213,6 +217,14 @@ resume refuse items without it, and a state file that claims otherwise is read b
 While ZIBBY is paused no transfer starts: accepted items wait with `wait: { until: null, reason: "zibby-paused" }`,
 running transfers finish, and the queue continues after the resume.
 
+While the operator has stopped the queue (`POST /api/downloads/control` `{ stopped: true }`) no transfer starts
+either: accepted `queued` and `waiting` items, and items approved while stopped, wait with
+`wait: { until: null, reason: "downloads-stopped" }`. Timed waits (an automatic retry, no free slot, a provider wait)
+are held at once too; their next attempt runs on play, and the time stopped does not count toward the 24 h wait cap.
+Unlike the ZIBBY pause, a stop also aborts running transfers back to the queue (a provider without resume loses the
+partial file). Play (`{ stopped: false }`) lets the held items go on; items paused one by one stay `paused` and
+`failed` ones stay failed.
+
 ## Queue
 
 - `systemConfig.maxConcurrentDownloads` (default 3) caps all providers together; each provider's own cap applies
@@ -225,7 +237,8 @@ running transfers finish, and the queue continues after the resume.
 - An item that keeps waiting for its link (busy provider, evening peak, no free slot) fails after 24 h in total
   (`DownloadsOptions.maxWaitMs`, counted from its first wait since the last start, retry or restart), with
   `still not available after waiting 24 h`.
-- A retryable failure is retried after 10, 30 and 60 s, each time with a fresh link, then the item fails.
+- A retryable failure is retried after 10, 30 and 60 s, then every 5 min up to 12 more times, each time with a fresh
+  link and a fresh availability probe; then the item fails.
 - Only the primary instance runs the queue and accepts changes (409 elsewhere); a secondary reads the files.
 - Shutdown aborts the transfers, stores them as `queued` and waits at most 3 s. After a restart interrupted items are
   queued again; a provider without resume starts from byte 0.

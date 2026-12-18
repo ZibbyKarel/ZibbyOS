@@ -48,6 +48,15 @@ export class DownloadsController {
         }
       },
       getActiveDownloads: async () => ({ status: 200, body: { active: downloads.activeCount() } }),
+      getDownloadControl: async () => ({ status: 200, body: await downloads.control() }),
+      setDownloadControl: async ({ body }) => {
+        try {
+          return { status: 200, body: await downloads.setStopped(body.stopped) };
+        } catch (error) {
+          if (error instanceof DownloadConflictError) return reply(409, error);
+          throw error;
+        }
+      },
       listBatches: async ({ query }) => ({
         status: 200,
         body: await downloads.listRecent(query.finished),

@@ -6468,6 +6468,7 @@
       "destination-denied": "Do této složky se ukládat nesmí",
       "write-failed": "Soubor se nepodařilo zapsat na disk",
       "zibby-paused": "ZIBBY je pozastavené, pokračuje po obnovení",
+      "downloads-stopped": "Stahování je zastavené, pokračuje po spuštění",
       "rejected": "Návrh byl zamítnut",
       "expired": "Návrh vypršel bez rozhodnutí",
       "not-selected": "Soubor nebyl vybrán ke stažení",
@@ -6540,7 +6541,13 @@
       "tabProgress": "Progress",
       "tabCollector": "Sběrač odkazů",
       "overall": "Celkem staženo",
-      "overallFiles": "{done} z {total} souborů"
+      "overallFiles": "{done} z {total} souborů",
+      "stopAll": "Zastavit vše",
+      "startAll": "Spustit vše",
+      "stopWarning": "Některé soubory nejde navázat, začnou znovu od nuly.",
+      "stopAnyway": "Zastavit i tak",
+      "stopBack": "Zpět",
+      "stopped": "Stahování je zastavené"
     },
     "links": {
       "label": "Odkazy",

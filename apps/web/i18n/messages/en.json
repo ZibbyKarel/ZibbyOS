@@ -6468,6 +6468,7 @@
       "destination-denied": "Saving into this folder is not allowed",
       "write-failed": "The file could not be written to disk",
       "zibby-paused": "ZIBBY is paused; continues after you resume it",
+      "downloads-stopped": "Downloads are stopped; continues after you start them",
       "rejected": "The proposal was rejected",
       "expired": "The proposal expired without a decision",
       "not-selected": "The file was not selected for download",
@@ -6540,7 +6541,13 @@
       "tabProgress": "Progress",
       "tabCollector": "Link collector",
       "overall": "Overall downloaded",
-      "overallFiles": "{done} of {total} files"
+      "overallFiles": "{done} of {total} files",
+      "stopAll": "Stop all",
+      "startAll": "Start all",
+      "stopWarning": "Some files cannot be resumed and will restart from zero.",
+      "stopAnyway": "Stop anyway",
+      "stopBack": "Back",
+      "stopped": "Downloads are stopped"
     },
     "links": {
       "label": "Links",

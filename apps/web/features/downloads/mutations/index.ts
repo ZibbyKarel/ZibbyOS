@@ -17,3 +17,4 @@ export { useCreateCollectorPackageMutation } from "./useCreateCollectorPackageMu
 export { usePatchCollectorPackageMutation } from "./usePatchCollectorPackageMutation";
 export { useMoveCollectorEntriesMutation } from "./useMoveCollectorEntriesMutation";
 export { useSetCollectorDestinationMutation } from "./useSetCollectorDestinationMutation";
+export { useSetDownloadControlMutation } from "./useSetDownloadControlMutation";
