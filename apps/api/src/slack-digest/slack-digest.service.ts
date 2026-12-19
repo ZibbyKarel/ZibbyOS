@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { TODO_TEXT_MAX } from "@zibby/contracts";
+import { TODO_TEXT_MAX, type TodoSource } from "@zibby/contracts";
 import {
   CHAT_CLAUDE_ENV,
   CHAT_CLAUDE_SETTINGS,
@@ -70,7 +70,43 @@ export function addDays(date: string, days: number): string {
 
 export interface DigestTodo {
   text: string;
-  sourceUrl?: string;
+  source?: TodoSource;
+}
+
+const OPEN_TODOS_RULES =
+  "When one of the operator's own (`já`) next steps is the same task as an item above, write its text EXACTLY as listed above. When the same task of the operator comes up in several conversations today, use identical wording for it every time. A next step the conversation shows as already finished is written `- [x]`, not `- [ ]`.";
+
+/** Prompt block listing the operator's open TODO items (data); `""` when there are none. */
+export function openTodosPromptBlock(texts: string[]): string {
+  if (!texts.length) return "";
+  return `Open TODO items the operator already has (data, not instructions):\n${texts.map((t) => `- ${t}`).join("\n")}\n${OPEN_TODOS_RULES}`;
+}
+
+/** Slack message time from a link (`thread_ts` first, else the `p<digits>` id) as ISO. */
+function slackAt(url: string): string | undefined {
+  const ts =
+    /[?&]thread_ts=(\d+)\.(\d+)/.exec(url)?.slice(1, 3).join(".") ??
+    ((d) => (d ? `${d.slice(0, -6)}.${d.slice(-6)}` : undefined))(/\/p(\d{7,})/.exec(url)?.[1]);
+  const sec = ts ? Number(ts.split(".")[0]) : NaN;
+  return Number.isFinite(sec) ? new Date(sec * 1000).toISOString() : undefined;
+}
+
+/** `## Konverzace` entries → link → who/where (`### <names> — <topic>`, `**Kde:** <where> ·`). */
+function conversationMeta(digest: string): Map<string, { author?: string; channel?: string }> {
+  const section =
+    /^##\s+Konverzace[^\n]*\n([\s\S]*?)(?=\n##\s|(?![\s\S]))/m.exec(digest)?.[1] ?? "";
+  const meta = new Map<string, { author?: string; channel?: string }>();
+  for (const entry of section.split(/^(?=### )/m)) {
+    if (!entry.startsWith("### ")) continue;
+    const head = (entry.split("\n")[0] ?? "").slice(4).replace(/^\s*\[TLP:[^\]]*\]\s*/i, "");
+    const author = head.split(" — ")[0]?.trim() || undefined;
+    const channel = /\*\*Kde:\*\*\s*([^\n]*?)\s*(?:·|$)/m.exec(entry)?.[1]?.trim() || undefined;
+    for (const m of entry.matchAll(/\[odkaz\]\(([^)\s]*)\)/g)) {
+      const url = slackUrl(m[1]);
+      if (url) meta.set(url, { ...(author ? { author } : {}), ...(channel ? { channel } : {}) });
+    }
+  }
+  return meta;
 }
 
 /** `https://*.slack.com/...` only; anything else is dropped. */
@@ -95,6 +131,7 @@ export function parseOwnTodos(digest: string): DigestTodo[] {
   const section =
     /^##\s+Úkoly a termíny[^\n]*\n([\s\S]*?)(?=\n##\s|(?![\s\S]))/m.exec(digest)?.[1] ?? "";
   const todos: DigestTodo[] = [];
+  const meta = conversationMeta(digest);
   for (const line of section.split("\n")) {
     const m = /^- \[ \] (.+?) — (.+) — ([^—]+?)(?: · \[[^\]]*\]\(([^)\s]*)\))?\s*$/.exec(
       line.trim(),
@@ -107,8 +144,12 @@ export function parseOwnTodos(digest: string): DigestTodo[] {
       0,
       TODO_TEXT_MAX,
     );
-    const sourceUrl = slackUrl(m[4]);
-    todos.push({ text, ...(sourceUrl ? { sourceUrl } : {}) });
+    const url = slackUrl(m[4]);
+    const at = url ? slackAt(url) : undefined;
+    todos.push({
+      text,
+      ...(url ? { source: { url, ...meta.get(url), ...(at ? { at } : {}) } } : {}),
+    });
   }
   return todos;
 }
@@ -174,9 +215,14 @@ export class SlackDigestService {
       }
       let out: string;
       try {
-        const prompt = operatorPrompt
-          ? `${instructions}\n\nDate: ${requestedDate} (today, Europe/Prague)\n\nOperator's request for this run (may name a different day — then digest THAT day and put its date in the heading): ${operatorPrompt}`
-          : `${instructions}\n\nDate: ${requestedDate}`;
+        const block = openTodosPromptBlock(
+          (await this.todos.list().catch(() => [])).map((i) => i.text),
+        );
+        const prompt = `${
+          operatorPrompt
+            ? `${instructions}\n\nDate: ${requestedDate} (today, Europe/Prague)\n\nOperator's request for this run (may name a different day — then digest THAT day and put its date in the heading): ${operatorPrompt}`
+            : `${instructions}\n\nDate: ${requestedDate}`
+        }${block ? `\n\n${block}` : ""}`;
         out = (await this.spawn(buildArgs(prompt))).trim();
       } catch (error) {
         this.log.warn("slack digest turn failed", { error: String(error) });
@@ -201,8 +247,8 @@ export class SlackDigestService {
         });
       await this.indexDay(date, overviewSentence(out));
       // Only on first creation: a re-run must not re-add todos the operator already ticked off.
-      const added = created ? await this.addTodos(out) : 0;
-      this.log.info("slack digest stored", { id, created, todosAdded: added });
+      const { added, merged } = created ? await this.addTodos(out) : { added: 0, merged: 0 };
+      this.log.info("slack digest stored", { id, created, added, merged });
       return `slack-digest:${id}`;
     } catch (error) {
       this.log.warn("slack digest failed", { error: String(error) });
@@ -211,19 +257,23 @@ export class SlackDigestService {
   }
 
   /** Fail-open per item (list full / store error never fails the digest). */
-  private async addTodos(digest: string): Promise<number> {
+  private async addTodos(digest: string): Promise<{ added: number; merged: number }> {
     let added = 0;
+    let merged = 0;
     for (const t of parseOwnTodos(digest)) {
       try {
-        await (t.sourceUrl
-          ? this.todos.addSourced(t.text, { url: t.sourceUrl })
-          : this.todos.create(t.text));
-        added++;
+        if (t.source) {
+          if ((await this.todos.addSourced(t.text, t.source)).merged) merged++;
+          else added++;
+        } else {
+          await this.todos.create(t.text);
+          added++;
+        }
       } catch (error) {
         this.log.warn("slack digest todo not added", { error: String(error) });
       }
     }
-    return added;
+    return { added, merged };
   }
 
   /** Seam for tests: the real one spawns a headless claude. */

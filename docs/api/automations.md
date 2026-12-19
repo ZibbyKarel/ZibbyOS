@@ -407,8 +407,16 @@ line). Fail-open: the service never throws.
 Todos: only when the day's note is created for the first time (a re-run never re-adds
 what the operator already ticked off), the `## Úkoly a termíny` lines owned by exactly `já`
 are added to the Bridge TODO widget as `<co> (do <date>)` (or just `<co>` for `bez termínu`).
-The line's link becomes the todo's `sourceUrl` only if it is an `https` URL on `slack.com` or
-`*.slack.com`. Fail-open per item (a full list never fails the digest). Notes older than 30 days are compacted by
+The line's link becomes the todo's source (`{ url, author, channel, at }`) only if it is an
+`https` URL on `slack.com` or `*.slack.com`; `author`/`channel` come from the `## Konverzace`
+entry holding the same link (`### <names> — <topic>`, `**Kde:** <where> ·`), `at` from the
+link's Slack timestamp. Todos go through `TodoStore.addSourced`, which merges a repeat of an
+open task into the existing item as one more source (see `docs/api/todo.md`); link-less ones are
+plain `create`. The run logs `added` / `merged`.
+
+The prompt also lists the operator's open TODO items (data, fail-open: no list, no block) and
+asks the model to reuse an item's text exactly, to word a task identically across conversations,
+and to write a next step the conversation shows as finished as `- [x]` (ignored by the parser). Fail-open per item (a full list never fails the digest). Notes older than 30 days are compacted by
 `vault-lint`.
 
 ### Review learning (`review-learn`)
