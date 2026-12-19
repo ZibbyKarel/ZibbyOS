@@ -27,6 +27,25 @@ import {
   SendChatMessageResultSchema,
 } from "./chat.schema";
 
+describe("ChatToolEventSchema subagent fields", () => {
+  it("parses a subagent tool event with agent and model", () => {
+    const event = {
+      name: "subagent",
+      status: "ok",
+      callId: "c1",
+      summary: "x",
+      agent: "explore",
+      model: "sonnet",
+    };
+    expect(ChatToolEventSchema.parse(event)).toEqual(event);
+  });
+
+  it("still parses a bare legacy subagent event", () => {
+    const parsed = ChatToolEventSchema.parse({ name: "subagent", status: "ok" });
+    expect(parsed.agent).toBeUndefined();
+  });
+});
+
 describe("ChatToolEventSchema.name (T11 finding #7)", () => {
   const base = { name: "create_task", status: "ok" as const };
 
