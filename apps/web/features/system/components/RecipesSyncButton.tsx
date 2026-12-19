@@ -27,6 +27,8 @@ export function RecipesSyncButton() {
             onSuccess: ({ body }) => {
               if (body.status === "updated") {
                 toastBus.emit({ severity: "ok", message: t("updated") });
+              } else if (body.status === "cloned") {
+                toastBus.emit({ severity: "ok", message: t("cloned") });
               } else if (body.status === "up-to-date") {
                 toastBus.emit({ severity: "ok", message: t("upToDate") });
               } else {

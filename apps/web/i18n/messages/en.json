@@ -4127,6 +4127,7 @@
     "emptyHooks": "No hooks yet.",
     "emptyCommands": "No commands yet.",
     "emptyAgents": "No agents yet.",
+    "emptyAgentsHint": "On a new machine, fetch the agents with the Synchronize button above.",
     "openAria": "Open {name}",
     "list": {
       "section": "Workforce",
@@ -6684,6 +6685,7 @@
     }
   },
   "recipesSync": {
+    "cloned": "Recipes cloned — restart ZibbyOS",
     "button": "Sync",
     "updated": "Recipes updated",
     "upToDate": "Already up to date",
