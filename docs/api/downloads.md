@@ -283,21 +283,27 @@ restart. What an edit does:
 - Reorder with `position` (a number): the lower runs first; without it the `acceptedAt` time in ms counts; equal
   positions keep the array order. A change of `position` alone does not interrupt a running transfer.
 - Add files: write a new batch file whose items have `acceptedAt: null` (e.g. a copy of a finished batch with a new
-  id and `state: "proposed"`); it becomes a proposal and an approval is asked for, so it starts once approved. The
-  simpler way is the downloads page or the chat. Duplicate item ids make the file invalid.
+  id, `state: "proposed"`, `path`/`finishedAt` null); it becomes a proposal and an approval is asked for, so it starts
+  once approved (the copy's `approvalId`, `startedAt`, `expiresAt` and `endRecordedAt` are reset). Items added to an
+  existing batch are refused (see below). The simpler way is the downloads page or the chat. Duplicate item ids make
+  the file invalid.
+- Edit `queue.control.json`: `{ "stopped": true }` stops the queue like the stop button, `false` plays it.
 - Broken JSON: a WARN in the log, the last good state is kept, and the file is never overwritten until it is fixed.
 - A write from ZibbyOS never lands over a hand edit: the edited file is reloaded and merged 3-way against the content
   ZibbyOS last wrote, per item and per batch field, so whatever you did not touch keeps its live state. Operator and
-  approval changes (`DownloadsService.mutation`) and reloads never run at the same time.
-- A start is never taken from a hand edit: an item that is new, whose `url`/`providerId` changed, or whose
-  `acceptedAt` went from `null` to a time is stored as `failed` (`start-failed`, "started by hand without an approval"),
+  approval changes (start, cancel, pause, resume, retry, skip, clear, stop/play: `DownloadsService.mutation`) never run
+  during a reload. Not covered: an edit saved in the few milliseconds between ZibbyOS's check and its rename is lost
+  (no OS file lock against an editor); save again.
+- A start is never taken from a hand edit: an unfinished item that is new, an item whose `url`/`providerId` changed,
+  whose `acceptedAt` went from `null` to a time, or that was put back to `proposed` is stored as `failed` (`start-failed`, "started by hand without an approval"),
   and so is every accepted item of a new batch file (also one reusing the approval of a deleted batch). Every reloaded
   batch is revalidated like at boot as well. Nothing hand-made starts without an approval.
 - A batch file restored by hand after it was deleted counts as new: its accepted items are refused; retry is not
   possible for them, add the links again.
 - Agents cannot write the directory (the sandbox keeps it read-only).
 
-Skip sets `position` to now; clear queue cancels all unfinished items; clear history deletes the files of finished batches.
+Skip sets `position` to now (a running transfer goes back to `queued`, a resumable part is kept; a paused item stays
+paused); clear queue cancels all unfinished items; clear history deletes the files of finished batches.
 
 ## States
 

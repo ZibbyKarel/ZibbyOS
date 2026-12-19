@@ -194,7 +194,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private inflight = 0;
   private readonly idle: (() => void)[] = [];
   private reloadActive = false;
-  private readonly inMutation = new AsyncLocalStorage<true>();
+  /**
+   * The mutation the current async context runs in. Continuations it leaves behind (an attempt the
+   * pump started, a timer) inherit the store after it ended: `open` tells them apart.
+   */
+  private readonly mutationContext = new AsyncLocalStorage<{ open: boolean }>();
   /** The reload running now (reloads run one after another). */
   private reloading: Promise<void> = Promise.resolve();
 
@@ -292,15 +296,19 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.assertOwner();
     return this.mutation(async () => {
       await this.store.writeControl({ stopped });
-      this.stopped = stopped;
-      if (stopped) {
-        this.requeueActive();
-        // The time stopped is the operator's, not the provider's: it does not count toward maxWaitMs.
-        this.waitingSince.clear();
-      }
+      this.applyStopped(stopped);
       this.pump();
       return { stopped };
     });
+  }
+
+  private applyStopped(stopped: boolean): void {
+    this.stopped = stopped;
+    if (stopped) {
+      this.requeueActive();
+      // The time stopped is the operator's, not the provider's: it does not count toward maxWaitMs.
+      this.waitingSince.clear();
+    }
   }
 
   // --- the files are the source of truth ---
@@ -321,10 +329,13 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private scheduleReload(): void {
     if (!this.running) return;
     clearTimeout(this.reloadTimer);
-    this.reloadTimer = setTimeout(() => {
-      this.reloadTimer = undefined;
-      void this.reload();
-    }, RELOAD_DEBOUNCE_MS);
+    // Outside any mutation's async context (a leaked one would skip the reload's exclusion).
+    this.reloadTimer = this.mutationContext.exit(() =>
+      setTimeout(() => {
+        this.reloadTimer = undefined;
+        void this.reload();
+      }, RELOAD_DEBOUNCE_MS),
+    );
     this.reloadTimer.unref();
   }
 
@@ -334,7 +345,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    * reload waits for the mutation, so waiting here would deadlock.
    */
   private async synced(): Promise<void> {
-    if (this.inMutation.getStore()) return;
+    if (this.inMutation()) return;
     if (this.reloadTimer) {
       clearTimeout(this.reloadTimer);
       this.reloadTimer = undefined;
@@ -343,18 +354,25 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     await this.reloading;
   }
 
+  /** Whether the caller runs inside a mutation that has not ended yet. */
+  private inMutation(): boolean {
+    return this.mutationContext.getStore()?.open === true;
+  }
+
   /**
    * Run an operator/approval change exclusive of a reload: a reload never merges a hand edit into
    * an item a change is working on (both would write the same objects).
    */
   private async mutation<T>(fn: () => Promise<T>): Promise<T> {
-    if (this.inMutation.getStore()) return fn();
+    if (this.inMutation()) return fn();
     do await this.synced();
     while (this.reloadActive);
     this.inflight++;
+    const context = { open: true };
     try {
-      return await this.inMutation.run(true, fn);
+      return await this.mutationContext.run(context, fn);
     } finally {
+      context.open = false;
       if (--this.inflight === 0) for (const wake of this.idle.splice(0)) wake();
     }
   }
@@ -367,7 +385,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   reload(): Promise<void> {
     if (!this.running) return this.reloading;
     this.reloading = this.reloading
-      .then(() => this.reloadNow())
+      .then(() => this.mutationContext.exit(() => this.reloadNow()))
       .catch((error: unknown) =>
         this.logger.error(`Could not reload the download state: ${String(error)}`),
       );
@@ -410,6 +428,12 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       const current = this.batches.get(id);
       if (current) this.announce(current);
     }
+    // The global stop is a file too.
+    const { stopped } = await this.store.readControl();
+    if (stopped !== this.stopped) {
+      this.applyStopped(stopped);
+      touched = true;
+    }
     if (touched) this.pump();
   }
 
@@ -435,6 +459,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private async adoptNew(batch: DownloadBatch): Promise<void> {
     // A start is never written by hand, also not with the approval of a batch that once had this id.
     for (const item of batch.items) if (item.acceptedAt !== null) this.refuseHandStart(item);
+    // Whatever approval or start a copied file names belongs to another batch.
+    Object.assign(batch, { approvalId: null, expiresAt: null, startedAt: null });
+    delete batch.endRecordedAt;
     await this.revalidate(batch);
     for (const item of batch.items) await this.recover(item);
     this.batches.set(batch.id, batch);
@@ -463,12 +490,16 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const before = new Map(base?.items.map((i) => [i.id, canonical(i)]));
     for (const item of edited.items) {
       const was = baseItems.get(item.id);
+      // New unfinished items, new acceptances, changed links, and items put back to `proposed`
+      // (a pending approval would start them unseen) are never taken from the edit.
       const handStart =
-        item.acceptedAt !== null &&
-        (was === undefined ||
-          was.acceptedAt === null ||
-          was.url !== item.url ||
-          was.providerId !== item.providerId);
+        was === undefined
+          ? item.acceptedAt !== null || !FINISHED.has(item.state)
+          : (item.acceptedAt !== null &&
+              (was.acceptedAt === null ||
+                was.url !== item.url ||
+                was.providerId !== item.providerId)) ||
+            (item.state === "proposed" && was.state !== "proposed");
       if (handStart) this.refuseHandStart(item);
     }
     const asRead = new Map(edited.items.map((i) => [i.id, canonical(i)]));
@@ -543,7 +574,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   // --- reads ---
 
   async list(): Promise<DownloadBatch[]> {
-    if (this.running && !this.inMutation.getStore()) await this.reloading;
+    if (this.running && !this.inMutation()) await this.reloading;
     const all = this.running ? [...this.batches.values()] : await this.store.readAll();
     return structuredClone(all).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
@@ -554,7 +585,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    * this, so it must not clone all of it.
    */
   async listRecent(finished: number = DEFAULT_FINISHED_BATCHES): Promise<DownloadBatch[]> {
-    if (this.running && !this.inMutation.getStore()) await this.reloading;
+    if (this.running && !this.inMutation()) await this.reloading;
     const all = this.running ? [...this.batches.values()] : await this.store.readAll();
     const open = (b: DownloadBatch) => b.items.some((i) => !FINISHED.has(i.state));
     const byNewest = (a: DownloadBatch, b: DownloadBatch) => b.createdAt.localeCompare(a.createdAt);
@@ -894,7 +925,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   /**
    * Move an item to the end of the queue: a running attempt goes back to `queued` (a resumable
-   * partial file is kept), and its `position` becomes now.
+   * partial file is kept), and its `position` becomes now. A paused item stays paused.
    */
   async skipItem(id: string, itemId: string): Promise<DownloadItem> {
     const skippable = (item: DownloadItem) =>
@@ -907,7 +938,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         this.set(item, { state: "queued", wait: null, error: null, retries: 0, bytesPerSec: null });
         attempt.abort.abort();
         await attempt.settled;
-      } else this.enqueue(item);
+      } else if (item.state !== "paused") this.enqueue(item);
     });
   }
 
@@ -930,8 +961,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   async clearHistory(): Promise<number> {
     return this.mutation(async () => {
       this.assertOwner();
+      // An attempt still settling would lose the batch's end record.
       const finished = [...this.batches.values()].filter((b) =>
-        b.items.every((i) => FINISHED.has(i.state)),
+        b.items.every((i) => FINISHED.has(i.state) && !this.active.has(i)),
       );
       for (const batch of finished) {
         this.batches.delete(batch.id);
@@ -1266,24 +1298,27 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.active.set(item, attempt);
     this.set(item, { state: "resolving", bytesPerSec: null });
     this.announce(batch);
-    attempt.settled = this.attempt(attempt, provider)
-      .catch(async (error: unknown) => {
-        // Aborted: pause, cancel or shutdown already decided the state.
-        if (!attempt.abort.signal.aborted) {
-          // Not a failure: the same item simply starts over, without its partial file.
-          if (error instanceof ResumeRejectedError) this.set(item, { state: "queued" });
-          else this.fail(batch, item, toNetworkError(error));
-        }
-        await this.dropPart(item);
-      })
-      .catch((error: unknown) => this.logger.error(`Download attempt failed: ${String(error)}`))
-      .finally(() => {
-        this.active.delete(item);
-        if (item.state !== "waiting") this.waitingSince.delete(item);
-        if (attempt.transferring) this.coolDown(provider);
-        this.announce(batch);
-        this.pump();
-      });
+    // Outside any mutation's async context: the attempt outlives the change that started it.
+    attempt.settled = this.mutationContext.exit(() =>
+      this.attempt(attempt, provider)
+        .catch(async (error: unknown) => {
+          // Aborted: pause, cancel or shutdown already decided the state.
+          if (!attempt.abort.signal.aborted) {
+            // Not a failure: the same item simply starts over, without its partial file.
+            if (error instanceof ResumeRejectedError) this.set(item, { state: "queued" });
+            else this.fail(batch, item, toNetworkError(error));
+          }
+          await this.dropPart(item);
+        })
+        .catch((error: unknown) => this.logger.error(`Download attempt failed: ${String(error)}`))
+        .finally(() => {
+          this.active.delete(item);
+          if (item.state !== "waiting") this.waitingSince.delete(item);
+          if (attempt.transferring) this.coolDown(provider);
+          this.announce(batch);
+          this.pump();
+        }),
+    );
   }
 
   private async attempt(attempt: Attempt, provider: DownloadProvider): Promise<void> {

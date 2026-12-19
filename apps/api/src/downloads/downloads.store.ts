@@ -109,6 +109,8 @@ export class DownloadsStore {
    * on disk is not the content last written or adopted (a hand edit or a delete wins; the caller
    * reloads it).
    */
+  // ponytail: a hand edit saved in the few ms between the comparison and the rename is still
+  // overwritten (no OS-level lock against an editor); an fcntl/flock scheme if that ever bites.
   async write(batch: DownloadBatch, isCurrent: () => boolean = () => true): Promise<boolean> {
     const file = path.join(this.dir, `${batch.id}.json`);
     return withPathLock(file, async () => {
