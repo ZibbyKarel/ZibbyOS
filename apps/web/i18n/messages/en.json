@@ -1928,7 +1928,8 @@
     "inventoryLink": "Machine inventory",
     "engines": {
       "active": "Active engine",
-      "activeHint": "The CLI that executes every agent run on this machine. Everything runs on opencode; pick the model family below.",
+      "activeHint": "The CLI that executes every agent run and chat on this machine. You can switch any time; while work is running the switch is queued and applied once everything finishes.",
+      "pendingSwitch": "Switches to {engine} once the active runs finish ({n}). Click the current engine to cancel.",
       "installed": "Installed",
       "notInstalled": "Not installed",
       "familiesHint": "Providers the engine can call. Connect them in a terminal on the host; ZibbyOS never asks for passwords.",

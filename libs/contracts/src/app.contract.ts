@@ -67,6 +67,7 @@ import { externalSkillsContract } from "./skills/external-skills.contract";
 import { skillsContract } from "./skills/skills.contract";
 import { speechContract } from "./speech/speech.contract";
 import { systemContract } from "./system/system.contract";
+import { aiEngineSwitchContract } from "./system/ai-engine-switch.contract";
 import { tasksContract } from "./tasks/tasks.contract";
 import { taskRunsContract } from "./tasks/task-runs.contract";
 
@@ -126,6 +127,7 @@ const appRoutes: AppContract = {
   tasks: tasksContract,
   taskRuns: taskRunsContract,
   system: systemContract,
+  aiEngineSwitch: aiEngineSwitchContract,
   notes: notesContract,
   pins: pinsContract,
   connectedServices: connectedServicesContract,
@@ -205,6 +207,7 @@ export type AppContract = {
   tasks: typeof tasksContract;
   taskRuns: typeof taskRunsContract;
   system: typeof systemContract;
+  aiEngineSwitch: typeof aiEngineSwitchContract;
   notes: typeof notesContract;
   pins: typeof pinsContract;
   connectedServices: typeof connectedServicesContract;

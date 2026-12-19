@@ -90,6 +90,7 @@ export * from "./limits/limits.schema";
 export * from "./limits/limits.contract";
 export * from "./system/system.schema";
 export * from "./system/system.contract";
+export * from "./system/ai-engine-switch.contract";
 export * from "./notes/notes.contract";
 export * from "./browser-live/browser-live.schema";
 export * from "./connected-services/connected-service.schema";

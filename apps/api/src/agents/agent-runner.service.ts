@@ -847,6 +847,11 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** Uncapped count of runs with status `running`. */
+  countRunning(): number {
+    return this.core.countRunning();
+  }
+
   /** Running runs, plus any finished within the retention window; newest first. */
   listRunning(): AgentRun[] {
     return this.core.list().map(toAgentRun);

@@ -734,6 +734,21 @@ describe("RunnerCore", () => {
     await expect(fs.access(sandbox)).rejects.toThrow();
   });
 
+  it("countRunning is not capped by the list() window", async () => {
+    const core = new RunnerCore(dir, strategy);
+    const runs = (core as unknown as { runs: Map<string, { run: Record<string, unknown> }> }).runs;
+    // One old running run buried under more newer non-running entries than list() returns.
+    runs.set("old", {
+      run: { runId: "old", status: "running", startedAt: "2020-01-01T00:00:00.000Z" },
+    });
+    for (let i = 0; i < 80; i++) {
+      const startedAt = new Date(Date.now() + i).toISOString();
+      runs.set(`n${i}`, { run: { runId: `n${i}`, status: "awaiting-approval", startedAt } });
+    }
+    expect(core.list().some((r) => r.runId === "old")).toBe(false);
+    expect(core.countRunning()).toBe(1);
+  });
+
   it("reconstructs an old-format sidecar with NO `kind` field as interrupted", async () => {
     // The crucial back-compat guard: a sidecar written before `kind` existed must
     // still parse (kind defaults), and a 'running' one with no live child must be

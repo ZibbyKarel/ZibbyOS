@@ -313,11 +313,13 @@ export const SystemConfigSchema = z
     dockDoneTasksLimit: z.number().int().min(1).max(100).default(20),
     /**
      * Which CLI runs agent runs and workflow agent stages by default (an agent's own
-     * `engine` overrides it). A31: the app runs on opencode by default, Claude included
-     * (`claude-agent/*`); `"claude"` (the native CLI) stays valid for stored configs and
-     * per-step overrides but the UI no longer offers it. See docs/api/ai-engines.md.
+     * `engine` overrides it). A31 (opencode default) is partly reversed: the UI offers both
+     * engines. The switch goes through `aiEngineSwitch` (queued until no run is active);
+     * the generic `PUT /system/config` never changes this field. See docs/api/ai-engines.md.
      */
     aiEngine: AiEngineSchema.default("opencode"),
+    /** Requested engine waiting for all runs to finish; applied by the switch service. Never set by the generic PUT. */
+    pendingAiEngine: AiEngineSchema.optional(),
     /**
      * Context fill (% of the model's window) at which each engine auto-compacts a run's
      * conversation. opencode → per-run config `compaction.buffer = (100 - pct)%`;

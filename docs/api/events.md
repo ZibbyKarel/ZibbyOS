@@ -48,6 +48,8 @@ ts-rest models.
 - **`goals`** (goals-mandates) — `{ scope, goalId }` from `GoalStateStore.onChange`, on
   every state write and timeline append. The web invalidates the `["goals"]` query prefix
   (list, detail, state and timeline).
+- **`ai-engine-switch`** — `{ scope }` from `AiEngineSwitchService.onChange`: a switch was requested,
+  queued, cancelled or applied, or the active count moved while one is pending (see [system.md](./system.md)).
 - **`downloads`**: `{ scope, batchId }` from `DownloadEventsService.onChange`, on every state change of
   a batch item and at most once a second per batch while bytes arrive (see [downloads.md](./downloads.md)).
   The web patches that one batch into its caches. The same scope also carries `{ scope: "downloads", collector: true }`

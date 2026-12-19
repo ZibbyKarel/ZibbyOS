@@ -65,7 +65,7 @@ system-config section — link there rather than duplicating the table here.
      `opus` / `fable`) to an opencode `provider/model[#variant]`. An opencode run without
      an explicit `engineModel` takes its tier's model, else the nearest mapped lower
      tier, else the nearest mapped higher one, else `opencodeModel` (A20). Changing
-     `aiEngine`, `modelFamily`, `opencodeModel` or any tier mapping needs the operator token (401
+     `modelFamily`, `opencodeModel` or any tier mapping needs the operator token (401
      without it); the rest of the config stays open. See [ai-engines.md](./ai-engines.md).
    - `dockDoneTasksLimit` (1–100, default `20`) is UI-only: how many of the
      newest archived runs the web shell's activity dock lists under "Hotové"
@@ -116,6 +116,18 @@ floor shown on the web `/gates` page — that document and its
 "operator-owned config files edited from a settings-like screen," but they
 are separate stores with separate endpoints: `system-config.json` is editable
 runtime tuning, `POLICY.md` is the locked, non-negotiable gate floor.
+
+## Switching the AI engine (`apps/api/src/ai-engine-switch/`)
+
+`PUT /system/config` always keeps the stored `aiEngine` / `pendingAiEngine`; the engine is switched
+through `PUT /system/ai-engine-switch` (`{ engine }`, operator token unless it is a no-op) and read
+through `GET /system/ai-engine-switch` (`{ engine, pending, activeRuns }`). `AiEngineSwitchService`
+applies the request at once when nothing is `running` (agent runs, workflow runs, chat turns:
+`paused-limit`, `parked`, `awaiting-approval` do not count); otherwise it persists
+`pendingAiEngine` and applies it when the last active unit ends (re-checked on every run-status
+change, chat `done`/`error`, `ChatSessionService.onTurnSettled`, and at boot). Requesting the current
+engine cancels a pending switch. New runs meanwhile start on the current engine. Each change emits
+the `ai-engine-switch` scope on `/api/events`.
 
 ## Endpoints (`/api/system`)
 

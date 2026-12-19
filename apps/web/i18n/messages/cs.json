@@ -1928,7 +1928,8 @@
     "inventoryLink": "Inventář stroje",
     "engines": {
       "active": "Aktivní engine",
-      "activeHint": "CLI, které na tomto stroji spouští každý běh agenta. Vše běží na opencode; model vyber níže.",
+      "activeHint": "CLI, které na tomto stroji spouští každý běh agenta i chat. Přepnout jde kdykoli; při běžící práci se přepnutí zařadí a uplatní, až vše doběhne.",
+      "pendingSwitch": "Přepne se na {engine}, až doběhnou aktivní běhy ({n}). Kliknutím na aktuální engine přepnutí zrušíte.",
       "installed": "Nainstalováno",
       "notInstalled": "Nenainstalováno",
       "familiesHint": "Poskytovatelé, které engine umí volat. Připoj je v terminálu na hostiteli; ZibbyOS se na hesla neptá.",

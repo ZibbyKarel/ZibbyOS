@@ -179,6 +179,13 @@ describe("RunEventsProvider — SSE-driven invalidation (N1)", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: getDayOverviewQueryKey() });
   });
 
+  it("an ai-engine-switch event invalidates the system prefix", () => {
+    act(() => {
+      mock.last().emit({ scope: "ai-engine-switch" });
+    });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["system"] });
+  });
+
   it("an approval-* activity event refreshes the pending approvals queue", () => {
     // An approval born OUTSIDE a run transition (a task held on budget) announces
     // itself only as `approval-requested` activity — without this the gate would

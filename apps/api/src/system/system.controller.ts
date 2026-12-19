@@ -25,14 +25,14 @@ export class SystemController {
   }
 
   /**
-   * Switching the engine / model changes what runs every agent, and the clipboard watch decides what the
-   * operator's desktop collects: both operator only (401).
+   * Changing the model changes what runs every agent, and the clipboard watch decides what the
+   * operator's desktop collects: both operator only (401). The AI engine is NOT switched here, see the
+   * aiEngineSwitch endpoint.
    */
   async putConfig(body: SystemConfig, headers: Record<string, unknown>): Promise<SystemConfig> {
     const cur = await this.config.read();
     requireOperatorTokenIf(
       body.downloadClipboardWatch !== cur.downloadClipboardWatch ||
-        body.aiEngine !== cur.aiEngine ||
         body.modelFamily !== cur.modelFamily ||
         body.opencodeModel !== cur.opencodeModel ||
         MODEL_TIERS.some(
@@ -40,8 +40,16 @@ export class SystemController {
         ),
       this.tokens,
       headers,
-      "Changing the AI engine, the model or the clipboard watch",
+      "Changing the AI model or the clipboard watch",
     );
-    return this.config.write(body);
+    // The engine switch has its own endpoint: a stale full-body PUT must never revert or cancel it.
+    // Engine fields are taken fresh, right before the write, so an apply in between is not reverted.
+    const latest = this.config.current();
+    return this.config.write({
+      ...body,
+      pendingAiEngine: undefined,
+      aiEngine: latest.aiEngine,
+      ...(latest.pendingAiEngine ? { pendingAiEngine: latest.pendingAiEngine } : {}),
+    });
   }
 }

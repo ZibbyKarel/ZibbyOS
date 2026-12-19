@@ -1,9 +1,10 @@
 # AI engines (opencode, with Claude through it)
 
 **Since A31 the app runs on opencode by default**, Claude included (`claude-agent/*`). The
-Settings card no longer offers the native `claude` engine: the operator picks a **model
-family** (see [Model families](#model-families-a31)). `aiEngine: "claude"` stays valid for
-stored configs and per-step `engine` overrides.
+operator picks a **model family** (see [Model families](#model-families-a31)). A31 hid the
+native `claude` engine in Settings; the runtime switch (see [Runtime switch](#runtime-switch))
+partly reverses that: Settings → Aktivní engine offers both Claude and OpenCode again.
+`aiEngine: "claude"` stays valid for stored configs and per-step `engine` overrides.
 
 Agent runs and workflow agent stages run on one of two engines:
 
@@ -34,12 +35,32 @@ behaviour: `docs/plans/ai-providers-dictation-handoff.md` → _Verified facts_.
 | Agent frontmatter ([agents-runs.md](./agents-runs.md)) | `engine`, `engineModel`                                                                    | absent = global        |
 | Workflow agent phase ([workflows.md](./workflows.md))  | `engine`, `engineModel` (A21)                                                              | absent = agent         |
 
+### Runtime switch
+
+The global engine can change while ZibbyOS runs, without cutting off work in flight. Endpoints
+(`libs/contracts/src/system/ai-engine-switch.contract.ts`, service in
+`apps/api/src/ai-engine-switch/`; summary in [system.md](./system.md#switching-the-ai-engine-appsapisrcai-engine-switch)):
+
+- `GET /api/system/ai-engine-switch` → `{ engine, pending: AiEngine | null, activeRuns }`.
+- `PUT /api/system/ai-engine-switch` with `{ engine }`. Operator token required when the
+  request changes something; requesting the current engine cancels a pending switch.
+- `SystemConfig.pendingAiEngine` is persisted in `system-config.json`. The generic
+  `PUT /api/system/config` ignores `aiEngine` and `pendingAiEngine`.
+
+If nothing is active the switch applies at once. Otherwise it is queued and applied when the
+last active unit ends. Active = agent runs and workflow runs with status `running`, plus chat
+turns in progress; `paused-limit`, parked, `awaiting-approval` and interrupted runs do not
+block. The check re-runs on every run-status change, at the end of every chat turn (errors
+included) and once at boot. Runs that start while a switch is pending use the current
+engine. `/api/events` emits scope `ai-engine-switch` ([events.md](./events.md)).
+
 ### Model families (A31)
 
 `SystemConfig.modelFamily` (`claude` | `openai` | `opencode` | `bluecode`, default `claude`) names an
 opencode provider: `claude-agent`, `openai`, `opencode` (the free models), `bluecode` (A34). Picking one in
-Settings writes `aiEngine: "opencode"`, `modelFamily`, `opencodeModel` and
-`opencodeTierModels` in one `PUT /api/system/config` (operator token). The preset is
+Settings writes `modelFamily`, `opencodeModel` and
+`opencodeTierModels` in one `PUT /api/system/config` (operator token) and, unless the engine is already
+(or pending) opencode, requests `PUT /api/system/ai-engine-switch {engine:"opencode"}` — the generic PUT ignores `aiEngine`. The preset is
 resolved client-side by `applyModelFamily(family, catalogIds)` (`@zibby/contracts`, table
 `MODEL_FAMILY_PRESETS`), against the models `GET /ai-providers/engines` lists:
 

@@ -218,3 +218,11 @@ describe("SystemConfigSchema custom personas (todo-23)", () => {
     expect(SystemConfigSchema.safeParse({ customPersonas }).success).toBe(false);
   });
 });
+
+describe("SystemConfigSchema.pendingAiEngine", () => {
+  it("accepts an engine, defaults to undefined, rejects unknown", () => {
+    expect(SystemConfigSchema.parse({ pendingAiEngine: "claude" }).pendingAiEngine).toBe("claude");
+    expect(SystemConfigSchema.parse({}).pendingAiEngine).toBeUndefined();
+    expect(SystemConfigSchema.safeParse({ pendingAiEngine: "gpt" }).success).toBe(false);
+  });
+});
