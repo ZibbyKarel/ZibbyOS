@@ -215,7 +215,9 @@ export class SlackDigestService {
     let added = 0;
     for (const t of parseOwnTodos(digest)) {
       try {
-        await this.todos.create(t.text, t.sourceUrl);
+        await (t.sourceUrl
+          ? this.todos.addSourced(t.text, { url: t.sourceUrl })
+          : this.todos.create(t.text));
         added++;
       } catch (error) {
         this.log.warn("slack digest todo not added", { error: String(error) });

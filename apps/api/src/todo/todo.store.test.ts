@@ -17,14 +17,92 @@ describe("TodoStore", () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
-  it("persists an optional sourceUrl", async () => {
+  const U1 = "https://x.slack.com/archives/C1/p1";
+  const U2 = "https://x.slack.com/archives/C2/p2";
+  const seed = async (items: unknown[]) => {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, JSON.stringify(items));
+  };
+
+  it("reads a legacy sourceUrl as sources and writes only sources", async () => {
+    const createdAt = "2026-10-24T10:00:00.000Z";
+    await seed([{ id: "todo_a", text: "linked", createdAt, sourceUrl: U1 }]);
     const store = new TodoStore(file);
-    const a = await store.create("plain");
-    const b = await store.create("linked", "https://x.slack.com/archives/C1/p1");
-    expect(a.sourceUrl).toBeUndefined();
-    expect((await store.list()).find((i) => i.id === b.id)?.sourceUrl).toBe(
-      "https://x.slack.com/archives/C1/p1",
-    );
+    expect(await store.list()).toEqual([
+      { id: "todo_a", text: "linked", createdAt, sources: [{ url: U1, at: createdAt }] },
+    ]);
+    await store.create("manual");
+    const dirFiles = await fs.readdir(path.dirname(file));
+    expect(dirFiles.filter((f) => f.includes(".corrupt-"))).toHaveLength(0);
+    const written = await fs.readFile(file, "utf8");
+    expect(written).toContain('"sources"');
+    expect(written).not.toContain("sourceUrl");
+  });
+
+  it("merges a same-task sourced note into the existing item", async () => {
+    const store = new TodoStore(file);
+    const first = await store.addSourced("Opravit login", { url: U1 });
+    const second = await store.addSourced("opravit login", { url: U2 });
+    expect(first.merged).toBe(false);
+    expect(second.merged).toBe(true);
+    expect(second.item.id).toBe(first.item.id);
+    const list = await store.list();
+    expect(list).toHaveLength(1);
+    expect(list[0]?.sources?.map((s) => s.url)).toEqual([U1, U2]);
+  });
+
+  it("does not repeat the same source URL", async () => {
+    const store = new TodoStore(file);
+    await store.addSourced("Opravit login", { url: U1 });
+    await store.addSourced("Opravit login", { url: U1 });
+    expect((await store.list())[0]?.sources).toHaveLength(1);
+  });
+
+  it("keeps different texts with the same URL as two items", async () => {
+    const store = new TodoStore(file);
+    await store.addSourced("Opravit login", { url: U1 });
+    await store.addSourced("Napsat dokumentaci k exportu", { url: U1 });
+    expect(await store.list()).toHaveLength(2);
+  });
+
+  it("never dedupes manual notes and never matches them from addSourced", async () => {
+    const store = new TodoStore(file);
+    await store.create("Opravit login");
+    await store.create("Opravit login");
+    const r = await store.addSourced("Opravit login", { url: U1 });
+    expect(r.merged).toBe(false);
+    expect(await store.list()).toHaveLength(3);
+  });
+
+  it("merges into a full list but still rejects a non-matching note", async () => {
+    const store = new TodoStore(file);
+    await store.addSourced("Opravit login", { url: U1 });
+    for (let i = 1; i < TODO_MAX_ITEMS; i++) await store.create(`n${i}`);
+    expect((await store.addSourced("opravit login", { url: U2 })).merged).toBe(true);
+    await expect(
+      store.addSourced("Napsat dokumentaci k exportu", { url: U2 }),
+    ).rejects.toBeInstanceOf(TodoFullError);
+  });
+
+  it("merges legacy sourced duplicates on read, keeping the older id", async () => {
+    await seed([
+      {
+        id: "todo_new",
+        text: "opravit login",
+        createdAt: "2026-10-25T10:00:00.000Z",
+        sourceUrl: U2,
+      },
+      {
+        id: "todo_old",
+        text: "Opravit login",
+        createdAt: "2026-10-24T10:00:00.000Z",
+        sourceUrl: U1,
+      },
+    ]);
+    const list = await new TodoStore(file).list();
+    expect(list).toHaveLength(1);
+    expect(list[0]?.id).toBe("todo_old");
+    expect(list[0]?.sources?.map((s) => s.url)).toEqual([U1, U2]);
   });
 
   it("reads an empty list when the file is missing", async () => {

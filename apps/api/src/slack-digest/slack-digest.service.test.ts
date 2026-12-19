@@ -39,9 +39,13 @@ describe("SlackDigestService", () => {
   let created: { text: string; sourceUrl?: string }[];
   let todoFail = false;
   const todos = {
-    create: async (text: string, sourceUrl?: string) => {
+    create: async (text: string) => {
       if (todoFail) throw new Error("list full");
-      created.push({ text, ...(sourceUrl ? { sourceUrl } : {}) });
+      created.push({ text });
+    },
+    addSourced: async (text: string, source: { url: string }) => {
+      if (todoFail) throw new Error("list full");
+      created.push({ text, sourceUrl: source.url });
     },
   } as unknown as TodoStore;
   const skills = {
