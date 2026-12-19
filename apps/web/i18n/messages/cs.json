@@ -6676,7 +6676,7 @@
       "started": "Spuštěno stahování {count, plural, one {# souboru} few {# souborů} many {# souborů} other {# souborů}}",
       "startFailed": "Stahování se nepodařilo spustit: {message}",
       "itemFailed": "Stažení selhalo: {name}: {message}",
-      "itemRestarted": "Stažení začalo znovu od nuly: {name}: {reason} ({message}), ztraceno {bytesBefore} B, server {host}",
+      "itemRestarted": "Stažení začalo znovu od nuly: {name}: {reason} ({message}), ztraceno {lost}, server {host}",
       "itemNeedsOperator": "Stažení čeká na vás: {name}: {message}",
       "finished": "Staženo {count, plural, one {# soubor} few {# soubory} many {# souboru} other {# souborů}}",
       "cancelled": "Stahování zrušeno: {count, plural, one {# soubor} few {# soubory} many {# souboru} other {# souborů}}",

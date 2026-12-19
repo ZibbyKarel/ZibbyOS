@@ -1102,6 +1102,28 @@ describe("DownloadsService", () => {
       expect(fake.ranges.length).toBe(ranges);
     });
 
+    it("a restarts-only edit keeps a running transfer running and clears the list", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await receiving(service, id);
+      const ranges = fake.ranges.length;
+      await edit(id, (batch) => {
+        (batch.items[0] as DownloadItem).restarts = [
+          { at: new Date().toISOString(), reason: "stalled", bytesBefore: 3, logRef: "unlogged" },
+        ];
+      });
+      await service.reload();
+      expect((await first(service, id)).restarts).toHaveLength(1);
+      await edit(id, (batch) => delete (batch.items[0] as DownloadItem).restarts);
+      await service.reload();
+      const item = await first(service, id);
+      expect(item.state).toBe("downloading");
+      expect(item.restarts).toBeUndefined();
+      expect(restarts()).toEqual([]);
+      expect(service.activeCount()).toBe(1);
+      expect(fake.ranges.length).toBe(ranges);
+    });
+
     it("editing one item does not revert another item's live state", async () => {
       const { service } = await boot(1);
       const id = await startAll(service, [

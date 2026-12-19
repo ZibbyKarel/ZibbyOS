@@ -6676,7 +6676,7 @@
       "started": "Started downloading {count, plural, one {# file} other {# files}}",
       "startFailed": "The download could not start: {message}",
       "itemFailed": "Download failed: {name}: {message}",
-      "itemRestarted": "Download restarted from zero: {name}: {reason} ({message}), {bytesBefore} B lost, host {host}",
+      "itemRestarted": "Download restarted from zero: {name}: {reason} ({message}), {lost} lost, host {host}",
       "itemNeedsOperator": "Download needs you: {name}: {message}",
       "finished": "Downloaded {count, plural, one {# file} other {# files}}",
       "cancelled": "Downloads cancelled: {count, plural, one {# file} other {# files}}",

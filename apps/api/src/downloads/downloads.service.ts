@@ -163,6 +163,13 @@ function replaceContent<T extends object>(target: T, source: T): void {
   Object.assign(target, source);
 }
 
+/** `was` with the fields a hand edit may change without touching a running attempt. */
+const withEditable = (was: DownloadItem, edited: DownloadItem): DownloadItem => {
+  const next = { ...was, position: edited.position, restarts: edited.restarts };
+  if (!next.restarts) delete next.restarts;
+  return next;
+};
+
 /** Queue order: the lowest starts first ({@link DownloadItem.position}, else the start time). */
 const queueOrder = (item: DownloadItem) => item.position ?? Date.parse(item.acceptedAt ?? "");
 
@@ -490,7 +497,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    * A hand edit of a live batch, merged in place (running attempts hold the batch and item
    * objects), 3-way against the last known content. Batch fields: the file's value where the edit
    * changed it, else the live one. Items: one the edit did not touch stays the live one; one whose
-   * edit is only `position` keeps running with the new position; any other touched item takes the
+   * edit is only `position` and/or `restarts` keeps running with those taken over; any other touched item takes the
    * file's version (its attempt is stopped first); an item removed from the file is cancelled.
    * A start (`acceptedAt`) is never taken from the edit: an item added by hand, or whose link or
    * acceptance changed, is refused. The whole batch is revalidated like a file read at boot.
@@ -533,9 +540,12 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         current &&
         was &&
         keptByRevalidate &&
-        canonical({ ...was, position: item.position }) === asRead.get(item.id)
+        canonical(withEditable(was, item)) === asRead.get(item.id)
       ) {
         this.set(current, { position: item.position });
+        // `restarts` is a record, not state: deleting or trimming it never touches the attempt.
+        if (item.restarts) this.set(current, { restarts: item.restarts });
+        else delete current.restarts;
         items.push(current);
         continue;
       }
@@ -1637,6 +1647,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
             message,
             host,
             bytesBefore,
+            lost: formatSize(bytesBefore),
             resumeAttempted: resumeAttempted ? "yes" : "no",
           },
           refs: {
