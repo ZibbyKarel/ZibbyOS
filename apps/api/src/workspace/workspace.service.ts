@@ -404,6 +404,49 @@ export class WorkspaceService {
     }
   }
 
+  /**
+   * True when the worktree has staged / unstaged / untracked changes, false when clean,
+   * null when unknown (not a worktree, git error). Never treats "unknown" as clean.
+   */
+  async hasUncommittedChanges(worktreePath: string): Promise<boolean | null> {
+    const marker = await fs.stat(path.join(worktreePath, ".git")).catch(() => null);
+    if (!marker) return null;
+    return exec("git", ["status", "--porcelain"], { cwd: worktreePath, timeout: GIT_TIMEOUT_MS })
+      .then((r) => r.stdout.trim().length > 0)
+      .catch(() => null);
+  }
+
+  /**
+   * Commit everything pending in the run's worktree (`git add -A && git commit`) under
+   * `message`. Worktree-only (refuses without a `.git` marker), never pushes. Clean tree
+   * or any git failure → null (logged); returns the short sha on success.
+   */
+  async commitPending(opts: {
+    worktreePath: string;
+    message: string;
+  }): Promise<{ sha: string } | null> {
+    if ((await this.hasUncommittedChanges(opts.worktreePath)) !== true) return null;
+    try {
+      await exec("git", ["add", "-A"], { cwd: opts.worktreePath, timeout: GIT_TIMEOUT_MS });
+      await exec(
+        "git",
+        ["-c", "user.email=zibby@local", "-c", "user.name=ZIBBY", "commit", "-m", opts.message],
+        { cwd: opts.worktreePath, timeout: GIT_TIMEOUT_MS },
+      );
+      const head = await exec("git", ["rev-parse", "--short", "HEAD"], {
+        cwd: opts.worktreePath,
+        timeout: GIT_TIMEOUT_MS,
+      });
+      return { sha: head.stdout.trim() };
+    } catch (error) {
+      this.log?.warn("commit of pending changes failed (soft)", {
+        worktreePath: opts.worktreePath,
+        err: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
   /** `git rev-list --count <baseRef>..HEAD`; null when git fails (unknown, never 0). */
   async commitsAhead(opts: { worktreePath: string; baseRef: string }): Promise<number | null> {
     return exec("git", ["rev-list", "--count", `${opts.baseRef}..HEAD`], {

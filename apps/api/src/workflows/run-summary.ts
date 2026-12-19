@@ -10,6 +10,8 @@ export interface RunSummaryFacts {
   costUsd: number;
   /** Commits on the run branch beyond its base; null when unknown (no worktree, git error). */
   commitsAhead: number | null;
+  /** The worktree still holds staged / unstaged / untracked changes; absent/null = clean or unknown. */
+  worktreeDirty?: boolean | null;
   /** The effective outputs include a `pr` sink. */
   expectsPr: boolean;
   prUrl: string | null;
@@ -42,7 +44,9 @@ export function deriveRunOutcome(f: RunSummaryFacts): RunOutcome {
   if (f.needsDecision) return "needs-decision";
   if (f.prUrl) return "pr-opened";
   if (!f.expectsPr) return "no-change-needed"; // file/folder/void outputs: documented default
-  if (f.commitsAhead === 0) return "no-change-needed";
+  // 0 commits only means "nothing to deliver" when the worktree is truly empty: staged /
+  // uncommitted work that never became a PR is a decision for the operator, not a no-op.
+  if (f.commitsAhead === 0 && f.worktreeDirty !== true) return "no-change-needed";
   // open decision: a PR was expected and either commits exist but no PR url (the sink
   // failed) or the commit count is unknown — we cannot claim "done", so a human looks.
   return "needs-decision";
