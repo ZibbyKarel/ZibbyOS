@@ -1047,6 +1047,13 @@ export class RunnerCore<R extends BaseRun> {
     return this.runs.has(runId);
   }
 
+  /** Uncapped count of runs with status `running` (unlike {@link list}, never truncated). */
+  countRunning(): number {
+    let n = 0;
+    for (const handle of this.runs.values()) if (handle.run.status === "running") n++;
+    return n;
+  }
+
   /** Running runs, plus any finished within the retention window; newest first. */
   list(): R[] {
     const cutoff = Date.now() - RETENTION_MS;

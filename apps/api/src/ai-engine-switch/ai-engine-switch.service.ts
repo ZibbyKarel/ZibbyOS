@@ -23,7 +23,7 @@ export class AiEngineSwitchService implements OnApplicationBootstrap, OnModuleDe
   private readonly logger = new Logger(AiEngineSwitchService.name);
   private readonly listeners = new Set<() => void>();
   private unsubscribes: Array<() => void> = [];
-  private applying = false;
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly store: SystemConfigStore,
@@ -48,7 +48,11 @@ export class AiEngineSwitchService implements OnApplicationBootstrap, OnModuleDe
     if (this.unsubscribes.length > 0) return;
     // Deferred: chat emits `done`/`error` before it drops its `durable` entry.
     const later = () => {
-      setImmediate(() => void this.recheck());
+      setImmediate(() => {
+        this.recheck().catch((error: unknown) =>
+          this.logger.error(`AI engine switch re-check failed: ${String(error)}`),
+        );
+      });
     };
     const sub = this.chatEvents
       .stream()
@@ -63,11 +67,7 @@ export class AiEngineSwitchService implements OnApplicationBootstrap, OnModuleDe
   }
 
   activeRuns(): number {
-    return (
-      this.agents.listRunning().filter((r) => r.status === "running").length +
-      this.workflows.list().filter((r) => r.status === "running").length +
-      this.chat.activeTurnCount()
-    );
+    return this.agents.countRunning() + this.workflows.countRunning() + this.chat.activeTurnCount();
   }
 
   status(): AiEngineSwitchStatus {
@@ -79,42 +79,43 @@ export class AiEngineSwitchService implements OnApplicationBootstrap, OnModuleDe
     };
   }
 
-  async request(engine: AiEngine): Promise<AiEngineSwitchStatus> {
-    const cur = this.store.current();
-    if (engine === cur.aiEngine) {
-      if (cur.pendingAiEngine !== undefined)
-        await this.write({ ...cur, pendingAiEngine: undefined });
-    } else if (this.activeRuns() === 0) {
-      await this.write({ ...cur, aiEngine: engine, pendingAiEngine: undefined });
-      this.logger.log(`AI engine switched to ${engine}`);
-    } else {
-      await this.write({ ...cur, pendingAiEngine: engine });
-    }
-    return this.status();
+  request(engine: AiEngine): Promise<AiEngineSwitchStatus> {
+    return this.serialized(async () => {
+      const cur = this.store.current();
+      if (engine === cur.aiEngine) {
+        if (cur.pendingAiEngine !== undefined)
+          await this.write({ ...cur, pendingAiEngine: undefined });
+      } else if (this.activeRuns() === 0) {
+        await this.write({ ...cur, aiEngine: engine, pendingAiEngine: undefined });
+        this.logger.log(`AI engine switched to ${engine}`);
+      } else {
+        await this.write({ ...cur, pendingAiEngine: engine });
+      }
+      return this.status();
+    });
   }
 
-  async recheck(): Promise<void> {
-    if (this.applying) return;
-    const cur = this.store.current();
-    if (cur.pendingAiEngine === undefined) return;
-    if (this.activeRuns() > 0) return this.emit();
-    this.applying = true;
-    try {
-      // Re-read at write time: another section may have saved while we awaited.
-      await this.write({
-        ...this.store.current(),
-        aiEngine: cur.pendingAiEngine,
-        pendingAiEngine: undefined,
-      });
+  recheck(): Promise<void> {
+    return this.serialized(async () => {
+      // Config is read inside the chain, so a concurrent putConfig save is never dropped.
+      const cur = this.store.current();
+      if (cur.pendingAiEngine === undefined) return;
+      if (this.activeRuns() > 0) return this.emit();
+      await this.write({ ...cur, aiEngine: cur.pendingAiEngine, pendingAiEngine: undefined });
       this.logger.log(`Pending AI engine switch applied: ${cur.pendingAiEngine}`);
-    } finally {
-      this.applying = false;
-    }
+    });
   }
 
   onChange(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** One writer at a time: a cancel and an apply can never overwrite each other. */
+  private serialized<T>(fn: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(fn, fn);
+    this.queue = result.catch(() => undefined);
+    return result;
   }
 
   private async write(next: Parameters<SystemConfigStore["write"]>[0]): Promise<void> {

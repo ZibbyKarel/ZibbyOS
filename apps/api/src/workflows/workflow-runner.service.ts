@@ -1321,6 +1321,13 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     return next ? this.consumedHandoff(run, order, next, last) : last;
   }
 
+  /** Uncapped count of runs with status `running`. */
+  countRunning(): number {
+    let n = 0;
+    for (const run of this.runs.values()) if (run.status === "running") n++;
+    return n;
+  }
+
   list(): WorkflowRun[] {
     const cutoff = Date.now() - RETENTION_MS;
     const out: WorkflowRun[] = [];

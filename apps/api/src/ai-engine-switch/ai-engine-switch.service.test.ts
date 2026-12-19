@@ -22,14 +22,14 @@ function setup(config: Parameters<typeof fakeSystemConfigStore>[0] = {}) {
   const service = new AiEngineSwitchService(
     store,
     {
-      listRunning: () => agentRuns,
+      countRunning: () => agentRuns.filter((r) => r.status === "running").length,
       onRunStatus: (l: (run: AgentRun) => void) => {
         agentListeners.push(l);
         return () => undefined;
       },
     } as unknown as AgentRunnerService,
     {
-      list: () => workflowRuns,
+      countRunning: () => workflowRuns.filter((r) => r.status === "running").length,
       onRunStatus: (l: (run: WorkflowRun) => void) => {
         workflowListeners.push(l);
         return () => undefined;
@@ -123,6 +123,16 @@ describe("AiEngineSwitchService", () => {
     for (const l of turnListeners) l();
     await flush();
     expect(store.current().aiEngine).toBe("opencode");
+  });
+
+  it("a cancel and an apply racing never overwrite each other", async () => {
+    const { store, service, agentRuns } = setup();
+    agentRuns.push({ status: "running" });
+    await service.request("opencode");
+    agentRuns[0] = { status: "done" };
+    await Promise.all([service.recheck(), service.request("claude")]);
+    expect(store.current().aiEngine).toBe("claude");
+    expect(store.current().pendingAiEngine).toBeUndefined();
   });
 
   it("applies a persisted pending switch at boot", async () => {
