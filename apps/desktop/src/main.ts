@@ -35,7 +35,7 @@ import { attachFindBar } from "./findBar";
 import { findForeignOwner, isPidAlive, readLockFile } from "./instanceLock";
 import { INSTANCE_COOKIE, readInstanceToken } from "./instanceToken";
 import { type FindCommand, buildMenuTemplate } from "./menu";
-import { openLocalPath, showLocalPathInFolder } from "./openPath";
+import { desktopFileScope, openLocalPath, showLocalPathInFolder } from "./openPath";
 import { installPermissionHandlers } from "./permissions";
 import { apiEntry, instanceLockFile, logDir, readBuildInfo, webServerEntry } from "./paths";
 import {
@@ -539,20 +539,20 @@ ipcMain.on("zibby:update-intent", (event, intent: unknown) => {
 });
 
 // The chat folder panel: open a file in its default app — only our web origin may ask, and the
-// path passes the same home-only policy as the API's file registry (openPath.ts).
-ipcMain.handle("zibby:open-path", (event, p: unknown) => {
+// path passes the same browse-root policy as the API's file registry (openPath.ts).
+ipcMain.handle("zibby:open-path", async (event, p: unknown) => {
   if (!event.senderFrame?.url.startsWith(`${WEB_ORIGIN}/`)) return "not allowed";
   // Remote paths are on the other machine; opening them here would hit the wrong file.
   if (target.mode === "remote") return "not allowed";
-  return openLocalPath(p, app.getPath("home"));
+  return openLocalPath(p, await desktopFileScope(app.getPath("home")));
 });
 
 // Downloads "Open folder": show a finished file selected in Finder. Same guards as open-path; the
 // file must exist and pass the location policy (revealing runs nothing, so any file type is fine).
-ipcMain.handle("zibby:show-in-folder", (event, p: unknown) => {
+ipcMain.handle("zibby:show-in-folder", async (event, p: unknown) => {
   if (!event.senderFrame?.url.startsWith(`${WEB_ORIGIN}/`)) return "not allowed";
   if (target.mode === "remote") return "not allowed";
-  return showLocalPathInFolder(p, app.getPath("home"));
+  return showLocalPathInFolder(p, await desktopFileScope(app.getPath("home")));
 });
 
 // DirectoryPickerField: the native folder dialog. Same guards as open-path: our web origin only,

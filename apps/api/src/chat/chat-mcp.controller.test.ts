@@ -523,7 +523,7 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
         { requestInit: { headers: { Authorization: `Bearer ${auth.bearerToken}` } } },
       ),
     );
-    checkFolder.mockResolvedValueOnce({ ok: true, path: "/real/proj", home: "/real" });
+    checkFolder.mockResolvedValueOnce({ ok: true, path: "/real/proj", root: "/real" });
     const ok = await client.callTool({ name: "show_folder", arguments: { path: "/tmp/proj" } });
     expect(ok.isError).toBeFalsy();
     expect(shown).toEqual([{ kind: "folder", path: "/real/proj" }]);

@@ -4,7 +4,7 @@ import { ChatFileIdSchema } from "../chat/chat.schema";
 /** An absolute path the operator asks about (folder to list / file to open). */
 export const LocalPathSchema = z.string().min(1).max(4096);
 
-/** `GET /api/folders?path=` — omitted path = the browse root (the home directory). */
+/** `GET /api/folders?path=` — omitted path = the home directory (the default browse root). */
 export const FolderQuerySchema = z.object({ path: LocalPathSchema.optional() });
 export type FolderQuery = z.infer<typeof FolderQuerySchema>;
 

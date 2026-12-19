@@ -2,15 +2,24 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ChatFilesService, fileDenial } from "./chat-files.service";
+import { ChatFilesService, type FileScope, browseRootOf, fileDenial } from "./chat-files.service";
 
 class TestChatFilesService extends ChatFilesService {
   constructor(
     private readonly store: string,
     private readonly fakeHome: string,
     private readonly trusted = "",
+    // The trees live in os.tmpdir() (a production root): default to home-only.
+    private readonly volumes = path.join(fakeHome, "..", "no-volumes"),
+    private readonly extra: string[] = [],
   ) {
     super();
+  }
+  protected override volumesDir(): string {
+    return this.volumes;
+  }
+  protected override extraRoots(): string[] {
+    return this.extra;
   }
   protected override storePath(): string {
     return this.store;
@@ -25,8 +34,10 @@ class TestChatFilesService extends ChatFilesService {
 
 describe("fileDenial", () => {
   const home = "/Users/op";
+  const T = "/private/var/folders/xx/T";
+  const scope: FileScope = { home, volumesDir: "/Volumes", roots: [T, "/private/tmp"] };
   const prot = "/Users/op/Library/Application Support/ZibbyOS/data";
-  const deny = (p: string) => fileDenial(p, home, [prot]);
+  const deny = (p: string) => fileDenial(p, scope, [prot]);
 
   it("allows a plain file under home", () => {
     expect(deny(`${home}/proj/out/report.md`)).toBeNull();
@@ -53,7 +64,65 @@ describe("fileDenial", () => {
   });
 
   it("matches protected roots case-insensitively (protectedDirs lowercases)", () => {
-    expect(fileDenial(`${prot}/state.json`, home, [prot.toLowerCase()])).not.toBeNull();
+    expect(fileDenial(`${prot}/state.json`, scope, [prot.toLowerCase()])).not.toBeNull();
+  });
+
+  it.each([
+    "/Volumes/home/Downloads/film.mkv",
+    "/Volumes/NAS/docs/a.md",
+    "/Volumes/NAS/iTunes Library/a.md",
+    `${T}/zibby-worktrees/run/src/a.ts`,
+    "/private/tmp/out.log",
+  ])("allows %s outside home", (p) => {
+    expect(deny(p)).toBeNull();
+  });
+
+  it.each([
+    "/Volumes",
+    "/Volumes/home",
+    "/Volumes/home/.Trashes/x",
+    "/Volumes/NAS/repo/.git/config",
+    "/Volumes/Backup/Users/op/Library/Keychains/login.keychain-db",
+    "/Volumes/X/library/x",
+    "/Volumes/NAS/k/server.pem",
+    "/Volumes/NAS/tokens",
+    "/Volumes/NAS/../../etc/hosts",
+    "/Users/op/proj/../.ssh/id_rsa",
+    "/Users/op/proj/",
+    "/",
+    "/Applications/X.app/Contents/Info.plist",
+    "/Library/Keychains/System.keychain",
+    "/System/Library/x",
+    "/private/var/db/x",
+    T,
+    "/private/var/folders/xx",
+    "/private/tmpx/a",
+  ])("denies %s outside the roots / by policy", (p) => {
+    expect(deny(p)).not.toBeNull();
+  });
+
+  it("denies a protected root placed on a volume", () => {
+    const data = "/Volumes/NAS/zibby-data";
+    expect(fileDenial(`${data}/state.json`, scope, [data])).toBe("ZibbyOS data path");
+  });
+
+  it("browseRootOf: longest match wins, a volume is /Volumes/<first>, /Volumes is none", () => {
+    const wt = `${T}/zibby-worktrees`;
+    const nested: FileScope = { home, volumesDir: "/Volumes", roots: [T, wt] };
+    expect(browseRootOf(`${wt}/run/a.ts`, nested)).toBe(wt);
+    expect(browseRootOf(`${T}/x`, nested)).toBe(T);
+    expect(browseRootOf("/Volumes/NAS/a/b", nested)).toBe("/Volumes/NAS");
+    expect(browseRootOf("/Volumes", nested)).toBeNull();
+    expect(browseRootOf("/etc", nested)).toBeNull();
+  });
+
+  it("refuses hidden and system volumes as a root (Time Machine snapshots, Recovery, ...)", () => {
+    const s: FileScope = { home, volumesDir: "/Volumes", roots: [] };
+    for (const v of [".timemachine", ".hidden", "Recovery", "Preboot", "VM", "Update"]) {
+      expect(browseRootOf(`/Volumes/${v}/a/b`, s)).toBeNull();
+      expect(fileDenial(`/Volumes/${v}/a/b.txt`, s, [])).not.toBeNull();
+    }
+    expect(browseRootOf("/Volumes/NAS/a", s)).toBe("/Volumes/NAS");
   });
 });
 
@@ -263,5 +332,119 @@ describe("ChatFilesService.listFolder (todo-28 confinement)", () => {
       ok: false,
       status: 404,
     });
+  });
+});
+
+describe("ChatFilesService: browse roots outside home", () => {
+  let root: string;
+  let home: string;
+  let vols: string;
+  let scratch: string;
+  let svc: ChatFilesService;
+  const nas = () => path.join(vols, "NAS");
+
+  beforeEach(async () => {
+    root = await realpath(await mkdtemp(path.join(os.tmpdir(), "chat-roots-")));
+    home = path.join(root, "home");
+    vols = path.join(root, "vols");
+    scratch = path.join(root, "scratch");
+    for (const d of [
+      "home/proj",
+      "home/.ssh",
+      "vols/NAS/Downloads",
+      "vols/NAS/.Trashes",
+      "vols/NAS/Backup/Users/op/Library/Cookies",
+      "scratch/run",
+      "vols/.timemachine/Backups",
+      "vols/Recovery/data",
+      "outside",
+    ]) {
+      await mkdir(path.join(root, d), { recursive: true });
+    }
+    await writeFile(path.join(home, ".ssh", "key"), "SECRET");
+    await writeFile(path.join(nas(), "Downloads", "notes.md"), "# n");
+    await writeFile(path.join(nas(), "Downloads", "film.mkv"), "x");
+    await writeFile(path.join(nas(), ".Trashes", "x.md"), "x");
+    await writeFile(path.join(nas(), "Backup/Users/op/Library/Cookies/c.md"), "x");
+    await writeFile(path.join(scratch, "run", "out.md"), "x");
+    await symlink(path.join(root, "outside"), path.join(nas(), "escape"));
+    await symlink(path.join(home, ".ssh", "key"), path.join(nas(), "peek.md"));
+    await symlink("/", path.join(vols, "Boot"));
+    svc = new TestChatFilesService(path.join(root, "store.json"), home, "", vols, [scratch]);
+  });
+  afterEach(async () => rm(root, { recursive: true, force: true }));
+
+  it("registers a file on a volume (normalized), re-checks it at read time", async () => {
+    const real = path.join(nas(), "Downloads", "notes.md");
+    const reg = await svc.register(path.join(nas(), "Downloads", "..", "Downloads", "notes.md"));
+    expect(reg).toMatchObject({ ok: true, path: real });
+    if (!reg.ok) throw new Error("unreachable");
+    expect(await svc.resolve(reg.fileId)).toBe(real);
+    await rm(real);
+    await symlink(path.join(home, ".ssh", "key"), real);
+    expect(await svc.resolve(reg.fileId)).toBeNull();
+  });
+
+  it("refuses a link into hidden home and a path through the boot-volume alias", async () => {
+    expect((await svc.register(path.join(nas(), "peek.md"))).ok).toBe(false);
+    expect((await svc.register(path.join(vols, "Boot", "etc", "hosts"))).ok).toBe(false);
+  });
+
+  it("lists a volume root and a folder in it with per-root crumbs", async () => {
+    const top = await svc.listFolder(nas());
+    if (!top.ok) throw new Error(top.reason);
+    expect(top.listing.parent).toBeNull();
+    expect(top.listing.crumbs).toEqual([{ name: "NAS", path: nas() }]);
+    expect(top.listing.entries.map((e) => e.name)).toEqual(["Backup", "Downloads"]);
+
+    const sub = await svc.listFolder(path.join(nas(), "Downloads"));
+    if (!sub.ok) throw new Error(sub.reason);
+    expect(sub.listing.parent).toBe(nas());
+    expect(sub.listing.crumbs.map((c) => c.name)).toEqual(["NAS", "Downloads"]);
+    expect(sub.listing.entries.map((e) => [e.name, e.openable])).toEqual([
+      ["film.mkv", false],
+      ["notes.md", true],
+    ]);
+  });
+
+  it.each([
+    ["the volumes dir", () => vols],
+    ["the boot alias", () => path.join(vols, "Boot")],
+    ["a link out of the volume", () => path.join(nas(), "escape")],
+    ["a hidden dir", () => path.join(nas(), ".Trashes")],
+    ["a Library dir on a volume", () => path.join(nas(), "Backup/Users/op/Library")],
+    ["a .. escape", () => path.join(nas(), "..", "..", "outside")],
+    ["a hidden volume", () => path.join(vols, ".timemachine")],
+    ["a folder in a hidden volume", () => path.join(vols, ".timemachine", "Backups")],
+    ["a system volume", () => path.join(vols, "Recovery")],
+    ["a folder in a system volume", () => path.join(vols, "Recovery", "data")],
+  ])("refuses %s with 403", async (_l, target) => {
+    expect(await svc.listFolder(target())).toMatchObject({ ok: false, status: 403 });
+  });
+
+  it("an extra root is browsable", async () => {
+    const top = await svc.listFolder(scratch);
+    if (!top.ok) throw new Error(top.reason);
+    expect(top.listing.parent).toBeNull();
+    const run = await svc.listFolder(path.join(scratch, "run"));
+    if (!run.ok) throw new Error(run.reason);
+    expect(run.listing.crumbs.map((c) => c.name)).toEqual(["scratch", "run"]);
+  });
+
+  it("never renames or moves a root, may copy out of a volume into home", async () => {
+    expect(await svc.renameEntry(nas(), "x")).toMatchObject({ ok: false, status: 403 });
+    expect(
+      await svc.paste({ mode: "move", sources: [nas()], destination: path.join(home, "proj") }),
+    ).toMatchObject({ ok: false, status: 403 });
+    expect(
+      await svc.paste({
+        mode: "copy",
+        sources: [path.join(nas(), "Downloads", "notes.md")],
+        destination: path.join(home, "proj"),
+      }),
+    ).toMatchObject({ ok: true });
+    expect(
+      await svc.renameEntry(path.join(nas(), "Downloads", "notes.md"), ".hidden"),
+    ).toMatchObject({ ok: false, status: 403 });
   });
 });

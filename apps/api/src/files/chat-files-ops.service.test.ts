@@ -26,6 +26,13 @@ class TestChatFilesService extends ChatFilesService {
   protected override homeDir(): string {
     return this.fakeHome;
   }
+  // The trees live in os.tmpdir(), which is a production browse root: keep tests home-only.
+  protected override volumesDir(): string {
+    return path.join(this.fakeHome, "..", "no-volumes");
+  }
+  protected override extraRoots(): string[] {
+    return [];
+  }
 }
 
 describe("nameProblem", () => {

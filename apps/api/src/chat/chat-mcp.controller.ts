@@ -587,8 +587,9 @@ export class ChatMcpController {
           "Show a folder to the operator inside ZibbyOS: a card in the thread that opens a " +
           "browsable folder view (list / icons, back / forward / up) in the chat side panel. " +
           "Read-only, no approval. Use when the operator asks to see a folder's contents or " +
-          "after you produced several files in one folder. Absolute path under the home dir " +
-          "(hidden / ~/Library / ZibbyOS data paths are refused). Not Finder — that is `open_folder`.",
+          "after you produced several files in one folder. Absolute path under the home dir, " +
+          "a mounted volume (/Volumes/…) or a temp / agent worktree folder (hidden / Library / " +
+          "ZibbyOS data paths are refused). Not Finder — that is `open_folder`.",
         inputSchema: {
           path: z.string().describe("Absolute path of the folder."),
           title: z.string().optional().describe("Optional card heading."),

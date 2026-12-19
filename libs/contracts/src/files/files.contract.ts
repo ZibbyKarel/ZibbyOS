@@ -15,8 +15,8 @@ const c = initContract();
 
 /**
  * The chat side panel's folder browser (todo-28). All routes answer loopback callers only and
- * apply the `show_file` path policy (`fileDenial`): home directory only, no hidden / protected /
- * `~/Library` / secret-looking paths. The raw byte routes stay on `/api/files/:fileId`.
+ * apply the `show_file` path policy (`fileDenial`): only the browse roots (home, `/Volumes/<name>`,
+ * temp / worktree folders), no hidden / protected / `Library` / secret-looking paths. The raw byte routes stay on `/api/files/:fileId`.
  */
 export const filesContract = c.router(
   {
@@ -25,7 +25,8 @@ export const filesContract = c.router(
       path: "/folders",
       query: FolderQuerySchema,
       responses: { 200: FolderListingSchema, 403: ErrorSchema, 404: ErrorSchema },
-      summary: "List a folder under the home directory (hidden and denied entries omitted)",
+      summary:
+        "List a folder under a browse root: home, a mounted volume or temp (hidden and denied entries omitted)",
     },
     renameEntry: {
       method: "POST",

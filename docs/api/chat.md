@@ -463,8 +463,11 @@ reject, "fix it") is the operator's click and goes through the normal gated endp
 `ChatFilesService` keeps the files the chat explicitly showed in
 `<dataDir>/chat-files.json` (`fileId` → realpath, `fileId` = first 16 hex of the
 sha256 of the realpath). Only registered ids are served. `register(path)` resolves the
-realpath and refuses it (`fileDenial`) when it is outside the home dir, has any
-dot-segment (`.ssh`, `.env`, `.git`, …), sits in a protected dir (`protectedDirs()` from
+realpath and refuses it (`fileDenial`) when it is outside every **browse root** (the home dir, each mounted
+volume `/Volumes/<name>`, the realpaths of `$TMPDIR`, `/tmp` and the worktree root; `/Volumes`
+itself and a root itself are never entries; `/Volumes/Macintosh HD` is a link to `/` and so
+falls outside), is not normalized (`..`, `//`, trailing `/`), has any
+dot-segment below the root (`.ssh`, `.env`, `.git`, …), sits in a protected dir (`protectedDirs()` from
 `chat-gate.service.ts` with `{ recipes: false }`: the ZibbyOS data dir and the gate-rules /
 policy / approvals dirs; the recipes root stays visible in the operator's file panel),
 or has a secret-looking basename (`*.pem|key|p12|pfx`, `id_*`, `*credential*`, `*secret*`,
@@ -539,14 +542,16 @@ truncated}`; each entry `{name, path (realpath), kind: file|dir, size?, modified
 
 Both write routes use exactly the listing's confinement (`ChatFilesService.checkEntry` /
 `checkFolder`): the realpath of every source and of the destination must pass `fileDenial`
-(so the home dir itself, anything outside it, hidden / protected / `~/Library` / secret paths,
-and links pointing out of home are 403; a missing path 404), and every new path is re-checked.
+(so a browse root itself, anything outside the roots, hidden / protected / `~/Library` / secret paths,
+and links pointing out of the browse roots are 403; a missing path 404), and every new path is re-checked.
 
-The policy is the file registry's, not a new allow-list: the folder's realpath must be the home
-dir itself (the browse root: `parent: null`, Up disabled) or pass `fileDenial` (inside home, no
-dot-segment, not a protected ZibbyOS dir, not `~/Library`, no secret-looking name — so a
+The policy is the file registry's: the folder's realpath must be a browse root itself (home, a
+volume's mount point, temp: `parent: null`, Up disabled, crumbs start at that root) or pass
+`fileDenial` (inside a root, no dot-segment below it, not a protected ZibbyOS dir, not
+`~/Library` — on any other root no `Library` segment at all, since another Mac's disk or a
+backup keeps keychains and cookies there — no secret-looking name — so a
 `tokens/` folder is refused like a `tokens.txt` file). Every entry is realpath-resolved and
-re-checked: hidden names, denied entries and links pointing out of home (or dangling) are simply
+re-checked: hidden names, denied entries and links pointing out of the browse roots (or dangling) are simply
 omitted, never listed. Dirs come first, then files, by name; at most `MAX_FOLDER_ENTRIES` = 2000
 (`truncated`). A refused folder is 403, a missing path or a file passed as a folder 404.
 `openable` = the extension has a real content type on `GET /api/files/:fileId`
