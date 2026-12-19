@@ -111,12 +111,12 @@ export class ActivityLogService {
   ) {}
 
   /**
-   * Stamp, append and announce one activity entry. Fire-and-forget by contract —
+   * Stamp, append and announce one activity entry. Fire-and-forget by contract (resolves to the entry id, `null` when dropped) —
    * call sites `void this.activity.record(...)`; any failure (an unwritable dir, a
    * malformed entry) is swallowed to a warn so the operation that emitted it is
    * never affected.
    */
-  async record(input: ActivityInput, now: Date = new Date()): Promise<void> {
+  async record(input: ActivityInput, now: Date = new Date()): Promise<string | null> {
     try {
       const snap = this.trace.snapshot();
       const entry: ActivityEntry = ActivityEntrySchema.parse({
@@ -137,8 +137,10 @@ export class ActivityLogService {
         "utf8",
       );
       this.events.emit({ kind: entry.kind, at: entry.at, entry });
+      return entry.id;
     } catch (error) {
       this.logger.warn(`activity record dropped (${input.kind}): ${String(error)}`);
+      return null;
     }
   }
 

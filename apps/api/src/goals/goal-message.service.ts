@@ -562,16 +562,18 @@ export class GoalMessageService implements OnModuleInit, ResumableRunner, GoalFa
   }
 
   private report(goal: Goal, instance: string, text: string, action: string): Promise<void> {
-    return this.activity.record({
-      kind: "goal-acted",
-      summary: `${goal.name}: ${text}`.slice(0, 300),
-      refs: {
-        goalId: goal.id,
-        itemId: instance,
-        ...(instance !== "_" ? { projectId: instance } : {}),
-        action,
-      },
-    });
+    return this.activity
+      .record({
+        kind: "goal-acted",
+        summary: `${goal.name}: ${text}`.slice(0, 300),
+        refs: {
+          goalId: goal.id,
+          itemId: instance,
+          ...(instance !== "_" ? { projectId: instance } : {}),
+          action,
+        },
+      })
+      .then(() => undefined);
   }
 
   /** Reject → the draft is dropped (`rejected`, a fact the planner sees). */

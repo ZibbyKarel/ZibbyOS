@@ -89,11 +89,13 @@ export function ActivityLogScreen() {
   const [paused, setPaused] = useState(false);
   const [clearedAt, setClearedAt] = useState(0);
   // Deep links to one entry: `?error=<traceId>` (the failure toast, an `api-error`) or
-  // `?runRef=<id>&itemId=<id>` (a download row's failure label).
+  // `?runRef=<id>&itemId=<id>` (a download row's failure label; restart entries are skipped) or
+  // `?entry=<activityEntryId>` (one exact entry, e.g. a download restart).
   const searchParams = useSearchParams();
   const errorTraceId = searchParams.get("error");
   const targetRunRef = searchParams.get("runRef");
   const targetItemId = searchParams.get("itemId");
+  const targetEntryId = searchParams.get("entry");
   const [openDetailId, setOpenDetailId] = useState<string | null>(null);
 
   const liveEntries = useMemo(() => feed.data ?? [], [feed.data]);
@@ -123,9 +125,16 @@ export function ActivityLogScreen() {
   // `entries` is newest-first, so `find` resolves to the newest match.
   const target = errorTraceId
     ? entries.find((e) => e.kind === "api-error" && e.traceId === errorTraceId)
-    : targetRunRef && targetItemId
-      ? entries.find((e) => e.refs.runRef === targetRunRef && e.refs.itemId === targetItemId)
-      : undefined;
+    : targetEntryId
+      ? entries.find((e) => e.id === targetEntryId)
+      : targetRunRef && targetItemId
+        ? entries.find(
+            (e) =>
+              e.refs.runRef === targetRunRef &&
+              e.refs.itemId === targetItemId &&
+              e.refs.action !== "downloads.restart",
+          )
+        : undefined;
   /** "department · agent · task · kind" — the machine refs of one entry, kind as text. */
   const metaOf = (e: ActivityEntry) =>
     [

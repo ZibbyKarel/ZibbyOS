@@ -50,6 +50,18 @@ describe("ActivityLogService", () => {
     expect(second).not.toHaveProperty("summaryParams");
   });
 
+  it("resolves to the appended entry's id, or null when the entry is dropped", async () => {
+    const now = new Date("2026-06-12T07:00:00.000Z");
+    const id = await service.record({ kind: "task-created", summary: "ok" }, now);
+    const bad = await service.record(
+      { kind: "task-created", summary: "x", summaryKey: "Not Valid" },
+      now,
+    );
+    expect(bad).toBeNull();
+    const [line] = await readLines("2026-06-12");
+    expect(id).toBe(JSON.parse(line as string).id);
+  });
+
   it("drops an entry whose code is not a plain dotted identifier", async () => {
     const now = new Date("2026-06-12T07:00:00.000Z");
     await service.record({ kind: "task-created", summary: "x", summaryKey: "Not Valid" }, now);
@@ -252,6 +264,6 @@ describe("ActivityLogService", () => {
     const file = path.join(dir, "afile");
     await fs.writeFile(file, "x");
     const broken = new ActivityLogService(path.join(file, "nested"), trace, events);
-    await expect(broken.record({ kind: "task-created", summary: "boom" })).resolves.toBeUndefined();
+    await expect(broken.record({ kind: "task-created", summary: "boom" })).resolves.toBeNull();
   });
 });
