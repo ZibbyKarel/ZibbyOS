@@ -52,6 +52,20 @@ export function describeToolStarted(rawName: string, callId: string): ChatToolEv
 /** Built-in tools that spawn a subagent: their call id keys the subagent's log. */
 const SUBAGENT_TOOLS = new Set(["Agent", "Task"]);
 
+/** What a subagent call's input says about it: task label, subagent type and model. */
+function subagentFields(input: unknown): Pick<ChatToolEvent, "summary" | "agent" | "model"> {
+  const rec = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+  const str = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
+  const summary = toolInputSummary(input);
+  const agent = str(rec["subagent_type"]) ?? str(rec["agent"]);
+  const model = str(rec["model"]);
+  return {
+    ...(summary ? { summary } : {}),
+    ...(agent ? { agent } : {}),
+    ...(model ? { model } : {}),
+  };
+}
+
 export interface ChatTurnPipelineDeps {
   conversationId: string;
   turnId: string;
@@ -186,13 +200,12 @@ export class ChatTurnPipeline {
   }
 
   /** A subagent spawn is announced `started` with its call id (= its log's key). */
-  private startSubagent(id: string, name: string, summary: string | undefined): void {
-    const tool: ChatToolEvent = {
-      name,
-      status: "started",
-      callId: id,
-      ...(summary ? { summary } : {}),
-    };
+  private startSubagent(
+    id: string,
+    name: string,
+    fields: Pick<ChatToolEvent, "summary" | "agent" | "model">,
+  ): void {
+    const tool: ChatToolEvent = { name, status: "started", callId: id, ...fields };
     this.subagentCalls.set(id, tool);
     this.pushTool(tool);
   }
@@ -260,6 +273,16 @@ export class ChatTurnPipeline {
       }
       case "tool": {
         const name = event.name.split("__").pop() ?? event.name;
+        // opencode reports a subagent call only once finished: one event, never `started`.
+        if (this.deps.opencode && (name === "subagent" || name === "task")) {
+          this.pushTool({
+            name,
+            status: event.failed ? "error" : "ok",
+            callId: event.id,
+            ...subagentFields(event.input),
+          });
+          break;
+        }
         if (event.failed) {
           this.pushTool({ name, status: "error", callId: event.id });
           break;
@@ -268,7 +291,7 @@ export class ChatTurnPipeline {
         // already delivered create_task's result — that result is the event.
         if (this.deps.opencode && name === "create_task") break;
         if (SUBAGENT_TOOLS.has(event.name)) {
-          this.startSubagent(event.id, event.name, toolInputSummary(event.input));
+          this.startSubagent(event.id, event.name, subagentFields(event.input));
           break;
         }
         // The widget itself is the event (emitted when the handler pushes it).
@@ -304,7 +327,8 @@ export class ChatTurnPipeline {
           this.subagentToolNames.set(toolId, entry.name);
           this.openSubagentSteps.set(toolId, parentCallId);
           // A nested spawn is also listed at the top level, so it can be opened on its own.
-          if (SUBAGENT_TOOLS.has(entry.name)) this.startSubagent(toolId, entry.name, entry.summary);
+          if (SUBAGENT_TOOLS.has(entry.name))
+            this.startSubagent(toolId, entry.name, entry.summary ? { summary: entry.summary } : {});
         }
         this.pushSubagentEntry(parentCallId, entry);
         break;

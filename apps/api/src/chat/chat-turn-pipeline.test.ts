@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatTurnEvent } from "./chat-events.service";
 import { ChatTurnPipeline } from "./chat-turn-pipeline";
-import { parseChatStreamLine } from "./chat-stream-parser";
+import { type ChatStreamEvent, parseChatStreamLine } from "./chat-stream-parser";
 
 const line = (obj: unknown): string => JSON.stringify(obj);
 const delta = (text: string): string =>
@@ -290,5 +290,70 @@ describe("ChatTurnPipeline", () => {
       ]);
       expect(failed.events.at(-1)).toMatchObject({ type: "tool", tool: { status: "error" } });
     });
+  });
+});
+
+describe("ChatTurnPipeline subagent tool events", () => {
+  const feed = (opencode: boolean, event: ChatStreamEvent) => {
+    const events: ChatTurnEvent[] = [];
+    const pipeline = new ChatTurnPipeline({
+      conversationId: "c1",
+      turnId: "t1",
+      emit: (e) => events.push(e),
+      parseLine: () => [event],
+      opencode,
+    });
+    pipeline.feedLine("x");
+    return { events, pipeline };
+  };
+  const input = {
+    agent: "explore",
+    description: "List files",
+    prompt: "…",
+    model: "anthropic/sonnet",
+  };
+  const finished = {
+    name: "subagent",
+    callId: "prt_1",
+    summary: "List files",
+    agent: "explore",
+    model: "anthropic/sonnet",
+  };
+
+  it("opencode subagent call becomes a finished subagent event with description, agent and model", () => {
+    const { events, pipeline } = feed(true, { type: "tool", name: "subagent", id: "prt_1", input });
+    const tool = { ...finished, status: "ok" };
+    expect(pipeline.result().toolEvents).toEqual([tool]);
+    expect(events).toEqual([{ conversationId: "c1", turnId: "t1", type: "tool", tool }]);
+  });
+
+  it("a failed opencode subagent call keeps its description", () => {
+    const { pipeline } = feed(true, {
+      type: "tool",
+      name: "subagent",
+      id: "prt_1",
+      input,
+      failed: true,
+    });
+    expect(pipeline.result().toolEvents).toEqual([{ ...finished, status: "error" }]);
+  });
+
+  it("claude Agent call carries subagent_type and model", () => {
+    const { pipeline } = feed(false, {
+      type: "tool",
+      name: "Agent",
+      id: "t1",
+      input: { description: "research", subagent_type: "Explore", model: "sonnet" },
+    });
+    expect(pipeline.result().toolEvents).toEqual([
+      {
+        name: "Agent",
+        status: "started",
+        callId: "t1",
+        summary: "research",
+        agent: "Explore",
+        model: "sonnet",
+      },
+    ]);
   });
 });
