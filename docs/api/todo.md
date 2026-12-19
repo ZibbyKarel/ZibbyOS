@@ -1,10 +1,27 @@
 # TODO notes (Bridge TODO widget)
 
 The **todo** module backs the Bridge TODO widget: the operator's own quick notes, each
-`{ id, text, createdAt, sourceUrl? }`. `sourceUrl` is server-set (the Slack digest adds the
-operator's own next steps with a link to the message) and never accepted by `POST /api/todo`;
-the widget shows an "Open in Slack" button for it. A note is NOT a roadmap item — it needs no project, and its `text`
+`{ id, text, createdAt, sources? }`. `sources` (max 20) is server-set, never accepted by
+`POST /api/todo`: each is `{ url, author?, channel?, at? }` (Slack link, who wrote, where, when).
+The Slack digest adds the operator's own next steps with such a source; the widget shows one
+"Open in Slack" entry per source (a menu when there are several). A legacy `sourceUrl` on disk is
+read-only: it loads as `sources: [{ url, at: createdAt }]` and is never written back; the API
+never returns it.
+
+A note is NOT a roadmap item — it needs no project, and its `text`
 carries the same `@Name` / `#Name` / `/Name` mention tokens the chat composer writes.
+
+## Merging duplicates
+
+Only sourced adds (`TodoStore.addSourced`, the digest path) are deduped; manual notes
+(`create`) are never merged. A new sourced task joins an open sourced item when the normalized
+text (lowercase, no diacritics, `(do YYYY-MM-DD)` dropped, stopwords out, tokens cut to 5 chars)
+has Jaccard >= 0.6, or the Slack thread is the same (`channel:thread_ts`) and Jaccard >= 0.4. The
+item keeps its id, text and createdAt; the source is appended unless its URL is already there; a
+merge never hits the 200-item cap. Number veto: when both texts hold digit tokens (PR numbers,
+ticket keys, compared untruncated) and the sets differ, they are never the same task. `load()` runs
+the same rule once over existing sourced items; the first write after it folded anything copies the
+original file to `items.json.pre-merge-<ms>` (fail-open).
 
 ## Pieces
 

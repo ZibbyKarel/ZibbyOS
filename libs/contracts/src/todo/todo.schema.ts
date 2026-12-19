@@ -6,6 +6,18 @@ export const TODO_MAX_ITEMS = 200;
 /** Longest note text. */
 export const TODO_TEXT_MAX = 2000;
 
+/** Most origin links one (merged) note keeps. */
+export const TODO_MAX_SOURCES = 20;
+
+/** One place a note came from (e.g. a Slack message); server-set, never in the create body. */
+export const TodoSourceSchema = z.object({
+  url: z.url(),
+  author: z.string().trim().min(1).max(200).optional(),
+  channel: z.string().trim().min(1).max(200).optional(),
+  at: z.iso.datetime().optional(),
+});
+export type TodoSource = z.infer<typeof TodoSourceSchema>;
+
 const TodoTextSchema = z.string().trim().min(1).max(TODO_TEXT_MAX);
 
 /**
@@ -16,8 +28,10 @@ export const TodoItemSchema = z.object({
   id: z.string().min(1),
   text: TodoTextSchema,
   createdAt: z.iso.datetime(),
-  /** Where the note came from (e.g. a Slack message); server-set, never in the create body. */
+  /** Legacy single origin link: read-only, never written (new notes use `sources`). */
   sourceUrl: z.url().optional(),
+  /** Every place this (possibly merged) note came from; server-set. */
+  sources: z.array(TodoSourceSchema).max(TODO_MAX_SOURCES).optional(),
 });
 export type TodoItem = z.infer<typeof TodoItemSchema>;
 

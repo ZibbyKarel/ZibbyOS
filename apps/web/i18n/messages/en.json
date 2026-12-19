@@ -4765,6 +4765,7 @@
         "add": "Add",
         "implementLabel": "Implement “{name}”",
         "openInSlack": "Open in Slack",
+        "openSources": "Source messages ({count})",
         "emptyPaper": "Empty paper.",
         "doneLabel": "Done: “{name}”",
         "deleteLabel": "Delete “{name}”"
