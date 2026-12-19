@@ -297,7 +297,7 @@ partial file). Play (`{ stopped: false }`) lets the held items go on; items paus
   (`destination.ts`): a relative path, ZibbyOS data and secret dirs, the Obsidian vault (mozek) and the root of a connected
   knowledge base (a file dropped there becomes agent memory or config), a folder swapped for a link after the check, and
   "not a folder". Hidden folders, `~/Library` and paths outside home are fine. The file name must stay one path segment and
-  key files (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_*`) are refused. The file panel keeps its home-only `fileDenial`.
+  key files (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_*`) are refused. "Open" / "Show in folder" and the file panel use the browse-root policy (`fileDenial`, mirrored in the desktop's `openPath.ts`): home, `/Volumes/**` and temp / worktree folders work; other destinations get the `path is outside the home directory, mounted volumes and temp/worktree folders` error.
   A folder the OS will not create or write to fails with "the folder cannot be created (EACCES)".
 
 ## Accounts

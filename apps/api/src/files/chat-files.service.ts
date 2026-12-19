@@ -15,6 +15,7 @@ import { protectedDirs } from "../chat/chat-gate.service";
 import { resolveClaudeLocations } from "../inventory/claude-locations";
 import { dataDir } from "../shared/data-dir";
 import { safeJson, writeFileAtomic } from "../shared/file-storage/file-utils";
+import { resolveWorktreeRoot } from "../shared/worktree-root";
 
 export const KEY_FILE_NAME = /\.(pem|key|p12|pfx)$|^id_/;
 const SECRET_WORD = /credential|secret|token/;
@@ -105,12 +106,66 @@ function within(p: string, root: string): boolean {
 }
 
 /**
+ * Where the panel / `show_file` may reach. Every path is a realpath. The browse roots are the
+ * home dir, each mounted volume `/Volumes/<name>`, and a few temp / worktree folders.
+ * Mirrored in apps/desktop/src/openPath.ts — keep the two in step.
+ */
+export interface FileScope {
+  /** realpath of the home dir. */
+  home: string;
+  /** "/Volumes" in production (tests inject a temp dir). Not a root itself. */
+  volumesDir: string;
+  /** Extra roots: the temp dir, `/private/tmp`, the worktree root. */
+  roots: readonly string[];
+}
+
+export const OUTSIDE_ROOTS =
+  "path is outside the home directory, mounted volumes and temp/worktree folders";
+
+/**
+ * Volumes never offered as a browse root: a hidden name (`.timemachine` holds whole-disk snapshots,
+ * the hidden-segment rule only looks below the root) and the macOS system volumes.
+ */
+const SYSTEM_VOLUMES = new Set([
+  "recovery",
+  "preboot",
+  "vm",
+  "update",
+  "xarts",
+  "iscpreboot",
+  "hardware",
+]);
+function refusedVolume(name: string): boolean {
+  return name.startsWith(".") || SYSTEM_VOLUMES.has(name.toLowerCase());
+}
+
+/**
+ * The browse root the canonical path `p` lies in (the longest match wins), or null. A volume's
+ * root is `<volumesDir>/<first segment>`; `volumesDir` itself is never a root. The boot-volume
+ * alias (`/Volumes/Macintosh HD` → `/`) is a symlink: its realpath is `/`, which is in no root.
+ */
+export function browseRootOf(p: string, scope: FileScope): string | null {
+  const candidates = [scope.home, ...scope.roots].filter((r) => within(p, r));
+  const volPrefix = scope.volumesDir.endsWith(path.sep)
+    ? scope.volumesDir
+    : scope.volumesDir + path.sep;
+  if (p.startsWith(volPrefix)) {
+    const first = p.slice(volPrefix.length).split(path.sep)[0];
+    if (first && !refusedVolume(first)) candidates.push(path.join(scope.volumesDir, first));
+  }
+  return candidates.reduce<string | null>(
+    (best, c) => (best === null || c.length > best.length ? c : best),
+    null,
+  );
+}
+
+/**
  * Why the chat may NOT show this file, or null when it may. `realPath` must already be a
  * realpath (symlinks resolved), so a link can't smuggle a secret past the checks.
  */
 export function fileDenial(
   realPath: string,
-  home: string,
+  scope: FileScope,
   protectedRoots: string[],
   /** Skip only the hidden-segment rule (the trusted memory file lives under `~/.claude`). */
   allowHidden = false,
@@ -118,15 +173,24 @@ export function fileDenial(
   allowSecretWord = false,
 ): string | null {
   if (!path.isAbsolute(realPath)) return "path is not absolute";
-  if (realPath === home || !within(realPath, home)) return "path is outside the home directory";
-  if (!allowHidden && realPath.split(path.sep).some((s) => s.startsWith("."))) {
-    return "hidden path";
-  }
+  // Defense in depth: a `..`, `//` or trailing `/` must not be trusted by the prefix compare.
+  if (path.resolve(realPath) !== realPath) return "path is not normalized";
+  const root = browseRootOf(realPath, scope);
+  // A root itself (home, a mount point, temp) is never an entry.
+  if (!root || realPath === root) return OUTSIDE_ROOTS;
+  const below = path.relative(root, realPath).split(path.sep);
+  // Only below the root: the root is chosen by the server (a worktree override may be hidden).
+  if (!allowHidden && below.some((s) => s.startsWith("."))) return "hidden path";
   // protectedDirs() lowercases its paths, and the macOS fs is case-insensitive: compare lowercased.
   const lower = realPath.toLowerCase();
   if (protectedRoots.some((r) => within(lower, r.toLowerCase()))) return "ZibbyOS data path";
-  // ~/Library holds cookies, keychains and app data on macOS.
-  if (within(lower, path.join(home, "Library").toLowerCase())) return "Library path";
+  // ~/Library holds cookies, keychains and app data on macOS; on any other root (another Mac's
+  // disk, a backup) a `Library` folder anywhere below it is the same.
+  if (root === scope.home) {
+    if (within(lower, path.join(scope.home, "Library").toLowerCase())) return "Library path";
+  } else if (below.some((s) => s.toLowerCase() === "library")) {
+    return "Library path";
+  }
   const name = path.basename(lower);
   if (KEY_FILE_NAME.test(name) || (!allowSecretWord && SECRET_WORD.test(name)))
     return "secret-looking file name";
@@ -157,6 +221,24 @@ export class ChatFilesService {
     return os.homedir();
   }
 
+  protected volumesDir(): string {
+    return "/Volumes";
+  }
+
+  /** Extra browse roots besides home and the volumes: temp, `/private/tmp`, the worktree root. */
+  protected extraRoots(): string[] {
+    return [os.tmpdir(), "/private/tmp", resolveWorktreeRoot()];
+  }
+
+  /** The current browse roots (realpaths). Not cached: volumes come and go. */
+  private scope(): FileScope {
+    return {
+      home: realOrSelf(this.homeDir()),
+      volumesDir: realOrSelf(this.volumesDir()),
+      roots: [...new Set(this.extraRoots().map(realOrSelf))],
+    };
+  }
+
   /** The one server-chosen file exempt from the hidden-path rule: `<claudeDir>/CLAUDE.md`. */
   protected trustedMemoryPath(): string {
     return path.join(resolveClaudeLocations().claudeDir, "CLAUDE.md");
@@ -168,7 +250,7 @@ export class ChatFilesService {
   ): Promise<{ ok: true; path: string } | { ok: false; reason: string }> {
     const real = await realpath(p).catch(() => null);
     if (!real) return { ok: false, reason: "file not found" };
-    const denial = fileDenial(real, realOrSelf(this.homeDir()), this.protectedRoots(), allowHidden);
+    const denial = fileDenial(real, this.scope(), this.protectedRoots(), allowHidden);
     if (denial) return { ok: false, reason: denial };
     const st = await stat(real).catch(() => null);
     if (!st?.isFile()) return { ok: false, reason: "not a regular file" };
@@ -220,27 +302,34 @@ export class ChatFilesService {
   }
 
   /**
-   * A folder the panel may browse: its realpath must be the home dir itself (the browse root)
-   * or pass {@link fileDenial} — the same policy as a shown file (so a `tokens/` or `.git` dir is
-   * refused too). `p` omitted = the home dir.
+   * A folder the panel may browse: its realpath must be a browse root itself (home, a mounted
+   * volume, temp) or pass {@link fileDenial} — the same policy as a shown file (so a `tokens/` or
+   * `.git` dir is refused too). `p` omitted = the home dir.
    */
-  async checkFolder(
-    p?: string,
-  ): Promise<
-    { ok: true; path: string; home: string } | { ok: false; reason: string; status: 403 | 404 }
+  async checkFolder(p?: string): Promise<
+    | { ok: true; path: string; root: string; scope: FileScope }
+    | {
+        ok: false;
+        reason: string;
+        status: 403 | 404;
+      }
   > {
-    const home = realOrSelf(this.homeDir());
-    const target = p ?? home;
+    const scope = this.scope();
+    const target = p ?? scope.home;
     if (!path.isAbsolute(target)) return { ok: false, reason: "path is not absolute", status: 403 };
     const real = await realpath(target).catch(() => null);
     if (!real) return { ok: false, reason: "folder not found", status: 404 };
-    if (real !== home) {
-      const denial = fileDenial(real, home, this.protectedRoots());
+    let root = browseRootOf(real, scope);
+    if (real !== root) {
+      const denial = fileDenial(real, scope, this.protectedRoots());
       if (denial) return { ok: false, reason: denial, status: 403 };
+    } else if (this.protectedRoots().some((r) => within(real.toLowerCase(), r.toLowerCase()))) {
+      return { ok: false, reason: "ZibbyOS data path", status: 403 };
     }
     const st = await stat(real).catch(() => null);
     if (!st?.isDirectory()) return { ok: false, reason: "not a folder", status: 404 };
-    return { ok: true, path: real, home };
+    root ??= scope.home; // unreachable: a null root was denied above
+    return { ok: true, path: real, root, scope };
   }
 
   /**
@@ -265,7 +354,7 @@ export class ChatFilesService {
         break;
       }
       const real = await realpath(path.join(dir.path, d.name)).catch(() => null);
-      if (!real || fileDenial(real, dir.home, roots)) continue;
+      if (!real || fileDenial(real, dir.scope, roots)) continue;
       const st = await stat(real).catch(() => null);
       if (!st || !(st.isFile() || st.isDirectory())) continue;
       const isDir = st.isDirectory();
@@ -279,10 +368,10 @@ export class ChatFilesService {
       });
     }
     entries.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "dir" ? -1 : 1));
-    const crumbs = [{ name: path.basename(dir.home), path: dir.home }];
-    if (dir.path !== dir.home) {
-      let at = dir.home;
-      for (const seg of path.relative(dir.home, dir.path).split(path.sep)) {
+    const crumbs = [{ name: path.basename(dir.root), path: dir.root }];
+    if (dir.path !== dir.root) {
+      let at = dir.root;
+      for (const seg of path.relative(dir.root, dir.path).split(path.sep)) {
         at = path.join(at, seg);
         crumbs.push({ name: seg, path: at });
       }
@@ -291,7 +380,7 @@ export class ChatFilesService {
       ok: true,
       listing: {
         path: dir.path,
-        parent: dir.path === dir.home ? null : path.dirname(dir.path),
+        parent: dir.path === dir.root ? null : path.dirname(dir.path),
         crumbs,
         entries,
         truncated,
@@ -301,13 +390,13 @@ export class ChatFilesService {
 
   /**
    * An existing file or folder the operator may touch: its realpath must pass {@link fileDenial}
-   * (so the home dir itself, anything outside it, hidden / protected / secret paths are refused
-   * 403) — the same confinement as {@link listFolder}.
+   * (so a browse root itself, anything outside the roots, hidden / protected / secret paths are
+   * refused 403) — the same confinement as {@link listFolder}.
    */
   private async checkEntry(
     p: string,
-  ): Promise<OpResult<{ path: string; home: string; isDir: boolean }>> {
-    const home = realOrSelf(this.homeDir());
+  ): Promise<OpResult<{ path: string; scope: FileScope; isDir: boolean }>> {
+    const scope = this.scope();
     if (!path.isAbsolute(p)) return { ok: false, reason: "path is not absolute", status: 403 };
     const real = await realpath(p).catch(() => null);
     if (!real) return { ok: false, reason: "not found", status: 404 };
@@ -318,14 +407,14 @@ export class ChatFilesService {
     if (!parent) return { ok: false, reason: "not found", status: 404 };
     const entry = path.join(parent, path.basename(p));
     const roots = this.protectedRoots();
-    const denial = fileDenial(entry, home, roots) ?? fileDenial(real, home, roots);
+    const denial = fileDenial(entry, scope, roots) ?? fileDenial(real, scope, roots);
     if (denial) return { ok: false, reason: denial, status: 403 };
     const st = await stat(real).catch(() => null);
     if (!st || !(st.isFile() || st.isDirectory())) {
       return { ok: false, reason: "not a file or folder", status: 404 };
     }
     const isLink = (await lstat(entry).catch(() => null))?.isSymbolicLink() ?? false;
-    return { ok: true, path: entry, home, isDir: st.isDirectory() && !isLink };
+    return { ok: true, path: entry, scope, isDir: st.isDirectory() && !isLink };
   }
 
   /**
@@ -341,7 +430,7 @@ export class ChatFilesService {
     if (!src.ok) return src;
     const target = path.join(path.dirname(src.path), name);
     if (target !== src.path) {
-      const denial = fileDenial(target, src.home, this.protectedRoots());
+      const denial = fileDenial(target, src.scope, this.protectedRoots());
       if (denial) return { ok: false, reason: `new name not allowed: ${denial}`, status: 403 };
       // A case-only rename "taken" by the entry itself (case-insensitive fs) is fine.
       // Only when the "taken" name really is this same entry (same inode) — on a
@@ -401,7 +490,7 @@ export class ChatFilesService {
       const name = await freeName(dest.path, path.basename(s.path), s.isDir);
       if (!name) return { ok: false, reason: "no free name found", status: 409 };
       const target = path.join(dest.path, name);
-      const denial = fileDenial(target, dest.home, roots);
+      const denial = fileDenial(target, dest.scope, roots);
       if (denial) return { ok: false, reason: `target not allowed: ${denial}`, status: 403 };
       try {
         if (body.mode === "copy") {
