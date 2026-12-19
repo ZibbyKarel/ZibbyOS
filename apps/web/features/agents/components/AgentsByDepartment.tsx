@@ -36,7 +36,13 @@ export function AgentsByDepartment() {
 
   const sections = groupAgentsByDepartment(query.data ?? [], [...departments.list], locale);
   if (sections.length === 0) {
-    return <EmptyState data-testid={AgentsByDepartmentTestId.Empty} title={tr("emptyAgents")} />;
+    return (
+      <EmptyState
+        body={tr("emptyAgentsHint")}
+        data-testid={AgentsByDepartmentTestId.Empty}
+        title={tr("emptyAgents")}
+      />
+    );
   }
 
   return (

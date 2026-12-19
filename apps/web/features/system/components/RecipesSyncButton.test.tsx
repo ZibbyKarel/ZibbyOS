@@ -38,6 +38,7 @@ describe("RecipesSyncButton", () => {
   it.each([
     [{ status: "updated" }, "ok", "Recepty aktualizovány"],
     [{ status: "up-to-date" }, "ok", "Už aktuální"],
+    [{ status: "cloned" }, "ok", "Recepty naklonovány — restartujte ZibbyOS"],
     [{ status: "skipped", reason: "dirty" }, "error", "Nelze synchronizovat: dirty"],
     [{ status: "failed" }, "error", "Nelze synchronizovat: failed"],
   ] as const)("%j toasts %s: %s", async (body, severity, message) => {

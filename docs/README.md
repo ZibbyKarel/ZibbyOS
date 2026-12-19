@@ -92,6 +92,7 @@ my channels and handle what you can."
 
 - [Deployment](./ops/deployment.md) — launchd, backups, log rotation, CI
 - [Environment](./ops/environment.md) — environment variables, data directories, runtime system config
+- [New machine setup](./ops/new-machine-setup.md) — engines, ssh key, recipes clone, vault, optional plugin
 - [Local validation policy](./ops/validation-policy.md) — incremental checks on edit, pre-commit, pre-push, and what's reserved for CI
 - [Self-development runbook](./ops/self-development.md) — ZIBBY as a safe target for its own loop engine
 - [Connecting Slack](./ops/slack-setup.md) — bot token, scopes, channel IDs, wiring up the integration + mandate

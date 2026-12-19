@@ -4127,6 +4127,7 @@
     "emptyHooks": "Zatím žádné hooky.",
     "emptyCommands": "Zatím žádné příkazy.",
     "emptyAgents": "Zatím žádní agenti.",
+    "emptyAgentsHint": "Na novém počítači stáhněte agenty tlačítkem Synchronizovat nahoře.",
     "openAria": "Otevřít {name}",
     "list": {
       "section": "Pracovníci",
@@ -6684,6 +6685,7 @@
     }
   },
   "recipesSync": {
+    "cloned": "Recepty naklonovány — restartujte ZibbyOS",
     "button": "Synchronizovat",
     "updated": "Recepty aktualizovány",
     "upToDate": "Už aktuální",
