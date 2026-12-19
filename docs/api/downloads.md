@@ -74,7 +74,8 @@ and the call fails. Each operator add leaves one approved `download-batch` recor
 
 **State files are claims, not facts.** The batch files and the approvals are plain JSON, and a run agent could try to
 write them. Three layers: the agent sandbox makes `<data>/downloads` and the approvals dir read-only to agents
-(`agentReadOnlyDirs()`, macOS; see `docs/api/runner.md`); at boot every batch is checked again
+(`agentReadOnlyDirs()`, macOS; see `docs/api/runner.md`); at boot and on every reload of a hand edit (see "State
+files") every batch is checked again
 (`DownloadsService.revalidate`): the stored folder must pass the destination policy, an item with `acceptedAt` needs an
 approved `download-batch` approval whose id is the batch's `approvalId` and whose `runId` is the batch, and every item's
 name must survive `sanitizeFileName`, its link must belong to its provider and its `.part` and finished file must lie in
@@ -278,14 +279,22 @@ restart. What an edit does:
 - Delete a batch file: its transfers stop, the parts are deleted, a pending approval is cancelled.
 - Remove an item from `items`: that item stops (same). A batch must keep at least one item; to remove the last one,
   delete the file.
-- Change `state` (e.g. to `paused` or `cancelled`): the item follows.
+- Change `state` (e.g. to `paused` or `cancelled`): the item follows (a running transfer is stopped first).
 - Reorder with `position` (a number): the lower runs first; without it the `acceptedAt` time in ms counts; equal
-  positions keep the array order.
+  positions keep the array order. A change of `position` alone does not interrupt a running transfer.
+- Add files: write a new batch file whose items have `acceptedAt: null` (e.g. a copy of a finished batch with a new
+  id and `state: "proposed"`); it becomes a proposal and an approval is asked for, so it starts once approved. The
+  simpler way is the downloads page or the chat. Duplicate item ids make the file invalid.
 - Broken JSON: a WARN in the log, the last good state is kept, and the file is never overwritten until it is fixed.
-- A write from ZibbyOS never lands over a hand edit: the edited file is reloaded and merged per item, so items you did
-  not touch keep their live state.
-- Every reloaded batch is revalidated like at boot: an item that claims `acceptedAt` needs the batch's own approved
-  approval, and a new hand-made batch becomes a proposal that waits for an approval. Nothing hand-made starts without one.
+- A write from ZibbyOS never lands over a hand edit: the edited file is reloaded and merged 3-way against the content
+  ZibbyOS last wrote, per item and per batch field, so whatever you did not touch keeps its live state. Operator and
+  approval changes (`DownloadsService.mutation`) and reloads never run at the same time.
+- A start is never taken from a hand edit: an item that is new, whose `url`/`providerId` changed, or whose
+  `acceptedAt` went from `null` to a time is stored as `failed` (`start-failed`, "started by hand without an approval"),
+  and so is every accepted item of a new batch file (also one reusing the approval of a deleted batch). Every reloaded
+  batch is revalidated like at boot as well. Nothing hand-made starts without an approval.
+- A batch file restored by hand after it was deleted counts as new: its accepted items are refused; retry is not
+  possible for them, add the links again.
 - Agents cannot write the directory (the sandbox keeps it read-only).
 
 Skip sets `position` to now; clear queue cancels all unfinished items; clear history deletes the files of finished batches.

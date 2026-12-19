@@ -961,6 +961,57 @@ describe("DownloadsService", () => {
       await untilStates(service, id, ["cancelled", "queued", "downloading"]);
     });
 
+    it("a position-only edit keeps a running transfer running", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await receiving(service, id);
+      const ranges = fake.ranges.length;
+      await edit(id, (batch) => ((batch.items[0] as DownloadItem).position = 5));
+      await service.reload();
+      const item = await first(service, id);
+      expect([item.state, item.position]).toEqual(["downloading", 5]);
+      expect(service.activeCount()).toBe(1);
+      expect(fake.ranges.length).toBe(ranges);
+    });
+
+    it("editing one item does not revert another item's live state", async () => {
+      const { service } = await boot(1);
+      const id = await startAll(service, [
+        fake.add("a", { transfer: "hold" }),
+        fake.add("b", { transfer: "hold" }),
+      ]);
+      await untilStates(service, id, ["downloading", "queued"]);
+      const ranges = fake.ranges.length;
+      await edit(id, (batch) => ((batch.items[1] as DownloadItem).state = "paused"));
+      await service.reload();
+      expect(await states(service, id)).toEqual(["downloading", "paused"]);
+      expect(fake.ranges.length).toBe(ranges);
+      expect(service.activeCount()).toBe(1);
+    });
+
+    it("an item added by hand to an approved batch never starts", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await untilStates(service, id, ["downloading"]);
+      const evil = fake.add("evil");
+      await edit(id, (batch) => {
+        const copy = structuredClone(batch.items[0] as DownloadItem);
+        Object.assign(copy, {
+          id: "2",
+          url: evil,
+          state: "queued",
+          receivedBytes: 0,
+          partPath: null,
+        });
+        batch.items.push(copy);
+      });
+      await service.reload();
+      await settle();
+      const added = (await service.get(id)).items[1] as DownloadItem;
+      expect([added.state, added.acceptedAt]).toEqual(["failed", null]);
+      expect((await states(service, id))[0]).toBe("downloading");
+    });
+
     it("a hand-made batch that claims a start without an approval never starts", async () => {
       const { service } = await boot();
       const id = await startAll(service, [fake.add("a")]);
@@ -988,7 +1039,8 @@ describe("DownloadsService", () => {
       ]);
       await untilStates(service, id, ["downloading", "queued"]);
       const skipped = await service.skipItem(id, "1");
-      expect(skipped.position).toBeGreaterThan(0);
+      const other = (await service.get(id)).items[1] as DownloadItem;
+      expect(skipped.position).toBeGreaterThan(Date.parse(other.acceptedAt ?? ""));
       await untilStates(service, id, ["queued", "downloading"]);
       await expect(service.skipItem(id, "1")).resolves.toMatchObject({ state: "queued" });
     });

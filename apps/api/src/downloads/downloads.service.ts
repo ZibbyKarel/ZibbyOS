@@ -1,4 +1,5 @@
 import { type FSWatcher, mkdirSync, watch } from "node:fs";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { homedir } from "node:os";
 import * as path from "node:path";
 import {
@@ -189,6 +190,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private reloadTimer: NodeJS.Timeout | undefined;
   /** Batches whose first write is on its way ({@link createBatch}); a reload leaves them alone. */
   private readonly creating = new Set<string>();
+  /** Changes running now ({@link mutation}); a reload waits until none is. */
+  private inflight = 0;
+  private readonly idle: (() => void)[] = [];
+  private reloadActive = false;
+  private readonly inMutation = new AsyncLocalStorage<true>();
   /** The reload running now (reloads run one after another). */
   private reloading: Promise<void> = Promise.resolve();
 
@@ -284,16 +290,17 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    */
   async setStopped(stopped: boolean): Promise<DownloadControl> {
     this.assertOwner();
-    await this.synced();
-    await this.store.writeControl({ stopped });
-    this.stopped = stopped;
-    if (stopped) {
-      this.requeueActive();
-      // The time stopped is the operator's, not the provider's: it does not count toward maxWaitMs.
-      this.waitingSince.clear();
-    }
-    this.pump();
-    return { stopped };
+    return this.mutation(async () => {
+      await this.store.writeControl({ stopped });
+      this.stopped = stopped;
+      if (stopped) {
+        this.requeueActive();
+        // The time stopped is the operator's, not the provider's: it does not count toward maxWaitMs.
+        this.waitingSince.clear();
+      }
+      this.pump();
+      return { stopped };
+    });
   }
 
   // --- the files are the source of truth ---
@@ -321,14 +328,35 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.reloadTimer.unref();
   }
 
-  /** A reload a file event asked for runs now; then waits for the running one. */
+  /**
+   * A reload a file event asked for runs now; then waits for the running one. Inside a mutation
+   * (also a nested one, e.g. an approval handler called back from it) it returns at once: the
+   * reload waits for the mutation, so waiting here would deadlock.
+   */
   private async synced(): Promise<void> {
+    if (this.inMutation.getStore()) return;
     if (this.reloadTimer) {
       clearTimeout(this.reloadTimer);
       this.reloadTimer = undefined;
       void this.reload();
     }
     await this.reloading;
+  }
+
+  /**
+   * Run an operator/approval change exclusive of a reload: a reload never merges a hand edit into
+   * an item a change is working on (both would write the same objects).
+   */
+  private async mutation<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.inMutation.getStore()) return fn();
+    do await this.synced();
+    while (this.reloadActive);
+    this.inflight++;
+    try {
+      return await this.inMutation.run(true, fn);
+    } finally {
+      if (--this.inflight === 0) for (const wake of this.idle.splice(0)) wake();
+    }
   }
 
   /**
@@ -347,7 +375,17 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   }
 
   private async reloadNow(): Promise<void> {
+    while (this.inflight > 0) await new Promise<void>((wake) => this.idle.push(wake));
     if (!this.running) return;
+    this.reloadActive = true;
+    try {
+      await this.reloadFiles();
+    } finally {
+      this.reloadActive = false;
+    }
+  }
+
+  private async reloadFiles(): Promise<void> {
     // Only batches live before the directory was read can be missing from it by hand.
     const before = new Set(this.batches.keys());
     const files = await this.store.readFiles();
@@ -395,6 +433,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    * in it starts without an approval: proposed items get one asked for.
    */
   private async adoptNew(batch: DownloadBatch): Promise<void> {
+    // A start is never written by hand, also not with the approval of a batch that once had this id.
+    for (const item of batch.items) if (item.acceptedAt !== null) this.refuseHandStart(item);
     await this.revalidate(batch);
     for (const item of batch.items) await this.recover(item);
     this.batches.set(batch.id, batch);
@@ -407,16 +447,30 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   /**
    * A hand edit of a live batch, merged in place (running attempts hold the batch and item
-   * objects). Per item against the last known content: an item the edit did not touch stays the
-   * live one; a touched item takes the file's version (its attempt is stopped first); an item
-   * removed from the file is cancelled. The whole batch is revalidated like a file read at boot.
+   * objects), 3-way against the last known content. Batch fields: the file's value where the edit
+   * changed it, else the live one. Items: one the edit did not touch stays the live one; one whose
+   * edit is only `position` keeps running with the new position; any other touched item takes the
+   * file's version (its attempt is stopped first); an item removed from the file is cancelled.
+   * A start (`acceptedAt`) is never taken from the edit: an item added by hand, or whose link or
+   * acceptance changed, is refused. The whole batch is revalidated like a file read at boot.
    */
   private async merge(
     live: DownloadBatch,
     edited: DownloadBatch,
     base: DownloadBatch | undefined,
   ): Promise<void> {
+    const baseItems = new Map(base?.items.map((i) => [i.id, i]));
     const before = new Map(base?.items.map((i) => [i.id, canonical(i)]));
+    for (const item of edited.items) {
+      const was = baseItems.get(item.id);
+      const handStart =
+        item.acceptedAt !== null &&
+        (was === undefined ||
+          was.acceptedAt === null ||
+          was.url !== item.url ||
+          was.providerId !== item.providerId);
+      if (handStart) this.refuseHandStart(item);
+    }
     const asRead = new Map(edited.items.map((i) => [i.id, canonical(i)]));
     await this.revalidate(edited);
     const liveItems = new Map(live.items.map((i) => [i.id, i]));
@@ -424,9 +478,19 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     for (const item of edited.items) {
       const current = liveItems.get(item.id);
       liveItems.delete(item.id);
-      const untouched =
-        before.get(item.id) === asRead.get(item.id) && canonical(item) === asRead.get(item.id);
-      if (current && untouched) {
+      const keptByRevalidate = canonical(item) === asRead.get(item.id);
+      if (current && keptByRevalidate && before.get(item.id) === asRead.get(item.id)) {
+        items.push(current);
+        continue;
+      }
+      const was = baseItems.get(item.id);
+      if (
+        current &&
+        was &&
+        keptByRevalidate &&
+        canonical({ ...was, position: item.position }) === asRead.get(item.id)
+      ) {
+        this.set(current, { position: item.position });
         items.push(current);
         continue;
       }
@@ -439,19 +503,47 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
           Object.assign(item, { partPath: null, receivedBytes: 0 });
         replaceContent(current, item);
         this.waitingSince.delete(current);
+        if (current.state === "cancelled" || current.state === "failed")
+          await this.dropPart(current);
       }
       const target = current ?? item;
       await this.recover(target);
       items.push(target);
     }
     for (const removed of liveItems.values()) await this.halt(removed, "cancelled");
-    replaceContent(live, { ...edited, items });
+    const fields: Record<string, unknown> = { items };
+    const keys = new Set([...Object.keys(live), ...Object.keys(edited)]);
+    for (const key of keys) {
+      if (key === "items") continue;
+      const fromFile = (edited as Record<string, unknown>)[key];
+      const fromBase = (base as Record<string, unknown> | undefined)?.[key];
+      const value =
+        base === undefined || canonical(fromFile) !== canonical(fromBase)
+          ? fromFile
+          : (live as Record<string, unknown>)[key];
+      if (value !== undefined) fields[key] = value;
+    }
+    replaceContent(live, fields as DownloadBatch);
+  }
+
+  /** An item that claims a start nobody approved: kept as `failed`, never queued. */
+  private refuseHandStart(item: DownloadItem): void {
+    this.logger.warn(`Download item ${item.id}: a start written by hand is refused`);
+    const keep = FINISHED.has(item.state) && item.state !== "done";
+    this.set(item, {
+      state: keep ? item.state : "failed",
+      acceptedAt: null,
+      wait: null,
+      bytesPerSec: null,
+      error: { reason: "start-failed", message: "started by hand without an approval" },
+      finishedAt: item.finishedAt ?? iso(Date.now()),
+    });
   }
 
   // --- reads ---
 
   async list(): Promise<DownloadBatch[]> {
-    if (this.running) await this.synced();
+    if (this.running && !this.inMutation.getStore()) await this.reloading;
     const all = this.running ? [...this.batches.values()] : await this.store.readAll();
     return structuredClone(all).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
@@ -462,7 +554,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    * this, so it must not clone all of it.
    */
   async listRecent(finished: number = DEFAULT_FINISHED_BATCHES): Promise<DownloadBatch[]> {
-    if (this.running) await this.synced();
+    if (this.running && !this.inMutation.getStore()) await this.reloading;
     const all = this.running ? [...this.batches.values()] : await this.store.readAll();
     const open = (b: DownloadBatch) => b.items.some((i) => !FINISHED.has(i.state));
     const byNewest = (a: DownloadBatch, b: DownloadBatch) => b.createdAt.localeCompare(a.createdAt);
@@ -685,10 +777,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   /** Throws when {@link start} would refuse the operator's choices. Changes nothing. */
   async checkStart(id: string, input: DownloadSelection): Promise<void> {
-    await this.synced();
-    const batch = this.owned(id);
-    this.pick(batch, input);
-    await this.folder(input.destination ?? batch.destination);
+    return this.mutation(async () => {
+      const batch = this.owned(id);
+      this.pick(batch, input);
+      await this.folder(input.destination ?? batch.destination);
+    });
   }
 
   /**
@@ -696,29 +789,30 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    * the others are cancelled. Reserved for `DownloadApprovalService`; it has no route and no tool.
    */
   async start(id: string, input: DownloadSelection): Promise<DownloadBatch> {
-    await this.synced();
-    const batch = this.owned(id);
-    this.pick(batch, input);
-    const destination = await this.folder(input.destination ?? batch.destination);
-    await prepareFolder(destination, this.options.home, await this.deniedRoots()).catch(
-      rethrowInvalid,
-    );
-    // Another call may have changed the batch while the folder was checked.
-    const items = this.pick(batch, input);
-    const now = iso(Date.now());
-    batch.destination = destination;
-    batch.startedAt = now;
-    batch.expiresAt = null;
-    for (const item of batch.items) {
-      if (items.includes(item)) {
-        item.acceptedAt = now;
-        this.enqueue(item);
-      } else if (item.state === "proposed") {
-        const error = { reason: "not-selected" as const, message: "not selected" };
-        this.set(item, { state: "cancelled", error, finishedAt: now });
+    return this.mutation(async () => {
+      const batch = this.owned(id);
+      this.pick(batch, input);
+      const destination = await this.folder(input.destination ?? batch.destination);
+      await prepareFolder(destination, this.options.home, await this.deniedRoots()).catch(
+        rethrowInvalid,
+      );
+      // Another call may have changed the batch while the folder was checked.
+      const items = this.pick(batch, input);
+      const now = iso(Date.now());
+      batch.destination = destination;
+      batch.startedAt = now;
+      batch.expiresAt = null;
+      for (const item of batch.items) {
+        if (items.includes(item)) {
+          item.acceptedAt = now;
+          this.enqueue(item);
+        } else if (item.state === "proposed") {
+          const error = { reason: "not-selected" as const, message: "not selected" };
+          this.set(item, { state: "cancelled", error, finishedAt: now });
+        }
       }
-    }
-    return this.commit(batch);
+      return this.commit(batch);
+    });
   }
 
   private pick(batch: DownloadBatch, { selectedItemIds }: DownloadSelection): DownloadItem[] {
@@ -770,12 +864,13 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   /** Cancel everything unfinished; `error` says why when it was not the operator's own cancel. */
   async cancelBatch(id: string, error: DownloadItem["error"] = null): Promise<DownloadBatch> {
-    await this.synced();
-    const batch = this.owned(id);
-    const open = batch.items.filter((i) => !FINISHED.has(i.state));
-    if (open.length === 0) throw new DownloadConflictError("Nothing left to cancel");
-    await Promise.all(open.map((item) => this.halt(item, "cancelled", error)));
-    return this.commit(batch);
+    return this.mutation(async () => {
+      const batch = this.owned(id);
+      const open = batch.items.filter((i) => !FINISHED.has(i.state));
+      if (open.length === 0) throw new DownloadConflictError("Nothing left to cancel");
+      await Promise.all(open.map((item) => this.halt(item, "cancelled", error)));
+      return this.commit(batch);
+    });
   }
 
   async pauseItem(id: string, itemId: string): Promise<DownloadItem> {
@@ -818,31 +913,33 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   /** Cancel every unfinished item of every batch (they stay as history); returns how many. */
   async clearQueue(): Promise<number> {
-    await this.synced();
-    this.assertOwner();
-    let count = 0;
-    for (const batch of [...this.batches.values()]) {
-      const open = batch.items.filter((i) => !FINISHED.has(i.state)).length;
-      if (open === 0) continue;
-      await this.cancelBatch(batch.id);
-      count += open;
-    }
-    return count;
+    return this.mutation(async () => {
+      this.assertOwner();
+      let count = 0;
+      for (const batch of [...this.batches.values()]) {
+        const open = batch.items.filter((i) => !FINISHED.has(i.state)).length;
+        if (open === 0) continue;
+        await this.cancelBatch(batch.id);
+        count += open;
+      }
+      return count;
+    });
   }
 
   /** Delete the file of every batch with nothing unfinished; returns how many. */
   async clearHistory(): Promise<number> {
-    await this.synced();
-    this.assertOwner();
-    const finished = [...this.batches.values()].filter((b) =>
-      b.items.every((i) => FINISHED.has(i.state)),
-    );
-    for (const batch of finished) {
-      this.batches.delete(batch.id);
-      await this.store.remove(batch.id);
-      this.events.changed(batch.id);
-    }
-    return finished.length;
+    return this.mutation(async () => {
+      this.assertOwner();
+      const finished = [...this.batches.values()].filter((b) =>
+        b.items.every((i) => FINISHED.has(i.state)),
+      );
+      for (const batch of finished) {
+        this.batches.delete(batch.id);
+        await this.store.remove(batch.id);
+        this.events.changed(batch.id);
+      }
+      return finished.length;
+    });
   }
 
   private async changeItem(
@@ -851,14 +948,15 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     allowed: ReadonlySet<DownloadItemState> | ((item: DownloadItem) => boolean),
     change: (item: DownloadItem) => Promise<void> | void,
   ): Promise<DownloadItem> {
-    await this.synced();
-    const batch = this.owned(id);
-    const item = this.itemOf(batch, itemId);
-    if (!(typeof allowed === "function" ? allowed(item) : allowed.has(item.state)))
-      throw new DownloadConflictError(`Not possible while the item is "${item.state}"`);
-    await change(item);
-    await this.commit(batch);
-    return structuredClone(item);
+    return this.mutation(async () => {
+      const batch = this.owned(id);
+      const item = this.itemOf(batch, itemId);
+      if (!(typeof allowed === "function" ? allowed(item) : allowed.has(item.state)))
+        throw new DownloadConflictError(`Not possible while the item is "${item.state}"`);
+      await change(item);
+      await this.commit(batch);
+      return structuredClone(item);
+    });
   }
 
   // --- item state ---

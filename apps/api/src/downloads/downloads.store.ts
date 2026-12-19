@@ -33,6 +33,8 @@ export class DownloadsStore {
   private readonly logger = new Logger(DownloadsStore.name);
   /** Batch id -> the raw content last written or adopted. */
   private readonly contents = new Map<string, string>();
+  /** Batch id -> the broken content already warned about (one warning per broken edit). */
+  private readonly broken = new Map<string, string>();
 
   constructor(@Inject(DOWNLOADS_STATE_DIR) private readonly dir: string) {}
 
@@ -58,14 +60,23 @@ export class DownloadsStore {
     await Promise.all(
       files.map(async (file) => {
         const id = file.slice(0, -5);
-        const raw = await fs.readFile(path.join(this.dir, file), "utf8").catch(() => null);
-        if (raw === null) return; // deleted between readdir and read
-        const parsed = DownloadBatchSchema.safeParse(safeJson(raw));
-        if (parsed.success && parsed.data.id === id) {
-          out.set(id, { batch: parsed.data, raw, changed: raw !== this.contents.get(id) });
+        const full = path.join(this.dir, file);
+        // In the file's lock: a write cannot land between the read and the comparison.
+        const read = await withPathLock(full, async () => {
+          const raw = await fs.readFile(full, "utf8").catch(() => null);
+          return raw === null ? null : { raw, changed: raw !== this.contents.get(id) };
+        });
+        if (read === null) return; // deleted between readdir and read
+        const parsed = DownloadBatchSchema.safeParse(safeJson(read.raw));
+        const ids = parsed.success ? parsed.data.items.map((i) => i.id) : [];
+        if (parsed.success && parsed.data.id === id && new Set(ids).size === ids.length) {
+          this.broken.delete(id);
+          out.set(id, { batch: parsed.data, ...read });
           return;
         }
-        this.logger.warn(`Skipping invalid download batch file ${file}`);
+        if (this.broken.get(id) !== read.raw)
+          this.logger.warn(`Skipping invalid download batch file ${file}`);
+        this.broken.set(id, read.raw);
         out.set(id, "invalid");
       }),
     );
@@ -73,12 +84,14 @@ export class DownloadsStore {
   }
 
   /**
-   * Make `raw` the known content of a batch. Runs in the file's lock, so a write queued before it
-   * still compares against the previous content (and skips over a hand edit).
+   * Make `raw` the known content of a batch, if the file still holds it (else the next reload
+   * takes the newer content in). Runs in the file's lock, so a write queued before it still
+   * compares against the previous content (and skips over a hand edit).
    */
   async adopt(id: string, raw: string): Promise<void> {
-    await withPathLock(path.join(this.dir, `${id}.json`), async () => {
-      this.contents.set(id, raw);
+    const file = path.join(this.dir, `${id}.json`);
+    await withPathLock(file, async () => {
+      if ((await fs.readFile(file, "utf8").catch(() => null)) === raw) this.contents.set(id, raw);
     });
   }
 
