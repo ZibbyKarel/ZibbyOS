@@ -89,12 +89,12 @@ export function ZibbyModeControl({ variant = "section" }: ZibbyModeControlProps)
   const { data: sessions = [] } = useChatSessionsQuery();
   const { data: approvals = [] } = useApprovalsQuery();
   const modeOrb: ZibbyOrbState = live.phase === "closed" ? PILL_ORB[key] : live.orbState;
-  const { orb: orbState, labelKey } = deriveTopbarOrbState({
+  const orbState = deriveTopbarOrbState({
     sessions,
     waitingOnOperator: approvals.length > 0,
     modeOrb,
   });
-  const pillLabel = t(`pill_${labelKey ?? key}`);
+  const pillLabel = t(`pill_${key}`);
   const statusAria = t("statusButtonAria", { status: pillLabel });
 
   return (

@@ -19,18 +19,18 @@ export const pillTone = (key: ZibbyPillKey): ZibbyStatus => (key === "paused" ? 
 export const PILL_ORB: Record<ZibbyPillKey, ZibbyOrbState> = { paused: "sleep", on: "speak" };
 
 /**
- * One orb + label for the topbar across all chats: waiting on the operator beats working beats the mode.
+ * One orb for the topbar across all chats: waiting on the operator beats working beats the mode.
+ * The label never follows it: it shows only the pause state (Ve službě / Spí).
  * Only `running` counts as working (a session's `waiting` means unread, not blocked).
  */
 export function deriveTopbarOrbState(input: {
   sessions: readonly { status: string }[];
   waitingOnOperator: boolean;
   modeOrb: ZibbyOrbState;
-}): { orb: ZibbyOrbState; labelKey: "waiting" | "working" | null } {
-  if (input.waitingOnOperator) return { orb: "needs", labelKey: "waiting" };
-  if (input.sessions.some((s) => s.status === "running"))
-    return { orb: "work", labelKey: "working" };
-  return { orb: input.modeOrb, labelKey: null };
+}): ZibbyOrbState {
+  if (input.waitingOnOperator) return "needs";
+  if (input.sessions.some((s) => s.status === "running")) return "work";
+  return input.modeOrb;
 }
 
 export const EMPTY_AUTOMATION: AutonomyAutomation = {

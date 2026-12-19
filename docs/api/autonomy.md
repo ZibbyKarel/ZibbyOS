@@ -19,14 +19,14 @@ so renaming it would invert its meaning.
 
 - **Table** (`automation`: `companies` / `teams` / `projects`) is the only source of levels: it says
   up to which level a capability may run at that place.
-- **The switch** (header, `Ve službě` / `Mimo službu`) is the `paused` flag: `Mimo službu` = paused.
+- **The switch** (header, `Ve službě` / `Spí`) is the `paused` flag: `Spí` = paused.
   While **paused** nothing new starts and nothing is sent (the cells stay stored and apply again on
   resume). Pending approvals and unfinished work wait. Resuming, and raising any cell (manual <
   semi < auto), needs the operator token. Pausing and lowering never do, so the operator chat
   (`autopilot_off`) can pause. ZIBBY itself keeps running; only its autonomy is paused.
 
 Code: `apps/api/src/autonomy/`. Contract: `libs/contracts/src/autonomy/`.
-Web: the header's Zibby pill shows `Ve službě` / `Mimo službu` and opens a menu with the on/off switch (it sets `paused` only;
+Web: the header's Zibby pill shows `Ve službě` / `Spí` and opens a menu with the on/off switch (it sets `paused` only;
 switching on needs the operator token). The page at
 `/governance/autonomy` (tab „Úrovně autonomie“) is a company › team › project tree on the left
 (search, a badge with each node's own override count) and the selected node's settings on the

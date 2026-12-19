@@ -2,10 +2,10 @@
 
 import {
   Button,
+  OptionToggle,
   Row,
   Stack,
   TextInputField,
-  ToggleField,
   Typography,
   ZibbyOrb,
   ZibbyStatusLink,
@@ -24,7 +24,6 @@ export enum ZibbyModePanelTestId {
   Levels = "zibby-mode-panel-levels",
   TokenInput = "zibby-mode-panel-token-input",
   TokenSave = "zibby-mode-panel-token-save",
-  Duty = "zibby-mode-panel-duty",
   ResumeError = "zibby-mode-panel-resume-error",
 }
 
@@ -76,14 +75,23 @@ export function ZibbyModePanel({
       title={t(`pill_${key}`)}
     >
       <Stack gap="25">
-        <ToggleField
-          checked={!paused}
-          data-testid={ZibbyModePanelTestId.Duty}
-          disabled={resumePending}
-          label={t("onDutyToggle")}
-          labelCase="normal"
-          onChange={(on) => (on ? onResume() : onPause())}
-        />
+        <Row justify="center">
+          <OptionToggle
+            ariaLabel={t("dutySwitchLabel")}
+            intent="primary"
+            onChange={(id) => {
+              if (resumePending || (id === "on") === !paused) return;
+              if (id === "on") onResume();
+              else onPause();
+            }}
+            options={[
+              { id: "asleep", label: t("dutyAsleep") },
+              { id: "on", label: t("dutyOn") },
+            ]}
+            size="lg"
+            value={paused ? "asleep" : "on"}
+          />
+        </Row>
         {resumeError && resumeError !== "token" ? (
           <Typography
             data-testid={ZibbyModePanelTestId.ResumeError}

@@ -63,15 +63,12 @@ describe("deriveTopbarOrbState", () => {
   const running = [{ status: "running" }];
   const idle = [{ status: "waiting" }, { status: "done" }];
   it.each([
-    [running, true, "needs", "waiting"],
-    [idle, true, "needs", "waiting"],
-    [running, false, "work", "working"],
-    [idle, false, "think", null],
-    [[], false, "think", null],
-  ] as const)("sessions %j waiting=%s -> %s", (sessions, waitingOnOperator, orb, labelKey) => {
-    expect(deriveTopbarOrbState({ sessions, waitingOnOperator, modeOrb: "think" })).toEqual({
-      orb,
-      labelKey,
-    });
+    [running, true, "needs"],
+    [idle, true, "needs"],
+    [running, false, "work"],
+    [idle, false, "think"],
+    [[], false, "think"],
+  ] as const)("sessions %j waiting=%s -> %s", (sessions, waitingOnOperator, orb) => {
+    expect(deriveTopbarOrbState({ sessions, waitingOnOperator, modeOrb: "think" })).toBe(orb);
   });
 });
