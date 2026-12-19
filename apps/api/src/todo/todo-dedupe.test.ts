@@ -47,3 +47,35 @@ describe("todo-dedupe", () => {
     ).toBe(false);
   });
 });
+
+describe("todo-dedupe hardening", () => {
+  const same = ["https://t.slack.com/archives/C9/p1797236739331219"];
+  it("strips every (do date) occurrence", () => {
+    expect(todoTokens("x (do 2026-12-20) (do 2026-12-21)")).toEqual(todoTokens("x"));
+  });
+  it("number veto", () => {
+    expect(
+      isSameTask({ text: "code review PR 12", urls: [] }, { text: "code review PR 13", urls: [] }),
+    ).toBe(false);
+    expect(
+      isSameTask({ text: "review PR 12", urls: same }, { text: "review PR 13", urls: same }),
+    ).toBe(false);
+    expect(
+      isSameTask(
+        { text: "opravit CZ3TDR1-852", urls: [] },
+        { text: "opravit CZ3TDR1-856", urls: [] },
+      ),
+    ).toBe(false);
+    expect(
+      isSameTask(
+        { text: "code review PR 12", urls: [] },
+        { text: "code review PR 12 dnes", urls: [] },
+      ),
+    ).toBe(true);
+  });
+  it("thread key ignores query order", () => {
+    expect(
+      slackThreadKey("https://t.slack.com/archives/C9/p1?cid=C9&thread_ts=1797236739.331219"),
+    ).toBe("C9:1797236739.331219");
+  });
+});

@@ -8,6 +8,7 @@ import {
   type TodoItem,
   TodoItemSchema,
   type TodoSource,
+  TodoSourceSchema,
 } from "@zibby/contracts";
 import { ensureDir, safeJson, withPathLock, writeFileAtomic } from "../shared/file-storage";
 
@@ -57,6 +58,8 @@ function normalize(raw: TodoItem[]): TodoItem[] {
   return out;
 }
 
+type Loaded = { items: TodoItem[]; damaged: boolean; unreadable: boolean; folded: boolean };
+
 /**
  * The operator's TODO notes (`data/todo/items.json`) — one small file, re-read on every
  * operation (the file is the source of truth), written atomically, and every
@@ -74,21 +77,27 @@ export class TodoStore {
    * is unparseable (`unreadable`) or holds any invalid record, so a write never silently
    * discards what it could not read.
    */
-  private async load(): Promise<{ items: TodoItem[]; damaged: boolean; unreadable: boolean }> {
+  private async load(): Promise<Loaded> {
     let raw: string;
     try {
       raw = await readFile(this.file, "utf8");
     } catch {
-      return { items: [], damaged: false, unreadable: false };
+      return { items: [], damaged: false, unreadable: false, folded: false };
     }
     const json = safeJson(raw);
-    if (!Array.isArray(json)) return { items: [], damaged: true, unreadable: true };
+    if (!Array.isArray(json)) return { items: [], damaged: true, unreadable: true, folded: false };
     const items: TodoItem[] = [];
     for (const entry of json) {
       const parsed = TodoItemSchema.safeParse(entry);
       if (parsed.success) items.push(parsed.data);
     }
-    return { items: normalize(items), damaged: items.length !== json.length, unreadable: false };
+    const merged = normalize(items);
+    return {
+      items: merged,
+      damaged: items.length !== json.length,
+      unreadable: false,
+      folded: merged.length !== items.length,
+    };
   }
 
   /** Keep a copy of a damaged file beside it before a write replaces it. */
@@ -103,6 +112,19 @@ export class TodoStore {
     }
   }
 
+  /** Before a write replaces the file: keep the damaged original, or the pre-merge original when duplicates were folded. */
+  private async preserve(l: Loaded): Promise<void> {
+    if (l.damaged) return this.setAside(l.unreadable);
+    if (!l.folded) return;
+    const backup = `${this.file}.pre-merge-${Date.now()}`;
+    try {
+      await copyFile(this.file, backup);
+      this.logger.warn(`TODO duplicates were merged; preserved the original as ${backup}`);
+    } catch (error) {
+      this.logger.warn(`Could not back up TODO file before merge: ${String(error)}`);
+    }
+  }
+
   private async save(items: TodoItem[]): Promise<void> {
     await ensureDir(path.dirname(this.file));
     await writeFileAtomic(this.file, `${JSON.stringify(items, null, 2)}\n`);
@@ -114,15 +136,10 @@ export class TodoStore {
     return [...items].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
-  private async append(
-    items: TodoItem[],
-    damaged: boolean,
-    unreadable: boolean,
-    item: TodoItem,
-  ): Promise<void> {
-    if (items.length >= TODO_MAX_ITEMS) throw new TodoFullError();
-    if (damaged) await this.setAside(unreadable);
-    await this.save([...items, item]);
+  private async append(l: Loaded, item: TodoItem): Promise<void> {
+    if (l.items.length >= TODO_MAX_ITEMS) throw new TodoFullError();
+    await this.preserve(l);
+    await this.save([...l.items, item]);
   }
 
   private newItem(text: string): TodoItem {
@@ -136,9 +153,8 @@ export class TodoStore {
   /** Append a manual note (text already trimmed by the contract); never deduped. Throws {@link TodoFullError} at the cap. */
   async create(text: string): Promise<TodoItem> {
     return withPathLock(this.file, async () => {
-      const { items, damaged, unreadable } = await this.load();
       const item = this.newItem(text);
-      await this.append(items, damaged, unreadable, item);
+      await this.append(await this.load(), item);
       return item;
     });
   }
@@ -147,9 +163,14 @@ export class TodoStore {
    * Add a note that came from a source; when the same task is already tracked the source
    * is attached to it instead (even on a full list).
    */
-  async addSourced(text: string, source: TodoSource): Promise<{ item: TodoItem; merged: boolean }> {
+  async addSourced(text: string, raw: TodoSource): Promise<{ item: TodoItem; merged: boolean }> {
+    // A bad optional field must not make the item unreadable (list() drops invalid records).
+    const valid = TodoSourceSchema.safeParse(raw);
+    const source = valid.success ? valid.data : TodoSourceSchema.safeParse({ url: raw.url }).data;
+    if (!source) return { item: await this.create(text), merged: false };
     return withPathLock(this.file, async () => {
-      const { items, damaged, unreadable } = await this.load();
+      const l = await this.load();
+      const { items } = l;
       const at = items.findIndex(
         (i) =>
           i.sources && isSameTask({ text: i.text, urls: urlsOf(i) }, { text, urls: [source.url] }),
@@ -157,12 +178,12 @@ export class TodoStore {
       const hit = items[at];
       if (hit) {
         const item = withSources(hit, [source]);
-        if (damaged) await this.setAside(unreadable);
+        await this.preserve(l);
         await this.save(items.map((i, n) => (n === at ? item : i)));
         return { item, merged: true };
       }
       const item = { ...this.newItem(text), sources: [source] };
-      await this.append(items, damaged, unreadable, item);
+      await this.append(l, item);
       return { item, merged: false };
     });
   }
@@ -170,10 +191,10 @@ export class TodoStore {
   /** Delete a note; `false` when it does not exist. */
   async remove(id: string): Promise<boolean> {
     return withPathLock(this.file, async () => {
-      const { items, damaged, unreadable } = await this.load();
-      const next = items.filter((i) => i.id !== id);
-      if (next.length === items.length) return false;
-      if (damaged) await this.setAside(unreadable);
+      const l = await this.load();
+      const next = l.items.filter((i) => i.id !== id);
+      if (next.length === l.items.length) return false;
+      await this.preserve(l);
       await this.save(next);
       return true;
     });

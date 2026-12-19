@@ -412,11 +412,13 @@ The line's link becomes the todo's source (`{ url, author, channel, at }`) only 
 entry holding the same link (`### <names> — <topic>`, `**Kde:** <where> ·`), `at` from the
 link's Slack timestamp. Todos go through `TodoStore.addSourced`, which merges a repeat of an
 open task into the existing item as one more source (see `docs/api/todo.md`); link-less ones are
-plain `create`. The run logs `added` / `merged`.
+plain `create`. The run logs `added` / `merged`. Fail-open per item (a full list never fails the
+digest).
 
-The prompt also lists the operator's open TODO items (data, fail-open: no list, no block) and
-asks the model to reuse an item's text exactly, to word a task identically across conversations,
-and to write a next step the conversation shows as finished as `- [x]` (ignored by the parser). Fail-open per item (a full list never fails the digest). Notes older than 30 days are compacted by
+The prompt also lists the operator's open sourced TODO items (data, fail-open: no list, no block;
+manual notes are left out, the `(do <date>)` suffix is stripped, each text is one line of at most
+200 chars, newest 50, inside a fenced block) and asks the model to reuse an item's text exactly, to word a task identically across conversations,
+and to write a next step the conversation shows as finished as `- [x]` (ignored by the parser). Notes older than 30 days are compacted by
 `vault-lint`.
 
 ### Review learning (`review-learn`)

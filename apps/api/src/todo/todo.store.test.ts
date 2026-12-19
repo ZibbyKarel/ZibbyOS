@@ -105,6 +105,46 @@ describe("TodoStore", () => {
     expect(list[0]?.sources?.map((s) => s.url)).toEqual([U1, U2]);
   });
 
+  it("backs up the original before the first write that folded duplicates", async () => {
+    const items = [
+      {
+        id: "todo_new",
+        text: "opravit login",
+        createdAt: "2026-10-25T10:00:00.000Z",
+        sourceUrl: U2,
+      },
+      {
+        id: "todo_old",
+        text: "Opravit login",
+        createdAt: "2026-10-24T10:00:00.000Z",
+        sourceUrl: U1,
+      },
+    ];
+    await seed(items);
+    const store = new TodoStore(file);
+    await store.list();
+    expect((await fs.readdir(path.dirname(file))).some((f) => f.includes(".pre-merge-"))).toBe(
+      false,
+    );
+    await store.create("manual");
+    const backup = (await fs.readdir(path.dirname(file))).find((f) => f.includes(".pre-merge-"));
+    expect(backup).toBeDefined();
+    const saved = JSON.parse(
+      await fs.readFile(path.join(path.dirname(file), backup ?? ""), "utf8"),
+    );
+    expect(saved.map((i: { id: string }) => i.id)).toEqual(["todo_new", "todo_old"]);
+  });
+
+  it("addSourced with an invalid optional field still persists a listable item", async () => {
+    const store = new TodoStore(file);
+    const { item } = await store.addSourced("task", { url: U1, at: "not-a-date" });
+    expect(item.sources).toEqual([{ url: U1 }]);
+    expect((await store.list()).map((i) => i.id)).toEqual([item.id]);
+    const bad = await store.addSourced("other thing", { url: "nope" });
+    expect(bad.item.sources).toBeUndefined();
+    expect(await store.list()).toHaveLength(2);
+  });
+
   it("reads an empty list when the file is missing", async () => {
     expect(await new TodoStore(file).list()).toEqual([]);
   });

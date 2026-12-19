@@ -18,7 +18,10 @@ Only sourced adds (`TodoStore.addSourced`, the digest path) are deduped; manual 
 text (lowercase, no diacritics, `(do YYYY-MM-DD)` dropped, stopwords out, tokens cut to 5 chars)
 has Jaccard >= 0.6, or the Slack thread is the same (`channel:thread_ts`) and Jaccard >= 0.4. The
 item keeps its id, text and createdAt; the source is appended unless its URL is already there; a
-merge never hits the 200-item cap. `load()` runs the same rule once over existing sourced items.
+merge never hits the 200-item cap. Number veto: when both texts hold digit tokens (PR numbers,
+ticket keys, compared untruncated) and the sets differ, they are never the same task. `load()` runs
+the same rule once over existing sourced items; the first write after it folded anything copies the
+original file to `items.json.pre-merge-<ms>` (fail-open).
 
 ## Pieces
 
