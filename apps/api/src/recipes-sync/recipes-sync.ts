@@ -100,7 +100,8 @@ async function runClone(t: RecipesCloneTarget, log?: SyncLog): Promise<RecipesSy
 export async function cloneRecipes(t: RecipesCloneTarget): Promise<RecipesSyncResult> {
   const fallback = path.join(t.home, "Workspace", "zibby-recipes");
   const linkDir = path.dirname(t.link);
-  const hint = (target: string) => `link it: ln -sfn ${path.relative(linkDir, target)} ${t.link}`;
+  const hint = (target: string) =>
+    `link it: ln -sfn "${path.relative(linkDir, target)}" "${t.link}"`;
   try {
     let target = fallback;
     let makeLink = false;

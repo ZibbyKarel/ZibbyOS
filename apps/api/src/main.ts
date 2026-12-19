@@ -52,9 +52,10 @@ async function bootstrap(): Promise<void> {
       (err: unknown) => new Logger("Migration").error(`accounts migration failed: ${String(err)}`),
     );
 
+  // Fresh machine: clone recipes before the stores resolve their dirs.
+  const bootCloned = role === "primary" && !!recipesCloneTarget(resolveRecipesRoot());
+  if (bootCloned) await syncRecipes(resolveRecipesRoot(), new Logger("RecipesSync"));
   // An old flat recipes layout is silently read as empty: say so loudly (read-only check).
-  if (role === "primary" && recipesCloneTarget(resolveRecipesRoot()))
-    await syncRecipes(resolveRecipesRoot(), new Logger("RecipesSync"));
   warnLegacyRecipesLayout(resolveRecipesRoot(), (m) => new Logger("Recipes").error(m));
   warnRecipesLinkFallback(resolveRecipesRoot(), (m) => new Logger("Recipes").warn(m));
 
@@ -155,7 +156,7 @@ async function bootstrap(): Promise<void> {
   const apiHost = process.env.ZIBBY_API_HOST;
   await app.listen(port, apiHost ?? "127.0.0.1");
   // Non-blocking, ff-only; skipped under a test/override data dir so it never touches a dev checkout.
-  if (role === "primary" && !process.env.ZIBBY_DATA_DIR && !process.env.VITEST)
+  if (role === "primary" && !bootCloned && !process.env.ZIBBY_DATA_DIR && !process.env.VITEST)
     void syncRecipes(resolveRecipesRoot(), new Logger("RecipesSync"));
   Logger.log(
     `api listening on http://${apiHost ?? "127.0.0.1"}:${port} (docs at /docs)`,
