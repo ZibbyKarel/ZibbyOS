@@ -237,7 +237,8 @@ export class FakeWebshare {
     if (mode === "ok") return void res.end(body);
     const half = Math.floor(body.length / 2);
     res.write(body.subarray(0, half), () => {
-      if (mode === "cut") res.destroy();
+      // Give the client time to take the first half before the connection drops.
+      if (mode === "cut") setTimeout(() => res.destroy(), 30);
       else this.held.set(ident, () => res.end(body.subarray(half)));
     });
   }

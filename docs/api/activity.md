@@ -36,7 +36,7 @@ needs the English sentence in `summary` and one entry per language in the catalo
 start (`downloads.started` with `count`, `downloads.startFailed` with `message`) and the end of a download batch
 (`downloads.finished`, `downloads.cancelled`, `downloads.finishedCancelled`, `downloads.finishedOneFailed`,
 `downloads.finishedFailed`, `downloads.finishedMixed`) and one entry per problem file (`downloads.itemFailed`,
-`downloads.itemNeedsOperator` with `name`, `message`, `reason`; `refs.itemId` = the item); see `docs/api/downloads.md`.
+`downloads.itemNeedsOperator` with `name`, `message`, `reason`; `refs.itemId` = the item), and one entry per restart from zero (`downloads.itemRestarted` with `name`, `reason`, `message`, `host`, `bytesBefore`, `resumeAttempted`; `refs.action` = `downloads.restart`, `refs.status` = the reason); see `docs/api/downloads.md`.
 
 ### ActivityKind — closed enum
 
@@ -131,7 +131,8 @@ on purpose.
 **File:** `apps/api/src/activity/activity-log.service.ts`
 
 - `record({ kind, summary, summaryKey?, summaryParams?, refs })` — **never throws** (accountability must not
-  interrupt the actual action)
+  interrupt the actual action); resolves to the new entry's id, or `null` when nothing was written. The log page
+  opens and highlights one entry with `?entry=<id>` (what a download item's restart badge links to).
 - `list({ date?, kinds?, limit?, projectId?, integrationId?, days? })` — reads
   the JSONL line by line; a bad line after a crash is skipped (doesn't take
   down the whole day). When `projectId` or `integrationId` is given, the server

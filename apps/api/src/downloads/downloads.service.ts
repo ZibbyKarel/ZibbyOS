@@ -1,4 +1,5 @@
 import { type FSWatcher, mkdirSync, watch } from "node:fs";
+import { lstat } from "node:fs/promises";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { homedir } from "node:os";
 import * as path from "node:path";
@@ -110,12 +111,23 @@ interface Attempt {
   settled: Promise<void>;
   /** The transfer request was sent, so the provider counts it as a running download. */
   transferring: boolean;
+  /** Host of the transfer link once the provider resolved one (for the restart log). */
+  host?: string;
 }
 
 /** A provider that answered "no free slot": nothing new is asked of it before `until`. */
 interface SlotHold {
   until: number;
   step: number;
+}
+
+/** Host of a link, or `""` when it is not a URL. */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return "";
+  }
 }
 
 /** Human-readable size. */
@@ -231,7 +243,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       this.batches.set(batch.id, batch);
       // A state file is only a claim: nothing in it is trusted before it is checked again.
       let changed = await this.revalidate(batch);
-      for (const item of batch.items) changed = (await this.recover(item)) || changed;
+      for (const item of batch.items) changed = (await this.recover(item, batch)) || changed;
       if (changed) this.save(batch);
     }
     this.stopped = (await this.store.readControl()).stopped;
@@ -277,7 +289,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         this.set(item, { state: "queued", bytesPerSec: null });
         this.save(batch);
       }
-      abort.abort();
+      abort.abort(this.running ? "stopped" : "shutdown");
     }
     return attempts;
   }
@@ -527,7 +539,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       }
       if (current) {
         const attempt = this.active.get(current);
-        attempt?.abort.abort();
+        const lost = attempt ? current.receivedBytes : 0;
+        attempt?.abort.abort("hand-edit");
         await attempt?.settled;
         // The aborted attempt may have dropped the partial file: the machine knows better than the copy.
         if (current.partPath === null && item.partPath !== null)
@@ -536,6 +549,17 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         this.waitingSince.delete(current);
         if (current.state === "cancelled" || current.state === "failed")
           await this.dropPart(current);
+        // The aborted attempt could not log it: the item still ran when it stopped.
+        if (
+          lost > 0 &&
+          current.partPath === null &&
+          (current.state === "queued" || current.state === "waiting")
+        )
+          await this.recordRestart(live, current, {
+            reason: "hand-edit",
+            resumeAttempted: false,
+            bytesBefore: lost,
+          });
       }
       const target = current ?? item;
       await this.recover(target);
@@ -936,7 +960,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       const attempt = this.active.get(item);
       if (attempt) {
         this.set(item, { state: "queued", wait: null, error: null, retries: 0, bytesPerSec: null });
-        attempt.abort.abort();
+        attempt.abort.abort("skipped");
         await attempt.settled;
       } else if (item.state !== "paused") this.enqueue(item);
     });
@@ -1017,7 +1041,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       bytesPerSec: null,
       finishedAt: state === "cancelled" ? iso(Date.now()) : null,
     });
-    attempt?.abort.abort();
+    attempt?.abort.abort("operator");
     await attempt?.settled;
     // An attempt that finished in the same moment stays `done`.
     if (!attempt && item.state === state) await this.dropPart(item);
@@ -1125,8 +1149,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     );
   }
 
-  /** Bring an item read from disk back to a state that is true after a restart. */
-  private async recover(item: DownloadItem): Promise<boolean> {
+  /**
+   * Bring an item read from disk back to a state that is true after a restart. With `bootBatch`
+   * (the boot), a partial file that cannot be continued is a restart that lost its bytes: logged.
+   */
+  private async recover(item: DownloadItem, bootBatch?: DownloadBatch): Promise<boolean> {
     if (item.acceptedAt === null) {
       if (FINISHED.has(item.state) || item.state === "proposed") return false;
       this.set(item, { state: "proposed", wait: null });
@@ -1135,7 +1162,20 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const interrupted = item.state === "resolving" || item.state === "downloading";
     if (interrupted) this.set(item, { state: "queued", bytesPerSec: null });
     if (item.state === "queued" && (interrupted || item.partPath !== null)) {
+      const bytesBefore =
+        bootBatch && item.partPath !== null
+          ? await lstat(item.partPath).then(
+              (stat) => stat.size,
+              () => 0,
+            )
+          : 0;
       await this.dropPart(item);
+      if (bootBatch && item.partPath === null && bytesBefore > 0)
+        await this.recordRestart(bootBatch, item, {
+          reason: "process-restart",
+          resumeAttempted: false,
+          bytesBefore,
+        });
       return true;
     }
     return false;
@@ -1295,6 +1335,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       settled: Promise.resolve(),
       transferring: false,
     };
+    const abortSignal = attempt.abort.signal;
     this.active.set(item, attempt);
     this.set(item, { state: "resolving", bytesPerSec: null });
     this.announce(batch);
@@ -1302,13 +1343,30 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     attempt.settled = this.mutationContext.exit(() =>
       this.attempt(attempt, provider)
         .catch(async (error: unknown) => {
+          const before = item.receivedBytes;
+          let why = { reason: String(abortSignal.reason), message: "the transfer was interrupted" };
+          let resumeAttempted = false;
           // Aborted: pause, cancel or shutdown already decided the state.
-          if (!attempt.abort.signal.aborted) {
+          if (!abortSignal.aborted) {
             // Not a failure: the same item simply starts over, without its partial file.
-            if (error instanceof ResumeRejectedError) this.set(item, { state: "queued" });
-            else this.fail(batch, item, toNetworkError(error));
+            if (error instanceof ResumeRejectedError) {
+              this.set(item, { state: "queued" });
+              why = { reason: "resume-rejected", message: error.message };
+              resumeAttempted = true;
+            } else {
+              const failure = toNetworkError(error);
+              this.fail(batch, item, failure);
+              why = { reason: failure.reason, message: failure.message };
+            }
           }
           await this.dropPart(item);
+          // Bytes really lost and the item runs again (never a pause, cancel or final failure).
+          if (
+            before > 0 &&
+            item.partPath === null &&
+            (item.state === "queued" || item.state === "waiting")
+          )
+            await this.recordRestart(batch, item, { ...why, resumeAttempted, bytesBefore: before });
         })
         .catch((error: unknown) => this.logger.error(`Download attempt failed: ${String(error)}`))
         .finally(() => {
@@ -1363,6 +1421,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const hold = this.held();
     if (hold) return this.waitUntil(item, null, hold);
     attempt.transferring = true;
+    attempt.host = hostOf(link.url);
     this.set(item, { state: "downloading" });
     this.announce(batch);
     const result = await transfer({
@@ -1388,7 +1447,15 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       },
       onBytes: this.meter(attempt),
       onSize: (size) => this.set(item, { size }),
-      onRestart: () => undefined,
+      onRestart: (reason, resumeAttempted) =>
+        void this.recordRestart(batch, item, {
+          reason,
+          resumeAttempted,
+          message:
+            reason === "range-ignored"
+              ? "the server ignored the range request"
+              : "the server could not continue the download",
+        }),
       onResume: (worked) => {
         if (account)
           this.accounts
@@ -1504,6 +1571,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    * One activity entry for a file that failed for good or needs the operator, so the row's error label
    * can link to it (`refs.runRef` = batch, `refs.itemId` = item). Never for a retry that still waits,
    * and not at boot. `DownloadApprovalService.add` calls it for the files that failed their lookup.
+   * A restart from zero is a separate entry ({@link recordRestart}, `action: "downloads.restart"`).
    */
   recordProblem(batch: Pick<DownloadBatch, "id">, item: DownloadItem): void {
     const message = (item.error?.message ?? "no reason given").slice(0, 200);
@@ -1525,6 +1593,62 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       .catch((error: unknown) =>
         this.logger.warn(`Could not record a download problem: ${String(error)}`),
       );
+  }
+
+  /**
+   * An involuntary restart from zero lost `bytesBefore` bytes: zero the item, log it (activity entry
+   * plus warn line) and keep it on the item (`restarts`) so the row can link to the entry. Callers
+   * only call it when the item runs again; a pause, a cancel or a final failure is not a restart.
+   */
+  private async recordRestart(
+    batch: DownloadBatch,
+    item: DownloadItem,
+    opts: { reason: string; resumeAttempted: boolean; message?: string; bytesBefore?: number },
+  ): Promise<void> {
+    const bytesBefore = opts.bytesBefore ?? item.receivedBytes;
+    if (bytesBefore === 0) return;
+    // First and synchronously: the restarted stream reports its bytes before the entry is written.
+    this.set(item, { receivedBytes: 0 });
+    const { reason, resumeAttempted } = opts;
+    const message = (opts.message ?? "no details").slice(0, 200);
+    const host = (this.active.get(item)?.host ?? hostOf(item.url)) || "unknown";
+    const name = item.name.slice(0, 200);
+    this.logger.warn(
+      `download restart batch=${batch.id} item=${item.id} host=${host} bytesBefore=${bytesBefore} reason=${reason} resumeAttempted=${resumeAttempted} message=${message}`,
+    );
+    const logRef =
+      (await this.activity
+        ?.record({
+          kind: "download-batch",
+          summary: `download restarted from zero: ${name}: ${reason} (${message}), ${bytesBefore} bytes lost, host ${host}, resume ${resumeAttempted ? "attempted" : "not attempted"}`,
+          summaryKey: "downloads.itemRestarted",
+          summaryParams: {
+            name,
+            reason,
+            message,
+            host,
+            bytesBefore,
+            resumeAttempted: resumeAttempted ? "yes" : "no",
+          },
+          refs: {
+            runRef: batch.id,
+            itemId: item.id,
+            action: "downloads.restart",
+            status: reason,
+          },
+        })
+        .catch((error: unknown) => {
+          this.logger.warn(`Could not record a download restart: ${String(error)}`);
+          return null;
+        })) ?? "unlogged";
+    // ponytail: the last 50 restarts are kept (the schema cap); older ones stay in the activity log only.
+    this.set(item, {
+      restarts: [
+        ...(item.restarts ?? []),
+        { at: iso(Date.now()), reason, bytesBefore, logRef },
+      ].slice(-50),
+    });
+    this.save(batch);
   }
 
   // --- helpers ---

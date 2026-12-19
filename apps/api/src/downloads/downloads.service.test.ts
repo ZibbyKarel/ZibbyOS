@@ -78,9 +78,15 @@ describe("DownloadsService", () => {
   const services: DownloadsService[] = [];
   const requestApproval = vi.fn();
   const cancelPendingForRun = vi.fn(async () => undefined);
-  const record = vi.fn<(entry: Record<string, unknown>) => Promise<undefined>>(
-    async () => undefined,
+  let recordSeq = 0;
+  const record = vi.fn<(entry: Record<string, unknown>) => Promise<string>>(
+    async () => `act_${++recordSeq}`,
   );
+  /** The restart entries recorded so far. */
+  const restarts = () =>
+    record.mock.calls
+      .map(([entry]) => entry)
+      .filter((e) => e.summaryKey === "downloads.itemRestarted");
   /** The per-file problem entries recorded so far. */
   const problems = () =>
     record.mock.calls
@@ -211,6 +217,31 @@ describe("DownloadsService", () => {
       item.path = null;
       item.finishedAt = null;
     };
+
+    it("an interrupted non-resumable file with a part is logged as a process restart", async () => {
+      const id = await started();
+      const part = path.join(dir, "a.bin.part");
+      await writeFile(part, "12345");
+      await rewrite(id, (batch) =>
+        batch.items.forEach((item) => {
+          queuedBy(item);
+          item.state = "downloading";
+          item.partPath = part;
+          item.receivedBytes = 5;
+        }),
+      );
+      fake.add("a", { transfer: "hold" });
+      const again = await boot();
+      await until(() => expect(restarts()).toHaveLength(1));
+      expect(restarts()[0]).toMatchObject({
+        summaryParams: expect.objectContaining({ reason: "process-restart", bytesBefore: 5 }),
+        refs: expect.objectContaining({ action: "downloads.restart", status: "process-restart" }),
+      });
+      expect((await first(again.service, id)).restarts).toEqual([
+        expect.objectContaining({ reason: "process-restart", bytesBefore: 5 }),
+      ]);
+      fake.release("a");
+    });
 
     it("starts nothing for a batch whose approval is missing, pending or of another batch", async () => {
       for (const tamper of [
@@ -712,6 +743,55 @@ describe("DownloadsService", () => {
       expect(problems()).toEqual([]);
     });
 
+    it("a restart from zero is recorded once on the item and in the activity log", async () => {
+      const { service } = await boot(3, { retryBackoffMs: [60_000] });
+      const id = await startAll(service, [fake.add("a", { transfer: "cut" })]);
+      await until(async () => expect((await first(service, id)).restarts).toHaveLength(1));
+      await settle();
+      const item = await first(service, id);
+      expect(item.receivedBytes).toBe(0);
+      expect(item.restarts).toEqual([
+        {
+          at: expect.any(String),
+          reason: "network",
+          bytesBefore: expect.any(Number),
+          logRef: expect.stringMatching(/^act_/),
+        },
+      ]);
+      expect(item.restarts?.[0]?.bytesBefore).toBeGreaterThan(0);
+      expect(restarts()).toEqual([
+        expect.objectContaining({
+          kind: "download-batch",
+          summaryKey: "downloads.itemRestarted",
+          refs: expect.objectContaining({ runRef: id, itemId: "1", action: "downloads.restart" }),
+        }),
+      ]);
+      expect(problems()).toEqual([]);
+      expect((await onDisk(id)).items[0]?.restarts).toHaveLength(1);
+    });
+
+    it("a resumable file that fails the same way keeps its part and logs no restart", async () => {
+      const { service } = await boot(3, { retryBackoffMs: [60_000] });
+      fake.add("a", { transfer: "cut" });
+      const id = await startAll(service, ["https://other.example/a"]);
+      await until(async () => expect((await first(service, id)).wait?.reason).toBe("network"));
+      await settle();
+      const item = await first(service, id);
+      expect(item.restarts).toBeUndefined();
+      expect(item.partPath).not.toBeNull();
+      expect(restarts()).toEqual([]);
+    });
+
+    it("a final failure logs only the problem entry", async () => {
+      const { service } = await boot(3, { retryBackoffMs: [] });
+      const id = await startAll(service, [fake.add("a", { transfer: "cut" })]);
+      await untilStates(service, id, ["failed"]);
+      await settle();
+      expect(problems()).toHaveLength(1);
+      expect(restarts()).toEqual([]);
+      expect((await first(service, id)).restarts).toBeUndefined();
+    });
+
     it("retries by itself with a fresh link from byte 0, then gives up", async () => {
       const { service } = await boot(3, { retryBackoffMs: [20, 20] });
       const id = await startAll(service, [fake.add("a", { transfer: "cut" })]);
@@ -824,6 +904,31 @@ describe("DownloadsService", () => {
       await service.resumeItem(id, "1");
       await untilStates(service, id, ["done"]);
       expect(fake.ranges).toEqual([undefined, undefined]);
+    });
+
+    it("pausing a running non-resumable file is not a restart", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await until(async () => expect((await first(service, id)).receivedBytes).toBeGreaterThan(0));
+      await service.pauseItem(id, "1");
+      await settle();
+      expect(restarts()).toEqual([]);
+      expect((await first(service, id)).restarts).toBeUndefined();
+    });
+
+    it("shutdown of a running non-resumable file records the restart in the flushed file", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await until(async () => expect((await first(service, id)).receivedBytes).toBeGreaterThan(0));
+      await service.onModuleDestroy();
+      expect(restarts()).toEqual([
+        expect.objectContaining({ refs: expect.objectContaining({ status: "shutdown" }) }),
+      ]);
+      const stored = (await onDisk(id)).items[0];
+      expect(stored).toMatchObject({ state: "queued", receivedBytes: 0 });
+      expect(stored?.restarts).toEqual([
+        expect.objectContaining({ reason: "shutdown", logRef: expect.stringMatching(/^act_/) }),
+      ]);
     });
 
     it("a resumable file continues where it stopped", async () => {
