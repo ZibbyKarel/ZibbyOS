@@ -5,7 +5,7 @@
 A workflow is a Markdown file with YAML frontmatter at
 `<recipes>/zibbyos/workflows/<id>.workflow.md` (the `<recipes>` root is the `zibby-recipes` clone, see [overview.md](./overview.md)).
 
-> **Authoring convention:** agent = generic role, skill = site/domain know-how, workflow = wiring (an agent phase attaches a `skills:` list, injected in order). See the `recipe-authoring` skill (`~/AI/ZibbyOS/recipes/skills/recipe-authoring/SKILL.md`).
+> **Authoring convention:** agent = generic role, skill = site/domain know-how, workflow = wiring (an agent phase attaches a `skills:` list, injected in order). See the `recipe-authoring` skill (`~/Documents/AI/ZibbyOS/recipes/skills/recipe-authoring/SKILL.md`).
 
 ### Frontmatter fields
 

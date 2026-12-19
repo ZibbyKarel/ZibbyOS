@@ -35,6 +35,7 @@ import { useIsEmbedded } from "../../../hooks/useIsEmbedded";
 import { NotificationBell } from "../../../features/notifications";
 import { MachineNameDialog } from "../../../features/machine";
 import { DesktopUpdateHost } from "../../../features/desktop-update/DesktopUpdateHost";
+import { RecipesSyncButton } from "../../../features/system/components/RecipesSyncButton";
 import { MachineSwitcher, useIsRemoteMode } from "../../../features/remote";
 import {
   ApprovalNotifier,
@@ -227,6 +228,7 @@ function SectionSubNav({
       actions={
         <>
           {pageActions}
+          {active === "workforce" && <RecipesSyncButton />}
           <PinControl
             currentHref={currentHref}
             onPinRequested={onPinRequested}

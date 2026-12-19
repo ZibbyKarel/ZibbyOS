@@ -4,7 +4,7 @@
  *
  *   node tools/check-recipes.mjs [recipesDir]      (pnpm check:recipes [recipesDir])
  *
- * recipesDir defaults to $ZIBBY_RECIPES_DIR, then ~/AI/ZibbyOS/recipes. Layout
+ * recipesDir defaults to $ZIBBY_RECIPES_DIR, then ~/Documents/AI/ZibbyOS/recipes (legacy fallback ~/AI/ZibbyOS/recipes). Layout
  * (apps/api/src/shared/data-dir.ts): agents/<id>.md and skills/<id>/SKILL.md at the
  * root, everything else under zibbyos/<kind>/ (workflows = *.workflow.md).
  *
@@ -28,10 +28,12 @@ apiRequire("ts-node").register({ transpileOnly: true });
 const matter = apiRequire("gray-matter");
 const C = apiRequire("@zibby/contracts");
 
+const defaultRecipes = path.join(homedir(), "Documents", "AI", "ZibbyOS", "recipes");
+const legacyRecipes = path.join(homedir(), "AI", "ZibbyOS", "recipes");
 const root = path.resolve(
   process.argv[2] ??
     process.env.ZIBBY_RECIPES_DIR ??
-    path.join(homedir(), "AI", "ZibbyOS", "recipes"),
+    (existsSync(defaultRecipes) ? defaultRecipes : legacyRecipes),
 );
 const problems = [];
 const warnings = [];

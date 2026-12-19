@@ -95,7 +95,7 @@ Two smaller modules are not registered at the app root because they're shared su
 Four roots, resolved in `apps/api/src/shared/data-dir.ts`. See `docs/architecture.md` → Persistence for the full table.
 
 - `<data>` = `~/Library/Application Support/ZibbyOS/data` (runs, approvals, locks, credentials; local only)
-- `<recipes>` = `ZIBBY_RECIPES_DIR` → `~/AI/ZibbyOS/recipes` (a clone of the `zibby-recipes` git repo, if it is a directory) → `<data>`. Layout: `agents/` and `skills/` at the root (Claude Code plugin layout), every other kind under `zibbyos/<kind>/` (`recipesDir()`); the iCloud fallback is gone; boot logs an ERROR (`shared/legacy-recipes-layout.ts`, read-only) when the root still has the old flat layout (root-level `workflows/` etc. or flat `skills/*.md`)
+- `<recipes>` = `ZIBBY_RECIPES_DIR` → `~/Documents/AI/ZibbyOS/recipes` (a symlink to the `zibby-recipes` clone, if it is a directory) → legacy `~/AI/ZibbyOS/recipes` (boot WARN) → `<data>`. Layout: `agents/` and `skills/` at the root (Claude Code plugin layout), every other kind under `zibbyos/<kind>/` (`recipesDir()`); the iCloud fallback is gone; boot logs an ERROR (`shared/legacy-recipes-layout.ts`, read-only) when the root still has the old flat layout (root-level `workflows/` etc. or flat `skills/*.md`); the checkout is fast-forwarded (`git fetch` + `git merge --ff-only` of `origin/main`, only when clean on `main`) at primary boot and via `POST /api/system/recipes-sync` (operator token)
 - vault = `~/Documents/AI/Vault`
 - generated = `~/Documents/AI/Generated`
 

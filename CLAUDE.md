@@ -214,7 +214,7 @@ contract-first backend flow, DS testing) that loads when you work there.
 - **Skill = specific know-how** (one site/tool/API/domain: `kdp-publishing`): every site-specific step, field and trap.
 - **Workflow = wiring**: phases pick an agent + attach a `skills:` list (engine injects the bodies in order) + a `prompt:`. No workflow that only wraps one agent+skill pair without extra steps.
 - Prefer extending a skill or workflow over adding agents; never duplicate universal rules into skills or site rules into agents.
-- Recipes live in the `zibby-recipes` repo clone at `~/AI/ZibbyOS/recipes` (`agents/`, `skills/<id>/SKILL.md` at the root, everything else under `zibbyos/`). Source of truth: `~/AI/ZibbyOS/recipes/skills/recipe-authoring/SKILL.md`; schema/engine docs in `docs/api/workflows.md`, `docs/api/agent-factory.md`.
+- Recipes live in the `zibby-recipes` repo clone, symlinked at `~/Documents/AI/ZibbyOS/recipes` (legacy fallback `~/AI/ZibbyOS/recipes`) (`agents/`, `skills/<id>/SKILL.md` at the root, everything else under `zibbyos/`). Source of truth: `~/Documents/AI/ZibbyOS/recipes/skills/recipe-authoring/SKILL.md`; schema/engine docs in `docs/api/workflows.md`, `docs/api/agent-factory.md`.
 
 ## Design system
 

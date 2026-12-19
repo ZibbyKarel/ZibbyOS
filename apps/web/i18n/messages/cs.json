@@ -6686,5 +6686,11 @@
       "finishedFailed": "Stahování dokončeno: {done} hotovo, {failed} selhalo",
       "finishedMixed": "Stahování dokončeno: {done} hotovo, {failed} selhalo, {cancelled} zrušeno"
     }
+  },
+  "recipesSync": {
+    "button": "Synchronizovat",
+    "updated": "Recepty aktualizovány",
+    "upToDate": "Už aktuální",
+    "failed": "Nelze synchronizovat: {reason}"
   }
 }

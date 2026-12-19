@@ -16,7 +16,8 @@ import { CanvasStore } from "./canvas/canvas.store";
 import { resolveDataRoot, resolveRecipesRoot, resolveVaultDir } from "./shared/data-dir";
 import { hydrateDirs } from "./shared/icloud-hydrate";
 import { installGithubFetchAudit } from "./shared/github-audit";
-import { warnLegacyRecipesLayout } from "./shared/legacy-recipes-layout";
+import { warnLegacyRecipesLayout, warnRecipesLinkFallback } from "./shared/legacy-recipes-layout";
+import { syncRecipes } from "./recipes-sync/recipes-sync";
 import { initInstanceRole } from "./shared/instance-role";
 import { LoggerService } from "./shared/logging/logger.service";
 import { migrateWorkflowRename } from "./shared/migrations/workflow-rename";
@@ -53,6 +54,7 @@ async function bootstrap(): Promise<void> {
 
   // An old flat recipes layout is silently read as empty: say so loudly (read-only check).
   warnLegacyRecipesLayout(resolveRecipesRoot(), (m) => new Logger("Recipes").error(m));
+  warnRecipesLinkFallback(resolveRecipesRoot(), (m) => new Logger("Recipes").warn(m));
 
   // iCloud may have evicted recipes/vault files; the first read then fails with ETIMEDOUT
   // and a store's onModuleInit would reject. Materialise them first (never throws).
@@ -150,6 +152,9 @@ async function bootstrap(): Promise<void> {
   // such as a direct `http://100.x:<port>` tailnet remote.
   const apiHost = process.env.ZIBBY_API_HOST;
   await app.listen(port, apiHost ?? "127.0.0.1");
+  // Non-blocking, ff-only; skipped under a test/override data dir so it never touches a dev checkout.
+  if (role === "primary" && !process.env.ZIBBY_DATA_DIR && !process.env.VITEST)
+    void syncRecipes(resolveRecipesRoot(), new Logger("RecipesSync"));
   Logger.log(
     `api listening on http://${apiHost ?? "127.0.0.1"}:${port} (docs at /docs)`,
     "Bootstrap",
