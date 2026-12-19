@@ -1317,13 +1317,13 @@ describe("DownloadsService", () => {
       },
     );
 
-    it("a 503 starts over too, but says nothing about resume", async () => {
+    it("a 503 on resume says nothing about resume and ends up failed once retries run out", async () => {
       fake.range = "busy";
       const { service, resume } = await bootWithAccount();
       const id = await pausedHalfway(service);
       await service.resumeItem(id, "1");
-      await untilStates(service, id, ["done"]);
-      expect(fake.ranges.at(-1)).toBeUndefined();
+      await until(() => expect(fake.ranges.at(-1)).toMatch(/^bytes=/));
+      await untilStates(service, id, ["failed"]);
       expect(resume()).toBe("unverified");
     });
 

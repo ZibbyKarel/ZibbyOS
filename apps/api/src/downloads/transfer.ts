@@ -60,6 +60,11 @@ export interface TransferOptions {
   onSize(size: number): void;
   /** A partial file was continued to the end (`true`) or the server refused to (`false`). */
   onResume(worked: boolean): void;
+  /**
+   * The transfer writes from byte 0 again although it owned a part: the link cannot resume
+   * (`resume-unavailable`, no range was sent) or the server ignored the range (`range-ignored`).
+   */
+  onRestart(reason: "range-ignored" | "resume-unavailable", resumeAttempted: boolean): void;
 }
 
 /** Delete a partial file. Only ever called with a path this module created and recorded. */
@@ -78,7 +83,10 @@ export async function transfer(o: TransferOptions): Promise<{ path: string; size
     partPath = null;
     o.onPart(null);
   };
-  if (offset === 0) await dropPart();
+  if (offset === 0) {
+    if (partPath !== null) o.onRestart("resume-unavailable", false);
+    await dropPart();
+  }
   if (o.size !== null) await assertSpace(o, o.size - offset);
 
   const res = await o.http.get(o.url, {
@@ -96,6 +104,7 @@ export async function transfer(o: TransferOptions): Promise<{ path: string; size
     if (offset > 0 && !resumed) {
       // The server ignored the range and sends the whole file.
       o.onResume(false);
+      o.onRestart("range-ignored", true);
       offset = 0;
     }
     let length: number;
@@ -103,9 +112,11 @@ export async function transfer(o: TransferOptions): Promise<{ path: string; size
       length = checkResponse(res, offset, o.size);
     } catch (error) {
       if (!resumed) throw error;
+      // A passing server error is no reason to throw the valid part away.
+      if (res.status >= 500 || res.status === 429)
+        throw new DownloadError("bad-response", `the server answered HTTP ${res.status}`, true);
       await dropPart();
-      // A server in trouble says nothing about whether it supports resume.
-      if (res.status < 500) o.onResume(false);
+      o.onResume(false);
       throw new ResumeRejectedError((error as Error).message);
     }
     const size = offset + length;

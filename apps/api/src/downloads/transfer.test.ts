@@ -15,7 +15,7 @@ import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DownloadHttp, TransportResponse } from "./download-http";
 import { QUARANTINE_ATTRIBUTE, quarantineFile, quarantineValue } from "./quarantine";
-import { type TransferOptions, transfer } from "./transfer";
+import { ResumeRejectedError, type TransferOptions, transfer } from "./transfer";
 
 /** Lets a test act right after the final name was taken, or make the rename fail. */
 const hooks = vi.hoisted(() => ({
@@ -81,7 +81,12 @@ describe("transfer", () => {
     respond: (headers: Record<string, string>) => TransportResponse | Promise<TransportResponse>,
     over: Partial<TransferOptions> = {},
   ) {
-    const calls = { part: [] as (string | null)[], resume: [] as boolean[], bytes: 0 };
+    const calls = {
+      part: [] as (string | null)[],
+      resume: [] as boolean[],
+      restart: [] as [string, boolean][],
+      bytes: 0,
+    };
     const o: TransferOptions = {
       http: {
         get: async (_url: string, req: { headers?: Record<string, string> }) =>
@@ -104,6 +109,7 @@ describe("transfer", () => {
       onBytes: (n) => (calls.bytes = n),
       onSize: () => undefined,
       onResume: (worked) => calls.resume.push(worked),
+      onRestart: (reason, attempted) => calls.restart.push([reason, attempted]),
       ...over,
     };
     return { o, calls };
@@ -220,12 +226,48 @@ describe("transfer", () => {
       expect(calls.resume).toEqual([false]);
     });
 
-    it("says nothing about resume when the server is in trouble", async () => {
+    it.each([503, 429])(
+      "keeps the part and says nothing about resume on HTTP %i",
+      async (status) => {
+        const partPath = await partial();
+        const { o, calls } = options(() => reply(status, Buffer.alloc(0)), { partPath });
+        const error: unknown = await transfer(o).catch((e: unknown) => e);
+        expect(error).toMatchObject({ retryable: true, reason: "bad-response" });
+        expect(error).not.toBeInstanceOf(ResumeRejectedError);
+        expect(calls.resume).toEqual([]);
+        expect(calls.part).toEqual([]);
+        expect(await readdir(folder)).toEqual(["file.bin.part"]);
+      },
+    );
+
+    it("reports a restart when the server ignores the range", async () => {
       const partPath = await partial();
-      const { o, calls } = options(() => reply(503, Buffer.alloc(0)), { partPath });
-      await expect(transfer(o)).rejects.toMatchObject({ retryable: true });
-      expect(calls.resume).toEqual([]);
-      expect(await readdir(folder)).toEqual([]);
+      const { o, calls } = options(() => reply(200, BODY), { partPath });
+      await transfer(o);
+      expect(calls.restart).toEqual([["range-ignored", true]]);
+    });
+
+    it("reports a restart when a part exists but the link is not resumable", async () => {
+      const partPath = await partial();
+      const { o, calls } = options(() => reply(200, BODY), { partPath, resumable: false });
+      await transfer(o);
+      expect(calls.restart).toEqual([["resume-unavailable", false]]);
+    });
+
+    it("reports no restart for a successful resume or a fresh download", async () => {
+      const partPath = await partial();
+      const resumed = options(
+        () =>
+          reply(206, BODY.subarray(HEAD.length), {
+            "content-range": `bytes ${HEAD.length}-${BODY.length - 1}/${BODY.length}`,
+          }),
+        { partPath },
+      );
+      await transfer(resumed.o);
+      expect(resumed.calls.restart).toEqual([]);
+      const fresh = options(() => reply(200, BODY), { name: "fresh.bin" });
+      await transfer(fresh.o);
+      expect(fresh.calls.restart).toEqual([]);
     });
 
     it("never resumes a part outside the folder, or a file that is not smaller than announced", async () => {

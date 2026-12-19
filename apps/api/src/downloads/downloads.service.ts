@@ -1388,6 +1388,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       },
       onBytes: this.meter(attempt),
       onSize: (size) => this.set(item, { size }),
+      onRestart: () => undefined,
       onResume: (worked) => {
         if (account)
           this.accounts
