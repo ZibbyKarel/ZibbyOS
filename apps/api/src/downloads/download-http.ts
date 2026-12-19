@@ -179,10 +179,15 @@ export function toNetworkError(error: unknown): DownloadError {
   if (error instanceof DownloadError) return error;
   if (isBlockedAddressError(error))
     return new DownloadError("host-not-allowed", "the host resolves to a blocked address", false);
-  const code = (error as { code?: unknown } | null)?.code;
-  return new DownloadError(
-    "network",
-    `connection failed${typeof code === "string" ? ` (${code})` : ""}`,
-    true,
-  );
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  const detail =
+    typeof code === "string"
+      ? code
+      : typeof message === "string"
+        ? message
+            .replace(/https?:\/\/\S+/g, "<url>")
+            .trim()
+            .slice(0, 120)
+        : "";
+  return new DownloadError("network", `connection failed${detail ? ` (${detail})` : ""}`, true);
 }

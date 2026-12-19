@@ -287,6 +287,12 @@ restart. What an edit does:
   once approved (the copy's `approvalId`, `startedAt`, `expiresAt` and `endRecordedAt` are reset). Items added to an
   existing batch are refused (see below). The simpler way is the downloads page or the chat. Duplicate item ids make
   the file invalid.
+- `restarts` (optional, on an item): every involuntary restart from zero that lost bytes (a non-resumable file whose
+  transfer broke, a refused resume, a stop or shutdown of a running non-resumable transfer, a boot that found its part).
+  Each entry is `{ at, reason, bytesBefore, logRef }`; `logRef` is the id of the activity entry
+  (`action: "downloads.restart"`, `refs.runRef` = batch, `refs.itemId` = item) or `"unlogged"` when none could be written.
+  The last 50 are kept. Never for a pause, a cancel or a final failure. It is a record, not state: you may delete
+  entries by hand and nothing reacts.
 - Edit `queue.control.json`: `{ "stopped": true }` stops the queue like the stop button, `false` plays it.
 - Broken JSON: a WARN in the log, the last good state is kept, and the file is never overwritten until it is fixed.
 - A write from ZibbyOS never lands over a hand edit: the edited file is reloaded and merged 3-way against the content

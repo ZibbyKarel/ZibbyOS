@@ -170,6 +170,35 @@ describe("ActivityLogScreen (ZB-07)", () => {
     searchParams.current = new URLSearchParams();
   });
 
+  it("highlights the entry named by ?entry=<id>", () => {
+    searchParams.current = new URLSearchParams("entry=act_dl");
+    seed([DOWNLOAD_FAILURE]);
+    renderWithProviders(<ActivityLogScreen />);
+    expect(screen.getByTestId(ActivityLogScreenTestId.FocusRow)).toHaveTextContent(
+      DOWNLOAD_FAILURE.summary,
+    );
+    searchParams.current = new URLSearchParams();
+  });
+
+  it("ignores downloads.restart entries for ?runRef=&itemId=", () => {
+    searchParams.current = new URLSearchParams("runRef=dl-1&itemId=2");
+    seed([
+      {
+        ...DOWNLOAD_FAILURE,
+        id: "act_restart",
+        at: "2026-07-15T10:09:00.000Z",
+        summary: "download restarted: a.zip",
+        refs: { ...DOWNLOAD_FAILURE.refs, action: "downloads.restart", status: "restarted" },
+      },
+      DOWNLOAD_FAILURE,
+    ]);
+    renderWithProviders(<ActivityLogScreen />);
+    expect(screen.getByTestId(ActivityLogScreenTestId.FocusRow)).toHaveTextContent(
+      DOWNLOAD_FAILURE.summary,
+    );
+    searchParams.current = new URLSearchParams();
+  });
+
   it("opens the entry's detail for ?runRef=&itemId= when its kind is hidden", () => {
     searchParams.current = new URLSearchParams("runRef=dl-1&itemId=2");
     seed([DOWNLOAD_FAILURE]);

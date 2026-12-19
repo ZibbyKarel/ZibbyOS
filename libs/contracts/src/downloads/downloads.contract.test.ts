@@ -7,6 +7,7 @@ import {
   DownloadControlSchema,
   DownloadDirSchema,
   DownloadIdSchema,
+  DownloadItemSchema,
   DownloadReasonSchema,
   MAX_BATCH_ITEMS,
 } from "./download.schema";
@@ -81,5 +82,43 @@ describe("downloads contract", () => {
     expect(config.maxConcurrentDownloads).toBe(3);
     expect(config.defaultDownloadDir).toBe("~/Downloads");
     expect(SystemConfigSchema.safeParse({ maxConcurrentDownloads: 0 }).success).toBe(false);
+  });
+  describe("item restarts", () => {
+    const item = {
+      id: "1",
+      providerId: "webshare",
+      url: "https://example.com/a",
+      name: "a.zip",
+      size: 10,
+      state: "queued",
+      acceptedAt: null,
+      receivedBytes: 0,
+      bytesPerSec: null,
+      wait: null,
+      error: null,
+      retries: 0,
+      partPath: null,
+      path: null,
+      createdAt: "2026-07-15T10:00:00.000Z",
+      updatedAt: "2026-07-15T10:00:00.000Z",
+      finishedAt: null,
+    };
+    const restart = {
+      at: "2026-07-15T10:00:00.000Z",
+      reason: "network",
+      bytesBefore: 5,
+      logRef: "act_1",
+    };
+
+    it("round-trips an item without restarts and without the key", () => {
+      expect(DownloadItemSchema.parse(item)).not.toHaveProperty("restarts");
+    });
+
+    it("accepts a restart and caps the list at 50", () => {
+      expect(DownloadItemSchema.safeParse({ ...item, restarts: [restart] }).success).toBe(true);
+      expect(
+        DownloadItemSchema.safeParse({ ...item, restarts: Array(51).fill(restart) }).success,
+      ).toBe(false);
+    });
   });
 });

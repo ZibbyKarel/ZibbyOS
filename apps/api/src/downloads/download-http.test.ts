@@ -6,6 +6,7 @@ import {
   type DownloadTransport,
   assertAllowedUrl,
   httpsTransport,
+  toNetworkError,
 } from "./download-http";
 import { WebshareProvider } from "./providers/webshare.provider";
 
@@ -67,5 +68,22 @@ describe("DownloadHttp guards", () => {
     );
     const moved = answering(302, Readable.from([Buffer.from("x")]));
     expect(await reason(moved.postForm("https://a.example/", {}, form))).toBe("provider-error");
+  });
+});
+
+describe("toNetworkError", () => {
+  it("keeps the error code, else the trimmed message", () => {
+    expect(toNetworkError(Object.assign(new Error("x"), { code: "ECONNRESET" })).message).toBe(
+      "connection failed (ECONNRESET)",
+    );
+    expect(toNetworkError(new Error(" connection timed out ")).message).toBe(
+      "connection failed (connection timed out)",
+    );
+    expect(toNetworkError(new Error("failed https://cdn.example/f?token=SECRET now")).message).toBe(
+      "connection failed (failed <url> now)",
+    );
+    expect(toNetworkError(new Error("a".repeat(300))).message).toBe(
+      `connection failed (${"a".repeat(120)})`,
+    );
   });
 });

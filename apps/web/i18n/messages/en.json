@@ -6502,11 +6502,12 @@
       "totalUnknown": "Selected files: {count} · total size not known yet"
     },
     "row": {
-      "received": "{received} of {size}",
+      "progressOf": "{percent} of {size}",
+      "restarted": "Restarted {count}×",
+      "restartedAria": "Restarted {count}× – open the log entry",
       "remaining": "{time} left",
       "retryIn": "next try in {time}",
       "retryNow": "next try any moment",
-      "savedTo": "Saved to {path}",
       "openPage": "Open the file's page",
       "progressAria": "Progress: {name}",
       "actionAria": "{action}: {name}",
@@ -6675,6 +6676,7 @@
       "started": "Started downloading {count, plural, one {# file} other {# files}}",
       "startFailed": "The download could not start: {message}",
       "itemFailed": "Download failed: {name}: {message}",
+      "itemRestarted": "Download restarted from zero: {name}: {reason} ({message}), {lost} lost, host {host}",
       "itemNeedsOperator": "Download needs you: {name}: {message}",
       "finished": "Downloaded {count, plural, one {# file} other {# files}}",
       "cancelled": "Downloads cancelled: {count, plural, one {# file} other {# files}}",

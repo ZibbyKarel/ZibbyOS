@@ -67,6 +67,15 @@ export const DownloadReasonSchema = z.enum([
 ]);
 export type DownloadReason = z.infer<typeof DownloadReasonSchema>;
 
+/** One involuntary restart that lost bytes; `logRef` is the id of the activity entry that explains it. */
+export const DownloadRestartSchema = z.object({
+  at: IsoDateTimeSchema,
+  reason: z.string().min(1).max(64),
+  bytesBefore: z.number().int().nonnegative(),
+  logRef: z.string().min(1),
+});
+export type DownloadRestart = z.infer<typeof DownloadRestartSchema>;
+
 export const DownloadItemSchema = z.object({
   id: DownloadIdSchema,
   providerId: DownloadProviderIdSchema,
@@ -108,6 +117,8 @@ export const DownloadItemSchema = z.object({
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
   finishedAt: IsoDateTimeSchema.nullable(),
+  /** Involuntary restarts that lost bytes, newest last; the operator may delete them by hand. */
+  restarts: z.array(DownloadRestartSchema).max(50).optional(),
 });
 export type DownloadItem = z.infer<typeof DownloadItemSchema>;
 

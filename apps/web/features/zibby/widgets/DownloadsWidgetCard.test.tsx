@@ -238,9 +238,8 @@ describe("DownloadsWidgetCard: running and finished", () => {
         ],
       }),
     );
-    expect(row("d").getByTestId(Row.Status)).toHaveTextContent(
-      "50 MB z 100 MB · 1 MB/s · zbývá 50 s",
-    );
+    expect(row("d").getByTestId(Row.Status)).toHaveTextContent(/50\s%\sz\s100\sMB/);
+    expect(row("d").getByTestId(Row.Speed)).toHaveTextContent(/1\sMB\/s.*zbývá\s50\ss/);
     expect(row("d").getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
     expect(row("q1").getByTestId(Row.Status)).toHaveTextContent("Ve frontě · 100 MB");
     const rows = screen.getAllByTestId(/^download-item-(d|q1|q2)$/);

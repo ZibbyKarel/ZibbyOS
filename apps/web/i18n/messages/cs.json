@@ -6502,11 +6502,12 @@
       "totalUnknown": "Vybráno souborů: {count} · celková velikost zatím neznámá"
     },
     "row": {
-      "received": "{received} z {size}",
+      "progressOf": "{percent} z {size}",
+      "restarted": "Restartováno {count}×",
+      "restartedAria": "Restartováno {count}× – otevřít záznam v logu",
       "remaining": "zbývá {time}",
       "retryIn": "další pokus za {time}",
       "retryNow": "další pokus každou chvíli",
-      "savedTo": "Uloženo: {path}",
       "openPage": "Otevřít stránku souboru",
       "progressAria": "Průběh: {name}",
       "actionAria": "{action}: {name}",
@@ -6675,6 +6676,7 @@
       "started": "Spuštěno stahování {count, plural, one {# souboru} few {# souborů} many {# souborů} other {# souborů}}",
       "startFailed": "Stahování se nepodařilo spustit: {message}",
       "itemFailed": "Stažení selhalo: {name}: {message}",
+      "itemRestarted": "Stažení začalo znovu od nuly: {name}: {reason} ({message}), ztraceno {lost}, server {host}",
       "itemNeedsOperator": "Stažení čeká na vás: {name}: {message}",
       "finished": "Staženo {count, plural, one {# soubor} few {# soubory} many {# souboru} other {# souborů}}",
       "cancelled": "Stahování zrušeno: {count, plural, one {# soubor} few {# soubory} many {# souboru} other {# souborů}}",
