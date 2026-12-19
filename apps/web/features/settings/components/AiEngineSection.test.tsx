@@ -144,6 +144,19 @@ describe("AiEngineSection", () => {
     expect(switchEngine).not.toHaveBeenCalled();
   });
 
+  it("picking a family cancels a pending claude switch while on opencode", async () => {
+    config = {
+      ...config,
+      aiEngine: "opencode",
+      pendingAiEngine: "claude",
+      modelFamily: "opencode",
+    };
+    engines = [opencode({ models: ids("claude-agent/sonnet") })];
+    render(<AiEngineSection />);
+    await userEvent.click(family(/^Claude/));
+    expect(switchEngine).toHaveBeenCalledWith({ body: { engine: "opencode" } });
+  });
+
   it("a family whose provider is not connected is not applied and shows the login command", async () => {
     render(<AiEngineSection />); // catalog has no openai/* model
     expect(screen.getByTestId(`${AiEngineSectionTestId.FamilyHint}-openai`)).toHaveTextContent(

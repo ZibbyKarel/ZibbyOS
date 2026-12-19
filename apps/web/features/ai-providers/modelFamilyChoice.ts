@@ -41,7 +41,9 @@ export function modelFamilyChoice(
       },
     });
     // A family pick means "run on opencode"; the generic config PUT ignores the engine.
-    if (config.aiEngine !== "opencode" && config.pendingAiEngine !== "opencode") switchEngine();
+    // Requesting the current engine while another is pending cancels that pending switch.
+    const onOpencode = config.aiEngine === "opencode" && !config.pendingAiEngine;
+    if (!onOpencode && config.pendingAiEngine !== "opencode") switchEngine();
   };
   return { catalogReadable, disconnected, choose };
 }
