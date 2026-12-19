@@ -1,10 +1,22 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  readlinkSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { AutomationsStorageService } from "../automations/automations.storage.service";
-import { syncRecipes } from "./recipes-sync";
+import { resolveDataRoot } from "../shared/data-dir";
+import { cloneRecipes, recipesCloneTarget, syncRecipes } from "./recipes-sync";
 
 const tmp = mkdtempSync(path.join(tmpdir(), "recipes-sync-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -161,5 +173,87 @@ describe("syncRecipes", () => {
     const r = await syncRecipes(work);
     expect(r.status).toBe("failed");
     expect(r.reason?.length ?? 0).toBeLessThanOrEqual(400);
+  });
+});
+
+describe("cloneRecipes", () => {
+  let home: string;
+  let link: string;
+  let repo: string;
+  const ws = () => path.join(home, "Workspace");
+  const target = (r = repo) => ({ repo: r, link, home });
+
+  beforeEach(() => {
+    home = path.join(dir, "home");
+    link = path.join(home, "Documents", "AI", "ZibbyOS", "recipes");
+    repo = path.join(dir, "origin.git");
+  });
+
+  it("missing link → clones into ~/Workspace/zibby-recipes and links it relatively", async () => {
+    const r = await cloneRecipes(target());
+    expect(r.status).toBe("cloned");
+    expect(existsSync(path.join(ws(), "zibby-recipes", "README.md"))).toBe(true);
+    expect(readlinkSync(link)).toBe("../../../Workspace/zibby-recipes");
+    expect(statSync(link).isDirectory()).toBe(true);
+  });
+
+  it("dangling link under home → clones into its target, link untouched", async () => {
+    mkdirSync(path.dirname(link), { recursive: true });
+    symlinkSync("../../../Elsewhere/recipes", link);
+    const r = await cloneRecipes(target());
+    expect(r.status).toBe("cloned");
+    expect(existsSync(path.join(home, "Elsewhere", "recipes", "README.md"))).toBe(true);
+    expect(readlinkSync(link)).toBe("../../../Elsewhere/recipes");
+  });
+
+  it("dangling link outside home → workspace default, reason has ln -sfn", async () => {
+    mkdirSync(path.dirname(link), { recursive: true });
+    symlinkSync("../../../../../outside/recipes", link);
+    const r = await cloneRecipes(target());
+    expect(r.status).toBe("cloned");
+    expect(existsSync(path.join(ws(), "zibby-recipes", "README.md"))).toBe(true);
+    expect(r.reason).toContain("ln -sfn");
+  });
+
+  it("non-empty target → failed, untouched", async () => {
+    mkdirSync(path.join(ws(), "zibby-recipes"), { recursive: true });
+    writeFileSync(path.join(ws(), "zibby-recipes", "x.txt"), "x");
+    const r = await cloneRecipes(target());
+    expect(r.status).toBe("failed");
+    expect(r.reason).toContain(path.join(ws(), "zibby-recipes"));
+    expect(readdirSync(path.join(ws(), "zibby-recipes"))).toEqual(["x.txt"]);
+    expect(existsSync(link)).toBe(false);
+  });
+
+  it("empty target dir → clones into it", async () => {
+    mkdirSync(path.join(ws(), "zibby-recipes"), { recursive: true });
+    const r = await cloneRecipes(target());
+    expect(r.status).toBe("cloned");
+    expect(existsSync(path.join(ws(), "zibby-recipes", "README.md"))).toBe(true);
+  });
+
+  it("existing file at link path → never replaced", async () => {
+    mkdirSync(path.dirname(link), { recursive: true });
+    writeFileSync(link, "keep");
+    const r = await cloneRecipes(target());
+    expect(r.status).toBe("cloned");
+    expect(readFileSync(link, "utf8")).toBe("keep");
+  });
+
+  it("unreachable repo → failed, no leftovers", async () => {
+    const r = await cloneRecipes(target(path.join(dir, "missing.git")));
+    expect(r.status).toBe("failed");
+    expect(existsSync(link)).toBe(false);
+    const left = existsSync(ws()) ? readdirSync(ws()) : [];
+    expect(left).toEqual([]);
+  });
+
+  it("syncRecipes with a clone target clones", async () => {
+    const r = await syncRecipes(dir, undefined, target());
+    expect(r.status).toBe("cloned");
+  });
+
+  it("recipesCloneTarget is undefined under VITEST", () => {
+    expect(recipesCloneTarget(resolveDataRoot())).toBeUndefined();
   });
 });

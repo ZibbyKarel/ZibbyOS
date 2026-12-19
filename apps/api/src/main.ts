@@ -17,7 +17,7 @@ import { resolveDataRoot, resolveRecipesRoot, resolveVaultDir } from "./shared/d
 import { hydrateDirs } from "./shared/icloud-hydrate";
 import { installGithubFetchAudit } from "./shared/github-audit";
 import { warnLegacyRecipesLayout, warnRecipesLinkFallback } from "./shared/legacy-recipes-layout";
-import { syncRecipes } from "./recipes-sync/recipes-sync";
+import { recipesCloneTarget, syncRecipes } from "./recipes-sync/recipes-sync";
 import { initInstanceRole } from "./shared/instance-role";
 import { LoggerService } from "./shared/logging/logger.service";
 import { migrateWorkflowRename } from "./shared/migrations/workflow-rename";
@@ -53,6 +53,8 @@ async function bootstrap(): Promise<void> {
     );
 
   // An old flat recipes layout is silently read as empty: say so loudly (read-only check).
+  if (role === "primary" && recipesCloneTarget(resolveRecipesRoot()))
+    await syncRecipes(resolveRecipesRoot(), new Logger("RecipesSync"));
   warnLegacyRecipesLayout(resolveRecipesRoot(), (m) => new Logger("Recipes").error(m));
   warnRecipesLinkFallback(resolveRecipesRoot(), (m) => new Logger("Recipes").warn(m));
 

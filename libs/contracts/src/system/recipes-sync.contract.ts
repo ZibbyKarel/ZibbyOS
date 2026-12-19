@@ -5,7 +5,7 @@ import { EmptyBodySchema, ErrorSchema } from "../common.schema";
 const c = initContract();
 
 export const RecipesSyncResultSchema = z.object({
-  status: z.enum(["updated", "up-to-date", "skipped", "failed"]),
+  status: z.enum(["updated", "up-to-date", "skipped", "failed", "cloned"]),
   reason: z.string().optional(),
   before: z.string().optional(),
   after: z.string().optional(),
