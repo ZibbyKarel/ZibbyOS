@@ -52,10 +52,13 @@ export function dataDir(...segments: string[]): string {
 }
 
 /**
- * The default recipes checkout: `~/AI/ZibbyOS/recipes`, a clone of the private
- * `zibby-recipes` git repo (which is also a Claude Code plugin).
+ * The default recipes location: `~/Documents/AI/ZibbyOS/recipes`, normally a symlink to the
+ * clone of the private `zibby-recipes` git repo (which is also a Claude Code plugin).
  */
-export const DEFAULT_RECIPES_DIR = path.join(os.homedir(), "AI", "ZibbyOS", "recipes");
+export const DEFAULT_RECIPES_DIR = path.join(os.homedir(), "Documents", "AI", "ZibbyOS", "recipes");
+
+/** The former recipes clone location, still read as a fallback when the default is missing. */
+export const LEGACY_RECIPES_DIR = path.join(os.homedir(), "AI", "ZibbyOS", "recipes");
 
 /** Recipe kinds that sit at the recipes root (shared with the Claude Code plugin layout). */
 const PLUGIN_KINDS = new Set(["agents", "skills"]);
@@ -67,17 +70,20 @@ const PLUGIN_KINDS = new Set(["agents", "skills"]);
  * goes here — it is a git checkout shared across machines.
  *
  * Order: `ZIBBY_RECIPES_DIR`; an explicit `ZIBBY_DATA_DIR` / VITEST (isolated
- * roots keep recipes inside their root); `~/AI/ZibbyOS/recipes` if it is a
- * directory; else the data root. Layout under the root: see {@link recipesDir}.
+ * roots keep recipes inside their root); `~/Documents/AI/ZibbyOS/recipes` if it
+ * is a directory (a dangling symlink is not); else the legacy `~/AI/ZibbyOS/recipes` likewise;
+ * else the data root. Layout under the root: see {@link recipesDir}.
  */
 export function resolveRecipesRoot(): string {
   const explicit = process.env.ZIBBY_RECIPES_DIR;
   if (explicit) return path.resolve(explicit);
   if (process.env.ZIBBY_DATA_DIR || process.env.VITEST) return resolveDataRoot();
-  try {
-    if (fs.statSync(DEFAULT_RECIPES_DIR).isDirectory()) return DEFAULT_RECIPES_DIR;
-  } catch {
-    // no recipes checkout → data root
+  for (const dir of [DEFAULT_RECIPES_DIR, LEGACY_RECIPES_DIR]) {
+    try {
+      if (fs.statSync(dir).isDirectory()) return dir;
+    } catch {
+      // missing or dangling → next candidate
+    }
   }
   return resolveDataRoot();
 }

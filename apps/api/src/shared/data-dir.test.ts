@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_RECIPES_DIR,
+  LEGACY_RECIPES_DIR,
   dataDir,
   defaultCloneRoot,
   installRoot,
@@ -193,13 +194,19 @@ describe("resolveRecipesRoot", () => {
     expect(recipesDir("workflows")).toBe("/tmp/d/zibbyos/workflows");
   });
 
-  it("uses ~/AI/ZibbyOS/recipes when it is a directory, else the live data root", () => {
+  it("prefers ~/Documents/AI/ZibbyOS/recipes, then the legacy ~/AI/ZibbyOS/recipes, else the data root", () => {
     delete process.env.ZIBBY_RECIPES_DIR;
     delete process.env.ZIBBY_DATA_DIR;
     delete process.env.VITEST;
+    expect(DEFAULT_RECIPES_DIR.endsWith("Documents/AI/ZibbyOS/recipes")).toBe(true);
     const stat = vi.mocked(fs.statSync);
     stat.mockReturnValue({ isDirectory: () => true } as fs.Stats);
     expect(resolveRecipesRoot()).toBe(DEFAULT_RECIPES_DIR);
+    stat.mockImplementation((p) => {
+      if (p === DEFAULT_RECIPES_DIR) throw new Error("ENOENT");
+      return { isDirectory: () => true } as fs.Stats;
+    });
+    expect(resolveRecipesRoot()).toBe(LEGACY_RECIPES_DIR);
     stat.mockImplementation(() => {
       throw new Error("ENOENT");
     });

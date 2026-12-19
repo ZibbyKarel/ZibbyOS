@@ -2,7 +2,12 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { findLegacyRecipes, warnLegacyRecipesLayout } from "./legacy-recipes-layout";
+import { LEGACY_RECIPES_DIR } from "./data-dir";
+import {
+  findLegacyRecipes,
+  warnLegacyRecipesLayout,
+  warnRecipesLinkFallback,
+} from "./legacy-recipes-layout";
 
 const roots: string[] = [];
 function tmp(): string {
@@ -26,6 +31,8 @@ describe("legacy recipes layout", () => {
     expect(error).toHaveBeenCalledOnce();
     expect(error.mock.calls[0]?.[0]).toContain(root);
     expect(error.mock.calls[0]?.[0]).toContain("zibby-recipes");
+    expect(error.mock.calls[0]?.[0]).toContain("~/Documents/AI/ZibbyOS/recipes");
+    expect(error.mock.calls[0]?.[0]).not.toContain("to ~/AI/ZibbyOS/recipes");
     expect(fs.existsSync(path.join(root, "zibbyos"))).toBe(false);
   });
 
@@ -38,5 +45,21 @@ describe("legacy recipes layout", () => {
     fs.writeFileSync(path.join(root, "skills", "tdd", "SKILL.md"), "x");
     fs.writeFileSync(path.join(root, "skills", "_categories.json"), "{}");
     expect(findLegacyRecipes(root)).toEqual([]);
+  });
+});
+
+describe("warnRecipesLinkFallback", () => {
+  it("is quiet unless the root is the legacy dir", () => {
+    const warn = vi.fn();
+    expect(warnRecipesLinkFallback("/some/other", warn)).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("warns with the fix command when the legacy dir is used", () => {
+    const warn = vi.fn();
+    expect(warnRecipesLinkFallback(LEGACY_RECIPES_DIR, warn)).toBe(true);
+    expect(warn.mock.calls[0]?.[0]).toContain(
+      "ln -sfn ../../../Workspace/zibby-recipes ~/Documents/AI/ZibbyOS/recipes",
+    );
   });
 });
