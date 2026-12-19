@@ -8,8 +8,10 @@ interface SyncLog {
 }
 
 const STDERR_MAX = 400;
+// ProcessEnv (augmented with a required NODE_ENV) forces the spread; exec() merges the base env anyway.
 const NET_ENV = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
 
+// Shared across roots: production only ever syncs one root.
 let inFlight: Promise<RecipesSyncResult> | undefined;
 
 /**
@@ -64,7 +66,7 @@ async function attempt(root: string): Promise<RecipesSyncResult> {
     const before = await git(root, ["rev-parse", "--short", "HEAD"]);
     try {
       await git(root, ["fetch", "origin", "main"], true);
-      await git(root, ["pull", "--ff-only", "--no-rebase", "origin", "main"], true);
+      await git(root, ["merge", "--ff-only", "FETCH_HEAD"]);
     } catch (error) {
       return { status: "failed", reason: errText(error), before };
     }

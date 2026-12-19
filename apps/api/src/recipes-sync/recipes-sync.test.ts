@@ -10,10 +10,14 @@ const tmp = mkdtempSync(path.join(tmpdir(), "recipes-sync-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-    cwd,
-    encoding: "utf8",
-  }).trim();
+  return execFileSync(
+    "git",
+    ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args],
+    {
+      cwd,
+      encoding: "utf8",
+    },
+  ).trim();
 }
 
 function commitFile(repo: string, rel: string, content: string): void {
@@ -99,6 +103,22 @@ describe("syncRecipes", () => {
     const r = await syncRecipes(work);
     expect(r.status).toBe("failed");
     expect(git(work, "rev-parse", "HEAD")).toBe(local);
+  });
+
+  it("ignores hostile pull/merge config: diverged still fails, upstream still fast-forwards", async () => {
+    git(work, "config", "pull.rebase", "true");
+    git(work, "config", "pull.ff", "false");
+    git(work, "config", "merge.ff", "false");
+    commitFile(work, "local.txt", "l");
+    const local = git(work, "rev-parse", "HEAD");
+    pushUpstream();
+    expect((await syncRecipes(work)).status).toBe("failed");
+    expect(git(work, "rev-parse", "HEAD")).toBe(local);
+    git(work, "reset", "--hard", "origin/main");
+    pushUpstream("more.txt", "m");
+    expect((await syncRecipes(work)).status).toBe("updated");
+    expect(git(work, "rev-parse", "HEAD")).toBe(git(work, "rev-parse", "origin/main"));
+    expect(git(work, "rev-list", "--merges", "-n1", "HEAD")).toBe("");
   });
 
   it("skips on a non-main branch", async () => {
