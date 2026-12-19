@@ -293,6 +293,10 @@ export const ChatToolEventSchema = z.object({
   taskId: z.string().optional(),
   /** An inline card to render in the thread at this point (`show_widget`). */
   widget: ChatWidgetSchema.optional(),
+  /** Subagent type (e.g. `explore`). Subagent calls only. */
+  agent: z.string().max(256).optional(),
+  /** Model the subagent runs on (e.g. `sonnet`). Subagent calls only. */
+  model: z.string().max(256).optional(),
 });
 export type ChatToolEvent = z.infer<typeof ChatToolEventSchema>;
 

@@ -681,6 +681,11 @@ and their results as `user` `tool_result` blocks.
 - The pipeline emits each entry as a `subagent` SSE event, keeps the logs in the snapshot, and
   the persisted assistant message carries `subagentLogs` when any exist. Old transcripts omit it.
 
+Subagent tool events also carry optional `agent` (the subagent type) and `model`. OpenCode's
+`subagent` (legacy `task`) tool is listed too: one finished event, no `started` phase and no log,
+because `opencode run --format json` reports tools only when they finish. The session sidebar's
+"Subagenti" section lists only these chat subagents; workflow/agent runs stay in "Připnuté".
+
 ### D-020 — attachments + several `@`-mentions
 
 The dock's composer reuses the existing task-attachment upload

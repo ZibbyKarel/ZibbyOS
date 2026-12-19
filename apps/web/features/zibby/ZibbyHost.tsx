@@ -724,7 +724,6 @@ export function ZibbyHost() {
     }
   });
   const openPinned = openIndex >= 0 ? pinned[openIndex] : undefined;
-  const activeRunRef = openPinned?.kind === "run" ? openPinned.id : null;
   // `/compact` sent from the panel: the last reported fill is stale until the next turn reports
   // (the compact divider only reaches the client with a reloaded transcript).
   const latestUsage = latestContextUsage(messages);
@@ -883,7 +882,6 @@ export function ZibbyHost() {
       session={
         !compact && !sessionHidden ? (
           <ZibbySession
-            activeRunRef={activeRunRef}
             activeSubagent={openSubagent ? activeSubagent : null}
             artifacts={pinned}
             compactDisabled={thinking}
@@ -899,7 +897,6 @@ export function ZibbyHost() {
             }
             onHide={() => setSessionHidden(true)}
             onOpenArtifact={openArtifact}
-            onOpenRun={(runRef) => openDetail(chatSelection("run", runRef))}
             onSelectSubagent={setActiveSubagent}
             usage={usage}
           />
