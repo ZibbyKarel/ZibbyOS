@@ -79,14 +79,17 @@ describe("ZibbyModeControl", () => {
     expect(screen.getByTestId(ZibbyModePanelTestId.Levels)).toHaveTextContent("Povoleno pro: Acme");
   });
 
-  it("says Čeká na mě while an approval is pending, Pracuje while a chat runs", () => {
+  it("the label stays Ve službě while an approval is pending or a chat runs", () => {
     sessions = [{ status: "running" }];
     const { unmount } = renderAutonomy(<ZibbyModeControl />);
-    expect(screen.getByTestId(ZibbySectionTestId.StatusButton)).toHaveTextContent("Pracuje");
+    const button = () => screen.getByTestId(ZibbySectionTestId.StatusButton);
+    expect(button()).toHaveTextContent("Ve službě");
+    expect(button()).not.toHaveTextContent("Pracuje");
     unmount();
     approvals = [{ id: "a1" }];
     renderAutonomy(<ZibbyModeControl />);
-    expect(screen.getByTestId(ZibbySectionTestId.StatusButton)).toHaveTextContent("Čeká na mě");
+    expect(button()).toHaveTextContent("Ve službě");
+    expect(button()).not.toHaveTextContent("Čeká na mě");
   });
 
   it("on duty reads Ve službě with the amber glow", () => {
@@ -105,10 +108,10 @@ describe("ZibbyModeControl", () => {
     expect(mutate.mock.calls[0]?.[0]).toEqual({ body: { paused: true } });
   });
 
-  it("off duty: reads Mimo službu, the toggle resumes (PUT paused:false), no link to the page for it", async () => {
+  it("off duty: reads Spí, the toggle resumes (PUT paused:false), no link to the page for it", async () => {
     status = { paused: true, pendingApprovals: 0 };
     renderAutonomy(<ZibbyModeControl />);
-    expect(screen.getByTestId(ZibbySectionTestId.StatusButton)).toHaveTextContent("Mimo službu");
+    expect(screen.getByTestId(ZibbySectionTestId.StatusButton)).toHaveTextContent("Spí");
     expect(screen.getByTestId(ZibbySectionTestId.Root)).toHaveAttribute("data-status", "paused");
     await openPanel();
     expect(screen.getByTestId(ZibbyModePanelTestId.Levels)).toHaveTextContent(
