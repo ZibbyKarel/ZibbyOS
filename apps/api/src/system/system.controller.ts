@@ -32,7 +32,6 @@ export class SystemController {
     const cur = await this.config.read();
     requireOperatorTokenIf(
       body.downloadClipboardWatch !== cur.downloadClipboardWatch ||
-        body.aiEngine !== cur.aiEngine ||
         body.modelFamily !== cur.modelFamily ||
         body.opencodeModel !== cur.opencodeModel ||
         MODEL_TIERS.some(
@@ -40,8 +39,14 @@ export class SystemController {
         ),
       this.tokens,
       headers,
-      "Changing the AI engine, the model or the clipboard watch",
+      "Changing the AI model or the clipboard watch",
     );
-    return this.config.write(body);
+    // The engine switch has its own endpoint: a stale full-body PUT must never revert or cancel it.
+    const rest = { ...body, pendingAiEngine: undefined };
+    return this.config.write({
+      ...rest,
+      aiEngine: cur.aiEngine,
+      ...(cur.pendingAiEngine ? { pendingAiEngine: cur.pendingAiEngine } : {}),
+    });
   }
 }

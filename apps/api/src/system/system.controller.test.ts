@@ -15,9 +15,9 @@ describe("SystemController.putConfig (operator-only engine switch)", () => {
   it("401s an engine or model change without the operator token", async () => {
     const { store, c } = make();
     const cur = store.current();
-    await expect(c.putConfig({ ...cur, aiEngine: "opencode" }, {})).rejects.toBeInstanceOf(
-      UnauthorizedException,
-    );
+    await expect(
+      c.putConfig({ ...cur, opencodeModel: "opencode/other" }, {}),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
     await expect(
       c.putConfig(
         { ...cur, opencodeModel: "opencode/big-pickle" },
@@ -25,6 +25,21 @@ describe("SystemController.putConfig (operator-only engine switch)", () => {
       ),
     ).rejects.toBeInstanceOf(UnauthorizedException);
     expect(store.current().aiEngine).toBe(cur.aiEngine);
+  });
+
+  it("never changes aiEngine / pendingAiEngine through the generic PUT (stale spread)", async () => {
+    const { store, c } = make();
+    await store.write({ ...store.current(), aiEngine: "opencode", pendingAiEngine: "claude" });
+    const stale = {
+      ...store.current(),
+      aiEngine: "claude" as const,
+      pendingAiEngine: undefined,
+      dockDoneTasksLimit: 30,
+    };
+    await c.putConfig(stale, {});
+    expect(store.current().aiEngine).toBe("opencode");
+    expect(store.current().pendingAiEngine).toBe("claude");
+    expect(store.current().dockDoneTasksLimit).toBe(30);
   });
 
   it("401s a model-family change without the token (A31)", async () => {
@@ -69,11 +84,11 @@ describe("SystemController.putConfig (operator-only engine switch)", () => {
     ).resolves.toMatchObject({ downloadClipboardWatch: true });
   });
 
-  it("saves an engine change with the token and any other change without it", async () => {
+  it("ignores an engine change (even with the token) and saves any other change without it", async () => {
     const { store, c } = make();
     const cur = store.current();
-    await expect(c.putConfig({ ...cur, aiEngine: "opencode" }, op)).resolves.toMatchObject({
-      aiEngine: "opencode",
+    await expect(c.putConfig({ ...cur, aiEngine: "claude" }, op)).resolves.toMatchObject({
+      aiEngine: cur.aiEngine,
     });
     await expect(
       c.putConfig({ ...store.current(), maxConcurrentRuns: 3 }, {}),

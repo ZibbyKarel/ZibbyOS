@@ -4,7 +4,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 
-/** Switching the AI engine / model is operator-only; the rest of the config stays open. */
+/** Switching the model is operator-only; the engine only changes via the aiEngineSwitch endpoint. */
 describe("AI engine switch needs the operator token (e2e)", () => {
   let app: INestApplication;
 
@@ -20,16 +20,20 @@ describe("AI engine switch needs the operator token (e2e)", () => {
 
   const server = () => app.getHttpServer();
 
-  it("PUT /api/system/config: an engine change 401s without the token; an unchanged one saves", async () => {
+  it("PUT /api/system/config: a model change 401s without the token; an engine change is ignored", async () => {
     const cur = (await request(server()).get("/api/system/config").expect(200)).body as Record<
       string,
       unknown
     >;
-    const other = cur.aiEngine === "opencode" ? "claude" : "opencode";
     const res = await request(server())
       .put("/api/system/config")
-      .send({ ...cur, aiEngine: other });
+      .send({ ...cur, opencodeModel: `${String(cur.opencodeModel)}-x` });
     expect(res.status).toBe(401);
-    await request(server()).put("/api/system/config").send(cur).expect(200);
+    const other = cur.aiEngine === "opencode" ? "claude" : "opencode";
+    const saved = await request(server())
+      .put("/api/system/config")
+      .send({ ...cur, aiEngine: other })
+      .expect(200);
+    expect(saved.body.aiEngine).toBe(cur.aiEngine);
   });
 });
