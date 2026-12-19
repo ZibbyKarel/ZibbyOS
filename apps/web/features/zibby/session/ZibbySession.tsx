@@ -4,6 +4,8 @@ import type { ChatContextUsage, ChatMessage, ChatToolEvent, Limits } from "@zibb
 import {
   Button,
   Chip,
+  Container,
+  Divider,
   LimitBar,
   Row,
   Stack,
@@ -117,9 +119,18 @@ export function ZibbySession({
     <ZibbySessionPanel
       footer={
         usage || limits ? (
-          <Stack gap="150">
+          <Stack gap="0">
             {limits && (
-              <SessionLimits hit={limitStillHit(messages, limits, now)} limits={limits} now={now} />
+              <>
+                <Divider />
+                <Container padding={["150", "200"]}>
+                  <SessionLimits
+                    hit={limitStillHit(messages, limits, now)}
+                    limits={limits}
+                    now={now}
+                  />
+                </Container>
+              </>
             )}
             {usage && (
               <ZibbySessionContext
@@ -211,9 +222,14 @@ function SessionLimits({ limits, now, hit }: { limits: Limits; now: number; hit:
   const tl = useTranslations("limits");
   const reset = formatResetIn(limits.rolling.resetsAt, now);
   return (
-    <Stack aria-label={t("limitsLabel")} data-testid={ZibbySessionTestId.Limits} gap="50">
+    <Stack
+      align="center"
+      aria-label={t("limitsLabel")}
+      data-testid={ZibbySessionTestId.Limits}
+      gap="50"
+    >
       {hit && (
-        <Row>
+        <Row justify="center">
           <Chip dot data-testid={ZibbySessionTestId.LimitHit} tone="error">
             {t("limitHit")}
           </Chip>
@@ -222,7 +238,7 @@ function SessionLimits({ limits, now, hit }: { limits: Limits; now: number; hit:
       <LimitBar label={tl("rollingShort")} max={100} value={limits.rolling.usedPct} />
       <LimitBar label={tl("weeklyShort")} max={100} value={limits.weekly.usedPct} />
       {(reset || limits.stale) && (
-        <Typography type="labelSm" variant="secondary">
+        <Typography align="center" type="labelSm" variant="secondary">
           {[
             reset ? t("limitsReset", { time: reset }) : null,
             limits.stale ? t("limitsStale") : null,

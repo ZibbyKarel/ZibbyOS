@@ -1,5 +1,5 @@
 import type { ChatMessage } from "@zibby/contracts";
-import { ZibbySessionPanelTestId } from "@zibby/design-system";
+import { DividerTestId, ZibbySessionPanelTestId } from "@zibby/design-system";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, renderWithProviders, screen, within } from "../../../test/render";
 import type { SessionArtifact } from "../sessionArtifacts";
@@ -189,6 +189,20 @@ describe("ZibbySession — limits", () => {
       ],
     });
     expect(screen.queryByTestId(ZibbySessionTestId.LimitHit)).toBeNull();
+  });
+
+  it("limits sit in their own separated block above the context", () => {
+    limitsState.data = {
+      rolling: { usedPct: 40, resetsAt: null },
+      weekly: { usedPct: 10, resetsAt: null },
+      capturedAt: null,
+      stale: false,
+    };
+    renderSession({ artifacts: [] });
+    const footer = screen.getByTestId(ZibbySessionPanelTestId.Footer);
+    const divider = within(footer).getByTestId(DividerTestId.Root);
+    const block = within(footer).getByTestId(ZibbySessionTestId.Limits);
+    expect(divider.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("renders no limits block without data", () => {
