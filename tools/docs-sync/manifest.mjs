@@ -89,6 +89,7 @@ export const API_MODULE_DOC_MAP = {
   departments: "docs/api/departments.md",
   "run-slots": "docs/api/tasks.md",
   "ai-engine-switch": "docs/api/system.md",
+  "recipes-sync": "docs/api/overview.md",
   system: "docs/api/system.md",
   tasks: "docs/api/tasks.md",
   teams: "docs/api/teams.md",
