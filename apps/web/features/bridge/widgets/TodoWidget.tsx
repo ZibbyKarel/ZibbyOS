@@ -5,13 +5,14 @@ import {
   Button,
   Container,
   Kbd,
+  MenuButton,
   PaperAdd,
   PaperLine,
   PaperSheet,
   Stack,
   Typography,
 } from "@zibby/design-system";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { type MouseEvent, useMemo, useState } from "react";
 import { useNow } from "../../../hooks/useNow";
 import { compactAgo } from "../../../utils/time";
@@ -26,12 +27,38 @@ import { useWidgetReport } from "./useWidgetReport";
 export enum TodoWidgetTestId {
   Add = "todo-widget-add",
   OpenInSlack = "todo-widget-open-slack",
+  Sources = "todo-widget-sources",
   Implement = "todo-widget-implement",
   Delete = "todo-widget-delete",
 }
 
 /** `#` offers the same scope kinds as the chat composer. */
 const TODO_SCOPE_KINDS: readonly ScopeKind[] = ["company", "team", "project"];
+
+type TodoSource = NonNullable<TodoItem["sources"]>[number];
+
+const openDetached = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
+
+/** Author · channel · time of a source message; the shortened URL when none of them is known. */
+function sourceLabel(s: TodoSource, locale: string): string {
+  const when = s.at
+    ? new Date(s.at).toLocaleString(locale, {
+        day: "numeric",
+        month: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : undefined;
+  const label = [s.author, s.channel, when].filter(Boolean).join(" · ");
+  if (label) return label;
+  try {
+    const u = new URL(s.url);
+    const short = u.hostname + u.pathname;
+    return short.length > 40 ? `${short.slice(0, 39)}…` : short;
+  } catch {
+    return s.url;
+  }
+}
 
 /**
  * TODO: the operator's quick notes (`/api/todo`) — rows (oldest first); the header `+` toggle
@@ -41,6 +68,7 @@ const TODO_SCOPE_KINDS: readonly ScopeKind[] = ["company", "team", "project"];
  */
 export function TodoWidget({ widget, onEmptyChange, onCountChange }: BridgeWidgetProps) {
   const t = useTranslations("bridge.widgets.todo");
+  const locale = useLocale();
   const now = useNow(60_000);
   const { open: openNewTask } = useNewTask();
   const query = useTodoQuery();
@@ -101,20 +129,45 @@ export function TodoWidget({ widget, onEmptyChange, onCountChange }: BridgeWidge
               <Typography mono type="micro">
                 {compactAgo(item.createdAt, now)}
               </Typography>
-              {item.sourceUrl ? (
-                <Button
-                  aria-label={t("openInSlack")}
-                  data-testid={TodoWidgetTestId.OpenInSlack}
-                  icon="chat"
-                  intent="ghost"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    // DS Button has no link rendering; noopener keeps the new tab detached.
-                    window.open(item.sourceUrl, "_blank", "noopener,noreferrer");
-                  }}
-                  size="sm"
-                />
-              ) : null}
+              {(() => {
+                const sources = item.sources ?? (item.sourceUrl ? [{ url: item.sourceUrl }] : []);
+                const [first] = sources;
+                if (!first) return null;
+                if (sources.length === 1)
+                  return (
+                    <Button
+                      aria-label={t("openInSlack")}
+                      data-testid={TodoWidgetTestId.OpenInSlack}
+                      icon="chat"
+                      intent="ghost"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        // DS Button has no link rendering; noopener keeps the new tab detached.
+                        openDetached(first.url);
+                      }}
+                      size="sm"
+                    />
+                  );
+                return (
+                  <MenuButton
+                    ariaLabel={t("openSources", { count: sources.length })}
+                    items={sources.map((src) => ({
+                      id: src.url,
+                      label: sourceLabel(src, locale),
+                      onSelect: () => openDetached(src.url),
+                    }))}
+                    renderTrigger={(triggerProps) => (
+                      <Button
+                        {...triggerProps}
+                        data-testid={TodoWidgetTestId.Sources}
+                        icon="chat"
+                        intent="ghost"
+                        size="sm"
+                      />
+                    )}
+                  />
+                );
+              })()}
             </>
           }
           onCheck={() => remove.mutate({ params: { id: item.id } })}

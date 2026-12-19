@@ -4765,6 +4765,7 @@
         "add": "Přidat",
         "implementLabel": "Implementovat „{name}“",
         "openInSlack": "Otevřít ve Slacku",
+        "openSources": "Zdrojové zprávy ({count})",
         "emptyPaper": "Prázdný papír.",
         "doneLabel": "Hotovo: „{name}“",
         "deleteLabel": "Smazat „{name}“"

@@ -109,6 +109,50 @@ describe("TodoWidget", () => {
     expect(screen.getByTestId(CommandLineTestId.Input)).toHaveValue("");
   });
 
+  it("lists every source of a merged item in one row, opening a picked one detached", async () => {
+    d.items = [
+      {
+        ...item("todo_1", "Merged"),
+        sources: [
+          {
+            url: "https://t.slack.com/archives/C1/p1",
+            author: "Jana Testová",
+            channel: "#general",
+            at: "2026-10-24T09:30:00.000Z",
+          },
+          { url: "https://t.slack.com/archives/C2/p2" },
+        ],
+      },
+    ];
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const user = userEvent.setup();
+    renderWithProviders(<TodoWidget {...props()} />);
+    expect(screen.getAllByTestId(PaperSheetTestId.Line)).toHaveLength(1);
+    expect(screen.queryByTestId(TodoWidgetTestId.OpenInSlack)).toBeNull();
+    const trigger = screen.getByTestId(TodoWidgetTestId.Sources);
+    expect(trigger).toHaveAccessibleName("Zdrojové zprávy (2)");
+    await user.click(trigger);
+    expect(screen.getByText(/^Jana Testová · #general · .+/)).toBeInTheDocument();
+    await user.click(screen.getByText("t.slack.com/archives/C2/p2"));
+    expect(open).toHaveBeenCalledWith(
+      "https://t.slack.com/archives/C2/p2",
+      "_blank",
+      "noopener,noreferrer",
+    );
+    open.mockRestore();
+  });
+
+  it("shows an Open in Slack button for one source, or a legacy sourceUrl item", async () => {
+    d.items = [
+      { ...item("todo_1", "One"), sources: [{ url: "https://t.slack.com/archives/C1/p1" }] },
+      { ...item("todo_2", "Legacy"), sourceUrl: "https://t.slack.com/archives/C3/p3" },
+      item("todo_3", "Plain"),
+    ];
+    renderWithProviders(<TodoWidget {...props()} />);
+    expect(screen.getAllByTestId(TodoWidgetTestId.OpenInSlack)).toHaveLength(2);
+    expect(screen.queryByTestId(TodoWidgetTestId.Sources)).toBeNull();
+  });
+
   it("shows an Open in Slack button only for items with a sourceUrl, opening it detached", async () => {
     d.items = [
       { ...item("todo_1", "Linked"), sourceUrl: "https://t.slack.com/archives/C1/p1" },
