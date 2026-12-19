@@ -111,6 +111,8 @@ interface Attempt {
   settled: Promise<void>;
   /** The transfer request was sent, so the provider counts it as a running download. */
   transferring: boolean;
+  /** The restart entry of this attempt being written; `settled` waits for it. */
+  logging?: Promise<void>;
   /** Host of the transfer link once the provider resolved one (for the restart log). */
   host?: string;
 }
@@ -537,9 +539,10 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         items.push(current);
         continue;
       }
+      let lost = 0;
       if (current) {
         const attempt = this.active.get(current);
-        const lost = attempt ? current.receivedBytes : 0;
+        lost = attempt ? current.receivedBytes : 0;
         attempt?.abort.abort("hand-edit");
         await attempt?.settled;
         // The aborted attempt may have dropped the partial file: the machine knows better than the copy.
@@ -549,20 +552,21 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         this.waitingSince.delete(current);
         if (current.state === "cancelled" || current.state === "failed")
           await this.dropPart(current);
-        // The aborted attempt could not log it: the item still ran when it stopped.
-        if (
-          lost > 0 &&
-          current.partPath === null &&
-          (current.state === "queued" || current.state === "waiting")
-        )
-          await this.recordRestart(live, current, {
-            reason: "hand-edit",
-            resumeAttempted: false,
-            bytesBefore: lost,
-          });
       }
       const target = current ?? item;
       await this.recover(target);
+      // The aborted attempt could not log it (the edit may even leave `downloading` in the file;
+      // recover has queued it by now): the item still ran when it stopped.
+      if (
+        lost > 0 &&
+        target.partPath === null &&
+        (target.state === "queued" || target.state === "waiting")
+      )
+        await this.recordRestart(live, target, {
+          reason: "hand-edit",
+          resumeAttempted: false,
+          bytesBefore: lost,
+        });
       items.push(target);
     }
     for (const removed of liveItems.values()) await this.halt(removed, "cancelled");
@@ -1369,6 +1373,10 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
             await this.recordRestart(batch, item, { ...why, resumeAttempted, bytesBefore: before });
         })
         .catch((error: unknown) => this.logger.error(`Download attempt failed: ${String(error)}`))
+        .then(() => attempt.logging)
+        .catch((error: unknown) =>
+          this.logger.error(`Download restart log failed: ${String(error)}`),
+        )
         .finally(() => {
           this.active.delete(item);
           if (item.state !== "waiting") this.waitingSince.delete(item);
@@ -1447,15 +1455,16 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       },
       onBytes: this.meter(attempt),
       onSize: (size) => this.set(item, { size }),
-      onRestart: (reason, resumeAttempted) =>
-        void this.recordRestart(batch, item, {
+      onRestart: (reason, resumeAttempted) => {
+        attempt.logging = this.recordRestart(batch, item, {
           reason,
           resumeAttempted,
           message:
             reason === "range-ignored"
               ? "the server ignored the range request"
-              : "the server could not continue the download",
-        }),
+              : "resume was not possible, no range was sent",
+        });
+      },
       onResume: (worked) => {
         if (account)
           this.accounts

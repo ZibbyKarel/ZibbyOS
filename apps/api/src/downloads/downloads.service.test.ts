@@ -1048,6 +1048,22 @@ describe("DownloadsService", () => {
       expect(await readFile(stateFile(id), "utf8")).toBe("{ broken");
     });
 
+    it("a hand edit that leaves a running non-resumable item downloading logs one restart", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await receiving(service, id);
+      await edit(id, (batch) => ((batch.items[0] as DownloadItem).name = "renamed.bin"));
+      await service.reload();
+      await settle();
+      expect(restarts()).toEqual([
+        expect.objectContaining({ refs: expect.objectContaining({ status: "hand-edit" }) }),
+      ]);
+      expect((await first(service, id)).restarts).toEqual([
+        expect.objectContaining({ reason: "hand-edit" }),
+      ]);
+      fake.release("a");
+    });
+
     it("a state changed by hand takes effect: paused", async () => {
       const { service } = await boot();
       const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
