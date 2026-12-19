@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
+import * as path from "node:path";
 
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
   AGENT_ID_REGEX,
   type Automation,
@@ -8,9 +9,16 @@ import {
   type CreateAutomationInput,
   type UpdateAutomationInput,
 } from "@zibby/contracts";
-import { EntityFileStore, searchByText } from "../shared/file-storage";
+import { dataDir } from "../shared/data-dir";
+import { EntityFileStore, searchByText, withPathLock } from "../shared/file-storage";
+import { ensureDir, safeJson, writeFileAtomic } from "../shared/file-storage/file-utils";
 
 export const AUTOMATIONS_DIR = "AUTOMATIONS_DIR";
+/** DI token for the runtime-state file (`<data>/automations-state.json`). */
+export const AUTOMATIONS_STATE_FILE = "AUTOMATIONS_STATE_FILE";
+
+/** Runtime state per automation id — kept out of the recipes git checkout. */
+type AutomationState = Record<string, { lastFiredAt: string }>;
 
 export class AutomationNotFoundError extends Error {
   constructor(public readonly id: string) {
@@ -297,12 +305,72 @@ export class AutomationsStorageService extends EntityFileStore<Automation> {
   protected readonly fileExt = ".json";
   protected readonly idRegex = AGENT_ID_REGEX;
 
-  constructor(@Inject(AUTOMATIONS_DIR) dir: string) {
+  private readonly stateFile: string;
+
+  constructor(
+    @Inject(AUTOMATIONS_DIR) dir: string,
+    @Optional() @Inject(AUTOMATIONS_STATE_FILE) stateFile?: string,
+  ) {
     super(dir);
+    this.stateFile = path.resolve(
+      stateFile ?? process.env.AUTOMATIONS_STATE_FILE ?? dataDir("automations-state.json"),
+    );
+  }
+
+  /** Tolerant read: missing or corrupt → empty. */
+  private async readState(): Promise<AutomationState> {
+    const raw = await fs.readFile(this.stateFile, "utf8").catch(() => null);
+    const parsed = raw === null ? null : safeJson(raw);
+    const out: AutomationState = {};
+    if (parsed && typeof parsed === "object") {
+      for (const [id, entry] of Object.entries(parsed)) {
+        const at =
+          entry && typeof entry === "object"
+            ? (entry as { lastFiredAt?: unknown }).lastFiredAt
+            : null;
+        if (typeof at === "string") out[id] = { lastFiredAt: at };
+      }
+    }
+    return out;
+  }
+
+  private async mutateState(fn: (state: AutomationState) => boolean): Promise<void> {
+    await withPathLock(this.stateFile, async () => {
+      const state = await this.readState();
+      if (!fn(state)) return;
+      await ensureDir(path.dirname(this.stateFile));
+      await writeFileAtomic(this.stateFile, JSON.stringify(state));
+    });
+  }
+
+  private overlay(automation: Automation, state: AutomationState): Automation {
+    const at = state[automation.id]?.lastFiredAt;
+    return at ? { ...automation, lastFiredAt: at } : automation;
+  }
+
+  override async get(id: string): Promise<Automation> {
+    return this.overlay(await super.get(id), await this.readState());
+  }
+
+  override async list(): Promise<Automation[]> {
+    const [all, state] = await Promise.all([super.list(), this.readState()]);
+    return all.map((a) => this.overlay(a, state));
   }
 
   async onModuleInit(): Promise<void> {
     await super.onModuleInit();
+    // Legacy recipe files carry `lastFiredAt`: move it into the state once.
+    const legacy = (await super.list()).filter((a) => a.lastFiredAt);
+    await this.mutateState((state) => {
+      let changed = false;
+      for (const a of legacy) {
+        if (a.lastFiredAt && !state[a.id]) {
+          state[a.id] = { lastFiredAt: a.lastFiredAt };
+          changed = true;
+        }
+      }
+      return changed;
+    });
     await this.retireSystem();
     await this.seedSystem();
   }
@@ -383,6 +451,7 @@ export class AutomationsStorageService extends EntityFileStore<Automation> {
     const existing = await this.get(id);
     if (existing.system) throw new SystemAutomationError(id);
     await super.delete(id);
+    await this.mutateState((state) => delete state[id]);
   }
 
   /** Free-text search over automations by id and name. */
@@ -390,9 +459,14 @@ export class AutomationsStorageService extends EntityFileStore<Automation> {
     return searchByText(await this.list(), query, (a) => [a.id, a.name]);
   }
 
-  /** Stamp the last-fired time (idempotence + display); separate from user updates. */
+  /** Stamp the last-fired time (idempotence + display) in the data root; the recipe file is untouched. */
   async markFired(id: string, at: string): Promise<Automation> {
-    return this.updateEntity(id, (existing) => ({ ...existing, lastFiredAt: at }));
+    const existing = await this.get(id);
+    await this.mutateState((state) => {
+      state[id] = { lastFiredAt: at };
+      return true;
+    });
+    return { ...existing, lastFiredAt: at };
   }
 
   protected idOf(automation: Automation): string {
@@ -400,7 +474,10 @@ export class AutomationsStorageService extends EntityFileStore<Automation> {
   }
 
   protected serialize(automation: Automation): string {
-    return JSON.stringify(automation);
+    // `lastFiredAt` is runtime state (see AUTOMATIONS_STATE_FILE), never written to the recipe.
+    const recipe: Automation = { ...automation };
+    delete recipe.lastFiredAt;
+    return JSON.stringify(recipe);
   }
 
   protected tryParse(raw: string): Automation | null {

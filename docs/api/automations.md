@@ -290,7 +290,10 @@ response-only; it is never written into the automation file.
 ## Persistence
 
 Each automation is a JSON file in `<recipes>/automations/<id>.json`.
-`lastFiredAt` is written back after every fire. Fire history lives in
+`lastFiredAt` is runtime state: it lives in `<data>/automations-state.json`
+(`AUTOMATIONS_STATE_FILE` overrides), never in the recipe file, so a fire doesn't dirty the
+recipes git checkout. A legacy `lastFiredAt` in a recipe file is migrated into the state on
+boot. Fire history lives in
 `<data>/automation-fires/<automationId>/<fireId>.json` + `<fireId>.log`
 (`AUTOMATION_FIRES_DIR` overrides the dir).
 
