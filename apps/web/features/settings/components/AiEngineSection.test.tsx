@@ -8,10 +8,25 @@ import { AiEngineSection, AiEngineSectionTestId } from "./AiEngineSection";
 let config: SystemConfig;
 let engines: AiEngineStatus[];
 let setError: unknown = null;
+let switchStatus: {
+  engine: "claude" | "opencode";
+  pending: "claude" | "opencode" | null;
+  activeRuns: number;
+};
 const setConfig = vi.fn();
+const switchEngine = vi.fn();
 
-vi.mock("../../system/queries", () => ({ useSystemConfigQuery: () => ({ data: config }) }));
+vi.mock("../../system/queries", () => ({
+  useSystemConfigQuery: () => ({ data: config }),
+  useAiEngineSwitchQuery: () => ({ data: switchStatus }),
+}));
 vi.mock("../../system/mutations", () => ({
+  useSwitchAiEngineMutation: () => ({
+    mutate: switchEngine,
+    isPending: false,
+    isError: setError !== null,
+    error: setError,
+  }),
   useSetSystemConfigMutation: () => ({
     mutate: setConfig,
     isPending: false,
@@ -37,6 +52,8 @@ const opencode = (over: Partial<AiEngineStatus> = {}): AiEngineStatus => ({
 
 beforeEach(() => {
   setConfig.mockReset();
+  switchEngine.mockReset();
+  switchStatus = { engine: "opencode", pending: null, activeRuns: 0 };
   setError = null;
   config = SystemConfigSchema.parse({});
   engines = [{ id: "claude", available: true, version: "2.0.0" }, opencode()];
@@ -49,10 +66,51 @@ const ids = (...models: string[]) =>
   models.map((id) => ({ id, free: false, subscription: false, variants: [] }));
 
 describe("AiEngineSection", () => {
-  it("shows that everything runs on opencode, with its version, and no engine toggle", () => {
+  const engineCard = (name: RegExp) =>
+    within(screen.getByRole("radiogroup", { name: "Aktivní engine" })).getByRole("radio", { name });
+
+  it("shows the opencode version under its card", () => {
     render(<AiEngineSection />);
     expect(screen.getByTestId(AiEngineSectionTestId.OpencodeStatus)).toHaveTextContent("1.2.3");
-    expect(screen.queryByTestId("ai-engine-switch")).not.toBeInTheDocument();
+  });
+
+  it("engine cards are selectable and checked follows aiEngine", () => {
+    config = { ...config, aiEngine: "claude" };
+    render(<AiEngineSection />);
+    expect(engineCard(/^Claude/)).toHaveAttribute("aria-checked", "true");
+    expect(engineCard(/^opencode/i)).toHaveAttribute("aria-checked", "false");
+    expect(engineCard(/^opencode/i)).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("clicking the other engine requests the switch", async () => {
+    config = { ...config, aiEngine: "claude" };
+    render(<AiEngineSection />);
+    await userEvent.click(engineCard(/^opencode/i));
+    expect(switchEngine).toHaveBeenCalledWith({ body: { engine: "opencode" } });
+  });
+
+  it("clicking the current engine does nothing unless a switch is pending", async () => {
+    config = { ...config, aiEngine: "claude" };
+    render(<AiEngineSection />);
+    await userEvent.click(engineCard(/^Claude/));
+    expect(switchEngine).not.toHaveBeenCalled();
+  });
+
+  it("a pending switch shows the note with the run count; clicking the current engine cancels it", async () => {
+    config = { ...config, aiEngine: "claude" };
+    switchStatus = { engine: "claude", pending: "opencode", activeRuns: 2 };
+    render(<AiEngineSection />);
+    const note = screen.getByTestId(AiEngineSectionTestId.PendingSwitch);
+    expect(note).toHaveTextContent("2");
+    expect(note).toHaveTextContent("opencode");
+    await userEvent.click(engineCard(/^Claude/));
+    expect(switchEngine).toHaveBeenCalledWith({ body: { engine: "claude" } });
+  });
+
+  it("an engine that is not installed is disabled", () => {
+    engines = [{ id: "claude", available: false }, opencode()];
+    render(<AiEngineSection />);
+    expect(engineCard(/^Claude/)).toHaveAttribute("aria-disabled", "true");
   });
 
   it("picking a family writes aiEngine, tiers and default filtered by the catalog", async () => {

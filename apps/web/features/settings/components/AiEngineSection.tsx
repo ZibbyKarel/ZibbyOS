@@ -30,11 +30,18 @@ import {
 } from "../../ai-providers";
 import { catalogIds } from "../../../utils/engine";
 import { isOperatorTokenError } from "../../../state/operatorToken";
-import { useSetSystemConfigMutation, useSystemConfigQuery } from "../../system";
+import {
+  useAiEngineSwitchQuery,
+  useSetSystemConfigMutation,
+  useSwitchAiEngineMutation,
+  useSystemConfigQuery,
+} from "../../system";
 
 /** Testids for the AI engine card. */
 export enum AiEngineSectionTestId {
   Family = "ai-engine-family",
+  /** Wraps the note shown while an engine switch waits for active runs to finish. */
+  PendingSwitch = "ai-engine-pending-switch",
   OpencodeStatus = "ai-engine-opencode-status",
   /** Suffixed with the family, e.g. `ai-engine-family-hint-openai`. */
   FamilyHint = "ai-engine-family-hint",
@@ -58,9 +65,9 @@ const GLYPH: Record<string, string> = {
 };
 
 /**
- * Everything runs on opencode (A31): the operator picks a model family (Claude / OpenAI /
- * OpenCode free), which presets the level models and the default model; the pickers below
- * stay for manual overrides. Persisted on the file-backed SystemConfig with a spread-PUT.
+ * The operator switches the engine at runtime (queued while runs are active) and picks a model
+ * family (Claude / OpenAI / OpenCode free), which presets the level models and the default
+ * model; the pickers below stay for manual overrides. Persisted on the file-backed SystemConfig with a spread-PUT.
  * Credentials are never entered here: connecting a provider is `opencode auth login` in a terminal.
  */
 export function AiEngineSection() {
@@ -78,6 +85,9 @@ interface AiEngineEditorProps {
 function AiEngineEditor({ config, engines }: AiEngineEditorProps) {
   const t = useTranslations("aiEngine");
   const setConfig = useSetSystemConfigMutation();
+  const switchEngine = useSwitchAiEngineMutation();
+  const { data: switchStatus } = useAiEngineSwitchQuery();
+  const pending = switchStatus?.pending ?? null;
   const opencode = engines?.find((e) => e.id === "opencode");
   const models = opencode?.models ?? [];
   const model = config.opencodeModel;
@@ -111,8 +121,8 @@ function AiEngineEditor({ config, engines }: AiEngineEditorProps) {
             const status = engines?.find((e) => e.id === id);
             return (
               <SettingsOptionCard
-                disabled
-                checked={id === "opencode"}
+                checked={id === config.aiEngine}
+                disabled={engines !== undefined && status?.available === false}
                 key={id}
                 label={t(`engine.${id}`)}
                 media={GLYPH[id]}
@@ -145,10 +155,25 @@ function AiEngineEditor({ config, engines }: AiEngineEditorProps) {
                     )}
                   </>
                 }
+                onSelect={() => {
+                  // Clicking the current engine while a switch is pending cancels it.
+                  if (id !== config.aiEngine || pending)
+                    switchEngine.mutate({ body: { engine: id } });
+                }}
               />
             );
           })}
         </SettingsOptionGroup>
+        {pending && (
+          <div data-testid={AiEngineSectionTestId.PendingSwitch}>
+            <SettingsNote tone="wait">
+              {ts("pendingSwitch", {
+                engine: t(`engine.${pending}`),
+                n: switchStatus?.activeRuns ?? 0,
+              })}
+            </SettingsNote>
+          </div>
+        )}
         {opencode && !opencode.available && (
           <div data-testid={AiEngineSectionTestId.Blocked}>
             <SettingsNote tone="wait">{t("blockedUnavailable")}</SettingsNote>
@@ -269,8 +294,8 @@ function AiEngineEditor({ config, engines }: AiEngineEditorProps) {
           </Container>
         </SettingsPanel>
       )}
-      {setConfig.isError &&
-        (isOperatorTokenError(setConfig.error) ? (
+      {(setConfig.isError || switchEngine.isError) &&
+        (isOperatorTokenError(setConfig.isError ? setConfig.error : switchEngine.error) ? (
           <OperatorTokenNotice />
         ) : (
           <Typography size="sm" tone="bad" type="text">

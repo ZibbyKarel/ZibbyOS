@@ -43,6 +43,7 @@ export interface RunStatusEvent {
     | "approvals"
     | "automation-fires"
     | "goals"
+    | "ai-engine-switch"
     | "downloads";
   runId?: string;
   /** Downloads scope only: the batch whose items changed. */
@@ -223,6 +224,9 @@ export function RunEventsProvider({ children }: { children: ReactNode }) {
         void qc.invalidateQueries({ queryKey: getGoalsQueryKey() });
         // Today's text summarizes the goals; the server rewrites it only on a real state change.
         void qc.invalidateQueries({ queryKey: getDayOverviewQueryKey() });
+      } else if (parsed.scope === "ai-engine-switch") {
+        // The applied engine, a queued switch and the active count all live under `["system"]`.
+        void qc.invalidateQueries({ queryKey: ["system"] });
       } else if (parsed.scope === "downloads" && parsed.collector) {
         void qc.invalidateQueries({ queryKey: getDownloadCollectorQueryKey() });
       } else if (parsed.scope === "downloads" && parsed.batchId) {
