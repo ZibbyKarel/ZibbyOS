@@ -57,14 +57,20 @@ export function warnLegacyRecipesLayout(root: string, error: (msg: string) => vo
 }
 
 /** Boot check: warns when recipes are read from the legacy location because the default link is missing/dangling. */
-export function warnRecipesLinkFallback(root: string, warn: (msg: string) => void): boolean {
-  if (root !== LEGACY_RECIPES_DIR) return false;
+export function warnRecipesLinkFallback(
+  root: string,
+  warn: (msg: string) => void,
+  defaultDir: string = DEFAULT_RECIPES_DIR,
+  legacyDir: string = LEGACY_RECIPES_DIR,
+): boolean {
+  if (process.env.ZIBBY_RECIPES_DIR || root !== legacyDir) return false;
   let state = "does not exist";
   try {
-    fs.lstatSync(DEFAULT_RECIPES_DIR);
-    state = `is a broken symlink (→ ${fs.readlinkSync(DEFAULT_RECIPES_DIR)})`;
+    fs.lstatSync(defaultDir);
+    state = "exists but is not a directory";
+    state = `is a broken symlink (→ ${fs.readlinkSync(defaultDir)})`;
   } catch {
-    // missing entirely
+    // keep the last state reached
   }
   warn(
     `~/Documents/AI/ZibbyOS/recipes ${state}; reading recipes from the legacy ~/AI/ZibbyOS/recipes ` +
