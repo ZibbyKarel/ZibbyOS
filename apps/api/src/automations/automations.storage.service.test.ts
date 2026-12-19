@@ -128,6 +128,15 @@ describe("AutomationsStorageService", () => {
     expect((await service.get("nightly")).lastFiredAt).toBeUndefined();
   });
 
+  it("update after markFired keeps lastFiredAt on the result, not in the recipe file", async () => {
+    await service.create(sample);
+    const at = "2026-12-01T09:00:00.000Z";
+    await service.markFired("nightly", at);
+    const updated = await service.update("nightly", { enabled: false });
+    expect(updated.lastFiredAt).toBe(at);
+    expect(await fs.readFile(fileFor(dir, "nightly"), "utf8")).not.toContain("lastFiredAt");
+  });
+
   it("stamps lastFiredAt via markFired", async () => {
     await service.create(sample);
     const at = "2026-06-04T09:00:00.000Z";

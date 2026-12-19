@@ -385,8 +385,8 @@ export class AutomationsStorageService extends EntityFileStore<Automation> {
   /**
    * Ensure every system automation exists, self-healing on each boot: create the
    * ones missing, and re-assert the server-owned fields (`system`, `target`, `name`, `description`)
-   * on the ones present — while preserving the operator's `trigger`, `enabled` and
-   * `lastFiredAt` from disk (those are theirs to keep across restarts).
+   * on the ones present — while preserving the operator's `trigger` and `enabled` from
+   * disk. `lastFiredAt` lives in the state file; the heal never writes it.
    */
   private async seedSystem(): Promise<void> {
     for (const def of SYSTEM_AUTOMATIONS) {
@@ -451,7 +451,7 @@ export class AutomationsStorageService extends EntityFileStore<Automation> {
     const existing = await this.get(id);
     if (existing.system) throw new SystemAutomationError(id);
     await super.delete(id);
-    await this.mutateState((state) => delete state[id]);
+    await this.mutateState((state) => (id in state ? delete state[id] : false));
   }
 
   /** Free-text search over automations by id and name. */
