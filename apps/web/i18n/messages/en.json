@@ -6686,5 +6686,11 @@
       "finishedFailed": "Finished downloads: {done} done, {failed} failed",
       "finishedMixed": "Finished downloads: {done} done, {failed} failed, {cancelled} cancelled"
     }
+  },
+  "recipesSync": {
+    "button": "Sync",
+    "updated": "Recipes updated",
+    "upToDate": "Already up to date",
+    "failed": "Cannot sync: {reason}"
   }
 }

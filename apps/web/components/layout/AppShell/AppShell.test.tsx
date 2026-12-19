@@ -20,6 +20,7 @@ import { renderWithProviders, screen, waitFor, within } from "../../../test/rend
 import { ZibbyModeControlTestId } from "../../../features/autonomy";
 import { PinPageDialogTestId } from "../../../features/pins";
 import { SECTIONS } from "../../../state/config";
+import { RecipesSyncButtonTestId } from "../../../features/system/components/RecipesSyncButton";
 import { AppShell, AppShellTestId } from "./AppShell";
 
 const sectionHref = (id: string) => SECTIONS.find((x) => x.id === id)?.href ?? "";
@@ -227,6 +228,28 @@ describe("AppShell", () => {
     expect(screen.queryByTestId(PinPageDialogTestId.Name)).toBeNull();
     await userEvent.click(screen.getByTestId(AppShellTestId.PinToggle));
     expect(screen.getByTestId(PinPageDialogTestId.Name)).toBeInTheDocument();
+  });
+
+  it("offers the recipes sync button before the pin toggle on AI pages only", () => {
+    mockPath = "/workforce/agents";
+    const { unmount } = renderWithProviders(
+      <AppShell>
+        <div />
+      </AppShell>,
+    );
+    const sync = screen.getByTestId(RecipesSyncButtonTestId.Button);
+    expect(
+      sync.compareDocumentPosition(screen.getByTestId(AppShellTestId.PinToggle)) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    unmount();
+    mockPath = "/activity/log";
+    renderWithProviders(
+      <AppShell>
+        <div />
+      </AppShell>,
+    );
+    expect(screen.queryByTestId(RecipesSyncButtonTestId.Button)).toBeNull();
   });
 
   it("the brain page is full-bleed", () => {
