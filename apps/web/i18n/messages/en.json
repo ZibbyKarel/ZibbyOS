@@ -6502,11 +6502,11 @@
       "totalUnknown": "Selected files: {count} · total size not known yet"
     },
     "row": {
-      "received": "{received} of {size}",
+      "progressOf": "{percent} of {size}",
+      "restarted": "Restarted {count}×",
       "remaining": "{time} left",
       "retryIn": "next try in {time}",
       "retryNow": "next try any moment",
-      "savedTo": "Saved to {path}",
       "openPage": "Open the file's page",
       "progressAria": "Progress: {name}",
       "actionAria": "{action}: {name}",

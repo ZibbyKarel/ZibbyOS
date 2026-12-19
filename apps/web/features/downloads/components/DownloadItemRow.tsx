@@ -34,6 +34,9 @@ export enum DownloadItemRowTestId {
   Root = "download-item",
   Status = "download-item-status",
   Detail = "download-item-detail",
+  Path = "download-item-path",
+  Speed = "download-item-speed",
+  Restarts = "download-item-restarts",
   Availability = "download-item-availability",
   ErrorLabel = "download-item-error-label",
   Pause = "download-item-pause",
@@ -76,8 +79,10 @@ export function problemOf(item: DownloadItem): "unavailable" | "error" | null {
 }
 
 /**
- * One accepted download on two lines: the file and its controls, then its progress or state.
- * Line 1: [select] favicon, availability, name, error label, folder, icon controls.
+ * One accepted download on three lines under a lead column (select, favicon, availability):
+ * 1. name, problem / restart tags, "percent of size", icon controls;
+ * 2. the progress bar, when bytes flow;
+ * 3. path (aligned with the name) and state detail on the left, speed and ETA on the right.
  */
 export function DownloadItemRow({
   batch,
@@ -122,13 +127,17 @@ export function DownloadItemRow({
       : formatBytes(item.size, locale);
   const showProgress = !isFinished(item) && (state === "downloading" || item.receivedBytes > 0);
   const pct = item.size ? (item.receivedBytes / item.size) * 100 : 0;
-  // Line 2: progress info while bytes flow, otherwise a short state note.
+  const percent = new Intl.NumberFormat(locale, {
+    style: "percent",
+    maximumFractionDigits: 0,
+  }).format(Math.floor(pct) / 100);
+  // Line 1 aside: a short state note (not while downloading) and the amount.
   const meta = [
     ...(state === "downloading" ? [] : [t(`state.${state}`)]),
-    showProgress && item.size !== null
-      ? t("row.received", { received: formatBytes(item.receivedBytes, locale), size })
-      : size,
-    ...(state === "downloading" && item.bytesPerSec
+    showProgress && item.size !== null ? t("row.progressOf", { percent, size }) : size,
+  ];
+  const eta =
+    state === "downloading" && item.bytesPerSec
       ? [
           `${formatBytes(item.bytesPerSec, locale)}/s`,
           ...(item.size
@@ -138,9 +147,24 @@ export function DownloadItemRow({
                 }),
               ]
             : []),
-        ]
-      : []),
-  ];
+        ].join(" · ")
+      : null;
+  const path = state === "done" && item.path ? item.path : showBatch ? batch.destination : null;
+  const lastRestart = item.restarts?.at(-1);
+  const restartTag = lastRestart ? (
+    <span data-testid={DownloadItemRowTestId.Restarts}>
+      {lastRestart.logRef === "unlogged" ? (
+        <Tag tone="warn">{t("row.restarted", { count: item.restarts?.length ?? 0 })}</Tag>
+      ) : (
+        <TextLink
+          href={`/activity/log?entry=${encodeURIComponent(lastRestart.logRef)}`}
+          linkComponent={NavLink}
+        >
+          <Tag tone="warn">{t("row.restarted", { count: item.restarts?.length ?? 0 })}</Tag>
+        </TextLink>
+      )}
+    </span>
+  ) : null;
 
   let detail: string | null = null;
   if (state === "waiting" && item.wait) {
@@ -159,8 +183,6 @@ export function DownloadItemRow({
     detail = item.error ? t(`reason.${item.error.reason}`) : null;
   } else if (state === "cancelled") {
     detail = t(`reason.${item.error?.reason ?? "operator"}`);
-  } else if (state === "done" && item.path) {
-    detail = t("row.savedTo", { path: item.path });
   }
 
   const openPath = state === "done" && item.path ? getDesktopOpenPath() : null;
@@ -203,17 +225,32 @@ export function DownloadItemRow({
   return (
     <Container data-testid={`${DownloadItemRowTestId.Root}-${item.id}`} padding={["100", "150"]}>
       <LinkRow
-        destination={showBatch ? batch.destination : undefined}
+        aside={
+          <Typography
+            nowrap
+            data-testid={DownloadItemRowTestId.Status}
+            size="xs"
+            type="note"
+            variant="tertiary"
+          >
+            {meta.join(" · ")}
+          </Typography>
+        }
         label={
-          problem ? (
-            <span data-testid={DownloadItemRowTestId.ErrorLabel}>
-              <TextLink
-                href={`/activity/log?runRef=${encodeURIComponent(batch.id)}&itemId=${encodeURIComponent(item.id)}`}
-                linkComponent={NavLink}
-              >
-                <Tag tone="bad">{t(`row.${problem}`)}</Tag>
-              </TextLink>
-            </span>
+          problem || restartTag ? (
+            <Stack align="center" direction="row" gap="50">
+              {problem ? (
+                <span data-testid={DownloadItemRowTestId.ErrorLabel}>
+                  <TextLink
+                    href={`/activity/log?runRef=${encodeURIComponent(batch.id)}&itemId=${encodeURIComponent(item.id)}`}
+                    linkComponent={NavLink}
+                  >
+                    <Tag tone="bad">{t(`row.${problem}`)}</Tag>
+                  </TextLink>
+                </span>
+              ) : null}
+              {restartTag}
+            </Stack>
           ) : undefined
         }
         link={
@@ -305,29 +342,47 @@ export function DownloadItemRow({
             value={pct}
           />
         ) : null}
-        <Stack wrap align="center" direction="row" gap="100">
-          <Typography
-            wrapAnywhere
-            data-testid={DownloadItemRowTestId.Status}
-            size="xs"
-            type="note"
-            variant="tertiary"
-          >
-            {meta.join(" · ")}
-          </Typography>
-          {detail ? (
-            <Typography
-              wrapAnywhere
-              data-testid={DownloadItemRowTestId.Detail}
-              size="xs"
-              tone={state === "failed" ? "bad" : undefined}
-              type="note"
-              variant="secondary"
-            >
-              {detail}
-            </Typography>
-          ) : null}
-        </Stack>
+        {path || detail || eta ? (
+          <Stack wrap align="center" direction="row" gap="100" justify="between">
+            <Stack wrap align="center" direction="row" gap="100">
+              {path ? (
+                <Typography
+                  truncate
+                  data-testid={DownloadItemRowTestId.Path}
+                  size="xs"
+                  title={path}
+                  type="note"
+                  variant="tertiary"
+                >
+                  {path}
+                </Typography>
+              ) : null}
+              {detail ? (
+                <Typography
+                  wrapAnywhere
+                  data-testid={DownloadItemRowTestId.Detail}
+                  size="xs"
+                  tone={state === "failed" ? "bad" : undefined}
+                  type="note"
+                  variant="secondary"
+                >
+                  {detail}
+                </Typography>
+              ) : null}
+            </Stack>
+            {eta ? (
+              <Typography
+                nowrap
+                data-testid={DownloadItemRowTestId.Speed}
+                size="xs"
+                type="note"
+                variant="tertiary"
+              >
+                {eta}
+              </Typography>
+            ) : null}
+          </Stack>
+        ) : null}
         {confirming ? (
           <Stack wrap align="center" direction="row" gap="100">
             <Typography

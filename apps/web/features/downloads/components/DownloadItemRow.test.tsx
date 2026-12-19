@@ -37,22 +37,58 @@ beforeEach(() => {
 });
 
 describe("DownloadItemRow", () => {
-  it("names the file, with size, speed and ETA on the second line", () => {
+  it("names the file; percent of size on the link line, speed and ETA on the last line", () => {
     renderRow({
       state: "downloading",
-      size: 10_000_000,
-      receivedBytes: 5_000_000,
+      size: 20_000_000_000,
+      receivedBytes: 10_000_000_000,
       bytesPerSec: 1_000_000,
     });
     expect(screen.getByRole("link", { name: "film.mkv" })).toHaveAttribute(
       "href",
       "https://webshare.cz/#/file/abc/film",
     );
-    const meta = screen.getByTestId(Row.Status);
-    expect(meta).toHaveTextContent("5 MB z 10 MB");
-    expect(meta).toHaveTextContent("1 MB/s");
-    expect(meta).toHaveTextContent("zbývá 5 s");
+    const status = screen.getByTestId(Row.Status);
+    expect(status).toHaveTextContent(/50\s%\sz\s20/);
+    expect(status).not.toHaveTextContent(/10\sGB/);
+    const speed = screen.getByTestId(Row.Speed);
+    expect(speed).toHaveTextContent("/s");
+    expect(speed).toHaveTextContent("zbývá");
     expect(screen.getByRole("progressbar")).toHaveAccessibleName("Průběh: film.mkv");
+  });
+
+  it("done: the path sits under the link; a queued row in a mixed list shows its batch folder", () => {
+    const { unmount } = renderRow(DONE);
+    expect(screen.getByTestId(Row.Path)).toHaveTextContent("/home/op/Downloads/film.mkv");
+    expect(screen.queryByTestId(Row.Speed)).not.toBeInTheDocument();
+    unmount();
+    const i = item({ state: "queued" });
+    const b = batch({ items: [i] });
+    render(<DownloadItemRow showBatch batch={b} item={i} providers={PROVIDERS} />);
+    expect(screen.getByTestId(Row.Path)).toHaveTextContent(b.destination);
+  });
+
+  it("a restarted item carries a badge linking to the log entry", () => {
+    renderRow({
+      restarts: [
+        { at: "2026-12-01T10:00:00Z", reason: "x", bytesBefore: 5, logRef: "e1" },
+        { at: "2026-12-01T11:00:00Z", reason: "x", bytesBefore: 9, logRef: "e2" },
+      ],
+    });
+    const tag = screen.getByTestId(Row.Restarts);
+    expect(tag).toHaveTextContent("Restartováno 2×");
+    expect(within(tag).getByRole("link")).toHaveAttribute("href", "/activity/log?entry=e2");
+  });
+
+  it("an unlogged restart is a plain tag; no restarts, no tag", () => {
+    const { unmount } = renderRow({
+      restarts: [{ at: "2026-12-01T10:00:00Z", reason: "x", bytesBefore: 5, logRef: "unlogged" }],
+    });
+    expect(screen.getByTestId(Row.Restarts)).toHaveTextContent("Restartováno 1×");
+    expect(within(screen.getByTestId(Row.Restarts)).queryByRole("link")).not.toBeInTheDocument();
+    unmount();
+    renderRow({});
+    expect(screen.queryByTestId(Row.Restarts)).not.toBeInTheDocument();
   });
 
   it("shows no queue-position label", () => {

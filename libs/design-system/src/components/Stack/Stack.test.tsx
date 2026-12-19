@@ -65,6 +65,11 @@ describe("Row", () => {
     expect(screen.getByTestId(StackTestId.Root).style.minHeight).toBe("0");
   });
 
+  it("minHeight sets a fixed minimum height", () => {
+    render(<Stack minHeight="26px">x</Stack>);
+    expect(screen.getByTestId(StackTestId.Root).style.minHeight).toBe("26px");
+  });
+
   it("fills its parent's height only with fill", () => {
     const { rerender } = render(<Stack>x</Stack>);
     expect(screen.getByTestId(StackTestId.Root).style.height).toBe("");
