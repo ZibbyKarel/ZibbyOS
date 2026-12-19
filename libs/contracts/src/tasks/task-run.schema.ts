@@ -387,6 +387,8 @@ export const ArchivePageQuerySchema = z.object({
   project: z.string().optional(),
   company: z.string().optional(),
   kind: RunKindSchema.optional(),
+  /** todo-12: `exclude` drops automation-fired runs (`automationId` set) — the dashboard Runs widget. */
+  automations: z.enum(["exclude"]).optional(),
   sort: ArchiveSortSchema.optional(),
   dir: z.enum(["asc", "desc"]).optional(),
   before: z.string().optional(),

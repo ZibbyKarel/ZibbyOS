@@ -12,6 +12,7 @@ const d = vi.hoisted(() => ({
   liveAt: 0,
   archivedAt: 0,
   approvals: [] as unknown[],
+  archivedArgs: [] as unknown[][],
   approve: vi.fn(),
   actions: { pause: vi.fn(), resume: vi.fn(), stop: vi.fn() },
 }));
@@ -29,11 +30,14 @@ vi.mock("../../runs/useLiveRuns", () => ({
   useInvalidateOnTerminalRun: () => undefined,
 }));
 vi.mock("../../runs/queries/useRecentArchivedRunsQuery", () => ({
-  useRecentArchivedRunsQuery: () => ({
-    data: d.archived,
-    isPending: false,
-    dataUpdatedAt: d.archivedAt,
-  }),
+  useRecentArchivedRunsQuery: (...args: unknown[]) => (
+    d.archivedArgs.push(args),
+    {
+      data: d.archived,
+      isPending: false,
+      dataUpdatedAt: d.archivedAt,
+    }
+  ),
 }));
 vi.mock("../../workflows", () => ({ useWorkflowsQuery: () => ({ data: [] }) }));
 vi.mock("../../approvals/useApprovalMachineName", () => ({
@@ -82,6 +86,27 @@ const dot = (id: string) =>
   ).getByTestId(StatusRailTestId.Dot);
 
 describe("RunsWidget", () => {
+  // todo-12: automation runs belong to the Automation runs widget — unless they wait on the operator.
+  it("hides automation runs except the parked / awaiting-approval ones, and counts the rest", () => {
+    const auto = { automationId: "nightly" };
+    d.live = [
+      run("a", "running"),
+      { ...run("ar", "running"), ...auto },
+      { ...run("as", "scheduled"), kind: "scheduled", ...auto, startedAt: "2099-01-01T00:00:00Z" },
+      { ...run("ap", "parked"), ...auto },
+      { ...run("aa", "awaiting-approval"), ...auto },
+    ];
+    d.archived = [];
+    renderWithProviders(<RunsWidget {...props} />);
+    expect(
+      screen.getAllByTestId(StatusRailTestId.Item).map((r) => r.getAttribute("data-rk")),
+    ).toEqual([key("a"), key("ap"), key("aa")]);
+    expect(props.onCountChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ count: 3, you: 2 }),
+    );
+    expect(d.archivedArgs.at(-1)).toEqual([10, { excludeAutomations: true }]);
+  });
+
   it("lists finished runs by finish time, latest first (todo-21)", () => {
     d.live = [];
     d.archived = [

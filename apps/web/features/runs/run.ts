@@ -49,6 +49,15 @@ const STOPPABLE_KINDS = new Set<RunKind>(["agent", "workflow", "loop"]);
 /** Not yet started: the Bridge Runs widget lists these below the started runs in its Active group. */
 export const WAITING_STATES = new Set(["scheduled", "queued", "held"]);
 
+/**
+ * todo-12: whether the dashboard Runs widget lists a run. Automation-fired runs belong to the
+ * Automation runs widget — except one waiting on the operator (parked / awaiting approval),
+ * whose actions only the Runs widget offers.
+ */
+export function showsInRunsWidget(run: Pick<RunView, "automationId" | "status">): boolean {
+  return !run.automationId || run.status === "parked" || run.status === "awaiting-approval";
+}
+
 /** A still-waiting task (never dispatched) — "stop" cancels it out of the queue. */
 export function isCancellableRun(run: Pick<RunView, "kind" | "status">): boolean {
   return run.kind === "scheduled" && WAITING_STATES.has(run.status);

@@ -1499,6 +1499,21 @@ describe("TaskRunsService", () => {
       expect(other.items).toEqual([]);
     });
 
+    it("todo-12: `excludeAutomations` drops automation-fired runs", async () => {
+      const { service, agentRunner, scheduled } = build();
+      scheduled.list.mockResolvedValue([
+        { ...scheduledS, id: "task1", status: "dispatched", automationId: "nightly" },
+      ]);
+      agentRunner.listAll.mockResolvedValue([
+        { ...doneA, taskId: "task1" },
+        { ...errorA, taskId: undefined },
+      ]);
+      const manual = await service.listArchivedTaskRuns({ excludeAutomations: true });
+      expect(manual.items.map((r) => r.runId)).toEqual(["a_error_2"]);
+      const all = await service.listArchivedTaskRuns({});
+      expect(all.items).toHaveLength(2);
+    });
+
     it("todo-14: `sort` orders the whole set and pages with an offset cursor", async () => {
       const { service, agentRunner } = build();
       agentRunner.listAll.mockResolvedValue([

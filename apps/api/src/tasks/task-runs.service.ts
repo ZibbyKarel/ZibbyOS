@@ -237,6 +237,8 @@ export class TaskRunsService {
     /** Company id — matched through the run's `projectId` → project `companyId`. */
     company?: string;
     kind?: TaskRun["kind"];
+    /** todo-12: drop automation-fired runs (the dashboard Runs widget). */
+    excludeAutomations?: boolean;
     sort?: ArchiveSort;
     dir?: "asc" | "desc";
     before?: string;
@@ -258,6 +260,7 @@ export class TaskRunsService {
         (r) => !opts.company || (!!r.projectId && projectCompany.get(r.projectId) === opts.company),
       )
       .filter((r) => !opts.kind || r.kind === opts.kind)
+      .filter((r) => !opts.excludeAutomations || !r.automationId)
       .sort(byNewestRun);
 
     if (opts.sort) {
