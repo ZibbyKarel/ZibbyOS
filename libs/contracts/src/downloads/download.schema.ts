@@ -78,6 +78,11 @@ export const DownloadItemSchema = z.object({
   state: DownloadItemStateSchema,
   /** When the operator's approval accepted the item; `null` = it was never started. */
   acceptedAt: IsoDateTimeSchema.nullable(),
+  /**
+   * Queue order: the lowest starts first. Absent = the `acceptedAt` time in ms. Skip sets it to
+   * now (the end of the queue); the operator may edit it by hand in the batch file.
+   */
+  position: z.number().finite().optional(),
   receivedBytes: z.number().int().nonnegative(),
   /** Current speed, only while `downloading`. */
   bytesPerSec: z.number().int().nonnegative().nullable(),

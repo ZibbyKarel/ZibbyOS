@@ -1,3 +1,4 @@
+import { type FSWatcher, mkdirSync, watch } from "node:fs";
 import { homedir } from "node:os";
 import * as path from "node:path";
 import {
@@ -128,9 +129,34 @@ const isProposed = (item: DownloadItem) => item.state === "proposed";
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
+/** Wait this long after the last file event before reloading. */
+const RELOAD_DEBOUNCE_MS = 150;
+
+/** JSON with sorted keys: equal content compares equal whatever the key order. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v !== null && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
+      : v,
+  );
+}
+
+/** Make `target` hold exactly `source`'s fields, keeping the object (others hold references to it). */
+function replaceContent<T extends object>(target: T, source: T): void {
+  for (const key of Object.keys(target))
+    if (!(key in source)) delete (target as Record<string, unknown>)[key];
+  Object.assign(target, source);
+}
+
+/** Queue order: the lowest starts first ({@link DownloadItem.position}, else the start time). */
+const queueOrder = (item: DownloadItem) => item.position ?? Date.parse(item.acceptedAt ?? "");
+
 /**
- * The download queue. The primary instance owns it: state lives in memory there and every
- * transition is written to the batch file. A secondary instance only reads the files.
+ * The download queue. The batch files are the source of truth: the primary instance runs the queue
+ * from live objects, writes every transition to the batch file, and watches the files, so a hand
+ * edit (an item or a whole batch removed, a state or `position` changed, a new batch file) takes
+ * effect at once ({@link reload}). A write never lands over a hand edit (`DownloadsStore.write`).
+ * A secondary instance only reads the files.
  *
  * Nothing starts by itself: the queue takes only items with `acceptedAt`, {@link start} is the one
  * place that sets it, and only `DownloadApprovalService` calls that: on an approved `download-batch`
@@ -158,6 +184,13 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   /** The operator stopped every download ({@link setStopped}). */
   private stopped = false;
   private unsubscribe: () => void = () => undefined;
+  /** Watches the batch files for hand edits ({@link reload}). */
+  private watcher: FSWatcher | undefined;
+  private reloadTimer: NodeJS.Timeout | undefined;
+  /** Batches whose first write is on its way ({@link createBatch}); a reload leaves them alone. */
+  private readonly creating = new Set<string>();
+  /** The reload running now (reloads run one after another). */
+  private reloading: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly store: DownloadsStore,
@@ -181,7 +214,10 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   async onModuleInit(): Promise<void> {
     if (!isPrimaryInstance()) return;
     await this.accounts?.load();
-    for (const batch of await this.store.readAll()) {
+    for (const [id, file] of await this.store.readFiles()) {
+      if (file === "invalid") continue;
+      await this.store.adopt(id, file.raw);
+      const { batch } = file;
       this.batches.set(batch.id, batch);
       // A state file is only a claim: nothing in it is trusted before it is checked again.
       let changed = await this.revalidate(batch);
@@ -199,6 +235,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       this.autonomy?.onChange(() => this.pump()),
     ];
     this.unsubscribe = () => unsubscribers.forEach((off) => off?.());
+    this.watch();
     this.pump();
   }
 
@@ -207,6 +244,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     if (!this.running) return;
     this.running = false;
     this.unsubscribe();
+    this.watcher?.close();
+    clearTimeout(this.reloadTimer);
+    await this.reloading;
     clearTimeout(this.timer);
     const attempts = this.requeueActive();
     let grace: NodeJS.Timeout | undefined;
@@ -244,6 +284,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    */
   async setStopped(stopped: boolean): Promise<DownloadControl> {
     this.assertOwner();
+    await this.synced();
     await this.store.writeControl({ stopped });
     this.stopped = stopped;
     if (stopped) {
@@ -255,9 +296,162 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     return { stopped };
   }
 
+  // --- the files are the source of truth ---
+
+  private watch(): void {
+    try {
+      mkdirSync(this.store.path, { recursive: true });
+      this.watcher = watch(this.store.path, () => this.scheduleReload());
+      this.watcher.on("error", (error) =>
+        this.logger.warn(`Download state watch failed: ${String(error)}`),
+      );
+      this.watcher.unref();
+    } catch (error) {
+      this.logger.warn(`Cannot watch the download state files: ${String(error)}`);
+    }
+  }
+
+  private scheduleReload(): void {
+    if (!this.running) return;
+    clearTimeout(this.reloadTimer);
+    this.reloadTimer = setTimeout(() => {
+      this.reloadTimer = undefined;
+      void this.reload();
+    }, RELOAD_DEBOUNCE_MS);
+    this.reloadTimer.unref();
+  }
+
+  /** A reload a file event asked for runs now; then waits for the running one. */
+  private async synced(): Promise<void> {
+    if (this.reloadTimer) {
+      clearTimeout(this.reloadTimer);
+      this.reloadTimer = undefined;
+      void this.reload();
+    }
+    await this.reloading;
+  }
+
+  /**
+   * Take in what changed in the batch files by hand (the watcher calls this; tests may too).
+   * ponytail: re-reads every batch file per reload; a per-file reload from the watch events'
+   * file names if the history ever grows into thousands of files.
+   */
+  reload(): Promise<void> {
+    if (!this.running) return this.reloading;
+    this.reloading = this.reloading
+      .then(() => this.reloadNow())
+      .catch((error: unknown) =>
+        this.logger.error(`Could not reload the download state: ${String(error)}`),
+      );
+    return this.reloading;
+  }
+
+  private async reloadNow(): Promise<void> {
+    if (!this.running) return;
+    // Only batches live before the directory was read can be missing from it by hand.
+    const before = new Set(this.batches.keys());
+    const files = await this.store.readFiles();
+    let touched = false;
+    for (const id of new Set([...before, ...files.keys()])) {
+      if (this.creating.has(id)) continue;
+      const file = files.get(id);
+      const live = this.batches.get(id);
+      // A broken hand edit: the last good state stays (the store logged it, and never writes over it).
+      if (file === "invalid") continue;
+      if (!file) {
+        // Gone by hand.
+        if (live) await this.drop(live);
+        touched ||= live !== undefined;
+        continue;
+      }
+      if (!file.changed) continue;
+      touched = true;
+      if (live) await this.merge(live, file.batch, this.store.known(id));
+      else await this.adoptNew(file.batch);
+      await this.store.adopt(id, file.raw);
+      const current = this.batches.get(id);
+      if (current) this.announce(current);
+    }
+    if (touched) this.pump();
+  }
+
+  /** A batch file deleted by hand: stop its transfers, drop its partial files, forget it. */
+  private async drop(batch: DownloadBatch): Promise<void> {
+    this.batches.delete(batch.id);
+    this.store.forget(batch.id);
+    for (const item of batch.items)
+      if (!FINISHED.has(item.state) || this.active.has(item)) await this.halt(item, "cancelled");
+    // Not awaited: the approval's cancel handler calls back into this service.
+    void this.approvals
+      .cancelPendingForRun(batch.id)
+      .catch((error: unknown) =>
+        this.logger.warn(`Could not cancel the approval of ${batch.id}: ${String(error)}`),
+      );
+    this.events.changed(batch.id);
+  }
+
+  /**
+   * A batch file written by hand: checked like any file read at boot, and only then queued. Nothing
+   * in it starts without an approval: proposed items get one asked for.
+   */
+  private async adoptNew(batch: DownloadBatch): Promise<void> {
+    await this.revalidate(batch);
+    for (const item of batch.items) await this.recover(item);
+    this.batches.set(batch.id, batch);
+    if (batch.approvalId === null && batch.items.some(isProposed))
+      // Not awaited: an approval decided at once calls back into this service.
+      void this.requestApproval(batch.id).catch((error: unknown) =>
+        this.logger.warn(`Could not ask to approve ${batch.id}: ${String(error)}`),
+      );
+  }
+
+  /**
+   * A hand edit of a live batch, merged in place (running attempts hold the batch and item
+   * objects). Per item against the last known content: an item the edit did not touch stays the
+   * live one; a touched item takes the file's version (its attempt is stopped first); an item
+   * removed from the file is cancelled. The whole batch is revalidated like a file read at boot.
+   */
+  private async merge(
+    live: DownloadBatch,
+    edited: DownloadBatch,
+    base: DownloadBatch | undefined,
+  ): Promise<void> {
+    const before = new Map(base?.items.map((i) => [i.id, canonical(i)]));
+    const asRead = new Map(edited.items.map((i) => [i.id, canonical(i)]));
+    await this.revalidate(edited);
+    const liveItems = new Map(live.items.map((i) => [i.id, i]));
+    const items: DownloadItem[] = [];
+    for (const item of edited.items) {
+      const current = liveItems.get(item.id);
+      liveItems.delete(item.id);
+      const untouched =
+        before.get(item.id) === asRead.get(item.id) && canonical(item) === asRead.get(item.id);
+      if (current && untouched) {
+        items.push(current);
+        continue;
+      }
+      if (current) {
+        const attempt = this.active.get(current);
+        attempt?.abort.abort();
+        await attempt?.settled;
+        // The aborted attempt may have dropped the partial file: the machine knows better than the copy.
+        if (current.partPath === null && item.partPath !== null)
+          Object.assign(item, { partPath: null, receivedBytes: 0 });
+        replaceContent(current, item);
+        this.waitingSince.delete(current);
+      }
+      const target = current ?? item;
+      await this.recover(target);
+      items.push(target);
+    }
+    for (const removed of liveItems.values()) await this.halt(removed, "cancelled");
+    replaceContent(live, { ...edited, items });
+  }
+
   // --- reads ---
 
   async list(): Promise<DownloadBatch[]> {
+    if (this.running) await this.synced();
     const all = this.running ? [...this.batches.values()] : await this.store.readAll();
     return structuredClone(all).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
@@ -268,6 +462,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    * this, so it must not clone all of it.
    */
   async listRecent(finished: number = DEFAULT_FINISHED_BATCHES): Promise<DownloadBatch[]> {
+    if (this.running) await this.synced();
     const all = this.running ? [...this.batches.values()] : await this.store.readAll();
     const open = (b: DownloadBatch) => b.items.some((i) => !FINISHED.has(i.state));
     const byNewest = (a: DownloadBatch, b: DownloadBatch) => b.createdAt.localeCompare(a.createdAt);
@@ -476,14 +671,21 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     if (opts.approve && items.some(isProposed))
       batch.approvalId = await opts.approve(structuredClone(batch));
     this.assertOwner();
-    await this.store.write(batch);
-    this.batches.set(batch.id, batch);
+    // A reload in between must not take the new file for a hand-made one.
+    this.creating.add(batch.id);
+    try {
+      await this.store.write(batch);
+      this.batches.set(batch.id, batch);
+    } finally {
+      this.creating.delete(batch.id);
+    }
     this.events.changed(batch.id);
     return structuredClone(batch);
   }
 
   /** Throws when {@link start} would refuse the operator's choices. Changes nothing. */
   async checkStart(id: string, input: DownloadSelection): Promise<void> {
+    await this.synced();
     const batch = this.owned(id);
     this.pick(batch, input);
     await this.folder(input.destination ?? batch.destination);
@@ -494,6 +696,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    * the others are cancelled. Reserved for `DownloadApprovalService`; it has no route and no tool.
    */
   async start(id: string, input: DownloadSelection): Promise<DownloadBatch> {
+    await this.synced();
     const batch = this.owned(id);
     this.pick(batch, input);
     const destination = await this.folder(input.destination ?? batch.destination);
@@ -551,17 +754,23 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     }
     if (batch.endRecordedAt) return null;
     batch.endRecordedAt = iso(Date.now());
+    let written = false;
     try {
-      await this.store.write(batch);
-    } catch (error) {
-      delete batch.endRecordedAt;
-      throw error;
+      written = await this.store.write(batch, this.isLive(batch));
+    } finally {
+      if (!written) delete batch.endRecordedAt;
+    }
+    if (!written) {
+      // A hand edit came first: it is reloaded, and the end is claimed on the next change.
+      this.scheduleReload();
+      return null;
     }
     return structuredClone(batch);
   }
 
   /** Cancel everything unfinished; `error` says why when it was not the operator's own cancel. */
   async cancelBatch(id: string, error: DownloadItem["error"] = null): Promise<DownloadBatch> {
+    await this.synced();
     const batch = this.owned(id);
     const open = batch.items.filter((i) => !FINISHED.has(i.state));
     if (open.length === 0) throw new DownloadConflictError("Nothing left to cancel");
@@ -588,12 +797,61 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     return this.changeItem(id, itemId, allowed, (item) => this.enqueue(item));
   }
 
+  /**
+   * Move an item to the end of the queue: a running attempt goes back to `queued` (a resumable
+   * partial file is kept), and its `position` becomes now.
+   */
+  async skipItem(id: string, itemId: string): Promise<DownloadItem> {
+    const skippable = (item: DownloadItem) =>
+      item.acceptedAt !== null && (PAUSABLE.has(item.state) || item.state === "paused");
+    return this.changeItem(id, itemId, skippable, async (item) => {
+      // First, so the pump after the aborted attempt already sees it at the end.
+      this.set(item, { position: Date.now() });
+      const attempt = this.active.get(item);
+      if (attempt) {
+        this.set(item, { state: "queued", wait: null, error: null, retries: 0, bytesPerSec: null });
+        attempt.abort.abort();
+        await attempt.settled;
+      } else this.enqueue(item);
+    });
+  }
+
+  /** Cancel every unfinished item of every batch (they stay as history); returns how many. */
+  async clearQueue(): Promise<number> {
+    await this.synced();
+    this.assertOwner();
+    let count = 0;
+    for (const batch of [...this.batches.values()]) {
+      const open = batch.items.filter((i) => !FINISHED.has(i.state)).length;
+      if (open === 0) continue;
+      await this.cancelBatch(batch.id);
+      count += open;
+    }
+    return count;
+  }
+
+  /** Delete the file of every batch with nothing unfinished; returns how many. */
+  async clearHistory(): Promise<number> {
+    await this.synced();
+    this.assertOwner();
+    const finished = [...this.batches.values()].filter((b) =>
+      b.items.every((i) => FINISHED.has(i.state)),
+    );
+    for (const batch of finished) {
+      this.batches.delete(batch.id);
+      await this.store.remove(batch.id);
+      this.events.changed(batch.id);
+    }
+    return finished.length;
+  }
+
   private async changeItem(
     id: string,
     itemId: string,
     allowed: ReadonlySet<DownloadItemState> | ((item: DownloadItem) => boolean),
     change: (item: DownloadItem) => Promise<void> | void,
   ): Promise<DownloadItem> {
+    await this.synced();
     const batch = this.owned(id);
     const item = this.itemOf(batch, itemId);
     if (!(typeof allowed === "function" ? allowed(item) : allowed.has(item.state)))
@@ -842,7 +1100,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       }
       if (changed) this.announce(batch);
     }
-    queued.sort((a, b) => (a.item.acceptedAt ?? "").localeCompare(b.item.acceptedAt ?? ""));
+    queued.sort((a, b) => queueOrder(a.item) - queueOrder(b.item));
     for (const { batch, item } of queued) {
       if (this.active.size >= this.config.current().maxConcurrentDownloads) break;
       const provider = this.provider(item.providerId);
@@ -1189,7 +1447,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   /** Write the batch, tell the clients and let the queue react; returns a snapshot. */
   private async commit(batch: DownloadBatch): Promise<DownloadBatch> {
-    await this.store.write(batch);
+    if (!(await this.store.write(batch, this.isLive(batch)))) this.scheduleReload();
     // The operator cancelled the whole proposal here: its approval has nothing left to decide.
     if (batch.startedAt === null && !batch.items.some((i) => i.state === "proposed"))
       await this.approvals.cancelPendingForRun(batch.id);
@@ -1203,9 +1461,18 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.events.changed(batch.id);
   }
 
+  /** Whether `batch` is still the live object of its id (a dropped or replaced one is never written). */
+  private isLive(batch: DownloadBatch): () => boolean {
+    return () => this.batches.get(batch.id) === batch;
+  }
+
+  /** Write in the background; a hand edit on disk wins over the write and is reloaded. */
   private save(batch: DownloadBatch): void {
     const write = this.store
-      .write(batch)
+      .write(batch, this.isLive(batch))
+      .then((written) => {
+        if (!written && this.batches.get(batch.id) === batch) this.scheduleReload();
+      })
       .catch((error: unknown) =>
         this.logger.error(`Could not save download batch ${batch.id}: ${String(error)}`),
       )
