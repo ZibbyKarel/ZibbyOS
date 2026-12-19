@@ -79,6 +79,9 @@ describe("toNetworkError", () => {
     expect(toNetworkError(new Error(" connection timed out ")).message).toBe(
       "connection failed (connection timed out)",
     );
+    expect(toNetworkError(new Error("failed https://cdn.example/f?token=SECRET now")).message).toBe(
+      "connection failed (failed <url> now)",
+    );
     expect(toNetworkError(new Error("a".repeat(300))).message).toBe(
       `connection failed (${"a".repeat(120)})`,
     );

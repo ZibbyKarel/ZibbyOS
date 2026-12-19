@@ -61,9 +61,9 @@ export class FakeWebshare {
   /**
    * Answer to a Range request: `serve` a 206, `redirect` (what anonymous mode does live), `ignore` it
    * with a 200, a 206 with the bytes of a `wrong` offset,
-   * or `busy` with a 503.
+   * `busy` with a 503, or `busy-once` with a 503 to the next Range request only.
    */
-  range: "serve" | "redirect" | "ignore" | "wrong" | "busy" = "serve";
+  range: "serve" | "redirect" | "ignore" | "wrong" | "busy" | "busy-once" = "serve";
   running = 0;
   peak = 0;
   private slots = 0;
@@ -193,7 +193,8 @@ export class FakeWebshare {
     const file = this.files.get(ident) as FakeFile;
     this.log.push(`get ${ident}`);
     this.ranges.push(req.headers.range);
-    if (req.headers.range && this.range === "busy") {
+    if (req.headers.range && (this.range === "busy" || this.range === "busy-once")) {
+      if (this.range === "busy-once") this.range = "serve";
       res.writeHead(503, { "content-length": 0 });
       return void res.end();
     }

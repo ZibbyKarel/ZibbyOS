@@ -184,7 +184,10 @@ export function toNetworkError(error: unknown): DownloadError {
     typeof code === "string"
       ? code
       : typeof message === "string"
-        ? message.trim().slice(0, 120)
+        ? message
+            .replace(/https?:\/\/\S+/g, "<url>")
+            .trim()
+            .slice(0, 120)
         : "";
   return new DownloadError("network", `connection failed${detail ? ` (${detail})` : ""}`, true);
 }

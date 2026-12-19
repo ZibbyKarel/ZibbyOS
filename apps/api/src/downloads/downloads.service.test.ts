@@ -1422,14 +1422,19 @@ describe("DownloadsService", () => {
       },
     );
 
-    it("a 503 on resume says nothing about resume and ends up failed once retries run out", async () => {
-      fake.range = "busy";
-      const { service, resume } = await bootWithAccount();
+    it("a 503 on resume keeps the part: the retry continues it, no restart", async () => {
+      fake.range = "busy-once";
+      const { service, resume } = await bootWithAccount({ retryBackoffMs: [20] });
       const id = await pausedHalfway(service);
       await service.resumeItem(id, "1");
-      await until(() => expect(fake.ranges.at(-1)).toMatch(/^bytes=/));
-      await untilStates(service, id, ["failed"]);
-      expect(resume()).toBe("unverified");
+      await untilStates(service, id, ["done"]);
+      const item = await first(service, id);
+      expect(item.retries).toBe(1);
+      expect(item.restarts ?? []).toEqual([]);
+      expect(fake.ranges.filter((r) => r?.startsWith("bytes="))).toHaveLength(2);
+      expect(fake.ranges.at(-1)).toMatch(/^bytes=/);
+      expect(await saved()).toEqual(fake.files.get("a")?.body);
+      expect(resume()).not.toBe("rejected");
     });
 
     it("does not continue a file whose size changed", async () => {

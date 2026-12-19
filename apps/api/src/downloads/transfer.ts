@@ -63,6 +63,7 @@ export interface TransferOptions {
   /**
    * The transfer writes from byte 0 again although it owned a part: the link cannot resume
    * (`resume-unavailable`, no range was sent) or the server ignored the range (`range-ignored`).
+   * `resumeAttempted` is true only when a Range header was actually sent.
    */
   onRestart(reason: "range-ignored" | "resume-unavailable", resumeAttempted: boolean): void;
 }

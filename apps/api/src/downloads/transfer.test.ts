@@ -230,8 +230,16 @@ describe("transfer", () => {
       "keeps the part and says nothing about resume on HTTP %i",
       async (status) => {
         const partPath = await partial();
-        const { o, calls } = options(() => reply(status, Buffer.alloc(0)), { partPath });
+        let ranged = false;
+        const { o, calls } = options(
+          (headers) => {
+            ranged = headers.range !== undefined;
+            return reply(status, Buffer.alloc(0));
+          },
+          { partPath },
+        );
         const error: unknown = await transfer(o).catch((e: unknown) => e);
+        expect(ranged).toBe(true);
         expect(error).toMatchObject({ retryable: true, reason: "bad-response" });
         expect(error).not.toBeInstanceOf(ResumeRejectedError);
         expect(calls.resume).toEqual([]);
