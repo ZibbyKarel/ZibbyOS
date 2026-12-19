@@ -1,7 +1,12 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AutonomyStatus } from "@zibby/contracts";
-import { Button, ZibbySectionTestId, ZibbyStatusMenuTestId } from "@zibby/design-system";
+import {
+  Button,
+  OptionToggleTestId,
+  ZibbySectionTestId,
+  ZibbyStatusMenuTestId,
+} from "@zibby/design-system";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderAutonomy } from "../test/renderAutonomy";
 import { ZibbyModeChange, ZibbyModeControl, ZibbyModeControlTestId } from "./ZibbyModeControl";
@@ -63,6 +68,7 @@ beforeEach(() => {
   };
 });
 
+const opt = (id: "asleep" | "on") => screen.getByTestId(`${OptionToggleTestId.Option}-${id}`);
 const openPanel = () => userEvent.click(screen.getByTestId(ZibbySectionTestId.StatusButton));
 
 describe("ZibbyModeControl", () => {
@@ -102,10 +108,26 @@ describe("ZibbyModeControl", () => {
   it("the duty toggle is on while active; switching it off pauses without a token", async () => {
     renderAutonomy(<ZibbyModeControl />);
     await openPanel();
-    const toggle = screen.getByRole("switch", { name: "Zibby ve službě" });
-    expect(toggle).toHaveAttribute("aria-checked", "true");
-    await userEvent.click(toggle);
+    expect(opt("on")).toHaveAttribute("aria-pressed", "true");
+    expect(opt("on")).toHaveTextContent("Zibby ve službě");
+    expect(opt("asleep")).toHaveTextContent("Zibby spí");
+    await userEvent.click(opt("asleep"));
     expect(mutate.mock.calls[0]?.[0]).toEqual({ body: { paused: true } });
+  });
+
+  it("clicking the active option calls neither pause nor resume", async () => {
+    renderAutonomy(<ZibbyModeControl />);
+    await openPanel();
+    await userEvent.click(opt("on"));
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("off duty: clicking the asleep option does nothing", async () => {
+    status = { paused: true, pendingApprovals: 0 };
+    renderAutonomy(<ZibbyModeControl />);
+    await openPanel();
+    await userEvent.click(opt("asleep"));
+    expect(mutate).not.toHaveBeenCalled();
   });
 
   it("off duty: reads Spí, the toggle resumes (PUT paused:false), no link to the page for it", async () => {
@@ -117,7 +139,7 @@ describe("ZibbyModeControl", () => {
     expect(screen.getByTestId(ZibbyModePanelTestId.Levels)).toHaveTextContent(
       "Nikde nic nepovoleno",
     );
-    await userEvent.click(screen.getByRole("switch", { name: "Zibby ve službě" }));
+    await userEvent.click(opt("on"));
     expect(mutate.mock.calls[0]?.[0]).toEqual({ body: { paused: false } });
     expect(push).not.toHaveBeenCalled();
   });
@@ -127,7 +149,7 @@ describe("ZibbyModeControl", () => {
     mutate.mockImplementationOnce((_v, opts) => opts.onError({ status: 401 }));
     renderAutonomy(<ZibbyModeControl />);
     await openPanel();
-    await userEvent.click(screen.getByRole("switch", { name: "Zibby ve službě" }));
+    await userEvent.click(opt("on"));
     expect(await screen.findByTestId(ZibbyModePanelTestId.ResumeError)).toHaveTextContent(
       "operátorský token",
     );
@@ -146,6 +168,6 @@ describe("ZibbyModeChange", () => {
       <ZibbyModeChange renderTrigger={(open) => <Button onClick={open}>open</Button>} />,
     );
     await userEvent.click(screen.getByRole("button", { name: "open" }));
-    expect(screen.getByRole("switch", { name: "Zibby ve službě" })).toBeInTheDocument();
+    expect(opt("on")).toBeInTheDocument();
   });
 });
