@@ -3,6 +3,7 @@ import { ConfigModule } from "@nestjs/config";
 import { ActivityLogModule } from "./activity/activity-log.module";
 import { ActivityRecorderModule } from "./activity/activity-recorder.module";
 import { ActivityViewModule } from "./activity-view/activity-view.module";
+import { AiEngineSwitchModule } from "./ai-engine-switch/ai-engine-switch.module";
 import { AgentsModule } from "./agents/agents.module";
 import { ApprovalsModule } from "./approvals/approvals.module";
 import { ArtifactsModule } from "./artifacts/artifacts.module";
@@ -154,6 +155,7 @@ import { InstanceLockReleaser } from "./shared/instance-role";
     LimitsModule,
     LimitResumeModule,
     EventsModule,
+    AiEngineSwitchModule,
     BudgetModule,
     ChatModule,
     FilesModule,

@@ -111,6 +111,8 @@ without one while the 5h window reads 100 %).
 
 ## Engine (`chat-session.service.ts`)
 
+`activeTurnCount()` (conversations with a durable turn or a startup reservation) and `onTurnSettled(listener)` (fired when a durable entry or reservation is dropped) back the AI engine switch (see [system.md](./system.md)).
+
 One turn = one spawn of the `claude` CLI (no API key, runs on the Max
 subscription). The verified recipe (spike, see spec §7) below is the **`remote` profile**
 (operator channel and other non-composer callers). The `interactive` profile (web/desktop composer)

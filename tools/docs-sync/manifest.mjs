@@ -88,6 +88,7 @@ export const API_MODULE_DOC_MAP = {
   speech: "docs/api/speech.md",
   departments: "docs/api/departments.md",
   "run-slots": "docs/api/tasks.md",
+  "ai-engine-switch": "docs/api/system.md",
   system: "docs/api/system.md",
   tasks: "docs/api/tasks.md",
   teams: "docs/api/teams.md",

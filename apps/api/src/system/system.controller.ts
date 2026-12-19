@@ -25,8 +25,9 @@ export class SystemController {
   }
 
   /**
-   * Switching the engine / model changes what runs every agent, and the clipboard watch decides what the
-   * operator's desktop collects: both operator only (401).
+   * Changing the model changes what runs every agent, and the clipboard watch decides what the
+   * operator's desktop collects: both operator only (401). The AI engine is NOT switched here, see the
+   * aiEngineSwitch endpoint.
    */
   async putConfig(body: SystemConfig, headers: Record<string, unknown>): Promise<SystemConfig> {
     const cur = await this.config.read();

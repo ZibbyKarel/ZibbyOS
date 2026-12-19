@@ -333,6 +333,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
    * awaits, so this closes the race between two near-simultaneous sends.
    */
   private readonly reserved = new Map<string, string>();
+  private readonly settledListeners = new Set<() => void>();
   /** todo-4: run-watch chain depth of each conversation's current turn (absent = 0). */
   private readonly chains = new Map<string, number>();
   protected readonly model = process.env.ZIBBY_CHAT_MODEL ?? "sonnet";
@@ -1819,6 +1820,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
         void half.tailer?.stop();
         half.unsubscribe();
         this.durable.delete(conversationId);
+        this.notifySettled();
       }
       await turns.remove(turnId).catch(() => undefined);
       this.mcpAuth.revokeTurnToken(token);
@@ -2006,7 +2008,10 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       };
       await this.store.appendMessageOnce(conversationId, assistant);
     }
-    if (this.durable.get(conversationId) === d) this.durable.delete(conversationId);
+    if (this.durable.get(conversationId) === d) {
+      this.durable.delete(conversationId);
+      this.notifySettled();
+    }
     if (terminal === "done") {
       this.events.emit({ conversationId, turnId, type: "done", text, usage: result.usage });
     } else {
@@ -2089,7 +2094,24 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   }
 
   private releaseReservation(conversationId: string, turnId: string): void {
-    if (this.reserved.get(conversationId) === turnId) this.reserved.delete(conversationId);
+    if (this.reserved.get(conversationId) !== turnId) return;
+    this.reserved.delete(conversationId);
+    this.notifySettled();
+  }
+
+  /** Turns in progress: conversations holding a durable turn or a startup reservation. */
+  activeTurnCount(): number {
+    return new Set([...this.durable.keys(), ...this.reserved.keys()]).size;
+  }
+
+  /** Fired after a turn's durable entry or reservation is dropped (also covers paths with no `done`/`error` event). */
+  onTurnSettled(listener: () => void): () => void {
+    this.settledListeners.add(listener);
+    return () => this.settledListeners.delete(listener);
+  }
+
+  private notifySettled(): void {
+    for (const l of this.settledListeners) l();
   }
 
   private signalGroup(pid: number, signal: NodeJS.Signals): void {

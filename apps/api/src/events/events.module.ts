@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { AiEngineSwitchModule } from "../ai-engine-switch/ai-engine-switch.module";
 import { AgentsModule } from "../agents/agents.module";
 import { ApprovalsModule } from "../approvals/approvals.module";
 import { AutomationsModule } from "../automations/automations.module";
@@ -19,6 +20,7 @@ import { EventsController } from "./events.controller";
 @Module({
   imports: [
     AgentsModule,
+    AiEngineSwitchModule,
     ApprovalsModule,
     AutomationsModule,
     WorkflowsModule,
