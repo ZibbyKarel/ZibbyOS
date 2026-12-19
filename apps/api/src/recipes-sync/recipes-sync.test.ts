@@ -213,6 +213,16 @@ describe("cloneRecipes", () => {
     expect(r.status).toBe("cloned");
     expect(existsSync(path.join(ws(), "zibby-recipes", "README.md"))).toBe(true);
     expect(r.reason).toContain("ln -sfn");
+    expect(readlinkSync(link)).toBe("../../../../../outside/recipes");
+  });
+
+  it("target is a regular file → failed early, no leftovers", async () => {
+    mkdirSync(ws(), { recursive: true });
+    writeFileSync(path.join(ws(), "zibby-recipes"), "f");
+    const r = await cloneRecipes(target());
+    expect(r.status).toBe("failed");
+    expect(r.reason).toContain(path.join(ws(), "zibby-recipes"));
+    expect(readdirSync(ws())).toEqual(["zibby-recipes"]);
   });
 
   it("non-empty target → failed, untouched", async () => {

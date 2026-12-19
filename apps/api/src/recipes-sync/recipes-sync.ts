@@ -26,10 +26,11 @@ const STDERR_MAX = 400;
 const NET_ENV = {
   ...process.env,
   GIT_TERMINAL_PROMPT: "0",
-  // Fail fast instead of prompting for an ssh passphrase / host key.
-  GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || "ssh -o BatchMode=yes",
+  // Never prompt; trust github.com on first use (a brand-new Mac has no known_hosts entry).
+  GIT_SSH_COMMAND:
+    process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new",
 };
-const CLONE_TIMEOUT_MS = 120_000;
+const RECIPES_CLONE_TIMEOUT_MS = 120_000;
 
 export const DEFAULT_RECIPES_REPO = "git@github.com:ZibbyKarel/zibby-recipes.git";
 
@@ -119,7 +120,13 @@ export async function cloneRecipes(t: RecipesCloneTarget): Promise<RecipesSyncRe
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       makeLink = true;
     }
-    const entries = await readdir(target).catch(() => undefined);
+    const info = await stat(target).catch(() => undefined);
+    if (info && !info.isDirectory())
+      return {
+        status: "failed",
+        reason: `${target} exists and is not a directory; ${hint(target)}`,
+      };
+    const entries = info ? await readdir(target) : undefined;
     if (entries && entries.length > 0)
       return { status: "failed", reason: `${target} is not empty; ${hint(target)}` };
     const parent = path.dirname(target);
@@ -129,7 +136,7 @@ export async function cloneRecipes(t: RecipesCloneTarget): Promise<RecipesSyncRe
     try {
       await exec("git", ["clone", "--", t.repo, tmp], {
         cwd: parent,
-        timeout: CLONE_TIMEOUT_MS,
+        timeout: RECIPES_CLONE_TIMEOUT_MS,
         env: NET_ENV,
       });
     } catch (error) {
@@ -149,8 +156,8 @@ export async function cloneRecipes(t: RecipesCloneTarget): Promise<RecipesSyncRe
     } else if ((await realpath(t.link).catch(() => "")) !== (await realpath(target))) {
       reason += `; ${hint(target)}`;
     }
-    const after = await git(target, ["rev-parse", "--short", "HEAD"]);
-    return { status: "cloned", after, reason };
+    const after = await git(target, ["rev-parse", "--short", "HEAD"]).catch(() => undefined);
+    return { status: "cloned", ...(after ? { after } : {}), reason };
   } catch (error) {
     return { status: "failed", reason: errText(error) };
   }
