@@ -130,7 +130,7 @@ export function DownloadItemRow({
   const percent = new Intl.NumberFormat(locale, {
     style: "percent",
     maximumFractionDigits: 0,
-  }).format(Math.floor(pct) / 100);
+  }).format(Math.min(100, Math.floor(pct)) / 100);
   // Line 1 aside: a short state note (not while downloading) and the amount.
   const meta = [
     ...(state === "downloading" ? [] : [t(`state.${state}`)]),
@@ -151,16 +151,20 @@ export function DownloadItemRow({
       : null;
   const path = state === "done" && item.path ? item.path : showBatch ? batch.destination : null;
   const lastRestart = item.restarts?.at(-1);
+  const restartLabel = lastRestart
+    ? t("row.restarted", { count: item.restarts?.length ?? 1 })
+    : null;
   const restartTag = lastRestart ? (
     <span data-testid={DownloadItemRowTestId.Restarts}>
       {lastRestart.logRef === "unlogged" ? (
-        <Tag tone="warn">{t("row.restarted", { count: item.restarts?.length ?? 0 })}</Tag>
+        <Tag tone="warn">{restartLabel}</Tag>
       ) : (
         <TextLink
+          aria-label={t("row.restartedAria", { count: item.restarts?.length ?? 1 })}
           href={`/activity/log?entry=${encodeURIComponent(lastRestart.logRef)}`}
           linkComponent={NavLink}
         >
-          <Tag tone="warn">{t("row.restarted", { count: item.restarts?.length ?? 0 })}</Tag>
+          <Tag tone="warn">{restartLabel}</Tag>
         </TextLink>
       )}
     </span>
@@ -343,33 +347,37 @@ export function DownloadItemRow({
           />
         ) : null}
         {path || detail || eta ? (
-          <Stack wrap align="center" direction="row" gap="100" justify="between">
-            <Stack wrap align="center" direction="row" gap="100">
-              {path ? (
-                <Typography
-                  truncate
-                  data-testid={DownloadItemRowTestId.Path}
-                  size="xs"
-                  title={path}
-                  type="note"
-                  variant="tertiary"
-                >
-                  {path}
-                </Typography>
-              ) : null}
-              {detail ? (
-                <Typography
-                  wrapAnywhere
-                  data-testid={DownloadItemRowTestId.Detail}
-                  size="xs"
-                  tone={state === "failed" ? "bad" : undefined}
-                  type="note"
-                  variant="secondary"
-                >
-                  {detail}
-                </Typography>
-              ) : null}
-            </Stack>
+          <Stack align="center" direction="row" gap="100" justify="between">
+            <Container grow minW0>
+              <Stack wrap align="center" direction="row" gap="100">
+                {path ? (
+                  <Container minW0>
+                    <Typography
+                      truncate
+                      data-testid={DownloadItemRowTestId.Path}
+                      size="xs"
+                      title={path}
+                      type="note"
+                      variant="tertiary"
+                    >
+                      {path}
+                    </Typography>
+                  </Container>
+                ) : null}
+                {detail ? (
+                  <Typography
+                    wrapAnywhere
+                    data-testid={DownloadItemRowTestId.Detail}
+                    size="xs"
+                    tone={state === "failed" ? "bad" : undefined}
+                    type="note"
+                    variant="secondary"
+                  >
+                    {detail}
+                  </Typography>
+                ) : null}
+              </Stack>
+            </Container>
             {eta ? (
               <Typography
                 nowrap

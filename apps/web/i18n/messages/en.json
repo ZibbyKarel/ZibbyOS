@@ -6504,6 +6504,7 @@
     "row": {
       "progressOf": "{percent} of {size}",
       "restarted": "Restarted {count}×",
+      "restartedAria": "Restarted {count}× – open the log entry",
       "remaining": "{time} left",
       "retryIn": "next try in {time}",
       "retryNow": "next try any moment",

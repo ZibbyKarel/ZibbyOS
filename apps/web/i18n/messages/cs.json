@@ -6504,6 +6504,7 @@
     "row": {
       "progressOf": "{percent} z {size}",
       "restarted": "Restartováno {count}×",
+      "restartedAria": "Restartováno {count}× – otevřít záznam v logu",
       "remaining": "zbývá {time}",
       "retryIn": "další pokus za {time}",
       "retryNow": "další pokus každou chvíli",
