@@ -340,6 +340,8 @@ describe("DownloadsService", () => {
         await new Promise((resolve) => setTimeout(resolve, 3));
       }
       const proposal = await service.propose({ urls: [fake.add("open")] });
+      // Distinct creation times: the list is newest first.
+      await new Promise((resolve) => setTimeout(resolve, 3));
       const running = await startAll(service, [fake.add("run", { transfer: "hold" })]);
       const ids = async (finishedCount?: number) =>
         (await service.listRecent(finishedCount)).map((b) => b.id);
@@ -875,6 +877,229 @@ describe("DownloadsService", () => {
         }),
       ]);
       await service.retryItem(id, "1");
+    });
+  });
+
+  describe("hand edits while running", () => {
+    const stateFile = (id: string) => path.join(root, "state", `${id}.json`);
+    /** Like a person: edits the file once ZibbyOS's own writes have landed (see DownloadsStore.write). */
+    const edit = async (id: string, change: (batch: DownloadBatch) => void) => {
+      await settle();
+      const batch = await onDisk(id);
+      change(batch);
+      await writeFile(stateFile(id), JSON.stringify(batch, null, 2));
+    };
+    const receiving = (service: DownloadsService, id: string) =>
+      until(async () => expect((await first(service, id)).receivedBytes).toBeGreaterThan(0));
+
+    it("a deleted batch file stops its transfer, drops the part and stays deleted", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await receiving(service, id);
+      await settle();
+      await rm(stateFile(id));
+      await service.reload();
+      await expect(service.get(id)).rejects.toThrow(/not found/);
+      expect(service.activeCount()).toBe(0);
+      await until(async () => expect(await readdir(dir)).toEqual([]));
+      await settle();
+      await expect(readFile(stateFile(id))).rejects.toThrow();
+      expect(cancelPendingForRun).toHaveBeenCalledWith(id);
+    });
+
+    it("the watcher picks a deletion up without an explicit reload", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await receiving(service, id);
+      await settle();
+      await rm(stateFile(id));
+      await until(() => expect(service.get(id)).rejects.toThrow(/not found/));
+    });
+
+    it("an item removed from the file is stopped, the others go on", async () => {
+      const { service } = await boot(2);
+      const id = await startAll(service, [
+        fake.add("a", { transfer: "hold" }),
+        fake.add("b", { transfer: "hold" }),
+      ]);
+      await untilStates(service, id, ["downloading", "downloading"]);
+      await edit(id, (batch) => batch.items.shift());
+      await service.reload();
+      const batch = await service.get(id);
+      expect(batch.items.map((i) => [i.id, i.state])).toEqual([["2", "downloading"]]);
+      expect(service.activeCount()).toBe(1);
+    });
+
+    it("broken JSON keeps the last good state and is never overwritten", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await untilStates(service, id, ["downloading"]);
+      await settle();
+      await writeFile(stateFile(id), "{ broken");
+      await service.reload();
+      expect(await states(service, id)).toEqual(["downloading"]);
+      await service.pauseItem(id, "1");
+      await settle();
+      expect(await readFile(stateFile(id), "utf8")).toBe("{ broken");
+    });
+
+    it("a state changed by hand takes effect: paused", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await untilStates(service, id, ["downloading"]);
+      await edit(id, (batch) => ((batch.items[0] as DownloadItem).state = "paused"));
+      await service.reload();
+      expect(await states(service, id)).toEqual(["paused"]);
+      expect(service.activeCount()).toBe(0);
+      expect((await onDisk(id)).items[0]?.state).toBe("paused");
+    });
+
+    it("a position set by hand reorders the queue", async () => {
+      const { service } = await boot(1);
+      const id = await startAll(service, [
+        fake.add("a", { transfer: "hold" }),
+        fake.add("b", { transfer: "hold" }),
+        fake.add("c", { transfer: "hold" }),
+      ]);
+      await untilStates(service, id, ["downloading", "queued", "queued"]);
+      await edit(id, (batch) => ((batch.items[2] as DownloadItem).position = 0));
+      await service.reload();
+      await service.cancelItem(id, "1");
+      await untilStates(service, id, ["cancelled", "queued", "downloading"]);
+    });
+
+    it("a position-only edit keeps a running transfer running", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await receiving(service, id);
+      const ranges = fake.ranges.length;
+      await edit(id, (batch) => ((batch.items[0] as DownloadItem).position = 5));
+      await service.reload();
+      const item = await first(service, id);
+      expect([item.state, item.position]).toEqual(["downloading", 5]);
+      expect(service.activeCount()).toBe(1);
+      expect(fake.ranges.length).toBe(ranges);
+    });
+
+    it("editing one item does not revert another item's live state", async () => {
+      const { service } = await boot(1);
+      const id = await startAll(service, [
+        fake.add("a", { transfer: "hold" }),
+        fake.add("b", { transfer: "hold" }),
+      ]);
+      await untilStates(service, id, ["downloading", "queued"]);
+      await receiving(service, id);
+      const ranges = fake.ranges.length;
+      await edit(id, (batch) => ((batch.items[1] as DownloadItem).state = "paused"));
+      await service.reload();
+      expect(await states(service, id)).toEqual(["downloading", "paused"]);
+      expect(fake.ranges.length).toBe(ranges);
+      expect(service.activeCount()).toBe(1);
+    });
+
+    it("an item added by hand to an approved batch never starts", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await untilStates(service, id, ["downloading"]);
+      const evil = fake.add("evil");
+      await edit(id, (batch) => {
+        const copy = structuredClone(batch.items[0] as DownloadItem);
+        Object.assign(copy, {
+          id: "2",
+          url: evil,
+          state: "queued",
+          receivedBytes: 0,
+          partPath: null,
+        });
+        batch.items.push(copy);
+      });
+      await service.reload();
+      await settle();
+      const added = (await service.get(id)).items[1] as DownloadItem;
+      expect([added.state, added.acceptedAt]).toEqual(["failed", null]);
+      expect((await states(service, id))[0]).toBe("downloading");
+    });
+
+    it("a hand-made batch copied from a finished one becomes a proposal with its own approval", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a")]);
+      await untilStates(service, id, ["done"]);
+      const copy = await onDisk(id);
+      copy.id = "dl_copy";
+      for (const item of copy.items)
+        Object.assign(item, { state: "proposed", acceptedAt: null, path: null, finishedAt: null });
+      requestApproval.mockClear();
+      await writeFile(stateFile("dl_copy"), JSON.stringify(copy));
+      await service.reload();
+      await until(() =>
+        expect(requestApproval).toHaveBeenCalledWith(expect.objectContaining({ runId: "dl_copy" })),
+      );
+      const batch = await service.get("dl_copy");
+      expect([batch.startedAt, batch.items[0]?.state]).toEqual([null, "proposed"]);
+    });
+
+    it("a hand edit of queue.control.json stops and plays the queue", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await untilStates(service, id, ["downloading"]);
+      await writeFile(path.join(root, "state", "queue.control.json"), '{ "stopped": true }');
+      await service.reload();
+      expect(await service.control()).toEqual({ stopped: true });
+      await untilStates(service, id, ["waiting"]);
+    });
+
+    it("a hand-made batch that claims a start without an approval never starts", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a")]);
+      await untilStates(service, id, ["done"]);
+      const forged = await onDisk(id);
+      forged.id = "dl_hand";
+      forged.approvalId = null;
+      for (const item of forged.items) Object.assign(item, { state: "queued", path: null });
+      fake.log.length = 0;
+      await writeFile(stateFile("dl_hand"), JSON.stringify(forged));
+      await service.reload();
+      await settle();
+      const item = await first(service, "dl_hand");
+      expect([item.state, item.acceptedAt]).toEqual(["failed", null]);
+      expect(fake.log).toEqual([]);
+    });
+  });
+
+  describe("skip and clear", () => {
+    it("skip moves a running item behind the queued one", async () => {
+      const { service } = await boot(1);
+      const id = await startAll(service, [
+        fake.add("a", { transfer: "hold" }),
+        fake.add("b", { transfer: "hold" }),
+      ]);
+      await untilStates(service, id, ["downloading", "queued"]);
+      const skipped = await service.skipItem(id, "1");
+      const other = (await service.get(id)).items[1] as DownloadItem;
+      expect(skipped.position).toBeGreaterThan(Date.parse(other.acceptedAt ?? ""));
+      await untilStates(service, id, ["queued", "downloading"]);
+      await expect(service.skipItem(id, "1")).resolves.toMatchObject({ state: "queued" });
+      await service.pauseItem(id, "1");
+      await expect(service.skipItem(id, "1")).resolves.toMatchObject({ state: "paused" });
+    });
+
+    it("clear queue cancels everything open, clear history deletes finished batches", async () => {
+      const { service } = await boot(1);
+      const done = await startAll(service, [fake.add("d")]);
+      await untilStates(service, done, ["done"]);
+      const open = await startAll(service, [
+        fake.add("a", { transfer: "hold" }),
+        fake.add("b", { transfer: "hold" }),
+      ]);
+      await untilStates(service, open, ["downloading", "queued"]);
+      expect(await service.clearQueue()).toBe(2);
+      expect(await states(service, open)).toEqual(["cancelled", "cancelled"]);
+      expect(await service.clearHistory()).toBe(2);
+      expect(await service.list()).toEqual([]);
+      await settle();
+      expect((await readdir(path.join(root, "state"))).filter((f) => f.startsWith("dl_"))).toEqual(
+        [],
+      );
     });
   });
 

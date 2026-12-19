@@ -50,8 +50,9 @@ function itemRows(batch: DownloadBatch): object[] {
 
 /**
  * What agents may do with downloads, shared by the chat and the run MCP server: search, propose,
- * list. Nothing here approves, resumes or cancels anything; only {@link add}, served to the
- * operator's interactive chat turn alone, starts downloads.
+ * list. Nothing served to runs or remote turns approves, resumes or cancels anything. Served to the
+ * operator's interactive chat turn alone: {@link add} starts downloads, {@link control} pauses,
+ * resumes, skips and cancels them, {@link clear} empties the queue or the history.
  */
 @Injectable()
 export class DownloadToolsService {
@@ -128,6 +129,56 @@ export class DownloadToolsService {
     return {
       text: `The newest ${batches.length} batch(es); \`proposed\` waits for the operator:\n${listing("downloads", rows)}`,
     };
+  }
+
+  /**
+   * Operator-only (interactive chat turn). Pause/resume without ids is the global stop/play; with
+   * both ids it acts on one file; cancel with only a batch id cancels the whole batch; skip needs both.
+   */
+  async control(input: {
+    action: "cancel" | "pause" | "resume" | "skip";
+    batchId?: string;
+    itemId?: string;
+  }): Promise<DownloadToolResult> {
+    const { action, batchId, itemId } = input;
+    return this.guarded(async () => {
+      if (itemId && !batchId) return { isError: true, text: "itemId needs a batchId." };
+      if (!batchId) {
+        if (action === "pause" || action === "resume") {
+          await this.downloads.setStopped(action === "pause");
+          return {
+            text:
+              action === "pause"
+                ? "Stopped the whole download queue."
+                : "Resumed the whole download queue.",
+          };
+        }
+        return { isError: true, text: `${action} needs a batchId.` };
+      }
+      if (!itemId) {
+        if (action !== "cancel") return { isError: true, text: `${action} needs an itemId.` };
+        await this.downloads.cancelBatch(batchId);
+        return { text: `Cancelled batch ${batchId}.` };
+      }
+      if (action === "pause") await this.downloads.pauseItem(batchId, itemId);
+      else if (action === "resume") await this.downloads.resumeItem(batchId, itemId);
+      else if (action === "cancel") await this.downloads.cancelItem(batchId, itemId);
+      else await this.downloads.skipItem(batchId, itemId);
+      const done = { pause: "Paused", resume: "Resumed", cancel: "Cancelled", skip: "Skipped" };
+      return { text: `${done[action]} item ${itemId} of batch ${batchId}.` };
+    });
+  }
+
+  /** Operator-only: cancel every unfinished file, or delete the finished batches from the history. */
+  async clear(what: "queue" | "history"): Promise<DownloadToolResult> {
+    return this.guarded(async () => {
+      if (what === "queue") {
+        const n = await this.downloads.clearQueue();
+        return { text: `Cancelled ${n} unfinished file(s); they stay in the history.` };
+      }
+      const n = await this.downloads.clearHistory();
+      return { text: `Deleted ${n} finished batch(es) from the history.` };
+    });
   }
 
   private async guarded(run: () => Promise<DownloadToolResult>): Promise<DownloadToolResult> {
