@@ -231,25 +231,29 @@ describe("AppShell", () => {
   });
 
   it("offers the recipes sync button before the pin toggle on AI pages only", () => {
-    mockPath = "/workforce/agents";
-    const { unmount } = renderWithProviders(
-      <AppShell>
-        <div />
-      </AppShell>,
-    );
-    const sync = screen.getByTestId(RecipesSyncButtonTestId.Button);
-    expect(
-      sync.compareDocumentPosition(screen.getByTestId(AppShellTestId.PinToggle)) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    unmount();
-    mockPath = "/activity/log";
-    renderWithProviders(
-      <AppShell>
-        <div />
-      </AppShell>,
-    );
-    expect(screen.queryByTestId(RecipesSyncButtonTestId.Button)).toBeNull();
+    try {
+      mockPath = "/workforce/agents";
+      const { unmount } = renderWithProviders(
+        <AppShell>
+          <div />
+        </AppShell>,
+      );
+      const sync = screen.getByTestId(RecipesSyncButtonTestId.Button);
+      expect(
+        sync.compareDocumentPosition(screen.getByTestId(AppShellTestId.PinToggle)) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      unmount();
+      mockPath = "/activity/log";
+      renderWithProviders(
+        <AppShell>
+          <div />
+        </AppShell>,
+      );
+      expect(screen.queryByTestId(RecipesSyncButtonTestId.Button)).toBeNull();
+    } finally {
+      mockPath = "/chat";
+    }
   });
 
   it("the brain page is full-bleed", () => {

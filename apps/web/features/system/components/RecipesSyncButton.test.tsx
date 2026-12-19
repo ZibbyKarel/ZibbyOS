@@ -1,5 +1,5 @@
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RecipesSyncResult } from "@zibby/contracts";
 import { renderWithProviders as render, screen } from "../../../test/render";
 import { toastBus } from "../../../components/Toaster/toastBus";
@@ -21,6 +21,8 @@ async function clickAndResolve(body: RecipesSyncResult) {
 }
 
 describe("RecipesSyncButton", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   beforeEach(() => {
     mutate.mockReset();
     pending = false;
@@ -43,7 +45,6 @@ describe("RecipesSyncButton", () => {
     render(<RecipesSyncButton />);
     await clickAndResolve(body);
     expect(emit).toHaveBeenCalledWith({ severity, message });
-    emit.mockRestore();
   });
 
   it("is disabled while pending", () => {
