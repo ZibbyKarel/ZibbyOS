@@ -58,8 +58,9 @@ engine. `/api/events` emits scope `ai-engine-switch` ([events.md](./events.md)).
 
 `SystemConfig.modelFamily` (`claude` | `openai` | `opencode` | `bluecode`, default `claude`) names an
 opencode provider: `claude-agent`, `openai`, `opencode` (the free models), `bluecode` (A34). Picking one in
-Settings writes `aiEngine: "opencode"`, `modelFamily`, `opencodeModel` and
-`opencodeTierModels` in one `PUT /api/system/config` (operator token). The preset is
+Settings writes `modelFamily`, `opencodeModel` and
+`opencodeTierModels` in one `PUT /api/system/config` (operator token) and, unless the engine is already
+(or pending) opencode, requests `PUT /api/system/ai-engine-switch {engine:"opencode"}` — the generic PUT ignores `aiEngine`. The preset is
 resolved client-side by `applyModelFamily(family, catalogIds)` (`@zibby/contracts`, table
 `MODEL_FAMILY_PRESETS`), against the models `GET /ai-providers/engines` lists:
 

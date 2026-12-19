@@ -35,7 +35,10 @@ export class AiEngineSwitchService implements OnApplicationBootstrap, OnModuleDe
 
   onApplicationBootstrap(): Promise<void> {
     this.subscribe();
-    return this.recheck();
+    // A failed write must not reject app boot.
+    return this.recheck().catch((error: unknown) =>
+      this.logger.error(`AI engine switch boot re-check failed: ${String(error)}`),
+    );
   }
 
   onModuleDestroy(): void {
@@ -97,7 +100,7 @@ export class AiEngineSwitchService implements OnApplicationBootstrap, OnModuleDe
 
   recheck(): Promise<void> {
     return this.serialized(async () => {
-      // Config is read inside the chain, so a concurrent putConfig save is never dropped.
+      // Config is read inside the chain; putConfig re-reads the engine fields just before its own write, narrowing (not closing) the overlap window.
       const cur = this.store.current();
       if (cur.pendingAiEngine === undefined) return;
       if (this.activeRuns() > 0) return this.emit();

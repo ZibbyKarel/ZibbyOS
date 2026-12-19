@@ -97,6 +97,7 @@ function AiEngineEditor({ config, engines }: AiEngineEditorProps) {
     config,
     engines,
     setConfig.mutate,
+    () => switchEngine.mutate({ body: { engine: "opencode" } }),
   );
   const chooseModel = (id: string) => setConfig.mutate({ body: { ...config, opencodeModel: id } });
 
@@ -295,7 +296,7 @@ function AiEngineEditor({ config, engines }: AiEngineEditorProps) {
         </SettingsPanel>
       )}
       {(setConfig.isError || switchEngine.isError) &&
-        (isOperatorTokenError(setConfig.isError ? setConfig.error : switchEngine.error) ? (
+        (isOperatorTokenError(setConfig.error) || isOperatorTokenError(switchEngine.error) ? (
           <OperatorTokenNotice />
         ) : (
           <Typography size="sm" tone="bad" type="text">

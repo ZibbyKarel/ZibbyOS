@@ -174,13 +174,12 @@ export const MODEL_FAMILY_PRESETS: Record<
  * A31 — the config fields a family pick writes. With a readable catalog (`catalogIds`), a
  * tier whose preferred id is not listed stays unset (`resolveTierModel` then falls back),
  * and a missing default falls back to the resolved tier 2; with `undefined` (catalog
- * unreadable) the preset is written as is. The native engine is never written back on.
+ * unreadable) the preset is written as is. The engine is not part of it (the caller requests the opencode switch separately).
  */
 export function applyModelFamily(
   family: ModelFamily,
   catalogIds: readonly string[] | undefined,
 ): {
-  aiEngine: "opencode";
   modelFamily: ModelFamily;
   opencodeModel: string;
   opencodeTierModels: OpencodeTierModels;
@@ -193,7 +192,7 @@ export function applyModelFamily(
   const opencodeModel = listed(preset.default)
     ? preset.default
     : resolveTierModel("sonnet", opencodeTierModels, "");
-  return { aiEngine: "opencode", modelFamily: family, opencodeModel, opencodeTierModels };
+  return { modelFamily: family, opencodeModel, opencodeTierModels };
 }
 
 /** One engine's availability, from `GET /api/ai-providers/engines`. */

@@ -71,7 +71,7 @@ describe("model tiers (A19/A20)", () => {
 
   it("applyModelFamily filters the preset against the catalog (A31)", () => {
     const all = applyModelFamily("opencode", undefined); // unreadable catalog: written as is
-    expect(all).toMatchObject({ aiEngine: "opencode", modelFamily: "opencode" });
+    expect(all).toMatchObject({ modelFamily: "opencode" });
     expect(Object.keys(all.opencodeTierModels)).toHaveLength(4);
     const part = applyModelFamily("opencode", [
       "opencode/nemotron-3.5-lightning-free",

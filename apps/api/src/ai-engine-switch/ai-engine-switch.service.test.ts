@@ -142,6 +142,12 @@ describe("AiEngineSwitchService", () => {
     expect(store.current().pendingAiEngine).toBeUndefined();
   });
 
+  it("a failing write at boot resolves instead of rejecting", async () => {
+    const { store, service } = setup({ pendingAiEngine: "opencode" });
+    vi.spyOn(store, "write").mockRejectedValue(new Error("disk full"));
+    await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
+  });
+
   it("notifies onChange after an apply", async () => {
     const { service } = setup();
     const listener = vi.fn();

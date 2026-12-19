@@ -12,7 +12,7 @@ export interface ModelFamilyChoice {
   catalogReadable: boolean;
   /** Families whose provider has no model in a readable catalog; never written. */
   disconnected: ModelFamily[];
-  /** Writes `{ ...config, ...applyModelFamily(family, catalog ids | undefined) }`; no-op for the current or a disconnected family. */
+  /** Writes `{ ...config, ...applyModelFamily(family, catalog ids | undefined) }` and requests the opencode engine switch unless already (pending) on it; no-op for the current or a disconnected family. */
   choose: (family: ModelFamily) => void;
 }
 
@@ -21,6 +21,8 @@ export function modelFamilyChoice(
   config: SystemConfig,
   engines: AiEngineStatus[] | undefined,
   mutate: (input: { body: SystemConfig }) => void,
+  /** Requests the runtime switch to opencode (`PUT /system/ai-engine-switch`). */
+  switchEngine: () => void,
 ): ModelFamilyChoice {
   const opencode = engines?.find((e) => e.id === "opencode");
   const models = opencode?.models ?? [];
@@ -38,6 +40,8 @@ export function modelFamilyChoice(
         ...applyModelFamily(family, catalogReadable ? models.map((m) => m.id) : undefined),
       },
     });
+    // A family pick means "run on opencode"; the generic config PUT ignores the engine.
+    if (config.aiEngine !== "opencode" && config.pendingAiEngine !== "opencode") switchEngine();
   };
   return { catalogReadable, disconnected, choose };
 }

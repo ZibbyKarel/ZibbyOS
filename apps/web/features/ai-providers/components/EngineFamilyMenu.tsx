@@ -6,7 +6,7 @@ import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { useSetSystemConfigMutation } from "../../system/mutations";
+import { useSetSystemConfigMutation, useSwitchAiEngineMutation } from "../../system/mutations";
 import { useSystemConfigQuery } from "../../system/queries";
 import { modelFamilyChoice } from "../modelFamilyChoice";
 import { useAiEnginesQuery } from "../queries";
@@ -40,9 +40,12 @@ export function EngineFamilyMenu({ onNavigate }: EngineFamilyMenuProps) {
   const { data: config } = useSystemConfigQuery();
   const { data } = useAiEnginesQuery();
   const setConfig = useSetSystemConfigMutation();
+  const switchEngine = useSwitchAiEngineMutation();
   if (!config) return null;
 
-  const { disconnected, choose } = modelFamilyChoice(config, data?.engines, setConfig.mutate);
+  const { disconnected, choose } = modelFamilyChoice(config, data?.engines, setConfig.mutate, () =>
+    switchEngine.mutate({ body: { engine: "opencode" } }),
+  );
   return (
     <Stack gap="25">
       <ZibbyStatusLink

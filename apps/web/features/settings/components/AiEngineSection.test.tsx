@@ -113,7 +113,7 @@ describe("AiEngineSection", () => {
     expect(engineCard(/^Claude/)).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("picking a family writes aiEngine, tiers and default filtered by the catalog", async () => {
+  it("picking a family writes tiers and default filtered by the catalog and switches to opencode", async () => {
     engines = [
       opencode({
         providers: ["opencode"],
@@ -126,13 +126,22 @@ describe("AiEngineSection", () => {
     expect(setConfig).toHaveBeenCalledWith({
       body: {
         ...config,
-        aiEngine: "opencode",
         modelFamily: "claude",
         opencodeModel: "claude-agent/sonnet",
         // opus / fable are not in the catalog: left unset
         opencodeTierModels: { haiku: "claude-agent/haiku", sonnet: "claude-agent/sonnet" },
       },
     });
+    expect(switchEngine).toHaveBeenCalledWith({ body: { engine: "opencode" } });
+  });
+
+  it("picking a family does not request a switch when already on opencode", async () => {
+    config = { ...config, aiEngine: "opencode", modelFamily: "opencode" };
+    engines = [opencode({ models: ids("claude-agent/sonnet") })];
+    render(<AiEngineSection />);
+    await userEvent.click(family(/^Claude/));
+    expect(setConfig).toHaveBeenCalled();
+    expect(switchEngine).not.toHaveBeenCalled();
   });
 
   it("a family whose provider is not connected is not applied and shows the login command", async () => {

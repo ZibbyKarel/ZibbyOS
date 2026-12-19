@@ -43,11 +43,13 @@ export class SystemController {
       "Changing the AI model or the clipboard watch",
     );
     // The engine switch has its own endpoint: a stale full-body PUT must never revert or cancel it.
-    const rest = { ...body, pendingAiEngine: undefined };
+    // Engine fields are taken fresh, right before the write, so an apply in between is not reverted.
+    const latest = this.config.current();
     return this.config.write({
-      ...rest,
-      aiEngine: cur.aiEngine,
-      ...(cur.pendingAiEngine ? { pendingAiEngine: cur.pendingAiEngine } : {}),
+      ...body,
+      pendingAiEngine: undefined,
+      aiEngine: latest.aiEngine,
+      ...(latest.pendingAiEngine ? { pendingAiEngine: latest.pendingAiEngine } : {}),
     });
   }
 }
