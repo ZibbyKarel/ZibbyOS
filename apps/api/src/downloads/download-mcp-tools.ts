@@ -84,4 +84,36 @@ export function registerDownloadTools(
     },
     async () => reply(await tools.list()),
   );
+
+  if (!opts.direct) return;
+
+  server.registerTool(
+    "control_downloads",
+    {
+      description:
+        "Control the operator's download queue; acts at once (this is the operator's own session). " +
+        "The queue lives in the batch files, so a change is real, not a proposal. `pause`/`resume` " +
+        "without ids stops/plays the whole queue; with batchId+itemId they act on one file. " +
+        "`cancel` takes batchId (whole batch) or batchId+itemId. `skip` (batchId+itemId) moves a " +
+        "file to the end of the queue.",
+      inputSchema: {
+        action: z.enum(["cancel", "pause", "resume", "skip"]),
+        batchId: z.string().optional().describe("Batch id from list_downloads."),
+        itemId: z.string().optional().describe("File id inside the batch."),
+      },
+    },
+    async (input) => reply(await tools.control(input)),
+  );
+
+  server.registerTool(
+    "clear_downloads",
+    {
+      description:
+        "Clear the operator's download queue at once (the queue lives in the batch files). " +
+        "`queue` cancels every unfinished file (they stay in the history); `history` deletes the " +
+        "files of all finished batches.",
+      inputSchema: { what: z.enum(["queue", "history"]) },
+    },
+    async ({ what }) => reply(await tools.clear(what)),
+  );
 }

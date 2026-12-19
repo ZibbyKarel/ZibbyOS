@@ -5,20 +5,20 @@ Downloads files from file hosters into any folder the API process can write to (
 its own (a run, a remote chat turn) is only **proposed**; nothing of it is transferred until the operator approves it. Providers: Webshare.cz and FastShare.
 In the web: the `downloads` chat card, `/work/downloads` and the approval sheet (`docs/web/overview.md`).
 
-| Piece           | File                                                                                                      |
-| --------------- | --------------------------------------------------------------------------------------------------------- |
-| Contract        | `libs/contracts/src/downloads/` (`downloadsContract`)                                                     |
-| Queue           | `apps/api/src/downloads/downloads.service.ts`                                                             |
-| Approval        | `apps/api/src/downloads/download-approval.service.ts`                                                     |
-| Agent tools     | `apps/api/src/downloads/download-mcp-tools.ts`, `download-tools.service.ts`                               |
-| Transfer engine | `apps/api/src/downloads/transfer.ts`                                                                      |
-| Network access  | `apps/api/src/downloads/download-http.ts`, `apps/api/src/shared/net/ssrf-guard.ts`                        |
-| Names, folders  | `apps/api/src/downloads/destination.ts`                                                                   |
-| Providers       | `apps/api/src/downloads/providers/` (`index.ts` is the list)                                              |
-| State           | `apps/api/src/downloads/downloads.store.ts`: `<data>/downloads/<batchId>.json`                            |
-| Accounts        | `apps/api/src/downloads/accounts/`; secrets in `<data>/download-credentials/`                             |
-| Link collector  | `apps/api/src/downloads/download-collector.*.ts`; links in `<data>/download-collector/collector.json`     |
-| Clipboard watch | `apps/desktop/src/clipboardWatch.ts` (the desktop app), `downloads/clipboard-ingest.ts` (the API's check) |
+| Piece           | File                                                                                                            |
+| --------------- | --------------------------------------------------------------------------------------------------------------- |
+| Contract        | `libs/contracts/src/downloads/` (`downloadsContract`)                                                           |
+| Queue           | `apps/api/src/downloads/downloads.service.ts`                                                                   |
+| Approval        | `apps/api/src/downloads/download-approval.service.ts`                                                           |
+| Agent tools     | `apps/api/src/downloads/download-mcp-tools.ts`, `download-tools.service.ts`                                     |
+| Transfer engine | `apps/api/src/downloads/transfer.ts`                                                                            |
+| Network access  | `apps/api/src/downloads/download-http.ts`, `apps/api/src/shared/net/ssrf-guard.ts`                              |
+| Names, folders  | `apps/api/src/downloads/destination.ts`                                                                         |
+| Providers       | `apps/api/src/downloads/providers/` (`index.ts` is the list)                                                    |
+| State           | `apps/api/src/downloads/downloads.store.ts`: `<data>/downloads/<batchId>.json`, hand-editable (see State files) |
+| Accounts        | `apps/api/src/downloads/accounts/`; secrets in `<data>/download-credentials/`                                   |
+| Link collector  | `apps/api/src/downloads/download-collector.*.ts`; links in `<data>/download-collector/collector.json`           |
+| Clipboard watch | `apps/desktop/src/clipboardWatch.ts` (the desktop app), `downloads/clipboard-ingest.ts` (the API's check)       |
 
 ## Endpoints
 
@@ -217,7 +217,7 @@ interactive chat session (outside the autonomy contract) is the operator.
 
 `search_downloads {provider?, query}`, `propose_downloads {items, title?, destination?}` and `list_downloads` are the
 same on the chat server (`zibby`) and the run server (`zibby-run`, only with a verified run id). They search, propose
-and list; no tool approves, resumes or cancels. One exception: in the operator's **interactive** chat turn
+and list; none of them approves, resumes or cancels. Two exceptions, both interactive turn only: in the operator's **interactive** chat turn
 `propose_downloads` (name kept, so prompts and skills keep working) is the operator's add
 (`DownloadToolsService.add` -> `DownloadApprovalService.add`): its description says it ADDS to the end of the queue,
 and it starts at once. The chat MCP route decides this per request from the bearer token the guard accepted:
@@ -238,6 +238,57 @@ message: more than 5 undecided proposals per requester (a run id, or `chat`; `ba
 requesters, the same set of links as one that is still pending, or more than 10 proposals per requester in 10 minutes.
 Look-ups still running count, so parallel calls cannot slip past. The numbers are constants in
 `libs/contracts/src/downloads/download.schema.ts`; no config or self-API route changes them.
+
+In the same interactive turn (and only there; remote turns and the run server never get them) the chat server also
+registers `control_downloads {action, batchId?, itemId?}` and `clear_downloads {what}` (`DownloadToolsService.control`
+and `.clear`). They act on the operator's queue at once; the queue lives in the batch files. `control`: `pause` /
+`resume` without ids is the global stop/play (`setStopped`); with `batchId` + `itemId` they pause/resume one file;
+`cancel` with `batchId` + `itemId` cancels one file, with only `batchId` the whole batch; `skip` needs both ids. A
+missing id or a refused state (409/404 in the service) comes back as an error text. **Skip** moves the file to the end
+of the queue: a running attempt goes back to `queued`, a resumable part is kept. `clear_downloads {what: "queue"}`
+cancels every unfinished file (they stay in the history); `{what: "history"}` deletes the files of all finished batches.
+
+## State files (hand-editable)
+
+The batch files are the source of truth for the queue, not the memory of the API:
+`<data>/downloads/<batchId>.json`, one per batch, plus `queue.control.json` (`{ "stopped": false }`, the global stop).
+Trimmed example:
+
+```json
+{
+  "id": "dl_abc123",
+  "destination": "/Users/op/Downloads",
+  "items": [
+    {
+      "id": "1",
+      "providerId": "webshare",
+      "name": "a.zip",
+      "size": 1048576,
+      "state": "queued",
+      "acceptedAt": "2026-12-18T10:00:00.000Z",
+      "position": 1766052000000
+    }
+  ]
+}
+```
+
+The primary instance watches the directory (debounced `fs.watch`, ~150 ms), so a hand edit takes effect without a
+restart. What an edit does:
+
+- Delete a batch file: its transfers stop, the parts are deleted, a pending approval is cancelled.
+- Remove an item from `items`: that item stops (same). A batch must keep at least one item; to remove the last one,
+  delete the file.
+- Change `state` (e.g. to `paused` or `cancelled`): the item follows.
+- Reorder with `position` (a number): the lower runs first; without it the `acceptedAt` time in ms counts; equal
+  positions keep the array order.
+- Broken JSON: a WARN in the log, the last good state is kept, and the file is never overwritten until it is fixed.
+- A write from ZibbyOS never lands over a hand edit: the edited file is reloaded and merged per item, so items you did
+  not touch keep their live state.
+- Every reloaded batch is revalidated like at boot: an item that claims `acceptedAt` needs the batch's own approved
+  approval, and a new hand-made batch becomes a proposal that waits for an approval. Nothing hand-made starts without one.
+- Agents cannot write the directory (the sandbox keeps it read-only).
+
+Skip sets `position` to now; clear queue cancels all unfinished items; clear history deletes the files of finished batches.
 
 ## States
 
