@@ -35,6 +35,7 @@ import {
   isPausableRun,
   isResumableRun,
   isStoppableRun,
+  showsInRunsWidget,
 } from "../../runs/run";
 import { useWorkflowsQuery } from "../../workflows";
 import { PRIORITY_WEIGHT } from "../grid/priority";
@@ -106,6 +107,8 @@ export function dedupeRuns(
  * Clicking a parked block with an approval opens the approval detail; Detail opens the run sheet.
  * "Queued": runs waiting to start (queued / scheduled / held — they open the same run sheet, just with nothing running yet).
  * "Finished": the last 10. Every other row opens the run sheet. Sections collapse locally.
+ * Automation-fired runs live in the Automation runs widget (todo-12) — only one waiting on the
+ * operator stays here, in "Parked".
  */
 export function RunsWidget({
   widget,
@@ -121,13 +124,14 @@ export function RunsWidget({
   const now = useNow(60_000);
   const liveSnapshot = useLiveRunsSnapshot();
   useInvalidateOnTerminalRun(FINISHED_LIMIT);
-  const archivedQuery = useRecentArchivedRunsQuery(FINISHED_LIMIT);
+  const archivedQuery = useRecentArchivedRunsQuery(FINISHED_LIMIT, { excludeAutomations: true });
   const { data: approvals } = useApprovalsQuery();
   const { isPending } = archivedQuery;
   const { live, archived } = useMemo(
     () =>
       dedupeRuns(
-        liveSnapshot.runs,
+        // todo-12: filtered once here, so every section, the count and "next in …" agree.
+        liveSnapshot.runs.filter(showsInRunsWidget),
         liveSnapshot.updatedAt,
         archivedQuery.data ?? [],
         archivedQuery.dataUpdatedAt,

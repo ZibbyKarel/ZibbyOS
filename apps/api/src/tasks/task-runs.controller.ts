@@ -77,7 +77,19 @@ export class TaskRunsController {
       listTaskRuns: async () => ({ status: 200, body: await this.runs.listTaskRuns() }),
 
       listArchivedTaskRuns: async ({
-        query: { search, departments, statuses, project, company, kind, sort, dir, before, limit },
+        query: {
+          search,
+          departments,
+          statuses,
+          project,
+          company,
+          kind,
+          automations,
+          sort,
+          dir,
+          before,
+          limit,
+        },
       }) => ({
         status: 200,
         body: await this.runs.listArchivedTaskRuns({
@@ -87,6 +99,7 @@ export class TaskRunsController {
           project,
           company,
           kind,
+          excludeAutomations: automations === "exclude",
           sort,
           dir,
           before,
