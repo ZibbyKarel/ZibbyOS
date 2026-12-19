@@ -53,7 +53,6 @@ const runArtifact: SessionArtifact = {
 };
 
 function renderSession(props: Partial<Parameters<typeof ZibbySession>[0]> = {}) {
-  const onOpenRun = vi.fn();
   renderWithProviders(
     <ZibbySession
       artifacts={[runArtifact]}
@@ -61,12 +60,10 @@ function renderSession(props: Partial<Parameters<typeof ZibbySession>[0]> = {}) 
       messages={[]}
       onHide={vi.fn()}
       onOpenArtifact={vi.fn()}
-      onOpenRun={onOpenRun}
       usage={null}
       {...props}
     />,
   );
-  return { onOpenRun };
 }
 
 beforeEach(() => {
@@ -124,7 +121,6 @@ describe("ZibbySession — limits", () => {
         messages={[{ id: "u1", role: "user", text: "ahoj", at }, limitLine]}
         onHide={vi.fn()}
         onOpenArtifact={vi.fn()}
-        onOpenRun={vi.fn()}
         usage={null}
       />,
     );
@@ -161,7 +157,6 @@ describe("ZibbySession — limits", () => {
         messages={[line(new Date(Date.now() - 60_000).toISOString())]}
         onHide={vi.fn()}
         onOpenArtifact={vi.fn()}
-        onOpenRun={vi.fn()}
         usage={null}
       />,
     );
@@ -203,49 +198,44 @@ describe("ZibbySession — limits", () => {
 });
 
 describe("ZibbySession — subagents", () => {
-  it("groups a workflow run: finished stages fold into one row, live stages get their own", () => {
-    runsState.runs = [
-      run({
-        stageRuns: [
-          stage("architect", "done"),
-          stage("plan", "done"),
-          stage("coder", "running", { engineModel: "sonnet" }),
-          // A loop re-ran coder: the latest attempt wins.
-          stage("coder", "running", { attempt: 2, engineModel: "sonnet" }),
-        ],
-      }),
-    ];
-    const { onOpenRun } = renderSession();
-    const section = screen.getByTestId(`${ZibbySessionPanelTestId.Section}-agents`);
-    expect(screen.getByTestId(`${ZibbySessionPanelTestId.SectionToggle}-agents`)).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-    // The phase total comes from the workflow definition, not the dispatched stages.
-    expect(within(section).getByTestId(ZibbySessionPanelTestId.GroupHeader)).toHaveTextContent(
-      "Deliveryfáze 3/5",
-    );
-    const rows = within(section).getAllByTestId(ZibbySessionPanelTestId.Row);
-    expect(rows).toHaveLength(3);
-    expect(rows[2]).toHaveTextContent("review, docs");
-    expect(rows[2]).toHaveTextContent("ve frontě");
-    expect(rows[0]).toHaveTextContent("✓ architect, plan");
-    expect(rows[1]).toHaveTextContent("coder");
-    expect(rows[1]).toHaveTextContent("sonnet");
-    fireEvent.click(rows[1]!);
-    expect(onOpenRun).toHaveBeenCalledWith("delivery_1");
-  });
-
-  it("collapses to the one-line summary when everything finished", () => {
-    runsState.runs = [run({ status: "done", stageRuns: [stage("a", "done")] })];
+  it("does not list pinned runs in the Subagenti section", () => {
+    runsState.runs = [run({ stageRuns: [stage("coder", "running")] })];
     renderSession();
-    expect(screen.getByTestId(`${ZibbySessionPanelTestId.SectionToggle}-agents`)).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
+    expect(screen.queryByTestId(`${ZibbySessionPanelTestId.Section}-agents`)).toBeNull();
+    expect(screen.getByTestId(`${ZibbySessionPanelTestId.Section}-pinned`)).toBeInTheDocument();
   });
 
-  it("hides the section without subagents and shows no context footer without usage", () => {
+  it("renders an opencode subagent row with its meta, not clickable", () => {
+    renderSession({
+      artifacts: [],
+      messages: [
+        {
+          id: "m1",
+          role: "assistant",
+          text: "",
+          at: "",
+          toolEvents: [
+            {
+              name: "subagent",
+              status: "ok",
+              callId: "p1",
+              summary: "List files",
+              agent: "explore",
+              model: "sonnet",
+            },
+          ],
+        } as ChatMessage,
+      ],
+      onSelectSubagent: vi.fn(),
+    });
+    const section = screen.getByTestId(`${ZibbySessionPanelTestId.Section}-agents`);
+    const [row] = within(section).getAllByTestId(ZibbySessionPanelTestId.Row);
+    expect(row).toHaveTextContent("List files");
+    expect(row).toHaveTextContent("explore · sonnet");
+    expect(row!.tagName).not.toBe("BUTTON");
+  });
+
+  it("no section when there are no subagents, and no context footer without usage", () => {
     renderSession({ artifacts: [] });
     expect(screen.queryByTestId(`${ZibbySessionPanelTestId.Section}-agents`)).toBeNull();
     expect(screen.queryByTestId(ZibbySessionPanelTestId.Context)).toBeNull();

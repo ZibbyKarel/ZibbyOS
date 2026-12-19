@@ -1,12 +1,6 @@
 "use client";
 
-import type {
-  ChatContextUsage,
-  ChatMessage,
-  ChatToolEvent,
-  Limits,
-  StageRun,
-} from "@zibby/contracts";
+import type { ChatContextUsage, ChatMessage, ChatToolEvent, Limits } from "@zibby/contracts";
 import {
   Button,
   Chip,
@@ -24,11 +18,8 @@ import { useTranslations } from "next-intl";
 import { formatResetIn } from "../../../components/layout/LimitsRings/formatResetIn";
 import { useNow } from "../../../hooks/useNow";
 import { useLimitsQuery } from "../../limits/queries";
-import { RUN_STATE, type RunView, runTitle } from "../../runs/run";
-import { useWorkflowRunsByIdQuery, useWorkflowsQuery } from "../../workflows";
-import { formatElapsed } from "../conversations/elapsed";
 import { type SessionArtifact, sessionSubagents } from "../sessionArtifacts";
-import { PinnedWidgetCard, runTone } from "../widgets/PinnedWidgetCard";
+import { PinnedWidgetCard } from "../widgets/PinnedWidgetCard";
 
 export enum ZibbySessionTestId {
   Compact = "zibby-session-compact",
@@ -76,9 +67,6 @@ export interface ZibbySessionProps {
   messages: ChatMessage[];
   liveToolEvents: ChatToolEvent[];
   onOpenArtifact: (artifact: SessionArtifact) => void;
-  onOpenRun: (runRef: string) => void;
-  /** The run open in the detail (highlights its rows). */
-  activeRunRef?: string | null;
   onHide: () => void;
   usage: ChatContextUsage | null;
   /** Runs `/compact`; omitted = no button (the engine does not offer it). */
@@ -91,8 +79,8 @@ export interface ZibbySessionProps {
 }
 
 /**
- * The session panel ("Relace") content: subagents (the runs dispatched in this session + Claude
- * `Agent`/`Task` calls), the pinned narrow cards and the context fill. Honest data only — no
+ * The session panel ("Relace") content: chat subagents (Claude `Agent`/`Task`, OpenCode
+ * `subagent`; runs live in the pinned cards), the pinned narrow cards and the context fill. Honest data only — no
  * per-subagent context, no context categories (nothing reports them).
  */
 export function ZibbySession({
@@ -100,8 +88,6 @@ export function ZibbySession({
   messages,
   liveToolEvents,
   onOpenArtifact,
-  onOpenRun,
-  activeRunRef = null,
   onHide,
   usage,
   onCompact,
@@ -110,20 +96,9 @@ export function ZibbySession({
   onSelectSubagent,
 }: ZibbySessionProps) {
   const t = useTranslations("zibby.session");
-  const runRefs = artifacts.filter((a) => a.kind === "run").map((a) => a.id);
-  const runs = useWorkflowRunsByIdQuery(runRefs);
-  // Workflow definitions give a run its real phase list (the total N and the queued phases);
-  // `stageRuns` alone only holds the phases dispatched so far.
-  const { data: workflows } = useWorkflowsQuery();
   const calls = sessionSubagents(messages, liveToolEvents);
-  const loaded = runs.flatMap((r) => (r.data ? [r.data] : []));
-  const liveRuns = loaded.filter((r) => RUN_STATE[r.status].pulse).length;
   const liveCalls = calls.filter((c) => c.status === "started").length;
-  const agentCount = runRefs.length + calls.length;
-  const running = liveRuns + liveCalls;
-  const anyLive = running > 0;
-  // A run still loading (or failed to load) is unknown, never reported as done.
-  const unknown = runs.some((r) => !r.data);
+  const anyLive = liveCalls > 0;
   const now = useNow(anyLive ? 1000 : 60_000);
 
   const limits = useLimitsQuery().data;
@@ -132,7 +107,7 @@ export function ZibbySession({
   const warn = fill > CONTEXT_WARN_FILL;
 
   const summary = [
-    agentCount > 0 ? t("agents", { count: agentCount }) : null,
+    calls.length > 0 ? t("agents", { count: calls.length }) : null,
     artifacts.length > 0 ? t("pinnedCount", { count: artifacts.length }) : null,
   ]
     .filter(Boolean)
@@ -181,62 +156,34 @@ export function ZibbySession({
       summary={summary || undefined}
       title={t("title")}
     >
-      {agentCount > 0 && (
+      {calls.length > 0 && (
         <ZibbySessionSection
-          count={
-            anyLive
-              ? t("running", { count: running })
-              : unknown
-                ? undefined
-                : t("done", { count: agentCount })
-          }
-          defaultCollapsed={!anyLive && !unknown}
+          count={anyLive ? t("running", { count: liveCalls }) : t("done", { count: calls.length })}
+          defaultCollapsed={!anyLive}
           id="agents"
           // Remount when everything finishes, so the section folds to its one-line summary.
-          key={anyLive ? "live" : unknown ? "unknown" : "idle"}
+          key={anyLive ? "live" : "idle"}
           label={t("agentsSection")}
         >
-          {runRefs.map((ref, i) => {
-            const run = runs[i]?.data;
-            return run ? (
-              <RunGroup
-                activeRunRef={activeRunRef}
-                key={ref}
-                now={now}
-                onOpenRun={onOpenRun}
-                phases={
-                  run.kind === "workflow"
-                    ? workflows
-                        ?.find((w) => w.id === run.owner)
-                        ?.phases.flatMap((ph) => (ph.id ? [ph.id] : []))
-                    : undefined
-                }
-                run={run}
-              />
-            ) : null;
-          })}
-          {calls.length > 0 && (
-            <ZibbySubagentGroup>
-              {calls.map((c) => {
-                const { callId } = c;
-                return (
-                  <ZibbySubagentRow
-                    active={callId !== undefined && callId === activeSubagent}
-                    dim={c.status !== "started"}
-                    key={c.key}
-                    live={c.status === "started"}
-                    name={c.label}
-                    // Only a call with an id has a log to open (old transcripts stay static).
-                    onSelect={
-                      callId && onSelectSubagent ? () => onSelectSubagent(callId) : undefined
-                    }
-                    selectLabel={t("openSubagent", { name: c.label })}
-                    tone={c.status === "started" ? "working" : c.status === "ok" ? "done" : "error"}
-                  />
-                );
-              })}
-            </ZibbySubagentGroup>
-          )}
+          <ZibbySubagentGroup>
+            {calls.map((c) => {
+              const { callId } = c;
+              return (
+                <ZibbySubagentRow
+                  active={callId !== undefined && callId === activeSubagent}
+                  dim={c.status !== "started"}
+                  key={c.key}
+                  live={c.status === "started"}
+                  meta={c.meta}
+                  name={c.label}
+                  // Only a Claude call has a log to open (OpenCode / old transcripts stay static).
+                  onSelect={callId && onSelectSubagent ? () => onSelectSubagent(callId) : undefined}
+                  selectLabel={t("openSubagent", { name: c.label })}
+                  tone={c.status === "started" ? "working" : c.status === "ok" ? "done" : "error"}
+                />
+              );
+            })}
+          </ZibbySubagentGroup>
         </ZibbySessionSection>
       )}
       {artifacts.length > 0 && (
@@ -285,117 +232,5 @@ function SessionLimits({ limits, now, hit }: { limits: Limits; now: number; hit:
         </Typography>
       )}
     </Stack>
-  );
-}
-
-const LIVE_STAGE = new Set<StageRun["status"]>(["running", "awaiting-approval", "paused-limit"]);
-
-/** `m:ss` from `start` to `end`, or to `now` while live; a settled span without an end is unknown. */
-function elapsed(
-  start: string | undefined,
-  end: string | undefined,
-  live: boolean,
-  now: number,
-): string {
-  if (!start) return "—";
-  if (end) return formatElapsed(start, new Date(end));
-  return live ? formatElapsed(start, new Date(now)) : "—";
-}
-
-/** One run as a subagent group: its stages (latest attempt per phase), finished ones folded. */
-function RunGroup({
-  run,
-  now,
-  onOpenRun,
-  activeRunRef,
-  phases,
-}: {
-  run: RunView;
-  /** The workflow definition's phase ids, in order, when known. */
-  phases?: string[];
-  now: number;
-  onOpenRun: (runRef: string) => void;
-  activeRunRef: string | null;
-}) {
-  const t = useTranslations("zibby.session");
-  const title = runTitle(run);
-  const open = () => onOpenRun(run.runId);
-  const active = activeRunRef === run.runId;
-  const live = RUN_STATE[run.status].pulse;
-  // Latest attempt per phase (a loop re-runs a phase), in first-dispatch order.
-  const byPhase = new Map<string, StageRun>();
-  for (const s of run.stageRuns ?? []) byPhase.set(s.phaseId, s);
-  const stages = [...byPhase.values()];
-  const runElapsed = elapsed(
-    run.startedAt,
-    live ? undefined : (run.taskOutcomeFinishedAt ?? stages.at(-1)?.finishedAt),
-    live,
-    now,
-  );
-
-  if (stages.length === 0) {
-    // An agent run: one row, no group header.
-    return (
-      <ZibbySubagentGroup>
-        <ZibbySubagentRow
-          active={active}
-          elapsed={runElapsed}
-          live={live}
-          meta={run.engineModel}
-          name={title}
-          onSelect={open}
-          selectLabel={t("openRun", { title })}
-          tone={runTone(run.status)}
-        />
-      </ZibbySubagentGroup>
-    );
-  }
-
-  const finished = stages.filter((s) => s.status === "done" || s.status === "skipped");
-  const rest = stages.filter((s) => !finished.includes(s));
-  // Phases of the definition not dispatched yet — only while the run can still reach them.
-  const queued = live ? (phases ?? []).filter((id) => !byPhase.has(id)) : [];
-  const liveStage = stages.find((s) => LIVE_STAGE.has(s.status));
-  const index = liveStage && phases ? phases.indexOf(liveStage.phaseId) : -1;
-  return (
-    <ZibbySubagentGroup
-      elapsed={runElapsed}
-      icon="run"
-      live={live}
-      meta={
-        phases && index >= 0 ? t("phase", { index: index + 1, total: phases.length }) : undefined
-      }
-      title={title}
-      tone={runTone(run.status)}
-    >
-      {finished.length > 0 && (
-        <ZibbySubagentRow
-          dim
-          active={active}
-          elapsed={elapsed(finished[0]?.startedAt, finished.at(-1)?.finishedAt, false, now)}
-          meta={t("finished", { count: finished.length })}
-          name={`✓ ${finished.map((s) => s.phaseId).join(", ")}`}
-          onSelect={open}
-          selectLabel={t("openRun", { title })}
-          tone="done"
-        />
-      )}
-      {rest.map((s) => (
-        <ZibbySubagentRow
-          active={active}
-          elapsed={elapsed(s.startedAt, s.finishedAt, LIVE_STAGE.has(s.status), now)}
-          key={s.phaseId}
-          live={LIVE_STAGE.has(s.status)}
-          meta={s.engineModel}
-          name={s.phaseId}
-          onSelect={open}
-          selectLabel={t("openRun", { title })}
-          tone={runTone(s.status === "skipped" ? "done" : s.status)}
-        />
-      ))}
-      {queued.length > 0 && (
-        <ZibbySubagentRow dim elapsed="—" meta={t("queued")} name={queued.join(", ")} tone="idle" />
-      )}
-    </ZibbySubagentGroup>
   );
 }

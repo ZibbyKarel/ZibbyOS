@@ -84,6 +84,30 @@ describe("sessionSubagents", () => {
     const [only] = sessionSubagents([msg({ name: "Agent", status: "ok" })]);
     expect(only).toEqual({ key: "Agent:0", label: "Agent", status: "ok" });
   });
+  it("lists opencode subagent calls with agent · model meta and no openable callId", () => {
+    const [only] = sessionSubagents([
+      msg({
+        name: "subagent",
+        status: "ok",
+        callId: "p1",
+        summary: "List files",
+        agent: "explore",
+        model: "sonnet",
+      }),
+    ]);
+    expect(only).toEqual({
+      key: "p1",
+      label: "List files",
+      meta: "explore · sonnet",
+      status: "ok",
+    });
+    expect(only?.callId).toBeUndefined();
+  });
+  it("a legacy bare subagent event is listed by tool name", () => {
+    expect(sessionSubagents([msg({ name: "task", status: "ok" })])).toEqual([
+      { key: "task:0", label: "task", status: "ok" },
+    ]);
+  });
 });
 
 describe("subagentLog", () => {

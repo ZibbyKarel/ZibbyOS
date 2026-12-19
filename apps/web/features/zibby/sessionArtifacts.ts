@@ -110,20 +110,24 @@ export function sessionArtifacts(messages: ChatMessage[]): SessionArtifact[] {
   return [...found.values()];
 }
 
-/** A Claude subagent call (`Agent` / `Task` tool) seen in the thread. */
+const SUBAGENT_TOOLS = new Set(["Agent", "Task", "subagent", "task"]);
+
+/** A subagent call seen in the thread: Claude `Agent`/`Task` or OpenCode `subagent`/`task`. */
 export interface SessionSubagent {
   key: string;
-  /** The spawning call id = the key of its log; absent on old transcripts (nothing to open). */
+  /** The spawning call id = the key of its log; only Claude calls (OpenCode ones have no log). */
   callId?: string;
   /** The event's summary (its description), else the tool name. */
   label: string;
+  /** `agent · model` when the event reports them. */
+  meta?: string;
   status: ChatToolEvent["status"];
 }
 
 /**
- * `Agent` / `Task` tool calls in `messages` (+ the live turn), once per call (the latest status
- * wins). The events carry no input, so the label is the summary. Exact names only — not
- * `create_task`. (Non-interactive chat turns disallow both tools; operator work sessions allow them.)
+ * Subagent tool calls (`Agent`/`Task`/`subagent`/`task`) in `messages` (+ the live turn), once per
+ * call (the latest status wins). The label is the summary. Exact names only — not `create_task`.
+ * Only Claude calls have a log to open; an OpenCode `subagent` is one finished event.
  */
 export function sessionSubagents(
   messages: ChatMessage[],
@@ -132,12 +136,15 @@ export function sessionSubagents(
   const found = new Map<string, SessionSubagent>();
   const events = [...messages.flatMap((m) => m.toolEvents ?? []), ...live];
   events.forEach((e, i) => {
-    if (e.name !== "Agent" && e.name !== "Task") return;
+    if (!SUBAGENT_TOOLS.has(e.name)) return;
     const key = e.callId ?? `${e.name}:${i}`;
+    const prev = found.get(key);
+    const meta = [e.agent, e.model].filter(Boolean).join(" · ") || prev?.meta;
     found.set(key, {
       key,
-      ...(e.callId && { callId: e.callId }),
-      label: e.summary ?? found.get(key)?.label ?? e.name,
+      ...(e.callId && (e.name === "Agent" || e.name === "Task") && { callId: e.callId }),
+      label: e.summary ?? prev?.label ?? e.name,
+      ...(meta && { meta }),
       status: e.status,
     });
   });
