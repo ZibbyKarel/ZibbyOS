@@ -2383,7 +2383,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       const output = outputs[i];
       if (!output) continue;
       if (output.type === "pr") {
-        await this.openPrOutput(run, workflow, output);
+        const opened = await this.openPrOutput(run, workflow, output);
+        if (!opened && (await this.parkUndeliveredPr(run, workflow, phaseIds))) return;
         continue;
       }
       if (output.type === "folder") {
@@ -3092,7 +3093,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       delete run.pendingOutput;
       await this.writeAggregate(run);
       if (decision === "approved" && output?.type === "pr") {
-        await this.openPrOutput(run, workflow, output);
+        const opened = await this.openPrOutput(run, workflow, output);
+        if (!opened && (await this.parkUndeliveredPr(run, workflow, phaseIds))) return;
       } else {
         this.log.info("PR output declined — branch work left without a PR", { workflowRunId });
       }
@@ -3115,6 +3117,64 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     return link ? { gitlab: { host: link.host, repo: link.repo } } : {};
   }
 
+  /** Dirty flag of the run's worktree; null = unknown / no worktree / helper unavailable. */
+  private async worktreeDirty(run: WorkflowRun): Promise<boolean | null> {
+    if (!run.workspace?.path) return null;
+    try {
+      return (await this.workspace.hasUncommittedChanges(run.workspace.path)) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * A PR sink ended without a PR. If the worktree still holds work (uncommitted changes
+   * or commits ahead) the run must NOT close as "no-change-needed": park it on the
+   * operator's decision (`parked` + `retries`, which `deriveRunOutcome` reads as
+   * needs-decision). Returns true when parked; false = genuinely nothing to deliver.
+   */
+  private async parkUndeliveredPr(
+    run: WorkflowRun,
+    workflow: Workflow,
+    phaseIds: string[],
+  ): Promise<boolean> {
+    const dirty = await this.worktreeDirty(run);
+    let ahead: number | null = null;
+    if (run.workspace?.path) {
+      try {
+        ahead =
+          (await this.workspace.commitsAhead({
+            worktreePath: run.workspace.path,
+            baseRef: run.workspace.baseRef,
+          })) ?? null;
+      } catch {
+        ahead = null;
+      }
+    }
+    if (dirty !== true && !(ahead !== null && ahead > 0)) return false;
+    const phaseId = workflow.phases.at(-1)?.id ?? phaseIds.at(-1) ?? "pr";
+    const failureFile = path.join(run.cwd, "pr-undelivered.md");
+    await fs
+      .writeFile(
+        failureFile,
+        `# PR was not opened\n\nThe worktree holds work (uncommitted changes: ${dirty === true ? "yes" : "no"}, commits ahead: ${ahead ?? "unknown"}), but no pull request was created. Decide: resume the run to retry, or open the PR manually from the worktree.\n`,
+        "utf8",
+      )
+      .catch(() => {});
+    run.status = "parked";
+    run.parkedReason = "retries";
+    run.parked = { phaseId, attempts: 1, failureFile };
+    run.currentStage = null;
+    await this.writeAggregate(run);
+    await this.writeProgress(run, phaseIds);
+    this.log.warn("PR output produced no PR but worktree has changes — parked for decision", {
+      workflowRunId: run.workflowRunId,
+      dirty,
+      ahead,
+    });
+    return true;
+  }
+
   /**
    * Execute an approved `pr` output: write the PR draft and run the gated push.
    */
@@ -3122,7 +3182,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     run: WorkflowRun,
     workflow: Workflow,
     output: Extract<WorkflowOutput, { type: "pr" }>,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const source = await this.resolveOutputSource(run, workflow, output.from);
     const content = source ? await fs.readFile(source, "utf8").catch(() => "") : "";
     const { title } = this.parsePrMarkdown(content);
@@ -3135,7 +3195,31 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       this.log.warn("PR output approved but run has no worktree; nothing pushed", {
         workflowRunId: run.workflowRunId,
       });
-      return;
+      return false;
+    }
+    // Staged/uncommitted work with no commits on the branch would make `gh pr create`
+    // fail or be skipped: commit it here (title from docs.md) so the gated push + PR
+    // chain below has something to deliver.
+    try {
+      const ahead = await this.workspace.commitsAhead({
+        worktreePath: run.workspace.path,
+        baseRef: run.workspace.baseRef,
+      });
+      if (ahead === 0 && (await this.worktreeDirty(run)) === true) {
+        const committed = await this.workspace.commitPending({
+          worktreePath: run.workspace.path,
+          message: title || run.workflowId,
+        });
+        this.log.info("pending worktree changes committed before PR output", {
+          workflowRunId: run.workflowRunId,
+          sha: committed?.sha ?? null,
+        });
+      }
+    } catch (error) {
+      this.log.warn("auto-commit before PR output failed (soft)", {
+        workflowRunId: run.workflowRunId,
+        err: error instanceof Error ? error.message : String(error),
+      });
     }
     // NS2 F0b — per-project draft PR mode; a project-less run (no match on
     // `projectForRun`) stays `"ready"`, same as an absent `prOpenMode`.
@@ -3162,11 +3246,12 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       await this.writeAggregate(run);
       this.log.info("PR output opened", { workflowRunId: run.workflowRunId, url: result.url });
       await this.recordArtifact(run, "pr", output.from, result.url);
-    } else {
-      this.log.warn("PR output push failed (soft) — branch work is committed and safe", {
-        workflowRunId: run.workflowRunId,
-      });
+      return true;
     }
+    this.log.warn("PR output push failed (soft) — branch work is committed and safe", {
+      workflowRunId: run.workflowRunId,
+    });
+    return false;
   }
 
   /**
@@ -4549,6 +4634,10 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
           run.budget?.spentUsd ??
           run.stageRuns.reduce((n, s) => n + (s.costUsd ?? 0) + (s.externalCostUsd ?? 0), 0),
         commitsAhead,
+        worktreeDirty:
+          run.workspace?.path && existsSync(run.workspace.path)
+            ? await this.worktreeDirty(run)
+            : null,
         expectsPr: outputs.some((o) => o.type === "pr"),
         prUrl: run.prOutput?.url ?? null,
         needsDecision: run.status === "parked" && run.parkedReason === "retries",

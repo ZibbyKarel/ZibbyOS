@@ -30,6 +30,16 @@ describe("deriveRunOutcome", () => {
     ["parked on retries", facts({ status: "parked", needsDecision: true }), "needs-decision"],
     ["pr url", facts({ prUrl: "https://x/pr/1" }), "pr-opened"],
     ["pr expected, 0 commits", facts({ commitsAhead: 0 }), "no-change-needed"],
+    [
+      "pr expected, 0 commits but dirty worktree",
+      facts({ commitsAhead: 0, worktreeDirty: true }),
+      "needs-decision",
+    ],
+    [
+      "pr expected, 0 commits, clean worktree",
+      facts({ commitsAhead: 0, worktreeDirty: false }),
+      "no-change-needed",
+    ],
     ["no pr sink", facts({ expectsPr: false, commitsAhead: null }), "no-change-needed"],
     ["pr sink failed", facts({ commitsAhead: 3 }), "needs-decision"],
     ["commits unknown", facts({ commitsAhead: null }), "needs-decision"],

@@ -614,6 +614,44 @@ describe("WorkflowRunnerService — output sinks", () => {
       expect(run.runOutcome).toBe("no-change-needed");
     });
 
+    it("0 commits + dirty worktree → auto-commit (title from docs.md) before the PR is opened", async () => {
+      const { service, run, d } = await setup(0);
+      const ws = d.workspace as Record<string, unknown>;
+      ws.hasUncommittedChanges = vi.fn(async () => true);
+      ws.commitPending = vi.fn(async () => ({ sha: "abc1234" }));
+      await runOutputs(service, run, prWorkflow);
+      expect(ws.commitPending).toHaveBeenCalledWith({
+        worktreePath: run.workspace!.path,
+        message: "Add X",
+      });
+      expect(d.workspace.openPr).toHaveBeenCalled();
+      expect(run.runOutcome).toBe("pr-opened");
+    });
+
+    it("dirty worktree but the PR is not created → parked needs-decision, never no-change-needed", async () => {
+      const { service, run, d } = await setup(0);
+      const ws = d.workspace as Record<string, unknown>;
+      ws.hasUncommittedChanges = vi.fn(async () => true);
+      ws.commitPending = vi.fn(async () => null);
+      d.workspace.openPr.mockResolvedValueOnce(null);
+      await runOutputs(service, run, prWorkflow);
+      expect(run.status).toBe("parked");
+      expect(run.parkedReason).toBe("retries");
+      expect(run.runOutcome).toBe("needs-decision");
+      expect(await fs.readFile(path.join(run.cwd, "output", "summary.md"), "utf8")).toContain(
+        "needsDecision: true",
+      );
+    });
+
+    it("clean worktree and no PR → still no-change-needed", async () => {
+      const { service, run, d } = await setup(0);
+      (d.workspace as Record<string, unknown>).hasUncommittedChanges = vi.fn(async () => false);
+      d.workspace.openPr.mockResolvedValueOnce(null);
+      await runOutputs(service, run, prWorkflow);
+      expect(run.status).toBe("done");
+      expect(run.runOutcome).toBe("no-change-needed");
+    });
+
     it("unknown commit count (git error) stays null → needs-decision, not no-change", async () => {
       const { service, run, d } = await setup(null);
       d.workspace.openPr.mockResolvedValueOnce(null);
