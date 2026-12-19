@@ -289,6 +289,15 @@ describe("SlackDigestService", () => {
     ]);
   });
 
+  it("parseOwnTodos clamps author and channel to 200 chars", () => {
+    const d = konv(U)
+      .replace("Jana Testová — release", `${"J".repeat(300)} — release`)
+      .replace("#general", `#${"c".repeat(300)}`);
+    const src = parseOwnTodos(d)[0]?.source;
+    expect(src?.author?.length).toBeLessThanOrEqual(200);
+    expect(src?.channel?.length).toBeLessThanOrEqual(200);
+  });
+
   it("parseOwnTodos prefers thread_ts for at", () => {
     const url = `${U}?thread_ts=1797230000.000100&cid=C1`;
     expect(parseOwnTodos(konv(url))[0]?.source?.at).toBe(new Date(1797230000 * 1000).toISOString());

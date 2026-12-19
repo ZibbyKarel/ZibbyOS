@@ -99,8 +99,9 @@ function conversationMeta(digest: string): Map<string, { author?: string; channe
   for (const entry of section.split(/^(?=### )/m)) {
     if (!entry.startsWith("### ")) continue;
     const head = (entry.split("\n")[0] ?? "").slice(4).replace(/^\s*\[TLP:[^\]]*\]\s*/i, "");
-    const author = head.split(" — ")[0]?.trim() || undefined;
-    const channel = /\*\*Kde:\*\*\s*([^\n]*?)\s*(?:·|$)/m.exec(entry)?.[1]?.trim() || undefined;
+    const author = head.split(" — ")[0]?.slice(0, 200).trim() || undefined;
+    const channel =
+      /\*\*Kde:\*\*\s*([^\n]*?)\s*(?:·|$)/m.exec(entry)?.[1]?.slice(0, 200).trim() || undefined;
     for (const m of entry.matchAll(/\[odkaz\]\(([^)\s]*)\)/g)) {
       const url = slackUrl(m[1]);
       if (url) meta.set(url, { ...(author ? { author } : {}), ...(channel ? { channel } : {}) });
