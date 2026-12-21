@@ -26,7 +26,8 @@ import {
   PrsWidgetSettingsTestId,
   PrsWidgetTestId,
 } from "./PrsWidget";
-import type { BridgeWidgetProps } from "./registry";
+import { type BridgeWidgetProps, WIDGETS } from "./registry";
+import { WidgetSearchTestId } from "./WidgetSearch";
 import { RunsWidget } from "./RunsWidget";
 import { WidgetSortControlTestId } from "./widgetFilters";
 
@@ -179,6 +180,63 @@ beforeEach(() => {
 });
 
 describe("IssuesWidget", () => {
+  it("only prs and issues are searchable", () => {
+    const searchable = Object.entries(WIDGETS)
+      .filter(([, def]) => def.searchable)
+      .map(([k]) => k)
+      .sort();
+    expect(searchable).toEqual(["issues", "prs"]);
+  });
+
+  describe("search", () => {
+    const seed = () => {
+      d.items = [
+        item("a", { name: "Příliš žluťoučký kůň", parentId: "e1" }),
+        item("b", { name: "Checkout bug", parentId: "e1" }),
+        item("c", { name: "Login flow", parentId: "e2" }),
+      ];
+      d.epics = [
+        { id: "e1", projectId: "p1", key: "EP-1", title: "One", source: "jira", done: 0, total: 2 },
+        { id: "e2", projectId: "p1", key: "EP-2", title: "Two", source: "jira", done: 0, total: 1 },
+      ];
+    };
+    const rowCount = () => screen.queryAllByTestId(BoardRowTestId.Root).length;
+
+    it("shows no search box while closed", () => {
+      seed();
+      renderWithProviders(<IssuesWidget {...setup({ widget: widget("w", "issues") })} />);
+      expect(screen.queryByTestId(WidgetSearchTestId.Root)).toBeNull();
+      expect(rowCount()).toBe(3);
+    });
+
+    it("narrows rows (case + diacritics), opens closed epics, keeps the box on no match", async () => {
+      seed();
+      const props = setup({
+        widget: widget("w", "issues"),
+        searchOpen: true,
+        epicClosed: { e1: true },
+      });
+      const { rerender } = renderWithProviders(<IssuesWidget {...props} />);
+      expect(screen.getByTestId(WidgetSearchTestId.Root)).toBeInTheDocument();
+      expect(rowCount()).toBe(1); // e1 is closed
+
+      const box = screen.getByRole("textbox");
+      await userEvent.type(box, "PRILIS ZLUTOUCKY");
+      expect(rowCount()).toBe(1);
+      expect(screen.getByText("Příliš žluťoučký kůň")).toBeInTheDocument();
+
+      await userEvent.clear(box);
+      await userEvent.type(box, "nothing like this");
+      expect(rowCount()).toBe(0);
+      expect(screen.getByTestId(WidgetSearchTestId.Root)).toBeInTheDocument();
+      expect(props.onEmptyChange).not.toHaveBeenCalledWith(true);
+
+      rerender(<IssuesWidget {...props} searchOpen={false} />);
+      expect(screen.queryByTestId(WidgetSearchTestId.Root)).toBeNull();
+      expect(rowCount()).toBe(1); // epic e1 closed again, e2's row back
+    });
+  });
+
   it("issue rows show the tracker glyph instead of the source chip", () => {
     d.items = [item("a")];
     renderWithProviders(<IssuesWidget {...setup({ widget: widget("w", "issues") })} />);
@@ -339,6 +397,26 @@ describe("header sync button", () => {
 });
 
 describe("PrsWidget", () => {
+  it("search: closed shows no box; open + typing narrows rows", async () => {
+    d.prs = [
+      pr(1, { title: "Fix checkout" }),
+      pr(2, { title: "Příliš žluťoučký" }),
+      pr(3, { title: "Other" }),
+    ];
+    const props = setup({ widget: widget("w-prs", "prs") });
+    const { rerender } = renderWithProviders(<PrsWidget {...props} />);
+    expect(screen.queryByTestId(WidgetSearchTestId.Root)).toBeNull();
+    expect(screen.getAllByTestId(BoardRowTestId.Root)).toHaveLength(3);
+    rerender(<PrsWidget {...props} searchOpen />);
+    await userEvent.type(screen.getByRole("textbox"), "PRILIS");
+    expect(screen.getAllByTestId(BoardRowTestId.Root)).toHaveLength(1);
+    expect(screen.getByText("Příliš žluťoučký")).toBeInTheDocument();
+    await userEvent.clear(screen.getByRole("textbox"));
+    await userEvent.type(screen.getByRole("textbox"), "nothing like this");
+    expect(screen.queryAllByTestId(BoardRowTestId.Root)).toHaveLength(0);
+    expect(screen.getByTestId(WidgetSearchTestId.Root)).toBeInTheDocument();
+  });
+
   it("showStacks=false renders a flat list: no stack rail or marker, every PR a root row", () => {
     d.prs = [
       pr(1, { headRef: "a", baseRef: "main" }),

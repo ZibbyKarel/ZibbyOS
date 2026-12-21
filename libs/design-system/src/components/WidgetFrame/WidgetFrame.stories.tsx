@@ -52,5 +52,7 @@ export const Configurable: Story = { args: { onAdd: () => {} } };
 export const WithFilters: Story = { args: { onToggleFilters: () => {}, onRefresh: () => {} } };
 export const FiltersOpen: Story = { args: { ...WithFilters.args, filtersOpen: true } };
 export const FiltersActive: Story = { args: { ...WithFilters.args, filtersActive: true } };
+export const WithSearch: Story = { args: { ...WithFilters.args, onToggleSearch: () => {} } };
+export const SearchOpen: Story = { args: { ...WithSearch.args, searchOpen: true } };
 export const Adding: Story = { args: { ...Configurable.args, adding: true } };
 export const Dragging: Story = { args: { dragging: true, sizeLabel: "4 × 6" } };

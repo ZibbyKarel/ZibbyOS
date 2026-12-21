@@ -98,6 +98,8 @@ export interface BridgeWidgetProps {
   onEpicToggle: (key: string, closed: boolean) => void;
   /** The header filters toggle is on (only for widgets with `Filters`): show the filter bar. */
   filtersOpen?: boolean;
+  /** The header search toggle is on (only for `searchable` widgets): show the search box. */
+  searchOpen?: boolean;
 }
 
 /** Props of a widget type's own section in the settings dialog — edits a local draft. */
@@ -124,6 +126,8 @@ export interface WidgetDefinition {
   /** Silhouette shown in the frame while the widget's first fetch is in flight. */
   skeleton: WidgetSkeletonKind;
   Component: (props: BridgeWidgetProps) => ReactNode;
+  /** Has a header magnifier toggle that drives `BridgeWidgetProps.searchOpen`. */
+  searchable?: true;
   /** Has a header `+` toggle that drives `BridgeWidgetProps.adding`. */
   addable?: true;
   /**
@@ -160,6 +164,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     species: "groupedList",
     skeleton: "lines",
     Component: IssuesWidget,
+    searchable: true,
     Filters: IssuesFilterControls,
     Settings: WidgetSortSettings,
   },
@@ -170,6 +175,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     species: "stackList",
     skeleton: "lines",
     Component: PrsWidget,
+    searchable: true,
     Filters: PrFilterControls,
     Settings: PrsWidgetSettings,
   },

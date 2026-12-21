@@ -18,6 +18,7 @@ import {
   groupByEpic,
   itemKey,
   linkedPrOf,
+  normalizeSearch,
   pad2,
   passesFilters,
   prAncestors,
@@ -333,6 +334,8 @@ export function prTree(
   pick: PrFilterPick,
   ago: Ago,
   sort: WidgetSort = "updated-desc",
+  /** Free-text search over `#number title author repo`; narrows `matched`, never `total`. */
+  search = "",
 ): {
   nodes: PrNodeVm[];
   /** The whole listed set, before `pick`. */
@@ -353,8 +356,13 @@ export function prTree(
     p.bucket === "mine" ||
     p.reviewReason === "direct" ||
     prTeamsOf(p).some((rt) => pick.teams?.some((v) => teamSlugMatches(rt, v)));
+  const q = normalizeSearch(search.trim());
   const hit = visible.filter(
     (p) =>
+      (!q ||
+        normalizeSearch(
+          `#${p.number} ${p.title} ${p.authorName ?? ""} ${p.author} ${p.repo}`,
+        ).includes(q)) &&
       (!pick.review?.length || pick.review.includes(prReviewFilter(prReviewState(p)))) &&
       (!pick.ci?.length || (pick.ci as string[]).includes(prCiState(p))) &&
       (!owner.length || owner.includes(p.bucket === "mine" ? "mine" : "others")) &&
