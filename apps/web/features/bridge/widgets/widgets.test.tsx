@@ -397,6 +397,26 @@ describe("header sync button", () => {
 });
 
 describe("PrsWidget", () => {
+  it("search: closed shows no box; open + typing narrows rows", async () => {
+    d.prs = [
+      pr(1, { title: "Fix checkout" }),
+      pr(2, { title: "Příliš žluťoučký" }),
+      pr(3, { title: "Other" }),
+    ];
+    const props = setup({ widget: widget("w-prs", "prs") });
+    const { rerender } = renderWithProviders(<PrsWidget {...props} />);
+    expect(screen.queryByTestId(WidgetSearchTestId.Root)).toBeNull();
+    expect(screen.getAllByTestId(BoardRowTestId.Root)).toHaveLength(3);
+    rerender(<PrsWidget {...props} searchOpen />);
+    await userEvent.type(screen.getByRole("textbox"), "PRILIS");
+    expect(screen.getAllByTestId(BoardRowTestId.Root)).toHaveLength(1);
+    expect(screen.getByText("Příliš žluťoučký")).toBeInTheDocument();
+    await userEvent.clear(screen.getByRole("textbox"));
+    await userEvent.type(screen.getByRole("textbox"), "nothing like this");
+    expect(screen.queryAllByTestId(BoardRowTestId.Root)).toHaveLength(0);
+    expect(screen.getByTestId(WidgetSearchTestId.Root)).toBeInTheDocument();
+  });
+
   it("showStacks=false renders a flat list: no stack rail or marker, every PR a root row", () => {
     d.prs = [
       pr(1, { headRef: "a", baseRef: "main" }),

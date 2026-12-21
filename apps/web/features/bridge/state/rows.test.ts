@@ -294,6 +294,33 @@ describe("pull requests", () => {
     expect(counts.ci).toEqual({ conflict: 1, failing: 0, passing: 3 });
   });
 
+  it("search hits number, title, author and repo name; ancestors stay muted; total unaffected", () => {
+    const all = [
+      pr({ number: 11, title: "Základ", headRef: "a", baseRef: "main" }),
+      pr({
+        number: 12,
+        title: "Příliš žluťoučký",
+        headRef: "b",
+        baseRef: "a",
+        authorName: "Jana Nová",
+      }),
+      pr({ number: 13, title: "Other", repo: "o/billing" }),
+    ];
+    const run = (q: string) => prTree("p", all, none, {}, ago, "updated-desc", q);
+    const nums = (q: string) => flat(run(q).nodes).map(([n]) => n);
+    expect(nums("#12")).toEqual(["#11", "#12"]);
+    expect(nums("12")).toEqual(["#11", "#12"]);
+    expect(nums(" PRILIS ZLUTOUCKY ")).toEqual(["#11", "#12"]);
+    expect(nums("jana nova")).toEqual(["#11", "#12"]);
+    expect(nums("billing")).toEqual(["#13"]);
+    expect(nums("karel")).toEqual(["#11", "#12", "#13"]);
+    const r = run("#12");
+    expect(r.nodes[0]?.row.muted).toBe(true);
+    expect(r.nodes[0]?.kids[0]?.row.muted).toBe(false);
+    expect({ total: r.total, matched: r.matched }).toEqual({ total: 3, matched: 1 });
+    expect(nums("")).toEqual(["#11", "#12", "#13"]);
+  });
+
   it("multi-pick: OR within a group, AND across groups, empty group = no filter", () => {
     const all = [
       pr({ number: 1, mergeable: false }),

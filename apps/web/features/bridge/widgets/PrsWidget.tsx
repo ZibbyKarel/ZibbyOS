@@ -26,6 +26,7 @@ import { type PrNodeVm, type PrRowVm, prTree } from "../state/rows";
 import { useBridgeInboxFilters } from "../state/useBridgeInboxFilters";
 import { CI_ICON, PrFilterControls } from "./PrFilterControls";
 import type { BridgeWidgetProps, WidgetSettingsProps } from "./registry";
+import { WidgetSearch, useWidgetSearch } from "./WidgetSearch";
 import { useWidgetReport } from "./useWidgetReport";
 import {
   WidgetFilterBar,
@@ -107,6 +108,8 @@ export function PrsWidgetSettings({ draft, onChange }: WidgetSettingsProps) {
  * one flat list ordered by the live sort (from `widget.sort`, default: last change, newest first), each stack kept together (base -> head, indented behind a rail).
  * The filter row above narrows by review / CI state, owner, company and requested review team and
  * doubles as the legend of the card icons.
+ * The magnifier (`searchOpen`) adds a search box narrowing by number, title, author and repo; stacked
+ * parents of a hit stay as greyed context.
  * No action buttons here; they live in the detail sheet.
  */
 export function PrsWidget({
@@ -117,6 +120,7 @@ export function PrsWidget({
   onOpen,
   sheetSide,
   filtersOpen,
+  searchOpen = false,
 }: BridgeWidgetProps) {
   const t = useTranslations("bridge.widgets.prs");
   const now = useNow(60_000);
@@ -130,6 +134,8 @@ export function PrsWidget({
   // The order is part of the filter bar: a live pick from the saved `widget.sort`.
   const [sort, setSort, sortChanged] = useWidgetSortPick(widget.sort);
 
+  const [query, setQuery] = useWidgetSearch(searchOpen);
+
   const { nodes, counts, total, matched, you } = useMemo(
     () =>
       prTree(
@@ -139,8 +145,9 @@ export function PrsWidget({
         pick,
         (iso) => compactAgo(iso, now),
         sort,
+        query,
       ),
-    [widget.id, prsQuery.data, filters, pick, now, sort],
+    [widget.id, prsQuery.data, filters, pick, now, sort, query],
   );
   // The header counts only the PRs matching the picked filters; a pick that matches nothing must
   // still not collapse the widget (and its filter bar with it) — hence `keepOpen` while total > 0.
@@ -277,6 +284,7 @@ export function PrsWidget({
         <WidgetSortControl onChange={setSort} value={sort} />
         <PrFilterControls counts={counts} onChange={setPick} pick={pick} />
       </WidgetFilterBar>
+      <WidgetSearch onChange={setQuery} open={searchOpen} value={query} />
       {widget.showStacks === false
         ? flat(nodes).map((r) => <Fragment key={r.key}>{card(r, 0)}</Fragment>)
         : nodes.map((n) => tree(n, 0))}
