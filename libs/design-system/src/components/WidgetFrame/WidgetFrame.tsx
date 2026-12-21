@@ -22,6 +22,8 @@ export enum WidgetFrameTestId {
   Add = "widget-frame-add",
   /** The per-widget filters toggle (funnel, aria-pressed; `data-active` while a pick is applied). */
   Filters = "widget-frame-filters",
+  /** The per-widget search (magnifier) toggle (aria-pressed). */
+  Search = "widget-frame-search",
   /** The per-widget settings (gear) button. */
   Settings = "widget-frame-settings",
   /** Wrapper of the folded "⋯" controls menu (`compactControls`). */
@@ -94,6 +96,11 @@ export interface WidgetFrameProps {
   /** A filter pick is applied: the toggle carries a small dot (`data-active`). */
   filtersActive?: boolean;
   filtersLabel?: string;
+  /** Shows a header search toggle (magnifier, `aria-pressed={searchOpen}`) right after filters. */
+  onToggleSearch?: () => void;
+  /** The search field is shown: toggle pressed. */
+  searchOpen?: boolean;
+  searchLabel?: string;
   /** Shows a header "add" toggle (`+`, `aria-pressed={adding}`). */
   onAdd?: () => void;
   /** The widget is in add mode: toggle pressed, body forced open. */
@@ -230,6 +237,9 @@ export function WidgetFrame({
   filtersOpen = false,
   filtersActive = false,
   filtersLabel,
+  onToggleSearch,
+  searchOpen = false,
+  searchLabel,
   onAdd,
   adding = false,
   addLabel,
@@ -283,6 +293,21 @@ export function WidgetFrame({
       {filtersActive ? (
         <span className="absolute right-[3px] top-[1px] h-[5px] w-[5px] rounded-full bg-ink" />
       ) : null}
+    </button>
+  ) : null;
+
+  const searchBtn = onToggleSearch ? (
+    <button
+      aria-label={searchLabel ?? "Search"}
+      aria-pressed={searchOpen}
+      className={headerBtn(searchOpen)}
+      data-testid={WidgetFrameTestId.Search}
+      onClick={onToggleSearch}
+      onPointerDown={stop}
+      title={searchLabel ?? "Search"}
+      type="button"
+    >
+      <Icon name="search" size="sm" />
     </button>
   ) : null;
 
@@ -451,6 +476,7 @@ export function WidgetFrame({
         ) : null}
         {refreshBtn}
         {filtersBtn}
+        {searchBtn}
         {compactControls ? (
           menuItems.length ? (
             <span

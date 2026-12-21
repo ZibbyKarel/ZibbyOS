@@ -251,6 +251,37 @@ describe("WidgetFrame", () => {
     expect(screen.queryByTestId(WidgetFrameTestId.Filters)).not.toBeInTheDocument();
   });
 
+  it("renders a search toggle right after filters, only with a handler", async () => {
+    const onToggle = vi.fn();
+    const { rerender } = render(
+      <WidgetFrame
+        label="X"
+        onRefresh={() => {}}
+        onToggleFilters={() => {}}
+        onToggleSearch={onToggle}
+        searchLabel="Find"
+      />,
+    );
+    const btn = screen.getByTestId(WidgetFrameTestId.Search);
+    expect(btn).toHaveAttribute("aria-pressed", "false");
+    expect(btn).toHaveAccessibleName("Find");
+    await userEvent.click(btn);
+    expect(onToggle).toHaveBeenCalledOnce();
+    const ids = Array.from(
+      screen.getByTestId(WidgetFrameTestId.Header).querySelectorAll("button"),
+    ).map((b) => b.getAttribute("data-testid"));
+    expect(ids).toEqual([
+      WidgetFrameTestId.Refresh,
+      WidgetFrameTestId.Filters,
+      WidgetFrameTestId.Search,
+    ]);
+    rerender(<WidgetFrame searchOpen label="X" onToggleSearch={onToggle} />);
+    expect(screen.getByTestId(WidgetFrameTestId.Search)).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId(WidgetFrameTestId.Search)).toHaveAccessibleName("Search");
+    rerender(<WidgetFrame label="X" />);
+    expect(screen.queryByTestId(WidgetFrameTestId.Search)).not.toBeInTheDocument();
+  });
+
   it("emits tier + species and defaults to the standard tier", () => {
     const { rerender } = render(<WidgetFrame label="X" species="feed" />);
     const root = screen.getByTestId(WidgetFrameTestId.Root);
