@@ -15,7 +15,7 @@ import {
   buildPhaseNodes,
   phaseBranches,
 } from "./stagePhases";
-import { groupTranscript, parseTranscript, rawLogLines } from "./transcript";
+import { groupTranscript, isDeniedGate, parseTranscript, rawLogLines } from "./transcript";
 
 /** What the run detail screen is showing — one value drives header, actions, banners and composer. */
 export type RunMode =
@@ -456,11 +456,14 @@ export function agentBody(
     if (g.kind === "text") {
       const markdown = g.markdown.trim();
       if (markdown) blocks.push({ kind: "text", markdown });
-    } else if (g.kind === "toolCall") {
+    } else if (g.kind === "toolCall" || g.kind === "gate") {
+      const gate = g.kind === "gate";
+      const text = gate ? `⛨ ${g.text}` : g.result ? `${g.tool} → ${g.result}` : g.tool;
       const line: LogStreamLine = {
         id: `${phaseId}-${n}`,
         ts: pad2(++n),
-        text: g.result ? `${g.tool} → ${g.result}` : g.tool,
+        text,
+        ...(gate && isDeniedGate(g.text) && { state: "error" as const }),
       };
       const last = blocks.at(-1);
       if (last?.kind === "tools") last.lines.push(line);
