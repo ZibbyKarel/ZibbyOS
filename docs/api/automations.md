@@ -417,8 +417,9 @@ digest).
 
 The prompt also lists the operator's open sourced TODO items (data, fail-open: no list, no block;
 manual notes are left out, the `(do <date>)` suffix is stripped, each text is one line of at most
-200 chars, newest 50, inside a fenced block) and asks the model to reuse an item's text exactly, to word a task identically across conversations,
-and to write a next step the conversation shows as finished as `- [x]` (ignored by the parser). Notes older than 30 days are compacted by
+200 chars, newest 50, inside a fenced block). The rules for using it (reuse an item's text exactly, word a task identically across
+conversations, write a next step the conversation shows as finished as `- [x]`, ignored by the parser) live in the
+`slack-daily-digest` skill in the recipes repo, not in the API. Notes older than 30 days are compacted by
 `vault-lint`.
 
 ### Review learning (`review-learn`)
