@@ -16,6 +16,7 @@
  *   - `● `   → tool     (a tool call)                   [renderToolUse]
  *   - `  ⎿ ` → result   (a tool-result block; 5-space   [renderUserBlock]
  *               continuation lines fold into it)
+ *   - `⛨ `  → gate    (a permission-gate decision line)
  *   - `─── ` → footer   (the closing `─── done …` line) [formatResult]
  *   - a `rate_limit_event` JSON line → dropped (operator noise; the formatter
  *               passes these through verbatim).
@@ -33,6 +34,7 @@ export type TranscriptSegment =
   | { kind: "tool"; text: string } // ● line (glyph stripped)
   | { kind: "result"; text: string } // ⎿ block (multi-line, grouped; kept raw)
   | { kind: "system"; text: string } // ▶ line (glyph stripped)
+  | { kind: "gate"; text: string } // ⛨ line (glyph stripped)
   | { kind: "footer"; text: string }; // ─── line (glyph stripped)
 
 /** A `⎿` result continuation line: the formatter indents these with 5 spaces. */
@@ -59,7 +61,10 @@ function isDroppedJsonLine(line: string): boolean {
 /** SGR colour codes — a non-claude stage CLI (pnpm, tsc, vitest) writes them to its log. */
 
 const ANSI = /\u001b\[[0-9;]*m/g;
-const GLYPH_LINE = /^(▶ |💭 |● |─── | {2}⎿)/m;
+const GLYPH_LINE = /^(▶ |💭 |● |⛨ |─── | {2}⎿)/m;
+/** A gate line is denied only when its text says so — never judged by error words. */
+const DENIED_GATE = /→ denied:/;
+export const isDeniedGate = (text: string): boolean => DENIED_GATE.test(text);
 /** pnpm install chatter: the `Progress:` ticker and the `+++` added-packages bar. */
 const INSTALL_NOISE = /^(Progress: |\+{3,}$)/;
 
@@ -173,6 +178,11 @@ export function parseTranscript(rawText: string): TranscriptSegment[] {
       segments.push({ kind: "tool", text: line.slice(2) });
       continue;
     }
+    if (line.startsWith("⛨ ")) {
+      flushText();
+      segments.push({ kind: "gate", text: line.slice(2) });
+      continue;
+    }
     if (line.startsWith("─── ")) {
       flushText();
       segments.push({ kind: "footer", text: line.slice(4) });
@@ -213,10 +223,17 @@ export function groupTranscript(segments: TranscriptSegment[]): TranscriptGroup[
     if (!seg) break;
 
     if (seg.kind === "tool") {
-      const next = segments[i + 1];
+      // Gate lines may sit between the call and its result; they follow the fold.
+      let j = i + 1;
+      while (segments[j]?.kind === "gate") j += 1;
+      const next = segments[j];
       if (next && next.kind === "result") {
         groups.push({ kind: "toolCall", tool: seg.text, result: next.text });
-        i += 2;
+        for (let k = i + 1; k < j; k += 1) {
+          const gate = segments[k];
+          if (gate) groups.push(gate);
+        }
+        i = j + 1;
         continue;
       }
       groups.push({ kind: "toolCall", tool: seg.text });
@@ -271,6 +288,9 @@ export function focusTranscript(groups: TranscriptGroup[]): TranscriptGroup[] {
     } else if (g.kind === "thinking") {
       if (important(g.text)) keep(g);
       else hidden += lineCount(g.text);
+    } else if (g.kind === "gate") {
+      if (isDeniedGate(g.text)) keep(g);
+      else hidden += 1;
     } else keep(g);
   });
   if (hidden > 0) out.push({ kind: "hidden", count: hidden });

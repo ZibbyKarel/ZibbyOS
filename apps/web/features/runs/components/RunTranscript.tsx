@@ -39,6 +39,7 @@ export enum RunTranscriptTestId {
   Result = "run-transcript-result",
   System = "run-transcript-system",
   Thinking = "run-transcript-thinking",
+  Gate = "run-transcript-gate",
   Footer = "run-transcript-footer",
   Hidden = "run-transcript-hidden",
 }
@@ -191,6 +192,18 @@ function Segment({ seg }: { seg: TranscriptSegment }) {
           variant="secondary"
         >
           ▶ {seg.text}
+        </Typography>
+      );
+    case "gate":
+      return (
+        <Typography
+          mono
+          data-testid={RunTranscriptTestId.Gate}
+          size="2xs"
+          type="note"
+          variant="secondary"
+        >
+          ⛨ {seg.text}
         </Typography>
       );
     case "thinking":
