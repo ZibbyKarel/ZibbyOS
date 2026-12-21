@@ -14,7 +14,13 @@ import { Fragment, useCallback, useMemo } from "react";
 import { brandSourceIcon } from "../../integrations/kindIcon";
 import { useNow } from "../../../hooks/useNow";
 import { compactAgo } from "../../../utils/time";
-import { itemScope, passesFilters, visibleItems } from "../../inbox/inbox";
+import {
+  itemScope,
+  matchesSearch,
+  normalizeSearch,
+  passesFilters,
+  visibleItems,
+} from "../../inbox/inbox";
 import { useRefreshInboxMutation } from "../../inbox/mutations";
 import { useInboxItemsQuery, useInboxPrsQuery } from "../../inbox/queries";
 import { type IssueRowVm, issueGroups } from "../state/rows";
@@ -22,6 +28,7 @@ import { useBridgeInboxFilters } from "../state/useBridgeInboxFilters";
 import { useTeamsQuery } from "../../teams/queries";
 import type { BridgeWidgetProps, WidgetFiltersProps } from "./registry";
 import { useWidgetReport } from "./useWidgetReport";
+import { WidgetSearch, useWidgetSearch } from "./WidgetSearch";
 import {
   OrgFilterControls,
   WidgetFilterBar,
@@ -65,6 +72,7 @@ export function IssuesWidget({
   epicClosed,
   onEpicToggle,
   filtersOpen,
+  searchOpen = false,
 }: BridgeWidgetProps) {
   const t = useTranslations("bridge.widgets.issues");
   const stateText = (r: IssueRowVm) =>
@@ -78,6 +86,7 @@ export function IssuesWidget({
   const itemsQuery = useInboxItemsQuery();
   const prsQuery = useInboxPrsQuery();
   const [pick, setPick, filtersChanged] = useWidgetFilterPick(widget.filters);
+  const [query, setQuery] = useWidgetSearch(searchOpen);
 
   const list = useMemo(
     () =>
@@ -93,8 +102,9 @@ export function IssuesWidget({
   // widget (and its filter with it).
   const picked = useMemo(() => {
     const org = { company: pick.companies ?? [], team: pick.teams ?? [], project: [] };
-    return list.filter((item) => passesFilters(org, itemScope(item)));
-  }, [list, pick]);
+    const q = normalizeSearch(query.trim());
+    return list.filter((item) => passesFilters(org, itemScope(item)) && matchesSearch(item, q));
+  }, [list, pick, query]);
   const groups = useMemo(
     () =>
       issueGroups(
@@ -126,9 +136,10 @@ export function IssuesWidget({
       <WidgetFilterBar open={filtersOpen}>
         <IssuesFilterControls onChange={setPick} pick={pick} />
       </WidgetFilterBar>
+      <WidgetSearch onChange={setQuery} open={searchOpen} value={query} />
       {groups.map((g) => {
         const title = g.epic?.title ?? t("noEpic");
-        const closed = !!epicClosed[g.key];
+        const closed = !query.trim() && !!epicClosed[g.key];
         return (
           <Fragment key={g.key}>
             <RowGroupHeader

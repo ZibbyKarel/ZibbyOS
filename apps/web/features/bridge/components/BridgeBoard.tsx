@@ -99,6 +99,7 @@ function BridgeWidgetHost({
   const onCountChange = useCallback((i: BridgeWidgetInfo) => onInfo(id, i), [onInfo, id]);
   // Per-widget, in-memory only: closed on every load.
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const collapsed = tier === "collapsed";
   // Default refresh: re-fetch this widget's own queries (a widget's own sync overrides it).
   const qc = useQueryClient();
@@ -150,6 +151,7 @@ function BridgeWidgetHost({
       // The hero never collapses, so it gets no caret.
       onToggleCollapse={tier === "hero" ? undefined : () => state.toggleCollapsed(id, collapsed)}
       onToggleFilters={def.Filters ? () => setFiltersOpen((o) => !o) : undefined}
+      onToggleSearch={def.searchable ? () => setSearchOpen((o) => !o) : undefined}
       refreshLabel={t("bridge.refresh")}
       refreshing={info?.onRefresh ? info.refreshing : refetching}
       resizeCornerLabels={{
@@ -159,6 +161,8 @@ function BridgeWidgetHost({
         se: t("bridge.resizeSe"),
       }}
       resizeLabel={t("bridge.resize")}
+      searchLabel={t("bridge.search")}
+      searchOpen={searchOpen}
       settingsLabel={t("bridge.settings.open")}
       sizeLabel={`${widget.w} × ${widget.h}`}
       skeleton={def.skeleton}
@@ -176,6 +180,7 @@ function BridgeWidgetHost({
         onEmptyChange={onEmptyChange}
         onEpicToggle={state.setEpicClosed}
         onOpen={onOpen}
+        searchOpen={searchOpen}
         selection={state.selection}
         sheetSide={sheetSide}
         widget={widget}
