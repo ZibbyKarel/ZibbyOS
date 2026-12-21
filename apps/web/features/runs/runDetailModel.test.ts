@@ -321,6 +321,28 @@ describe("buildLiveFeed", () => {
     ]);
   });
 
+  it("puts gate lines into the tools block, flagging only denied ones", () => {
+    const { blocks } = agentBody("p", "Hi\n● Read a\n  ⎿ ok\n⛨ gate read a → allowed\nBye", false);
+    expect(blocks).toEqual([
+      { kind: "text", markdown: "Hi" },
+      {
+        kind: "tools",
+        lines: [
+          { id: "p-0", ts: "01", text: "Read a →   ⎿ ok" },
+          { id: "p-1", ts: "02", text: "⛨ gate read a → allowed" },
+        ],
+      },
+      { kind: "text", markdown: "Bye" },
+    ]);
+    const denied = agentBody("p", "⛨ gate write x → denied: outside worktree", false).blocks;
+    expect(denied).toMatchObject([{ kind: "tools", lines: [{ state: "error" }] }]);
+    const fixture =
+      '⛨ gate shell gh run view 48274164011 --repo shoptet/cms4 --log-failed 2>&1 | grep -v -E "^\\s*$" | grep -i -E "fail|error|✘|FAIL|Exception|assert" | head -40 → allowed';
+    const [b] = agentBody("p", fixture, false).blocks;
+    expect(b).toMatchObject({ kind: "tools" });
+    expect(b?.kind === "tools" && b.lines[0]).not.toHaveProperty("state");
+  });
+
   it("a blank tool log on a finished phase yields no agent item", () => {
     expect(
       buildLiveFeed({

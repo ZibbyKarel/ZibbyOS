@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { focusTranscript, groupTranscript, parseTranscript, rawLogLines } from "./transcript";
+import {
+  focusTranscript,
+  groupTranscript,
+  isDeniedGate,
+  isPlainLog,
+  parseTranscript,
+  rawLogLines,
+} from "./transcript";
 
 /**
  * Golden fixtures lifted verbatim from real run logs under
@@ -287,5 +294,46 @@ describe("focusTranscript", () => {
       { kind: "toolCall", tool: "Bash(ls)" },
       { kind: "toolCall", tool: "Read(a.ts)" },
     ]);
+  });
+});
+
+describe("gate lines", () => {
+  const FIXTURE =
+    '⛨ gate shell gh run view 48274164011 --repo shoptet/cms4 --log-failed 2>&1 | grep -v -E "^\\s*$" | grep -i -E "fail|error|✘|FAIL|Exception|assert" | head -40 → allowed';
+
+  it("parses a gate line into its own segment", () => {
+    expect(parseTranscript("Done.\n⛨ gate read /a → allowed")).toEqual([
+      { kind: "text", markdown: "Done." },
+      { kind: "gate", text: "gate read /a → allowed" },
+    ]);
+  });
+
+  it("does not break the tool/result fold", () => {
+    const groups = groupTranscript(
+      parseTranscript("● Shell$ ls\n⛨ gate shell ls → allowed\n  ⎿ out"),
+    );
+    expect(groups).toEqual([
+      { kind: "toolCall", tool: "Shell$ ls", result: "  ⎿ out" },
+      { kind: "gate", text: "gate shell ls → allowed" },
+    ]);
+  });
+
+  it("focus hides allowed gates (even with error-ish words) and keeps denied", () => {
+    const groups = groupTranscript(parseTranscript(`${FIXTURE}\n⛨ gate shell rm x → denied: nope`));
+    const out = focusTranscript(groups);
+    expect(out).toEqual([
+      { kind: "hidden", count: 1 },
+      { kind: "gate", text: "gate shell rm x → denied: nope" },
+    ]);
+  });
+
+  it("isDeniedGate", () => {
+    expect(isDeniedGate("gate shell rm x → denied: nope")).toBe(true);
+    expect(isDeniedGate("gate read /a → allowed")).toBe(false);
+  });
+
+  it("a gate line counts as a glyph line", () => {
+    expect(isPlainLog("● Read\n⛨ gate read /a → allowed")).toBe(false);
+    expect(isPlainLog("⛨ gate read /a → allowed")).toBe(false);
   });
 });

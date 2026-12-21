@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { focusLiveFeed } from "./liveFocus";
-import type { AgentBlock, FeedItem } from "./runDetailModel";
+import { type AgentBlock, type FeedItem, agentBody } from "./runDetailModel";
 
 const text = (markdown: string): AgentBlock => ({ kind: "text", markdown });
 const tools = (id: string): AgentBlock => ({
@@ -19,6 +19,16 @@ const you: FeedItem = {
 };
 
 describe("focusLiveFeed", () => {
+  it("hides gate lines of a real agent body, keeping the text", () => {
+    const { blocks } = agentBody("c", "Final answer\n⛨ gate write x → allowed", false);
+    const out = focusLiveFeed([agent("c", blocks)]);
+    expect(out[0]).toMatchObject({
+      kind: "agent",
+      blocks: [{ kind: "text", markdown: "Final answer" }],
+    });
+    expect(out[1]).toMatchObject({ kind: "hidden", count: 1 });
+  });
+
   it("keeps an agent's text blocks and puts its tool blocks in a hidden entry right after it", () => {
     const out = focusLiveFeed([agent("coder", [text("a"), tools("t1"), text("b")])]);
     expect(out).toEqual([
