@@ -20,13 +20,8 @@ const lookup: DnsLookup = (host, _options, cb) => {
 const filter = (raw: string[]) => safeTrackers(raw, lookup, 20);
 
 describe("safeTrackers", () => {
-  it("keeps udp, http and https", async () => {
-    const good = [
-      "udp://t.example:6969/announce",
-      "http://t.example/announce?key=1",
-      "https://t.example:8443/announce",
-      "udp://[2606:4700::1111]:6969/announce",
-    ];
+  it("keeps udp only: http(s) would follow a redirect to a private address", async () => {
+    const good = ["udp://t.example:6969/announce", "udp://[2606:4700::1111]:6969/announce"];
     expect(await filter(good)).toEqual(good);
   });
 
@@ -34,6 +29,11 @@ describe("safeTrackers", () => {
     "ws://t.example/announce",
     "wss://t.example/announce",
     "WSS://t.example/announce",
+    "http://t.example/announce",
+    "https://t.example:8443/announce",
+    "HTTPS://t.example/announce",
+    "udp://t.example:0",
+    "udp://t.example:00/announce",
     "file:///etc/passwd",
     "ftp://t.example/",
     "junk",
@@ -63,10 +63,10 @@ describe("safeTrackers", () => {
       await filter([
         " UDP://T.Example:6969/announce",
         "udp://t.example:6969/announce",
-        "HTTPS://t.example:443/a",
-        "https://t.example/a",
+        "UDP://t.example:443/a",
+        "udp://t.example:443/a",
       ]),
-    ).toEqual(["udp://t.example:6969/announce", "https://t.example/a"]);
+    ).toEqual(["udp://t.example:6969/announce", "udp://t.example:443/a"]);
   });
 
   it("returns at most 20 and resolves no more than that", async () => {

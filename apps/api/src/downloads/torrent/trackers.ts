@@ -11,21 +11,22 @@ export const MAX_TRACKERS = 20;
 const LOOKUP_TIMEOUT_MS = 5_000;
 
 /**
- * The tracker as the engine will read it, or `null`. `bittorrent-tracker` parses `udp:` as `http:`
- * (so `\` ends the host and `0x7f.1` is an address); the same parse is checked here and the
- * normalised result is what the engine gets. No `ws`/`wss`: peers found through them carry no host
- * and skip the engine's peer block.
+ * The tracker as the engine will read it, or `null`. UDP only: the engine's HTTP tracker follows
+ * redirects, so a public one could send the API host to localhost or the LAN, and peers found
+ * through `ws`/`wss` carry no host and skip the engine's peer block. `bittorrent-tracker` parses
+ * `udp:` as `http:` (so `\` ends the host and `0x7f.1` is an address); the same parse is checked
+ * here and the normalised result is what the engine gets.
  */
 function parseTracker(raw: string): { href: string; host: string } | null {
-  const scheme = /^(udp|https?):\/\//i.exec(raw.trim())?.[1]?.toLowerCase();
-  if (!scheme) return null;
   const text = raw.trim();
-  const readAs = scheme === "udp" ? text.replace(/^udp:/i, "http:") : text;
+  if (!/^udp:\/\//i.test(text)) return null;
+  const readAs = text.replace(/^udp:/i, "http:");
   if (!URL.canParse(readAs)) return null;
   const url = new URL(readAs);
-  if (isBlockedHost(url.hostname)) return null;
+  // Sending to port 0 throws where nothing can catch it: the API would die.
+  if (url.port === "0" || isBlockedHost(url.hostname)) return null;
   return {
-    href: scheme === "udp" ? url.href.replace(/^http:/, "udp:") : url.href,
+    href: url.href.replace(/^http:/, "udp:"),
     host: url.hostname.replace(/^\[|\]$/g, ""),
   };
 }
