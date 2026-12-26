@@ -15,6 +15,7 @@ In the web: the `downloads` chat card, `/work/downloads` and the approval sheet 
 | Network access  | `apps/api/src/downloads/download-http.ts`, `apps/api/src/shared/net/ssrf-guard.ts`                              |
 | Names, folders  | `apps/api/src/downloads/destination.ts`                                                                         |
 | Providers       | `apps/api/src/downloads/providers/` (`index.ts` is the list)                                                    |
+| Torrent engine  | `apps/api/src/downloads/torrent/` (engine interface, WebTorrent adapter, path planner, torrent transfer)        |
 | State           | `apps/api/src/downloads/downloads.store.ts`: `<data>/downloads/<batchId>.json`, hand-editable (see State files) |
 | Accounts        | `apps/api/src/downloads/accounts/`; secrets in `<data>/download-credentials/`                                   |
 | Link collector  | `apps/api/src/downloads/download-collector.*.ts`; links in `<data>/download-collector/collector.json`           |

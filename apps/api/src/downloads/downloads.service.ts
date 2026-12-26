@@ -1433,6 +1433,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         );
       return this.waitUntil(item, until, link.reason);
     }
+    if (link.kind === "torrent")
+      throw new DownloadError("provider-error", "torrents are not wired yet", false);
     this.waitingSince.delete(item);
     this.holds.delete(provider.id);
     // Paused or stopped while the link was looked up: the next attempt gets a fresh one.
