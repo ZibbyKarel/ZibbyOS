@@ -160,6 +160,7 @@ async function run(o: TorrentTransferOptions): Promise<{ path: string; size: num
   await download(o, staging);
 
   await inspectStaging(staging);
+  await removeUnplanned(path.join(staging, "content"), real);
   await verify(o, staging);
   await inspectStaging(staging);
   o.signal.throwIfAborted();
@@ -179,7 +180,7 @@ async function run(o: TorrentTransferOptions): Promise<{ path: string; size: num
         quarantine: async () => undefined, // done above, before the file got its name
       });
   // The download is delivered: leftovers are no reason to fail it.
-  await removePart(staging).catch((error: unknown) =>
+  await removePart(staging, { folder: true }).catch((error: unknown) =>
     logger.warn(`Could not remove the staging folder of ${name}: ${String(error)}`),
   );
   o.onPart(null);
@@ -264,6 +265,39 @@ async function download(o: TorrentTransferOptions, staging: string): Promise<voi
   }
 }
 
+/**
+ * The disk may return a name in another case or Unicode form than the one it was given. Folds like
+ * the planner does.
+ */
+const sameOnDisk = (file: string) =>
+  file.normalize("NFD").toLowerCase().toUpperCase().toLowerCase();
+
+/**
+ * Delete what an earlier attempt (or someone else) left in `content`: it would be published with
+ * the folder although no name check ever saw it. Runs before `verify`, on an inspected tree.
+ */
+async function removeUnplanned(content: string, planned: readonly string[]): Promise<void> {
+  const keep = new Set<string>();
+  for (let file of planned)
+    for (; file !== "."; file = path.dirname(file)) keep.add(sameOnDisk(file));
+  const root = path.dirname(content);
+  const folders = [content];
+  for (let dir = folders.pop(); dir !== undefined; dir = folders.pop()) {
+    const entries = await readdir(dir, { withFileTypes: true }).catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return []; // nothing downloaded: `verify` decides
+        throw error;
+      },
+    );
+    for (const entry of entries) {
+      const file = path.join(dir, entry.name);
+      if (!keep.has(sameOnDisk(path.relative(root, file))))
+        await rm(file, { recursive: true, force: true });
+      else if (entry.isDirectory()) folders.push(file);
+    }
+  }
+}
+
 /** Every planned file is there with its exact length; missing empty ones are created. */
 async function verify({ layout, meta }: TorrentTransferOptions, staging: string): Promise<void> {
   for (const [i, planned] of layout.paths.entries()) {
@@ -274,8 +308,11 @@ async function verify({ layout, meta }: TorrentTransferOptions, staging: string)
       await writeFile(file, "", { flag: "wx" });
     }
     const stat = await lstat(file).catch(() => null);
-    if (!stat?.isFile() || stat.size !== length)
-      throw new DownloadError("size-mismatch", "a saved file is missing or has a wrong size", true);
+    if (stat?.isFile() && stat.size === length) continue;
+    // The engine completes a short file, but nothing would ever cut a long one.
+    if (stat && length !== undefined && (!stat.isFile() || stat.size > length))
+      await rm(file, { recursive: true, force: true });
+    throw new DownloadError("size-mismatch", "a saved file is missing or has a wrong size", true);
   }
 }
 

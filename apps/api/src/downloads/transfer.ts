@@ -71,13 +71,17 @@ export interface TransferOptions {
 }
 
 /**
- * Delete a partial download. The path comes from a file a human can edit, so a folder goes only
- * when it is named like a torrent's staging folder; a link is removed, never followed.
+ * Delete a partial download. A folder goes only when the caller says it owns one (a torrent's
+ * staging) and it is named like one: the path comes from a file a human can edit, and a file's
+ * old part name may belong to a torrent by now. A link is removed, never followed.
  */
-export async function removePart(partPath: string): Promise<void> {
+export async function removePart(
+  partPath: string,
+  { folder = false }: { folder?: boolean } = {},
+): Promise<void> {
   if (!partPath.endsWith(".part")) return;
   const isFolder = (await lstat(partPath).catch(() => null))?.isDirectory() ?? false;
-  if (isFolder && !partPath.endsWith(TORRENT_PART_SUFFIX)) return;
+  if (isFolder && !(folder && partPath.endsWith(TORRENT_PART_SUFFIX))) return;
   await rm(partPath, { force: true, recursive: isFolder });
 }
 

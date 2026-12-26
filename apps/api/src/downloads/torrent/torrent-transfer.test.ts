@@ -232,6 +232,53 @@ describe("transferTorrent", () => {
       expect(await readdir(folder)).toEqual(["Pack.torrent.part"]);
     });
 
+    it("an oversized file is deleted, so the next attempt repairs it", async () => {
+      const partPath = await interrupted(PACK);
+      const file = path.join(partPath, "content", "a.bin");
+      const first = await options(PACK, { partPath });
+      afterDownload(() => writeFile(file, Buffer.concat([A, A])));
+      await expect(transferTorrent(first.o)).rejects.toMatchObject({
+        reason: "size-mismatch",
+        retryable: true,
+      });
+      await expect(lstat(file)).rejects.toMatchObject({ code: "ENOENT" });
+      expect(await readFile(path.join(partPath, "content", "sub", "b.bin"))).toEqual(B);
+      engine = new FakeTorrentEngine();
+      const second = await options(PACK, { partPath });
+      expect(await readFile(path.join((await transferTorrent(second.o)).path, "a.bin"))).toEqual(A);
+    });
+
+    it("never publishes leftovers the torrent does not plan", async () => {
+      const partPath = await interrupted(PACK);
+      const content = path.join(partPath, "content");
+      await writeFile(path.join(content, "id_rsa"), "key");
+      await writeFile(path.join(content, "sub", "old.bin"), "old");
+      await mkdir(path.join(content, "old", "deep"), { recursive: true });
+      await writeFile(path.join(content, "old", "deep", "c.bin"), "old");
+      const { o } = await options(PACK, { partPath });
+      await transferTorrent(o);
+      expect((await readdir(at("Pack"), { recursive: true })).sort()).toEqual([
+        "a.bin",
+        "sub",
+        path.join("sub", "b.bin"),
+      ]);
+      expect(await readFile(at("Pack", "a.bin"))).toEqual(A);
+    });
+
+    it("keeps a planned file that the disk spells differently", async () => {
+      const spelled = { name: "Pack", files: [{ path: ["\u00e9.bin"], body: A }, PACK.files[1]!] };
+      const { o } = await options(spelled);
+      // As HFS+ does: the name comes back decomposed.
+      afterDownload(() =>
+        rename(
+          at("Pack.torrent.part", "content", "\u00e9.bin"),
+          at("Pack.torrent.part", "content", "e\u0301.bin"),
+        ),
+      );
+      await transferTorrent(o);
+      expect(await readFile(at("Pack", "\u00e9.bin"))).toEqual(A);
+    });
+
     it("an empty file that is not empty fails with size-mismatch", async () => {
       const { o } = await options({
         name: "Pack",
