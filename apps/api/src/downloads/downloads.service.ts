@@ -219,9 +219,14 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private readonly holds = new Map<string, SlotHold>();
   /**
    * When an item began waiting for its link (the wait is capped from there,
-   * {@link DownloadsOptions.maxWaitMs}) and how many times in a row it was sent to wait.
+   * {@link DownloadsOptions.maxWaitMs}) and how many times in a row it was sent to wait. From
+   * `idleFrom` on nobody asks for it (held, or queued behind others): {@link run} moves `since` on
+   * by that time, so it does not count.
    */
-  private readonly waitingSince = new Map<DownloadItem, { since: number; misses: number }>();
+  private readonly waitingSince = new Map<
+    DownloadItem,
+    { since: number; misses: number; idleFrom: number }
+  >();
   private readonly writes = new Set<Promise<void>>();
   /** Agent proposals being looked up right now (not stored yet), per requester. */
   private readonly proposing = new Map<string, string[]>();
@@ -1384,6 +1389,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     };
     const abortSignal = attempt.abort.signal;
     this.active.set(item, attempt);
+    const waiting = this.waitingSince.get(item);
+    if (waiting) {
+      waiting.since += Math.max(0, Date.now() - waiting.idleFrom);
+      waiting.idleFrom = Infinity;
+    }
     this.set(item, { state: "resolving", bytesPerSec: null });
     this.announce(batch);
     // Outside any mutation's async context: the attempt outlives the change that started it.
@@ -1579,7 +1589,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         signal,
         onPart: (partPath) => {
           // A new staging folder (often at the same path) while the item had one: that one is gone.
-          if (partPath !== null && item.partPath !== null) lostData("the staging folder is gone");
+          // Aborted: the path is still stored (a cancel removes the folder), the next run logs it.
+          if (partPath !== null && item.partPath !== null && !signal.aborted)
+            lostData("the staging folder is gone");
           this.set(item, { partPath });
           this.save(batch);
         },
@@ -1625,7 +1637,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       link.until?.getTime() ??
       (link.reason === "slots" ? this.holdSlots(provider, item) : Date.now() + UNSPECIFIED_WAIT_MS);
     const { since, misses } = this.waitingSince.get(item) ?? { since: Date.now(), misses: 0 };
-    this.waitingSince.set(item, { since, misses: misses + 1 });
+    this.waitingSince.set(item, { since, misses: misses + 1, idleFrom: Infinity });
     if (until - since > this.options.maxWaitMs)
       throw new DownloadError(
         link.reason,
@@ -1702,6 +1714,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   }
 
   private waitUntil(item: DownloadItem, until: number | null, reason: DownloadReason): void {
+    const waiting = this.waitingSince.get(item);
+    // Idle once a timed wait ends; a hold (no end) is idle at once, or already was.
+    if (waiting) waiting.idleFrom = until ?? Math.min(waiting.idleFrom, Date.now());
     this.set(item, {
       state: "waiting",
       wait: { until: until === null ? null : iso(until), reason },

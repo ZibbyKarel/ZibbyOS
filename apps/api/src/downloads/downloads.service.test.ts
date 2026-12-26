@@ -1391,6 +1391,27 @@ describe("DownloadsService", () => {
       expect((await first(service, id)).wait?.reason).toBe("temporarily-unavailable");
     });
 
+    it("time held by a ZIBBY pause does not count toward the wait cap", async () => {
+      const busy: DownloadProvider = {
+        ...otherProvider(fake),
+        resolve: async () => ({
+          kind: "wait",
+          until: new Date(Date.now() + 20),
+          reason: "temporarily-unavailable",
+          message: "busy",
+        }),
+      };
+      const { service } = await boot(3, { maxWaitMs: 300 }, { providers: [busy] });
+      const id = await startAll(service, [other("a")]);
+      await untilStates(service, id, ["waiting"]);
+      await autonomy.set({ paused: true }, "operator");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await autonomy.set({ paused: false }, "operator");
+      await settle();
+      expect(await states(service, id)).toEqual(["waiting"]);
+      expect((await first(service, id)).wait?.reason).toBe("temporarily-unavailable");
+    });
+
     it("a stop survives a restart", async () => {
       const { service } = await boot();
       await service.setStopped(true);
@@ -1788,50 +1809,123 @@ describe("DownloadsService", () => {
       expect(engine.calls.length).toBeGreaterThan(2);
     });
 
-    it("the wait for peers doubles up to twelve times the first one", async () => {
+    const MINUTE = 60_000;
+    /** The service's clock stands still until `advance`; real timers still end the attempts. */
+    function freezeClock() {
+      let now = Date.now();
+      vi.spyOn(Date, "now").mockImplementation(() => now);
+      return (ms: number) => void (now += ms);
+    }
+    const missedAgain = (service: DownloadsService, id: string, minutes: number) =>
+      until(async () => {
+        const item = await first(service, id);
+        expect(item).toMatchObject({ state: "waiting", wait: { reason: "no-peers" } });
+        expect(waitMs(item)).toBe(minutes * MINUTE);
+      });
+
+    it("the wait for peers doubles up to an hour", async () => {
+      const advance = freezeClock();
       engine.add(HASH, { ...film, metadata: "never" });
-      const { service, events } = await bootTorrents(3, {
-        torrentMetadataMs: 5,
-        torrentRetryMs: 30,
-      });
-      const seen: number[] = [];
-      let last = "";
-      const { id } = await service.propose({ urls: [magnet] });
-      events.onChange(() => {
-        void service.get(id).then(({ items: [item] }) => {
-          if (item?.state !== "waiting" || item.wait?.until === last) return;
-          last = item.wait?.until ?? "";
-          seen.push(waitMs(item));
-        });
-      });
-      await service.start(id, {});
-      await until(() => expect(seen.length).toBeGreaterThanOrEqual(6));
-      // The end is computed just before `updatedAt`, so a wait may read a little short.
-      for (const [i, wait] of [30, 60, 120, 240, 360, 360].entries()) {
-        expect(seen[i]).toBeLessThanOrEqual(wait);
-        expect(seen[i]).toBeGreaterThan(wait - 15);
+      const { service, config } = await bootTorrents(3, { torrentMetadataMs: 5 });
+      const id = await startAll(service, [magnet]);
+      for (const [i, minutes] of [5, 10, 20, 40, 60, 60].entries()) {
+        await until(() => expect(engine.calls).toHaveLength(i + 1));
+        await missedAgain(service, id, minutes);
+        advance(minutes * MINUTE + 1);
+        await config.write(config.current()); // the queue looks again
       }
     });
 
     it("new bytes reset the wait cap and the growing wait", async () => {
+      const advance = freezeClock();
       engine.add(HASH, { ...film, metadata: "never" });
-      const { service } = await bootTorrents(3, {
-        torrentMetadataMs: 10,
+      const { service, config } = await bootTorrents(3, {
+        torrentMetadataMs: 5,
         torrentStallMs: 30,
-        torrentRetryMs: 200,
-        maxWaitMs: 750,
+        maxWaitMs: 20 * MINUTE,
       });
       const id = await startAll(service, [magnet]);
-      // Two misses (200 and 400 ms): without the reset any further wait ends past the cap.
-      await until(() => expect(metadataCalls()).toHaveLength(2));
+      await missedAgain(service, id, 5);
+      advance(5 * MINUTE + 1);
+      await config.write(config.current());
+      await missedAgain(service, id, 10);
+      // Without the reset the third wait would be 20 minutes and end past the cap.
       engine.add(HASH, { ...film, download: "stall" });
-      await until(async () => {
-        const item = await first(service, id);
-        expect(item).toMatchObject({ state: "waiting", receivedBytes: 2_000 });
-      });
-      const wait = waitMs(await first(service, id));
-      expect(wait).toBeLessThanOrEqual(200);
-      expect(wait).toBeGreaterThan(180);
+      advance(10 * MINUTE + 1);
+      await config.write(config.current());
+      await missedAgain(service, id, 5);
+      expect((await first(service, id)).receivedBytes).toBe(2_000);
+    });
+
+    it("time held by a ZIBBY pause does not count toward the wait cap", async () => {
+      const advance = freezeClock();
+      engine.add(HASH, { ...film, download: "stall" });
+      const { service, config } = await bootTorrents(3, { torrentStallMs: 30 });
+      const id = await startAll(service, [magnet]);
+      await missedAgain(service, id, 5);
+      await autonomy.set({ paused: true }, "operator");
+      advance(5 * MINUTE + 1);
+      await config.write(config.current());
+      expect((await first(service, id)).wait).toEqual({ until: null, reason: "zibby-paused" });
+      advance(48 * 60 * MINUTE);
+      await autonomy.set({ paused: false }, "operator");
+      await missedAgain(service, id, 10);
+      expect(await readdir(dir)).toEqual([PART]);
+    });
+
+    it("time queued behind full slots does not count toward the wait cap", async () => {
+      const advance = freezeClock();
+      engine.add(HASH, { ...film, download: "stall" });
+      const { service, config } = await bootTorrents(3, { torrentStallMs: 30 });
+      const id = await startAll(service, [magnet]);
+      await missedAgain(service, id, 5);
+      // Unknown to the engine: both look for metadata until they are cancelled.
+      const others = ["1", "2"].map((n) => `magnet:?xt=urn:btih:${n.repeat(40)}`);
+      const busy = await startAll(service, others);
+      await untilStates(service, busy, ["resolving", "resolving"]);
+      advance(5 * MINUTE + 1);
+      await config.write(config.current());
+      expect(await states(service, id)).toEqual(["queued"]);
+      advance(48 * 60 * MINUTE);
+      await service.cancelItem(busy, "1");
+      await missedAgain(service, id, 10);
+      expect(await readdir(dir)).toEqual([PART]);
+    });
+
+    it("a pause while the folder is prepared logs the lost data only when it runs again", async () => {
+      let prepare = () => {};
+      const gate = new Promise<void>((resolve) => (prepare = resolve));
+      const { service, id } = await halfway();
+      await service.onModuleDestroy();
+      await rm(path.join(dir, PART), { recursive: true });
+      let preparing = false;
+      const live: { service?: DownloadsService } = {};
+      const kbs = {
+        // Asked for right before the transfer, too.
+        list: async () => {
+          if (live.service && (await first(live.service, id)).state === "downloading") {
+            preparing = true;
+            await gate;
+          }
+          return [];
+        },
+      } as unknown as KbRegistryService;
+      const again = await boot(3, {}, { providers: [new TorrentProvider(engine)], kbs });
+      const booted = again.service;
+      live.service = booted;
+      await until(() => expect(preparing).toBe(true));
+      const paused = booted.pauseItem(id, "1");
+      await until(async () => expect(await states(booted, id)).toEqual(["paused"]));
+      prepare();
+      await paused;
+      expect(restarts()).toEqual([]);
+      // The new folder is known, so a cancel could remove it.
+      expect((await first(booted, id)).partPath).toBe(path.join(dir, PART));
+      expect(await readdir(dir)).toEqual([PART]);
+      engine.release(HASH);
+      await booted.resumeItem(id, "1");
+      await untilStates(booted, id, ["done"]);
+      expect(restarts()).toHaveLength(1);
     });
 
     it("pause keeps the data, resume continues without asking for metadata", async () => {
