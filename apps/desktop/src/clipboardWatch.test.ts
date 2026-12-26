@@ -93,6 +93,18 @@ describe("extractSupportedLinks", () => {
     expect(extractSupportedLinks(`${WS("a".repeat(9000))}`, HOSTS)).toEqual([]);
   });
 
+  it("drops a link that percent-encoding makes too long, and keeps the rest", () => {
+    const encoded = WS("\u0159".repeat(2000));
+    expect(extractSupportedLinks(`${encoded} ${WS("a")}`, HOSTS)).toEqual([WS("a")]);
+  });
+
+  it("trims thousands of unmatched closing brackets fast", () => {
+    const text = `https://x.example/${")".repeat(8200)} `.repeat(12);
+    const started = performance.now();
+    expect(extractSupportedLinks(text, HOSTS)).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+
   it("matches nothing while no provider host is known", () => {
     expect(extractSupportedLinks(WS("a"), [])).toEqual([]);
   });

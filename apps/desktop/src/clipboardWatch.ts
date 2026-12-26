@@ -39,15 +39,23 @@ const OPENERS: Readonly<Record<string, string>> = { ")": "(", "]": "[", "}": "{"
  * `Film_(2020).mkv`, stays.
  */
 function trimLink(candidate: string): string {
-  let link = candidate;
-  for (;;) {
-    const last = link.slice(-1);
+  // Per closing bracket: how many more of it than its opener are left. Counted once, so trimming stays linear.
+  const surplus: Record<string, number> = {};
+  let end = candidate.length;
+  for (; end > 0; end--) {
+    const last = candidate.charAt(end - 1);
     const opener = OPENERS[last];
-    const unbalanced =
-      opener !== undefined && link.split(last).length - 1 > link.split(opener).length - 1;
-    if (unbalanced || (last !== "" && ".,;:!?'*".includes(last))) link = link.slice(0, -1);
-    else return link;
+    if (opener !== undefined) {
+      const extra = (surplus[last] ??=
+        candidate.split(last).length - candidate.split(opener).length);
+      if (extra > 0) {
+        surplus[last] = extra - 1;
+        continue;
+      }
+    } else if (".,;:!?'*".includes(last)) continue;
+    break;
   }
+  return candidate.slice(0, end);
 }
 
 /**
@@ -96,6 +104,8 @@ export function extractSupportedLinks(
       }
       if (url.protocol !== "https:" || url.username || url.password) continue;
       if (!allowed.has(url.hostname.toLowerCase())) continue;
+      // Percent-encoding lengthens a link, and the API refuses the whole paste for one that is too long.
+      if (url.href.length > MAX_LINK_LENGTH) continue;
       links.add(url.href);
     }
     if (links.size >= MAX_LINKS_PER_PASTE) break;
