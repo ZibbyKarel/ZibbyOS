@@ -86,7 +86,7 @@ export interface DownloadsOptions {
   torrentMetadataMs: number;
   /** A torrent without a new verified byte for this long gives its slot back. */
   torrentStallMs: number;
-  /** The wait before peers of a torrent are looked for again. */
+  /** The first wait before peers of a torrent are looked for again; it doubles with every miss. */
   torrentRetryMs: number;
 }
 export const DOWNLOADS_OPTIONS = Symbol("DOWNLOADS_OPTIONS");
@@ -108,6 +108,8 @@ export const DEFAULT_DOWNLOADS_OPTIONS: DownloadsOptions = {
 const UNSPECIFIED_WAIT_MS = 5 * 60_000;
 const PROBE_PARALLEL = 4;
 const SPEED_SAMPLE_MS = 1_000;
+/** The longest wait for peers, in `torrentRetryMs` (an hour by default). */
+const MAX_PEER_WAIT_FACTOR = 12;
 /** `setTimeout` cannot hold arbitrarily long waits; the queue just looks again. */
 const MAX_TIMER_MS = 60 * 60_000;
 
@@ -215,8 +217,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   /** Provider id -> times at which slots of ended transfers become free again. */
   private readonly cooling = new Map<string, number[]>();
   private readonly holds = new Map<string, SlotHold>();
-  /** When an item began waiting for its link; the wait is capped from there ({@link DownloadsOptions.maxWaitMs}). */
-  private readonly waitingSince = new Map<DownloadItem, number>();
+  /**
+   * When an item began waiting for its link (the wait is capped from there,
+   * {@link DownloadsOptions.maxWaitMs}) and how many times in a row it was sent to wait.
+   */
+  private readonly waitingSince = new Map<DownloadItem, { since: number; misses: number }>();
   private readonly writes = new Set<Promise<void>>();
   /** Agent proposals being looked up right now (not stored yet), per requester. */
   private readonly proposing = new Map<string, string[]>();
@@ -1060,6 +1065,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   private set(item: DownloadItem, patch: Partial<DownloadItem>): void {
     Object.assign(item, patch, { updatedAt: iso(Date.now()) });
+    if (item.state !== "downloading") delete item.peers;
   }
 
   private enqueue(item: DownloadItem): void {
@@ -1509,11 +1515,22 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const { batch, item, abort } = attempt;
     const { signal } = abort;
     // `waitingSince` stays: only new data ends the wait for peers, not mere metadata.
-    const waitForPeers = () =>
+    // It grows, or a few dead magnets would keep every slot from newer items.
+    const waitForPeers = () => {
+      const misses = this.waitingSince.get(item)?.misses ?? 0;
+      const factor = Math.min(2 ** misses, MAX_PEER_WAIT_FACTOR);
       this.waitForLink(item, provider, {
-        until: new Date(Date.now() + this.options.torrentRetryMs),
+        until: new Date(Date.now() + factor * this.options.torrentRetryMs),
         reason: "no-peers",
       });
+    };
+    const lostData = (message: string) => {
+      attempt.logging = this.recordRestart(batch, item, {
+        reason: "resume-unavailable",
+        resumeAttempted: false,
+        message,
+      });
+    };
     let meta = await savedMeta(engine, source, item.partPath);
     signal.throwIfAborted();
     if (!meta) {
@@ -1545,7 +1562,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     attempt.host = "torrent";
     this.set(item, { state: "downloading" });
     this.announce(batch);
-    const onBytes = this.meter(attempt);
+    let onBytes: ((received: number) => void) | null = null;
     try {
       const result = await transferTorrent({
         engine,
@@ -1561,10 +1578,21 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         stallMs: this.options.torrentStallMs,
         signal,
         onPart: (partPath) => {
+          // A new staging folder (often at the same path) while the item had one: that one is gone.
+          if (partPath !== null && item.partPath !== null) lostData("the staging folder is gone");
           this.set(item, { partPath });
           this.save(batch);
         },
-        onProgress: ({ verified }) => onBytes(verified),
+        onProgress: ({ verified, peers, isNew }) => {
+          if (signal.aborted) return;
+          item.peers = peers;
+          if (isNew) this.waitingSince.delete(item);
+          if (onBytes) return onBytes(verified);
+          // The first report counts what is on disk: the speed is measured from there.
+          if (verified === 0 && item.receivedBytes > 0) lostData("no saved data passed the check");
+          item.receivedBytes = verified;
+          onBytes = this.meter(attempt);
+        },
       });
       this.finish(item, result);
     } catch (error) {
@@ -1596,8 +1624,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const until =
       link.until?.getTime() ??
       (link.reason === "slots" ? this.holdSlots(provider, item) : Date.now() + UNSPECIFIED_WAIT_MS);
-    const since = this.waitingSince.get(item) ?? Date.now();
-    this.waitingSince.set(item, since);
+    const { since, misses } = this.waitingSince.get(item) ?? { since: Date.now(), misses: 0 };
+    this.waitingSince.set(item, { since, misses: misses + 1 });
     if (until - since > this.options.maxWaitMs)
       throw new DownloadError(
         link.reason,

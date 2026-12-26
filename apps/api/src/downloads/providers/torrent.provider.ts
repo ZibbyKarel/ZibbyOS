@@ -6,6 +6,7 @@ import { safeTrackers } from "../torrent/trackers";
 import type {
   DownloadProvider,
   ProbeResult,
+  ProviderAccount,
   ProviderCapabilities,
   ProviderFailure,
   ResolveResult,
@@ -53,10 +54,19 @@ export class TorrentProvider implements DownloadProvider {
     return { kind: "file", name: capRemoteName(name), size: null, unverified: true };
   }
 
-  async resolve(url: string): Promise<ResolveResult> {
+  async resolve(
+    url: string,
+    _account?: ProviderAccount,
+    signal?: AbortSignal,
+  ): Promise<ResolveResult> {
+    signal?.throwIfAborted();
     const magnet = parseMagnet(url);
     if (!magnet) return NOT_A_MAGNET;
-    const trackers = await safeTrackers(magnet.trackers, this.lookup);
+    // DNS cannot be cancelled: an abort stops waiting for it.
+    const trackers = await new Promise<string[]>((resolve, reject) => {
+      signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      safeTrackers(magnet.trackers, this.lookup).then(resolve, reject);
+    });
     return {
       kind: "torrent",
       engine: this.engine,

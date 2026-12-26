@@ -60,4 +60,15 @@ describe("TorrentProvider", () => {
     });
     expect(engine.calls).toEqual([]);
   });
+
+  it("resolve ends at once when aborted during the tracker lookup", async () => {
+    const lookup = vi.fn<DnsLookup>(); // never answers
+    const provider = new TorrentProvider(new FakeTorrentEngine(), lookup);
+    const abort = new AbortController();
+    const link = provider.resolve(`${magnet}&tr=udp://t.example:80`, undefined, abort.signal);
+    abort.abort(new Error("paused"));
+    await expect(link).rejects.toThrow("paused");
+    await expect(provider.resolve(magnet, undefined, abort.signal)).rejects.toThrow("paused");
+    expect(lookup).toHaveBeenCalledTimes(1);
+  });
 });

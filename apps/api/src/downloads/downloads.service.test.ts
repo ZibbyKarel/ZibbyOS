@@ -1710,20 +1710,6 @@ describe("DownloadsService", () => {
       expect(engine.calls).toEqual([`metadata ${HASH}`]);
     });
 
-    it("a stalled swarm waits with no-peers, not as a failed try", async () => {
-      engine.add(HASH, { ...film, download: "stall" });
-      const { service } = await bootTorrents(3, { torrentStallMs: 30, retryBackoffMs: [10] });
-      const id = await startAll(service, [magnet]);
-      await untilStates(service, id, ["waiting"]);
-      expect(await first(service, id)).toMatchObject({
-        wait: { reason: "no-peers" },
-        retries: 0,
-        error: null,
-        partPath: path.join(dir, "Real Film.torrent.part"),
-      });
-      expect(await readdir(dir)).toEqual(["Real Film.torrent.part"]);
-    });
-
     it("a tampered size fails with file-changed", async () => {
       engine.add(HASH, { ...film, download: "hold" });
       const { service } = await bootTorrents();
@@ -1750,6 +1736,215 @@ describe("DownloadsService", () => {
       await until(async () => expect((await first(service, id)).receivedBytes).toBeGreaterThan(0));
       await service.cancelItem(id, "1");
       expect(await readdir(dir)).toEqual([]);
+    });
+
+    const PART = "Real Film.torrent.part";
+    /** Boots with a torrent that holds at half of its 4,000 bytes. */
+    async function halfway(options: Partial<DownloadsOptions> = {}) {
+      engine.add(HASH, { ...film, download: "hold" });
+      const { service } = await bootTorrents(3, options);
+      const id = await startAll(service, [magnet]);
+      await until(async () => expect((await first(service, id)).receivedBytes).toBe(2_000));
+      return { service, id };
+    }
+    const metadataCalls = () => engine.calls.filter((c) => c.startsWith("metadata"));
+    /** How long a waiting item was told to wait. */
+    const waitMs = (item: DownloadItem) =>
+      Date.parse(item.wait?.until ?? "") - Date.parse(item.updatedAt);
+
+    it("a stall waits with no-peers, keeps the data and uses no retry", async () => {
+      engine.add(HASH, { ...film, download: "stall" });
+      const { service } = await bootTorrents(3, {
+        torrentStallMs: 30,
+        torrentRetryMs: 20,
+        retryBackoffMs: [10],
+      });
+      const id = await startAll(service, [magnet]);
+      // A second attempt ran, on the same data and metadata.
+      await until(() => expect(engine.calls.length).toBeGreaterThan(2));
+      await untilStates(service, id, ["waiting"]);
+      expect(await first(service, id)).toMatchObject({
+        wait: { reason: "no-peers" },
+        retries: 0,
+        error: null,
+        receivedBytes: 2_000,
+        partPath: path.join(dir, PART),
+      });
+      expect(await readdir(dir)).toEqual([PART]);
+      expect(metadataCalls()).toHaveLength(1);
+      expect(restarts()).toEqual([]);
+    });
+
+    it("a swarm that never sends a new byte still hits the wait cap", async () => {
+      engine.add(HASH, { ...film, download: "stall" });
+      const { service } = await bootTorrents(3, {
+        torrentStallMs: 30,
+        torrentRetryMs: 20,
+        maxWaitMs: 200,
+      });
+      const id = await startAll(service, [magnet]);
+      await untilStates(service, id, ["failed"]);
+      expect((await first(service, id)).error?.reason).toBe("no-peers");
+      expect(engine.calls.length).toBeGreaterThan(2);
+    });
+
+    it("the wait for peers doubles up to twelve times the first one", async () => {
+      engine.add(HASH, { ...film, metadata: "never" });
+      const { service, events } = await bootTorrents(3, {
+        torrentMetadataMs: 5,
+        torrentRetryMs: 30,
+      });
+      const seen: number[] = [];
+      let last = "";
+      const { id } = await service.propose({ urls: [magnet] });
+      events.onChange(() => {
+        void service.get(id).then(({ items: [item] }) => {
+          if (item?.state !== "waiting" || item.wait?.until === last) return;
+          last = item.wait?.until ?? "";
+          seen.push(waitMs(item));
+        });
+      });
+      await service.start(id, {});
+      await until(() => expect(seen.length).toBeGreaterThanOrEqual(6));
+      // The end is computed just before `updatedAt`, so a wait may read a little short.
+      for (const [i, wait] of [30, 60, 120, 240, 360, 360].entries()) {
+        expect(seen[i]).toBeLessThanOrEqual(wait);
+        expect(seen[i]).toBeGreaterThan(wait - 15);
+      }
+    });
+
+    it("new bytes reset the wait cap and the growing wait", async () => {
+      engine.add(HASH, { ...film, metadata: "never" });
+      const { service } = await bootTorrents(3, {
+        torrentMetadataMs: 10,
+        torrentStallMs: 30,
+        torrentRetryMs: 200,
+        maxWaitMs: 750,
+      });
+      const id = await startAll(service, [magnet]);
+      // Two misses (200 and 400 ms): without the reset any further wait ends past the cap.
+      await until(() => expect(metadataCalls()).toHaveLength(2));
+      engine.add(HASH, { ...film, download: "stall" });
+      await until(async () => {
+        const item = await first(service, id);
+        expect(item).toMatchObject({ state: "waiting", receivedBytes: 2_000 });
+      });
+      const wait = waitMs(await first(service, id));
+      expect(wait).toBeLessThanOrEqual(200);
+      expect(wait).toBeGreaterThan(180);
+    });
+
+    it("pause keeps the data, resume continues without asking for metadata", async () => {
+      const { service, id } = await halfway();
+      await service.pauseItem(id, "1");
+      expect(await first(service, id)).toMatchObject({ state: "paused", receivedBytes: 2_000 });
+      expect(await readdir(dir)).toEqual([PART]);
+      engine.release(HASH);
+      await service.resumeItem(id, "1");
+      await untilStates(service, id, ["done"]);
+      expect(metadataCalls()).toHaveLength(1);
+      expect(restarts()).toEqual([]);
+    });
+
+    it("global stop and play do the same", async () => {
+      const { service, id } = await halfway();
+      await service.setStopped(true);
+      await until(async () =>
+        expect((await first(service, id)).wait?.reason).toBe("downloads-stopped"),
+      );
+      expect(await first(service, id)).toMatchObject({ receivedBytes: 2_000 });
+      expect(await readdir(dir)).toEqual([PART]);
+      engine.release(HASH);
+      await service.setStopped(false);
+      await untilStates(service, id, ["done"]);
+      expect(metadataCalls()).toHaveLength(1);
+      expect(restarts()).toEqual([]);
+    });
+
+    it("a ZIBBY pause lets a running torrent finish", async () => {
+      const { service, id } = await halfway();
+      await autonomy.set({ paused: true }, "operator");
+      await settle();
+      expect(await states(service, id)).toEqual(["downloading"]);
+      engine.release(HASH);
+      await untilStates(service, id, ["done"]);
+    });
+
+    it("a restart mid-transfer continues from the data on disk and logs no restart", async () => {
+      const { service, id } = await halfway();
+      await service.onModuleDestroy();
+      engine.release(HASH);
+      const again = await bootTorrents();
+      await untilStates(again.service, id, ["done"]);
+      expect(metadataCalls()).toHaveLength(1);
+      expect(restarts()).toEqual([]);
+    });
+
+    it.each([
+      ["the staging folder is", PART],
+      ["the downloaded files are", path.join(PART, "content")],
+    ])("logs a restart from zero when %s gone", async (_what, lost) => {
+      const { service, id } = await halfway();
+      await service.pauseItem(id, "1");
+      await rm(path.join(dir, lost), { recursive: true });
+      engine.release(HASH);
+      await service.resumeItem(id, "1");
+      await untilStates(service, id, ["done"]);
+      const entry = { reason: "resume-unavailable", bytesBefore: 2_000 };
+      expect(restarts()).toEqual([
+        expect.objectContaining({ summaryParams: expect.objectContaining(entry) }),
+      ]);
+      expect((await first(service, id)).restarts).toEqual([expect.objectContaining(entry)]);
+    });
+
+    it("shutdown during a transfer ends within the grace time", async () => {
+      const { service, id } = await halfway();
+      const from = Date.now();
+      await service.onModuleDestroy();
+      expect(Date.now() - from).toBeLessThan(DEFAULT_DOWNLOADS_OPTIONS.shutdownGraceMs);
+      const [item] = (await onDisk(id)).items;
+      expect(item).toMatchObject({ state: "queued", partPath: path.join(dir, PART) });
+      expect(item).not.toHaveProperty("peers");
+    });
+
+    it("shows peers only while downloading", async () => {
+      const { service, id } = await halfway();
+      expect(await first(service, id)).toMatchObject({ state: "downloading", peers: 1 });
+      await service.pauseItem(id, "1");
+      expect(await first(service, id)).not.toHaveProperty("peers");
+      engine.release(HASH);
+      await service.resumeItem(id, "1");
+      await untilStates(service, id, ["done"]);
+      expect(await first(service, id)).not.toHaveProperty("peers");
+    });
+
+    it("does not report re-hashed bytes as speed", async () => {
+      const { service, id } = await halfway();
+      await service.onModuleDestroy();
+      // A crash leaves a count older than the data.
+      const batch = await onDisk(id);
+      (batch.items[0] as DownloadItem).receivedBytes = 1;
+      await writeFile(path.join(root, "state", `${id}.json`), JSON.stringify(batch));
+      engine.add(HASH, { ...film, download: "hold", hashMs: 1_100 });
+      const again = await bootTorrents();
+      const speeds = new Set<number | null>();
+      await until(async () => {
+        const item = await first(again.service, id);
+        speeds.add(item.bytesPerSec);
+        expect(item).toMatchObject({ receivedBytes: 2_000, bytesPerSec: 0 });
+      });
+      expect([...speeds].filter(Boolean)).toEqual([]);
+    });
+
+    it("a pause while the trackers are looked up returns at once", async () => {
+      const lookup = vi.fn(); // never answers
+      const { service } = await boot(3, {}, { providers: [new TorrentProvider(engine, lookup)] });
+      const id = await startAll(service, [`${magnet}&tr=udp://t.example:80`]);
+      await until(() => expect(lookup).toHaveBeenCalled());
+      const from = Date.now();
+      await service.pauseItem(id, "1");
+      expect(Date.now() - from).toBeLessThan(1_000);
+      expect(await states(service, id)).toEqual(["paused"]);
     });
 
     it("cancelling a plain file never deletes a torrent's staging folder", async () => {
