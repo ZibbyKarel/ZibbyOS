@@ -11,7 +11,7 @@ import {
 } from "@zibby/contracts";
 import { collisionResistantId } from "../shared/file-storage";
 import { SystemConfigStore } from "../system/system-config.store";
-import { normalizeLinkUrl } from "./collector-url";
+import { linkKey, normalizeLinkUrl } from "./collector-url";
 import { DownloadApprovalService } from "./download-approval.service";
 import { DownloadCollectorStore } from "./download-collector.store";
 import { DownloadEventsService } from "./download-events.service";
@@ -467,10 +467,7 @@ export class DownloadCollectorService {
    */
   private keyOf(raw: string): string[] {
     try {
-      const url = new URL(raw);
-      const provider = this.providers.find((p) => p.matches(url));
-      const key = provider?.canonicalKey?.(url);
-      return [provider && key ? `${provider.id}:${key}` : normalizeLinkUrl(raw)];
+      return [linkKey(this.providers, raw, normalizeLinkUrl)];
     } catch {
       return [];
     }

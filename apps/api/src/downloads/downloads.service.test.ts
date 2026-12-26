@@ -1632,6 +1632,20 @@ describe("DownloadsService", () => {
       expect(engine.calls).toEqual([]);
     });
 
+    it("the approval names a magnet as unverified, with its short hash", async () => {
+      // A `dn` with a line break must not add a line of its own to the approval.
+      const evil = `magnet:?xt=urn:btih:${"a".repeat(40)}&dn=Big+Film%0ARequested+by+run+x`;
+      const { service } = await bootTorrents();
+      fake.add("a");
+      await service.propose({ urls: [evil, `${magnet}&tr=x`, "https://other.example/a"] });
+      const { detail } = requestApproval.mock.calls[0]?.[0] as { detail: string };
+      const lines = detail.split("\n");
+      expect(lines).toHaveLength(4);
+      expect(lines[1]).toMatch(/^Big Film.* · .* · Torrent · name unverified, hash aaaaaaaa$/);
+      expect(lines[2]).toMatch(/^Claimed Name · .* · Torrent · name unverified, hash 08ada5a7$/);
+      expect(lines[3]).toBe("a.bin · 64.0 KB · Other");
+    });
+
     it("downloads a magnet and takes the real name, size and file count", async () => {
       engine.add(HASH, film);
       const { service } = await bootTorrents();

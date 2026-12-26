@@ -4,6 +4,7 @@ import path from "node:path";
 import type { Approval, AutomationKey, DownloadBatch, DownloadSelection } from "@zibby/contracts";
 import { AUTOMATION_KEYS, DOWNLOAD_APPROVAL_TTL_MS } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeTorrentEngine } from "../../test/fake-torrent";
 import { FakeWebshare } from "../../test/fake-webshare";
 import type { ActivityLogService } from "../activity/activity-log.service";
 import {
@@ -21,6 +22,7 @@ import { DownloadHttp } from "./download-http";
 import { DownloadInvalidError } from "./downloads.errors";
 import { DEFAULT_DOWNLOADS_OPTIONS, DownloadsService } from "./downloads.service";
 import { DownloadsStore } from "./downloads.store";
+import { TorrentProvider } from "./providers/torrent.provider";
 import { WebshareProvider } from "./providers/webshare.provider";
 
 /** The real approvals service and store with the real queue; only the hoster is fake. */
@@ -56,7 +58,7 @@ describe("download-batch approval", () => {
       fakeSystemConfigStore({ maxConcurrentDownloads: 3 }),
       events,
       http,
-      [new WebshareProvider(http)],
+      [new WebshareProvider(http), new TorrentProvider(new FakeTorrentEngine())],
       { ...DEFAULT_DOWNLOADS_OPTIONS, home, freeBytes: async () => 1e12 },
       approvals,
       undefined,
@@ -117,6 +119,16 @@ describe("download-batch approval", () => {
       fake.release("a");
       fake.release("b");
       await untilStates(downloads, first.id, ["done"]);
+    });
+
+    it("names a magnet as unverified in the record, with its short hash", async () => {
+      const { approvals, runner } = await boot();
+      const magnet = `magnet:?xt=urn:btih:${"a".repeat(40)}&dn=Big+Film`;
+      const batch = await runner.add({ urls: [magnet] });
+      const { detail } = await approvals.get(batch.approvalId ?? "");
+      expect(detail).toContain(
+        "\nBig Film · unknown size · Torrent · name unverified, hash aaaaaaaa",
+      );
     });
 
     it("an operator-added batch survives a restart", async () => {

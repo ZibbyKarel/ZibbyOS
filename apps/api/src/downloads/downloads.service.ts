@@ -38,6 +38,7 @@ import { KbRegistryService } from "../memory/kb-registry.service";
 import { SystemConfigStore } from "../system/system-config.store";
 import { assertWritableFile, prepareFolder, resolveFolder, sanitizeFileName } from "./destination";
 import { DownloadAccountsService } from "./accounts/download-accounts.service";
+import { linkKey } from "./collector-url";
 import { DownloadError } from "./download-error";
 import { DownloadEventsService } from "./download-events.service";
 import { DownloadHttp, toNetworkError } from "./download-http";
@@ -67,6 +68,7 @@ import {
   removePart,
   transfer,
 } from "./transfer";
+import { unverifiedNote } from "./unverified-magnet";
 
 export interface DownloadsOptions {
   /** The home folder every destination must lie in. */
@@ -687,6 +689,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     );
   }
 
+  /** Equal for two links to the same file, however they are spelled ({@link linkKey}). */
+  linkKey(url: string): string {
+    return linkKey(this.providers, url);
+  }
+
   /** The earliest deadline of an undecided proposal, in ms; `null` = none. */
   nextExpiry(): number | null {
     const times = [...this.batches.values()]
@@ -755,7 +762,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       risk: "medium",
       detail: [
         `Download ${items.length} file(s) to ${batch.destination}`,
-        ...items.map((i) => `${i.name} · ${formatSize(i.size)} · ${this.providerName(i)}`),
+        ...items.map(
+          (i) => `${i.name} · ${formatSize(i.size)} · ${this.providerName(i)}${unverifiedNote(i)}`,
+        ),
         ...(requestedBy ? [`Requested by run ${requestedBy}`] : []),
       ].join("\n"),
     });
@@ -1829,14 +1838,6 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   private provider(id: string): DownloadProvider | undefined {
     return this.providers.find((p) => p.id === id);
-  }
-
-  /** Equal for two links to the same file, however they are spelled. */
-  private linkKey(url: string): string {
-    const parsed = new URL(url);
-    const provider = this.providers.find((p) => p.matches(parsed));
-    const key = provider?.canonicalKey?.(parsed);
-    return provider && key ? `${provider.id}:${key}` : url;
   }
 
   private providerName(item: DownloadItem): string {

@@ -53,7 +53,9 @@ export function registerDownloadTools(
           "without a decision the proposal expires in 24 hours. Never claim that a download started " +
           "because of this call. Returns the batch id and the result per file.",
       inputSchema: {
-        items: CreateDownloadBatchSchema.shape.urls.describe("File page URLs."),
+        items: CreateDownloadBatchSchema.shape.urls.describe(
+          "File page URLs or magnet: links. A magnet's name comes from the link and is unverified.",
+        ),
         title: CreateDownloadBatchSchema.shape.title.describe("Short name of the batch."),
         destination: CreateDownloadBatchSchema.shape.destination.describe(
           "Folder under the home directory (`~/…`), only if the operator named one.",

@@ -23,6 +23,8 @@ import {
 import { DOWNLOADS_STATE_DIR } from "../src/downloads/downloads.store";
 import { KbMcpAuthService } from "../src/kb/kb-mcp-auth.service";
 import { storedSecretDirs } from "../src/shared/agent-sandbox";
+import { TORRENT_ENGINE } from "../src/downloads/torrent/torrent-engine";
+import { FakeTorrentEngine } from "./fake-torrent";
 import { FakeWebshare } from "./fake-webshare";
 import { withOperator } from "./operator-token";
 
@@ -31,11 +33,14 @@ describe("Downloads API (e2e)", () => {
   let root: string;
   let home: string;
   let fake: FakeWebshare;
+  const torrent = new FakeTorrentEngine();
 
   const boot = async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(DOWNLOAD_TRANSPORT)
       .useValue(fake.transport)
+      .overrideProvider(TORRENT_ENGINE)
+      .useValue(torrent)
       .overrideProvider(DOWNLOADS_STATE_DIR)
       .useValue(path.join(root, "state"))
       .overrideProvider(DOWNLOADS_OPTIONS)
@@ -330,6 +335,30 @@ describe("Downloads API (e2e)", () => {
     const { tools } = await client.listTools();
     expect(tools.filter((t) => /download/.test(t.name))).toEqual([]);
     await client.close();
+  });
+
+  it("an agent proposes a magnet; nothing reaches the swarm until the operator approves", async () => {
+    const hash = "08ada5a7a6183aae1e09d831df6748d566095a10";
+    torrent.add(hash, {
+      name: "Real Film.mkv",
+      files: [{ path: ["Real Film.mkv"], body: Buffer.alloc(3_000, "f") }],
+    });
+    const run = await mcp("run");
+    const proposed = await call(run, "propose_downloads", {
+      items: [`magnet:?xt=urn:btih:${hash}&dn=Big+Film`],
+    });
+    expect(proposed.isError).toBe(false);
+    expect(proposed.text).toContain("NOTHING IS DOWNLOADING");
+    expect(proposed.text).toContain(`"unverifiedName":true,"infoHash":"${hash}"`);
+    await run.close();
+    const batch = await read(/batch (dl_\w+)/.exec(proposed.text)?.[1] ?? "");
+    expect((await approvalOf(batch)).detail).toContain("name unverified, hash 08ada5a7");
+    expect(torrent.calls).toEqual([]);
+    await approve(batch).expect(200);
+    await untilState(batch.id, "done");
+    const file = path.join(home, "Downloads", "Real Film.mkv");
+    expect((await fs.stat(file)).size).toBe(3_000);
+    expect((await read(batch.id)).items[0]).toMatchObject({ path: file, size: 3_000 });
   });
 
   describe("link collector", () => {

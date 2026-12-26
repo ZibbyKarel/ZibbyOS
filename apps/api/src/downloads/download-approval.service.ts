@@ -31,6 +31,7 @@ import {
   DownloadNotFoundError,
 } from "./downloads.errors";
 import { DownloadsService, formatSize } from "./downloads.service";
+import { unverifiedNote } from "./unverified-magnet";
 
 /** Look again at least this often, so a sleeping Mac cannot stretch the deadline much. */
 const MAX_TIMER_MS = 60 * 60_000;
@@ -194,7 +195,8 @@ export class DownloadApprovalService
             `Operator added ${items.length} file(s) to ${batch.destination}`,
             ...items.map(
               (i) =>
-                `${i.name} · ${formatSize(i.size)} · ${names.get(i.providerId) ?? i.providerId}`,
+                `${i.name} · ${formatSize(i.size)} · ${names.get(i.providerId) ?? i.providerId}` +
+                unverifiedNote(i),
             ),
           ].join("\n"),
         });
