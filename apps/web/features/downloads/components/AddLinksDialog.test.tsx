@@ -28,9 +28,15 @@ describe("AddLinksDialog", () => {
     });
   });
 
+  it("refuses a magnet without a v1 hash, even beside a valid link", async () => {
+    await paste("magnet:?dn=x\nhttps://webshare.cz/file/a");
+    expect(screen.getByTestId(Id.Problem)).toHaveTextContent("btih");
+    expect(screen.getByTestId(Id.Submit)).toBeDisabled();
+  });
+
   it("refuses another scheme", async () => {
     await paste("ftp://x");
-    expect(screen.getByTestId(Id.Problem)).toHaveTextContent("magnet:?");
+    expect(screen.getByTestId(Id.Problem)).toHaveTextContent("https://");
     expect(screen.getByTestId(Id.Submit)).toBeDisabled();
   });
 });

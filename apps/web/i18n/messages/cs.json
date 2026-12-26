@@ -6569,7 +6569,7 @@
       "submit": "Přidat do sběrače",
       "cancel": "Zrušit",
       "tooMany": "Najednou jde nejvýš {max} odkazů.",
-      "notLinks": "Některý řádek není odkaz (musí začínat http://, https:// nebo magnet:?).",
+      "notLinks": "Některý řádek není podporovaný odkaz. Musí začínat http:// nebo https://, případně to může být magnet odkaz s hashem v1 (btih).",
       "full": "Sběrač je plný: nejdřív některé odkazy přidej ke stažení nebo odeber.",
       "nothingAdded": "Nic nepřibylo: žádný odkaz nepatří podporované službě, nebo už všechny jsou ve sběrači či se stahují.",
       "failed": "Odkazy se nepodařilo přidat.",
