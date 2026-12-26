@@ -1,8 +1,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
-import { type DownloadBatch, MAX_COLLECTOR_ENTRIES } from "@zibby/contracts";
+import { type DownloadBatch, MAX_COLLECTOR_ENTRIES, MAX_LINK_LENGTH } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeTorrentEngine } from "../../test/fake-torrent";
+import type { DnsLookup } from "../shared/net/ssrf-guard";
 import { fakeSystemConfigStore } from "../system/system-config.fixture";
 import type { DownloadApprovalService } from "./download-approval.service";
 import { DownloadCollectorService } from "./download-collector.service";
@@ -16,10 +18,14 @@ import {
 } from "./downloads.errors";
 import type { DownloadsService } from "./downloads.service";
 import { FastshareProvider } from "./providers/fastshare.provider";
+import { TorrentProvider } from "./providers/torrent.provider";
 import { WebshareProvider } from "./providers/webshare.provider";
 
 const WS = (id: string) => `https://webshare.cz/file/${id}/name`;
 const FS = (id: number) => `https://fastshare.cloud/${id}/name`;
+const HASH = "08ada5a7a6183aae1e09d831df6748d566095a10";
+const BASE32 = "BCW2LJ5GDA5K4HQJ3AY56Z2I2VTASWQQ"; // the same 160 bits
+const MAGNET = `magnet:?xt=urn:btih:${HASH}`;
 
 describe("DownloadCollectorService", () => {
   let dir: string;
@@ -28,6 +34,8 @@ describe("DownloadCollectorService", () => {
   let events: DownloadEventsService;
   let changes: number;
   let secondary: boolean;
+  let engine: FakeTorrentEngine;
+  let lookup: ReturnType<typeof vi.fn<DnsLookup>>;
 
   function make(watch = true) {
     const http = {} as DownloadHttp;
@@ -47,7 +55,11 @@ describe("DownloadCollectorService", () => {
       events,
       downloads,
       { add } as unknown as DownloadApprovalService,
-      [new WebshareProvider(http), new FastshareProvider(http)],
+      [
+        new WebshareProvider(http),
+        new FastshareProvider(http),
+        new TorrentProvider(engine, lookup),
+      ],
     );
   }
 
@@ -58,6 +70,8 @@ describe("DownloadCollectorService", () => {
     events = new DownloadEventsService();
     changes = 0;
     secondary = false;
+    engine = new FakeTorrentEngine();
+    lookup = vi.fn<DnsLookup>();
     events.onCollectorChange(() => changes++);
     // By default a provider never answers: availability stays unchecked and adds no events of its own.
     vi.spyOn(WebshareProvider.prototype, "probe").mockReturnValue(new Promise(() => undefined));
@@ -255,6 +269,62 @@ describe("DownloadCollectorService", () => {
     await expect(service.toBatch({ ids: [entry?.id ?? ""] })).rejects.toThrow("None");
     expect((await service.list()).entries).toHaveLength(1);
     await expect(service.toBatch({ ids: ["nope"] })).rejects.toBeInstanceOf(DownloadNotFoundError);
+  });
+
+  it("collects a magnet, on the clipboard and pasted", async () => {
+    const service = make();
+    const other = `magnet:?xt=urn:btih:${"b".repeat(40)}&dn=Film`;
+    expect(await service.ingest([MAGNET])).toMatchObject({ added: 1 });
+    expect(await service.ingest([other], "manual")).toMatchObject({ added: 1 });
+    expect((await service.list()).entries.map((e) => [e.providerId, e.url, e.source])).toEqual([
+      ["torrent", MAGNET, "clipboard"],
+      ["torrent", other, "manual"],
+    ]);
+  });
+
+  it("treats two magnets with one hash as duplicates: other trackers, other case, base32", async () => {
+    const service = make();
+    const result = await service.ingest([
+      `${MAGNET}&tr=udp://a.example:80`,
+      `${MAGNET}&tr=udp://b.example:80&dn=x`,
+      `MAGNET:?XT=URN:BTIH:${HASH.toUpperCase()}`,
+      `magnet:?xt=urn:btih:${BASE32}`,
+      `magnet:?dn=x&amp;xt=urn:btih:${HASH}`,
+    ]);
+    expect(result).toEqual({ added: 1, duplicate: 4, unsupported: 0, full: 0 });
+  });
+
+  it("skips a magnet whose hash is already in the queue", async () => {
+    queued = [`${MAGNET}&tr=udp://a.example:80`];
+    expect(await make().ingest([`magnet:?xt=urn:btih:${BASE32}`])).toMatchObject({
+      added: 0,
+      duplicate: 1,
+    });
+  });
+
+  it("refuses http, ftp, a v2-only magnet and a link over 8192 characters", async () => {
+    const service = make();
+    const long = `${MAGNET}&dn=`;
+    const result = await service.ingest([
+      "http://webshare.cz/file/a1/x",
+      "ftp://webshare.cz/file/a1/x",
+      `magnet:?xt=urn:btmh:1220${"a".repeat(64)}`,
+      long.padEnd(MAX_LINK_LENGTH + 1, "a"),
+      // Short enough as typed, too long once percent-encoded: it could not be read back from disk.
+      long.padEnd(MAX_LINK_LENGTH, "é"),
+    ]);
+    expect(result).toEqual({ added: 0, duplicate: 0, unsupported: 5, full: 0 });
+    expect(await service.ingest([long.padEnd(MAX_LINK_LENGTH, "a")])).toMatchObject({ added: 1 });
+    expect((await service.list()).entries).toHaveLength(1);
+  });
+
+  it("a magnet's availability is unknown, never available", async () => {
+    const service = make();
+    await service.ingest([`${MAGNET}&tr=udp://a.example:80`]);
+    await service.settled();
+    expect((await service.list()).entries[0]?.available).toBeNull();
+    expect(engine.calls).toEqual([]);
+    expect(lookup).not.toHaveBeenCalled();
   });
 
   it("survives a restart", async () => {
