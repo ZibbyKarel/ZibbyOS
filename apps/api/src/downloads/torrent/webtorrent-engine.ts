@@ -1,0 +1,264 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import { isBlockedIp } from "../../shared/net/ssrf-guard";
+import {
+  InvalidTorrentError,
+  type TorrentDownloadOptions,
+  type TorrentEngine,
+  type TorrentMeta,
+  type TorrentSource,
+} from "./torrent-engine";
+
+// tsc turns a plain import() into require() in CommonJS output; these packages are ESM with top-level await.
+const importEsm = new Function("s", "return import(s)") as (s: string) => Promise<unknown>;
+
+// Imported on first use only: a segfault in a native module cannot be caught.
+async function load<T>(name: string): Promise<T> {
+  return ((await importEsm(name)) as { default: T }).default;
+}
+
+const CLIENT_OPTIONS = {
+  utp: false,
+  natUpnp: false,
+  natPmp: false,
+  lsd: false,
+  webSeeds: false,
+  seedOutgoingConnections: false,
+} as const;
+
+const CLOSE_TIMEOUT_MS = 2000;
+const POLL_MS = 500;
+
+// The slices of the untyped packages this adapter touches.
+interface Torrent {
+  _debug: () => void;
+  destroyed: boolean;
+  torrentFile: Uint8Array;
+  files: { done: boolean; select(): void }[];
+  pieces: unknown[];
+  pieceLength: number;
+  lastPieceLength: number;
+  bitfield: { get(i: number): boolean };
+  numPeers: number;
+  on(event: "wire", cb: (wire: { unchoke: () => void }) => void): void;
+  once(event: "metadata" | "ready", cb: () => void): void;
+}
+
+interface Client {
+  destroyed: boolean;
+  blocked: { contains(ip: string): boolean };
+  on(event: "error", cb: (error: unknown) => void): void;
+  add(id: unknown, options: object): Torrent;
+  destroy(cb: () => void): void;
+}
+
+type ClientConstructor = new (options: object) => Client;
+
+interface ParsedTorrent {
+  infoHash: string;
+  name: string;
+  announce: string[];
+  urlList: string[];
+  info?: {
+    length?: number;
+    files?: {
+      length: number;
+      path: Uint8Array[];
+      "path.utf-8"?: Uint8Array[];
+      attr?: Uint8Array;
+    }[];
+  };
+}
+
+type ChunkStoreConstructor = new (chunkLength: number, options: object) => unknown;
+
+/** Metadata only: nothing reaches disk or memory. */
+class NullStore {
+  constructor(readonly chunkLength: number) {}
+  put(_index: number, _buf: Uint8Array, cb?: (error: Error | null) => void): void {
+    cb?.(null);
+  }
+  get(_index: number, options: unknown, cb?: (error: Error) => void): void {
+    const done = typeof options === "function" ? (options as (error: Error) => void) : cb;
+    done?.(new Error("nothing is stored"));
+  }
+  close(cb?: (error: Error | null) => void): void {
+    cb?.(null);
+  }
+  destroy(cb?: (error: Error | null) => void): void {
+    cb?.(null);
+  }
+}
+
+export class WebTorrentEngine implements TorrentEngine {
+  constructor(private readonly isBlockedPeer: (ip: string) => boolean = isBlockedIp) {}
+
+  async parse(torrentFile: Uint8Array): Promise<TorrentMeta> {
+    return (await this.decode(torrentFile)).meta;
+  }
+
+  async metadata(source: TorrentSource, signal: AbortSignal): Promise<TorrentMeta> {
+    const bytes = await this.withClient(signal, (client) => {
+      return new Promise<Uint8Array>((resolve) => {
+        const torrent = this.add(client, `magnet:?xt=urn:btih:${source.infoHash}`, {
+          announce: [...source.trackers],
+          deselect: true,
+          store: NullStore,
+        });
+        torrent.once("metadata", () => resolve(new Uint8Array(torrent.torrentFile)));
+      });
+    });
+    return this.parse(bytes);
+  }
+
+  async download(source: TorrentSource, o: TorrentDownloadOptions): Promise<void> {
+    const { parsed, meta } = await this.decode(o.torrentFile);
+    if (meta.infoHash !== source.infoHash)
+      throw new InvalidTorrentError("torrent does not match the infohash");
+    if (o.paths.length !== meta.files.length)
+      throw new InvalidTorrentError("one path per file is required");
+    const FSChunkStore = await load<ChunkStoreConstructor>("fs-chunk-store");
+
+    // Only the accepted trackers: a tampered file adds no address.
+    parsed.announce = [...source.trackers];
+    parsed.urlList = [];
+
+    // WebTorrent calls this with `new`, so it must stay a `function`.
+    function store(
+      chunkLength: number,
+      s: { length: number; files: { length: number; offset: number }[] },
+    ) {
+      return new FSChunkStore(chunkLength, {
+        path: o.dir,
+        length: s.length,
+        files: s.files.map((f, i) => ({ path: o.paths[i], length: f.length, offset: f.offset })),
+      });
+    }
+
+    // A zero-length file has no piece, so the store may never create it.
+    for (const [i, file] of meta.files.entries()) {
+      if (file.length > 0) continue;
+      o.signal.throwIfAborted();
+      const target = path.join(o.dir, o.paths[i] as string);
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, "", { flag: "a" });
+    }
+
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await this.withClient(o.signal, (client) => {
+        return new Promise<void>((resolve, reject) => {
+          const torrent = this.add(client, parsed, { path: o.dir, deselect: true, store });
+          torrent.once("ready", () => {
+            // Kept here: a destroyed torrent empties `torrent.files`.
+            const files = torrent.files;
+            const report = () => {
+              let verified = 0;
+              for (let i = 0; i < torrent.pieces.length; i++) {
+                if (!torrent.bitfield.get(i)) continue;
+                verified +=
+                  i === torrent.pieces.length - 1 ? torrent.lastPieceLength : torrent.pieceLength;
+              }
+              o.onProgress({ verified, peers: torrent.numPeers });
+            };
+            const tick = () => {
+              if (torrent.destroyed || o.signal.aborted) return;
+              try {
+                report();
+                if (files.every((f) => f.done)) resolve();
+              } catch (error) {
+                reject(error);
+              }
+            };
+            try {
+              report(); // the bytes already on disk
+              for (const file of files) file.select();
+              timer = setInterval(tick, POLL_MS);
+            } catch (error) {
+              reject(error);
+            }
+          });
+        });
+      });
+    } finally {
+      clearInterval(timer);
+    }
+  }
+
+  private async decode(
+    torrentFile: Uint8Array,
+  ): Promise<{ parsed: ParsedTorrent; meta: TorrentMeta }> {
+    const parseTorrent = await load<(bytes: Uint8Array) => Promise<ParsedTorrent>>("parse-torrent");
+    try {
+      const parsed = await parseTorrent(torrentFile);
+      // 20 bytes are read as a bare infohash, which carries no info dictionary.
+      const info = parsed.info;
+      if (!info) throw new Error("not a .torrent file");
+      const text = (bytes: Uint8Array) => Buffer.from(bytes).toString("utf8");
+      const files = info.files
+        ? info.files.map((file) => {
+            const segments = (file["path.utf-8"] ?? file.path).map(text);
+            const padding =
+              (file.attr !== undefined && text(file.attr).includes("p")) || segments[0] === ".pad";
+            return { path: segments, length: file.length, padding };
+          })
+        : [{ path: [parsed.name], length: info.length as number, padding: false }];
+      return {
+        parsed,
+        meta: { infoHash: parsed.infoHash, name: parsed.name, files, torrentFile },
+      };
+    } catch (error) {
+      throw new InvalidTorrentError("invalid torrent file", { cause: error });
+    }
+  }
+
+  private add(client: Client, id: unknown, options: object): Torrent {
+    const torrent = client.add(id, options);
+    // WebTorrent's `_debug` reads `this.client`, which `destroy()` sets to null: without this,
+    // any abort during metadata or re-hash throws an uncaught TypeError.
+    torrent._debug = () => {};
+    // No seeding: never unchoke, so no peer can request a block.
+    torrent.on("wire", (wire) => {
+      wire.unchoke = () => {};
+    });
+    return torrent;
+  }
+
+  /** One client per call; the returned promise settles only after the client is closed. */
+  private async withClient<T>(
+    signal: AbortSignal,
+    run: (client: Client) => Promise<T>,
+  ): Promise<T> {
+    signal.throwIfAborted();
+    const WebTorrent = await load<ClientConstructor>("webtorrent");
+    signal.throwIfAborted();
+    const client = new WebTorrent(CLIENT_OPTIONS);
+    let fail: (error: unknown) => void = () => {};
+    const failed = new Promise<never>((_, reject) => {
+      fail = reject;
+    });
+    client.on("error", (error) => fail(error));
+    client.blocked = { contains: this.isBlockedPeer };
+    const abort = () => fail(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      return await Promise.race([failed, run(client)]);
+    } finally {
+      signal.removeEventListener("abort", abort);
+      await close(client);
+    }
+  }
+}
+
+async function close(client: Client): Promise<void> {
+  if (client.destroyed) return;
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([
+    new Promise<void>((resolve) => client.destroy(() => resolve())),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, CLOSE_TIMEOUT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+}
