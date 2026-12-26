@@ -37,7 +37,7 @@ export function AddLinksDialog({ open, onClose, onAdded }: AddLinksDialogProps) 
 
   const urls = parseLinks(text);
   const tooMany = urls.length > MAX_CLIPBOARD_LINKS_PER_PASTE;
-  const notLinks = urls.some((url) => !/^https?:\/\/\S+$/i.test(url));
+  const notLinks = urls.some((url) => !/^(?:https?:\/\/|magnet:\?)\S+$/i.test(url));
   const problem = tooMany
     ? t("tooMany", { max: MAX_CLIPBOARD_LINKS_PER_PASTE })
     : notLinks

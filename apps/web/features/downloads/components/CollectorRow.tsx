@@ -12,6 +12,7 @@ import {
   TextLink,
   Typography,
 } from "@zibby/design-system";
+import { linkLabel } from "../downloads";
 import { LinkRow } from "./LinkRow";
 
 export enum CollectorRowTestId {
@@ -73,6 +74,7 @@ export function CollectorRow({
   const state =
     entry.available === true ? "available" : entry.available === false ? "unavailable" : "unknown";
   const added = new Date(entry.capturedAt);
+  const label = linkLabel(entry.url);
   return (
     <div
       aria-description={t("moveHint")}
@@ -94,11 +96,11 @@ export function CollectorRow({
           <Container minW0 data-testid={`${CollectorRowTestId.Link}-${entry.id}`}>
             {WEB_LINK.test(entry.url) ? (
               <TextLink truncate href={entry.url} rel="noreferrer" target="_blank">
-                {entry.url}
+                {label}
               </TextLink>
             ) : (
               <Typography truncate size="sm" type="note">
-                {entry.url}
+                {label}
               </Typography>
             )}
           </Container>
@@ -108,7 +110,7 @@ export function CollectorRow({
           <Checkbox
             checked={picked}
             disabled={disabled}
-            label={entry.url}
+            label={label}
             onChange={onPick}
             size="sm"
           />
@@ -131,7 +133,7 @@ export function CollectorRow({
               {format.relativeTime(added, now)}
             </Typography>
             <Button
-              aria-label={t("addOne", { url: entry.url })}
+              aria-label={t("addOne", { url: label })}
               data-testid={`${CollectorRowTestId.Add}-${entry.id}`}
               disabled={disabled}
               icon="plus"
@@ -140,7 +142,7 @@ export function CollectorRow({
               size="sm"
             />
             <MenuButton
-              ariaLabel={t("entryActions", { url: entry.url })}
+              ariaLabel={t("entryActions", { url: label })}
               disabled={disabled}
               intent="ghost"
               items={[

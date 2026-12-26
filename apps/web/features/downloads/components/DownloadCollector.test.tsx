@@ -160,6 +160,19 @@ describe("DownloadCollector", () => {
     }
   });
 
+  it("shows a magnet by its name, never as a link or as its full text", () => {
+    const url = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Big+Film";
+    api.entries = [entry("m", { providerId: "torrent" }, url)];
+    render(<DownloadCollector />);
+    const row = within(rowOf("m"));
+    expect(screen.getByTestId(`${RowId.Link}-m`)).toHaveTextContent("Big Film");
+    expect(row.queryByRole("link")).not.toBeInTheDocument();
+    expect(row.getByRole("checkbox")).toHaveAccessibleName("Big Film");
+    expect(screen.getByTestId(`${RowId.Add}-m`)).toHaveAccessibleName(/: Big Film$/);
+    expect(row.getByRole("button", { name: "Akce odkazu Big Film" })).toBeVisible();
+    expect(document.body.innerHTML).not.toContain("magnet:");
+  });
+
   it("shows the destination of a loose link, else the default", () => {
     api.entries = [entry("a", { destination: "~/Own" }), entry("c")];
     render(<DownloadCollector />);

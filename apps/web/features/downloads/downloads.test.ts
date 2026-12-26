@@ -8,6 +8,7 @@ import {
   formatBytes,
   formatDuration,
   historyEntries,
+  linkLabel,
   overallProgress,
   queuePositions,
   stopLosesProgress,
@@ -23,6 +24,18 @@ describe("download texts", () => {
       expect(messages.downloads.state[state]).toBeTruthy();
     for (const reason of [...DownloadReasonSchema.options, "operator" as const])
       expect(messages.downloads.reason[reason]).toBeTruthy();
+  });
+});
+
+describe("linkLabel", () => {
+  const hash = "0123456789abcdef0123456789abcdef01234567";
+
+  it.each([
+    ["a magnet's name", `magnet:?xt=urn:btih:${hash}&dn=Big+Film`, "Big Film"],
+    ["a nameless magnet's short hash", `magnet:?xt=urn:btih:${hash}`, "torrent-01234567"],
+    ["any other link unchanged", "https://webshare.cz/file/a", "https://webshare.cz/file/a"],
+  ])("shows %s", (_, url, label) => {
+    expect(linkLabel(url)).toBe(label);
   });
 });
 
