@@ -15,7 +15,7 @@ import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DownloadHttp, TransportResponse } from "./download-http";
 import { QUARANTINE_ATTRIBUTE, quarantineFile, quarantineValue } from "./quarantine";
-import { ResumeRejectedError, type TransferOptions, transfer } from "./transfer";
+import { ResumeRejectedError, type TransferOptions, removePart, transfer } from "./transfer";
 
 /** Lets a test act right after the final name was taken, or make the rename fail. */
 const hooks = vi.hoisted(() => ({
@@ -311,6 +311,52 @@ describe("transfer", () => {
       await transfer(o);
       expect(await readFile(target, "utf8")).toBe("keep me");
       expect(await readFile(path.join(folder, "file.bin"))).toEqual(BODY);
+    });
+  });
+
+  describe("next to a torrent's staging folder", () => {
+    const staging = async (name: string) => {
+      const dir = path.join(folder, name);
+      await mkdir(path.join(dir, "content"), { recursive: true });
+      await writeFile(path.join(dir, "content", "a.bin"), "half");
+      return dir;
+    };
+
+    it("removePart deletes a .torrent.part folder with its contents", async () => {
+      await removePart(await staging("x.torrent.part"));
+      expect(await readdir(folder)).toEqual([]);
+    });
+
+    it("removePart leaves any other folder alone", async () => {
+      const dir = await staging("x.part");
+      await removePart(dir);
+      expect(await readdir(dir)).toEqual(["content"]);
+    });
+
+    it("removePart deletes a plain file called x.torrent.part", async () => {
+      await writeFile(path.join(folder, "x.torrent.part"), "half");
+      await removePart(path.join(folder, "x.torrent.part"));
+      expect(await readdir(folder)).toEqual([]);
+    });
+
+    it("removePart removes a link, not what it points to", async () => {
+      const outside = path.join(root, "outside");
+      await mkdir(outside);
+      await writeFile(path.join(outside, "keep"), "mine");
+      await symlink(outside, path.join(folder, "x.torrent.part"));
+      await removePart(path.join(folder, "x.torrent.part"));
+      expect(await readdir(folder)).toEqual([]);
+      expect(await readdir(outside)).toEqual(["keep"]);
+    });
+
+    it("a file named x.torrent is saved and the staging folder is untouched", async () => {
+      const dir = await staging("x.torrent.part");
+      const { o } = options(() => reply(200, BODY), { name: "x.torrent" });
+      const result = await transfer(o);
+      // Only the part file needs another name; the final one is free.
+      expect(result.path).toBe(path.join(folder, "x.torrent"));
+      expect(await readFile(result.path)).toEqual(BODY);
+      expect(await readFile(path.join(dir, "content", "a.bin"), "utf8")).toBe("half");
     });
   });
 
