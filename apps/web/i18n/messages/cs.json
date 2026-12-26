@@ -6480,7 +6480,9 @@
       "not-selected": "Soubor nebyl vybrán ke stažení",
       "start-failed": "Stahování se nepodařilo spustit",
       "operator": "Zrušeno ručně",
-      "provider-changed": "Web poskytovatele se změnil a ZIBBY mu už nerozumí. Stahování z něj potřebuje aktualizaci."
+      "provider-changed": "Web poskytovatele se změnil a ZIBBY mu už nerozumí. Stahování z něj potřebuje aktualizaci.",
+      "no-peers": "Nikdo teď soubor nesdílí",
+      "invalid-torrent": "Torrent je poškozený nebo má nepovolený obsah"
     },
     "proposal": {
       "destination": "Cílová složka",
@@ -6501,7 +6503,8 @@
       "openPage": "Otevřít stahování",
       "choose": "Vybrat soubory",
       "totalAtLeast": "Vybráno souborů: {count} · nejméně {size} (u {unknown} velikost zatím neznáme)",
-      "totalUnknown": "Vybráno souborů: {count} · celková velikost zatím neznámá"
+      "totalUnknown": "Vybráno souborů: {count} · celková velikost zatím neznámá",
+      "torrentUnverified": "Název je neověřený, uvádí ho jen odkaz. Skutečný obsah se ukáže až po spuštění. Hash: {hash}"
     },
     "row": {
       "progressOf": "{percent} z {size}",
@@ -6527,7 +6530,10 @@
       "showInFolder": "Zobrazit ve složce",
       "unavailable": "Nedostupný",
       "error": "Chyba",
-      "openFailed": "Nepodařilo se otevřít: {reason}"
+      "openFailed": "Nepodařilo se otevřít: {reason}",
+      "findingPeers": "hledám, kdo soubor sdílí",
+      "peers": "{count, plural, one {# zdroj} few {# zdroje} other {# zdrojů}}",
+      "files": "{count, plural, one {# soubor} few {# soubory} other {# souborů}}"
     },
     "card": {
       "empty": "Nic se nestahuje ani nečeká na schválení.",
@@ -6563,7 +6569,7 @@
       "submit": "Přidat do sběrače",
       "cancel": "Zrušit",
       "tooMany": "Najednou jde nejvýš {max} odkazů.",
-      "notLinks": "Některý řádek není odkaz (musí začínat http:// nebo https://).",
+      "notLinks": "Některý řádek není odkaz (musí začínat http://, https:// nebo magnet:?).",
       "full": "Sběrač je plný: nejdřív některé odkazy přidej ke stažení nebo odeber.",
       "nothingAdded": "Nic nepřibylo: žádný odkaz nepatří podporované službě, nebo už všechny jsou ve sběrači či se stahují.",
       "failed": "Odkazy se nepodařilo přidat.",

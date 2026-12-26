@@ -8,6 +8,7 @@ import {
   DownloadIdSchema,
   DownloadProviderIdSchema,
   MAX_BATCH_ITEMS,
+  MAX_LINK_LENGTH,
 } from "./download.schema";
 
 const c = initContract();
@@ -27,7 +28,7 @@ export const MAX_COLLECTOR_ENTRIES = 500;
 /** One collected link. Nothing else of the clipboard is kept. */
 export const CollectorEntrySchema = z.object({
   id: DownloadIdSchema,
-  url: z.string().url().max(2048),
+  url: z.string().url().max(MAX_LINK_LENGTH),
   providerId: DownloadProviderIdSchema,
   capturedAt: IsoDateTimeSchema,
   /** `clipboard` = caught by the desktop's watch; `manual` = pasted by the operator in the app. */
@@ -58,7 +59,7 @@ export type Collector = z.infer<typeof CollectorSchema>;
 
 export const AddClipboardLinksSchema = z
   .object({
-    urls: z.array(z.string().max(2048)).min(1).max(MAX_CLIPBOARD_LINKS_PER_PASTE),
+    urls: z.array(z.string().max(MAX_LINK_LENGTH)).min(1).max(MAX_CLIPBOARD_LINKS_PER_PASTE),
   })
   .strict();
 export type AddClipboardLinks = z.infer<typeof AddClipboardLinksSchema>;

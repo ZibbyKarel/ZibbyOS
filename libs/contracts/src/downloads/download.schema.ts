@@ -4,6 +4,9 @@ import { IsoDateTimeSchema } from "../common.schema";
 /** Most links one batch may hold. */
 export const MAX_BATCH_ITEMS = 50;
 
+/** Longest link accepted: a magnet carries its name and trackers in the link itself. */
+export const MAX_LINK_LENGTH = 8192;
+
 /** Ids are path segments and (for a batch) a file name: no dots, no separators. */
 export const DownloadIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
 export const DownloadProviderIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/);
@@ -49,6 +52,10 @@ export const DownloadReasonSchema = z.enum([
   /** The remote file is no longer the one that was proposed. */
   "file-changed",
   "host-not-allowed",
+  /** A torrent nobody is currently sharing: no metadata or no progress from any peer. */
+  "no-peers",
+  /** The torrent is damaged, or its contents are not allowed. */
+  "invalid-torrent",
   "no-space",
   "destination-denied",
   "write-failed",
@@ -93,6 +100,10 @@ export const DownloadItemSchema = z.object({
    */
   position: z.number().finite().optional(),
   receivedBytes: z.number().int().nonnegative(),
+  /** Files in a torrent; above 1, `path` is a folder. */
+  fileCount: z.number().int().min(1).optional(),
+  /** Connected peers of a torrent. */
+  peers: z.number().int().nonnegative().optional(),
   /** Current speed, only while `downloading`. */
   bytesPerSec: z.number().int().nonnegative().nullable(),
   /** Set only while `waiting`. */
@@ -189,7 +200,7 @@ export const DownloadDirSchema = z
 export const CreateDownloadBatchSchema = z
   .object({
     title: z.string().trim().min(1).max(200).optional(),
-    urls: z.array(z.string().url().max(2048)).min(1).max(MAX_BATCH_ITEMS),
+    urls: z.array(z.string().url().max(MAX_LINK_LENGTH)).min(1).max(MAX_BATCH_ITEMS),
     /** Absent = `systemConfig.defaultDownloadDir`. */
     destination: DownloadDirSchema.optional(),
   })
@@ -218,6 +229,8 @@ export const DownloadProviderInfoSchema = z.object({
    * these hosts; the provider's own matcher still decides what is collected.
    */
   linkHosts: z.array(z.string().min(1).max(253)).max(20),
+  /** URL schemes the provider takes, for links that live on no host. */
+  linkSchemes: z.array(z.enum(["magnet"])).optional(),
 });
 export type DownloadProviderInfo = z.infer<typeof DownloadProviderInfoSchema>;
 
