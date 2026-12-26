@@ -844,7 +844,13 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     }
     const urls = [...links.values()].map((url) => {
       const provider = this.providers.find((p) => p.matches(new URL(url)));
-      if (!provider) throw new DownloadInvalidError(`No download provider supports ${url}`);
+      if (!provider)
+        throw new DownloadInvalidError(
+          // A magnet's `dn` is a stranger's text and this message reaches agents outside the envelope.
+          new URL(url).protocol === "magnet:"
+            ? "No download provider supports this magnet link (it needs a BitTorrent v1 hash)"
+            : `No download provider supports ${url}`,
+        );
       return { url, provider };
     });
     const destination = await this.folder(
