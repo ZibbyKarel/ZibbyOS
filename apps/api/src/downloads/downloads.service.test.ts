@@ -13,6 +13,7 @@ import path from "node:path";
 import type { DownloadBatch, DownloadItem } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type FakeFile, FakeWebshare } from "../../test/fake-webshare";
+import { type FakeTorrent, FakeTorrentEngine } from "../../test/fake-torrent";
 import { FakeFastshare, type FakeReply, fakeSite, filePage } from "../../test/fake-fastshare";
 import { fakeSystemConfigStore } from "../system/system-config.fixture";
 import type { ActivityLogService } from "../activity/activity-log.service";
@@ -32,6 +33,7 @@ import {
 import { DownloadsStore } from "./downloads.store";
 import type { DownloadProvider } from "./providers/provider";
 import { FastshareProvider } from "./providers/fastshare.provider";
+import { TorrentProvider } from "./providers/torrent.provider";
 import { WebshareProvider } from "./providers/webshare.provider";
 
 class FastWebshare extends WebshareProvider {
@@ -1571,6 +1573,213 @@ describe("DownloadsService", () => {
       const secondary = await boot();
       expect(await states(secondary.service, id)).toEqual(["proposed"]);
       await expect(secondary.service.start(id, {})).rejects.toThrow(/primary/);
+    });
+  });
+
+  describe("torrents", () => {
+    const HASH = "08ada5a7a6183aae1e09d831df6748d566095a10";
+    const BASE32 = "BCW2LJ5GDA5K4HQJ3AY56Z2I2VTASWQQ"; // the same 160 bits
+    const magnet = `magnet:?xt=urn:btih:${HASH}&dn=Claimed+Name`;
+    const film: FakeTorrent = {
+      name: "Real Film",
+      files: [
+        { path: ["film.mkv"], body: Buffer.alloc(3_000, "f") },
+        { path: ["subs", "en.srt"], body: Buffer.alloc(1_000, "s") },
+      ],
+    };
+    let engine: FakeTorrentEngine;
+    beforeEach(() => {
+      engine = new FakeTorrentEngine();
+    });
+
+    const bootTorrents = (max = 3, options: Partial<DownloadsOptions> = {}) =>
+      boot(max, options, {
+        providers: [
+          new TorrentProvider(engine, (_host, _options, cb) =>
+            cb(null, [{ address: "93.184.216.34", family: 4 }]),
+          ),
+          otherProvider(fake),
+        ],
+      });
+
+    it("asks the engine nothing before the start", async () => {
+      engine.add(HASH, film);
+      const { service } = await bootTorrents();
+      const batch = await service.propose({ urls: [magnet] });
+      await settle();
+      expect(batch.items[0]).toMatchObject({ state: "proposed", name: "Claimed Name", size: null });
+      expect(engine.calls).toEqual([]);
+    });
+
+    it("downloads a magnet and takes the real name, size and file count", async () => {
+      engine.add(HASH, film);
+      const { service } = await bootTorrents();
+      const id = await startAll(service, [magnet]);
+      await untilStates(service, id, ["done"]);
+      expect(await first(service, id)).toMatchObject({
+        name: "Real Film",
+        size: 4_000,
+        receivedBytes: 4_000,
+        fileCount: 2,
+        path: path.join(dir, "Real Film"),
+        partPath: null,
+        error: null,
+        retries: 0,
+      });
+      expect(await readdir(dir)).toEqual(["Real Film"]);
+      expect(await readFile(path.join(dir, "Real Film", "subs", "en.srt"), "utf8")).toBe(
+        "s".repeat(1_000),
+      );
+    });
+
+    it("stores names that survive the check at the next boot", async () => {
+      // Sanitising either of these once leaves a name that sanitising again would change.
+      const unstable = `${"a".repeat(179)} b${"c".repeat(40)}.${"x".repeat(30)}`;
+      const tricky = [unstable, `${"a".repeat(199)}.${"b".repeat(40)}`, `${"a".repeat(199)} bcd`];
+      const { service } = await bootTorrents();
+      const ids: string[] = [];
+      for (const [i, name] of tricky.entries()) {
+        const hash = String(i).repeat(40);
+        engine.add(hash, { ...film, name });
+        ids.push(
+          await startAll(service, [`magnet:?xt=urn:btih:${hash}&dn=${encodeURIComponent(name)}`]),
+        );
+      }
+      for (const id of ids) await untilStates(service, id, ["done"]);
+      await service.onModuleDestroy();
+      const again = await bootTorrents();
+      for (const id of ids) await untilStates(again.service, id, ["done"]);
+    });
+
+    it("waits with no-peers and frees its slot", async () => {
+      engine.add(HASH, { ...film, metadata: "never" });
+      const { service } = await bootTorrents(1, { torrentMetadataMs: 20 });
+      const id = await startAll(service, [magnet, other("b")]);
+      await untilStates(service, id, ["waiting", "done"]);
+      const item = await first(service, id);
+      expect(item).toMatchObject({ wait: { reason: "no-peers" }, retries: 0, error: null });
+      expect(Date.parse(item.wait?.until ?? "")).toBeGreaterThan(Date.now() + 200_000);
+    });
+
+    it("fails after the wait cap", async () => {
+      engine.add(HASH, { ...film, metadata: "never" });
+      const { service } = await bootTorrents(3, {
+        torrentMetadataMs: 10,
+        torrentRetryMs: 20,
+        maxWaitMs: 150,
+      });
+      const id = await startAll(service, [magnet]);
+      await untilStates(service, id, ["failed"]);
+      expect((await first(service, id)).error?.reason).toBe("no-peers");
+      expect(engine.calls.length).toBeGreaterThan(1);
+    });
+
+    it("a pause while the metadata is fetched is not a wait", async () => {
+      engine.add(HASH, { ...film, metadata: "never" });
+      const { service } = await bootTorrents();
+      const id = await startAll(service, [magnet]);
+      await until(() => expect(engine.calls).toEqual([`metadata ${HASH}`]));
+      await service.pauseItem(id, "1");
+      expect(await first(service, id)).toMatchObject({ state: "paused", wait: null, error: null });
+    });
+
+    it("starts no transfer when ZIBBY was paused while the metadata was fetched", async () => {
+      engine.add(HASH, film);
+      const { service } = await bootTorrents();
+      const metadata = engine.metadata.bind(engine);
+      vi.spyOn(engine, "metadata").mockImplementation(async (source, signal) => {
+        const meta = await metadata(source, signal);
+        vi.spyOn(autonomy, "isPaused").mockReturnValue(true);
+        return meta;
+      });
+      const id = await startAll(service, [magnet]);
+      await untilStates(service, id, ["waiting"]);
+      expect((await first(service, id)).wait).toEqual({ until: null, reason: "zibby-paused" });
+      expect(engine.calls).toEqual([`metadata ${HASH}`]);
+    });
+
+    it("a broken torrent fails at once", async () => {
+      engine.add(HASH, { ...film, metadata: "invalid" });
+      const { service } = await bootTorrents(3, { retryBackoffMs: [10] });
+      const id = await startAll(service, [magnet]);
+      await untilStates(service, id, ["failed"]);
+      expect(await first(service, id)).toMatchObject({
+        error: { reason: "invalid-torrent" },
+        retries: 0,
+      });
+      expect(engine.calls).toEqual([`metadata ${HASH}`]);
+    });
+
+    it("a stalled swarm waits with no-peers, not as a failed try", async () => {
+      engine.add(HASH, { ...film, download: "stall" });
+      const { service } = await bootTorrents(3, { torrentStallMs: 30, retryBackoffMs: [10] });
+      const id = await startAll(service, [magnet]);
+      await untilStates(service, id, ["waiting"]);
+      expect(await first(service, id)).toMatchObject({
+        wait: { reason: "no-peers" },
+        retries: 0,
+        error: null,
+        partPath: path.join(dir, "Real Film.torrent.part"),
+      });
+      expect(await readdir(dir)).toEqual(["Real Film.torrent.part"]);
+    });
+
+    it("a tampered size fails with file-changed", async () => {
+      engine.add(HASH, { ...film, download: "hold" });
+      const { service } = await bootTorrents();
+      const id = await startAll(service, [magnet]);
+      await until(async () => expect((await first(service, id)).receivedBytes).toBeGreaterThan(0));
+      await service.onModuleDestroy();
+      const batch = await onDisk(id);
+      (batch.items[0] as DownloadItem).size = 5;
+      await writeFile(path.join(root, "state", `${id}.json`), JSON.stringify(batch));
+      const again = await bootTorrents(3, { retryBackoffMs: [10] });
+      await untilStates(again.service, id, ["failed"]);
+      expect(await first(again.service, id)).toMatchObject({
+        error: { reason: "file-changed" },
+        retries: 0,
+        partPath: null,
+      });
+      expect(await readdir(dir)).toEqual([]);
+    });
+
+    it("cancel deletes the staging folder", async () => {
+      engine.add(HASH, { ...film, download: "hold" });
+      const { service } = await bootTorrents();
+      const id = await startAll(service, [magnet]);
+      await until(async () => expect((await first(service, id)).receivedBytes).toBeGreaterThan(0));
+      await service.cancelItem(id, "1");
+      expect(await readdir(dir)).toEqual([]);
+    });
+
+    it("cancelling a plain file never deletes a torrent's staging folder", async () => {
+      fake.add("a", { name: "x.torrent", transfer: "hold" });
+      const { service } = await bootTorrents();
+      const id = await startAll(service, ["https://other.example/a"]);
+      await until(async () => expect((await first(service, id)).receivedBytes).toBeGreaterThan(0));
+      await service.pauseItem(id, "1");
+      const part = path.join(dir, "x.torrent.part");
+      await rm(part);
+      await mkdir(part);
+      await service.cancelItem(id, "1");
+      expect(await readdir(dir)).toEqual(["x.torrent.part"]);
+    });
+
+    it("two spellings of one magnet are one item and one proposal", async () => {
+      const { service } = await bootTorrents();
+      const spelled = `magnet:?dn=Else&xt=urn:btih:${BASE32}`;
+      const batch = await service.propose({ urls: [magnet, spelled] }, undefined, "chat");
+      expect(batch.items.map((i) => i.url)).toEqual([magnet]);
+      await expect(service.propose({ urls: [spelled] }, undefined, "chat")).rejects.toThrow(
+        /already proposed/,
+      );
+    });
+
+    it("lists the magnet scheme", async () => {
+      const { service } = await bootTorrents();
+      const [torrent, plain] = service.listProviders();
+      expect(torrent).toMatchObject({ id: "torrent", linkHosts: [], linkSchemes: ["magnet"] });
+      expect(plain).not.toHaveProperty("linkSchemes");
     });
   });
 

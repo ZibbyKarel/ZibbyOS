@@ -26,6 +26,9 @@ import {
 import { DOWNLOADS_STATE_DIR, DownloadsStore } from "./downloads.store";
 import { DOWNLOAD_PROVIDER_FACTORIES } from "./providers";
 import { DOWNLOAD_PROVIDERS } from "./providers/provider";
+import { TorrentProvider } from "./providers/torrent.provider";
+import { TORRENT_ENGINE, type TorrentEngine } from "./torrent/torrent-engine";
+import { WebTorrentEngine } from "./torrent/webtorrent-engine";
 
 /** Also listed in `storedSecretDirs()` (shared/agent-sandbox), which denies it to agents. */
 export function resolveDownloadCredentialsDir(): string {
@@ -49,10 +52,14 @@ export function resolveDownloadCollectorDir(): string {
       inject: [DOWNLOAD_TRANSPORT],
       useFactory: (transport: DownloadTransport) => new DownloadHttp(transport),
     },
+    { provide: TORRENT_ENGINE, useFactory: () => new WebTorrentEngine() },
     {
       provide: DOWNLOAD_PROVIDERS,
-      inject: [DownloadHttp],
-      useFactory: (http: DownloadHttp) => DOWNLOAD_PROVIDER_FACTORIES.map((make) => make(http)),
+      inject: [DownloadHttp, TORRENT_ENGINE],
+      useFactory: (http: DownloadHttp, engine: TorrentEngine) => [
+        ...DOWNLOAD_PROVIDER_FACTORIES.map((make) => make(http)),
+        new TorrentProvider(engine),
+      ],
     },
     { provide: DOWNLOAD_CREDENTIALS_DIR, useFactory: resolveDownloadCredentialsDir },
     { provide: DOWNLOAD_COLLECTOR_DIR, useFactory: resolveDownloadCollectorDir },

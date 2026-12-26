@@ -47,7 +47,19 @@ import {
   DownloadNotFoundError,
 } from "./downloads.errors";
 import { DownloadsStore } from "./downloads.store";
-import { DOWNLOAD_PROVIDERS, type DownloadProvider } from "./providers/provider";
+import {
+  DOWNLOAD_PROVIDERS,
+  type DownloadProvider,
+  type ResolveResult,
+} from "./providers/provider";
+import { InvalidTorrentError, type TorrentMeta } from "./torrent/torrent-engine";
+import { planLayout } from "./torrent/torrent-layout";
+import {
+  TorrentStalledError,
+  savedMeta,
+  stableFileName,
+  transferTorrent,
+} from "./torrent/torrent-transfer";
 import {
   type FreeBytes,
   ResumeRejectedError,
@@ -70,6 +82,12 @@ export interface DownloadsOptions {
   shutdownGraceMs: number;
   /** The longest an item keeps waiting for its link (busy provider, no free slot) before it fails. */
   maxWaitMs: number;
+  /** How long one attempt looks for a torrent's metadata; it holds a download slot meanwhile. */
+  torrentMetadataMs: number;
+  /** A torrent without a new verified byte for this long gives its slot back. */
+  torrentStallMs: number;
+  /** The wait before peers of a torrent are looked for again. */
+  torrentRetryMs: number;
 }
 export const DOWNLOADS_OPTIONS = Symbol("DOWNLOADS_OPTIONS");
 export const DEFAULT_DOWNLOADS_OPTIONS: DownloadsOptions = {
@@ -81,6 +99,9 @@ export const DEFAULT_DOWNLOADS_OPTIONS: DownloadsOptions = {
   retryBackoffMs: [10_000, 30_000, 60_000, ...Array<number>(12).fill(300_000)],
   shutdownGraceMs: 3_000,
   maxWaitMs: 24 * 60 * 60_000,
+  torrentMetadataMs: 90_000,
+  torrentStallMs: 300_000,
+  torrentRetryMs: 300_000,
 };
 
 /** Wait for a provider that asked for one without saying how long. */
@@ -670,6 +691,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       name: p.name,
       canSearch: p.search !== undefined,
       linkHosts: [...p.linkHosts],
+      ...(p.linkSchemes ? { linkSchemes: [...p.linkSchemes] } : {}),
       ...p.capabilities.anonymous,
     }));
   }
@@ -743,15 +765,15 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    * returned function ends the reservation once the batch is stored (or failed).
    */
   private reserveProposal(urls: readonly string[], agent: string): () => void {
-    const key = [...new Set(urls)].sort().join("\n");
+    const keyOf = (links: readonly string[]) =>
+      [...new Set(links.map((url) => this.linkKey(url)))].sort().join("\n");
+    const key = keyOf(urls);
     const open = [...this.batches.values()].filter(
       (b) => b.requestedBy !== undefined && b.startedAt === null && b.items.some(isProposed),
     );
     const ours = open.filter((b) => b.requestedBy === agent);
     const inFlight = this.proposing.get(agent) ?? [];
-    const same = open.find(
-      (b) => [...new Set(b.items.map((i) => i.url))].sort().join("\n") === key,
-    );
+    const same = open.find((b) => keyOf(b.items.map((i) => i.url)) === key);
     if (same || inFlight.includes(key))
       throw new DownloadConflictError(
         same
@@ -796,7 +818,12 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     opts: { approve?: (batch: DownloadBatch) => Promise<string> } = {},
   ): Promise<DownloadBatch> {
     this.assertOwner();
-    const urls = [...new Set(input.urls)].map((url) => {
+    const links = new Map<string, string>();
+    for (const url of input.urls) {
+      const key = this.linkKey(url);
+      if (!links.has(key)) links.set(key, url);
+    }
+    const urls = [...links.values()].map((url) => {
       const provider = this.providers.find((p) => p.matches(new URL(url)));
       if (!provider) throw new DownloadInvalidError(`No download provider supports ${url}`);
       return { url, provider };
@@ -1071,8 +1098,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const { partPath } = item;
     this.set(item, { receivedBytes: 0, partPath: null });
     if (partPath !== null)
-      await removePart(partPath).catch((error: unknown) =>
-        this.logger.warn(`Could not remove a partial download: ${String(error)}`),
+      await removePart(partPath, { folder: item.providerId === "torrent" }).catch(
+        (error: unknown) =>
+          this.logger.warn(`Could not remove a partial download: ${String(error)}`),
       );
   }
 
@@ -1246,8 +1274,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       throw new DownloadError(found.reason, found.message, found.retryable);
     if (item.size !== null && found.size !== null && found.size !== item.size)
       throw new DownloadError("file-changed", "the file changed since it was proposed", false);
-    if (item.size === null)
-      this.set(item, { name: sanitizeFileName(found.name), size: found.size });
+    if (item.size === null) this.set(item, { name: stableFileName(found.name), size: found.size });
     await assertWritableFile(
       path.join(destination, item.name),
       this.options.home,
@@ -1417,24 +1444,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       this.set(item, { state: "needs-operator", error: { reason, message } });
       return this.recordProblem(batch, item);
     }
-    if (link.kind === "wait") {
-      const until =
-        link.until?.getTime() ??
-        (link.reason === "slots"
-          ? this.holdSlots(provider, item)
-          : Date.now() + UNSPECIFIED_WAIT_MS);
-      const since = this.waitingSince.get(item) ?? Date.now();
-      this.waitingSince.set(item, since);
-      if (until - since > this.options.maxWaitMs)
-        throw new DownloadError(
-          link.reason,
-          `still not available after waiting ${Math.round(this.options.maxWaitMs / 3_600_000)} h`,
-          false,
-        );
-      return this.waitUntil(item, until, link.reason);
-    }
-    if (link.kind === "torrent")
-      throw new DownloadError("provider-error", "torrents are not wired yet", false);
+    if (link.kind === "wait") return this.waitForLink(item, provider, link);
+    if (link.kind === "torrent") return this.attemptTorrent(attempt, provider, link);
     this.waitingSince.delete(item);
     this.holds.delete(provider.id);
     // Paused or stopped while the link was looked up: the next attempt gets a fresh one.
@@ -1486,6 +1497,84 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
             );
       },
     });
+    this.finish(item, result);
+  }
+
+  /** The torrent half of {@link attempt}: metadata (stored or from the swarm), then the transfer. */
+  private async attemptTorrent(
+    attempt: Attempt,
+    provider: DownloadProvider,
+    { engine, source }: Extract<ResolveResult, { kind: "torrent" }>,
+  ): Promise<void> {
+    const { batch, item, abort } = attempt;
+    const { signal } = abort;
+    // `waitingSince` stays: only new data ends the wait for peers, not mere metadata.
+    const waitForPeers = () =>
+      this.waitForLink(item, provider, {
+        until: new Date(Date.now() + this.options.torrentRetryMs),
+        reason: "no-peers",
+      });
+    let meta = await savedMeta(engine, source, item.partPath);
+    signal.throwIfAborted();
+    if (!meta) {
+      const timeout = AbortSignal.timeout(this.options.torrentMetadataMs);
+      const found = await engine
+        .metadata(source, AbortSignal.any([signal, timeout]))
+        .catch((error: unknown): TorrentMeta | null => {
+          if (error instanceof InvalidTorrentError)
+            throw new DownloadError("invalid-torrent", error.message, false);
+          if (timeout.aborted) return null;
+          throw error;
+        });
+      signal.throwIfAborted();
+      if (!found) return waitForPeers();
+      meta = found;
+    }
+    const hold = this.held();
+    if (hold) return this.waitUntil(item, null, hold);
+    const layout = planLayout(meta);
+    if (item.size === null)
+      this.set(item, {
+        name: stableFileName(layout.name),
+        size: layout.size,
+        fileCount: layout.fileCount,
+      });
+    else if (item.size !== layout.size)
+      throw new DownloadError("file-changed", "the size is not the torrent's", false);
+    attempt.transferring = true;
+    attempt.host = "torrent";
+    this.set(item, { state: "downloading" });
+    this.announce(batch);
+    const onBytes = this.meter(attempt);
+    try {
+      const result = await transferTorrent({
+        engine,
+        source,
+        meta,
+        layout,
+        folder: batch.destination,
+        home: this.options.home,
+        denied: await this.deniedRoots(),
+        partPath: item.partPath,
+        freeBytes: this.options.freeBytes,
+        reservedBytes: this.outstandingBytes(item),
+        stallMs: this.options.torrentStallMs,
+        signal,
+        onPart: (partPath) => {
+          this.set(item, { partPath });
+          this.save(batch);
+        },
+        onProgress: ({ verified }) => onBytes(verified),
+      });
+      this.finish(item, result);
+    } catch (error) {
+      // Aborted: someone else already set the item's next state.
+      if (signal.aborted || !(error instanceof TorrentStalledError)) throw error;
+      waitForPeers();
+    }
+  }
+
+  private finish(item: DownloadItem, result: { path: string; size: number }): void {
     this.set(item, {
       state: "done",
       path: result.path,
@@ -1496,6 +1585,26 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       error: null,
       finishedAt: iso(Date.now()),
     });
+  }
+
+  /** The link is not available yet: ask again later, up to {@link DownloadsOptions.maxWaitMs} in total. */
+  private waitForLink(
+    item: DownloadItem,
+    provider: DownloadProvider,
+    link: { until: Date | null; reason: DownloadReason },
+  ): void {
+    const until =
+      link.until?.getTime() ??
+      (link.reason === "slots" ? this.holdSlots(provider, item) : Date.now() + UNSPECIFIED_WAIT_MS);
+    const since = this.waitingSince.get(item) ?? Date.now();
+    this.waitingSince.set(item, since);
+    if (until - since > this.options.maxWaitMs)
+      throw new DownloadError(
+        link.reason,
+        `still not available after waiting ${Math.round(this.options.maxWaitMs / 3_600_000)} h`,
+        false,
+      );
+    this.waitUntil(item, until, link.reason);
   }
 
   /** Live progress: bytes on every chunk, speed and the (throttled) signal once a second. */
@@ -1677,6 +1786,14 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   private provider(id: string): DownloadProvider | undefined {
     return this.providers.find((p) => p.id === id);
+  }
+
+  /** Equal for two links to the same file, however they are spelled. */
+  private linkKey(url: string): string {
+    const parsed = new URL(url);
+    const provider = this.providers.find((p) => p.matches(parsed));
+    const key = provider?.canonicalKey?.(parsed);
+    return provider && key ? `${provider.id}:${key}` : url;
   }
 
   private providerName(item: DownloadItem): string {

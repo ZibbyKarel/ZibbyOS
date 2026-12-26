@@ -138,6 +138,15 @@ describe("Downloads API (e2e)", () => {
           "www.fastshare.cz",
         ],
       },
+      {
+        id: "torrent",
+        name: "Torrent",
+        canSearch: false,
+        maxParallel: 2,
+        resumable: true,
+        linkHosts: [],
+        linkSchemes: ["magnet"],
+      },
     ]);
     fake.add("s1", { name: "needle.zip" });
     const hits = await http.get("/api/downloads/search?provider=webshare&q=needle").expect(200);
