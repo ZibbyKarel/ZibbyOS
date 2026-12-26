@@ -189,7 +189,7 @@ adds them to downloads in bulk. Design and routes: `docs/api/downloads.md` -> _L
 - **Download folder:** any absolute folder the API can write to is allowed (the operator approves every batch and sees the folder); only ZibbyOS data dirs, the vault and knowledge-base roots, and links swapped in after the check are refused (`docs/api/downloads.md`).
 
 **Privacy:** text without a supported link never leaves the desktop process: the desktop forwards only `https` links on
-the hosts providers declare (`linkHosts`), at most 50 per paste, keeps only a hash of the previous text, and does not read
+the hosts providers declare (`linkHosts`) and `magnet:` links with a v1 hash (`linkSchemes`), at most 50 per paste, keeps only a hash of the previous text, and does not read
 the clipboard at all while the setting is off. The API answers with counts and logs no link.
 
 **Residual risk:** without the agent sandbox (non-macOS, `ZIBBY_AGENT_SANDBOX=0`) a process of the operator's OS user can
