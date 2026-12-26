@@ -2,7 +2,8 @@ import { numberedName, sanitizeFileName } from "../destination";
 import { DownloadError } from "../download-error";
 import type { TorrentMeta } from "./torrent-engine";
 
-const MAX_FILES = 5000;
+const MAX_FILES = 5000; // real files
+const MAX_ENTRIES = 10_000; // padding included
 const MAX_DEPTH = 16;
 const MAX_PATH_BYTES = 800;
 
@@ -16,8 +17,11 @@ export interface TorrentLayout {
 
 const invalid = (why: string) => new DownloadError("invalid-torrent", why, false);
 
-/** Upper then lower also folds what the case-insensitive fs treats as equal, like "ß" and "SS". */
-const fold = (text: string) => text.toUpperCase().toLowerCase();
+/**
+ * Collision key, at least as coarse as the case- and normalisation-insensitive macOS fs: "é" equals
+ * its decomposed form, and "ẞ", "ß" and "SS" are all one (hence lower before upper).
+ */
+const fold = (text: string) => text.normalize("NFD").toLowerCase().toUpperCase().toLowerCase();
 
 /** Hands out paths so that no two entries share a name on a case-insensitive file system. */
 function pathClaimer() {
@@ -54,9 +58,10 @@ function pathClaimer() {
  */
 export function planLayout(meta: TorrentMeta): TorrentLayout {
   const { files } = meta;
-  if (files.length > MAX_FILES) throw invalid("too many files");
+  if (files.length > MAX_ENTRIES) throw invalid("too many entries");
   const real = files.filter((file) => !file.padding);
   if (real.length === 0) throw invalid("no files");
+  if (real.length > MAX_FILES) throw invalid("too many files");
   let size = 0;
   for (const { length } of files) {
     size += length;

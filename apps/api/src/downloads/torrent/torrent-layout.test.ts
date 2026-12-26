@@ -59,6 +59,20 @@ describe("planLayout", () => {
     expect(paths(["straße"], ["STRASSE"])).toEqual(["content/straße", "content/STRASSE (1)"]);
   });
 
+  it.each([
+    ["ß", "ẞ"],
+    ["\u00e9", "e\u200b\u0301"],
+  ])("treats %s and %s as one name, for files and folders", (first, second) => {
+    const [a, b] = paths([first], [second]);
+    expect(a).toBe(`content/${first}`);
+    expect(b).toMatch(/ \(1\)$/);
+    expect(paths([first, "a"], [second, "b"])).toEqual([
+      `content/${first}/a`,
+      `content/${first}/b`,
+    ]);
+    expect(paths([first], [second, "b"])[1]).toMatch(/ \(1\)\/b$/);
+  });
+
   it("a numbered name never takes a real one", () => {
     expect(paths(["a (1)"], ["a"], ["a"])).toEqual(["content/a (1)", "content/a", "content/a (2)"]);
   });
@@ -120,6 +134,7 @@ describe("planLayout", () => {
     ["no files", []],
     ["only padding", [pad(5)]],
     ["5001 files", many(5001)],
+    ["10001 entries", [...many(2), ...Array.from({ length: 9999 }, () => pad(1))]],
     ["an empty path", [file([]), file(["a"])]],
     ["17 segments", [file(deep(17)), file(["a"])]],
     ["17 segments in a single file", [file(deep(17))]],
@@ -140,6 +155,11 @@ describe("planLayout", () => {
     }
     expect(thrown).toBeInstanceOf(DownloadError);
     expect(thrown).toMatchObject({ reason: "invalid-torrent", retryable: false });
+  });
+
+  it("counts only real files against 5000, and every entry against 10000", () => {
+    const padded = many(5000).flatMap((entry) => [entry, pad(1)]);
+    expect(planLayout(meta(padded))).toMatchObject({ fileCount: 5000, size: 10_000 });
   });
 
   it("accepts exactly 5000 files and 16 segments", () => {
