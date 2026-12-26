@@ -1,9 +1,9 @@
 /** The torrent engine as the download queue sees it. Implemented by `webtorrent-engine.ts`. */
 
 export interface TorrentSource {
-  infoHash: string;
+  infoHash: string; // lowercase hex
   trackers: readonly string[];
-} // lowercase hex
+}
 
 export interface TorrentFileEntry {
   path: readonly string[];
@@ -26,7 +26,12 @@ export interface TorrentProgress {
 export interface TorrentDownloadOptions {
   torrentFile: Uint8Array;
   dir: string;
-  paths: readonly string[]; // relative to dir, one per meta.files entry, same order
+  /**
+   * Relative to `dir`, one per meta.files entry, same order. Every segment must already be
+   * sanitised: fs-chunk-store strips reserved characters from basenames, the loop that creates
+   * zero-length files does not.
+   */
+  paths: readonly string[];
   signal: AbortSignal;
   onProgress(p: TorrentProgress): void;
 }

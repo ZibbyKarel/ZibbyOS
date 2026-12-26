@@ -61,6 +61,8 @@ interface ParsedTorrent {
   announce: string[];
   urlList: string[];
   info?: {
+    "piece length": number;
+    pieces: Uint8Array;
     length?: number;
     files?: {
       length: number;
@@ -204,6 +206,17 @@ export class WebTorrentEngine implements TorrentEngine {
             return { path: segments, length: file.length, padding };
           })
         : [{ path: [parsed.name], length: info.length as number, padding: false }];
+      // Remote numbers: WebTorrent throws on bad ones in an async path nobody can catch.
+      const pieceLength = info["piece length"];
+      const total = files.reduce((sum, file) => sum + file.length, 0);
+      if (
+        !Number.isSafeInteger(pieceLength) ||
+        pieceLength <= 0 ||
+        !files.every((file) => Number.isSafeInteger(file.length) && file.length >= 0) ||
+        !Number.isSafeInteger(total) ||
+        info.pieces.byteLength !== Math.ceil(total / pieceLength) * 20
+      )
+        throw new Error("inconsistent file or piece sizes");
       return {
         parsed,
         meta: { infoHash: parsed.infoHash, name: parsed.name, files, torrentFile },

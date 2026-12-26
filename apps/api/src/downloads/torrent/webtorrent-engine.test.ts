@@ -1,0 +1,65 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { InvalidTorrentError } from "./torrent-engine";
+
+// The engine loads ESM packages through `new Function("s", "return import(s)")`, and vitest's vm
+// context gives that no loader. Hand it a plain import() while the module is evaluated.
+vi.stubGlobal("Function", function () {
+  return (specifier: string) => import(/* @vite-ignore */ specifier);
+});
+const { WebTorrentEngine } = await import("./webtorrent-engine");
+vi.unstubAllGlobals();
+
+type Value = number | string | Value[] | { [key: string]: Value };
+
+/** Just enough bencode to craft a .torrent; keys must be written in sorted order. */
+function bencode(value: Value): string {
+  if (typeof value === "number") return `i${value}e`;
+  if (typeof value === "string") return `${value.length}:${value}`;
+  if (Array.isArray(value)) return `l${value.map(bencode).join("")}e`;
+  return `d${Object.entries(value)
+    .map(([k, v]) => bencode(k) + bencode(v))
+    .join("")}e`;
+}
+
+const torrent = (info: { [key: string]: Value }) => Buffer.from(bencode({ info }));
+const hashes = (count: number) => "x".repeat(20 * count);
+const single = (length: Value, pieceLength: Value, pieces: string) =>
+  torrent({ length, name: "a", "piece length": pieceLength, pieces });
+
+describe("WebTorrentEngine.parse", () => {
+  const engine = new WebTorrentEngine();
+
+  it("accepts consistent metadata", async () => {
+    await expect(engine.parse(single(5, 4, hashes(2)))).resolves.toMatchObject({
+      name: "a",
+      files: [{ path: ["a"], length: 5, padding: false }],
+    });
+  });
+
+  it.each([
+    ["a string piece length", single(5, "4", hashes(2))],
+    ["a zero piece length", single(5, 0, hashes(2))],
+    ["a negative piece length", single(5, -4, hashes(2))],
+    ["an unsafe piece length", single(5, 2 ** 53, hashes(1))],
+    ["a negative length", single(-5, 4, hashes(0))],
+    ["an unsafe length", single(2 ** 53, 2 ** 52, hashes(2))],
+    [
+      "a negative length in a pack",
+      torrent({
+        files: [
+          { length: 8, path: ["a"] },
+          { length: -4, path: ["b"] },
+        ],
+        name: "p",
+        "piece length": 4,
+        pieces: hashes(1),
+      }),
+    ],
+    ["too few pieces", single(5, 4, hashes(1))],
+    ["too many pieces", single(5, 4, hashes(3))],
+    ["a truncated piece hash", single(5, 4, hashes(2).slice(1))],
+  ])("rejects %s", async (_name, bytes) => {
+    await expect(engine.parse(bytes)).rejects.toBeInstanceOf(InvalidTorrentError);
+  });
+});
