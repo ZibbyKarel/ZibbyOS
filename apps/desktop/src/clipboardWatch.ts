@@ -7,8 +7,8 @@ export const CLIPBOARD_HEADER = "x-zibby-clipboard-token";
 
 /** Most links one clipboard text may add (the API's limit). */
 export const MAX_LINKS_PER_PASTE = 50;
-/** Longer links are not download links. */
-const MAX_LINK_LENGTH = 2048;
+/** Longer links are not download links. Duplicate of `MAX_LINK_LENGTH` in libs/contracts (downloads). */
+const MAX_LINK_LENGTH = 8192;
 /** A clipboard text longer than this is not a list of links: it is not even looked at. */
 const MAX_TEXT_LENGTH = 100_000;
 const POLL_MS = 1_000;
@@ -30,7 +30,7 @@ export function createClipboardSecret(): { secret: string; hash: string } {
 }
 
 /** Where a link may start (anywhere: after a label, `(`, `=`, `:`) and where it ends: whitespace, `<`, `>`, `"`, a backtick. */
-const LINK_CANDIDATE = /https:\/\/[^\s<>"`]+/gi;
+const LINK_CANDIDATE = /(?:https:\/\/|magnet:\?)[^\s<>"`]+/gi;
 const OPENERS: Readonly<Record<string, string>> = { ")": "(", "]": "[", "}": "{" };
 
 /**
@@ -51,28 +51,53 @@ function trimLink(candidate: string): string {
 }
 
 /**
+ * Whether a `magnet:?` link carries a v1 (`btih`) hash. Duplicate of the check of `parseMagnet` in
+ * libs/contracts/src/downloads/magnet.ts.
+ */
+function hasInfoHash(magnet: string): boolean {
+  const params = new URLSearchParams(magnet.slice(magnet.indexOf("?") + 1));
+  return [...params].some(
+    ([key, value]) =>
+      /^xt(\.\d+)?$/i.test(key) && /^urn:btih:([0-9a-f]{40}|[a-z2-7]{32})$/i.test(value),
+  );
+}
+
+/**
  * The https links in `text` whose host is one of `hosts` (the hosts of the supported download services),
+ * and the magnet links with a v1 hash if `schemes` has `magnet`,
  * wherever they stand in the text (plain, Markdown, HTML, after a label), at most {@link MAX_LINKS_PER_PASTE}. Everything else in the text is
  * dropped here and goes nowhere; the API's providers still decide what is really a supported link.
  */
-export function extractSupportedLinks(text: string, hosts: readonly string[]): string[] {
-  if (text.length > MAX_TEXT_LENGTH || hosts.length === 0) return [];
+export function extractSupportedLinks(
+  text: string,
+  hosts: readonly string[],
+  schemes: readonly string[] = [],
+): string[] {
+  if (text.length > MAX_TEXT_LENGTH || (hosts.length === 0 && schemes.length === 0)) return [];
   const allowed = new Set(hosts.map((h) => h.toLowerCase()));
   const links = new Set<string>();
   for (const match of text.matchAll(LINK_CANDIDATE)) {
     // Trimming is linear per character: never start on a candidate that cannot be a link anyway.
     if (match[0].length > MAX_LINK_LENGTH + 64) continue;
     const token = trimLink(match[0]);
-    if (token.length > MAX_LINK_LENGTH || !/^https:\/\//i.test(token)) continue;
-    let url: URL;
-    try {
-      url = new URL(token);
-    } catch {
-      continue;
+    if (/^magnet:/i.test(token)) {
+      // `&amp;`: a link copied from HTML source.
+      const magnet = token.replaceAll("&amp;", "&");
+      if (!schemes.includes("magnet") || magnet.length > MAX_LINK_LENGTH || !hasInfoHash(magnet))
+        continue;
+      links.add(magnet);
+    } else {
+      if (token.length > MAX_LINK_LENGTH || !/^https:\/\//i.test(token)) continue;
+      let url: URL;
+      try {
+        url = new URL(token);
+      } catch {
+        continue;
+      }
+      if (url.protocol !== "https:" || url.username || url.password) continue;
+      if (!allowed.has(url.hostname.toLowerCase())) continue;
+      links.add(url.href);
     }
-    if (url.protocol !== "https:" || url.username || url.password) continue;
-    if (!allowed.has(url.hostname.toLowerCase())) continue;
-    links.add(url.href);
     if (links.size >= MAX_LINKS_PER_PASTE) break;
   }
   return [...links];
@@ -87,6 +112,8 @@ export interface WatchSettings {
   enabled: boolean;
   /** Hosts of the supported download services; empty while the watch is off. */
   hosts: readonly string[];
+  /** Link schemes other than https that a provider takes (`magnet`). */
+  schemes?: readonly string[];
 }
 
 export interface ClipboardWatchDeps {
@@ -158,7 +185,7 @@ export function createClipboardWatcher(deps: ClipboardWatchDeps): ClipboardWatch
       failHash = hash;
       failures = 0;
     }
-    const urls = extractSupportedLinks(text, settings.hosts);
+    const urls = extractSupportedLinks(text, settings.hosts, settings.schemes);
     if (urls.length > 0) {
       try {
         const result = await deps.send(urls);
@@ -209,7 +236,7 @@ async function getJson(url: string, instanceToken: string): Promise<unknown> {
 
 /**
  * Whether the operator turned the watch on (`GET /api/system/config`) and, if so, the hosts of the supported
- * services (`GET /api/downloads/providers`): the desktop forwards no link of any other site.
+ * services and their link schemes (`GET /api/downloads/providers`): the desktop forwards no other link.
  */
 export async function fetchWatchSettings(
   apiBaseUrl: string,
@@ -220,14 +247,15 @@ export async function fetchWatchSettings(
   } | null;
   if (config?.downloadClipboardWatch !== true) return { enabled: false, hosts: [] };
   const providers = await getJson(`${apiBaseUrl}/api/downloads/providers`, instanceToken);
-  const hosts = Array.isArray(providers)
-    ? providers.flatMap((p: { linkHosts?: unknown } | null) =>
-        Array.isArray(p?.linkHosts)
-          ? p.linkHosts.filter((h): h is string => typeof h === "string")
-          : [],
-      )
-    : [];
-  return { enabled: true, hosts: [...new Set(hosts)] };
+  const listed = (field: "linkHosts" | "linkSchemes"): string[] => {
+    if (!Array.isArray(providers)) return [];
+    const values = providers.flatMap((p: Record<string, unknown> | null) => {
+      const list = p?.[field];
+      return Array.isArray(list) ? list.filter((v): v is string => typeof v === "string") : [];
+    });
+    return [...new Set(values)];
+  };
+  return { enabled: true, hosts: listed("linkHosts"), schemes: listed("linkSchemes") };
 }
 
 /** Hand supported links to the link collector, with the instance token and this launch's secret. */
