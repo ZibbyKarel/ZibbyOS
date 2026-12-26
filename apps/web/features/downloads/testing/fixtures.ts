@@ -64,4 +64,23 @@ export const PROVIDERS: DownloadProviderInfo[] = [
     resumable: true,
     linkHosts: ["fastshare.cloud", "www.fastshare.cloud"],
   },
+  {
+    id: "torrent",
+    name: "Torrent",
+    canSearch: false,
+    maxParallel: 2,
+    resumable: true,
+    linkHosts: [],
+    linkSchemes: ["magnet"],
+  },
 ];
+
+/** A magnet item as the API stores it before the metadata arrives: named by the link alone. */
+export const magnetItem = (patch: Partial<DownloadItem> = {}): DownloadItem =>
+  item({
+    providerId: "torrent",
+    url: "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=Sintel",
+    name: "Sintel",
+    size: null,
+    ...patch,
+  });
