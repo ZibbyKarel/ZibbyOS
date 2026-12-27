@@ -1,8 +1,9 @@
 # Downloads
 
-Downloads files from file hosters and BitTorrent magnet links into any folder the API process can write to (home, a mounted volume such as a NAS share, a temp dir). The operator's own add
+Downloads files from file hosters, direct https links and BitTorrent magnet links into any folder the API process can write to (home, a mounted volume such as a NAS share, a temp dir). The operator's own add
 (the downloads page, the collector, an interactive chat turn) goes straight to the end of the queue. What ZIBBY adds on
-its own (a run, a remote chat turn) is only **proposed**; nothing of it is transferred until the operator approves it. Providers: Webshare.cz, FastShare and torrents (magnet links, see Torrents).
+its own (a run, a remote chat turn) is only **proposed**; nothing of it is transferred until the operator approves it. Providers: Webshare.cz, FastShare, torrents (magnet links, see Torrents) and any other https link to a file (see
+Direct links).
 In the web: the `downloads` chat card, `/work/downloads` and the approval sheet (`docs/web/overview.md`).
 
 | Piece           | File                                                                                                            |
@@ -167,7 +168,8 @@ collector** and waits there until the operator adds the collected links to downl
 
 **What is collected.** Each link must be `https` or a `magnet:` with a v1 hash, carry no user name or password, be at
 most 8192 characters in its stored (percent-encoded) form (`MAX_LINK_LENGTH`) and be matched by some provider's
-`matches()`: the provider registry decides, never a list of sites (see "Adding a provider"). Entries are
+`matches()`: the provider registry decides, never a list of sites (see "Adding a provider"). A link only the `direct`
+provider takes (`anyHost`) is collected when the operator pastes it and counts as `unsupported` from the clipboard. Entries are
 `{ id, url, providerId, capturedAt, source: "clipboard" | "manual" }`. A link is a duplicate when it names the same file as one already collected or as an item that is not finished
 (proposed, queued, running, waiting, paused, needs-operator): compared as `providerId:key` with the provider's optional
 `canonicalKey(url)` (Webshare: the file ident, from `/file/<ident>` or `#/file/<ident>`, any slug, `www.`; FastShare: the
@@ -241,7 +243,10 @@ handoff) and an unknown or revoked token propose as before; the run server never
 turn record and the turn's `--mcp-config` file, both under the chat dir (`storedSecretDirs()`: the sandbox denies
 agents reading and writing it), so a remote turn or a run can neither read a live interactive token nor plant a turn
 record with `profile: "interactive"` for the next boot. Not covered: without the sandbox (non-macOS or
-`ZIBBY_AGENT_SANDBOX=0`) a process of the same OS user can read those files, like the instance token. `propose_downloads` also takes `magnet:` links.
+`ZIBBY_AGENT_SANDBOX=0`) a process of the same OS user can read those files, like the instance token. `propose_downloads` also takes `magnet:` links
+and direct https links. An agent's direct link is proposed **without a lookup**: a request to an address the agent chose
+would be a way to send data out. Its name comes from the link and its size is unknown until the operator approves, so the
+row carries `unverifiedName: true` and the approval `detail` says `HTTPS (<host>) · name unverified`.
 While a magnet's size is unknown its name is only what the link claims: its row carries `unverifiedName: true` and the
 full `infoHash`, and the approval `detail` adds `name unverified, hash <first 8 characters>` (`unverified-magnet.ts`).
 The interactive add skips links already in the queue by `linkKey` (Webshare and FastShare too: another spelling of the
@@ -564,17 +569,37 @@ slot, every attempt starts at byte 0, and a captcha is never solved (`needs-oper
   only for a download or a search somebody asked for, never in bulk.
 - Any page that does not look like this fails with `provider-changed`, without retries.
 
+## Direct links
+
+`providers/direct.provider.ts` (`direct`, shown as `HTTPS`) takes any https link on the default port, without credentials,
+to a host that is not local. It is registered last of the hosters, so it gets only what no hoster claims (also a link of
+a known site its provider refuses, such as a Webshare folder). 3 parallel, no account, no search.
+
+- `remote-file.ts` finds the file with one `GET` of its first byte (`Range: bytes=0-0`): at most 5 redirects, 20 s for
+  all of them, no cookies, the body never read. Every hop passes the same checks as any request (https, default port, no
+  local or private address, also after DNS). `transferHosts` allows every name; the transfer goes to the last address.
+- The size is the `Content-Range` total (a 206, resumable) or the `Content-Length` (a 200, not resumable).
+- The name is the one in `Content-Disposition`, else the last path segment of the link or, when only that one has an
+  extension, of the last address.
+- Fails at once with `bad-response`: a web page (`text/html`, e.g. a login page or a Dropbox `?dl=0` link), no announced
+  size, a compressed reply, too many redirects. 404/410 are `not-found`, 401/403 `not-public`; 429 and 5xx are retried.
+- Never collected from the clipboard, and an agent's link is not contacted before the approval (`anyHost`, see above).
+
 ## Adding a provider
 
-Implement `DownloadProvider` (`providers/provider.ts`) and add it to `providers/index.ts` (`torrent` needs the engine,
-so `downloads.module.ts` adds it). List the hosts its links live on in `linkHosts`, and a scheme other than `https` in
+Implement `DownloadProvider` (`providers/provider.ts`) and add it to `providers/index.ts` above `DirectProvider`, which takes every
+https link left over (`torrent` needs the engine, so `downloads.module.ts` adds it). List the hosts its links live on in `linkHosts`, and a scheme other than `https` in
 `linkSchemes` (only `magnet` exists; both are returned by `GET /api/downloads/providers`): the desktop's clipboard watch
-forwards only links on those hosts and schemes, and `matches()` should accept nothing outside them. A `resolve()` result
+forwards only links on those hosts and schemes, and `matches()` should accept nothing outside them (only `direct` does,
+marked `anyHost`). A `resolve()` result
 is a transfer link (`ready`) or a torrent (`torrent`). Report expected outcomes as
 values: `ready`, `wait`, `needs-operator` or `failed`. For accounts, add `login`
 (`ProviderLogin`) and an `account` mode to the capabilities.
 
 ## Tests
+
+`apps/api/test/live/downloads-live.test.ts` asks the real sites, one public file per provider; it is skipped unless
+`ZIBBY_LIVE_DOWNLOADS=1` is set. `fake-direct.ts` replays headers captured from real servers.
 
 `apps/api/test/fake-webshare.ts` and `fake-fastshare.ts` are local fakes of the hosters. Tests inject its transport through the
 `DOWNLOAD_TRANSPORT` provider; no environment variable or setting can do that, and the URL checks run before the

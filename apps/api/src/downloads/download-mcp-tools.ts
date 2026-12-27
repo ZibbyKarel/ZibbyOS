@@ -54,7 +54,8 @@ export function registerDownloadTools(
           "because of this call. Returns the batch id and the result per file.",
       inputSchema: {
         items: CreateDownloadBatchSchema.shape.urls.describe(
-          "File page URLs or magnet: links. A magnet's name comes from the link and is unverified.",
+          "File page URLs, direct https links to a file, or magnet: links. A magnet's name comes from the " +
+            "link and is unverified.",
         ),
         title: CreateDownloadBatchSchema.shape.title.describe("Short name of the batch."),
         destination: CreateDownloadBatchSchema.shape.destination.describe(

@@ -73,6 +73,11 @@ export interface DownloadProvider {
   readonly linkHosts: readonly string[];
   /** Schemes besides `https:` the provider's links use, for the same clipboard watch. */
   readonly linkSchemes?: readonly "magnet"[];
+  /**
+   * The provider takes links to any site, so a match says nothing about the link: such links are never
+   * collected from the clipboard, and one an agent proposes is not contacted before the approval.
+   */
+  readonly anyHost?: true;
   matches(url: URL): boolean;
   /**
    * What identifies the file a matching link points to, whatever the host variant, slug or spelling

@@ -14,7 +14,7 @@ import {
   DownloadNotFoundError,
 } from "./downloads.errors";
 import { DownloadsService } from "./downloads.service";
-import { unverifiedInfoHash } from "./unverified-magnet";
+import { isNameUnverified, unverifiedInfoHash } from "./unverified-magnet";
 
 export interface DownloadToolResult {
   text: string;
@@ -54,7 +54,8 @@ function itemRows(batch: DownloadBatch): object[] {
       id: i.id,
       state: i.state,
       name: shorten(i.name),
-      ...(infoHash ? { unverifiedName: true, infoHash } : {}),
+      ...(isNameUnverified(i) ? { unverifiedName: true } : {}),
+      ...(infoHash ? { infoHash } : {}),
       size: i.size,
       provider: i.providerId,
       ...(i.state === "downloading" ? { receivedBytes: i.receivedBytes } : {}),

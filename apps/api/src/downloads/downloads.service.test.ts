@@ -26,6 +26,7 @@ import { DownloadAccountsService } from "./accounts/download-accounts.service";
 import type { DownloadApprovalService } from "./download-approval.service";
 import { DownloadEventsService } from "./download-events.service";
 import { DownloadToolsService } from "./download-tools.service";
+import { sanitizeFileName } from "./destination";
 import { DownloadHttp } from "./download-http";
 import {
   DEFAULT_DOWNLOADS_OPTIONS,
@@ -34,6 +35,7 @@ import {
 } from "./downloads.service";
 import { DownloadsStore } from "./downloads.store";
 import type { DownloadProvider } from "./providers/provider";
+import { DirectProvider } from "./providers/direct.provider";
 import { FastshareProvider } from "./providers/fastshare.provider";
 import { TorrentProvider } from "./providers/torrent.provider";
 import { TorrentEngineCrashedError } from "./torrent/torrent-engine";
@@ -534,6 +536,55 @@ describe("DownloadsService", () => {
         /Folder not allowed/,
       );
       expect(await states(service, id)).toEqual(["proposed"]);
+    });
+
+    describe("direct links", () => {
+      const link = "https://a.example/x.iso?d=1";
+      const body = Buffer.alloc(3_000, "x");
+      const bootDirect = async () => {
+        const site = fakeSite((_url, { headers: { range } }) => ({
+          status: range ? 206 : 200,
+          headers: {
+            "content-length": String(range ? 1 : body.length),
+            ...(range ? { "content-range": `bytes 0-0/${body.length}` } : {}),
+            "content-disposition": "attachment; filename=real.iso",
+          },
+          body: range ? "x" : body,
+        }));
+        const http = new DownloadHttp(site.transport);
+        const { service } = await boot(3, {}, { http, providers: [new DirectProvider(http)] });
+        return { service, site };
+      };
+
+      it("an agent's link is proposed without contacting its address, which the approval names", async () => {
+        const { service, site } = await bootDirect();
+        const batch = await service.propose({ urls: [link] }, "run1", "run1");
+        await settle();
+        expect(site.requests).toEqual([]);
+        expect(batch.items).toMatchObject([
+          { state: "proposed", name: "x.iso", size: null, error: null },
+        ]);
+        const { detail } = requestApproval.mock.calls[0]?.[0] as { detail: string };
+        expect(detail).toContain("x.iso · unknown size · HTTPS (a.example) · name unverified");
+        await service.start(batch.id, {});
+        await untilStates(service, batch.id, ["done"]);
+        expect(await first(service, batch.id)).toMatchObject({ name: "real.iso", size: 3_000 });
+      });
+
+      it("an agent's link keeps a name that survives the check at the next boot", async () => {
+        const { service } = await bootDirect();
+        const odd = `https://a.example/${"a".repeat(179)}%20b.${"c".repeat(30)}`;
+        const { items } = await service.propose({ urls: [odd] }, "run1", "run1");
+        const name = items[0]?.name ?? "";
+        expect(sanitizeFileName(name)).toBe(name);
+      });
+
+      it("the operator's own link is looked up at once", async () => {
+        const { service, site } = await bootDirect();
+        const { items } = await service.createBatch({ urls: [link] });
+        expect(site.requests).toHaveLength(1);
+        expect(items).toMatchObject([{ state: "proposed", name: "real.iso", size: 3_000 }]);
+      });
     });
 
     it("shows dead and password-protected links as failed", async () => {

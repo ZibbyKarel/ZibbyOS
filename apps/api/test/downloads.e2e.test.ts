@@ -144,6 +144,14 @@ describe("Downloads API (e2e)", () => {
         ],
       },
       {
+        id: "direct",
+        name: "HTTPS",
+        canSearch: false,
+        maxParallel: 3,
+        resumable: true,
+        linkHosts: [],
+      },
+      {
         id: "torrent",
         name: "Torrent",
         canSearch: false,
@@ -489,7 +497,7 @@ describe("Downloads API (e2e)", () => {
     await post("/downloads/batches", { urls: [] }).expect(400);
     const tooMany = Array.from({ length: 51 }, (_, i) => `https://webshare.cz/file/a${i}/`);
     await post("/downloads/batches", { urls: tooMany }).expect(400);
-    await post("/downloads/batches", { urls: ["https://example.com/x"] }).expect(422);
+    await post("/downloads/batches", { urls: ["http://example.com/x"] }).expect(422);
     await post("/downloads/batches", {
       urls: [fake.add("b")],
       destination: path.join(root, "approvals", "x"),

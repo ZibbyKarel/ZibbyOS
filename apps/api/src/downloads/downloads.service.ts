@@ -65,6 +65,7 @@ import {
   stableFileName,
   transferTorrent,
 } from "./torrent/torrent-transfer";
+import { urlFileName } from "./remote-file";
 import {
   type FreeBytes,
   ResumeRejectedError,
@@ -871,7 +872,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const worker = async () => {
       for (let i = next++; i < urls.length; i = next++) {
         const { url, provider } = urls[i] as (typeof urls)[number];
-        items[i] = await this.proposeItem(String(i + 1), url, provider, destination);
+        items[i] = await this.proposeItem(String(i + 1), url, provider, destination, agent);
       }
     };
     await Promise.all(Array.from({ length: PROBE_PARALLEL }, worker));
@@ -1280,6 +1281,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     url: string,
     provider: DownloadProvider,
     destination: string,
+    agent: string | undefined,
   ): Promise<DownloadItem> {
     const now = iso(Date.now());
     const item: DownloadItem = {
@@ -1301,6 +1303,10 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       updatedAt: now,
       finishedAt: null,
     };
+    // A lookup would send a request to an address the agent chose, a way to send data out: it waits
+    // for the approval (every attempt looks the file up first).
+    if (agent !== undefined && provider.anyHost)
+      return { ...item, name: stableFileName(urlFileName(url)) };
     try {
       await this.probe(item, provider, destination);
     } catch (error) {
@@ -1896,8 +1902,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     return this.providers.find((p) => p.id === id);
   }
 
+  /** For an approval line. The name of a provider that takes any site says nothing: its host is added. */
   private providerName(item: DownloadItem): string {
-    return this.provider(item.providerId)?.name ?? item.providerId;
+    const provider = this.provider(item.providerId);
+    const name = provider?.name ?? item.providerId;
+    return provider?.anyHost ? `${name} (${hostOf(item.url)})` : name;
   }
 
   /** Throws `DownloadConflictError` on a secondary instance: what the link collector checks before it changes. */
