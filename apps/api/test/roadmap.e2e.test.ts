@@ -144,6 +144,30 @@ describe("Roadmap API (e2e)", () => {
     expect(reopened.body).not.toHaveProperty("resolution");
   });
 
+  it("accepts a triage ticket once; PATCH keeps where it came from", async () => {
+    const base = "/api/projects/media-vault/roadmap/items";
+    const server = app.getHttpServer();
+    const discoveredFrom = { runId: "delivery_1", taskId: "task-1" };
+    const created = await request(server).post(base).send({ level: "task", name: "Filed" });
+    const id = created.body.id as string;
+    await request(server).post(`${base}/${id}/accept`).send({}).expect(409);
+    await fs.writeFile(
+      path.join(dir, "media-vault", `${id}.json`),
+      JSON.stringify({ ...created.body, lifecycle: "triage", discoveredFrom }),
+    );
+
+    const patched = await request(server)
+      .patch(`${base}/${id}`)
+      .send({ description: "More detail", lifecycle: "todo", discoveredFrom: null })
+      .expect(200);
+    expect(patched.body).toMatchObject({ lifecycle: "triage", discoveredFrom });
+
+    await request(server).post(`${base}/nope/accept`).send({}).expect(404);
+    const accepted = await request(server).post(`${base}/${id}/accept`).send({}).expect(200);
+    expect(accepted.body).toMatchObject({ lifecycle: "todo", discoveredFrom });
+    await request(server).post(`${base}/${id}/accept`).send({}).expect(409);
+  });
+
   it("stores an assignee on create, and PATCH sets and clears it", async () => {
     const base = "/api/projects/media-vault/roadmap/items";
     const server = app.getHttpServer();

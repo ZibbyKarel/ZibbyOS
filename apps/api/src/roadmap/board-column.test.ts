@@ -14,9 +14,14 @@ interface Row {
 
 const needsRun = { column: "needs-you", needsYou: "run" } as const;
 
-// The spec's table, in its order. Missing: row 1 (`triage`) and row 4 (a requested
-// won't-do / duplicate) need fields that do not exist yet.
+// The spec's table, in its order. Missing: row 4 (a requested won't-do / duplicate)
+// needs a field that does not exist yet.
 const ROWS: Row[] = [
+  {
+    row: 1,
+    item: { lifecycle: "triage" },
+    expected: { column: "needs-you", needsYou: "triage" },
+  },
   { row: 2, item: { lifecycle: "archived" }, expected: null },
   { row: 3, item: { lifecycle: "done" }, expected: { column: "done" } },
   { row: 3, item: { lifecycle: "archived", resolution: "wont-do" }, expected: { column: "done" } },

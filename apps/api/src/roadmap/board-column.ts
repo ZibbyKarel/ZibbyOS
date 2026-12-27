@@ -29,6 +29,8 @@ export function boardColumn({
   routingPending,
 }: BoardColumnInput): { column: BoardColumn; needsYou?: NeedsYou } | null {
   const { lifecycle, resolution } = item;
+  // Row 1: an agent filed it and nobody has decided yet.
+  if (lifecycle === "triage") return { column: "needs-you", needsYou: "triage" };
   // Row 2: an old synced copy.
   if (lifecycle === "archived" && !resolution) return null;
   // Row 3

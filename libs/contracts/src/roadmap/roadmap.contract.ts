@@ -195,6 +195,19 @@ export const roadmapContract = c.router(
       summary: "Return a closed or archived item to todo",
     },
 
+    acceptRoadmapItem: {
+      method: "POST",
+      path: "/projects/:projectId/roadmap/items/:itemId/accept",
+      pathParams: z.object({ projectId: ProjectIdSchema, itemId: RoadmapItemIdSchema }),
+      body: EmptyBodySchema,
+      responses: {
+        200: RoadmapItemSchema,
+        404: ErrorSchema,
+        409: ErrorSchema,
+      },
+      summary: "Accept a ticket an agent filed: triage to todo",
+    },
+
     // 125e — bulk play ("zařadit vše"). Never 409s: an id that isn't `todo` is
     // silently skipped (a multi-select naturally mixes lifecycles once some
     // cards are already in flight) rather than failing the whole batch; only

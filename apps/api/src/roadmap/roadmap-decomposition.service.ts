@@ -17,6 +17,7 @@ import { writeRoadmapBackRef } from "./roadmap-back-ref";
 import { extractDecompositionArtifact } from "./decomposition-artifact";
 import { ingestDecomposition } from "./decomposition-ingest";
 import { buildDecompositionTaskText } from "./decomposition-task-text";
+import { bareName } from "./roadmap-task-text";
 import { RoadmapItemLifecycleError } from "./roadmap.errors";
 import { RoadmapStore } from "./roadmap.store";
 
@@ -162,7 +163,7 @@ export class RoadmapDecompositionService {
     }));
     void this.activity.record({
       kind: "roadmap-item-dispatched",
-      summary: `Decomposition dispatched for epic: ${epic.name}`,
+      summary: `Decomposition dispatched for epic: ${bareName(epic)}`,
       refs: { projectId, itemId: epic.id, taskId: result.task.id },
     });
     return updated;

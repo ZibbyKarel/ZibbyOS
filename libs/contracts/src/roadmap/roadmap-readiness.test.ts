@@ -177,4 +177,11 @@ describe("readiness", () => {
     const ext = withLifecycle("ext", "external");
     expect(readiness(ext, storeOf([ext]))).toBe("in-progress");
   });
+
+  it("triage -> ready, and it still blocks a dependent", () => {
+    const proposed = withLifecycle("t", "triage");
+    const dependent = item({ id: "a", dependsOn: ["t"], lifecycle: "todo" });
+    expect(readiness(proposed, storeOf([proposed]))).toBe("ready");
+    expect(readiness(dependent, storeOf([dependent, proposed]))).toBe("blocked");
+  });
 });

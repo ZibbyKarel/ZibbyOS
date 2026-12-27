@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { ApprovalsService } from "../approvals/approvals.service";
 import { KbMcpAuthGuard } from "../kb/kb-mcp-auth.guard";
 import { KbMcpAuthService } from "../kb/kb-mcp-auth.service";
+import { TicketToolsService } from "../roadmap/ticket-tools.service";
 import { PHASE_ADVISOR, RunMcpController } from "./run-mcp.controller";
 
 const approval = (over: Partial<Approval>): Approval => ({
@@ -215,5 +216,82 @@ describe("RunMcpController without a phase advisor", () => {
     await client.close();
     await app.close();
     expect(result.content[0]?.text).toContain("ask_operator");
+  });
+});
+
+describe("RunMcpController ticket tools", () => {
+  const propose = vi.fn<TicketToolsService["propose"]>();
+  let app: INestApplication;
+  let url: URL;
+  let auth: KbMcpAuthService;
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [RunMcpController],
+      providers: [
+        { provide: ApprovalsService, useValue: { list } },
+        { provide: TicketToolsService, useValue: { propose } },
+        KbMcpAuthService,
+        KbMcpAuthGuard,
+      ],
+    }).compile();
+    app = moduleRef.createNestApplication();
+    await app.init();
+    await app.listen(0);
+    const { port } = app.getHttpServer().address() as AddressInfo;
+    url = new URL(`http://127.0.0.1:${port}/api/runs/mcp`);
+    auth = moduleRef.get(KbMcpAuthService);
+  });
+  afterAll(() => app.close());
+  beforeEach(() => {
+    propose.mockReset().mockResolvedValue({ text: "Filed." });
+  });
+
+  async function withClient<T>(headers: Record<string, string>, call: (c: Client) => Promise<T>) {
+    const client = new Client({ name: "run-mcp-test", version: "1.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(url, {
+        requestInit: { headers: { Authorization: `Bearer ${auth.runBearerToken}`, ...headers } },
+      }),
+    );
+    try {
+      return await call(client);
+    } finally {
+      await client.close();
+    }
+  }
+  const signed = (runId: string) => ({
+    "X-Zibby-Run-Id": runId,
+    "X-Zibby-Run-Sig": auth.signRunId(runId),
+  });
+  const names = async (headers: Record<string, string>) =>
+    (await withClient(headers, (c) => c.listTools())).tools.map((t) => t.name);
+
+  it("lists the tool for a verified run only", async () => {
+    expect(await names(signed("wf_1"))).toContain("propose_ticket");
+    expect(await names({})).not.toContain("propose_ticket");
+    const forged = { "X-Zibby-Run-Id": "wf_1", "X-Zibby-Run-Sig": "forged" };
+    expect(await names(forged)).not.toContain("propose_ticket");
+    const chat = { ...signed("wf_1"), Authorization: `Bearer ${auth.chatBearerToken}` };
+    expect(await names(chat)).not.toContain("propose_ticket");
+  });
+
+  it("files for the verified run id, whatever the arguments say", async () => {
+    const input = { name: "Broken link", description: "404" };
+    await withClient(signed("wf_1"), (c) =>
+      c.callTool({ name: "propose_ticket", arguments: input }),
+    );
+    expect(propose).toHaveBeenCalledWith("wf_1", input);
+  });
+
+  it("an unknown argument is an error, not silently dropped", async () => {
+    const result = await withClient(signed("wf_1"), (c) =>
+      c.callTool({
+        name: "propose_ticket",
+        arguments: { name: "Broken link", description: "404", projectId: "other" },
+      }),
+    );
+    expect(result.isError).toBe(true);
+    expect(propose).not.toHaveBeenCalled();
   });
 });

@@ -100,8 +100,12 @@ export type RoadmapOrigin = z.infer<typeof RoadmapOriginSchema>;
  * EPIC's childless-decompose path (`RoadmapGateService.playEpic`) and
  * `autoPickup`'s decomposition pass both refuse an `external` (or `done`)
  * epic instead.
+ *
+ * `triage` — an agent filed the item (`discoveredFrom`) and nobody has decided about it.
+ * Nothing starts it; accept moves it to `todo`, close rejects it.
  */
 export const RoadmapItemLifecycleSchema = z.enum([
+  "triage",
   "todo",
   "external",
   "enqueued",
@@ -241,6 +245,17 @@ export const RoadmapItemSchema = z.object({
   resolution: RoadmapResolutionSchema.optional(),
   /** The item (same project) this one duplicates. Set only with `resolution: "duplicate"`. */
   duplicateOf: RoadmapItemIdSchema.optional(),
+  /**
+   * The run and task that filed this ticket (and the ticket it was working on). Server-set at
+   * creation and never changed; its presence means name and description are an agent's text.
+   */
+  discoveredFrom: z
+    .object({
+      runId: z.string().min(1),
+      taskId: z.string().min(1),
+      itemId: RoadmapItemIdSchema.optional(),
+    })
+    .optional(),
   /** Who should do it. Operator-owned; stays on the item, so a restart goes to the same target. */
   assignee: TaskTargetSchema.optional(),
   /**

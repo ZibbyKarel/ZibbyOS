@@ -11,6 +11,8 @@ import { DownloadToolsService } from "../downloads/download-tools.service";
 import type { KbAuthedRequest } from "../kb/kb-mcp-auth.guard";
 import { KbMcpAuthGuard } from "../kb/kb-mcp-auth.guard";
 import { RUN_MCP_SERVER_ID } from "../mcp/mcp.storage.service";
+import { registerTicketTools } from "../roadmap/ticket-mcp-tools";
+import { TicketToolsService } from "../roadmap/ticket-tools.service";
 import { SkipInstanceAuth } from "../instance-auth/instance-token.guard";
 import {
   type DirectorRunRef,
@@ -114,6 +116,15 @@ export class RunMcpController {
     }
   }
 
+  /** The ticket tools; null when `RoadmapModule` is not mounted. Lazy like {@link downloadTools}. */
+  private ticketTools(): TicketToolsService | null {
+    try {
+      return this.moduleRef.get(TicketToolsService, { strict: false });
+    } catch {
+      return null;
+    }
+  }
+
   /** The goal director's tool handlers (GoalEngineModule); null when it is not mounted. */
   private directorTools(): DirectorToolsPort | null {
     try {
@@ -205,6 +216,9 @@ export class RunMcpController {
     // Proposing only parks an approval, so no gate rule is involved; a verified run id is required.
     const downloads = this.downloadTools();
     if (runId && downloads) registerDownloadTools(server, downloads, { requestedBy: runId });
+    // Filing only creates a `triage` ticket, which nothing starts; the project comes from the run.
+    const tickets = this.ticketTools();
+    if (runId && tickets) registerTicketTools(server, tickets, runId);
     this.registerDirectorTools(server, runId);
     return server;
   }

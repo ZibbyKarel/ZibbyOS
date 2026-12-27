@@ -15,6 +15,7 @@ import { RoadmapTickService } from "./roadmap-tick.service";
 import { ROADMAP_DIR, RoadmapStore } from "./roadmap.store";
 import { ROUTING_PROPOSALS_DIR, RoutingProposalStore } from "./routing-proposal.store";
 import { RoutingProposalService } from "./routing-proposal.service";
+import { TicketToolsService } from "./ticket-tools.service";
 
 /** Default roadmap dir, anchored to `<data>/roadmap`. */
 export function resolveRoadmapDir(): string {
@@ -106,6 +107,8 @@ export function resolveRoutingProposalsDir(): string {
     // `@Global()` already, so no new import above is needed for it.
     RoadmapTickService,
     RoadmapBoardService,
+    // Reached by `RunMcpController` through `ModuleRef`, so it needs no export.
+    TicketToolsService,
   ],
   // RoadmapStore is exported so attachment-set-refs.module.ts can provide
   // RoadmapAttachmentRefProvider (which depends on it) without RoadmapModule

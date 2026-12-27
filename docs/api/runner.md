@@ -811,6 +811,11 @@ per-boot and in memory.
 `zibby-run` also offers `search_downloads`, `propose_downloads` and `list_downloads` to every run with a verified
 run id (`docs/api/downloads.md`); proposing only parks an approval.
 
+`zibby-run` offers `propose_ticket` to every run with a verified run id: it files work found
+outside the task as a `triage` ticket in the run's own project and starts nothing
+(`docs/api/roadmap.md`, Tickets filed by agents). The operating contract tells every run to use it
+instead of doing or only mentioning such work.
+
 `zibby-run` also hosts the goal director's tools (`goal_get` … `finish_turn`, see
 `docs/api/goals.md` — Director tools). They appear only for a run whose `X-Zibby-Run-Id` the
 goal engine's `GoalDirectorRunRegistry` knows. `AgentRunnerService.startDirector(prompt, project,

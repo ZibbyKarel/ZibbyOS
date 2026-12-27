@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CreateRoadmapItemSchema,
   ROADMAP_ITEM_ID_REGEX,
   RoadmapConfigPatchSchema,
   RoadmapConfigSchema,
@@ -110,6 +111,33 @@ describe("RoadmapItemSchema", () => {
       assignee: { kind: "workflow" as const, id: "delivery", name: "Delivery" },
     };
     expect(RoadmapItemSchema.parse(closed)).toMatchObject(closed);
+  });
+});
+
+describe("agent-filed tickets", () => {
+  const discoveredFrom = { runId: "delivery_1", taskId: "task-1", itemId: "item-1" };
+
+  it("parses a triage item and where it came from", () => {
+    const parsed = RoadmapItemSchema.parse({
+      id: "roadmap_1",
+      projectId: "proj",
+      level: "task",
+      name: "Broken link",
+      source: { kind: "manual" },
+      lifecycle: "triage",
+      discoveredFrom,
+      createdAt: "2026-07-28T00:00:00.000Z",
+      updatedAt: "2026-07-28T00:00:00.000Z",
+    });
+    expect(parsed).toMatchObject({ lifecycle: "triage", discoveredFrom });
+  });
+
+  it("neither create nor PATCH accepts discoveredFrom or a lifecycle", () => {
+    const smuggled = { name: "x", discoveredFrom, lifecycle: "todo" };
+    expect(UpdateRoadmapItemSchema.parse(smuggled)).toEqual({ name: "x" });
+    const created = CreateRoadmapItemSchema.parse({ level: "task", ...smuggled });
+    expect(created).not.toHaveProperty("discoveredFrom");
+    expect(created).not.toHaveProperty("lifecycle");
   });
 });
 

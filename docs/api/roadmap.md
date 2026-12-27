@@ -81,9 +81,10 @@ dependsOnFromSource: string[]    // the subset the source owns; re-sync (125b) m
 overrideBlocked?    // Tier-3 "pustit i tak"
 origin?             // "zibby-decomposed" -> the "navrhla ZIBBY" badge (125g); cleared on any operator edit
 output?             // 125e: the gate's terminal output choice for this item's task; absent = { type: "pr" }
-lifecycle           // "todo" | "external" | "enqueued" | "running" | "awaiting-merge" | "done" | "failed" | "archived"
+lifecycle           // "triage" | "todo" | "external" | "enqueued" | "running" | "awaiting-merge" | "done" | "failed" | "archived"
 resolution?         // "wont-do" | "duplicate": why an `archived` item was closed; absent on an old synced copy
 duplicateOf?        // the item (same project) a "duplicate" points to
+discoveredFrom?     // { runId, taskId, itemId? }: the run that filed this ticket; server-set, no API body accepts it
 assignee?           // TaskTarget: who should do it; operator-owned, `null` in a PATCH clears it
 linkedPr?           // sync-owned: an open PR naming this item's key ({ number, url, title }); set/cleared by the sync while the item is sync-owned; gate-owned lifecycles keep it untouched
 sourceStatus?       // sync-owned: { name, done } — the source's own status ("In Progress", "open"); done = Jira status category
@@ -124,7 +125,7 @@ There is no `blocked` field on the schema. `roadmap-readiness.ts` exports:
 - `readiness(item, get)` — maps an item to one of five states, in this
   order: `done` (lifecycle `done`) → `archived` (lifecycle `archived`) →
   `blocked` (derived) → `in-progress` (`enqueued`/`running`/`awaiting-merge`)
-  → `ready` (everything else, including `failed` — a failed item is exactly
+  → `ready` (everything else, including `triage` and `failed` — a failed item is exactly
   what the operator can act on right now via Restart/Resume, and it still
   never unblocks a dependent).
   `archived` is not a board column at all; the future board filters it out.
@@ -479,6 +480,23 @@ reasoned version):
    context file is attached (see [Ticket context](#ticket-context)); it issues no
    directive of its own, so a spoofed copy has nothing useful to imitate.
 
+**Tickets filed by agents** (`discoveredFrom`, see [below](#tickets-filed-by-agents)) are
+untrusted too, although their source is `manual`, and stay so after they are accepted:
+accepting a ticket is not authoring it. Where their text goes:
+
+- **Task and decomposition text:** name and description inside one data envelope labelled
+  "Ticket filed by an agent".
+- **The footer** (siblings, epic), the headings of `ticket-context.md` and the activity log:
+  the ticket's id instead of its name.
+- **Routing** (`buildRoadmapRoutingText`): the bare name and description, like imported
+  issues. The router and the classifier remove every envelope (`stripEnvelopes`), so an
+  enclosed ticket would route on nothing. A release takes from their answer only a department or a
+  unit of the catalogue, plus the reason and matched terms (kept as the trace; the terms also
+  choose which index notes ground the run). Tool grants and paths from the answer are not used,
+  and it is all read only after the ticket was accepted and played.
+- **`active-work.md`** and the goal facts: the name inside their own data envelope.
+- **PR title, approval card, run detail:** the name as shown text, for people.
+
 ### Tier-3 override — "pustit i tak"
 
 `override(projectId, itemId, overrideBlocked)` sets the flag
@@ -488,6 +506,39 @@ attempts an immediate drain, so an item blocked ONLY by this dependency
 releases right away instead of waiting for the next unrelated drain trigger.
 Setting the flag on a `todo` item does **not** play it — play stays the
 operator's separate click.
+
+### Tickets filed by agents
+
+A run that finds work outside its task files it with the MCP tool
+`mcp__zibby-run__propose_ticket({ name, description })` (`ticket-tools.service.ts`). The
+ticket gets level `task`, source `manual` and lifecycle **`triage`**. Nothing starts a
+`triage` item: play, bulk play, restart, resume, `autoImplement` and Play on its epic all
+leave it alone, and it blocks its dependents. The operator decides:
+
+- **accept** (`POST …/accept`, `RoadmapGateService.accept`): `triage` → `todo`, 409 from any
+  other lifecycle. It starts nothing itself, but from then on it is an ordinary `todo` item,
+  so with `autoImplement` on the next tick picks it up.
+- **close** (won't do / duplicate): rejects it.
+
+There is no tool to accept, play, move or edit a ticket.
+
+**Input.** `name` 3 to 200 characters, stored as one line; `description` 1 to 8000. Any other
+key is an error, so an agent cannot name a project, assignee, lifecycle or dependency. Both
+texts pass `sanitizeInbound`.
+
+**Project.** Taken from the task of the calling run (the run id the MCP guard verified),
+never from the input. A sub-run uses its root run's task. Refused: an unknown run, a run
+without a task (a goal director or planner, the chat), a task without a project, and a run
+inside a loop (it carries the loop's task and could file on every iteration).
+
+**Duplicates.** The same name in the project, ignoring case, width, spacing and punctuation,
+returns the existing ticket's id and lifecycle and files nothing. Closed (rejected) tickets
+count, `done` ones do not: a bug can come back. Names are compared, not meaning.
+
+**Limits.** 5 tickets per task, counting every ticket it ever filed whatever became of it, and
+50 in `triage` per project.
+
+Each new ticket adds an activity entry `roadmap-item-outcome` with `status: "triage"`.
 
 ### Closing a ticket
 
@@ -861,6 +912,7 @@ last `runs[].taskId`.
 
 | #   | Condition                                                                                       | Column         | `needsYou` |
 | --- | ----------------------------------------------------------------------------------------------- | -------------- | ---------- |
+| 1   | `triage`                                                                                        | needs-you      | triage     |
 | 2   | `archived` without `resolution`                                                                 | not shown      |            |
 | 3   | `done`, or `archived` with `resolution`                                                         | done           |            |
 | 5   | `failed`                                                                                        | needs-you      | failed     |
@@ -872,8 +924,7 @@ last `runs[].taskId`.
 | 11  | `running`, `external`                                                                           | in-progress    |            |
 | 12  | `todo`, `enqueued`                                                                              | todo           |            |
 
-Rows 1 (`triage`) and 4 (a requested won't-do / duplicate) are reserved for agent-filed
-tickets and not implemented yet.
+Row 4 (a requested won't-do / duplicate) is not implemented yet.
 
 **Phase role** (`phase-role.ts`): a phase counts only with `qualify: true` (a gate that can
 reject work). It is `testing` when one of its skills is `test-automator`, `qa-expert`,
@@ -936,8 +987,10 @@ on the resolved file path.
   is included deliberately: without it, a `delete` interleaving with an in-flight
   `update` lets the update's atomic rename land _after_ the unlink and resurrect
   the item.
-- `roadmap-gate:<projectId>` covers drain, `releaseRouted`, close and reopen. It
-  is not reentrant, so close drains only after releasing it.
+- `roadmap-gate:<projectId>` covers drain, `releaseRouted`, accept, close and reopen.
+  Close drains only after releasing it.
+- `roadmap-triage:<projectId>` covers `propose_ticket`: duplicate check, both limits and the
+  write, so parallel calls cannot file twice or pass a limit.
 
 ## Attachment sweep
 
@@ -991,6 +1044,8 @@ duplicateOf }` (a malformed body is 400). 404 / 409 / 422, see "Closing a
   ticket".
 - `POST /projects/:projectId/roadmap/items/:itemId/reopen` — `archived` back to
   `todo`. 404 / 409.
+- `POST /projects/:projectId/roadmap/items/:itemId/accept` — `triage` to `todo`.
+  404 / 409, see "Tickets filed by agents".
 - `GET /roadmap/board` — see "Cross-project board".
 - `POST /projects/:projectId/roadmap/play` (125e) — bulk play ("zařadit
   vše"); body `{ itemIds: string[] }` → the items actually moved to

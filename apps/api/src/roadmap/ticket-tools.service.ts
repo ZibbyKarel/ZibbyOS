@@ -1,0 +1,173 @@
+import { Injectable } from "@nestjs/common";
+import type { RoadmapItem, ScheduledTask, WorkflowRun } from "@zibby/contracts";
+import { z } from "zod";
+import { ActivityLogService } from "../activity/activity-log.service";
+import { AgentRunnerService } from "../agents/agent-runner.service";
+import { matchesAgentRunId } from "../kb/kb-scope.service";
+import { collisionResistantId, withPathLock } from "../shared/file-storage";
+import { sanitizeInbound } from "../shared/text/untrusted-envelope";
+import { ScheduledTasksStorageService } from "../tasks/scheduled-tasks.storage.service";
+import { WorkflowRunnerService } from "../workflows/workflow-runner.service";
+import { RoadmapStore } from "./roadmap.store";
+
+const NAME_MIN = 3;
+const NAME_MAX = 200;
+const DESCRIPTION_MAX = 8000;
+/** Every ticket a task ever filed counts, so a decided one does not free a slot. */
+const MAX_PER_TASK = 5;
+const MAX_IN_TRIAGE = 50;
+/** Sub-runs nest; a longer chain is a loop or a bug. */
+const MAX_PARENTS = 10;
+
+export const ProposeTicketSchema = z
+  .object({
+    name: z.string().trim().min(NAME_MIN).max(NAME_MAX),
+    description: z.string().trim().min(1).max(DESCRIPTION_MAX),
+  })
+  .strict();
+
+export interface TicketToolResult {
+  text: string;
+  isError?: boolean;
+}
+
+/** The run behind a call, resolved from its verified run id and nothing the agent sent. */
+interface RunContext {
+  runId: string;
+  task: ScheduledTask;
+  projectId: string;
+}
+
+const fail = (text: string): TicketToolResult => ({ text, isError: true });
+
+const invalid = (error: z.ZodError): TicketToolResult =>
+  fail(
+    `Invalid input: ${error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ")}`,
+  );
+
+/** Two names that differ only in case, spacing, width or punctuation are the same ticket. */
+function normalizedName(name: string): string {
+  return name
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+/**
+ * The ticket tools of the `zibby-run` MCP server. An agent can only file a proposal: it
+ * lands in `triage`, where nothing starts it, until someone else accepts it
+ * (`RoadmapGateService.accept`). Everything it sends is untrusted text.
+ */
+@Injectable()
+export class TicketToolsService {
+  constructor(
+    private readonly roadmap: RoadmapStore,
+    private readonly workflowRuns: WorkflowRunnerService,
+    private readonly agentRuns: AgentRunnerService,
+    private readonly tasks: ScheduledTasksStorageService,
+    private readonly activity: ActivityLogService,
+  ) {}
+
+  async propose(runId: string, input: unknown): Promise<TicketToolResult> {
+    const parsed = ProposeTicketSchema.safeParse(input);
+    if (!parsed.success) return invalid(parsed.error);
+    const name = sanitizeInbound(parsed.data.name, NAME_MAX)
+      .replace(/[\s\p{Cf}]+/gu, " ")
+      .trim();
+    const description = sanitizeInbound(parsed.data.description, DESCRIPTION_MAX);
+    const key = normalizedName(name);
+    if (name.length < NAME_MIN || !key || !description) {
+      return fail("Invalid input: the name and the description need readable text.");
+    }
+
+    const context = await this.runContext(runId);
+    if (typeof context === "string") return fail(`No ticket was filed: ${context}`);
+    const { projectId, task } = context;
+
+    // One at a time per project: the duplicate check and both limits read before they write.
+    return withPathLock(`roadmap-triage:${projectId}`, async () => {
+      const items = await this.roadmap.list(projectId);
+      const same = items.find((i) => i.lifecycle !== "done" && normalizedName(i.name) === key);
+      if (same) {
+        // Id and lifecycle only: the stored text may be someone else's.
+        return { text: `This ticket already exists: ${same.id} (${same.lifecycle}).` };
+      }
+      if (items.filter((i) => i.discoveredFrom?.taskId === task.id).length >= MAX_PER_TASK) {
+        return fail(`No ticket was filed: this task already filed ${MAX_PER_TASK} tickets.`);
+      }
+      if (items.filter((i) => i.lifecycle === "triage").length >= MAX_IN_TRIAGE) {
+        return fail(
+          `No ticket was filed: ${MAX_IN_TRIAGE} tickets of this project already wait in triage.`,
+        );
+      }
+      const now = new Date().toISOString();
+      const item: RoadmapItem = {
+        id: collisionResistantId("roadmap"),
+        projectId,
+        level: "task",
+        name,
+        description,
+        source: { kind: "manual" },
+        attachments: [],
+        dependsOn: [],
+        dependsOnFromSource: [],
+        lifecycle: "triage",
+        discoveredFrom: {
+          runId: context.runId,
+          taskId: task.id,
+          ...(task.roadmapItemId ? { itemId: task.roadmapItemId } : {}),
+        },
+        runs: [],
+        syncNotes: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      await this.roadmap.put(item);
+      void this.activity.record({
+        kind: "roadmap-item-outcome",
+        // The id, not the name: the activity log is read by other agents.
+        summary: `An agent filed a ticket for triage: ${item.id}`,
+        refs: { projectId, itemId: item.id, taskId: task.id, status: "triage" },
+      });
+      return { text: `Filed as ${item.id}. It waits in triage; do not work on it.` };
+    });
+  }
+
+  /** The task and project of a run, or the reason there is none. */
+  private async runContext(runId: string): Promise<RunContext | string> {
+    const run = this.workflowRun(runId);
+    let recordId = runId;
+    let taskId: string | undefined;
+    if (run) {
+      let root: WorkflowRun | null = run;
+      for (let i = 0; root?.parentRunId && i < MAX_PARENTS; i += 1) {
+        root = this.workflowRun(root.parentRunId);
+      }
+      if (!root || root.parentRunId) return "the run this sub-run belongs to was not found.";
+      taskId = root.taskId;
+    } else {
+      const agentRun = (await this.agentRuns.listAll()).find((r) =>
+        matchesAgentRunId(r.runId, runId),
+      );
+      if (!agentRun) return "this run is not known.";
+      recordId = agentRun.runId;
+      taskId = agentRun.taskId;
+    }
+    if (!taskId) return "this run has no task.";
+    const task = await this.tasks.get(taskId).catch(() => null);
+    if (!task) return "the task of this run was not found.";
+    // A loop's child carries the loop's task; repeated iterations would file again and again.
+    if (task.target?.kind === "loop") return "a loop's run cannot file tickets.";
+    if (!task.projectId) return "the task of this run has no project.";
+    return { runId: recordId, task, projectId: task.projectId };
+  }
+
+  private workflowRun(runId: string): WorkflowRun | null {
+    try {
+      return this.workflowRuns.get(runId);
+    } catch {
+      return null;
+    }
+  }
+}

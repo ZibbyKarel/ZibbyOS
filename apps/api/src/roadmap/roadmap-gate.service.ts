@@ -29,7 +29,7 @@ import { TaskRunsService } from "../tasks/task-runs.service";
 import { TaskSchedulerService } from "../tasks/task-scheduler.service";
 import { writeRoadmapBackRef } from "./roadmap-back-ref";
 import { RoadmapDecompositionService } from "./roadmap-decomposition.service";
-import { buildRoadmapRoutingText, buildRoadmapTaskText } from "./roadmap-task-text";
+import { bareName, buildRoadmapRoutingText, buildRoadmapTaskText } from "./roadmap-task-text";
 import { InvalidDuplicateError, RoadmapItemLifecycleError } from "./roadmap.errors";
 import { RoadmapStore } from "./roadmap.store";
 import { RoutingProposalStore } from "./routing-proposal.store";
@@ -197,6 +197,9 @@ export class RoadmapGateService {
     if (epic.resolution) {
       throw new RoadmapItemLifecycleError(projectId, epic.id, "is closed — reopen it first");
     }
+    if (epic.lifecycle === "triage") {
+      throw new RoadmapItemLifecycleError(projectId, epic.id, "waits in triage — accept it first");
+    }
     const items = await this.roadmap.list(projectId);
     const children = items.filter((i) => i.parentId === epic.id);
     if (children.length > 0) {
@@ -351,8 +354,24 @@ export class RoadmapGateService {
   }
 
   // ---------------------------------------------------------------------
-  // Close / reopen
+  // Accept / close / reopen
   // ---------------------------------------------------------------------
+
+  /** Accept a ticket an agent filed: `triage` → `todo`. Starts nothing, so it does not drain. */
+  async accept(projectId: string, itemId: string): Promise<RoadmapItem> {
+    return withPathLock(`roadmap-gate:${projectId}`, () =>
+      this.roadmap.update(projectId, itemId, (current) => {
+        if (current.lifecycle !== "triage") {
+          throw new RoadmapItemLifecycleError(
+            projectId,
+            itemId,
+            `can only be accepted from "triage" (currently "${current.lifecycle}")`,
+          );
+        }
+        return { ...current, lifecycle: "todo", updatedAt: new Date().toISOString() };
+      }),
+    );
+  }
 
   /**
    * Close an item without doing it: `archived` + a resolution. Checked and
@@ -472,10 +491,11 @@ export class RoadmapGateService {
 
     for (const epic of own) {
       if (epic.level !== "epic") continue;
-      // `archived`: gone from the source. `external`/`done`: someone (or the
+      // `triage`: nobody accepted it. `archived`: gone from the source. `external`/`done`: someone (or the
       // source itself) is already on it — the same not-safe-to-start guard a
       // task gets, extended to epics (Important #2 review finding).
       if (
+        epic.lifecycle === "triage" ||
         epic.lifecycle === "archived" ||
         epic.lifecycle === "external" ||
         epic.lifecycle === "done"
@@ -838,7 +858,7 @@ export class RoadmapGateService {
     }));
     void this.activity.record({
       kind: "roadmap-item-dispatched",
-      summary: `Roadmap item dispatched: ${item.name}`,
+      summary: `Roadmap item dispatched: ${bareName(item)}`,
       refs: { projectId: item.projectId, itemId: item.id, taskId: result.task.id },
     });
   }
@@ -911,7 +931,7 @@ export class RoadmapGateService {
       });
     }
     return {
-      item: item.name,
+      item: bareName(item),
       startedAt: run.startedAt,
       outcome: run.outcome,
       ...(run.prUrl ? { prUrl: run.prUrl } : {}),
@@ -1216,7 +1236,7 @@ export class RoadmapGateService {
     }));
     void this.activity.record({
       kind: "roadmap-item-outcome",
-      summary: `Roadmap item done: ${updated.name}`,
+      summary: `Roadmap item done: ${bareName(updated)}`,
       refs: { projectId, itemId, status: "done", taskId: run.taskId },
     });
   }

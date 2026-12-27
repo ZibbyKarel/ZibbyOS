@@ -216,6 +216,13 @@ export class RoadmapController {
           gateExtra(projectId),
         ),
 
+      acceptRoadmapItem: ({ params: { projectId, itemId } }) =>
+        errors.or404(
+          itemId,
+          () => this.roadmapGate.accept(projectId, itemId),
+          gateExtra(projectId),
+        ),
+
       playRoadmapItems: async ({ params: { projectId }, body }) => ({
         status: 200,
         body: await this.roadmapGate.playBulk(projectId, body.itemIds),

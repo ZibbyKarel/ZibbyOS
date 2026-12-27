@@ -96,6 +96,7 @@ describe("zibbyStatus / differsFromSource", () => {
     const status = (lifecycle: InboxRoadmapItem["lifecycle"]) => zibbyStatus({ lifecycle });
     expect(status("todo")).toBe("new");
     expect(status("failed")).toBe("waiting");
+    expect(status("triage")).toBe("waiting");
     expect(status("awaiting-merge")).toBe("waiting");
     expect(status("enqueued")).toBe("running");
     expect(status("running")).toBe("running");
