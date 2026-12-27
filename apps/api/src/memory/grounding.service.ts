@@ -33,6 +33,10 @@ const MOC_LIMIT = 2;
 const EXPANSION_LIMIT = 2;
 /** Body budget (chars) of one model-written note inside its envelope. */
 const DATA_NOTE_BUDGET = 1_500;
+/** Distilled notes mix every run of a day; only the project note's newest links are read. */
+const DISTILLED_PREFIX = "distilled-";
+const DISTILLED_DAYS = 3;
+const SECTION_LIMIT = 2;
 
 /** Inputs for composing a run's grounding block. */
 export interface GroundingInput {
@@ -143,6 +147,32 @@ export function selectIndexes(terms: string[], entries: IndexEntry[]): IndexEntr
 }
 
 /**
+ * The at most two `## ` sections that share most words with the task and name `projectId`
+ * (fail closed: distilled notes mix projects and carry no owner, so an unnamed section
+ * never passes). Text before the first heading is dropped; ties keep the given order.
+ * Pure — exported for tests.
+ */
+export function relevantSections(bodies: string[], terms: string[], projectId: string): string {
+  const all = [...new Set(terms.map((t) => t.toLowerCase()))];
+  const long = all.filter((t) => t.length >= 5);
+  const used = long.length > 0 ? long : all;
+  if (used.length === 0) return "";
+  const need = Math.min(2, used.length);
+  return bodies
+    .flatMap((body) => body.split(/^## /m).slice(1))
+    .filter((section) => mentionsProject(section, projectId))
+    .map((section) => {
+      const words = new Set(tokenize(section));
+      return { section, score: used.filter((t) => words.has(t)).length };
+    })
+    .filter((s) => s.score >= need)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, SECTION_LIMIT)
+    .map((s) => `## ${s.section.trim()}`)
+    .join("\n\n");
+}
+
+/**
  * 1-hop wikilink expansion (F4b, index-first — no vectors): from the notes
  * already grounded (`mocs` — the shelf + term-matched MOCs actually loaded),
  * union every note they link to, keep only ids present in `visible` (M7 project
@@ -162,7 +192,7 @@ export function selectLinkedNotes(
   const visibleById = new Map(visible.map((e) => [e.id, e]));
   const linked = new Set(mocs.flatMap((m) => m.links));
   return [...linked]
-    .filter((id) => !alreadySeen.has(id) && visibleById.has(id))
+    .filter((id) => !alreadySeen.has(id) && visibleById.has(id) && !id.startsWith(DISTILLED_PREFIX))
     .map((id) => {
       const entry = visibleById.get(id);
       // Non-null: filtered above by `visibleById.has(id)`.
@@ -255,6 +285,8 @@ export class GroundingService {
       // been domain-gated either — a project's learned rules follow the same rule
       // as the project note itself. A deliberate choice, not an oversight.
       if (input.projectId) await add(reviewRulesIdFor(input.projectId));
+      // Before the shelf and the MOCs: its links are followed, and it outranks them.
+      const projectNote = input.projectId ? await add(input.projectId) : null;
       const mocs: Note[] = [];
       const shelf = input.department ? await add(departmentShelfId(input.department)) : null;
       if (shelf) mocs.push(shelf);
@@ -271,11 +303,15 @@ export class GroundingService {
       // term-matching, so a run can never ground on another project's notes.
       // F8: then domain isolation — a work run never sees a personal note.
       // Anything but a MOC must also name the run's project (fail closed).
+      const visible = (list: IndexEntry[]): IndexEntry[] =>
+        withoutGoalPlans(visibleInDomain(visibleToProject(list, input.projectId), input.domain));
       const candidates = (list: IndexEntry[]): IndexEntry[] =>
-        withoutGoalPlans(
-          visibleInDomain(visibleToProject(list, input.projectId), input.domain),
-        ).filter((e) => isMocId(e.id) || namesProject(e, input.projectId));
-      for (const entry of selectIndexes(terms, candidates(entries.direct))) {
+        list.filter((e) => isMocId(e.id) || namesProject(e, input.projectId));
+      const direct = candidates(visible(entries.direct)).filter(
+        (e) => !e.id.startsWith(DISTILLED_PREFIX),
+      );
+      const reachable = visible(entries.all);
+      for (const entry of selectIndexes(terms, direct)) {
         if (!isMocId(entry.id)) {
           await addData(entry.id);
           continue;
@@ -283,13 +319,33 @@ export class GroundingService {
         const moc = await add(entry.id);
         if (moc) mocs.push(moc);
       }
-      // F4b: 1-hop wikilink expansion over the notes just grounded, before the
-      // project note (index-first — no vectors, reuses the same scan cache).
-      for (const id of selectLinkedNotes(terms, mocs, candidates(entries.all), seen)) {
+      // F4b: 1-hop wikilink expansion over the notes just grounded and the project
+      // note (index-first — no vectors, reuses the same scan cache).
+      const linkedFrom = projectNote ? [...mocs, projectNote] : mocs;
+      for (const id of selectLinkedNotes(terms, linkedFrom, candidates(reachable), seen)) {
         if (isMocId(id)) await add(id);
         else await addData(id);
       }
-      if (input.projectId) await add(input.projectId);
+      // Distilled notes are reached from the run's own project note and nowhere else.
+      if (input.projectId && projectNote) {
+        const days = [...new Set(projectNote.links)]
+          .filter((id) => id.startsWith(DISTILLED_PREFIX) && reachable.some((e) => e.id === id))
+          .sort()
+          .reverse()
+          .slice(0, DISTILLED_DAYS);
+        const bodies: string[] = [];
+        for (const id of days) {
+          const note = await this.vault.note(id).catch(() => null);
+          if (note?.body) bodies.push(note.body);
+        }
+        const text = relevantSections(bodies, terms, input.projectId);
+        if (text) {
+          pushWhole({
+            title: "Earlier notes on this project",
+            body: dataEnvelope({ label: "distilled memory", text, maxChars: DATA_NOTE_BUDGET }),
+          });
+        }
+      }
       const kbList = await this.kbListSection(input.domain);
       if (kbList) pushWhole(kbList);
       // Last, and only when it fits whole: a tail-truncated KB section would cut its

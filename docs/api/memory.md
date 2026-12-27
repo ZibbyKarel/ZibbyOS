@@ -206,11 +206,13 @@ Called at the start of every run (fail-open — a vault outage never blocks a ru
    (Review packs under `wiki/review-packs/` (legacy `knowledge/review-packs/`) are separate, hand-curated notes. They
    are left out of `index()`/`search()` and reach a run only through a `reviewPacks`
    workflow phase; see `docs/api/workflows.md`.)
-4. Loads the owning department's knowledge shelf (F4a) when the agent's `departments` (first entry) or the workflow's `department` is
+4. When the run carries a `projectId`, loads that project's own note, ahead of the shelf
+   and the MOCs; its `[[links]]` take part in the expansion below
+5. Loads the owning department's knowledge shelf (F4a) when the agent's `departments` (first entry) or the workflow's `department` is
    set, plus the Personal shelf for a `domain: "personal"` run (F8)
-5. Loads up to `MOC_LIMIT` term-matched indexes, narrowed first by M7 project
+6. Loads up to `MOC_LIMIT` term-matched indexes, narrowed first by M7 project
    isolation and F8 domain isolation, then up to `EXPANSION_LIMIT` notes reached
-   by 1-hop wikilink expansion from what is already grounded (F4b). Goal plan notes
+   by 1-hop wikilink expansion from what is already grounded, the project note included (F4b). Goal plan notes
    (`goal-<goalId>-<instance>-plan`, model output shaped by untrusted facts) are never
    candidates (`withoutGoalPlans`, Law 4; see `docs/api/goals.md`)
    Topic pages (and every other note that is not a MOC) are model-written, so each
@@ -219,7 +221,11 @@ Called at the start of every run (fail-open — a vault outage never blocks a ru
    run only when it explicitly names the run's project, by its `project:` owner or, when
    unowned, by the project id as a whole word in its title. Unmarked and
    `domain: personal` pages never reach a work run; a run without a project gets MOCs only.
-6. When the run carries a `projectId`, loads that project's own note
+   `distilled-*` notes are never term-matched or expanded. They are reached only from the
+   run's own project note: of its newest `DISTILLED_DAYS` (3) linked days, the at most two
+   `## ` sections that share most words (5+ characters, at least two) with the task **and**
+   name the project's id as a whole word become one enveloped section titled "Earlier notes on this project". The limit is by words and project ids: a section that does not name the
+   project is left out, and one that names it may also mention another project.
 7. Team knowledge base (work runs only): when the project's team has a
    `knowledgeBase`, its `team-context.md` and `wiki/INDEX.md` (each capped at 1500
    chars, enveloped — Law 4, read in place, symlinks/escapes refused; template-only

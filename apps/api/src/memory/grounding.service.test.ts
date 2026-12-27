@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   GroundingService,
   SELF_KNOWLEDGE_ID,
+  relevantSections,
   scoreEntry,
   selectIndexes,
   selectLinkedNotes,
@@ -13,6 +14,7 @@ import {
   visibleToProject,
 } from "./grounding.service";
 import { reviewRulesIdFor } from "./review-rules-note";
+import { tokenize } from "../tasks/keyword-scorer";
 import { VaultService, ownerProjectOf } from "./vault.service";
 
 /** Build a service over a fresh temp vault seeded by `seed`. */
@@ -717,6 +719,177 @@ describe("GroundingService — topic pages (fail closed)", () => {
     const block = await made.grounding.compose({ task: "fix dns", projectId: "acme" });
     expect(block).not.toContain("TOPIC-OWN");
     expect(markers(block)).toBe(0);
+  });
+});
+
+describe("relevantSections", () => {
+  const terms = ["rollback", "release"];
+  const section = (title: string, text: string) => `## ${title}\n\n${text}\n`;
+
+  it("keeps a matching section of the run's project and drops the intro and the rest", () => {
+    const body = `rollback release acme intro\n${section("Deploy acme", "rollback the release")}${section("Faktury acme", "invoices")}`;
+    const out = relevantSections([body], terms, "acme");
+    expect(out).toContain("Deploy acme");
+    expect(out).not.toContain("Faktury");
+    expect(out).not.toContain("intro");
+  });
+
+  it("requires the section to name the project as a whole word, however well it matches", () => {
+    const body = [
+      section("Unmarked", "rollback release"),
+      section("Foreign", "beta rollback release"),
+      section("Lookalike", "acme-web rollback release"),
+      section("Shared", "beta and acme rollback release"),
+    ].join("");
+    const out = relevantSections([body], terms, "acme");
+    expect(out).toContain("Shared");
+    expect(out).not.toMatch(/Unmarked|Foreign|Lookalike/);
+  });
+
+  it("takes only the two sections with the most distinct hits", () => {
+    const task = tokenize(
+      "we should change the billing export before the next release so that the operator " +
+        "can change the currency and should check the totals before anything goes out to " +
+        "the customers who should never see a change that was not reviewed before by us " +
+        "and the ledger reconciliation must keep working for every monthly statement run",
+    );
+    const filler = Array.from({ length: 8 }, (_, i) =>
+      section(`Filler${i} acme`, "change should before change should before"),
+    );
+    const body = [
+      ...filler.slice(0, 4),
+      section("BestOne acme", "billing export currency totals ledger should change before"),
+      ...filler.slice(4),
+      section("SecondOne acme", "reconciliation statement monthly should change before"),
+    ].join("");
+    const out = relevantSections([body], task, "acme");
+    expect(out.match(/^## /gm)).toHaveLength(2);
+    expect(out).toContain("BestOne");
+    expect(out).toContain("SecondOne");
+  });
+
+  it("needs two shared words, or one for a single-term task", () => {
+    const body = section("Deploy acme", "rollback");
+    expect(relevantSections([body], terms, "acme")).toBe("");
+    expect(relevantSections([body], ["rollback"], "acme")).toContain("Deploy");
+    expect(relevantSections([body], [], "acme")).toBe("");
+  });
+});
+
+describe("GroundingService — the project note's links", () => {
+  let dir: string | null = null;
+  afterEach(async () => {
+    if (dir) await fs.rm(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  const day = (vault: VaultService, n: number, body: string) =>
+    vault.createNote({
+      id: `distilled-2026-12-${n}`,
+      tier: "knowledge",
+      title: `Destilace paměti — 2026-12-${n}`,
+      body,
+    });
+  const project = (vault: VaultService, body: string) =>
+    vault.createNote({
+      id: "acme",
+      tier: "knowledge",
+      title: "ACME Project",
+      body,
+      frontmatter: { type: "project", id: "acme" },
+    });
+  const run = { task: "rollback the release", projectId: "acme" };
+
+  it("grounds the matching section of a linked distilled note inside an envelope", async () => {
+    const made = await makeVault(async (vault) => {
+      await project(vault, "[[distilled-2026-12-20]]");
+      await day(vault, 20, "## Nasazení acme\n\nrollback then release\n\n## Faktury\n\nINVOICE");
+    });
+    dir = made.dir;
+    const block = await made.grounding.compose(run);
+    expect(block).toContain("### Earlier notes on this project");
+    const [, inside] = block.split(/<<<zibby-data-[0-9a-f]+>>>/);
+    expect(inside).toContain("rollback then release");
+    expect(block).not.toContain("INVOICE");
+  });
+
+  it("reads the newest three linked days", async () => {
+    const made = await makeVault(async (vault) => {
+      const days = [11, 12, 13, 14, 15];
+      await project(vault, days.map((n) => `[[distilled-2026-12-${n}]]`).join(" "));
+      // Only the oldest two match, so reading them would show.
+      for (const n of days) {
+        await day(vault, n, n < 13 ? "## acme\n\nOLD rollback release" : "## acme\n\nother");
+      }
+    });
+    dir = made.dir;
+    expect(await made.grounding.compose(run)).not.toContain("OLD");
+  });
+
+  it("never reaches a distilled note from a shelf, a MOC or its title", async () => {
+    const made = await makeVault(async (vault) => {
+      await day(vault, 20, "## acme\n\nDISTILLED rollback release");
+      await vault.createNote({
+        id: "release-moc",
+        tier: "knowledge",
+        title: "Release",
+        body: "[[distilled-2026-12-20]]",
+      });
+      await vault.createNote({
+        id: "department-dev-moc",
+        tier: "knowledge",
+        title: "Dev shelf",
+        body: "[[distilled-2026-12-20]]",
+      });
+      await project(vault, "no links");
+    });
+    dir = made.dir;
+    const block = await made.grounding.compose({
+      ...run,
+      task: "destilace 2026 rollback release",
+      department: "dev",
+    });
+    expect(block).not.toContain("DISTILLED");
+  });
+
+  it("follows the project note's link to its own topic, never to another project's note", async () => {
+    const made = await makeVault(async (vault) => {
+      await project(vault, "[[rollback]] [[release]]");
+      await vault.createNote({
+        id: "rollback",
+        tier: "knowledge",
+        title: "Rollback",
+        body: "OWN-TOPIC",
+        frontmatter: { project: "acme" },
+      });
+      await vault.createNote({
+        id: "release",
+        tier: "memory",
+        title: "Release",
+        body: "FOREIGN-NOTE",
+        frontmatter: { project: "beta" },
+      });
+    });
+    dir = made.dir;
+    const block = await made.grounding.compose(run);
+    expect(block).toContain("OWN-TOPIC");
+    expect(block).not.toContain("FOREIGN-NOTE");
+  });
+
+  it("puts the project note before every matched MOC", async () => {
+    const made = await makeVault(async (vault) => {
+      await vault.createNote({
+        id: "release-moc",
+        tier: "knowledge",
+        title: "Release hub",
+        body: "x",
+      });
+      await project(vault, "the project");
+    });
+    dir = made.dir;
+    const block = await made.grounding.compose(run);
+    expect(block.indexOf("ACME Project")).toBeGreaterThan(-1);
+    expect(block.indexOf("ACME Project")).toBeLessThan(block.indexOf("Release hub"));
   });
 });
 
