@@ -174,7 +174,12 @@ describe("POST /api/memory/mcp", () => {
 
   it("recall_memory delegates to the vault search via the shared recall helper", async () => {
     search.mockResolvedValue([
-      { id: "n1", title: "Calendar integration", tier: "memory", snippet: "service-account auth" },
+      {
+        id: "calendar-moc",
+        title: "Calendar integration",
+        tier: "memory",
+        snippet: "service-account auth",
+      },
     ]);
 
     const client = await connectClient();
@@ -197,7 +202,7 @@ describe("POST /api/memory/mcp", () => {
 
     async function recall(headers: Record<string, string>, url?: string): Promise<string> {
       search.mockResolvedValue([
-        { id: "g", title: "global note", tier: "memory", snippet: "g" },
+        { id: "work-moc", title: "global note", tier: "memory", snippet: "g" },
         { id: "a", title: "acme note", tier: "memory", snippet: "a", project: "acme" },
       ]);
       const client = await connectClient(headers, url);

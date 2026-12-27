@@ -406,12 +406,15 @@ content.
 
 Scope: the chat `recall_memory` is unscoped (the operator is the principal, F8). The
 entity-directory `recall_memory`, which any run is granted, passes
-`{ globalWorkOnly: true, projectId }` — other projects' notes and `domain: personal`
-notes are dropped before capping, so a run in project A can never recall project B's
-(or personal) notes. `projectId` is the run's own project, looked up through
+`{ globalWorkOnly: true, projectId }` and fails closed like grounding. Before capping it
+keeps only unowned MOCs, the run's own project note, notes owned by the run's project,
+and unowned notes whose title names that project. Never a `domain: personal` note, never
+another project's note, and never any other unowned page (topic pages, daily notes, Slack
+digests included), so an unmarked personal page cannot reach a run. A run without a
+project gets unowned MOCs only. `projectId` is the run's own project, looked up through
 `RUN_PROJECT_RESOLVER` for the run id that `KbMcpAuthGuard` verified
 (`X-Zibby-Run-Id` with its `X-Zibby-Run-Sig`). No verified id, no resolver, an unknown
-run or a failed lookup all leave the scope at global notes only.
+run or a failed lookup all count as "no project".
 
 ## Cross-project isolation (M7)
 
@@ -431,8 +434,8 @@ The fix (purely restrictive, no migration):
   run sees only global notes plus its own project's notes; an unattributed run sees
   only global notes.
 - Profile notes (`vault/projects/<id>.md`) are tagged `project: <id>`.
-- Run-facing `recall_memory` follows the same rule: global work notes plus the verified
-  run's own project (see "Shared recall helper").
+- Run-facing `recall_memory` is scoped by the verified run's project and is stricter than
+  `visibleToProject` (see "Shared recall helper").
 
 ## Error states
 

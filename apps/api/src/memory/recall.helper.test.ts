@@ -61,50 +61,53 @@ describe("recallMemory — Law-4 envelope adoption", () => {
 });
 
 describe("recallMemory — run-scope isolation", () => {
+  const hit = (id: string, title: string, extra: Partial<SearchHit> = {}): SearchHit => ({
+    id,
+    title,
+    tier: "knowledge",
+    snippet: id,
+    ...extra,
+  });
   const hits: SearchHit[] = [
-    { id: "g", title: "global note", tier: "knowledge", snippet: "g" },
-    { id: "p", title: "project note", tier: "memory", snippet: "p", project: "acme" },
-    { id: "h", title: "personal note", tier: "memory", snippet: "h", domain: "personal" },
+    hit("spending-audit", "Spending audit 2024"),
+    hit("diary", "acme diary", { domain: "personal" }),
+    hit("work-moc", "Work MOC"),
+    hit("acme", "Acme Corp", { project: "acme" }),
+    hit("deploy", "Deploying acme"),
+    hit("theirs", "Borrowed from acme", { project: "beta" }),
+    hit("beta-moc", "Beta MOC", { project: "beta" }),
   ];
+  const titles = (out: string): string[] =>
+    [...out.matchAll(/^- (.+) \(knowledge\): /gm)].map((m) => m[1] ?? "");
 
   it("unscoped (operator chat) keeps every hit", async () => {
-    const out = await recallMemory(fakeVault(hits), "q");
-    expect(out).toContain("project note");
-    expect(out).toContain("personal note");
+    const out = await recallMemory(fakeVault(hits.slice(0, 2)), "q");
+    expect(titles(out)).toEqual(["Spending audit 2024", "acme diary"]);
   });
 
-  it("globalWorkOnly drops project-owned and personal notes before capping", async () => {
-    const out = await recallMemory(fakeVault(hits), "q", { globalWorkOnly: true });
-    expect(out).toContain("global note");
-    expect(out).not.toContain("project note");
-    expect(out).not.toContain("personal note");
-  });
-
-  it("globalWorkOnly with a projectId also keeps that project's notes, never personal ones", async () => {
-    const more: SearchHit[] = [
-      ...hits.slice(0, 2),
-      { id: "o", title: "other note", tier: "memory", snippet: "o", project: "beta" },
-      { id: "h", title: "personal note", tier: "memory", snippet: "h", domain: "personal" },
-      {
-        id: "ha",
-        title: "owned diary",
-        tier: "memory",
-        snippet: "ha",
-        project: "acme",
-        domain: "personal",
-      },
-    ];
-    const out = await recallMemory(fakeVault(more), "q", {
+  it("a run with a project gets only MOCs and notes that name it", async () => {
+    const out = await recallMemory(fakeVault(hits), "q", {
       globalWorkOnly: true,
       projectId: "acme",
     });
-    expect(out).toContain("global note");
-    expect(out).toContain("project note");
-    expect(out).not.toMatch(/other note|personal note|owned diary/);
+    expect(titles(out)).toEqual(["Work MOC", "Acme Corp", "Deploying acme"]);
   });
 
-  it("globalWorkOnly with only filtered hits reports nothing found", async () => {
-    const out = await recallMemory(fakeVault(hits.slice(1)), "q", { globalWorkOnly: true });
+  it("keeps the project's own note even without an owner tag", async () => {
+    const out = await recallMemory(fakeVault([hit("acme", "Client profile")]), "q", {
+      globalWorkOnly: true,
+      projectId: "acme",
+    });
+    expect(titles(out)).toEqual(["Client profile"]);
+  });
+
+  it("a run without a project gets no unowned pages, only MOCs", async () => {
+    const out = await recallMemory(fakeVault(hits), "q", { globalWorkOnly: true });
+    expect(titles(out)).toEqual(["Work MOC"]);
+  });
+
+  it("with only filtered hits reports nothing found", async () => {
+    const out = await recallMemory(fakeVault(hits.slice(0, 2)), "q", { globalWorkOnly: true });
     expect(out).toBe('V paměti jsem nic k „q" nenašel.');
   });
 });

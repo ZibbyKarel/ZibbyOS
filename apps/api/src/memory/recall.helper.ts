@@ -1,6 +1,7 @@
 import type { SearchHit } from "@zibby/contracts";
 import { envelopeInbound } from "../shared/text/untrusted-envelope";
-import type { VaultService } from "./vault.service";
+import { namesProject } from "./grounding.service";
+import { type VaultService, isMocId } from "./vault.service";
 
 /** Cap on how many memory hits a recall surfaces — signal, not the whole vault. */
 export const MAX_RECALL_HITS = 5;
@@ -73,13 +74,19 @@ export interface RunProjectResolver {
 /** Which hits a recall may surface — absent means the operator's own, unscoped recall. */
 export interface RecallScope {
   /**
-   * Run-facing recall (the `zibby-entities` MCP any run is granted): only global
-   * work notes — no project-owned note (M7, project isolation) and no personal
-   * note (F8, domain isolation).
+   * Run-facing recall (the `zibby-entities` MCP any run is granted), fail closed like
+   * grounding: never a personal note (F8); otherwise only unowned MOCs and, with
+   * `projectId`, this project's own notes and unowned notes titled with it (M7).
    */
   globalWorkOnly?: boolean;
-  /** With `globalWorkOnly`: also this project's own notes. */
+  /** With `globalWorkOnly`: the run's project. */
   projectId?: string;
+}
+
+function visibleToRun(hit: SearchHit, projectId: string | undefined): boolean {
+  if (hit.domain === "personal") return false;
+  if (hit.project && hit.project !== projectId) return false;
+  return isMocId(hit.id) || hit.id === projectId || namesProject(hit, projectId);
 }
 
 /**
@@ -99,9 +106,7 @@ export async function recallMemory(
   scope: RecallScope = {},
 ): Promise<string> {
   const hits: SearchHit[] = (await searchWithTermFallback(vault, query)).filter(
-    (h) =>
-      !scope.globalWorkOnly ||
-      ((!h.project || h.project === scope.projectId) && h.domain !== "personal"),
+    (h) => !scope.globalWorkOnly || visibleToRun(h, scope.projectId),
   );
   if (hits.length === 0) {
     return `V paměti jsem nic k „${query}" nenašel.`;
