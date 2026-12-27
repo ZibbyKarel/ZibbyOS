@@ -440,8 +440,15 @@ per download, and the call succeeds only after the process is gone (waited for a
 - Abort is a `SIGKILL`: the files on disk are the state. The process also exits when the pipe closes, so
   normally it ends with the API. One stuck in a synchronous loop does not notice, and can outlive an API that died
   before it could kill it.
-- A process that ends without a result, closes the pipe, sends a malformed or oversized message, or reports the
-  end before every byte is verified is a `TorrentEngineCrashedError` (see In the queue). The start of its stderr goes to
+- The child says `{"type":"alive"}` every 10 s from a timer of its own, so the message means "my event loop still turns",
+  not "the download moves". After 6 silent intervals (about a minute) the API kills it. They are counted in ticks, so a
+  Mac waking from sleep costs one tick, not the process. A busy child is not silent: hashing the data on disk reads it
+  piece by piece and yields between the pieces, however large the torrent is. What this catches is a loop that never
+  yields. It does not catch a child that lives but never becomes ready: there is no time limit for that, because the
+  check of a large file already on disk reports nothing until it ends; such a child holds its slot until the operator
+  skips it. A download that is ready but gets nothing is the 5-minute stall (see In the queue).
+- A process that ends without a result, closes the pipe, stops responding for a minute, sends a malformed or oversized
+  message, or reports the end before every byte is verified is a `TorrentEngineCrashedError` (see In the queue). The start of its stderr goes to
   the API log, and so does the text of an error it reports: the item gets a fixed message instead.
 
 The packages are ESM, so `webtorrent-engine.ts` loads them with a real `import()` that `tsc` does not turn into
@@ -473,7 +480,7 @@ Every final path passes the destination policy before anything is written, so on
 size minus what staging already occupies, plus the other running transfers and 256 MB.
 
 When the engine is done, files in `content/` that are not planned are removed, and every planned file must have its
-exact length (`size-mismatch`, retried; a longer file is deleted). A link, a hard link or a special file in staging fails
+exact length (`size-mismatch`, retried; all longer files are deleted in that one attempt). A link, a hard link or a special file in staging fails
 the item. `content/` is quarantined first; then it (for a single-file torrent, the file in it) is renamed to the final name.
 Nothing existing is replaced (`name (1)`).
 The staging folder is removed afterwards. `removePart` (`transfer.ts`) deletes only a file unless the caller asks for a

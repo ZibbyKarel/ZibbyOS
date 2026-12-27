@@ -34,7 +34,7 @@ describe("ChildTorrentEngine", () => {
   afterEach(() => rm(dir, { recursive: true, force: true }));
 
   /** An engine whose child runs `body` once it has the request. */
-  async function childRunning(body: string) {
+  async function childRunning(body: string, heartbeatMs?: number) {
     const entry = path.join(dir, "child.cjs");
     await writeFile(
       entry,
@@ -43,10 +43,14 @@ require("node:fs").writeFileSync(__dirname + "/pid", String(process.pid));
 const send = (m) => channel.write(JSON.stringify(m) + "\\n");
 channel.once("data", (request) => { ${body} });`,
     );
-    return new ChildTorrentEngine(entry);
+    return new ChildTorrentEngine(entry, heartbeatMs);
   }
-  const download = async (body: string, o: Partial<TorrentDownloadOptions> = {}) =>
-    (await childRunning(body)).download(
+  const download = async (
+    body: string,
+    o: Partial<TorrentDownloadOptions> = {},
+    heartbeatMs?: number,
+  ) =>
+    (await childRunning(body, heartbeatMs)).download(
       { infoHash: hash, trackers: [] },
       {
         torrentFile,
@@ -121,6 +125,50 @@ channel.once("data", (request) => { ${body} });`,
     await expect(download(body)).rejects.toBeInstanceOf(TorrentEngineCrashedError);
     await childIsGone();
   });
+
+  it("kills a child whose event loop stopped turning", async () => {
+    await expect(download(`while (true) {}`, {}, 100)).rejects.toThrow("stopped responding");
+    await childIsGone();
+  });
+
+  it("keeps a child that only says it is alive for a long time", async () => {
+    await expect(
+      download(
+        `const t = setInterval(() => send({ type: "alive" }), 10);
+         setTimeout(() => { clearInterval(t); send({ type: "progress", verified: 5, peers: 0 }); send({ type: "done" }); }, 1500);`,
+        {},
+        100,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("the real torrent child says it is alive while its engine is silent", async () => {
+    const tsconfig = path.join(__dirname, "../../../tsconfig.json");
+    const childSource = path.join(__dirname, "torrent-child.ts");
+    const entry = path.join(dir, "real-child.cjs");
+    // The real `serve`, with beats 100x faster and an engine silent for longer than 6 parent beats.
+    await writeFile(
+      entry,
+      `require(${JSON.stringify(require.resolve("ts-node"))}).register({ transpileOnly: true, project: ${JSON.stringify(tsconfig)} });
+const real = setInterval;
+global.setInterval = (f, ms) => real(f, ms / 100);
+require(${JSON.stringify(childSource)}).serve({
+  download: (source, o) => new Promise((done) => setTimeout(() => { o.onProgress({ verified: 5, peers: 0 }); done(); }, 4500)),
+});`,
+    );
+    await expect(
+      new ChildTorrentEngine(entry, 500).download(
+        { infoHash: hash, trackers: [] },
+        {
+          torrentFile,
+          dir,
+          paths: ["a"],
+          signal: new AbortController().signal,
+          onProgress: () => undefined,
+        },
+      ),
+    ).resolves.toBeUndefined();
+  }, 30_000);
 
   it("logs what the dying child printed", async () => {
     await expect(download(`throw new Error("bad peer")`)).rejects.toThrow("exit code 1");

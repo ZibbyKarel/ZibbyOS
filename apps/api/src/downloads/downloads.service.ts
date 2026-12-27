@@ -1547,7 +1547,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     attempt.transferring = true;
     attempt.resumable = link.resumable;
     attempt.host = hostOf(link.url);
-    this.set(item, { state: "downloading" });
+    this.set(item, { state: "downloading", error: null });
     this.announce(batch);
     const result = await transfer({
       http: this.http,
@@ -1656,7 +1656,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       throw new DownloadError("file-changed", "the size is not the torrent's", false);
     attempt.transferring = true;
     attempt.host = "torrent";
-    this.set(item, { state: "downloading" });
+    this.set(item, { state: "downloading", error: null });
     this.announce(batch);
     let onBytes: ((received: number) => void) | null = null;
     try {

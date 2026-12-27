@@ -202,6 +202,13 @@ describe("DownloadsService", () => {
   const untilStates = (service: DownloadsService, id: string, expected: string[]) =>
     until(async () => expect(await states(service, id)).toEqual(expected));
   const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
+  const MINUTE = 60_000;
+  /** The service's clock stands still until `advance`; real timers still end the attempts. */
+  function freezeClock() {
+    let now = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    return (ms: number) => void (now += ms);
+  }
   const onDisk = async (id: string) =>
     JSON.parse(await readFile(path.join(root, "state", `${id}.json`), "utf8")) as DownloadBatch;
 
@@ -364,6 +371,26 @@ describe("DownloadsService", () => {
         reason: "temporarily-unavailable",
         message: expect.stringMatching(/still not available after waiting/),
       });
+    });
+
+    it("gives up on files that wait for a free slot for longer than the cap", async () => {
+      const advance = freezeClock();
+      fake.foreignSlots = 2;
+      const { service, config } = await boot(3, {
+        slotBackoffMs: [5 * MINUTE],
+        maxWaitMs: 8 * MINUTE,
+      });
+      const id = await startAll(service, [fake.add("a"), fake.add("b")]);
+      await until(async () =>
+        expect((await service.get(id)).items.map((i) => i.wait?.reason)).toEqual([
+          "slots",
+          "slots",
+        ]),
+      );
+      advance(5 * MINUTE + 1);
+      await config.write(config.current());
+      await untilStates(service, id, ["failed", "failed"]);
+      expect((await service.get(id)).items.map((i) => i.error?.reason)).toEqual(["slots", "slots"]);
     });
   });
 
@@ -789,6 +816,19 @@ describe("DownloadsService", () => {
           }),
         }),
       ]);
+    });
+
+    it("clears the earlier error once a retry transfers", async () => {
+      const advance = freezeClock();
+      const { service, config } = await boot(3, { retryBackoffMs: [MINUTE] });
+      const id = await startAll(service, [fake.add("a", { transfer: "cut" })]);
+      await until(async () => expect((await first(service, id)).wait?.reason).toBe("network"));
+      expect((await first(service, id)).error?.reason).toBe("network");
+      fake.add("a", { transfer: "hold" });
+      advance(MINUTE + 1);
+      await config.write(config.current());
+      await untilStates(service, id, ["downloading"]);
+      expect((await first(service, id)).error).toBeNull();
     });
 
     it("a retryable failure that waits records nothing yet", async () => {
@@ -1570,45 +1610,64 @@ describe("DownloadsService", () => {
     });
 
     it("the time stopped does not count toward the wait cap", async () => {
+      const advance = freezeClock();
       const busy: DownloadProvider = {
         ...otherProvider(fake),
         resolve: async () => ({
           kind: "wait",
-          until: new Date(Date.now() + 20),
+          until: new Date(Date.now() + 5 * MINUTE),
           reason: "temporarily-unavailable",
           message: "busy",
         }),
       };
-      const { service } = await boot(3, { maxWaitMs: 300 }, { providers: [busy] });
+      const { service, config } = await boot(3, { maxWaitMs: 20 * MINUTE }, { providers: [busy] });
       const id = await startAll(service, [other("a")]);
       await untilStates(service, id, ["waiting"]);
       await service.setStopped(true);
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      // A wait still running when the hold begins does count, so let it end first.
+      advance(5 * MINUTE + 1);
+      await config.write(config.current());
+      await until(async () =>
+        expect((await first(service, id)).wait).toEqual({
+          until: null,
+          reason: "downloads-stopped",
+        }),
+      );
+      advance(48 * 60 * MINUTE);
       await service.setStopped(false);
-      await settle();
+      await until(async () =>
+        expect((await first(service, id)).wait?.reason).toBe("temporarily-unavailable"),
+      );
       expect(await states(service, id)).toEqual(["waiting"]);
-      expect((await first(service, id)).wait?.reason).toBe("temporarily-unavailable");
     });
 
     it("time held by a ZIBBY pause does not count toward the wait cap", async () => {
+      const advance = freezeClock();
       const busy: DownloadProvider = {
         ...otherProvider(fake),
         resolve: async () => ({
           kind: "wait",
-          until: new Date(Date.now() + 20),
+          until: new Date(Date.now() + 5 * MINUTE),
           reason: "temporarily-unavailable",
           message: "busy",
         }),
       };
-      const { service } = await boot(3, { maxWaitMs: 300 }, { providers: [busy] });
+      const { service, config } = await boot(3, { maxWaitMs: 20 * MINUTE }, { providers: [busy] });
       const id = await startAll(service, [other("a")]);
       await untilStates(service, id, ["waiting"]);
       await autonomy.set({ paused: true }, "operator");
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      // A wait still running when the hold begins does count, so let it end first.
+      advance(5 * MINUTE + 1);
+      await config.write(config.current());
+      await until(async () =>
+        expect((await first(service, id)).wait).toEqual({ until: null, reason: "zibby-paused" }),
+      );
+      advance(48 * 60 * MINUTE);
       await autonomy.set({ paused: false }, "operator");
-      await settle();
+      await until(async () =>
+        expect((await first(service, id)).wait?.reason).toBe("temporarily-unavailable"),
+      );
       expect(await states(service, id)).toEqual(["waiting"]);
-      expect((await first(service, id)).wait?.reason).toBe("temporarily-unavailable");
     });
 
     it("a stop survives a restart", async () => {
@@ -2125,13 +2184,6 @@ describe("DownloadsService", () => {
       expect(engine.calls.length).toBeGreaterThan(2);
     });
 
-    const MINUTE = 60_000;
-    /** The service's clock stands still until `advance`; real timers still end the attempts. */
-    function freezeClock() {
-      let now = Date.now();
-      vi.spyOn(Date, "now").mockImplementation(() => now);
-      return (ms: number) => void (now += ms);
-    }
     const missedAgain = (service: DownloadsService, id: string, minutes: number) =>
       until(async () => {
         const item = await first(service, id);

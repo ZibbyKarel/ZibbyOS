@@ -302,6 +302,7 @@ async function removeUnplanned(content: string, planned: readonly string[]): Pro
 
 /** Every planned file is there with its exact length; missing empty ones are created. */
 async function verify({ layout, meta }: TorrentTransferOptions, staging: string): Promise<void> {
+  let broken = false;
   for (const [i, planned] of layout.paths.entries()) {
     const file = path.join(staging, planned);
     const length = meta.files[i]?.length;
@@ -314,8 +315,10 @@ async function verify({ layout, meta }: TorrentTransferOptions, staging: string)
     // The engine completes a short file, but nothing would ever cut a long one.
     if (stat && length !== undefined && (!stat.isFile() || stat.size > length))
       await rm(file, { recursive: true, force: true });
-    throw new DownloadError("size-mismatch", "a saved file is missing or has a wrong size", true);
+    broken = true;
   }
+  if (broken)
+    throw new DownloadError("size-mismatch", "a saved file is missing or has a wrong size", true);
 }
 
 const TAKEN_CODES = new Set(["ENOTEMPTY", "EEXIST", "ENOTDIR"]);

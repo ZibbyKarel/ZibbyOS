@@ -118,7 +118,7 @@ export const DownloadItemSchema = z.object({
     .nullable(),
   /**
    * Last problem: the cause of `failed` / `needs-operator`, why a proposal was `cancelled`, or what a
-   * retry is recovering from.
+   * waiting retry is recovering from.
    */
   error: z.object({ reason: DownloadReasonSchema, message: z.string() }).nullable(),
   /** Automatic retries used since the last start / retry. */
