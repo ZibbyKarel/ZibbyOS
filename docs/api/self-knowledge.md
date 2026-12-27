@@ -58,7 +58,8 @@ is operator-owned and untouched by a merge. Block order = render order:
    10 communities by size) of graphify's `graphify-out/GRAPH_REPORT.md`, parsed
    by `graph-report.parser.ts`. `graphify-out/` is entirely gitignored and
    machine-local; a missing/unreadable report renders a one-line
-   "run `/graphify`" hint instead of failing.
+   "run `/graphify`" hint instead of failing. Excluded from the drift comparison:
+   the note is one shared file, but every worktree has its own graph.
 
 All entity lists sort **ascending by id using code-unit comparison**
 (`ascendingById`, a plain `<`/`>`, not `localeCompare`) — deliberately, because
@@ -77,7 +78,7 @@ bug as the `localeCompare` one above. Falls back to the raw markdown if config
 resolution or formatting fails — this step never blocks compose.
 
 `computeDrift(existing, generated)` (pure, in the composer) compares every
-AUTO block **except META** between the vault note's current body and a fresh
+AUTO block **except META and CODEBASE-SHAPE** between the vault note's current body and a fresh
 compose: a byte-for-byte content mismatch (after `.trim()`), or a block
 missing from either side, counts as drift. `SelfKnowledgeService.compose()`
 treats a wholly-missing note as `drift: true`.

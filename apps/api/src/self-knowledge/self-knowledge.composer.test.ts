@@ -509,14 +509,17 @@ describe("computeDrift", () => {
     expect(computeDrift("# Self-Knowledge\nno blocks at all\n", generated)).toBe(true);
   });
 
-  it("reacts to a codebaseShape change (absent vs. present)", () => {
+  it("ignores the codebaseShape block: changed or missing, it is not drift", () => {
     const a = composeSelfKnowledge(baseInput()).markdown;
     const b = composeSelfKnowledge(
       baseInput({
         codebaseShape: { godNodes: [{ name: "Stack()", degree: 144 }], communities: [] },
       }),
     ).markdown;
-    expect(computeDrift(a, b)).toBe(true);
+    expect(computeDrift(a, b)).toBe(false);
+    expect(computeDrift(a.slice(0, a.indexOf("<!-- AUTO:CODEBASE-SHAPE:START -->")), b)).toBe(
+      false,
+    );
   });
 
   it("is false when codebaseShape content is identical across both sides", () => {

@@ -7,7 +7,7 @@
 # vault note, and the docs-sync coverage gate (tools/docs-sync/), which refuses a
 # commit that touches a brand-new apps/api/src module with no docs/api/*.md
 # mapping at all. None of these run repo-wide checks (full lint/test/build) — those
-# stay in pre-push and CI. The typecheck here uses the same --incremental flags as
+# stay in CI. The typecheck here uses the same --incremental flags as
 # package.json's `check:types:incremental` script (kept in sync manually) so a
 # warmed .cache/ (gitignored) makes repeat commits fast.
 #
@@ -24,6 +24,10 @@
 # Tolerant by design: this hook must never block a commit just because the repo
 # isn't `pnpm install`ed yet (e.g. a fresh clone, or a commit made before the
 # first install) — it skips with a note instead of failing in that case.
+
+# The pinned TypeScript must win over a global one (TS 7 rejects this repo's baseUrl).
+PATH="$PWD/node_modules/.bin:$PATH"
+export PATH
 
 if command -v rtk >/dev/null 2>&1; then
   RTK="rtk"
