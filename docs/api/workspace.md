@@ -130,7 +130,7 @@ or an unwritable receipt means nothing is pushed (`openPr` then returns `null` a
 
 The branch of a live worktree and the files it is changing: commits on no remote
 and not in `baseRef`, uncommitted edits and untracked files. Read-only
-(`--no-optional-locks`), null when the path is no repo. A workflow phase uses it
+(`--no-optional-locks`, output up to 64 MB), null when the path is no repo. A workflow phase uses it
 for the overlap warning ([workflows.md](./workflows.md), "Active work").
 
 ## Endpoints

@@ -859,7 +859,8 @@ phase with no `consumes` in a run with no non-blank `context/input.md`, which ma
 granted the files a brief would name. A brief never names a file outside the run folder.
 
 A pause (usage limit, operator) or a crash of the retried phase keeps the brief: the
-resume hands it over again. Skipping the rejecting phase drops it.
+resume hands it over again, and after a pause its text is also in the resume context (a continued
+failed run gets the log tail there). Skipping the rejecting phase drops it.
 
 **Escalation ladder** — successive "rungs":
 
@@ -957,7 +958,9 @@ Limits:
   can show up as the other run's files.
 - The first phase of a run has touched nothing yet, so it lists but cannot overlap.
 - Lists are cut at 50 files; best effort, a failure means no file.
-- A task left `dispatched` by mistake shows up as live work.
+- A task counts as live while it is `dispatched` with no outcome. A workflow run that is `done`, `failed`
+  or `interrupted` is skipped (an interrupted one writes no outcome); a dead agent or loop run with no
+  outcome still shows up, as does a workflow task whose run folder is gone (no files, so no warning).
 
 ### Parking
 

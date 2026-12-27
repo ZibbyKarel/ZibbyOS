@@ -1060,6 +1060,14 @@ describe("WorkspaceService.liveChanges (#19)", () => {
     expect((await svc.liveChanges({ worktreePath: repo }))?.files).toEqual([]);
   });
 
+  it("keeps a file list larger than exec's default 1 MB buffer", async () => {
+    await initRepo(repo);
+    const names = Array.from({ length: 5500 }, (_, i) => `${i}-${"n".repeat(200)}`);
+    await Promise.all(names.map((n) => fs.writeFile(path.join(repo, n), "")));
+
+    expect((await svc.liveChanges({ worktreePath: repo }))?.files).toHaveLength(5500);
+  });
+
   it("returns null for a path that is no repo", async () => {
     expect(await svc.liveChanges({ worktreePath: repo })).toBeNull();
     expect(await svc.liveChanges({ worktreePath: path.join(dir, "gone") })).toBeNull();

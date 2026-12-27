@@ -250,7 +250,7 @@ describe("WorkflowRunnerService — stage intent place (todo-32)", () => {
     Object.assign(h.service as unknown as Record<string, unknown>, { autonomy });
   });
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   });
 
   const placeOf = async () => {
@@ -4151,7 +4151,7 @@ describe("retry brief (#14)", () => {
     h = await makeHarness(dir);
   });
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   });
 
   const svc = () =>
@@ -4468,6 +4468,7 @@ describe("retry brief (#14)", () => {
       await h.service.resumeParked(WORKFLOW_RUN_ID);
 
       expect((await resume()).handoffSource).toBe(brief);
+      expect((await resume()).resumeContext).toContain("THE BRIEF");
     });
 
     it("continueFailed after the retried phase itself crashed", async () => {
@@ -4630,6 +4631,27 @@ describe("WorkflowRunnerService — active work (#19)", () => {
 
     expect(existsSync(path.join(stageCwd, "active-work.md"))).toBe(false);
   });
+
+  it.each(["done", "failed", "interrupted"] as const)(
+    "does not list a task whose workflow run is %s, outcome or not",
+    async (status) => {
+      const dead = task("other");
+      await fs.mkdir(path.join(resolveWorktreeRoot(), dead.runRef), { recursive: true });
+      const aggregate = { ...h.runs.get(WORKFLOW_RUN_ID)!, workflowRunId: dead.runRef, status };
+      if (status === "interrupted") {
+        // Only on disk, as after a restart.
+        const writer = h.service as unknown as { writeAggregate(r: WorkflowRun): Promise<void> };
+        aggregate.cwd = path.join(dir, dead.runRef);
+        await fs.mkdir(aggregate.cwd, { recursive: true });
+        await writer.writeAggregate(aggregate);
+        h.runs.delete(dead.runRef);
+      } else h.runs.set(dead.runRef, aggregate);
+
+      await start(async () => [dead]);
+
+      expect(existsSync(path.join(stageCwd, "active-work.md"))).toBe(false);
+    },
+  );
 
   it("removes a stale overview when nothing else runs", async () => {
     await fs.writeFile(path.join(stageCwd, "active-work.md"), "old", "utf8");

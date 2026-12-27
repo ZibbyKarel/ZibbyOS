@@ -938,6 +938,7 @@ export class WorkspaceService {
       exec("git", ["--no-optional-locks", "-c", "core.quotePath=false", ...args], {
         cwd: opts.worktreePath,
         timeout: GIT_TIMEOUT_MS,
+        maxBuffer: 64 * 1024 * 1024,
       }).then((r) => r.stdout.trim());
     const branch = await git("rev-parse", "--abbrev-ref", "HEAD").catch(() => null);
     if (branch === null) return null;

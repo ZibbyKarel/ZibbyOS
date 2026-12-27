@@ -904,8 +904,11 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     // Phase 9.3: the retried/resumed phase carries the resume-context (progress +
     // committed checkpoints + the operator note, when given). A retries-parking also
     // carries its failure context; a limit-parking's "flap note" file isn't a failure.
+    const pendingBrief = isLimit ? this.pendingRetryBrief(run, workflow, cursor) : null;
     const failureTail = isLimit
-      ? undefined
+      ? pendingBrief
+        ? await this.pendingFailureText(pendingBrief)
+        : undefined
       : await fs.readFile(parked.failureFile, "utf8").catch(() => undefined);
     const resumeContext = await this.composeResumeContext(
       run,
@@ -1018,10 +1021,10 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     const gate = run.pendingGate;
     const cursor = gate?.cursor ?? run.currentStage ?? workflow.phases[0]?.id;
     if (!cursor) throw new RunNotRetriesParkedError(run.workflowRunId);
+    const brief = this.pendingRetryBrief(run, workflow, cursor);
     const handoffSource = gate
       ? gate.handoffSource
-      : (this.pendingRetryBrief(run, workflow, cursor) ??
-        this.recomputeHandoff(run, workflow, cursor));
+      : (brief ?? this.recomputeHandoff(run, workflow, cursor));
     const reason = run.parkedReason;
     // A paused run's note is a message like any other: queued, delivered into the next agent stage.
     const trimmed = note?.trim();
@@ -1041,7 +1044,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     const resumeContext = await this.composeResumeContext(
       run,
       workflow.phases.map((p) => p.id),
-      { note: undefined },
+      brief ? { failureTail: await this.pendingFailureText(brief) } : {},
     );
     const retries = new Map(Object.entries(run.retries ?? {}));
     const traceId = this.trace.getTraceId() ?? randomUUID();
@@ -4509,6 +4512,12 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       const others: ActiveWork[] = [];
       await Promise.all(
         live.map(async (t) => {
+          // No outcome is not proof of life: an interrupted workflow writes none. Agent and
+          // loop runs have no aggregate here and stay listed.
+          const record = t.runRef
+            ? (this.runs.get(t.runRef) ?? (await this.readAggregate(t.runRef)))
+            : null;
+          if (record && ["done", "failed", "interrupted"].includes(record.status)) return;
           const worktree = t.runRef ? path.join(resolveWorktreeRoot(), t.runRef) : null;
           // Never list whoever works in this very worktree.
           if (worktree && worktree === own) return;
