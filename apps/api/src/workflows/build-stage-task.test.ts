@@ -129,3 +129,22 @@ describe("buildStageTask review packs", () => {
     expect(task).not.toContain("Review rule packs");
   });
 });
+
+describe("buildStageTask — active work (#19)", () => {
+  const opts = { phaseId: "build", consumesAbs: null, producesAbs: null };
+
+  it("names the overview file and warns only on overlap", () => {
+    const quiet = buildStageTask({
+      ...opts,
+      activeWork: { abs: "/run/01/active-work.md", overlap: false },
+    });
+    expect(quiet).toContain('"/run/01/active-work.md"');
+    expect(quiet).not.toContain("POZOR");
+    const loud = buildStageTask({
+      ...opts,
+      activeWork: { abs: "/run/01/active-work.md", overlap: true },
+    });
+    expect(loud).toContain("POZOR: některé soubory mění i jiný běh.");
+    expect(buildStageTask(opts)).not.toContain("active-work.md");
+  });
+});

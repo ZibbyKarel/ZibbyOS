@@ -57,6 +57,8 @@ export function buildStageTask(opts: {
   summaryAbs?: string;
   /** The full summary instruction (shared `run-summary` skill) for {@link summaryAbs}; omitted = the short built-in line. */
   summaryInstruction?: string;
+  /** #19: `active-work.md` of this stage — other live work on the project, and whether it overlaps. */
+  activeWork?: { abs: string; overlap: boolean };
 }): string {
   const {
     phaseId,
@@ -71,6 +73,7 @@ export function buildStageTask(opts: {
     reviewPacksDirAbs,
     summaryAbs,
     summaryInstruction,
+    activeWork,
   } = opts;
   const base = [
     `Proveď fázi workflow "${phaseId}".`,
@@ -94,6 +97,12 @@ export function buildStageTask(opts: {
         ? `Nakonec zapiš krátké shrnutí celého běhu do "${summaryAbs}" (několik vět, česky nebo anglicky): proč běh dopadl tak, jak dopadl, co čeká na operátora a co nebylo ověřeno.`
         : "",
     qualify ? QUALIFY_VERDICT_RIDER : "",
+    activeWork
+      ? `Na projektu teď běží i jiná práce, přehled je v "${activeWork.abs}" (úkoly, větve, dotčené soubory).` +
+        (activeWork.overlap
+          ? " POZOR: některé soubory mění i jiný běh. Přečti si přehled, drž změny v nich co nejmenší a uveď překryv ve výstupu."
+          : "")
+      : "",
   ]
     .filter(Boolean)
     .join(" ");

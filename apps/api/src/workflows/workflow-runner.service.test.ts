@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { resolveWorktreeRoot } from "../shared/worktree-root";
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -4524,5 +4526,133 @@ describe("retry brief (#14)", () => {
       expect((await resume(1)).handoffSource).not.toBe(brief);
       expect((await resume(1)).resumeContext).not.toContain("THE BRIEF");
     });
+  });
+});
+
+describe("WorkflowRunnerService — active work (#19)", () => {
+  let dir: string;
+  let h: Harness;
+  let warn: ReturnType<typeof vi.fn>;
+  let stageCwd: string;
+  let logFile: string;
+  const project: Project = { id: "p1", name: "P1", path: "/srv/p1" };
+  const phase: WorkflowPhase = { id: "build", type: "agent", agent: "writer" };
+  const task = (id: string, over: object = {}) => ({
+    id,
+    title: `Title ${id}`,
+    projectId: "p1",
+    status: "dispatched",
+    runRef: `${path.basename(dir)}-${id}`,
+    ...over,
+  });
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "wf-active-"));
+    h = await makeHarness(dir);
+    stageCwd = path.join(dir, WORKFLOW_RUN_ID, "01_build");
+    await fs.mkdir(stageCwd, { recursive: true });
+    logFile = path.join(dir, "stage.log");
+    h.core.start.mockResolvedValue({ runId: STAGE_RUN_ID, logFile });
+    const inner = h.service as unknown as {
+      log: { warn: unknown };
+      workspace: { liveChanges: unknown };
+      waitForStage: unknown;
+    };
+    warn = vi.fn();
+    inner.log.warn = warn;
+    inner.waitForStage = vi.fn(async () => "done");
+    inner.workspace.liveChanges = vi.fn(async ({ worktreePath }: { worktreePath: string }) => ({
+      branch: `zibby/${path.basename(worktreePath)}`,
+      files: ["shared.ts"],
+    }));
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 });
+    for (const id of ["other", "done", "foreign", "own", "parent"]) {
+      await fs.rm(path.join(resolveWorktreeRoot(), `${path.basename(dir)}-${id}`), {
+        recursive: true,
+        force: true,
+      });
+    }
+  });
+
+  const start = async (list: () => Promise<unknown[]>): Promise<void> => {
+    (h.service as unknown as { tasks: unknown }).tasks = { list };
+    const run = h.runs.get(WORKFLOW_RUN_ID)!;
+    run.taskId = "own";
+    run.workspace = {
+      path: path.join(resolveWorktreeRoot(), `${path.basename(dir)}-parent`),
+      branch: "zibby/own",
+      baseRef: "base",
+    } as WorkflowRun["workspace"];
+    await (
+      h.service as unknown as { runStageUnlocked(...a: unknown[]): Promise<unknown> }
+    ).runStageUnlocked(run, phase, stageCwd, 1, project);
+  };
+
+  it("lists only other live work of the project and warns on overlap", async () => {
+    const tasks = [
+      task("other", { title: "Other\nwork" }),
+      task("done", { outcome: { status: "done" } }),
+      task("foreign", { projectId: "p2" }),
+      task("own"),
+      task("parent"),
+    ];
+    for (const t of tasks) {
+      await fs.mkdir(path.join(resolveWorktreeRoot(), t.runRef), { recursive: true });
+    }
+
+    await start(async () => tasks);
+
+    const file = await fs.readFile(path.join(stageCwd, "active-work.md"), "utf8");
+    expect(file).toContain("Other work");
+    expect(file).toContain("## Overlap warning");
+    for (const id of ["done", "foreign", "own", "parent"]) {
+      expect(file).not.toContain(`Title ${id}`);
+    }
+    expect(await fs.readFile(logFile, "utf8")).toContain('⚠ overlap with "Other work": shared.ts');
+    expect(warn).toHaveBeenCalledWith("workflow stage overlaps other live work", expect.anything());
+  });
+
+  it("removes a stale overview when nothing else runs", async () => {
+    await fs.writeFile(path.join(stageCwd, "active-work.md"), "old", "utf8");
+
+    await start(async () => []);
+
+    expect(existsSync(path.join(stageCwd, "active-work.md"))).toBe(false);
+  });
+
+  it("a failing tasks.list leaves the stage running without the file", async () => {
+    await start(() => Promise.reject(new Error("boom")));
+
+    expect(h.core.start).toHaveBeenCalled();
+    expect(existsSync(path.join(stageCwd, "active-work.md"))).toBe(false);
+  });
+
+  it("claude: the task names the overview, grounding is composed without it", async () => {
+    process.env.AGENT_RUNNER_MODE = "claude";
+    const buildClaude = vi.fn<(opts: { task: string }) => Promise<unknown>>();
+    buildClaude.mockResolvedValue({ command: "claude", args: [] });
+    const compose = vi.fn<(opts: { task: string }) => Promise<string>>();
+    compose.mockResolvedValue("");
+    Object.assign(h.service as unknown as object, {
+      claude: withRunEngine({
+        buildClaudeCommand: buildClaude,
+        resolveEngine: () => ({ engine: "claude" }),
+      }),
+      grounding: { compose },
+    });
+    await fs.writeFile(path.join(stageCwd, "active-work.md"), "x\n## Overlap warning\n", "utf8");
+    try {
+      await (
+        h.service as unknown as { buildStageCommand(...a: unknown[]): Promise<unknown> }
+      ).buildStageCommand(phase, stageCwd, null);
+    } finally {
+      delete process.env.AGENT_RUNNER_MODE;
+    }
+
+    expect(buildClaude.mock.calls[0]?.[0].task).toContain("POZOR");
+    expect(compose.mock.calls[0]?.[0].task).not.toContain("active-work.md");
   });
 });

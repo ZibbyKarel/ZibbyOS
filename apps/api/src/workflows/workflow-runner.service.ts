@@ -84,7 +84,16 @@ import { ScheduledTasksStorageService } from "../tasks/scheduled-tasks.storage.s
 import { PR_REVIEW_ARTIFACT, suggestReviewEvent } from "../tasks/task-output.service";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import { TraceContextService } from "../shared/logging/trace-context.service";
-import { prepareWorktreeDir } from "../shared/worktree-root";
+import { prepareWorktreeDir, resolveWorktreeRoot } from "../shared/worktree-root";
+import {
+  ACTIVE_WORK_FILE,
+  type ActiveWork,
+  OVERLAP_HEADING,
+  buildActiveWork,
+  fileList,
+  oneLine,
+  overlaps,
+} from "./active-work";
 import { WorkspaceService, WorkspaceSetupError } from "../workspace/workspace.service";
 import { QUALIFY_VERDICT_RIDER, buildStageTask } from "./build-stage-task";
 import { stageReviewPacks } from "./review-packs";
@@ -3551,6 +3560,10 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       phase.type !== "tool" && process.env.AGENT_RUNNER_MODE === "claude"
         ? await this.commandMaterializer.materialize(stageCwd)
         : null;
+    const overlapping =
+      phase.type !== "tool" && !phase.openaiModel
+        ? await this.writeActiveWork(run, project, stageCwd)
+        : [];
     let built: Awaited<ReturnType<WorkflowRunnerService["buildStageCommand"]>>;
     try {
       built = await this.buildStageCommand(
@@ -3633,6 +3646,17 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
           `ℹ opencode stage: tier ${built.tier ?? "(none)"} → ${engine.model}${opencodeThinkingNote(engine.model, built.thinking)}\n`,
         )
         .catch(() => {});
+    }
+    if (overlapping.length) {
+      const text = overlapping
+        .map((o) => `⚠ overlap with "${o.title}": ${fileList(o.files)}\n`)
+        .join("");
+      await fs.appendFile(rec.logFile, text).catch(() => {});
+      this.log.warn("workflow stage overlaps other live work", {
+        workflowRunId: run.workflowRunId,
+        phase: phase.id,
+        with: overlapping.map((o) => o.title),
+      });
     }
     // Expose the in-flight child so the detail timeline can tail its log live,
     // before this attempt lands in `stageRuns` (terminal-only). In-memory mutation
@@ -4440,6 +4464,71 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     return resolved;
   }
 
+  /**
+   * #19: write `active-work.md` into the stage folder — the project's other dispatched,
+   * unfinished tasks with their worktree's branch and files — and return those sharing a
+   * file with this run. A snapshot, best effort: any failure means no file.
+   */
+  private async writeActiveWork(
+    run: WorkflowRun,
+    project: Project | null,
+    stageCwd: string,
+  ): Promise<{ title: string; files: string[] }[]> {
+    try {
+      const file = path.join(stageCwd, ACTIVE_WORK_FILE);
+      // A re-entered stage folder must not keep the previous attempt's snapshot.
+      await fs.rm(file, { force: true });
+      if (!this.tasks || !project) return [];
+      const own = run.workspace?.path;
+      const live = (await this.tasks.list()).filter(
+        (t) =>
+          t.projectId === project.id &&
+          t.status === "dispatched" &&
+          !t.outcome &&
+          t.id !== run.taskId,
+      );
+      const others: ActiveWork[] = [];
+      await Promise.all(
+        live.map(async (t) => {
+          const worktree = t.runRef ? path.join(resolveWorktreeRoot(), t.runRef) : null;
+          // A sub-run shares its parent's worktree: that task is this run.
+          if (worktree && worktree === own) return;
+          const changes =
+            worktree && existsSync(worktree)
+              ? await this.workspace.liveChanges({
+                  worktreePath: worktree,
+                  baseRef: run.workspace?.baseRef,
+                })
+              : null;
+          others.push({
+            title: oneLine(t.roadmapItemLabel || t.title || t.id),
+            ...(t.runRef ? { runRef: t.runRef } : {}),
+            ...(changes ? { branch: changes.branch } : {}),
+            files: changes?.files ?? [],
+          });
+        }),
+      );
+      if (!others.length) return [];
+      const mine = own
+        ? ((
+            await this.workspace.liveChanges({
+              worktreePath: own,
+              baseRef: run.workspace?.baseRef,
+            })
+          )?.files ?? [])
+        : [];
+      others.sort((a, b) => a.title.localeCompare(b.title));
+      await fs.writeFile(file, buildActiveWork(mine, others) ?? "", "utf8");
+      return overlaps(mine, others);
+    } catch (error) {
+      this.log.warn("active work overview not written", {
+        workflowRunId: run.workflowRunId,
+        err: error instanceof Error ? error.message : String(error),
+      });
+      return [];
+    }
+  }
+
   private async buildStageCommand(
     phase: WorkflowPhase,
     cwd: string,
@@ -4562,15 +4651,24 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         ...(phase.prompt ? { prompt: phase.prompt } : {}),
         ...(skills.length ? { skills } : {}),
       };
+      // #19: written by `runStageUnlocked` when other work runs on the project.
+      const activeFile = path.join(cwd, ACTIVE_WORK_FILE);
+      const activeText = existsSync(activeFile) ? await fs.readFile(activeFile, "utf8") : null;
+      const activeWork =
+        activeText === null
+          ? null
+          : { abs: activeFile, overlap: activeText.split("\n").includes(OVERLAP_HEADING) };
       const task = buildStageTask({
         ...taskOpts,
         ...(packs ? { reviewPacksDirAbs: packs.dirAbs } : {}),
+        ...(activeWork ? { activeWork } : {}),
       });
       // Memory grounding (Phase 4): per-stage so each phase's agent gets the North
       // Star + relevant MOCs + the project note. Fail-open ("" on any error). Fed the
-      // task WITHOUT the packs rider, whose words ("INDEX", "rules") would term-match MOCs.
+      // task WITHOUT the packs rider and the active-work line, whose words ("INDEX", "rules",
+      // "projekt", "větve") would term-match MOCs.
       const grounding = await this.grounding.compose({
-        task: packs ? buildStageTask(taskOpts) : task,
+        task: packs || activeWork ? buildStageTask(taskOpts) : task,
         projectId: project?.id,
         matchedTerms,
         department,

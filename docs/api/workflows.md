@@ -929,6 +929,31 @@ folders, created in `start()`:
   on disk without an `output/` folder (pre-P1-T3) fall back to the original
   by-phase search.
 
+### Active work (`active-work.md`)
+
+At the start of an `agent` phase (not `openaiModel`, not `tool`; agent and loop
+runs are listed but not told) the engine writes `active-work.md` into the stage
+folder when other work is live on the same project: every other task with status
+`dispatched` and no outcome, with its title (the tracker label when it has one),
+run id and, when its worktree exists, branch and touched files. The phase task
+names the file. It is a snapshot from the start of the phase and data, not
+instructions.
+
+"Touched" means commits on no remote and not in this run's base, uncommitted
+edits and untracked files (`WorkspaceService.liveChanges`). When one of those
+files is also touched by this run, the file ends with `## Overlap warning`, the
+phase task says so, the stage log gets `⚠ overlap with "<title>": <files>` and
+the API logs a warning. It only warns: nothing is blocked or rescheduled.
+
+Limits:
+
+- A snapshot: work started during the phase is not reported.
+- Commits already pushed are missed (an open PR's older commits do not count).
+  Commits on a base branch that are on no remote and newer than this run's base
+  can show up as the other run's files.
+- The first phase of a run has touched nothing yet, so it lists but cannot overlap.
+- Lists are cut at 50 files; best effort, a failure means no file.
+
 ### Parking
 
 A run parks when:

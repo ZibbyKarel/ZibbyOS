@@ -1010,3 +1010,58 @@ describe("WorkspaceService.pushFastForward (PR inbox address-comments)", () => {
     await expect(push({ expectedSha: "HEAD" })).rejects.toThrow(/40-char sha/);
   });
 });
+
+describe("WorkspaceService.liveChanges (#19)", () => {
+  const svc = new WorkspaceService(passthroughBroker());
+  let dir: string;
+  let repo: string;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "ws-live-"));
+    repo = path.join(dir, "repo");
+    await fs.mkdir(repo);
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 });
+  });
+
+  const commit = async (cwd: string, file: string): Promise<void> => {
+    await fs.writeFile(path.join(cwd, file), file, "utf8");
+    await git(cwd, "add", "-A");
+    await git(cwd, "commit", "-m", file);
+  };
+
+  it("returns the branch and unpushed, uncommitted and untracked paths, not pushed ones", async () => {
+    const origin = path.join(dir, "origin.git");
+    await fs.mkdir(origin);
+    await initBareOrigin(origin);
+    const clone = path.join(dir, "clone");
+    await cloneAndCommit(origin, clone, "pushed");
+    await git(clone, "checkout", "-b", "zibby/x");
+    await commit(clone, "unpushed.txt");
+    await fs.writeFile(path.join(clone, "pushed.txt"), "edited", "utf8");
+    await fs.writeFile(path.join(clone, "nový.txt"), "new", "utf8");
+
+    const changes = await svc.liveChanges({ worktreePath: clone });
+    expect(changes?.branch).toBe("zibby/x");
+    expect(changes?.files.sort()).toEqual(["nový.txt", "pushed.txt", "unpushed.txt"]);
+
+    await git(clone, "checkout", "--", "pushed.txt");
+    expect((await svc.liveChanges({ worktreePath: clone }))?.files).not.toContain("pushed.txt");
+  });
+
+  it("without a remote returns only commits after baseRef, and no history without a base", async () => {
+    await initRepo(repo);
+    const baseRef = await git(repo, "rev-parse", "HEAD");
+    await commit(repo, "mine.txt");
+
+    expect((await svc.liveChanges({ worktreePath: repo, baseRef }))?.files).toEqual(["mine.txt"]);
+    expect((await svc.liveChanges({ worktreePath: repo }))?.files).toEqual([]);
+  });
+
+  it("returns null for a path that is no repo", async () => {
+    expect(await svc.liveChanges({ worktreePath: repo })).toBeNull();
+    expect(await svc.liveChanges({ worktreePath: path.join(dir, "gone") })).toBeNull();
+  });
+});
