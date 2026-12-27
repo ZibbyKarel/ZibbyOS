@@ -23,6 +23,7 @@ export const TIMELINE_CAP = 500;
 export interface TimelineQuery {
   instance?: string;
   cycle?: number;
+  kind?: string;
 }
 
 /**
@@ -136,6 +137,8 @@ export class GoalStateStore {
       const e = parsed.data;
       if (q.instance !== undefined && e.instance !== q.instance) continue;
       if (q.cycle !== undefined && e.cycle !== q.cycle) continue;
+      // Filtered before the cap, so a chatty instance never pushes its findings out.
+      if (q.kind !== undefined && e.kind !== q.kind) continue;
       events.push(e);
     }
     return events.slice(-TIMELINE_CAP);

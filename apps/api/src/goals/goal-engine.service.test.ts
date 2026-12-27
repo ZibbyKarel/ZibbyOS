@@ -1589,6 +1589,7 @@ describe("GoalEngineService", () => {
     });
     let scheduled: unknown[];
     let createTask: ReturnType<typeof vi.fn>;
+    let save: ReturnType<typeof vi.fn>;
     let review: ReturnType<typeof vi.fn>;
     let addressComments: ReturnType<typeof vi.fn>;
     let fixCi: ReturnType<typeof vi.fn>;
@@ -1602,6 +1603,7 @@ describe("GoalEngineService", () => {
         outcome: "dispatched",
         task: { id: `t-${++n}`, title: "T" },
       }));
+      save = vi.fn(async () => ({ attachmentSetId: "set_1", files: [] }));
       review = vi.fn(async () => ({ taskId: "rev-1" }));
       addressComments = vi.fn(async () => ({ taskId: "ac-1" }));
       fixCi = vi.fn(async () => ({ taskId: "ci-1" }));
@@ -1631,6 +1633,8 @@ describe("GoalEngineService", () => {
         { resolveCompany: async () => ({ id: "acme" }) } as never,
         { list: async () => [] } as never,
         { list: async () => scheduled } as never,
+        { save } as never,
+        store,
       ).onModuleInit();
     });
 
@@ -1644,7 +1648,7 @@ describe("GoalEngineService", () => {
       await engine.tick(NOW);
       expect(createTask).toHaveBeenCalledTimes(1);
       expect(createTask.mock.calls[0]?.slice(0, 5)).toEqual([
-        { text: "Fix the build", source: "goal", goalId: "g" },
+        { text: "Fix the build", source: "goal", goalId: "g", attachmentSetId: "set_1" },
         expect.any(Number),
         null, // a `_` instance's task has explicitly no project (no text match)
         { kind: "agent", id: "coder", name: "Coder" },
@@ -1669,6 +1673,39 @@ describe("GoalEngineService", () => {
         "Skipped start-task fix-1: already applied this cycle.",
       );
     });
+
+    it("start-task and run-loop attach the goal brief; text and title stay", async () => {
+      await create({ loop: { loopId: "polish" } });
+      plan(
+        { type: "start-task", actionId: "a", text: "Do it", title: "Title" },
+        { type: "run-loop", actionId: "b", text: "Polish it" },
+      );
+      await engine.tick(NOW);
+      expect(createTask.mock.calls.map((c) => c[0])).toEqual([
+        { text: "Do it", title: "Title", source: "goal", goalId: "g", attachmentSetId: "set_1" },
+        { text: "Polish it", source: "goal", goalId: "g", attachmentSetId: "set_1" },
+      ]);
+      expect(save).toHaveBeenCalledTimes(2);
+      const files = save.mock.calls[0]?.[0] as { originalname: string; buffer: Buffer }[];
+      expect(files.map((f) => f.originalname)).toEqual(["goal-brief.md"]);
+      expect(files[0]?.buffer.toString("utf8")).toContain("It is done.");
+    });
+
+    it.each(["save", "store"])(
+      "a failing %s still starts the task, without a brief",
+      async (at) => {
+        await create();
+        plan({ type: "start-task", actionId: "a", text: "Do it" });
+        if (at === "save") save.mockRejectedValue(new Error("disk full"));
+        else vi.spyOn(store, "timeline").mockRejectedValue(new Error("unreadable"));
+        await engine.tick(NOW);
+        expect(createTask.mock.calls[0]?.[0]).toEqual({
+          text: "Do it",
+          source: "goal",
+          goalId: "g",
+        });
+      },
+    );
 
     it("an unknown target is routed by the classifier, the task still starts in the instance's project", async () => {
       await create({ scope: { kind: "projects", projectIds: ["web"] } });

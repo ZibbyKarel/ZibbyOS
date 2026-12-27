@@ -1,4 +1,4 @@
-import { Injectable, type OnModuleInit } from "@nestjs/common";
+import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import type { AutomationToggles, GoalAction, TaskTarget } from "@zibby/contracts";
 import { AgentsStorageService } from "../agents/agents.storage.service";
 import { AutonomyService } from "../autonomy/autonomy.service";
@@ -15,12 +15,16 @@ import {
 } from "../inbox/pr-automation.service";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { ResolvedProjectService } from "../projects/resolved-project.service";
+import { AttachmentStorageService } from "../tasks/attachment-storage.service";
 import { ScheduledTasksStorageService } from "../tasks/scheduled-tasks.storage.service";
 import { TaskSchedulerService } from "../tasks/task-scheduler.service";
 import { TeamsStorageService } from "../teams/teams.storage.service";
 import { WorkflowsStorageService } from "../workflows/workflows.storage.service";
 import { type GoalActionContext, GoalActionExecutor, reportFromGoal } from "./goal-action-executor";
+import { GOAL_BRIEF_FILE, buildGoalBrief } from "./goal-brief";
+import { taskFactsOf } from "./goal-facts";
 import { PrFactsSource } from "./goal-facts-sources";
+import { GoalStateStore } from "./goal-state.store";
 
 type PrAction = Extract<GoalAction, { type: "pr-action" }>;
 
@@ -39,7 +43,7 @@ const PR_OP_TOGGLE: Record<PrAction["op"], keyof AutomationToggles> = {
  *
  * - `start-task` / `run-loop` go through `TaskSchedulerService.createTask` like any task (gates,
  *   limits, approvals and the delivery loop apply), in the instance's project (a `_` instance:
- *   no project at all), stamped `source: "goal"` + `goalId`.
+ *   no project at all), stamped `source: "goal"` + `goalId`, with the goal brief attached.
  * - `pr-action` runs only on a PR in the inbox, inside the instance's scope, on a PR that op's
  *   toggle covers (`wantsReview` / `wantsAddressing` / my own for CI, a fresh head) and only
  *   where the place's Autonomy automation toggle starts that op on its own (as
@@ -62,7 +66,11 @@ export class GoalWorkHandlers implements OnModuleInit {
     private readonly resolvedProjects: ResolvedProjectService,
     private readonly teams: TeamsStorageService,
     private readonly tasks: ScheduledTasksStorageService,
+    private readonly attachments: AttachmentStorageService,
+    private readonly store: GoalStateStore,
   ) {}
+
+  private readonly log = new Logger(GoalWorkHandlers.name);
 
   onModuleInit(): void {
     this.executor.register("start-task", async (a, ctx) => {
@@ -73,12 +81,12 @@ export class GoalWorkHandlers implements OnModuleInit {
           `Target ${a.targetId} does not exist; the task is routed by its text.`,
         );
       }
-      await this.startTask(ctx, a.actionId, a.text, a.title, target);
+      await this.startTask(ctx, a.actionId, a.stepId, a.text, a.title, target);
     });
     this.executor.register("run-loop", async (a, ctx) => {
       const loop = ctx.goal.loop;
       if (!loop) return reportFromGoal(ctx, "Not done: run-loop — the goal has no loop.");
-      await this.startTask(ctx, a.actionId, a.text, undefined, {
+      await this.startTask(ctx, a.actionId, a.stepId, a.text, undefined, {
         kind: "loop",
         id: loop.loopId,
         name: loop.loopId,
@@ -90,12 +98,20 @@ export class GoalWorkHandlers implements OnModuleInit {
   private async startTask(
     ctx: GoalActionContext,
     actionId: string,
+    stepId: string | undefined,
     text: string,
     title: string | undefined,
     target: TaskTarget | undefined,
   ): Promise<void> {
+    const attachmentSetId = await this.briefSet(ctx, stepId);
     const { task } = await this.scheduler.createTask(
-      { text, ...(title ? { title } : {}), source: "goal", goalId: ctx.goal.id },
+      {
+        text,
+        ...(title ? { title } : {}),
+        source: "goal",
+        goalId: ctx.goal.id,
+        ...(attachmentSetId ? { attachmentSetId } : {}),
+      },
       Date.now(),
       // `_` instance → explicitly no project: its text must not pick one by naming it.
       ctx.projectId ?? null,
@@ -108,6 +124,67 @@ export class GoalWorkHandlers implements OnModuleInit {
       taskId: task.id,
       action: target?.kind === "loop" ? "run-loop" : "start-task",
     });
+  }
+
+  /**
+   * A new attachment set holding the goal brief (desired state, earlier attempts, open
+   * decisions). Best effort: a failure is logged and the task starts without it.
+   */
+  private async briefSet(
+    ctx: GoalActionContext,
+    stepId: string | undefined,
+  ): Promise<string | undefined> {
+    try {
+      const state = await this.store.read(ctx.goal.id, ctx.now.toISOString());
+      const earlier = await this.store.timeline(ctx.goal.id, {
+        instance: ctx.instanceKey,
+        kind: "finding",
+      });
+      // The stored waits: the engine clears the working copy's before the plan's actions.
+      const waits = [
+        ...(state.instances[ctx.instanceKey]?.waitingOn ?? []),
+        ...(ctx.instance.waitingOn ?? []),
+      ];
+      const facts = taskFactsOf(ctx.facts);
+      // Planner and verifier runs sit in `taskIds` too; they read as "missing" tasks.
+      const attempts = ctx.instance.taskIds
+        .flatMap((id) => facts.filter((t) => t.id === id))
+        .concat(facts.filter((t) => t.carried))
+        .filter((t) => t.status !== "missing");
+      const settled = new Set(attempts.filter((t) => t.outcome !== null).map((t) => t.id));
+      const open = new Map(
+        waits
+          .filter((w) => w.kind !== "task" || !settled.has(w.ref))
+          .map((w) => [`${w.kind}:${w.ref}`, w]),
+      );
+      const buffer = Buffer.from(
+        buildGoalBrief({
+          goal: ctx.goal,
+          instance: { steps: ctx.instance.steps, waitingOn: [...open.values()] },
+          stepId,
+          attempts,
+          findings: earlier.filter((e) => e.cycle !== state.cycle.index),
+          decisions: (state.decisions ?? []).filter(
+            (d) => d.status === "pending" && d.instance === ctx.instanceKey,
+          ),
+        }),
+        "utf8",
+      );
+      const saved = await this.attachments.save([
+        {
+          originalname: GOAL_BRIEF_FILE,
+          size: buffer.length,
+          mimetype: "text/markdown",
+          buffer,
+        },
+      ]);
+      return saved.attachmentSetId;
+    } catch (error) {
+      this.log.warn(
+        `goal brief not attached (goal ${ctx.goal.id}): ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return undefined;
+    }
   }
 
   /** An explicit target the planner named, only when that agent or workflow exists. */

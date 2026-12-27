@@ -368,10 +368,11 @@ overwritten only when the pass succeeded and returned a well-formed summary shor
 than the original — otherwise it is left untouched and retried on a later night.
 Compacted notes are listed in the lint report.
 
-`recall_memory` (chat MCP and the entity-directory MCP) returns the matching
+The chat MCP's `recall_memory` returns the matching
 conversation entries of a Slack digest verbatim rather than a generic snippet, so an
 answer to "who did I discuss X with and what did we agree" can carry the date, place,
-people, agreement and Slack link.
+people, agreement and Slack link. A run's `recall_memory` (entity-directory MCP) never
+returns a digest (no project owns one), and its description does not offer them.
 
 ## Knowledge sources (web `/knowledge/*`)
 

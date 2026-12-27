@@ -129,6 +129,8 @@ describe("POST /api/memory/mcp", () => {
     const client = await connectClient();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(["list_entities", "recall_memory"]);
+    // Run recall returns only the run's project (never Slack digests): don't offer them.
+    expect(tools.find((t) => t.name === "recall_memory")?.description).not.toContain("Slack");
     await client.close();
   });
 
