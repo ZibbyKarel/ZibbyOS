@@ -173,6 +173,12 @@ finish concurrently.
 
 ZIBBY navigates the vault through indexes — instead of scanning every file.
 
+Grounding uses its own candidate lists, `groundingEntries()`, and `index()` stays as
+described above. `direct` (may match by term) holds the index/MOC notes and every topic
+page under `wiki/topics/`, with no "everything" fallback. `all` (only resolves links)
+holds every note except review packs, the daily tier and anything under `raw/` (or legacy
+`_raw/`) that is not a `distilled-*` note.
+
 ### Generated artifacts (`generated-artifacts-note.ts`)
 
 The `generated-artifacts` MOC (`wiki/meta/`, linked from `INDEX`) tells the brain where run
@@ -207,6 +213,12 @@ Called at the start of every run (fail-open — a vault outage never blocks a ru
    by 1-hop wikilink expansion from what is already grounded (F4b). Goal plan notes
    (`goal-<goalId>-<instance>-plan`, model output shaped by untrusted facts) are never
    candidates (`withoutGoalPlans`, Law 4; see `docs/api/goals.md`)
+   Topic pages (and every other note that is not a MOC) are model-written, so each
+   enters inside a data envelope (at most `DATA_NOTE_BUDGET`, 1500 chars) and only when
+   the whole envelope still fits the block. They fail closed: such a note reaches a
+   run only when it explicitly names the run's project, by its `project:` owner or, when
+   unowned, by the project id as a whole word in its title. Unmarked and
+   `domain: personal` pages never reach a work run; a run without a project gets MOCs only.
 6. When the run carries a `projectId`, loads that project's own note
 7. Team knowledge base (work runs only): when the project's team has a
    `knowledgeBase`, its `team-context.md` and `wiki/INDEX.md` (each capped at 1500

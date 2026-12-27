@@ -196,6 +196,37 @@ describe("VaultService write paths", () => {
     expect(ownerDepartmentOf({})).toBeUndefined();
   });
 
+  it("groundingEntries(): MOCs and topic pages match, links reach all but noise", async () => {
+    await vault.createNote({ id: "INDEX", tier: "memory", body: "x" });
+    await vault.createNote({ id: "dns", tier: "knowledge", body: "x" });
+    await vault.createNote({ id: "2026-12-20", tier: "daily", body: "x" });
+    await vault.createNote({
+      id: "acme-pack",
+      tier: "knowledge",
+      body: "x",
+      frontmatter: { type: "review-pack" },
+    });
+    await vault.createNote({ id: "distilled-2026-12-20", tier: "knowledge", body: "x" });
+    await vault.createNote({ id: "slack-2026-12-20", tier: "knowledge", body: "x" });
+    await vault.createNote({
+      id: "imported",
+      tier: "knowledge",
+      body: "x",
+      frontmatter: { raw: true },
+    });
+
+    const { direct, all } = await vault.groundingEntries();
+    expect(direct.map((e) => e.id).sort()).toEqual(["INDEX", "dns"]);
+    // vault-log is the vault's own note: reachable by a link, never term-matched.
+    expect(all.map((e) => e.id).sort()).toEqual([
+      "INDEX",
+      "distilled-2026-12-20",
+      "dns",
+      "vault-log",
+    ]);
+    expect((await vault.index()).map((e) => e.id)).toEqual(["INDEX"]);
+  });
+
   it("F4b: index() carries tags/aliases/department from a fixture note", async () => {
     await vault.createNote({
       id: "department-dev-moc",

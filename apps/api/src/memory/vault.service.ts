@@ -194,8 +194,13 @@ export function domainOf(frontmatter: Record<string, unknown>): NoteDomain | und
  */
 const NOTE_ID = /^[a-zA-Z0-9][a-zA-Z0-9._ -]{0,119}$/;
 
+/** An index/MOC note — the vault's explicit entry points. */
+export function isMocId(id: string): boolean {
+  return /(^|[-_ ])(index|moc)$/i.test(id);
+}
+
 /** Escape a string for safe interpolation into a `RegExp`. */
-function escapeRegExp(s: string): string {
+export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
@@ -278,25 +283,40 @@ export class VaultService implements OnModuleInit {
   async index(): Promise<IndexEntry[]> {
     const notes = (await this.scan()).filter((n) => !isReviewPack(n.frontmatter));
     // Prefer explicit index/MOC notes as entry points; fall back to everything.
-    const entryPoints = notes.filter((n) => /(^|[-_ ])(index|moc)$/i.test(n.id));
-    const chosen = entryPoints.length > 0 ? entryPoints : notes;
-    return chosen.map((n) => {
-      const project = ownerProjectOf(n.frontmatter);
-      const department = ownerDepartmentOf(n.frontmatter);
-      const domain = domainOf(n.frontmatter);
-      const tags = tagsOf(n.frontmatter);
-      const aliases = aliasesOf(n.frontmatter);
-      return {
-        id: n.id,
-        title: n.title,
-        tier: n.tier,
-        ...(project ? { project } : {}),
-        ...(department ? { department } : {}),
-        ...(domain ? { domain } : {}),
-        ...(tags.length > 0 ? { tags } : {}),
-        ...(aliases.length > 0 ? { aliases } : {}),
-      };
-    });
+    const entryPoints = notes.filter((n) => isMocId(n.id));
+    return (entryPoints.length > 0 ? entryPoints : notes).map((n) => this.toEntry(n));
+  }
+
+  /** Grounding's candidates: `direct` may match by term, `all` only resolves links. */
+  async groundingEntries(): Promise<{ direct: IndexEntry[]; all: IndexEntry[] }> {
+    const notes = (await this.scan()).filter((n) => !isReviewPack(n.frontmatter));
+    const topics = path.join("wiki", "topics") + path.sep;
+    const direct = notes.filter((n) => isMocId(n.id) || n.path.startsWith(topics));
+    // Imports and Slack digests under raw/ must not become reachable by a link.
+    const all = notes.filter(
+      (n) =>
+        n.tier !== "daily" &&
+        (n.id.startsWith("distilled-") || !/^_?raw$/.test(n.path.split(path.sep)[0] ?? "")),
+    );
+    return { direct: direct.map((n) => this.toEntry(n)), all: all.map((n) => this.toEntry(n)) };
+  }
+
+  private toEntry(n: RawNote): IndexEntry {
+    const project = ownerProjectOf(n.frontmatter);
+    const department = ownerDepartmentOf(n.frontmatter);
+    const domain = domainOf(n.frontmatter);
+    const tags = tagsOf(n.frontmatter);
+    const aliases = aliasesOf(n.frontmatter);
+    return {
+      id: n.id,
+      title: n.title,
+      tier: n.tier,
+      ...(project ? { project } : {}),
+      ...(department ? { department } : {}),
+      ...(domain ? { domain } : {}),
+      ...(tags.length > 0 ? { tags } : {}),
+      ...(aliases.length > 0 ? { aliases } : {}),
+    };
   }
 
   async note(id: string): Promise<Note> {

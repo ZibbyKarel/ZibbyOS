@@ -9,7 +9,8 @@ import { isGoalPlanNoteId } from "../goals/goal-planner";
 import { GLOBAL_REVIEW_RULES_ID, reviewRulesIdFor } from "./review-rules-note";
 import { departmentShelfId } from "./department-shelf";
 import { KbRegistryService } from "./kb-registry.service";
-import { VaultService } from "./vault.service";
+import { VaultService, escapeRegExp, isMocId } from "./vault.service";
+import { dataEnvelope } from "../shared/text/compose-prompt";
 
 /** Fixed id of the operator's mission note — always grounded first when present. */
 export const NORTH_STAR_ID = "NORTH-STAR";
@@ -30,6 +31,8 @@ const BLOCK_BUDGET = 8000;
 const MOC_LIMIT = 2;
 /** How many 1-hop wikilink-expanded notes to include beyond the matched MOCs (F4b). */
 const EXPANSION_LIMIT = 2;
+/** Body budget (chars) of one model-written note inside its envelope. */
+const DATA_NOTE_BUDGET = 1_500;
 
 /** Inputs for composing a run's grounding block. */
 export interface GroundingInput {
@@ -84,6 +87,22 @@ export function visibleInDomain(
  */
 export function withoutGoalPlans(entries: IndexEntry[]): IndexEntry[] {
   return entries.filter((e) => !isGoalPlanNoteId(e.id));
+}
+
+/** True when `text` names `projectId` as a whole word (`-` and `_` are part of a word). */
+export function mentionsProject(text: string, projectId: string): boolean {
+  const word = "[\\p{L}\\p{N}_-]";
+  return new RegExp(`(?<!${word})${escapeRegExp(projectId)}(?!${word})`, "iu").test(text);
+}
+
+/**
+ * Fail closed: a note that is not a MOC reaches a project's run only when it explicitly
+ * names that project — by its owner, or (unowned) by its title. An unmarked page never
+ * grounds: nobody has marked the personal ones. Pure — exported for tests.
+ */
+export function namesProject(entry: IndexEntry, projectId: string | undefined): boolean {
+  if (!projectId) return false;
+  return entry.project ? entry.project === projectId : mentionsProject(entry.title, projectId);
 }
 
 /**
@@ -200,6 +219,23 @@ export class GroundingService {
         }
       };
 
+      /** Push a section that must not be cut (an envelope): only when the whole block still fits. */
+      const pushWhole = (s: { title: string; body: string }): boolean => {
+        const next = { ...s, raw: true };
+        if (this.renderUntruncated([...sections, next]).length > BLOCK_BUDGET) return false;
+        sections.push(next);
+        return true;
+      };
+      /** A model-written note: enveloped. */
+      const addData = async (id: string): Promise<void> => {
+        if (seen.has(id)) return;
+        const note = await this.vault.note(id).catch(() => null);
+        if (!note?.body?.trim()) return;
+        const title = note.title.replace(/\s+/g, " ");
+        const body = dataEnvelope({ label: title, text: note.body, maxChars: DATA_NOTE_BUDGET });
+        if (pushWhole({ title, body })) seen.add(id);
+      };
+
       await add(NORTH_STAR_ID);
       await add(SELF_KNOWLEDGE_ID);
       // Learned review rules are grounded UNCONDITIONALLY, not term-matched: a rule
@@ -228,34 +264,38 @@ export class GroundingService {
         const personalShelf = await add(departmentShelfId("per"));
         if (personalShelf) mocs.push(personalShelf);
       }
-      const entries = await this.vault.index().catch((): IndexEntry[] => []);
+      const entries = await this.vault
+        .groundingEntries()
+        .catch(() => ({ direct: [] as IndexEntry[], all: [] as IndexEntry[] }));
       // M7 isolation: restrict the candidate set to this run's project before
       // term-matching, so a run can never ground on another project's notes.
       // F8: then domain isolation — a work run never sees a personal note.
-      const visible = withoutGoalPlans(
-        visibleInDomain(visibleToProject(entries, input.projectId), input.domain),
-      );
-      for (const entry of selectIndexes(terms, visible)) {
+      // Anything but a MOC must also name the run's project (fail closed).
+      const candidates = (list: IndexEntry[]): IndexEntry[] =>
+        withoutGoalPlans(
+          visibleInDomain(visibleToProject(list, input.projectId), input.domain),
+        ).filter((e) => isMocId(e.id) || namesProject(e, input.projectId));
+      for (const entry of selectIndexes(terms, candidates(entries.direct))) {
+        if (!isMocId(entry.id)) {
+          await addData(entry.id);
+          continue;
+        }
         const moc = await add(entry.id);
         if (moc) mocs.push(moc);
       }
       // F4b: 1-hop wikilink expansion over the notes just grounded, before the
       // project note (index-first — no vectors, reuses the same scan cache).
-      for (const id of selectLinkedNotes(terms, mocs, visible, seen)) await add(id);
+      for (const id of selectLinkedNotes(terms, mocs, candidates(entries.all), seen)) {
+        if (isMocId(id)) await add(id);
+        else await addData(id);
+      }
       if (input.projectId) await add(input.projectId);
       const kbList = await this.kbListSection(input.domain);
-      if (kbList) {
-        const withList = [...sections, { ...kbList, raw: true }];
-        if (this.renderUntruncated(withList).length <= BLOCK_BUDGET)
-          sections.push(withList.at(-1)!);
-      }
+      if (kbList) pushWhole(kbList);
       // Last, and only when it fits whole: a tail-truncated KB section would cut its
       // untrusted-data envelope open (Law 4). North-star etc. keep priority.
       const kb = await this.teamKbSection(input);
-      if (kb) {
-        const withKb = [...sections, { ...kb, raw: true }];
-        if (this.renderUntruncated(withKb).length <= BLOCK_BUDGET) sections.push(withKb.at(-1)!);
-      }
+      if (kb) pushWhole(kb);
 
       // Outside the block budget: a tail cut must never drop the host note.
       const hostNote = await this.gitHostNote(input);

@@ -571,7 +571,7 @@ describe("GroundingService.compose", () => {
   it("never grounds a goal plan note, by title match or by 1-hop from the goals MOC", async () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
-        id: "goals",
+        id: "goals-moc",
         tier: "knowledge",
         title: "Goals merge",
         body: "[[goal-prs-web-plan]]",
@@ -640,6 +640,83 @@ describe("GroundingService.compose", () => {
     const bad = new VaultService(path.join(os.tmpdir(), "does-not-exist-zibby", "vault"));
     const grounding = new GroundingService(bad);
     expect(await grounding.compose({ task: "x" })).toBe("");
+  });
+});
+
+describe("GroundingService — topic pages (fail closed)", () => {
+  let dir: string | null = null;
+  afterEach(async () => {
+    if (dir) await fs.rm(dir, { recursive: true, force: true });
+    dir = null;
+  });
+
+  const topic = (vault: VaultService, id: string, body: string, fm: Record<string, unknown> = {}) =>
+    vault.createNote({ id, tier: "knowledge", title: id, body, frontmatter: fm });
+  const markers = (s: string) => (s.match(/<<<zibby-data-[0-9a-f]+>>>/g) ?? []).length;
+
+  it("grounds the run's own topic page inside an envelope", async () => {
+    const made = await makeVault(async (vault) => {
+      await topic(vault, "dns", "TOPIC-OWN", { project: "acme" });
+    });
+    dir = made.dir;
+    const block = await made.grounding.compose({ task: "fix dns", projectId: "acme" });
+    expect(block).toContain("### dns");
+    expect(markers(block)).toBe(2);
+    const [, inside] = block.split(/<<<zibby-data-[0-9a-f]+>>>/);
+    expect(inside).toContain("TOPIC-OWN");
+  });
+
+  it("grounds a page whose title names the project as a whole word", async () => {
+    const made = await makeVault(async (vault) => {
+      await vault.createNote({ id: "dns", tier: "knowledge", title: "DNS of acme", body: "NAMED" });
+      await vault.createNote({
+        id: "dns-web",
+        tier: "knowledge",
+        title: "DNS of acme-web",
+        body: "LOOKALIKE",
+      });
+    });
+    dir = made.dir;
+    const block = await made.grounding.compose({ task: "fix dns", projectId: "acme" });
+    expect(block).toContain("NAMED");
+    expect(block).not.toContain("LOOKALIKE");
+  });
+
+  it("keeps unmarked, foreign and personal pages out of a work run", async () => {
+    const made = await makeVault(async (vault) => {
+      await topic(vault, "dns-unmarked", "UNMARKED");
+      await topic(vault, "dns-other", "FOREIGN", { project: "other" });
+      await topic(vault, "dns-home", "PERSONAL", { domain: "personal" });
+      await topic(vault, "dns-home-acme", "PERSONAL-ACME", { project: "acme", domain: "personal" });
+      await vault.createNote({
+        id: "hub-moc",
+        tier: "knowledge",
+        title: "Dns hub",
+        body: "[[dns-unmarked]] [[dns-other]] [[dns-home]]",
+      });
+    });
+    dir = made.dir;
+    for (const projectId of ["acme", undefined]) {
+      const block = await made.grounding.compose({ task: "fix dns", projectId });
+      expect(block).toContain("Dns hub");
+      expect(block).not.toMatch(/UNMARKED|FOREIGN|PERSONAL/);
+      expect(markers(block)).toBe(0);
+    }
+  });
+
+  it("leaves a topic out whole when its envelope does not fit the block", async () => {
+    const big = "x".repeat(2500);
+    const made = await makeVault(async (vault) => {
+      for (const id of ["NORTH-STAR", SELF_KNOWLEDGE_ID, "review-rules"]) {
+        await vault.createNote({ id, tier: "memory", title: id, body: big });
+      }
+      await topic(vault, "acme-review-rules", "y".repeat(1500), { project: "acme" });
+      await topic(vault, "dns", `TOPIC-OWN ${"z".repeat(1500)}`, { project: "acme" });
+    });
+    dir = made.dir;
+    const block = await made.grounding.compose({ task: "fix dns", projectId: "acme" });
+    expect(block).not.toContain("TOPIC-OWN");
+    expect(markers(block)).toBe(0);
   });
 });
 
