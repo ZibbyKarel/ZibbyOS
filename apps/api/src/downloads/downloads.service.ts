@@ -28,6 +28,8 @@ import {
   MAX_OPEN_PROPOSALS_PER_REQUESTER,
   MAX_PROPOSALS_PER_WINDOW,
   PROPOSAL_WINDOW_MS,
+  parseMagnet,
+  trackerHosts,
 } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService } from "../approvals/approvals.service";
@@ -2056,13 +2058,16 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   /**
    * The approval `detail` line(s) of one item. The name of a provider that takes any site says nothing,
    * so its host goes on a line of its own, above: a file name is remote text and could spell a host.
+   * The same for the trackers of a magnet: the operator approves whom ZIBBY contacts.
    */
   approvalLines(item: DownloadItem): string[] {
     const provider = this.provider(item.providerId);
     const line =
       `${item.name} · ${formatSize(item.size)} · ${provider?.name ?? item.providerId}` +
       unverifiedNote(item);
-    return provider?.anyHost ? [`From ${hostOf(item.url)}:`, line] : [line];
+    if (provider?.anyHost) return [`From ${hostOf(item.url)}:`, line];
+    const hosts = trackerHosts(parseMagnet(item.url)?.trackers ?? []);
+    return hosts.length > 0 ? [`Trackers: ${hosts.join(", ")}`, line] : [line];
   }
 
   /** Throws `DownloadConflictError` on a secondary instance: what the link collector checks before it changes. */

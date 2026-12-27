@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
-import { isBlockedIp } from "../../shared/net/ssrf-guard";
+import { isBlockedHost, isBlockedIp } from "../../shared/net/ssrf-guard";
+import { MAX_ANNOUNCE_MS, MIN_ANNOUNCE_MS, announceHttp, clampAnnounce } from "./http-tracker";
 import {
   InvalidTorrentError,
   type TorrentDownloadOptions,
@@ -31,8 +33,9 @@ const CLIENT_OPTIONS = {
 
 const CLOSE_TIMEOUT_MS = 2000;
 const POLL_MS = 500;
-const MIN_ANNOUNCE_MS = 60_000;
-const MAX_ANNOUNCE_MS = 60 * 60_000;
+
+/** The library gets no other tracker: its HTTP client follows redirects and reads without a limit. */
+const isUdp = (tracker: string) => tracker.startsWith("udp:");
 
 // The slices of the untyped packages this adapter touches.
 interface Tracker {
@@ -51,6 +54,7 @@ interface Torrent {
   lastPieceLength: number;
   bitfield: { get(i: number): boolean };
   numPeers: number;
+  addPeer(address: string): boolean;
   discovery: { tracker: { _trackers: Tracker[] } | null } | null;
   on(event: "wire", cb: (wire: { unchoke: () => void }) => void): void;
   on(event: "trackerAnnounce", cb: () => void): void;
@@ -59,7 +63,12 @@ interface Torrent {
 
 interface Client {
   destroyed: boolean;
+  listening: boolean;
+  peerId: string;
+  /** Set once the client listens. */
+  torrentPort: number;
   blocked: { contains(ip: string): boolean };
+  once(event: "listening", cb: () => void): void;
   on(event: "error", cb: (error: unknown) => void): void;
   add(id: unknown, options: object): Torrent;
   destroy(cb: () => void): void;
@@ -107,7 +116,10 @@ class NullStore {
 
 /** Runs WebTorrent in this process, where a hostile peer can crash it: only `torrent-child.ts` does so. */
 export class WebTorrentEngine implements TorrentEngine {
-  constructor(private readonly isBlockedPeer: (ip: string) => boolean = isBlockedIp) {}
+  constructor(
+    private readonly isBlockedPeer: (ip: string) => boolean = isBlockedIp,
+    private readonly isBlockedTracker: (host: string) => boolean = isBlockedHost,
+  ) {}
 
   async parse(torrentFile: Uint8Array): Promise<TorrentMeta> {
     return (await this.decode(torrentFile)).meta;
@@ -115,13 +127,14 @@ export class WebTorrentEngine implements TorrentEngine {
 
   async metadata(source: TorrentSource, signal: AbortSignal): Promise<TorrentMeta> {
     await load("webtorrent"); // here, so that a broken install is not blamed on the torrent
-    const bytes = await this.withClient(signal, (client) => {
+    const bytes = await this.withClient(signal, (client, closing) => {
       return new Promise<Uint8Array>((resolve) => {
         const torrent = this.add(client, `magnet:?xt=urn:btih:${source.infoHash}`, {
-          announce: [...source.trackers],
+          announce: source.trackers.filter(isUdp),
           deselect: true,
           store: NullStore,
         });
+        this.announce(client, torrent, source, () => 1, closing);
         torrent.once("metadata", () => resolve(new Uint8Array(torrent.torrentFile)));
       });
     }).catch((error: unknown) => {
@@ -144,7 +157,7 @@ export class WebTorrentEngine implements TorrentEngine {
     const FSChunkStore = await load<ChunkStoreConstructor>("fs-chunk-store");
 
     // Only the accepted trackers: a tampered file adds no address.
-    parsed.announce = [...source.trackers];
+    parsed.announce = source.trackers.filter(isUdp);
     parsed.urlList = [];
 
     // WebTorrent calls this with `new`, so it must stay a `function`.
@@ -168,11 +181,14 @@ export class WebTorrentEngine implements TorrentEngine {
       await writeFile(target, "", { flag: "a" });
     }
 
+    let left = meta.files.reduce((sum, file) => sum + file.length, 0);
+    const total = left;
     let timer: NodeJS.Timeout | undefined;
     try {
-      await this.withClient(o.signal, (client) => {
+      await this.withClient(o.signal, (client, closing) => {
         return new Promise<void>((resolve, reject) => {
           const torrent = this.add(client, parsed, { path: o.dir, deselect: true, store });
+          this.announce(client, torrent, source, () => Math.max(left, 1), closing);
           torrent.once("ready", () => {
             // Kept here: a destroyed torrent empties `torrent.files`.
             const files = torrent.files;
@@ -183,6 +199,7 @@ export class WebTorrentEngine implements TorrentEngine {
                 verified +=
                   i === torrent.pieces.length - 1 ? torrent.lastPieceLength : torrent.pieceLength;
               }
+              left = total - verified;
               o.onProgress({ verified, peers: torrent.numPeers });
             };
             const tick = () => {
@@ -268,17 +285,61 @@ export class WebTorrentEngine implements TorrentEngine {
     torrent.on("trackerAnnounce", () => {
       for (const tracker of torrent.discovery?.tracker?._trackers ?? []) {
         const asked = tracker.interval?._repeat ?? 0;
-        const interval = Math.min(Math.max(asked, MIN_ANNOUNCE_MS), MAX_ANNOUNCE_MS);
+        const interval = clampAnnounce(asked);
         if (interval !== asked) tracker.setInterval(interval);
       }
     });
     return torrent;
   }
 
+  /** Asks the `http(s)` trackers for peers, each on its own schedule, until `closing`. */
+  private announce(
+    client: Client,
+    torrent: Torrent,
+    source: TorrentSource,
+    left: () => number,
+    closing: AbortSignal,
+  ): void {
+    const loop = async (tracker: string) => {
+      let started = true;
+      let retry = MIN_ANNOUNCE_MS;
+      while (!closing.aborted) {
+        let wait: number;
+        try {
+          const { peers, intervalMs } = await announceHttp(
+            tracker,
+            {
+              infoHash: source.infoHash,
+              peerId: client.peerId,
+              port: client.torrentPort,
+              left: left(),
+              started,
+            },
+            { isBlocked: this.isBlockedTracker, signal: closing },
+          );
+          // `addPeer` applies `client.blocked`, and throws on a destroyed torrent.
+          for (const peer of peers) if (!torrent.destroyed) torrent.addPeer(peer);
+          started = false;
+          retry = MIN_ANNOUNCE_MS;
+          wait = intervalMs;
+        } catch {
+          wait = retry;
+          retry = Math.min(retry * 2, MAX_ANNOUNCE_MS);
+        }
+        await sleep(wait, undefined, { signal: closing }).catch(() => {});
+      }
+    };
+    const start = () => {
+      for (const tracker of source.trackers) if (!isUdp(tracker)) void loop(tracker);
+    };
+    if (client.listening) start();
+    else client.once("listening", start);
+  }
+
   /** One client per call; the returned promise settles only after the client is closed. */
   private async withClient<T>(
     signal: AbortSignal,
-    run: (client: Client) => Promise<T>,
+    run: (client: Client, closing: AbortSignal) => Promise<T>,
   ): Promise<T> {
     signal.throwIfAborted();
     const WebTorrent = await load<ClientConstructor>("webtorrent");
@@ -290,11 +351,13 @@ export class WebTorrentEngine implements TorrentEngine {
     });
     client.on("error", (error) => fail(error));
     client.blocked = { contains: this.isBlockedPeer };
+    const closing = new AbortController();
     const abort = () => fail(signal.reason);
     signal.addEventListener("abort", abort, { once: true });
     try {
-      return await Promise.race([failed, run(client)]);
+      return await Promise.race([failed, run(client, closing.signal)]);
     } finally {
+      closing.abort();
       signal.removeEventListener("abort", abort);
       await close(client);
     }

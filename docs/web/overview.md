@@ -493,7 +493,7 @@ service sign-in in system Chrome and the list re-polls. See `docs/api/connected-
 - **Magnet links.** The add dialog splits its text on whitespace and accepts `http(s)` links and magnets that
   `parseMagnet` accepts (a v1 `btih` hash); anything else blocks the submit with a message. A collected magnet shows as
   plain text, its `dn` name or `torrent-<short hash>` (`linkLabel`). A proposal row of a magnet with no size yet warns
-  that the name is unverified and shows the short hash. A queue row shows a magnet's name as plain text, says "looking for peers" while the magnet is
+  that the name is unverified, shows the short hash and names the hosts of its trackers. A queue row shows a magnet's name as plain text, says "looking for peers" while the magnet is
   `resolving`, adds the peer count next to the speed while downloading, and shows the number of files of a multi-file
   torrent; such a finished row has no "open file", only "show in folder".
 - **Pieces** (`features/downloads`): `DownloadProposalForm` (files, folder, approve / reject) and

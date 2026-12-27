@@ -47,6 +47,19 @@ describe("DownloadProposalForm", () => {
     expect(r.queryByTestId(Id.Reencoded)).not.toBeInTheDocument();
   });
 
+  it("names the tracker hosts of a magnet, and nothing when it has none", () => {
+    const magnet = `magnet:?xt=urn:btih:${"a".repeat(40)}`;
+    const url = `${magnet}&tr=udp://t.example:80&tr=https://b.example/a`;
+    const r = row({ providerId: "torrent", url, size: null });
+    expect(r.getByTestId(Id.Trackers).textContent).toBe("Trackery: t.example:80, b.example:443");
+  });
+
+  it("shows no tracker line for a magnet without trackers", () => {
+    const url = `magnet:?xt=urn:btih:${"a".repeat(40)}`;
+    const r = row({ providerId: "torrent", url, size: null });
+    expect(r.queryByTestId(Id.Trackers)).not.toBeInTheDocument();
+  });
+
   it.each(["prehrajto", "hellspy"])("says that %s delivers a re-encoded video", (providerId) => {
     expect(row({ providerId }).getByTestId(Id.Reencoded)).toHaveTextContent("překódované");
   });

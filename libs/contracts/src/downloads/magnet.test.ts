@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseMagnet, shortHash } from "./magnet";
+import { parseMagnet, shortHash, trackerHosts } from "./magnet";
 
 const HEX = "08ada5a7a6183aae1e09d831df6748d566095a10";
 
@@ -63,6 +63,30 @@ describe("parseMagnet", () => {
     expect(
       parseMagnet(`magnet:?xt=urn:btih:${HEX}&ws=${u}&as=${u}&xs=${u}&x.pe=10.0.0.1%3A6881`),
     ).toEqual({ infoHash: HEX, name: null, trackers: [] });
+  });
+
+  it("names the hosts of the trackers ZIBBY may contact", () => {
+    expect(
+      trackerHosts([
+        "udp://T.example:80/announce",
+        "http://t.example/a",
+        "https://b.example/a?x=secret",
+        "http://c.example:8080/",
+        "wss://unused.example",
+        "udp://1.2.3.4\\@t.example:80", // the engine ends the host at the backslash
+        "nonsense",
+        "http://",
+      ]),
+    ).toEqual(["t.example:80", "b.example:443", "c.example:8080", "1.2.3.4:80"]);
+  });
+
+  it("names at most 20 of them and says when there are more", () => {
+    const hosts = (n: number) =>
+      trackerHosts(Array.from({ length: n }, (_, i) => `udp://t${i}.example:80`));
+    expect(hosts(20)).toHaveLength(20);
+    expect(hosts(20)).not.toContain("…");
+    expect(hosts(50)).toHaveLength(21);
+    expect(hosts(50).at(-1)).toBe("…");
   });
 
   it("shortens a hash to 8 characters", () => {

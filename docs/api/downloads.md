@@ -20,7 +20,7 @@ In the web: the `downloads` chat card, `/work/downloads` and the approval sheet 
 | Torrent engine  | `apps/api/src/downloads/torrent/torrent-engine.ts` (interface); its files are listed under Engine               |
 | Torrent files   | `apps/api/src/downloads/torrent/torrent-layout.ts` (paths), `torrent-transfer.ts` (staging, publishing)         |
 | Metadata guard  | `apps/api/src/downloads/torrent/torrent-file.ts`, `bencode.ts`; the upload's link: `uploaded-torrent.ts`        |
-| Trackers        | `apps/api/src/downloads/torrent/trackers.ts`                                                                    |
+| Trackers        | `apps/api/src/downloads/torrent/trackers.ts` (which are allowed), `http-tracker.ts` (HTTP and HTTPS client)     |
 | Magnet parsing  | `libs/contracts/src/downloads/magnet.ts`; the desktop keeps a small duplicate in `clipboardWatch.ts`            |
 | Same-link key   | `linkKey` in `apps/api/src/downloads/collector-url.ts` (queue, collector, agent tools)                          |
 | State           | `apps/api/src/downloads/downloads.store.ts`: `<data>/downloads/<batchId>.json`, hand-editable (see State files) |
@@ -566,19 +566,32 @@ gone or nothing in it verifies.
 
 ### Trackers and peers
 
-Only `udp` trackers of the link are passed to the engine, and none from inside the torrent. `http`, `https`, `ws` and
-`wss` are dropped: the engine's HTTP tracker follows redirects (it could be sent to localhost or the LAN), and peers
-from WebSocket trackers skip the peer block. A torrent whose trackers are all dropped relies on the DHT. At most 20
-trackers are looked at; port 0, private and local hosts (`localhost.` with a trailing dot too) and names that resolve to
-a private address or not within 5 s are dropped (`torrent/trackers.ts`). Peers on private addresses are not dialled
-(`client.blocked`). The interval a tracker asks for is clamped to 60 s to 1 h: a huge one would overflow the timer to
-1 ms and open a socket on every tick.
+The `udp`, `http` and `https` trackers of the link are used, and none from inside the torrent. `ws` and `wss` are
+dropped: peers from WebSocket trackers skip the peer block. A torrent whose trackers are all dropped relies on the DHT.
+At most 20 trackers are looked at, over all schemes; private and local hosts (`localhost.` with a trailing dot too) are
+dropped (`torrent/trackers.ts`). Peers on private addresses are not dialled (`client.blocked`). The interval a tracker
+asks for is clamped to 60 s to 1 h: a huge one would overflow the timer to 1 ms and open a socket on every tick.
+
+- **UDP** is spoken by the engine's library. Port 0 and names that resolve to a private address or not within 5 s are
+  dropped.
+- **HTTP and HTTPS** are spoken by our own client in the engine's process (`torrent/http-tracker.ts`); the library never
+  gets such a tracker, because its client follows redirects (it could be sent to localhost or the LAN) and reads an
+  answer without a limit. Ours follows none, checks the address the socket connects to on every announce
+  (`guardedLookup`), and takes only an uncompressed `200` of at most 64 KB within 15 s, with at most 200 peers.
+  Refused in a link: user info, and ports below 1024 other than 80 and 443. After a failure it waits 60 s, doubling up
+  to 1 h.
+- **Cleartext `http` is allowed**, unlike for direct links: many public trackers have nothing else, the UDP protocol is
+  not encrypted either, and a tracker only hands out peer addresses. Whoever changes its answer can add peers, not
+  contents: every piece is checked against the torrent's hashes.
+
+The operator approves whom ZIBBY contacts: the approval `detail` has a line `Trackers: <host:port>, …` above a magnet's
+name, and the proposal form shows the same (`trackerHosts`, at most 20, then `…`).
 
 ### Not covered
 
 - The machine's IP is visible to the swarm, the DHT and the trackers.
 - The "HTTPS to pinned hosts" guarantee of the hosters does not apply to torrent traffic.
-- A tracker name is checked once per attempt; the engine resolves it again and may get another address (DNS rebinding).
+- The name of a UDP tracker is checked once per attempt; the engine resolves it again and may get another address (DNS rebinding).
 - The DHT talks to arbitrary addresses.
 - While a metadata lookup or a download runs, the engine listens on a TCP port (and the DHT on a UDP port) on all
   interfaces. The private-address block covers peers the engine dials, not incoming connections.
@@ -764,7 +777,8 @@ transport either way.
 
 `apps/api/test/fake-torrent.ts` is a swarm in memory behind `TorrentEngine` (it writes real files); the queue and
 transfer tests use it. `torrent/webtorrent-engine.test.ts` covers only the checks on `.torrent` metadata,
-`torrent/torrent-file.test.ts` runs hostile files against the guard with a time and memory bound, and
+`torrent/torrent-file.test.ts` runs hostile files against the guard with a time and memory bound,
+`torrent/http-tracker.test.ts` runs our tracker client against servers on loopback, and
 `torrent/child-torrent-engine.test.ts` the process around the engine, with fake children. The real engine is driven,
 through its child process, by a smoke script against a staged API build (it calls the engine directly, not the queue or
 `torrent-transfer.ts`):
@@ -775,6 +789,7 @@ node apps/api/scripts/smoke-torrent.cjs apps/api/.stage/prod local
 node apps/api/scripts/smoke-torrent.cjs apps/api/.stage/prod real "<magnet>" <out dir>
 ```
 
-`local` uses a seeder and an HTTP tracker on loopback and switches the peer block off (one check keeps it on). It
+`local` uses a seeder and an HTTP tracker on loopback and switches the peer and tracker blocks off (separate checks
+keep each of them on). It also checks that only our own client asks the tracker. It
 also plays the peers known to crash the engine and a tracker with an absurd interval. `real` downloads
 from the public swarm, kills the process part way and resumes.

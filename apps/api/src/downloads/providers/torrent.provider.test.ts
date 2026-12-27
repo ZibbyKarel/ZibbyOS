@@ -51,12 +51,12 @@ describe("TorrentProvider", () => {
   it("resolve hands over engine, hash and filtered trackers, without touching the swarm", async () => {
     const { engine, provider } = setup();
     const link = await provider.resolve(
-      `magnet:?xt=urn:btih:${BASE32}&tr=udp://t.example:80&tr=wss://t.example&tr=http://127.0.0.1/a`,
+      `magnet:?xt=urn:btih:${BASE32}&tr=udp://t.example:80&tr=wss://t.example&tr=http://127.0.0.1/a&tr=http://t.example/a`,
     );
     expect(link).toEqual({
       kind: "torrent",
       engine,
-      source: { infoHash: HASH, trackers: ["udp://t.example/"] },
+      source: { infoHash: HASH, trackers: ["udp://t.example/", "http://t.example/a"] },
     });
     expect(engine.calls).toEqual([]);
   });

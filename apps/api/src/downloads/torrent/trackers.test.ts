@@ -20,18 +20,39 @@ const lookup: DnsLookup = (host, _options, cb) => {
 const filter = (raw: string[]) => safeTrackers(raw, lookup, 20);
 
 describe("safeTrackers", () => {
-  it("keeps udp only: http(s) would follow a redirect to a private address", async () => {
-    const good = ["udp://t.example:6969/announce", "udp://[2606:4700::1111]:6969/announce"];
+  it("keeps udp, http and https, in their order", async () => {
+    const good = [
+      "udp://t.example:6969/announce",
+      "http://t.example/announce?key=1",
+      "udp://[2606:4700::1111]:6969/announce",
+      "https://t.example:8443/announce",
+    ];
     expect(await filter(good)).toEqual(good);
+  });
+
+  it("does not resolve http(s): the announce checks the address it connects to", async () => {
+    const spy = vi.fn(lookup);
+    const good = ["http://private.example/a", "https://gone.example/a", "http://t.example:80/a#x"];
+    expect(await safeTrackers(good, spy)).toEqual([
+      "http://private.example/a",
+      "https://gone.example/a",
+      "http://t.example/a",
+    ]);
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it.each([
     "ws://t.example/announce",
     "wss://t.example/announce",
     "WSS://t.example/announce",
-    "http://t.example/announce",
-    "https://t.example:8443/announce",
-    "HTTPS://t.example/announce",
+    "http://user@t.example/announce",
+    "https://user:secret@t.example/announce",
+    "http://t.example:22/announce",
+    "https://t.example:25/announce",
+    "http://t.example:0/announce",
+    "https://10.0.0.5/announce",
+    "http://[::1]/announce",
+    "http://0x7f.1/announce",
     "udp://t.example:0",
     "udp://t.example:00/announce",
     "file:///etc/passwd",
@@ -74,5 +95,7 @@ describe("safeTrackers", () => {
     const raw = Array.from({ length: 50 }, (_, i) => `udp://t${i}.example:80`);
     expect(await safeTrackers(raw, spy)).toHaveLength(MAX_TRACKERS);
     expect(spy).toHaveBeenCalledTimes(MAX_TRACKERS);
+    const mixed = raw.flatMap((udp, i) => [udp, `https://t${i}.example/a`]);
+    expect(await safeTrackers(mixed, spy)).toHaveLength(MAX_TRACKERS);
   });
 });

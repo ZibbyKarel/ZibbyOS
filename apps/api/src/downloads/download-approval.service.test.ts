@@ -147,6 +147,18 @@ describe("download-batch approval", () => {
       );
     });
 
+    it("names the tracker hosts of a magnet on a line of their own", async () => {
+      const { downloads, approvals } = await boot();
+      const magnet = `magnet:?xt=urn:btih:${"a".repeat(40)}&dn=Big+Film`;
+      const batch = await downloads.propose(
+        { urls: [`${magnet}&tr=udp://t.example:80&tr=https://b.example/a?data=x`] },
+        "wf_1",
+        "wf_1",
+      );
+      const { detail } = await approvals.get(batch.approvalId ?? "");
+      expect(detail).toContain("\nTrackers: t.example:80, b.example:443\nBig Film · unknown size");
+    });
+
     it("names the host of a direct link in the record", async () => {
       const { approvals, runner } = await boot([
         new DirectProvider(new DownloadHttp(directSite().transport)),
