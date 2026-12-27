@@ -18,6 +18,7 @@ import { RoadmapStore } from "./roadmap.store";
 
 const DONE_DAYS = 30;
 const DONE_LIMIT = 50;
+const CARD_PREVIEW = 300;
 
 /** Lifecycles that mean ZIBBY is (or was) on a tracker copy that has no run record. */
 const ZIBBY_LIFECYCLES: ReadonlySet<RoadmapItem["lifecycle"]> = new Set([
@@ -119,6 +120,9 @@ export class RoadmapBoardService {
       return [
         {
           ...item,
+          // A card shows a preview and resumes the last run; the ticket page reads the rest.
+          description: item.description.slice(0, CARD_PREVIEW),
+          runs: item.runs.slice(-1),
           ...placed,
           project: { id: project.id, name: project.name },
           blockedBy: item.overrideBlocked

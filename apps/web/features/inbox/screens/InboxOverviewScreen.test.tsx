@@ -49,6 +49,7 @@ function item(over: Partial<InboxRoadmapItem>): InboxRoadmapItem {
     updatedAt: "2026-01-01T00:00:00.000Z",
     project: { id: "api", name: "api" },
     hidden: false,
+    hasRecord: true,
     ...over,
   };
 }

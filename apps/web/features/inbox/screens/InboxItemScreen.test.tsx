@@ -93,6 +93,7 @@ function item(over: Partial<InboxRoadmapItem>): InboxRoadmapItem {
     updatedAt: "2026-01-01T00:00:00.000Z",
     project: { id: "api", name: "API platform" },
     hidden: false,
+    hasRecord: true,
     ...over,
   };
 }
@@ -319,5 +320,17 @@ describe("InboxItemScreen ticket fallback", () => {
     show();
     fireEvent.click(screen.getByTestId(LoadErrorTestId.Retry));
     expect(refetchList).toHaveBeenCalled();
+  });
+});
+
+describe("InboxItemScreen without a stored record", () => {
+  it("offers only Process: close, play and assign would answer 404", () => {
+    setData([item({ hasRecord: false })]);
+    renderWithProviders(<InboxItemScreen itemId="i1" projectId="api" />);
+
+    expect(screen.getByTestId(InboxItemScreenTestId.Process)).toBeInTheDocument();
+    expect(screen.queryByTestId(TicketActionsTestId.Close)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(InboxItemScreenTestId.Play)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(InboxItemScreenTestId.Assignee)).not.toBeInTheDocument();
   });
 });

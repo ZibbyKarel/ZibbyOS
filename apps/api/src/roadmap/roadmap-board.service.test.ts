@@ -190,6 +190,19 @@ describe("RoadmapBoardService.list", () => {
     expect(found).not.toContain("stale");
   });
 
+  it("sends the card's preview and last run only, not the whole ticket", async () => {
+    const [card] = await build({
+      items: {
+        acme: [
+          item("a", { description: "d".repeat(8000), runs: [released("old"), released("new")] }),
+        ],
+      },
+    }).service.list();
+
+    expect(card!.description).toHaveLength(300);
+    expect(card!.runs.map((r) => r.taskId)).toEqual(["new"]);
+  });
+
   it("reads runs and workflows once, however many cards there are", async () => {
     const { service, taskRuns, workflows } = build({
       items: {

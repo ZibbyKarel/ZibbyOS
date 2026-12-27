@@ -115,6 +115,26 @@ describe("BoardScreen", () => {
     expect(query.refetch).toHaveBeenCalled();
   });
 
+  it("keeps the cards when only a refetch failed", () => {
+    query.isError = true;
+    renderWithProviders(<BoardScreen />);
+    expect(screen.getAllByTestId(RoadmapCardTestId.Root)).toHaveLength(2);
+  });
+
+  it("shows a run line only while it runs, with the phase by name", () => {
+    query.data = {
+      cards: [
+        card({ id: "a", run: { runId: "r1", status: "running", phaseId: "code-reviewer" } }),
+        card({ id: "b", run: { runId: "r2", status: "done", phaseId: "tester" } }),
+      ],
+    };
+    renderWithProviders(<BoardScreen />);
+    const [running, finished] = screen.getAllByTestId(RoadmapCardTestId.Root);
+    expect(running).toHaveTextContent("Code reviewer");
+    expect(running).not.toHaveTextContent("code-reviewer");
+    expect(finished).not.toHaveTextContent(/tester/i);
+  });
+
   it("says when there is nothing on the board", () => {
     query.data = { cards: [] };
     renderWithProviders(<BoardScreen />);

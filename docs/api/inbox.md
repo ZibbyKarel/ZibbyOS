@@ -62,8 +62,10 @@ whose team `board` or routing rule names its Jira project) and GitHub
 `roadmapItemIdForSource(integrationId, key)`. A roadmap-store item with the same id is ZIBBY's
 work record and overlays `runs`, `lastFailureReason`, `dependsOn` and a ZIBBY lifecycle
 (`enqueued`/`running`/`awaiting-merge`/`failed`, or any record closed here, i.e. carrying a
-`resolution`); `resolution`, `duplicateOf` and `assignee` are carried over too. Close and reopen
-drop the cached list, and `process` never writes a cached `archived` back. On-disk items missing from the live list are
+`resolution`); `resolution`, `duplicateOf` and `assignee` are carried over too. The records are
+read on every request (only the tracker fetch is cached), so any change to one shows at once, and
+`process` never writes a listed `archived` back. `hasRecord` says whether such a record exists:
+without one, close, play and assign answer 404, so the ticket page offers only Process. On-disk items missing from the live list are
 ignored. `linkedPr` pairs the issue with an existing PR, whichever way it was made (ZIBBY task,
 chat delivery, by hand), matched in memory from the cached open-PR list plus one search per repo per
 refresh for the operator's PRs merged in the last 30 days (GitHub `is:pr is:merged author:@me`,

@@ -5,9 +5,7 @@ import {
   Container,
   CountGrid,
   type CountGridItem,
-  Stack,
   type SubNavLinkComponent,
-  TextLink,
 } from "@zibby/design-system";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -36,9 +34,8 @@ const ORDER: readonly BoardColumn[] = [
   ...BoardColumnSchema.options.filter((column) => column !== "needs-you"),
 ];
 
-/** The cross-project board at a glance: a count per column and the way to it. */
+/** The cross-project board at a glance: a count per column, each cell the way to it. */
 export function BoardWidget({ onEmptyChange, onCountChange }: BridgeWidgetProps) {
-  const t = useTranslations("bridge.widgets.board");
   const tColumns = useTranslations("roadmap.boardPage.columns");
   const { data, isPending, isError, refetch } = useRoadmapBoardQuery();
   const cards = data?.cards ?? [];
@@ -54,26 +51,21 @@ export function BoardWidget({ onEmptyChange, onCountChange }: BridgeWidgetProps)
     { onEmptyChange, onCountChange },
   );
 
-  if (isError) return <QueryError onRetry={() => void refetch()} variant="block" />;
+  if (isError && !data) return <QueryError onRetry={() => void refetch()} variant="block" />;
 
   return (
     <Container padding="150">
-      <Stack gap="100">
-        <CountGrid
-          items={ORDER.map((column) => ({
-            id: column,
-            label: tColumns(column),
-            value: inColumn(column),
-            tone: TONE[column],
-            href: "/dashboard/board",
-            testId: `${BoardWidgetTestId.Column}-${column}`,
-          }))}
-          linkComponent={Link as SubNavLinkComponent}
-        />
-        <TextLink href="/dashboard/board" linkComponent={Link as SubNavLinkComponent}>
-          {t("open")}
-        </TextLink>
-      </Stack>
+      <CountGrid
+        items={ORDER.map((column) => ({
+          id: column,
+          label: tColumns(column),
+          value: inColumn(column),
+          tone: TONE[column],
+          href: "/dashboard/board",
+          testId: `${BoardWidgetTestId.Column}-${column}`,
+        }))}
+        linkComponent={Link as SubNavLinkComponent}
+      />
     </Container>
   );
 }

@@ -185,6 +185,7 @@ function StoredItem({
           companyId: project?.companyId ?? undefined,
           teamId: project?.teamId ?? undefined,
           hidden: false,
+          hasRecord: true,
         }}
       />
     );
@@ -378,8 +379,8 @@ function InboxItemView({
                 {it.hidden ? t("row.unhide") : t("row.hide")}
               </Button>
             )}
-            <TicketActions item={it} />
-            {it.level === "task" && it.lifecycle === "todo" && (
+            {it.hasRecord && <TicketActions item={it} />}
+            {it.hasRecord && it.level === "task" && it.lifecycle === "todo" && (
               <Button
                 data-testid={InboxItemScreenTestId.Play}
                 icon="play"
@@ -605,7 +606,7 @@ function InboxItemView({
           </Stack>
 
           <Stack gap="150">
-            {it.level === "task" && (
+            {it.hasRecord && it.level === "task" && (
               <Panel padding="200" radius="lg">
                 <Container data-testid={InboxItemScreenTestId.Assignee}>
                   <AssigneeSelect

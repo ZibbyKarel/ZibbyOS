@@ -1442,18 +1442,6 @@ describe("RoadmapGateService", () => {
       expect(taskScheduler.createTask).not.toHaveBeenCalled();
       expect((await store.get("acme", "item-1")).lifecycle).toBe("todo");
     });
-
-    it("tells listeners after a close and after a reopen", async () => {
-      await store.put(item());
-      const gate = makeGate();
-      const listener = vi.fn();
-      gate.onClosedOrReopened(listener);
-
-      await gate.close("acme", "item-1", wontDo);
-      await gate.reopen("acme", "item-1");
-
-      expect(listener).toHaveBeenCalledTimes(2);
-    });
   });
 
   describe("assignee", () => {

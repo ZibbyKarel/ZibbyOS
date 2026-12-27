@@ -9,6 +9,7 @@ import { QueryError } from "../../../components/LoadError/QueryError";
 import { QueryLoading } from "../../../components/LoadingState/QueryLoading";
 import { issueHref } from "../../inbox/inbox";
 import { useUrlParam } from "../../useUrlParam";
+import { phaseName } from "../../workflows/components/WorkflowEditor/PhaseCard";
 import { BoardColumns } from "../components/BoardColumns";
 import { RoadmapCard } from "../components/RoadmapCard";
 import { useRoadmapBoardQuery } from "../queries/useRoadmapBoardQuery";
@@ -37,13 +38,14 @@ export function BoardScreen() {
 
   const statusOf = (card: RoadmapBoardCard) => {
     if (card.needsYou) return t(`needsYou.${card.needsYou}`);
-    if (!card.run) return undefined;
-    return [tRun(card.run.status), card.run.phaseId].filter(Boolean).join(" · ");
+    if (card.run?.status !== "running") return undefined;
+    const phase = card.run.phaseId && phaseName(card.run.phaseId);
+    return [tRun(card.run.status), phase].filter(Boolean).join(" · ");
   };
 
   const body = () => {
     if (isPending) return <QueryLoading />;
-    if (isError) return <QueryError onRetry={() => void refetch()} />;
+    if (isError && !data) return <QueryError onRetry={() => void refetch()} />;
     if (cards.length === 0) {
       return (
         <EmptyState

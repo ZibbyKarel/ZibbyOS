@@ -58,12 +58,17 @@ describe("BoardWidget", () => {
     expect(onEmptyChange).toHaveBeenLastCalledWith(false);
   });
 
-  it("links to the board", () => {
+  it("links every cell to the board, with no second link below", () => {
     renderWithProviders(<BoardWidget {...props} />);
-    expect(screen.getByRole("link", { name: "Otevřít nástěnku" })).toHaveAttribute(
-      "href",
-      "/dashboard/board",
-    );
+    const links = screen.getAllByRole("link");
+    expect(links).toHaveLength(7);
+    for (const link of links) expect(link).toHaveAttribute("href", "/dashboard/board");
+  });
+
+  it("keeps the counts when only a refetch failed", () => {
+    query.isError = true;
+    renderWithProviders(<BoardWidget {...props} />);
+    expect(screen.getByTestId(`${Id.Column}-todo`)).toHaveTextContent("2");
   });
 
   it("is empty when nothing is open", () => {

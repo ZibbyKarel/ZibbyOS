@@ -28,6 +28,8 @@ export const InboxRoadmapItemSchema = RoadmapItemSchema.extend({
   teamId: z.string().min(1).optional(),
   /** True when the operator permanently hid it (`inbox-state.json`). */
   hidden: z.boolean(),
+  /** A roadmap-store record exists; without one, close, play and assign answer 404. */
+  hasRecord: z.boolean(),
 });
 export type InboxRoadmapItem = z.infer<typeof InboxRoadmapItemSchema>;
 

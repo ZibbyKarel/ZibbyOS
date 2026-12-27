@@ -130,7 +130,6 @@ export function assertDuplicateTarget(
 @Injectable()
 export class RoadmapGateService {
   private readonly log: ScopedLogger;
-  private readonly closedOrReopenedListeners: (() => void)[] = [];
 
   constructor(
     private readonly roadmap: RoadmapStore,
@@ -444,14 +443,13 @@ export class RoadmapGateService {
         updatedAt: new Date().toISOString(),
       }));
     });
-    this.notifyClosedOrReopened();
     await this.drain(projectId);
     return this.roadmap.get(projectId, itemId);
   }
 
   /** Return an `archived` item (closed here, or an old synced copy) to `todo`. */
   async reopen(projectId: string, itemId: string): Promise<RoadmapItem> {
-    const reopened = await withPathLock(`roadmap-gate:${projectId}`, async () => {
+    return withPathLock(`roadmap-gate:${projectId}`, async () => {
       const item = await this.roadmap.get(projectId, itemId);
       if (item.lifecycle !== "archived") {
         throw new RoadmapItemLifecycleError(
@@ -470,17 +468,6 @@ export class RoadmapGateService {
         updatedAt: new Date().toISOString(),
       }));
     });
-    this.notifyClosedOrReopened();
-    return reopened;
-  }
-
-  /** The Inbox caches an overlay of item state; it listens here to refetch. */
-  onClosedOrReopened(listener: () => void): void {
-    this.closedOrReopenedListeners.push(listener);
-  }
-
-  private notifyClosedOrReopened(): void {
-    for (const listener of this.closedOrReopenedListeners) listener();
   }
 
   // ---------------------------------------------------------------------

@@ -594,7 +594,8 @@ copy) and returns the item to `todo` without the two fields. A closed item has t
 be reopened before it can be played; a closed childless epic is not decomposed
 either. Closing an epic leaves its children as they are, but nothing starts them
 unattended: `autoImplement` skips them, Play on the closed epic is refused (409),
-and a decomposition still running at the close adds no children. Play, restart
+and a decomposition still running at the close adds no children. A child that was already
+`enqueued` at the close stays queued and starts when its blocker clears. Play, restart
 and resume re-check the lifecycle when they write, so none can overwrite a close.
 ZIBBY does not write to the tracker: close the Jira/GitHub/GitLab issue
 there yourself.
@@ -944,7 +945,8 @@ radius. See `roadmap.module.ts`'s own docblock for the full reasoning.
 `GET /api/roadmap/board` → `{ cards: RoadmapBoardCard[] }` (`RoadmapBoardService`). A card
 is the item plus `project`, `column`, `needsYou?`, `blockedBy` (only the blockers that
 still block), `epic?` and `run?` (`runId`, `status`, `phaseId?`). The column is derived on
-every request from the item and its run; it is never stored and nothing can set it.
+every request from the item and its run; it is never stored and nothing can set it. A card
+carries only the first 300 characters of the description and the last run.
 
 **Included:** level `task`, in an existing project, and one of: manual source, at least one
 run, a ZIBBY lifecycle (`enqueued`, `running`, `awaiting-merge`, `failed`), or a

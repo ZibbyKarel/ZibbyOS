@@ -146,12 +146,9 @@ function build(opts: Opts = {}) {
       },
     ),
   };
-  const listeners: (() => void)[] = [];
   const gate = {
     play: vi.fn(async (projectId: string, id: string) => roadmap.get(projectId, id)),
-    onClosedOrReopened: (listener: () => void) => listeners.push(listener),
   };
-  const closedOrReopened = () => listeners.forEach((listener) => listener());
   const prs: InboxPrsResponse = { prs: opts.prs ?? [], errors: [] };
   const getPrs = vi.fn(async () => prs);
   const service = new InboxIssuesService(
@@ -172,8 +169,7 @@ function build(opts: Opts = {}) {
     fetchImpl,
     gitlab,
   );
-  service.onModuleInit();
-  return { service, calls, roadmap, gate, getPrs, glabPaths, closedOrReopened };
+  return { service, calls, roadmap, gate, getPrs, glabPaths };
 }
 
 describe("InboxIssuesService.list", () => {
@@ -389,16 +385,18 @@ describe("InboxIssuesService.list", () => {
     expect((await roadmap.get("acme", "j1-acme-5")).lifecycle).toBe("todo");
   });
 
-  it("refetches after a close or reopen", async () => {
-    const { service, calls, closedOrReopened } = build({ jiraIssues: [issue("ACME-5")] });
+  it("shows a record written after the fetch without fetching again", async () => {
+    const { service, calls, roadmap } = build({ jiraIssues: [issue("ACME-5")] });
     const noPrs = async () => ({ prs: [], errors: [] });
-    await service.list(false, noPrs);
-    const before = calls.length;
+    const [before] = (await service.list(false, noPrs)).items;
+    expect(before).toMatchObject({ lifecycle: "todo", hasRecord: false });
+    const fetched = calls.length;
 
-    closedOrReopened();
-    await service.list(false, noPrs);
+    await roadmap.put(localItem(before!.id, { lifecycle: "running" }));
+    const [after] = (await service.list(false, noPrs)).items;
 
-    expect(calls.length).toBeGreaterThan(before);
+    expect(after).toMatchObject({ lifecycle: "running", hasRecord: true });
+    expect(calls).toHaveLength(fetched);
   });
 
   it("flags a hidden item", async () => {
