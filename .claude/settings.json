@@ -32,7 +32,7 @@
           },
           {
             "type": "command",
-            "command": "file=$(jq -r '.tool_input.file_path // empty' 2>/dev/null); echo \"$file\" | grep -qvE '(docs/|\\.md$|\\.json$|node_modules)' && ~/.local/bin/graphify update . > /dev/null 2>&1 || true",
+            "command": "file=$(jq -r '.tool_input.file_path // empty' 2>/dev/null); echo \"$file\" | grep -qvE '(docs/|\\.md$|\\.json$|node_modules)' && GRAPHIFY_NO_BACKUP=1 ~/.local/bin/graphify update . > /dev/null 2>&1 || true",
             "async": true,
             "statusMessage": "Updating knowledge graph..."
           },

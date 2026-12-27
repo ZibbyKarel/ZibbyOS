@@ -1,0 +1,2 @@
+# Checkouts of this same repo. git ignores them in .git/info/exclude, which graphify does not read.
+/worktrees/

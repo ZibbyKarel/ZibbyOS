@@ -7,9 +7,8 @@
     "outDir": "dist",
     "rootDir": "src",
     "sourceMap": true,
-    "paths": {
-      "@zibby/contracts": ["../../libs/contracts/dist/index.d.ts"]
-    }
+    // Overrides the base mapping to contracts source files: resolve through this checkout's node_modules.
+    "paths": {}
   },
   "include": ["src/**/*.ts"],
   "exclude": ["src/**/*.test.ts", "src/**/*.spec.ts", "test/**/*.ts"]

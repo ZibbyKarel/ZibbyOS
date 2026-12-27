@@ -2,8 +2,8 @@
 
 How code gets checked, by whom, and when — for human developers and for AI coding
 agents working in this repo. The rule of thumb: **validation scope grows with the
-size of the commitment.** A keystroke gets the cheapest possible check; a push to a
-shared branch gets a heavier one; only CI ever validates the whole repository.
+size of the commitment.** A keystroke gets the cheapest possible check; a commit gets
+the staged-file checks and the typecheck; only CI ever validates the whole repository.
 
 ## Principles
 
@@ -11,7 +11,7 @@ shared branch gets a heavier one; only CI ever validates the whole repository.
 - Only cheap, fast checks run automatically after a file edit — feedback in a few
   seconds, not minutes.
 - Expensive validation (full lint, full typecheck, full test suite, production build,
-  E2E, circular-import analysis) is postponed to pre-push or CI. It never runs as a
+  E2E, circular-import analysis) is left to CI. It never runs as a
   side effect of editing a single file.
 - AI agents fix problems immediately after editing a file, before moving to the next
   one. Errors are never left to accumulate across multiple files and cleaned up in a
@@ -22,14 +22,13 @@ This mirrors the project's existing CI split (`.github/workflows/ci.yml`,
 full typecheck, full test suite, `check:cycles`, and the production build. This policy
 extends the same "full checks live in one place" idea down to local dev and pre-commit.
 
-## The four tiers
+## The three tiers
 
-| Tier           | Trigger                                     | Scope                                                                            | Runs                                                                                                      |
-| -------------- | ------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| **On edit**    | A file is saved / an agent finishes an edit | That file (+ its obvious test file)                                              | Lint + format that file; run its directly-related test file if one exists                                 |
-| **Pre-commit** | `git commit`                                | Staged files                                                                     | Formatter + linter on staged files; incremental typecheck if any staged file is `.ts`/`.tsx`              |
-| **Pre-push**   | `git push`                                  | Typecheck: whole project (tsc has no diff-scoped mode). Tests: diff vs. upstream | Full project typecheck (warm cache) + tests related to the changed files                                  |
-| **CI**         | Push / PR to `main`                         | Entire repository                                                                | Full lint, full typecheck, full test suite, `check:cycles`, `check:self-knowledge`, production build, E2E |
+| Tier           | Trigger                                     | Scope                               | Runs                                                                                                      |
+| -------------- | ------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| **On edit**    | A file is saved / an agent finishes an edit | That file (+ its obvious test file) | Lint + format that file; run its directly-related test file if one exists                                 |
+| **Pre-commit** | `git commit`                                | Staged files                        | Formatter + linter on staged files; incremental typecheck if any staged file is `.ts`/`.tsx`              |
+| **CI**         | Push / PR to `main`                         | Entire repository                   | Full lint, full typecheck, full test suite, `check:cycles`, `check:self-knowledge`, production build, E2E |
 
 ## 1. On file save / immediately after an edit
 
@@ -78,9 +77,10 @@ Scope: staged files only (typecheck is the one exception — see below).
   ~7-9s fully cold, low single-digit seconds once `.cache/` is warm — how much a
   given commit benefits depends on how central the changed file is (a shared
   package's public entry point invalidates more of the graph than a leaf component).
-- `pnpm check:self-knowledge` — unrelated to code linting; a drift check against a
-  small committed fixture, already fast and already part of this hook. Unchanged by
-  this policy.
+- `pnpm check:self-knowledge` — unrelated to code linting; a drift check of the
+  shared self-knowledge note in the vault (CI uses a small committed fixture
+  instead). Graph statistics are ignored, so it does not flap between worktrees.
+- `pnpm check:names` — the naming check; it can block a commit too.
 - `pnpm check:docs-sync` (`tools/docs-sync/`) — blocks a commit that touches an
   `apps/api/src/<module>` directory with no entry in `tools/docs-sync/manifest.mjs`,
   or whose mapped `docs/api/*.md` file doesn't exist on disk. Only catches "shipped a
@@ -94,39 +94,19 @@ Pre-commit does **not** run the full ESLint pass, the Vitest suite, or a build. 
 staged file is outside what `lint-staged` covers (e.g. it isn't JS/TS/CSS/JSON/MD),
 it passes through untouched at the lint/format step.
 
-## 3. Pre-push (`.githooks/pre-push`)
-
-Scope: the typecheck is whole-project (see above — tsc can't be scoped to a diff);
-only the test step is scoped to the branch's diff against its upstream.
-
-- A full project typecheck, same `--incremental` + `.cache/` mechanism as
-  pre-commit's — heavier than the on-edit tier, but still local and bounded to a few
-  seconds when the cache is warm (which it usually is, since pre-commit already
-  primed it), rather than the ~7-9s cold `check:types` takes.
-- `pnpm exec vitest run --changed <upstream-ref>` — only the tests related to files
-  changed on the branch, not the entire suite.
-
-Pre-push is the last local gate before code leaves the machine. It does not run
-`check:lint` project-wide (already covered incrementally by every commit that got you
-here), `check:cycles`, `web:build`, or `e2e` — those stay in CI.
-
-**rtk.** Both hooks run their tsc invocation as `rtk tsc <flags>` (not
+**rtk.** The pre-commit hook runs its tsc invocation as `rtk tsc <flags>` (not
 `pnpm exec tsc`/`pnpm run check:types:incremental`) when the operator's `rtk` CLI
 proxy (`~/.claude/RTK.md`) is on `PATH` — rtk's dedicated tsc filter (grouped-by-file
 errors) only fires when tsc is the literal command it sees; routed through a `pnpm`
 wrapper it's unfiltered passthrough. Falls back to plain `pnpm exec tsc` when rtk
-isn't installed. `lint-staged`/`check:self-knowledge`/`vitest --changed` are wrapped
+isn't installed. The hook puts `node_modules/.bin` first on `PATH`, so the pinned
+TypeScript wins over a global one. `lint-staged`/`check:self-knowledge` are wrapped
 with `rtk` too when present, but pnpm-wrapped invocations don't get a dedicated
 filter — it's a safe no-op, not a real savings, there. Git commands whose output the
-hooks parse for control flow (`git diff --cached ...`, `git rev-parse ...`) are never
-routed through rtk, since its compacted format isn't guaranteed machine-parseable.
+hook parses for control flow (`git diff --cached ...`) are never routed through rtk,
+since its compacted format isn't guaranteed machine-parseable.
 
-Note: editing a root-level config/manifest file (`package.json`, `eslint.config.mjs`,
-a `tsconfig*.json`) widens what `--changed` treats as affected, since most packages
-depend on it — expect close to a full run in that case. That's inherent to how the
-dependency graph works, not a flaw in the hook; day-to-day edits stay narrowly scoped.
-
-## 4. CI (`.github/workflows/ci.yml`, `.github/workflows/e2e.yml`)
+## 3. CI (`.github/workflows/ci.yml`, `.github/workflows/e2e.yml`)
 
 CI is the only place the full-repository checks run:
 
@@ -140,7 +120,7 @@ CI is the only place the full-repository checks run:
   self-hosted macOS run on push to `main` (`.github/workflows/e2e.yml`)
 
 If security scanning or other expensive analysis is added later, it belongs here too
-— never in the on-edit, pre-commit, or pre-push tiers.
+— never in the on-edit or pre-commit tiers.
 
 ## AI agent workflow
 
@@ -190,4 +170,4 @@ The local validation workflow optimizes for:
 
 Running project-wide commands (`check:lint`, `check:types`, `test`, `web:build`,
 `check:cycles`, `e2e`) after every file modification is explicitly discouraged — that
-cost belongs at pre-push (typecheck + related tests only) or CI (everything else).
+cost belongs in CI.

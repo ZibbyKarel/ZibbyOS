@@ -21,7 +21,9 @@ import type { ParsedGraphReport } from "./graph-report.parser";
  * OUTSIDE those blocks is operator-owned and untouched by {@link mergeAutoBlocks}.
  * `META` carries the generation timestamp and is deliberately excluded from
  * {@link computeDrift} — it differs on every run by design and is not a
- * meaningful signal of "did the underlying catalog change".
+ * meaningful signal of "did the underlying catalog change". `CODEBASE-SHAPE` is
+ * excluded too: it describes the machine-local graph, which differs per
+ * worktree, while the note is shared.
  */
 
 /** Ids of the seven AUTO blocks, also each block's rendering order in the note. */
@@ -328,13 +330,15 @@ export function mergeAutoBlocks(existing: string, generated: string): string {
  * Whether `existing`'s AUTO blocks differ from `generated`'s — the underlying
  * catalog (agents/workflows/gate rules/channels) changed since the note was last
  * written. The `META` block (just the generation timestamp) is deliberately
- * excluded: it always differs, and is not itself meaningful drift. A block
+ * excluded: it always differs, and is not itself meaningful drift.
+ * `CODEBASE-SHAPE` is excluded too: it describes the machine-local graph, which
+ * differs per worktree, while the note is shared. Any other block
  * missing from `existing` counts as drift (an operator deleted it, or it is a
  * brand-new block a later phase introduced).
  */
 export function computeDrift(existing: string, generated: string): boolean {
   for (const key of BLOCK_KEYS) {
-    if (key === "META") continue;
+    if (key === "META" || key === "CODEBASE-SHAPE") continue;
     const existingContent = extractBlockContent(existing, key);
     const generatedContent = extractBlockContent(generated, key);
     if (existingContent === null || generatedContent === null) return true;

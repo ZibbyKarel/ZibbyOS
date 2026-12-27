@@ -253,7 +253,7 @@ package, e.g. `pnpm exec vitest run <path> --project web`) — not `pnpm test`.
 
 Fix any failure immediately, before editing another file. Never run `pnpm
 check:lint`, `pnpm check:types`, `pnpm test`, or `pnpm web:build` repo-wide as a
-matter of course after a single file edit — those are pre-push/CI-tier checks.
+matter of course after a single file edit — those are CI-tier checks.
 Run them project-wide only when the task is genuinely about to be handed off
 (e.g. before reporting a larger task fully done, or before a push).
 
