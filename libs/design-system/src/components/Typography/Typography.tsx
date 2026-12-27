@@ -238,6 +238,8 @@ export interface TypographyProps extends Omit<HTMLAttributes<HTMLElement>, "clas
   leading?: TypographyLeading;
   uppercase?: boolean;
   truncate?: boolean;
+  /** Clamp to this many lines, ending in an ellipsis; long unbroken tokens wrap too. */
+  lines?: 2 | 3;
   nowrap?: boolean;
   /** `line-through` — a superseded value (an overridden rule). */
   strike?: boolean;
@@ -260,6 +262,7 @@ export function Typography({
   leading,
   uppercase,
   truncate,
+  lines,
   nowrap,
   strike,
   wrapAnywhere,
@@ -315,6 +318,8 @@ export function Typography({
         tone ? toneClass[tone] : variantClass[variant ?? preset.variant ?? "primary"],
         caps ? "font-sans uppercase" : (mono ?? preset.mono) && "font-mono",
         truncate && "truncate",
+        lines === 2 && "line-clamp-2 wrap-anywhere",
+        lines === 3 && "line-clamp-3 wrap-anywhere",
         nowrap && "whitespace-nowrap",
         strike && "line-through",
         wrapAnywhere && "wrap-anywhere",

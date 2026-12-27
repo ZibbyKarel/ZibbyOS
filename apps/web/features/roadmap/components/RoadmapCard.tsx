@@ -39,6 +39,7 @@ export enum RoadmapCardTestId {
   BlockerTooltip = "roadmap-card-blocker-tooltip",
   Dependents = "roadmap-card-dependents",
   Triage = "roadmap-card-triage",
+  Resolution = "roadmap-card-resolution",
 }
 
 export interface RoadmapCardProps {
@@ -78,6 +79,8 @@ export interface RoadmapCardProps {
  * that blocking is carried by the badge alone. */
 function stateToneFor(column: RoadmapCardProps["column"], item: RoadmapItem): StateTone {
   if (item.lifecycle === "failed") return "error";
+  // Closed without being done must not read as done.
+  if (item.resolution) return "idle";
   switch (column) {
     case "in-progress":
     case "review":
@@ -254,26 +257,40 @@ export function RoadmapCard({
             onClick={onSelect}
           >
             <Stack align="stretch" gap="50">
-              <Stack align="center" direction="row" gap="75" justify="between">
-                <Typography truncate size="sm" type="text" weight="semibold">
-                  {item.name}
-                </Typography>
-                {triage && (
-                  <Chip dot data-testid={RoadmapCardTestId.Triage} tone="wait">
-                    {t("card.triage")}
-                  </Chip>
-                )}
-                {item.lifecycle === "failed" && (
-                  <Chip dot data-testid={RoadmapCardTestId.Failed} tone="bad">
-                    {t("card.failed")}
-                  </Chip>
-                )}
-                {item.lifecycle === "external" && (
-                  <Chip dot data-testid={RoadmapCardTestId.External} tone="run">
-                    {t("card.external")}
-                  </Chip>
-                )}
-              </Stack>
+              <Typography lines={3} size="sm" type="text" weight="semibold">
+                {item.name}
+              </Typography>
+              {(triage ||
+                item.resolution ||
+                item.lifecycle === "failed" ||
+                item.lifecycle === "external") && (
+                <Stack wrap direction="row" gap="75">
+                  {triage && (
+                    <Chip dot data-testid={RoadmapCardTestId.Triage} tone="wait">
+                      {t("card.triage")}
+                    </Chip>
+                  )}
+                  {item.resolution && (
+                    <Chip data-testid={RoadmapCardTestId.Resolution} tone="idle">
+                      {t(
+                        item.resolution === "duplicate"
+                          ? "closeDialog.duplicate"
+                          : "closeDialog.wontDo",
+                      )}
+                    </Chip>
+                  )}
+                  {item.lifecycle === "failed" && (
+                    <Chip dot data-testid={RoadmapCardTestId.Failed} tone="bad">
+                      {t("card.failed")}
+                    </Chip>
+                  )}
+                  {item.lifecycle === "external" && (
+                    <Chip dot data-testid={RoadmapCardTestId.External} tone="run">
+                      {t("card.external")}
+                    </Chip>
+                  )}
+                </Stack>
+              )}
               <Typography truncate size="xs" type="note" variant="secondary">
                 {preview}
               </Typography>

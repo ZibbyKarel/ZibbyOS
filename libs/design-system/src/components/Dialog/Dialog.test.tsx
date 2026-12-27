@@ -20,6 +20,15 @@ describe("Dialog", () => {
     expect(screen.getByTestId(DialogTestId.Title)).toHaveTextContent("Smazat");
   });
 
+  it("lets a long unbroken title wrap beside the close button", () => {
+    render(
+      <Dialog open onClose={() => {}} title={"x".repeat(200)}>
+        x
+      </Dialog>,
+    );
+    expect(screen.getByTestId(DialogTestId.Title)).toHaveClass("min-w-0", "wrap-anywhere");
+  });
+
   it("renders description when provided", () => {
     render(
       <Dialog open description="Toto nelze vrátit" title="Potvrzení">

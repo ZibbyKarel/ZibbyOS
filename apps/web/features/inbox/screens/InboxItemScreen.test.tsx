@@ -290,6 +290,18 @@ describe("InboxItemScreen ticket fallback", () => {
     expect(screen.queryByTestId(InboxItemScreenTestId.Play)).not.toBeInTheDocument();
   });
 
+  it("drops tracker wording, the source status and the empty log for a manual ticket", () => {
+    setData([]);
+    hooks.stored = stored({ source: { kind: "manual" } });
+    show();
+
+    expect(screen.getByTestId(InboxItemScreenTestId.Status)).not.toHaveTextContent(
+      "Stav ve zdroji",
+    );
+    expect(screen.getByTestId(InboxItemScreenTestId.Description)).not.toHaveTextContent("Ručně");
+    expect(screen.queryByTestId(InboxItemScreenTestId.Log)).not.toBeInTheDocument();
+  });
+
   it("offers no assignee and no Play for an epic", () => {
     setData([]);
     hooks.stored = stored({ level: "epic" });

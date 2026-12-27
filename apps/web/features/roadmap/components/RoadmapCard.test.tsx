@@ -553,3 +553,22 @@ describe("RoadmapCard in triage", () => {
     expect(screen.getByText("<img onerror=x> [a](b)")).toBeInTheDocument();
   });
 });
+
+describe("RoadmapCard closed without being done", () => {
+  it.each(["wont-do", "duplicate"] as const)("says so for %s, unlike a done card", (resolution) => {
+    render(
+      <RoadmapCard
+        blockers={[]}
+        column="done"
+        dependents={[]}
+        item={item({ id: "c1", lifecycle: "archived", resolution })}
+        onHoverChange={vi.fn()}
+        onSelect={vi.fn()}
+        onSelectDependency={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId(RoadmapCardTestId.Resolution)).toHaveTextContent(
+      resolution === "duplicate" ? "Duplicita" : "Nebude se dělat",
+    );
+  });
+});

@@ -5,6 +5,7 @@ import {
   Button,
   Chip,
   CodeBlock,
+  Container,
   Dialog,
   type DotTone,
   FilePreview,
@@ -174,7 +175,11 @@ export function RoadmapItemDialog({
 
         <Stack data-testid={RoadmapItemDialogTestId.Description} gap="75">
           <Typography type="label">{t("dialog.description")}</Typography>
-          {item.discoveredFrom ? (
+          {!item.description.trim() ? (
+            <Typography size="sm" type="note" variant="tertiary">
+              {t("dialog.noDescription")}
+            </Typography>
+          ) : item.discoveredFrom ? (
             <CodeBlock maxHeight="none" text={item.description} />
           ) : (
             <Markdown escapeHtml source={item.description} />
@@ -213,15 +218,17 @@ export function RoadmapItemDialog({
                 const sourceOwned = item.dependsOnFromSource.includes(blocker.id);
                 return (
                   <Stack align="center" direction="row" gap="50" key={blocker.id}>
-                    <Pressable
-                      data-testid={RoadmapItemDialogTestId.BlockerRow}
-                      onClick={() => onSelectItem(blocker.id)}
-                    >
-                      <Chip tone="wait">
-                        <Icon aria-hidden name="pause" size="xs" />
-                        {blocker.name}
-                      </Chip>
-                    </Pressable>
+                    <Container minW0>
+                      <Pressable
+                        data-testid={RoadmapItemDialogTestId.BlockerRow}
+                        onClick={() => onSelectItem(blocker.id)}
+                      >
+                        <Chip truncate tone="wait">
+                          <Icon aria-hidden name="pause" size="xs" />
+                          {blocker.name}
+                        </Chip>
+                      </Pressable>
+                    </Container>
                     {sourceOwned ? (
                       <Tooltip content={t("dialog.dependencySourceOwnedHint")}>
                         <Tag data-testid={RoadmapItemDialogTestId.SourceOwnedBadge} size="sm">
@@ -267,16 +274,17 @@ export function RoadmapItemDialog({
           ) : (
             <Stack wrap direction="row" gap="75">
               {dependents.map((dependent) => (
-                <Pressable
-                  data-testid={RoadmapItemDialogTestId.DependentRow}
-                  key={dependent.id}
-                  onClick={() => onSelectItem(dependent.id)}
-                >
-                  <Chip tone="idle">
-                    <Icon aria-hidden name="arrow" size="xs" />
-                    {dependent.name}
-                  </Chip>
-                </Pressable>
+                <Container minW0 key={dependent.id} maxWidth="100%">
+                  <Pressable
+                    data-testid={RoadmapItemDialogTestId.DependentRow}
+                    onClick={() => onSelectItem(dependent.id)}
+                  >
+                    <Chip truncate tone="idle">
+                      <Icon aria-hidden name="arrow" size="xs" />
+                      {dependent.name}
+                    </Chip>
+                  </Pressable>
+                </Container>
               ))}
             </Stack>
           )}

@@ -8,7 +8,7 @@ import { TicketActions, TicketActionsTestId } from "./TicketActions";
 
 type Vars = { params: { projectId: string; itemId: string }; body: unknown };
 
-const closeItem = vi.fn<(vars: Vars) => void>();
+const closeItem = vi.fn<(vars: Vars, options?: { onSuccess: () => void }) => void>();
 const reopenItem = vi.fn<(vars: Vars) => void>();
 const acceptItem = vi.fn<(vars: Vars) => void>();
 const { hooks } = vi.hoisted(() => ({
@@ -48,6 +48,10 @@ function item(partial: Partial<RoadmapItem> & Pick<RoadmapItem, "id">): RoadmapI
     ...partial,
   };
 }
+
+/** Make the next close call answer as the API would on success. */
+const rejectItemSucceeds = () =>
+  closeItem.mockImplementationOnce((_vars, options) => options?.onSuccess());
 
 const self = item({ id: "t1", name: "Self ticket" });
 const other = item({ id: "t2", name: "Other ticket" });
@@ -89,7 +93,7 @@ describe("TicketActions", () => {
     render(<TicketActions item={item({ id: "t1", lifecycle: "archived" })} />);
     expect(screen.queryByTestId(TicketActionsTestId.Close)).not.toBeInTheDocument();
     await userEvent.click(screen.getByTestId(TicketActionsTestId.Reopen));
-    expect(reopenItem).toHaveBeenCalledWith({
+    expect(reopenItem.mock.calls[0]![0]).toEqual({
       params: { projectId: "proj-1", itemId: "t1" },
       body: {},
     });
@@ -108,7 +112,7 @@ describe("TicketActions", () => {
     const params = { projectId: "proj-1", itemId: "t1" };
 
     await userEvent.click(screen.getByTestId(TicketActionsTestId.Accept));
-    expect(acceptItem).toHaveBeenCalledWith({ params, body: {} });
+    expect(acceptItem.mock.calls[0]![0]).toEqual({ params, body: {} });
     await userEvent.click(screen.getByTestId(TicketActionsTestId.Reject));
     expect(closeItem.mock.calls[0]![0]).toEqual({ params, body: { resolution: "wont-do" } });
   });
@@ -164,5 +168,16 @@ describe("TicketActions", () => {
     expect(screen.getByTestId(CloseItemDialogTestId.Error)).toHaveTextContent(
       "leads back to the item",
     );
+  });
+
+  it("hands the focus to the surrounding landmark once Reject removes the button", async () => {
+    render(
+      <main tabIndex={-1}>
+        <TicketActions item={item({ id: "t3", lifecycle: "triage" })} />
+      </main>,
+    );
+    rejectItemSucceeds();
+    await userEvent.click(screen.getByTestId(TicketActionsTestId.Reject));
+    expect(screen.getByRole("main")).toHaveFocus();
   });
 });

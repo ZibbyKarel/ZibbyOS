@@ -39,6 +39,8 @@ export interface ChipProps extends Omit<HTMLAttributes<HTMLSpanElement>, "classN
   onClose?: () => void;
   /** Accessible name for the close button (icon-only). Defaults to "Remove". */
   closeLabel?: string;
+  /** Never wider than its container: a long label ends in an ellipsis (string labels get a `title`). */
+  truncate?: boolean;
   ref?: Ref<HTMLSpanElement>;
 }
 
@@ -54,6 +56,7 @@ export function Chip({
   closable = false,
   onClose,
   closeLabel = "Remove",
+  truncate = false,
   children,
   ref,
   ...props
@@ -66,6 +69,7 @@ export function Chip({
         dot ? "pl-[6px]" : "pl-[7px]",
         closable ? "pr-1" : "pr-[7px]",
         "font-sans text-[11.5px] whitespace-nowrap",
+        truncate && "max-w-full min-w-0",
         toneClass[resolvedTone],
       )}
       data-testid={ChipTestId.Root}
@@ -73,7 +77,13 @@ export function Chip({
       {...props}
     >
       {dot && <StatusDot data-testid={ChipTestId.Dot} pulse={pulse} size="75" tone={tone} />}
-      {children}
+      {truncate ? (
+        <span className="truncate" title={typeof children === "string" ? children : undefined}>
+          {children}
+        </span>
+      ) : (
+        children
+      )}
       {closable && (
         <button
           aria-label={closeLabel}

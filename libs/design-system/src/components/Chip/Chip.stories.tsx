@@ -81,3 +81,13 @@ export const Overview: Story = {
 };
 
 export const Playground: Story = {};
+
+export const Truncated: Story = {
+  render: () => (
+    <div className="w-40">
+      <Chip truncate tone="idle">
+        a_very_long_item_name_that_does_not_fit_its_container
+      </Chip>
+    </div>
+  ),
+};

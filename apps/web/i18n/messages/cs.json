@@ -3622,7 +3622,9 @@
         "done": "Done"
       },
       "empty": "prázdno",
-      "columnsAria": "Sloupce nástěnky"
+      "columnsAria": "Sloupce nástěnky",
+      "moreLeft": "← ještě {count}",
+      "moreRight": "ještě {count} →"
     },
     "card": {
       "play": "Spustit",
@@ -3665,7 +3667,8 @@
       "dependencySourceOwnedHint": "Tuto závislost spravuje synchronizace se zdrojem — nelze ji tady ručně odebrat.",
       "removeDependency": "Odebrat závislost na {name}",
       "addDependencyLabel": "Přidat závislost",
-      "addDependencyPlaceholder": "Vyber položku…"
+      "addDependencyPlaceholder": "Vyber položku…",
+      "noDescription": "Bez popisu"
     },
     "create": {
       "newEpic": "Nový epik",
@@ -3681,7 +3684,7 @@
       "error": "Vytvoření se nepodařilo"
     },
     "ticket": {
-      "close": "Uzavřít",
+      "close": "Uzavřít ticket",
       "reopen": "Znovu otevřít",
       "accept": "Přijmout",
       "reject": "Odmítnout",
@@ -4677,7 +4680,9 @@
       "notFoundTitle": "Položka nenalezena",
       "notFoundBody": "Není ve vašem rozsahu, nebo ji zdroj už nevrací.",
       "context": "Kontext",
-      "resolution": "Vyřešení"
+      "resolution": "Vyřešení",
+      "readOnlyManual": "Pouze ke čtení",
+      "noDescriptionManual": "Bez popisu."
     }
   },
   "bridge": {

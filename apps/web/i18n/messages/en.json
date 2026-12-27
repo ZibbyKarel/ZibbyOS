@@ -3622,7 +3622,9 @@
         "done": "Done"
       },
       "empty": "empty",
-      "columnsAria": "Board columns"
+      "columnsAria": "Board columns",
+      "moreLeft": "← {count} more",
+      "moreRight": "{count} more →"
     },
     "card": {
       "play": "Play",
@@ -3665,7 +3667,8 @@
       "dependencySourceOwnedHint": "This dependency is managed by the sync — it can't be removed manually here.",
       "removeDependency": "Remove dependency on {name}",
       "addDependencyLabel": "Add dependency",
-      "addDependencyPlaceholder": "Pick an item…"
+      "addDependencyPlaceholder": "Pick an item…",
+      "noDescription": "No description"
     },
     "create": {
       "newEpic": "New epic",
@@ -3681,7 +3684,7 @@
       "error": "Couldn't create the item"
     },
     "ticket": {
-      "close": "Close",
+      "close": "Close ticket",
       "reopen": "Reopen",
       "accept": "Accept",
       "reject": "Reject",
@@ -4677,7 +4680,9 @@
       "notFoundTitle": "Item not found",
       "notFoundBody": "It is not in your scope, or the source no longer returns it.",
       "context": "Context",
-      "resolution": "Resolution"
+      "resolution": "Resolution",
+      "readOnlyManual": "Read-only",
+      "noDescriptionManual": "No description."
     }
   },
   "bridge": {

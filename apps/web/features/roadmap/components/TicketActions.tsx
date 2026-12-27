@@ -50,9 +50,20 @@ export function TicketActions({ item }: TicketActionsProps) {
 
   const params = { projectId: item.projectId, itemId: item.id };
   // The board card hosts these too, so no click travels further.
-  const click = (action: () => void) => (e: MouseEvent) => {
+  const click = (action: (button: HTMLElement) => void) => (e: MouseEvent<HTMLElement>) => {
     e.stopPropagation();
-    action();
+    action(e.currentTarget);
+  };
+
+  // These actions remove the button that had the focus: hand it to what stays around.
+  const keepFocus = (button: HTMLElement) => {
+    const home = button.closest<HTMLElement>("[role=dialog], [role=region], main");
+    return {
+      onSuccess: () => {
+        const active = document.activeElement;
+        if (active === document.body || active === button) home?.focus();
+      },
+    };
   };
 
   return (
@@ -67,7 +78,7 @@ export function TicketActions({ item }: TicketActionsProps) {
           <Button
             data-testid={TicketActionsTestId.Accept}
             loading={acceptMut.isPending}
-            onClick={click(() => acceptMut.mutate({ params, body: {} }))}
+            onClick={click((button) => acceptMut.mutate({ params, body: {} }, keepFocus(button)))}
             size="sm"
           >
             {t("accept")}
@@ -76,7 +87,9 @@ export function TicketActions({ item }: TicketActionsProps) {
             data-testid={TicketActionsTestId.Reject}
             intent="ghost"
             loading={rejectMut.isPending}
-            onClick={click(() => rejectMut.mutate({ params, body: { resolution: "wont-do" } }))}
+            onClick={click((button) =>
+              rejectMut.mutate({ params, body: { resolution: "wont-do" } }, keepFocus(button)),
+            )}
             size="sm"
           >
             {t("reject")}
@@ -92,7 +105,7 @@ export function TicketActions({ item }: TicketActionsProps) {
           data-testid={TicketActionsTestId.Reopen}
           intent="ghost"
           loading={reopenMut.isPending}
-          onClick={click(() => reopenMut.mutate({ params, body: {} }))}
+          onClick={click((button) => reopenMut.mutate({ params, body: {} }, keepFocus(button)))}
           size="sm"
         >
           {t("reopen")}

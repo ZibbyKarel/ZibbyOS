@@ -250,6 +250,8 @@ function InboxItemView({
   const { open: openNewTask } = useNewTask();
   const now = useNow(60_000);
   const elapsedLabel = useElapsedLabel();
+  const manual = it.source.kind === "manual";
+  const duplicate = useRoadmapItemQuery(it.projectId, it.duplicateOf ?? "", !!it.duplicateOf);
   const prsQuery = useInboxPrsQuery();
   const { data: companies } = useCompaniesQuery();
   const { data: teams } = useTeamsQuery();
@@ -330,8 +332,8 @@ function InboxItemView({
           linkComponent={NavLink as SubNavLinkComponent}
         />
 
-        <Row wrap align="end" gap="200" justify="between">
-          <Stack gap="100">
+        <Row align="start" gap="200" justify="between">
+          <Stack grow gap="100">
             <TextLink
               data-testid={InboxItemScreenTestId.Back}
               href="/dashboard/inbox"
@@ -361,70 +363,78 @@ function InboxItemView({
                 href={it.source.url}
                 linkComponent={ExternalAnchor}
               >
-                <Typography type="h1">{it.name}</Typography>
+                <Typography wrapAnywhere type="h1">
+                  {it.name}
+                </Typography>
               </TextLink>
             ) : (
-              <Typography data-testid={InboxItemScreenTestId.Title} type="h1">
+              <Typography wrapAnywhere data-testid={InboxItemScreenTestId.Title} type="h1">
                 {it.name}
               </Typography>
             )}
           </Stack>
-          <Row wrap gap="100">
-            <ChatAboutButton about={issueChatAbout(it, key)} />
-            {canHide && (
-              <Button
-                data-testid={InboxItemScreenTestId.Hide}
-                intent="secondary"
-                onClick={() => actions.toggleHidden(it)}
-                size="sm"
-              >
-                {it.hidden ? t("row.unhide") : t("row.hide")}
-              </Button>
-            )}
-            {it.hasRecord && <TicketActions item={it} />}
-            {it.hasRecord && it.level === "task" && it.lifecycle === "todo" && (
-              <Button
-                data-testid={InboxItemScreenTestId.Play}
-                icon="play"
-                intent="secondary"
-                loading={playMutation.isPending}
-                onClick={() =>
-                  playMutation.mutate({
-                    params: { projectId: it.projectId, itemId: it.id },
-                    body: {},
-                  })
-                }
-                size="sm"
-              >
-                {tRoadmap("card.play")}
-              </Button>
-            )}
-            {!diskOnly && canProcessIssue(it) && (
-              <Button
-                data-testid={InboxItemScreenTestId.Process}
-                {...(status !== "new" && { intent: "secondary" as const })}
-                onClick={() => openNewTask({ issue: it })}
-                size="sm"
-              >
-                {t("row.process")}
-              </Button>
-            )}
-            {status === "running" && taskId && (
-              <Button data-testid={InboxItemScreenTestId.ViewRun} onClick={viewRun} size="sm">
-                {t("row.viewRun")}
-              </Button>
-            )}
-          </Row>
+          <Container maxWidth="50%" shrink={false}>
+            <Row wrap gap="100" justify="end">
+              <ChatAboutButton about={issueChatAbout(it, key)} />
+              {canHide && (
+                <Button
+                  data-testid={InboxItemScreenTestId.Hide}
+                  intent="secondary"
+                  onClick={() => actions.toggleHidden(it)}
+                  size="sm"
+                >
+                  {it.hidden ? t("row.unhide") : t("row.hide")}
+                </Button>
+              )}
+              {it.hasRecord && <TicketActions item={it} />}
+              {it.hasRecord && it.level === "task" && it.lifecycle === "todo" && (
+                <Button
+                  data-testid={InboxItemScreenTestId.Play}
+                  icon="play"
+                  intent="secondary"
+                  loading={playMutation.isPending}
+                  onClick={() =>
+                    playMutation.mutate({
+                      params: { projectId: it.projectId, itemId: it.id },
+                      body: {},
+                    })
+                  }
+                  size="sm"
+                >
+                  {tRoadmap("card.play")}
+                </Button>
+              )}
+              {!diskOnly && canProcessIssue(it) && (
+                <Button
+                  data-testid={InboxItemScreenTestId.Process}
+                  {...(status !== "new" && { intent: "secondary" as const })}
+                  onClick={() => openNewTask({ issue: it })}
+                  size="sm"
+                >
+                  {t("row.process")}
+                </Button>
+              )}
+              {status === "running" && taskId && (
+                <Button data-testid={InboxItemScreenTestId.ViewRun} onClick={viewRun} size="sm">
+                  {t("row.viewRun")}
+                </Button>
+              )}
+            </Row>
+          </Container>
         </Row>
 
         <Panel data-testid={InboxItemScreenTestId.Status} padding={["150", "200"]} radius="lg">
           <MetricStrip
             items={[
-              {
-                id: "source",
-                label: t("detail.sourceStatus", { source: sourceName }),
-                value: it.sourceStatus?.name ?? "—",
-              },
+              ...(manual
+                ? []
+                : [
+                    {
+                      id: "source",
+                      label: t("detail.sourceStatus", { source: sourceName }),
+                      value: it.sourceStatus?.name ?? "—",
+                    },
+                  ]),
               ...(isSourceStatusShown(status)
                 ? []
                 : [
@@ -452,8 +462,13 @@ function InboxItemView({
                               href={issueHref({ id: it.duplicateOf, project: it.project })}
                               linkComponent={NavLink}
                             >
-                              {it.duplicateOf}
+                              {duplicate.data?.name ?? it.duplicateOf}
                             </TextLink>
+                          )}
+                          {it.duplicateOf && duplicate.data && (
+                            <Typography mono type="label">
+                              {it.duplicateOf}
+                            </Typography>
                           )}
                         </Row>
                       ),
@@ -523,7 +538,9 @@ function InboxItemView({
             <Panel
               data-testid={InboxItemScreenTestId.Description}
               header={t("detail.description")}
-              headerEnd={t("detail.readOnly", { source: sourceName })}
+              headerEnd={
+                manual ? t("detail.readOnlyManual") : t("detail.readOnly", { source: sourceName })
+              }
               padding="200"
               radius="lg"
             >
@@ -535,42 +552,46 @@ function InboxItemView({
                 )
               ) : (
                 <Typography type="body" variant="secondary">
-                  {t("detail.noDescription", { source: sourceName })}
+                  {manual
+                    ? t("detail.noDescriptionManual")
+                    : t("detail.noDescription", { source: sourceName })}
                 </Typography>
               )}
             </Panel>
 
-            <Panel
-              data-testid={InboxItemScreenTestId.Log}
-              header={t("detail.log.title")}
-              headerEnd={
-                taskId ? (
-                  <Button intent="ghost" onClick={viewRun} size="sm">
-                    {t("detail.viewRun")}
-                  </Button>
-                ) : undefined
-              }
-              padding="200"
-              radius="lg"
-            >
-              <Stack gap="100">
-                {log.map((entry, i) => (
-                  <Row align="center" gap="150" key={`${entry.at}-${i}`}>
-                    <StatusDot tone={entry.tone} />
-                    <Container grow minW0>
-                      <Typography type="bodySm" variant={i === 0 ? "primary" : "secondary"}>
-                        {entry.text}
-                      </Typography>
-                    </Container>
-                    <Container shrink={false}>
-                      <Typography mono type="label">
-                        {elapsedLabel(entry.at, now)}
-                      </Typography>
-                    </Container>
-                  </Row>
-                ))}
-              </Stack>
-            </Panel>
+            {(log.length > 0 || taskId) && (
+              <Panel
+                data-testid={InboxItemScreenTestId.Log}
+                header={t("detail.log.title")}
+                headerEnd={
+                  taskId ? (
+                    <Button intent="ghost" onClick={viewRun} size="sm">
+                      {t("detail.viewRun")}
+                    </Button>
+                  ) : undefined
+                }
+                padding="200"
+                radius="lg"
+              >
+                <Stack gap="100">
+                  {log.map((entry, i) => (
+                    <Row align="center" gap="150" key={`${entry.at}-${i}`}>
+                      <StatusDot tone={entry.tone} />
+                      <Container grow minW0>
+                        <Typography type="bodySm" variant={i === 0 ? "primary" : "secondary"}>
+                          {entry.text}
+                        </Typography>
+                      </Container>
+                      <Container shrink={false}>
+                        <Typography mono type="label">
+                          {elapsedLabel(entry.at, now)}
+                        </Typography>
+                      </Container>
+                    </Row>
+                  ))}
+                </Stack>
+              </Panel>
+            )}
             {prRef && (
               <Panel
                 data-testid={InboxItemScreenTestId.LinkedPr}

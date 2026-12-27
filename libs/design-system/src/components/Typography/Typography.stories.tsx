@@ -84,3 +84,13 @@ export const WrapAnywhere: Story = {
     </div>
   ),
 };
+
+export const ClampedLines: Story = {
+  render: () => (
+    <div className="w-48">
+      <Typography lines={2} type="body">
+        A long ticket title that wraps to a second line and then ends in an ellipsis
+      </Typography>
+    </div>
+  ),
+};

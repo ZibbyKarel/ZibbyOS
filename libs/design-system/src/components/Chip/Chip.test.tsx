@@ -11,6 +11,12 @@ describe("Chip", () => {
     expect(screen.getByTestId(ChipTestId.Root)).toHaveTextContent("hotovo");
   });
 
+  it("truncates a long label and keeps it readable as a title", () => {
+    render(<Chip truncate>a very long label</Chip>);
+    expect(screen.getByTestId(ChipTestId.Root)).toHaveClass("max-w-full", "min-w-0");
+    expect(screen.getByTitle("a very long label")).toHaveClass("truncate");
+  });
+
   it("renders as a span", () => {
     render(<Chip>test</Chip>);
     expect(screen.getByTestId(ChipTestId.Root).tagName).toBe("SPAN");
