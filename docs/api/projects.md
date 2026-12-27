@@ -237,7 +237,10 @@ correctly. An update rewrites only what the mirror generates: the frontmatter ke
 `title`, `type`, `id`, `project`, `path`, `desc`, `category`, the `# <name>` title, the
 `desc` quote and the `## Team` table at the top. Everything else (extra frontmatter keys,
 operator text, distiller links, the [decisions and lessons](./memory.md#decisions-and-lessons)
-section) is kept. A note whose frontmatter does not parse is left untouched. It renders the
+section) is kept, also inside the generated part: a heading that is not the old title stays, and
+so do Team rows that come from neither the old nor the new profile (they follow the generated
+rows). A changed row counts as the operator's, so it stays next to the generated one. A note
+with CRLF line ends keeps them. Deleting the project deletes the note, lessons included. A note whose frontmatter does not parse is left untouched. It renders the
 project's own **raw** `identity.people`, deliberately **not** the company-merged effective
 roster (documented as a Phase 70 DEFERRED decision: this is a synchronous side effect of a
 plain mutation, and threading an async company lookup through it for advisory grounding

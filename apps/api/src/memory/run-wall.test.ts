@@ -259,6 +259,19 @@ describe("mayReachRun", () => {
     expect(mayReachRun(digest, {}, "acme")).toBe(false);
   });
 
+  it("knows the global rules and self-knowledge by their file, not their id", () => {
+    const at = (path: string, id: string) => ({ id, path, frontmatter: {} });
+    const run = { projectId: "acme", ownsNorthStar: true };
+    for (const [good, id] of [
+      ["review-rules.md", "review-rules"],
+      ["wiki/meta/self-knowledge.md", "self-knowledge"],
+    ] as const) {
+      expect(mayReachRun(at(good, id), run)).toBe(true);
+      expect(mayReachRun(at(`areas/${id}.md`, id), run)).toBe(false);
+      expect(mayReachRun(at(`wiki/topics/${id}.md`, id), run)).toBe(false);
+    }
+  });
+
   it("never admits a rule pack or a goal plan, even the project's own", () => {
     const run = { projectId: "acme" };
     const note = (id: string, frontmatter: Record<string, unknown>) => ({
