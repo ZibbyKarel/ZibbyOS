@@ -2057,7 +2057,9 @@ describe("RunnerCore durable restart (shutdown leaves children alive; boot reatt
     await sleep(400);
     expect(core2.get(run.runId).status).toBe("running");
     verdict = "dead"; // the next fingerprint re-check proves it
-    await waitForStatus(core2, run.runId, "interrupted");
+    // The event follows the sidecar write, so it comes after the in-memory status.
+    await until(() => emitted.length > 0);
+    expect(core2.get(run.runId).status).toBe("interrupted");
     expect(emitted).toEqual(["interrupted"]);
     expect(isProcAlive(run.pid)).toBe(true); // proven-dead settles; it never signals
   });
