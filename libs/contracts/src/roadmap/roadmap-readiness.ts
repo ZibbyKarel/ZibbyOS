@@ -1,20 +1,37 @@
 import type { RoadmapItem } from "./roadmap-item.schema";
 
 /**
+ * Is this dependency out of the way? `done` is; so is `archived` (closed, or a
+ * copy the source stopped returning). A duplicate is only as cleared as the item
+ * it points to, because the work still has to happen there. An id that does not
+ * resolve, and a duplicate chain that loops, are not cleared (fail closed).
+ */
+export function isCleared(id: string, get: (id: string) => RoadmapItem | undefined): boolean {
+  const seen = new Set<string>();
+  let next = id;
+  while (!seen.has(next)) {
+    seen.add(next);
+    const dep = get(next);
+    if (dep?.lifecycle === "done") return true;
+    if (dep?.lifecycle !== "archived") return false;
+    if (dep.resolution !== "duplicate" || !dep.duplicateOf) return true;
+    next = dep.duplicateOf;
+  }
+  return false;
+}
+
+/**
  * `blocked(item) = !item.overrideBlocked && item.dependsOn.some(id =>
- * get(id)?.lifecycle !== "done")`. A dependency that no longer resolves (a
- * dangling id, or one `get` simply doesn't know about) counts as NOT done —
- * `get(id)?.lifecycle` is `undefined` in that case, which is `!== "done"` —
- * so a missing dependency blocks rather than silently unblocking. Pure: takes
- * the lookup as a parameter rather than importing a store, so it has no I/O
- * and no zod runtime dependency (only the `RoadmapItem` type).
+ * !isCleared(id, get))`. Pure: takes the lookup as a parameter rather than
+ * importing a store, so it has no I/O and no zod runtime dependency (only the
+ * `RoadmapItem` type).
  */
 export function isBlocked(
   item: RoadmapItem,
   get: (id: string) => RoadmapItem | undefined,
 ): boolean {
   if (item.overrideBlocked) return false;
-  return item.dependsOn.some((id) => get(id)?.lifecycle !== "done");
+  return item.dependsOn.some((id) => !isCleared(id, get));
 }
 
 /**
@@ -35,7 +52,7 @@ export type RoadmapReadiness = "archived" | "blocked" | "ready" | "in-progress" 
  * `awaiting-merge`/`external` → `in-progress`, and everything else (`todo`,
  * `failed`) → `ready`. `failed` deliberately maps to TO DO, not its own column: the
  * operator can act on it right now (Restart/Resume), and it still never
- * unblocks a dependent because `isBlocked` tests `lifecycle !== "done"`.
+ * unblocks a dependent (see {@link isCleared}).
  */
 export function readiness(
   item: RoadmapItem,

@@ -78,6 +78,42 @@ describe("isBlocked", () => {
   });
 });
 
+describe("isBlocked — what clears a blocker", () => {
+  const dependent = item({ id: "a", dependsOn: ["b"] });
+  const blocked = (...others: RoadmapItem[]) =>
+    isBlocked(dependent, storeOf([dependent, ...others]));
+  const duplicate = (id: string, of: string) =>
+    withLifecycle(id, "archived", { resolution: "duplicate", duplicateOf: of });
+
+  it("an archived blocker does not block, with or without a resolution", () => {
+    expect(blocked(withLifecycle("b", "archived"))).toBe(false);
+    expect(blocked(withLifecycle("b", "archived", { resolution: "wont-do" }))).toBe(false);
+  });
+
+  it("a duplicate of an open item still blocks", () => {
+    expect(blocked(duplicate("b", "c"), withLifecycle("c", "todo"))).toBe(true);
+  });
+
+  it("a duplicate of a done or closed item does not block", () => {
+    expect(blocked(duplicate("b", "c"), withLifecycle("c", "done"))).toBe(false);
+    expect(
+      blocked(duplicate("b", "c"), withLifecycle("c", "archived", { resolution: "wont-do" })),
+    ).toBe(false);
+  });
+
+  it("a duplicate cycle blocks and terminates", () => {
+    expect(blocked(duplicate("b", "c"), duplicate("c", "b"))).toBe(true);
+  });
+
+  it("a duplicate of a missing item blocks", () => {
+    expect(blocked(duplicate("b", "ghost"))).toBe(true);
+  });
+
+  it.each(["failed", "running", "awaiting-merge"] as const)("a %s blocker still blocks", (s) => {
+    expect(blocked(withLifecycle("b", s))).toBe(true);
+  });
+});
+
 describe("readiness", () => {
   it("done beats blocked — a finished item stays done even with an unmet dependency", () => {
     const a = item({ id: "a", dependsOn: ["b"], lifecycle: "done" });

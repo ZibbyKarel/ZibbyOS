@@ -82,6 +82,9 @@ overrideBlocked?    // Tier-3 "pustit i tak"
 origin?             // "zibby-decomposed" -> the "navrhla ZIBBY" badge (125g); cleared on any operator edit
 output?             // 125e: the gate's terminal output choice for this item's task; absent = { type: "pr" }
 lifecycle           // "todo" | "external" | "enqueued" | "running" | "awaiting-merge" | "done" | "failed" | "archived"
+resolution?         // "wont-do" | "duplicate": why an `archived` item was closed; absent on an old synced copy
+duplicateOf?        // the item (same project) a "duplicate" points to
+assignee?           // TaskTarget: who should do it; operator-owned, `null` in a PATCH clears it
 linkedPr?           // sync-owned: an open PR naming this item's key ({ number, url, title }); set/cleared by the sync while the item is sync-owned; gate-owned lifecycles keep it untouched
 sourceStatus?       // sync-owned: { name, done } — the source's own status ("In Progress", "open"); done = Jira status category
                     // "done" / closed GitHub issue or milestone. Rewritten every sync. Feeds the Inbox (docs/api/inbox.md)
@@ -112,27 +115,24 @@ and deliberately excludes `todo`/`enqueued`/`archived`, which describe the
 
 There is no `blocked` field on the schema. `roadmap-readiness.ts` exports:
 
+- `isCleared(id, get)` — is a dependency out of the way: `done` yes;
+  `archived` yes, except a `duplicate`, which is only as cleared as the item its
+  `duplicateOf` points to (a loop is not cleared). A dependency `get()` can't
+  resolve (a dangling id) is **not cleared**, so a missing dependency blocks.
 - `isBlocked(item, get)` — `!item.overrideBlocked && item.dependsOn.some(id
-=> get(id)?.lifecycle !== "done")`. A dependency `get()` can't resolve
-  (a dangling id) counts as **not done**, so a missing dependency blocks.
+=> !isCleared(id, get))`.
 - `readiness(item, get)` — maps an item to one of five states, in this
   order: `done` (lifecycle `done`) → `archived` (lifecycle `archived`) →
   `blocked` (derived) → `in-progress` (`enqueued`/`running`/`awaiting-merge`)
   → `ready` (everything else, including `failed` — a failed item is exactly
   what the operator can act on right now via Restart/Resume, and it still
-  never unblocks a dependent since `isBlocked` tests `lifecycle !== "done"`).
+  never unblocks a dependent).
   `archived` is not a board column at all; the future board filters it out.
 
-**Watch out — an archived blocker never clears.** `isBlocked` tests
-`lifecycle !== "done"`, and `archived` is not `done`, so every dependent of an
-item the source stopped returning stays blocked indefinitely. That is the right
-fail-closed behaviour (an item whose source issue vanished has demonstrably not
-shipped, and silently unblocking on it is how the wrong-order failure this phase
-exists to prevent gets back in), but it is a trap if the board just renders
-"čeká na X" with no hint that X is gone: the operator sees a card waiting on
-something that will never arrive. **The board (125d) must mark an archived
-blocker distinctly on the dependency badge**, so the only escape — the Tier-3
-`overrideBlocked` — is a visible choice rather than a guess.
+**An archived blocker clears.** This includes old synced copies that carry no
+resolution, since nothing else could ever clear them. The cost: an item whose
+source issue merely vanished has not necessarily shipped, so its dependents can
+start too early.
 
 ## Jira/GitHub issues are not in the roadmap store
 

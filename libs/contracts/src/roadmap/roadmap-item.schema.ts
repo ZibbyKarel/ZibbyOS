@@ -113,6 +113,13 @@ export const RoadmapItemLifecycleSchema = z.enum([
 export type RoadmapItemLifecycle = z.infer<typeof RoadmapItemLifecycleSchema>;
 
 /**
+ * Why an `archived` item was closed without being done. Closed = lifecycle
+ * `archived` + a resolution; a plain `archived` is an old synced copy.
+ */
+export const RoadmapResolutionSchema = z.enum(["wont-do", "duplicate"]);
+export type RoadmapResolution = z.infer<typeof RoadmapResolutionSchema>;
+
+/**
  * One run's outcome as recorded on the item, distinct from `RunStatusSchema`
  * (which describes an agent/skill/workflow run in general). Kept intentionally
  * tight — only the four states a roadmap run can actually be in from the
@@ -229,6 +236,12 @@ export const RoadmapItemSchema = z.object({
    */
   output: TaskOutputSchema.optional(),
   lifecycle: RoadmapItemLifecycleSchema,
+  /** Set only by close, removed by reopen; see {@link RoadmapResolutionSchema}. */
+  resolution: RoadmapResolutionSchema.optional(),
+  /** The item (same project) this one duplicates. Set only with `resolution: "duplicate"`. */
+  duplicateOf: RoadmapItemIdSchema.optional(),
+  /** Who should do it. Operator-owned; stays on the item, so a restart goes to the same target. */
+  assignee: TaskTargetSchema.optional(),
   /**
    * Stamped by `play`/`playBulk`/`restart` at the moment an item becomes
    * `enqueued` — the gate drains a project's enqueued items strictly FIFO by
@@ -298,6 +311,7 @@ export const CreateRoadmapItemSchema = z.object({
   parentId: RoadmapItemIdSchema.optional(),
   dependsOn: z.array(RoadmapItemIdSchema).optional().default([]),
   overrideBlocked: z.boolean().optional(),
+  assignee: TaskTargetSchema.optional(),
 });
 export type CreateRoadmapItemInput = z.infer<typeof CreateRoadmapItemSchema>;
 
@@ -320,6 +334,8 @@ export const UpdateRoadmapItemSchema = z.object({
   overrideBlocked: z.boolean().optional(),
   /** The gate's terminal output choice for this item's task (125e) — see the field's own docblock. */
   output: TaskOutputSchema.optional(),
+  /** `null` clears it — same convention as `parentId`. */
+  assignee: TaskTargetSchema.nullable().optional(),
 });
 export type UpdateRoadmapItemInput = z.infer<typeof UpdateRoadmapItemSchema>;
 

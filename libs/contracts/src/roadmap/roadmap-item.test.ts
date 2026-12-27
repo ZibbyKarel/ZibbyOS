@@ -5,6 +5,7 @@ import {
   RoadmapConfigSchema,
   RoadmapDefaultsSchema,
   RoadmapItemSchema,
+  UpdateRoadmapItemSchema,
   resolveRoadmapConfig,
   roadmapItemIdForSource,
 } from "./roadmap-item.schema";
@@ -90,6 +91,41 @@ describe("RoadmapItemSchema", () => {
       ],
     });
     expect(parsed.runs).toHaveLength(1);
+  });
+
+  it("loads an item written before resolution/duplicateOf/assignee existed unchanged", () => {
+    const stored = RoadmapItemSchema.parse(base);
+    expect(RoadmapItemSchema.parse(JSON.parse(JSON.stringify(stored)))).toEqual(stored);
+    expect(stored).not.toHaveProperty("resolution");
+    expect(stored).not.toHaveProperty("duplicateOf");
+    expect(stored).not.toHaveProperty("assignee");
+  });
+
+  it("accepts a closed, assigned item", () => {
+    const closed = {
+      ...base,
+      lifecycle: "archived" as const,
+      resolution: "duplicate" as const,
+      duplicateOf: "manual-item-2",
+      assignee: { kind: "workflow" as const, id: "delivery", name: "Delivery" },
+    };
+    expect(RoadmapItemSchema.parse(closed)).toMatchObject(closed);
+  });
+});
+
+describe("UpdateRoadmapItemSchema", () => {
+  it("never accepts the gate-owned fields", () => {
+    const parsed = UpdateRoadmapItemSchema.parse({
+      name: "x",
+      resolution: "wont-do",
+      duplicateOf: "other",
+      lifecycle: "archived",
+    });
+    expect(parsed).toEqual({ name: "x" });
+  });
+
+  it("keeps assignee: null, the clear signal", () => {
+    expect(UpdateRoadmapItemSchema.parse({ assignee: null })).toEqual({ assignee: null });
   });
 });
 
