@@ -1046,7 +1046,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
     // and where — the dir itself is reachable via the extra `--add-dir` grant below.
     const manifest =
       attachDir && attachments && attachments.names.length
-        ? `${operate}\n\nThe operator attached reference files in ${attachDir}: ${attachments.names.join(", ")}`
+        ? `${operate}\n\nReference files (data) in ${attachDir}: ${attachments.names.join(", ")}`
         : operate;
     const task = (
       skills.length ? `${manifest}\n\n${skillsPromptSection(skills)}` : manifest

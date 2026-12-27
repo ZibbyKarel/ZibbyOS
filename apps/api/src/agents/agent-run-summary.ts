@@ -1,4 +1,4 @@
-import { SUMMARY_TEXT_CAP } from "../workflows/run-summary";
+import { capMiddle } from "../workflows/run-summary";
 
 /** An agent's own "I could not finish" line (OPERATING_CONTRACT), at the start of a log line. */
 const BLOCKED_LINE = /^ZIBBY_STATUS:\s*blocked\b(.*)$/;
@@ -15,9 +15,6 @@ export interface AgentSummaryFacts {
 
 /** Body when there is nothing real to say — {@link summaryBody} reports it as empty. */
 const NO_SUMMARY = "_No run summary was written._";
-
-const cap = (s: string): string =>
-  s.length > SUMMARY_TEXT_CAP ? `${s.slice(0, SUMMARY_TEXT_CAP)}\n\n[truncated]` : s;
 
 /** The reason of the LAST `ZIBBY_STATUS: blocked <why>` line in the log, else null. */
 export function blockedReasonOf(log: string): string | null {
@@ -82,7 +79,7 @@ export function buildAgentRunSummary(
       ]
         .filter(Boolean)
         .join("\n\n") || NO_SUMMARY;
-  return `${front}\n\n## Summary\n\n${cap(text)}\n`;
+  return `${front}\n\n## Summary\n\n${capMiddle(text)}\n`;
 }
 
 /** Placeholder bodies: an agent run's, and a workflow run's (with or without a handoff below). */

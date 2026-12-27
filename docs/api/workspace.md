@@ -126,6 +126,13 @@ Every push this service performs (`openPr`, `pushRebased`, `pushFastForward`) ru
 `BrokerService.perform` (`docs/api/broker.md`), after the `assertWorkBranch` guard: a paused ZIBBY
 or an unwritable receipt means nothing is pushed (`openPr` then returns `null` and logs that the broker refused).
 
+### `liveChanges({ worktreePath, baseRef? })`
+
+The branch of a live worktree and the files it is changing: commits on no remote
+and not in `baseRef`, uncommitted edits and untracked files. Read-only
+(`--no-optional-locks`, output up to 64 MB), null when the path is no repo. A workflow phase uses it
+for the overlap warning ([workflows.md](./workflows.md), "Active work").
+
 ## Endpoints
 
 None. `WorkspaceService` has no controller and no ts-rest contract — every

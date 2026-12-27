@@ -35,6 +35,18 @@ describe("buildStageTask", () => {
     expect(task).toBe('Proveď fázi workflow "x".');
   });
 
+  it("names the run's input as this run's task when inputAbs is given", () => {
+    const task = buildStageTask({
+      phaseId: "review",
+      consumesAbs: null,
+      producesAbs: null,
+      inputAbs: "/r/context/input.md",
+    });
+    expect(task).toContain('Zadání tohoto běhu je v "/r/context/input.md" (READ-ONLY)');
+    // In a sub-run input.md is the parent's handoff, so the wording must not claim it is the request.
+    expect(task).not.toContain("Původní");
+  });
+
   it("adds all three verdict tokens and the anti-rationalization clause on a qualify phase", () => {
     const task = buildStageTask({
       phaseId: "review",
@@ -115,5 +127,24 @@ describe("buildStageTask review packs", () => {
   it("has no review-packs section without reviewPacksDirAbs", () => {
     const task = buildStageTask({ phaseId: "x", consumesAbs: null, producesAbs: null });
     expect(task).not.toContain("Review rule packs");
+  });
+});
+
+describe("buildStageTask — active work (#19)", () => {
+  const opts = { phaseId: "build", consumesAbs: null, producesAbs: null };
+
+  it("names the overview file and warns only on overlap", () => {
+    const quiet = buildStageTask({
+      ...opts,
+      activeWork: { abs: "/run/01/active-work.md", overlap: false },
+    });
+    expect(quiet).toContain('"/run/01/active-work.md"');
+    expect(quiet).not.toContain("POZOR");
+    const loud = buildStageTask({
+      ...opts,
+      activeWork: { abs: "/run/01/active-work.md", overlap: true },
+    });
+    expect(loud).toContain("POZOR: některé soubory mění i jiný běh.");
+    expect(buildStageTask(opts)).not.toContain("active-work.md");
   });
 });

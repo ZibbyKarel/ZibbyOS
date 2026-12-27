@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  HANDOFF_LABELS,
   type RunSummaryFacts,
   SUMMARY_TEXT_CAP,
   buildRunSummary,
   deriveRunOutcome,
+  missingHandoffLabels,
   runSummaryInstruction,
 } from "./run-summary";
 
@@ -107,5 +109,36 @@ describe("runSummaryInstruction", () => {
     expect(await runSummaryInstruction(undefined, "/r/x.md")).toContain(
       "what waits for the operator",
     );
+  });
+});
+
+describe("handoff block", () => {
+  it.each([
+    ["the skill body", { get: async () => ({ instructions: "SKILL BODY" }) }, "SKILL BODY"],
+    ["the fallback", undefined, "what waits for the operator"],
+  ])("is required after %s", async (_n, skills, body) => {
+    const text = await runSummaryInstruction(skills, "/r/x.md");
+    for (const label of HANDOFF_LABELS) {
+      expect(text.indexOf(`**${label}:**`)).toBeGreaterThan(text.indexOf(body));
+    }
+  });
+
+  it("names the labels a summary lacks", () => {
+    expect(missingHandoffLabels("prose\n\n**Done:** x\n**Open:**\n- y")).toEqual([
+      "Decided",
+      "How verified",
+    ]);
+    expect(missingHandoffLabels(HANDOFF_LABELS.map((l) => `**${l}:** none`).join("\n"))).toEqual(
+      [],
+    );
+  });
+});
+
+describe("long prose (Task 3 review)", () => {
+  it("is cut in the middle, keeping the first line and the handoff", () => {
+    const md = buildRunSummary(facts(), `FIRST LINE\n${"p".repeat(9000)}\n**How verified:** tests`);
+    expect(md).toContain("## Summary\n\nFIRST LINE");
+    expect(md).toContain("[truncated]");
+    expect(md).toContain("**How verified:** tests");
   });
 });

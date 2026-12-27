@@ -40,6 +40,8 @@ export function buildStageTask(opts: {
   phaseId: string;
   consumesAbs: string | null;
   producesAbs: string | null;
+  /** `<run>/context/input.md` — this run's task (a sub-run's is its parent's handoff), named to every phase unless blank. */
+  inputAbs?: string;
   qualify?: boolean;
   /** The run root (`$ZIBBY_RUN_DIR`) — spelled out so an agent without Bash can still reach earlier artifacts. */
   runDirAbs?: string;
@@ -55,11 +57,14 @@ export function buildStageTask(opts: {
   summaryAbs?: string;
   /** The full summary instruction (shared `run-summary` skill) for {@link summaryAbs}; omitted = the short built-in line. */
   summaryInstruction?: string;
+  /** #19: `active-work.md` of this stage — other live work on the project, and whether it overlaps. */
+  activeWork?: { abs: string; overlap: boolean };
 }): string {
   const {
     phaseId,
     consumesAbs,
     producesAbs,
+    inputAbs,
     qualify,
     runDirAbs,
     webUrl,
@@ -68,12 +73,17 @@ export function buildStageTask(opts: {
     reviewPacksDirAbs,
     summaryAbs,
     summaryInstruction,
+    activeWork,
   } = opts;
   const base = [
     `Proveď fázi workflow "${phaseId}".`,
     consumesAbs
       ? `Vstup (pokud existuje) najdeš v "${consumesAbs}" — jde o READ-ONLY odkaz na výstup ` +
         "předchozí fáze, ne o pracovní kopii; neupravuj ho na místě."
+      : "",
+    inputAbs
+      ? `Zadání tohoto běhu je v "${inputAbs}" (READ-ONLY). Přečti si ho a posuzuj práci podle něj, ` +
+        "ne jen podle výstupu předchozí fáze."
       : "",
     producesAbs ? `Výstup zapiš do "${producesAbs}".` : "",
     runDirAbs
@@ -87,6 +97,12 @@ export function buildStageTask(opts: {
         ? `Nakonec zapiš krátké shrnutí celého běhu do "${summaryAbs}" (několik vět, česky nebo anglicky): proč běh dopadl tak, jak dopadl, co čeká na operátora a co nebylo ověřeno.`
         : "",
     qualify ? QUALIFY_VERDICT_RIDER : "",
+    activeWork
+      ? `Na projektu teď běží i jiná práce, přehled je v "${activeWork.abs}" (úkoly, větve, dotčené soubory).` +
+        (activeWork.overlap
+          ? " POZOR: některé soubory mění i jiný běh. Přečti si přehled, drž změny v nich co nejmenší a uveď překryv ve výstupu."
+          : "")
+      : "",
   ]
     .filter(Boolean)
     .join(" ");

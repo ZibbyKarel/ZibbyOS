@@ -294,7 +294,12 @@ describe("RoadmapTickService", () => {
         setRoadmapRef: vi.fn(async () => task()),
         setClassification: vi.fn(async () => task()),
       };
-      const taskRuns = { resume: vi.fn() };
+      const taskRuns = { resume: vi.fn(), getArtifact: vi.fn(async () => null) };
+      const attachments = {
+        list: vi.fn(async () => []),
+        dir: vi.fn(),
+        save: vi.fn(async () => ({ attachmentSetId: "set_context", files: [] })),
+      };
       // The release's stage-1 "whose domain is this?" call. `null` = no seated
       // department, so the release stays undirected — this test is about the merge
       // poll releasing a dependent, not about routing.
@@ -320,6 +325,8 @@ describe("RoadmapTickService", () => {
         // before releasing — so the store needs a real `list`, not a bare `{}`.
         { list: async () => [] } as never,
         {} as never,
+        // Attachment storage: the blocker has a run, so the release saves a ticket context.
+        attachments as never,
         fakeLogger as never,
       );
 
@@ -337,6 +344,7 @@ describe("RoadmapTickService", () => {
       await tick.tick();
 
       expect(projectPr.isMerged).toHaveBeenCalledWith("acme", 42);
+      expect(attachments.save).toHaveBeenCalledTimes(1);
       const blocker = await store.get("acme", "blocker");
       expect(blocker.lifecycle).toBe("done");
       const dependent = await store.get("acme", "dependent");

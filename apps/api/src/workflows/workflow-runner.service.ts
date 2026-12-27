@@ -1,8 +1,9 @@
 import { dataEnvelope } from "../shared/text/compose-prompt";
+import { buildRetryBrief } from "./retry-brief";
 import { randomUUID } from "node:crypto";
 import { intentApprovalDetail } from "../gates/intent-approval-detail";
 import { EventEmitter } from "node:events";
-import { existsSync, promises as fs } from "node:fs";
+import { existsSync, promises as fs, readFileSync } from "node:fs";
 import * as path from "node:path";
 import matter from "gray-matter";
 import {
@@ -83,7 +84,16 @@ import { ScheduledTasksStorageService } from "../tasks/scheduled-tasks.storage.s
 import { PR_REVIEW_ARTIFACT, suggestReviewEvent } from "../tasks/task-output.service";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import { TraceContextService } from "../shared/logging/trace-context.service";
-import { prepareWorktreeDir } from "../shared/worktree-root";
+import { prepareWorktreeDir, resolveWorktreeRoot } from "../shared/worktree-root";
+import {
+  ACTIVE_WORK_FILE,
+  type ActiveWork,
+  OVERLAP_HEADING,
+  buildActiveWork,
+  fileList,
+  oneLine,
+  overlaps,
+} from "./active-work";
 import { WorkspaceService, WorkspaceSetupError } from "../workspace/workspace.service";
 import { QUALIFY_VERDICT_RIDER, buildStageTask } from "./build-stage-task";
 import { stageReviewPacks } from "./review-packs";
@@ -532,12 +542,11 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
      */
     taskOutput?: TaskOutput,
     /**
-     * N2b: initial input content for the FIRST phase's `consumes` handoff — an
-     * upstream chain artifact (or a chain's instructions). Written to
-     * `<run>/context/input.md` (P1-T3: durable, files-as-truth, alongside any other
-     * workflow-level input) and threaded as the initial handoff source, exactly
-     * like an inner-workflow `produces` → `consumes` copy. Absent for every
-     * existing caller (no behaviour change).
+     * N2b: the run's original request — an upstream chain artifact or the task's
+     * instructions. Written to `<run>/context/input.md` (P1-T3: durable,
+     * files-as-truth, alongside any other workflow-level input), named to every
+     * agent phase, and threaded as the initial handoff source when the FIRST phase
+     * `consumes`, exactly like an inner-workflow `produces` → `consumes` copy.
      */
     input?: string,
     /**
@@ -711,20 +720,33 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       branch: run.workspace?.branch,
     });
 
-    // N2b: materialize the operator/task input as the first phase's handoff. This
-    // IS the workflow-level input (P1-T3 investigation: no other file plays that
-    // role — `readArtifact`'s allowlist never includes it and no resume path ever
-    // re-derives it from disk, so it is read exactly once, right below, within this
-    // same call). It lives in `context/` (durable, files-as-truth) alongside any
-    // other workflow-level input, and drive() copies it into the first stage's
-    // `consumes` via the same placeHandoff path as any inner handoff.
+    // N2b: materialize the operator/task input as `context/input.md`. This IS the
+    // workflow-level input (P1-T3 investigation: no other file plays that role —
+    // `readArtifact`'s allowlist never includes it). Written for any non-blank input:
+    // every agent phase is pointed at it (`buildStageCommand`), and `recomputeHandoff`
+    // falls back to it. It lives in `context/` (durable, files-as-truth) alongside any
+    // other workflow-level input. Only when the first phase `consumes` something is it
+    // also that phase's handoff, placed by drive() via the same placeHandoff path as
+    // any inner handoff.
     let initialHandoff: string | null = null;
-    if (input !== undefined && workflow.phases[0]?.consumes) {
-      initialHandoff = path.join(contextDir, "input.md");
-      await fs.writeFile(initialHandoff, input, "utf8");
-      // Fáze 3: workflow inputs are read-only for every phase — they are inputs of
-      // the whole run, not a stage's own handoff artifact.
-      await fs.chmod(initialHandoff, 0o444).catch(() => {});
+    const firstConsumes = Boolean(workflow.phases[0]?.consumes);
+    if (input !== undefined && (firstConsumes || input.trim())) {
+      const inputFile = path.join(contextDir, "input.md");
+      try {
+        await fs.writeFile(inputFile, input, "utf8");
+        // Fáze 3: workflow inputs are read-only for every phase — they are inputs of
+        // the whole run, not a stage's own handoff artifact.
+        await fs.chmod(inputFile, 0o444).catch(() => {});
+        if (firstConsumes) initialHandoff = inputFile;
+      } catch (error) {
+        // A consuming first phase cannot work without it; for any other run the file
+        // is only extra context.
+        if (firstConsumes) throw error;
+        this.log.warn("context/input.md not written; the run continues without it", {
+          workflowRunId,
+          err: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
 
     // P1-T3 (Fáze 4): `output/` is the run's canonical delivery source — created
@@ -859,7 +881,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     // Limit: the failure file is just a flap note — feed the real upstream handoff;
     // retries: the failure context IS the handoff the retried phase consumes.
     const handoffSource = isLimit
-      ? this.recomputeHandoff(run, workflow, cursor)
+      ? (this.pendingRetryBrief(run, workflow, cursor) ??
+        this.recomputeHandoff(run, workflow, cursor))
       : parked.failureFile;
 
     run.status = "running";
@@ -881,8 +904,11 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     // Phase 9.3: the retried/resumed phase carries the resume-context (progress +
     // committed checkpoints + the operator note, when given). A retries-parking also
     // carries its failure context; a limit-parking's "flap note" file isn't a failure.
+    const pendingBrief = isLimit ? this.pendingRetryBrief(run, workflow, cursor) : null;
     const failureTail = isLimit
-      ? undefined
+      ? pendingBrief
+        ? await this.pendingFailureText(pendingBrief)
+        : undefined
       : await fs.readFile(parked.failureFile, "utf8").catch(() => undefined);
     const resumeContext = await this.composeResumeContext(
       run,
@@ -995,7 +1021,10 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     const gate = run.pendingGate;
     const cursor = gate?.cursor ?? run.currentStage ?? workflow.phases[0]?.id;
     if (!cursor) throw new RunNotRetriesParkedError(run.workflowRunId);
-    const handoffSource = gate ? gate.handoffSource : this.recomputeHandoff(run, workflow, cursor);
+    const brief = this.pendingRetryBrief(run, workflow, cursor);
+    const handoffSource = gate
+      ? gate.handoffSource
+      : (brief ?? this.recomputeHandoff(run, workflow, cursor));
     const reason = run.parkedReason;
     // A paused run's note is a message like any other: queued, delivered into the next agent stage.
     const trimmed = note?.trim();
@@ -1015,7 +1044,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     const resumeContext = await this.composeResumeContext(
       run,
       workflow.phases.map((p) => p.id),
-      { note: undefined },
+      brief ? { failureTail: await this.pendingFailureText(brief) } : {},
     );
     const retries = new Map(Object.entries(run.retries ?? {}));
     const traceId = this.trace.getTraceId() ?? randomUUID();
@@ -1065,13 +1094,14 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       cycle: run.limitResumeCycles,
     });
     if (cursor) {
-      const handoffSource = this.recomputeHandoff(run, workflow, cursor);
+      const brief = this.pendingRetryBrief(run, workflow, cursor);
+      const handoffSource = brief ?? this.recomputeHandoff(run, workflow, cursor);
       // Phase 9.3: the resumed phase is a continuation — prefix it with what's already
       // done + committed so it doesn't re-implement completed work.
       const resumeContext = await this.composeResumeContext(
         run,
         workflow.phases.map((p) => p.id),
-        {},
+        brief ? { failureTail: await this.pendingFailureText(brief) } : {},
       );
       const traceId = this.trace.getTraceId() ?? randomUUID();
       void this.trace.run({ traceId, runId: workflowRunId }, () =>
@@ -1125,7 +1155,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         ...(passed ? {} : { failureTail: await this.tailLog(last.runId) }),
       },
     );
-    const handoffSource = this.recomputeHandoff(run, workflow, cursor);
+    const handoffSource =
+      this.pendingRetryBrief(run, workflow, cursor) ?? this.recomputeHandoff(run, workflow, cursor);
     const traceId = this.trace.getTraceId() ?? randomUUID();
     void this.trace.run({ traceId, runId: workflowRunId }, () =>
       this.drive(run, workflow, project, {
@@ -1319,6 +1350,20 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     if (last === null && existsSync(input)) last = input;
     const next = order[idx];
     return next ? this.consumedHandoff(run, order, next, last) : last;
+  }
+
+  /** The retry brief `cursor` was (about to be) re-dispatched with, when a pause or crash cut the retry short. */
+  private pendingRetryBrief(run: WorkflowRun, workflow: Workflow, cursor: string): string | null {
+    for (const s of [...run.stageRuns].reverse()) {
+      if (s.status === "paused-limit") continue;
+      const loop = workflow.phases.find((p) => p.id === s.phaseId)?.loop;
+      const brief = path.join(run.cwd, `${s.dir ?? s.phaseId}.failure.txt`);
+      if (loop && (loop.to === cursor || loop.driftTo === cursor) && existsSync(brief))
+        return brief;
+      if (s.phaseId === cursor && s.status !== "done") continue; // the retry itself crashed
+      return null;
+    }
+    return null;
   }
 
   /** Uncapped count of runs with status `running`. */
@@ -2293,15 +2338,22 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
           attempt,
           retryTo: retryTarget,
         });
-        handoffSource = await this.writeFailureContext(run, phase, stageRun);
+        handoffSource = await this.writeFailureContext(
+          run,
+          workflow,
+          phase,
+          stageRun,
+          byId.get(retryTarget!),
+        );
+        // A brief that names the stage's own output replaces the log tail.
+        const brief = await this.briefText(run, phase, stageRun, handoffSource);
+        const failure = brief ?? (await this.tailLog(stageRun.runId));
         // Phase 9.3: the retried phase is a continuation — prefix it with the
         // resume-context (what's committed so far + this attempt's failure tail).
         // Phase 45: a qualify verdict carries WHY into that handoff so Kodér/Architekt
         // learn what the gate found, not just that they were re-dispatched.
         pendingResumeContext = await this.composeResumeContext(run, phaseIds, {
-          failureTail: qualifyFail
-            ? `verdict=${qualifyFail.verdict}\n${await this.tailLog(stageRun.runId)}`
-            : await this.tailLog(stageRun.runId),
+          failureTail: qualifyFail ? `verdict=${qualifyFail.verdict}\n${failure}` : failure,
         });
         cursor = retryTarget!;
         await this.writeProgress(run, phaseIds);
@@ -2312,7 +2364,13 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       // error marker (the parked detail is the surface), no failed status. The
       // driver exits; {@link resumeParked} re-enters this machine with a note.
       if (loop?.then === "park") {
-        const failureFile = await this.writeFailureContext(run, phase, stageRun);
+        const failureFile = await this.writeFailureContext(
+          run,
+          workflow,
+          phase,
+          stageRun,
+          byId.get(loop.to),
+        );
         run.status = "parked";
         run.parkedReason = "retries";
         run.parked = { phaseId: phase.id, attempts: attempt, failureFile };
@@ -2353,7 +2411,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         ({ cursor, handoffSource } = this.continuePast(run, order, phase, handoffSource, stageCwd));
         await this.writeProgress(run, phaseIds);
       } else {
-        handoffSource = await this.writeFailureContext(run, phase, stageRun);
+        handoffSource = await this.writeFailureContext(run, workflow, phase, stageRun);
         cursor = loop.then;
       }
     }
@@ -3012,12 +3070,24 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       }
       const project = await this.projectForRun(run);
       const retries = new Map(Object.entries(run.retries ?? {}));
+      // A budget park can sit between a rejection and its retry: rebuild what that retry
+      // was to be told, as `resumeLimitPaused` does.
+      let resumeContext: string | undefined;
+      if (reason === "budget") {
+        const brief = this.pendingRetryBrief(run, workflow, gate.cursor);
+        resumeContext = await this.composeResumeContext(
+          run,
+          phaseIds,
+          brief ? { failureTail: await this.pendingFailureText(brief) } : {},
+        ).catch(() => undefined);
+      }
       const traceId = this.trace.getTraceId() ?? randomUUID();
       void this.trace.run({ traceId, runId: workflowRunId }, () =>
         this.drive(run, workflow, project, {
           cursor: gate.cursor as string,
           handoffSource: gate.handoffSource,
           retries,
+          resumeContext,
         }),
       );
     } catch (error) {
@@ -3505,6 +3575,10 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       phase.type !== "tool" && process.env.AGENT_RUNNER_MODE === "claude"
         ? await this.commandMaterializer.materialize(stageCwd)
         : null;
+    const overlapping =
+      phase.type !== "tool" && !phase.openaiModel
+        ? await this.writeActiveWork(run, project, stageCwd)
+        : [];
     let built: Awaited<ReturnType<WorkflowRunnerService["buildStageCommand"]>>;
     try {
       built = await this.buildStageCommand(
@@ -3587,6 +3661,17 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
           `ℹ opencode stage: tier ${built.tier ?? "(none)"} → ${engine.model}${opencodeThinkingNote(engine.model, built.thinking)}\n`,
         )
         .catch(() => {});
+    }
+    if (overlapping.length) {
+      const text = overlapping
+        .map((o) => `⚠ overlap with "${o.title}": ${fileList(o.files)}\n`)
+        .join("");
+      await fs.appendFile(rec.logFile, text).catch(() => {});
+      this.log.warn("workflow stage overlaps other live work", {
+        workflowRunId: run.workflowRunId,
+        phase: phase.id,
+        with: overlapping.map((o) => o.title),
+      });
     }
     // Expose the in-flight child so the detail timeline can tail its log live,
     // before this attempt lands in `stageRuns` (terminal-only). In-memory mutation
@@ -4256,13 +4341,23 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Write the failed stage's log tail as the handoff context for the retry. */
+  /**
+   * Write the failed stage's handoff and return its path. An agent `target` (the phase
+   * being retried) can follow paths, so it gets a brief (`.failure.txt`) with the log
+   * beside it (`.failure.log`); any other target, and a `then: <phase>` jump (no
+   * target), gets the log text itself. So does a phase with no `consumes` in a run with
+   * no request: it may not be granted the brief's paths.
+   */
   private async writeFailureContext(
     run: WorkflowRun,
+    workflow: Workflow,
     phase: WorkflowPhase,
     stageRun: StageRun,
+    target?: WorkflowPhase,
   ): Promise<string> {
-    const file = path.join(run.cwd, `${phase.id}.failure.txt`);
+    // Named by stage folder: the attempt counter restarts on a resume.
+    const base = path.join(run.cwd, `${stageRun.dir ?? phase.id}.failure`);
+    const file = `${base}.txt`;
     const sysErr = this.systemErrors.get(stageRun.runId);
     const log =
       sysErr !== undefined
@@ -4275,8 +4370,103 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       text: logText,
       maxChars: Math.max(1, logText.length),
     })}`;
-    await fs.writeFile(file, body, "utf8").catch(() => {});
+    const write = (to: string, text: string) =>
+      fs.writeFile(to, text, "utf8").catch((error: unknown) => {
+        this.log.warn("failure context not written", {
+          file: to,
+          err: error instanceof Error ? error.message : String(error),
+        });
+      });
+    if (
+      target &&
+      (!target.type || readsStageContext(target)) &&
+      !target.openaiModel &&
+      (target.consumes || this.requestFile(run))
+    ) {
+      try {
+        const brief = this.retryBrief(run, workflow, phase, stageRun, target, `${base}.log`);
+        await write(`${base}.log`, body);
+        await write(file, brief);
+        return file;
+      } catch (error) {
+        this.log.warn("retry brief not built; handing over the log", {
+          phase: phase.id,
+          err: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    await write(file, body);
     return file;
+  }
+
+  private retryBrief(
+    run: WorkflowRun,
+    workflow: Workflow,
+    phase: WorkflowPhase,
+    stageRun: StageRun,
+    target: WorkflowPhase,
+    log: string,
+  ): string {
+    const usual = this.recomputeHandoff(run, workflow, target.id);
+    // The failed stage is the last record. Not looked up by run id: a system stage's repeats
+    // after a parked resume.
+    const earlier = run.stageRuns
+      .slice(0, -1)
+      .filter((s) => s.verdict === "gap" || s.verdict === "drift" || s.status === "error")
+      .flatMap((s) => {
+        const produces = workflow.phases.find((p) => p.id === s.phaseId)?.produces;
+        const output = produces && this.insideRun(run, s.dir ?? s.phaseId, produces);
+        return output && existsSync(output) ? [output] : [];
+      });
+    return buildRetryBrief({
+      phaseId: phase.id,
+      attempt: stageRun.attempt,
+      verdict: stageRun.verdict,
+      artifact: this.stageArtifact(run, phase, stageRun),
+      log,
+      usualInput: usual && this.resolveInside(run.cwd, usual) && existsSync(usual) ? usual : null,
+      originalRequest: this.requestFile(run),
+      earlier,
+    });
+  }
+
+  /** The stage's own `produces` file, when it wrote one. */
+  private stageArtifact(run: WorkflowRun, phase: WorkflowPhase, stageRun: StageRun): string | null {
+    if (!phase.produces) return null;
+    const file = this.insideRun(run, stageRun.dir ?? phase.id, phase.produces);
+    return file && existsSync(file) ? file : null;
+  }
+
+  /** A stage's file, or null when its `produces` points outside the run folder. */
+  private insideRun(run: WorkflowRun, stageDir: string, rel: string): string | null {
+    return this.resolveInside(run.cwd, path.join(stageDir, rel));
+  }
+
+  /** The run's `context/input.md`, unless missing or blank. */
+  private requestFile(run: WorkflowRun): string | null {
+    const file = path.join(run.cwd, "context", "input.md");
+    return existsSync(file) && readFileSync(file, "utf8").trim() ? file : null;
+  }
+
+  /**
+   * The text of `handoff` when it is a brief naming the failed stage's own output;
+   * null when the retry's resume context should carry the log tail instead.
+   */
+  private async briefText(
+    run: WorkflowRun,
+    phase: WorkflowPhase,
+    stageRun: StageRun,
+    handoff: string,
+  ): Promise<string | null> {
+    const artifact = this.stageArtifact(run, phase, stageRun);
+    if (!artifact || !existsSync(handoff.replace(/txt$/, "log"))) return null;
+    return fs.readFile(handoff, "utf8").catch(() => null);
+  }
+
+  /** A pending handoff for the resume context: a brief whole, a plain log only its tail. */
+  private async pendingFailureText(handoff: string): Promise<string | undefined> {
+    const text = await fs.readFile(handoff, "utf8").catch(() => undefined);
+    return existsSync(handoff.replace(/txt$/, "log")) ? text : text?.slice(-2000);
   }
 
   /** Resolve a relative path strictly inside `base`, rejecting `..` escapes. */
@@ -4287,6 +4477,84 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       return null;
     }
     return resolved;
+  }
+
+  /**
+   * #19: write `active-work.md` into the stage folder — the project's other dispatched,
+   * unfinished tasks with their worktree's branch and files — and return those sharing a
+   * file with this run. A snapshot, best effort: any failure means no file.
+   */
+  private async writeActiveWork(
+    run: WorkflowRun,
+    project: Project | null,
+    stageCwd: string,
+  ): Promise<{ title: string; files: string[] }[]> {
+    try {
+      const file = path.join(stageCwd, ACTIVE_WORK_FILE);
+      // A re-entered stage folder must not keep the previous attempt's snapshot.
+      await fs.rm(file, { force: true });
+      if (!this.tasks || !project) return [];
+      const own = run.workspace?.path;
+      // A sub-run has no task of its own: the task that started it is this run too.
+      const selfRuns = new Set([run.workflowRunId]);
+      for (let id = run.parentRunId; id && !selfRuns.has(id); ) {
+        selfRuns.add(id);
+        id = (this.runs.get(id) ?? (await this.readAggregate(id)))?.parentRunId;
+      }
+      const live = (await this.tasks.list()).filter(
+        (t) =>
+          t.projectId === project.id &&
+          t.status === "dispatched" &&
+          !t.outcome &&
+          t.id !== run.taskId &&
+          !(t.runRef && selfRuns.has(t.runRef)),
+      );
+      const others: ActiveWork[] = [];
+      await Promise.all(
+        live.map(async (t) => {
+          // No outcome is not proof of life: an interrupted workflow writes none. Agent and
+          // loop runs have no aggregate here and stay listed.
+          const record = t.runRef
+            ? (this.runs.get(t.runRef) ?? (await this.readAggregate(t.runRef)))
+            : null;
+          if (record && ["done", "failed", "interrupted"].includes(record.status)) return;
+          const worktree = t.runRef ? path.join(resolveWorktreeRoot(), t.runRef) : null;
+          // Never list whoever works in this very worktree.
+          if (worktree && worktree === own) return;
+          const changes =
+            worktree && existsSync(worktree)
+              ? await this.workspace.liveChanges({
+                  worktreePath: worktree,
+                  baseRef: run.workspace?.baseRef,
+                })
+              : null;
+          others.push({
+            title: oneLine(t.roadmapItemLabel || t.title || t.id),
+            ...(t.runRef ? { runRef: t.runRef } : {}),
+            ...(changes ? { branch: changes.branch } : {}),
+            files: changes?.files ?? [],
+          });
+        }),
+      );
+      if (!others.length) return [];
+      const mine = own
+        ? ((
+            await this.workspace.liveChanges({
+              worktreePath: own,
+              baseRef: run.workspace?.baseRef,
+            })
+          )?.files ?? [])
+        : [];
+      others.sort((a, b) => a.title.localeCompare(b.title));
+      await fs.writeFile(file, buildActiveWork(mine, others) ?? "", "utf8");
+      return overlaps(mine, others);
+    } catch (error) {
+      this.log.warn("active work overview not written", {
+        workflowRunId: run.workflowRunId,
+        err: error instanceof Error ? error.message : String(error),
+      });
+      return [];
+    }
   }
 
   private async buildStageCommand(
@@ -4392,10 +4660,16 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
               ...(project.companyId ? { companyId: project.companyId } : {}),
             })
           : null;
+      // This run's input (written by `start()`; a sub-run's is its parent's handoff),
+      // named to every phase unless blank.
+      const inputFile = path.join(path.dirname(cwd), "context", "input.md");
+      const inputText = await fs.readFile(inputFile, "utf8").catch(() => "");
+      const inputAbs = inputText.trim() ? inputFile : undefined;
       const taskOpts = {
         phaseId: phase.id,
         consumesAbs,
         producesAbs,
+        ...(inputAbs ? { inputAbs } : {}),
         qualify: phase.qualify,
         runDirAbs: path.dirname(cwd),
         ...(webUrl ? { webUrl } : {}),
@@ -4405,15 +4679,26 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         ...(phase.prompt ? { prompt: phase.prompt } : {}),
         ...(skills.length ? { skills } : {}),
       };
+      // #19: written by `runStageUnlocked` when other work runs on the project.
+      const activeFile = path.join(cwd, ACTIVE_WORK_FILE);
+      const activeText = existsSync(activeFile)
+        ? await fs.readFile(activeFile, "utf8").catch(() => null)
+        : null;
+      const activeWork =
+        activeText === null
+          ? null
+          : { abs: activeFile, overlap: activeText.split("\n").includes(OVERLAP_HEADING) };
       const task = buildStageTask({
         ...taskOpts,
         ...(packs ? { reviewPacksDirAbs: packs.dirAbs } : {}),
+        ...(activeWork ? { activeWork } : {}),
       });
       // Memory grounding (Phase 4): per-stage so each phase's agent gets the North
       // Star + relevant MOCs + the project note. Fail-open ("" on any error). Fed the
-      // task WITHOUT the packs rider, whose words ("INDEX", "rules") would term-match MOCs.
+      // task WITHOUT the packs rider and the active-work line, whose words ("INDEX", "rules",
+      // "projekt", "větve") would term-match MOCs.
       const grounding = await this.grounding.compose({
-        task: packs ? buildStageTask(taskOpts) : task,
+        task: packs || activeWork ? buildStageTask(taskOpts) : task,
         projectId: project?.id,
         matchedTerms,
         department,
@@ -4422,11 +4707,12 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       // root (`path.dirname(cwd)`). The handoff into `consumes` is now a relative
       // SYMLINK whose target can live in a PREVIOUS phase's sibling sandbox — reading
       // through it needs the whole run root granted, not just this stage's own
-      // folder. With no `consumes` there's nothing cross-folder to read; the
+      // folder. The same holds for the run's `context/input.md` the task names. With
+      // neither there's nothing cross-folder to read; the
       // narrower existing grant (just this stage's own sandbox, so the session can
       // still write `produces` back into it) applies when the session spawns
       // elsewhere (worktree/project).
-      const baseGrant = phase.consumes ? [path.dirname(cwd)] : spawnCwd ? [cwd] : [];
+      const baseGrant = phase.consumes || inputAbs ? [path.dirname(cwd)] : spawnCwd ? [cwd] : [];
       const allGrants = [...baseGrant, ...skillDirs];
       const grantDirs = allGrants.length > 0 ? allGrants : undefined;
       const opts: ClaudeRunOptions = {
@@ -4444,7 +4730,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         ...(resumeContext ? { resumeContext } : {}),
         // The sandbox holds the handoff files; with cwd in the worktree/project the
         // session still needs access to it (reverse grant) — widened to the run root
-        // when a symlinked `consumes` may point at a sibling stage folder.
+        // when a symlinked `consumes` may point at a sibling stage folder, or the
+        // task names the run's `context/input.md`.
         ...(grantDirs ? { grantDirs } : {}),
         // Curated delegation roster + system prompt spilled to the sandbox: both keep
         // the run's argv under the OS limit (spawn E2BIG) as the agent library grows.

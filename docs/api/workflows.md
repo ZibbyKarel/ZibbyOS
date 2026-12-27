@@ -256,6 +256,9 @@ Run fields added by the gates and the budget:
 | `StageRun.externalCostUsd` | a stage reported non-model spend                   | sum of `costUsd` over the lines of `<stageDir>/costs.jsonl`; absent when none                                                              |
 | `failedReason`             | the run was refused before any work                | e.g. `requires a web project, but the run has no project` — set with `status: "failed"`                                                    |
 
+Approving a budget park re-enters with the resume context a limit resume gets (progress, commits and a
+pending retry's failure), because the park can sit between a rejection and its retry.
+
 ### Log polling (unified surface)
 
 Detail, stage logs, artifacts, resume, and delete for a workflow run all live
@@ -283,8 +286,11 @@ workflow definitions declare nothing. The YAML frontmatter (`outcome`, `pr`,
 also persisted as `runOutcome` on the aggregate. It differs from `status`: a `done`
 run with a `pr` output and 0 commits ahead of base is `no-change-needed`. The body
 carries a stage table and the prose the last agent phase wrote to `run-summary.md` in
-its stage folder (capped). That phase is told how to write it by the shared `run-summary` recipe skill
-(`runSummaryInstruction`, the same text top-level agent runs get). Without that file the engine falls back to facts plus the
+its stage folder. Text over 8 KB (that prose, the failure reason, the last handoff) is cut in
+the middle with a `[truncated]` marker, so the first line and the handoff survive. That phase is told how to write it by the shared `run-summary` recipe skill
+(`runSummaryInstruction`, the same text top-level agent runs get, including the required
+Done / Decided / Open / How verified handoff block, see
+[runner.md](./runner.md#run-summary-run-summarymd)). Without that file the engine falls back to facts plus the
 last handoff, so there is never a gap. It is written once per terminal landing; a resume clears
 `runOutcome`, so the next landing rewrites it. `needs-decision` comes from a run that parked after exhausting its retries
 (`parked` + `parkedReason: "retries"`, which also gets a summary), or from a `pr`
@@ -380,7 +386,10 @@ reachable from `stageRuns`).
 2. Builds the prompt = workflow prompt + phase instructions + the handoff file's content.
    The stage task (`buildStageTask`, `build-stage-task.ts`) also names the run folder
    (`$ZIBBY_RUN_DIR`, via the `runDirAbs` option) so an agent without Bash can still
-   reach earlier phases' artifacts in its subfolders.
+   reach earlier phases' artifacts in its subfolders. When the run has a non-blank
+   `context/input.md`, the task also names it (`inputAbs`) as this run's task (in a
+   sub-run that is the parent's handoff), which the phase should judge its work
+   against, not only the previous phase's output.
    An agent phase may carry a custom `prompt` (≤ 20 000 chars, appended as
    `## Zadání kroku`) and a `skills: [id, …]` list (max 8; each appended after it as `## Skill /<name>` with
    the skill's body, in list order — resolved by the shared `resolveSkills`, a repeated id once). A
@@ -565,7 +574,7 @@ checks, the stage dir is prepared like a tool phase's (so `consumes` is readable
 action runs, and a `StageRun` is recorded (`runId` `<run>.<phase>.system.<attempt>`, `done` / `error`,
 `startedAt` / `finishedAt`). `{ ok: false }`, a throw, or an unknown action id (`unknown system action "x"`)
 make the stage `error`: the message is saved to `<stageDir>/system.error.txt` and is what
-`<phase>.failure.txt` / the resume-context carry, so `loop` (`to`, `maxRetries`, `then`, `park`) behaves
+the failure handoff (`<NN_phaseId>.failure.txt`) / the resume-context carry, so `loop` (`to`, `maxRetries`, `then`, `park`) behaves
 exactly as for a failed tool or agent stage. A system stage has no core log, so the run detail's log
 view for it is empty; its report is the `produces` file.
 
@@ -696,7 +705,8 @@ When advancing forward (after a green phase or a skip) — and in `recomputeHand
 limit/park resume — the next phase's handoff is the latest output of the nearest earlier
 phase whose `produces` equals the next phase's `consumes` and that has a `done` stage;
 without such a phase it falls back to the last produced output. Back-edges still pass
-the failure context.
+the failure handoff (a retry brief or the log, see "Loop and escalation"), and a resume
+that cuts a retry short passes its brief again.
 
 ### Budget (`budget`)
 
@@ -744,7 +754,7 @@ phases:
   It is **not** gated by the approval hook (no `operator.question` floor).
 - **Source session:** `from`, else the phase that produced the handoff this phase
   consumes, read from the `consumes` symlink (`<NN>-<phase>/<produces>` → that stage;
-  `<phase>.failure.txt` on a loop retry → the failing phase, e.g. the review). Only a
+  `<NN_phase>.failure.txt` on a loop retry → the failing phase, e.g. the review). Only a
   settled stage of that phase is used, never a running one. The advisor runs
   `claude -p --resume <sessionId> --fork-session`, so the original session is untouched.
   On an opencode stage (A32) it runs `opencode run --session <id> --fork` through
@@ -835,6 +845,23 @@ Phase failed (or qualify: gap/drift/missing) and has loop.to
       No  → PARKED, or then.fail if it exists
 ```
 
+**Retry brief.** When the retried phase is an agent phase (not `openaiModel`), its
+handoff is a brief of file paths, not the log (`retry-brief.ts`): what was rejected (the
+failed stage's `produces` file), the retried phase's usual input, the task of this run (`context/input.md`,
+when non-blank), the outputs of earlier rejections in the run, and the failed stage's
+full log. The log is "only if needed" after a qualify verdict; it is must-read after an
+error or when the stage left no output. The retry's resume context carries the brief's
+text when the stage left an output, otherwise the log tail.
+
+`tool`, `system`, `workflow`, `parallel` and `openaiModel` targets cannot follow paths,
+and a `then: <phase>` jump is not a retry: they get the log text itself. So does a retried
+phase with no `consumes` in a run with no non-blank `context/input.md`, which may not be
+granted the files a brief would name. A brief never names a file outside the run folder.
+
+A pause (usage limit, operator) or a crash of the retried phase keeps the brief: the
+resume hands it over again, and after a pause its text is also in the resume context (a continued
+failed run gets the log tail there). Skipping the rejecting phase drops it.
+
 **Escalation ladder** — successive "rungs":
 
 - rung 1 after the first failure: e.g. `sonnet` + `medium`
@@ -855,6 +882,9 @@ Files shared between a workflow run's phases:
   (`developer/`) stay readable (the lookup falls back to the bare `phaseId`).
 - `produces: spec.md` → this phase writes `spec.md`.
 - `consumes: spec.md` → this phase reads `spec.md` as input.
+- A failed dispatch that is handed on leaves `<NN_phaseId>.failure.txt` in the run root
+  (the handoff: a retry brief, or the enveloped log) and, beside a brief,
+  `<NN_phaseId>.failure.log` (the enveloped full log).
 - **P1-T2:** a `consumes` handoff is a RELATIVE symlink to the source
   `produces` file of the previous phase (`placeHandoff()`), not a copy — so
   the agent reads the real artifact, not an independent duplicate that could
@@ -870,7 +900,8 @@ Files shared between a workflow run's phases:
   permissions, not the file's own. The sandbox grant (`--add-dir`) is
   widened to the whole run's root (not just the phase's own sandbox) on a
   `consumes` handoff, since the symlink may point into a sibling phase's
-  folder.
+  folder, and on any agent phase of a run that has a non-blank `context/input.md`
+  (the task names it). A phase with neither keeps the narrow grant.
 
 ### `context/` and `output/` (P1-T3)
 
@@ -884,10 +915,14 @@ folders, created in `start()`:
   run, not owned by one phase. The only content today: `context/input.md` —
   the operator/task input (formerly `<run>/input.md`; once also chain-fed, before
   chains were retired); it's the only "workflow-level input" concept in the
-  code (no other file plays this role), read exactly once, inside the same
-  `start()` call that writes it — so older runs have no separate READ path
-  that needs backward compatibility. A task's attachment set (when the task
-  targets a workflow) is copied into `context/attachments/<name>` and listed
+  code (no other file plays this role). `start()` writes it for every non-blank
+  input (and for any input, even blank, when the first phase `consumes`, which
+  then receives it as its handoff; only then does a failed write fail the start,
+  otherwise it is logged and the run goes on). Every `agent` phase task names it
+  unless it is blank, except an `openaiModel` phase; tool phases get no task at all. A resumed or re-driven
+  phase with nothing produced upstream receives it as its handoff
+  (`recomputeHandoff`).
+  A task's attachment set (when the task targets a workflow) is copied into `context/attachments/<name>` and listed
   under a `## Přílohy` section appended to `context/input.md`; unsafe names
   (separator or `..`) are skipped with a warning.
 - **`output/`** — the canonical source for output delivery
@@ -898,6 +933,34 @@ folders, created in `start()`:
   (idempotently) created there (the same style as the handoff). Older runs
   on disk without an `output/` folder (pre-P1-T3) fall back to the original
   by-phase search.
+
+### Active work (`active-work.md`)
+
+At the start of an `agent` phase (not `openaiModel`, not `tool`; agent and loop
+runs are listed but not told) the engine writes `active-work.md` into the stage
+folder when other work is live on the same project: every other task with status
+`dispatched` and no outcome, with its title (the tracker label when it has one),
+run id and, when its worktree exists, branch and touched files. The phase task
+names the file. It is a snapshot from the start of the phase and data, not
+instructions.
+
+"Touched" means commits on no remote and not in this run's base, uncommitted
+edits and untracked files (`WorkspaceService.liveChanges`). When one of those
+files is also touched by this run, the file ends with `## Overlap warning`, the
+phase task says so, the stage log gets `⚠ overlap with "<title>": <files>` and
+the API logs a warning. It only warns: nothing is blocked or rescheduled.
+
+Limits:
+
+- A snapshot: work started during the phase is not reported.
+- Commits already pushed are missed (an open PR's older commits do not count).
+  Commits on a base branch that are on no remote and newer than this run's base
+  can show up as the other run's files.
+- The first phase of a run has touched nothing yet, so it lists but cannot overlap.
+- Lists are cut at 50 files; best effort, a failure means no file.
+- A task counts as live while it is `dispatched` with no outcome. A workflow run that is `done`, `failed`
+  or `interrupted` is skipped (an interrupted one writes no outcome); a dead agent or loop run with no
+  outcome still shows up, as does a workflow task whose run folder is gone (no files, so no warning).
 
 ### Parking
 

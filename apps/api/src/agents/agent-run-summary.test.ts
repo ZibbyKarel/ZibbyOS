@@ -186,3 +186,29 @@ describe("summaryLine on a workflow run summary", () => {
     expect(summaryLine(md, 200)).toBe("Failed: boom");
   });
 });
+
+describe("summary with a handoff block", () => {
+  const md = buildAgentRunSummary(
+    { agentId: "a", status: "done" },
+    "Fixed the login bug.\n\n**Done:**\n- commit abc\n**Decided:**\n- none\n**Open:**\n- none\n**How verified:**\n- tests",
+    "",
+  );
+  it("takes the one-line outcome from the prose and keeps the labels in the body", () => {
+    expect(summaryLine(md, 200)).toBe("Fixed the login bug.");
+    for (const label of ["Done", "Decided", "Open", "How verified"]) {
+      expect(summaryBody(md)).toContain(`**${label}:**`);
+    }
+  });
+});
+
+describe("long agent prose (Task 3 review)", () => {
+  it("is cut in the middle, keeping the first line and the handoff", () => {
+    const md = buildAgentRunSummary(
+      { agentId: "a", status: "done" },
+      `FIRST LINE\n${"p".repeat(9000)}\n**How verified:** tests`,
+      "",
+    );
+    expect(summaryLine(md, 200)).toContain("FIRST LINE");
+    expect(md).toContain("**How verified:** tests");
+  });
+});

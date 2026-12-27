@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { resolveWorktreeRoot } from "../shared/worktree-root";
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -248,7 +250,7 @@ describe("WorkflowRunnerService — stage intent place (todo-32)", () => {
     Object.assign(h.service as unknown as Record<string, unknown>, { autonomy });
   });
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   });
 
   const placeOf = async () => {
@@ -1153,6 +1155,62 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
       const sandboxOpts = buildClaude.mock.calls[0]?.[0] as { grantDirs?: readonly string[] };
       // The process's own cwd already IS the sandbox — nothing extra to grant.
       expect(sandboxOpts.grantDirs).toBeUndefined();
+    });
+
+    it.each([
+      ["a project", PROJECT],
+      ["no project", null],
+    ])(
+      "claude: with context/input.md a phase without consumes is pointed at it and granted the run root (%s)",
+      async (_label, project) => {
+        process.env.AGENT_RUNNER_MODE = "claude";
+        const buildClaude =
+          vi.fn<(opts: { task: string; grantDirs?: readonly string[] }) => Promise<unknown>>();
+        buildClaude.mockResolvedValue({ command: "claude", args: [] });
+        (h.service as unknown as { claude: unknown }).claude = withRunEngine({
+          buildClaudeCommand: buildClaude,
+          resolveEngine: () => ({ engine: "claude" }),
+        });
+        const root = path.join(dir, "with-input");
+        const inputFile = path.join(root, "context", "input.md");
+        await fs.mkdir(path.dirname(inputFile), { recursive: true });
+        await fs.writeFile(inputFile, "request", "utf8");
+
+        await (
+          h.service as unknown as { buildStageCommand(...a: unknown[]): Promise<unknown> }
+        ).buildStageCommand(
+          agentPhase({ consumes: undefined }),
+          path.join(root, "01_build"),
+          project,
+        );
+
+        const opts = buildClaude.mock.calls[0]?.[0];
+        expect(opts?.grantDirs).toEqual([root]);
+        expect(opts?.task).toContain(`"${inputFile}"`);
+      },
+    );
+
+    it("claude: a blank context/input.md is not named to the phase", async () => {
+      process.env.AGENT_RUNNER_MODE = "claude";
+      const buildClaude =
+        vi.fn<(opts: { task: string; grantDirs?: readonly string[] }) => Promise<unknown>>();
+      buildClaude.mockResolvedValue({ command: "claude", args: [] });
+      (h.service as unknown as { claude: unknown }).claude = withRunEngine({
+        buildClaudeCommand: buildClaude,
+        resolveEngine: () => ({ engine: "claude" }),
+      });
+      const root = path.join(dir, "blank-input");
+      const inputFile = path.join(root, "context", "input.md");
+      await fs.mkdir(path.dirname(inputFile), { recursive: true });
+      await fs.writeFile(inputFile, "  \n", "utf8");
+
+      await (
+        h.service as unknown as { buildStageCommand(...a: unknown[]): Promise<unknown> }
+      ).buildStageCommand(agentPhase({ consumes: undefined }), path.join(root, "01_build"), null);
+
+      const opts = buildClaude.mock.calls[0]?.[0];
+      expect(opts?.task).not.toContain(inputFile);
+      expect(opts?.grantDirs).toBeUndefined();
     });
 
     describe("phase prompt + /skill", () => {
@@ -2821,6 +2879,99 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
       expect(await fs.readFile(consumesLink, "utf8")).toBe("chain content here");
     });
 
+    it("writes context/input.md for a first phase without consumes, without handing it off", async () => {
+      (
+        h.service as unknown as { workflows: { get: ReturnType<typeof vi.fn> } }
+      ).workflows.get.mockResolvedValue({
+        id: "release",
+        phases: [
+          { id: "a", type: "agent", agent: "writer" },
+          { id: "b", type: "agent", agent: "writer", consumes: "nothing.md" },
+        ],
+        instructions: "ship",
+      });
+      scriptRunStage(async () => {});
+
+      const run = await h.service.start(
+        "release",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        "the request",
+      );
+      await vi.waitFor(() => expect(run.status).toBe("done"));
+
+      const inputPath = path.join(run.cwd, "context", "input.md");
+      expect(await fs.readFile(inputPath, "utf8")).toBe("the request");
+      expect((await fs.stat(inputPath)).mode & 0o777).toBe(0o444);
+      expect(await fs.readdir(path.join(run.cwd, "01_a"))).toEqual(["context"]);
+      // A later consuming phase with nothing upstream gets the original request.
+      expect(
+        (
+          h.service as unknown as {
+            recomputeHandoff(run: WorkflowRun, p: unknown, cursor: string): string | null;
+          }
+        ).recomputeHandoff(run, await h.service["workflows"].get("release"), "b"),
+      ).toBe(inputPath);
+    });
+
+    it("a failed context/input.md write does not fail a run whose first phase consumes nothing", async () => {
+      (
+        h.service as unknown as { workflows: { get: ReturnType<typeof vi.fn> } }
+      ).workflows.get.mockResolvedValue({
+        id: "release",
+        phases: [{ id: "a", type: "agent", agent: "writer" }],
+        instructions: "ship",
+      });
+      scriptRunStage(async () => {});
+      const write = fs.writeFile;
+      const spy = vi.spyOn(fs, "writeFile").mockImplementation(async (file, data, options) => {
+        if (String(file).endsWith(path.join("context", "input.md"))) throw new Error("ENOSPC");
+        return write(file, data, options);
+      });
+
+      try {
+        const run = await h.service.start(
+          "release",
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          "the request",
+        );
+        await vi.waitFor(() => expect(run.status).toBe("done"));
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it("writes no context/input.md for blank input when the first phase consumes nothing", async () => {
+      (
+        h.service as unknown as { workflows: { get: ReturnType<typeof vi.fn> } }
+      ).workflows.get.mockResolvedValue({
+        id: "release",
+        phases: [{ id: "a", type: "agent", agent: "writer" }],
+        instructions: "ship",
+      });
+      scriptRunStage(async () => {});
+
+      const run = await h.service.start(
+        "release",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        " \n ",
+      );
+      await vi.waitFor(() => expect(run.status).toBe("done"));
+
+      expect(await fs.readdir(path.join(run.cwd, "context"))).toEqual([]);
+    });
+
     it("Spending audit: attachments are copied into context/attachments/ and listed in the first phase's input; unsafe names are skipped", async () => {
       (
         h.service as unknown as { workflows: { get: ReturnType<typeof vi.fn> } }
@@ -3783,7 +3934,8 @@ describe("system phases (in-process actions)", () => {
       ["a", "error"],
       ["b", "done"],
     ]);
-    expect(await fs.readFile(path.join(run.cwd, "a.failure.txt"), "utf8")).toContain("nope");
+    const failed = `${run.stageRuns[0]?.dir}.failure.txt`;
+    expect(await fs.readFile(path.join(run.cwd, failed), "utf8")).toContain("nope");
     expect(run.status).toBe("done");
   });
 
@@ -3960,5 +4112,585 @@ describe("withProducesWrite", () => {
     expect(withProducesWrite(["Read"], undefined)).toEqual(["Read"]);
     expect(withProducesWrite(undefined, "plan.md")).toBeUndefined();
     expect(withProducesWrite(["Read", "Write"], "plan.md")).toEqual(["Read", "Write"]);
+  });
+});
+
+describe("retry brief (#14)", () => {
+  let dir: string;
+  let h: Harness;
+
+  const phase = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    type: "agent",
+    agent: "writer",
+    produces: `${id}.md`,
+    model: "sonnet",
+    thinking: "medium",
+    ...extra,
+  });
+  const loop = (extra: Record<string, unknown> = {}) => ({
+    to: "build",
+    maxRetries: 2,
+    escalate: false,
+    then: "fail",
+    ...extra,
+  });
+  const workflow = {
+    id: "release",
+    phases: [
+      phase("architekt", { produces: "plan.md" }),
+      phase("build", { consumes: "plan.md" }),
+      phase("review", { consumes: "build.md", qualify: true, loop: loop() }),
+      phase("ship"),
+    ],
+    instructions: "ship",
+  };
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "pipe-runner-brief-"));
+    h = await makeHarness(dir);
+  });
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  });
+
+  const svc = () =>
+    h.service as unknown as {
+      runStage: unknown;
+      drive: unknown;
+      workflows: { get: ReturnType<typeof vi.fn> };
+      writeFailureContext(...a: unknown[]): Promise<string>;
+      recomputeHandoff: unknown;
+    };
+  const runOf = (): WorkflowRun => {
+    const run = h.runs.get(WORKFLOW_RUN_ID);
+    if (!run) throw new Error("missing run");
+    return run;
+  };
+
+  interface Dispatch {
+    phaseId: string;
+    consumed: string;
+    resumeContext: string;
+  }
+
+  /** runStage double: `review` answers with the next of `reviews` ("crash" = no artifact). */
+  function script(reviews: string[]): Dispatch[] {
+    const dispatched: Dispatch[] = [];
+    svc().runStage = vi.fn(
+      async (
+        _r: unknown,
+        p: WorkflowPhase,
+        cwd: string,
+        attempt: number,
+        _project: unknown,
+        resumeContext?: string,
+      ) => {
+        const consumed = p.consumes
+          ? await fs.readFile(path.join(cwd, p.consumes), "utf8").catch(() => "")
+          : "";
+        dispatched.push({ phaseId: p.id, consumed, resumeContext: resumeContext ?? "" });
+        const verdict = p.id === "review" ? (reviews.shift() ?? "pass") : null;
+        if (p.produces && verdict !== "crash")
+          await fs.writeFile(
+            path.join(cwd, p.produces),
+            verdict ? `<verdict>${verdict}</verdict>` : "out",
+          );
+        return {
+          phaseId: p.id,
+          runId: `${WORKFLOW_RUN_ID}.${p.id}_${dispatched.length}`,
+          attempt,
+          dir: path.basename(cwd),
+          status: verdict === "crash" ? "error" : "done",
+        };
+      },
+    );
+    return dispatched;
+  }
+
+  const drive = (run: WorkflowRun, w: unknown) =>
+    (h.service as unknown as { drive(r: WorkflowRun, w: unknown): Promise<void> }).drive(run, w);
+
+  async function writeRequest(run: WorkflowRun): Promise<string> {
+    const file = path.join(run.cwd, "context", "input.md");
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, "the request", "utf8");
+    return file;
+  }
+
+  it("two rejections leave two briefs and two logs, and the retry gets the brief, not the log", async () => {
+    const run = runOf();
+    const request = await writeRequest(run);
+    const dispatched = script(["gap", "gap"]);
+
+    await drive(run, workflow);
+
+    expect(run.status).toBe("done");
+    const files = await fs.readdir(run.cwd);
+    const briefs = files.filter((f) => f.endsWith(".failure.txt")).sort();
+    expect(briefs).toHaveLength(2);
+    expect(files.filter((f) => f.endsWith(".failure.log"))).toHaveLength(2);
+
+    const second = await fs.readFile(path.join(run.cwd, briefs[1] ?? ""), "utf8");
+    const reviews = run.stageRuns
+      .filter((s) => s.phaseId === "review" && s.verdict === "gap")
+      .map((s) => `"${path.join(run.cwd, s.dir ?? "", "review.md")}"`);
+    expect(reviews).toHaveLength(2);
+    for (const file of reviews) expect(second).toContain(file);
+    expect(second).toContain("plan.md");
+    expect(second).toContain(`"${request}"`);
+
+    const retried = dispatched.filter((d) => d.phaseId === "build")[2];
+    expect(retried?.consumed).toBe(second);
+    expect(retried?.resumeContext).toContain("This is a RETRY");
+    expect(retried?.resumeContext).toContain("verdict=gap");
+    expect(retried?.resumeContext).not.toContain("tail of the failure");
+
+    const log = await fs.readFile(
+      path.join(run.cwd, (briefs[0] ?? "").replace(/txt$/, "log")),
+      "utf8",
+    );
+    expect(log).toContain("tail of the failure");
+  });
+
+  it("a crash without an artifact keeps the log tail in the retry's resume context", async () => {
+    const run = runOf();
+    const dispatched = script(["crash"]);
+
+    await drive(run, workflow);
+
+    const retried = dispatched.filter((d) => d.phaseId === "build")[1];
+    expect(retried?.consumed).toContain("The log of the failed phase");
+    expect(retried?.resumeContext).toContain("tail of the failure");
+  });
+
+  it("a tool target still gets the log text", async () => {
+    const run = runOf();
+    const review = phase("review", { loop: loop() });
+    const file = await svc().writeFailureContext(
+      run,
+      workflow,
+      review,
+      { phaseId: "review", runId: "r", attempt: 1, status: "error", dir: "03_review" },
+      { id: "build", type: "tool" },
+    );
+    expect(file).toBe(path.join(run.cwd, "03_review.failure.txt"));
+    expect(await fs.readFile(file, "utf8")).toContain("tail of the failure");
+    expect(await fs.readdir(run.cwd)).not.toContain("03_review.failure.log");
+  });
+
+  it("falls back to the log text when the brief cannot be assembled", async () => {
+    const run = runOf();
+    svc().recomputeHandoff = () => {
+      throw new Error("boom");
+    };
+    const file = await svc().writeFailureContext(
+      run,
+      workflow,
+      workflow.phases[2],
+      { phaseId: "review", runId: "r", attempt: 1, status: "error", dir: "03_review" },
+      workflow.phases[1],
+    );
+    expect(await fs.readFile(file, "utf8")).toContain("tail of the failure");
+  });
+
+  it("a target that consumes nothing, with no request, keeps the log tail", async () => {
+    const run = runOf();
+    const dispatched = script(["gap"]);
+    const bare = {
+      ...workflow,
+      phases: [
+        phase("build"),
+        phase("review", { consumes: "build.md", qualify: true, loop: loop() }),
+      ],
+    };
+
+    await drive(run, bare);
+
+    const retried = dispatched.filter((d) => d.phaseId === "build")[1];
+    expect(retried?.resumeContext).toContain("tail of the failure");
+    expect(retried?.resumeContext).not.toContain("This is a RETRY");
+    expect((await fs.readdir(run.cwd)).filter((f) => f.endsWith(".failure.log"))).toHaveLength(0);
+  });
+
+  it("a target that consumes nothing gets a brief when the run has a request", async () => {
+    const run = runOf();
+    await writeRequest(run);
+    const file = await svc().writeFailureContext(
+      run,
+      workflow,
+      workflow.phases[2],
+      { phaseId: "review", runId: "r", attempt: 1, status: "error", dir: "03_review" },
+      phase("build"),
+    );
+    expect(await fs.readFile(file, "utf8")).toContain("This is a RETRY");
+  });
+
+  it("never names a file outside the run folder", async () => {
+    const run = runOf();
+    await fs.writeFile(path.join(dir, "outside.md"), "x", "utf8");
+    const produces = path.relative(path.join(run.cwd, "03_review"), path.join(dir, "outside.md"));
+    const review = phase("review", { produces, loop: loop() });
+    const w = { ...workflow, phases: [workflow.phases[0], workflow.phases[1], review] };
+    const failed = {
+      phaseId: "review",
+      runId: "r2",
+      attempt: 2,
+      status: "error",
+      dir: "03_review",
+    };
+    run.stageRuns = [{ ...failed, runId: "r1", attempt: 1 }, failed] as WorkflowRun["stageRuns"];
+    await fs.mkdir(path.join(run.cwd, "03_review"), { recursive: true });
+
+    const file = await svc().writeFailureContext(run, w, review, failed, w.phases[1]);
+
+    const brief = await fs.readFile(file, "utf8");
+    expect(brief).toContain("This is a RETRY");
+    expect(brief).not.toContain("outside.md");
+  });
+
+  it("keeps an earlier rejection whose run id repeats the failed stage's", async () => {
+    const run = runOf();
+    const earlier = {
+      phaseId: "review",
+      runId: "same",
+      attempt: 1,
+      status: "error",
+      dir: "03_review",
+    };
+    const between = { ...earlier, runId: "other", dir: "05_review" };
+    const failed = { ...earlier, dir: "07_review" };
+    run.stageRuns = [earlier, between, failed] as WorkflowRun["stageRuns"];
+    for (const s of run.stageRuns) {
+      await fs.mkdir(path.join(run.cwd, s.dir ?? ""), { recursive: true });
+      await fs.writeFile(path.join(run.cwd, s.dir ?? "", "review.md"), "no", "utf8");
+    }
+
+    const file = await svc().writeFailureContext(
+      run,
+      workflow,
+      workflow.phases[2],
+      failed,
+      workflow.phases[1],
+    );
+
+    const brief = await fs.readFile(file, "utf8");
+    expect(brief.split("Earlier rejections")[1]).toContain(path.join("05_review", "review.md"));
+    expect(brief.split("Earlier rejections")[1]).toContain(path.join("03_review", "review.md"));
+  });
+
+  it("a budget pause between a rejection and the retry still hands over the brief", async () => {
+    const run = runOf();
+    run.budget = { maxCostUsd: 1, warnAtPct: 70, spentUsd: 0 };
+    const dispatched = script(["gap"]);
+    (h.service as unknown as { updateSpend(r: WorkflowRun): void }).updateSpend = (r) => {
+      if (r.budget) r.budget.spentUsd = dispatched.length === 3 ? 2 : 0;
+    };
+    svc().workflows.get.mockResolvedValue(workflow);
+
+    await drive(run, workflow);
+    expect(run.parkedReason).toBe("budget");
+    await (
+      h.service as unknown as { resumeGate(id: string, d: "approved"): Promise<void> }
+    ).resumeGate(WORKFLOW_RUN_ID, "approved");
+
+    await vi.waitFor(() => expect(run.status).toBe("done"));
+    const retried = dispatched.filter((d) => d.phaseId === "build")[1];
+    expect(retried?.consumed).toContain("This is a RETRY");
+    // The same resume context a limit resume gets: progress plus the pending failure.
+    expect(retried?.resumeContext).toContain("architekt");
+    expect(retried?.resumeContext).toContain("This is a RETRY");
+  });
+
+  describe("a brief still pending after a pause or crash", () => {
+    const stage = (
+      phaseId: string,
+      n: number,
+      status: string,
+      extra: Record<string, unknown> = {},
+    ) => ({
+      phaseId,
+      runId: `s${n}`,
+      attempt: 1,
+      dir: `0${n}_${phaseId}`,
+      status,
+      ...extra,
+    });
+    const rejected = () =>
+      [
+        stage("architekt", 1, "done"),
+        stage("build", 2, "done"),
+        stage("review", 3, "done", { verdict: "gap" }),
+      ] as WorkflowRun["stageRuns"];
+
+    async function seed(stageRuns: WorkflowRun["stageRuns"]) {
+      const run = runOf();
+      run.stageRuns = stageRuns;
+      run.currentStage = "build";
+      const brief = path.join(run.cwd, "03_review.failure.txt");
+      await fs.writeFile(brief, "THE BRIEF", "utf8");
+      svc().workflows.get.mockResolvedValue(workflow);
+      (h.core as unknown as { discardPausedLimit: unknown }).discardPausedLimit = vi.fn(
+        async () => {},
+      );
+      const driven = vi.fn(async () => {});
+      svc().drive = driven;
+      const resume = async (call = 0) => {
+        await vi.waitFor(() => expect(driven.mock.calls.length).toBeGreaterThan(call));
+        return (driven.mock.calls[call] as unknown as unknown[])[3] as {
+          handoffSource: string | null;
+          resumeContext: string;
+        };
+      };
+      return { run, brief, resume };
+    }
+
+    it.each([
+      ["at a boundary", rejected()],
+      ["mid-stage", [...rejected(), stage("build", 4, "paused-limit")] as WorkflowRun["stageRuns"]],
+    ])("limit auto-resume, paused %s", async (_label, stageRuns) => {
+      const { run, brief, resume } = await seed(stageRuns);
+      run.status = "paused-limit";
+
+      await h.service.resumeLimitPaused(WORKFLOW_RUN_ID);
+
+      expect((await resume()).handoffSource).toBe(brief);
+      expect((await resume()).resumeContext).toContain("THE BRIEF");
+    });
+
+    it.each(["limit", "paused"] as const)("resume of a run parked on %s", async (reason) => {
+      const { run, brief, resume } = await seed(rejected());
+      run.status = "parked";
+      run.parkedReason = reason;
+      if (reason === "limit")
+        run.parked = { phaseId: "build", attempts: 1, failureFile: path.join(run.cwd, "x.txt") };
+
+      await h.service.resumeParked(WORKFLOW_RUN_ID);
+
+      expect((await resume()).handoffSource).toBe(brief);
+      expect((await resume()).resumeContext).toContain("THE BRIEF");
+    });
+
+    it("continueFailed after the retried phase itself crashed", async () => {
+      const { run, brief, resume } = await seed([
+        ...rejected(),
+        stage("build", 4, "error"),
+      ] as WorkflowRun["stageRuns"]);
+      run.status = "failed";
+
+      await h.service.continueFailed(WORKFLOW_RUN_ID);
+
+      expect((await resume()).handoffSource).toBe(brief);
+    });
+
+    it("a brief pending behind a driftTo back-edge is handed to the re-plan phase", async () => {
+      const { run, brief, resume } = await seed([
+        stage("architekt", 1, "done"),
+        stage("build", 2, "done"),
+        stage("review", 3, "done", { verdict: "drift" }),
+      ] as WorkflowRun["stageRuns"]);
+      svc().workflows.get.mockResolvedValue({
+        ...workflow,
+        phases: workflow.phases.map((p) =>
+          p.id === "review" ? { ...p, loop: loop({ driftTo: "architekt" }) } : p,
+        ),
+      });
+      run.currentStage = "architekt";
+      run.status = "paused-limit";
+
+      await h.service.resumeLimitPaused(WORKFLOW_RUN_ID);
+
+      expect((await resume()).handoffSource).toBe(brief);
+      expect((await resume()).resumeContext).toContain("THE BRIEF");
+    });
+
+    it("a pending log handoff (no brief) enters the resume context as its tail only", async () => {
+      const { brief, run, resume } = await seed(rejected());
+      await fs.writeFile(brief, `LOG-HEAD${"x".repeat(5000)}LOG-TAIL`, "utf8");
+      run.status = "paused-limit";
+
+      await h.service.resumeLimitPaused(WORKFLOW_RUN_ID);
+
+      expect((await resume()).resumeContext).toContain("LOG-TAIL");
+      expect((await resume()).resumeContext).not.toContain("LOG-HEAD");
+    });
+
+    it("skipParked drops it: a later limit pause does not hand it to the next phase", async () => {
+      const { run, brief, resume } = await seed(rejected());
+      run.status = "parked";
+      run.parkedReason = "retries";
+      run.parked = { phaseId: "review", attempts: 3, failureFile: brief };
+      await h.service.skipParked(WORKFLOW_RUN_ID);
+      await resume(0);
+      run.status = "paused-limit";
+
+      await h.service.resumeLimitPaused(WORKFLOW_RUN_ID);
+
+      expect(run.currentStage).toBe("ship");
+      expect((await resume(1)).handoffSource).not.toBe(brief);
+      expect((await resume(1)).resumeContext).not.toContain("THE BRIEF");
+    });
+  });
+});
+
+describe("WorkflowRunnerService — active work (#19)", () => {
+  let dir: string;
+  let h: Harness;
+  let warn: ReturnType<typeof vi.fn>;
+  let stageCwd: string;
+  let logFile: string;
+  const project: Project = { id: "p1", name: "P1", path: "/srv/p1" };
+  const phase: WorkflowPhase = { id: "build", type: "agent", agent: "writer" };
+  const task = (id: string, over: object = {}) => ({
+    id,
+    title: `Title ${id}`,
+    projectId: "p1",
+    status: "dispatched",
+    runRef: `${path.basename(dir)}-${id}`,
+    ...over,
+  });
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "wf-active-"));
+    h = await makeHarness(dir);
+    stageCwd = path.join(dir, WORKFLOW_RUN_ID, "01_build");
+    await fs.mkdir(stageCwd, { recursive: true });
+    logFile = path.join(dir, "stage.log");
+    h.core.start.mockResolvedValue({ runId: STAGE_RUN_ID, logFile });
+    const inner = h.service as unknown as {
+      log: { warn: unknown };
+      workspace: { liveChanges: unknown };
+      waitForStage: unknown;
+    };
+    warn = vi.fn();
+    inner.log.warn = warn;
+    inner.waitForStage = vi.fn(async () => "done");
+    inner.workspace.liveChanges = vi.fn(async ({ worktreePath }: { worktreePath: string }) => ({
+      branch: `zibby/${path.basename(worktreePath)}`,
+      files: ["shared.ts"],
+    }));
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 });
+    for (const id of ["other", "done", "foreign", "own", "parent"]) {
+      await fs.rm(path.join(resolveWorktreeRoot(), `${path.basename(dir)}-${id}`), {
+        recursive: true,
+        force: true,
+      });
+    }
+  });
+
+  const start = async (list: () => Promise<unknown[]>): Promise<void> => {
+    (h.service as unknown as { tasks: unknown }).tasks = { list };
+    const run = h.runs.get(WORKFLOW_RUN_ID)!;
+    run.taskId = "own";
+    run.workspace = {
+      path: path.join(resolveWorktreeRoot(), `${path.basename(dir)}-parent`),
+      branch: "zibby/own",
+      baseRef: "base",
+    } as WorkflowRun["workspace"];
+    await (
+      h.service as unknown as { runStageUnlocked(...a: unknown[]): Promise<unknown> }
+    ).runStageUnlocked(run, phase, stageCwd, 1, project);
+  };
+
+  it("lists only other live work of the project and warns on overlap", async () => {
+    const tasks = [
+      task("other", { title: "Other\nwork" }),
+      task("done", { outcome: { status: "done" } }),
+      task("foreign", { projectId: "p2" }),
+      task("own"),
+      task("parent"),
+    ];
+    for (const t of tasks) {
+      await fs.mkdir(path.join(resolveWorktreeRoot(), t.runRef), { recursive: true });
+    }
+
+    await start(async () => tasks);
+
+    const file = await fs.readFile(path.join(stageCwd, "active-work.md"), "utf8");
+    expect(file).toContain("Other work");
+    expect(file).toContain("## Overlap warning");
+    for (const id of ["done", "foreign", "own", "parent"]) {
+      expect(file).not.toContain(`Title ${id}`);
+    }
+    expect(await fs.readFile(logFile, "utf8")).toContain('⚠ overlap with "Other work": shared.ts');
+    expect(warn).toHaveBeenCalledWith("workflow stage overlaps other live work", expect.anything());
+  });
+
+  it("a sub-run does not list the task of the run that started it, worktree or not", async () => {
+    const run = h.runs.get(WORKFLOW_RUN_ID)!;
+    run.parentRunId = "release_parent";
+    (h.service as unknown as { tasks: unknown }).tasks = {
+      list: async () => [task("parent", { runRef: "release_parent" })],
+    };
+    await (
+      h.service as unknown as { runStageUnlocked(...a: unknown[]): Promise<unknown> }
+    ).runStageUnlocked(run, phase, stageCwd, 1, project);
+
+    expect(existsSync(path.join(stageCwd, "active-work.md"))).toBe(false);
+  });
+
+  it.each(["done", "failed", "interrupted"] as const)(
+    "does not list a task whose workflow run is %s, outcome or not",
+    async (status) => {
+      const dead = task("other");
+      await fs.mkdir(path.join(resolveWorktreeRoot(), dead.runRef), { recursive: true });
+      const aggregate = { ...h.runs.get(WORKFLOW_RUN_ID)!, workflowRunId: dead.runRef, status };
+      if (status === "interrupted") {
+        // Only on disk, as after a restart.
+        const writer = h.service as unknown as { writeAggregate(r: WorkflowRun): Promise<void> };
+        aggregate.cwd = path.join(dir, dead.runRef);
+        await fs.mkdir(aggregate.cwd, { recursive: true });
+        await writer.writeAggregate(aggregate);
+        h.runs.delete(dead.runRef);
+      } else h.runs.set(dead.runRef, aggregate);
+
+      await start(async () => [dead]);
+
+      expect(existsSync(path.join(stageCwd, "active-work.md"))).toBe(false);
+    },
+  );
+
+  it("removes a stale overview when nothing else runs", async () => {
+    await fs.writeFile(path.join(stageCwd, "active-work.md"), "old", "utf8");
+
+    await start(async () => []);
+
+    expect(existsSync(path.join(stageCwd, "active-work.md"))).toBe(false);
+  });
+
+  it("a failing tasks.list leaves the stage running without the file", async () => {
+    await start(() => Promise.reject(new Error("boom")));
+
+    expect(h.core.start).toHaveBeenCalled();
+    expect(existsSync(path.join(stageCwd, "active-work.md"))).toBe(false);
+  });
+
+  it("claude: the task names the overview, grounding is composed without it", async () => {
+    process.env.AGENT_RUNNER_MODE = "claude";
+    const buildClaude = vi.fn<(opts: { task: string }) => Promise<unknown>>();
+    buildClaude.mockResolvedValue({ command: "claude", args: [] });
+    const compose = vi.fn<(opts: { task: string }) => Promise<string>>();
+    compose.mockResolvedValue("");
+    Object.assign(h.service as unknown as object, {
+      claude: withRunEngine({
+        buildClaudeCommand: buildClaude,
+        resolveEngine: () => ({ engine: "claude" }),
+      }),
+      grounding: { compose },
+    });
+    await fs.writeFile(path.join(stageCwd, "active-work.md"), "x\n## Overlap warning\n", "utf8");
+    try {
+      await (
+        h.service as unknown as { buildStageCommand(...a: unknown[]): Promise<unknown> }
+      ).buildStageCommand(phase, stageCwd, null);
+    } finally {
+      delete process.env.AGENT_RUNNER_MODE;
+    }
+
+    expect(buildClaude.mock.calls[0]?.[0].task).toContain("POZOR");
+    expect(compose.mock.calls[0]?.[0].task).not.toContain("active-work.md");
   });
 });

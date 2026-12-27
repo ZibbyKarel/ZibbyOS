@@ -925,6 +925,40 @@ export class WorkspaceService {
   }
 
   /**
+   * #19: the branch of a worktree and the files it is changing right now — commits on no
+   * remote and not in `baseRef`, uncommitted edits, untracked files. Read-only and bounded
+   * (timeout, exec's output cap; `--no-optional-locks` leaves another run's index alone).
+   * Null when the path is no repo; a failing list command just contributes nothing.
+   */
+  async liveChanges(opts: {
+    worktreePath: string;
+    baseRef?: string;
+  }): Promise<{ branch: string; files: string[] } | null> {
+    const git = (...args: string[]) =>
+      exec("git", ["--no-optional-locks", "-c", "core.quotePath=false", ...args], {
+        cwd: opts.worktreePath,
+        timeout: GIT_TIMEOUT_MS,
+        maxBuffer: 64 * 1024 * 1024,
+      }).then((r) => r.stdout.trim());
+    const branch = await git("rev-parse", "--abbrev-ref", "HEAD").catch(() => null);
+    if (branch === null) return null;
+    // With neither a base nor a remote ref, `log` would list the whole history.
+    const bounded =
+      opts.baseRef || (await git("for-each-ref", "--count=1", "refs/remotes").catch(() => ""));
+    const base = opts.baseRef ? [opts.baseRef] : [];
+    const lists = await Promise.all(
+      [
+        ...(bounded
+          ? [["log", "--format=", "--name-only", "HEAD", "--not", "--remotes", ...base, "--"]]
+          : []),
+        ["diff", "--name-only", "HEAD", "--"],
+        ["ls-files", "--others", "--exclude-standard"],
+      ].map((args) => git(...args).catch(() => "")),
+    );
+    return { branch, files: [...new Set(lists.join("\n").split("\n").filter(Boolean))] };
+  }
+
+  /**
    * The branch-vs-base per-file rows of `git diff --numstat` (binary files show `-`/`-`:
    * kept as a row, counted 0/0). Best-effort: any git failure yields `[]`.
    */

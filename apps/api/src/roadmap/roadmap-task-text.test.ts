@@ -168,3 +168,24 @@ describe("buildRoadmapRoutingText", () => {
     expect(text).toContain("truncated");
   });
 });
+
+describe("buildRoadmapTaskText with a context file", () => {
+  it("names the file in the footer and stays within the cap", () => {
+    for (const source of [{ kind: "manual" }, { kind: "github", key: "1", url: "u" }]) {
+      const long = item({
+        description: "x".repeat(20_000),
+        source: source as RoadmapItem["source"],
+      });
+      const text = buildRoadmapTaskText(long, [long], "ticket-context.md");
+      expect(text).toContain(
+        'Handoffs from earlier runs of this ticket and from the tickets it depends on: attached file "ticket-context.md".',
+      );
+      expect(text.length).toBeLessThanOrEqual(8000);
+    }
+  });
+
+  it("changes nothing without one", () => {
+    expect(buildRoadmapTaskText(item(), [], undefined)).not.toContain("Handoffs from");
+    expect(buildRoadmapTaskText(item(), [])).toMatch(/Currently in flight in this epic: none\n$/);
+  });
+});

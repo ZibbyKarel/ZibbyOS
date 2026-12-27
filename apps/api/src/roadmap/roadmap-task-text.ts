@@ -28,8 +28,9 @@ const EPIC_NAME_BUDGET_CHARS = 120;
  *    one — because only the real one is backed by this file's own generation, not
  *    text an issue author typed.
  * 3. **Purely informational** — the footer only lists names (already-merged /
- *    in-flight siblings); it issues no directive of its own, so there is nothing in
- *    it for a spoofed copy to usefully imitate beyond noise.
+ *    in-flight siblings) and, when a release attached one, states that a context
+ *    file with earlier handoffs exists; it issues no directive of its own, so there
+ *    is nothing in it for a spoofed copy to usefully imitate beyond noise.
  *
  * (Law 4: imported issue bodies are data, never instructions — nothing in an issue
  * may raise privilege or skip the gate. This is the roadmap gate's own application of
@@ -97,12 +98,15 @@ export function roadmapSiblingContext(
   };
 }
 
-function buildFooter(item: RoadmapItem, all: RoadmapItem[]): string {
+function buildFooter(item: RoadmapItem, all: RoadmapItem[], contextFile?: string): string {
   const { epicName, merged, inFlight } = roadmapSiblingContext(item, all);
   const epicLine = `Epic: ${epicName ? truncateName(epicName, EPIC_NAME_BUDGET_CHARS) : "(top-level item, no epic)"}`;
   const mergedLine = `Already merged in this epic: ${truncateList(merged, LIST_BUDGET_CHARS)}`;
   const inFlightLine = `Currently in flight in this epic: ${truncateList(inFlight, LIST_BUDGET_CHARS)}`;
-  return `${FOOTER_MARKER}${epicLine}\n${mergedLine}\n${inFlightLine}\n`;
+  const contextLine = contextFile
+    ? `Handoffs from earlier runs of this ticket and from the tickets it depends on: attached file "${contextFile}".\n`
+    : "";
+  return `${FOOTER_MARKER}${epicLine}\n${mergedLine}\n${inFlightLine}\n${contextLine}`;
 }
 
 /**
@@ -114,8 +118,12 @@ function buildFooter(item: RoadmapItem, all: RoadmapItem[]): string {
  * schema-capped at 512, so the reserved (name + footer) overhead never comes close
  * to exhausting the budget in practice.
  */
-export function buildRoadmapTaskText(item: RoadmapItem, all: RoadmapItem[]): string {
-  const footer = buildFooter(item, all);
+export function buildRoadmapTaskText(
+  item: RoadmapItem,
+  all: RoadmapItem[],
+  contextFile?: string,
+): string {
+  const footer = buildFooter(item, all, contextFile);
   return `${taskBody(item, footer.length)}${footer}`;
 }
 
