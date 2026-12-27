@@ -337,6 +337,8 @@ async function bootstrap(): Promise<void> {
     publish: publishUpdateState,
   });
   if (token) startLocalClipboardWatch(token);
+  // Local mode only: in remote mode the transfers run on the other machine.
+  startSleepBlocker();
 }
 
 let stopClipboardWatch: (() => void) | undefined;
@@ -403,7 +405,6 @@ async function bootstrapRemote(remote: { apiUrl: string; token: string }): Promi
   // Unchanged on purpose: nothing listens on the local API, so an update installs at once.
   // It must never get the remote URL or token.
   startUpdateChecks({ apiBaseUrl: API_BASE_URL, publish: publishUpdateState });
-  startSleepBlocker();
 }
 
 const SLEEP_CHECK_INTERVAL_MS = 15_000;
