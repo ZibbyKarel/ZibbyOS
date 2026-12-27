@@ -866,6 +866,15 @@ describe("DownloadsService", () => {
       );
     });
 
+    it("counts a transfer that stalls before the first byte as a restart too", async () => {
+      const { service } = await boot(3, { retryBackoffMs: Array<number>(10).fill(5) });
+      const id = await startAll(service, [
+        fake.add("a", { body: Buffer.alloc(1), transfer: "cut" }),
+      ]);
+      await untilStates(service, id, ["failed"]);
+      expect(fake.count("file_link")).toBe(4);
+    });
+
     it("caps the retries of a failure that asks for it", async () => {
       const challenged: DownloadProvider = {
         ...otherProvider(fake),

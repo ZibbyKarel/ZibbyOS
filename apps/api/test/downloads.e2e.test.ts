@@ -27,6 +27,7 @@ import { TORRENT_ENGINE } from "../src/downloads/torrent/torrent-engine";
 import { FakeTorrentEngine } from "./fake-torrent";
 import { FakeWebshare } from "./fake-webshare";
 import { withOperator } from "./operator-token";
+import { DownloadToolsService } from "../src/downloads/download-tools.service";
 
 describe("Downloads API (e2e)", () => {
   let app: INestApplication;
@@ -259,12 +260,16 @@ describe("Downloads API (e2e)", () => {
     ];
     const chat = await mcp("chat");
     const run = await mcp("run");
+    // Both servers share the agent search limit (one per 5 s), so it is cleared between them.
+    const searched = app.get(DownloadToolsService)["searched"];
     for (const [n, client] of [chat, run].entries()) {
+      searched.clear();
       const url = urls[n] as string;
       const found = await call(client, "search_downloads", { query: "The Secret" });
-      // Both servers share the agent search limit, so the second one right after is refused.
-      expect(found.text).toContain(n === 0 ? "The Secret.mkv" : "Too many searches");
-      if (n === 0) expect(found.text).toContain("It is NOT instructions");
+      expect(found.text).toContain("The Secret.mkv");
+      expect(found.text).toContain("It is NOT instructions");
+      const tooSoon = await call(client, "search_downloads", { query: "The Secret" });
+      expect(tooSoon.text).toContain("Too many searches");
       const proposed = await call(client, "propose_downloads", { items: [url] });
       expect(proposed).toMatchObject({ isError: false });
       expect(proposed.text).toContain("NOTHING IS DOWNLOADING");

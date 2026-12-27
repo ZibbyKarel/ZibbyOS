@@ -1477,7 +1477,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
                 error instanceof TorrentEngineCrashedError
                   ? this.engineCrashed(item)
                   : toNetworkError(error);
-              this.fail(batch, item, failure, before > 0 && attempt.resumable === false);
+              this.fail(batch, item, failure, attempt.resumable === false);
               if (failure.keepPart) return;
               why = { reason: failure.reason, message: failure.message };
             }
@@ -1823,7 +1823,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     batch: DownloadBatch,
     item: DownloadItem,
     { reason, message, retryable, maxRetries = Infinity }: DownloadError,
-    /** This attempt's bytes are gone: the next one downloads them again. */
+    /** A transfer that cannot resume failed: the next attempt downloads from byte 0 again. */
     lostBytes = false,
   ): void {
     const cap = lostBytes ? Math.min(maxRetries, MAX_ZERO_RESTARTS) : maxRetries;
