@@ -1188,6 +1188,29 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
       },
     );
 
+    it("claude: a blank context/input.md is not named to the phase", async () => {
+      process.env.AGENT_RUNNER_MODE = "claude";
+      const buildClaude =
+        vi.fn<(opts: { task: string; grantDirs?: readonly string[] }) => Promise<unknown>>();
+      buildClaude.mockResolvedValue({ command: "claude", args: [] });
+      (h.service as unknown as { claude: unknown }).claude = withRunEngine({
+        buildClaudeCommand: buildClaude,
+        resolveEngine: () => ({ engine: "claude" }),
+      });
+      const root = path.join(dir, "blank-input");
+      const inputFile = path.join(root, "context", "input.md");
+      await fs.mkdir(path.dirname(inputFile), { recursive: true });
+      await fs.writeFile(inputFile, "  \n", "utf8");
+
+      await (
+        h.service as unknown as { buildStageCommand(...a: unknown[]): Promise<unknown> }
+      ).buildStageCommand(agentPhase({ consumes: undefined }), path.join(root, "01_build"), null);
+
+      const opts = buildClaude.mock.calls[0]?.[0];
+      expect(opts?.task).not.toContain(inputFile);
+      expect(opts?.grantDirs).toBeUndefined();
+    });
+
     describe("phase prompt + /skill", () => {
       const stub = (skill: unknown) => {
         process.env.AGENT_RUNNER_MODE = "claude";
@@ -2890,6 +2913,37 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
           }
         ).recomputeHandoff(run, await h.service["workflows"].get("release"), "b"),
       ).toBe(inputPath);
+    });
+
+    it("a failed context/input.md write does not fail a run whose first phase consumes nothing", async () => {
+      (
+        h.service as unknown as { workflows: { get: ReturnType<typeof vi.fn> } }
+      ).workflows.get.mockResolvedValue({
+        id: "release",
+        phases: [{ id: "a", type: "agent", agent: "writer" }],
+        instructions: "ship",
+      });
+      scriptRunStage(async () => {});
+      const write = fs.writeFile;
+      const spy = vi.spyOn(fs, "writeFile").mockImplementation(async (file, data, options) => {
+        if (String(file).endsWith(path.join("context", "input.md"))) throw new Error("ENOSPC");
+        return write(file, data, options);
+      });
+
+      try {
+        const run = await h.service.start(
+          "release",
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          "the request",
+        );
+        await vi.waitFor(() => expect(run.status).toBe("done"));
+      } finally {
+        spy.mockRestore();
+      }
     });
 
     it("writes no context/input.md for blank input when the first phase consumes nothing", async () => {

@@ -722,11 +722,21 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     const firstConsumes = Boolean(workflow.phases[0]?.consumes);
     if (input !== undefined && (firstConsumes || input.trim())) {
       const inputFile = path.join(contextDir, "input.md");
-      await fs.writeFile(inputFile, input, "utf8");
-      // Fáze 3: workflow inputs are read-only for every phase — they are inputs of
-      // the whole run, not a stage's own handoff artifact.
-      await fs.chmod(inputFile, 0o444).catch(() => {});
-      if (firstConsumes) initialHandoff = inputFile;
+      try {
+        await fs.writeFile(inputFile, input, "utf8");
+        // Fáze 3: workflow inputs are read-only for every phase — they are inputs of
+        // the whole run, not a stage's own handoff artifact.
+        await fs.chmod(inputFile, 0o444).catch(() => {});
+        if (firstConsumes) initialHandoff = inputFile;
+      } catch (error) {
+        // A consuming first phase cannot work without it; for any other run the file
+        // is only extra context.
+        if (firstConsumes) throw error;
+        this.log.warn("context/input.md not written; the run continues without it", {
+          workflowRunId,
+          err: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
 
     // P1-T3 (Fáze 4): `output/` is the run's canonical delivery source — created
@@ -4394,9 +4404,11 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
               ...(project.companyId ? { companyId: project.companyId } : {}),
             })
           : null;
-      // The run's original request (written by `start()`), named to every phase.
+      // This run's input (written by `start()`; a sub-run's is its parent's handoff),
+      // named to every phase unless blank.
       const inputFile = path.join(path.dirname(cwd), "context", "input.md");
-      const inputAbs = existsSync(inputFile) ? inputFile : undefined;
+      const inputText = await fs.readFile(inputFile, "utf8").catch(() => "");
+      const inputAbs = inputText.trim() ? inputFile : undefined;
       const taskOpts = {
         phaseId: phase.id,
         consumesAbs,

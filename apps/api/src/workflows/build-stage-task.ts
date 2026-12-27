@@ -40,7 +40,7 @@ export function buildStageTask(opts: {
   phaseId: string;
   consumesAbs: string | null;
   producesAbs: string | null;
-  /** `<run>/context/input.md` — the run's original request, named to every phase when it exists. */
+  /** `<run>/context/input.md` — this run's task (a sub-run's is its parent's handoff), named to every phase unless blank. */
   inputAbs?: string;
   qualify?: boolean;
   /** The run root (`$ZIBBY_RUN_DIR`) — spelled out so an agent without Bash can still reach earlier artifacts. */
@@ -79,7 +79,7 @@ export function buildStageTask(opts: {
         "předchozí fáze, ne o pracovní kopii; neupravuj ho na místě."
       : "",
     inputAbs
-      ? `Původní zadání celého běhu je v "${inputAbs}" (READ-ONLY). Přečti si ho a posuzuj práci podle něj, ` +
+      ? `Zadání tohoto běhu je v "${inputAbs}" (READ-ONLY). Přečti si ho a posuzuj práci podle něj, ` +
         "ne jen podle výstupu předchozí fáze."
       : "",
     producesAbs ? `Výstup zapiš do "${producesAbs}".` : "",

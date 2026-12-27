@@ -35,14 +35,16 @@ describe("buildStageTask", () => {
     expect(task).toBe('Proveď fázi workflow "x".');
   });
 
-  it("names the run's original request when inputAbs is given", () => {
+  it("names the run's input as this run's task when inputAbs is given", () => {
     const task = buildStageTask({
       phaseId: "review",
       consumesAbs: null,
       producesAbs: null,
       inputAbs: "/r/context/input.md",
     });
-    expect(task).toContain('Původní zadání celého běhu je v "/r/context/input.md" (READ-ONLY)');
+    expect(task).toContain('Zadání tohoto běhu je v "/r/context/input.md" (READ-ONLY)');
+    // In a sub-run input.md is the parent's handoff, so the wording must not claim it is the request.
+    expect(task).not.toContain("Původní");
   });
 
   it("adds all three verdict tokens and the anti-rationalization clause on a qualify phase", () => {
