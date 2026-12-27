@@ -1155,6 +1155,39 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
       expect(sandboxOpts.grantDirs).toBeUndefined();
     });
 
+    it.each([
+      ["a project", PROJECT],
+      ["no project", null],
+    ])(
+      "claude: with context/input.md a phase without consumes is pointed at it and granted the run root (%s)",
+      async (_label, project) => {
+        process.env.AGENT_RUNNER_MODE = "claude";
+        const buildClaude =
+          vi.fn<(opts: { task: string; grantDirs?: readonly string[] }) => Promise<unknown>>();
+        buildClaude.mockResolvedValue({ command: "claude", args: [] });
+        (h.service as unknown as { claude: unknown }).claude = withRunEngine({
+          buildClaudeCommand: buildClaude,
+          resolveEngine: () => ({ engine: "claude" }),
+        });
+        const root = path.join(dir, "with-input");
+        const inputFile = path.join(root, "context", "input.md");
+        await fs.mkdir(path.dirname(inputFile), { recursive: true });
+        await fs.writeFile(inputFile, "request", "utf8");
+
+        await (
+          h.service as unknown as { buildStageCommand(...a: unknown[]): Promise<unknown> }
+        ).buildStageCommand(
+          agentPhase({ consumes: undefined }),
+          path.join(root, "01_build"),
+          project,
+        );
+
+        const opts = buildClaude.mock.calls[0]?.[0];
+        expect(opts?.grantDirs).toEqual([root]);
+        expect(opts?.task).toContain(`"${inputFile}"`);
+      },
+    );
+
     describe("phase prompt + /skill", () => {
       const stub = (skill: unknown) => {
         process.env.AGENT_RUNNER_MODE = "claude";
@@ -2819,6 +2852,68 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
       expect(lst.isSymbolicLink()).toBe(true);
       expect(path.isAbsolute(await fs.readlink(consumesLink))).toBe(false);
       expect(await fs.readFile(consumesLink, "utf8")).toBe("chain content here");
+    });
+
+    it("writes context/input.md for a first phase without consumes, without handing it off", async () => {
+      (
+        h.service as unknown as { workflows: { get: ReturnType<typeof vi.fn> } }
+      ).workflows.get.mockResolvedValue({
+        id: "release",
+        phases: [
+          { id: "a", type: "agent", agent: "writer" },
+          { id: "b", type: "agent", agent: "writer", consumes: "nothing.md" },
+        ],
+        instructions: "ship",
+      });
+      scriptRunStage(async () => {});
+
+      const run = await h.service.start(
+        "release",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        "the request",
+      );
+      await vi.waitFor(() => expect(run.status).toBe("done"));
+
+      const inputPath = path.join(run.cwd, "context", "input.md");
+      expect(await fs.readFile(inputPath, "utf8")).toBe("the request");
+      expect((await fs.stat(inputPath)).mode & 0o777).toBe(0o444);
+      expect(await fs.readdir(path.join(run.cwd, "01_a"))).toEqual(["context"]);
+      // A later consuming phase with nothing upstream gets the original request.
+      expect(
+        (
+          h.service as unknown as {
+            recomputeHandoff(run: WorkflowRun, p: unknown, cursor: string): string | null;
+          }
+        ).recomputeHandoff(run, await h.service["workflows"].get("release"), "b"),
+      ).toBe(inputPath);
+    });
+
+    it("writes no context/input.md for blank input when the first phase consumes nothing", async () => {
+      (
+        h.service as unknown as { workflows: { get: ReturnType<typeof vi.fn> } }
+      ).workflows.get.mockResolvedValue({
+        id: "release",
+        phases: [{ id: "a", type: "agent", agent: "writer" }],
+        instructions: "ship",
+      });
+      scriptRunStage(async () => {});
+
+      const run = await h.service.start(
+        "release",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        " \n ",
+      );
+      await vi.waitFor(() => expect(run.status).toBe("done"));
+
+      expect(await fs.readdir(path.join(run.cwd, "context"))).toEqual([]);
     });
 
     it("Spending audit: attachments are copied into context/attachments/ and listed in the first phase's input; unsafe names are skipped", async () => {

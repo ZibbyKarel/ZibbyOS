@@ -532,12 +532,11 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
      */
     taskOutput?: TaskOutput,
     /**
-     * N2b: initial input content for the FIRST phase's `consumes` handoff — an
-     * upstream chain artifact (or a chain's instructions). Written to
-     * `<run>/context/input.md` (P1-T3: durable, files-as-truth, alongside any other
-     * workflow-level input) and threaded as the initial handoff source, exactly
-     * like an inner-workflow `produces` → `consumes` copy. Absent for every
-     * existing caller (no behaviour change).
+     * N2b: the run's original request — an upstream chain artifact or the task's
+     * instructions. Written to `<run>/context/input.md` (P1-T3: durable,
+     * files-as-truth, alongside any other workflow-level input), named to every
+     * agent phase, and threaded as the initial handoff source when the FIRST phase
+     * `consumes`, exactly like an inner-workflow `produces` → `consumes` copy.
      */
     input?: string,
     /**
@@ -711,20 +710,23 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       branch: run.workspace?.branch,
     });
 
-    // N2b: materialize the operator/task input as the first phase's handoff. This
-    // IS the workflow-level input (P1-T3 investigation: no other file plays that
-    // role — `readArtifact`'s allowlist never includes it and no resume path ever
-    // re-derives it from disk, so it is read exactly once, right below, within this
-    // same call). It lives in `context/` (durable, files-as-truth) alongside any
-    // other workflow-level input, and drive() copies it into the first stage's
-    // `consumes` via the same placeHandoff path as any inner handoff.
+    // N2b: materialize the operator/task input as `context/input.md`. This IS the
+    // workflow-level input (P1-T3 investigation: no other file plays that role —
+    // `readArtifact`'s allowlist never includes it). Written for any non-blank input:
+    // every agent phase is pointed at it (`buildStageCommand`), and `recomputeHandoff`
+    // falls back to it. It lives in `context/` (durable, files-as-truth) alongside any
+    // other workflow-level input. Only when the first phase `consumes` something is it
+    // also that phase's handoff, placed by drive() via the same placeHandoff path as
+    // any inner handoff.
     let initialHandoff: string | null = null;
-    if (input !== undefined && workflow.phases[0]?.consumes) {
-      initialHandoff = path.join(contextDir, "input.md");
-      await fs.writeFile(initialHandoff, input, "utf8");
+    const firstConsumes = Boolean(workflow.phases[0]?.consumes);
+    if (input !== undefined && (firstConsumes || input.trim())) {
+      const inputFile = path.join(contextDir, "input.md");
+      await fs.writeFile(inputFile, input, "utf8");
       // Fáze 3: workflow inputs are read-only for every phase — they are inputs of
       // the whole run, not a stage's own handoff artifact.
-      await fs.chmod(initialHandoff, 0o444).catch(() => {});
+      await fs.chmod(inputFile, 0o444).catch(() => {});
+      if (firstConsumes) initialHandoff = inputFile;
     }
 
     // P1-T3 (Fáze 4): `output/` is the run's canonical delivery source — created
@@ -4392,10 +4394,14 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
               ...(project.companyId ? { companyId: project.companyId } : {}),
             })
           : null;
+      // The run's original request (written by `start()`), named to every phase.
+      const inputFile = path.join(path.dirname(cwd), "context", "input.md");
+      const inputAbs = existsSync(inputFile) ? inputFile : undefined;
       const taskOpts = {
         phaseId: phase.id,
         consumesAbs,
         producesAbs,
+        ...(inputAbs ? { inputAbs } : {}),
         qualify: phase.qualify,
         runDirAbs: path.dirname(cwd),
         ...(webUrl ? { webUrl } : {}),
@@ -4422,11 +4428,12 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       // root (`path.dirname(cwd)`). The handoff into `consumes` is now a relative
       // SYMLINK whose target can live in a PREVIOUS phase's sibling sandbox — reading
       // through it needs the whole run root granted, not just this stage's own
-      // folder. With no `consumes` there's nothing cross-folder to read; the
+      // folder. The same holds for the run's `context/input.md` the task names. With
+      // neither there's nothing cross-folder to read; the
       // narrower existing grant (just this stage's own sandbox, so the session can
       // still write `produces` back into it) applies when the session spawns
       // elsewhere (worktree/project).
-      const baseGrant = phase.consumes ? [path.dirname(cwd)] : spawnCwd ? [cwd] : [];
+      const baseGrant = phase.consumes || inputAbs ? [path.dirname(cwd)] : spawnCwd ? [cwd] : [];
       const allGrants = [...baseGrant, ...skillDirs];
       const grantDirs = allGrants.length > 0 ? allGrants : undefined;
       const opts: ClaudeRunOptions = {
@@ -4444,7 +4451,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         ...(resumeContext ? { resumeContext } : {}),
         // The sandbox holds the handoff files; with cwd in the worktree/project the
         // session still needs access to it (reverse grant) — widened to the run root
-        // when a symlinked `consumes` may point at a sibling stage folder.
+        // when a symlinked `consumes` may point at a sibling stage folder, or the
+        // task names the run's `context/input.md`.
         ...(grantDirs ? { grantDirs } : {}),
         // Curated delegation roster + system prompt spilled to the sandbox: both keep
         // the run's argv under the OS limit (spawn E2BIG) as the agent library grows.

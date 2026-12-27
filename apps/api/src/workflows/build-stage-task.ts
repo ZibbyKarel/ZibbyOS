@@ -40,6 +40,8 @@ export function buildStageTask(opts: {
   phaseId: string;
   consumesAbs: string | null;
   producesAbs: string | null;
+  /** `<run>/context/input.md` — the run's original request, named to every phase when it exists. */
+  inputAbs?: string;
   qualify?: boolean;
   /** The run root (`$ZIBBY_RUN_DIR`) — spelled out so an agent without Bash can still reach earlier artifacts. */
   runDirAbs?: string;
@@ -60,6 +62,7 @@ export function buildStageTask(opts: {
     phaseId,
     consumesAbs,
     producesAbs,
+    inputAbs,
     qualify,
     runDirAbs,
     webUrl,
@@ -74,6 +77,10 @@ export function buildStageTask(opts: {
     consumesAbs
       ? `Vstup (pokud existuje) najdeš v "${consumesAbs}" — jde o READ-ONLY odkaz na výstup ` +
         "předchozí fáze, ne o pracovní kopii; neupravuj ho na místě."
+      : "",
+    inputAbs
+      ? `Původní zadání celého běhu je v "${inputAbs}" (READ-ONLY). Přečti si ho a posuzuj práci podle něj, ` +
+        "ne jen podle výstupu předchozí fáze."
       : "",
     producesAbs ? `Výstup zapiš do "${producesAbs}".` : "",
     runDirAbs

@@ -35,6 +35,16 @@ describe("buildStageTask", () => {
     expect(task).toBe('Proveď fázi workflow "x".');
   });
 
+  it("names the run's original request when inputAbs is given", () => {
+    const task = buildStageTask({
+      phaseId: "review",
+      consumesAbs: null,
+      producesAbs: null,
+      inputAbs: "/r/context/input.md",
+    });
+    expect(task).toContain('Původní zadání celého běhu je v "/r/context/input.md" (READ-ONLY)');
+  });
+
   it("adds all three verdict tokens and the anti-rationalization clause on a qualify phase", () => {
     const task = buildStageTask({
       phaseId: "review",

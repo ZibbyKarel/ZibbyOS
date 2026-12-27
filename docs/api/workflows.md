@@ -380,7 +380,9 @@ reachable from `stageRuns`).
 2. Builds the prompt = workflow prompt + phase instructions + the handoff file's content.
    The stage task (`buildStageTask`, `build-stage-task.ts`) also names the run folder
    (`$ZIBBY_RUN_DIR`, via the `runDirAbs` option) so an agent without Bash can still
-   reach earlier phases' artifacts in its subfolders.
+   reach earlier phases' artifacts in its subfolders. When the run has a
+   `context/input.md`, the task also names it (`inputAbs`) as the original request
+   the phase should judge its work against, not only the previous phase's output.
    An agent phase may carry a custom `prompt` (≤ 20 000 chars, appended as
    `## Zadání kroku`) and a `skills: [id, …]` list (max 8; each appended after it as `## Skill /<name>` with
    the skill's body, in list order — resolved by the shared `resolveSkills`, a repeated id once). A
@@ -870,7 +872,8 @@ Files shared between a workflow run's phases:
   permissions, not the file's own. The sandbox grant (`--add-dir`) is
   widened to the whole run's root (not just the phase's own sandbox) on a
   `consumes` handoff, since the symlink may point into a sibling phase's
-  folder.
+  folder, and on any agent phase of a run that has a `context/input.md`
+  (the task names it). A phase with neither keeps the narrow grant.
 
 ### `context/` and `output/` (P1-T3)
 
@@ -884,10 +887,13 @@ folders, created in `start()`:
   run, not owned by one phase. The only content today: `context/input.md` —
   the operator/task input (formerly `<run>/input.md`; once also chain-fed, before
   chains were retired); it's the only "workflow-level input" concept in the
-  code (no other file plays this role), read exactly once, inside the same
-  `start()` call that writes it — so older runs have no separate READ path
-  that needs backward compatibility. A task's attachment set (when the task
-  targets a workflow) is copied into `context/attachments/<name>` and listed
+  code (no other file plays this role). `start()` writes it for every non-blank
+  input (and for any input, even blank, when the first phase `consumes`, which
+  then receives it as its handoff). Every `agent` phase task names it, except an
+  `openaiModel` phase; tool phases get no task at all. A resumed or re-driven
+  phase with nothing produced upstream receives it as its handoff
+  (`recomputeHandoff`).
+  A task's attachment set (when the task targets a workflow) is copied into `context/attachments/<name>` and listed
   under a `## Přílohy` section appended to `context/input.md`; unsafe names
   (separator or `..`) are skipped with a warning.
 - **`output/`** — the canonical source for output delivery
