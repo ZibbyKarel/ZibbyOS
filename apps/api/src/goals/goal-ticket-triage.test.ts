@@ -191,6 +191,11 @@ describe("GoalTicketTriage", () => {
     await expectLeftToOperator(/budget/, "budget", { budgetExhausted: true });
   });
 
+  it("names what is wrong with the ticket even when the budget is used up too", async () => {
+    stored = [ticket("roadmap_1", { description: "d".repeat(301) })];
+    await expectLeftToOperator(/truncated/, "truncated", { budgetExhausted: true });
+  });
+
   it("accepts no ticket whose text it saw only in part", async () => {
     stored = [ticket("roadmap_1", { description: "d".repeat(301) })];
     await expectLeftToOperator(/truncated/, "truncated");

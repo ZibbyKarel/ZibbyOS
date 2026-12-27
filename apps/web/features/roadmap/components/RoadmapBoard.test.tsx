@@ -5,6 +5,12 @@ import { renderWithProviders as render, screen, within } from "../../../test/ren
 import { RoadmapBoard, RoadmapBoardTestId } from "./RoadmapBoard";
 import { RoadmapCardTestId } from "./RoadmapCard";
 
+vi.mock("../mutations", () => ({
+  useAcceptRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useCloseRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useReopenRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
 function item(partial: Partial<RoadmapItem> & Pick<RoadmapItem, "id">): RoadmapItem {
   return {
     projectId: "proj-1",
@@ -117,6 +123,17 @@ describe("RoadmapBoard", () => {
     const todo = screen.getAllByTestId(RoadmapBoardTestId.Column)[TODO]!;
     expect(within(todo).getByText("Failed task")).toBeInTheDocument();
     expect(within(todo).getByTestId(RoadmapCardTestId.Failed)).toHaveTextContent("Selhalo");
+  });
+
+  it("puts a triage item in TO DO with its badge", () => {
+    const items = [epic, item({ id: "t-new", name: "Filed task", lifecycle: "triage" })];
+    render(
+      <RoadmapBoard epic={epic} items={items} onSelectEpic={vi.fn()} onSelectItem={vi.fn()} />,
+    );
+
+    const todo = screen.getAllByTestId(RoadmapBoardTestId.Column)[TODO]!;
+    expect(within(todo).getByText("Filed task")).toBeInTheDocument();
+    expect(within(todo).getByTestId(RoadmapCardTestId.Triage)).toBeInTheDocument();
   });
 
   it("keeps done items in DONE even when an edge is added to them later", () => {

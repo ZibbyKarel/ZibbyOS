@@ -92,12 +92,12 @@ export class GoalTicketTriage implements OnModuleInit {
       }
       if (this.autonomy.isPaused()) return notDone("Autonomy is paused");
       const auto = ctx.autonomy === "auto";
+      // The ticket's own hold first: a recommended ticket is not offered again, so it has to last.
       const heldBy =
         a.decision !== "accept"
           ? undefined
-          : auto && ctx.budgetExhausted
-            ? "budget"
-            : await this.ticketHold(projectId, a.itemId);
+          : ((await this.ticketHold(projectId, a.itemId)) ??
+            (auto && ctx.budgetExhausted ? "budget" : undefined));
       const why = !auto ? "Semi-auto" : heldBy && HELD_WHY[heldBy];
       if (why) {
         await this.gate.recommend(projectId, a.itemId, {
