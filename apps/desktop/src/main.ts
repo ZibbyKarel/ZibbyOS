@@ -58,6 +58,7 @@ import {
   spawnNodeChild,
   waitForHealthy,
 } from "./processes";
+import { superviseChild } from "./respawn";
 import {
   type UpdateState,
   acknowledgeUpdate,
@@ -246,7 +247,7 @@ async function bootstrap(): Promise<void> {
   const loginShellPath = await resolveLoginShellPath();
   const { sourceRoot } = readBuildInfo();
 
-  apiChild = spawnNodeChild(apiEntry(), {
+  const apiEnv: NodeJS.ProcessEnv = {
     ...process.env,
     PATH: loginShellPath,
     PORT: String(API_PORT),
@@ -260,8 +261,13 @@ async function bootstrap(): Promise<void> {
     ZIBBY_SOURCE_ROOT: sourceRoot,
     // The top bar shows this and compares it with the newest desktop-v* release.
     ZIBBY_APP_VERSION: app.getVersion(),
-  });
-  pipeChildLogs(apiChild, "api");
+  };
+  const spawnApi = (): ChildProcess => {
+    apiChild = spawnNodeChild(apiEntry(), apiEnv);
+    pipeChildLogs(apiChild, "api");
+    return apiChild;
+  };
+  const firstApi = spawnApi();
 
   webChild = spawnNodeChild(webServerEntry(), {
     ...process.env,
@@ -279,6 +285,11 @@ async function bootstrap(): Promise<void> {
     onStartupTimeout("API", API_PORT);
     return;
   }
+  superviseChild(firstApi, {
+    spawn: spawnApi,
+    isQuitting: () => quitting,
+    onGiveUp: (retry) => void onApiGivenUp(retry),
+  });
 
   const webReady = await waitForHealthy(WEB_HEALTH_URL, {
     timeoutMs: WEB_STARTUP_TIMEOUT_MS,
@@ -493,6 +504,21 @@ function onStartupTimeout(what: string, port: number): void {
     `The ${what} didn't come up on port ${port} in time. Quit and try again. If it keeps happening, the log is in ${logDir()}.`,
   );
   app.quit();
+}
+
+/** The API crashed too many times in a row: the operator decides. */
+async function onApiGivenUp(retry: () => void): Promise<void> {
+  const { response } = await dialog.showMessageBox({
+    type: "error",
+    message: "The ZibbyOS API keeps stopping",
+    detail: `The log is in ${logDir()}.`,
+    buttons: ["Try Again", "Quit"],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  // Both are no-ops when the app already started quitting while the dialog was open.
+  if (response === 0) retry();
+  else app.quit();
 }
 
 function onFatalStartupError(err: unknown): void {

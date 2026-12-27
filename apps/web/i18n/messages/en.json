@@ -307,6 +307,10 @@
       "scopeVault": "Vault"
     }
   },
+  "apiDown": {
+    "title": "The API is not responding",
+    "body": "The connection comes back by itself. Work that was running may have been interrupted."
+  },
   "common": {
     "saveState": {
       "unsaved": "Unsaved changes",

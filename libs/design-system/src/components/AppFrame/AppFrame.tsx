@@ -12,6 +12,7 @@ export enum AppFrameTestId {
   Body = "app-frame-body",
   Rail = "app-frame-rail",
   SubNav = "app-frame-subnav",
+  Notice = "app-frame-notice",
   Main = "app-frame-main",
   Dock = "app-frame-dock",
 }
@@ -37,6 +38,9 @@ export interface AppFrameProps {
   /** The `ChatDock`, floated bottom-right over the content. */
   dock?: ReactNode;
   children: ReactNode;
+  /** A full-width row between the sub-nav and `<main>` (an app-wide warning). It takes its own
+   *  height, so it never clips a full-bleed page; a notice rendering nothing takes none. */
+  notice?: ReactNode;
   /** Opt-in full-bleed mode for pages that own their own pan/zoom canvas: gives
    *  the content wrapper the full height of `<main>` and stops `<main>` from scrolling.
    *  Default `false` leaves every other page unchanged. */
@@ -65,6 +69,7 @@ export function AppFrame({
   rail,
   dock,
   children,
+  notice,
   fullBleed = false,
   fullWidth = false,
   stripe = false,
@@ -128,9 +133,13 @@ export function AppFrame({
 
         <div
           className="relative grid min-h-0 min-w-0"
-          // Without a subnav, `<main>` is the only row — it must take the 1fr track, not the
-          // min-content one (it would grow to its content and push the page past the viewport).
-          style={{ gridTemplateRows: subnav ? "min-content minmax(0,1fr)" : "minmax(0,1fr)" }}
+          // `<main>` is always the last row and must take the 1fr track, not a min-content one
+          // (it would grow to its content and push the page past the viewport).
+          style={{
+            gridTemplateRows: [subnav && "min-content", notice && "min-content", "minmax(0,1fr)"]
+              .filter(Boolean)
+              .join(" "),
+          }}
         >
           {subnav && (
             <div
@@ -139,6 +148,12 @@ export function AppFrame({
               style={{ height: LAYOUT.subNavHeight }}
             >
               {subnav}
+            </div>
+          )}
+
+          {notice && (
+            <div className="min-w-0" data-testid={AppFrameTestId.Notice}>
+              {notice}
             </div>
           )}
 

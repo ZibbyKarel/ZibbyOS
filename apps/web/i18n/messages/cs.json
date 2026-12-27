@@ -307,6 +307,10 @@
       "scopeVault": "Vault"
     }
   },
+  "apiDown": {
+    "title": "API neodpovídá",
+    "body": "Připojení se obnoví samo. Práce, která právě běžela, mohla být přerušena."
+  },
   "common": {
     "saveState": {
       "unsaved": "Neuložené změny",
