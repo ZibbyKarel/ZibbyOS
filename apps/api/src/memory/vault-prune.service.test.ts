@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VaultPruneService, extractPointers } from "./vault-prune.service";
 import { VaultService } from "./vault.service";
 
@@ -128,6 +128,27 @@ describe("VaultPruneService", () => {
     );
     expect(moc.title).toBe("X");
     expect((await vault.note("2026-02-02")).body).toContain("[[generated-old]]");
+  });
+
+  it("keeps a lesson that a run adds while the links are rewritten", async () => {
+    await seed();
+    await write(
+      "projects/acme/acme.md",
+      "see [[generated-book]]\n",
+      "type: project\nid: acme\nproject: acme\n",
+    );
+    const allNotes = vault.allNotes.bind(vault);
+    let scans = 0;
+    vi.spyOn(vault, "allNotes").mockImplementation(async () => {
+      const notes = await allNotes();
+      // The second scan feeds the rewrite: a run finishes right after it.
+      if (++scans === 2) await vault.appendLessons("acme", ["- 2026-12-10 · r1 · LESSON"]);
+      return notes;
+    });
+    await svc.run({ now: NOW });
+    const raw = await fs.readFile(path.join(dir, "projects/acme/acme.md"), "utf8");
+    expect(raw).toContain("[[source-ledger|generated-book]]");
+    expect(raw).toContain("LESSON");
   });
 
   it("dryRun rewrites no links", async () => {

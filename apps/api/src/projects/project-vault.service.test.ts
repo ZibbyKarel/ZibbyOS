@@ -74,7 +74,7 @@ describe("ProjectVaultService (folder layout)", () => {
     it("replaces the generated parts and keeps the rest", async () => {
       await svc.write(before);
       await annotate();
-      await svc.write(after);
+      await svc.write(after, before);
       const raw = await read();
       expect(raw).toContain("# Acme 2\n\n> New desc\n");
       expect(raw).toContain("| Bob | Dev |");
@@ -87,7 +87,7 @@ describe("ProjectVaultService (folder layout)", () => {
     it("drops the generated team and desc when the project no longer has them", async () => {
       await svc.write(before);
       await annotate();
-      await svc.write(project);
+      await svc.write(project, before);
       const raw = await read();
       expect(raw).not.toMatch(/## Team|\| Ann |second line|^desc:/m);
       expect(raw.endsWith(`# Acme\n\n${tail}`)).toBe(true);
@@ -100,6 +100,46 @@ describe("ProjectVaultService (folder layout)", () => {
       const once = await read();
       for (let i = 0; i < 10; i++) await svc.write(before);
       expect(await read()).toBe(once);
+    });
+
+    it("keeps an operator heading that stands where the generated title was", async () => {
+      await svc.write(before);
+      await fs.writeFile(note(), (await read()).replace("# Acme\n", "# Audit log\n"));
+      await svc.write(after, before);
+      const raw = await read();
+      expect(raw).toContain("# Acme 2\n");
+      expect(raw).toContain("# Audit log\n");
+    });
+
+    it("keeps a row the operator added to the Team table, once, on every update", async () => {
+      await svc.write(before);
+      // Obsidian pads the table; the operator adds a row and changes nothing else.
+      const padded = (await read())
+        .replace("| Name | Role | VIP |", "| Name | Role   | VIP |")
+        .replace("| Ann | PM | ✓ |", "| Ann  | PM     | ✓   |\n| Eve  | Client |     |");
+      await fs.writeFile(note(), padded);
+      await svc.write(after, before);
+      await svc.write(after, after);
+      const raw = await read();
+      expect(raw).toContain("| Bob | Dev |  |\n| Eve  | Client |     |\n");
+      expect(raw).not.toContain("Ann");
+      expect(raw.match(/Eve/g)).toHaveLength(1);
+      expect(raw.match(/## Team/g)).toHaveLength(1);
+      await svc.write(project, after);
+      expect(await read()).toContain("| Eve  | Client |");
+    });
+
+    it("keeps a plain date and CRLF line ends", async () => {
+      await svc.write(before);
+      const crlf = `${await read()}\nmine\n`
+        .replace("---\n", "---\ncreated: 2026-12-01\n")
+        .replace(/\n/g, "\r\n");
+      await fs.writeFile(note(), crlf);
+      await svc.write(after, before);
+      const raw = await read();
+      expect(raw).toContain("created: 2026-12-01\r\n");
+      expect(raw).toContain("mine\r\n");
+      expect(raw).not.toMatch(/(?<!\r)\n/);
     });
 
     it("leaves a note that does not parse as it is", async () => {

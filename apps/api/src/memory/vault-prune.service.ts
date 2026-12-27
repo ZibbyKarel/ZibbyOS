@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { Injectable } from "@nestjs/common";
 import type { Note } from "@zibby/contracts";
+import { withPathLock } from "../shared/file-storage/file-lock";
 import { appendVaultLogLine } from "./vault-log-line";
 import { VaultService, localDate } from "./vault.service";
 
@@ -151,12 +152,20 @@ export class VaultPruneService {
     const re = new RegExp(`\\[\\[(?:[^\\]|#]*/)?(${alt})(?:\\|([^\\]]*))?\\]\\]`, "g");
     for (const n of await this.vault.allNotes()) {
       if (n.path.startsWith(`raw${path.sep}`) || SKIP_REWRITE.has(n.id)) continue;
-      const body = n.body ?? "";
-      const next = body.replace(
-        re,
-        (_m, id: string, label?: string) => `[[${LEDGER_ID}|${label ?? id}]]`,
-      );
-      if (next !== body) await this.vault.updateNote(n.id, { body: next });
+      if ((n.body ?? "").search(re) < 0) continue;
+      // The lock a finishing run takes to add its lessons. The scan is older than the lock, so
+      // the body is read again under it.
+      await withPathLock(`moc:${n.id}`, async () => {
+        this.vault.invalidate();
+        const now = await this.vault.note(n.id);
+        // Another file with the same id: `updateNote` would put this body into that one.
+        if (now.path !== n.path) return;
+        const body = (now.body ?? "").replace(
+          re,
+          (_m, id: string, label?: string) => `[[${LEDGER_ID}|${label ?? id}]]`,
+        );
+        await this.vault.updateNote(n.id, { body });
+      });
     }
   }
 

@@ -24,7 +24,8 @@ export class ProjectVaultService {
     this.projectsDir = path.join(vaultDir, "projects");
   }
 
-  async write(project: Project): Promise<void> {
+  /** `before` is the profile the note was generated from: it tells its team rows from the operator's. */
+  async write(project: Project, before?: Project): Promise<void> {
     try {
       // The vault's lock for this note: a finishing run appends lessons to the same file.
       await withPathLock(`moc:${project.id}`, async () => {
@@ -33,7 +34,7 @@ export class ProjectVaultService {
           (await readIfExists(this.legacyFile(project.id)));
         await ensureDir(path.join(this.projectsDir, project.id));
         // A note that does not parse throws here and stays as it is.
-        await writeFileAtomic(this.noteFile(project.id), serialize(project, existing));
+        await writeFileAtomic(this.noteFile(project.id), serialize(project, existing, before));
         // Migrate on write: a legacy flat note would otherwise duplicate the note id.
         await fs.unlink(this.legacyFile(project.id)).catch(() => undefined);
       });
@@ -69,11 +70,35 @@ async function readIfExists(file: string): Promise<string | null> {
   }
 }
 
+/** Rows compared by their cells: Obsidian pads a table when it saves it. */
+const sameRow = (a: string, b: string): boolean => {
+  const cells = (row: string): string =>
+    row
+      .split("|")
+      .map((c) => c.trim())
+      .join("|");
+  return cells(a) === cells(b);
+};
+
+/** The generated team rows, one per person: `stripGenerated` reads the table line by line. */
+function teamRows(project: Project | undefined): string[] {
+  const cell = (s: string): string => s.replace(/\s+/g, " ");
+  return (project?.identity?.people ?? []).map(
+    (p) => `| ${cell(p.name)} | ${cell(p.role)} | ${p.vip ? "✓" : ""} |`,
+  );
+}
+
 /**
- * `content` without the generated block at its top: the `# ` title, the old `desc` quote and
- * the team table. Everything after them is returned untouched.
+ * `content` without the generated block at its top: the title (`titles`: how it may read), the
+ * old `desc` quote and the team table. Team rows not in `generated` are the operator's and come
+ * back in `rows`; everything after the block is returned untouched.
  */
-function stripGenerated(content: string, desc: unknown): string {
+function stripGenerated(
+  content: string,
+  titles: unknown[],
+  desc: unknown,
+  generated: string[],
+): { rest: string; rows: string[] } {
   const lines = content.split("\n");
   const line = (i: number): string | undefined => lines[i]?.trimEnd();
   const skipBlank = (i: number): number => {
@@ -81,7 +106,7 @@ function stripGenerated(content: string, desc: unknown): string {
     return i;
   };
   let at = skipBlank(0);
-  if (line(at)?.startsWith("# ")) at = skipBlank(at + 1);
+  if (titles.some((t) => line(at) === `# ${String(t)}`.trimEnd())) at = skipBlank(at + 1);
   if (typeof desc === "string" && desc) {
     let i = at;
     const quote = `> ${desc}`.split("\n").map((l) => l.trimEnd());
@@ -91,22 +116,32 @@ function stripGenerated(content: string, desc: unknown): string {
     });
     if (matches) at = skipBlank(i);
   }
+  const rows: string[] = [];
   if (line(at) === "## Team") {
     let i = skipBlank(at + 1);
-    if (line(i) === TEAM_HEADER) {
-      while (line(i)?.startsWith("|")) i++;
+    if (sameRow(line(i) ?? "", TEAM_HEADER)) {
+      for (i++; line(i)?.startsWith("|"); i++) {
+        const row = line(i) ?? "";
+        if (!/^[|\s:-]+$/.test(row) && !generated.some((g) => sameRow(g, row))) rows.push(row);
+      }
       at = skipBlank(i);
     }
   }
-  return lines.slice(at).join("\n");
+  return { rest: lines.slice(at).join("\n"), rows };
 }
 
 /** The note for `project`, keeping what `existing` holds beyond the generated parts. */
-function serialize(project: Project, existing: string | null): string {
+function serialize(project: Project, existing: string | null, before?: Project): string {
   // Options turn gray-matter's cache off: it would hand back a half-parsed broken file.
-  const old = existing === null ? null : matter(existing, {});
-  const kept = Object.entries(old?.data ?? {}).filter(([key]) => !GENERATED_KEYS.includes(key));
-  const rest = old ? stripGenerated(old.content, (old.data as Record<string, unknown>).desc) : "";
+  const crlf = existing?.includes("\r\n") ?? false;
+  const old = existing === null ? null : matter(existing.replace(/\r\n/g, "\n"), {});
+  const data = (old?.data ?? {}) as Record<string, unknown>;
+  const kept = Object.entries(data).filter(([key]) => !GENERATED_KEYS.includes(key));
+  const generatedRows = teamRows(project);
+  const { rest, rows } = stripGenerated(old?.content ?? "", [data.title, project.name], data.desc, [
+    ...generatedRows,
+    ...teamRows(before),
+  ]);
   const frontmatter: Record<string, unknown> = {
     title: project.name,
     type: "project",
@@ -132,20 +167,21 @@ function serialize(project: Project, existing: string | null): string {
   // triage VIP check / integrations listing, which Phase 70 does route through
   // `ResolvedProjectService`). Revisit alongside Phase 71/72's web-side effective
   // vs. raw distinction, which needs the same "make this async" shape anyway.
-  const people = project.identity?.people ?? [];
-  if (people.length > 0) {
+  const team = [...generatedRows, ...rows];
+  if (team.length > 0) {
     lines.push("## Team", "");
     lines.push(TEAM_HEADER);
     lines.push("|------|------|-----|");
-    for (const person of people) {
-      // One row per person: `stripGenerated` removes the table line by line.
-      const cell = (s: string): string => s.replace(/\s+/g, " ");
-      lines.push(`| ${cell(person.name)} | ${cell(person.role)} | ${person.vip ? "✓" : ""} |`);
-    }
-    lines.push("");
+    lines.push(...team, "");
   }
 
   const generated = lines.join("\n");
   const body = rest ? `${generated}\n${rest}` : generated;
-  return matter.stringify(body, { ...frontmatter, ...Object.fromEntries(kept) });
+  const note = matter
+    .stringify(body, { ...frontmatter, ...Object.fromEntries(kept) })
+    // YAML reads `created: 2026-12-01` as a date and would write it back with a time.
+    .replace(/^---\n[\s\S]*?\n---\n/, (fm) =>
+      fm.replace(/^(\s*[^\s:]+: \d{4}-\d{2}-\d{2})T00:00:00\.000Z$/gm, "$1"),
+    );
+  return crlf ? note.replace(/\n/g, "\r\n") : note;
 }
