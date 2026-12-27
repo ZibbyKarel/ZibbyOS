@@ -6,6 +6,8 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { RUN_PROJECT_RESOLVER } from "../src/memory/recall.helper";
+import { RunRecorderService } from "../src/memory/run-recorder.service";
 
 describe("Memory API (e2e)", () => {
   let app: INestApplication;
@@ -41,6 +43,10 @@ describe("Memory API (e2e)", () => {
     await app.close();
     await fs.rm(vaultDir, { recursive: true, force: true });
     delete process.env.VAULT_DIR;
+  });
+
+  it("provides the run → project resolver that run-facing recall looks up", () => {
+    expect(app.get(RUN_PROJECT_RESOLVER, { strict: false })).toBeInstanceOf(RunRecorderService);
   });
 
   it("builds the graph from [[wiki-links]] with tiers", async () => {

@@ -813,6 +813,28 @@ describe("GroundingService — the project note's links", () => {
     expect(block).not.toContain("INVOICE");
   });
 
+  it("leaves the distilled section out whole when its envelope does not fit", async () => {
+    const big = "x".repeat(2500);
+    const made = await makeVault(async (vault) => {
+      for (const id of ["NORTH-STAR", SELF_KNOWLEDGE_ID, "review-rules"]) {
+        await vault.createNote({ id, tier: "memory", title: id, body: big });
+      }
+      await vault.createNote({
+        id: "acme-review-rules",
+        tier: "knowledge",
+        title: "Rules",
+        body: "y".repeat(1500),
+        frontmatter: { project: "acme" },
+      });
+      await project(vault, "[[distilled-2026-12-20]]");
+      await day(vault, 20, `## acme\n\nrollback release ${"z".repeat(1500)}`);
+    });
+    dir = made.dir;
+    const block = await made.grounding.compose(run);
+    expect(block).not.toContain("Earlier notes");
+    expect((block.match(/<<<zibby-data-[0-9a-f]+>>>/g) ?? []).length % 2).toBe(0);
+  });
+
   it("reads the newest three linked days", async () => {
     const made = await makeVault(async (vault) => {
       const days = [11, 12, 13, 14, 15];
@@ -828,7 +850,13 @@ describe("GroundingService — the project note's links", () => {
 
   it("never reaches a distilled note from a shelf, a MOC or its title", async () => {
     const made = await makeVault(async (vault) => {
-      await day(vault, 20, "## acme\n\nDISTILLED rollback release");
+      // Title names the project and matches the task: only the distilled- drop keeps it out.
+      await vault.createNote({
+        id: "distilled-2026-12-20",
+        tier: "knowledge",
+        title: "Destilace acme — 2026-12-20",
+        body: "## acme\n\nDISTILLED rollback release",
+      });
       await vault.createNote({
         id: "release-moc",
         tier: "knowledge",

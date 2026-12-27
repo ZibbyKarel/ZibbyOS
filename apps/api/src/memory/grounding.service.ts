@@ -273,9 +273,8 @@ export class GroundingService {
       // must reach the run whether or not the task text happens to mention it. F8:
       // a personal run stays out of work memory.
       if (input.domain !== "personal") await add(GLOBAL_REVIEW_RULES_ID);
-      // Grouped with the global rules note, ahead of the department shelf and the
-      // term-matched/1-hop-expanded MOCs — not where the brief's other project-scoped
-      // add (`add(input.projectId)` below) sits. Operator-approved learned rules are
+      // Grouped with the global rules note, ahead of the project note, the department
+      // shelf and the term-matched/1-hop-expanded MOCs. Operator-approved learned rules are
       // high-value and bounded (`MAX_RENDERED_RULES`); MOC matches and wikilink
       // expansion are speculative context. `render`'s whole-block truncation drops
       // the tail, so when the char budget binds, the speculative material — added
