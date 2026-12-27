@@ -3,6 +3,11 @@ import { roadmapContract } from "./roadmap.contract";
 import { CloseRoadmapItemSchema } from "./roadmap-play.schema";
 
 describe("roadmapContract", () => {
+  it("exposes the cross-project board", () => {
+    expect(roadmapContract.getRoadmapBoard.method).toBe("GET");
+    expect(roadmapContract.getRoadmapBoard.path).toBe("/api/roadmap/board");
+  });
+
   it("exposes the per-project item CRUD routes", () => {
     expect(roadmapContract.listRoadmapItems.method).toBe("GET");
     expect(roadmapContract.listRoadmapItems.path).toBe("/api/projects/:projectId/roadmap");

@@ -845,6 +845,48 @@ file's other imports reach back through it), so ordinary `forwardRef` on both
 of those two provider injections resolves it cleanly with no wider blast
 radius. See `roadmap.module.ts`'s own docblock for the full reasoning.
 
+## Cross-project board
+
+`GET /api/roadmap/board` → `{ cards: RoadmapBoardCard[] }` (`RoadmapBoardService`). A card
+is the item plus `project`, `column`, `needsYou?`, `blockedBy` (only the blockers that
+still block), `epic?` and `run?` (`runId`, `status`, `phaseId?`). The column is derived on
+every request from the item and its run; it is never stored and nothing can set it.
+
+**Included:** level `task`, in an existing project, and one of: manual source, at least one
+run, a ZIBBY lifecycle (`enqueued`, `running`, `awaiting-merge`, `failed`), or a
+resolution. Untouched tracker copies stay in the Inbox. The run is the one of the item's
+last `runs[].taskId`.
+
+**Column** (`board-column.ts`, first match wins):
+
+| #   | Condition                                                                                       | Column         | `needsYou` |
+| --- | ----------------------------------------------------------------------------------------------- | -------------- | ---------- |
+| 2   | `archived` without `resolution`                                                                 | not shown      |            |
+| 3   | `done`, or `archived` with `resolution`                                                         | done           |            |
+| 5   | `failed`                                                                                        | needs-you      | failed     |
+| 6   | `awaiting-merge`                                                                                | awaiting-merge |            |
+| 7   | `enqueued` with an open routing question                                                        | needs-you      | routing    |
+| 8   | `running`, run status `awaiting-approval`, `parked`, `paused`, `held`, `error` or `interrupted` | needs-you      | run        |
+| 9   | `running`, current phase role `testing`                                                         | testing        |            |
+| 10  | `running`, current phase role `review`                                                          | review         |            |
+| 11  | `running`, `external`                                                                           | in-progress    |            |
+| 12  | `todo`, `enqueued`                                                                              | todo           |            |
+
+Rows 1 (`triage`) and 4 (a requested won't-do / duplicate) are reserved for agent-filed
+tickets and not implemented yet.
+
+**Phase role** (`phase-role.ts`): a phase counts only with `qualify: true` (a gate that can
+reject work). It is `testing` when one of its skills is `test-automator`, `qa-expert`,
+`ui-ux-tester` or `e2e-testing`, otherwise `review`. Any other phase is ordinary work.
+
+**Limits**
+
+- The done column holds the last 30 days (by `updatedAt`), at most 50 cards, newest first.
+- A phase that runs a sub-workflow or parallel branches shows as in progress.
+- A workflow edited while a run is in flight can give the wrong role until the run ends.
+- One unreadable project or unreadable run feed does not fail the request: the project is
+  skipped, or the columns are derived without runs.
+
 ## Storage — the two-level file store
 
 `RoadmapStore` is modeled directly on `ChannelItemStore`
@@ -949,6 +991,7 @@ duplicateOf }` (a malformed body is 400). 404 / 409 / 422, see "Closing a
   ticket".
 - `POST /projects/:projectId/roadmap/items/:itemId/reopen` — `archived` back to
   `todo`. 404 / 409.
+- `GET /roadmap/board` — see "Cross-project board".
 - `POST /projects/:projectId/roadmap/play` (125e) — bulk play ("zařadit
   vše"); body `{ itemIds: string[] }` → the items actually moved to
   `enqueued` (non-`todo` ids are silently skipped, never a partial-batch

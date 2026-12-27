@@ -13,6 +13,7 @@ import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { ResolvedProjectService } from "../projects/resolved-project.service";
 import { collisionResistantId } from "../shared/file-storage";
 import { makeErrorMapper } from "../shared/http/error-mapping";
+import { RoadmapBoardService } from "./roadmap-board.service";
 import { RoadmapGateService } from "./roadmap-gate.service";
 import {
   InvalidDuplicateError,
@@ -80,6 +81,7 @@ export class RoadmapController {
     private readonly roadmapGate: RoadmapGateService,
     private readonly projects: ProjectsStorageService,
     private readonly resolvedProjects: ResolvedProjectService,
+    private readonly board: RoadmapBoardService,
   ) {}
 
   /**
@@ -98,6 +100,8 @@ export class RoadmapController {
   @TsRestHandler(roadmapContract)
   handler() {
     return tsRestHandler(roadmapContract, {
+      getRoadmapBoard: async () => ({ status: 200, body: { cards: await this.board.list() } }),
+
       listRoadmapItems: async ({ params: { projectId } }) => ({
         status: 200,
         body: await this.roadmap.list(projectId),

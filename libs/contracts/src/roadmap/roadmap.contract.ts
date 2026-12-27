@@ -10,6 +10,7 @@ import {
   RoadmapItemSchema,
   UpdateRoadmapItemSchema,
 } from "./roadmap-item.schema";
+import { RoadmapBoardResponseSchema } from "./roadmap-board.schema";
 import {
   CloseRoadmapItemSchema,
   OverrideRoadmapItemSchema,
@@ -37,6 +38,15 @@ const c = initContract();
  */
 export const roadmapContract = c.router(
   {
+    getRoadmapBoard: {
+      method: "GET",
+      path: "/roadmap/board",
+      responses: {
+        200: RoadmapBoardResponseSchema,
+      },
+      summary: "Cross-project board: every ticket ZIBBY has something to do with",
+    },
+
     listRoadmapItems: {
       method: "GET",
       path: "/projects/:projectId/roadmap",

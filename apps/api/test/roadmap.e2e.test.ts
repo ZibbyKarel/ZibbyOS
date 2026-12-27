@@ -31,6 +31,31 @@ describe("Roadmap API (e2e)", () => {
     delete process.env.PROJECTS_DIR;
   });
 
+  it("shows a created item on the cross-project board; the inbox route still answers", async () => {
+    await request(app.getHttpServer())
+      .post("/api/projects")
+      .send({ id: "board-e2e", name: "Board e2e", path: dir })
+      .expect(201);
+    const created = await request(app.getHttpServer())
+      .post("/api/projects/board-e2e/roadmap/items")
+      .send({ level: "task", name: "On the board" })
+      .expect(201);
+
+    const board = await request(app.getHttpServer()).get("/api/roadmap/board").expect(200);
+    expect(board.body.cards).toContainEqual(
+      expect.objectContaining({
+        id: created.body.id,
+        column: "todo",
+        project: { id: "board-e2e", name: "Board e2e" },
+      }),
+    );
+    await request(app.getHttpServer()).get("/api/roadmap/items").expect(200);
+
+    await request(app.getHttpServer())
+      .delete(`/api/projects/board-e2e/roadmap/items/${created.body.id}`)
+      .expect(200);
+  });
+
   it("starts empty, then create -> get -> list -> patch -> delete", async () => {
     const empty = await request(app.getHttpServer())
       .get("/api/projects/media-vault/roadmap")

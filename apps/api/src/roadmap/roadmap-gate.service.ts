@@ -990,7 +990,7 @@ export class RoadmapGateService {
    * so a broken proposals dir degrades to today's guess-and-dispatch rather than
    * wedging every release.
    */
-  private async pendingRoutingItemIds(projectId: string): Promise<Set<string>> {
+  async pendingRoutingItemIds(projectId: string): Promise<Set<string>> {
     // try/catch, not `.catch()`: a store that throws SYNCHRONOUSLY never produces a
     // promise to attach a handler to, so `.catch()` alone would let the failure escape
     // and wedge the whole drain — the opposite of the fail-open this promises.

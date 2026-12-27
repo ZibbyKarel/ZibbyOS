@@ -6,6 +6,8 @@ import { ProjectsModule } from "../projects/projects.module";
 import { ResolvedProjectModule } from "../projects/resolved-project.module";
 import { dataDir } from "../shared/data-dir";
 import { TasksModule } from "../tasks/tasks.module";
+import { WorkflowsModule } from "../workflows/workflows.module";
+import { RoadmapBoardService } from "./roadmap-board.service";
 import { RoadmapController } from "./roadmap.controller";
 import { RoadmapDecompositionService } from "./roadmap-decomposition.service";
 import { RoadmapGateService } from "./roadmap-gate.service";
@@ -81,6 +83,8 @@ export function resolveRoutingProposalsDir(): string {
     TasksModule,
     AgentsModule,
     ApprovalsModule,
+    // The board reads each run's phase from its workflow definition.
+    WorkflowsModule,
   ],
   controllers: [RoadmapController],
   providers: [
@@ -101,6 +105,7 @@ export function resolveRoutingProposalsDir(): string {
     // (SystemConfigStore, WatcherHealthRegistry, ActivityLogService) are all
     // `@Global()` already, so no new import above is needed for it.
     RoadmapTickService,
+    RoadmapBoardService,
   ],
   // RoadmapStore is exported so attachment-set-refs.module.ts can provide
   // RoadmapAttachmentRefProvider (which depends on it) without RoadmapModule
