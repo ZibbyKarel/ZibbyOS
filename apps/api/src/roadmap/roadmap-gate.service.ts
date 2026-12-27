@@ -2,6 +2,7 @@ import { Inject, Injectable, forwardRef } from "@nestjs/common";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import type {
+  CloseRoadmapItemInput,
   DepartmentId,
   Project,
   RoadmapItem,
@@ -29,7 +30,7 @@ import { TaskSchedulerService } from "../tasks/task-scheduler.service";
 import { writeRoadmapBackRef } from "./roadmap-back-ref";
 import { RoadmapDecompositionService } from "./roadmap-decomposition.service";
 import { buildRoadmapRoutingText, buildRoadmapTaskText } from "./roadmap-task-text";
-import { RoadmapItemLifecycleError } from "./roadmap.errors";
+import { InvalidDuplicateError, RoadmapItemLifecycleError } from "./roadmap.errors";
 import { RoadmapStore } from "./roadmap.store";
 import { RoutingProposalStore } from "./routing-proposal.store";
 import { TICKET_CONTEXT_FILE, type TicketRun, buildTicketContext } from "./ticket-context";
@@ -52,6 +53,31 @@ export const DEFAULT_ROADMAP_DEPARTMENT: DepartmentId = "dev";
 /** Parse a PR number out of a GitHub (`.../pull/123`) or GitLab (`.../-/merge_requests/123`) url; `undefined` if it doesn't match. */
 export function parsePrNumberFromUrl(url: string): number | undefined {
   return parsePrNumber(url) ?? undefined;
+}
+
+/** `running`/`awaiting-merge` have work in flight, `done` is finished: none can be closed. */
+const UNCLOSABLE: readonly RoadmapItem["lifecycle"][] = ["running", "awaiting-merge", "done"];
+
+/** Shared with ticket-tools: throws {@link InvalidDuplicateError}. */
+export function assertDuplicateTarget(
+  itemId: string,
+  duplicateOf: string,
+  items: RoadmapItem[],
+): void {
+  const seen = new Set<string>();
+  let next: string | undefined = duplicateOf;
+  while (next !== undefined && !seen.has(next)) {
+    if (next === itemId) {
+      const reason = next === duplicateOf ? "it is the item itself" : "it leads back to the item";
+      throw new InvalidDuplicateError(itemId, duplicateOf, reason);
+    }
+    seen.add(next);
+    const target = items.find((i) => i.id === next);
+    if (!target && next === duplicateOf) {
+      throw new InvalidDuplicateError(itemId, duplicateOf, "there is no such item");
+    }
+    next = target?.duplicateOf;
+  }
 }
 
 /**
@@ -178,7 +204,7 @@ export class RoadmapGateService {
     // must not be decomposed — someone (or the source) is already on it, the
     // same not-safe-to-start guard a task gets via the `todo` check above.
     // An epic that already has children is unaffected by this branch.
-    if (epic.lifecycle === "external" || epic.lifecycle === "done") {
+    if (["external", "done", "archived"].includes(epic.lifecycle)) {
       throw new RoadmapItemLifecycleError(
         projectId,
         epic.id,
@@ -309,6 +335,66 @@ export class RoadmapGateService {
         };
       }
       return { ...current, lifecycle: "running", runs, updatedAt: now };
+    });
+  }
+
+  // ---------------------------------------------------------------------
+  // Close / reopen
+  // ---------------------------------------------------------------------
+
+  /**
+   * Close an item without doing it: `archived` + a resolution. Checked and
+   * written under the gate lock so it cannot race a release; the drain runs
+   * after the lock is free (it takes the same one) because dependents may now
+   * be unblocked. ZIBBY does not touch the tracker issue.
+   */
+  async close(
+    projectId: string,
+    itemId: string,
+    input: CloseRoadmapItemInput,
+  ): Promise<RoadmapItem> {
+    await withPathLock(`roadmap-gate:${projectId}`, async () => {
+      const item = await this.roadmap.get(projectId, itemId);
+      if (UNCLOSABLE.includes(item.lifecycle) || item.resolution) {
+        throw new RoadmapItemLifecycleError(
+          projectId,
+          itemId,
+          `cannot be closed (${item.resolution ? "already closed" : `lifecycle "${item.lifecycle}"`})`,
+        );
+      }
+      if (input.resolution === "duplicate") {
+        assertDuplicateTarget(itemId, input.duplicateOf, await this.roadmap.list(projectId));
+      }
+      await this.roadmap.update(projectId, itemId, (current) => ({
+        ...current,
+        ...input,
+        lifecycle: "archived",
+        taskOverride: undefined,
+        updatedAt: new Date().toISOString(),
+      }));
+    });
+    await this.drain(projectId);
+    return this.roadmap.get(projectId, itemId);
+  }
+
+  /** Return an `archived` item (closed here, or an old synced copy) to `todo`. */
+  async reopen(projectId: string, itemId: string): Promise<RoadmapItem> {
+    return withPathLock(`roadmap-gate:${projectId}`, async () => {
+      const item = await this.roadmap.get(projectId, itemId);
+      if (item.lifecycle !== "archived") {
+        throw new RoadmapItemLifecycleError(
+          projectId,
+          itemId,
+          `can only be reopened from "archived" (currently "${item.lifecycle}")`,
+        );
+      }
+      return this.roadmap.update(projectId, itemId, (current) => ({
+        ...current,
+        resolution: undefined,
+        duplicateOf: undefined,
+        lifecycle: "todo",
+        updatedAt: new Date().toISOString(),
+      }));
     });
   }
 
@@ -639,7 +725,8 @@ export class RoadmapGateService {
     // TODO 7 — the operator's edits from the new-task page replace the issue's own words and,
     // with a target, are an explicit target like an approved one (classification skipped).
     const override = item.taskOverride;
-    const target = approvedTarget ?? override?.target;
+    // The assignee stays on the item (never cleared here), so a restart goes to the same target.
+    const target = approvedTarget ?? override?.target ?? item.assignee;
     const worded = override?.text ? { ...item, description: override.text } : item;
     const text = buildRoadmapTaskText(worded, allItems);
     // The item's own words, footer-free. Used for BOTH routing stages: stage 1 here and

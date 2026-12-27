@@ -61,7 +61,8 @@ whose team `board` or routing rule names its Jira project) and GitHub
 (`docs/plans/live-issues-plan.md`, `InboxIssuesService`). Item ids are
 `roadmapItemIdForSource(integrationId, key)`. A roadmap-store item with the same id is ZIBBY's
 work record and overlays `runs`, `lastFailureReason`, `dependsOn` and a ZIBBY lifecycle
-(`enqueued`/`running`/`awaiting-merge`/`failed`); on-disk items missing from the live list are
+(`enqueued`/`running`/`awaiting-merge`/`failed`, or any record closed here, i.e. carrying a
+`resolution`); `resolution`, `duplicateOf` and `assignee` are carried over too. On-disk items missing from the live list are
 ignored. `linkedPr` pairs the issue with an existing PR, whichever way it was made (ZIBBY task,
 chat delivery, by hand), matched in memory from the cached open-PR list plus one search per repo per
 refresh for the operator's PRs merged in the last 30 days (GitHub `is:pr is:merged author:@me`,
@@ -93,7 +94,8 @@ linked repo (`issues?state=opened&scope=assigned_to_me`, first 100) map to items
 
 Body `{projectId, itemId}`. Finds the item in the live list (404 when absent), writes a minimal
 local roadmap record if none exists, then plays it via `RoadmapGateService.play` (201 with the
-roadmap item; 422 when the gate refuses, e.g. already in flight or `external`).
+roadmap item; 422 when the gate refuses, e.g. already in flight or `external`). A record closed
+on the roadmap is left as it is, so the gate refuses it until it is reopened.
 
 Optional `title` (≤200), `text` (≤8000), `target` (TODO 7 — the new-task page's `?issue=` flow)
 are stored on the record as `taskOverride`; the gate's release then uses them for the task's

@@ -236,7 +236,11 @@ On release, the gate calls `TaskSchedulerService.createTask` with:
   units are even eligible at stage 2 (see
   [tasks.md](./tasks.md#a-required-pr-sink-is-a-hard-constraint-not-a-hint)), and it is
   passed into `classifyDepartment` as well so both stages see the same constraint.
-- `explicitTarget` = **the item's DEPARTMENT** (`{ kind: "department", id }`),
+- A target given for this release skips classification: the operator-approved
+  routing target, else `taskOverride.target`, else the item's `assignee`. The
+  assignee stays on the item (the override is one-shot), so a restart goes to the
+  same target.
+- Otherwise `explicitTarget` = **the item's DEPARTMENT** (`{ kind: "department", id }`),
   resolved by `RoadmapGateService.classifyDepartment` →
   `TaskClassifierService.classifyDepartment`. See "Department-first release" below.
   It used to be **absent** ("the classifier picks the target", the original
@@ -483,6 +487,28 @@ attempts an immediate drain, so an item blocked ONLY by this dependency
 releases right away instead of waiting for the next unrelated drain trigger.
 Setting the flag on a `todo` item does **not** play it — play stays the
 operator's separate click.
+
+### Closing a ticket
+
+`close(projectId, itemId, { resolution, duplicateOf? })` turns a ticket into
+`archived` + `resolution` (`"wont-do"`, or `"duplicate"` with `duplicateOf`), and
+drops any `taskOverride`. 409 from `running`, `awaiting-merge`, `done` or an
+already closed item. `duplicateOf` must be another existing item of the same
+project whose own duplicate chain does not lead back (422 otherwise). Checked and
+written under the `roadmap-gate:<projectId>` lock, so it cannot race a release;
+after the lock is free the project is drained, because dependents may now be
+unblocked. `reopen` works only from `archived` (a closed item, or an old synced
+copy) and returns the item to `todo` without the two fields. A closed item has to
+be reopened before it can be played; a closed childless epic is not decomposed
+either. ZIBBY does not write to the tracker: close the Jira/GitHub/GitLab issue
+there yourself.
+
+Two limits:
+
+- Close waits for the gate lock; a drain that is classifying holds it for up to
+  about 15 s per item.
+- An approval left over from ambiguous routing stays in the list after a close.
+  Approving it does nothing (`releaseRouted` acts only on `enqueued`).
 
 ### Restart vs Resume (a `failed` item's two recovery actions)
 
@@ -859,6 +885,8 @@ on the resolved file path.
   is included deliberately: without it, a `delete` interleaving with an in-flight
   `update` lets the update's atomic rename land _after_ the unlink and resurrect
   the item.
+- `roadmap-gate:<projectId>` covers drain, `releaseRouted`, close and reopen. It
+  is not reentrant, so close drains only after releasing it.
 
 ## Attachment sweep
 
@@ -887,7 +915,8 @@ Per-project (`/api/projects/:projectId/roadmap/...`):
 - `PATCH /projects/:projectId/roadmap/items/:itemId` — partial edit of the
   operator-owned fields (see "Ownership split" above); `parentId: null`
   clears it (same convention as `UpdateAgentSchema.avatar`). Clears `origin`
-  on every edit.
+  on every edit. `assignee: null` clears the assignee the same way (create
+  accepts `assignee` too).
 - `DELETE /projects/:projectId/roadmap/items/:itemId` — delete (404 if
   missing).
 - `GET|PUT /projects/:projectId/roadmap/config` — the per-project
@@ -905,6 +934,12 @@ Per-project (`/api/projects/:projectId/roadmap/...`):
 - `POST /projects/:projectId/roadmap/items/:itemId/resume` (125e) — resume
   a `failed` item's last run in place (`TaskRunsService.resume`). 409
   outside `failed`, or when the last run has no resumable `runRef`.
+- `POST /projects/:projectId/roadmap/items/:itemId/close` — close without doing
+  it; body `{ resolution: "wont-do" }` or `{ resolution: "duplicate",
+duplicateOf }` (a malformed body is 400). 404 / 409 / 422, see "Closing a
+  ticket".
+- `POST /projects/:projectId/roadmap/items/:itemId/reopen` — `archived` back to
+  `todo`. 404 / 409.
 - `POST /projects/:projectId/roadmap/play` (125e) — bulk play ("zařadit
   vše"); body `{ itemIds: string[] }` → the items actually moved to
   `enqueued` (non-`todo` ids are silently skipped, never a partial-batch
@@ -912,7 +947,7 @@ Per-project (`/api/projects/:projectId/roadmap/...`):
 
 ### Error mapping
 
-`roadmap.errors.ts` declares five errors; `makeErrorMapper("RoadmapItem", …)`
+`roadmap.errors.ts` declares six errors; `makeErrorMapper("RoadmapItem", …)`
 maps three of them, plus a per-route `extra` callback (125e) for the two the
 generic mapper doesn't cover:
 
@@ -922,10 +957,11 @@ generic mapper doesn't cover:
 | `InvalidRoadmapItemIdError`    | 404    | the item id is unsafe as a file name (traversal, separators) |
 | `InvalidRoadmapProjectIdError` | 404    | the **project** id is unsafe as a directory name             |
 | `RoadmapItemConflictError`     | 409    | create hit an existing `(projectId, id)`                     |
-| `RoadmapItemLifecycleError`    | 409    | a play/restart/resume state-machine violation (125e)         |
+| `RoadmapItemLifecycleError`    | 409    | a play/restart/resume/close/reopen state-machine violation   |
+| `InvalidDuplicateError`        | 422    | close only: itself, unknown, or leads back to the item       |
 | `CorruptRoadmapItemFileError`  | 500    | **deliberately unmapped** — see below                        |
 
-The play/restart/resume routes also map a bare `ProjectNotFoundError` from
+The play/restart/resume/close/reopen routes also map a bare `ProjectNotFoundError` from
 `RoadmapGateService` (the item's project record was deleted after the item
 was created) to 404 — `overrideRoadmapItem`'s `extra` maps only that case,
 since `override` never throws `RoadmapItemLifecycleError` and its contract

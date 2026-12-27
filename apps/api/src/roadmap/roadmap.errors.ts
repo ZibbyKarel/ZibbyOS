@@ -90,3 +90,14 @@ export class RoadmapItemLifecycleError extends Error {
     this.name = "RoadmapItemLifecycleError";
   }
 }
+
+/**
+ * Raised when `duplicateOf` cannot be the item's duplicate target: itself, an
+ * unknown id, or a chain that leads back to the item. Mapped to 422.
+ */
+export class InvalidDuplicateError extends Error {
+  constructor(itemId: string, duplicateOf: string, reason: string) {
+    super(`Roadmap item "${itemId}" cannot duplicate "${duplicateOf}": ${reason}`);
+    this.name = "InvalidDuplicateError";
+  }
+}

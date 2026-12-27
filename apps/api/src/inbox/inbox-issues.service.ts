@@ -38,6 +38,10 @@ const ZIBBY_LIFECYCLES: readonly RoadmapItemLifecycle[] = [
   "failed",
 ];
 
+/** A record ZIBBY owns: it is working on it, or the operator closed it here. */
+const isOwnState = (record: RoadmapItem) =>
+  ZIBBY_LIFECYCLES.includes(record.lifecycle) || record.resolution !== undefined;
+
 /** The live list has no item with this project + id (never fetched, no longer assigned, or hidden by a failure). */
 export class InboxItemNotFoundError extends Error {
   constructor(projectId: string, itemId: string) {
@@ -228,7 +232,7 @@ export class InboxIssuesService {
     } catch (error) {
       if (!(error instanceof RoadmapItemConflictError)) throw error;
       await this.roadmap.update(item.projectId, item.id, (current) => {
-        wrote = !ZIBBY_LIFECYCLES.includes(current.lifecycle);
+        wrote = !isOwnState(current);
         return wrote ? { ...current, ...snapshot, lifecycle: item.lifecycle } : current;
       });
     }
@@ -380,8 +384,7 @@ export class InboxIssuesService {
     const push = async (project: Project, remote: RemoteIssue) => {
       const local = (await overlayOf(project.id)).get(remote.id);
       const now = new Date().toISOString();
-      const lifecycle =
-        local && ZIBBY_LIFECYCLES.includes(local.lifecycle) ? local.lifecycle : remote.lifecycle;
+      const lifecycle = local && isOwnState(local) ? local.lifecycle : remote.lifecycle;
       items.push({
         ...remote,
         lifecycle,
@@ -394,6 +397,9 @@ export class InboxIssuesService {
         ...(local?.overrideBlocked !== undefined ? { overrideBlocked: local.overrideBlocked } : {}),
         ...(local?.enqueuedAt ? { enqueuedAt: local.enqueuedAt } : {}),
         ...(local?.output ? { output: local.output } : {}),
+        ...(local?.resolution ? { resolution: local.resolution } : {}),
+        ...(local?.duplicateOf ? { duplicateOf: local.duplicateOf } : {}),
+        ...(local?.assignee ? { assignee: local.assignee } : {}),
         createdAt: local?.createdAt ?? remote.updatedAt ?? now,
         updatedAt: remote.updatedAt ?? now,
         project: { id: project.id, name: project.name },

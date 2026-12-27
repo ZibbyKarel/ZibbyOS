@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { roadmapContract } from "./roadmap.contract";
+import { CloseRoadmapItemSchema } from "./roadmap-play.schema";
 
 describe("roadmapContract", () => {
   it("exposes the per-project item CRUD routes", () => {
@@ -25,6 +26,26 @@ describe("roadmapContract", () => {
       "/api/projects/:projectId/roadmap/items/:itemId",
     );
     expect(roadmapContract.deleteRoadmapItem.responses[200]).toBeDefined();
+  });
+
+  it("exposes close and reopen", () => {
+    expect(roadmapContract.closeRoadmapItem.method).toBe("POST");
+    expect(roadmapContract.closeRoadmapItem.path).toBe(
+      "/api/projects/:projectId/roadmap/items/:itemId/close",
+    );
+    expect(roadmapContract.closeRoadmapItem.responses).toHaveProperty("422");
+    expect(roadmapContract.reopenRoadmapItem.path).toBe(
+      "/api/projects/:projectId/roadmap/items/:itemId/reopen",
+    );
+    expect(roadmapContract.reopenRoadmapItem.responses).toHaveProperty("409");
+  });
+
+  it("takes duplicateOf exactly when the resolution is duplicate", () => {
+    const ok = (body: unknown) => CloseRoadmapItemSchema.safeParse(body).success;
+    expect(ok({ resolution: "wont-do" })).toBe(true);
+    expect(ok({ resolution: "duplicate", duplicateOf: "other" })).toBe(true);
+    expect(ok({ resolution: "duplicate" })).toBe(false);
+    expect(ok({ resolution: "wont-do", duplicateOf: "other" })).toBe(false);
   });
 
   it("exposes the per-project config routes", () => {

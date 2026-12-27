@@ -15,6 +15,7 @@ import { collisionResistantId } from "../shared/file-storage";
 import { makeErrorMapper } from "../shared/http/error-mapping";
 import { RoadmapGateService } from "./roadmap-gate.service";
 import {
+  InvalidDuplicateError,
   InvalidRoadmapItemIdError,
   InvalidRoadmapProjectIdError,
   RoadmapItemConflictError,
@@ -49,6 +50,14 @@ function gateExtra(projectId: string) {
     if (error instanceof RoadmapItemLifecycleError) return conflict(error.message);
     return undefined;
   };
+}
+
+// Only `close` can reject a duplicate target, and only its contract declares a 422.
+function closeExtra(projectId: string) {
+  return (error: unknown) =>
+    error instanceof InvalidDuplicateError
+      ? unprocessable(error.message)
+      : gateExtra(projectId)(error);
 }
 
 // `overrideRoadmapItem` never throws `RoadmapItemLifecycleError` (it accepts any
@@ -127,6 +136,7 @@ export class RoadmapController {
           overrideBlocked: body.overrideBlocked,
           lifecycle: "todo",
           runs: [],
+          assignee: body.assignee,
           syncNotes: [],
           createdAt: now,
           updatedAt: now,
@@ -149,6 +159,7 @@ export class RoadmapController {
             // `parentId: null` is the explicit "clear" signal (undefined can't
             // survive JSON transport) — same convention as `UpdateAgentSchema.avatar`.
             if (body.parentId === null) delete merged.parentId;
+            if (body.assignee === null) delete merged.assignee;
             // Any operator edit clears the "navrhla ZIBBY" badge (125g), whether
             // or not this item actually carries an origin today.
             delete merged.origin;
@@ -184,6 +195,20 @@ export class RoadmapController {
         errors.or404(
           itemId,
           () => this.roadmapGate.resume(projectId, itemId),
+          gateExtra(projectId),
+        ),
+
+      closeRoadmapItem: ({ params: { projectId, itemId }, body }) =>
+        errors.or404(
+          itemId,
+          () => this.roadmapGate.close(projectId, itemId, body),
+          closeExtra(projectId),
+        ),
+
+      reopenRoadmapItem: ({ params: { projectId, itemId } }) =>
+        errors.or404(
+          itemId,
+          () => this.roadmapGate.reopen(projectId, itemId),
           gateExtra(projectId),
         ),
 

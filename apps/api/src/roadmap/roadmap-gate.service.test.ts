@@ -5,7 +5,7 @@ import type { Project, RoadmapItem, ScheduledTask } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectLocalUnresolvedError } from "../projects/projects.errors";
 import { RoadmapGateService, parsePrNumberFromUrl } from "./roadmap-gate.service";
-import { RoadmapItemLifecycleError } from "./roadmap.errors";
+import { InvalidDuplicateError, RoadmapItemLifecycleError } from "./roadmap.errors";
 import { RoadmapStore } from "./roadmap.store";
 
 const fakeLogger = {
@@ -1012,6 +1012,134 @@ describe("RoadmapGateService", () => {
       taskRuns.resume.mockRejectedValue(new Error("not resumable"));
       const gate = makeGate();
       await expect(gate.resume("acme", "item-1")).rejects.toBeInstanceOf(RoadmapItemLifecycleError);
+    });
+  });
+
+  describe("close / reopen", () => {
+    const wontDo = { resolution: "wont-do" as const };
+    const duplicateOf = (id: string) => ({
+      resolution: "duplicate" as const,
+      duplicateOf: id,
+    });
+
+    it.each(["todo", "failed", "external", "enqueued"] as const)(
+      "closes a %s item",
+      async (lifecycle) => {
+        await store.put(item({ lifecycle, taskOverride: { title: "stale" } }));
+
+        const closed = await makeGate().close("acme", "item-1", wontDo);
+
+        expect(closed).toMatchObject({ lifecycle: "archived", resolution: "wont-do" });
+        expect(await store.get("acme", "item-1")).not.toHaveProperty("taskOverride");
+        expect(taskScheduler.createTask).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(["running", "awaiting-merge", "done"] as const)(
+      "refuses to close a %s item",
+      async (lifecycle) => {
+        await store.put(item({ lifecycle }));
+        await expect(makeGate().close("acme", "item-1", wontDo)).rejects.toBeInstanceOf(
+          RoadmapItemLifecycleError,
+        );
+      },
+    );
+
+    it("refuses to close an already closed item", async () => {
+      await store.put(item({ lifecycle: "archived", resolution: "wont-do" }));
+      await expect(makeGate().close("acme", "item-1", wontDo)).rejects.toBeInstanceOf(
+        RoadmapItemLifecycleError,
+      );
+    });
+
+    it("releases a queued dependent once its blocker is closed", async () => {
+      await store.put(item({ id: "blocker" }));
+      await store.put(item({ lifecycle: "enqueued", dependsOn: ["blocker"] }));
+
+      await makeGate().close("acme", "blocker", wontDo);
+
+      expect((await store.get("acme", "item-1")).lifecycle).toBe("running");
+    });
+
+    it.each([
+      ["itself", "item-1"],
+      ["an unknown id", "ghost"],
+      ["an item that leads back", "back"],
+    ])("refuses a duplicate of %s and leaves the file alone", async (_label, target) => {
+      await store.put(item());
+      await store.put(item({ id: "back", lifecycle: "archived", ...duplicateOf("item-1") }));
+
+      await expect(makeGate().close("acme", "item-1", duplicateOf(target))).rejects.toBeInstanceOf(
+        InvalidDuplicateError,
+      );
+      expect(await store.get("acme", "item-1")).toEqual(item());
+    });
+
+    it("reopens a closed item to todo without the resolution fields", async () => {
+      await store.put(item({ lifecycle: "archived", ...duplicateOf("other") }));
+
+      await makeGate().reopen("acme", "item-1");
+
+      const stored = await store.get("acme", "item-1");
+      expect(stored.lifecycle).toBe("todo");
+      expect(stored).not.toHaveProperty("resolution");
+      expect(stored).not.toHaveProperty("duplicateOf");
+    });
+
+    it("reopens a plain archived item from an old sync", async () => {
+      await store.put(item({ lifecycle: "archived" }));
+      expect((await makeGate().reopen("acme", "item-1")).lifecycle).toBe("todo");
+    });
+
+    it("refuses to reopen anything not archived", async () => {
+      await store.put(item({ lifecycle: "failed" }));
+      await expect(makeGate().reopen("acme", "item-1")).rejects.toBeInstanceOf(
+        RoadmapItemLifecycleError,
+      );
+    });
+
+    it("never plays a closed item or decomposes a closed epic", async () => {
+      await store.put(item({ lifecycle: "archived", ...wontDo }));
+      await store.put(item({ id: "epic", level: "epic", lifecycle: "archived", ...wontDo }));
+      const gate = makeGate();
+
+      await expect(gate.play("acme", "item-1")).rejects.toBeInstanceOf(RoadmapItemLifecycleError);
+      await expect(gate.play("acme", "epic")).rejects.toBeInstanceOf(RoadmapItemLifecycleError);
+      expect(decomposition.dispatch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("assignee", () => {
+    const assignee = { kind: "workflow" as const, id: "delivery", name: "Delivery" };
+    const other = { kind: "agent" as const, id: "writer", name: "Writer" };
+    const explicitTarget = () => taskScheduler.createTask.mock.calls.at(-1)![3];
+
+    it("releases to the assignee without asking the classifier, and keeps it", async () => {
+      await store.put(item({ assignee }));
+
+      await makeGate().play("acme", "item-1");
+
+      expect(explicitTarget()).toEqual(assignee);
+      expect(classifier.classifyDepartment).not.toHaveBeenCalled();
+      expect((await store.get("acme", "item-1")).assignee).toEqual(assignee);
+    });
+
+    it("is used again by restart", async () => {
+      await store.put(item({ assignee, lifecycle: "failed" }));
+      await makeGate().restart("acme", "item-1");
+      expect(explicitTarget()).toEqual(assignee);
+    });
+
+    it("loses to a task override", async () => {
+      await store.put(item({ assignee, taskOverride: { target: other } }));
+      await makeGate().play("acme", "item-1");
+      expect(explicitTarget()).toEqual(other);
+    });
+
+    it("loses to an approved routing target", async () => {
+      await store.put(item({ assignee, lifecycle: "enqueued" }));
+      await makeGate().releaseRouted("acme", "item-1", other);
+      expect(explicitTarget()).toEqual(other);
     });
   });
 
